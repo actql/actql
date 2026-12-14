@@ -111,6 +111,7 @@ try {
     await writeFile(config, JSON.stringify({root, entrance: scenario.entrance,
       fault: scenario.fault, generatedCommand: true, modelCommand: scenario.model === true,
       modelApprovalRequired: scenario.model === true, exposeAttachmentResult: scenario.attachment === true,
+      denyAttachmentRead: scenario.denyAttachmentRead === true,
       expiresAt: new Date(Date.now() + 120000).toISOString(),
       privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'}),
       publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}), {flag: 'wx', mode: 0o600});

@@ -3,10 +3,13 @@ import {publicationOriginalFixture} from './fixtures/local-publication-original.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {createNodeHostEntry} from './entry.mjs';
 import {runInstalledStrategy} from '../host-common/strategy.mjs';
 import {openFundedClientPreparation} from './funded-client-preparation.fixture.mjs';
@@ -861,10 +864,18 @@ async function preflightDispatchFixture(t, {
   funded = await openFundedClientPreparation({moon: runtime, environment});
   const preparedProgram = await funded.prepare(
     {kind: 'program', input: JSON.parse(document), parameters: null});
+  directory = await mkdtemp(join(tmpdir(), 'actql-preflight-custody-'));
+  // One Result retains six known originals, six Result objects and nine
+  // global obligations, including the distinct foreign winner terminal.
+  // Keep one spare slot: a second independently retained object must refuse.
+  const publicationObjectCount = 6 + 6 + 9;
+  physicalStore = await openCombinedWorkspaceContent({directory,
+    maxObjects: publicationObjectCount + 1, capacityBytes: 512 * 1024 * 1024,
+    maxObjectBytes: 10000000, maxContractNodes: 10000, maxContractDepth: 64});
   const authorityScopeCid = `sha256:${'a'.repeat(64)}`;
   const namespaceId = 'preflight-custody';
   const plan = sourceFreeValuesPlan({moon: runtime, control, preparedProgram, publicationOriginal: publicationOriginalFixture(runtime,preparedProgram),
-    authorityScopeCid, namespaceId, storeAuthorityCid: `sha256:${'7'.repeat(64)}`,
+    authorityScopeCid, namespaceId, storeAuthorityCid: physicalStore.storeAuthorityCid,
     now: () => '2026-10-09T00:00:00.000Z'});
   const ref = {namespaceId, authorityScopeCid, runDefinitionCid: plan.runDefinition.identity};
   const state = {revision: 1, cancellationRequested: false,
@@ -880,26 +891,30 @@ async function preflightDispatchFixture(t, {
     },
     markPreDispatchFailure() { assert.fail('physical start was already reserved'); },
   };
-  directory = await mkdtemp(join(tmpdir(), 'actql-preflight-custody-'));
-  // One Result retains six known originals, six Result objects and nine
-  // global obligations, including the distinct foreign winner terminal.
-  // Keep one spare slot: a second independently retained object must refuse.
-  const publicationObjectCount = 6 + 6 + 9;
-  physicalStore = await openLocalPublicationStore({directory,
-    storeAuthorityCid: `sha256:${'7'.repeat(64)}`, maxObjects: publicationObjectCount + 1,
-    capacityBytes: 512 * 1024 * 1024, maxObjectBytes: 10000000,
-    maxContractNodes: 10000, maxContractDepth: 64}, control);
   const objectDemand = {objectCount: publicationObjectCount,
     requiredBytes: 0, maxObjectBytes: 0};
-  await physicalStore.putBytes(Buffer.from('independent retained object A'));
+  const first = 'independent retained object A', second = 'independent retained object B';
+  const identity = wire => `sha256:${createHash('sha256').update(wire).digest('hex')}`;
+  await physicalStore.putSemantic(first, identity(first));
   assert.equal(physicalStore.publicationCapacitySupports(objectDemand), true);
   if (!partialSiteInstallation) {
-    await physicalStore.putBytes(Buffer.from('independent retained object B'));
+    await physicalStore.putSemantic(second, identity(second));
   }
   assert.equal(physicalStore.status().objectCount, partialSiteInstallation ? 1 : 2);
-  assert.equal(physicalStore.status().reservedObjects, 0);
+  assert.equal(physicalStore.status().storedBytes,
+    Buffer.byteLength(first) + (partialSiteInstallation ? 0 : Buffer.byteLength(second)));
   assert.equal(physicalStore.publicationCapacitySupports(objectDemand), partialSiteInstallation);
   const store = {...physicalStore,
+    async confirmCommittedIndex(actual) {
+      assert.deepEqual(actual, ref);
+      const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+      const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+      try {
+        assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'")
+          .get().count, 0);
+        return undefined;
+      } finally {database.close();}
+    },
     publicationCapacitySupports(actual) {
       capacityChecks++;
       assert.deepEqual(Object.keys(actual).sort(),

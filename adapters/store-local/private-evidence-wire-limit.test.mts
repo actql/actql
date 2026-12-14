@@ -4,20 +4,16 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from './publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
-// Actual encrypted Store; the existing protocol control is an explicit Core
-// double. This scalar clamp does not reserve bytes or acknowledge persistence.
+// The combined Publisher quotes its encrypted Store's ceiling without
+// reserving bytes or acknowledging persistence.
 const cid = (text: string | Uint8Array) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
-const control = createPublicationContractControlFixture();
 async function fixture(t: TestContext, maxObjectBytes: number) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-wire-limit-'));
-  const configuration = {directory, storeAuthorityCid: cid('wire-limit-authority'),
-    privateEvidenceKey: Buffer.alloc(32, 9), capacityBytes: 1024 * 1024,
+  const configuration = {directory, capacityBytes: 1024 * 1024,
     maxObjectBytes, maxObjects: 16, maxContractNodes: 1024, maxContractDepth: 32};
-  const store = await openLocalPublicationStore(configuration, control);
+  const store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
   t.after(async () => {
     assert.equal(await store.close(), true);
     await rm(directory, {recursive: true, force: true});
@@ -37,7 +33,11 @@ test('original Store exposes the exact closed encrypted wire ceiling without a w
     assert.deepEqual(store.status(), before, 'query does not reserve, write or release');
   }
   const {store} = await fixture(t, 127);
-  assert.throws(() => store.privateEvidenceWireLimit(), {code: 'PublicationObjectLimit'});
+  assert.equal(store.privateEvidenceWireLimit(), 0);
+  const before = store.status();
+  await assert.rejects(store.preparePrivateEvidence('model_capture_bundle', '', cid('below envelope minimum')),
+    {code: 'PublicationObjectLimit'});
+  assert.deepEqual(store.status(), before);
 });
 
 test('original wire ceiling uses UTF8 bytes, with exact encrypted fit and one byte over rejected', async t => {
@@ -55,8 +55,8 @@ test('original wire ceiling uses UTF8 bytes, with exact encrypted fit and one by
       {code: 'PublicationObjectLimit'});
     assert.deepEqual(store.status(), before, 'refusal does not issue a second reservation');
   } finally { assert.equal(await prepared.prepared.release(), true); }
-  assert.equal(store.status().reservedBytes, 0);
-  assert.equal(store.status().reservedObjects, 0);
+  assert.equal(store.status().storedBytes, 0);
+  assert.equal(store.status().objectCount, 0);
 });
 
 test('refused close retains original preparation and ceiling DATA, successful close refuses further queries', async t => {
@@ -64,7 +64,7 @@ test('refused close retains original preparation and ceiling DATA, successful cl
   const maximum = store.privateEvidenceWireLimit();
   const prepared = await store.preparePrivateEvidence('model_capture_bundle', 'original', cid('original'));
   try {
-    await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
+    await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
     assert.equal(store.status().closed, false);
     assert.equal(prepared.prepared.status().pending, true);
     // seal moved the original reservation into actual stored-object custody;
@@ -79,5 +79,5 @@ test('refused close retains original preparation and ceiling DATA, successful cl
     assert.equal(maximum, 12192, 'prior scalar is only DATA, never continuing admission');
   } finally { assert.equal(await prepared.prepared.release(), true); }
   assert.equal(await store.close(), true);
-  assert.throws(() => store.privateEvidenceWireLimit(), {code: 'PublicationStoreClosed'});
+  assert.throws(() => store.privateEvidenceWireLimit(), {code: 'HostJournalPreparationUnavailable'});
 });

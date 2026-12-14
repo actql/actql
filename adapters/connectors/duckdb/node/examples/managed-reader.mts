@@ -145,6 +145,6 @@ serveManagedExecution(async (input, signal, context) => {
     const stage = progress.stage;
     throw Object.assign(new Error(`ContentReader:${stage}`, {cause: error}), {code: `ContentReader:${stage}`});
   }
-}, {maxBytes: 1000000, maxNodes: 100000, maxDepth: 64}, {
+}, {maxBytes: 1000000, maxNodes: 100000, maxDepth: 64}, budget, {
   accounting: () => ledger ? budget.processLedgerUsage(ledger) : emptyProcessUsage(),
 });

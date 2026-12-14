@@ -40,6 +40,9 @@ type Native = import('../site/kintone-record-read.mjs').KintoneFormAndPageRuntim
   clientProgramKintoneDeclareRecords(form: unknown, prior: unknown, fields: readonly string[], connector: string,
     revision: string, resource: string, values: unknown, declaration: unknown): unknown;
   clientProgramKintoneRecordDeclaration(original: unknown): unknown;
+  clientProgramKintoneHttpTarget(operation: string, guestSpaceId: string | undefined): Readonly<{path: string}>;
+  clientProgramKintoneOpenFormHttpOccurrences(): unknown;
+  clientProgramKintoneTakeSourceFormIndex(occurrences: unknown, maxRequests: number): number;
 }>;
 type Declared = Readonly<{views: readonly Readonly<{fields: readonly string[]}>[]}>;
 type NativeDeclaration = Readonly<{original: unknown; metadataCid: string}>;
@@ -241,7 +244,10 @@ export async function loadInstalledKintoneSource(profile: unknown, {moon, runtim
     formLimits, valueLimits, pageLimits} = await prepareInstalledKintoneMaterials(profile, {moon, construction,
       runtimePorts: ['ManagedSourceReaderCapacity', 'ManagedResponseCapacity', 'AdoptManagedBorrow',
         'ManagedColumns', 'ManagedFormRequest', 'ManagedPageRequest', 'ManagedRecheckForm',
-        'ManagedProjectPage', 'ManagedComplete', 'ManagedRetire']});
+        'ManagedProjectPage', 'ManagedComplete', 'ManagedRetire',
+        'OpenManagedHttpRead', 'ManagedHttpReadCurrent', 'RetireManagedHttpRead',
+        'ManagedHttpCapacity', 'RunManagedHttpRead', 'RequireHttpReadStatus', 'HttpTarget',
+        'OpenFormHttpOccurrences', 'TakeSourceFormIndex']});
   const {limits} = installed;
   const readers = construction.configurationReader;
   const connection = `kintone:${installed.connectorId}`;
@@ -258,8 +264,7 @@ export async function loadInstalledKintoneSource(profile: unknown, {moon, runtim
   // The aggregate is represented by the existing Int port; never clamp it.
   const totalBytes = BigInt(limits.maxRequests) * BigInt(limits.maxResponseBytes);
   if (totalBytes > 2147483647n) fail('KintoneManagedAggregateUnavailable');
-  const pathUnits = (siteProfile.guestSpaceId === undefined ? '/k/v1/'.length
-    : '/k/guest/'.length + siteProfile.guestSpaceId.length + '/v1/'.length) + 'app/form/fields.json'.length;
+  const pathUnits = moon.clientProgramKintoneHttpTarget(KINTONE_FORM_READ_OPERATION, siteProfile.guestSpaceId).path.length;
   if (!positive(pathUnits)) fail('KintoneManagedAggregateUnavailable');
   const columnCount = declared.views[0].fields.length;
   const readerLimits = Object.freeze({maxResponseBytes: limits.maxResponseBytes,
@@ -304,7 +309,8 @@ export async function loadInstalledKintoneSource(profile: unknown, {moon, runtim
       if (input.resource !== installed.resource || input.responseBorrow === undefined ||
           input.originalAuthorization === undefined) fail('ForeignKintoneReadPreparation');
       const scope = invocationScopeFields(input.originalAuthorization.scope, site.credential.control) as Scope;
-      let formGrant: Grant | undefined, signal: AbortSignal | undefined, formUses = 0;
+      let formGrant: Grant | undefined, signal: AbortSignal | undefined;
+      const formUses = moon.clientProgramKintoneOpenFormHttpOccurrences();
       // Capture one original callback per reader. The generic separate-resource
       // binding retains this SAME callback and surrounds it with root current.
       const verifyCurrent = async () => {
@@ -320,8 +326,7 @@ export async function loadInstalledKintoneSource(profile: unknown, {moon, runtim
       const authorizeForm: Managed['authorizeForm'] = async (selected, selectedSignal) => {
         if (selected !== input || signal !== undefined && signal !== selectedSignal) fail('ForeignKintoneReadPreparation');
         signal = selectedSignal;
-        if (formUses >= limits.maxRequests) fail('KintoneFormReadUseLimit');
-        const index = formUses++;
+        const index = moon.clientProgramKintoneTakeSourceFormIndex(formUses, limits.maxRequests);
         const decision = await verifyCurrent();
         if (formGrant === undefined) {
           formGrant = Reflect.apply(issueGrant, site, [{operation: KINTONE_FORM_READ_OPERATION,

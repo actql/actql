@@ -1,3 +1,4 @@
+import {processRuntime} from '../host-node/process-channel-test-fixture.mjs';
 import {serveManagedExecution} from '../host-node/worker-channel.mjs';
 import {openDelegatedFile} from './delegated-file.mjs';
 import {consumeDelegatedFile} from './delegated-reader.mjs';
@@ -31,4 +32,4 @@ serveManagedExecution((async (request: FixtureRequest, signal: AbortSignal, cont
     const report = await writer.seal();
     return await context.callHost({command: 'seal', output: request.output, report});
   } finally { await writer.close(); }
-}) as FixtureHandler, {maxBytes: 4096, maxNodes: 100, maxDepth: 10});
+}) as FixtureHandler, {maxBytes: 4096, maxNodes: 100, maxDepth: 10}, processRuntime);

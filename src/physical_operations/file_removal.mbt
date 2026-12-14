@@ -21,3 +21,17 @@ pub fn[Failure] select_file_removal(
     Ok(_) => Ok(DifferentGeneration)
   }
 }
+
+///|
+/// An absent original requires no unlink. An inspection or unlink refusal
+/// leaves acknowledgement and any later durability step with the caller.
+pub fn[Issue] unlink_observed_file(
+  inspect_original : () -> Result[Bool, Issue],
+  unlink_once : () -> Result[Unit, Issue],
+) -> Result[Unit, Issue] {
+  match inspect_original() {
+    Ok(true) => unlink_once()
+    Ok(false) => Ok(())
+    Err(issue) => Err(issue)
+  }
+}

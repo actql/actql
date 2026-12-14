@@ -78,3 +78,79 @@ test "Direct selector layout includes growing inventory and temporary capture sl
   assert_true(single.0 > empty.0 && single.1 > single.0)
   assert_true(pair.0 > single.0 && pair.1 > single.1)
 }
+
+///|
+test "capture inventory resumes with the same inputs until the original returns" {
+  let owner = client_capture_input_inventory()
+  let calls = Ref(0)
+  let current = Ref(true)
+  let input = Ref(7)
+  let collect : () -> Result[Ref[Int32], String] = () => {
+    calls.val += 1
+    if return_client_capture_inputs(owner) {
+      Err("collection was returned inside a reader")
+    } else {
+      Ok(input)
+    }
+  }
+  let first = collect_client_capture_inputs(owner, () => current.val, collect).unwrap()
+  let resumed = collect_client_capture_inputs(owner, () => current.val, collect).unwrap()
+  assert_true(physical_equal(first, input) && physical_equal(first, resumed))
+  assert_eq(calls.val, 1)
+  current.val = false
+  assert_true(
+    collect_client_capture_inputs(owner, () => current.val, collect)
+    is Err(CaptureInputChanged),
+  )
+  assert_eq(calls.val, 1)
+  assert_true(return_client_capture_inputs(owner))
+  current.val = true
+  assert_true(
+    collect_client_capture_inputs(owner, () => current.val, collect)
+    is Err(CaptureInputUnavailable),
+  )
+  assert_eq(calls.val, 1)
+}
+
+///|
+extern "js" fn throw_capture_inventory_read() -> Unit =
+  #|() => { throw new Error("CaptureInventoryReadFailed"); }
+
+///|
+test "capture inventory releases a failed or superseded collection before publishing inputs" {
+  let owner = client_capture_input_inventory()
+  let current = Ref(true)
+  let failed = query_binding_protected_call(
+    () => {
+      let _ : Result[Int32, ClientCaptureInputIssue[Unit]] = collect_client_capture_inputs(
+        owner,
+        () => current.val,
+        () => {
+          throw_capture_inventory_read()
+          Ok(1)
+        },
+      )
+      Ok(())
+    },
+    () => (),
+  )
+  assert_true(failed is Err(_))
+  assert_true(owner.state is Waiting)
+  let refused : Result[Int32, ClientCaptureInputIssue[Unit]] = collect_client_capture_inputs(
+    owner,
+    () => current.val,
+    () => {
+      current.val = false
+      Ok(2)
+    },
+  )
+  assert_true(refused is Err(CaptureInputChanged))
+  assert_true(owner.state is Waiting)
+  current.val = true
+  let retried : Result[Int32, ClientCaptureInputIssue[Unit]] = collect_client_capture_inputs(
+    owner,
+    () => current.val,
+    () => Ok(3),
+  )
+  assert_eq(retried.unwrap(), 3)
+}

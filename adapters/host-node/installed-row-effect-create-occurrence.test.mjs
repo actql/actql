@@ -218,7 +218,7 @@ function fixture({child=false,inventoryError,managed=false,constructorFailureAt,
     }}:{})};
   let aliasesRetired=false;
   const debits=[],settlements=[];
-  const managedRecipe=managed?captureInstalledEffectPlanRecipe(Object.freeze({
+  const managedRecipe=managed?captureInstalledEffectPlanRecipe(commonMoon, Object.freeze({
     memberOperations:Object.freeze([]),rowOperations:Object.freeze([
       Object.freeze({operation:'other original occurrence',extent:{}}),
       Object.freeze({operation:'construct',extent:{}})]),
@@ -951,7 +951,7 @@ test('managed Salesforce read handoff retains exact issuer originals across memb
   const grant = Object.freeze({grant: {}, scope: {operation: 'salesforce:record:observe'}});
   const decision = {action: 'dispatch'}, approval = {}, credential = {}, calls = [];
   const target = {id: 'original'}, versionCid = cid('a'), current = {};
-  const selectedRecipe = captureInstalledEffectPlanRecipe(Object.freeze({
+  const selectedRecipe = captureInstalledEffectPlanRecipe(commonMoon, Object.freeze({
     memberOperations: Object.freeze([Object.freeze({operation: 'describe', extent: {}})]),
     rowOperations: Object.freeze([Object.freeze({operation: 'observe', extent: {}}),
       Object.freeze({operation: 'write', extent: {}})]),

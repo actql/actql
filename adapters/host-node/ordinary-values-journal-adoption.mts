@@ -4,6 +4,8 @@ import {join} from 'node:path';
 import {checked} from '../host-common/runtime-result.mjs';
 import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
 import {prepareLocalPayloadArea} from '../connectors/local/site/root-payload-area.mjs';
+import type {RootPayloadWriterRuntime} from '../connectors/local/site/root-filesystem-write.mjs';
+import type {RootFileReaderRuntime} from '../connectors/local/site/root-filesystem.mjs';
 import {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {LocalSqliteFileIdentity} from '../store-local/local-sqlite-store.mjs';
@@ -16,7 +18,7 @@ import {prepareOrdinaryValuesProjectSource, readOrdinaryValuesProjectSource, sel
 import type {NodeValuesAccountSubject} from './client-values-journal-adoption.mjs';
 import {openNodeValuesJournal, type NodeValuesJournal, type NodeValuesJournalStartupScope, type NodeValuesStateLoan}
   from './client-values-journal-bootstrap.mjs';
-import type {InstalledAccountOriginals, prepareCanonicalStandardAccount}
+import type {prepareCanonicalStandardAccount}
   from './ordinary-local-account.mjs';
 
 type AccountFrame = ReturnType<NonNullable<Parameters<typeof prepareCanonicalStandardAccount>[3]>['begin']>;
@@ -24,7 +26,8 @@ const accountFile = 'account.json';
 const initializationFile = 'initialization.json';
 const custodyBytes = 8192;
 type ProjectSource = ReturnType<typeof readOrdinaryValuesProjectSource>;
-type JournalAccount = Pick<InstalledAccountOriginals, 'account' | 'journalStartupKind'>;
+type JournalAccount = Readonly<{account: ReturnType<typeof prepareCanonicalStandardAccount>['account'];
+  journalStartupKind: 'fresh' | 'retained'}>;
 
 function fail(): never {
   throw Object.assign(new Error('LocalAccountJournalOriginalChanged'), {code: 'LocalAccountJournalOriginalChanged'});
@@ -91,17 +94,18 @@ export type NodeValuesPublicationDatabase = Readonly<{
   observeTransactionPhysical(): PhysicalObservation;
 }>;
 
-export function openOrdinaryValuesState(root: string, native: unknown, publicationOwner: object) {
-  return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'retained');
+export function openOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
+    moon: RootPayloadWriterRuntime & RootFileReaderRuntime) {
+  return openSelectedOrdinaryValuesState(root, native, publicationOwner, moon, 'retained');
 }
 
 export function openFreshOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
-    emptyState?: LocalSqliteFileIdentity) {
-  return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'fresh', emptyState);
+    moon: RootPayloadWriterRuntime & RootFileReaderRuntime, emptyState?: LocalSqliteFileIdentity) {
+  return openSelectedOrdinaryValuesState(root, native, publicationOwner, moon, 'fresh', emptyState);
 }
 
 function openSelectedOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
-  kind: 'fresh' | 'retained', emptyState?: LocalSqliteFileIdentity) {
+  moon: RootPayloadWriterRuntime & RootFileReaderRuntime, kind: 'fresh' | 'retained', emptyState?: LocalSqliteFileIdentity) {
   assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
   const directory = join(root, localSqliteFormat.storeLocation.stateDirectory);
   let identity = emptyState;
@@ -111,7 +115,7 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     if (directoryStat?.isDirectory() !== true) return fail();
     identity = {device: directoryStat.dev, inode: directoryStat.ino};
   }
-  const lease = openLocalSqliteStateDirectory(native, root, identity);
+  const lease = openLocalSqliteStateDirectory(moon, native, root, identity);
   const fields = {kind, root, identity: lease.identity, assertCurrent: lease.assertCurrent};
   const checkpointDirectory = join(root, 'checkpoints');
   let project: ProjectSource | undefined;
@@ -207,14 +211,14 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     },
     preparePayloadArea(name: string, managed: LocalSqliteFileIdentity, assertCurrent: () => undefined) {
       if (this !== publisher || publicationDatabase === undefined) return fail();
-      return prepareLocalPayloadArea(native, join(root, localSqlitePublicationFormat.storeLocation.resultsDirectory),
+      return prepareLocalPayloadArea(moon, native, join(root, localSqlitePublicationFormat.storeLocation.resultsDirectory),
         managed, name, assertCurrent);
     },
     preparePayloadReader(assertCurrent: () => undefined, transaction?: true) {
       if (this !== publisher || project === undefined || publicationDatabase === undefined) return fail();
       const store = publicationDatabase.store;
       if (transaction === true) store.assertTransactionCurrent();
-      return prepareLocalPayloadReader(native, join(root, localSqlitePublicationFormat.storeLocation.resultsDirectory),
+      return prepareLocalPayloadReader(moon, native, join(root, localSqlitePublicationFormat.storeLocation.resultsDirectory),
         project.results.identity, transaction === true ? () => {
           assertCurrent();
           return store.assertTransactionCurrent();

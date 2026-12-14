@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import * as moon from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../../host-common/runtime-core.mjs';
 import {checked} from '../../host-common/runtime-result.mjs';
-import {openLocalPublicationStore} from '../../store-local/publication-store.mjs';
+import {openCombinedWorkspaceContent} from './workspace-combined-content-store.fixture.mjs';
 import {issueStoredGeneratedContent} from '../generated-content-holding.mjs';
 import {runGeneratedContentPrefix, stopGeneratedContentPrefix} from '../generated-content-write.mjs';
 
@@ -37,11 +37,10 @@ const bodies = {registry: checked(moon.clientPrepareInstalledSequenceContracts(r
 export async function createGeneratedContentFixture(t, options = {}) {
   const directory = options.directory ?? await mkdtemp(join(tmpdir(), 'actql-generated-content-'));
   if (options.directory !== undefined) await mkdir(directory, {recursive: true});
-  const configuration = {directory, storeAuthorityCid: token('1'),
+  const configuration = {directory,
     capacityBytes: 65536, maxObjectBytes: options.maxObjectBytes ?? 8192, maxObjects: 20,
     maxContractNodes: 1000, maxContractDepth: 32};
-  const store = await openLocalPublicationStore(configuration,
-    runtime.publicationControl, options.durability?.(directory));
+  const store = await openCombinedWorkspaceContent(configuration);
   t.after(async () => {
     // Erasing the ownership record first is not successful release. Keep the
     // actual fixture/custody on failed close instead of hiding false cleanup.
@@ -81,7 +80,7 @@ export async function createGeneratedContentFixture(t, options = {}) {
   const completed = await control.writeInput(bindInput(encoder), 1000 - work, chargeWork, undefined, writer);
   assert.deepEqual(completed, {name: 'empty.csv', mediaType: 'text/csv',
     contentCid: hash('id\n'), sizeBytes: 3, rowCount: 0});
-  const binding = {content_store_id: 'fixture', content_store_cid: token('1'),
+  const binding = {content_store_id: 'fixture', content_store_cid: store.storeAuthorityCid,
     workspace_scope_cid: token('2'), storage_scope: 'workspace',
     retention_class: 'fixture', availability_evidence_cid: token('3'),
     effective_data_policy_cid: token('4'), data_classification: 'internal',
@@ -109,4 +108,3 @@ export async function createGeneratedContentFixture(t, options = {}) {
     revoke: () => { allowed = false; },
     authorityChecks: () => authorityChecks};
 }
-

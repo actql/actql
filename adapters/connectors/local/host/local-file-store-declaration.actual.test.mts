@@ -207,7 +207,7 @@ async function storeOwnerFixture({withMapping=true,driverKinds=['command'],conti
   const driverLimits={...LOCAL_STORE_LIMITS,maxFileBytes:1000000};
   const resources={bindRunOriginal:()=>runOriginal,
     assertCurrent(value: object){assert.strictEqual(value,runOriginal);},limits:()=>driverLimits};
-  const local=withLocalDriver?createLocalFileStoreDriver({
+  const local=withLocalDriver?createLocalFileStoreDriver({moon,
     entry:{connection:'local',limits:{maxPathBytes:4096,maxFileBytes:1000000}} as DriverInput['entry'],
     target: target!,command,bindingCid:'sha256:'+'b'.repeat(64),principalId:'component',
     authorization:{} as DriverInput['authorization'],assertCurrent(){},resources,limits:driverLimits,

@@ -265,3 +265,88 @@ test "record-state digest uses original UTF8 value spans without reconstructing 
     ),
   )
 }
+
+///|
+test "Salesforce HTTP admission and target evidence agree across Host targets" {
+  let (catalog, binding) = write_test_observation()
+  let request = prepare_single_write_request(
+    write_request_body(WriteUpdateById),
+    "v66.0",
+    RecordId("001000000000001"),
+    write_request_test_limits(),
+  ).unwrap()
+  let scope : SalesforceHttpScope = {
+    operation: "salesforce:record:update",
+    namespace_id: binding.namespace_id,
+    principal: binding.principal,
+    environment: binding.environment,
+    site_key: binding.site_key,
+    site_generation: binding.site_generation,
+    connector_registration: binding.connector_registration,
+    connector_revision: binding.connector_revision,
+    resource_origin: binding.resource_origin,
+    run_invocation_cid: binding.run_invocation_cid,
+    dispatch_request_cid: binding.dispatch_request_cid,
+  }
+  let write = authorize_single_write_http(
+    request,
+    catalog,
+    binding.org_id,
+    scope,
+  ).unwrap()
+  assert_eq(write.verb, "PATCH")
+  assert_eq(write.body, Some("{\"Optional_Value__c\":\"value\"}"))
+  let target_scope = { ..scope, operation: "salesforce:record:observe", }
+  let read = authorize_target_observation_http(
+    request,
+    catalog,
+    binding.org_id,
+    target_scope,
+    false,
+  ).unwrap()
+  assert_eq(read.verb, "GET")
+  assert_eq(read.path, write.path)
+  assert_eq(read.body, None)
+  assert_true(
+    authorize_target_observation_http(
+      request,
+      catalog,
+      binding.org_id,
+      { ..target_scope, site_generation: target_scope.site_generation + 1, },
+      false,
+    )
+    is Err(ForeignRequest),
+  )
+  assert_true(
+    authorize_target_observation_http(
+      request,
+      catalog,
+      binding.org_id,
+      target_scope,
+      true,
+    )
+    is Err(AccountConditionalUnavailable),
+  )
+  let reply = @utf8.encode(
+    "{\"Id\":\"001000000000001AAA\",\"Optional_Value__c\":\"old\"}",
+  )
+  let limits = target_observation_test_limits()
+  let optional = project_target_http(request, 200, reply, limits, true)
+    .unwrap()
+    .unwrap()
+  let required = project_target_http(request, 200, reply, limits, false)
+    .unwrap()
+    .unwrap()
+  assert_eq(
+    target_observation_version_cid(optional),
+    target_observation_version_cid(required),
+  )
+  assert_eq(target_observation_response_sha256(required), @sha.hex(reply))
+  assert_true(
+    project_target_http(request, 404, reply, limits, true) is Ok(None),
+  )
+  assert_true(
+    project_target_http(request, 404, reply, limits, false)
+    is Err(ProjectionFailure(InvalidRecord)),
+  )
+}

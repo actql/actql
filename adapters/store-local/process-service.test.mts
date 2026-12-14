@@ -5,7 +5,7 @@ import {mkdtemp, readdir, rmdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {startManagedExecution} from '../host-node/process-channel.mjs';
+import {startManagedExecution} from '../host-node/process-channel-test-fixture.mjs';
 import {createProcessRetainedStore} from './process-service.mjs';
 
 async function fixture(t: TestContext, options: Partial<Parameters<typeof createProcessRetainedStore>[0]> = {}) {

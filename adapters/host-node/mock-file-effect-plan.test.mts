@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {clientAdmitInstalledEffectRecipe} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
@@ -98,9 +99,10 @@ test('ordinary constructors still refuse a Promise instead of borrowing the owne
   assert.equal(f.counts().completed, 0); f.aliases(); assert.equal(child.release(), true);
 });
 
-test('non-HTTP target phases have distinct original constructor slots and reject aliasing another role', () => {
+test('non-HTTP target phases have distinct original constructor slots and reject invalid owned reads', async t => {
   const capacities = Array.from({length: 6}, () => ({}));
   const moon = {
+    clientAdmitInstalledEffectRecipe,
     clientProgramInstalledSourceConstructionCapacity: () => ({$tag: 1, _0: {}}),
     clientProgramInstalledEffectControlWireBound: () => ({$tag: 1, _0: 1024}),
     clientProgramInstalledPhysicalWriteRecipeCapacitiesWithRequest: () => ({$tag: 1, _0: capacities}),
@@ -117,11 +119,23 @@ test('non-HTTP target phases have distinct original constructor slots and reject
     {phase: 'capture-target', operationIndex: 2}, {phase: 'apply-target', operationIndex: 3},
     {phase: 'resume-target', operationIndex: 4}]);
   assert.equal(recipe.requestConstruction!.operationIndex, 0); assert.equal(recipe.physicalWrite!.operationIndex, 1);
-  for (const operations of [[{phase: 'capture-target', operationIndex: 0}],
-    [{phase: 'capture-target', operationIndex: 2}, {phase: 'apply-target', operationIndex: 2}],
-    [{phase: 'capture-target', operationIndex: 2}, {phase: 'capture-target', operationIndex: 3}]]) {
-    assert.throws(() => captureInstalledEffectPlanRecipe({...recipe, ownedReadOperations: operations}, 7),
-      {code: 'InvalidInstalledEffectPlanRecipe'});
+  const original = recipe.ownedReadOperations!;
+  const [capture, apply, resume] = original;
+  const cases = [
+    ['a read reuses the request constructor slot',
+      [Object.freeze({...capture, operationIndex: recipe.requestConstruction!.operationIndex}), apply, resume]],
+    ['two reads reuse one operation slot',
+      [capture, Object.freeze({...apply, operationIndex: capture.operationIndex}), resume]],
+    ['two reads use the same phase', [capture, Object.freeze({...apply, phase: capture.phase}), resume]],
+    ['every read index is missing', new Array<typeof capture>(original.length)],
+    ['the middle read index is missing', [capture, , resume]],
+  ] as const;
+  for (const [name, operations] of cases) {
+    await t.test(name, () => {
+      const candidate = Object.freeze({...recipe, ownedReadOperations: Object.freeze(operations)});
+      assert.throws(() => captureInstalledEffectPlanRecipe(moon, candidate, 7),
+        {code: 'InvalidInstalledEffectPlanRecipe'});
+    });
   }
 });
 

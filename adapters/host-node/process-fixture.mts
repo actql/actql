@@ -1,3 +1,4 @@
+import {processRuntime} from './process-channel-test-fixture.mjs';
 import { serveManagedExecution } from './worker-channel.mjs';
 
 type FixtureRequest = {command?: unknown; value?: unknown};
@@ -17,4 +18,4 @@ serveManagedExecution(async (request, signal, context) => {
     });
     default: throw Error('Unsupported test command');
   }
-}, { maxBytes: 4096, maxNodes: 100, maxDepth: 10 });
+}, { maxBytes: 4096, maxNodes: 100, maxDepth: 10 }, processRuntime);

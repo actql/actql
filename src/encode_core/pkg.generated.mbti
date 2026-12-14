@@ -38,6 +38,8 @@ pub fn cancel_string_value(StringEmitCursor) -> Unit
 
 pub fn cancel_writer(Writer) -> Unit
 
+pub fn canonical_small_integer_byte_count(Double) -> Int32?
+
 pub fn check_array_hash_mirror(ArrayHashMirror) -> Unit raise EncodeFailure
 
 pub fn comparing_writer(String, Int32, Int32, Int32) -> Writer raise EncodeFailure

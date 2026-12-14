@@ -18,6 +18,8 @@ pub fn classify_credential_http_outcome(Method, CredentialHttpEvidence) -> Crede
 
 pub fn classify_http_completion(HttpCompletion, Bool) -> Result[Unit, HttpResponseIssue]
 
+pub fn[Response, Issue] classify_write_http_projection(Bool, Result[Response, Issue]) -> WriteHttpObservation[Response, Issue]
+
 pub fn client_credential_http_admission(String, String, Bool, Double, Double, (Double, String)?, () -> (Array[(String, String)], Array[String])) -> Result[CredentialRequestTarget, CredentialHttpAdmissionIssue]
 
 pub fn credential_http_header_counts(Int32, Int32) -> Result[Unit, CredentialHttpAdmissionIssue]
@@ -281,6 +283,12 @@ pub(all) struct Response {
   status : Int32
   headers : Array[(String, String)]
   body : Bytes
+}
+
+pub(all) enum WriteHttpObservation[Response, Issue] {
+  Classified(Response)
+  Unclassified(Issue)
+  UntypedProviderResponse(Issue)
 }
 
 // Type aliases

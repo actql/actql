@@ -48,3 +48,15 @@ pub(all) enum NativeDuckDBParameter {
   DateValue(Int32)
   TimestampValue(Int64)
 }
+
+///|
+pub fn observed_native_duckdb_failure(
+  status : Int32,
+  error : () -> String,
+) -> NativeDuckDBIssue {
+  match @operation.classify_fetch(false, 0L, true, status == 3, status == 2) {
+    ReadCapacity => CapacityExceeded
+    ReadClosed => Closed
+    _ => Query(error())
+  }
+}

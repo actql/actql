@@ -1,3 +1,4 @@
+import {checked} from '../host-common/runtime-result.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {connection, fixture, input, normalizationManagerFixture, ok} from './request-preparation-parent.fixture.mjs';
@@ -1601,7 +1602,7 @@ test('captured Pure Request keeps its original compiler input before Source Plan
 async function originalCapturedRequest({moduleFailure, adoptFailure, sourceFreeMaxWork} = {}) {
   const f = await fixture({sourceFreeMaxWork}), moon = f.context.runtime, request = {}, prepared = {}, holder = {}, identity = {}, plan = {}, value = {};
   const events = []; let retiring = false, returned = false;
-  f.originals.installation = {sequenceContractOriginal: {moon, admission: {}}};
+  f.originals.installation = {sequenceContractOriginal: {moon, admission: {}, contracts: {values: "", expression: "", ordered: ""}}};
   const originalInput = {version: 'actql/0.1', id: 'source-compute',
     results: {answer: {from: {result: 'r', stage: 'compute'}}}, stages: [
       {id: 'acquire', inputs: {remote: {connector: 'crm/main', resource: 'r'}},
@@ -1624,13 +1625,39 @@ async function originalCapturedRequest({moduleFailure, adoptFailure, sourceFreeM
   moon.clientProgramRequestParametersOriginal = () => ok(undefined);
   moon.clientProgramPrepareRequestProgramModuleBody = () => assert.fail('no Source-free module for captured Program');
   moon.clientProgramAdoptRequestProgramPreparation = () => assert.fail('no Source-free adoption for captured Program');
-  moon.clientProgramPrepareRequestCaptureModuleBody = function(parent, input, selected) {
-    assert.equal(this, moon); assert.equal(parent, f.parent); assert.equal(input, receipt); assert.equal(selected, plan);
-    events.push('module'); if (moduleFailure) throw moduleFailure; return ok(undefined);
+  const phases = {
+    module() {
+      events.push('module');
+      if (moduleFailure) throw moduleFailure;
+      return ok(undefined);
+    },
+    adopt() {
+      events.push('adopt');
+      if (adoptFailure) throw adoptFailure;
+      return ok(value);
+    },
   };
-  moon.clientProgramAdoptRequestCapturePreparation = function(parent, selected) {
-    assert.equal(this, moon); assert.equal(parent, f.parent); assert.equal(selected, identity);
-    events.push('adopt'); if (adoptFailure) throw adoptFailure; return ok(value);
+  moon.clientProgramPrepareAndAdoptRequestCapture = function(parent, input, program, selected, contracts,
+      _values, _fragment, _ordered, retained, timed, readInventory, invoke, current) {
+    assert.equal(this, moon); assert.equal(parent, f.parent); assert.equal(input, receipt);
+    assert.equal(program, prepared); assert.equal(selected, identity);
+    assert.equal(contracts, f.originals.installation.sequenceContractOriginal.admission);
+    const module = phases.module, adopt = phases.adopt;
+    let invocation;
+    if (timed) {
+      current();
+      const artifact = checked(moon.clientProgramPrepareRequestProgramCompilation(parent, input, contracts, retained));
+      current();
+      checked(moon.clientProgramReserveRequestQueryTimeInvocation(parent, input, artifact));
+      current();
+      invocation = invoke(artifact);
+      current();
+    }
+    const inventory = readInventory();
+    assert.equal(inventory, plan);
+    current();
+    const completed = module(invocation);
+    return completed.$tag === 0 ? completed : adopt();
   };
   const abort = moon.clientProgramAbortRequestPreparation;
   moon.clientProgramAbortRequestPreparation = parent => {
@@ -1642,7 +1669,7 @@ async function originalCapturedRequest({moduleFailure, adoptFailure, sourceFreeM
     assert.equal(original, holder); assert(retiring); assert(!returned);
     returned = true; events.push('return'); return ok(true);
   };
-  return {...f, moon, request, prepared, identity, plan, value, receipt, events,
+  return {...f, moon, request, prepared, identity, plan, value, receipt, events, phases,
     failedCleanup: async () => {f.view.finishSourceProducer(receipt, 'failed'); await f.view.close();},
     retireAdopted: async () => {
       retiring = true; f.view.severPreparation(prepared, f.original);
@@ -1659,7 +1686,7 @@ test('captured Request completes one original Plan and adopts its same parent wi
     constructors++;
     assert.throws(() => f.view.adoptCapturePreparation(f.prepared, f.request, f.identity, construct),
       {code: 'ForeignInstalledSourceProducer'});
-    f.moon.clientProgramPrepareRequestCaptureModuleBody = f.moon.clientProgramAdoptRequestCapturePreparation =
+    f.moon.clientProgramPrepareAndAdoptRequestCapture =
       () => assert.fail('original Core methods and namespace receiver were captured before constructor entry');
     return f.plan;
   };
@@ -1699,9 +1726,7 @@ test('captured Request keeps original failed completion or adoption without repl
 
 test('captured Request constructs its accounted module before original Run adoption on the same borrow', async () => {
   const f = await originalCapturedRequest(), seen = [];
-  f.moon.clientProgramPrepareRequestCaptureModuleBody = function(parent, input, plan) {
-    assert.equal(this, f.moon); assert.equal(parent, f.parent);
-    assert.equal(input, f.receipt); assert.equal(plan, f.plan);
+  f.phases.module = function() {
     seen.push('accounted-module'); return ok(undefined);
   };
   f.moon.clientProgramCompleteRequestCapturePreparation = () => assert.fail('bare Plan completion bypassed original accounted compilation');
@@ -1710,7 +1735,7 @@ test('captured Request constructs its accounted module before original Run adopt
   try {
     run = f.view.adoptCapturePreparation(f.prepared, f.request, f.identity, () => {
       seen.push('construct');
-      f.moon.clientProgramPrepareRequestCaptureModuleBody = () => assert.fail('original module receiver/method was not captured');
+      f.moon.clientProgramPrepareAndAdoptRequestCapture = () => assert.fail('original method was not captured');
       return f.plan;
     });
     assert.equal(run.value, f.value); assert.equal(run.original, f.original);
@@ -1726,7 +1751,7 @@ test('captured Request constructs its accounted module before original Run adopt
 
 test('captured Request refuses absent accounted module before invoking its Plan constructor', async () => {
   const f = await originalCapturedRequest();
-  f.moon.clientProgramPrepareRequestCaptureModuleBody = undefined;
+  f.moon.clientProgramPrepareAndAdoptRequestCapture = undefined;
   f.moon.clientProgramCompleteRequestCapturePreparation = () => assert.fail('retired bare completion is not a fallback');
   await f.view.fundedPreparation(f.request, undefined);
   let constructors = 0;
@@ -1740,9 +1765,7 @@ test('captured Request refuses absent accounted module before invoking its Plan 
 test('captured Request retains the original unclassified module issue and never retries construction', async () => {
   const f = await originalCapturedRequest(), issue = new Error('original module refusal');
   const outcome = {$tag: 0, _0: issue}; let constructors = 0, modules = 0, projections = 0;
-  f.moon.clientProgramPrepareRequestCaptureModuleBody = function(parent, input, plan) {
-    assert.equal(this, f.moon); assert.equal(parent, f.parent);
-    assert.equal(input, f.receipt); assert.equal(plan, f.plan); modules++; return outcome;
+  f.phases.module = function() { modules++; return outcome;
   };
   f.moon.clientProgramRequestProgramModuleIssueCode = function(actual) {
     assert.equal(this, f.moon); assert.equal(actual, outcome); projections++; return undefined;
@@ -1981,14 +2004,29 @@ async function originalTimedRequest({captured=false, sourceFreeMaxWork, compilat
     assert.equal(this,f.moon);assert.equal(parent,f.parent);assert.equal(input,f.receipt);assert.equal(original,artifact);
     f.events.push('invocation-backing');if(invocationBackingFailure)throw invocationBackingFailure;return ok(undefined);
   };
-  const module=function(...args){
-    assert.equal(this,f.moon);assert.equal(args[0],f.parent);assert.equal(args[1],f.receipt);
-    if(captured){assert.equal(args[2],f.plan);assert.equal(args[3],option);assert.equal(args.length,4);}
-    else {assert.equal(args[2],f.originals.installation.sequenceContractOriginal.admission);assert.equal(args[3],false);assert.equal(args[4],option);assert.equal(args[5],f.context.sourceFreeMaxWork);assert.equal(args.length,6);}
-    f.events.push('timed-module');if(moduleFailure)throw moduleFailure;return ok(undefined);
+  const completeModule = () => {
+    f.events.push('timed-module');
+    if (moduleFailure) throw moduleFailure;
+    return ok(undefined);
   };
-  f.moon[captured?'clientProgramPrepareRequestCaptureModuleBody':'clientProgramPrepareRequestProgramModuleBody']=module;
-  if(!captured)f.moon.clientProgramAdoptRequestProgramPreparation=function(parent,identity){assert.equal(this,f.moon);assert.equal(parent,f.parent);assert.equal(identity,f.identity);f.events.push('adopt');return ok(f.value);};
+  if (captured) {
+    f.phases.module = invocation => {
+      assert.equal(invocation, option);
+      return completeModule();
+    };
+  } else {
+    f.moon.clientProgramPrepareRequestProgramModuleBody = function(parent, input, contracts, retained, invocation, maxWork) {
+      assert.equal(this, f.moon); assert.equal(parent, f.parent); assert.equal(input, f.receipt);
+      assert.equal(contracts, f.originals.installation.sequenceContractOriginal.admission);
+      assert.equal(retained, false); assert.equal(invocation, option);
+      assert.equal(maxWork, f.context.sourceFreeMaxWork);
+      return completeModule();
+    };
+    f.moon.clientProgramAdoptRequestProgramPreparation = function(parent, identity) {
+      assert.equal(this, f.moon); assert.equal(parent, f.parent); assert.equal(identity, f.identity);
+      f.events.push('adopt'); return ok(f.value);
+    };
+  }
   const construct=actual=>{assert.equal(actual,artifact);f.events.push('bind-original');if(invocationFailure)throw invocationFailure;return option;};
   const adopt=callback=>captured?f.view.adoptCapturePreparation(f.prepared,f.request,f.identity,()=>{f.events.push('capture-plan');return f.plan;},callback):f.view.adoptPreparation(f.prepared,f.request,f.identity,callback);
   return {...f,artifact,option,captured,construct,adopt};
@@ -2002,8 +2040,7 @@ test('timed Request original defers module through one borrower and forwards opa
       assert.deepEqual(f.events,['check','borrow','requires-time']);
       run=f.adopt(actual=>{
         assert.throws(()=>f.adopt(f.construct),{code:'ForeignInstalledSourceProducer'});
-        f.moon[captured?'clientProgramPrepareRequestCaptureModuleBody':'clientProgramPrepareRequestProgramModuleBody']=()=>assert.fail('replaced module');
-        if(captured)f.moon.clientProgramAdoptRequestCapturePreparation=()=>assert.fail('replaced adopt');
+        f.moon[captured?'clientProgramPrepareAndAdoptRequestCapture':'clientProgramPrepareRequestProgramModuleBody']=()=>assert.fail('replaced preparation');
         return f.construct(actual);
       });
       assert.equal(run.value,f.value);assert.equal(run.original,f.original);
@@ -2028,12 +2065,12 @@ test('timed Request original retains compiler invocation and module failures wit
   }
 });
 
-test('timed Request original refuses absent handoff or compiler before any module or adoption',async()=>{
-  for(const captured of [false,true])for(const missing of ['callback','compiler']){
+test('timed Request original refuses an absent handoff or preparation entry before adoption',async()=>{
+  for(const captured of [false,true])for(const missing of ['callback','preparation']){
     const f=await originalTimedRequest({captured});
     try{
       await f.view.fundedPreparation(f.request,undefined);
-      if(missing==='compiler')f.moon.clientProgramPrepareRequestProgramCompilation=undefined;
+      if(missing==='preparation')f.moon[captured?'clientProgramPrepareAndAdoptRequestCapture':'clientProgramPrepareRequestProgramCompilation']=undefined;
       assert.throws(()=>f.adopt(missing==='callback'?undefined:f.construct),{code:'NodeManagedRunRuntimeUnavailable'});
       assert(!f.events.includes('artifact'));assert(!f.events.includes('bind-original'));assert(!f.events.includes('timed-module'));assert(!f.events.includes('adopt'));
     }finally{await f.failedCleanup();}
@@ -2051,8 +2088,8 @@ test('timed whole Source manager hands the same opaque invocation to Plan before
   const f=await originalTimedRequest({captured:true});let run;
   try{
     await f.view.fundedPreparation(f.request,undefined);
-    run=f.view.adoptCapturePreparation(f.prepared,f.request,f.identity,invocation=>{
-      assert.equal(invocation,f.option);f.events.push('exact-timed-plan');return f.plan;
+    run=f.view.adoptCapturePreparation(f.prepared,f.request,f.identity,()=>{
+      f.events.push('exact-timed-plan');return f.plan;
     },f.construct);
     assert.equal(run.value,f.value);
     assert.deepEqual(f.events,['check','borrow','requires-time','artifact','invocation-backing','bind-original','exact-timed-plan','timed-module','adopt']);

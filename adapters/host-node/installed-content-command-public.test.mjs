@@ -22,7 +22,7 @@ test(`public ${entrance} ${format} Content COMMAND waits for approval and physic
   await generated.store.commitPhysicalHolding(generated.holding, [generated.physical.prepared]);
   await generated.issue();
   const keys = generateKeyPairSync('ed25519');
-  const value = await openContentCommandHost({scratch, generated, keys, entrance});
+  const value = await openContentCommandHost({scratch, generated, keys, entrance, allowCheckpointReview: true});
   const {client, close, fixture, events, targetPath} = value;
   const source = format === 'program' ? fixture.program : contentCommandSource({format});
   const content = JSON.parse(generated.description.wire);
@@ -47,6 +47,19 @@ test(`public ${entrance} ${format} Content COMMAND waits for approval and physic
   await assert.rejects(readFile(targetPath), {code: 'ENOENT'});
   const checkpoint = (await client.checkpoints()).items.find(item => item.kind === 'effect_set');
   assert.ok(checkpoint);
+  const review = await client.reviewCheckpoint(checkpoint);
+  assert.equal(review.artifactCid, checkpoint.reviewProjectionCid);
+  const preview = JSON.parse(new TextDecoder().decode(review.bytes));
+  assert.equal(preview.effect_preview_cid, checkpoint.requiredArtifact.cid);
+  assert.deepEqual(preview.displayed_scope.effects, [
+    {effect_id: 'upload', kind: 'command', count: 1, target: 'file'},
+  ]);
+  assert.equal(preview.displayed_rows.length, 1);
+  const [row] = preview.displayed_rows;
+  assert.deepEqual(row.target_row_identity, destination);
+  assert.deepEqual(row.intended_changes, {state: 'present', value: {name: 'approved.csv', content}});
+  assert.equal(value.reads(), 1);
+  assert.equal(value.sends(), 0);
   const answer = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
     {signer: {keyId: 'reviewer', reviewerId: 'reviewer', authorityScopeCid: run.ref.authorityScopeCid,
       sign: bytes => sign(null, bytes, keys.privateKey)}});

@@ -88,7 +88,7 @@ type ConstructContentGraph = (parent: unknown, receipt: object, admission: unkno
 type CompileContentGraph = (parent: unknown, receipt: object, graph: unknown, admission: unknown) => unknown;
 type PlanConstructor = (parent: unknown, receipt: object) => unknown;
 type InvocationConstructor = (artifact: unknown) => unknown;
-type CapturePlanConstructor = (invocation?: unknown) => unknown;
+type CaptureInventoryRead = () => readonly unknown[];
 export type CapturedTaskJournalVisit = (compilation: object, issue: (compiled: object, definition: object,
   fund: (purpose: string, bytes: number, nodes: number, depth: number) => boolean) => unknown) => boolean;
 type RetainedContentPreparation = NonNullable<OrdinarySourceRequestState['contentPreparation']> & {
@@ -156,10 +156,11 @@ type ModelScopePreparation = (parent: unknown, receipt: object, plan: unknown,
 type RequestRunRuntime = Readonly<{
   clientProgramReservePublication(run: unknown, prepared: object): unknown;
   clientProgramInstalledManagedRunCompilationOriginal(run: unknown, prepared: object): unknown;
-  clientProgramPrepareRequestCaptureModuleBody?(parent: unknown, receipt: object, plan: unknown, invocation?: unknown): unknown;
-  clientProgramWithCapturedTaskJournalMaterials?(parent: unknown, receipt: object, identity: unknown,
-    visit: CapturedTaskJournalVisit): unknown;
-  clientProgramAdoptRequestCapturePreparation?(parent: unknown, identity: unknown): unknown;
+  clientProgramPrepareAndAdoptRequestCapture?(parent: unknown, receipt: object, prepared: object,
+    identity: unknown, admission: unknown, values: string, fragment: string | undefined,
+    ordered: string | undefined, retainedOutput: boolean, timed: boolean, readInventory: CaptureInventoryRead,
+    constructInvocation: InvocationConstructor | undefined, current: () => void,
+    captureJournal: CapturedTaskJournalVisit | undefined): unknown;
   clientProgramAdoptRequestProgramPreparation?(parent: unknown, identity: unknown): unknown;
   clientProgramPrepareRequestModelsReadScopesWithPlannedQuantities?: ModelScopePreparation;
   clientProgramPrepareRequestModelsReadScopes?: ModelScopePreparation;
@@ -1676,7 +1677,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
         throw cause;
       }
     },
-    adoptCapturePreparation(prepared: object, request: object, identity: unknown, constructPlan: CapturePlanConstructor,
+    adoptCapturePreparation(prepared: object, request: object, identity: unknown, readInventory: CaptureInventoryRead,
         constructInvocation: InvocationConstructor | undefined, captureJournal?: CapturedTaskJournalVisit) {
       current();
       const producer = producerForRequest(request), state = producer?.preparation;
@@ -1684,51 +1685,38 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
       if (state === undefined) return undefined; // Other purposes retain their existing owner.
       if (state.prepared !== prepared || state.holder === undefined || state.adopting ||
           state.compilationKind !== 'effect_free' || state.compilationFamily !== 'pure' || !(state.acquisitionCount! > 0) ||
-          typeof constructPlan !== 'function') {
+          typeof readInventory !== 'function') {
         fail('ForeignInstalledSourceProducer');
       }
       const moon = state.context.runtime;
-      const contracts = originals.installation!.sequenceContractOriginal;
-      const prepareModule = moon.clientProgramPrepareRequestCaptureModuleBody;
+      const original = originals.installation!.sequenceContractOriginal;
+      const contracts = original?.contracts;
+      const prepare = moon.clientProgramPrepareAndAdoptRequestCapture;
       const projectIssue = moon.clientProgramRequestProgramModuleIssueCode;
-      const adopt = moon.clientProgramAdoptRequestCapturePreparation;
-      if (typeof prepareModule !== 'function' || typeof projectIssue !== 'function' ||
-          typeof adopt !== 'function') fail('NodeManagedRunRuntimeUnavailable');
+      if (typeof prepare !== 'function' || typeof projectIssue !== 'function' || original?.moon !== moon ||
+          contracts === undefined || (state.requiresQueryTime && typeof constructInvocation !== 'function')) {
+        fail('NodeManagedRunRuntimeUnavailable');
+      }
       if (moon.clientProgramPreparationBorrowRead(state.holder) !== prepared) {
         fail('ForeignInstalledSourceProducer');
       }
+      const assertOriginal = () => {
+        current();
+        if (producer!.finished || producer!.preparation !== state || state.prepared !== prepared ||
+            originals.installation!.sequenceContractOriginal !== original) {
+          fail('ForeignInstalledSourceProducer');
+        }
+      };
       const run: RegisteredRun = {prepared, request, producer: producer!, purpose: 'source-compute', model: undefined,
         effectful: false, content: undefined, original: state.original,
         children: [], fileIdentity: undefined, value: undefined};
       state.adopting = true;
       try {
-        registerRequestRun(run, () => {
-          // This private Host constructor uses its already retained Source
-          // inventory, on the same input reservation. It is not a capacity or
-          // authorization callback, and does not run for another purpose.
-          const invocation = originalTimedInvocation(state, producer!, prepared, constructInvocation, contracts);
-          const plan = state.requiresQueryTime ? constructPlan(invocation) : constructPlan();
-          state.capturePlan = plan;
-          current();
-          if (producer!.finished || producer!.preparation !== state || state.prepared !== prepared) {
-            fail('ForeignInstalledSourceProducer');
-          }
-          // The SAME Request already backs this Plan and retains its input borrow.
-          // Construct/measure its original compilation before adoption; bare
-          // completion would lose that artifact and force later re-preparation.
-          checkedRequestProgramPreparation(moon,
-            Reflect.apply(prepareModule, moon, state.requiresQueryTime
-              ? [state.parent, producer!.receipt, plan, invocation] : [state.parent, producer!.receipt, plan]),
-            projectIssue);
-          if (captureJournal !== undefined) {
-            checked(moon.clientProgramWithCapturedTaskJournalMaterials!(
-              state.parent, producer!.receipt, identity, captureJournal));
-          }
-          return checked(Reflect.apply(adopt, moon, [state.parent, identity]));
-        });
-        // The actual Core Run now retains this same Plan. Do not keep a
-        // second strong Plan root after its completed handoff.
-        state.capturePlan = undefined;
+        registerRequestRun(run, () => checkedRequestProgramPreparation(moon,
+          prepare.call(moon, state.parent, producer!.receipt, prepared, identity, original.admission,
+            contracts.values, contracts.expression, contracts.ordered,
+            state.context.retainedRelationOutput, state.requiresQueryTime === true, readInventory,
+            constructInvocation, assertOriginal, captureJournal), projectIssue));
         return run;
       } catch (cause) {
         state.adopting = false;
@@ -2232,7 +2220,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
       producer!.body = producer!.request = producer!.snapshotPublication = undefined;
       run.prepared = run.request = undefined;
       state.prepared = state.snapshot = state.snapshotDocument = state.parametersCursor = undefined;
-      state.capturePlan = state.effectPlan = run.operationPlan = run.content = undefined;
+      state.effectPlan = run.operationPlan = run.content = undefined;
       state.effectMaterials = undefined;
       state.authoringContextOriginal = undefined;
       state.modelProviderBinding = state.modelSourceCoordinates = undefined;

@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn[Issue] publish_renamed_file(() -> Result[Unit, Issue], () -> Unit, () -> Result[Unit, Issue]) -> Result[Unit, Issue]
+
 pub fn[Issue] replace_admitted_file(FileReplacementSteps[Issue]) -> Result[Unit, Issue]
 
 // Errors

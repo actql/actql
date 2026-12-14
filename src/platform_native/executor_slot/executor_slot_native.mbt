@@ -45,6 +45,9 @@ extern "C" fn slot_spawn_duplex_ffi(
 extern "C" fn slot_wait_ffi(pid : Int32, block : Int32) -> Int32 = "actql_executor_slot_wait"
 
 ///|
+extern "C" fn slot_interrupted_errno_ffi() -> Int32 = "actql_executor_slot_interrupted_errno"
+
+///|
 extern "C" fn slot_signal_ffi(pid : Int32, signal_number : Int32) -> Int32 = "actql_executor_slot_signal"
 
 ///|
@@ -64,7 +67,7 @@ struct NativeExecutorSlot {
 /// its descendants, until the last of them exits.
 struct NativeExecutorSlotChild {
   pid : Int32
-  mut exit : NativeExecutorSlotExit?
+  lifetime : @physical.ProcessLifetime[NativeExecutorSlotExit]
 }
 
 ///|
@@ -238,7 +241,7 @@ fn NativeExecutorSlot::record_spawn_result(
   let close_status = slot_close_ffi(self.descriptor)
   self.descriptor = -1
   self.acquired = false
-  let child = { pid, exit: None, }
+  let child = { pid, lifetime: @physical.ProcessLifetime::new(), }
   if scoped is Some(original) {
     original.child = Some(child)
     original.parent_close_unknown = close_status != 0
@@ -321,21 +324,23 @@ pub fn NativeExecutorSlotChild::wait(
   self : NativeExecutorSlotChild,
   block : Bool,
 ) -> Result[NativeExecutorSlotExit?, NativeExecutorSlotIssue] {
-  if self.exit is Some(exit) {
-    return Ok(Some(exit))
-  }
-  let status = slot_wait_ffi(self.pid, if block { 1 } else { 0 })
-  let exit = if status == -2 {
-    return Ok(None)
-  } else if status >= 0 && status < 256 {
-    Exited(status)
-  } else if status >= 256 {
-    Signaled(status - 256)
-  } else {
-    return Err(WaitFailed)
-  }
-  self.exit = Some(exit)
-  Ok(Some(exit))
+  self.lifetime
+  .wait(
+    () => {
+      let status = slot_wait_ffi(self.pid, if block { 1 } else { 0 })
+      if status < 0 {
+        Err(-status)
+      } else if status == 512 {
+        Ok(None)
+      } else if status < 256 {
+        Ok(Some(Exited(status)))
+      } else {
+        Ok(Some(Signaled(status - 256)))
+      }
+    },
+    error => error == slot_interrupted_errno_ffi(),
+  )
+  .map_err(_ => WaitFailed)
 }
 
 ///|
@@ -344,7 +349,7 @@ pub fn NativeExecutorSlotChild::wait(
 pub fn NativeExecutorSlotChild::terminate(
   self : NativeExecutorSlotChild,
 ) -> Bool {
-  self.exit is None && slot_signal_ffi(self.pid, 15) == 0
+  self.lifetime.signal(() => slot_signal_ffi(self.pid, term_signal_ffi()) == 0)
 }
 
 ///|
@@ -358,19 +363,27 @@ pub fn native_current_executable() -> Result[String, NativeExecutorSlotIssue] {
 }
 
 ///|
-extern "C" fn install_termination_ffi() -> Int32 = "actql_executor_slot_install_termination"
+extern "C" fn ignore_sigpipe_ffi() -> Unit = "actql_executor_slot_ignore_sigpipe"
+
+///|
+extern "C" fn term_signal_ffi() -> Int32 = "actql_executor_slot_term_signal"
+
+///|
+extern "C" fn int_signal_ffi() -> Int32 = "actql_executor_slot_int_signal"
+
+///|
+extern "C" fn register_termination_signal_ffi(signal : Int32) -> Int32 = "actql_executor_slot_register_termination_signal"
 
 ///|
 extern "C" fn termination_requested_ffi() -> Int32 = "actql_executor_slot_termination_requested"
 
 ///|
-extern "C" fn sleep_ms_ffi(milliseconds : Int32) = "actql_executor_slot_sleep_ms"
-
-///|
 /// Record SIGTERM and SIGINT instead of exiting at once, so a resident loop
 /// can stop taking work while its running work finishes or is settled.
 pub fn install_native_termination_request() -> Bool {
-  install_termination_ffi() == 0
+  ignore_sigpipe_ffi()
+  register_termination_signal_ffi(term_signal_ffi()) == 0 &&
+  register_termination_signal_ffi(int_signal_ffi()) == 0
 }
 
 ///|
@@ -381,7 +394,7 @@ pub fn native_termination_requested() -> Bool {
 ///|
 /// Wait, returning early when termination is requested.
 pub fn native_wait_milliseconds(milliseconds : Int32) -> Unit {
-  sleep_ms_ffi(milliseconds)
+  ignore(@clock.pause(milliseconds, native_termination_requested))
 }
 
 ///|
@@ -411,16 +424,30 @@ pub fn native_append_evidence_line(path : String, line : String) -> Bool {
 }
 
 ///|
-#borrow(line)
-extern "C" fn write_stdout_line_ffi(line : Bytes, length : Int32) -> Int32 = "actql_executor_slot_write_stdout_line"
-
-///|
-/// Write one progress line to standard output without buffering. The line
-/// and its newline go out in one write, so lines from the control process and
-/// its holder sharing the output never interleave.
+/// Write a progress line without buffering. The first call includes the
+/// newline, preserving atomic writes for a line that fits in PIPE_BUF.
 pub fn native_write_progress_line(line : String) -> Bool {
   let encoded = @utf8.encode(line + "\n")
-  write_stdout_line_ffi(encoded, encoded.length()) == 0
+  let interrupted = slot_interrupted_errno_ffi()
+  @physical.write_all_with_progress(
+    1,
+    encoded[:],
+    (descriptor, bytes, offset, length) => {
+      let count = channel_write_once_ffi(
+        descriptor,
+        bytes,
+        offset + length,
+        offset,
+      )
+      if count < 0 {
+        Err(-count)
+      } else {
+        Ok(count)
+      }
+    },
+    interrupted=Some(error => error == interrupted),
+  )
+  is Ok(_)
 }
 
 ///|
@@ -434,16 +461,101 @@ extern "C" fn open_channel_ffi() -> Int32 = "actql_executor_slot_open_channel"
 
 ///|
 #borrow(line)
-extern "C" fn channel_write_ffi(
+extern "C" fn channel_write_once_ffi(
   descriptor : Int32,
-  inspection_descriptor : Int32,
   line : Bytes,
   length : Int32,
   offset : Int32,
 ) -> Int32 = "actql_executor_slot_channel_write"
 
 ///|
-extern "C" fn read_input_line_ffi(max_bytes : Int32) -> Bytes = "actql_executor_slot_read_input_line"
+extern "C" fn channel_unread_ffi(descriptor : Int32) -> Int32 = "actql_executor_slot_channel_unread"
+
+///|
+extern "C" fn channel_again_errno_ffi() -> Int32 = "actql_executor_slot_again_errno"
+
+///|
+extern "C" fn channel_would_block_errno_ffi() -> Int32 = "actql_executor_slot_would_block_errno"
+
+///|
+fn write_channel_suffix(
+  descriptor : Int32,
+  inspection : Int32,
+  frame : Bytes,
+  length : Int32,
+  offset : Int32,
+) -> Int32 {
+  if descriptor < 0 || inspection < 0 || offset < 0 || offset >= length {
+    return -1
+  }
+  if offset == 0 && channel_unread_ffi(inspection) != 0 {
+    return -2
+  }
+  let interrupted = slot_interrupted_errno_ffi()
+  match
+    @physical.retry_interrupted(
+      () => {
+        let count = channel_write_once_ffi(descriptor, frame, length, offset)
+        if count <= 0 {
+          Err(-count)
+        } else {
+          Ok(count)
+        }
+      },
+      error => error == interrupted,
+    ) {
+    Ok(count) => count
+    Err(error) if error == channel_again_errno_ffi() ||
+      error == channel_would_block_errno_ffi() => -2
+    Err(_) => -1
+  }
+}
+
+///|
+#external
+priv type NativeHolderSignalMask
+
+///|
+extern "C" fn begin_input_ffi() -> NativeHolderSignalMask = "actql_executor_slot_begin_input"
+
+///|
+extern "C" fn has_input_mask_ffi(mask : NativeHolderSignalMask) -> Bool = "actql_executor_slot_has_input_mask"
+
+///|
+extern "C" fn wait_input_ffi(mask : NativeHolderSignalMask) -> Int32 = "actql_executor_slot_wait_input"
+
+///|
+extern "C" fn read_input_byte_ffi() -> Int32 = "actql_executor_slot_read_input_byte"
+
+///|
+extern "C" fn end_input_ffi(mask : NativeHolderSignalMask) -> Int32 = "actql_executor_slot_end_input"
+
+///|
+extern "C" fn take_cleanup_wake_ffi() -> Bool = "actql_executor_slot_take_cleanup_wake"
+
+///|
+extern "C" fn suspend_for_cleanup_ffi(mask : NativeHolderSignalMask) -> Int32 = "actql_executor_slot_suspend_for_cleanup"
+
+///|
+/// Consume an observed transport wake while watched signals are blocked.
+/// The physical suspend atomically enables their delivery while waiting.
+pub fn wait_native_cleanup_signal() -> Bool {
+  let mask = begin_input_ffi()
+  if !has_input_mask_ffi(mask) {
+    return false
+  }
+  let interrupted = -slot_interrupted_errno_ffi()
+  let observed = for ;; {
+    if take_cleanup_wake_ffi() {
+      break true
+    }
+    if suspend_for_cleanup_ffi(mask) != interrupted {
+      break false
+    }
+  }
+  let restored = end_input_ffi(mask) == 0
+  observed && restored
+}
 
 ///|
 /// The control process's end of a channel to one holder.
@@ -477,7 +589,7 @@ pub fn NativeHolderChannel::send(
     Some(frame) => frame
     None => (line, @utf8.encode(line + "\n"))
   }
-  let written = channel_write_ffi(
+  let written = write_channel_suffix(
     self.descriptor,
     self.inspection_descriptor,
     encoded,
@@ -486,7 +598,6 @@ pub fn NativeHolderChannel::send(
   )
   if written == -2 {
     self.pending_frame = Some((original, encoded))
-    return false
   }
   if written < 0 {
     return false
@@ -535,19 +646,47 @@ pub(all) enum NativeHolderInput {
 ///|
 /// In a holder: block until the next line from the control process.
 pub fn native_read_holder_input(max_bytes : Int32) -> NativeHolderInput {
-  let bytes = read_input_line_ffi(max_bytes)
-  if bytes.length() < 1 {
+  let mask = begin_input_ffi()
+  if !has_input_mask_ffi(mask) {
     return InputInvalid
   }
-  match bytes[0] {
-    b'L' => {
-      let line = Bytes::from_array(
-        Array::makei(bytes.length() - 1, index => bytes[index + 1]),
+  let interrupted = slot_interrupted_errno_ffi()
+  let frame = @physical.read_delimited_process_frame(
+    () => {
+      @physical.retry_interrupted(
+        () => {
+          if native_termination_requested() {
+            return Err(0)
+          }
+          let ready = wait_input_ffi(mask)
+          if ready <= 0 {
+            return Err(-ready)
+          }
+          if native_termination_requested() {
+            return Err(0)
+          }
+          let byte = read_input_byte_ffi()
+          if byte < 0 {
+            Err(-byte)
+          } else if byte == 256 {
+            Ok(None)
+          } else {
+            Ok(Some(byte.to_byte()))
+          }
+        },
+        error => error == interrupted,
       )
-      InputLine(@utf8.decode_lossy(line))
-    }
-    b'E' => InputEnded
-    _ => InputInvalid
+    },
+    max_bytes.max(1),
+    b'\n',
+  )
+  if end_input_ffi(mask) != 0 {
+    return InputInvalid
+  }
+  match frame {
+    ProcessFrame(bytes) => InputLine(@utf8.decode_lossy(bytes))
+    ProcessEnd => InputEnded
+    ProcessFrameTooLarge | ProcessReadFailed(_) => InputInvalid
   }
 }
 

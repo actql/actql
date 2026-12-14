@@ -333,8 +333,9 @@ fn client_serialization_output_limits(
 /// The existing finite terminal Content profile. The same Request narrows
 /// these ceilings to its checked component and quotes each workspace.
 fn client_terminal_serialization_workspace_limits() -> ClientSerializationWorkspaceLimits {
+  let (max_rows, generation_bytes) = @publication_host.installed_serialization_output_ceilings()
   {
-    generation_bytes: 10000000,
+    generation_bytes,
     generation_nodes: 100000,
     generation_depth: 64,
     generation_frames: 256,
@@ -350,7 +351,7 @@ fn client_terminal_serialization_workspace_limits() -> ClientSerializationWorksp
       max_result_mapping_work: 1000,
       max_result_order_work: 10000,
       max_result_workspace_entries: 100,
-      max_rows: 10000,
+      max_rows,
       values: {
         max_nodes: 1000000,
         max_text_bytes: 10000000,

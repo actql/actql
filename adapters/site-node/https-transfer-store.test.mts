@@ -8,11 +8,8 @@ import test, {type TestContext} from 'node:test';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {prepareOrdinaryHostJournal} from '../host-node/ordinary-host-journal.mjs';
 import {createLocalRetainedStore, type LocalRetainedStore} from '../store-local/files.mjs';
-import {openLocalPublicationStore} from
-  '../store-local/publication-store.mjs';
 import {
   receiveHttpsTransferObject,
   startHttpsTransferObjectStore,
@@ -24,7 +21,6 @@ import {openSqliteTransferStoreJournal} from
   './sqlite-transfer-store-journal.mjs';
 
 const control = runtimeCore(moon).remoteTransferControl;
-const contractControl = createPublicationContractControlFixture();
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const digest = (value: string) => `sha256:${createHash('sha256')
   .update(value).digest('hex')}`;
@@ -104,20 +100,25 @@ async function retainedBody(store: LocalRetainedStore, value: string) {
   return await writer.sealPhysical();
 }
 
-function publicationConfiguration(
-  directory: string,
-  authority: string,
-  capacityBytes = 1024 * 1024,
-) {
-  return Object.freeze({
-    directory,
-    storeAuthorityCid: authority,
-    capacityBytes,
-    maxObjectBytes: 64 * 1024,
-    maxObjects: 100,
-    maxContractNodes: 4096,
-    maxContractDepth: 64,
-  });
+async function openTransferWorkspace(root: string, capacityBytes = 1024 * 1024) {
+  const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+  const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
+  async function close() {
+    assert.equal((await journal.closeValuesJournal()).pending, false);
+    assert.equal((await journal.close()).pending, false);
+  }
+  try {
+    const {openPublisher} = await journal.openCanonicalValuesInstallation({
+      directory: join(root, 'publication'), capacityBytes,
+      maxObjectBytes: 64 * 1024, maxObjects: 100, maxContractNodes: 4096, maxContractDepth: 64,
+    }, {profile: 'standard', moon: accountMoon, principal: 'transfer-test', observedAt: new Date().toISOString(),
+      subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
+    const raw = (await openPublisher()).bindPrivateEvidence(undefined);
+    return {...await raw.capturedContent(), usage: raw.usage, close};
+  } catch (cause) {
+    await close();
+    throw cause;
+  }
 }
 
 function transferRequest(values: readonly string[]) {
@@ -176,18 +177,8 @@ async function fixture(
     maxEntries: 8,
     maxReadersPerBody: 2,
   });
-  const transferStore = await openLocalPublicationStore(
-    publicationConfiguration(transferRoot, cid('7')),
-    contractControl,
-  );
-  const destinationStore = await openLocalPublicationStore(
-    publicationConfiguration(
-      destinationRoot,
-      cid('8'),
-      destinationCapacityBytes,
-    ),
-    contractControl,
-  );
+  const transferStore = await openTransferWorkspace(transferRoot);
+  const destinationStore = await openTransferWorkspace(destinationRoot, destinationCapacityBytes);
   const journal = openSqliteTransferJournal(join(destinationRoot, 'journal'), {
     destinationSiteKey: 'destination-b',
     destinationSiteGeneration: 2,
@@ -533,7 +524,8 @@ test('destination failure releases the durable Store reader use', async t => {
   assert.deepEqual(control.storeUse.recordProjection(recovered[0].record), [
     '3', '3', '1', '0', '0', '1', '',
   ]);
-  assert.equal(setup.destinationStore.status().reservedBytes, 0);
+  // The combined Store reports committed bytes and outstanding reservations together.
+  assert.deepEqual(setup.destinationStore.usage(), {bytes: 0n, objects: 0n});
   source.close();
   await setup.sourceStore.cleanup();
   await setup.transferStore.retirePhysicalHolding(control.identity(transfer));

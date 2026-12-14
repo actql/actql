@@ -3,6 +3,7 @@ package "actql/actql/connectors/kintone/host"
 
 import {
   "actql/actql/client_row_source_host",
+  "actql/actql/connector_io",
   "actql/actql/connectors/kintone/catalog",
   "actql/actql/decode_shape",
   "actql/actql/encode_core",
@@ -26,9 +27,19 @@ pub fn bind_record_read_cleanup(RecordRead, () -> Bool) -> Result[Unit, RecordRe
 
 pub fn borrow_record_read(PreparedRecordRead, @client_row_source_host.RowRun, @catalog.RecordPageLimits, @catalog.RecordValueLimits, Int32) -> Result[RecordRead, RecordReadIssue]
 
+pub fn[Response, Issue] classify_kintone_http_write(Double, Result[Response, Issue]) -> @connector_io.WriteHttpObservation[Response, Issue]
+
 pub fn declare_records(@catalog.FormFieldCatalog, @catalog.AppNumberSettings?, Array[String], String, String, String, @catalog.RecordValueLimits, @client_row_source_host.RowDeclarationLimits) -> Result[RecordDeclaration, RecordReadIssue]
 
+pub async fn[Capacity, Issue] drive_managed_http_read(ManagedHttpRead[Capacity], ManagedHttpReadPorts[Issue]) -> Result[Unit, ManagedHttpReadIssue[Issue]]
+
 pub fn finalize_record_update_request(RecordUpdateProposal, RecordUpdatePreview, @catalog.RecordMutationLimits) -> Result[@catalog.RecordUpdateRequest, RecordUpdateExecutionIssue]
+
+pub fn kintone_http_route(String) -> KintoneHttpRoute?
+
+pub fn kintone_http_scope_matches(KintoneHttpTarget, String, String?, String?, String?) -> Bool
+
+pub fn kintone_http_target(KintoneHttpRoute, String?) -> KintoneHttpTarget
 
 pub fn managed_record_column_count(RecordDeclaration) -> Int32
 
@@ -57,6 +68,8 @@ pub fn managed_record_recheck_form(ManagedRecordRead, Bytes, @catalog.FormFieldL
 pub fn managed_record_response_construction_capacity(ManagedRecordRead, @execution_relation.ExecutionCapacity, Int32, Bool, @catalog.FormFieldLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn managed_record_whole_matches(ManagedRecordRead, @client_row_source_host.RowInputAcquisition) -> Bool
+
+pub async fn[Form, Target, Issue] observe_effect_http_targets(Int32, EffectHttpReadPorts[Form, Target, Issue]) -> Result[Array[Target], Issue]
 
 pub fn prepare_record_create_execution_proposal(RecordCreateMapping, Bytes, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> Result[@catalog.RecordCreateRequest, RecordCreateExecutionIssue]
 
@@ -292,6 +305,8 @@ pub fn record_update_target_construction_inventory(RecordUpdateMapping, Int32, @
 
 pub fn record_update_target_read_body(RecordUpdateProposal, Int32, Int32, Int32, Int32) -> Result[String, RecordUpdateExecutionIssue]
 
+pub fn require_kintone_http_read_status(Double) -> Bool
+
 pub fn restore_record_create_execution_proposal(RecordCreateMapping, Bytes, String, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> Result[@catalog.RecordCreateRequest, RecordCreateExecutionIssue]
 
 pub fn restore_record_create_execution_request(RecordCreateMapping, Bytes, String, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> Result[@catalog.RecordCreateRequest, RecordCreateExecutionIssue]
@@ -307,6 +322,80 @@ pub fn retire_record_read(RecordRead) -> Result[Unit, RecordReadIssue]
 // Errors
 
 // Types and methods
+pub(all) struct EffectHttpReadPorts[Form, Target, Issue] {
+  before : async (Int32) -> Result[Form, Issue]
+  target : async (Int32) -> Result[Target, Issue]
+  after : async (Int32, Form) -> Result[Unit, Issue]
+}
+
+pub struct FormHttpOccurrences {
+  mut next : Int64
+}
+pub fn FormHttpOccurrences::new() -> Self
+pub fn FormHttpOccurrences::take(Self, String) -> String?
+pub fn FormHttpOccurrences::take_index(Self, Int64) -> Int64?
+
+pub(all) enum FormHttpUseIssue[Issue] {
+  Exhausted
+  IssueGrant(Issue)
+}
+
+pub struct FormHttpUses[Grant] {
+  mut remaining : Int32
+  mut available : Int32
+  mut grant : Grant?
+}
+pub fn[Grant] FormHttpUses::new(Int32) -> Self[Grant]
+pub async fn[Grant, Issue] FormHttpUses::take(Self[Grant], Int32, async (Int32) -> Result[Grant, Issue]) -> Result[Grant, FormHttpUseIssue[Issue]]
+
+pub(all) enum KintoneHttpRoute {
+  FormRead
+  RecordsRead
+  TargetRead
+  CreateRecord
+  UpdateRecord
+  DeleteRecord
+}
+
+pub(all) struct KintoneHttpTarget {
+  operation : String
+  verb : @connector_io.Method
+  path : String
+  method_override : String?
+}
+
+pub(all) enum ManagedHttpPhase {
+  Form
+  Page
+}
+
+pub struct ManagedHttpRead[Capacity] {
+  max_pages : Int32
+  mut started : Bool
+  mut retired : Bool
+  mut phase : ManagedHttpPhase?
+  mut capacity : Capacity?
+}
+pub fn[Capacity] ManagedHttpRead::current(Self[Capacity]) -> Bool
+pub fn[Capacity] ManagedHttpRead::new(Int32, Capacity) -> Self[Capacity]
+pub fn[Capacity] ManagedHttpRead::record_capacity(Self[Capacity], Capacity) -> Unit
+pub fn[Capacity] ManagedHttpRead::response(Self[Capacity]) -> (ManagedHttpPhase, Capacity)?
+pub fn[Capacity] ManagedHttpRead::retire(Self[Capacity]) -> Bool
+
+pub(all) enum ManagedHttpReadIssue[Issue] {
+  AlreadyStarted
+  Closed
+  PageLimit
+  Port(Issue)
+}
+
+pub(all) struct ManagedHttpReadPorts[Issue] {
+  observe_form : async (() -> Unit) -> Result[Unit, Issue]
+  consume_page : async (() -> Unit) -> Result[Unit, Issue]
+  after_response : () -> Result[Unit, Issue]
+  complete : () -> Result[Bool, Issue]
+}
+
 pub struct ManagedRecordRead {
   // private fields
 }

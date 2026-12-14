@@ -7,6 +7,7 @@ import test from 'node:test';
 import {parse} from 'acorn';
 import {types} from 'node:util';
 import {installLocalPreparationRegistry} from './local-preparation-registry.mjs';
+import {returnManagedCaptureInventory} from './embedded-local.mjs';
 import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mjs';
 import {runInstalledComposedInfers} from './installed-composed-infer-run.mjs';
 import {sourceFreeModelPreparation, sourceFreeModelsPreparation} from './installed-infer-model-preparation.mjs';
@@ -276,7 +277,8 @@ function hostFixture({refuse, failAfterAdopt = false, retainedSelection = false,
     run.preparedSequences = {}; run.modelPlan = {};
     return run.modelPlan;
   };
-  const ports = {sourceManaged: manager, moon, record, originalInstallation, originals, finishInstalledEffectModelScope,
+const ports = {sourceManaged: manager, moon, record, originalInstallation, originals, finishInstalledEffectModelScope,
+    returnManagedCaptureInventory,
     finishNodeInferOriginalReadScopes,
     runtimeCore: () => ({publicationControl: control}),
     clientOperationError: code => Object.assign(new Error(code), {code}),

@@ -63,6 +63,7 @@ import {
   "actql/actql/connectors/snowflake/catalog" @snowflake_response,
   "actql/actql/connectors/snowflake/description" @snowflake_description,
   "actql/actql/connectors/snowflake/read" @snowflake_read,
+  "actql/actql/connectors/snowflake/host_node" @snowflake_node,
   "actql/actql/connectors/kintone/catalog" @kintone_catalog,
   "actql/actql/connectors/kintone/host" @kintone_host,
   "actql/actql/connectors/bigquery/catalog" @bigquery_catalog,
@@ -94,6 +95,11 @@ import {
   "actql/actql/run_publication_js" @publication_js,
   "actql/actql/connector_io" @credential_io,
   "actql/actql/physical_operations" @physical,
+  "actql/actql/platform_node/effect_recipe",
+  "actql/actql/physical_operations/file_reclamation",
+  "actql/actql/physical_operations/directory_removal",
+  "actql/actql/physical_operations/file_replacement",
+  "actql/actql/physical_operations/file_seal",
   "moonbitlang/core/async/js_async",
 }
 

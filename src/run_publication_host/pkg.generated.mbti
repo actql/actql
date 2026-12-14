@@ -524,6 +524,8 @@ pub fn check_client_node_model_preparation_layout(ClientNodeModelPreparationLayo
 
 pub fn check_client_private_continuation_retention(Bytes, String, Int32, Int32) -> Result[Unit, ClientPrivateContinuationRetentionIssue]
 
+pub fn[E] check_client_saved_model_source_acquisition(ClientLocalSavedRunOriginal, ClientSourceAcquisitionOriginals, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Bool, E) -> Bool
+
 pub fn check_client_source_array_profile(@program_check.CheckedProgram) -> Result[Unit, ClientSourcePreparationIssue]
 
 pub fn check_client_submission_journal_capacity(PreparedClientProgram, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status~ : Bool, restart? : Bool) -> Result[Unit, ClientJournalEncodingIssue]
@@ -2748,6 +2750,8 @@ pub fn install_client_retained_input_current(() -> @execution_site.ExecutionSite
 
 pub fn install_client_retained_input_owner_current((String, String, String) -> Bool, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool) -> ClientRetainedInputCurrent
 
+pub fn installed_serialization_output_ceilings() -> (Int32, Int32)
+
 pub fn issue_acquired_client_effect_local_invocation(PreparedClientEffectComputation, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, Int32, Int32, Int32, unit? : Int32) -> Result[ClientLocalUnitInvocation[PreparedClientEffectComputation], ClientEffectLocalInvocationIssue]
 
 pub fn issue_acquired_client_effect_local_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectAcquiredEvidence, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
@@ -4531,6 +4535,19 @@ pub struct ClientCatalogEffectFinalOutcome {
   // private fields
 }
 
+pub(all) enum ClientCheckpointAnswerIssue {
+  ConflictingCheckpointAnswer
+  ExpiredCheckpointAnswer
+  CancelledCheckpointApproval
+  InvalidCheckpointAnswerTransition
+  CheckpointAnswerState(@checkpoint_runtime.RunStateWireIssue)
+}
+
+pub(all) enum ClientCheckpointAnswerMutation {
+  RetainCheckpointAnswer
+  WriteCheckpointAnswer(ClientCheckpointJournalRecord)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientCheckpointJournalIssue {
   InvalidMaterial
@@ -4553,6 +4570,7 @@ pub(all) struct ClientCheckpointJournalRecord {
   effect_authorization : ClientEffectCheckpointAuthorization?
 }
 pub fn ClientCheckpointJournalRecord::expiry_milliseconds(Self) -> Int64?
+pub fn ClientCheckpointJournalRecord::prepare_verified_answer(Self, @checkpoint_runtime.VerifiedResolution, String, @checkpoint_runtime.WireLimits, check_commit_deadline~ : Bool, cancellation_requested~ : Bool) -> Result[ClientCheckpointAnswerMutation, ClientCheckpointAnswerIssue]
 
 pub struct ClientCheckpointLocator {
   request : ClientRequestIdentity
@@ -10085,6 +10103,7 @@ pub fn PublicationOutputExport::row_count(Self) -> Result[Int32, PublicationOutp
 pub fn PublicationOutputExport::rows_complete(Self) -> Result[Bool, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::schema_usage(Self) -> Result[(Int32, Int32, Int32), PublicationOutputExportIssue]
 pub fn PublicationOutputExport::snapshot_original_extent(Self, @physical_strategy_host.CapturedDAG, @execution_relation.ManagedResultOccurrence) -> Result[(Int32, Int32, Int32, Int32), PublicationOutputExportIssue]
+pub fn PublicationOutputExport::staged_payload_digest(Self, @publication_payload.PublicationPayloadRequest, Int64, Int32) -> Result[String, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::start_captured_snapshot(Self, Int32, Int32, Int32) -> Result[PublicationOutputSnapshotPreparation, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::start_identity(Self) -> Result[Unit, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::start_logical_mirror(Self) -> Result[Unit, PublicationOutputExportIssue]

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {kintoneManagedHttpFixturePorts} from './kintone-managed-http.fixture.mjs';
 import {loadInstalledKintoneSource} from '../host/installed-kintone-source.mjs';
 
 
@@ -46,6 +47,7 @@ function fixture({noCapacity = false, overflow = false, noDeclarationCapacity = 
     appId: '12', apiOrigin: siteProfile.apiOrigin, formBody: Buffer.from('{}').toString('base64')};
   let forms = 0, pages = 0;
   const moon = {
+    ...kintoneManagedHttpFixturePorts,
     clientProgramKintoneReadDeclarationConstructionCapacity: () => noDeclarationCapacity ? undefined : {},
     clientProgramKintoneMetadataIdentityCapacity(base: unknown, ...units: number[]) { calls.metadataUnits = units; return base; },
     clientProgramKintoneFormLimits: (...values: unknown[]) => ({values}),

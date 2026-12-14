@@ -109,6 +109,30 @@ pub fn client_inspect_node_source_physical_start(
 }
 
 ///|
+#export_name("clientCheckNodeSavedModelSourceAcquisition")
+pub fn client_check_node_saved_model_source_acquisition(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  source : @publication_host.ClientSourceAcquisitionOriginals,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  fund : (Int32, Int32, Int32) -> Bool,
+  current : () -> Bool,
+) -> Bool {
+  current() &&
+  @publication_host.check_client_saved_model_source_acquisition(
+    saved,
+    source,
+    (namespace_name, key, limit) => {
+      client_node_submission_read_point(
+        physical_read, namespace_name, key, limit,
+      )
+    },
+    fund,
+    2,
+  ) &&
+  current()
+}
+
+///|
 #export_name("clientRestoreNodeValuesStart")
 pub fn client_restore_node_values_start(
   saved : @publication_host.ClientLocalSavedRunOriginal,

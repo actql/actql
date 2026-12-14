@@ -57,7 +57,7 @@ for (const [unit, replacements] of [
     ['actql_native_sqlite_database_commit', 'recovery_real_commit'],
     ['actql_native_sqlite_lookup_start', 'recovery_real_lookup_start'],
     ['actql_native_sqlite_lookup_stop', 'recovery_real_lookup_stop'],
-    ['actql_native_sqlite_database_insert_with_body_extent', 'recovery_real_insert'],
+    ['actql_native_sqlite_record_write', 'recovery_real_record_write'],
     ['actql_native_sqlite_database_fence_original_store', 'recovery_real_fence'],
     ['actql_native_sqlite_record_cursor_open', 'recovery_real_cursor_open'],
     ['actql_native_sqlite_record_cursor_bind_text', 'recovery_real_cursor_bind'],

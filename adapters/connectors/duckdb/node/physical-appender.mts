@@ -2,6 +2,7 @@
 // resource cleanup or replace MoonBit value/guard admission.
 import {bindPhysicalValue, physicalType, PhysicalValueError} from './physical-values.mjs';
 import {DuckDBDataChunk} from '@duckdb/node-api';
+import {duckdbOperationAppendBatch, duckdbOperationAppendPolicy} from './operation-runtime.mjs';
 import type {DuckDBAppender, DuckDBValue} from '@duckdb/node-api';
 import type {PhysicalBinder, PhysicalParameter, PhysicalScalar} from './physical-values.mjs';
 
@@ -28,8 +29,8 @@ export function createPhysicalAppender(appender: DuckDBAppender, maxColumns: num
     throw new PhysicalValueError('InvalidAppenderBatch');
   }
   const columns = batch && Array.from({length: types.length}, (): StagedValue[] => []);
-  let bufferedRows = 0, bufferedBytes = 0;
-  let pending = false, live = true;
+  const buffering = duckdbOperationAppendBatch(batch?.rows ?? 0, batch?.bytes ?? -1);
+  const lifecycle = duckdbOperationAppendPolicy();
   const methods = new Array<AppendMethod>(types.length);
   const values = new Array<StagedValue>(types.length);
   // Reuse the same conversion/range rules as prepared-parameter binding. Stage
@@ -42,36 +43,36 @@ export function createPhysicalAppender(appender: DuckDBAppender, maxColumns: num
     }];
   }))) as StagingBinder;
   const flushBuffered = () => {
+    const bufferedRows = buffering.rows();
     if (!bufferedRows) return;
     try {
       const chunk = DuckDBDataChunk.create(nativeTypes, bufferedRows);
       for (let i = 0; i < columns!.length; i++) chunk.setColumnValues(i, columns![i] as DuckDBValue[]);
       appender.appendDataChunk(chunk);
       for (const column of columns!) column.length = 0;
-      bufferedRows = 0;
-      bufferedBytes = 0;
+      buffering.flushed();
     } catch (error) {
-      live = false;
+      lifecycle.invalidate();
       throw error;
     }
   };
   return Object.freeze({
     types,
     invalidate() {
-      live = false;
+      lifecycle.invalidate();
       if (columns) for (const column of columns) column.length = 0;
     },
     flush() {
-      if (!live || pending) throw new PhysicalValueError('AppenderUnavailable');
-      pending = true;
-      try { flushBuffered(); } finally { pending = false; }
+      if (!lifecycle.available()) throw new PhysicalValueError('AppenderUnavailable');
+      lifecycle.begin();
+      try { flushBuffered(); } finally { lifecycle.end(); }
     },
     appendScalars(row: readonly (PhysicalScalar | number)[], beforeWrite?: BeforeWrite) {
-      if (!live || pending || !columns || !Array.isArray(row) || row.length !== types.length ||
+      if (!lifecycle.available() || !columns || !Array.isArray(row) || row.length !== types.length ||
           types.some(type => !['DOUBLE', 'BOOLEAN', 'VARCHAR'].includes(type.id))) {
         throw new PhysicalValueError('InvalidScalarImport');
       }
-      pending = true;
+      lifecycle.begin();
       try {
         let bytes = 16;
         for (let i = 0; i < types.length; i++) {
@@ -85,18 +86,17 @@ export function createPhysicalAppender(appender: DuckDBAppender, maxColumns: num
           bytes += 8 + (typeof value === 'string' ? Buffer.byteLength(value, 'utf8') : 1);
         }
         beforeWrite?.(bytes);
-        if (bufferedRows >= batch!.rows || bufferedBytes + bytes > batch!.bytes) flushBuffered();
+        if (buffering.beforeRow(bytes)) flushBuffered();
         for (let i = 0; i < columns.length; i++) columns[i].push(row[i]);
-        bufferedRows++;
-        bufferedBytes += bytes;
-      } finally { pending = false; }
+        buffering.staged(bytes);
+      } finally { lifecycle.end(); }
     },
     append(parameters: readonly PhysicalParameter[], beforeWrite?: BeforeWrite) {
-      if (!live || pending) throw new PhysicalValueError('AppenderUnavailable');
+      if (!lifecycle.available()) throw new PhysicalValueError('AppenderUnavailable');
       if (!Array.isArray(parameters) || parameters.length !== types.length) {
         throw new PhysicalValueError('ImportColumns');
       }
-      pending = true;
+      lifecycle.begin();
       try {
         let bytes = 16;
         for (let i = 0; i < types.length; i++) {
@@ -117,12 +117,11 @@ export function createPhysicalAppender(appender: DuckDBAppender, maxColumns: num
         if (columns) {
           // Flush before staging the next complete row. The buffer is bounded
           // independently of DuckDB's native vector capacity.
-          if (bufferedRows >= batch!.rows || bufferedBytes + bytes > batch!.bytes) {
+          if (buffering.beforeRow(bytes)) {
             flushBuffered();
           }
           for (let i = 0; i < columns.length; i++) columns[i].push(values[i]);
-          bufferedRows++;
-          bufferedBytes += bytes;
+          buffering.staged(bytes);
         } else {
           try {
             for (let i = 0; i < methods.length; i++) (appender[methods[i]] as (value: StagedValue) => void)(values[i]);
@@ -130,13 +129,13 @@ export function createPhysicalAppender(appender: DuckDBAppender, maxColumns: num
           } catch (error) {
             // A partial native row is not correctable by resending another row.
             // The owning attempt must stop and reclaim its native resources.
-            live = false;
+            lifecycle.invalidate();
             throw error;
           }
         }
       } finally {
         values.fill(undefined);
-        pending = false;
+        lifecycle.end();
       }
     },
   });

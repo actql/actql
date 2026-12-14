@@ -61,7 +61,7 @@ type BoundKeyedEvidence = NonNullable<ReturnType<typeof selectRestoredKeyedSourc
 type KeyedFamily = Omit<NonNullable<Awaited<ReturnType<typeof prepareAcquiredEffectKeyedPrefix>>>, 'evidence'> &
   Readonly<{evidence: BoundKeyedEvidence}>;
 type KeyedCleanup = Parameters<KeyedOptions['retain']>[0];
-type SourceContinuation = NonNullable<ReturnType<typeof acquiredEffectContinuation>>;
+type SourceContinuation = NonNullable<Awaited<ReturnType<typeof acquiredEffectContinuation>>>;
 type ContinuedSource = Parameters<SourceContinuation['beforeRead']>[0];
 type SourceAccess = Parameters<SourceContinuation['accessFor']>[0];
 type PreparedSource = ContinuedSource['preparedSource'] & Readonly<{selection?: unknown}>;

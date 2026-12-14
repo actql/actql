@@ -512,6 +512,117 @@ fn classify_closed_checkpoint_answer(
 }
 
 ///|
+pub(all) enum ClientCheckpointAnswerMutation {
+  RetainCheckpointAnswer
+  WriteCheckpointAnswer(ClientCheckpointJournalRecord)
+}
+
+///|
+pub(all) enum ClientCheckpointAnswerIssue {
+  ConflictingCheckpointAnswer
+  ExpiredCheckpointAnswer
+  CancelledCheckpointApproval
+  InvalidCheckpointAnswerTransition
+  CheckpointAnswerState(@checkpoint.RunStateWireIssue)
+}
+
+///|
+/// Decide a verified answer against this original and prepare its complete
+/// successor. The caller retains its existing Write and acknowledges that
+/// same successor. Configured Writes check their deadline separately because
+/// they also close an expired waiting Checkpoint in that Write.
+pub fn ClientCheckpointJournalRecord::prepare_verified_answer(
+  self : Self,
+  verified : @checkpoint.VerifiedResolution,
+  at : String,
+  limits : @checkpoint.WireLimits,
+  check_commit_deadline~ : Bool,
+  cancellation_requested~ : Bool,
+) -> Result[ClientCheckpointAnswerMutation, ClientCheckpointAnswerIssue] {
+  if self.resolution_cid is Some(_) {
+    guard verified.checkpoint_cid == self.artifact.checkpoint_cid else {
+      return Err(ConflictingCheckpointAnswer)
+    }
+    return match
+      classify_closed_checkpoint_answer(
+        self,
+        verified.decision,
+        verified.checkpoint_cid,
+        verified.resolution_cid,
+      ) {
+      RepeatAnswer(_, _, _) => Ok(RetainCheckpointAnswer)
+      ConflictingAnswer => Err(ConflictingCheckpointAnswer)
+      ExpiredAnswer => Err(ExpiredCheckpointAnswer)
+    }
+  }
+  match
+    @checkpoint.decide_resolution_commit(
+      self.artifact,
+      @checkpoint.Open,
+      verified,
+    ) {
+    CommitResolution => ()
+    ConflictingResolution => return Err(ConflictingCheckpointAnswer)
+    CheckpointExpired => return Err(ExpiredCheckpointAnswer)
+    DuplicateResolution => return Ok(RetainCheckpointAnswer)
+  }
+  if check_commit_deadline &&
+    @checkpoint.checkpoint_expired_at(self.artifact, at) != Ok(false) {
+    return Err(ExpiredCheckpointAnswer)
+  }
+  if cancellation_requested && verified.decision == @checkpoint.Approved {
+    return Err(CancelledCheckpointApproval)
+  }
+  let approved = verified.decision == @checkpoint.Approved
+  guard @checkpoint.resolution_effect(
+      self.artifact,
+      verified.decision,
+      unknown_effects=self.unknown_effects,
+    )
+    is @checkpoint.MoveRun(next) &&
+    @checkpoint.run_transition_allowed(self.state.status, next) else {
+    return Err(InvalidCheckpointAnswerTransition)
+  }
+  let wire = if approved {
+    @checkpoint.issue_lifecycle_run_state(
+      self.state.run_id,
+      next,
+      at,
+      self.declared_results,
+      limits,
+    )
+  } else {
+    @checkpoint.issue_waiting_exit_run_state(
+      self.state.run_id,
+      at,
+      self.declared_results,
+      self.unknown_effects,
+      limits,
+    )
+  }
+  wire
+  .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+  .map_err(issue => ClientCheckpointAnswerIssue::CheckpointAnswerState(issue))
+  .map(state => {
+    WriteCheckpointAnswer({
+      ..self,
+      updated_at: at,
+      state,
+      resolution_cid: Some(verified.resolution_cid),
+      verified_wire: Some(verified.wire),
+      resume_intent_id: verified.resume_intent_id,
+      resume_intent: verified.resume_intent_id.map(_ => {
+        state: @checkpoint.ResumePending,
+        generation: 0L,
+        claimant: "",
+        lease_expires_ms: 0L,
+      }),
+      settlement_only: false,
+    })
+  })
+}
+
+///|
 /// A verified duplicate can identify the same incomplete Run for the existing
 /// claim operation. It neither creates an intent nor extends its lease.
 pub fn ClientEffectResolutionAttestationOriginal::pending_approved_resume(
@@ -646,56 +757,17 @@ fn ClientEffectResolutionAttestationOriginal::build_journal_decision(
     Ok(value) => value
     Err(issue) => return Err(Resolution(issue))
   }
-  guard @checkpoint.decide_resolution_commit(
-      checkpoint.artifact,
-      @checkpoint.Open,
+  let successor = match
+    checkpoint.prepare_verified_answer(
       verified,
-    )
-    is @checkpoint.CommitResolution &&
-    @checkpoint.resolution_effect(
-      checkpoint.artifact,
-      verified.decision,
-      unknown_effects=checkpoint.unknown_effects,
-    )
-    is @checkpoint.MoveRun(next) &&
-    @checkpoint.run_transition_allowed(checkpoint.state.status, next) else {
-    return Err(InvalidOriginal)
-  }
-  let state_wire = if verified.decision == @checkpoint.Approved {
-    @checkpoint.issue_lifecycle_run_state(
-      checkpoint.state.run_id,
-      next,
       self.at,
-      checkpoint.declared_results,
       limits,
-    )
-  } else {
-    @checkpoint.issue_waiting_exit_run_state(
-      checkpoint.state.run_id,
-      self.at,
-      checkpoint.declared_results,
-      checkpoint.unknown_effects,
-      limits,
-    )
-  }
-  let state = match
-    state_wire.bind(wire => @checkpoint.admit_run_state_wire(wire, limits)) {
-    Ok(state) => state
-    Err(issue) => return Err(State(issue))
-  }
-  let successor : ClientCheckpointJournalRecord = {
-    ..checkpoint,
-    updated_at: self.at,
-    state,
-    resolution_cid: Some(verified.resolution_cid),
-    verified_wire: Some(verified.wire),
-    resume_intent_id: verified.resume_intent_id,
-    resume_intent: verified.resume_intent_id.map(_ => {
-      state: @checkpoint.ResumePending,
-      generation: 0L,
-      claimant: "",
-      lease_expires_ms: 0L,
-    }),
+      check_commit_deadline=false,
+      cancellation_requested=false,
+    ) {
+    Ok(WriteCheckpointAnswer(value)) => value
+    Err(CheckpointAnswerState(issue)) => return Err(State(issue))
+    _ => return Err(InvalidOriginal)
   }
   let encoded = match self.original.waiting() {
     Some(effect) =>
@@ -714,7 +786,7 @@ fn ClientEffectResolutionAttestationOriginal::build_journal_decision(
     before: row.0,
     body: row.1,
     verified,
-    state,
+    state: successor.state,
     request: run.request,
     definition: run.definition,
     checkpoint_id: checkpoint.artifact.checkpoint.checkpoint_id,

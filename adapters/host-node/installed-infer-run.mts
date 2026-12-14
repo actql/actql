@@ -3,6 +3,7 @@
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {projectInferEvidence} from './infer-evaluation-evidence.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import {requireAuthorizedDispatch} from '../host-common/authorization-gate.mjs';
 import {publishCompletedEffectFreeRun} from '../host-common/completed-run-publication.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
 import {inferTaskPublicationPlan} from './local-values-plan.mjs';
@@ -39,7 +40,7 @@ type OriginalInstallation = NonNullable<MemberPorts[4]['originalReadInstallation
 type PublicationExecution = Parameters<typeof inferPublicationExecution>[0];
 type PublicationInputs = Parameters<typeof inferTaskPublicationPlan<Complete['results'][number]['retention'], Issued>>[0];
 type ContinuationInputs = Parameters<typeof acquiredEffectContinuation>[0];
-type Continuation = NonNullable<ReturnType<typeof acquiredEffectContinuation>>;
+type Continuation = NonNullable<Awaited<ReturnType<typeof acquiredEffectContinuation>>>;
 type Source = Parameters<Continuation['beforeRead']>[0];
 type Evaluation = Parameters<typeof projectInferEvidence>[0];
 type EvidenceCopy = Parameters<Evaluation['retainCopy']>[0];
@@ -187,6 +188,7 @@ type InstallOptions = Pick<Composed, 'registry' | 'values' | 'fragment' | 'order
   modelController?: ModelController;
   prepareRetainedAcquisition?: Composed['prepareRetainedCaptureAcquisition'];
   runContent?: ContentRunner;
+  borrowModelContentStore?(): Awaitable<Omit<Generate['store'], 'confirmCommittedIndex'> & RestoreContent['store']>;
   prepareKeyedRecovery?(input: Pick<RunInput,'preparedProgram' | 'plan' | 'submission'>): Awaitable<KeyedRecovery>;
   prepareOriginalMockRun?(prepared: unknown, plan: Plan): OfferedOriginal;
   prepareOriginalModelRun?: PrepareModel;
@@ -199,6 +201,8 @@ type RunInput = Pick<Composed, 'principalId' | 'signal' |
   retainExecution(owner: Releasable): void;
   plan: Plan; acquiredInfer?: Acquired; acquiredContent?: Content; beginPhysicalWork?(): void;
   completeModelPublication?: CompleteNodeValuesPublication;
+  confirmSerializedSource?(source: Source): void;
+  observeModelPublication?(ref: Parameters<Generate['store']['confirmCommittedIndex']>[0]): Awaitable<boolean>;
   assertCurrent?(site?: 'begin-model-journal-cut' | 'end-model-journal-cut'): void;
   originalPreparation?: OfferedOriginal; preparationHolder?: unknown;
 }>;
@@ -220,13 +224,14 @@ type KeyedLedgerInput = Readonly<{preparedProgram: unknown; plan: Plan; direct: 
 export function installNodeInferRun({moon, core, registry, values, fragment, ordered, selections,
   namespaceId, authorityScopeCid, storeAuthorityCid, now, faultInjection, modelController, inferEvidence,
   checkpoints, prepareAcquisition, prepareRetainedAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, runContent, prepareKeyedRecovery,
-  prepareOriginalMockRun, prepareOriginalModelRun, prepareModelRecoveryPlan,
+  prepareOriginalMockRun, prepareOriginalModelRun, prepareModelRecoveryPlan, borrowModelContentStore,
   computeConfigurations = {}}: InstallOptions): InstalledInferRun {
   const control = core.publicationControl;
   const run = async ({preparedProgram, plan, store, principalId, signal,
     retainExecution, acquiredInfer, acquiredContent, replay = false, beginPhysicalWork = () => {},
     submission, existingModel, modelClaim, selectModelJournal, sourceCaptures = checkpoints,
-    completeModelPublication, acceptedRetention: restoredRetention, assertCurrent, originalPreparation, preparationHolder}: RunInput): RunResult => {
+    completeModelPublication, confirmSerializedSource, observeModelPublication, acceptedRetention: restoredRetention, assertCurrent,
+    originalPreparation, preparationHolder}: RunInput): RunResult => {
     const selected = selections.get(preparedProgram);
     if (selected === undefined || selected.graph !== plan.inferGraph) {
       throw new Error('InstalledInferSelectionMissing');
@@ -451,12 +456,11 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
     }
     const keyed = directRequestModel === undefined && !requestComposed && selected.occurrence !== undefined && selected.serializationGraph === undefined &&
       checked(moon.clientProgramSelectSingleKeyedAcquisition(preparedProgram)) !== undefined;
-    // The current installed read/layout supplier has no adopted Content overlap.
-    // Refuse before generation/recovery or keyed input construction; support
-    // checks and a visible child Ledger are not original funding authority.
+    // Warm generation needs the original managed Content plan. A restored
+    // owner was checked above and takes only the authenticated fixed input.
     if (keyed || acquiredContent !== undefined && (requestModel === undefined ||
           requestModel.contentPreparation?.managed === undefined || selected.serializationGraph === undefined) ||
-        selected.serializationGraph !== undefined && (requestModel === undefined ||
+        selected.serializationGraph !== undefined && restoredRequestModel === undefined && (requestModel === undefined ||
           requestModel.serializationGraph !== selected.serializationGraph || requestModel.contentPreparation?.managed === undefined)) {
       throw new TypeError('InstalledInferContentOriginalPreparationUnavailable');
     }
@@ -684,7 +688,6 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         if (sourceCount !== 1 || !Array.isArray(coordinates) || coordinates.length !== 1 ||
             !Array.isArray(coordinates[0]) || coordinates[0].length !== 3 ||
             coordinates[0].some(part => !Number.isSafeInteger(part) || part < 0) ||
-            saved === undefined || sourceCaptures === undefined ||
             typeof prepareRetainedAcquisition !== 'function' || typeof restoredRequestModel.prepareSource !== 'function' ||
             typeof sourceAccessFor !== 'function' ||
             typeof sourceAdapterFor !== 'function') {
@@ -698,32 +701,43 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
           signal.throwIfAborted();
         };
         current();
-        const declaredResults = Array.from({length: moon.clientProgramResultCount(preparedProgram)},
-          (_, index) => moon.clientProgramResultName(preparedProgram, index));
-        // Keep the exact continuation in the retained cleanup custody before
-        // any asynchronous authorization/preparation can fail. SavedInputScope
-        // already owns this Model input; consuming it still needs current
-        // permission for its original installed Source.
-        sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
-          acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
-          submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
-          currentRun: () => {try {current(); return true;} catch {return false;}},
-          restore: {view: {kind: 'model_invocation', prepareAttemptId: null, runId,
-            runDefinitionCid: plan.runDefinition.identity}, continuation: saved}})!;
         const preparedSource = restoredRequestModel.prepareSource(occurrence, selectedSource =>
           prepareRetainedAcquisition(preparedProgram, occurrence, selectedSource));
         current();
         const adapter = sourceAdapterFor(preparedSource);
         if (adapter === undefined) throw new Error('InstalledComposedInferSourceOwnerUnavailable');
         const source = {occurrence, preparedSource, adapter};
-        sourceContinuation.accessFor(sourceAccessFor(preparedSource), occurrence);
-        await sourceContinuation.prepared([source]);
-        current();
-        const retained = await sourceContinuation.beforeRead(source);
-        current();
-        if (retained.retained === undefined) throw new Error('ModelSourceClosureCustodyUnavailable');
-        // Authorization consumes retained custody only. Do not restore a
-        // second Source capture, parse its rows or borrow another Ledger.
+        const access = sourceAccessFor(preparedSource);
+        if (selected.serializationGraph !== undefined && confirmSerializedSource !== undefined) {
+          confirmSerializedSource(source);
+          await requireAuthorizedDispatch({async authorize(boundary, tuple, options) {
+            const decision = await access.authorization.authorize(boundary, tuple, options);
+            current();
+            return decision;
+          }}, 'acquisition', preparedSource.readTuple);
+        } else {
+          if (saved === undefined || sourceCaptures === undefined) throw new Error('ModelSourceClosureCustodyUnavailable');
+          const declaredResults = Array.from({length: moon.clientProgramResultCount(preparedProgram)},
+            (_, index) => moon.clientProgramResultName(preparedProgram, index));
+          // Keep the exact continuation in the retained cleanup custody before
+          // any asynchronous authorization/preparation can fail. SavedInputScope
+          // already owns this Model input; consuming it still needs current
+          // permission for its original installed Source.
+          sourceContinuation = (await acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
+            acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
+            submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
+            currentRun: () => {try {current(); return true;} catch {return false;}},
+            restore: {view: {kind: 'model_invocation', prepareAttemptId: null, runId,
+              runDefinitionCid: plan.runDefinition.identity}, continuation: saved}}))!;
+          sourceContinuation.accessFor(access, occurrence);
+          await sourceContinuation.prepared([source]);
+          current();
+          const retained = await sourceContinuation.beforeRead(source);
+          current();
+          if (retained.retained === undefined) throw new Error('ModelSourceClosureCustodyUnavailable');
+          // Authorization consumes retained custody only. Do not restore a
+          // second Source capture, parse its rows or borrow another Ledger.
+        }
       }
       originalPreparation = restoredRequestModel.restoreRead(restoredInput!);
       let prefix = selected.computePrefix;
@@ -738,7 +752,9 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         computeSuffix = runtimeField(segments, 1);
         restoredRequestModel.assertRuntimeCurrent();
       }
-      composedInput = {occurrence: selected.occurrence, prefix, inputs: []};
+      if (selected.serializationGraph === undefined) {
+        composedInput = {occurrence: selected.occurrence, prefix, inputs: []};
+      }
     } else if (directRequestModel !== undefined) {
       // Retained cleanup precedes the original Source admission and read. A
       // refusal keeps this same Scope; there is no unowned/standalone fallback.
@@ -760,7 +776,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         (_, index) => moon.clientProgramResultName(preparedProgram, index));
       // Retain this SAME already captured Source before the Model checkpoint
       // stores its input. No acquisition, replacement capture or new grant.
-      sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
+      sourceContinuation = await acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
         acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
         submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
         currentRun: () => {try {current();return true;} catch {return false;}}})!;
@@ -820,6 +836,11 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         control, scope, read: undefined,
         nodeInstallation: originalInstallation.nodeInstallation,
         metadataInstallation: originalInstallation,
+        ...(requestModel === undefined || selected.serializationGraph === undefined ? {}
+          : {publicationCapacity: () => {
+            assertOriginalRuntime();
+            return requestModel!.publicationCapacity();
+          }}),
         readRetainedBytes: originalInstallation.nodeInstallation.layout.retained_bytes as bigint,
         readExecutionBytes: originalInstallation.nodeInstallation.layout.execution_bytes as bigint,
         modelRetainedBytes: startup.modelRetainedBytes,
@@ -964,15 +985,32 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       }
     }
     if (selected.serializationGraph !== undefined) {
-      const method = restoredInput === undefined ? 'generate' : 'recover';
-      if (!('putPublicationContract' in store) || typeof runContent?.[method] !== 'function' || acquiredInfer !== undefined) {
+      const contentStore = borrowModelContentStore === undefined
+        ? ('putPublicationContract' in store ? store : undefined) : await borrowModelContentStore();
+      if (contentStore === undefined || runContent === undefined || acquiredInfer !== undefined) {
         throw new Error('InstalledGeneratedContentInputUnavailable');
       }
-      const generated = await runContent[method]({preparedProgram, plan, store,
-        principalId, signal, acquiredContent, restoredInput, retainExecution(child) {
+      const contentFacts = {preparedProgram, plan, principalId, signal, acquiredContent,
+        retainExecution(child: Parameters<Generate['retainExecution']>[0]) {
           if (contentChild !== undefined) throw new TypeError('ContentChildAlreadyRetained');
           contentChild = child;
-        }});
+        }};
+      let generated;
+      if (restoredInput === undefined) {
+        const confirmCommittedIndex = 'confirmCommittedIndex' in contentStore
+          ? contentStore.confirmCommittedIndex : observeModelPublication === undefined ? undefined
+          : async (ref: Parameters<Generate['store']['confirmCommittedIndex']>[0]) =>
+            await observeModelPublication(ref) ? true : undefined;
+        if (typeof confirmCommittedIndex !== 'function' || typeof runContent.generate !== 'function') {
+          throw new Error('InstalledGeneratedContentInputUnavailable');
+        }
+        generated = await runContent.generate({...contentFacts,
+          store: {...contentStore, confirmCommittedIndex: ref =>
+            Reflect.apply(confirmCommittedIndex, contentStore, [ref])}});
+      } else {
+        if (typeof runContent.recover !== 'function') throw new Error('InstalledGeneratedContentInputUnavailable');
+        generated = await runContent.recover({...contentFacts, store: contentStore, restoredInput});
+      }
       if (restoredInput === undefined) sources = (generated as GeneratedContent).sourceEvidence as readonly SourceEvidence[];
       serializedInput = {control, compiled: plan.compiled, definition: plan.runDefinition,
         generation: generated!.generation,

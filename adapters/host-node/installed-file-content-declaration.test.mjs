@@ -25,6 +25,7 @@ import {rowListingCallbacks} from './installed-row-listing.mjs';
 import {acquisitionFailure} from '../host-common/acquisition-outcome.mjs';
 import {runCapturedInternalStrategy, runPublishedCapturedStrategy} from './entry.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
 import {issueStoredCapturedContent} from './generated-content-holding.mjs';
 import {retainCapturedContent} from './captured-content-holding.mjs';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
@@ -35,7 +36,8 @@ import {installNodeContentRun} from './installed-content-run.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
 import {mediaInstallation, generatedContentModelProviders} from './fixtures/generated-model-installation.fixture.mjs';
 import {installRunKeyedContentCapture} from './installed-keyed-content-capture.mjs';
-import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
+import {openAcquiredSourceRead} from './acquired-effect-continuation.mjs';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 import {installCompletionObserver} from '../host-common/completion-observer.mjs';
@@ -49,8 +51,12 @@ import {runGeneratedContentPrefix, stopGeneratedContentPrefix,
   identifyGeneratedContentInput} from './generated-content-write.mjs';
 import {localOutputLimits, localContractLimits} from './local-values-plan.mjs';
 import {readGcsKeyedContent} from '../connectors/gcs/site/gcs-keyed-content.mjs';
+import {fixtureHttpControl} from '../host-common/fixtures/credential-http.fixture.mjs';
 import {canonical, cid, token, fileListingDeclaration, resource, item} from './fixtures/file-listing-source.fixture.mjs';
 
+
+const checkpointRuntime = await loadCheckpointRuntime();
+const acquiredEffectContinuation = options => openAcquiredSourceRead(options, checkpointRuntime);
 const baseWire = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
 const correlation = {
   request_fields: ['resource', 'version'], response_fields: ['resource', 'version'],
@@ -2734,9 +2740,9 @@ test(`GCS physical keyed read uses the original RowRun and real Store-backed Con
     prefix: 'gcs-rowrun-', label: 'GCS keyed RowRun and Store fixture'});
   const control = runtimeCore(moon).contentCaptureControl;
   const contentLimits = {maxBytes: 4096, maxNodes: 100, maxDepth: 8, maxTextUnits: 4096};
-  const store = await openLocalPublicationStore({directory: join(scratch.path, 'store'),
-    storeAuthorityCid: token('1'), capacityBytes: 65536, maxObjectBytes: 4096,
-    maxObjects: 8, maxContractNodes: 1000, maxContractDepth: 32}, runtimeCore(moon).publicationControl);
+  const store = await openCombinedWorkspaceContent({directory: join(scratch.path, 'store'),
+    capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
+    maxContractNodes: 1000, maxContractDepth: 32});
   const writers = [], preparations = [], holdings = [], issued = new Set();
   const payload = storedEncoding === 'identity' ? Buffer.from('123456789')
     : Buffer.from('1f8b080000000000001333343236313533b7b004002639f4cb09000000', 'hex');
@@ -2794,7 +2800,7 @@ test(`GCS physical keyed read uses the original RowRun and real Store-backed Con
       assert.equal(mediaType, 'application/pdf');
       await verifyRead();
       const facts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition));
-      const binding = {content_store_id: 'fixture', content_store_cid: token('1'),
+      const binding = {content_store_id: 'fixture', content_store_cid: store.storeAuthorityCid,
         workspace_scope_cid: token('2'), storage_scope: 'workspace', retention_class: 'fixture',
         availability_evidence_cid: token('3'), effective_data_policy_cid: facts[3],
         data_classification: facts[4], issuer_contract_cid: token('5'), capture_authority_cid: readSubjectCid};
@@ -2802,7 +2808,7 @@ test(`GCS physical keyed read uses the original RowRun and real Store-backed Con
         {mediaType, contentCid, sizeBytes: payload.length}, contentLimits);
       const description = control.inspect(candidate);
       const issuerBody = {version: 'actql-content-issuer-evidence/0.1', issuer_kind: 'connector_capture',
-        issuer_contract_cid: token('5'), content_store_cid: token('1'), workspace_scope_cid: token('2'),
+        issuer_contract_cid: token('5'), content_store_cid: store.storeAuthorityCid, workspace_scope_cid: token('2'),
         content_cid: contentCid, effective_data_policy_cid: facts[3], capture_authority_cid: readSubjectCid,
         reported_media_type: mediaType};
       const refBody = {$actql_ref: 'content', version: 'actql-content-ref/0.1', media_type: mediaType,
@@ -2827,7 +2833,7 @@ test(`GCS physical keyed read uses the original RowRun and real Store-backed Con
     readKeyed: async options => {
       const charge = options.chargeVerification;
       return await readGcsKeyedContent({...options, moon: gcsMoon,
-        credential: {journal: {fixture: true}},
+        credential: {control: fixtureHttpControl, journal: {fixture: true}},
         resolveResource: async ref => {
           assert.deepEqual(ref, resource('d'));
           const objectName = await options.capturedResourcePath();
@@ -3165,7 +3171,7 @@ test('captured Content inventory restores every original holding before enabling
   let readChecks = 0, denyReadAt, modelInputLive = true;
   const value = await capturedListingForOriginalKeyedProgram({listingItems: items,
     authorizeRead: async () => ({action: ++readChecks === denyReadAt ? 'deny' : 'dispatch'})});
-  const namespaceId = 'capture-inventory', authorityScopeCid = token('a'), storeAuthorityCid = token('d');
+  const namespaceId = 'capture-inventory', authorityScopeCid = token('a');
   const now = () => '2026-10-10T00:00:00.000Z';
   const plan = acquiredTaskRunAdmission({moon, control: core.publicationControl,
     preparedProgram: value.preparedProgram, namespaceId, authorityScopeCid, requestId: 'inventory', now});
@@ -3174,10 +3180,11 @@ test('captured Content inventory restores every original holding before enabling
   const selectedRead = await value.adapter.prepareKeyed({preparedProgram: value.preparedProgram,
     keyedAcquisition: value.acquisition, requestIdentity});
   const sourceBinding = value.adapter.keyedRecoveryBinding(selectedRead.prepared);
-  const storeOptions = {directory: join(scratch.path, 'store'), storeAuthorityCid,
+  const storeOptions = {directory: join(scratch.path, 'store'),
     capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
     maxContractNodes: 1000, maxContractDepth: 32};
-  let store = await openLocalPublicationStore(storeOptions, core.publicationControl);
+  let store = await openCombinedWorkspaceContent(storeOptions);
+  const {storeAuthorityCid} = store;
   const children = [];
   let evidence, evidenceKey;
   let disposed = false;
@@ -3275,7 +3282,8 @@ test('captured Content inventory restores every original holding before enabling
   const restoredBinding = JSON.parse(savedInputBytes).capturedContentBinding;
   assert.deepEqual(restoredBinding, sourceBinding);
   assert.deepEqual(restoredInventory, original);
-  store = await openLocalPublicationStore(storeOptions, core.publicationControl);
+  store = await openCombinedWorkspaceContent(storeOptions);
+  assert.equal(store.storeAuthorityCid, storeAuthorityCid);
   let inspections = 0;
   const recoveryStore = {...store,
     createPreparedObjectWriter() { assert.fail('saved inventory never recaptures bytes'); },
@@ -3356,18 +3364,24 @@ test(`Run-bound capture preserves original workspace and retry handles after Sto
   const plan = acquiredTaskRunAdmission({moon, control: core.publicationControl,
     preparedProgram: value.preparedProgram, namespaceId: 'capture-cleanup', authorityScopeCid: token('a'),
     requestId: failure, now: () => '2026-10-10T00:00:00.000Z'});
-  const store = await openLocalPublicationStore({directory: join(scratch.path, 'store'),
-    storeAuthorityCid: token('d'), capacityBytes: 65536, maxObjectBytes: 4096,
-    maxObjects: 8, maxContractNodes: 1000, maxContractDepth: 32}, core.publicationControl);
+  const store = await openCombinedWorkspaceContent({directory: join(scratch.path, 'store'),
+    capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
+    maxContractNodes: 1000, maxContractDepth: 32});
+  const originalUsage = store.status();
   // This isolated composition uses a real original Request and real Store;
   // only the selected Store failure is injected. It is not public GCS I/O.
   const request = await originalKeyedRequest(value);
   checked(moon.clientProgramKeyedRequestObserveAttempt(request, 1n, 0n));
-  // Three declared distinct keys, not the one observed row, reserve the
-  // receiving inventory: frame + 3 * (8*4096 + 256*64 + 1024).
   const ledger = checked(moon.clientProgramAcquisitionLedger(1, 0, 0n, 199936n, 203776n));
-  let child, closeAllowed = false, allocations = 0, closeAttempts = 0;
-  const physical = Object.freeze({...store, createPreparedObjectWriter(size) {
+  const workspaceUsage = () => ledgerUsageFieldsFor(moon.clientProgramMultiCapturedLedgerUsage(ledger),
+    ['reservedRetentionBytes', 'reservedExecutionBytes']);
+  let child, usageAtAllocation, closeAllowed = false, allocations = 0, closeAttempts = 0;
+  const holdings = [];
+  const physical = Object.freeze({...store, async commitPhysicalHolding(holding, prepared) {
+    holdings.push({holding, preparedCount: prepared.length});
+    return store.commitPhysicalHolding(holding, prepared);
+  }, createPreparedObjectWriter(size) {
+    usageAtAllocation = workspaceUsage();
     allocations++;
     if (failure === 'factory') throw Object.assign(new Error('FixtureFactoryBeforeAllocation'),
       {code: 'FixtureFactoryBeforeAllocation'});
@@ -3382,7 +3396,7 @@ test(`Run-bound capture preserves original workspace and retry handles after Sto
   const frame = installRunKeyedContentCapture({moon, publications: core.publicationControl, control,
     preparedProgram: value.preparedProgram, plan, acquisition: value.acquisition,
     ledger, maxBytes: 4096, store: physical, namespaceId: 'capture-cleanup',
-    authorityScopeCid: token('a'), storeAuthorityCid: token('d'), principalId: 'fixture',
+    authorityScopeCid: token('a'), storeAuthorityCid: store.storeAuthorityCid, principalId: 'fixture',
     ownerPrincipal: 'fixture', now: () => '2026-10-10T00:00:00.000Z', authorize: () => true,
     retainExecution: owner => { assert.equal(child, undefined); child = owner; }});
   let disposed = false;
@@ -3395,6 +3409,8 @@ test(`Run-bound capture preserves original workspace and retry handles after Sto
     disposed = true;
   };
   t.after(dispose);
+  const emptyInventoryUsage = workspaceUsage();
+  assert.ok(emptyInventoryUsage.every(bytes => bytes > 0n));
   await assert.rejects(frame.capture({keyedAcquisition: value.acquisition, request,
     verifyRead: async () => {}, readSubjectCid: token('b'), mediaType: 'application/pdf',
     contentCid: 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225',
@@ -3403,7 +3419,10 @@ test(`Run-bound capture preserves original workspace and retry handles after Sto
   assert.equal(allocations, 1);
   assert.equal(child.cleanupPending(), true);
   const pending = moon.clientProgramMultiCapturedLedgerUsage(ledger);
-  assert.deepEqual(ledgerUsageFieldsFor(pending, ["reservedRetentionBytes","reservedExecutionBytes"]), [199936n, 203776n]);
+  assert.ok(usageAtAllocation.every((bytes, index) => bytes > emptyInventoryUsage[index]),
+    'the first original entry grows both reservations before the Store is called');
+  assert.deepEqual(workspaceUsage(), usageAtAllocation,
+    'a failed allocation or writer close retains the same reservations');
   if (failure === 'close') {
     await assert.rejects(child.cleanup(), {code: 'FixtureWriterClosePending'});
     assert.equal(child.cleanupPending(), true);
@@ -3421,6 +3440,19 @@ test(`Run-bound capture preserves original workspace and retry handles after Sto
   assert.equal(moon.clientProgramKeyedLeftReadRows(value.left), 1,
     'frame cleanup never reclaims its borrowed original Source');
   await assert.rejects(async () => frame.capture({}), /CaptureMismatch/u);
+  assert.deepEqual(holdings.map(item => item.preparedCount), failure === 'close' ? [1, 0] : []);
+  if (failure === 'close') {
+    const [{holding}, confirmation] = holdings;
+    assert.deepEqual(confirmation.holding, holding);
+    // Closing the transient Source owner must preserve committed Content.
+    assert.deepEqual(await store.inspectPhysicalHolding(holding.holding_cid), holding);
+    const content = [];
+    await store.consumePhysicalHolding(holding.holding_cid, 0,
+      bytes => content.push(Buffer.from(bytes)));
+    assert.equal(Buffer.concat(content).toString('utf8'), '123456789');
+    await store.retirePhysicalHolding(holding.holding_cid);
+  }
+  assert.deepEqual(store.status(), originalUsage);
   await dispose();
   scratch.passed();
 });
@@ -3484,15 +3516,12 @@ test('retained original file metadata restores its checked locator after Source 
       return (await evidence.hold(`effect-${id}`, definition,
         [{name: 'source_capture', wire}]))[0];
     },
-    async computationSourceReferences(view) {
+    async openComputationSources(view) {
       const held = await evidence.open(`effect-${view.runId}`);
       assert.equal(held.requestCid, view.runDefinitionCid);
-      return held.held('source_capture');
-    },
-    async readComputationSource(view, captureCid, maxBytes) {
-      const held = await evidence.open(`effect-${view.runId}`);
-      assert.equal(held.requestCid, view.runDefinitionCid);
-      return held.bytes('source_capture', captureCid, {maxBytes});
+      const references = held.held('source_capture');
+      return {references, read: (index, maxBytes) =>
+        held.bytes('source_capture', references[index], {maxBytes})};
     },
     async retireComputationSources() { await evidence.settle(); },
   };
@@ -3508,7 +3537,7 @@ test('retained original file metadata restores its checked locator after Source 
     clientProgramCloseSourceCapture(owner) { return moon.clientProgramCloseSourceCapture(owner, 1); },
   });
   const makeContinuation = (value, source, restore) => {
-    const continuation = acquiredEffectContinuation({moon: receivingMoon, checkpoints,
+    const continuation = acquiredEffectContinuation({moon: receivingMoon, sourceCaptures: checkpoints,
       acquired: {...admitted, control, kind: 'infer', prepared: value.preparedProgram},
       submission: {requestId: 'original-file-custody'}, declaredResults: ['r'],
       principalId: 'owner', unitId: 'original-file-unit', restore});
@@ -3524,8 +3553,8 @@ test('retained original file metadata restores its checked locator after Source 
     '2026-10-10T00:00:00.000Z', '2026-10-10T00:00:01.000Z');
   const continuation = await first.retainAll();
   const view = {runId, runDefinitionCid: admitted.runDefinition.identity};
-  const [savedCid] = await checkpoints.computationSourceReferences(view);
-  const saved = JSON.parse((await checkpoints.readComputationSource(view, savedCid, 2_000_000)).toString('utf8'));
+  const savedCapture = await checkpoints.openComputationSources(view);
+  const saved = JSON.parse((await savedCapture.read(0, 2_000_000)).toString('utf8'));
   assert.deepEqual(saved.original_input.rows, items.map(canonical),
     'original seven-field rows include filtered-out metadata in original input order');
   assert.equal(saved.original_input.rows_cid, cid(items));

@@ -1,5 +1,5 @@
-// Actual Content holding, OS FD and Store. Only close outcomes and the
-// original read failure are controlled; contract admission is the existing double.
+// Actual Content holding, OS FD and Store. The fixture controls FD close
+// results and the original read failure.
 import assert from 'node:assert/strict';
 import type {ReadPosition} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -10,8 +10,7 @@ import type {TestContext} from 'node:test';
 import type {FileHandle} from 'node:fs/promises';
 import type {FixtureCleanupFailure, FixtureFailureFields, FixtureFile, FixtureCleanup} from './fixtures/store-file-ports.d.mts';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from './publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
 const cid = (bytes: string | Buffer) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 
@@ -20,21 +19,18 @@ async function fixture(t: TestContext, {outcomes = ['false', 'false'], primary,
     diagnosticCleanup?: () => FixtureCleanup | undefined; maxRead?: number} = {}) {
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: 'physical-reader-ack-', label: 'original Content reader close acknowledgement'});
-  const directory = join(scratch.path, 'store');
   const bytes = Buffer.from('original content bytes 01234567');
   assert.equal(bytes.length, 31);
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: cid('original Content reader authority'), capacityBytes: 65536,
-    maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32},
-  createPublicationContractControlFixture());
+  const store = await openCombinedWorkspaceContent({directory: scratch.path, capacityBytes: 65536,
+    maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32});
   const writer = store.createPreparedObjectWriter(bytes.length);
   await writer.append(bytes);
   const physical = await writer.seal(cid(bytes));
   const holding = {version: 'actql-local-physical-holding/0.1', namespace: 'content',
     holding_cid: cid('original Content reader holding'), manifest_cid: cid('original Content reference'),
-    objects: [{cid: physical.cid, byte_count: 31}]};
+    objects: [{cid: physical.cid, byte_count: 31}]} as const;
   await store.commitPhysicalHolding(holding, [physical.prepared]);
-  const path = join(directory, 'objects', physical.cid.slice(7));
+  const path = join(scratch.path, 'publication', 'objects', physical.cid.slice(7));
   const probe = await open(path, 'r');
   const prototype = Object.getPrototypeOf(probe) as Pick<FileHandle, 'stat'>, stat = prototype.stat;
   await probe.close();
@@ -120,7 +116,7 @@ test('false physical close keeps the original Content FD and 31-byte holding pen
   assert.equal(retirement.deleted, false);
   assert.equal(retirement.cleanup!.status().pending, true);
   assert.deepEqual(await readFile(f.path), f.bytes);
-  await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   const one = cleanup.retry();
   assert.strictEqual(cleanup.retry(), one);
   await assert.rejects(one, {code: 'PublicationStoreCleanupPending'});
@@ -170,7 +166,7 @@ for (const field of ['cleanupPending', 'cleanupHandle', 'cleanupError'] as const
     assert.equal(failure!.cleanupError, f.closeFailure);
     assert.equal(failure!.cleanupHandle.status().pending, true);
     assert((f.fd() as number) >= 0);
-    await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+    await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
     await finish(f, failure!.cleanupHandle);
   });
 }
@@ -196,7 +192,7 @@ for (const field of ['cleanupHandle', 'cleanupPending', 'cleanupError']) {
     assert.equal(failure!.cleanupHandle.status().pending, true);
     assert((f.fd() as number) >= 0);
     assert.equal(f.store.status().storedBytes, 31);
-    await assert.rejects(f.store.close(), {code: 'PublicationStoreCleanupPending'});
+    await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
     await finish(f, failure!.cleanupHandle);
   });
 }
