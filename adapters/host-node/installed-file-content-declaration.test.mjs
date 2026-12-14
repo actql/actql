@@ -3167,7 +3167,7 @@ test('captured Content inventory restores every original holding before enabling
   let readChecks = 0, denyReadAt, modelInputLive = true;
   const value = await capturedListingForOriginalKeyedProgram({listingItems: items,
     authorizeRead: async () => ({action: ++readChecks === denyReadAt ? 'deny' : 'dispatch'})});
-  const namespaceId = 'capture-inventory', authorityScopeCid = token('a'), storeAuthorityCid = token('d');
+  const namespaceId = 'capture-inventory', authorityScopeCid = token('a');
   const now = () => '2026-10-10T00:00:00.000Z';
   const plan = acquiredTaskRunAdmission({moon, control: core.publicationControl,
     preparedProgram: value.preparedProgram, namespaceId, authorityScopeCid, requestId: 'inventory', now});
@@ -3176,10 +3176,11 @@ test('captured Content inventory restores every original holding before enabling
   const selectedRead = await value.adapter.prepareKeyed({preparedProgram: value.preparedProgram,
     keyedAcquisition: value.acquisition, requestIdentity});
   const sourceBinding = value.adapter.keyedRecoveryBinding(selectedRead.prepared);
-  const storeOptions = {directory: join(scratch.path, 'store'), storeAuthorityCid,
+  const storeOptions = {directory: join(scratch.path, 'store'),
     capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
     maxContractNodes: 1000, maxContractDepth: 32};
-  let store = await openLocalPublicationStore(storeOptions, core.publicationControl);
+  let store = await openCombinedWorkspaceContent(storeOptions);
+  const {storeAuthorityCid} = store;
   const children = [];
   let evidence, evidenceKey;
   let disposed = false;
@@ -3277,7 +3278,8 @@ test('captured Content inventory restores every original holding before enabling
   const restoredBinding = JSON.parse(savedInputBytes).capturedContentBinding;
   assert.deepEqual(restoredBinding, sourceBinding);
   assert.deepEqual(restoredInventory, original);
-  store = await openLocalPublicationStore(storeOptions, core.publicationControl);
+  store = await openCombinedWorkspaceContent(storeOptions);
+  assert.equal(store.storeAuthorityCid, storeAuthorityCid);
   let inspections = 0;
   const recoveryStore = {...store,
     createPreparedObjectWriter() { assert.fail('saved inventory never recaptures bytes'); },

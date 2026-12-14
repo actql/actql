@@ -1057,7 +1057,9 @@ jobs:
           adapters/host-node/ordinary-host-connected.actual.test.mjs adapters/host-node/client-interactive-read-public.test.mjs
       - name: Test generated Content custody in the combined Store
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/generated-content-write.test.mjs
+        run: |
+          node scripts/local-checks.mjs test node -- adapters/host-node/generated-content-write.test.mjs
+          node scripts/local-checks.mjs test node -- --test-name-pattern '^captured Content inventory restores every original holding' adapters/host-node/installed-file-content-declaration.test.mjs
       - name: Test owner-bound private evidence key initialization
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
