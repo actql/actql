@@ -69,6 +69,7 @@ export function checkRelaClientBridges(root: string, write = false) {
     'client_pending_capture_capacity_bridge.mbt',
     'client_published_store_target_bridge.mbt',
     'client_effect_phase_bridge.mbt',
+    'effect_run_completion.mbt',
     'client_effect_content_bridge.mbt',
     'client_recovered_content_bridge.mbt',
     'calendar_events_bridge.mbt',

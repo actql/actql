@@ -258,9 +258,7 @@ pub fn Journal::record_effect_ledger_response(
     return Err(TransactionFenced)
   }
   let use_cid = response.credential_use_cid
-  if !effect_response_cid_valid(use_cid) ||
-    response.status_code < 100 ||
-    response.status_code > 599 ||
+  if !@effect.effect_response_coordinates_valid(use_cid, response.status_code) ||
     !@effect.effect_ledger_entry_admits_dispatch(
       dispatching, scope, locator, key, canonical_request_cid,
     ) {

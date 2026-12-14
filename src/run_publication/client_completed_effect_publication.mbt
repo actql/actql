@@ -12,19 +12,33 @@ pub(all) suberror ClientCompletedEffectPublicationIssue {
 }
 
 ///|
-type ClientEffectPrivateCommit = async () -> Unit
+type EffectPublicationResume[Value, Reply] = (Value) -> Reply raise
 
 ///|
-pub(all) struct ClientEffectPublicationPorts[Published] {
-  confirm_capture : async () -> Bool
-  confirm_record : async () -> Bool
-  open_private : () -> ClientEffectPrivateCommit raise
-  publish : async () -> ClientEffectPublication[Published]
+type EffectPublicationCommit[Prepared, Reply] = (
+  EffectPublicationResume[Result[Prepared, Error], Reply],
+) -> Reply raise
+
+///|
+/// Resume the same lifecycle after either a synchronous operation on a
+/// borrowed Store or asynchronous I/O. The host supplies the physical calls.
+pub(all) struct ClientEffectPublicationPorts[Capture, Prepared, Published, Reply] {
+  confirm_capture : (EffectPublicationResume[Capture?, Reply]) -> Reply raise
+  confirm_record : (Capture, EffectPublicationResume[Bool, Reply]) -> Reply raise
+  open_private : (Capture) -> EffectPublicationCommit[Prepared, Reply] raise
+  publish : (
+    Prepared,
+    EffectPublicationResume[
+      Result[ClientEffectPublication[Published], Error],
+      Reply,
+    ],
+  ) -> Reply raise
   remember_failure : (Error) -> Unit raise
   succeeded : (Published) -> Bool
-  mark_published : () -> Unit raise
+  mark_published : (Published) -> Unit raise
   idempotent : (Published) -> Bool
-  release_payloads : async () -> Unit
+  release_payloads : (Published, () -> Reply) -> Reply raise
+  finish : (ClientEffectPublication[Published]) -> Reply
 }
 
 ///|
@@ -43,36 +57,46 @@ pub async fn[Published] client_publish_effect_outcome(
 /// The private holding belongs to the same completed computation even when
 /// its Set is not publishable. Keep publication failures separate from
 /// post-commit release failures so neither can trigger another send.
-pub async fn[Published] client_publish_completed_effect(
-  ports : ClientEffectPublicationPorts[Published],
-) -> ClientEffectPublication[Published] {
-  if !(ports.confirm_capture)() {
-    raise ClientEffectCaptureUnavailable
+pub fn[Capture, Prepared, Published, Reply] client_publish_completed_effect(
+  ports : ClientEffectPublicationPorts[Capture, Prepared, Published, Reply],
+) -> Reply raise {
+  let remember = error => {
+    (ports.remember_failure)(error)
+    raise error
   }
-  if !(ports.confirm_record)() {
-    raise ClientEffectCaptureRecordUnavailable
-  }
-  let commit_private = (ports.open_private)()
-  let attempted = try {
-    commit_private()
-    Ok((ports.publish)())
-  } catch {
-    error => Err(error)
-  }
-  let result = match attempted {
-    Ok(value) => value
-    Err(error) => {
-      (ports.remember_failure)(error)
-      raise error
+  let finish = outcome => {
+    match outcome {
+      Err(error) => remember(error)
+      Ok(result) => {
+        if result is Published(publication) {
+          if (ports.succeeded)(publication) {
+            (ports.mark_published)(publication)
+          }
+          if (ports.idempotent)(publication) {
+            return (ports.release_payloads)(publication, () => {
+              (ports.finish)(result)
+            })
+          }
+        }
+        (ports.finish)(result)
+      }
     }
   }
-  if result is Published(publication) {
-    if (ports.succeeded)(publication) {
-      (ports.mark_published)()
+  (ports.confirm_capture)(capture => {
+    guard capture is Some(original) else {
+      raise ClientEffectCaptureUnavailable
     }
-    if (ports.idempotent)(publication) {
-      (ports.release_payloads)()
-    }
-  }
-  result
+    (ports.confirm_record)(original, confirmed => {
+      if !confirmed {
+        raise ClientEffectCaptureRecordUnavailable
+      }
+      let commit = (ports.open_private)(original)
+      commit(prepared => {
+        match prepared {
+          Err(error) => remember(error)
+          Ok(value) => (ports.publish)(value, finish)
+        }
+      })
+    })
+  })
 }
