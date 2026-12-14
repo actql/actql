@@ -1046,11 +1046,13 @@ typedef struct {
   size_t prefix_length;
 } actql_http_credential_header;
 
-static const char actql_http_bearer_prefix[] = "Authorization: Bearer ";
-static const actql_http_credential_header actql_http_bearer_header = {
-  actql_http_bearer_prefix, sizeof("authorization") - 1,
-  sizeof(actql_http_bearer_prefix) - 1
-};
+static actql_http_credential_header actql_http_borrow_credential_header(
+  moonbit_bytes_t line, int32_t name_length, int32_t line_length
+) {
+  return (actql_http_credential_header){
+    (const char *)line, (size_t)name_length, (size_t)line_length
+  };
+}
 
 // Appends the value from the exact private file to the selected header prefix
 // for one request. The checks apply to the opened descriptor: a regular file owned by
@@ -1385,7 +1387,8 @@ static int32_t actql_native_http_client_post_json_owned(
   moonbit_bytes_t url,
   int32_t url_length,
   moonbit_bytes_t body,
-  int32_t body_length
+  int32_t body_length,
+  const actql_http_credential_header *credential_header
 ) {
   if (client == NULL || client->closed) return 3;
   if (client->projected_bearer_only) return 6;
@@ -1402,7 +1405,7 @@ static int32_t actql_native_http_client_post_json_owned(
       !actql_read_credential_header(client,
         client->bearer_path,
         NULL,
-        &actql_http_bearer_header,
+        credential_header,
         ACTQL_BEARER_FILE_MAX_BYTES,
         true,
         &authorization,
@@ -1717,9 +1720,6 @@ static int32_t actql_native_http_client_request_owned(
     actql_set_client_error(client, "invalid HTTPS request");
     return -1;
   }
-  if (credential_header == NULL && (bearer_path != NULL || credential_projection != NULL)) {
-    credential_header = &actql_http_bearer_header;
-  }
   bool headers_valid = false;
   curl_slist *headers = actql_http_headers_from_block(
     client,
@@ -1940,10 +1940,15 @@ static int32_t actql_native_http_client_request_owned(
 
 int32_t actql_native_http_client_post_json(
   actql_native_http_client *client, moonbit_bytes_t url, int32_t url_length,
-  moonbit_bytes_t body, int32_t body_length
+  moonbit_bytes_t body, int32_t body_length,
+  moonbit_bytes_t credential_line, int32_t credential_name_length,
+  int32_t credential_line_length
 ) {
   if (!actql_http_begin_request(client)) return 3;
-  int32_t result = actql_native_http_client_post_json_owned(client, url, url_length, body, body_length);
+  actql_http_credential_header selected = actql_http_borrow_credential_header(
+    credential_line, credential_name_length, credential_line_length);
+  int32_t result = actql_native_http_client_post_json_owned(
+    client, url, url_length, body, body_length, &selected);
   actql_http_end_request(client);
   return result;
 }
@@ -1953,11 +1958,16 @@ int32_t actql_native_http_client_request(
   moonbit_bytes_t method, int32_t method_length,
   moonbit_bytes_t url, int32_t url_length,
   moonbit_bytes_t headers, int32_t headers_length,
-  moonbit_bytes_t body, int32_t body_length
+  moonbit_bytes_t body, int32_t body_length,
+  moonbit_bytes_t credential_line, int32_t credential_name_length,
+  int32_t credential_line_length
 ) {
   if (!actql_http_begin_request(client)) return 3;
+  actql_http_credential_header selected = actql_http_borrow_credential_header(
+    credential_line, credential_name_length, credential_line_length);
   int32_t result = actql_native_http_client_request_owned(client, method, method_length,
-    url, url_length, NULL, headers, headers_length, body, body_length, client->bearer_path, NULL, NULL, false, 0, NULL, false);
+    url, url_length, NULL, headers, headers_length, body, body_length, client->bearer_path, NULL,
+    client->bearer_path ? &selected : NULL, false, 0, NULL, false);
   actql_http_end_request(client);
   return result;
 }
@@ -1971,9 +1981,13 @@ int32_t actql_native_http_client_request_bearer_file(
   moonbit_bytes_t body, int32_t body_length,
   moonbit_bytes_t secret_path, int32_t secret_path_length,
   int64_t expires_at_milliseconds,
-  bool capture_headers, void *header_state, actql_http_header_feed feed_header
+  bool capture_headers, void *header_state, actql_http_header_feed feed_header,
+  moonbit_bytes_t credential_line, int32_t credential_name_length,
+  int32_t credential_line_length
 ) {
   if (!actql_http_begin_request(client)) return 3;
+  actql_http_credential_header selected = actql_http_borrow_credential_header(
+    credential_line, credential_name_length, credential_line_length);
   actql_http_header_capture capture = {header_state, feed_header};
   if (client->projected_bearer_only || (capture_headers && (!header_state || !feed_header))) {
     actql_http_end_request(client);
@@ -1983,7 +1997,7 @@ int32_t actql_native_http_client_request_bearer_file(
   char *request_target = target_length > 0 ? actql_copy_text(target, target_length) : NULL;
   int32_t result = path && (target_length == 0 || request_target) ?
     actql_native_http_client_request_owned(client, method, method_length,
-      url, url_length, request_target, headers, headers_length, body, body_length, path, NULL, NULL,
+      url, url_length, request_target, headers, headers_length, body, body_length, path, NULL, &selected,
       true, expires_at_milliseconds, capture_headers ? &capture : NULL, false) : 6;
   free(request_target);
   free(path);
@@ -1998,9 +2012,13 @@ int32_t actql_native_http_client_start_bearer_post(
   moonbit_bytes_t headers, int32_t headers_length,
   moonbit_bytes_t body, int32_t body_length,
   moonbit_bytes_t secret_path, int32_t secret_path_length,
-  int64_t expires_at_milliseconds
+  int64_t expires_at_milliseconds,
+  moonbit_bytes_t credential_line, int32_t credential_name_length,
+  int32_t credential_line_length
 ) {
   if (!actql_http_begin_request(client)) return 3;
+  actql_http_credential_header selected = actql_http_borrow_credential_header(
+    credential_line, credential_name_length, credential_line_length);
   if (client->projected_bearer_only) {
     actql_http_end_request(client);
     return 6;
@@ -2010,7 +2028,7 @@ int32_t actql_native_http_client_start_bearer_post(
   if (library->multi.init) {
     char *path = actql_copy_text(secret_path, secret_path_length);
     result = path ? actql_native_http_client_request_owned(client, method, method_length,
-      url, url_length, NULL, headers, headers_length, body, body_length, path, NULL, NULL,
+      url, url_length, NULL, headers, headers_length, body, body_length, path, NULL, &selected,
       true, expires_at_milliseconds, NULL, true) : 6;
     free(path);
   }
@@ -2033,10 +2051,8 @@ int32_t actql_native_http_client_start_projected_json_post(
     // The prepared header bytes are borrowed only for setup. request_owned
     // keeps the exact managed body through transfer retirement.
     const char method[] = "POST";
-    actql_http_credential_header selected = {
-      (const char *)credential_line, (size_t)credential_name_length,
-      (size_t)credential_line_length
-    };
+    actql_http_credential_header selected = actql_http_borrow_credential_header(
+      credential_line, credential_name_length, credential_line_length);
     result = projection ? actql_native_http_client_request_owned(client,
       (moonbit_bytes_t)method, sizeof(method) - 1, url, url_length, NULL,
       headers, headers_length, body, body_length, NULL, projection, &selected,
@@ -2104,9 +2120,13 @@ int32_t actql_native_http_client_get_local_preparation(
   moonbit_bytes_t headers, int32_t headers_length,
   moonbit_bytes_t body, int32_t body_length,
   actql_native_private_file_projection *projection, int64_t expires_at_milliseconds,
-  bool capture_headers, void *header_state, actql_http_header_feed feed_header
+  bool capture_headers, void *header_state, actql_http_header_feed feed_header,
+  moonbit_bytes_t credential_line, int32_t credential_name_length,
+  int32_t credential_line_length
 ) {
   if (!actql_http_begin_request(client)) return 3;
+  actql_http_credential_header selected = actql_http_borrow_credential_header(
+    credential_line, credential_name_length, credential_line_length);
   actql_http_header_capture capture = {header_state, feed_header};
   if (capture_headers && (!header_state || !feed_header)) {
     actql_http_end_request(client);
@@ -2115,7 +2135,7 @@ int32_t actql_native_http_client_get_local_preparation(
   char *request_target = target_length > 0 ? actql_copy_text(target, target_length) : NULL;
   int32_t result = !projection ? 5 : (target_length == 0 || request_target) ?
     actql_native_http_client_request_owned(client, method, method_length,
-      url, url_length, request_target, headers, headers_length, body, body_length, NULL, projection, NULL,
+      url, url_length, request_target, headers, headers_length, body, body_length, NULL, projection, &selected,
       true, expires_at_milliseconds, capture_headers ? &capture : NULL, false) : 6;
   free(request_target);
   actql_http_end_request(client);

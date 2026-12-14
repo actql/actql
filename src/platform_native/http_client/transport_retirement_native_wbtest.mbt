@@ -291,12 +291,19 @@ test "incremental bearer POST retains the original client until completion or ph
     let client = create_projected()
     let name = declared.credential_name()
     let prefix = declared.credential_prefix()
+    let headers = projected_json_post_headers(
+      name,
+      prefix,
+      declared.provider_header(),
+    ).unwrap()
     for injected in [name, "authorization"] {
-      let duplicate = projected_json_post_headers(
-        name,
-        prefix,
-        Some((injected, "caller-value")),
-      ).unwrap()
+      // Inject a malformed FFI input independently of the MoonBit constructor.
+      let duplicate = {
+        ..headers,
+        public_headers: encode_headers([
+          { name: injected, value: "caller-value", },
+        ]).unwrap(),
+      }
       assert_true(
         client.start_projected_json_post(
           projected_origin + "/refused-credential-header",
@@ -309,11 +316,6 @@ test "incremental bearer POST retains the original client until completion or ph
       )
       assert_true(client.poll_bearer_post() is Err(Closed))
     }
-    let headers = projected_json_post_headers(
-      name,
-      prefix,
-      declared.provider_header(),
-    ).unwrap()
     client
     .start_projected_json_post(
       projected_origin + path,
@@ -444,5 +446,30 @@ fn retirement_fixture_check_dns(
   assert_true(
     client.start_bearer_post(url, [], b"{}", secret, 9223372036854775807L)
     is Err(Closed),
+  )
+}
+
+///|
+test "projected JSON POST rejects conflicting public and credential headers before FFI" {
+  for name in ["authorization", "x-api-key", "x-goog-api-key"] {
+    for conflicting in [name, "authorization", "content-type"] {
+      assert_true(
+        projected_json_post_headers(
+          name,
+          "",
+          Some((conflicting, "caller-value")),
+        )
+        is None,
+      )
+    }
+  }
+  assert_true(projected_json_post_headers("content-type", "", None) is None)
+  assert_true(
+    projected_json_post_headers(
+      "x-api-key",
+      "",
+      Some(("anthropic-version", "2023-06-01")),
+    )
+    is Some(_),
   )
 }

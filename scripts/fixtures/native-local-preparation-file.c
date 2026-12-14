@@ -118,11 +118,14 @@ static int request_with_deadline(
   assert(actql_native_http_client_ready(client));
   moonbit_bytes_t method = bytes("GET"), url = bytes("https://example.invalid/observe");
   moonbit_bytes_t headers = bytes("accept: application/json\n"), body = bytes("");
+  moonbit_bytes_t credential_line = bytes("Authorization: Bearer ");
   lose_response = unknown;
   int result = actql_native_http_client_get_local_preparation(
     client, method, 3, url, 31, NULL, 0, headers, 25, body, 0, original,
-    expires_at, NULL, 0, NULL, 0
+    expires_at, NULL, 0, NULL, 0, credential_line,
+    sizeof("Authorization") - 1, sizeof("Authorization: Bearer ") - 1
   );
+  moonbit_decref(credential_line);
   moonbit_decref(method); moonbit_decref(url);
   moonbit_decref(headers); moonbit_decref(body);
   assert(actql_native_http_client_close_checked(client) == 0);

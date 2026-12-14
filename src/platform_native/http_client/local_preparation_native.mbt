@@ -1,5 +1,5 @@
 ///|
-#borrow(client, encoded_method, url, target, headers, body, installation, capture)
+#borrow(client, encoded_method, url, target, headers, body, installation, capture, credential_line)
 extern "C" fn get_local_preparation_ffi(
   client : Client,
   encoded_method : Bytes,
@@ -17,6 +17,9 @@ extern "C" fn get_local_preparation_ffi(
   capture_headers : Bool,
   capture : @io.CredentialResponseHeaderCapture,
   feed : FuncRef[(@io.CredentialResponseHeaderCapture, Bytes) -> Unit],
+  credential_line : Bytes,
+  credential_name_length : Int32,
+  credential_line_length : Int32,
 ) -> Int32 = "actql_native_http_client_get_local_preparation"
 
 ///|
@@ -71,6 +74,9 @@ pub fn Client::get_local_preparation(
       !declaration.names().is_empty(),
       capture,
       fn(state, line) { state.accept(line) },
+      native_bearer_header_line,
+      native_bearer_header_name_length,
+      native_bearer_header_line.length(),
     ) {
     0 => receive_native_response(self, capture)
     1 => Err(CapacityExceeded)
