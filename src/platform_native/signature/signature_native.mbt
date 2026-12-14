@@ -109,18 +109,6 @@ pub fn Library::diagnostic_ceiling(self : Library) -> Int32? {
 extern "C" fn library_error_ffi(library : Library) -> Bytes = "actql_native_signature_library_error"
 
 ///|
-#borrow(library, public_key, message, signature)
-extern "C" fn verify_ed25519_ffi(
-  library : Library,
-  public_key : Bytes,
-  public_key_length : Int32,
-  message : Bytes,
-  message_length : Int32,
-  signature : Bytes,
-  signature_length : Int32,
-) -> Int32 = "actql_native_signature_verify_ed25519"
-
-///|
 #borrow(library, private_key, message)
 extern "C" fn sign_ed25519_ffi(
   library : Library,
@@ -222,24 +210,6 @@ fn library_message(library : Library) -> String {
 ///|
 #borrow(library)
 extern "C" fn random_bytes_ffi(library : Library, length : Int32) -> Bytes = "actql_native_signature_random_bytes"
-
-///|
-#borrow(library, key, message)
-extern "C" fn hmac_sha256_ffi(
-  library : Library,
-  key : Bytes,
-  key_length : Int32,
-  message : Bytes,
-  message_length : Int32,
-) -> Bytes = "actql_native_signature_hmac_sha256"
-
-///|
-#borrow(library, expected, supplied)
-extern "C" fn equal_tag_ffi(
-  library : Library,
-  expected : Bytes,
-  supplied : Bytes,
-) -> Int32 = "actql_native_signature_equal_tag"
 
 ///|
 /// Physical randomness for retained Host keys and nonces. This does not create
@@ -400,19 +370,6 @@ pub fn Library::verify_ed25519(
     _ => Err(Verification(library_message(self)))
   }
 }
-
-///|
-#borrow(library, key, aad, input)
-extern "C" fn private_cipher_ffi(
-  library : Library,
-  key : Bytes,
-  key_length : Int32,
-  aad : Bytes,
-  aad_length : Int32,
-  input : Bytes,
-  input_length : Int32,
-  encrypt : Int32,
-) -> Bytes = "actql_native_private_evidence_cipher"
 
 ///|
 fn Library::private_cipher(
