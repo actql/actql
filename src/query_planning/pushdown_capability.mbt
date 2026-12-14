@@ -14,6 +14,9 @@ pub(all) enum PushdownRequirement {
 /// uses its existing Catalog and request semantics without performing I/O.
 /// The planner accounts for declarations, ordering and residual operations
 /// before it can turn any of these answers into a dispatch candidate.
+/// For LimitRows, Exact requires whole-input validation and an independently
+/// verified count of all matching rows from the same provider read. The
+/// returned page or limited result cannot establish that count.
 pub(all) struct SourcePushdownCapability {
   declaration : @environment.SourcePushdown?
   assess : (PushdownRequirement) -> @environment.PushdownDecision
@@ -48,20 +51,38 @@ fn assess_source_pushdown_requirement(
   requirement : PushdownRequirement,
   earlier_residual : Bool,
 ) -> @environment.PushdownDecision {
-  guard capability is Some(capability) else {
-    return Residual(ImplementationUnavailable)
-  }
   let operation : @environment.PushdownOperation = match requirement {
     ProjectColumns(_) => Projection
     FilterExpression(_) => Filter
     OrderKeys(_) => OrderBy
     LimitRows(..) => Limit
   }
+  assess_source_pushdown_operation(
+    capability,
+    operation,
+    Some(requirement),
+    earlier_residual,
+  )
+}
+
+///|
+fn assess_source_pushdown_operation(
+  capability : SourcePushdownCapability?,
+  operation : @environment.PushdownOperation,
+  requirement : PushdownRequirement?,
+  earlier_residual : Bool,
+) -> @environment.PushdownDecision {
+  guard capability is Some(capability) else {
+    return Residual(ImplementationUnavailable)
+  }
   guard @environment.source_declares_pushdown(capability.declaration, operation) else {
     return Residual(OperationUndeclared)
   }
   if earlier_residual {
     return Residual(EarlierResidual)
+  }
+  guard requirement is Some(requirement) else {
+    return Residual(SemanticMismatch)
   }
   match (capability.assess)(requirement) {
     Prefilter =>
