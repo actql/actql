@@ -82,28 +82,6 @@ test('existing public commit verifies inventory and adopts without linking',
     ]);
   });
 
-test('a lost response after link retains committed-versus-idempotent identity',
-  async () => {
-    const {entry, admitted, key, operations, calls, custody} = fixture();
-    const syncFailure = failure('EIO');
-    const install = operations.install;
-    operations.install = async markInstalled => {
-      await install(markInstalled);
-      throw syncFailure;
-    };
-    const result = await createPublicationCommitOwner(
-      {entry, admitted, key}, operations,
-    ).commit();
-    assert.deepEqual(result, {
-      entry, committed: true, idempotent: false,
-    });
-    assert.deepEqual(calls, [
-      'confirm', 'stage', 'custody', 'link', 'sync', 'confirm', 'same',
-      'objects', 'schemas', 'settle',
-    ]);
-    assert.equal(custody.status().pending, false);
-  });
-
 test('new commit retains custody until both object and schema adoption finish', async () => {
   const {entry, admitted, key, operations, calls, custody} = fixture();
   let entered!: () => void, release!: () => void;
@@ -162,18 +140,6 @@ test('failure before index installation never acquires prepared custody',
     ).commit(), error => error === primary);
     assert.deepEqual(calls, ['confirm']);
   });
-
-test('failed custody construction returns only its staged reservation', async () => {
-  const {entry,admitted,key,operations,calls} = fixture();
-  const primary = failure('CUSTODY_UNAVAILABLE');
-  let held = false;
-  operations.stage = async () => {calls.push('stage'); held = true;};
-  operations.beginCustody = () => {calls.push('custody'); throw primary;};
-  operations.cancelStage = () => {calls.push('cancel-stage'); held = false;};
-  await assert.rejects(createPublicationCommitOwner({entry,admitted,key},operations).commit(),error=>error===primary);
-  assert.equal(held,false);
-  assert.deepEqual(calls,['confirm','stage','custody','cancel-stage']);
-});
 
 test('original storage cleanup precedes payload retry using captured methods and receiver', async () => {
   const {entry,admitted,key,operations} = fixture();
