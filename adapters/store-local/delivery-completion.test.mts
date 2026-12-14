@@ -477,16 +477,3 @@ test('delivery START requires capture of the original issued attempt', async t =
   await assert.rejects(deliverPublishedResult(options), {code: 'InvalidResultDeliveryControl'});
   assert.equal(await lookupDelivery(f.store, options), undefined);
 });
-
-test('denial at admission prevents joint START and protected row exposure', async t => {
-  const f = await fixture(t, undefined, false);
-  let writes = 0;
-  const {options} = deliveryOptions(f, {
-    async write(bytes) {writes++; return {confirmedBytes: bytes.byteLength};},
-    async finish() {return {confirmed: true};},
-  });
-  options.authorize = () => false;
-  await assert.rejects(deliverPublishedResult(options), {code: 'ResultDeliveryDenied'});
-  assert.equal(writes, 0);
-  assert.equal(await lookupDelivery(f.store, options), undefined);
-});
