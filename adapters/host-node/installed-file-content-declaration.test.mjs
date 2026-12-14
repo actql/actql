@@ -35,7 +35,8 @@ import {installNodeContentRun} from './installed-content-run.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
 import {mediaInstallation, generatedContentModelProviders} from './fixtures/generated-model-installation.fixture.mjs';
 import {installRunKeyedContentCapture} from './installed-keyed-content-capture.mjs';
-import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
+import {openAcquiredSourceRead} from './acquired-effect-continuation.mjs';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 import {installCompletionObserver} from '../host-common/completion-observer.mjs';
@@ -51,6 +52,9 @@ import {localOutputLimits, localContractLimits} from './local-values-plan.mjs';
 import {readGcsKeyedContent} from '../connectors/gcs/site/gcs-keyed-content.mjs';
 import {canonical, cid, token, fileListingDeclaration, resource, item} from './fixtures/file-listing-source.fixture.mjs';
 
+
+const checkpointRuntime = await loadCheckpointRuntime();
+const acquiredEffectContinuation = options => openAcquiredSourceRead(options, checkpointRuntime);
 const baseWire = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
 const correlation = {
   request_fields: ['resource', 'version'], response_fields: ['resource', 'version'],
@@ -3484,15 +3488,12 @@ test('retained original file metadata restores its checked locator after Source 
       return (await evidence.hold(`effect-${id}`, definition,
         [{name: 'source_capture', wire}]))[0];
     },
-    async computationSourceReferences(view) {
+    async openComputationSources(view) {
       const held = await evidence.open(`effect-${view.runId}`);
       assert.equal(held.requestCid, view.runDefinitionCid);
-      return held.held('source_capture');
-    },
-    async readComputationSource(view, captureCid, maxBytes) {
-      const held = await evidence.open(`effect-${view.runId}`);
-      assert.equal(held.requestCid, view.runDefinitionCid);
-      return held.bytes('source_capture', captureCid, {maxBytes});
+      const references = held.held('source_capture');
+      return {references, read: (index, maxBytes) =>
+        held.bytes('source_capture', references[index], {maxBytes})};
     },
     async retireComputationSources() { await evidence.settle(); },
   };
@@ -3508,7 +3509,7 @@ test('retained original file metadata restores its checked locator after Source 
     clientProgramCloseSourceCapture(owner) { return moon.clientProgramCloseSourceCapture(owner, 1); },
   });
   const makeContinuation = (value, source, restore) => {
-    const continuation = acquiredEffectContinuation({moon: receivingMoon, checkpoints,
+    const continuation = acquiredEffectContinuation({moon: receivingMoon, sourceCaptures: checkpoints,
       acquired: {...admitted, control, kind: 'infer', prepared: value.preparedProgram},
       submission: {requestId: 'original-file-custody'}, declaredResults: ['r'],
       principalId: 'owner', unitId: 'original-file-unit', restore});
@@ -3524,8 +3525,8 @@ test('retained original file metadata restores its checked locator after Source 
     '2026-10-10T00:00:00.000Z', '2026-10-10T00:00:01.000Z');
   const continuation = await first.retainAll();
   const view = {runId, runDefinitionCid: admitted.runDefinition.identity};
-  const [savedCid] = await checkpoints.computationSourceReferences(view);
-  const saved = JSON.parse((await checkpoints.readComputationSource(view, savedCid, 2_000_000)).toString('utf8'));
+  const savedCapture = await checkpoints.openComputationSources(view);
+  const saved = JSON.parse((await savedCapture.read(0, 2_000_000)).toString('utf8'));
   assert.deepEqual(saved.original_input.rows, items.map(canonical),
     'original seven-field rows include filtered-out metadata in original input order');
   assert.equal(saved.original_input.rows_cid, cid(items));

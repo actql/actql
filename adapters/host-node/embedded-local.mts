@@ -6318,7 +6318,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const sourceContent = await keyedRawStore?.capturedContent();
           const fixed = resumedModel?.existingModel?.restored?.input;
           const saved = fixed?.snapshot?.sourceContinuation;
-          const sourceContinuation = sourceCaptures === undefined ? undefined : acquiredEffectContinuation({
+          const sourceContinuation = sourceCaptures === undefined ? undefined : await acquiredEffectContinuation({
             sourceCaptures, moon, acquired, submission: originalSubmission,
             declaredResults: moon.clientProgramEffectCompilationResultNames(compilation),
             unitId: moon.clientProgramEffectCompilationUnitId(compilation),

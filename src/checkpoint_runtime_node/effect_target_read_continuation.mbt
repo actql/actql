@@ -1,15 +1,7 @@
 ///|
-priv enum TargetReadGate {
-  Unopened
-  Open(TargetReadHostValue)
-  Closing(TargetReadHostValue)
-  Released
-}
-
-///|
 priv struct TargetReadSlot {
   target : TargetReadHostValue
-  mut gate : TargetReadGate
+  gate : EffectReadGate
   mut recorded : Bool
   mut checkpoint_cid : String?
   mut basis : TargetReadHostValue
@@ -28,12 +20,11 @@ priv struct TargetReadContinuation {
   slots : Array[TargetReadSlot]
   saved_resume : TargetReadHostValue
   mut resume_index : Int32?
-  mut admission : TargetReadHostValue
+  mut admission : EffectReadAdmission?
   allow_defer : Bool
   mut pending_target : Int32?
-  mut live : Bool
+  lifetime : EffectReadLifetime
   mut ready : Bool
-  mut entered : Bool
 }
 
 ///|
@@ -49,16 +40,15 @@ fn TargetReadContinuation::gate(
   self : Self,
   slot : TargetReadSlot,
 ) -> TargetReadHostValue raise TargetReadHostFailure {
-  match slot.gate {
-    Open(gate) | Closing(gate) => gate
-    Unopened | Released =>
-      raise self.ports.refuse("EffectTargetReadOwnerClosed")
+  match slot.gate.original() {
+    Some(gate) => gate
+    None => raise self.ports.refuse("EffectTargetReadOwnerClosed")
   }
 }
 
 ///|
 fn TargetReadContinuation::cleanup_pending(self : Self) -> Bool {
-  self.slots.any(slot => slot.gate is Open(_) || slot.gate is Closing(_))
+  self.slots.any(slot => slot.gate.original() is Some(_))
 }
 
 ///|
@@ -67,28 +57,10 @@ fn TargetReadContinuation::close(
 ) -> Bool raise TargetReadHostFailure {
   // Revoking use is synchronous. Each original gate keeps its own retirement
   // progress until its physical close or cleanup acknowledges completion.
-  self.live = false
+  self.lifetime.stop()
   let mut failure : TargetReadHostValue? = None
   for slot in self.slots {
-    let (gate, attempted) = match slot.gate {
-      Open(gate) => (gate, false)
-      Closing(gate) => (gate, true)
-      Unopened | Released => continue
-    }
-    try {
-      let retry = attempted &&
-        target_read_attempt(() => gate.field("cleanup").callable())
-      slot.gate = Closing(gate)
-      let operation = if retry { "cleanup" } else { "close" }
-      let result = target_read_attempt(() => gate.invoke(operation, []))
-      if !result.is_false() &&
-        target_read_attempt(() => {
-          !gate.field("cleanupPending").callable() ||
-          gate.invoke("cleanupPending", []).is_false()
-        }) {
-        slot.gate = Released
-      }
-    } catch {
+    slot.gate.close(acknowledge_completion=true) catch {
       TargetReadFailed(cause) =>
         if failure is None || (failure is Some(previous) && previous.nullish()) {
           failure = Some(cause)
@@ -115,7 +87,7 @@ fn TargetReadContinuation::original_current(
 fn TargetReadContinuation::current(
   self : Self,
 ) -> Unit raise TargetReadHostFailure {
-  guard self.live else {
+  guard self.lifetime.live else {
     raise self.ports.refuse("EffectTargetReadOwnerClosed")
   }
   target_read_attempt(() => {
@@ -130,7 +102,7 @@ fn TargetReadContinuation::current(
   })
   if !self.options.field("assertOriginalCurrent").missing() {
     for slot in self.slots {
-      guard slot.gate is Open(gate) else { continue }
+      guard slot.gate.state is Open(gate) else { continue }
       guard target_read_attempt(() => gate.field("assertCurrent").callable()) else {
         raise self.ports.refuse("EffectTargetReadOwnerClosed")
       }
@@ -406,12 +378,12 @@ fn TargetReadContinuation::enter(
   self : Self,
 ) -> Unit raise TargetReadHostFailure {
   // Both computation and the physical grant enter this same saved admission.
-  if !self.entered && !self.saved_resume.missing() {
-    guard !self.admission.missing() else {
+  if !self.saved_resume.missing() {
+    guard self.admission is Some(admission) &&
+      (admission.entered || !admission.original.missing()) else {
       raise self.ports.refuse("EffectTargetResumeAdmissionUnavailable")
     }
-    ignore(target_read_attempt(() => self.admission.invoke("enter", [])))
-    self.entered = true
+    admission.enter(required=true)
   }
 }
 
@@ -444,7 +416,11 @@ async fn TargetReadContinuation::prepare(self : Self) -> TargetReadHostValue {
       })
       if decision.field("action").text() == "dispatch" {
         slot.checkpoint_cid = Some(checkpoint)
-        self.admission = decision.field("admission")
+        let original = decision.field("admission")
+        match self.admission {
+          None => self.admission = Some(EffectReadAdmission::new(original))
+          Some(admission) => admission.original = original
+        }
       }
       decision
     } else if slot.checkpoint_cid is Some(_) {
@@ -587,7 +563,7 @@ async fn open_target_read_continuation(
   for target in targets.values() {
     slots.push({
       target,
-      gate: Unopened,
+      gate: EffectReadGate::unopened(),
       recorded: false,
       checkpoint_cid: None,
       basis: target_read_undefined(),
@@ -606,12 +582,11 @@ async fn open_target_read_continuation(
     slots,
     saved_resume,
     resume_index: None,
-    admission: target_read_undefined(),
+    admission: None,
     allow_defer: allow_defer.missing() || allow_defer.truthy(),
     pending_target: None,
-    live: true,
+    lifetime: EffectReadLifetime::open(),
     ready: false,
-    entered: false,
   }
   owner.original_current()
   let retained = options.field("retainedApprovals")
@@ -660,7 +635,7 @@ async fn open_target_read_continuation(
           ),
         ])
       })
-      slot.gate = Open(gate)
+      slot.gate.install(gate)
       owner.original_current()
     }
     for record in records {

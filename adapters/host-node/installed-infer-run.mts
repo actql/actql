@@ -39,7 +39,7 @@ type OriginalInstallation = NonNullable<MemberPorts[4]['originalReadInstallation
 type PublicationExecution = Parameters<typeof inferPublicationExecution>[0];
 type PublicationInputs = Parameters<typeof inferTaskPublicationPlan<Complete['results'][number]['retention'], Issued>>[0];
 type ContinuationInputs = Parameters<typeof acquiredEffectContinuation>[0];
-type Continuation = NonNullable<ReturnType<typeof acquiredEffectContinuation>>;
+type Continuation = NonNullable<Awaited<ReturnType<typeof acquiredEffectContinuation>>>;
 type Source = Parameters<Continuation['beforeRead']>[0];
 type Evaluation = Parameters<typeof projectInferEvidence>[0];
 type EvidenceCopy = Parameters<Evaluation['retainCopy']>[0];
@@ -704,7 +704,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         // any asynchronous authorization/preparation can fail. SavedInputScope
         // already owns this Model input; consuming it still needs current
         // permission for its original installed Source.
-        sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
+        sourceContinuation = await acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
           acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
           submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
           currentRun: () => {try {current(); return true;} catch {return false;}},
@@ -760,7 +760,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         (_, index) => moon.clientProgramResultName(preparedProgram, index));
       // Retain this SAME already captured Source before the Model checkpoint
       // stores its input. No acquisition, replacement capture or new grant.
-      sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
+      sourceContinuation = await acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
         acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
         submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
         currentRun: () => {try {current();return true;} catch {return false;}}})!;

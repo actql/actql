@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
+import {openAcquiredSourceRead} from './acquired-effect-continuation.mjs';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
 import {checkpointApprovalFacts,recordCheckpointApproval} from '../host-common/checkpoint-approval.mjs';
 
+
+const checkpointRuntime = await loadCheckpointRuntime();
+const acquiredEffectContinuation = options => openAcquiredSourceRead(options, checkpointRuntime);
 // Composition-only fixtures. These exercise the original owner's synchronous
 // assertion across real adapter awaits; they do not prove runtime admission,
 // a physical provider's final send fence, or selected-acquisition support.
@@ -108,8 +112,12 @@ function fixture({restoring, selected = true} = {}) {
     async computationSourceAuthorization(options) {
       calls.push('gate'); this.options = options; return gate;
     },
-    async computationSourceReferences() { calls.push('references'); return ['retained']; },
-    async readComputationSource() { calls.push('read-retained'); return Buffer.from(JSON.stringify(record)); },
+    async captureReferences() { calls.push('references'); return ['retained']; },
+    async readCapture() { calls.push('read-retained'); return Buffer.from(JSON.stringify(record)); },
+    async openComputationSources(view) {
+      const references = await this.captureReferences(view);
+      return {references, read: index => this.readCapture(view, references[index])};
+    },
     async retainComputationSource() { calls.push('retain'); return 'retained'; },
     async retireComputationSources() { calls.push('retire'); },
   };
@@ -131,7 +139,9 @@ function fixture({restoring, selected = true} = {}) {
     calls.push('base-authorize'); return {action: 'dispatch'};
   }}};
   const assertion = () => { if (!originalCurrent) throw changed(); };
-  const options = {checkpoints, moon, acquired: {runDefinition: {identity: 'run'},
+  const options = {checkpoints, moon,
+    authorizeSource: input => checkpoints.computationSourceAuthorization(input),
+    acquired: {runDefinition: {identity: 'run'},
     control: {runDefinitionRunId: () => 'run-id'}},
     submission: saved.submission, unitId: 'unit', principalId: 'principal',
     declaredResults: [], signal: signal.signal, currentRun: () => runCurrent, resume,
@@ -165,6 +175,19 @@ test('source gate creation rechecks the same owner and retains gate cleanup', as
   assert.equal(f.calls.includes('authorize'), false);
   await f.continuation.close();
   assert.deepEqual(f.calls, ['gate-close', 'retire']);
+});
+
+test('Source stop revokes reads while a pending gate close can be retried', async () => {
+  const f = fixture();
+  let closes = 0;
+  f.gate.close = () => ++closes === 2;
+  await f.prepare();
+  await f.continuation.beforeRead(f.source);
+  await f.continuation.close();
+  assert.equal(closes, 1);
+  await assert.rejects(f.continuation.beforeRead(f.source), {code: 'ClientRunCancellationRequested'});
+  await f.continuation.close();
+  assert.equal(closes, 2);
 });
 
 for (const action of ['dispatch', 'waiting']) {
@@ -204,7 +227,7 @@ test('source access refuses before and after the account authorization await', a
 
 test('resumed source gate cannot consume stale installed selection', async () => {
   const f = fixture({restoring: 'resume'});
-  f.checkpoints.computationSourceReferences = async () => [];
+  f.checkpoints.captureReferences = async () => [];
   await f.prepare();
   const paused = pause({action: 'dispatch'});
   f.gate.resume = paused.run;
@@ -216,8 +239,8 @@ for (const boundary of ['references', 'read-retained']) {
     const f = fixture({restoring: 'model'});
     const paused = pause(boundary === 'references' ? ['retained']
       : Buffer.from(JSON.stringify(f.record)));
-    f.checkpoints[boundary === 'references' ? 'computationSourceReferences'
-      : 'readComputationSource'] = paused.run;
+    f.checkpoints[boundary === 'references' ? 'captureReferences'
+      : 'readCapture'] = paused.run;
     await rejectAfterPause(f, paused, f.prepare);
     assert.equal(f.calls.includes('gate'), false);
   });
@@ -269,7 +292,7 @@ test('current Model closure preserves the original continuation shape', async ()
 test('run cancellation, abort and resume expiry survive combined fencing', async () => {
   for (const kind of ['cancel', 'abort', 'claim']) {
     const f = fixture({restoring: kind === 'claim' ? 'resume' : undefined});
-    f.checkpoints.computationSourceReferences = async () => [];
+    f.checkpoints.captureReferences = async () => [];
     await f.prepare();
     const paused = pause({action: 'dispatch'});
     f.gate[kind === 'claim' ? 'resume' : 'authorize'] = paused.run;
@@ -472,7 +495,7 @@ for (const selected of [false, true]) {
       published = checkpoint;
       return checkpoint;
     };
-    f.checkpoints.computationSourceReferences = async () => [];
+    f.checkpoints.captureReferences = async () => [];
     const occurrence = {stage: 1, input: 0, task: 1};
     const source = {...f.source, occurrence,
       preparedSource: {...f.source.preparedSource, ...occurrence, occurrence}};
@@ -541,7 +564,7 @@ test('selected Source account scope is rechecked after authorization awaits', as
 
 test('recorded Source approval keeps original account, selection, approval and entry owners', async () => {
   const f = fixture({restoring: 'resume'});
-  f.checkpoints.computationSourceReferences = async () => [];
+  f.checkpoints.captureReferences = async () => [];
   let entered = 0, accountCurrent = true, approvalCurrent = true;
   f.gate.assertCurrent = () => {
     if (!accountCurrent) throw new Error('AuthorizationCurrentAccountChanged');
@@ -621,7 +644,7 @@ test('retained fresh Source carries its original approved decision into cold cur
   assert.equal(stored.checkpoint_cid,'original-source-checkpoint');assert.deepEqual(stored.earlier_checkpoint_cids,['earlier-source-checkpoint']);assert.equal(closure.sources[0].capture_cid,'retained');
   assert.equal(f.calls.includes('base-authorize'),false,'No second original authorization at retention');
   const cold=fixture({restoring:'model'});
-  cold.checkpoints.readComputationSource=async()=>Buffer.from(JSON.stringify(stored));
+  cold.checkpoints.readCapture=async()=>Buffer.from(JSON.stringify(stored));
   cold.base.authorization.authorize=async()=>({action:'waiting'});
   let current=true, earlierCurrent=true; cold.checkpoints.journal.committedApprovalAt=cid=>{assert(['original-source-checkpoint','earlier-source-checkpoint'].includes(cid));return {current:cid==='earlier-source-checkpoint'?earlierCurrent:current};};
   await cold.prepare();assert.equal((await cold.continuation.beforeRead(cold.source)).retained.checkpoint_cid,'original-source-checkpoint');
