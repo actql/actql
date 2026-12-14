@@ -306,6 +306,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     text_time: boolean, veca: boolean, rela: boolean, sga: boolean, tea: boolean, calendar: boolean, text_rank:
     boolean, numeric_profile_cid: string, graph_law_cid: string): unknown;
   export function clientProgramSerializationCapacityBytes(capacity: unknown): [bigint, bigint];
+  export function clientProgramInstalledSerializationOutputCeilings(): Readonly<{_0: number; _1: number}>;
   type SerializationOccurrence = Readonly<{_0: number; _1: number}>;
   export function clientProgramSerializationOccurrences(owner: unknown): SerializationOccurrence[];
   export function clientProgramEffectSerializationOccurrences(owner: unknown): SerializationOccurrence[];
