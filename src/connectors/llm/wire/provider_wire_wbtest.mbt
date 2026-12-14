@@ -160,7 +160,7 @@ test "Jev reports missing token quantities and model without SDK defaults" {
         #| {"answers":{"boolean":{"type":"noul","noul":0}}}
       ),
     ),
-  )
+  ).unwrap()
   assert_eq(missing_model, None)
   assert_eq(missing_usage.input_tokens, None)
   assert_eq(missing_usage.output_tokens, None)
@@ -171,11 +171,28 @@ test "Jev reports missing token quantities and model without SDK defaults" {
         #| {"model":"observed","usage":{"input_tokens":0,"output_tokens":3},"answers":{"boolean":{"type":"noul","noul":0.25}}}
       ),
     ),
-  )
+  ).unwrap()
   assert_eq(model, Some("observed"))
   assert_eq(usage.input_tokens, Some(0L))
   assert_eq(usage.output_tokens, Some(3L))
   assert_true(usage.valid)
+}
+
+///|
+test "Jev rejects malformed model identifiers and preserves a null model as missing" {
+  for
+    body in [
+      "{\"model\":7}", "{\"model\":false}", "{\"model\":{}}", "{\"model\":[]}", "{\"model\":\"\"}",
+    ] {
+    assert_true(observe_jev_decision_response(response_fixture(body)) is Err(_))
+  }
+  let (null_model, missing_usage) = observe_jev_decision_response(
+    response_fixture("{\"model\":null}"),
+  ).unwrap()
+  assert_eq(null_model, None)
+  assert_eq(missing_usage.input_tokens, None)
+  assert_eq(missing_usage.output_tokens, None)
+  assert_true(missing_usage.valid)
 }
 
 ///|

@@ -22,7 +22,7 @@ pub fn gemini_generate_content_http_headers() -> ProviderHttpHeaders
 
 pub fn jev_decision_http_headers() -> ProviderHttpHeaders
 
-pub fn observe_jev_decision_response(@decode_core.Cursor) -> (String?, ReportedTokenUsage)
+pub fn observe_jev_decision_response(@decode_core.Cursor) -> Result[(String?, ReportedTokenUsage), Unit]
 
 pub fn openai_http_headers() -> ProviderHttpHeaders
 

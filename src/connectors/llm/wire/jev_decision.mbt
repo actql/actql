@@ -43,9 +43,8 @@ pub fn emit_jev_decision_request(
 /// validator. SDK-derived confidence is not an observation of this wire.
 pub fn observe_jev_decision_response(
   root : @decode.Cursor,
-) -> (String?, ReportedTokenUsage) {
-  (
-    response_text(root, "model"),
-    response_usage(root, "usage", "input_tokens", "output_tokens"),
-  )
+) -> Result[(String?, ReportedTokenUsage), Unit] {
+  response_identifier(root, "model").map(model => {
+    (model, response_usage(root, "usage", "input_tokens", "output_tokens"))
+  })
 }
