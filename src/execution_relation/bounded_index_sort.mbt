@@ -67,7 +67,10 @@ priv enum BoundedIndexSortPoll {
 }
 
 ///|
-fn bounded_sort_source_index(state : BoundedIndexSortState, slot : Int32) -> Int32 {
+fn bounded_sort_source_index(
+  state : BoundedIndexSortState,
+  slot : Int32,
+) -> Int32 {
   match state.numeric_entries {
     Some(entries) if entries.from_entries => entries.rows[slot].index
     _ => state.source[slot]
@@ -108,7 +111,8 @@ fn bounded_index_sort_step(
         let row = state.source.length()
         state.source.push(row)
         match state.numeric_entries {
-          Some(entries) => entries.rows.push({ index: row, first: None, second: None, })
+          Some(entries) =>
+            entries.rows.push({ index: row, first: None, second: None, })
           None => state.target.push(0)
         }
         used += 1

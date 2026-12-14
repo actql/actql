@@ -2,7 +2,8 @@
 /// Resolve up to two numeric sort terms into physical source columns once.
 /// The sealed table stays with the original ProducerRead throughout the sort.
 fn prepare_borrowed_numeric_sort_reader(
-  state : BoundedBindingRowsState, entries : NumericSortEntries,
+  state : BoundedBindingRowsState,
+  entries : NumericSortEntries,
 ) -> ((Int32, Int32) -> Double?)? {
   guard state.input is CompletedBindingInput(read) &&
     !read.bound.output.completion.readmitted &&

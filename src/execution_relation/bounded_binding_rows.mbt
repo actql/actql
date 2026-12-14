@@ -2223,7 +2223,9 @@ fn bounded_binding_rows_step(
           !reserve_slots(state.workspace, count * 2) {
           return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
         }
-        let (compare, numeric_entries) = bounded_binding_sort_comparator(state, count)
+        let (compare, numeric_entries) = bounded_binding_sort_comparator(
+          state, count,
+        )
         state.sort_execution = start_bounded_index_sort_stepped(
           state.engine,
           count,
