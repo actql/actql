@@ -1611,6 +1611,8 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
 });
 
 test('keyed Raw commits and recovers the same two encrypted objects on the combined Store', async t => {
+  const {clientNodeAdmitsPhysicalHoldingNamespace: admitsNamespace} = await import(
+    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
   const directory = mkdtempSync(join(tmpdir(), 'actql-combined-keyed-raw-'));
   const path = join(directory, 'client.sqlite3');
   const current = () => undefined;
@@ -1629,7 +1631,8 @@ test('keyed Raw commits and recovers the same two encrypted objects on the combi
   const publication = join(directory, 'publication');
   const configuration = () => ({...maximum, directory: publication, storeAuthorityCid: digest('original authority'),
     privateEvidenceKey: Buffer.alloc(32, 42)});
-  const raw = bindCombinedKeyedRawPublication(configuration(), admitted.bindPhysicalObjects!(2, 4096), current);
+  const raw = bindCombinedKeyedRawPublication(configuration(), admitted.bindPhysicalObjects!(2, 4096),
+    current, admitsNamespace);
   const run = {namespace: 'client_runs', key: 'original-run'};
   const activationKey = {namespace: 'client_lookup_activation_originals', key: 'run:slot'};
   const pageKey = {namespace: 'client_lookup_page_originals', key: 'run:slot'};
@@ -1720,7 +1723,7 @@ test('keyed Raw commits and recovers the same two encrypted objects on the combi
   });
   const index = restored.bindPhysicalObjects!(2, 4096);
   assert.equal(index.rows.physicalObjectRecoveryRequired(), true);
-  const reopened = bindCombinedKeyedRawPublication(configuration(), index, current);
+  const reopened = bindCombinedKeyedRawPublication(configuration(), index, current, admitsNamespace);
   assert.deepEqual((await reopened.confirmLookupRawEvidence(binding))?.record, holding);
   assert.equal(index.rows.physicalObjectUsage().objects, 2);
   await assert.rejects(reopened.prepareLookupRawEvidence({...binding, semanticCid: digest('another reference')}, bytes),
