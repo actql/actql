@@ -41,7 +41,7 @@ pub fn capture_duckdb_broad_query(DuckDBQueryIssuer, DuckDBBroadAttempt, DuckDBB
 
 pub fn capture_duckdb_native_query(DuckDBNativeIssuer, DuckDBNativeAttempt, DuckDBNativeRecords, @query_planning.QueryEvidenceLimits) -> Result[DuckDBNativeObservation, DuckDBEvidenceIssue]
 
-pub fn capture_duckdb_ordered_source(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @execution_relation.CompletionPreparation, @adapter.NativeSourceOrder, @execution_relation.SuppliedRelationRead, @execution_relation.AdmittedOutputRows, Int32, Int32, Int32, Int32, () -> Bool) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
+pub fn capture_duckdb_ordered_source(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @execution_relation.CompletionPreparation, @adapter.NativeSourceOrder, @execution_relation.SuppliedRelationRead, @execution_relation.AdmittedOutputRows, @execution_relation.RowWireLimits, Int32, Int32, Int32, () -> Bool) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
 
 pub fn cleanup_duckdb_broad_residual(DuckDBBroadAttempt) -> Result[Bool, @connector_sdk.FixedComputeIssue]
 

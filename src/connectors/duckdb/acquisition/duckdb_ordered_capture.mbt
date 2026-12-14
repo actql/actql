@@ -9,7 +9,7 @@ pub fn capture_duckdb_ordered_source(
   query : @duckdb.NativeSourceOrder,
   input : @execution.SuppliedRelationRead,
   slice : @execution.AdmittedOutputRows,
-  wire_bytes : Int32,
+  wire_limits : @execution.RowWireLimits,
   max_work : Int32,
   max_entries : Int32,
   max_name_bytes : Int32,
@@ -58,6 +58,11 @@ pub fn capture_duckdb_ordered_source(
     }) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  let wire_bytes = match
+    @execution.identify_completed_rows(output, wire_limits) {
+    Ok(value) => @execution.row_wire_usage(value).0
+    Err(_) => return Err(@query.Unavailable)
   }
   let receipt : @query.VerifiedOrderedSourceOutput = {
     input,

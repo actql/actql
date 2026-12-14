@@ -194,10 +194,8 @@ fn native_source_order_receive_checked(
     max_depth: 20,
     max_text_bytes: 10000,
   }
-  let mut bytes = 2
-  for index, row in slice_rows {
+  for row in slice_rows {
     @execution.append_admitted_output_wire(output, row, wire).unwrap()
-    bytes += @utf8.encode(row).length() + (if index > 0 { 1 } else { 0 })
   }
   let completed = @execution.finish_admitted_output(output).unwrap()
   let generated = fixture_generated(
@@ -215,7 +213,13 @@ fn native_source_order_receive_checked(
       fixture.query,
       input,
       completed,
-      bytes,
+      {
+        max_columns: 100,
+        max_order_work: 10000,
+        max_bytes: 10000,
+        max_nodes: 1000,
+        max_depth: 20,
+      },
       10000,
       100,
       10000,

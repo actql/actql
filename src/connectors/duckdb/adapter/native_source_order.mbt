@@ -33,10 +33,9 @@ pub fn compile_native_source_order(
     match requirement {
       OrderKeys(order) if @pipeline.sort_order_input(order) == input &&
         source_numeric_order(schema, order) is Some(_) => Exact
-      // Choosing a source and qualifying a receipt are separate. This compiler
-      // exposes the statements to test their semantics before the Host has a
-      // receipt that proves the full count.
-      LimitRows(..) => Residual(ImplementationUnavailable)
+      // The paired whole-input scan makes independent match counting
+      // available. The shared receipt still requires its actual validation.
+      LimitRows(count~, ..) if count > 0L => Exact
       _ => Residual(SemanticMismatch)
     }
   }
@@ -67,7 +66,7 @@ pub fn compile_native_source_order(
     is Some(
       {
         requirement: Some(LimitRows(count~, offset~, order=limit_order)),
-        decision: Residual(ImplementationUnavailable),
+        decision: Exact,
         step: take_step,
         ..
       },

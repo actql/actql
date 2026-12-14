@@ -114,6 +114,7 @@ test "listing capture keeps report and encoding overlap through pending cleanup"
     holding: Some(holding),
     dag: None,
     cleanup_confirmed: None,
+    retained_companion: None,
   }
   let before = @resources.ledger_usage(ledger)
   settle_row_capture_capacity(true, physical).unwrap()
@@ -163,6 +164,7 @@ test "nonlisting capture keeps its prior settlement with no supplementary fields
     holding: Some(holding),
     dag: None,
     cleanup_confirmed: None,
+    retained_companion: None,
   }
   settle_row_capture_capacity(false, physical).unwrap()
   assert_false(@resources.reservation_open(reservation))

@@ -2,6 +2,7 @@
 // source; they cannot provide a file path, account grant, or transport policy.
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {setImmediate as yieldEventLoop} from 'node:timers/promises';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {startInstalledRowRun} from './installed-row-run.mjs';
@@ -49,6 +50,15 @@ type Runtime = CaptureInput['moon'] & Readonly<{
   clientProgramRowSourceBindResponseCleanup(borrow: unknown, cleanup: () => boolean): unknown;
   clientProgramDuckDBWholeSourceAcceptPage(run: unknown, acquisition: unknown, charge: unknown,
     fields: string, columns: string, rows: number): unknown;
+  clientProgramPrepareDuckDBOrderedRead(prepared: unknown, run: unknown, capacity: unknown,
+    schema: string, table: string, maxSqlBytes: number, wholeRows: number, wholeCells: bigint,
+    usedBytes: bigint, maxRows: number, maxCells: bigint, maxBytes: bigint,
+    headerBytes: bigint, widestRowBytes: bigint): unknown;
+  clientProgramDuckDBOrderedStatement(read: unknown): string;
+  clientProgramAcceptDuckDBOrderedPage(read: unknown, charge: unknown,
+    fields: string, columns: string, rows: number): unknown;
+  clientProgramFinishDuckDBOrderedRead(read: unknown, original: unknown): unknown;
+  clientProgramDrainDuckDBOrderedRead(read: unknown, yieldTurn: () => Promise<void>): Promise<unknown>;
   clientProgramDuckDBWholeSourceBeginTransport(borrow: unknown): unknown;
   clientProgramRowSourceConsumeObservationCharge(run: unknown, charge: unknown): unknown;
   clientProgramDuckDBWholeSourceChargeResponse(run: unknown, bytes: bigint): unknown;
@@ -300,20 +310,41 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       current(); options.signal?.throwIfAborted();
       const borrow = checked(moon.clientProgramWholeSourceBorrowResponses(run, original.acquisition));
       checked(moon.clientProgramRowSourceBindResponseCleanup(borrow, () => !nativeStarted || nativeStopped));
-      await native.session.withSourceDatabase(grant, profile.wholeSourceTransportLimits, async session => {
-        const acceptFrame: Parameters<typeof session.command>[2] = async frame => {
-          await verifyRead();
-          if (charge === undefined) throw new TypeError('InstalledSourcePageChargeUnavailable');
-          checked(moon.clientProgramDuckDBWholeSourceAcceptPage(run, original.acquisition, charge,
-            JSON.stringify(frame.fields.map(({name, type}) => [name, type.id,
+      const transport = profile.wholeSourceTransportLimits;
+      const {value: orderedRead} = await native.session.withSourceDatabase(grant, transport, async session => {
+        type AcceptPage = (charge: unknown, fields: string, columns: string, rows: number) => unknown;
+        const readCommand = (statement: string, accept: AcceptPage) => {
+          const acceptFrame: Parameters<typeof session.command>[2] = async frame => {
+            await verifyRead();
+            if (charge === undefined) throw new TypeError('InstalledSourcePageChargeUnavailable');
+            checked(accept(charge, JSON.stringify(frame.fields.map(({name, type}) => [name, type.id,
               type.precision === undefined ? null : String(type.precision),
               type.scale === undefined ? null : String(type.scale)])),
             JSON.stringify(frame.columns), frame.rowCount));
-          charge = undefined;
-          await verifyRead();
+            charge = undefined;
+            await verifyRead();
+          };
+          return session.command(statement, [], acceptFrame, false, 'ordinary',
+            fields => acceptFrame({fields, columns: fields.map(() => []), rowCount: 0}));
         };
-        await session.command(sql, [], acceptFrame, false, 'ordinary', fields =>
-          acceptFrame({fields, columns: fields.map(() => []), rowCount: 0}));
+        await readCommand(sql, (ticket, fields, columns, rows) =>
+          moon.clientProgramDuckDBWholeSourceAcceptPage(run, original.acquisition, ticket, fields, columns, rows));
+        // Keep this transport open for an admitted sibling statement. MoonBit
+        // selects the checked shape and owns the allowance and retained output.
+        const usage = session.usage();
+        const framing = session.lastReadFraming();
+        const orderedRead = checked(moon.clientProgramPrepareDuckDBOrderedRead(
+          options.preparedProgram, run, original.capacity, profile.schema, profile.table, transport.maxSqlBytes,
+          usage.rows, BigInt(usage.cells), BigInt(usage.transportBytes),
+          transport.maxRows, BigInt(transport.maxCells!), BigInt(transport.maxTransportBytes!),
+          BigInt(framing.headerBytes), BigInt(framing.widestRowBytes)));
+        if (orderedRead !== undefined) {
+          await verifyRead();
+          await readCommand(moon.clientProgramDuckDBOrderedStatement(orderedRead),
+            (ticket, fields, columns, rows) =>
+              moon.clientProgramAcceptDuckDBOrderedPage(orderedRead, ticket, fields, columns, rows));
+        }
+        return orderedRead;
       }, options.signal, {
         started() { checked(moon.clientProgramDuckDBWholeSourceBeginTransport(borrow)); nativeStarted = true; },
         chargeTransfer(bytes) {
@@ -332,8 +363,14 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       currentRead: verifyRead, captureOnly: options.captureOnly ?? false});
       // The original dispatch caller immediately retains this same capture.
       // Keep only unreturned/pending children in the Source's fallback bag.
+      const orderedSource = orderedRead === undefined ? undefined : checked(
+        moon.clientProgramFinishDuckDBOrderedRead(orderedRead, completed.capture.originalWholeInput?.()));
       wholeReads.delete(original);
-      return completed;
+      if (orderedSource === undefined) return completed;
+      return Object.freeze({...completed, orderedSource, async close() {
+        checked(await moon.clientProgramDrainDuckDBOrderedRead(orderedRead, yieldEventLoop));
+        return completed.close();
+      }});
     } catch (cause) {
       const handle = (cause as {cleanupHandle?: CleanupHandle} | null | undefined)?.cleanupHandle;
       const recovery = handle === undefined ? undefined : Object.freeze({

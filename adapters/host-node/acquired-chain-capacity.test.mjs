@@ -121,7 +121,17 @@ async function fixture(t, transport, item, cancel) {
     view.output.schema.cid = schema.cid;
     environment.schema_snapshots[0].carrier_schema_contract_cid = schema.cid;
   }
-  if (operations.length > 0 || item.singleColumn) {
+  if (item.candidateKey !== undefined) {
+    const facts = catalog.contracts.find(contract => contract.cid === view.output.facts.cid);
+    const registryIndex = environment.contract_registry.findIndex(contract => contract.cid === facts.cid);
+    assert.notEqual(registryIndex, -1);
+    facts.body = {relation_keys: {candidate_keys: [[item.candidateKey]]}};
+    delete facts.cid;
+    facts.cid = machineCid(facts);
+    environment.contract_registry[registryIndex] = facts;
+    view.output.facts.cid = facts.cid;
+  }
+  if (operations.length > 0 || item.singleColumn || item.candidateKey !== undefined) {
     catalog.contracts.sort((left, right) => left.cid.localeCompare(right.cid));
     environment.contract_registry.sort((left, right) => machineCid(left).localeCompare(machineCid(right)));
     delete view.contract_cid;
@@ -187,12 +197,14 @@ async function fixture(t, transport, item, cancel) {
     return Reflect.apply(stream, this, args);
   };
   const barrier = Promise.withResolvers(), release = Promise.withResolvers();
+  const dispatchCleanup = Promise.withResolvers();
   const keys = generateKeyPairSync('ed25519');
   const authorization = {accountConfiguration: account,
     reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
       publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
     hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
     observe(event, detail) {
+      if (event === 'dispatch_cleanup_completed') dispatchCleanup.resolve(detail.resourceUsage);
       if (event === 'dispatch_failed') t.diagnostic(JSON.stringify({
         code: detail.code, primary: detail.primaryDiagnostic, issue: detail.issueTag,
         nested: detail.nestedIssueTag, leaf: detail.leafIssueTag,
@@ -243,7 +255,7 @@ async function fixture(t, transport, item, cancel) {
     client = await connect({mode: 'remote', durability: 'durable', token: 'fixture-token',
       endpoint: `https://127.0.0.1:${server.address().port}/`});
   }
-  return {client, directory, sourceProfilePath, barrier, release,
+  return {client, directory, sourceProfilePath, barrier, release, dispatchCleanup: dispatchCleanup.promise,
     async reopenLocal() {
       assert.equal(transport, 'local');
       await client.close();
@@ -365,6 +377,48 @@ test('installed DuckDB emits the declared projection and filter through the publ
           assert.doesNotMatch(commands[0], /\bWHERE\b/u);
         }
         assert.ok(commands.every(sql => !/\b(?:ORDER BY|LIMIT|OFFSET)\b/u.test(sql)));
+      });
+    }
+  });
+
+test('installed DuckDB publishes an ordered Take from the same authorized read as the full input',
+  {timeout: 60_000}, async t => {
+    const rows = [{id: 7, amount: 9}, {id: 5, amount: 8}, {id: 4, amount: null}, {id: 2, amount: 9}];
+    const tail = Array.from({length: 80}, (_, index) => ({id: 100 + index, amount: 7 - index}));
+    for (const [transport, input, expected] of [
+      ['local', rows, [{id: 2, amount: 9}, {id: 7, amount: 9}]],
+      ['https', [...rows, ...tail], [{id: 2, amount: 9}, {id: 7, amount: 9}, {id: 5, amount: 8}, ...tail.slice(0, 77)]],
+    ]) {
+      await t.test(transport, async sub => {
+        const program = JSON.stringify({version: 'actql/0.1', id: 'duckdb-ordered-source',
+          stages: [{id: 'capture', inputs: {source: {connector: 'crm/main', resource: 'r', view: 'v'}},
+            steps: [
+              {from: 'source', as: 'ordered', sort: [{field: 'amount', dir: 'desc', nulls: 'first'}]},
+              {from: 'ordered', as: 'limited', take: {count: expected.length, offset: 1}},
+            ],
+            results: {rows: {from: 'limited', fields: ['id', 'amount']}}}],
+          results: {answer: {from: {stage: 'capture', result: 'rows'}}}});
+        const f = await fixture(sub, transport, {name: 'ordered-source', rows: input,
+          pushdownOperations: ['order_by', 'limit'], candidateKey: 'id'}, false);
+        const run = await f.client.startSource(program, {format: 'json',
+          submissionRef: f.client.newSubmission({nonce: 'duckdb-ordered-source'})});
+        const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+        assert.equal(state.status, 'succeeded', JSON.stringify(state));
+        assert.deepEqual(await run.result('answer').all(), expected);
+        assert.equal(f.counts().sessions, 1);
+        const commands = f.sourceCommands();
+        assert.equal(commands.length, 2);
+        assert.doesNotMatch(commands[0], /\b(?:WHERE|ORDER BY|LIMIT|OFFSET)\b/u);
+        const order = 'ORDER BY CAST("amount" AS DOUBLE) DESC NULLS FIRST, CAST("id" AS DOUBLE) ASC NULLS LAST';
+        assert.ok(commands[1].endsWith(`${order} LIMIT ${expected.length} OFFSET 1`), commands[1]);
+        const reader = transport === 'local' ? await f.reopenLocal() : f.client;
+        assert.deepEqual(await (await reader.attach(run.ref)).result('answer').all(), expected);
+        assert.deepEqual(f.sourceCommands(), commands, 'result replay never reacquires the Source');
+        assert.deepEqual(await f.cleaned(), [], 'temporary carrier material is reclaimed');
+        const usage = await f.dispatchCleanup;
+        assert.equal(usage.heldBytes, '0');
+        assert.equal(usage.reservedRetentionBytes, '0');
+        assert.equal(usage.reservedExecutionBytes, '0');
       });
     }
   });
