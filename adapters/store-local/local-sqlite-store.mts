@@ -78,13 +78,8 @@ export function bindLocalSqliteStore(
   let physicalObjects: ReturnType<typeof bindPublicationPhysicalObjects> | undefined;
   function bindPhysicalObjects(maxEntries: number, maxWireBytes: number) {
     if (physicalObjects !== undefined || original === undefined) fail('DeliveryAttemptIndexBusy');
-    const prepare = <Row extends object>(sql: string) => {
-      const statement = database.prepare(sql);
-      return {get: (...args: Parameters<typeof statement.get>) => statement.get(...args) as Row | undefined,
-        run: (...args: Parameters<typeof statement.run>) => statement.run(...args),
-        all: (...args: Parameters<typeof statement.all>) => statement.all(...args) as readonly Row[]};
-    };
-    const recovering = run(false, false, () => publicationPhysicalRecoveryRequired(sql => database.prepare(sql), fail));
+    const physical = nodeSqliteConnectionRuntime().clientBindSqlitePhysicalStatements(database);
+    const recovering = run(false, false, () => publicationPhysicalRecoveryRequired(physical.prepare, fail));
     let unknown = false, usable = true, writing = false;
     const mutating = () => writing || database.isTransaction !== false;
     const retryOriginal = () => {
@@ -99,7 +94,7 @@ export function bindLocalSqliteStore(
       if (!usable) fail('DeliveryAttemptIndexCleanupPending');
     };
     physicalObjects = bindPublicationPhysicalObjects({
-      prepare, exec: sql => database.exec(sql), recovering, maxEntries, maxWireBytes, fail,
+      ...physical, recovering, maxEntries, maxWireBytes, fail,
       cid: (value): value is string => typeof value === 'string' && cidPattern.test(value),
       transactions: {
         run(body) {

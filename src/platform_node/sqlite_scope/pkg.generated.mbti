@@ -10,6 +10,8 @@ pub fn client_bind_node_sqlite_reservations(SqliteDatabase) -> SqliteReservation
 
 pub fn client_bind_node_sqlite_scope(SqliteDatabase, () -> Unit, () -> Unit, Bool) -> NodeSqliteScope
 
+pub fn client_bind_sqlite_physical_statements(SqliteDatabase) -> SqlitePhysicalStatements
+
 pub fn client_bind_sqlite_transaction(SqliteDatabase, String) -> SqliteTransaction
 
 pub fn client_configure_node_local_sqlite(SqliteDatabase, Bool) -> Bool
@@ -43,6 +45,8 @@ pub fn client_prepare_node_sqlite_store_usage(SqliteDatabase) -> (Int64, () -> S
 pub fn client_prepare_node_sqlite_store_writes(SqliteDatabase, SqlitePointBindings) -> SqliteStoreWrites
 
 pub fn client_read_node_sqlite_singleton(SqliteDatabase, String, String, Int64, (Int64, Int64) -> Bool, () -> Bytes) -> Bytes
+
+pub fn client_read_sqlite_publication_recovery(SqlitePublicationRecoveryRead) -> Int32
 
 // Errors
 
@@ -85,6 +89,8 @@ pub struct SqliteLinkedPageRow {
 
 type SqliteOperandBindings
 
+type SqlitePhysicalStatements
+
 #external
 pub type SqlitePointBindings
 
@@ -93,6 +99,8 @@ pub(all) enum SqlitePointIssue {
   PointChanged
   PointUnfunded
 }
+
+type SqlitePublicationRecoveryRead
 
 pub struct SqliteRecordHeader {
   revision : Int64

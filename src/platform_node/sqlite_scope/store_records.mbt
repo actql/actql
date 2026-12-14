@@ -273,3 +273,67 @@ extern "js" fn sqlite_accumulate_evidence_bytes(
   prior : SqliteUnboundedBytes,
   length : Int64,
 ) -> SqliteUnboundedBytes = "(prior, length) => prior + length"
+
+///|
+#external
+type SqlitePhysicalStatements
+
+///|
+/// The existing Publication owner chooses the operation and lends this exact
+/// physical connection. The bridge only executes the requested statements.
+#export_name("clientBindSqlitePhysicalStatements")
+pub fn client_bind_sqlite_physical_statements(
+  database : SqliteDatabase,
+) -> SqlitePhysicalStatements {
+  sqlite_physical_statements(database)
+}
+
+///|
+extern "js" fn sqlite_physical_statements(
+  database : SqliteDatabase,
+) -> SqlitePhysicalStatements =
+  #|(database) => ({
+  #|  prepare(sql) {
+  #|    const statement = database.prepare(sql);
+  #|    return {
+  #|      get: (...args) => statement.get(...args),
+  #|      run: (...args) => statement.run(...args),
+  #|      all: (...args) => statement.all(...args),
+  #|    };
+  #|  },
+  #|  exec: (sql) => database.exec(sql),
+  #|})
+
+///|
+#external
+type SqlitePublicationRecoveryRead
+
+///|
+#export_name("clientReadSqlitePublicationRecovery")
+pub fn client_read_sqlite_publication_recovery(
+  read : SqlitePublicationRecoveryRead,
+) -> Int32 {
+  let marker = sqlite_read_physical_recovery(
+    read,
+    READ_PHYSICAL_OBJECT_RECOVERY,
+  )
+  if sqlite_connection_integer_matches(
+      marker,
+      SEALED_PHYSICAL_OBJECT_RECOVERY.to_string(),
+    ) {
+    0
+  } else if sqlite_connection_integer_matches(
+      marker,
+      UNSEALED_PHYSICAL_OBJECT_RECOVERY.to_string(),
+    ) {
+    1
+  } else {
+    -1
+  }
+}
+
+///|
+extern "js" fn sqlite_read_physical_recovery(
+  read : SqlitePublicationRecoveryRead,
+  sql : String,
+) -> SqliteValue = "(read, sql) => read(sql)"

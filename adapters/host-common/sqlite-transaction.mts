@@ -2,7 +2,7 @@
 // The selected MoonBit SQLite owner supplies the physical outcome and usability.
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
-import type {DatabaseSync} from 'node:sqlite';
+import type {DatabaseSync, SQLInputValue, SQLOutputValue} from 'node:sqlite';
 import type {LocalSqliteConnection, LocalSqliteOperand, LocalSqlitePointConnection} from '../store-local/local-sqlite-record-rows.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 
@@ -89,6 +89,16 @@ type NodeSqliteStoreMetadata = Readonly<{
   insertClaim(namespace: string, key: string, ordinal: bigint): void;
   readEvidence(scope: string, rows: bigint, bytes: bigint): Readonly<{rows: bigint; bodyBytes: bigint}>;
 }>;
+type PhysicalRow = Record<string, SQLOutputValue>;
+type PhysicalStatement<Row extends object> = Readonly<{
+  get(...args: SQLInputValue[]): Row | undefined;
+  run(...args: SQLInputValue[]): Readonly<{changes: number | bigint}>;
+  all(...args: SQLInputValue[]): readonly Row[];
+}>;
+type SqlitePhysicalStatements = Readonly<{
+  prepare<Row extends object = PhysicalRow>(sql: string): PhysicalStatement<Row>;
+  exec(sql: string): void;
+}>;
 type NodeSqliteRuntime = Readonly<{
   clientOpenNodeStoreOwnerLease(root: string, lockDirectory: LockStoreDirectory): NodeStoreOwnerLease;
   clientIsNodeStoreOwnerArtifact(name: string): boolean;
@@ -112,6 +122,8 @@ type NodeSqliteRuntime = Readonly<{
   clientNodeConfigureObservationBusyTimeout(database: ConnectionConfiguration): void;
   clientCreateNodeJournalDatabase(path: string, closedOptions: boolean, primary: boolean): DatabaseSync;
   clientInitializeNodeSqliteCatalog(database: LocalSqliteConnection, role: string): boolean;
+  clientBindSqlitePhysicalStatements(database: LocalSqliteConnection): SqlitePhysicalStatements;
+  clientReadSqlitePublicationRecovery(read: (sql: string) => unknown): number;
   clientMatchNodeSqliteCatalog(database: LocalSqliteConnection, role: string): boolean;
   clientBindNodeSqliteNamedArguments(database: LocalSqliteConnection,
     bindings: (sql: string, operands: LocalSqliteOperand[]) => unknown[]): LocalSqlitePointConnection;

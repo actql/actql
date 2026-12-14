@@ -26,3 +26,12 @@ const INSERT_STORE_CLAIM : String = "INSERT INTO main.actql_claims(namespace, cl
 
 ///|
 const READ_PUBLICATION_EVIDENCE_SCOPE : String = "SELECT length(body) FROM main.actql_records INDEXED BY actql_publication_read_evidence_scope WHERE namespace = 'client_local_read_evidence' AND (json_extract((CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END), '$.logical_request_scope_cid')) = ?1 COLLATE BINARY LIMIT ?2"
+
+///|
+const READ_PHYSICAL_OBJECT_RECOVERY : String = "PRAGMA user_version"
+
+///|
+const SEALED_PHYSICAL_OBJECT_RECOVERY : Int32 = 0
+
+///|
+const UNSEALED_PHYSICAL_OBJECT_RECOVERY : Int32 = 1
