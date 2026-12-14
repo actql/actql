@@ -1,5 +1,5 @@
 import type {SQLOutputValue} from 'node:sqlite';
-import {bindNodeSqliteRecordPoints, bindNodeSqliteReservations, prepareNodeSqliteStoreUsage, type NodeSqliteCapacity,
+import {bindNodeSqliteRecordPoints, bindNodeSqliteReservations, nodeSqliteConnectionRuntime, prepareNodeSqliteStoreUsage, type NodeSqliteCapacity,
   type NodeSqliteExactRecord, type NodeSqliteNamespaceUsage, type NodeSqliteReadTarget, type NodeSqliteRecordHeader,
   type NodeSqliteRecordLoan, type NodeSqliteRecordWriteLoan, type NodeSqliteStoreUsage}
   from '../host-common/sqlite-transaction.mjs';
@@ -55,17 +55,8 @@ type NamespaceUsage = NodeSqliteNamespaceUsage;
 type PublicationEvidenceInventory = Readonly<{rows: bigint; bodyBytes: bigint}>;
 type StoreUsage = NodeSqliteStoreUsage;
 
-function requireOneChange(statement: LocalSqliteStatement, ...values: LocalSqliteOperand[]) {
-  if (statement.run(...values).changes !== 1) throw new Error('LocalSqliteRecordWriteNotApplied');
-}
-
 function usageUnavailable(): never {
   throw new Error('LocalSqliteUsageUnavailable');
-}
-
-function nonnegative(value: unknown, fail = usageUnavailable): bigint {
-  if (typeof value !== 'bigint' || value < 0n) return fail();
-  return value;
 }
 
 export function prepareLocalSqliteStoreUsage(database: LocalSqlitePointConnection) {
@@ -88,21 +79,10 @@ export function prepareLocalSqliteRecordRows(
     if (writeRequested && !loan.write) throw new Error('LocalSqliteStoreWriteScopeRequired');
     return scope;
   };
-  const numberRows = (sql: string) => {
-    const statement = database.prepare(sql);
-    statement.setReadBigInts(true);
-    return statement;
-  };
-  let locateRunDefinition: LocalSqliteStatement | undefined;
-  let readPublicationEvidence: LocalSqliteStatement | undefined;
-  const insertRecord = database.prepare(format.insertRecord);
-  const replaceRecord = database.prepare(format.replaceRecord);
-  const insertRecordIfAbsent = database.prepare(format.insertRecordIfAbsent);
-  const removeExactRecord = database.prepare(format.removeExactRecord);
+  const runtime = nodeSqliteConnectionRuntime();
+  const mutations = runtime.clientPrepareNodeSqliteStoreWrites(database, points);
   const capacity = bindNodeSqliteReservations(database);
-  const readClaim = numberRows(format.readClaim);
-  const readLastClaim = numberRows(format.readLastClaim);
-  const insertClaim = database.prepare(format.insertClaim);
+  const metadata = runtime.clientPrepareNodeSqliteStoreMetadata(database, points, role === 'publication' || role === 'combined');
 
   const methods = Object.freeze({
     recordLoan(): NodeSqliteRecordLoan {
@@ -113,7 +93,7 @@ export function prepareLocalSqliteRecordRows(
     recordWriteLoan(): NodeSqliteRecordWriteLoan {
       const loan = loans.get(this);
       if (loan?.write !== true) throw new Error('LocalSqliteStoreWriteScopeRequired');
-      return points.bindWrite(loan.currentScope, insertRecord, replaceRecord, insertRecordIfAbsent, removeExactRecord);
+      return mutations.bindLoan(loan.currentScope);
     },
     observe(target: ReadTarget): RecordHeader | undefined {
       const scope = current(this);
@@ -122,12 +102,7 @@ export function prepareLocalSqliteRecordRows(
     },
     observeRunDefinitionOwner(definitionCid: string): RecordHeader | undefined {
       const scope = current(this);
-      locateRunDefinition ??= numberRows(format.readRunDefinitionOwner);
-      const row = locateRunDefinition.get(definitionCid);
-      if (row === undefined) return undefined;
-      const key = row.record_key;
-      if (typeof key !== 'string') throw new Error('LocalSqliteRecordHeaderUnavailable');
-      return points.remember(scope, 'client_runs', key, row.revision, row['length(body)']);
+      return metadata.observeDefinition(scope, definitionCid);
     },
     copyExact(target: ReadTarget, header: RecordHeader): Uint8Array {
       const scope = current(this);
@@ -140,17 +115,15 @@ export function prepareLocalSqliteRecordRows(
     },
     insert(key: RecordKey, body: Uint8Array): bigint {
       current(this, true);
-      requireOneChange(insertRecord, key.namespace, key.key, body);
-      return 0n;
+      return mutations.insert(key.namespace, key.key, body);
     },
     compareExchange(key: RecordKey, revision: bigint, body: Uint8Array): bigint {
       current(this, true);
-      requireOneChange(replaceRecord, key.namespace, key.key, revision, body);
-      return revision + 1n;
+      return mutations.replace(key.namespace, key.key, revision, body);
     },
     removeExact({key, revision, body}: ExactRecord): void {
       current(this, true);
-      requireOneChange(removeExactRecord, key.namespace, key.key, revision, body);
+      mutations.remove(key.namespace, key.key, revision, body);
     },
     reservation(key: RecordKey): Capacity | undefined {
       current(this);
@@ -166,24 +139,7 @@ export function prepareLocalSqliteRecordRows(
     },
     readPublicationEvidenceUsage(requestScope: string, limits: PublicationEvidenceInventory): PublicationEvidenceInventory {
       current(this, true);
-      if (role !== 'publication' && role !== 'combined') throw new Error('LocalSqlitePublicationScopeRequired');
-      if (typeof requestScope !== 'string' || requestScope.length === 0 ||
-          typeof limits.rows !== 'bigint' || limits.rows <= 0n || limits.rows >= 0x7fff_ffff_ffff_ffffn ||
-          typeof limits.bodyBytes !== 'bigint' || limits.bodyBytes <= 0n) return usageUnavailable();
-      if (readPublicationEvidence === undefined) {
-        readPublicationEvidence = numberRows(localSqlitePublicationFormat.readEvidenceForScope);
-        readPublicationEvidence.setReturnArrays(true);
-      }
-      // One extra row discloses an overfull scope without reading the rest.
-      const rows = readPublicationEvidence.all(requestScope, limits.rows + 1n);
-      let bodyBytes = 0n;
-      for (const row of rows) {
-        if (!Array.isArray(row) || row.length !== 1) return usageUnavailable();
-        const length = nonnegative(row[0]);
-        if (length === 0n) return usageUnavailable();
-        bodyBytes += length;
-      }
-      return {rows: BigInt(rows.length), bodyBytes};
+      return metadata.readEvidence(requestScope, limits.rows, limits.bodyBytes);
     },
     insertReservation(key: RecordKey, next: Capacity): void {
       current(this, true);
@@ -230,17 +186,15 @@ export function prepareLocalSqliteRecordRows(
     },
     claimOrdinal(key: RecordKey): bigint | undefined {
       current(this);
-      const row = readClaim.get(key.namespace, key.key);
-      return row === undefined ? undefined : nonnegative(row.ordinal);
+      return metadata.claim(key.namespace, key.key);
     },
     lastClaimOrdinal(namespace: string): bigint | undefined {
       current(this);
-      const row = readLastClaim.get(namespace);
-      return row === undefined ? undefined : nonnegative(row.ordinal);
+      return metadata.lastClaim(namespace);
     },
     insertClaim(key: RecordKey, ordinal: bigint): void {
       current(this, true);
-      requireOneChange(insertClaim, key.namespace, key.key, ordinal);
+      metadata.insertClaim(key.namespace, key.key, ordinal);
     },
   });
   const readMethods = Object.freeze({

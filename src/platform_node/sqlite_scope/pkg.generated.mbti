@@ -36,7 +36,11 @@ pub fn client_node_sqlite_batch_blob_slots(String) -> FixedArray[Int32]
 
 pub fn client_open_node_store_owner_lease(String, (String) -> () -> Bool) -> NodeStoreOwnerLease
 
+pub fn client_prepare_node_sqlite_store_metadata(SqliteDatabase, SqlitePointBindings, Bool) -> SqliteStoreMetadata
+
 pub fn client_prepare_node_sqlite_store_usage(SqliteDatabase) -> (Int64, () -> SqliteUsageOutput) -> SqliteUsageOutput
+
+pub fn client_prepare_node_sqlite_store_writes(SqliteDatabase, SqlitePointBindings) -> SqliteStoreWrites
 
 pub fn client_read_node_sqlite_singleton(SqliteDatabase, String, String, Int64, (Int64, Int64) -> Bool, () -> Bytes) -> Bytes
 
@@ -129,6 +133,10 @@ pub struct SqliteRelationSampleOrdinals {
 
 #external
 pub type SqliteReservationAccess
+
+type SqliteStoreMetadata
+
+type SqliteStoreWrites
 
 #external
 pub type SqliteTransaction

@@ -76,6 +76,19 @@ type NodeStoreOwnerLease = Readonly<{
   close(): boolean;
 }>;
 type LockStoreDirectory = (root: string) => () => boolean;
+type NodeSqliteStoreWrites = Readonly<{
+  bindLoan(loan: SqliteLoan): NodeSqliteRecordWriteLoan;
+  insert(namespace: string, key: string, body: Uint8Array): bigint;
+  replace(namespace: string, key: string, revision: bigint, body: Uint8Array): bigint;
+  remove(namespace: string, key: string, revision: bigint, body: Uint8Array): void;
+}>;
+type NodeSqliteStoreMetadata = Readonly<{
+  observeDefinition(scope: object, cid: string): NodeSqliteRecordHeader | undefined;
+  claim(namespace: string, key: string): bigint | undefined;
+  lastClaim(namespace: string): bigint | undefined;
+  insertClaim(namespace: string, key: string, ordinal: bigint): void;
+  readEvidence(scope: string, rows: bigint, bytes: bigint): Readonly<{rows: bigint; bodyBytes: bigint}>;
+}>;
 type NodeSqliteRuntime = Readonly<{
   clientOpenNodeStoreOwnerLease(root: string, lockDirectory: LockStoreDirectory): NodeStoreOwnerLease;
   clientIsNodeStoreOwnerArtifact(name: string): boolean;
@@ -87,6 +100,9 @@ type NodeSqliteRuntime = Readonly<{
   clientBindNodeSqliteScope(database: StampedDatabase, current: () => undefined,
     physical: () => undefined, stamped: boolean): NodeSqliteScope;
   clientBindNodeSqliteRecordPoints(database: StampedDatabase): NodeSqliteRecordBindings;
+  clientPrepareNodeSqliteStoreWrites(database: LocalSqliteConnection, points: NodeSqliteRecordBindings): NodeSqliteStoreWrites;
+  clientPrepareNodeSqliteStoreMetadata(database: LocalSqliteConnection, points: NodeSqliteRecordBindings,
+    publication: boolean): NodeSqliteStoreMetadata;
   clientNodeSqliteBatchBlobSlots(sql: string): readonly number[];
   clientConfigureNodeLocalSqlite(database: ConnectionConfiguration, fresh: boolean): boolean;
   clientNodeJournalGeometry(database: ConnectionConfiguration, maxBytes: number,
