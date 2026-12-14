@@ -1,7 +1,10 @@
+import type {clientReopenNodeRootFile} from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createHash} from 'node:crypto';
 import {isAbsolute} from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {isNodeStoreOwnerArtifact} from '../../../host-common/sqlite-transaction.mjs';
+
+export type RootFileReaderRuntime = Readonly<{clientReopenNodeRootFile: typeof clientReopenNodeRootFile}>;
 
 type NativeMethods = Readonly<{
   openFileRoot(path: string): unknown;
@@ -15,7 +18,7 @@ type NativeMethods = Readonly<{
   fileRootEntryKind(directory: unknown, name: string): unknown;
 }>;
 type Slot = {original: unknown; outcome: 'closed' | 'pending' | 'unknown' | undefined};
-type RootInput = Readonly<{native: unknown; path: string; assertCurrent(): undefined}>;
+type RootInput = Readonly<{moon: RootFileReaderRuntime; native: unknown; path: string; assertCurrent(): undefined}>;
 type ReaderInput = Readonly<{limits: unknown; assertCurrent(): undefined; signal?: AbortSignal}>;
 type FileObservation = Readonly<{path: string; metadata: Metadata; version: string}>;
 type ListingInput = Readonly<{contentVersion?: boolean; maxExaminedBytes: number; maxDurationMs: number;
@@ -27,7 +30,7 @@ type PayloadGeneration = Readonly<{
   directory: Readonly<{name: string; device: bigint; inode: bigint}>;
   file: Readonly<{name: string; device: bigint; inode: bigint; bytes: bigint}>;
 }>;
-type ReclamationPort = Readonly<Record<typeof reclamationMethods[number], (...args: unknown[]) => unknown> & {
+type ReclamationPort = Readonly<{
   withArea(original: unknown, name: string, device: bigint, inode: bigint,
     action: (child: unknown) => void): void;
 }>;
@@ -35,8 +38,6 @@ const fail: (code: string, cause?: unknown) => never = (code, cause) => {throw O
 const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
 const methods = ['openFileRoot', 'openFileDirectory', 'openRootFile', 'fileRootCurrent',
   'fileRootStat', 'fileRootNext', 'fileRootRead', 'fileRootClose', 'fileRootEntryKind'] as const;
-const reclamationMethods = ['inspectFileGeneration', 'inspectFileDirectory',
-  'reclaimFileGeneration', 'removeEmptyDirectory', 'syncFileRoot'] as const;
 const metadataKeys = ['dev', 'ino', 'size', 'links', 'modifiedSeconds', 'modifiedNanos',
   'changedSeconds', 'changedNanos'] as const;
 type Metadata = Readonly<Record<typeof metadataKeys[number], bigint>>;
@@ -61,7 +62,7 @@ const currentResult = (value: unknown) => {
 // Same existing filesystem custody, not a permission or resource factory.
 // The Host admits this actual native namespace and its FD lifetime separately;
 // each Source child supplies its same current scope before covered I/O.
-export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
+export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput) {
   if (!isAbsolute(path ?? '') || !path.isWellFormed() ||
       Buffer.byteLength(path) > 4096 || typeof assertCurrent !== 'function') fail('InvalidLocalFileRoot');
   const callbacks = Object.freeze(Object.fromEntries(methods.map(name => {
@@ -226,28 +227,24 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
         status: () => Object.freeze({pending: !released}),
         withPayloadReclamation(action: (port: ReclamationPort, original: unknown) => void) {
           check();
-          function bindOperation(name: typeof reclamationMethods[number]) {
-            const method = Object.getOwnPropertyDescriptor(native ?? {}, name)?.value;
-            if (typeof method !== 'function') return fail('LocalFilesystemUnavailable');
-            return (...args: unknown[]) => {
-              check();
-              return Reflect.apply(method, native, args);
-            };
-          }
-          action(Object.freeze({
-            inspectFileGeneration: bindOperation('inspectFileGeneration'),
-            inspectFileDirectory: bindOperation('inspectFileDirectory'),
-            reclaimFileGeneration: bindOperation('reclaimFileGeneration'),
-            removeEmptyDirectory: bindOperation('removeEmptyDirectory'),
-            syncFileRoot: bindOperation('syncFileRoot'),
-            withArea(parent: unknown, name: string, device: bigint, inode: bigint, apply: (child: unknown) => void) {
-              const slot = acquire('openFileDirectory', parent, name, 1);
-              try {
-                const actual = readMetadata(call('fileRootStat', slot.original));
-                if (actual.dev !== device || actual.ino !== inode) return fail('LocalPublicationPayloadChanged');
-                apply(slot.original);
-              } finally {finishSlot(slot);}
-            }}), root);
+          const borrow = Object.getOwnPropertyDescriptor(native ?? {}, 'withFileRootDirectory')?.value;
+          if (typeof borrow !== 'function') return fail('LocalFilesystemUnavailable');
+          const withDirectory = (original: unknown, use: (loan: unknown) => void) =>
+            Reflect.apply(borrow, native, [original, use]);
+          withDirectory(root, rootLoan => {
+            action(Object.freeze({
+              withArea(parent: unknown, name: string, device: bigint, inode: bigint,
+                apply: (child: unknown) => void) {
+                if (parent !== rootLoan) return fail('LocalFileOriginalChanged');
+                const slot = acquire('openFileDirectory', root, name, 1);
+                try {
+                  const actual = readMetadata(call('fileRootStat', slot.original));
+                  if (actual.dev !== device || actual.ino !== inode) return fail('LocalPublicationPayloadChanged');
+                  withDirectory(slot.original, areaLoan => apply(areaLoan));
+                } finally {finishSlot(slot);}
+              },
+            }), rootLoan);
+          });
         },
         list({contentVersion = false, maxExaminedBytes, maxDurationMs, onFile}: ListingInput) {
           if (typeof onFile !== 'function' || typeof contentVersion !== 'boolean' ||
@@ -312,11 +309,13 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
               pathComponents(directory.name).length !== 1 || pathComponents(file.name).length !== 1 ||
               file.bytes < 0n || file.bytes > BigInt(bounds.maxFileBytes)) fail('InvalidLocalFileReadLimits');
           const allocation = acquire('openFileDirectory', root, directory.name, 1);
-          const opened = acquire('openRootFile', root, file.name);
-          const area = readMetadata(call('fileRootStat', allocation.original));
-          const generation = readMetadata(call('fileRootStat', opened.original));
-          if (area.dev !== directory.device || area.ino !== directory.inode ||
-              generation.dev !== file.device || generation.ino !== file.inode || generation.size !== file.bytes) {
+          const {opened, area, metadata: generation} = moon.clientReopenNodeRootFile(
+            {device: file.device, inode: file.inode, size: file.bytes},
+            () => acquire('openRootFile', root, file.name),
+            opened => ({opened,
+              area: readMetadata(call('fileRootStat', allocation.original)),
+              metadata: readMetadata(call('fileRootStat', opened.original))}));
+          if (area.dev !== directory.device || area.ino !== directory.inode) {
             fail('LocalFileOriginalChanged');
           }
           const assertCurrent = (): undefined => {
@@ -349,11 +348,10 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
             fail('LocalFileBytesLimit');
           }
           return execute(async () => {
-            const file = openPath(components);
-            const metadata = readMetadata(call('fileRootStat', file.original));
-            if (metadata.dev !== device || metadata.ino !== inode || metadata.size !== size) {
-              fail('LocalFileOriginalChanged');
-            }
+            const {file, metadata} = moon.clientReopenNodeRootFile(
+              {device, inode, size},
+              () => openPath(components),
+              file => ({file, metadata: readMetadata(call('fileRootStat', file.original))}));
             function assertCurrent(): undefined {
               check();
               if (stopping || released) fail('LocalFileReadClosing');
@@ -398,11 +396,11 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
   });
 }
 
-type PhysicalReadInput = Readonly<{namespace: unknown; path: string; assertCurrent(): undefined}>;
+type PhysicalReadInput = Readonly<{moon: RootFileReaderRuntime; namespace: unknown; path: string; assertCurrent(): undefined}>;
 type ReadCleanup = Readonly<{retry?: unknown; status?: unknown}>;
 type ReadFailure = Readonly<{cleanupHandle?: ReadCleanup; cleanupPending?: unknown}> | null | undefined;
 
-export function physicalReadChild({namespace,path,assertCurrent}: PhysicalReadInput,
+export function physicalReadChild({moon,namespace,path,assertCurrent}: PhysicalReadInput,
   fail: (code: string) => never, acknowledged: (value: unknown) => boolean, openRoot: typeof openLocalFileRoot) {
   let filesystem: ReturnType<typeof openLocalFileRoot> | undefined,
     reader: ReturnType<ReturnType<typeof openLocalFileRoot>['openReader']> | undefined,
@@ -416,7 +414,7 @@ export function physicalReadChild({namespace,path,assertCurrent}: PhysicalReadIn
       try{
         if(namespace===undefined)fail('LocalFilesNativeFilesystemUnavailable');
         const native=namespace;
-        filesystem=openRoot({native,path,assertCurrent(){
+        filesystem=openRoot({moon,native,path,assertCurrent(){
           if(stopping)fail('LocalFileReadClosing');assertCurrent();
         }});
         if(stopping)fail('LocalFileReadClosing');

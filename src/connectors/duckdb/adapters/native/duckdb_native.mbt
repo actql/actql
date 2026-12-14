@@ -12,7 +12,20 @@ type Database
 /// One streaming query owned by its database connection. The query retains
 /// the database until explicit close or finalization and never materializes
 /// the complete result in the Host process.
-type Query
+struct Query {
+  raw : NativeQuery
+  budget : @operation.ReadBudget
+  binding : @operation.BindingOrder
+  max_chunk_rows : Int32
+  max_chunk_bytes : Int32
+  mut columns : Int64
+  mut chunk_remaining : Int64
+  mut failure : NativeDuckDBIssue?
+  mut finished : Bool
+}
+
+///|
+priv type NativeQuery
 
 ///|
 priv type VerifiedLibraryCandidate
@@ -125,24 +138,20 @@ extern "C" fn prepare_stream_query_ffi(
   database : Database,
   sql : Bytes,
   length : Int32,
-  max_columns : Int32,
-  max_rows : Int64,
-  max_chunk_rows : Int32,
-  max_chunk_bytes : Int32,
-) -> Query = "actql_native_duckdb_prepare_stream_query"
+) -> NativeQuery = "actql_native_duckdb_prepare_stream_query"
 
 ///|
 #borrow(query)
-extern "C" fn stream_query_parameter_count_ffi(query : Query) -> Int64 = "actql_native_duckdb_stream_query_parameter_count"
+extern "C" fn stream_query_parameter_count_ffi(query : NativeQuery) -> Int64 = "actql_native_duckdb_stream_query_parameter_count"
 
 ///|
 #borrow(query)
-extern "C" fn bind_null_ffi(query : Query, index : Int32) -> Bool = "actql_native_duckdb_stream_query_bind_null"
+extern "C" fn bind_null_ffi(query : NativeQuery, index : Int32) -> Bool = "actql_native_duckdb_stream_query_bind_null"
 
 ///|
 #borrow(query)
 extern "C" fn bind_boolean_ffi(
-  query : Query,
+  query : NativeQuery,
   index : Int32,
   value : Int32,
 ) -> Bool = "actql_native_duckdb_stream_query_bind_boolean"
@@ -150,7 +159,7 @@ extern "C" fn bind_boolean_ffi(
 ///|
 #borrow(query)
 extern "C" fn bind_double_ffi(
-  query : Query,
+  query : NativeQuery,
   index : Int32,
   value : Double,
 ) -> Bool = "actql_native_duckdb_stream_query_bind_double"
@@ -158,7 +167,7 @@ extern "C" fn bind_double_ffi(
 ///|
 #borrow(query, value)
 extern "C" fn bind_text_ffi(
-  query : Query,
+  query : NativeQuery,
   index : Int32,
   value : Bytes,
   length : Int32,
@@ -166,12 +175,16 @@ extern "C" fn bind_text_ffi(
 
 ///|
 #borrow(query)
-extern "C" fn bind_date_ffi(query : Query, index : Int32, days : Int32) -> Bool = "actql_native_duckdb_stream_query_bind_date"
+extern "C" fn bind_date_ffi(
+  query : NativeQuery,
+  index : Int32,
+  days : Int32,
+) -> Bool = "actql_native_duckdb_stream_query_bind_date"
 
 ///|
 #borrow(query)
 extern "C" fn bind_timestamp_ffi(
-  query : Query,
+  query : NativeQuery,
   index : Int32,
   micros : Int64,
 ) -> Bool = "actql_native_duckdb_stream_query_bind_timestamp"
@@ -179,7 +192,7 @@ extern "C" fn bind_timestamp_ffi(
 ///|
 #borrow(query, coefficient)
 extern "C" fn bind_decimal_ffi(
-  query : Query,
+  query : NativeQuery,
   index : Int32,
   coefficient : Bytes,
   length : Int32,
@@ -189,39 +202,66 @@ extern "C" fn bind_decimal_ffi(
 
 ///|
 #borrow(query)
-extern "C" fn execute_stream_query_ffi(query : Query) -> Bool = "actql_native_duckdb_stream_query_execute"
+extern "C" fn execute_stream_query_ffi(query : NativeQuery) -> Bool = "actql_native_duckdb_stream_query_execute"
 
 ///|
 #borrow(query)
-extern "C" fn stream_query_ready_ffi(query : Query) -> Bool = "actql_native_duckdb_stream_query_ready"
+extern "C" fn stream_query_ready_ffi(query : NativeQuery) -> Bool = "actql_native_duckdb_stream_query_ready"
 
 ///|
 #borrow(query)
-extern "C" fn stream_query_executed_ffi(query : Query) -> Bool = "actql_native_duckdb_stream_query_executed"
+extern "C" fn stream_query_accepting_ffi(query : NativeQuery) -> Bool = "actql_native_duckdb_stream_query_accepting"
 
 ///|
 #borrow(query)
-extern "C" fn stream_query_error_ffi(query : Query) -> Bytes = "actql_native_duckdb_stream_query_error"
+extern "C" fn stream_query_executed_ffi(query : NativeQuery) -> Bool = "actql_native_duckdb_stream_query_executed"
 
 ///|
 #borrow(query)
-extern "C" fn stream_query_fields_ffi(query : Query) -> Bytes = "actql_native_duckdb_stream_query_fields"
+extern "C" fn stream_query_error_ffi(query : NativeQuery) -> Bytes = "actql_native_duckdb_stream_query_error"
 
 ///|
 #borrow(query)
-extern "C" fn stream_query_next_ffi(query : Query) -> Bytes = "actql_native_duckdb_stream_query_next"
+extern "C" fn stream_query_fields_ffi(query : NativeQuery) -> Bytes = "actql_native_duckdb_stream_query_fields"
 
 ///|
 #borrow(query)
-extern "C" fn stream_query_status_ffi(query : Query) -> Int32 = "actql_native_duckdb_stream_query_status"
+extern "C" fn stream_query_next_ffi(
+  query : NativeQuery,
+  rows : Int32,
+  bytes : Int32,
+) -> Bytes = "actql_native_duckdb_stream_query_next"
 
 ///|
 #borrow(query)
-extern "C" fn stream_query_last_rows_ffi(query : Query) -> Int32 = "actql_native_duckdb_stream_query_last_rows"
+extern "C" fn stream_query_columns_ffi(query : NativeQuery) -> Int64 = "actql_native_duckdb_stream_query_columns"
 
 ///|
 #borrow(query)
-extern "C" fn close_stream_query_ffi(query : Query) -> Bool = "actql_native_duckdb_close_stream_query"
+extern "C" fn stream_query_prepare_fields_ffi(
+  query : NativeQuery,
+  bytes : Int32,
+) -> Bool = "actql_native_duckdb_stream_query_prepare_fields"
+
+///|
+#borrow(query)
+extern "C" fn stream_query_probe_ffi(query : NativeQuery) -> Int64 = "actql_native_duckdb_stream_query_probe"
+
+///|
+#borrow(query)
+extern "C" fn stream_query_chunk_columns_ffi(query : NativeQuery) -> Int64 = "actql_native_duckdb_stream_query_chunk_columns"
+
+///|
+#borrow(query)
+extern "C" fn stream_query_release_chunk_ffi(query : NativeQuery) -> Unit = "actql_native_duckdb_stream_query_release_chunk"
+
+///|
+#borrow(query)
+extern "C" fn stream_query_status_ffi(query : NativeQuery) -> Int32 = "actql_native_duckdb_stream_query_status"
+
+///|
+#borrow(query)
+extern "C" fn close_stream_query_ffi(query : NativeQuery) -> Bool = "actql_native_duckdb_close_stream_query"
 
 ///|
 #borrow(database)
@@ -426,26 +466,30 @@ pub fn Database::prepare_stream_query(
     return Err(InvalidLimits)
   }
   let encoded = @utf8.encode(sql)
-  let query = prepare_stream_query_ffi(
-    self,
-    encoded,
-    encoded.length(),
-    max_columns,
-    max_rows,
+  let raw = prepare_stream_query_ffi(self, encoded, encoded.length())
+  if !stream_query_ready_ffi(raw) {
+    let issue = stream_failure(raw)
+    close_stream_query_ffi(raw) |> ignore
+    return Err(issue)
+  }
+  Ok({
+    raw,
+    budget: @operation.ReadBudget::new({
+      max_columns: max_columns.to_int64(),
+      max_rows,
+      max_cells: None,
+      max_transport_bytes: None,
+      max_container_bytes: None,
+      max_native_vector_rows: None,
+    }),
+    binding: @operation.BindingOrder::new(stream_query_parameter_count_ffi(raw)),
     max_chunk_rows,
     max_chunk_bytes,
-  )
-  if stream_query_ready_ffi(query) {
-    Ok(query)
-  } else {
-    let issue = match stream_query_status_ffi(query) {
-      2 => Err(CapacityExceeded)
-      3 => Err(Closed)
-      _ => Err(Query(decode_message(stream_query_error_ffi(query))))
-    }
-    close_stream_query_ffi(query) |> ignore
-    issue
-  }
+    columns: 0L,
+    chunk_remaining: 0L,
+    failure: None,
+    finished: false,
+  })
 }
 
 ///|
@@ -480,7 +524,7 @@ pub fn Database::stream_query(
 
 ///|
 pub fn Query::parameter_count(self : Query) -> Int32 {
-  stream_query_parameter_count_ffi(self).to_int()
+  stream_query_parameter_count_ffi(self.raw).to_int()
 }
 
 ///|
@@ -489,88 +533,161 @@ pub fn Query::bind_parameter(
   index : Int32,
   parameter : NativeDuckDBParameter,
 ) -> Result[Unit, NativeDuckDBIssue] {
+  if !stream_query_accepting_ffi(self.raw) ||
+    stream_query_executed_ffi(self.raw) {
+    return self.refuse(Closed)
+  }
+  if !self.binding.allows(index.to_int64()) {
+    return self.refuse(Query("DuckDB parameter binding is out of order"))
+  }
+  let raw = self.raw
   let bound = match parameter {
-    NullValue => bind_null_ffi(self, index)
+    NullValue => bind_null_ffi(raw, index)
     BooleanValue(value) =>
-      bind_boolean_ffi(self, index, if value { 1 } else { 0 })
-    DoubleValue(value) => bind_double_ffi(self, index, value)
+      bind_boolean_ffi(raw, index, if value { 1 } else { 0 })
+    DoubleValue(value) => bind_double_ffi(raw, index, value)
     TextValue(value) => {
       let encoded = @utf8.encode(value)
-      bind_text_ffi(self, index, encoded, encoded.length())
+      bind_text_ffi(raw, index, encoded, encoded.length())
     }
     DecimalValue(coefficient, width, scale) => {
       let encoded = @utf8.encode(coefficient)
-      bind_decimal_ffi(self, index, encoded, encoded.length(), width, scale)
+      bind_decimal_ffi(raw, index, encoded, encoded.length(), width, scale)
     }
-    DateValue(days) => bind_date_ffi(self, index, days)
-    TimestampValue(micros) => bind_timestamp_ffi(self, index, micros)
+    DateValue(days) => bind_date_ffi(raw, index, days)
+    TimestampValue(micros) => bind_timestamp_ffi(raw, index, micros)
   }
   if bound {
+    self.binding.bound()
     Ok(())
   } else {
-    match stream_query_status_ffi(self) {
-      2 => Err(CapacityExceeded)
-      3 => Err(Closed)
-      _ => Err(Query(decode_message(stream_query_error_ffi(self))))
-    }
+    self.refuse(stream_failure(raw))
   }
+}
+
+///|
+fn stream_failure(raw : NativeQuery) -> NativeDuckDBIssue {
+  observed_native_duckdb_failure(stream_query_status_ffi(raw), () => {
+    decode_message(stream_query_error_ffi(raw))
+  })
+}
+
+///|
+fn[T] Query::refuse(
+  self : Query,
+  issue : NativeDuckDBIssue,
+) -> Result[T, NativeDuckDBIssue] {
+  self.failure = Some(issue)
+  Err(issue)
 }
 
 ///|
 pub fn Query::execute(self : Query) -> Result[Unit, NativeDuckDBIssue] {
-  if execute_stream_query_ffi(self) {
-    Ok(())
-  } else {
-    match stream_query_status_ffi(self) {
-      2 => Err(CapacityExceeded)
-      3 => Err(Closed)
-      _ => Err(Query(decode_message(stream_query_error_ffi(self))))
-    }
+  if !stream_query_accepting_ffi(self.raw) {
+    return self.refuse(Closed)
   }
+  if !self.binding.complete() {
+    return self.refuse(Query("DuckDB stream parameters are incomplete"))
+  }
+  let raw = self.raw
+  if !execute_stream_query_ffi(raw) {
+    return self.refuse(stream_failure(raw))
+  }
+  let columns = stream_query_columns_ffi(raw)
+  if self.budget.observe_columns(columns) is Err(_) {
+    return self.refuse(CapacityExceeded)
+  }
+  if !stream_query_prepare_fields_ffi(raw, self.max_chunk_bytes) {
+    return self.refuse(stream_failure(raw))
+  }
+  self.columns = columns
+  self.failure = None
+  Ok(())
 }
 
 ///|
 pub fn Query::fields_json(self : Query) -> Result[String, NativeDuckDBIssue] {
-  if !stream_query_executed_ffi(self) {
-    return match stream_query_status_ffi(self) {
-      2 => Err(CapacityExceeded)
-      3 => Err(Closed)
-      _ => Err(Query(decode_message(stream_query_error_ffi(self))))
+  if !stream_query_executed_ffi(self.raw) {
+    return match self.failure {
+      Some(issue) => Err(issue)
+      None => Err(stream_failure(self.raw))
     }
   }
-  Ok(decode_message(stream_query_fields_ffi(self)))
+  Ok(decode_message(stream_query_fields_ffi(self.raw)))
 }
 
 ///|
 pub fn Query::next(
   self : Query,
 ) -> Result[NativeDuckDBChunk?, NativeDuckDBIssue] {
-  if !stream_query_executed_ffi(self) {
-    return match stream_query_status_ffi(self) {
-      2 => Err(CapacityExceeded)
-      3 => Err(Closed)
-      _ => Err(Query(decode_message(stream_query_error_ffi(self))))
+  let raw = self.raw
+  if !stream_query_executed_ffi(raw) {
+    return match self.failure {
+      Some(issue) => Err(issue)
+      None => Err(stream_failure(raw))
     }
   }
-  let bytes = stream_query_next_ffi(self)
-  match stream_query_status_ffi(self) {
-    0 =>
-      Ok(
-        Some({
-          row_count: stream_query_last_rows_ffi(self),
-          columns_json: decode_message(bytes),
-        }),
-      )
-    1 => Ok(None)
-    2 => Err(CapacityExceeded)
-    3 => Err(Closed)
-    _ => Err(Query(decode_message(stream_query_error_ffi(self))))
+  if self.failure is Some(issue) {
+    return Err(issue)
   }
+  if self.finished {
+    return if stream_query_accepting_ffi(raw) { Ok(None) } else { Err(Closed) }
+  }
+  if self.chunk_remaining > 0L && !stream_query_accepting_ffi(raw) {
+    return self.refuse(Closed)
+  }
+  while self.chunk_remaining == 0L {
+    let available_rows = stream_query_probe_ffi(raw)
+    let mut status = 0
+    let mut error = ""
+    if available_rows < 0L {
+      status = stream_query_status_ffi(raw)
+      if status != 2 && status != 3 {
+        error = decode_message(stream_query_error_ffi(raw))
+      }
+    } else if stream_query_chunk_columns_ffi(raw) != self.columns {
+      return self.refuse(Query("DuckDB chunk shape changed"))
+    }
+    match
+      @operation.classify_fetch(
+        available_rows >= 0L,
+        available_rows,
+        !error.is_empty() || status == 4,
+        status == 3,
+        status == 2,
+      ) {
+      EmptyChunk => stream_query_release_chunk_ffi(raw)
+      EndOfResult => {
+        self.finished = true
+        return Ok(None)
+      }
+      ReadFailed => return self.refuse(Query(error))
+      ReadClosed => return self.refuse(Closed)
+      ReadCapacity => return self.refuse(CapacityExceeded)
+      ResultRows => self.chunk_remaining = available_rows
+    }
+  }
+  let rows = @operation.frame_rows(
+    self.chunk_remaining,
+    self.max_chunk_rows.to_int64(),
+  )
+  if self.budget.observe_rows(rows, self.columns) is Err(_) {
+    return self.refuse(CapacityExceeded)
+  }
+  let bytes = stream_query_next_ffi(raw, rows.to_int(), self.max_chunk_bytes)
+  if stream_query_status_ffi(raw) != 0 {
+    return self.refuse(stream_failure(raw))
+  }
+  self.chunk_remaining -= rows
+  Ok(Some({ row_count: rows.to_int(), columns_json: decode_message(bytes), }))
 }
 
 ///|
 pub fn Query::close(self : Query) -> Bool {
-  close_stream_query_ffi(self)
+  if stream_query_ready_ffi(self.raw) {
+    self.failure = Some(Closed)
+  }
+  close_stream_query_ffi(self.raw)
 }
 
 ///|

@@ -1418,7 +1418,7 @@ fn native_commit_fixture(
       32,
     ).unwrap()
     let writer = store
-      .begin_result_staging(
+      .begin_staged_result(
         run_definition,
         attempt,
         @payload.publication_payload_material_identity(payload_request),
@@ -1427,7 +1427,9 @@ fn native_commit_fixture(
       )
       .unwrap()
     writer.append(bytes).unwrap()
-    writer.seal(payload_request, "sha256:" + @sha.hex(bytes), 64, 8).unwrap()
+    writer
+    .seal_staged_payload(payload_request, "sha256:" + @sha.hex(bytes))
+    .unwrap()
   } else {
     let writer = store.begin_payload(payload_request).unwrap()
     writer.append(bytes).unwrap()
@@ -3843,7 +3845,7 @@ test "corrupt committed staged Result retires its receipt and leaves unrelated r
   let output_root = store.root.private_ownership().unwrap()
   let other_generation = native_payload_cid(label + "-interrupted")
   let interrupted = store
-    .begin_result_staging(
+    .begin_staged_result(
       other.run_definition,
       other.attempt,
       other_generation,
@@ -3953,7 +3955,7 @@ test "staged Result reservation grows at most twelve times and covered appends n
   let batches = (capacity / extent).to_int()
   let generation = native_payload_cid(label + "-generation")
   let staged = store
-    .begin_result_staging(
+    .begin_staged_result(
       fixture.run_definition,
       fixture.attempt,
       generation,
@@ -4037,7 +4039,7 @@ test "independent staged Result writers share capacity and isolate a refused app
   let generation = name => native_payload_cid(label + name)
   let open = (owner : NativePublicationCommitFixture, name : String) => {
     store
-    .begin_result_staging(
+    .begin_staged_result(
       owner.run_definition,
       owner.attempt,
       generation(name),
@@ -4101,7 +4103,7 @@ test "independent staged Result writers share capacity and isolate a refused app
       1L,
     ).unwrap()
     let digest = "sha256:" + @sha.hex(body)
-    let info = staged.seal(request, digest, 1024, 8).unwrap()
+    let info = staged.seal_staged_payload(request, digest).unwrap()
     assert_eq(info.physical_digest, digest)
     assert_eq(info.generation.size, 13L)
   }
@@ -4119,7 +4121,7 @@ test "independent staged Result writers share capacity and isolate a refused app
 }
 
 ///|
-test "sealed Result verification stops at a later cancellation window and releases its staging owner" {
+test "sealed Result verification during recovery stops at a later cancellation window" {
   let label = "wide-staged-verification"
   let capacity = 262144L
   let (store, database, state, authority, fixture, _, _) = native_result_staging_test_store(
@@ -4153,7 +4155,7 @@ test "sealed Result verification stops at a later cancellation window and releas
   ).unwrap()
   let original_capacity = store.capacity_usage().unwrap()
   let staged = store
-    .begin_result_staging(
+    .begin_staged_result(
       fixture.run_definition,
       fixture.attempt,
       generation,
@@ -4162,38 +4164,18 @@ test "sealed Result verification stops at a later cancellation window and releas
     )
     .unwrap()
   staged.append(bytes).unwrap()
-  let cadence = @run_host.client_save_cancellation_cadence(advance_limit=1024)
-  let mutable_bytes = Ref(0)
-  let initial_observation = Ref(true)
-  let observe = chunk => {
-    mutable_bytes.val += chunk
-    if initial_observation.val {
-      initial_observation.val = false
-      cadence.observed()
-      return Ok(())
-    }
-    let due = cadence.record(chunk, 0, incomplete_work=1)
-    if due && mutable_bytes.val >= 65536 {
-      Err(RecoveryRequired)
-    } else {
-      Ok(())
-    }
-  }
+  let info = staged
+    .seal_staged_payload(request, "sha256:" + @sha.hex(bytes))
+    .unwrap()
+  let checks = Ref(0)
   assert_true(
-    staged.seal(
-      request,
-      "sha256:" + @sha.hex(bytes),
-      1024,
-      8,
-      observe_bytes=observe,
-    )
+    store.verify_recovered_payload_digest_in_scope(info, () => {
+      checks.val += 1
+      checks.val <= 4
+    })
     is Err(RecoveryRequired),
   )
-  assert_true(mutable_bytes.val >= 65536 && mutable_bytes.val <= 131072)
-  assert_true(mutable_bytes.val < bytes.length())
-  println(
-    "sealed verification bytes=\{bytes.length()} stopped=\{mutable_bytes.val}",
-  )
+  assert_eq(checks.val, 5)
   assert_true(store.active_readers.is_empty())
   assert_true(store.pending_payload_verification is None)
   staged.cancel().unwrap()

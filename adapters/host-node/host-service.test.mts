@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareManagedExecution, startManagedExecution} from './process-channel.mjs';
+import {prepareManagedExecution} from './process-channel.mjs';
+import {startManagedExecution} from './process-channel-test-fixture.mjs';
 
 import type {ProcessFrameValue} from './process-frames.mjs';
 

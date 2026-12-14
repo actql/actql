@@ -304,9 +304,6 @@ jobs:
       - name: Test fast health monitor harness without Runtime build
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- scripts/health-monitor.test.mjs
-      - name: Test connector Source profiles and independent request fixtures
-        if: needs.select-targets.outputs.profile != 'documentation'
-        run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-file-listing.test.mjs adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/gcs/test/gcs-site-profile-bounds.test.mjs adapters/connectors/snowflake/test/snowflake-key-pair.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs adapters/connectors/kintone/test/installed-kintone-managed-loader.test.mjs adapters/connectors/kintone/test/kintone-managed-sequence.test.mjs
       - name: Check Explorer browser and Node types
         if: needs.select-targets.outputs.profile != 'documentation'
         run: npm run check:explorer-types
@@ -389,6 +386,13 @@ jobs:
       - name: Execute standard module subsets without DuckDB dependencies
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
         run: node scripts/check-node-without-duckdb.mjs
+      # Building the runtime emits declarations beside its JavaScript. Run
+      # the compiler input audit before creating these checkout-local files.
+      - name: Test connector Source profiles and independent request fixtures
+        if: needs.select-targets.outputs.profile != 'documentation'
+        run: |
+          moon build --target js --release --frozen src/connectors_builtin_node src/connectors_builtin_node_rela
+          node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-file-listing.test.mjs adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/gcs/test/gcs-site-profile-bounds.test.mjs adapters/connectors/snowflake/test/snowflake-key-pair.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs adapters/connectors/kintone/test/installed-kintone-managed-loader.test.mjs adapters/connectors/kintone/test/kintone-managed-sequence.test.mjs
   focused-tests:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && (needs.select-targets.outputs.profile == 'focused-tests' || needs.select-targets.outputs.profile == 'draft-focused') }}
@@ -915,7 +919,7 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope
+          moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope src/process_host_bridge src/connectors/duckdb/host_node
           node scripts/build-sdk-package.mjs --prepare
           node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index
@@ -1085,6 +1089,14 @@ jobs:
         run: |
           node --test --test-name-pattern '^ordinary Local source binds its finite native delivery images to the actual build inputs$' scripts/runtime-package-inputs.test.mjs
           npm run check:local-node-source-assets
+      - name: Test installed Snowflake query progression and response ownership
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'connectors' }}
+        run: >-
+          node --test
+          adapters/connectors/snowflake/test/installed-snowflake-source.test.mjs
+          adapters/connectors/snowflake/test/snowflake-public-client.integration.test.mjs
+          adapters/connectors/snowflake/test/snowflake-sql-read.test.mjs
+          adapters/connectors/snowflake/test/snowflake-thrown-value.test.mjs
   # Share only clean-checkout tarballs and their source/digest manifest.
   # Consumers retain fresh installs and private target/native build outputs.
   client-packages:
@@ -1487,7 +1499,7 @@ jobs:
           TMPDIR: ${{ github.workspace }}/_build
         run: |
           npm run test:installed-cancellation-restart
-          node --test adapters/host-node/client-combined-control-public.test.mjs
+          node --test adapters/host-node/client-combined-control-public.test.mjs adapters/host-node/client-run-wait-since.test.mjs
       - name: Test source-backed distribution contracts
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
@@ -2387,7 +2399,7 @@ jobs:
           SHARED_REMOTE_LINUX: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux }}
         run: |
           test "$(uname -m)" = x86_64
-          sudo apt-get install --yes --no-install-recommends gnupg gpgv
+          sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes --no-install-recommends gnupg gpgv
           output="$RUNNER_TEMP/native-cli-linux-local"
           selected=(--model-resolver --destination "$output/model-http")
           if [ "$SHARED_REMOTE_LINUX" = true ]; then
@@ -2757,7 +2769,7 @@ jobs:
         if: ${{ !cancelled() && steps.native-effect.outcome == 'failure' }}
         continue-on-error: true
         timeout-minutes: 5
-        run: sudo apt-get install --yes --no-install-recommends gdb
+        run: sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes --no-install-recommends gdb
       - name: Diagnose only failed Linux Effect consumer functions
         if: ${{ !cancelled() && steps.native-effect.outcome == 'failure' }}
         continue-on-error: true
@@ -2807,7 +2819,7 @@ jobs:
         if: ${{ !cancelled() && steps.native-effect.outcome != 'failure' && steps.native-runtime-test.outcome == 'failure' }}
         continue-on-error: true
         timeout-minutes: 5
-        run: sudo apt-get install --yes --no-install-recommends gdb
+        run: sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes --no-install-recommends gdb
       - name: Diagnose only failed Linux Effect consumer functions (Site fallback)
         if: ${{ !cancelled() && steps.native-effect.outcome != 'failure' && steps.native-runtime-test.outcome == 'failure' }}
         continue-on-error: true

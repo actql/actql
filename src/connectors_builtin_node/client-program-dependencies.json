@@ -53,6 +53,10 @@
       "alias": "snowflake_read"
     },
     {
+      "path": "actql/actql/connectors/snowflake/host_node",
+      "alias": "snowflake_node"
+    },
+    {
       "path": "actql/actql/connectors/kintone/catalog",
       "alias": "kintone_catalog"
     },

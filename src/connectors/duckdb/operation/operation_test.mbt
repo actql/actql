@@ -1,0 +1,97 @@
+///|
+test "read limits reject the first excess without spending a refused transfer" {
+  let budget = @operation.ReadBudget::new({
+    max_columns: 2L,
+    max_rows: 3L,
+    max_cells: Some(5L),
+    max_transport_bytes: Some(2560L),
+    max_container_bytes: Some(2560L),
+    max_native_vector_rows: Some(2048L),
+  })
+  assert_true(budget.observe_columns(2L) is Ok(_))
+  assert_true(budget.observe_columns(3L) is Err(Columns))
+  assert_true(budget.observe_rows(2049L, 2L) is Err(NativeChunkRows))
+  assert_true(budget.observe_rows(2L, 2L) is Ok(_))
+  assert_true(budget.observe_rows(1L, 2L) is Err(Cells))
+  assert_true(budget.observe_rows(1L, 1L) is Ok(_))
+  assert_true(budget.observe_rows(1L, 1L) is Err(Rows))
+  assert_true(budget.check_containers(2L, 0L, 2L, 2L) is Ok(_))
+  assert_true(budget.check_containers(2L, 1L, 2L, 2L) is Err(ContainerCapacity))
+  assert_true(
+    budget.check_containers(2L, 0L, 9223372036854775807L, 2L)
+    is Err(ContainerCapacity),
+  )
+  let applied = Ref(0L)
+  assert_true(
+    budget.charge(2561L, bytes => applied.val += bytes) is Err(TransportBytes),
+  )
+  assert_eq(applied.val, 0L)
+  assert_true(budget.charge(2560L, bytes => applied.val += bytes) is Ok(_))
+  assert_eq(budget.usage(), (3L, 5L, 2560L))
+}
+
+///|
+test "cancellation interrupts a pending physical operation without turning close into cancellation" {
+  let session = @operation.SessionProgress::new(false)
+  assert_true(session.current() is Ok(_))
+  session.begin()
+  session.physical_pending(true)
+  assert_true(session.cancel())
+  assert_true(session.current() is Err(Cancelled))
+  session.physical_pending(false)
+  assert_false(session.close())
+  assert_false(session.cancel())
+  let wait = @operation.CancellationWait::new()
+  assert_true(wait.arm())
+  assert_false(wait.arm())
+  assert_true(wait.pending())
+  wait.settle()
+  assert_false(wait.pending())
+  assert_false(wait.arm())
+}
+
+///|
+test "a refused append flush does not enter the dependent operation" {
+  let batch = @operation.AppendBatch::new(2L, Some(100L))
+  assert_false(batch.needs_flush(50L))
+  batch.staged(50L)
+  assert_false(batch.needs_flush(50L))
+  assert_true(batch.needs_flush(51L))
+  batch.staged(50L)
+  assert_true(batch.needs_flush(0L))
+  let mut completed = false
+  assert_true(
+    @operation.flush_then(() => Err("primary failure"), () => {
+      completed = true
+      Ok(())
+    })
+    is Err("primary failure"),
+  )
+  assert_false(completed)
+  assert_eq(batch.rows(), 2L)
+  batch.flushed()
+  assert_eq(batch.rows(), 0L)
+  assert_false(batch.needs_flush(100L))
+}
+
+///|
+test "a fetch error cannot be admitted as an empty result" {
+  assert_true(
+    @operation.classify_fetch(false, -1L, true, false, false) is ReadFailed,
+  )
+  assert_true(
+    @operation.classify_fetch(false, -1L, false, false, false) is EndOfResult,
+  )
+  assert_true(
+    @operation.classify_fetch(true, 0L, false, false, false) is EmptyChunk,
+  )
+  assert_true(
+    @operation.classify_fetch(true, 1L, false, false, false) is ResultRows,
+  )
+  assert_true(
+    @operation.classify_fetch(true, 1L, false, true, false) is ReadClosed,
+  )
+  assert_true(
+    @operation.classify_fetch(true, 1L, false, false, true) is ReadCapacity,
+  )
+}

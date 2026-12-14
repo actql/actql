@@ -230,6 +230,9 @@ fn LocalCommandPreparationOriginal::close_business_children(
   if self.journal_read_open || self.phase_open {
     return Err(CommandBusinessChildren)
   }
+  if business.effect_model is Some(effect) {
+    effect.read_lifetime.stop()
+  }
   match business.close_result_children_after_return() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -442,13 +445,21 @@ fn LocalCommandPreparationOriginal::close_business_children(
         }
       }
       for read in state.source_reads {
-        match @local_values.retire_installed_source_read(read) {
+        match
+          read.release((original, _) => {
+            @local_values.retire_installed_source_read(original).map(_ => true)
+          }) {
           Err(_) => return Err(CommandBusinessChildren)
           Ok(_) => ()
         }
       }
       for read in state.keyed_reads {
-        match @local_values.retire_installed_keyed_source_read(read) {
+        match
+          read.release((original, _) => {
+            @local_values.retire_installed_keyed_source_read(original).map(_ => {
+              true
+            })
+          }) {
           Err(_) => return Err(CommandBusinessChildren)
           Ok(_) => ()
         }

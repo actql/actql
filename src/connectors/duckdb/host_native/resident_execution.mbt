@@ -844,7 +844,7 @@ fn import_native_resident_table(
     Err(issue) => failure = Some(issue)
   }
   let mut parameters : Array[@duckdb.PhysicalParameter] = []
-  let mut pending_rows = 0
+  let batch = @operation.AppendBatch::new(batch_rows.to_int64(), None)
   let append = fn(
     values : Array[@duckdb.PhysicalParameter],
   ) -> Result[Unit, NativeComputeExecutionIssue] {
@@ -854,8 +854,8 @@ fn import_native_resident_table(
     for value in values {
       parameters.push(value)
     }
-    pending_rows += 1
-    if pending_rows == batch_rows {
+    batch.staged(0L)
+    if batch.needs_flush(0L) {
       match
         run_native_compute_command(
           database,
@@ -867,7 +867,7 @@ fn import_native_resident_table(
         Err(issue) => return Err(issue)
       }
       parameters = []
-      pending_rows = 0
+      batch.flushed()
     }
     Ok(())
   }
@@ -957,34 +957,33 @@ fn import_native_resident_table(
         }
     }
   }
-  if failure is None && pending_rows > 0 {
-    match
+  let completed : Result[Unit, NativeComputeExecutionIssue] = @operation.flush_then(
+    () => {
+      if failure is Some(issue) {
+        return Err(issue)
+      }
+      if batch.rows() == 0L {
+        return Ok(())
+      }
       run_native_compute_command(
         database,
         tail_sql,
         parameters,
         NATIVE_RESIDENT_COMMAND_BYTES,
-      ) {
-      Ok(_) => ()
-      Err(issue) => failure = Some(issue)
-    }
-  }
-  if failure is Some(primary) {
+      ).map(_ => ())
+    },
+    () => {
+      database
+      .commit_transaction()
+      .map_err(issue => NativeComputeExecutionIssue::Runtime(issue))
+    },
+  )
+  if completed is Err(primary) {
     let rollback = match database.rollback_transaction() {
       Ok(_) => None
       Err(issue) => Some(issue)
     }
     return fail(primary, rollback, true)
-  }
-  match database.commit_transaction() {
-    Err(issue) => {
-      let rollback = match database.rollback_transaction() {
-        Ok(_) => None
-        Err(cleanup) => Some(cleanup)
-      }
-      return fail(Runtime(issue), rollback, true)
-    }
-    Ok(_) => ()
   }
   match @strategy.settle_resident_transfer(graph, transfer, true) {
     Err(issue) => {

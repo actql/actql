@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeProcessFrame, createProcessFrameReader, snapshotProcessValue } from './process-frames.mjs';
+import { encodeProcessFrame, createProcessFrameReader as create, snapshotProcessValue } from './process-frames.mjs';
 import type {ProcessFrameValue} from './process-frames.mjs';
+import {processRuntime} from './process-channel-test-fixture.mjs';
+const createProcessFrameReader = create.bind(undefined, processRuntime);
 const limits = Object.freeze({ maxBytes: 128, maxNodes: 20, maxDepth: 4 });
 
 test('private IPC frames survive every byte split and preserve control payloads', () => {

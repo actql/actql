@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import './effect-control-refusal.test.mjs';
 import './installed-effect-read-slots.test.mjs';
+import './mock-file-effect-plan.test.mjs';
 import {createInstalledRowEffectPlanCapture} from './installed-row-effect-plan-capture.mjs';
 import {captureInstalledEffectPlanRecipe, selectInstalledEffectWriteBranch, prepareInstalledEffectManagedPlan,
   captureInstalledStandardCreateLimits, prepareInstalledStandardCreatePlanRecipe, prepareInstalledDeclaredUpdatePlanRecipe,

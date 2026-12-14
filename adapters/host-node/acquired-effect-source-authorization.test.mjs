@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
-import {openComputationSourceAuthorization, createCheckpointSourceSelection}
+import {openAcquiredSourceRead} from './acquired-effect-continuation.mjs';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
+import {openComputationSourceAuthorization}
   from './client-checkpoint-computation-source.mjs';
 
+
+const checkpointRuntime = await loadCheckpointRuntime();
+const acquiredEffectContinuation = options => openAcquiredSourceRead(options, checkpointRuntime);
 // Actual continuation caller and Checkpoint Source method, with explicit
 // installed-reader/current/Account ports. This does not issue a Core original,
 // open a provider, persist a Checkpoint or acknowledge physical cleanup.
@@ -18,10 +22,9 @@ function fixture(coordinates = [0, 1, 2].map(task => ({stage: task, input: 0, ta
     context: {contextCid: 'original-context'}};
   const events = [], gates = [];
   let current = true;
-  const installedSource = createCheckpointSourceSelection({sources: [configuration],
+  const authority = {sources: [configuration],
     installedSources: [{configuration, gate: {configurationCid: 'original-config',
-      contextCid: 'original-context'}}]});
-  const authority = {installedSource,
+      contextCid: 'original-context'}}],
     accountConstruction, authorityScopeCid: 'original-authority', ownerPrincipal: 'original-principal',
     journalPort: {}, decisionOptions: {}, authorities: [], binding: {},
     hold() {assert.fail('This gate must not persist evidence');},

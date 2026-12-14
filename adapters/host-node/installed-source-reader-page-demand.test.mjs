@@ -11,6 +11,7 @@ import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {startInstalledRowRun} from './installed-row-run.mjs';
 import {createInstalledSourceContextCustody} from './installed-source-context-custody.mjs';
 import {createProcessFrameReader} from './process-frames.mjs';
+import {processRuntime} from './process-channel-test-fixture.mjs';
 
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {join} from 'node:path';
@@ -345,7 +346,7 @@ function tableManagedReaderFixture({rows=[{name:'e\u0301\r\n',zero:0,nullable:nu
     const body=Buffer.from(JSON.stringify(value));raw.push(body);
     physical.beforeBodyAllocation(body.length);events.push('allocate');physical.bodyReceived(body);events.push('received');
     const framed=Buffer.alloc(4+body.length);framed.writeUInt32BE(body.length);body.copy(framed,4);
-    createProcessFrameReader({maxBytes:4194304,maxNodes:100000,maxDepth:32},()=>{},
+    createProcessFrameReader(processRuntime, {maxBytes:4194304,maxNodes:100000,maxDepth:32},()=>{},
       undefined,undefined,physical.bodySnapshot).feed(framed);
   };
   const bridge={async resolveGeneration(actual,signal,beforeBodyAllocation,bodyReceived,bodySnapshot){
@@ -602,7 +603,7 @@ test('Table original received body rechecks the same stopped reader before actua
   const f=tableOriginalPreparationFixture({
     beforeCharge(session,state,bytes){received=bytes;session.closeAfterFailure(state);},
     readPages(_options,physical,limits){
-      const parser=createProcessFrameReader(limits,()=>{accepted++;},
+      const parser=createProcessFrameReader(processRuntime, limits,()=>{accepted++;},
         physical.beforeBodyAllocation,physical.bodyReceived);
       // Actual complete received body is charged. Its invalid JSON makes a
       // continued decoder observable; stop must refuse BEFORE that decoder.
