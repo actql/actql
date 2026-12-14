@@ -3,10 +3,8 @@ import test, {type TestContext} from 'node:test';
 import {mkdtemp, open, readdir, rm, type FileHandle} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {deliverPublishedResult} from '../host-common/result-delivery-store.mjs';
 import {openLocalPublicationStore} from './publication-store.mjs';
 
 // A focused diagnostic can select an independently qualified existing Common
@@ -17,8 +15,6 @@ const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
 type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
 type Control = ReturnType<typeof runtimeCore>['publicationControl'];
 type RecordFacts = Parameters<Control['issueDeliveryRecord']>[2];
-type Delivery = Parameters<typeof deliverPublishedResult>[0];
-type Mutable<Type> = {-readonly [Field in keyof Type]: Type[Field]};
 
 const cid = (value: string) => `sha256:${value.repeat(64)}`;
 const limits = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
@@ -155,44 +151,6 @@ test('delivery END rejects copied originals and non-success records before writi
   assert.deepEqual(syncs, []);
   assert.equal((await store.latestDeliveryRecord(root.attempt.identity))?.state, 'streaming');
 });
-
-function deliveryOptions(f: Awaited<ReturnType<typeof fixture>>, sink: Delivery['sink'],
-  overrides: Partial<Delivery> = {}) {
-  const {store, root, control} = f;
-  // Physical END persistence uses the real Store/Common. Publication lookup
-  // and the single materialized input row are explicit authorized ports here,
-  // not a complete installed Host/Account or funded Source fixture.
-  const facade: Mutable<Delivery['store']> = {...store,
-    async confirmCommittedIndex() { return JSON.parse(root.index.wire); },
-    async readPublicationContract(cid, name) {
-      if (name === root.index.name && cid === root.index.identity) return root.index;
-      if (name === root.manifest.name && cid === root.manifest.identity) return root.manifest;
-      return store.readPublicationContract(cid, name);
-    },
-    async withCommittedResultRows(key, definition, authorize, _bounds, use) {
-      assert.equal(authorize({...key, resultDefinitionCid: definition}), true);
-      const wire = '{"value":7}';
-      const bytes = Buffer.byteLength(wire);
-      return use({durableResultBindingCid: cid('d'), logicalResultCid: cid('3'),
-        resultSchemaCid: cid('4'), rowCount: 1, payloadBytes: bytes,
-        resultSchemaWire: '{"value":{"nullable":false,"type":"number"}}',
-        resultFields: ['value']}, async accept => {
-          await accept(wire, 0);
-          return {bytes, rows: 1};
-        });
-    },
-  };
-  const options: Mutable<Delivery> = {store: facade, control,
-    indexKey: {namespaceId: 'namespace', authorityScopeCid: cid('a'),
-      runDefinitionCid: cid('9')}, grant: root.grant, resultName: 'answer',
-    format: 'json', attemptId: 'completion', limits,
-    frameLimits: {maxRowBytes: 4096, maxDepth: 32, maxFrameBytes: 4096},
-    now: () => at, sink, createDigest() {
-      const hash = createHash('sha256');
-      return {update: (bytes: Uint8Array) => hash.update(bytes), finish: () => hash.digest('hex')};
-    }, authorize: () => true, signal: undefined, ...overrides};
-  return {options, facade};
-}
 
 test('native START metadata commits without duplicate contract files or directory ACKs', async t => {
   const f = await fixture(t,undefined,false);
@@ -350,34 +308,4 @@ test('delivery START refuses copied or foreign originals and a mismatched initia
   await assert.rejects(async () => store.beginDeliveryAttempt(foreignOriginal, foreignRoot.streaming),
     {code: 'InvalidDeliveryStartEvidence'});
   assert.deepEqual(syncs, []);
-});
-
-test('actual delivery caller captures START and does not append another initial record', async t => {
-  const f = await fixture(t, undefined, false);
-  let beginCalls = 0, records = 0, writes = 0;
-  const {options, facade} = deliveryOptions(f, {
-    async write(bytes) {
-      writes++;
-      assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state, 'streaming');
-      return {confirmedBytes: bytes.byteLength};
-    },
-    async finish() {return {confirmed: true};},
-  });
-  const original = facade.beginDeliveryAttempt;
-  assert(original);
-  facade.beginDeliveryAttempt = function(...args) {
-    assert.equal(this, facade);
-    beginCalls++;
-    return Reflect.apply(original, f.store, args);
-  };
-  facade.appendDeliveryRecord = () => {records++; assert.fail('START already persisted its original state');};
-  options.authorize = () => {
-    facade.beginDeliveryAttempt = () => assert.fail('late replacement is not the captured START');
-    f.control.readIssuedDeliveryAttempt = () => assert.fail('late replacement is not the Store original reader');
-    return true;
-  };
-  assert.equal((await deliverPublishedResult(options)).idempotent, false);
-  assert.equal(beginCalls, 1);
-  assert.equal(records, 0);
-  assert(writes > 0);
 });

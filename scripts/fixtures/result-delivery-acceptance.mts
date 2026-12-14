@@ -298,6 +298,36 @@ export const deliveryAcceptanceCases: {
     await assert.rejects(f.deliver(), {code: 'InvalidResultDeliveryControl'});
     assertUnopened(f.state);
   },
+  async 'the original start persists delivery before the first sink write'(api, control) {
+    const f = fixture(api, control, {
+      authorize(facts) {
+        if ('delivery' in facts && facts.delivery?.stage === 'attempt') {
+          f.store.beginDeliveryAttempt = async () => assert.fail('A late Store method cannot claim the original read');
+        }
+        return true;
+      },
+      afterWrite(state) {
+        assert.ok(state.selected);
+        assert.ok(state.record);
+        assert.equal(JSON.parse(state.record.wire).state, 'streaming');
+        assert.equal(JSON.parse(state.record.wire).delivery_attempt_cid, state.selected.identity);
+        assert.equal(state.admissions, 1);
+        assert.equal(state.grantUses, 1);
+      },
+    });
+    const begin = f.store.beginDeliveryAttempt;
+    f.store.beginDeliveryAttempt = function (...input) {
+      assert.equal(this, f.store);
+      return begin.apply(this, input);
+    };
+    f.store.appendDeliveryRecord = async () => assert.fail('A confirmed start already holds the initial record');
+    const delivered = await f.deliver();
+    assert.equal(delivered.idempotent, false);
+    assert.equal(f.state.chunks.join(''), '[{"value":7}]');
+    assert.equal(f.state.admissions, 1);
+    assert.equal(f.state.grantUses, 1);
+    assert.deepEqual(f.state.records.map(wire => JSON.parse(wire).state), ['streaming', 'succeeded']);
+  },
   async 'a framed batch transfers one sink-owned buffer'(api, control) {
     const rows = ['{"value":7}', '{"value":8}', '{"value":9}'];
     const funded: (readonly string[])[] = [];

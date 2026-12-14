@@ -46,7 +46,7 @@ let allow = true, physicalStarts = 0, lost = 0, readers = 0;
 const returningReader = Promise.withResolvers<void>();
 const releaseReader = Promise.withResolvers<void>();
 let payloadReturned = false, completionRefusals = 0, refuseCompletion = completion === 'fail';
-let completionReadStarted = false;
+let completionAttempt: string | undefined;
 const expected = capacity === undefined ? undefined :
   JSON.parse(await readFile(new URL('./fixtures/read-121.expected.json', import.meta.url), 'utf8')) as Array<{id: number}>;
 const interruptionPrefix = expected === undefined ? undefined :
@@ -182,7 +182,8 @@ fixture[fixtureKey] = {
           refusePayloadRead = false;
           throw Object.assign(new Error('Injected physical payload reader refusal'), {code: 'LocalPayloadReadRejected'});
         }
-        selected = completionReadStarted;
+        selected = completionAttempt !== undefined;
+        if (completionAttempt !== undefined) assertCommittedDeliveryStart(completionAttempt);
         const [file, limits, offer, signal] = input;
         if (!interruptionArmed || interruptionPrefix === undefined || offer === undefined) return reader.start(...input);
         interruptionArmed = false;
@@ -290,6 +291,24 @@ function deliveryRecords() {
   try {
     return readDeliveryRecords(database);
   } finally {database.close();}
+}
+
+function assertCommittedDeliveryStart(attemptId: string) {
+  const {rows} = admissions();
+  assert.equal(rows.length, 1);
+  const [original] = rows;
+  assert.equal(original.attempt.attempt_id, attemptId);
+  assert.equal(original.grant.max_uses, 1);
+  assert.equal(original.usage.use_count, 1);
+  const identity = original.attempt.delivery_attempt_cid;
+  assert.deepEqual(original.usage.delivery_attempt_cids, [identity]);
+  const head = deliveryRecords().get(JSON.stringify(['delivery_record_head', identity]));
+  assert(typeof head?.body === 'string');
+  assert.equal(head.revision, 0);
+  const record = JSON.parse(Buffer.from(head.body, 'hex').toString('utf8'));
+  assert.equal(record.state, 'streaming');
+  assert.equal(record.sequence, 0);
+  assert.equal(record.delivery_attempt_cid, identity);
 }
 
 function admissionOriginal(runRef: WireRunRef) {
@@ -880,8 +899,8 @@ try {
       await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed,
         admissions: saved, counters: {lost, readers, physicalStarts}}));
     } else if (completion !== undefined) {
-      completionReadStarted = true;
       const reader = result.rows();
+      completionAttempt = reader.attemptId;
       const iterator = reader[Symbol.asyncIterator]();
       try {
         assert.deepEqual(await iterator.next(), {done: false, value: {id: 1}});
