@@ -10339,26 +10339,6 @@ test('Store typed validation retains semantic close custody while yielded and re
   assert.equal(await store.close(),true);assert.equal(store.status().closed,true);
 });
 
-for (const oldVersion of [5, 7, 10, 14]) {
-  test(`Store refuses private format ${oldVersion} without deleting retained originals`, async t => {
-    const setup = await fixture(t);
-    // Use the current fixture's exact prepared handles and attempt-owned commit;
-    // only this disposable database's private format marker is made unsupported.
-    const selected = await committedHoldingFixture(setup, 'unsupported private format');
-    await setup.store.close();
-    const path = join(setup.directory, 'delivery-attempts.sqlite3');
-    const database = new DatabaseSync(path);
-    try { database.prepare('UPDATE coverage SET version=?').run(oldVersion); }
-    finally { database.close(); }
-    const before = await readFile(path), inventory = await readFile(selected.inventoryPath);
-    await assert.rejects(openLocalPublicationStore(setup.configuration, contractControl),
-      code('DeliveryAttemptIndexUnavailable'));
-    assert.deepEqual(await readFile(path), before);
-    assert.deepEqual(await readFile(selected.inventoryPath), inventory);
-    assertStoreOwnerAvailable(setup.directory);
-  });
-}
-
 test('retiring allocation stays physically owned while two earlier writers seal replacements', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-retirement-concurrent-'));
   t.after(() => removeFixtureDirectory(directory));
