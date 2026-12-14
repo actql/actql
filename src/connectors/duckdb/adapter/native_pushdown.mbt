@@ -14,10 +14,10 @@ fn native_filter_select_capability(
   ) -> @environment.PushdownDecision {
     match requirement {
       FilterExpression(expression) if @decode.tree_index(
-        source,
-        @lower.expression_source(expression),
-      ) == index =>
-        Exact
+          source,
+          @lower.expression_source(expression),
+        ) ==
+        index => Exact
       FilterExpression(_) => Residual(SemanticMismatch)
       ProjectColumns(columns) => {
         for column in columns {

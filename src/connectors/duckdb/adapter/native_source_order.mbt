@@ -27,7 +27,9 @@ pub fn compile_native_source_order(
   guard @pipeline.schema_at(pipeline, input) is Some(schema) else {
     return Err(UnsupportedShape)
   }
-  let assess = fn(requirement : @planning.PushdownRequirement) -> @environment.PushdownDecision {
+  let assess = fn(
+    requirement : @planning.PushdownRequirement,
+  ) -> @environment.PushdownDecision {
     match requirement {
       OrderKeys(order) if @pipeline.sort_order_input(order) == input &&
         source_numeric_order(schema, order) is Some(_) => Exact
@@ -39,22 +41,37 @@ pub fn compile_native_source_order(
     }
   }
   guard @planning.assess_checked_source_pushdown(
-      source, owner, Some({ declaration, assess, }), {
+      source,
+      owner,
+      Some({ declaration, assess, }),
+      {
         work: limits.expressions.max_work,
         bindings: limits.max_entries,
         name_bytes: limits.max_sql_bytes,
         expression: limits.expressions,
       },
-    ) is Ok(assessment) else {
+    )
+    is Ok(assessment) else {
     return Err(UnsupportedShape)
   }
-  guard assessment.operations.get(0) is Some({
-      requirement: Some(OrderKeys(order)), decision: Exact, step: sort_step, ..
-    }) &&
-    assessment.operations.get(1) is Some({
-      requirement: Some(LimitRows(count~, offset~, order=limit_order)),
-      decision: Residual(ImplementationUnavailable), step: take_step, ..
-    }) &&
+  guard assessment.operations.get(0)
+    is Some(
+      {
+        requirement: Some(OrderKeys(order)),
+        decision: Exact,
+        step: sort_step,
+        ..
+      },
+    ) &&
+    assessment.operations.get(1)
+    is Some(
+      {
+        requirement: Some(LimitRows(count~, offset~, order=limit_order)),
+        decision: Residual(ImplementationUnavailable),
+        step: take_step,
+        ..
+      },
+    ) &&
     @pipeline.order_predecessor(limit_order) == Some(@pipeline.Step(sort_step)) &&
     source_numeric_order(schema, order) is Some((operation, completion)) else {
     return Err(UnsupportedShape)
@@ -64,9 +81,14 @@ pub fn compile_native_source_order(
   if terms > limits.max_entries || extra > limits.max_entries - terms {
     return Err(Limit)
   }
-  let validation_sql = match compile_scan_sql(
-    schema, database_schema, table, limits.max_entries, limits.max_sql_bytes,
-  ) {
+  let validation_sql = match
+    compile_scan_sql(
+      schema,
+      database_schema,
+      table,
+      limits.max_entries,
+      limits.max_sql_bytes,
+    ) {
     Ok(sql) => sql
     Err(issue) => return Err(issue)
   }
@@ -83,13 +105,18 @@ pub fn compile_native_source_order(
       sql_text(output, if term.direction is Desc { " DESC" } else { " ASC" })
       sql_text(
         output,
-        if term.nulls is First { " NULLS FIRST" } else { " NULLS LAST" },
+        if term.nulls is First {
+          " NULLS FIRST"
+        } else {
+          " NULLS LAST"
+        },
       )
     }
     for index in 0..<extra {
       sql_text(output, ", ")
       sql_source_numeric_order(
-        output, @pipeline.sort_completion_field(completion, index).unwrap(),
+        output,
+        @pipeline.sort_completion_field(completion, index).unwrap(),
       )
       sql_text(output, " ASC NULLS LAST")
     }
@@ -99,7 +126,13 @@ pub fn compile_native_source_order(
     BadIdentifier => return Err(InvalidIdentifier)
   }
   Ok({
-    validation_sql, result_sql: output.builder.to_string(), count, offset, take_step, source, owner,
+    validation_sql,
+    result_sql: output.builder.to_string(),
+    count,
+    offset,
+    take_step,
+    source,
+    owner,
   })
 }
 
@@ -154,7 +187,11 @@ fn sql_source_numeric_order(
 }
 
 ///|
-fn sql_take(output : SqlText, count : Int64, offset : Int64) -> Unit raise SqlFailure {
+fn sql_take(
+  output : SqlText,
+  count : Int64,
+  offset : Int64,
+) -> Unit raise SqlFailure {
   sql_text(output, " LIMIT ")
   sql_text(output, count.to_string())
   sql_text(output, " OFFSET ")

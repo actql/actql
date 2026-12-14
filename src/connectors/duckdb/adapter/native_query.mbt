@@ -257,15 +257,22 @@ fn compile_native_filter_select_base(
     guard @lower.preparation_input_schema(preparation, 0) is Some(input_schema) else {
       return Err(UnsupportedShape)
     }
-    let capability = native_filter_select_capability(declaration, input_schema, expression)
+    let capability = native_filter_select_capability(
+      declaration, input_schema, expression,
+    )
     guard @planning.assess_checked_source_pushdown(
-        source, owner, Some(capability), {
+        source,
+        owner,
+        Some(capability),
+        {
           work: limits.expressions.max_work,
           bindings: limits.max_entries,
           name_bytes: limits.max_sql_bytes,
           expression: limits.expressions,
         },
-      ) is Ok(assessment) && assessment.operations.length() >= 2 else {
+      )
+      is Ok(assessment) &&
+      assessment.operations.length() >= 2 else {
       return Err(UnsupportedShape)
     }
     for index in 0..<2 {

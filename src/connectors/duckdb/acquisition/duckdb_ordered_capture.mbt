@@ -18,15 +18,27 @@ pub fn capture_duckdb_ordered_source(
   let sequence = @execution.completion_preparation_sequence(generated)
   let target = @pipeline.Step(query.take_step)
   guard live() &&
-    @duckdb.native_source_order_matches(query, source, @lower.sequence_owner(sequence)) &&
-    @lower.sequence_step(sequence, query.take_step) is Some(@lower.RowStep(take)) &&
+    @duckdb.native_source_order_matches(
+      query,
+      source,
+      @lower.sequence_owner(sequence),
+    ) &&
+    @lower.sequence_step(sequence, query.take_step)
+    is Some(@lower.RowStep(take)) &&
     @lower.kernel_take(take) == Some((query.count, query.offset)) &&
     @sourcequery.source_acquisition_input(source) is @pipeline.Input(index) &&
-    @execution.supplied_relation_read_matches_input(input, @lower.sequence_owner(sequence), index) else {
+    @execution.supplied_relation_read_matches_input(
+      input,
+      @lower.sequence_owner(sequence),
+      index,
+    ) else {
     return Err(@query.Unavailable)
   }
   let port = @execution.prepare_trusted_output_port_with_inputs(
-    generated, target, max_entries, max_name_bytes,
+    generated,
+    target,
+    max_entries,
+    max_name_bytes,
     fn(rows : @execution.AdmittedOutputRows) {
       if live() &&
         @execution.supplied_relation_read_available(input) &&
@@ -38,9 +50,12 @@ pub fn capture_duckdb_ordered_source(
     },
     inputs=[@execution.trusted_output_supplied_relation_input(input)],
   ).map_err(issue => @query.Completion(issue))
-  let output = match port.bind(port => {
-    @execution.complete_trusted_output(port, slice).map_err(issue => @query.Completion(issue))
-  }) {
+  let output = match
+    port.bind(port => {
+      @execution.complete_trusted_output(port, slice).map_err(issue => {
+        @query.Completion(issue)
+      })
+    }) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -51,9 +66,17 @@ pub fn capture_duckdb_ordered_source(
     wire_bytes,
   }
   @query.prepare_trusted_ordered_source_capture(
-    source, program, sequence, take, max_work,
+    source,
+    program,
+    sequence,
+    take,
+    max_work,
     fn(proof : @query.VerifiedOrderedSourceOutput) {
-      if live() && physical_equal(receipt, proof) { Some(receipt) } else { None }
+      if live() && physical_equal(receipt, proof) {
+        Some(receipt)
+      } else {
+        None
+      }
     },
   ).bind(port => @query.capture_verified_ordered_source(port, receipt))
 }

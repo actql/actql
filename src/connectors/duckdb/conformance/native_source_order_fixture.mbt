@@ -5,7 +5,9 @@ pub fn native_source_order_sql(
   environment_cid : String,
   program_json : String,
 ) -> FixedArray[String] {
-  let fixture = native_source_order_fixture(environment_json, environment_cid, program_json) catch {
+  let fixture = native_source_order_fixture(
+    environment_json, environment_cid, program_json,
+  ) catch {
     issue => abort("ordered Source fixture: " + issue.to_string())
   }
   match fixture {
@@ -29,7 +31,9 @@ fn native_source_order_fixture(
   program_json : String,
 ) -> OrderedSourceFixture? raise {
   let checked = issued_fixture_checked(
-    environment_json, environment_cid, source_override=Some(program_json),
+    environment_json,
+    environment_cid,
+    source_override=Some(program_json),
   )
   let identity = @program_check.source_identity(checked)
   let requests = @context.program_identity_stage_requests(identity, 0).unwrap()
@@ -37,11 +41,16 @@ fn native_source_order_fixture(
   let pipeline = @acquisition.source_acquisition_pipeline(source)
   let owner = @lower.bind_parameters(
     @lower.prepare(pipeline, {
-      max_nodes: 100, max_references: 100, max_work: 10000, max_identifier_bytes: 1000,
+      max_nodes: 100,
+      max_references: 100,
+      max_work: 10000,
+      max_identifier_bytes: 1000,
     }).unwrap(),
-    Some(@acquisition.request_parameter_values(
-      @acquisition.pipeline_requests_parameters(requests),
-    )),
+    Some(
+      @acquisition.request_parameter_values(
+        @acquisition.pipeline_requests_parameters(requests),
+      ),
+    ),
     max_parameters=100,
     max_name_bytes=1000,
   ).unwrap()
@@ -51,21 +60,30 @@ fn native_source_order_fixture(
       @acquisition.mode_input(@acquisition.source_acquisition_mode(source)),
     ),
   )
-  match @duckdb.compile_native_source_order(
-    source, owner, declaration, "main", "records", {
-      max_entries: 100, max_sql_bytes: 10000,
-      expressions: {
-        max_nodes: 100, max_work: 10000, max_depth: 100,
-        max_literal_nodes: 100, max_literal_text_bytes: 1000,
+  match
+    @duckdb.compile_native_source_order(
+      source,
+      owner,
+      declaration,
+      "main",
+      "records",
+      {
+        max_entries: 100,
+        max_sql_bytes: 10000,
+        expressions: {
+          max_nodes: 100,
+          max_work: 10000,
+          max_depth: 100,
+          max_literal_nodes: 100,
+          max_literal_text_bytes: 1000,
+        },
       },
-    },
-  ) {
+    ) {
     Ok(query) => Some({ program: identity, source, owner, query, })
     Err(@duckdb.UnsupportedShape) => None
     Err(_) => fail("ordered Source SQL fixture failed")
   }
 }
-
 
 ///|
 #export_name("nativeSourceOrderPrepare")
@@ -114,41 +132,67 @@ fn native_source_order_receive_checked(
   slice_rows : FixedArray[String],
 ) -> Int32 raise {
   let live = Ref(true)
-  let input_index = match @acquisition.source_acquisition_input(fixture.source) {
+  let input_index = match
+    @acquisition.source_acquisition_input(fixture.source) {
     @pipeline.Input(index) => index
     _ => fail("expected direct Source input")
   }
   let values : @execution.ValueLimits = {
-    max_nodes: 1000, max_text_bytes: 10000, max_depth: 20, max_work: 10000,
+    max_nodes: 1000,
+    max_text_bytes: 10000,
+    max_depth: 20,
+    max_work: 10000,
   }
   let rows = @execution.capture_input(
-    fixture.owner, input_index,
+    fixture.owner,
+    input_index,
     Array::makei(full_rows.length(), index => cursor(full_rows[index])),
-    max_rows=100, values,
+    max_rows=100,
+    values,
   ).unwrap()
   let input = @execution.prepare_supplied_relation_read(
-    fixture.owner, input_index, rows, () => live.val,
+    fixture.owner,
+    input_index,
+    rows,
+    () => live.val,
   ).unwrap()
   let key = @execution.start_supplied_key_validation(
-    @bounded.control(), input, 10000, 1000, 1000,
-  ).unwrap().unwrap()
-  let key_valid = for cursor = @execution.advance_supplied_key_validation(key, 64).unwrap() {
+      @bounded.control(),
+      input,
+      10000,
+      1000,
+      1000,
+    )
+    .unwrap()
+    .unwrap()
+  let key_valid = for cursor = @execution.advance_supplied_key_validation(
+                          key, 64,
+                        ).unwrap() {
     match cursor {
-      @bounded.ContinueWith(_, ..) => continue @execution.advance_supplied_key_validation(key, 64).unwrap()
+      @bounded.ContinueWith(_, ..) =>
+        continue @execution.advance_supplied_key_validation(key, 64).unwrap()
       @bounded.Completed(_, ..) => break true
       _ => break false
     }
   }
-  while !@execution.cleanup_supplied_key_validation(key).unwrap() {}
+  while !@execution.cleanup_supplied_key_validation(key).unwrap() {
+
+  }
   if !key_valid {
     return -1
   }
   let target = @pipeline.Step(fixture.query.take_step)
   let output = @execution.prepare_admitted_output(
-    fixture.owner, target, 100, values,
+    fixture.owner,
+    target,
+    100,
+    values,
   ).unwrap()
   let wire : @execution.RetainedRowDecodeLimits = {
-    max_bytes: 10000, max_nodes: 1000, max_depth: 20, max_text_bytes: 10000,
+    max_bytes: 10000,
+    max_nodes: 1000,
+    max_depth: 20,
+    max_text_bytes: 10000,
   }
   let mut bytes = 2
   for index, row in slice_rows {
@@ -157,12 +201,26 @@ fn native_source_order_receive_checked(
   }
   let completed = @execution.finish_admitted_output(output).unwrap()
   let generated = fixture_generated(
-    fixture.owner, registry_json, values_json, fragment_json, false,
+    fixture.owner,
+    registry_json,
+    values_json,
+    fragment_json,
+    false,
   )
-  let capture = match @duckdb_query.capture_duckdb_ordered_source(
-    fixture.source, fixture.program, @execution.generated_completion_preparation(generated),
-    fixture.query, input, completed, bytes, 10000, 100, 10000, () => live.val,
-  ) {
+  let capture = match
+    @duckdb_query.capture_duckdb_ordered_source(
+      fixture.source,
+      fixture.program,
+      @execution.generated_completion_preparation(generated),
+      fixture.query,
+      input,
+      completed,
+      bytes,
+      10000,
+      100,
+      10000,
+      () => live.val,
+    ) {
     Ok(value) => value
     Err(_) => return -1
   }

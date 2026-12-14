@@ -56,8 +56,14 @@ pub fn prepare_duckdb_query(
         @sourcequery.selected_contract(@sourcequery.mode_input(mode)),
       )
       @duckdb.compile_native_filter_select_prefix(
-        @execution.generated_prepared_sequence(@query.query_generated_sequence(sequence)),
-        database_schema, table, limits, source, declaration,
+        @execution.generated_prepared_sequence(
+          @query.query_generated_sequence(sequence),
+        ),
+        database_schema,
+        table,
+        limits,
+        source,
+        declaration,
       )
     }
   }

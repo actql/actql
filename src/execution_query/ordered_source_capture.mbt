@@ -44,7 +44,7 @@ pub fn[Proof] prepare_trusted_ordered_source_capture(
     prefix.get(1) is Some(take_step) &&
     @lower.kernel_step(take) == take_step &&
     @lower.preparation_output_target(@lower.bound_preparation(owner)) ==
-      Some(@pipeline.Step(take_step)) &&
+    Some(@pipeline.Step(take_step)) &&
     @pipeline.sort_order(pipeline, sort_step) is Some(_) &&
     @pipeline.take_order(pipeline, take_step) is Some(order) &&
     @pipeline.order_predecessor(order) == Some(@pipeline.Step(sort_step)) else {
