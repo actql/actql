@@ -665,6 +665,7 @@ test('ordinary Local advances the same Result clock in order and refuses regress
 for (const [condition, refusedBody] of [
   ['future floor', Buffer.from('2099-01-01T00:00:00.000Z')],
   ['damaged record', Buffer.of(0xff)],
+  ['record over its read limit', Buffer.alloc(65, 0x20)],
 ]) {
   test(`ordinary Local keeps an unreadable Result clock (${condition}) without opening a delivery`, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-floor-'));
