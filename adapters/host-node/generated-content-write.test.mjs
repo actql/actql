@@ -8,6 +8,7 @@ import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
+import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -82,19 +83,21 @@ const referenceIdentities = {
     'b17c98a0d78e2b87d44e6d890d2557abe2ecdc740925f9eeb3f8615565aeb627'],
 };
 
-function expectedReference(bytes, mediaType, workCase) {
-  const [issuerCid, refCid] = referenceIdentities[workCase].map(value => `sha256:${value}`);
-  return {$actql_ref: 'content', version: 'actql-content-ref/0.1', media_type: mediaType,
-    content_ref_cid: refCid, metadata: {content_store_id: 'fixture', content_cid: hash(bytes),
+function expectedReference(bytes, mediaType, storeCid) {
+  const contentCid = hash(bytes);
+  const issuer = {version: 'actql-content-issuer-evidence/0.1',
+    issuer_kind: 'content_derivation', issuer_contract_cid: token('5'),
+    content_store_cid: storeCid, workspace_scope_cid: token('2'),
+    content_cid: contentCid, effective_data_policy_cid: token('4'),
+    capture_authority_cid: token('6')};
+  const reference = {$actql_ref: 'content', version: 'actql-content-ref/0.1', media_type: mediaType,
+    metadata: {content_store_id: 'fixture', content_cid: contentCid,
       media_type: mediaType, storage_scope: 'workspace', retention_class: 'fixture',
       availability_evidence_cid: token('3'), capture_authority: 'read_content',
       data_classification: 'internal', effective_data_policy_cid: token('4'),
       size_bytes: Buffer.byteLength(bytes), truncated: false,
-      issuer_evidence: {version: 'actql-content-issuer-evidence/0.1',
-        issuer_kind: 'content_derivation', issuer_contract_cid: token('5'),
-        content_store_cid: token('1'), workspace_scope_cid: token('2'),
-        content_cid: hash(bytes), effective_data_policy_cid: token('4'),
-        capture_authority_cid: token('6'), evidence_cid: issuerCid}}};
+      issuer_evidence: {...issuer, evidence_cid: hash(canonicalText(issuer))}}};
+  return {...reference, content_ref_cid: hash(canonicalText(reference))};
 }
 
 function contentProgram({empty = false, detour = false, format = 'jsonl'} = {}) {
@@ -683,7 +686,7 @@ test('Content transport writes the actual filtered completion with exact bytes a
     {quantum: 7, format: 'csv', empty: true, expected: 'id,p\r\n'},
   ]) {
     await t.test(`${format} ${empty ? 'empty' : 'filtered'} export quantum ${quantum}`, async t => {
-      const value = await fixture(t, {format, empty, standalone: true});
+      const value = await fixture(t, {format, empty});
       const rowCount = empty ? 0 : 2;
       const mediaType = format === 'csv' ? 'text/csv' : 'application/x-ndjson';
       let used = 0;
@@ -696,12 +699,15 @@ test('Content transport writes the actual filtered completion with exact bytes a
       const workCase = `${format}/${empty}`;
       if (!invariantWork.has(workCase)) invariantWork.set(workCase, used);
       else assert.equal(used, invariantWork.get(workCase));
-      const binding = {content_store_id: 'fixture', content_store_cid: token('1'),
+      const binding = {content_store_id: 'fixture', content_store_cid: value.store.storeAuthorityCid,
         workspace_scope_cid: token('2'), storage_scope: 'workspace', retention_class: 'fixture',
         availability_evidence_cid: token('3'), effective_data_policy_cid: token('4'),
         data_classification: 'internal', issuer_contract_cid: token('5'), capture_authority_cid: token('6')};
       const candidate = control.candidate(value.encoder, binding, referenceLimits);
-      const expectedContent = expectedReference(expected, mediaType, workCase);
+      const fixed = expectedReference(expected, mediaType, token('1'));
+      assert.deepEqual([fixed.metadata.issuer_evidence.evidence_cid, fixed.content_ref_cid],
+        referenceIdentities[workCase].map(value => `sha256:${value}`));
+      const expectedContent = expectedReference(expected, mediaType, value.store.storeAuthorityCid);
       assert.equal(control.inspect(candidate).identity, expectedContent.content_ref_cid);
       assert.deepEqual(JSON.parse(control.inspect(candidate).wire), expectedContent);
       const physical = await value.writer.seal(completed.contentCid);
@@ -725,7 +731,7 @@ test('Content transport writes the actual filtered completion with exact bytes a
           media_type: mediaType, name: `selected.${format}`,
           row_count: rowCount, size_bytes: Buffer.byteLength(expected)});
         if (format === 'jsonl' && !empty && quantum === 1) {
-          const foreign = await fixture(t, {standalone: true});
+          const foreign = await fixture(t);
           await writeOriginalContent({...foreign,
             remainingWork: () => 10000, chargeWork: () => true});
           const equalCandidate = control.candidate(foreign.encoder, binding, referenceLimits);
