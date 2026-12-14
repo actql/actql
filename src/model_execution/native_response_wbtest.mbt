@@ -258,6 +258,27 @@ test "native response child maps original aliases validates distribution and typ
       ) {
       Ok(None) => ()
       Ok(Some(checked)) => {
+        let facts = envelope.facts.unwrap()
+        let result = observe_model_task_result(request.task, checked.value, {
+          origin: @publication.Reported,
+          provider_model: facts.provider_model,
+          provider_revision: None,
+          provider_request_id: facts.provider_request_id,
+          gateway_request_id: None,
+          input_tokens: facts.input_tokens,
+          output_tokens: facts.output_tokens,
+          provider_finish_reason: None,
+          historical_finish_reason: None,
+          response_profile_cid: None,
+          response_complete: Some(true),
+          raw_response_artifact_cid: None,
+          provider_metadata: None,
+          observed_at: "2026-10-11T00:00:00.000Z",
+        })
+        assert_eq(result.kind(), @environment.Decision)
+        assert_true(physical_equal(result.value(), checked.value))
+        assert_eq(result.observation().input_tokens, facts.input_tokens)
+        assert_eq(result.observation().output_tokens, facts.output_tokens)
         let writer = @encode.writer(4096, 128, 16)
         @admitted.emit_checked_wire_value(checked, writer)
         assert_eq(@encode.finish(writer), expected)
