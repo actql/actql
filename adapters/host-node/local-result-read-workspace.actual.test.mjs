@@ -24,6 +24,40 @@ const raw = await import(process.env.ACTQL_RESULT_READ_COMMON_MODULE ??
 
 const control = runtimeCore(raw).publicationControl;
 
+test('Journal read funding preserves byte ceilings and exact decode amounts', () => {
+  const calls = [];
+  const cause = new Error('reservation failed');
+  const funding = raw.clientBindNodeJournalReadFunding(
+    (...args) => {calls.push(args); return args[0];},
+    bytes => calls.push(['construction', bytes]),
+    (...args) => {calls.push(['nested', ...args]); return false;},
+    bytes => {
+      calls.push(['body', bytes]);
+      if (bytes === 1) throw cause;
+    },
+  );
+  assert.equal(funding.submission('wire', 2, 3, 1, 4, 5), true);
+  assert.equal(funding.run('wire', 2, 0xffff_ffff, 0x7fff_ffff, 4, 5), false);
+  for (const [low, high] of [[0, 0x8000_0000], [1.5, 0], [0, 0x1_0000_0000]]) {
+    assert.throws(() => funding.run('wire', 2, low, high, 4, 5),
+      {name: 'TypeError', message: 'InvalidJournalWord64'});
+  }
+  assert.equal(funding.construction(2147483647n), true);
+  assert.equal(funding.construction(2147483648n), false);
+  assert.equal(funding.nested(2, 3, 4), false);
+  assert.equal(funding.body(2147483647n), true);
+  assert.equal(funding.body(2147483648n), false);
+  assert.throws(() => funding.body(1n), error => error === cause);
+  assert.deepEqual(calls, [
+    [true, 'wire', 2, 4294967299n, 4, 5],
+    [false, 'wire', 2, 9223372036854775807n, 4, 5],
+    ['construction', 2147483647],
+    ['nested', 2, 3, 4],
+    ['body', 2147483647],
+    ['body', 1],
+  ]);
+});
+
 const memory = Object.freeze({retainedBytes: 4 * 1024 * 1024, executionBytes: 4 * 1024 * 1024});
 
 function owner(requestMemory = memory) {

@@ -37,6 +37,7 @@ async function fixture(t, variants = [{}, {}]) {
   const calls = [];
   const unused = action => () => { calls.push(action); assert.fail(action); };
   const moon = {
+    clientAdmitInstalledEffectRecipe: commonMoon.clientAdmitInstalledEffectRecipe,
     clientSelectInstalledEffectCredentialOperation: commonMoon.clientSelectInstalledEffectCredentialOperation,
     strategyRemoteManagedOutputEvidenceKind: () => 'test-unused-kind',
     clientProgramEffectCompilationPlanWire: compilation =>

@@ -20,19 +20,7 @@ fn client_node_submission_nonnegative_word64(
   low : Double,
   high : Double,
 ) -> Int64? {
-  guard client_journal_read_stamp_word(low) is Some(low) &&
-    client_journal_read_stamp_word(high) is Some(high) else {
-    return None
-  }
-  let value = @publication_host.client_journal_physical_join_word64({
-    low,
-    high,
-  }).reinterpret_as_int64()
-  if value < 0L {
-    None
-  } else {
-    Some(value)
-  }
+  @publication_js.journal_read_nonnegative_word64(low, high)
 }
 
 ///|

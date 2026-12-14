@@ -76,17 +76,18 @@ test "source-free expanded left preserves the independent acquired right capture
   let source = prepare_installed_catalog_whole_source_capacity(
     prepared, original, contracts, "duckdb", policy,
   ).unwrap()
-  let plan = prepare_installed_managed_whole_source_plan_at_query_time(
+  let plan = prepare_installed_capture_plan_for_sources(
     prepared,
     request,
-    source,
-    10000000L,
-    239908928L,
+    CaptureWholeInputs([source]),
+    [10000000L],
+    [239908928L],
     contracts,
     source_query_original_values,
     Some(source_query_original_fragment),
     None,
-    Some((time, request, compiled, definition)),
+    query_time=Some(time),
+    invocation=Some((time, request, compiled, definition)),
     retained_output=false,
     provider_factory=_ => [],
     runtime_admission=true,

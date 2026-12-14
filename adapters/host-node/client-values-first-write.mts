@@ -70,6 +70,8 @@ type Runtime = Readonly<{
     sources: SourceAcquisitionOriginals['originals'] | undefined, retention: object | undefined,
     read: ReadBody, fund: FundConstruction, current: () => boolean, reopenDebug: boolean): unknown;
   clientInspectNodeSourcePhysicalStart(saved: object, read: ReadBody, fund: FundConstruction, current: () => boolean): unknown;
+  clientCheckNodeSavedModelSourceAcquisition(saved: object, sources: SourceAcquisitionOriginals['originals'],
+    read: ReadBody, fund: FundConstruction, current: () => boolean): boolean;
 }>;
 type Originals = Readonly<{
   prepared: object;
@@ -165,6 +167,14 @@ export function inspectNodeSourcePhysicalStart(moon: unknown, saved: object, row
   const observed = checked(runtime.clientInspectNodeSourcePhysicalStart(saved, currentBody(rows, fundBody), fund, current));
   if (typeof observed !== 'boolean') throw new TypeError('ClientNodeValuesSourceStartUnavailable');
   return observed;
+}
+
+export function checkNodeSavedModelSourceAcquisition(moon: unknown, saved: object, rows: Rows,
+    sources: SourceAcquisitionOriginals['originals'], fundBody: FundBody, fund: FundConstruction, current: () => boolean) {
+  const runtime = moon as Pick<Runtime, 'clientCheckNodeSavedModelSourceAcquisition'>;
+  if (runtime.clientCheckNodeSavedModelSourceAcquisition(saved, sources, currentBody(rows, fundBody), fund, current) !== true) {
+    throw new Error('HeldAcquisitionChanged');
+  }
 }
 
 // Installs one physical acceptance operation for a still-held Values caller.

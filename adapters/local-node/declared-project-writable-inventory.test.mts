@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {clientAdmitInstalledEffectRecipe} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {mkdtemp, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -104,6 +105,7 @@ function physicalRecipe(operation: string, targetReadOperation?: string, entryLi
   const ok=<Value,>(value: Value)=>({$tag:1,_0:value});
   const extent = (operation: unknown) => ok(Object.freeze({operation}));
   const moon={
+    clientAdmitInstalledEffectRecipe,
     clientProgramInstalledSourceConstructionCapacity:()=>ok(quantity),
     clientProgramComposeInstalledSourceConstructionCapacity:()=>ok(quantity),
     clientProgramInstalledEffectControlWireBound:()=>ok(entryLimit),
@@ -187,6 +189,7 @@ test('installed target recipes retain two exact Mappings and reject inconsistent
   const demand: Demand[] = [];
   const ok = <Value,>(value: Value) => ({$tag: 1, _0: value});
   const moon = {
+    clientAdmitInstalledEffectRecipe,
     strategyRemoteManagedOutputEvidenceKind: () => 'fixture-unused',
     clientProgramEffectCompilationPlanWire(actual: unknown) {
       assert(actual === compilation || actual === composedCompilation || actual === createCompilation);
@@ -236,15 +239,15 @@ test('installed target recipes retain two exact Mappings and reject inconsistent
     {[account.mappingCid]: route('a'), [cid('f')]: route('b')},
     {[account.mappingCid]: route('a'), [contact.mappingCid]: route('b', 'legacy-read')},
   ]) {
-    assert.throws(() => prepareInstalledTargetPlanRecipes(mappings, Object.freeze(recipes)),
+    assert.throws(() => prepareInstalledTargetPlanRecipes({clientAdmitInstalledEffectRecipe}, mappings, Object.freeze(recipes)),
       {code: 'InvalidInstalledEffectPlanRecipe'});
   }
-  const swapped = prepareInstalledTargetPlanRecipes(mappings,
+  const swapped = prepareInstalledTargetPlanRecipes({clientAdmitInstalledEffectRecipe}, mappings,
     Object.freeze({[account.mappingCid]: route('a'), [contact.mappingCid]: route('a')}));
   await assert.rejects(createInstalledRowEffect({...options, managedTargetPlanRecipes: swapped}),
     {code: 'InvalidInstalledEffectPlanRecipe'});
   const exact = Object.freeze({[account.mappingCid]: route('a'), [contact.mappingCid]: route('b')});
-  const funded = prepareInstalledTargetPlanRecipes(mappings, exact);
+  const funded = prepareInstalledTargetPlanRecipes({clientAdmitInstalledEffectRecipe}, mappings, exact);
   for (const changed of [
     {...options, managedTargetPlanRecipes: exact},
     {...options, mappings: Object.freeze([...mappings]), managedTargetPlanRecipes: funded},
@@ -260,7 +263,7 @@ test('installed target recipes retain two exact Mappings and reject inconsistent
     {[contact.mappingCid]: createRoute('b'), [newLead.mappingCid]: createRoute('f')},
     {[contact.mappingCid]: route('b'), [newLead.mappingCid]: route('f')},
   ]) {
-    const mixed = prepareInstalledTargetPlanRecipes(mixedMappings, Object.freeze(entries));
+    const mixed = prepareInstalledTargetPlanRecipes({clientAdmitInstalledEffectRecipe}, mixedMappings, Object.freeze(entries));
     await assert.rejects(createInstalledRowEffect({...mixedOptions, managedTargetPlanRecipes: mixed}),
       {code: 'InvalidInstalledEffectPlanRecipe'});
   }
@@ -291,7 +294,7 @@ test('installed target recipes retain two exact Mappings and reject inconsistent
       controls: 'exact'},
   ]);
   const mixed = await createInstalledRowEffect({...mixedOptions,
-    managedTargetPlanRecipes: prepareInstalledTargetPlanRecipes(mixedMappings, Object.freeze({
+    managedTargetPlanRecipes: prepareInstalledTargetPlanRecipes({clientAdmitInstalledEffectRecipe}, mixedMappings, Object.freeze({
       [contact.mappingCid]: route('b'), [newLead.mappingCid]: createRoute('f'),
     }))});
   demand.length = 0;

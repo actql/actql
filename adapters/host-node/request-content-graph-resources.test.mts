@@ -207,6 +207,7 @@ test('Effect serialization selection requires the funded intermediate path and e
   const moon = {
     clientProgramSerializationOccurrences() {assert.fail('Effect cannot use the pure occurrence reader');},
     clientProgramAcquisitionCount() {assert.fail('Effect uses its funded constructor');},
+    clientProgramInstalledSerializationOutputCeilings() {return {_0: 100, _1: 5000};},
     clientProgramEffectSerializationOccurrences(value: unknown) {assert.equal(value, prepared); return [{_0: 0, _1: 1}];},
   };
   const options: Parameters<typeof selectInstalledSerializationGraph>[0] = {
@@ -219,6 +220,7 @@ test('Effect serialization selection requires the funded intermediate path and e
     },
     prepareSerializationGraph(original, intermediate) {
       assert.equal(intermediate, true); assert.equal(original.task, 0); assert.equal(original.step, 1);
+      assert.equal(original.maxRows, 100); assert.equal(original.maxBytes, 5000);
       assert.equal(original.resultDataPolicy, policy); calls++; return selected;
     }};
   assert.equal(selectInstalledSerializationGraph(options, true), selected);

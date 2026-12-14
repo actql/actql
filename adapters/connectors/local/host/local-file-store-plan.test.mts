@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {clientAdmitInstalledEffectRecipe} from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import test from 'node:test';
 import {prepareLocalFileStorePlanRecipe} from './local-file-store-plan.mjs';
 import {installedRowEffectConstructionLimits} from '../../../host-node/installed-row-effect.mjs';
@@ -31,6 +32,7 @@ test('Local STORE recipe consumes actual constructor bounds in distinct original
   const quantities = Array.from({length: 6}, () => Object.freeze({})),
     fallback = Array.from({length: 6}, () => Object.freeze({})), calls: Parameters<PlanRuntime['clientProgramInstalledLocalFileStoreRecipeCapacities']>[] = [];
   const moon: RuntimeFixture = {
+    clientAdmitInstalledEffectRecipe,
     clientProgramInstalledOpaqueBoundaryFootprintCapacity: (origin, account, units) => ({origin, account, units}),
     clientProgramInstalledLocalFileStoreControlWireBound: () => 1510,
     clientProgramInstalledLocalFileStoreRecipeCapacities(...args) {
@@ -64,7 +66,7 @@ test('Local STORE recipe consumes actual constructor bounds in distinct original
   assert.deepEqual(recipe.physicalWrite, {operationIndex: 1, transferBytes: 123456n});
   assert.deepEqual(recipe.savedControlCodec, {maxEntryBytes:1510,
     maxResponseBytes:limits.maxResponseBytes, fallbackCapacity:fallback[4]});
-  const captured = captureInstalledEffectPlanRecipe(recipe, 5);
+  const captured = captureInstalledEffectPlanRecipe({clientAdmitInstalledEffectRecipe}, recipe, 5);
   const selectedResponse = installedEffectSavedControlResponseLimit([captured]);
   assert.equal(selectedResponse, limits.maxResponseBytes);
   assert.strictEqual(installedEffectRecipeForControlEntryLimit(captured, 1510, selectedResponse), captured);
@@ -85,6 +87,7 @@ function localGrantRecipeFixture(quantities: readonly object[], fallback: readon
   grantIssuer?: PlanInput['grantIssuer'], responseProjector?: PlanInput['responseProjector']) {
   const captures: (readonly unknown[])[] = [], quotes: unknown[][] = [], limits = {...LOCAL_STORE_LIMITS, maxFileBytes: 123456};
   const moon: RuntimeFixture = {
+    clientAdmitInstalledEffectRecipe,
     clientProgramInstalledOpaqueBoundaryFootprintCapacity: () => ({}),
     clientProgramInstalledLocalFileStoreControlWireBound: () => 1510,
     clientProgramInstalledLocalFileStoreRecipeCapacities(...args) {
@@ -175,7 +178,7 @@ test('owned physical write cannot reuse a constructor slot or malformed transfer
   for (const physicalWrite of [{operationIndex: 0, transferBytes: 1n},
     {operationIndex: 1, transferBytes: -1n}, {operationIndex: 1, transferBytes: 1},
     {operationIndex: 2, transferBytes: 1n}]) {
-    assert.throws(() => captureInstalledEffectPlanRecipe(Object.freeze({...base,
+    assert.throws(() => captureInstalledEffectPlanRecipe({clientAdmitInstalledEffectRecipe}, Object.freeze({...base,
       physicalWrite: Object.freeze(physicalWrite)} as Parameters<typeof captureInstalledEffectPlanRecipe>[0]), 2), {code: 'InvalidInstalledEffectPlanRecipe'});
   }
 });
@@ -183,7 +186,7 @@ test('owned physical write cannot reuse a constructor slot or malformed transfer
 
 test('closed saved codec preserves the generic composed owner control allowance', () => {
   const narrow = {}, full = {};
-  const local = captureInstalledEffectPlanRecipe(Object.freeze({
+  const local = captureInstalledEffectPlanRecipe({clientAdmitInstalledEffectRecipe}, Object.freeze({
     memberOperations:Object.freeze([]),rowOperations:Object.freeze([Object.freeze({operation:'write',extent:{}})]),
     controlsPerRow:narrow,savedControlCodec:Object.freeze({maxEntryBytes:1510,fallbackCapacity:full})}),1);
   assert.equal(installedEffectSavedControlEntryLimit([local]),1510);
@@ -194,7 +197,7 @@ test('closed saved codec preserves the generic composed owner control allowance'
   assert.strictEqual(composed!.controlsPerRow,full);
   assert.strictEqual(composed!.rowOperations,local.rowOperations);
   for (const bytes of [0,-1,1.5,1000001]) {
-    assert.throws(()=>captureInstalledEffectPlanRecipe(Object.freeze({...local,
+    assert.throws(()=>captureInstalledEffectPlanRecipe({clientAdmitInstalledEffectRecipe}, Object.freeze({...local,
       savedControlCodec:Object.freeze({maxEntryBytes:bytes,fallbackCapacity:full})}),1),
       {code:'InvalidInstalledEffectPlanRecipe'});
   }
@@ -205,6 +208,7 @@ test('warm File recipe selects owned wire geometry while keeping cold and physic
   const actual = [{actual: 'member'}, {actual: 'row'}, {actual: 'request'}];
   const observations: Parameters<PlanRuntime['clientProgramInstalledLocalFileStoreObservedConstructorCapacities']>[] = [];
   const moon: RuntimeFixture = {
+    clientAdmitInstalledEffectRecipe,
     clientProgramInstalledOpaqueBoundaryFootprintCapacity: (origin, account, units) => ({origin, account, units}),
     clientProgramInstalledLocalFileStoreControlWireBound: () => 1510,
     clientProgramInstalledLocalFileStoreRecipeCapacities: () => ({$tag: 1, _0: full}),
@@ -248,6 +252,7 @@ test('cold File recovery selects its same original member wire before parsing an
   const full = Array.from({length: 6}, () => ({})), initial = [{}, {}, {}], quotes: unknown[][] = [];
   const actual = [{saved: true}, {clone: true}];
   const moon: RuntimeFixture = {
+    clientAdmitInstalledEffectRecipe,
     clientProgramInstalledOpaqueBoundaryFootprintCapacity: (origin, account, units) => ({origin, account, units}),
     clientProgramInstalledLocalFileStoreControlWireBound: () => 1510,
     clientProgramInstalledLocalFileStoreRecipeCapacities: () => ({$tag: 1, _0: full}),
@@ -284,6 +289,7 @@ test('empty warm File capture quotes only its original recovery envelope', () =>
   const full = Array.from({length: 6}, () => ({}));
   const observations: Parameters<PlanRuntime['clientProgramInstalledLocalFileStoreObservedConstructorCapacities']>[] = [];
   const moon: RuntimeFixture = {
+    clientAdmitInstalledEffectRecipe,
     clientProgramInstalledOpaqueBoundaryFootprintCapacity: (origin, account, units) => ({origin, account, units}),
     clientProgramInstalledLocalFileStoreControlWireBound: () => 1510,
     clientProgramInstalledLocalFileStoreRecipeCapacities: () => ({$tag: 1, _0: full}),
@@ -306,6 +312,7 @@ test('empty warm File capture quotes only its original recovery envelope', () =>
 test('File quantities keep long scalar text separate from nodes and bound canonical UTF8 and a failed aggregate tail', () => {
   const full = Array.from({length: 6}, () => ({})), observations: Parameters<PlanRuntime['clientProgramInstalledLocalFileStoreObservedConstructorCapacities']>[] = [];
   const moon: RuntimeFixture = {
+    clientAdmitInstalledEffectRecipe,
     clientProgramInstalledOpaqueBoundaryFootprintCapacity: () => ({}),
     clientProgramInstalledLocalFileStoreControlWireBound: () => 1510,
     clientProgramInstalledLocalFileStoreRecipeCapacities: () => ({$tag: 1, _0: full}),

@@ -42,7 +42,7 @@ function recipeInput() {
     credentialOperations: freeze(occurrences)});
 }
 const limitOf = value => value.memberOperations.length + value.rowOperations.length;
-const capture = value => captureInstalledEffectPlanRecipe(value, limitOf(value));
+const capture = value => captureInstalledEffectPlanRecipe(commonMoon, value, limitOf(value));
 test('named credential read slots retain distinct original operation indexes within unchanged total bound', () => {
   const input = recipeInput(), selected = capture(input);
   assert.equal(selected.credentialOperations.length, 19);
@@ -54,7 +54,7 @@ test('named credential read slots retain distinct original operation indexes wit
   assert.equal(selectInstalledEffectCredentialOperation(commonMoon, selected, 'capture-target'), undefined);
   assert.equal(selectInstalledEffectCredentialOperation(commonMoon, selected, 'capture-target', 'missing'), undefined);
   assert.equal(selectInstalledEffectCredentialOperation(commonMoon, selected, 'write').slot, undefined);
-  assert.throws(() => captureInstalledEffectPlanRecipe(input, limitOf(input) - 1), {code: 'InvalidInstalledEffectPlanRecipe'});
+  assert.throws(() => captureInstalledEffectPlanRecipe(commonMoon, input, limitOf(input) - 1), {code: 'InvalidInstalledEffectPlanRecipe'});
 });
 
 test('named credential read slots reject duplicate slots/indexes mixed legacy selection and unsupported phases', () => {

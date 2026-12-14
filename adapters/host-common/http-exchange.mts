@@ -5,6 +5,7 @@
 // and admits only the response headers an installation declared, under fixed
 // caps. No secret passes here: the credential resource attaches it.
 //
+import {ownCredentialResponseHeaderNames} from '@actql/client-wire';
 import {reservedCredentialHeaders} from './credential-http-reserved.generated.mjs';
 
 type UncheckedRequest = {method: unknown; path: unknown; query?: unknown; headers?: unknown; body?: unknown};
@@ -217,14 +218,6 @@ export function reservedHttpHeader(name: unknown) {
 // name refuses the declaration here, before any credential use or request.
 export function ownResponseHeaderNames(names: unknown = [],
   validate?: (names: readonly string[]) => boolean) {
-  if (!Array.isArray(names) || names.length > exchangeLimits.maxObservedHeaders) {
-    fail('InvalidHttpResponseHeaderNames');
-  }
-  const owned = Array.from({length: names.length}, (_, index) => {
-    const name: unknown = names[index];
-    if (typeof name !== 'string') fail('InvalidHttpResponseHeaderNames');
-    return name;
-  });
-  if (owned.length > 0 && (validate === undefined || !validate(owned))) fail('InvalidHttpResponseHeaderNames');
-  return Object.freeze(owned);
+  return Object.freeze(ownCredentialResponseHeaderNames(names, validate,
+    () => fail('InvalidHttpResponseHeaderNames')));
 }

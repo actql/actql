@@ -23,7 +23,7 @@ int main(int argc, char **argv) {
   moonbit_decref(path);
   moonbit_bytes_t name_bytes = moonbit_make_bytes((int32_t)strlen(argv[2]), 0);
   memcpy(name_bytes, argv[2], strlen(argv[2]));
-  actql_native_sqlite_database *database = actql_native_sqlite_open_local_store_database(library, name_bytes, (int32_t)strlen(argv[2]), 262144);
+  actql_native_sqlite_database *database = actql_native_sqlite_open_local_store_database(library, name_bytes, (int32_t)strlen(argv[2]), 262144, 5000);
   moonbit_decref(name_bytes);
   assert(database && actql_native_sqlite_database_ready(database));
   assert(database->journal_descriptor_ack != NULL);

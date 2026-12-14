@@ -265,15 +265,16 @@ export async function loadInstalledKintoneEffect(profile: unknown, {moon, constr
         appId: source.appId, connectorId: source.connectorId, resource: source.resource, formResource: source.formResource,
         fields: beforeFields!, mapping: mapped.mapping, declaration: original, siteBindingCid, generationCid,
         guestSpaceId: siteProfile.guestSpaceId, limits: deleting ? deleteLimits : policy, maxMembers, maxRecoveryBytes, kind});
-      const profile = captureKintoneEffectConstruction({moon, kind})({mapping: mapped.mapping, fields: beforeFields!, formResource: source.formResource,
+      const prepareRecipe = captureKintoneEffectConstruction({moon, kind});
+      const profile = prepareRecipe({mapping: mapped.mapping, fields: beforeFields!, formResource: source.formResource,
         bindingUnits: textUnits, credentialSite: installedRowCredentialOperationSite(site.credential), limits: policy,
         inputLimits: ownerLimits, maxRecoveryBytes, maxTargetBytes: prefix.length + 'records.json'.length});
       if (kind === 'update') {
-        bindInstalledDeclaredUpdatePlan(driver, site, profile);
+        bindInstalledDeclaredUpdatePlan(prepareRecipe.recipeRuntime, driver, site, profile);
         return Object.freeze({write: driver});
       }
       return Object.freeze({driver,
-        managedPlanRecipes: Object.freeze({[kind]: composeInstalledTargetMutationRecipe(profile)})});
+        managedPlanRecipes: Object.freeze({[kind]: composeInstalledTargetMutationRecipe(prepareRecipe.recipeRuntime, profile)})});
     },
   }));
   const rowEffect = await construction.createRowEffect({connection, runtimeBundleCid, bindingCid: siteBindingCid,

@@ -2295,22 +2295,33 @@ fn installed_effect_host_preview_input_capacity(
 fn installed_effect_control_capacity_for_rows(
   plan : ClientInstalledEffectManagedPlan,
   rows : Int32,
+  captured_inventory~ : Bool = false,
 ) -> (@execution.ExecutionCapacity, Int64, Int32)? {
-  if rows < 0 || (plan.rows is Some(maximum) && rows > maximum) {
+  // A quote alone cannot establish an empty inventory. The live capture and
+  // the admitted Preview can, and their count stays with the same owner.
+  if rows < 0 ||
+    (rows == 0 && !captured_inventory) ||
+    (plan.rows is Some(maximum) && rows > maximum) {
     return None
   }
   let mut children = 0L
   let mut retained = 0L
   let mut workspace = 0L
   for demand in plan.operations {
+    // An empty input retains the fixed members but owns no per-row controls.
+    if rows > 0 {
+      guard @execution.checked_preparation_add_product(
+          children,
+          demand.row_extents.length().to_int64(),
+          rows.to_int64(),
+        )
+        is Some(count) else {
+        return None
+      }
+      children = count
+    }
     guard @execution.checked_preparation_add_product(
         children,
-        demand.row_extents.length().to_int64(),
-        rows.to_int64(),
-      )
-      is Some(count) &&
-      @execution.checked_preparation_add_product(
-        count,
         demand.member_extents.length().to_int64(),
         1L,
       )
@@ -2587,7 +2598,11 @@ fn retain_installed_effect_control_row_inventory(
     (control.captured_rows is Some(original) && original != rows) {
     return Err(AlreadyBound)
   }
-  guard installed_effect_control_capacity_for_rows(plan, rows)
+  guard installed_effect_control_capacity_for_rows(
+      plan,
+      rows,
+      captured_inventory=true,
+    )
     is Some((inventory_capacity, inventory_idle, children)) &&
     installed_effect_control_capacity(
       Some(control),
@@ -2673,7 +2688,11 @@ fn installed_effect_control_capacity(
     None =>
       match control.bind(value => value.captured_rows) {
         Some(rows) => {
-          guard installed_effect_control_capacity_for_rows(plan, rows)
+          guard installed_effect_control_capacity_for_rows(
+              plan,
+              rows,
+              captured_inventory=true,
+            )
             is Some((capacity, idle, _)) else {
             return None
           }
