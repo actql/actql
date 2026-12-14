@@ -457,6 +457,8 @@ pub fn client_query_residual_execution(ClientQueryResidual) -> @local.ManagedPro
 
 pub fn client_query_residual_output(ClientQueryResidual, @execution_query.QuerySequence, @execution_query.QueryReceipt, Int32, Int32) -> @execution_relation.CompletedOutput?
 
+pub fn client_request_explanation_decisions(Array[@run_publication_host.ClientRunExecutionDecision]) -> ClientRequestExplanationDecisions
+
 pub fn client_request_preparation_control_capacity(ClientLocalResourcePolicy) -> (Int64, Int64)?
 
 pub fn[I] client_request_whole_file_source(ClientRequestWholeFileInput[I]) -> @sourceview_resolution.SourceAcquisition
@@ -1581,7 +1583,7 @@ pub fn read_installed_logical_observation(ClientLogicalObservation, @physical_st
 
 pub fn[I] read_request_explanation_context(ClientRequestPreparation[I], I, String, String?, String?, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[String, ClientRequestExplanationReadIssue]
 
-pub fn[I] read_request_explanation_view(ClientRequestPreparation[I], I, String, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32, execution_decisions? : Array[@run_publication_host.ClientRunExecutionDecision]) -> Result[String, ClientRequestExplanationReadIssue]
+pub fn[I] read_request_explanation_view(ClientRequestPreparation[I], I, String, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32, execution_decisions? : ClientRequestExplanationDecisions?) -> Result[String, ClientRequestExplanationReadIssue]
 
 pub fn readmit_installed_relation_sample_profile_wires(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, ClientLogicalObservation, String, String, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[ClientCheckedRelationSampleProfile, InstalledRelationSampleProfileIssue]
 
@@ -2661,6 +2663,8 @@ pub struct ClientRequestEffectRunExplanationFacets {
   facts : String
   context : String
 }
+
+type ClientRequestExplanationDecisions
 
 #derive(@debug.Debug)
 pub(all) enum ClientRequestExplanationReadIssue {

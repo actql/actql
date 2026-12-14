@@ -357,6 +357,20 @@ pub(all) enum ClientRequestExplanationReadIssue {
 }
 
 ///|
+/// The saved Run reader owns the decoded decisions. The JavaScript adapters
+/// pass the original handle back to the shared explanation reader.
+struct ClientRequestExplanationDecisions {
+  entries : Array[@publication_host.ClientRunExecutionDecision]
+}
+
+///|
+pub fn client_request_explanation_decisions(
+  entries : Array[@publication_host.ClientRunExecutionDecision],
+) -> ClientRequestExplanationDecisions {
+  { entries, }
+}
+
+///|
 fn[I] grow_explanation_binding(
   owner : ClientRequestPreparation[I],
   input : I,
@@ -606,7 +620,7 @@ pub fn[I] read_request_explanation_view(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  execution_decisions~ : Array[@publication_host.ClientRunExecutionDecision] = [],
+  execution_decisions~ : ClientRequestExplanationDecisions? = None,
 ) -> Result[String, ClientRequestExplanationReadIssue] {
   guard owner.phase is ExplanationReadReady(stored, bytes, nodes, depth) else {
     return Err(Preparation(WrongPhase))
@@ -678,7 +692,9 @@ pub fn[I] read_request_explanation_view(
     max_bytes,
     max_nodes,
     max_depth,
-    execution_decisions~,
+    execution_decisions=execution_decisions
+      .map(values => values.entries)
+      .unwrap_or([]),
     before_binding=Some((map, original_plan) => {
       match
         reserve_explanation_binding(

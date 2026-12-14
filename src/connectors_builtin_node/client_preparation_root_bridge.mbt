@@ -3475,7 +3475,7 @@ pub fn client_program_read_request_explanation(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  execution_decisions : Array[@publication_host.ClientRunExecutionDecision]?,
+  execution_decisions : @client_local_host.ClientRequestExplanationDecisions?,
 ) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue] {
   @client_local_host.read_request_explanation_view(
     parent,
@@ -3493,7 +3493,7 @@ pub fn client_program_read_request_explanation(
     max_bytes,
     max_nodes,
     max_depth,
-    execution_decisions=execution_decisions.unwrap_or([]),
+    execution_decisions~,
   )
 }
 

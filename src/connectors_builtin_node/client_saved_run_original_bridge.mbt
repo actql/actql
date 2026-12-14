@@ -472,7 +472,7 @@ pub fn client_project_journal_saved_run_explanation(
     String,
     String,
     (String, String, String, String?, String?)?,
-    (Array[@publication_host.ClientRunExecutionDecision], String)?,
+    (@client_local_host.ClientRequestExplanationDecisions, String)?,
   )?,
   @node_journal.HostError,
 ] {
@@ -579,7 +579,7 @@ fn read_node_saved_run_execution_attempts(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[
-  (Array[@publication_host.ClientRunExecutionDecision], String)?,
+  (@client_local_host.ClientRequestExplanationDecisions, String)?,
   @node_journal.HostError,
 ] {
   let invalid = () => {
@@ -650,7 +650,11 @@ fn read_node_saved_run_execution_attempts(
     max_depth,
     fund_output=Some((bytes, _, _) => (read.fund)(bytes.to_int64())),
   )
-  .map(wire => wire.map(value => (attempts, value)))
+  .map(wire => {
+    wire.map(value => {
+      (@client_local_host.client_request_explanation_decisions(attempts), value)
+    })
+  })
   .map_err(_ => invalid())
 }
 
