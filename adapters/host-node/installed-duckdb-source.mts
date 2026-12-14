@@ -363,11 +363,11 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       currentRead: verifyRead, captureOnly: options.captureOnly ?? false});
       // The original dispatch caller immediately retains this same capture.
       // Keep only unreturned/pending children in the Source's fallback bag.
-      const orderedSource = orderedRead === undefined ? undefined : checked(
+      if (orderedRead !== undefined) checked(
         moon.clientProgramFinishDuckDBOrderedRead(orderedRead, completed.capture.originalWholeInput?.()));
       wholeReads.delete(original);
-      if (orderedSource === undefined) return completed;
-      return Object.freeze({...completed, orderedSource, async close() {
+      if (orderedRead === undefined) return completed;
+      return Object.freeze({...completed, async close() {
         checked(await moon.clientProgramDrainDuckDBOrderedRead(orderedRead, yieldEventLoop));
         return completed.close();
       }});

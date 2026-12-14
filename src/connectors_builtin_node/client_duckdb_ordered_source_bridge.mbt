@@ -291,7 +291,7 @@ pub fn client_program_accept_duckdb_ordered_page(
 pub fn client_program_finish_duckdb_ordered_read(
   read : ClientDuckDBOrderedRead,
   captured : @client_row_source_host.RowSourceCapture,
-) -> Result[@query.CapturedInputSource, @client_row_source_host.RowHostIssue] {
+) -> Result[Unit, @client_row_source_host.RowHostIssue] {
   guard !read.finished &&
     read.physical is Some(_) &&
     @client_row_source_host.row_input_companion_original(
@@ -299,6 +299,7 @@ pub fn client_program_finish_duckdb_ordered_read(
       captured,
     )
     is Some(input) &&
+    @client_row_source_host.row_capture_source(captured) is Ok(source) &&
     @execution.finish_admitted_output(read.output) is Ok(output) &&
     @execution.admitted_output_row_count(output) == read.expected else {
     return Err(@client_row_source_host.InvalidState)
@@ -319,7 +320,13 @@ pub fn client_program_finish_duckdb_ordered_read(
     limits.wire.max_columns,
     limits.wire.max_bytes,
     () => @client_row_source_host.row_input_companion_current(read.companion),
-  ).map_err(issue => @client_row_source_host.Consumer(issue))
+  )
+  .map_err(issue => @client_row_source_host.Consumer(issue))
+  .bind(receipt => {
+    @query.retain_captured_ordered_source_result(source, receipt).map_err(issue => {
+      @client_row_source_host.Consumer(issue)
+    })
+  })
 }
 
 ///|

@@ -1202,7 +1202,7 @@ pub fn client_program_export_whole_source_capture__js(@execution_query.CapturedI
 
 pub fn client_program_finish_captured_source_identity_scan(@execution_query.CapturedSourceIdentityScan) -> Result[@execution_query.CapturedSourceRelationIdentity, @execution_query.CapturedSourceIdentityScanIssue]
 
-pub fn client_program_finish_duckdb_ordered_read(ClientDuckDBOrderedRead, @client_row_source_host.RowSourceCapture) -> Result[@execution_query.CapturedInputSource, @client_row_source_host.RowHostIssue]
+pub fn client_program_finish_duckdb_ordered_read(ClientDuckDBOrderedRead, @client_row_source_host.RowSourceCapture) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_finish_program_json_preparation(@client_local_host.ClientProgramJsonPreparation[ClientLocalPreparationInputOriginal, Unit]) -> Result[Unit, @client_local_host.ClientProgramJsonPreparationIssue]
 
