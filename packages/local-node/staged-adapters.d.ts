@@ -75,6 +75,8 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     metadata: Readonly<{dev: bigint; ino: bigint; size: bigint}>;
   }>(expected: Readonly<{device: bigint; inode: bigint; size: bigint}>,
     open: () => File, stat: (file: File) => Observation): Observation;
+  export function clientReadNodeResultPayload(reader: unknown, size: bigint, digest: string,
+    windowBytes: number, variableWindow: boolean): Promise<string>;
 
   export function clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
   // The clean TypeScript prepare runs before MoonBit emits this module. Use

@@ -15,6 +15,199 @@ type NodeSavedRunSelection = (
 )
 
 ///|
+/// The dispatch owner already holds a live original Run. Each managed task
+/// uses that owner's Journal Write and the existing exact COMMIT recovery.
+#export_name("clientInstallNodeExecutionDecisionRecorder")
+pub fn client_install_node_execution_decision_recorder(
+  run : @strategy.CapturedDAG,
+  journal : @node_journal.Journal,
+  namespace_id : String,
+  authority_scope : String,
+  definition_cid : String,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  fund_body : (Int64) -> Bool,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_run : ClientNodeJournalDecodeFunding,
+  fund_task_materials : (Int64) -> Bool,
+  fund_nested : (Int32, Int32, Int32) -> Bool,
+  assert_current : () -> Unit,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Bool {
+  let original : Ref[
+    (@publication_host.ClientRetainedRunJournalRow, Array[Array[String]])?,
+  ] = Ref(None)
+  @strategy.install_managed_strategy_recorder(run, (run, task, decision) => {
+    let outcome = journal.commit_run_write(
+      rows => {
+        let read = client_bind_node_publication_read(
+          rows.record_reader(),
+          fund_body,
+          None,
+        )
+        let (parent, by_task) = match original.val {
+          Some((parent, by_task)) => {
+            guard refresh_node_execution_decision_parent(read, parent, fund_run)
+              is Some(current) else {
+              @node_journal.abort_write(
+                node_publication_coded_error("RunExecutionDecisionUnavailable"),
+              )
+              return None
+            }
+            (current, by_task)
+          }
+          None => {
+            guard client_read_journal_saved_run_original(
+                namespace_id,
+                authority_scope,
+                definition_cid,
+                policy,
+                read,
+                fund_submission,
+                fund_run,
+                fund_task_materials,
+                fund_nested,
+                () => true,
+                None,
+              )
+              is Ok((saved, _, _, _)) &&
+              saved.execution_decision_parent() is Some(parent) else {
+              @node_journal.abort_write(
+                node_publication_coded_error("RunExecutionDecisionUnavailable"),
+              )
+              return None
+            }
+            let (_, _, observation) = saved.originals()
+            let view = match observation.plan() {
+              None => None
+              Some(plan) => {
+                let units = plan.view.length()
+                guard fund_nested(
+                    units,
+                    Int32::min(max_nodes, units),
+                    max_depth,
+                  ) &&
+                  @publication.parse_interactive_run_control_shape(
+                    "plan_view",
+                    plan.view,
+                    max_bytes,
+                    max_nodes,
+                    max_depth,
+                  )
+                  is Ok(value) else {
+                  @node_journal.abort_write(
+                    node_publication_coded_error(
+                      "RunExecutionDecisionUnavailable",
+                    ),
+                  )
+                  return None
+                }
+                Some(value)
+              }
+            }
+            guard @publication_host.client_managed_execution_attempt_steps(
+                @strategy.captured_dag_graph(run),
+                view,
+                (tasks, steps) => {
+                  @publication_host.client_managed_execution_attempt_step_inventory(
+                    tasks, steps,
+                  )
+                  .map(fund_body)
+                  .unwrap_or(false)
+                },
+              )
+              is Ok(by_task) else {
+              @node_journal.abort_write(
+                node_publication_coded_error("RunExecutionDecisionUnavailable"),
+              )
+              return None
+            }
+            (parent, by_task)
+          }
+        }
+        original.val = Some((parent, by_task))
+        guard by_task.get(task) is Some(ids) else {
+          @node_journal.abort_write(
+            node_publication_coded_error("RunExecutionDecisionUnavailable"),
+          )
+          return None
+        }
+        guard @publication_host.client_managed_execution_attempt_wire(
+            task,
+            1,
+            decision,
+            ids[:],
+            max_bytes,
+            max_nodes,
+            max_depth,
+            fund_output=Some(fund_nested),
+          )
+          is Ok(wire) &&
+          @publication_host.prepare_client_run_execution_decision_write(
+            parent,
+            wire,
+            max_bytes,
+            max_nodes,
+            max_depth,
+            fund_record=Some(fund_body),
+          )
+          is Ok(plan) else {
+          @node_journal.abort_write(
+            node_publication_coded_error("RunExecutionDecisionUnavailable"),
+          )
+          return None
+        }
+        Some(plan)
+      },
+      assert_current,
+    )
+    match outcome {
+      Committed(_) => Ok(())
+      _ => Err(@strategy.managed_strategy_recording_refused())
+    }
+  })
+  is Ok(_)
+}
+
+///|
+// The exact Write guard still compares the accepted Run revision and body.
+// Only a changed revision needs a new body and a fresh control-state decode.
+fn refresh_node_execution_decision_parent(
+  read : ClientNodePublicationRead,
+  original : @publication_host.ClientRetainedRunJournalRow,
+  fund : ClientNodeJournalDecodeFunding,
+) -> @publication_host.ClientRetainedRunJournalRow? {
+  let before = @publication_host.client_retained_run_journal_row(original)
+  guard read.loan.observe("client_runs", before.key) is Ok(Some(header)) else {
+    return None
+  }
+  if header.revision == before.revision {
+    if header.body_bytes == before.body.length().to_int64() {
+      return Some(original)
+    }
+    return None
+  }
+  guard read.point(
+      "client_runs",
+      before.key,
+      @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+    )
+    is Ok(Some(row)) else {
+    return None
+  }
+  match
+    @publication_host.refresh_client_run_execution_decision_parent(
+      original,
+      row,
+      stage => client_fund_node_run_journal_decode(stage, fund),
+    ) {
+    Ok(current) => Some(current)
+    Err(_) => None
+  }
+}
+
+///|
 /// Borrow the selected original through one current and funded Journal Read.
 /// Common owns the identity, companion rows and retained policy.
 #export_name("clientReadJournalSavedRunOriginal")
@@ -270,8 +463,17 @@ pub fn client_project_journal_saved_run_explanation(
   observed : Result[NodeSavedRunSelection, ClientNodeSavedRunIssue],
   read : ClientNodePublicationRead,
   include_context : Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
-  (String, String, String, (String, String, String, String?, String?)?)?,
+  (
+    String,
+    String,
+    String,
+    (String, String, String, String?, String?)?,
+    (@client_local_host.ClientRequestExplanationDecisions, String)?,
+  )?,
   @node_journal.HostError,
 ] {
   let saved = match observed {
@@ -345,6 +547,17 @@ pub fn client_project_journal_saved_run_explanation(
         )
     }
   }
+  let attempts = if include_context {
+    None
+  } else {
+    match
+      read_node_saved_run_execution_attempts(
+        run, read, max_bytes, max_nodes, max_depth,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+  }
   Ok(
     Some(
       (
@@ -352,9 +565,97 @@ pub fn client_project_journal_saved_run_explanation(
         @publication_host.client_request_program_cid(run.request),
         @publication_host.client_request_parameters_cid(run.request),
         detail,
+        attempts,
       ),
     ),
   )
+}
+
+///|
+fn read_node_saved_run_execution_attempts(
+  run : @publication_host.ClientRunJournalEncoding,
+  read : ClientNodePublicationRead,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (@client_local_host.ClientRequestExplanationDecisions, String)?,
+  @node_journal.HostError,
+] {
+  let invalid = () => {
+    node_publication_coded_error("RunExplanationEncodingRejected")
+  }
+  let prefix = @publication_host.client_request_scope_cid(run.request)
+  let attempts = match
+    @publication_host.read_client_run_execution_attempts(
+      run.request,
+      run.definition,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      (table, after) => {
+        let keys = read.loan.keys_between(
+          table,
+          after,
+          prefix + ";",
+          1,
+          // The exact key consists of the scope and two signed-32 coordinates.
+          prefix.length() + 2 * (1 + 10),
+        )
+        guard keys.get(0) is Some(key) else { return Ok(None) }
+        match read.loan.observe(table, key) {
+          Ok(Some(header)) =>
+            Ok(
+              Some({
+                key,
+                revision: header.revision,
+                body_bytes: header.body_bytes,
+              }),
+            )
+          Ok(None) => Err(invalid())
+          Err(issue) => Err(node_publication_point_error(issue))
+        }
+      },
+      (point, bytes) => {
+        guard @execution.execution_capacity_inventory_add(
+            0L,
+            ValueNodeSlots,
+            bytes,
+            1,
+          )
+          is Some(parsed) &&
+          (read.fund)(parsed) else {
+          return Err(invalid())
+        }
+        read
+        .point(point.namespace_name, point.key, bytes)
+        .map_err(issue => {
+          match issue {
+            ReadRefused(value) => node_publication_point_error(value)
+            _ => invalid()
+          }
+        })
+      },
+    ) {
+    Ok(value) => value
+    Err(Observation(issue)) => return Err(issue)
+    Err(InvalidDecision(CapacityExceeded)) =>
+      return Err(node_publication_coded_error("RunExplanationReadLimit"))
+    Err(InvalidDecision(_)) => return Err(invalid())
+  }
+  @publication_host.client_run_execution_attempts_wire(
+    attempts,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    fund_output=Some((bytes, _, _) => (read.fund)(bytes.to_int64())),
+  )
+  .map(wire => {
+    wire.map(value => {
+      (@client_local_host.client_request_explanation_decisions(attempts), value)
+    })
+  })
+  .map_err(_ => invalid())
 }
 
 ///|

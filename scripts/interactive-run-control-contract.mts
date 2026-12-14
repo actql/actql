@@ -401,7 +401,8 @@ export function interactiveRunControlSchemas() {
   schemas.run_plan_view = envelope('run_plan_view', {
     run_ref: {$ref: 'actql-client-host.json#/schemas/run_ref'},
     plan_view: ref('plan_view'),
-  });
+    execution_attempts: list(ref('run_execution_attempt')),
+  }, ['execution_attempts']);
   // Static declarations are not resolved targets, current permission, gates,
   // approval or sealed Preview. Keep the existing computation Plan unchanged.
   const declaredContract = {oneOf: [
@@ -439,7 +440,8 @@ export function interactiveRunControlSchemas() {
       permission: unobserved, gate: unobserved, approval: unobserved,
       preview: object({state: {const: 'unavailable'}, reason: {const: 'not_sealed'}})}),
   });
-  Object.assign(schemas, explanationFactSchemas({logicalOperators, effectDeclaration}));
+  Object.assign(schemas, explanationFactSchemas({logicalOperators, effectDeclaration,
+    resourceBytesPattern: amountMicroPattern}));
   const runRef = {$ref: 'actql-client-host.json#/schemas/run_ref'};
   schemas.sample_source_generation = envelope('sample_source_generation', {
     run_ref: runRef, compiled_plan_cid: cid, logical_map_cid: cid,

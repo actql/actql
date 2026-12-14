@@ -376,6 +376,8 @@ pub fn client_inspect_node_source_physical_start(@run_publication_host.ClientLoc
 
 pub fn client_install_node_effect_capture_publisher(@run_publication_host.ClientEffectCaptureOriginal, @run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> AuthorizationAccount, () -> Bool, (String, String, String, String, String, String?) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 
+pub fn client_install_node_execution_decision_recorder(@physical_strategy_host.CapturedDAG, @journal.Journal, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit, Int32, Int32, Int32) -> Bool
+
 pub fn client_install_node_values_publisher(ClientNodeValuesPublication, @run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> AuthorizationAccount, () -> Bool, (String, String, String, String, String, String?) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 
 pub fn client_installation_preparation_grant_admit(@remote_credential.InstallationPreparationSubject, String, String) -> @remote_credential.InstallationPreparationCredentialGrant raise NodeHostFailure
@@ -627,6 +629,8 @@ pub fn client_node_read_static_explanation(Double, Double, Double, () -> @js_asy
 pub fn client_node_read_stored_run_plan(NodeRunPlanWires, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> @journal.HostOperationOutcome
 
 pub fn client_node_recorded_effect_can_publish(ClientNodeRecordedEffectReceipts) -> Bool
+
+pub fn client_node_result_payload_generation() -> String
 
 pub fn client_node_resumed_model_journal_original(ClientNodeValuesPublication, @run_publication_host.ClientLocalNodeValuesPublicationBinding) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
 
@@ -5134,7 +5138,7 @@ pub fn client_program_read_request_checked_static_plan(@client_local_host.Client
 
 pub fn client_program_read_request_checked_static_plan__js(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, Int32, Int32, FixedArray[@run_publication_host.ClientInferPlanGraph], Bool) -> ClientNodeReply[String, ClientRequestStaticPlanBridgeIssue]
 
-pub fn client_program_read_request_explanation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, String, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue]
+pub fn client_program_read_request_explanation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, String, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32, @client_local_host.ClientRequestExplanationDecisions?) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue]
 
 pub fn client_program_read_request_explanation_context(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, String, String?, String?, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue]
 
@@ -6362,7 +6366,7 @@ pub fn client_project_connections_name(@run_publication_host.ClientProjectConnec
 
 pub fn client_project_connections_original_wire(@run_publication_host.ClientProjectConnections) -> String
 
-pub fn client_project_journal_saved_run_explanation(Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue], ClientNodePublicationRead, Bool) -> Result[(String, String, String, (String, String, String, String?, String?)?)?, @journal.HostError]
+pub fn client_project_journal_saved_run_explanation(Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue], ClientNodePublicationRead, Bool, Int32, Int32, Int32) -> Result[(String, String, String, (String, String, String, String?, String?)?, (@client_local_host.ClientRequestExplanationDecisions, String)?)?, @journal.HostError]
 
 pub fn client_project_model_registry_admit(String) -> Result[@run_publication_host.ClientProjectModelRegistry, @run_publication_host.ClientProjectBindingsIssue]
 

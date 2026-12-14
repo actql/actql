@@ -101,6 +101,7 @@ fn LocalCommandBusinessPreparation::open_values_work(
       finalization_rounds,
       requirements=Some(requirements),
       managed=business.request_run,
+      decision_store=business.store,
       drive_task~,
     ) {
     Ok(work) => {
@@ -882,7 +883,13 @@ fn LocalCommandBusinessPreparation::open_file_work(
   let opened = match self.file_source {
     Some(Whole(_, _)) if business.model_run is None =>
       self.host.open_original_whole_relation_file_source_work(
-        operation, entry, occurrence, 16, 100000, local_utc_now,
+        operation,
+        entry,
+        occurrence,
+        16,
+        100000,
+        local_utc_now,
+        decision_store=business.store,
       )
     Some(Query(_) | WholeSet(_)) => {
       let drive_task = business.model_run.map(model => {
@@ -958,6 +965,7 @@ fn LocalCommandBusinessPreparation::open_file_work(
         16,
         100000,
         local_utc_now,
+        decision_store=business.store,
         drive_task~,
         retain_model_sources~,
         model_results~,

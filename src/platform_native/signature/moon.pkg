@@ -22,6 +22,7 @@ options(
     "original_key_signing_owner_native_wbtest.mbt": [ "native" ],
     "original_key_signing_unsupported.mbt": [ "not", "native" ],
     "key_generation_native.mbt": [ "native" ],
+    "keyed_bindings_native.mbt": [ "native" ],
     "key_generation_native_wbtest.mbt": [ "native" ],
     "key_generation_unsupported.mbt": [ "not", "native" ],
     "signature_native_wbtest.mbt": [ "native" ],

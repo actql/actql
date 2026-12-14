@@ -1,16 +1,14 @@
-// Actual encrypted Store + compiled Model/Resource comparison. The layout
-// allowances and unlinked cut data are explicit fixtures, not a funded normal
-// installation, journal current-cut COMMIT or public INFER acceptance.
+// Compare the checked Model originals and the bounded Resource document at
+// the Node bridge. The combined Store tests exercise the physical file
+// and exact Journal provenance separately.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
-import {mkdtemp} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
-import {modelStateStoreCustody} from './fixtures/model-state-store-custody.fixture.mjs';
+import {selectOriginalInferResourceCodecAcquisition, selectOriginalInferStoreBootstrapAcquisition}
+  from './infer-operation.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 
 const cid = c => `sha256:${c.repeat(64)}`;
@@ -25,36 +23,58 @@ const decoderLimits = {
   maxWork: 20000,
 };
 
-test('same original encrypted Store bytes pass actual parked origin and Resource census comparison', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-current-resource-store-'));
-  const actualControl = runtimeCore(moon).publicationControl, parseBounds = [];
-  const control = Object.freeze({...actualControl,
-    readModelOriginalResourceDocument(wire, limits) {
-      parseBounds.push({...limits});
-      return Reflect.apply(actualControl.readModelOriginalResourceDocument, actualControl, [wire, limits]);
-    }});
-  const port = modelStateStoreCustody(root, control);
-  // Park remains unresolved: preserve this exact Store/key/ledger as original
-  // diagnostic custody, instead of deleting it or claiming successful cleanup.
-  t.after(() => port.close());
-  t.diagnostic(`Original fixture Store retained at ${root}`);
-  // The clean Store opening counts 21 root entries. The original-state
-  // object and physical holding are looked up by identity after the open.
-  const maxDirectoryEntries = 21;
-  const resourceOptions = {
-    storeBootstrap: {maxWireBytes: 4096, maxDirectoryEntries},
-    currentStateCodec: {quantum: 1, comparisonWork: 5, decode: decoderLimits}, metadataAcquisition: {
+test('original Model origin and Resource comparison use the selected document and codec bounds', async () => {
+  const control = runtimeCore(moon).publicationControl;
+  const documentLimits = {maxWireBytes: 10000, maxNodes: 1000, maxDepth: 20};
+  const authority = cid('1');
+  const contract = JSON.stringify({version: 'actql-local-publication-store/0.1',
+    isolation: 'execution-namespace', store_authority_cid: authority});
+  const selectedStorage = control.sealRunEvidence('model_original_storage_binding', canonicalText({
+    version: 'actql-model-original-storage-binding/0.1', store_authority_cid: authority,
+    private_namespace: 'local-continuation-private', key_generation_cid: cid('2'),
+    store_contract_wire: contract, store_contract_cid: digest(contract),
+  }), documentLimits);
+  const f = await currentResourceFixture(moon, control, 'current-store', {
+    currentStateCodec: {quantum: 1, comparisonWork: 5, decode: decoderLimits},
+    storeBootstrap: {maxWireBytes: 4096, maxDirectoryEntries: 21},
+    metadataAcquisition: {
       metadata: {maxWireBytes: 2048, maxLedgerEntries: 3},
       directory: {maxWireBytes: 1024, maxDirectoryEntries: 8},
-      retainedBytes: 7000n, workspaceBytes: 3000n},
-  };
-  const f = await currentResourceFixture(moon, control, 'current-store', resourceOptions);
-  const binding = await port.observeModelOriginalStorageBinding();
-  const selectedStorage = await port.modelOriginalStorageBindingEvidence(binding);
+      retainedBytes: 7000n, workspaceBytes: 3000n,
+    },
+  });
   const origin = Object.fromEntries(originFields.map(field => [field,
     control.checkedClientInferOriginalResourceOriginField(f.compiled,
       f.runDefinition, f.graph, f.scope, f.selected, selectedStorage, field)]));
+  const selectOrigin = (compiled, definition, storage) =>
+    control.checkedClientInferOriginalResourceOriginField(compiled, definition, f.graph, f.scope,
+      f.selected, storage, 'run_id');
+  assert.equal(selectOrigin(f.compiled, f.runDefinition, selectedStorage), 'current-store');
+  for (const [compiled, definition, storage] of [
+    [{...f.compiled}, f.runDefinition, selectedStorage],
+    [f.compiled, {...f.runDefinition}, selectedStorage],
+    [f.compiled, f.runDefinition, {...selectedStorage}],
+  ]) {
+    assert.throws(() => selectOrigin(compiled, definition, storage), TypeError);
+  }
   const park = f.operation.parkOriginalResourcesForStateWrite();
+  const acquisition = f.operation.originalMetadataAcquisition(park);
+  const originalOwner = 'model-current-store';
+  const definitionCid = f.runDefinition.identity;
+  assert.deepEqual(selectOriginalInferStoreBootstrapAcquisition(acquisition, originalOwner, definitionCid),
+    {maxWireBytes: 4096, maxDirectoryEntries: 21});
+  assert.deepEqual(selectOriginalInferResourceCodecAcquisition(acquisition, originalOwner, definitionCid).decode.parse,
+    decoderLimits.parse);
+  for (const foreign of [undefined, true, definitionCid, {...acquisition}]) {
+    assert.throws(() => selectOriginalInferStoreBootstrapAcquisition(foreign, originalOwner, definitionCid),
+      {code: 'InferOriginalMetadataAcquisitionUnavailable'});
+    assert.throws(() => selectOriginalInferResourceCodecAcquisition(foreign, originalOwner, definitionCid),
+      {code: 'InferOriginalMetadataAcquisitionUnavailable'});
+  }
+  assert.throws(() => selectOriginalInferStoreBootstrapAcquisition(acquisition, 'model-other', definitionCid),
+    {code: 'InferOriginalMetadataAcquisitionUnavailable'});
+  assert.throws(() => selectOriginalInferResourceCodecAcquisition(acquisition, originalOwner, cid('9')),
+    {code: 'InferOriginalMetadataAcquisitionUnavailable'});
   assert.equal(f.operation.originalParkedReadCapacityAvailable(park, 7000n, 3000n), true);
   assert.equal(f.operation.originalParkedReadCapacityAvailable(park, 7001n, 3000n), false);
   assert.equal(f.operation.originalParkedReadCapacityAvailable(park, 7000n, 3001n), false);
@@ -68,68 +88,23 @@ test('same original encrypted Store bytes pass actual parked origin and Resource
     origin, resource_state: JSON.parse(stateWire), resource_state_cid: digest(stateWire),
     resource_phase: 'parked', cut: {scope_cid: cid('8'), input_artifact_cid: cid('7'),
       fixed_input_receipt_cid: cid('6'), run_version: 1, continuation: null, slots: []}});
-  const receipt = await port.retainOriginalModelState({runDefinition: f.runDefinition,
-    storageBinding: binding, bodyWire});
-  assert.equal(receipt.cid, digest(bodyWire));
-  let inspected = 0;
-  const forbidden = {get runDefinition() {inspected++; throw Error('ArgsMustNotBeRead');}};
-  for (const fake of [undefined, true, 'sha256:' + '0'.repeat(64), {kind: 'original-infer-metadata-acquisition'}]) {
-    await assert.rejects(port.retainOriginalModelStateSelected(forbidden, fake),
-      {code: 'InferOriginalMetadataAcquisitionUnavailable'});
-    await assert.rejects(port.readOriginalModelStateSelected(forbidden, fake),
-      {code: 'InferOriginalMetadataAcquisitionUnavailable'});
-  }
-  assert.equal(inspected, 0);
-  const short = await currentResourceFixture(moon, control, 'current-store', {
-    ...resourceOptions, storeBootstrap: {...resourceOptions.storeBootstrap,
-      maxDirectoryEntries: maxDirectoryEntries - 1},
-  });
-  t.after(async () => {
-    await assert.rejects(short.operation.close(), {code: 'MoonBitHostFailure'});
-    assert.equal(short.operation.cleanupPending(), true);
-    assert.equal(short.sends(), 0);
-  });
-  assert.equal(short.runDefinition.identity, f.runDefinition.identity);
-  const shortPark = short.operation.parkOriginalResourcesForStateWrite();
-  const shortAcquisition = short.operation.originalMetadataAcquisition(shortPark);
-  await assert.rejects(port.readOriginalModelStateSelected({runDefinition: short.runDefinition,
-    storageBinding: binding, receipt}, shortAcquisition), {code: 'PublicationStoreBootstrapEntriesLimit'});
-  const acquisition = f.operation.originalMetadataAcquisition(park);
-  const selectedLoaded = await port.readOriginalModelStateSelected({runDefinition: f.runDefinition,
-    storageBinding: binding, receipt}, acquisition);
-  assert.equal(selectedLoaded.wire, bodyWire);
-  assert.deepEqual(parseBounds.at(-1), {maxWireBytes: 10000, maxNodes: 1000, maxDepth: 20},
-    'selected saved-state reader must use the original codec, not the metadata or legacy3MiB ceiling');
-  // The same real Store issues a historical saved-byte observation. These
-  // cut-shaped data identities still confer no actual journal/restore grant.
-  const identity = {runId: 'current-store', runDefinitionCid: f.runDefinition.identity,
-    preparedInvocationCid: origin.prepared_invocation_cid, scopeCid: cid('8'),
-    inputArtifactCid: cid('7'), providerBindingCid: cid('5'), taskIndex: 0, strategyRevision: 0};
-  const savedArgs = {runDefinition: f.runDefinition, storageBinding: binding, receipt, identity};
-  const saved = await port.confirmOriginalModelStateSavedSelected(savedArgs, acquisition);
-  const savedFacts = port.originalModelStateSavedFacts(saved);
-  assert.equal(savedFacts.documentWire, bodyWire);
-  assert.equal(savedFacts.documentCid, receipt.cid);
-  assert.equal(savedFacts.phase, 'parked');
-  assert.strictEqual(await port.confirmOriginalModelStateSavedSelected(savedArgs, acquisition), saved);
-  assert.strictEqual(await port.confirmOriginalModelStateSaved(savedArgs), saved);
-  await assert.rejects(port.confirmOriginalModelStateSavedSelected(savedArgs, {...acquisition}),
-    {code: 'InferOriginalMetadataAcquisitionUnavailable'});
-  await assert.rejects(port.readOriginalModelStateSelected({runDefinition: f.runDefinition,
-    storageBinding: binding, receipt}, {...acquisition}), {code: 'InferOriginalMetadataAcquisitionUnavailable'});
-  const loaded = await port.readOriginalModelState({runDefinition: f.runDefinition,
-    storageBinding: binding, receipt});
+  const loaded = control.readModelOriginalResourceDocument(bodyWire, documentLimits);
   assert.equal(loaded.wire, bodyWire);
-  const currentStorage = await port.modelOriginalStorageBindingEvidence(binding);
-  control.checkCheckedClientInferOriginalParkedStorageOrigin(f.compiled, f.runDefinition,
-    f.graph, f.scope, park, loaded, f.selected, currentStorage);
+  const compareOrigin = (value, selected = f.selected, storage = selectedStorage) =>
+    control.checkCheckedClientInferOriginalParkedStorageOrigin(f.compiled, f.runDefinition,
+      f.graph, f.scope, park, value, selected, storage);
+  compareOrigin(loaded);
+  assert.throws(() => compareOrigin(loaded, {...f.selected, layout: undefined}),
+    {code: 'MoonBitHostFailure'});
+  assert.throws(() => compareOrigin(loaded, f.selected, {...selectedStorage}), TypeError);
+  assert.throws(() => control.readModelOriginalResourceDocument(bodyWire, {
+    ...documentLimits, maxWireBytes: Buffer.byteLength(bodyWire) - 1,
+  }), {code: 'MoonBitHostFailure'});
   const changed = control.readModelOriginalResourceDocument(canonicalText({
     ...JSON.parse(bodyWire), origin: {...origin, layout_artifact_cid: cid('5')}}),
-  {maxWireBytes: 10000, maxNodes: 1000, maxDepth: 20});
-  assert.throws(() => control.checkCheckedClientInferOriginalParkedStorageOrigin(f.compiled,
-    f.runDefinition, f.graph, f.scope, park, changed, f.selected, currentStorage), {code: 'MoonBitHostFailure'});
-  assert.throws(() => control.checkCheckedClientInferOriginalParkedStorageOrigin(f.compiled,
-    f.runDefinition, f.graph, f.scope, park, {...loaded}, f.selected, currentStorage), TypeError);
+  documentLimits);
+  assert.throws(() => compareOrigin(changed), {code: 'MoonBitHostFailure'});
+  assert.throws(() => compareOrigin({...loaded}), TypeError);
   const decoder = f.operation.startOriginalCurrentStateDecode(park, loaded.wire, decoderLimits);
   let document;
   for (let i = 0; i < 20000; i++) {
@@ -145,11 +120,7 @@ test('same original encrypted Store bytes pass actual parked origin and Resource
   assert.equal(f.sends(), 0);
   await assert.rejects(f.operation.close(), error => error.code === 'MoonBitHostFailure');
   assert.equal(f.operation.cleanupPending(), true);
-  assert.strictEqual(port.originalModelStateSavedObservationCurrent(saved), saved);
-  assert.strictEqual(port.originalModelStateSavedFacts(saved), savedFacts);
-  await assert.rejects(port.readOriginalModelStateSelected({runDefinition: f.runDefinition,
-    storageBinding: binding, receipt}, acquisition), {code: 'InferOriginalMetadataAcquisitionUnavailable'});
-  await assert.rejects(port.confirmOriginalModelStateSavedSelected(savedArgs, acquisition),
+  assert.throws(() => selectOriginalInferResourceCodecAcquisition(acquisition, originalOwner, definitionCid),
     {code: 'InferOriginalMetadataAcquisitionUnavailable'});
   assert.equal(f.sends(), 0);
 });

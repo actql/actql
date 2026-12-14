@@ -20,6 +20,20 @@ priv enum CompletedExportRowPhase {
 }
 
 ///|
+let short_scalar_measurements : ReadOnlyArray[CompletedExportRowPhase] = [
+  MeasureScalar(1, false),
+  MeasureScalar(2, false),
+  MeasureScalar(3, false),
+  MeasureScalar(4, false),
+  MeasureScalar(5, false),
+  MeasureScalar(6, false),
+  MeasureScalar(7, false),
+]
+
+///|
+let null_scalar_measurement : CompletedExportRowPhase = MeasureScalar(4, true)
+
+///|
 /// One row borrows its immutable source until admission and both existing
 /// canonical writers finish. Measurement precedes emission, preserving the
 /// blocking export's ordered first-failure rules and logical value charges.
@@ -150,7 +164,13 @@ fn start_completed_export_cell_measurement(
     if !reserve_slots(cursor.workspace, 2) {
       return Some(Admission(CaptureLimit))
     }
-    cursor.phase = MeasureScalar(bytes, cell is Null)
+    cursor.phase = if cell is Null {
+      null_scalar_measurement
+    } else if short_scalar_measurements.get(bytes - 1) is Some(phase) {
+      phase
+    } else {
+      MeasureScalar(bytes, false)
+    }
     return None
   }
   let writer = @encode.measuring_writer(

@@ -364,6 +364,8 @@ pub fn[T] captured_managed_task_input(CapturedDAG, Int32, @execution_relation.Ma
 
 pub fn[T] captured_managed_task_output_matches(CapturedDAG, Int32, @pipeline_typing.Target, @execution_relation.ManagedCompletedOutput[T]) -> Bool
 
+pub fn captured_managed_task_strategy(CapturedDAG, Int32) -> StrategyRevision?
+
 pub fn captured_managed_transfer_pending(ManagedTransfer) -> Bool
 
 pub fn captured_managed_transfer_receipt_attempt(ManagedTransferReceipt) -> Int32
@@ -762,7 +764,11 @@ pub fn host_task_success_action_code(HostTaskSuccessAction) -> Int32
 
 pub fn host_task_success_site_operation_settled(HostTaskSuccessProgress) -> Bool
 
+pub fn install_managed_strategy_recorder(CapturedDAG, (CapturedDAG, Int32, StrategyRevision) -> Result[Unit, RunIssue]) -> Result[Unit, RunIssue]
+
 pub fn managed_failure_runtime_action_code(ManagedFailureRuntimeAction) -> Int32
+
+pub fn managed_strategy_recording_refused() -> RunIssue
 
 pub fn managed_transfer_destination_admitted(ManagedTransferDestinationFacts, Int64, Int64) -> Bool
 
@@ -906,7 +912,7 @@ pub fn prepare_strategy_choices(CapturedDAG, Array[TaskOffer], @connector_sdk.Ca
 
 pub fn prepare_strategy_policy_request(StrategyChoiceSet, String, String, String, Int64, Int64) -> Result[PolicyRequest, SearchIssue]
 
-pub fn prepare_task_offer(CapturedDAG, Int32, @connector_sdk.CapabilityRegistration, Int32, Array[@physical_cost.SerialEstimateLine], PhysicalEnvelope, Int32) -> Result[TaskOffer, SearchIssue]
+pub fn prepare_task_offer(CapturedDAG, Int32, @connector_sdk.CapabilityRegistration, Int32, Array[@physical_cost.SerialEstimateLine], PhysicalEnvelope, Int32, resource_peaks? : @physical_cost.TaskResourcePeaks) -> Result[TaskOffer, SearchIssue]
 
 pub fn project_captured_effect_checked_proposal_row(CapturedEffectProposalPlan, CapturedEffectLocalResultExport, @execution_relation.CompletedOutputExportOriginalRow, Int32, Int32, @value_admission.Limits) -> Result[CapturedEffectCheckedProposalRow, CapturedEffectCheckedProposalIssue]
 
@@ -1110,7 +1116,7 @@ pub fn start_captured_effect_local_result_export(CapturedEffectInputs, Int32, @e
 
 pub fn start_captured_effect_local_unit_result_export(CapturedEffectLocalUnitInputs, Int32, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
 
-pub fn[I, T] start_captured_managed_execution(CapturedDAG, Int32, @connector_sdk.PreparedManagedExecution[I, T, RunIssue], transfer_limit? : Int64) -> Result[(T, TaskExecution), RunIssue]
+pub fn[I, T] start_captured_managed_execution(CapturedDAG, Int32, @connector_sdk.PreparedManagedExecution[I, T, RunIssue], transfer_limit? : Int64, strategy_estimate? : ManagedStrategyEstimate) -> Result[(T, TaskExecution), RunIssue]
 
 pub fn[T] start_captured_materializing_execution(CapturedDAG, Int32, @connector_sdk.PreparedExecution[T, RunIssue], resident? : ResidentExecution) -> Result[(T, TaskExecution), RunIssue]
 
@@ -1140,6 +1146,10 @@ pub fn strategy_history_at(CapturedDAG, Int32) -> StrategyRevision?
 
 pub fn strategy_history_count(CapturedDAG) -> Int32
 
+pub fn strategy_managed_exclusions(StrategyRevision) -> Array[ManagedStrategyExclusion]
+
+pub fn strategy_managed_registration_key(StrategyRevision, Int32) -> String?
+
 pub fn strategy_offline_policy_position(StrategyChoiceSet) -> Result[Int32?, SearchIssue]
 
 pub fn strategy_policy_candidates(StrategyChoiceSet) -> PolicyCandidateSet?
@@ -1161,6 +1171,8 @@ pub fn strategy_search_diagnostics(StrategyChoiceSet) -> StrategySearchDiagnosti
 pub fn strategy_selection_source(StrategyRevision) -> StrategySelectionSource
 
 pub fn strategy_task_envelope(CapturedDAG, Int32) -> PhysicalEnvelope?
+
+pub fn strategy_task_resource_peaks(StrategyRevision, Int32) -> @physical_cost.TaskResourcePeaks?
 
 pub fn strategy_usage_before(StrategyRevision) -> @physical_resources.LedgerUsage
 
@@ -1587,6 +1599,23 @@ pub(all) enum ManagedFailureRuntimeAction {
   FailureSettleOperations
   FailureRefreshCleanup
   FailureFinished
+}
+
+pub(all) struct ManagedStrategyEstimate {
+  position : Int32
+  estimated_fastest : Bool
+  resource_peaks : @physical_cost.TaskResourcePeaks?
+  exclusions : Array[ManagedStrategyExclusion]
+}
+
+pub(all) struct ManagedStrategyExclusion {
+  registration : String
+  reason : ManagedStrategyExclusionReason
+}
+
+pub(all) enum ManagedStrategyExclusionReason {
+  Unsupported
+  FixedRegistration
 }
 
 type ManagedTransfer

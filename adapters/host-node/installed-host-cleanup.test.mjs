@@ -8,6 +8,8 @@ import {syncBuiltinESMExports} from 'node:module';
 import {compileFunction} from 'node:vm';
 import {createServer} from 'node:http';
 import {createClientHttpHandler} from './client-http.mjs';
+import {finishResponse, startResponse} from '../host-common/http-server-operations.mjs';
+import {httpsListenerProgress} from '../../packages/client-wire/index.mjs';
 import {parse} from 'acorn';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -590,7 +592,8 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
       }
     }
     const install = compileFunction('return (' + hostSource.slice(transport.start, transport.end) + ');',
-      ['createClientHttpHandler', 'Set'])(createClientHttpHandler, Handling);
+      ['createClientHttpHandler', 'httpsListenerProgress', 'finishResponse', 'startResponse', 'Set'])(
+      createClientHttpHandler, httpsListenerProgress, finishResponse, startResponse, Handling);
     const shutdown = createInstalledHostShutdown({
       stop() {}, drain() {}, retire() {}, checkpoint() {}, journal() {}, source() {}, effect() {},
       store() { storeCloses++; fdAtStoreClose = reader.fd; return store.close(); },

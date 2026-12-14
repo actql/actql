@@ -3341,10 +3341,535 @@ fn wire_rule_1247(value : Json) -> Bool {
 }
 
 ///|
+fn wire_rule_1331(value : Json) -> Bool {
+  guard value is Number(number, ..) else { return false }
+  if !wire_finite_number(number) ||
+    number != number.floor() ||
+    number < -9007199254740991.0 ||
+    number > 9007199254740991.0 {
+    return false
+  }
+  if number < 1.0 {
+    return false
+  }
+  if number > 2147483647.0 {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1333(value : Json) -> Bool {
+  guard value is Array(items) else { return false }
+  if items.length() < 0 {
+    return false
+  }
+  for item in items {
+    if !wire_rule_1(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1340(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "candidate" || text == "selected") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1338(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "registration" || key == "state") {
+      return false
+    }
+  }
+  if !fields.contains("registration") {
+    return false
+  }
+  if !fields.contains("state") {
+    return false
+  }
+  if fields.get("registration") is Some(item) {
+    if !wire_rule_1274(item) {
+      return false
+    }
+  }
+  if fields.get("state") is Some(item) {
+    if !wire_rule_1340(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1343(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "excluded") {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1344(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "not_installed" ||
+    text == "unsupported" ||
+    text == "fixed_registration" ||
+    text == "site_not_allowed") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1341(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "registration" || key == "state" || key == "reason") {
+      return false
+    }
+  }
+  if !fields.contains("registration") {
+    return false
+  }
+  if !fields.contains("state") {
+    return false
+  }
+  if !fields.contains("reason") {
+    return false
+  }
+  if fields.get("registration") is Some(item) {
+    if !wire_rule_1274(item) {
+      return false
+    }
+  }
+  if fields.get("state") is Some(item) {
+    if !wire_rule_1343(item) {
+      return false
+    }
+  }
+  if fields.get("reason") is Some(item) {
+    if !wire_rule_1344(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1337(value : Json) -> Bool {
+  if [wire_rule_1338(value), wire_rule_1341(value)]
+    .filter(fn(ok) { ok })
+    .length() !=
+    1 {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1336(value : Json) -> Bool {
+  guard value is Array(items) else { return false }
+  if items.length() < 0 {
+    return false
+  }
+  for item in items {
+    if !wire_rule_1337(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1348(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "memory_peak" ||
+    text == "temporary_disk_peak" ||
+    text == "memory_reserved") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1349(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "estimate" || text == "bound" || text == "actual") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1350(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "bytes") {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1351(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "known") {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1352(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if text.length() > 19 {
+    return false
+  }
+  guard @scalar.read_decimal_int64(text) is Ok(number) && number >= 0L else {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1353(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "catalog_statistics" ||
+    text == "observed_input" ||
+    text == "operator_model" ||
+    text == "admitted_capacity" ||
+    text == "runtime_measurement") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1347(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "name" ||
+      key == "kind" ||
+      key == "unit" ||
+      key == "state" ||
+      key == "value" ||
+      key == "basis") {
+      return false
+    }
+  }
+  if !fields.contains("name") {
+    return false
+  }
+  if !fields.contains("kind") {
+    return false
+  }
+  if !fields.contains("unit") {
+    return false
+  }
+  if !fields.contains("state") {
+    return false
+  }
+  if !fields.contains("value") {
+    return false
+  }
+  if !fields.contains("basis") {
+    return false
+  }
+  if fields.get("name") is Some(item) {
+    if !wire_rule_1348(item) {
+      return false
+    }
+  }
+  if fields.get("kind") is Some(item) {
+    if !wire_rule_1349(item) {
+      return false
+    }
+  }
+  if fields.get("unit") is Some(item) {
+    if !wire_rule_1350(item) {
+      return false
+    }
+  }
+  if fields.get("state") is Some(item) {
+    if !wire_rule_1351(item) {
+      return false
+    }
+  }
+  if fields.get("value") is Some(item) {
+    if !wire_rule_1352(item) {
+      return false
+    }
+  }
+  if fields.get("basis") is Some(item) {
+    if !wire_rule_1353(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1359(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "not_observed" || text == "insufficient_statistics") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1354(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "name" ||
+      key == "kind" ||
+      key == "unit" ||
+      key == "state" ||
+      key == "reason") {
+      return false
+    }
+  }
+  if !fields.contains("name") {
+    return false
+  }
+  if !fields.contains("kind") {
+    return false
+  }
+  if !fields.contains("unit") {
+    return false
+  }
+  if !fields.contains("state") {
+    return false
+  }
+  if !fields.contains("reason") {
+    return false
+  }
+  if fields.get("name") is Some(item) {
+    if !wire_rule_1348(item) {
+      return false
+    }
+  }
+  if fields.get("kind") is Some(item) {
+    if !wire_rule_1349(item) {
+      return false
+    }
+  }
+  if fields.get("unit") is Some(item) {
+    if !wire_rule_1350(item) {
+      return false
+    }
+  }
+  if fields.get("state") is Some(item) {
+    if !wire_rule_1021(item) {
+      return false
+    }
+  }
+  if fields.get("reason") is Some(item) {
+    if !wire_rule_1359(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1365(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "not_disclosed") {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1360(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "name" ||
+      key == "kind" ||
+      key == "unit" ||
+      key == "state" ||
+      key == "reason") {
+      return false
+    }
+  }
+  if !fields.contains("name") {
+    return false
+  }
+  if !fields.contains("kind") {
+    return false
+  }
+  if !fields.contains("unit") {
+    return false
+  }
+  if !fields.contains("state") {
+    return false
+  }
+  if !fields.contains("reason") {
+    return false
+  }
+  if fields.get("name") is Some(item) {
+    if !wire_rule_1348(item) {
+      return false
+    }
+  }
+  if fields.get("kind") is Some(item) {
+    if !wire_rule_1349(item) {
+      return false
+    }
+  }
+  if fields.get("unit") is Some(item) {
+    if !wire_rule_1350(item) {
+      return false
+    }
+  }
+  if fields.get("state") is Some(item) {
+    if !wire_rule_1081(item) {
+      return false
+    }
+  }
+  if fields.get("reason") is Some(item) {
+    if !wire_rule_1365(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1346(value : Json) -> Bool {
+  if [wire_rule_1347(value), wire_rule_1354(value), wire_rule_1360(value)]
+    .filter(fn(ok) { ok })
+    .length() !=
+    1 {
+    return false
+  }
+  true
+}
+
+///|
+fn wire_rule_1345(value : Json) -> Bool {
+  guard value is Array(items) else { return false }
+  if items.length() < 0 {
+    return false
+  }
+  for item in items {
+    if !wire_rule_1346(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1329(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "task" ||
+      key == "attempt" ||
+      key == "strategy_revision" ||
+      key == "logical_step_ids" ||
+      key == "site" ||
+      key == "candidates" ||
+      key == "quantities") {
+      return false
+    }
+  }
+  if !fields.contains("task") {
+    return false
+  }
+  if !fields.contains("attempt") {
+    return false
+  }
+  if !fields.contains("strategy_revision") {
+    return false
+  }
+  if !fields.contains("logical_step_ids") {
+    return false
+  }
+  if !fields.contains("site") {
+    return false
+  }
+  if !fields.contains("candidates") {
+    return false
+  }
+  if !fields.contains("quantities") {
+    return false
+  }
+  if fields.get("task") is Some(item) {
+    if !wire_rule_1027(item) {
+      return false
+    }
+  }
+  if fields.get("attempt") is Some(item) {
+    if !wire_rule_1331(item) {
+      return false
+    }
+  }
+  if fields.get("strategy_revision") is Some(item) {
+    if !wire_rule_1027(item) {
+      return false
+    }
+  }
+  if fields.get("logical_step_ids") is Some(item) {
+    if !wire_rule_1333(item) {
+      return false
+    }
+  }
+  if fields.get("site") is Some(item) {
+    if !wire_rule_977(item) {
+      return false
+    }
+  }
+  if fields.get("candidates") is Some(item) {
+    if !wire_rule_1336(item) {
+      return false
+    }
+  }
+  if fields.get("quantities") is Some(item) {
+    if !wire_rule_1345(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn wire_rule_1328(value : Json) -> Bool {
+  guard value is Array(items) else { return false }
+  if items.length() < 0 {
+    return false
+  }
+  for item in items {
+    if !wire_rule_1329(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn wire_run_plan_view_shape(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
-    if !(key == "version" || key == "run_ref" || key == "plan_view") {
+    if !(key == "version" ||
+      key == "run_ref" ||
+      key == "plan_view" ||
+      key == "execution_attempts") {
       return false
     }
   }
@@ -3372,11 +3897,16 @@ fn wire_run_plan_view_shape(value : Json) -> Bool {
       return false
     }
   }
+  if fields.get("execution_attempts") is Some(item) {
+    if !wire_rule_1328(item) {
+      return false
+    }
+  }
   true
 }
 
 ///|
-fn wire_rule_1328(value : Json) -> Bool {
+fn wire_rule_1366(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "actql-run-explanation-view/0.1") {
     return false
@@ -3385,7 +3915,7 @@ fn wire_rule_1328(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1332(value : Json) -> Bool {
+fn wire_rule_1370(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "projected") {
     return false
@@ -3394,7 +3924,7 @@ fn wire_rule_1332(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1334(value : Json) -> Bool {
+fn wire_rule_1372(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "actql-explanation-facts/0.1") {
     return false
@@ -3403,7 +3933,7 @@ fn wire_rule_1334(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1335(value : Json) -> Bool {
+fn wire_rule_1373(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "structural") {
     return false
@@ -3412,21 +3942,7 @@ fn wire_rule_1335(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1345(value : Json) -> Bool {
-  guard value is Array(items) else { return false }
-  if items.length() < 0 {
-    return false
-  }
-  for item in items {
-    if !wire_rule_1(item) {
-      return false
-    }
-  }
-  true
-}
-
-///|
-fn wire_rule_1349(value : Json) -> Bool {
+fn wire_rule_1386(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "kind") {
@@ -3445,7 +3961,7 @@ fn wire_rule_1349(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1352(value : Json) -> Bool {
+fn wire_rule_1389(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "values") {
     return false
@@ -3454,7 +3970,7 @@ fn wire_rule_1352(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1357(value : Json) -> Bool {
+fn wire_rule_1394(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "required" || text == "conditional") {
     return false
@@ -3464,7 +3980,7 @@ fn wire_rule_1357(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1359(value : Json) -> Bool {
+fn wire_rule_1396(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "shape_and_nullability") {
     return false
@@ -3473,7 +3989,7 @@ fn wire_rule_1359(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1360(value : Json) -> Bool {
+fn wire_rule_1397(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "string" ||
     text == "number" ||
@@ -3495,7 +4011,7 @@ fn wire_rule_1360(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1358(value : Json) -> Bool {
+fn wire_rule_1395(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "projection" || key == "kind" || key == "nullable") {
@@ -3512,12 +4028,12 @@ fn wire_rule_1358(value : Json) -> Bool {
     return false
   }
   if fields.get("projection") is Some(item) {
-    if !wire_rule_1359(item) {
+    if !wire_rule_1396(item) {
       return false
     }
   }
   if fields.get("kind") is Some(item) {
-    if !wire_rule_1360(item) {
+    if !wire_rule_1397(item) {
       return false
     }
   }
@@ -3530,7 +4046,7 @@ fn wire_rule_1358(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1355(value : Json) -> Bool {
+fn wire_rule_1392(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "name" || key == "presence" || key == "type") {
@@ -3552,12 +4068,12 @@ fn wire_rule_1355(value : Json) -> Bool {
     }
   }
   if fields.get("presence") is Some(item) {
-    if !wire_rule_1357(item) {
+    if !wire_rule_1394(item) {
       return false
     }
   }
   if fields.get("type") is Some(item) {
-    if !wire_rule_1358(item) {
+    if !wire_rule_1395(item) {
       return false
     }
   }
@@ -3565,13 +4081,13 @@ fn wire_rule_1355(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1354(value : Json) -> Bool {
+fn wire_rule_1391(value : Json) -> Bool {
   guard value is Array(items) else { return false }
   if items.length() < 0 {
     return false
   }
   for item in items {
-    if !wire_rule_1355(item) {
+    if !wire_rule_1392(item) {
       return false
     }
   }
@@ -3579,7 +4095,7 @@ fn wire_rule_1354(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1353(value : Json) -> Bool {
+fn wire_rule_1390(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "fields") {
@@ -3590,7 +4106,7 @@ fn wire_rule_1353(value : Json) -> Bool {
     return false
   }
   if fields.get("fields") is Some(item) {
-    if !wire_rule_1354(item) {
+    if !wire_rule_1391(item) {
       return false
     }
   }
@@ -3598,7 +4114,7 @@ fn wire_rule_1353(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1351(value : Json) -> Bool {
+fn wire_rule_1388(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "kind" || key == "schema") {
@@ -3612,12 +4128,12 @@ fn wire_rule_1351(value : Json) -> Bool {
     return false
   }
   if fields.get("kind") is Some(item) {
-    if !wire_rule_1352(item) {
+    if !wire_rule_1389(item) {
       return false
     }
   }
   if fields.get("schema") is Some(item) {
-    if !wire_rule_1353(item) {
+    if !wire_rule_1390(item) {
       return false
     }
   }
@@ -3625,7 +4141,7 @@ fn wire_rule_1351(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1363(value : Json) -> Bool {
+fn wire_rule_1400(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "filter") {
     return false
@@ -3634,7 +4150,7 @@ fn wire_rule_1363(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1371(value : Json) -> Bool {
+fn wire_rule_1408(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "literal_redacted") {
     return false
@@ -3643,7 +4159,7 @@ fn wire_rule_1371(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1370(value : Json) -> Bool {
+fn wire_rule_1407(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "form" || key == "type") {
@@ -3657,12 +4173,12 @@ fn wire_rule_1370(value : Json) -> Bool {
     return false
   }
   if fields.get("form") is Some(item) {
-    if !wire_rule_1371(item) {
+    if !wire_rule_1408(item) {
       return false
     }
   }
   if fields.get("type") is Some(item) {
-    if !wire_rule_1358(item) {
+    if !wire_rule_1395(item) {
       return false
     }
   }
@@ -3670,7 +4186,7 @@ fn wire_rule_1370(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1374(value : Json) -> Bool {
+fn wire_rule_1411(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "field") {
     return false
@@ -3679,7 +4195,7 @@ fn wire_rule_1374(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1375(value : Json) -> Bool {
+fn wire_rule_1412(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "fields" || text == "left" || text == "right") {
     return false
@@ -3689,7 +4205,7 @@ fn wire_rule_1375(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1373(value : Json) -> Bool {
+fn wire_rule_1410(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "form" || key == "scope" || key == "name" || key == "type") {
@@ -3709,12 +4225,12 @@ fn wire_rule_1373(value : Json) -> Bool {
     return false
   }
   if fields.get("form") is Some(item) {
-    if !wire_rule_1374(item) {
+    if !wire_rule_1411(item) {
       return false
     }
   }
   if fields.get("scope") is Some(item) {
-    if !wire_rule_1375(item) {
+    if !wire_rule_1412(item) {
       return false
     }
   }
@@ -3724,7 +4240,7 @@ fn wire_rule_1373(value : Json) -> Bool {
     }
   }
   if fields.get("type") is Some(item) {
-    if !wire_rule_1358(item) {
+    if !wire_rule_1395(item) {
       return false
     }
   }
@@ -3732,7 +4248,7 @@ fn wire_rule_1373(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1379(value : Json) -> Bool {
+fn wire_rule_1416(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "parameter") {
     return false
@@ -3741,7 +4257,7 @@ fn wire_rule_1379(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1378(value : Json) -> Bool {
+fn wire_rule_1415(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "form" || key == "name" || key == "type") {
@@ -3758,7 +4274,7 @@ fn wire_rule_1378(value : Json) -> Bool {
     return false
   }
   if fields.get("form") is Some(item) {
-    if !wire_rule_1379(item) {
+    if !wire_rule_1416(item) {
       return false
     }
   }
@@ -3768,7 +4284,7 @@ fn wire_rule_1378(value : Json) -> Bool {
     }
   }
   if fields.get("type") is Some(item) {
-    if !wire_rule_1358(item) {
+    if !wire_rule_1395(item) {
       return false
     }
   }
@@ -3776,7 +4292,7 @@ fn wire_rule_1378(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1383(value : Json) -> Bool {
+fn wire_rule_1420(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "property") {
     return false
@@ -3785,7 +4301,7 @@ fn wire_rule_1383(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1382(value : Json) -> Bool {
+fn wire_rule_1419(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "form" || key == "name" || key == "receiver" || key == "type") {
@@ -3805,7 +4321,7 @@ fn wire_rule_1382(value : Json) -> Bool {
     return false
   }
   if fields.get("form") is Some(item) {
-    if !wire_rule_1383(item) {
+    if !wire_rule_1420(item) {
       return false
     }
   }
@@ -3820,7 +4336,7 @@ fn wire_rule_1382(value : Json) -> Bool {
     }
   }
   if fields.get("type") is Some(item) {
-    if !wire_rule_1358(item) {
+    if !wire_rule_1395(item) {
       return false
     }
   }
@@ -3828,7 +4344,7 @@ fn wire_rule_1382(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1389(value : Json) -> Bool {
+fn wire_rule_1426(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "and" ||
     text == "or" ||
@@ -3849,7 +4365,7 @@ fn wire_rule_1389(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1390(value : Json) -> Bool {
+fn wire_rule_1427(value : Json) -> Bool {
   guard value is Array(items) else { return false }
   if items.length() < 0 {
     return false
@@ -3863,7 +4379,7 @@ fn wire_rule_1390(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1387(value : Json) -> Bool {
+fn wire_rule_1424(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "form" ||
@@ -3891,17 +4407,17 @@ fn wire_rule_1387(value : Json) -> Bool {
     }
   }
   if fields.get("operator") is Some(item) {
-    if !wire_rule_1389(item) {
+    if !wire_rule_1426(item) {
       return false
     }
   }
   if fields.get("children") is Some(item) {
-    if !wire_rule_1390(item) {
+    if !wire_rule_1427(item) {
       return false
     }
   }
   if fields.get("type") is Some(item) {
-    if !wire_rule_1358(item) {
+    if !wire_rule_1395(item) {
       return false
     }
   }
@@ -3909,13 +4425,13 @@ fn wire_rule_1387(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1369(value : Json) -> Bool {
+fn wire_rule_1406(value : Json) -> Bool {
   if [
-      wire_rule_1370(value),
-      wire_rule_1373(value),
-      wire_rule_1378(value),
-      wire_rule_1382(value),
-      wire_rule_1387(value),
+      wire_rule_1407(value),
+      wire_rule_1410(value),
+      wire_rule_1415(value),
+      wire_rule_1419(value),
+      wire_rule_1424(value),
     ]
     .filter(fn(ok) { ok })
     .length() !=
@@ -3926,13 +4442,13 @@ fn wire_rule_1369(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1368(value : Json) -> Bool {
+fn wire_rule_1405(value : Json) -> Bool {
   guard value is Array(items) else { return false }
   if items.length() < 1 {
     return false
   }
   for item in items {
-    if !wire_rule_1369(item) {
+    if !wire_rule_1406(item) {
       return false
     }
   }
@@ -3940,7 +4456,7 @@ fn wire_rule_1368(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1365(value : Json) -> Bool {
+fn wire_rule_1402(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "state" || key == "root" || key == "nodes") {
@@ -3957,7 +4473,7 @@ fn wire_rule_1365(value : Json) -> Bool {
     return false
   }
   if fields.get("state") is Some(item) {
-    if !wire_rule_1332(item) {
+    if !wire_rule_1370(item) {
       return false
     }
   }
@@ -3967,7 +4483,7 @@ fn wire_rule_1365(value : Json) -> Bool {
     }
   }
   if fields.get("nodes") is Some(item) {
-    if !wire_rule_1368(item) {
+    if !wire_rule_1405(item) {
       return false
     }
   }
@@ -3975,7 +4491,7 @@ fn wire_rule_1365(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1394(value : Json) -> Bool {
+fn wire_rule_1431(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "not_projected") {
     return false
@@ -3984,7 +4500,7 @@ fn wire_rule_1394(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1395(value : Json) -> Bool {
+fn wire_rule_1432(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "expression_form_not_projected") {
     return false
@@ -3993,7 +4509,7 @@ fn wire_rule_1395(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1393(value : Json) -> Bool {
+fn wire_rule_1430(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "state" || key == "reason") {
@@ -4007,12 +4523,12 @@ fn wire_rule_1393(value : Json) -> Bool {
     return false
   }
   if fields.get("state") is Some(item) {
-    if !wire_rule_1394(item) {
+    if !wire_rule_1431(item) {
       return false
     }
   }
   if fields.get("reason") is Some(item) {
-    if !wire_rule_1395(item) {
+    if !wire_rule_1432(item) {
       return false
     }
   }
@@ -4020,8 +4536,8 @@ fn wire_rule_1393(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1364(value : Json) -> Bool {
-  if [wire_rule_1365(value), wire_rule_1393(value)]
+fn wire_rule_1401(value : Json) -> Bool {
+  if [wire_rule_1402(value), wire_rule_1430(value)]
     .filter(fn(ok) { ok })
     .length() !=
     1 {
@@ -4031,7 +4547,7 @@ fn wire_rule_1364(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1362(value : Json) -> Bool {
+fn wire_rule_1399(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "kind" || key == "predicate") {
@@ -4045,12 +4561,12 @@ fn wire_rule_1362(value : Json) -> Bool {
     return false
   }
   if fields.get("kind") is Some(item) {
-    if !wire_rule_1363(item) {
+    if !wire_rule_1400(item) {
       return false
     }
   }
   if fields.get("predicate") is Some(item) {
-    if !wire_rule_1364(item) {
+    if !wire_rule_1401(item) {
       return false
     }
   }
@@ -4058,7 +4574,7 @@ fn wire_rule_1362(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1397(value : Json) -> Bool {
+fn wire_rule_1434(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "projection") {
     return false
@@ -4067,7 +4583,7 @@ fn wire_rule_1397(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1398(value : Json) -> Bool {
+fn wire_rule_1435(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "select" || text == "rename" || text == "drop") {
     return false
@@ -4077,7 +4593,7 @@ fn wire_rule_1398(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1400(value : Json) -> Bool {
+fn wire_rule_1437(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "input" || key == "output") {
@@ -4104,13 +4620,13 @@ fn wire_rule_1400(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1399(value : Json) -> Bool {
+fn wire_rule_1436(value : Json) -> Bool {
   guard value is Array(items) else { return false }
   if items.length() < 0 {
     return false
   }
   for item in items {
-    if !wire_rule_1400(item) {
+    if !wire_rule_1437(item) {
       return false
     }
   }
@@ -4118,7 +4634,7 @@ fn wire_rule_1399(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1396(value : Json) -> Bool {
+fn wire_rule_1433(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "kind" || key == "operation" || key == "fields") {
@@ -4135,17 +4651,17 @@ fn wire_rule_1396(value : Json) -> Bool {
     return false
   }
   if fields.get("kind") is Some(item) {
-    if !wire_rule_1397(item) {
+    if !wire_rule_1434(item) {
       return false
     }
   }
   if fields.get("operation") is Some(item) {
-    if !wire_rule_1398(item) {
+    if !wire_rule_1435(item) {
       return false
     }
   }
   if fields.get("fields") is Some(item) {
-    if !wire_rule_1399(item) {
+    if !wire_rule_1436(item) {
       return false
     }
   }
@@ -4153,7 +4669,7 @@ fn wire_rule_1396(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1404(value : Json) -> Bool {
+fn wire_rule_1441(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "join") {
     return false
@@ -4162,7 +4678,7 @@ fn wire_rule_1404(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1405(value : Json) -> Bool {
+fn wire_rule_1442(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "inner" ||
     text == "left" ||
@@ -4177,7 +4693,7 @@ fn wire_rule_1405(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1406(value : Json) -> Bool {
+fn wire_rule_1443(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "no_match" || text == "fail") {
     return false
@@ -4187,7 +4703,7 @@ fn wire_rule_1406(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1408(value : Json) -> Bool {
+fn wire_rule_1445(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "left" || key == "right") {
@@ -4214,13 +4730,13 @@ fn wire_rule_1408(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1407(value : Json) -> Bool {
+fn wire_rule_1444(value : Json) -> Bool {
   guard value is Array(items) else { return false }
   if items.length() < 0 {
     return false
   }
   for item in items {
-    if !wire_rule_1408(item) {
+    if !wire_rule_1445(item) {
       return false
     }
   }
@@ -4228,7 +4744,7 @@ fn wire_rule_1407(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1403(value : Json) -> Bool {
+fn wire_rule_1440(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "kind" ||
@@ -4251,22 +4767,22 @@ fn wire_rule_1403(value : Json) -> Bool {
     return false
   }
   if fields.get("kind") is Some(item) {
-    if !wire_rule_1404(item) {
+    if !wire_rule_1441(item) {
       return false
     }
   }
   if fields.get("join_kind") is Some(item) {
-    if !wire_rule_1405(item) {
+    if !wire_rule_1442(item) {
       return false
     }
   }
   if fields.get("null_key") is Some(item) {
-    if !wire_rule_1406(item) {
+    if !wire_rule_1443(item) {
       return false
     }
   }
   if fields.get("keys") is Some(item) {
-    if !wire_rule_1407(item) {
+    if !wire_rule_1444(item) {
       return false
     }
   }
@@ -4274,7 +4790,7 @@ fn wire_rule_1403(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1413(value : Json) -> Bool {
+fn wire_rule_1450(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "operation_facts_not_projected") {
     return false
@@ -4283,7 +4799,7 @@ fn wire_rule_1413(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1411(value : Json) -> Bool {
+fn wire_rule_1448(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "kind" || key == "reason") {
@@ -4297,12 +4813,12 @@ fn wire_rule_1411(value : Json) -> Bool {
     return false
   }
   if fields.get("kind") is Some(item) {
-    if !wire_rule_1394(item) {
+    if !wire_rule_1431(item) {
       return false
     }
   }
   if fields.get("reason") is Some(item) {
-    if !wire_rule_1413(item) {
+    if !wire_rule_1450(item) {
       return false
     }
   }
@@ -4310,14 +4826,14 @@ fn wire_rule_1411(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1348(value : Json) -> Bool {
+fn wire_rule_1385(value : Json) -> Bool {
   if [
-      wire_rule_1349(value),
-      wire_rule_1351(value),
-      wire_rule_1362(value),
-      wire_rule_1396(value),
-      wire_rule_1403(value),
-      wire_rule_1411(value),
+      wire_rule_1386(value),
+      wire_rule_1388(value),
+      wire_rule_1399(value),
+      wire_rule_1433(value),
+      wire_rule_1440(value),
+      wire_rule_1448(value),
     ]
     .filter(fn(ok) { ok })
     .length() !=
@@ -4328,7 +4844,7 @@ fn wire_rule_1348(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1341(value : Json) -> Bool {
+fn wire_rule_1379(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "step_id" ||
@@ -4374,17 +4890,17 @@ fn wire_rule_1341(value : Json) -> Bool {
     }
   }
   if fields.get("input_ports") is Some(item) {
-    if !wire_rule_1345(item) {
+    if !wire_rule_1333(item) {
       return false
     }
   }
   if fields.get("output_ports") is Some(item) {
-    if !wire_rule_1345(item) {
+    if !wire_rule_1333(item) {
       return false
     }
   }
   if fields.get("meaning") is Some(item) {
-    if !wire_rule_1348(item) {
+    if !wire_rule_1385(item) {
       return false
     }
   }
@@ -4392,13 +4908,13 @@ fn wire_rule_1341(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1340(value : Json) -> Bool {
+fn wire_rule_1378(value : Json) -> Bool {
   guard value is Array(items) else { return false }
   if items.length() < 0 {
     return false
   }
   for item in items {
-    if !wire_rule_1341(item) {
+    if !wire_rule_1379(item) {
       return false
     }
   }
@@ -4406,7 +4922,7 @@ fn wire_rule_1340(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1333(value : Json) -> Bool {
+fn wire_rule_1371(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "version" ||
@@ -4445,12 +4961,12 @@ fn wire_rule_1333(value : Json) -> Bool {
     return false
   }
   if fields.get("version") is Some(item) {
-    if !wire_rule_1334(item) {
+    if !wire_rule_1372(item) {
       return false
     }
   }
   if fields.get("disclosure") is Some(item) {
-    if !wire_rule_1335(item) {
+    if !wire_rule_1373(item) {
       return false
     }
   }
@@ -4475,7 +4991,7 @@ fn wire_rule_1333(value : Json) -> Bool {
     }
   }
   if fields.get("steps") is Some(item) {
-    if !wire_rule_1340(item) {
+    if !wire_rule_1378(item) {
       return false
     }
   }
@@ -4488,7 +5004,7 @@ fn wire_rule_1333(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1331(value : Json) -> Bool {
+fn wire_rule_1369(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "state" || key == "facts") {
@@ -4502,12 +5018,12 @@ fn wire_rule_1331(value : Json) -> Bool {
     return false
   }
   if fields.get("state") is Some(item) {
-    if !wire_rule_1332(item) {
+    if !wire_rule_1370(item) {
       return false
     }
   }
   if fields.get("facts") is Some(item) {
-    if !wire_rule_1333(item) {
+    if !wire_rule_1371(item) {
       return false
     }
   }
@@ -4515,7 +5031,7 @@ fn wire_rule_1331(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1417(value : Json) -> Bool {
+fn wire_rule_1454(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "not_retained" || text == "profile_not_supported") {
     return false
@@ -4525,7 +5041,7 @@ fn wire_rule_1417(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1415(value : Json) -> Bool {
+fn wire_rule_1452(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "state" || key == "reason") {
@@ -4539,12 +5055,12 @@ fn wire_rule_1415(value : Json) -> Bool {
     return false
   }
   if fields.get("state") is Some(item) {
-    if !wire_rule_1394(item) {
+    if !wire_rule_1431(item) {
       return false
     }
   }
   if fields.get("reason") is Some(item) {
-    if !wire_rule_1417(item) {
+    if !wire_rule_1454(item) {
       return false
     }
   }
@@ -4552,8 +5068,8 @@ fn wire_rule_1415(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1330(value : Json) -> Bool {
-  if [wire_rule_1331(value), wire_rule_1415(value)]
+fn wire_rule_1368(value : Json) -> Bool {
+  if [wire_rule_1369(value), wire_rule_1452(value)]
     .filter(fn(ok) { ok })
     .length() !=
     1 {
@@ -4566,7 +5082,10 @@ fn wire_rule_1330(value : Json) -> Bool {
 fn wire_run_explanation_view_shape(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
-    if !(key == "version" || key == "run_ref" || key == "explanation") {
+    if !(key == "version" ||
+      key == "run_ref" ||
+      key == "explanation" ||
+      key == "execution_attempts") {
       return false
     }
   }
@@ -4580,7 +5099,7 @@ fn wire_run_explanation_view_shape(value : Json) -> Bool {
     return false
   }
   if fields.get("version") is Some(item) {
-    if !wire_rule_1328(item) {
+    if !wire_rule_1366(item) {
       return false
     }
   }
@@ -4590,7 +5109,12 @@ fn wire_run_explanation_view_shape(value : Json) -> Bool {
     }
   }
   if fields.get("explanation") is Some(item) {
-    if !wire_rule_1330(item) {
+    if !wire_rule_1368(item) {
+      return false
+    }
+  }
+  if fields.get("execution_attempts") is Some(item) {
+    if !wire_rule_1328(item) {
       return false
     }
   }
