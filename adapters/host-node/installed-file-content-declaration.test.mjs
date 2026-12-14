@@ -1588,18 +1588,22 @@ test(verifyUnattestedRefusal
       token: 'keyed-model', durability: 'durable'});
   }
   } catch (error) { assert.fail(inspect(error, {depth: 10, maxStringLength: 2000})); }
-  const submission = client.startSource(JSON.stringify(value.program), {format: 'json',
-    submissionRef: client.newSubmission({nonce: 'original-keyed-model'})});
+  const submissionRef = client.newSubmission({nonce: 'original-keyed-model'});
+  const submission = client.startSource(JSON.stringify(value.program), {format: 'json', submissionRef});
   if (verifyUnattestedRefusal) {
-    // This separate regression proves the existing fail-closed boundary; it
-    // cannot substitute for the original Program's successful chain above.
-    await assert.rejects(submission, error => error.code === 'SubmissionPreparationFailed' &&
-      error.outcome?.problem?.code === 'ClientProgramUnsupported');
-    const admission = events.find(value => value.event === 'infer_preparation_rejected');
-    assert.equal(admission?.detail.boundary, 'model_admission');
-    assert.equal(admission?.detail.code, 'MoonBitHostFailure');
-    // The pinned primitive enum representation maps 2 to UnknownClassification.
-    assert.equal(admission?.detail.cause, 2);
+    // The submission and the retained public outcome must carry the same refusal.
+    // The Core egress test covers UnknownClassification directly.
+    let refusal;
+    await assert.rejects(submission, error => {
+      assert.equal(error.code, 'SubmissionPreparationFailed');
+      refusal = error.outcome;
+      assert.equal(refusal.kind, 'preparation_failed');
+      assert.equal(refusal.problem.code, 'ClientProgramUnsupported');
+      assert.deepEqual(refusal.submissionRef, submissionRef);
+      assert.equal('admission' in refusal, false);
+      return true;
+    });
+    assert.deepEqual(await client.lookupSubmission(submissionRef), refusal);
     assert.equal(value.listingRequests(), 0);
     assert.equal(gets, 0);
     assert.equal(calls, 0);
