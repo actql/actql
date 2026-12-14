@@ -107,6 +107,7 @@ async function rowConstructorFixture(common: Common, t: TestContext) {
   assert('clientSelectInstalledEffectCredentialOperation' in common &&
     typeof common.clientSelectInstalledEffectCredentialOperation === 'function');
   const input = {moon: {
+    clientAdmitInstalledEffectRecipe: common.clientAdmitInstalledEffectRecipe,
     clientSelectInstalledEffectCredentialOperation: common.clientSelectInstalledEffectCredentialOperation,
     strategyRemoteManagedOutputEvidenceKind: () => 'unused-kind',
   }, driver,
