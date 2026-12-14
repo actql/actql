@@ -8,7 +8,11 @@ import {validDeliveryAttemptLookup, validResultDescription,
 
 import type {WireDeliveryAttemptLookup, WireResultDescription} from '../../packages/client-wire/index.js';
 import type {ResultAccessAuthority, ResultAccessRequest, ResultAccessService} from '../../packages/run-host-core/result-access-public.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {createDeliveryAttemptStore} from '../store-local/delivery-attempt-store.mjs';
+import type {createManifestReadGrantStore} from '../store-local/manifest-read-grant-store.mjs';
+import type {createPublicationIndexReader} from '../store-local/publication-index-reader.mjs';
+import type {createPublicationResultMetadata} from '../store-local/publication-result-metadata.mjs';
+import type {createPublicationTrustedClock} from '../store-local/publication-trusted-clock.mjs';
 import type {PublicationContract} from '../store-local/publication-contract-store.mjs';
 import type {publicationProgressControl} from './publication-progress-control.mjs';
 
@@ -26,13 +30,17 @@ type AccessProgress = Pick<ReturnType<typeof publicationProgressControl>,
   'recordResultAccessRequestAuthorization' | 'recordResultAccessResolution' |
   'recordResultAccessInitialAvailability' | 'recordResultAccessReadAdmission' |
   'recordResultAccessGrant'>;
-type LocalStore = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type ResultMetadata = ReturnType<typeof createPublicationResultMetadata<PublicationContract>>;
+type TrustedClock = ReturnType<typeof createPublicationTrustedClock>;
 type Store = Pick<Delivery['store'], 'confirmCommittedIndex' | 'readPublicationContract' |
   'beginDeliveryAttempt' | 'appendDeliveryCompletion'> &
   Partial<Delivery['store']> &
-  Pick<LocalStore, 'readCommittedResultRetentionExtension' | 'observeTrustedClock'> &
-  Partial<Pick<LocalStore, 'readCommittedPublication' | 'sampleTrustedClock' | 'lookupDeliveryAttempt' |
-    'readCommittedResultDescriptionEvidence' | 'consumeManifestReadGrant'>>;
+  Pick<ResultMetadata, 'readCommittedResultRetentionExtension'> & Pick<TrustedClock, 'observeTrustedClock'> &
+  Partial<Pick<ReturnType<typeof createPublicationIndexReader<PublicationContract>>, 'readCommittedPublication'> &
+    Pick<TrustedClock, 'sampleTrustedClock'> &
+    Pick<ReturnType<typeof createDeliveryAttemptStore<PublicationContract>>, 'lookupDeliveryAttempt'> &
+    Pick<ResultMetadata, 'readCommittedResultDescriptionEvidence'> &
+    Pick<ReturnType<typeof createManifestReadGrantStore<PublicationContract>>, 'consumeManifestReadGrant'>>;
 type SelectedPublication = NonNullable<Awaited<ReturnType<NonNullable<Store['readCommittedPublication']>>>>;
 type Entry = SelectedPublication['entry'];
 type RetentionExtension = Awaited<ReturnType<Store['readCommittedResultRetentionExtension']>>;

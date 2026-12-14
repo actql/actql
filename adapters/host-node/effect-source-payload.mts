@@ -6,7 +6,7 @@ import {advanceEffectCommandKey, type EffectCommandKeyCleanupFailure} from './ef
 import {exportPinnedResult, type EffectSourceExportLoan} from './effect-source-stream.mjs';
 
 import type {retainCompletedEffectDependencyPayloads} from '../host-common/completed-run-publication.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Retention = Parameters<typeof retainCompletedEffectDependencyPayloads>[0];
@@ -18,9 +18,10 @@ type Wire = Readonly<{identity: string; wire: string}>;
 type Stream = Parameters<typeof exportPinnedResult<Contract | undefined>>[0];
 type ProposalBounds = Readonly<Pick<Limits, 'maxNodes' | 'maxDepth'> &
   {maxFields: number; maxWork: number; maxBytes: number; maxUtf16Units: number}>;
-type LegacyStore = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'createPreparedObjectWriter' | 'storeAuthorityCid'>;
-type Store = Pick<LegacyStore, 'storeAuthorityCid'> & Partial<Pick<LegacyStore, 'createPreparedObjectWriter'>>;
-type Writer = ReturnType<LegacyStore['createPreparedObjectWriter']>;
+type CombinedStore = ReturnType<typeof bindCombinedKeyedRawPublication>;
+type PhysicalContentStore = Awaited<ReturnType<CombinedStore['capturedContent']>>;
+type Store = Pick<CombinedStore, 'storeAuthorityCid'> & Partial<Pick<PhysicalContentStore, 'createPreparedObjectWriter'>>;
+type Writer = ReturnType<PhysicalContentStore['createPreparedObjectWriter']>;
 type Sealed = Awaited<ReturnType<Writer['seal']>>;
 export type EffectSourceRetention = (original: Readonly<{
   source: unknown; artifact: LocalArtifact; inputs: unknown; memberIndex: number;

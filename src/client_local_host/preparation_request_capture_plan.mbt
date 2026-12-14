@@ -1,0 +1,128 @@
+///|
+pub suberror ClientRequestCapturePlanIssue {
+  Plan(ClientInstalledManagedRunIssue)
+  Limits(ClientRequestProgramPlanIssue)
+  Module(ClientRequestProgramPlanIssue)
+}
+
+///|
+/// Prepare the captured module on its original Request. A timed invocation
+/// and the physical Source inventory are constructed only after their existing
+/// reservation. Partial preparation stays on this parent for cleanup.
+pub fn[I] prepare_request_installed_capture_module(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  contracts : ClientInstalledSequenceContracts,
+  construct_plan : (ClientInstalledCapturePlanInvocation?) -> Result[
+    ClientInstalledManagedCapturePlan,
+    ClientInstalledManagedRunIssue,
+  ],
+  manifests~ : @publication_host.ClientCompilationManifests,
+  retained_output~ : Bool,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
+    @local.ManagedProvider,
+  ],
+  module_limits~ : @publication_host.ClientPureCompilationLimits? = None,
+  construct_invocation~ : ((@publication_host.ClientRunCompilation) -> ClientInstalledCapturePlanInvocation?)? = None,
+  current~ : () -> Unit = () => (),
+) -> Unit raise ClientRequestCapturePlanIssue {
+  guard owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    owner.compiled_program is Some(prepared) &&
+    owner.program_captured is None else {
+    raise Module(Preparation(ForeignOriginal))
+  }
+  if owner.phase != ProgramPlanReserved {
+    match reserve_request_program_plan(owner, input) {
+      Err(issue) => raise Module(Preparation(issue))
+      Ok(_) => ()
+    }
+  }
+  let invocation = match construct_invocation {
+    None => None
+    Some(construct) => {
+      current()
+      let artifact = match request_program_compilation_original(owner, input) {
+        Some(artifact) => artifact
+        None =>
+          prepare_request_program_compilation(
+            owner,
+            input,
+            contracts,
+            manifests~,
+            compilation_limits=request_program_compilation_limits(owner, input),
+            retained_output~,
+            provider_factory~,
+          ) catch {
+            issue => raise Module(issue)
+          }
+      }
+      current()
+      reserve_request_query_time_invocation(owner, input, artifact) catch {
+        issue => raise Module(issue)
+      }
+      current()
+      guard owner.phase == ProgramPlanReserved else {
+        raise Module(Preparation(WrongPhase))
+      }
+      owner.phase = Selecting
+      let invoked : Result[
+        ClientInstalledCapturePlanInvocation?,
+        ClientRequestCapturePlanIssue,
+      ] = preparation_module_call(
+        () => {
+          let invocation = construct(artifact)
+          current()
+          owner.phase = ProgramPlanReserved
+          Ok(invocation)
+        },
+        () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
+      )
+      invoked.unwrap()
+    }
+  }
+  guard owner.phase == ProgramPlanReserved else {
+    raise Module(Preparation(WrongPhase))
+  }
+  owner.phase = Selecting
+  let selected = preparation_module_call(
+    () => {
+      let plan = match construct_plan(invocation) {
+        Err(issue) => return Err(ClientRequestCapturePlanIssue::Plan(issue))
+        Ok(plan) => plan
+      }
+      guard physical_equal(plan.prepared, prepared) &&
+        physical_equal(plan.installed_contracts, contracts) else {
+        return Err(Module(Preparation(ForeignOriginal)))
+      }
+      // The Request remains the cleanup owner if current or compilation fails.
+      owner.program_captured = Some(plan)
+      current()
+      owner.phase = ProgramPlanReserved
+      Ok(plan)
+    },
+    () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
+  )
+  let plan = match selected {
+    Err(issue) => raise issue
+    Ok(plan) => plan
+  }
+  let limits = match module_limits {
+    Some(limits) => limits
+    None =>
+      request_program_compilation_limits(owner, input) catch {
+        issue => raise Limits(issue)
+      }
+  }
+  prepare_request_capture_module_body(
+    owner,
+    input,
+    plan,
+    manifests~,
+    compilation_limits=limits,
+    provider_factory~,
+    invocation~,
+  ) catch {
+    issue => raise Module(issue)
+  }
+}

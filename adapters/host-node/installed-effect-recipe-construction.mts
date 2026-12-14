@@ -8,6 +8,7 @@ import {exchangeLimits} from '../host-common/http-exchange.mjs';
 import {effectLedgerImplementationBounds} from './effect-ledger-implementation-bounds.mjs';
 import {captureInstalledEffectPlanRecipe, rejectInstalledEffectPlan as fail, installedEffectPlanText as text}
   from './installed-effect-recipe.mjs';
+import type {RecipeAdmissionRuntime} from './installed-effect-recipe.mjs';
 import type {InstalledEffectPlanRecipe} from './installed-effect-recipe.mjs';
 import type {InstalledTextUpdateBounds} from './installed-row-effect-text-update.mjs';
 
@@ -59,7 +60,7 @@ type PhysicalQuote = [bodyBytes: number, bodyNodes: number, bodyDepth: number, p
   responseBytes: number, storedBytes: number, storedNodes: number, storedDepth: number,
   physical: unknown, controlWireBytes: number];
 type CoreResult = Extract<SynchronousRuntimeData, object>;
-type PhysicalRuntime = Readonly<{
+type PhysicalRuntime = RecipeAdmissionRuntime & Readonly<{
   clientProgramInstalledSourceConstructionCapacity(...values: CapacityFields): CoreResult;
   clientProgramComposeInstalledSourceConstructionCapacity?(original: unknown, providers: readonly unknown[]): CoreResult;
   clientProgramInstalledEffectControlWireBound(outcomeBytes: number, maximumBytes: number): CoreResult;
@@ -117,7 +118,7 @@ export type TargetMutationRecipe = Readonly<{
 // physical occurrence descriptions. Each phase constructs its own extent,
 // and each credential slot names only that extent. Recipe admission remains
 // responsible for validating route, phase, slot and resource.
-export function composeInstalledTargetMutationRecipe({capture, request, finalization, footprint,
+export function composeInstalledTargetMutationRecipe(moon: object, {capture, request, finalization, footprint,
     describe = [], targets, writes, controlsPerRow, recoveryInputExtent, savedControlCodec}:
     TargetMutationRecipe): InstalledEffectPlanRecipe {
   const memberOperations = [Object.freeze(capture)];
@@ -148,7 +149,7 @@ export function composeInstalledTargetMutationRecipe({capture, request, finaliza
 
   const recoveryIndex = memberOperations.length;
   memberOperations.push(memberOperations[0]);
-  return captureInstalledEffectPlanRecipe(Object.freeze({
+  return captureInstalledEffectPlanRecipe(moon, Object.freeze({
     memberOperations: Object.freeze(memberOperations),
     rowOperations: Object.freeze(rowOperations),
     credentialOperations: Object.freeze(credentialOperations),
@@ -168,12 +169,12 @@ const declaredUpdatePlans = new WeakMap<object, Readonly<{site: object; recipe: 
 // The provider supplies its original operation quantities under the existing
 // driver construction reservation. Common issues the plan, and keeps it with
 // the exact frozen writer that will enter standard UPDATE.
-export function bindInstalledDeclaredUpdatePlan(write: object, site: object, construction: TargetMutationRecipe): void {
+export function bindInstalledDeclaredUpdatePlan(moon: object, write: object, site: object, construction: TargetMutationRecipe): void {
   if (write === null || typeof write !== 'object' || nodeTypes.isProxy(write) ||
       !Object.isFrozen(write) || Object.getOwnPropertyDescriptor(write, 'kind')?.value !== 'update' ||
       site === null || typeof site !== 'object' || nodeTypes.isProxy(site) ||
       declaredUpdatePlans.has(write)) fail('InvalidInstalledEffectPlanRecipe');
-  declaredUpdatePlans.set(write, Object.freeze({site, recipe: composeInstalledTargetMutationRecipe(construction)}));
+  declaredUpdatePlans.set(write, Object.freeze({site, recipe: composeInstalledTargetMutationRecipe(moon, construction)}));
 }
 
 export function installedDeclaredUpdatePlan(write: object, site: object, maxOperations: number): InstalledEffectPlanRecipe | undefined {
@@ -345,7 +346,7 @@ export function prepareInstalledStandardCreatePlanRecipe({moon, providerMoon, co
   // pure occurrence of the SAME typed extent, never a replay of a spent slot.
   const recoveryConstruction = Object.freeze({operationIndex: memberOperations.length});
   memberOperations.push(memberOperations[0]);
-  return captureInstalledEffectPlanRecipe(Object.freeze({
+  return captureInstalledEffectPlanRecipe(moon, Object.freeze({
     memberOperations:Object.freeze(memberOperations),rowOperations:Object.freeze(rowOperations),
     controlsPerRow:capacities[4],captureConstruction:Object.freeze({operationIndex:0}),recoveryConstruction,
     requestConstruction:Object.freeze({operationIndex:0}),credentialOperations:Object.freeze(credentialOperations),
@@ -445,7 +446,7 @@ export function prepareInstalledDeclaredUpdatePlanRecipe({moon, providerMoon, wr
   const captureOperation = {operation, extent: checked(prepareCapture(operation, capacities.slice(0, 6), ...input.slice(0, 3)))};
   const request = {operation, extent: checked(extent(operation, capacities[2], 0n, false))};
   const targetCapacity = checked(compose(capacities[7], [requestEnvelope(target, false)]));
-  return composeInstalledTargetMutationRecipe({capture: captureOperation, request, controlsPerRow: capacities[4],
+  return composeInstalledTargetMutationRecipe(moon, {capture: captureOperation, request, controlsPerRow: capacities[4],
     targets: [{operation: targetOperation, ...target, slot: 'target',
       prepare: transfer => ({extent: checked(extent(targetOperation, targetCapacity, transfer, true))})}],
     writes() {
@@ -570,7 +571,7 @@ export function prepareInstalledPhysicalWritePlanRecipe({moon, operation, inputL
     footprintConstruction = Object.freeze({operationIndex: memberOperations.length});
     memberOperations.push(Object.freeze({operation: name, extent: extent(name, footprintCapacity, 0n, false)}));
   }
-  return captureInstalledEffectPlanRecipe(Object.freeze({
+  return captureInstalledEffectPlanRecipe(moon, Object.freeze({
     memberOperations: Object.freeze(memberOperations),
     rowOperations: Object.freeze(rowOperations),
     ...(ownedReadOperations === undefined ? {} : {ownedReadOperations}),

@@ -95,7 +95,7 @@ function prepare(f: ReturnType<typeof fixture>, common: Common, native: Native) 
 async function rowConstructorFixture(common: Common, t: TestContext) {
   const {options} = hubSpotEffectPlanFixture();
   const profile = captureHubSpotUpdateConstruction({moon: common})(options);
-  const recipe = composeInstalledTargetMutationRecipe(profile);
+  const recipe = composeInstalledTargetMutationRecipe(common, profile);
   const root = await mkdtemp(join(tmpdir(), 'actql-hubspot-kind-finalization-'));
   t.after(() => rm(root, {recursive: true}));
   let closed = 0;
@@ -107,6 +107,7 @@ async function rowConstructorFixture(common: Common, t: TestContext) {
   assert('clientSelectInstalledEffectCredentialOperation' in common &&
     typeof common.clientSelectInstalledEffectCredentialOperation === 'function');
   const input = {moon: {
+    clientAdmitInstalledEffectRecipe: common.clientAdmitInstalledEffectRecipe,
     clientSelectInstalledEffectCredentialOperation: common.clientSelectInstalledEffectCredentialOperation,
     strategyRemoteManagedOutputEvidenceKind: () => 'unused-kind',
   }, driver,
@@ -293,11 +294,11 @@ export function registerHubSpotMappingParentTests(common: Common, native: Native
     const write = Object.freeze({...methods, kind: 'update', operation: 'hubspot:objects:batch-update',
       prepareUpdateWrite() {assert.fail('Constructor ran a Provider request');}});
     const ledgerRoot = join(input.ledgerRoot, 'must-not-open');
-    bindInstalledDeclaredUpdatePlan(write, options.site, profile);
+    bindInstalledDeclaredUpdatePlan(common, write, options.site, profile);
     assert.throws(() => installedDeclaredUpdatePlan(write, options.site, 18),
       {code: 'InvalidInstalledEffectPlanRecipe'});
     assert.equal(installedDeclaredUpdatePlan(write, options.site, 19)!.credentialOperations!.length, 19);
-    assert.throws(() => bindInstalledDeclaredUpdatePlan(write, options.site, profile),
+    assert.throws(() => bindInstalledDeclaredUpdatePlan(common, write, options.site, profile),
       {code: 'InvalidInstalledEffectPlanRecipe'});
     await assert.rejects(createInstalledRowEffect({...options, write: Object.freeze({...write}), ledgerRoot}),
       {code: 'InvalidInstalledEffectPlanRecipe'});
@@ -315,7 +316,7 @@ export function registerHubSpotMappingParentTests(common: Common, native: Native
 
   test('HubSpot actual Common builds the complete staged recipe through the JavaScript caller', () => {
     const {options} = hubSpotEffectPlanFixture();
-    const recipe = composeInstalledTargetMutationRecipe(captureHubSpotUpdateConstruction({moon: common})(options));
+    const recipe = composeInstalledTargetMutationRecipe(common, captureHubSpotUpdateConstruction({moon: common})(options));
     assert.equal(recipe.memberOperations.length, 9);
     assert.equal(recipe.rowOperations.length, 15);
     assert.equal(recipe.credentialOperations!.length, 19);
@@ -328,7 +329,7 @@ export function registerHubSpotMappingParentTests(common: Common, native: Native
       stages.set(checked(result), {initial, maximum});
       return result;
     }};
-    const recipe = composeInstalledTargetMutationRecipe(captureHubSpotUpdateConstruction({moon})(options));
+    const recipe = composeInstalledTargetMutationRecipe(moon, captureHubSpotUpdateConstruction({moon})(options));
     for (const operation of recipe.credentialOperations!) {
       if (operation.responseExtent === undefined) continue;
       const entries = operation.perRow === false ? recipe.memberOperations : recipe.rowOperations;
@@ -353,7 +354,7 @@ export function registerHubSpotMappingParentTests(common: Common, native: Native
       stages.set(checked(result), {initial, maximum});
       return result;
     }};
-    const recipe = composeInstalledTargetMutationRecipe(captureHubSpotUpdateConstruction({moon})(options));
+    const recipe = composeInstalledTargetMutationRecipe(moon, captureHubSpotUpdateConstruction({moon})(options));
     const original = stages.get(recipe.memberOperations[recipe.recoveryConstruction!.operationIndex].extent)!;
     for (const size of [2, 1024, options.maxRecoveryBytes]) {
       const wire = size === 2 ? '{}' : JSON.stringify('x'.repeat(size - 2));

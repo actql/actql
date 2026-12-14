@@ -134,6 +134,24 @@ test('initial token provider failures omit borrowed secret-bearing exceptions', 
   }
 });
 
+test('SDK token providers use the selected connection credential format before transport', async t => {
+  const sent: (string | null)[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: Parameters<typeof fetch>[0], options?: RequestInit) => {
+    sent.push(new Headers(options?.headers).get('authorization'));
+    return Response.json({code: 'FixtureDenied'}, {status: 403});
+  });
+  const token = () => 'fixture token';
+  await assert.rejects(connectSdk('actql://host.example/workspace-id', {token}),
+    {code: 'InvalidConnectionToken'});
+  await assert.rejects(connectSdk({mode: 'remote', endpoint: 'https://host.example/', token: () => ''}),
+    {code: 'InvalidConnectionToken'});
+  assert.deepEqual(sent, []);
+
+  await assert.rejects(connectSdk({mode: 'remote', endpoint: 'https://host.example/', token}),
+    {code: 'FixtureDenied'});
+  assert.deepEqual(sent, ['Bearer fixture token']);
+});
+
 test('initial transport failures retain their classification without a credential-bearing cause', async t => {
   const original = globalThis.fetch;
   let calls = 0;

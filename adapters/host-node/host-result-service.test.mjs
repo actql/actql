@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp} from 'node:fs/promises';
+import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import resultRecipe from './host-result-service-recipe.cjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
 
 // These support DATA and actual-statement/Store counters issue no operational
 // original, authorization or Ledger. The ordinary Root cases are separate.
@@ -16,9 +16,6 @@ function recipe() {
 const options = directory => ({directory, storeAuthorityCid: 'sha256:' + 'a'.repeat(64),
   capacityBytes: 536870912, maxObjectBytes: 10000000, maxObjects: 10000,
   maxContractNodes: 10000, maxContractDepth: 64});
-const controlFixture = () => ({...Object.fromEntries(['admit', 'recordTransition', 'deliveryTransition',
-  'deliverySuccessValid', 'trustedClockNotBefore', 'recordAllowsCommit', 'effectFreeCommitValid']
-  .map(name => [name, () => assert.fail(name + ' unused')])), publicationCapacityFits: () => true});
 
 test('Result recipe retains original shared declarations without a backed amount or refill', () => {
   const f = recipe(), r = f.value;
@@ -53,17 +50,21 @@ test('Store selection preserves finite selected policy without treating default 
   assert.equal(entered, 0);
 });
 
-test('actual Store refuses lost service currentness but closes through its same original without current', async () => {
+test('actual Store refuses lost service currentness but closes through its same original without current', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-result-service-current-'));
   let current = true, reads = 0;
   const marker = new Error('OriginalResultServiceRetired');
-  const store = await openLocalPublicationStore(options(directory), controlFixture(), undefined,
-    undefined, undefined, () => {reads++; if (!current) throw marker;});
+  const store = await openCombinedWorkspaceContent(options(directory), {
+    assertCurrent() {reads++; if (!current) throw marker;},
+  });
+  t.after(async () => {
+    assert.equal(await store.close(), true);
+    await rm(directory, {recursive: true});
+  });
   const held = {requiredBytes: 1, objectCount: 1, maxObjectBytes: 1};
   assert.equal(store.publicationCapacitySupports(held), true);
   current = false;
   assert.throws(() => store.publicationCapacitySupports(held), error => error === marker);
   const before = reads;
   await store.close(); assert.equal(store.status().closed, true); assert.equal(reads, before);
-  // The new physical test state stays at its original path after close.
 });

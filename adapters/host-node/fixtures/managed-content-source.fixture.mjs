@@ -15,7 +15,9 @@ import {restSourcePageReader} from '../rest-source-page.mjs';
 import {canonical, token} from './file-listing-source.fixture.mjs';
 
 export async function openManagedContentSourceFixture({scratch, keys, account,
-  generated, destination, content, fixture, allowSourceRead, onRead}) {
+  generated, destination, content, fixture, allowSourceRead, onRead, sourceNames = ['approved.csv']}) {
+  const rows = sourceNames.map(name => ({destination, content, name}));
+  const body = Buffer.from(canonical(rows));
   const directory = join(scratch.path, 'source-site');
   await mkdir(directory, {recursive: true});
   const tls = await fixtureCertificates(directory);
@@ -29,7 +31,6 @@ export async function openManagedContentSourceFixture({scratch, keys, account,
       assert.ok(allowSourceRead, 'recovery must not reacquire the Source');
       await generated.issue();
       onRead();
-      const body = Buffer.from(canonical([{destination, content, name: 'approved.csv'}]));
       response.writeHead(200, {'content-type': 'application/json', 'content-length': body.length});
       response.end(body);
     } catch (cause) {response.destroy(cause);}
@@ -63,7 +64,8 @@ export async function openManagedContentSourceFixture({scratch, keys, account,
       assert.deepEqual(declared.command_bodies, [canonical(fixture.command)]);
       const policy = service('sourceReaderImplementationProfile', {installation,
         sourceInitialization, metadataResponses: 0, originUnits: origin.length});
-      const limits = Object.freeze({maxPages: 1, maxPageBytes: 8192, maxPageRows: 1, maxCaptureRows: 1});
+      const limits = Object.freeze({maxPages: 1, maxPageBytes: Math.max(8192, body.byteLength),
+        maxPageRows: rows.length, maxCaptureRows: rows.length});
       // Every parsed JSON value occupies at least one original response byte.
       // The selected row array remains a span of that SAME response, without
       // an author transform or a second page. Preserve any tighter policy.

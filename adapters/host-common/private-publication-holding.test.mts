@@ -4,29 +4,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {openLocalPublicationStore} from
-  '../store-local/publication-store.mjs';
-import {runtimeCore} from './runtime-core.mjs';
-import {preparePrivatePublicationHolding} from
-  './private-publication-holding.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {preparePrivatePublicationHolding} from './private-publication-holding.mjs';
 
 type HoldingStore = Parameters<typeof preparePrivatePublicationHolding>[0];
 type HoldingOwner = ReturnType<typeof preparePrivatePublicationHolding>;
-type PrepareEvidence = NonNullable<HoldingStore['preparePrivateEvidence']>;
-type ConfirmEvidence = NonNullable<HoldingStore['confirmPrivateEvidence']>;
-type FixtureStore = Omit<HoldingStore, 'confirmPrivateEvidence'> & Readonly<{
-  preparePrivateEvidence: PrepareEvidence;
-  confirmPrivateEvidence(...args: Parameters<ConfirmEvidence>): Promise<Awaited<ReturnType<ConfirmEvidence>>>;
-  close(): Promise<boolean>;
-  inspectPhysicalHolding(cid: string): Promise<unknown>;
-  readPrivateEvidence(name: string, semanticCid: string, holdingCid: string): Promise<Buffer>;
-  retirePhysicalHolding(cid: string): Promise<Readonly<{deleted: boolean}>>;
-  status(): Readonly<{storedBytes: number; reservedBytes: number}>;
-}>;
 type CustodyFailure = Error & Readonly<{cleanupPending?: boolean; cleanupHandle?: HoldingOwner}>;
-
-const runtimePath = '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-const moon = await import(runtimePath) as object;
 
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const binding = Object.freeze({
@@ -36,12 +19,10 @@ const binding = Object.freeze({
 
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-private-owner-'));
-  const store = await openLocalPublicationStore({
-    directory, storeAuthorityCid: cid('c'),
+  const store = await openCombinedWorkspaceContent({directory,
     capacityBytes: 1024 * 1024, maxObjectBytes: 4096,
     maxObjects: 20, maxContractNodes: 200, maxContractDepth: 16,
-    privateEvidenceKey: Buffer.alloc(32, 7),
-  }, runtimeCore(moon).publicationControl) as FixtureStore;
+  }, {privateEvidence: true});
   t.after(async () => {
     assert.equal(await store.close(), true);
     await rm(directory, {recursive: true, force: true});
@@ -168,6 +149,7 @@ test('private holding abort reclaims an uncommitted preparation', async t => {
   assert.equal(owner.abort(), first);
   assert.equal(await first, true);
   assert.equal(owner.status().preparedPending, false);
+  // The combined owner reports stored and reserved bytes as one charge.
   assert.equal(store.status().storedBytes, 0);
-  assert.equal(store.status().reservedBytes, 0);
+  assert.equal(store.status().objectCount, 0);
 });

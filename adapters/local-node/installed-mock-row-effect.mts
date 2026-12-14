@@ -522,7 +522,7 @@ export async function installPreparedProjectMockEffects({moon, mockPreparation,
               recipe: mockFileEffectPlanRecipe(moon, bundle, write.permission, targetReadOperation, insertion, orderedCapacity)});
           }
           return {...constructed, targets,
-            managedTargetPlanRecipes: prepareInstalledTargetPlanRecipes(prepared!.mappings, Object.freeze(recipes))};
+            managedTargetPlanRecipes: prepareInstalledTargetPlanRecipes(moon, prepared!.mappings, Object.freeze(recipes))};
         });
         const {driver, site, targets, managedPlanRecipe, managedTargetPlanRecipes} = constructed;
         // Every driver observes this SAME physical file. Reuse an existing

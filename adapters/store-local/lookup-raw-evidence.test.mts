@@ -3,29 +3,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
-import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import fs, {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {join} from 'node:path';
+import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 
 const cid = (value: string | Uint8Array) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 async function fixture(t: test.TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-lookup-raw-'));
-  const configuration = {directory, storeAuthorityCid: cid('lookup raw Store'),
-    privateEvidenceKey: Buffer.alloc(32, 17), capacityBytes: 1048576,
+  const configuration = {directory, capacityBytes: 1048576,
     maxObjectBytes: 16384, maxObjects: 40, maxContractNodes: 1000, maxContractDepth: 30};
-  const control = createPublicationContractControlFixture(),
-    stores: Awaited<ReturnType<typeof openLocalPublicationStore>>[] = [];
-  const store = await openLocalPublicationStore(configuration, control); stores.push(store);
+  const open = () => openCombinedWorkspaceContent(configuration, {privateEvidence: true});
+  const store = await open();
+  const stores = [store];
   let passed = false;
   t.after(async () => {
     for (const current of stores) assert.equal(await current.close(), true);
     if (passed) await rm(directory, {recursive:true, force:true});
     else t.diagnostic(`Preserved lookup raw Store failure: ${directory}`);
   });
-  return {store, directory, configuration, control, stores, pass() {passed = true;}};
+  return {store, directory, open, stores, pass() {passed = true;}};
 }
 const transport = Buffer.from('{"files":[{"id":"original","text":"raw transport, not projected ContentRef"}]}\r\n');
 const binding = () => ({name:'lookup_raw_response' as const, semanticCid:cid('original raw metadata'),
@@ -45,17 +44,17 @@ test('lookup raw holding encrypts original bytes and restores the same descripto
   assert.equal(record.objects.length, 2);
   for (const object of record.objects) {
     const hex = object.cid.slice(7);
-    const stored = await readFile(join(f.directory, 'objects', hex));
+    const stored = await readFile(join(f.directory, 'publication', 'objects', hex));
     assert.equal(cid(stored), object.cid);
     assert.equal(stored.includes(transport), false);
     assert.equal(stored.includes(Buffer.from(original.wire)), false);
   }
   assert.equal(await f.store.close(), true);
-  const cold = await openLocalPublicationStore(f.configuration, f.control); f.stores.push(cold);
-  assert.deepEqual(await cold.readLookupRawEvidence(readBinding(original)), transport);
-  assert.equal((await cold.confirmLookupRawEvidence(readBinding(original)))!.record.holding_cid,
-    original.holdingCid);
-  await assert.rejects(cold.readModelRawEvidence(readBinding(original)),
+  const cold = await f.open(); f.stores.push(cold);
+  const restored = await cold.confirmLookupRawEvidence(readBinding(original));
+  assert.deepEqual(restored!.bytes, transport);
+  assert.equal(restored!.record.holding_cid, original.holdingCid);
+  await assert.rejects(cold.confirmModelRawEvidence(readBinding(original)),
     {code:'PublicationPrivateEvidenceCorrupt'});
   const retained = preparePrivatePublicationHolding(cold, original, transport);
   assert.equal((await retained.commit()).holding_cid, original.holdingCid);
@@ -65,11 +64,19 @@ test('lookup raw holding encrypts original bytes and restores the same descripto
 
 test('lookup raw Store rejects changed physical bytes before reserving a writer', async t => {
   const f = await fixture(t), original = readBinding(binding()), before = f.store.status();
+  const originalOpen = fs.open;
+  const staging = join(f.directory, 'publication', 'staging', 'object-');
+  let writers = 0;
+  const open = t.mock.method(fs, 'open', async (...args: Parameters<typeof originalOpen>) => {
+    if (String(args[0]).startsWith(staging)) writers++;
+    return originalOpen(...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => { open.mock.restore(); syncBuiltinESMExports(); });
   await assert.rejects(f.store.prepareLookupRawEvidence(original, Buffer.from('different')),
     {code:'PublicationModelRawContentMismatch'});
-  const after = f.store.status();
-  assert.equal(after.reservedBytes, before.reservedBytes);
-  assert.equal(after.reservedObjects, before.reservedObjects);
+  assert.equal(writers, 0);
+  assert.deepEqual(f.store.status(), before);
   assert.equal(await f.store.confirmLookupRawEvidence(original), undefined);
   f.pass();
 });

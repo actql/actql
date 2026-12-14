@@ -217,6 +217,32 @@ test('response header declarations accept distinct lowercase non-reserved names'
   for (const names of [['Link'], ['link', 'link']]) {
     assert.throws(() => ownResponseHeaderNames(names), {code: 'InvalidHttpResponseHeaderNames'});
   }
+  const atLimit = Array.from({length: exchangeLimits.maxObservedHeaders}, (_, index) => `x-header-${index}`);
+  assert.deepEqual(ownResponseHeaderNames(atLimit), atLimit);
+  const overLimit = [...atLimit, 'x-over-limit'];
+  Object.defineProperty(overLimit, 0, {get() { assert.fail('read an over-limit declaration'); }});
+  for (const names of [overLimit, {0: 'link', length: 1}, [17], new Array(1)]) {
+    assert.throws(() => ownResponseHeaderNames(names), {code: 'InvalidHttpResponseHeaderNames'});
+  }
+});
+
+test('response header names are copied before installed validation and then frozen', () => {
+  const original = ['link', 'etag'];
+  let calls = 0;
+  const owned = admitObservedHeaders(original, declared => {
+    calls++;
+    assert.notEqual(declared, original);
+    original[0] = 'cookie';
+    assert.deepEqual(declared, ['link', 'etag']);
+    return true;
+  });
+  assert.equal(calls, 1);
+  assert.ok(Object.isFrozen(owned));
+  assert.deepEqual(owned, ['link', 'etag']);
+  assert.deepEqual(admitObservedHeaders([], () => assert.fail('validated empty declaration')), []);
+  assert.throws(() => admitObservedHeaders(['link']), {code: 'InvalidHttpResponseHeaderNames'});
+  assert.throws(() => admitObservedHeaders(['link'], () => false),
+    {code: 'InvalidHttpResponseHeaderNames'});
 });
 
 

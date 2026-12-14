@@ -1,5 +1,4 @@
-// Actual Node Store I/O with the existing Core contract-control double.
-// These extent/copy witnesses do not establish whole-phase capacity funding.
+// Actual combined Store I/O and crypto allocation boundaries.
 import test from 'node:test';
 import type {TestContext} from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,14 +8,11 @@ import {syncBuiltinESMExports} from 'node:module';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from './publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Store = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
 const digest = (text: string) => `sha256:${crypto.createHash('sha256')
   .update(text, 'utf8').digest('hex')}`;
-const control = createPublicationContractControlFixture();
 const name = 'model_invocation_evidence';
 const rawBinding = (bytes: Uint8Array) => ({
   semanticCid: digest('extent raw semantic'), holdingCid: digest('extent raw holding'),
@@ -27,8 +23,7 @@ const rawBinding = (bytes: Uint8Array) => ({
 async function fixture(t: TestContext, maxObjectBytes: number, withKey = true) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-evidence-extent-'));
   const configuration = {
-    directory, storeAuthorityCid: digest('C extent fixture authority'),
-    ...(withKey ? {privateEvidenceKey: Buffer.alloc(32, 7)} : {}),
+    directory,
     capacityBytes: 1024 * 1024, maxObjectBytes,
     maxObjects: 32, maxContractNodes: 4096, maxContractDepth: 64,
   };
@@ -37,9 +32,10 @@ async function fixture(t: TestContext, maxObjectBytes: number, withKey = true) {
     for (const store of stores) assert.equal(await store.close(), true);
     await rm(directory, {recursive: true, force: true});
   });
-  const store = await openLocalPublicationStore(configuration, control);
+  const open = () => openCombinedWorkspaceContent(configuration, {privateEvidence: withKey});
+  const store = await open();
   stores.push(store);
-  return {store, configuration, stores};
+  return {store, open, stores};
 }
 
 async function countPreparation(wire: string, operation: () => unknown) {
@@ -97,9 +93,7 @@ test('private evidence: oversized encrypted extent refuses before crypto '
         {code: 'PublicationObjectLimit'});
       });
       assert.deepEqual(counts, {nonce: 0, cipher: 0, plaintextCopy: 0});
-      assert.equal(store.status().storedBytes, 0);
-      assert.equal(store.status().reservedBytes, 0);
-      assert.equal(store.status().reservedObjects, 0);
+      assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
     }
   }
 });
@@ -119,14 +113,14 @@ test('private evidence: independent exact encrypted extents still prepare '
       for (const object of preparedObjects) {
         assert.equal(await object.prepared.release(), true);
       }
-      assert.equal(store.status().reservedBytes, 0);
+      assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
     }
   }
 });
 
 test('private evidence: Unicode, CRLF and NULL wire survive unchanged '
     + 'after actual Store restart', async t => {
-  const {store, configuration, stores} = await fixture(t, 16384);
+  const {store, open, stores} = await fixture(t, 16384);
   const wire = '{"p":null,"text":"é/e\u0301\\r\\n"}\r\n';
   const semanticCid = digest(wire);
   const holdingCid = digest('original extent holding');
@@ -138,7 +132,7 @@ test('private evidence: Unicode, CRLF and NULL wire survive unchanged '
     objects: [{cid: prepared.physicalCid, byte_count: prepared.bytes}],
   }, [prepared.prepared]);
   assert.equal(await store.close(), true);
-  const reopened = await openLocalPublicationStore(configuration, control);
+  const reopened = await open();
   stores.push(reopened);
   const read = await reopened.readPrivateEvidence(name, semanticCid, holdingCid);
   assert.deepEqual(read, Buffer.from(wire, 'utf8'));
