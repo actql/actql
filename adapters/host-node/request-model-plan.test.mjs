@@ -244,8 +244,8 @@ function fixture({count = 0, timed = false, refuseCapture, expire = false, missi
     assert(sourceKinds.every(kind => kind === 'query'));
     return {sources: declarations.map(declaration => ({declaration}))};
   },
-  retainedManagedCaptureInventory(o, r, c) {
-    assert.strictEqual(o, originals); assert.strictEqual(r, run); assert.strictEqual(c, contracts);
+  retainedManagedCaptureInventory(o, r) {
+    assert.strictEqual(o, originals); assert.strictEqual(r, run);
     assert(sourceKinds.every(kind => kind === 'whole-input'), 'Query must not construct a legacy capacity inventory');
     calls.push('whole inventory'); return wholeInventory;
   },

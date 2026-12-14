@@ -5,6 +5,7 @@ import {parse} from 'acorn';
 import {createInferOriginalReadControls} from '../host-common/runtime-infer-original-read-control.mjs';
 import {createModelPreparationControls} from '../host-common/runtime-model-preparation-control.mjs';
 import {installedHostShutdown} from './embedded-local-lifecycle.mjs';
+import {returnManagedCaptureInventory} from './embedded-local.mjs';
 import {prepareInstalledEffectManagedPlanRun, readInstalledEffectManagedPlanRun,
   finishInstalledEffectModelScope, installedEffectModelPreparation, fundedEffectModelGroupCount} from './installed-effect-managed-run.mjs';
 
@@ -349,7 +350,7 @@ function effectRetirementFixture() {
       return ok(undefined);
     }};
   record.computeRuns.set(prepared, run); record.computeLiveRuns.add(run);
-  const ports = {record, moon, checked, finishInstalledEffectModelScope,
+const ports = {record, moon, checked, finishInstalledEffectModelScope, returnManagedCaptureInventory,
     clientOperationError: code => Object.assign(new Error(code), {code}),
     managedPreparationRetirementContinuation(actual, bag) {
       assert.equal(actual, run); assert.equal(bag, record);

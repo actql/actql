@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
 import test from 'node:test';
 import {parse} from 'acorn';
+import {returnManagedCaptureInventory} from './embedded-local.mjs';
 
 const source=readFileSync(new URL('../local-node/installed-project-mock.mjs',import.meta.url),'utf8');
 const ast=parse(source,{ecmaVersion:'latest',sourceType:'module'}),nodes=[];
@@ -182,9 +183,9 @@ function effectReadRetirementFixture(count = 1, effectful = true) {
       value => {if (value.$tag !== 1) throw value._0; return value._0;}, fail);
   const retire = compileFunction(`return ({${hostSource.slice(retirement.start, retirement.end)}}).retireManagedComputeRun;`,
     ['record', 'moon', 'checked', 'finishInstalledEffectModelScope', 'clientOperationError',
-      'managedPreparationRetirementContinuation'])(record, moon,
+'managedPreparationRetirementContinuation', 'returnManagedCaptureInventory'])(record, moon,
       value => {if (value.$tag !== 1) throw value._0; return value._0;}, () => {},
-      code => Object.assign(new Error(code), {code}), () => () => {});
+code => Object.assign(new Error(code), {code}), () => () => {}, returnManagedCaptureInventory);
   const originalRead = {};
   reader.prepareSourceRead({checkedOwner: prepared, effectful, declaration,
     occurrence: {stage: 0, input: 0, task: 0}, managedRun: native, originalRead});
