@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/physical_operations/keyed_crypto"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) struct Aes256Gcm[Backend, Observation] {
+  seal : (Backend, Bytes, Bytes, Bytes) -> Observation
+  open : (Backend, Bytes, Bytes, Bytes) -> Observation
+}
+
+pub(all) struct Ed25519[Backend, Verification, Generation] {
+  verify : (Backend, Bytes, Bytes, Bytes) -> Verification
+  generate : (Backend, Bytes, Bytes) -> Generation
+  retire_private_der : (Bytes) -> Unit
+}
+
+pub(all) struct HmacSha256[Backend, Mac, Comparison] {
+  authenticate : (Backend, Bytes, Bytes) -> Mac
+  compare : (Backend, Bytes, Bytes) -> Comparison
+}
+
+// Type aliases
+
+// Traits

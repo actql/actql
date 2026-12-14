@@ -109,18 +109,6 @@ pub fn Library::diagnostic_ceiling(self : Library) -> Int32? {
 extern "C" fn library_error_ffi(library : Library) -> Bytes = "actql_native_signature_library_error"
 
 ///|
-#borrow(library, public_key, message, signature)
-extern "C" fn verify_ed25519_ffi(
-  library : Library,
-  public_key : Bytes,
-  public_key_length : Int32,
-  message : Bytes,
-  message_length : Int32,
-  signature : Bytes,
-  signature_length : Int32,
-) -> Int32 = "actql_native_signature_verify_ed25519"
-
-///|
 #borrow(library, private_key, message)
 extern "C" fn sign_ed25519_ffi(
   library : Library,
@@ -224,24 +212,6 @@ fn library_message(library : Library) -> String {
 extern "C" fn random_bytes_ffi(library : Library, length : Int32) -> Bytes = "actql_native_signature_random_bytes"
 
 ///|
-#borrow(library, key, message)
-extern "C" fn hmac_sha256_ffi(
-  library : Library,
-  key : Bytes,
-  key_length : Int32,
-  message : Bytes,
-  message_length : Int32,
-) -> Bytes = "actql_native_signature_hmac_sha256"
-
-///|
-#borrow(library, expected, supplied)
-extern "C" fn equal_tag_ffi(
-  library : Library,
-  expected : Bytes,
-  supplied : Bytes,
-) -> Int32 = "actql_native_signature_equal_tag"
-
-///|
 /// Physical randomness for retained Host keys and nonces. This does not create
 /// an epoch, admission fact, credential or permission by itself.
 pub fn Library::random_bytes(
@@ -269,7 +239,7 @@ pub fn Library::hmac_sha256(
   if key.length() < 1 || key.length() > 4096 || message.length() > 1048576 {
     return Err(InvalidInput)
   }
-  let tag = hmac_sha256_ffi(self, key, key.length(), message, message.length())
+  let tag = (native_hmac_sha256.authenticate)(self, key, message)
   if tag.length() != 32 {
     return Err(Verification("HMAC-SHA-256 authentication failed"))
   }
@@ -290,7 +260,7 @@ pub fn Library::verify_hmac_sha256(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match equal_tag_ffi(self, expected, tag) {
+  match (native_hmac_sha256.compare)(self, expected, tag) {
     0 => Ok(true)
     1 => Ok(false)
     _ => Err(Verification("constant-time tag comparison unavailable"))
@@ -382,16 +352,7 @@ pub fn Library::verify_ed25519(
     signature.length() != 86 {
     return Err(InvalidInput)
   }
-  match
-    verify_ed25519_ffi(
-      self,
-      public_key,
-      public_key.length(),
-      message,
-      message.length(),
-      signature,
-      signature.length(),
-    ) {
+  match (native_ed25519.verify)(self, public_key, message, signature) {
     0 => Ok(true)
     1 => Ok(false)
     2 => Err(InvalidInput)
@@ -400,19 +361,6 @@ pub fn Library::verify_ed25519(
     _ => Err(Verification(library_message(self)))
   }
 }
-
-///|
-#borrow(library, key, aad, input)
-extern "C" fn private_cipher_ffi(
-  library : Library,
-  key : Bytes,
-  key_length : Int32,
-  aad : Bytes,
-  aad_length : Int32,
-  input : Bytes,
-  input_length : Int32,
-  encrypt : Int32,
-) -> Bytes = "actql_native_private_evidence_cipher"
 
 ///|
 fn Library::private_cipher(

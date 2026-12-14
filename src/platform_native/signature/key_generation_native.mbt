@@ -1,18 +1,4 @@
 ///|
-#borrow(library, private_der, public_der)
-extern "C" fn generate_ed25519_ffi(
-  library : Library,
-  private_der : Bytes,
-  private_length : Int32,
-  public_der : Bytes,
-  public_length : Int32,
-) -> Int32 = "actql_native_signature_generate_ed25519"
-
-///|
-#borrow(bytes)
-extern "C" fn clear_key_der_ffi(bytes : Bytes, length : Int32) -> Unit = "actql_native_signature_clear_key_der"
-
-///|
 /// Fresh physical material from the same explicitly selected Library. The
 /// first result is secret PKCS#8 PEM Bytes; the second is public SPKI PEM.
 /// This does not select/install a signer, adopt a generation or issue a CID,
@@ -28,15 +14,8 @@ pub fn Library::generate_ed25519_key_pair(
   }
   let private_der = Bytes::make(48, 0)
   let public_der = Bytes::make(44, 0)
-  defer clear_key_der_ffi(private_der, private_der.length())
-  match
-    generate_ed25519_ffi(
-      self,
-      private_der,
-      private_der.length(),
-      public_der,
-      public_der.length(),
-    ) {
+  defer (native_ed25519.retire_private_der)(private_der)
+  match (native_ed25519.generate)(self, private_der, public_der) {
     0 => {
       let private_pem = @utf8.encode(
         "-----BEGIN PRIVATE KEY-----\n" +

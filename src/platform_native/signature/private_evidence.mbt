@@ -7,6 +7,19 @@ pub(all) enum NativePrivateEvidenceIssue {
 }
 
 ///|
+let native_evidence_aes_gcm : @keyed_crypto.Aes256Gcm[
+  Library,
+  Result[Bytes, NativePrivateEvidenceIssue],
+] = {
+  seal: (library, key, aad, input) => {
+    library.private_cipher(key, aad, input, true)
+  },
+  open: (library, key, aad, input) => {
+    library.private_cipher(key, aad, input, false)
+  },
+}
+
+///|
 fn private_evidence_binding(name : String, cid : String) -> Bytes? {
   if ![
       "effect_preview", "effect_capture", "effect_catalog", "credential_raw_observation",
@@ -48,7 +61,8 @@ pub fn Library::seal_private_evidence(
     private_evidence_binding(name, semantic_cid) is Some(aad) else {
     return Err(InvalidInput)
   }
-  let encrypted = match self.private_cipher(key, aad, plaintext, true) {
+  let encrypted = match
+    (native_evidence_aes_gcm.seal)(self, key, aad, plaintext) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -110,5 +124,10 @@ pub fn Library::open_private_evidence(
     cipher_bytes.length() <= 1048576 else {
     return Err(InvalidInput)
   }
-  self.private_cipher(key, aad, nonce_bytes + cipher_bytes + tag_bytes, false)
+  (native_evidence_aes_gcm.open)(
+    self,
+    key,
+    aad,
+    nonce_bytes + cipher_bytes + tag_bytes,
+  )
 }
