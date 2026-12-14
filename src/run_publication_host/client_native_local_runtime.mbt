@@ -279,17 +279,9 @@ fn runtime_assemble(
         dependencies.push(name)
       }
     }
-    let key = if platform == "darwin-arm64" {
-      "minimumMacOS"
-    } else {
-      "minimumGlibc"
-    }
+    let key = @startup.library_abi_key(platform)
     let abi = runtime_object(@decode.lookup(object, "abi").unwrap(), [key])
-    let version = runtime_text(abi, key).split(".").to_array()
-    if (version.length() != 2 && version.length() != 3) ||
-      !version.all(part => {
-        !part.is_empty() && part.iter().all(c => c >= '0' && c <= '9')
-      }) {
+    if !@startup.valid_abi_version(runtime_text(abi, key)) {
       runtime_refuse(InvalidManifest)
     }
     append(entry)

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {constants, closeSync, fstatSync, lstatSync, openSync, readSync} from 'node:fs';
 import {join} from 'node:path';
+import {firstUnsupportedNativeLibraryAbi, nativeLibraryAbiKey, validNativeAbiVersion} from './startup-platform.generated.mjs';
 
 import type {BinaryLike} from 'node:crypto';
 
@@ -111,10 +112,9 @@ export function validateLocalRuntimeManifest(value: LocalManifest, {sourceSha, p
   const licenses = new Set(value.licenses.map(item => item.path));
   for (const item of value.libraries) {
     exact(item, ['role', 'path', 'bytes', 'sha256', 'license', 'dependencies', 'abi']);
-    const minimum = platform === 'darwin-arm64' ? 'minimumMacOS' : 'minimumGlibc';
+    const minimum = nativeLibraryAbiKey(platform);
     exact(item.abi, [minimum]);
-    assert.equal(typeof item.abi[minimum], 'string');
-    assert.match(item.abi[minimum], /^\d+\.\d+(?:\.\d+)?$/u);
+    assert(validNativeAbiVersion(item.abi[minimum]));
     assert(['sqlite', 'crypto', 'dependency', 'remote-http', 'model-http'].includes(item.role));
     if (item.role === 'remote-http') {
       assert.equal(item.path, remotePath);
@@ -183,16 +183,14 @@ export function readLocalRuntimeMember(root: string, item: Member, maxBytes: num
 }
 
 export function admitLocalRuntimePlatform(manifest: LocalManifest, {macOS, glibc}: PlatformFacts) {
-  const key = manifest.platform === 'darwin-arm64' ? 'minimumMacOS' : 'minimumGlibc';
-  const actual = manifest.platform === 'darwin-arm64' ? macOS : glibc;
-  const parse = (text: unknown) => typeof text === 'string' && /^\d+\.\d+(?:\.\d+)?$/u.test(text)
-    ? [...text.split('.').map(Number), 0].slice(0, 3) : null;
-  const current = parse(actual);
-  for (const item of manifest.libraries) {
-    const required = parse(item.abi[key]);
-    const difference = current && required && current.map((v, i) => v - required[i]).find(v => v !== 0);
-    if (!current || !required || difference! < 0) throw Object.assign(
-      Error(`Unsupported Local runtime platform; bundled ${item.role} requires ${key} ${item.abi[key]}.`), {exitCode: 64});
+  const key = nativeLibraryAbiKey(manifest.platform);
+  const actual = key === 'minimumMacOS' ? macOS : glibc;
+  const index = firstUnsupportedNativeLibraryAbi(actual, manifest.libraries.length,
+    item => manifest.libraries[item].abi[key]);
+  if (index >= 0) {
+    const library = manifest.libraries[index];
+    throw Object.assign(
+      Error(`Unsupported Local runtime platform; bundled ${library.role} requires ${key} ${library.abi[key]}.`), {exitCode: 64});
   }
 }
 
