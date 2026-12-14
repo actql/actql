@@ -226,6 +226,7 @@ pub fn[I, T] start_captured_managed_execution(
   task : Int32,
   prepared : @connector.PreparedManagedExecution[I, T, RunIssue],
   transfer_limit? : Int64,
+  strategy_estimate? : ManagedStrategyEstimate,
 ) -> Result[(T, TaskExecution), RunIssue] {
   if run.stopped {
     return Err(Stopped)
@@ -298,6 +299,20 @@ pub fn[I, T] start_captured_managed_execution(
     ) {
     return Err(Physical(InvalidCharge))
   }
+  let strategy_before_start = strategy_estimate.map(estimate => {
+    capture_started_managed_strategy(
+      run,
+      task,
+      candidate,
+      {
+        transfer_bytes: transfer,
+        retained_bytes: retention,
+        execution_bytes: execution_capacity,
+      },
+      @resources.ledger_usage(run.ledger),
+      estimate,
+    )
+  })
   let reservation = match
     @resources.reserve_attempt(
       run.ledger,
@@ -320,6 +335,7 @@ pub fn[I, T] start_captured_managed_execution(
       Err(failure)
     }
     Ok((payload, hooks)) => {
+      run.managed_strategy_revisions[task] = strategy_before_start
       let execution : TaskExecution = {
         owner: run.offer_owner,
         task,

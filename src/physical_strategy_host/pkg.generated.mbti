@@ -364,6 +364,8 @@ pub fn[T] captured_managed_task_input(CapturedDAG, Int32, @execution_relation.Ma
 
 pub fn[T] captured_managed_task_output_matches(CapturedDAG, Int32, @pipeline_typing.Target, @execution_relation.ManagedCompletedOutput[T]) -> Bool
 
+pub fn captured_managed_task_strategy(CapturedDAG, Int32) -> StrategyRevision?
+
 pub fn captured_managed_transfer_pending(ManagedTransfer) -> Bool
 
 pub fn captured_managed_transfer_receipt_attempt(ManagedTransferReceipt) -> Int32
@@ -1110,7 +1112,7 @@ pub fn start_captured_effect_local_result_export(CapturedEffectInputs, Int32, @e
 
 pub fn start_captured_effect_local_unit_result_export(CapturedEffectLocalUnitInputs, Int32, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
 
-pub fn[I, T] start_captured_managed_execution(CapturedDAG, Int32, @connector_sdk.PreparedManagedExecution[I, T, RunIssue], transfer_limit? : Int64) -> Result[(T, TaskExecution), RunIssue]
+pub fn[I, T] start_captured_managed_execution(CapturedDAG, Int32, @connector_sdk.PreparedManagedExecution[I, T, RunIssue], transfer_limit? : Int64, strategy_estimate? : ManagedStrategyEstimate) -> Result[(T, TaskExecution), RunIssue]
 
 pub fn[T] start_captured_materializing_execution(CapturedDAG, Int32, @connector_sdk.PreparedExecution[T, RunIssue], resident? : ResidentExecution) -> Result[(T, TaskExecution), RunIssue]
 
@@ -1589,6 +1591,12 @@ pub(all) enum ManagedFailureRuntimeAction {
   FailureSettleOperations
   FailureRefreshCleanup
   FailureFinished
+}
+
+pub(all) struct ManagedStrategyEstimate {
+  position : Int32
+  estimated_fastest : Bool
+  resource_peaks : @physical_cost.TaskResourcePeaks?
 }
 
 type ManagedTransfer

@@ -1617,6 +1617,7 @@ pub fn[T] start_local_managed_dispatch(
       setup.task,
       bound,
       transfer_limit?,
+      strategy_estimate?=@host.adaptive_managed_strategy_estimate(setup.choice),
     ) {
     Ok((_, value)) => value
     Err(issue) => return Err(Execution(issue))

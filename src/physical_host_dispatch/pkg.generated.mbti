@@ -11,6 +11,8 @@ import {
 }
 
 // Values
+pub fn[T] adaptive_managed_strategy_estimate(@connector_sdk.ManagedFixedComputeChoice[T], resource_peaks? : @physical_cost.TaskResourcePeaks) -> @physical_strategy_host.ManagedStrategyEstimate?
+
 pub fn[E] adaptive_offline_policy_position(AdaptiveDispatch[E]) -> Result[Int32?, AdaptiveEstimateIssue[E]]
 
 pub fn[E] adaptive_policy_candidates(AdaptiveDispatch[E]) -> @physical_strategy_host.PolicyCandidateSet?

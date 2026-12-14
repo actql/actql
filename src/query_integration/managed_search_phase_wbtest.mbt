@@ -88,18 +88,34 @@ test "managed candidates distinguish configured limits from pending and selected
       }
     }
     let before = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
+    assert_true(@strategy.captured_managed_task_strategy(run, 0) is None)
     if state == 0 {
       // Merely configured fallback limits do not select a legacy candidate.
       // The real nominal managed candidate still owns all admission checks.
       let operations = @local_driver.start_local_managed_dispatch_node(
         candidate,
       ).unwrap()
+      let selected = @strategy.captured_managed_task_strategy(run, 0).unwrap()
+      assert_true(
+        physical_equal(
+          @strategy.strategy_registration(selected, 0).unwrap(),
+          @local_driver.local_dispatch_registration(installed),
+        ),
+      )
+      assert_eq(@strategy.strategy_revision_number(selected), 0)
+      assert_eq(@strategy.strategy_usage_before(selected), before)
       assert_true((operations.request_cancel)())
       assert_true((operations.advance)(1) is Err(_))
       assert_true((operations.execution_stopped)())
       (operations.settle)().unwrap()
       (operations.close)()
       (operations.cleanup_refresh)() |> ignore
+      assert_true(
+        physical_equal(
+          @strategy.captured_managed_task_strategy(run, 0).unwrap(),
+          selected,
+        ),
+      )
     } else {
       assert_true(
         @local_driver.start_local_managed_dispatch_node(candidate)
@@ -110,6 +126,7 @@ test "managed candidates distinguish configured limits from pending and selected
         before,
       )
       assert_false(@strategy.captured_task_completed(run, 0))
+      assert_true(@strategy.captured_managed_task_strategy(run, 0) is None)
     }
     local_effect_dispatch_stop(captured)
     let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))

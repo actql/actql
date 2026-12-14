@@ -33,6 +33,22 @@ pub(all) enum AdaptiveEstimateIssue[E] {
 }
 
 ///|
+/// Managed preparation compares the exact ready candidates rather than
+/// refreshing the legacy whole-graph materialization offers.
+pub fn[T] adaptive_managed_strategy_estimate(
+  choice : @connector.ManagedFixedComputeChoice[T],
+  resource_peaks? : @cost.TaskResourcePeaks,
+) -> @strategy.ManagedStrategyEstimate? {
+  match @connector.managed_fixed_compute_choice_reason(choice) {
+    @cost.EstimatedFastest(position, _) =>
+      Some({ position, estimated_fastest: true, resource_peaks, })
+    @cost.HostPreferred(position) =>
+      Some({ position, estimated_fastest: false, resource_peaks, })
+    _ => None
+  }
+}
+
+///|
 pub fn[E] open_adaptive_dispatch(
   driver : DispatchDriver,
   registry : @connector.CapabilityRegistry,

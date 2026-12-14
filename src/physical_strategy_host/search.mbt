@@ -80,6 +80,7 @@ struct StrategyRevision {
   number : Int32
   generation : Int32
   choices : Array[TaskOffer?]
+  managed_offer : TaskOffer?
   assessment : StrategyAssessment
   before : @resources.LedgerUsage
   search_complete : Bool
@@ -722,6 +723,7 @@ fn prepare_strategy_choices_with_mode(
         number: run.revisions,
         generation: run.generation,
         choices,
+        managed_offer: None,
         assessment,
         before: usage,
         search_complete: !truncated,
@@ -1217,10 +1219,18 @@ pub fn strategy_registration(
   revision : StrategyRevision,
   task : Int32,
 ) -> @connector.CapabilityRegistration? {
-  revision.choices
-  .get(task)
-  .bind(value => value)
-  .map(offer => offer.registration)
+  strategy_revision_task_offer(revision, task).map(offer => offer.registration)
+}
+
+///|
+fn strategy_revision_task_offer(
+  revision : StrategyRevision,
+  task : Int32,
+) -> TaskOffer? {
+  match revision.managed_offer {
+    Some(offer) if offer.task == task => Some(offer)
+    _ => revision.choices.get(task).bind(value => value)
+  }
 }
 
 ///|
@@ -1229,10 +1239,9 @@ pub fn strategy_task_resource_peaks(
   revision : StrategyRevision,
   task : Int32,
 ) -> @cost.TaskResourcePeaks? {
-  revision.choices
-  .get(task)
-  .bind(value => value)
-  .bind(offer => offer.resource_peaks)
+  strategy_revision_task_offer(revision, task).bind(offer => {
+    offer.resource_peaks
+  })
 }
 
 ///|
