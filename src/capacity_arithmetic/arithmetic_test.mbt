@@ -268,3 +268,36 @@ test "journal usage totals select the exact mutation and require one changed row
   assert_true(@capacity_arithmetic.journal_usage_write_confirmed(1L))
   assert_false(@capacity_arithmetic.journal_usage_write_confirmed(2L))
 }
+
+///|
+test "unboxed preparation arithmetic preserves the exact refusal boundary" {
+  let limit = 9223372036854775807L
+  for
+    (total, count, price, expected) in [
+      (0L, 0L, 1L, 0L),
+      (limit - 16L, 2L, 8L, limit),
+      (limit - 15L, 2L, 8L, -1L),
+      (limit, 0L, 1L, limit),
+      (limit, 1L, 1L, -1L),
+      (0L, limit, 2L, -1L),
+      (-1L, 0L, 1L, -1L),
+      (0L, -1L, 1L, -1L),
+      (0L, 0L, 0L, -1L),
+      (0L, 0L, -1L, -1L),
+    ] {
+    assert_eq(
+      @capacity_arithmetic.checked_nonnegative_add_product_value(
+        total, count, price,
+      ),
+      expected,
+    )
+    assert_eq(
+      @capacity_arithmetic.checked_nonnegative_add_product(total, count, price),
+      if expected < 0L {
+        None
+      } else {
+        Some(expected)
+      },
+    )
+  }
+}
