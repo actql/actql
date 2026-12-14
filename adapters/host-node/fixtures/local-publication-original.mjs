@@ -23,7 +23,7 @@ export function publicationOriginalFixture(moon, prepared, retainedOutput = fals
 // Its original Run supplies both compilation and publication; the immutable
 // Plan alone is neither an admitted Run nor a substitute publication owner.
 export function adoptCapturedPublicationFixture({moon, preparation, prepared,
-  request, identity, acquisition, limits, captures, installedContracts, contracts: bodies}) {
+  request, identity, acquisition, limits, captures}) {
   const originals = captures ?? [{acquisition, limits}];
   assert.ok(Array.isArray(originals) && originals.length >= 1 && originals.length <= 2);
   assert.ok(captures === undefined || acquisition === undefined && limits === undefined);
@@ -34,11 +34,8 @@ export function adoptCapturedPublicationFixture({moon, preparation, prepared,
     return capacity;
   });
   const physical = originals.map(original => computePhysicalCapacity(original.limits));
-  const [, values, fragment, ordered] = bodies;
   const run = preparation.manager.adoptCapturePreparation(prepared, request, identity,
-    () => checked(moon.clientProgramPrepareInstalledCapturePlan(
-      prepared, identity, capacities.map((capacity, index) => ({kind: 'query', capacity, ...physical[index]})),
-      installedContracts, values, fragment, ordered, true, undefined, undefined)));
+    () => capacities.map((capacity, index) => ({kind: 'query', capacity, ...physical[index]})));
   // The plural fixture must pass these SAME opaque capacities to its Ledger,
   // rather than issuing equal-shaped replacements after Plan adoption.
   return captures === undefined ? run : Object.freeze({run,

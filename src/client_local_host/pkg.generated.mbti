@@ -1393,6 +1393,8 @@ pub fn[I] prepare_request_file_source_inputs(ClientRequestPreparation[I], I, @ru
 
 pub fn[I] prepare_request_http_json(ClientRequestPreparation[I], I, String) -> Result[Unit, ClientRequestPreparationIssue]
 
+pub fn[I] prepare_request_installed_capture_module(ClientRequestPreparation[I], I, ClientInstalledSequenceContracts, ((@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue], manifests~ : @run_publication_host.ClientCompilationManifests, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], module_limits? : @run_publication_host.ClientPureCompilationLimits?, construct_invocation? : ((@run_publication_host.ClientRunCompilation) -> (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?)?, current? : () -> Unit) -> Unit raise ClientRequestCapturePlanIssue
+
 pub fn[I] prepare_request_keyed_content_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientKeyedAcquisition, @client_row_source_host.RowDeclaration, @client_row_source_host.RowDeclaration, @client_row_source_host.RowKeyedLimits, String, String, Array[Int64], Array[Int64], Int32, Int32, ClientInstalledSequenceContracts, Int32, Int32, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.ExecutionCapacity?) -> ClientInstalledManagedKeyedPreparation raise ClientRequestProgramPlanIssue
 
 pub fn[I] prepare_request_keyed_serialization_compilation(ClientRequestPreparation[I], I, ClientInstalledManagedKeyedPreparation, @run_publication_host.ClientSerializationPlanGraph, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> @run_publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue
@@ -2095,6 +2097,12 @@ pub impl @debug.Debug for ClientProgramCheckPreparationIssue
 pub suberror ClientRequestAuthoringIssue {
   Preparation(ClientRequestPreparationIssue)
   Authoring(@run_publication_host.ClientAuthoringContextIssue)
+}
+
+pub suberror ClientRequestCapturePlanIssue {
+  Plan(ClientInstalledManagedRunIssue)
+  Limits(ClientRequestProgramPlanIssue)
+  Module(ClientRequestProgramPlanIssue)
 }
 
 pub suberror ClientRequestModelRecoveryMaterialsIssue {

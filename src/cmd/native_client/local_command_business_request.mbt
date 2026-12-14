@@ -712,35 +712,17 @@ fn[I] prepare_local_native_whole_file_request_module(
     ),
     Some(row.provider.capacity()),
   ).unwrap_or_else(() => stop("LocalSourceCapacityUnavailable"))
-  let plan = @local_values.prepare_installed_capture_plan_for_sources(
+  prepare_native_installed_capture_module(
+    parent,
+    input,
     prepared,
     request,
     @local_values.CaptureWholeInputs([capacity]),
     [page.max_bytes.to_int64()],
     [page.max_bytes.to_int64()],
     contracts,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-    retained_output=false,
-    provider_factory=native_request_provider_factory,
-    // The SAME Request already backs Plan construction. Its original finite
-    // Ledger admits actual provider/import/output work before allocation;
-    // the legacy whole-Run maximum remains an estimate, not startup admission.
-    runtime_admission=true,
-  ).unwrap_or_else(() => stop("LocalSourcePlanUnavailable"))
-  let limits = @local_values.request_program_compilation_limits(parent, input) catch {
-    _ => stop("LocalCompilerLimitsUnavailable")
-  }
-  @local_values.prepare_request_capture_module_body(
-    parent,
-    input,
-    plan,
-    manifests=native_request_manifests,
-    compilation_limits=limits,
-    provider_factory=native_request_provider_factory,
-  ) catch {
-    _ => stop("LocalModulePreparationUnavailable")
-  }
+    assets,
+    "LocalSourcePlanUnavailable",
+  )
   capacity
 }

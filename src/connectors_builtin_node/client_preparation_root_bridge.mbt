@@ -1505,6 +1505,8 @@ pub suberror ClientRequestProgramModuleBridgeIssue {
   Manifests(@publication_host.ClientCompilationManifestIssue)
   Preparation(@client_local_host.ClientRequestProgramPlanIssue)
   Provider(@model.ModelProviderAdmissionIssue)
+  Capture(@client_local_host.ClientInstalledManagedRunIssue)
+  CaptureJournal(@publication_host.ClientTaskRunMaterialsIssue)
 }
 
 ///|
@@ -1901,20 +1903,6 @@ pub fn client_program_borrow_request_program_plan_input(
   @client_local_host.ClientRequestPreparationIssue,
 ] {
   @client_local_host.borrow_request_program_plan_input(parent, input)
-}
-
-///|
-#export_name("clientProgramAdoptRequestCapturePreparation")
-pub fn client_program_adopt_request_capture_preparation(
-  parent : @client_local_host.ClientRequestPreparation[
-    ClientLocalPreparationInputOriginal,
-  ],
-  request : @publication_host.ClientRequestIdentity,
-) -> Result[
-  @client_local_host.ClientInstalledManagedRun,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  @client_local_host.begin_request_capture_managed_run(parent, request)
 }
 
 ///|

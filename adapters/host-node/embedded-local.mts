@@ -148,8 +148,6 @@ type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & Orig
     ...args: [...InstalledContractArgs, retainedOutput: boolean]): unknown;
   clientProgramInstalledManagedRunIssueIsUnsupported?(issue: unknown): boolean;
   clientProgramPreparedInstalledManagedSourceFreeRequirements?(original: unknown): unknown;
-  clientProgramPrepareInstalledCapturePlan?(prepared: object, request: unknown, inventory: readonly CaptureCapacity[],
-    ...args: [...InstalledContractArgs, retainedOutput: boolean, queryTime: unknown, invocation: unknown]): unknown;
   clientProgramInstalledManagedKeyedContentCheckPreparation?(value: unknown, prepared: object): unknown;
   clientProgramInstalledManagedKeyedContentRequirements?(value: unknown): unknown;
   clientSubmittedIntent(wire: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
@@ -1445,30 +1443,6 @@ function retainedManagedCaptureInventory(originals: HostStartupOriginals, run: E
     throw clientOperationError('ForeignInstalledComputeRun');
   }
   return run.sourceCapacities!;
-}
-
-// The Request manager invokes this only while its original constructor input
-// remains borrowed. Complete/adopt retains this exact Plan; no Run quote or
-// sequence preparation is substituted after an original refusal.
-function prepareManagedComputeCapturePlan(originals: HostStartupOriginals, run: EmbeddedComputeRun, invocationOriginal: unknown) {
-  const {projectRuntime: moon, retainedRelationOutput} = (originals as RequirementsOriginals).installation;
-  if (typeof retainedRelationOutput !== 'boolean') {
-    throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-  }
-  const contracts = installedManagedRunContracts(originals);
-  const inventory = retainedManagedCaptureInventory(originals, run, contracts);
-  const installed = prepareInstalledSequenceContractOriginal(originals);
-  if (typeof moon.clientProgramPrepareInstalledCapturePlan !== 'function') {
-    throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-  }
-  const plan = checked(moon.clientProgramPrepareInstalledCapturePlan(
-    run.prepared!, run.request, inventory, installed.admission, contracts.values, contracts.expression,
-    contracts.ordered, retainedRelationOutput, run.queryTimePreparation, invocationOriginal));
-  if (run.closed || Object.hasOwn(run, 'failure') ||
-      (originals as RequirementsOriginals).installation.computeRuns?.get(run.prepared!) !== run) {
-    throw clientOperationError('ForeignInstalledComputeRun');
-  }
-  return plan;
 }
 
 // Reuse the same checked per-graph projection for fresh and restored inputs.
@@ -10603,7 +10577,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         const funded = sourceProfile === undefined
           ? manager.adoptPreparation?.(prepared, originalRequest, request, constructInvocation)
           : manager.adoptCapturePreparation?.(prepared, originalRequest, request,
-            invocation => prepareManagedComputeCapturePlan(originals!, run, invocation), constructInvocation, captureJournal);
+            () => retainedManagedCaptureInventory(originals!, run, installedManagedRunContracts(originals!)),
+            constructInvocation, captureJournal);
         if (funded !== undefined) {
           run.original = funded.original;run.value = funded.value;run.preparationFunded = true;
           // Core now retains the same inventory through its original Plan.

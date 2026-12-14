@@ -269,46 +269,73 @@ fn[I] prepare_local_native_file_request_module(
     transport.push(row.limits.page.max_bytes.to_int64())
     executing.push(row.limits.page.max_bytes.to_int64())
   }
-  let plan = local_command_query_preparation_result(
-    control,
-    @local_values.prepare_installed_capture_plan_for_sources(
-      prepared,
-      request,
-      @local_values.CaptureQueries(capacities),
-      transport,
-      executing,
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-      retained_output=false,
-      provider_factory=native_request_provider_factory,
-      runtime_admission=true,
-    ).map_err(issue => CommandBusinessQueryCapture(issue)),
+  prepare_native_installed_capture_module(
+    parent,
+    input,
+    prepared,
+    request,
+    @local_values.CaptureQueries(capacities),
+    transport,
+    executing,
+    contracts,
+    assets,
     "LocalSourcePlanUnavailable",
-  )
-  let selection = Ok(
-    @local_values.request_program_compilation_limits(parent, input),
-  ) catch {
-    issue => Err(CommandBusinessQueryPlan(issue))
-  }
-  let limits = local_command_query_preparation_result(
-    control, selection, "LocalCompilerLimitsUnavailable",
-  )
-  let module_result = Ok(
-    @local_values.prepare_request_capture_module_body(
-      parent,
-      input,
-      plan,
-      manifests=native_request_manifests,
-      compilation_limits=limits,
-      provider_factory=native_request_provider_factory,
-    ),
-  ) catch {
-    issue => Err(CommandBusinessQueryPlan(issue))
-  }
-  local_command_query_preparation_result(
-    control, module_result, "LocalModulePreparationUnavailable",
+    control=Some(control),
   )
   (None, Query(sources))
+}
+
+///|
+fn[I] prepare_native_installed_capture_module(
+  parent : @local_values.ClientRequestPreparation[I],
+  input : I,
+  prepared : @run_host.PreparedClientProgram,
+  request : @run_host.ClientRequestIdentity,
+  sources : @local_values.ClientInstalledCapturePlanSources,
+  transport : Array[Int64],
+  scratch : Array[Int64],
+  contracts : @local_values.ClientInstalledSequenceContracts,
+  assets : @run_host.ClientLocalProductAssets,
+  plan_failure : String,
+  control~ : LocalCommandPreparationOriginal? = None,
+) -> Unit raise ClientStop {
+  @local_values.prepare_request_installed_capture_module(
+    parent,
+    input,
+    contracts,
+    _ => {
+      @local_values.prepare_installed_capture_plan_for_sources(
+        prepared,
+        request,
+        sources,
+        transport,
+        scratch,
+        contracts,
+        assets.values,
+        Some(assets.fragment),
+        assets.ordered,
+        retained_output=false,
+        provider_factory=native_request_provider_factory,
+        runtime_admission=true,
+      )
+    },
+    manifests=native_request_manifests,
+    retained_output=false,
+    provider_factory=native_request_provider_factory,
+  ) catch {
+    issue => {
+      let (primary, message) = match issue {
+        @local_values.Plan(issue) =>
+          (CommandBusinessQueryCapture(issue), plan_failure)
+        @local_values.Limits(issue) =>
+          (CommandBusinessQueryPlan(issue), "LocalCompilerLimitsUnavailable")
+        @local_values.Module(issue) =>
+          (CommandBusinessQueryPlan(issue), "LocalModulePreparationUnavailable")
+      }
+      if control is Some(original) {
+        original.retain_primary(primary)
+      }
+      stop(message)
+    }
+  }
 }

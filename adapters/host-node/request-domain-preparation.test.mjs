@@ -22,7 +22,7 @@ async function withLiveDomainRequest({infers = [], serializations = [], acquisit
     return request;
   }});
   const moon = f.context.runtime, live = new Set(), calls = [];
-  f.originals.installation = {sequenceContractOriginal: {moon, admission: {}}};
+  f.originals.installation = {sequenceContractOriginal: {moon, admission: {}, contracts: {values: "", expression: "", ordered: ""}}};
   const receipt = f.view.beforeSourceSnapshot('program', original, {}, connection);
   const same = (owner, originalReceipt) => {
     assert.strictEqual(owner, f.parent);
@@ -372,8 +372,15 @@ function registrationFixture(family, {full = false} = {}) {
   let onAdopt, after;
   const nativeAdopt = () => {calls.push('adopt'); if (onAdopt) onAdopt(); return value;};
   const moon = {clientProgramPreparationBorrowRead: h => {assert.equal(h, holder); return prepared;},
-    clientProgramRequestProgramModuleIssueCode() {}, clientProgramPrepareRequestCaptureModuleBody() {calls.push('module');},
-    clientProgramAdoptRequestCapturePreparation: nativeAdopt, clientProgramAdoptRequestProgramPreparation: nativeAdopt,
+    clientProgramRequestProgramModuleIssueCode() {},
+    clientProgramPrepareAndAdoptRequestCapture(_parent, _input, _prepared, _request, _admission,
+      _values, _fragment, _ordered, _retained, _timed, readInventory, _invoke, current) {
+      assert.equal(readInventory(), plan);
+      current();
+      calls.push('module');
+      return nativeAdopt();
+    },
+    clientProgramAdoptRequestProgramPreparation: nativeAdopt,
     clientProgramPrepareRequestModelReadScope() {calls.push('scope'); return scope;},
     clientProgramCompleteRequestModelPreparation() {calls.push('complete');},
     clientProgramAdoptRequestModelPreparation: nativeAdopt,
@@ -381,7 +388,7 @@ function registrationFixture(family, {full = false} = {}) {
     clientProgramAdoptRequestContentPreparation: nativeAdopt};
   state.context = {runtime: moon};
   const ports = {current: () => {if (after) after();}, fail, types, runs, liveRuns,
-    originals: {installation: {sequenceContractOriginal: {moon, admission: {}}}},
+    originals: {installation: {sequenceContractOriginal: {moon, admission: {}, contracts: {values: "", expression: "", ordered: ""}}}},
     callbacks: {request: () => request, contentRequirements: () => ({attempts: 1})},
     producerForRequest: r => r === request ? producer : undefined,
     checked: v => v, checkedRequestProgramPreparation: (_moon, v) => v,

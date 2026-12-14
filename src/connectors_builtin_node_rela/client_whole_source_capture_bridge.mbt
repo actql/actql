@@ -312,8 +312,7 @@ extern "js" fn node_capture_plan_unavailable() -> Result[
 ///|
 /// Project the Host's existing immutable capacity inventory. The shared
 /// constructor owns the choice of Plan and keeps the same query-time originals.
-#export_name("clientProgramPrepareInstalledCapturePlan")
-pub fn client_program_prepare_installed_capture_plan(
+fn client_program_prepare_installed_capture_plan(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   inventory : FixedArray[ClientNodeCapturePlanInput],
@@ -362,6 +361,85 @@ pub fn client_program_prepare_installed_capture_plan(
     query_time~,
     invocation~,
     runtime_admission=true,
+  )
+}
+
+///|
+#export_name("clientProgramPrepareAndAdoptRequestCapture")
+pub fn client_program_prepare_and_adopt_request_capture(
+  parent : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  input : ClientLocalPreparationInputOriginal,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  contracts : @client_local_host.ClientInstalledSequenceContracts,
+  values : String,
+  fragment : String?,
+  ordered : String?,
+  retained_output : Bool,
+  timed : Bool,
+  read_inventory : () -> FixedArray[ClientNodeCapturePlanInput],
+  construct_invocation : ((@publication_host.ClientRunCompilation) -> @client_local_host.ClientInstalledCapturePlanInvocation?)?,
+  current : () -> Unit,
+  journal : @client_local_host.ClientCapturedTaskJournalVisit?,
+) -> ClientNodeReply[
+  @client_local_host.ClientInstalledManagedRun,
+  ClientRequestProgramModuleBridgeIssue,
+] {
+  guard !timed || construct_invocation is Some(_) else {
+    return ClientNodeReply(Err(Capture(ForeignOriginal)))
+  }
+  let manifests = match client_generated_compilation_manifests() {
+    Ok(value) => value
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
+  }
+  @client_local_host.prepare_request_installed_capture_module(
+    parent,
+    input,
+    contracts,
+    invocation => {
+      client_program_prepare_installed_capture_plan(
+        prepared,
+        request,
+        read_inventory(),
+        contracts,
+        values,
+        fragment,
+        ordered,
+        retained_output,
+        invocation.map(parts => parts.0),
+        invocation,
+      )
+    },
+    manifests~,
+    retained_output~,
+    provider_factory=installed_client_family_providers,
+    module_limits=Some(
+      @publication_host.client_standard_pure_compilation_limits(),
+    ),
+    construct_invocation=if timed { construct_invocation } else { None },
+    current~,
+  ) catch {
+    @client_local_host.Plan(issue) =>
+      return ClientNodeReply(Err(Capture(issue)))
+    @client_local_host.Module(issue) | @client_local_host.Limits(issue) =>
+      return ClientNodeReply(Err(Preparation(issue)))
+  }
+  if journal is Some(visit) {
+    match
+      @client_local_host.with_request_captured_task_journal_materials(
+        parent, input, request, visit,
+      ) {
+      Err(issue) => return ClientNodeReply(Err(CaptureJournal(issue)))
+      Ok(_) => ()
+    }
+  }
+  ClientNodeReply(
+    @client_local_host.begin_request_capture_managed_run(parent, request).map_err(issue => {
+        Capture(issue)
+      },
+    ),
   )
 }
 

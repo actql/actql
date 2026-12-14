@@ -45,46 +45,18 @@ fn[I] prepare_local_native_whole_files_request_module(
   let (sources, capacities, transport, executing) = local_native_whole_file_inputs(
     control, prepared, declarations, listings, contracts, direct, originals,
   )
-  let plan = local_command_query_preparation_result(
-    control,
-    @local_values.prepare_installed_capture_plan_for_sources(
-      prepared,
-      request,
-      @local_values.CaptureWholeInputs(capacities),
-      transport,
-      executing,
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-      retained_output=false,
-      provider_factory=native_request_provider_factory,
-      runtime_admission=true,
-    ).map_err(issue => CommandBusinessQueryCapture(issue)),
+  prepare_native_installed_capture_module(
+    parent,
+    input,
+    prepared,
+    request,
+    @local_values.CaptureWholeInputs(capacities),
+    transport,
+    executing,
+    contracts,
+    assets,
     "LocalSourceWholePlanUnavailable",
-  )
-  let selection = Ok(
-    @local_values.request_program_compilation_limits(parent, input),
-  ) catch {
-    issue => Err(CommandBusinessQueryPlan(issue))
-  }
-  let limits = local_command_query_preparation_result(
-    control, selection, "LocalCompilerLimitsUnavailable",
-  )
-  let module_result = Ok(
-    @local_values.prepare_request_capture_module_body(
-      parent,
-      input,
-      plan,
-      manifests=native_request_manifests,
-      compilation_limits=limits,
-      provider_factory=native_request_provider_factory,
-    ),
-  ) catch {
-    issue => Err(CommandBusinessQueryPlan(issue))
-  }
-  local_command_query_preparation_result(
-    control, module_result, "LocalModulePreparationUnavailable",
+    control=Some(control),
   )
   WholeSet(sources)
 }
