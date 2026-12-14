@@ -6449,7 +6449,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,
                 dispatch.live(ref) || dispatch.credentialRefusalPending(ref), stopped, stop,
                 stopped === undefined ? undefined : dispatch.failureMessage(ref),
-                dispatch.acceptedForObservation(ref)));
+                dispatch.acceptedForObservation(ref),
+                stopped === undefined ? undefined : dispatch.publicationCapacityFailure(ref)));
               if (typeof wire !== 'string') throw clientOperationError('RunStateObservationUnavailable');
               return Object.freeze({wire, withCurrent: observation.withCurrent});
             }

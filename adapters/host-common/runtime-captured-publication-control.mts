@@ -1,5 +1,6 @@
 import {installedEffectDependencyOriginal} from './installed-effect-dependency-original.mjs';
-import {runtimeField, runtimeIsBoxedSome} from './compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsBoxedSome, runtimeIsError} from './compiler-binding.generated.mjs';
+import {rememberOriginalPublicationCapacityFailure} from './dispatch-failure-observation.mjs';
 import {checked} from './runtime-result.mjs';
 import {tuplePair} from './runtime-tuple.mjs';
 
@@ -53,6 +54,7 @@ type CommonCaptureBindings = Readonly<{
   clientProgramAdvanceCapture(capture: unknown, quantum: number): unknown;
   clientProgramAdvanceSnapshot(snapshot: unknown, quantum: number): unknown;
   clientProgramBeginSnapshot(publication: unknown, output: unknown): unknown;
+  clientProgramSnapshotCapacityFailure?(result: unknown): unknown;
   clientProgramCancelCapture(capture: unknown): undefined;
   clientProgramCancelSnapshot(snapshot: unknown): undefined;
   clientProgramCaptureLimits(capture: unknown): unknown;
@@ -173,7 +175,16 @@ export function createCapturedPublicationControls(moon: CommonCaptureBindings, {
   };
   const finishProgramSnapshot = async (publication: unknown, output: unknown, signal?: CaptureSignal) => {
     signal?.throwIfAborted();
-    const snapshot = checked(moon.clientProgramBeginSnapshot(publication, output));
+    const started = moon.clientProgramBeginSnapshot(publication, output);
+    let snapshot: unknown;
+    try {
+      snapshot = checked(started);
+    } catch (error) {
+      if (runtimeIsError(started)) {
+        rememberOriginalPublicationCapacityFailure(error, moon.clientProgramSnapshotCapacityFailure?.(started));
+      }
+      throw error;
+    }
     let finished = false;
     try {
       const quantum = moon.strategyPublicationWorkQuantum();

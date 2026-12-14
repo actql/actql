@@ -8,6 +8,7 @@ type OriginalSnapshot = {readonly primaryDiagnostic: Readonly<{
   candidateCount: 'unavailable'; assessments: readonly Readonly<{position: number; rejection: string | null}>[];
 }>};
 const originals = new WeakMap<object, OriginalSnapshot | typeof serializationRowLimit>();
+const publicationCapacityFailures = new WeakMap<object, unknown>();
 const codePattern = /^[a-z_]+$/u;
 const serializationRowLimit = Object.freeze({primaryDiagnostic: Object.freeze({
   code: 'MoonBitHostFailure', phase: 'serialization_input', kind: 'row_limit',
@@ -57,4 +58,13 @@ export function rememberOriginalDispatchFailure(error: unknown, original: unknow
 
 export function originalDispatchFailureSnapshot(error: unknown) {
   return originals.get(error as object);
+}
+
+export function rememberOriginalPublicationCapacityFailure(error: unknown, projection: unknown) {
+  const original = runtimeUnboxedReferenceOption(projection);
+  if (original !== undefined) publicationCapacityFailures.set(error as object, original);
+}
+
+export function originalPublicationCapacityFailure(error: unknown) {
+  return publicationCapacityFailures.get(error as object);
 }

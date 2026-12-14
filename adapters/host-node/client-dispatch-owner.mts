@@ -4,7 +4,8 @@ import {installLocalRetainedStore, installLocalSnapshotStore, type LocalStoreLea
   from '../local-node/retained-store.mjs';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {requireOriginalLocalPublisherDirectory} from '../store-local/original-publication-database.mjs';
-import {dispatchCauseCodes, dispatchFailureSnapshot, dispatchFailureCodeSite, publicBudgetFailureMessage} from './client-dispatch-diagnostic.mjs';
+import {dispatchCauseCodes, dispatchFailureSnapshot, dispatchFailureCodeSite,
+  dispatchPublicationCapacityFailure, publicBudgetFailureMessage} from './client-dispatch-diagnostic.mjs';
 // One installed Host owner for an admitted Run's physical dispatch, stop
 // observation, and recoverable cleanup. The journal and MoonBit control keep
 // their existing authority; this owner does not decide whether to retry.
@@ -1073,6 +1074,8 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     return entry === undefined ? undefined : publicBudgetFailureMessage(
       entry.primaryFailure, control?.executionFailureExplanation);
   };
+  const publicationCapacityFailure = (ref: Ref) =>
+    dispatchPublicationCapacityFailure(current(ref)?.primaryFailure);
 
   const acquireSource = createClientDispatchSourceAcquisition({
     sourceProfile, now, step, observation, registry, values, fragment, ordered,
@@ -2409,7 +2412,8 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     draining = true;
     return drainTracked(waitForDeliveries);
   };
-  return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage, drain,
+  return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage,
+    publicationCapacityFailure, drain,
     acceptedForObservation, observeRetainedStop,
     credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask,
     readDebugNextSample, observeDebugInspect});
