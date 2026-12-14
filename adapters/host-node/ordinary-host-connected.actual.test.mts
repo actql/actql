@@ -737,16 +737,55 @@ test('ordinary actual Host rejects a changed committed Result index without rebu
     const publicationPaths = async () => (await readdir(join(root, 'publication'), {recursive: true})).sort();
     const namesBefore = await publicationPaths();
     setIndexBody(selectedCid, Buffer.from('{}'));
-    const corrupted = publicationRows();
+    const beforeOpen = publicationRows();
+
+    const publicationReads: {namespace: string; key: unknown}[] = [];
+    const prepare = DatabaseSync.prototype.prepare;
+    t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+      const statement = prepare.call(this, sql);
+      if (this.location() === path && /^SELECT .* FROM main\.actql_records WHERE namespace = \?1/u.test(sql)) {
+        const get = statement.get;
+        statement.get = new Proxy(get, {
+          apply(read, receiver, parameters: unknown[]) {
+            const bindings = parameters[0] as Record<string, unknown> | undefined;
+            const namespace = bindings?.['?1'];
+            if (namespace === 'publication_contract' || namespace === 'public_index' || namespace === 'committed_result') {
+              publicationReads.push({namespace, key: bindings?.['?2']});
+            }
+            return Reflect.apply(read, receiver, parameters);
+          },
+        });
+      }
+      return statement;
+    });
 
     client = await open();
+    assert.equal(publicationReads.length, 0, 'cold open does not read or enumerate published history');
+    assert.deepEqual(publicationRows(), beforeOpen);
+    const unrelated = await client.attach(sibling.ref);
+    assert.deepEqual(unrelated.ref, sibling.ref);
+    assert.equal((await unrelated.result('answer').describe()).resultName, 'answer');
+    const contractKeys = () => publicationReads.filter(read => read.namespace === 'publication_contract').map(read => read.key);
+    assert.ok(contractKeys().includes(siblingCid));
+    assert.ok(!contractKeys().includes(selectedCid));
+    const corrupted = publicationRows();
+    const originalKeys = new Set(beforeOpen.map(row => `${row.namespace}/${row.record_key}`));
+    const isOriginal = (row: (typeof corrupted)[number]) => originalKeys.has(`${row.namespace}/${row.record_key}`);
+    assert.deepEqual(corrupted.filter(isOriginal), beforeOpen);
+    const added = corrupted.filter(row => !isOriginal(row));
+    assert.equal(added.length, 1);
+    const [grantRow] = added;
+    assert.ok(grantRow?.namespace === 'publication_contract' && grantRow.body instanceof Uint8Array);
+    const grant = JSON.parse(Buffer.from(grantRow.body).toString('utf8'));
+    assert.equal(grant.version, 'actql-manifest-read-grant/0.1');
+    assert.equal(grant.run_definition_cid, sibling.ref.runDefinitionCid);
+
     const retained = await client.attach(selected.ref);
     assert.deepEqual(retained.ref, selected.ref);
     await assert.rejects(retained.result('answer').describe(), {code: 'ClientHostFailure'});
+    assert.ok(contractKeys().includes(selectedCid));
     assert.deepEqual(publicationRows(), corrupted, 'refusal neither repairs the selected body nor writes more publication records');
     assert.deepEqual(await publicationPaths(), namesBefore);
-    const unrelated = await client.attach(sibling.ref);
-    assert.deepEqual(unrelated.ref, sibling.ref);
     assert.deepEqual(await unrelated.result('answer').all(), [{id: 19}]);
     await client.close();
     client = undefined;

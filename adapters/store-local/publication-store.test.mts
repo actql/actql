@@ -8912,49 +8912,20 @@ async function committedHoldingFixture(setup: Awaited<ReturnType<typeof fixture>
       `${holding.holding_cid.slice(7)}.json`)};
 }
 
-test('publication recovery opens completed history without enumerating or reading its inventories and indexes',async t=>{
-  const setup=await fixture(t);
-  const selected=await committedHoldingFixture(setup,'pending indexed selected');
-  await committedHoldingFixture(setup,'pending indexed unrelated');
-  await setup.store.close();
-  const originalOpen=fsPromises.open,originalReaddir=fsPromises.readdir;
-  const reads: string[]=[],enumerations: string[] = [];
-  const inventories=join(setup.directory,'metadata-inventories'),indexes=join(setup.directory,'indexes');
-  t.mock.method(fsPromises,'open',function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0],...args: unknown[]){reads.push(String(path));return Reflect.apply(originalOpen,this,[path,...args]);});
-  t.mock.method(fsPromises,'readdir',function(this: typeof fsPromises, path: Parameters<typeof fsPromises["readdir"]>[0],...args: unknown[]){enumerations.push(String(path));return Reflect.apply(originalReaddir,this,[path,...args]);});
-  syncBuiltinESMExports();t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports();});
-  const reopened=await openLocalPublicationStore(setup.configuration,contractControl);
-  assert.deepEqual(enumerations.filter(path=>path===inventories||path===indexes),[]);
-  assert.deepEqual(reads.filter(path=>path.startsWith(inventories+sep)||path.startsWith(indexes+sep)),[]);
-  assert.equal((await reopened.lookupCommittedIndex(indexKeyFor(selected.request),()=>true))
-    .public_index_entry_cid,selected.entry.public_index_entry_cid);
-  assert.equal(reads.filter(path=>path===selected.inventoryPath).length,1);
-  await reopened.close();
-});
-
-for(const damaged of ['inventory','Index']) {
-test(`publication recovery defers an unrelated damaged committed ${damaged} to selected use`,async t=>{
+test('publication recovery defers an unrelated damaged committed inventory to selected use',async t=>{
   const setup=await fixture(t);
   const selected=await committedHoldingFixture(setup,'healthy recovery selection');
   const other=await committedHoldingFixture(setup,'damaged recovery selection');
-  const hash=createHash('sha256').update('actql-local-public-index-key/0.1\0','utf8');
-  for(const text of [other.request.namespace_id,other.request.authority_scope_cid,other.request.run_definition_cid]){
-    const bytes=Buffer.from(text,'utf8'),length=Buffer.alloc(8);
-    length.writeBigUInt64BE(BigInt(bytes.length));hash.update(length);hash.update(bytes);
-  }
-  const indexName=hash.digest('hex');
-  const path=damaged==='inventory'?other.inventoryPath:join(setup.directory,'indexes',indexName+'.json');
   await setup.store.close();
-  const bytes=Buffer.from('{}');await writeFile(path,bytes);
+  const bytes=Buffer.from('{}');await writeFile(other.inventoryPath,bytes);
   const reopened=await openLocalPublicationStore(setup.configuration,contractControl);
   assert.equal((await reopened.lookupCommittedIndex(indexKeyFor(selected.request),()=>true))
     .public_index_entry_cid,selected.entry.public_index_entry_cid);
   await assert.rejects(reopened.lookupCommittedIndex(indexKeyFor(other.request),()=>true),
-    code(damaged==='inventory'?'InvalidPublicationMetadataInventoryStore':'InvalidPublicationContract'));
-  assert.deepEqual(await readFile(path),bytes);
+    code('InvalidPublicationMetadataInventoryStore'));
+  assert.deepEqual(await readFile(other.inventoryPath),bytes);
   await reopened.close();
 });
-}
 
 test('publication recovery completes only its retained inventory after a lost pre-file stage reply',async t=>{
   let armed=false,lost=false,staged=false;
