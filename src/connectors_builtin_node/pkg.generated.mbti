@@ -20,7 +20,6 @@ import {
   "actql/actql/connectors/mock/model",
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
-  "actql/actql/connectors/snowflake/host_node",
   "actql/actql/connectors_builtin",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
@@ -451,7 +450,7 @@ pub fn client_installed_source_responses_clear(JsInstalledSourceResponses) -> Un
 
 pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsInstalledSourceResponse
 
-pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses
+pub fn client_installed_source_responses_new(Bool) -> JsInstalledSourceResponses
 
 pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
@@ -1126,6 +1125,8 @@ pub fn client_program_bigquery_record_response_loss(@actql/actql/connectors/bigq
 pub fn client_program_bigquery_request_material(@actql/actql/connectors/bigquery/read.JobRequest) -> (String, String, String?, Int32)
 
 pub fn client_program_bigquery_retire_read_borrow(@actql/actql/connectors/bigquery/read.Read) -> Result[Unit, @actql/actql/connectors/bigquery/read.ReadIssue]
+
+pub fn client_program_bigquery_run_http(@actql/actql/connectors/bigquery/read.PreparedRead, @client_row_source_host.RowRun, @actql/actql/connectors/bigquery/catalog.QueryJob, @actql/actql/connectors/bigquery/host_node.JsBigQueryHttpValue, @actql/actql/connectors/bigquery/host_node.JsBigQueryHttpValue) -> @js_async.Promise[@actql/actql/connectors/bigquery/host_node.JsBigQueryHttpValue]
 
 pub fn client_program_bind_compiled_effect_run(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract) -> Result[@run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientEffectCompiledRunIssue]
 
@@ -6007,7 +6008,7 @@ pub fn client_program_snowflake_description_limits(Int32, Int32, Int32, Int32, I
 
 pub fn client_program_snowflake_generate_read_declaration(@description.TableDescription, String, String, String, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @actql/actql/connectors/snowflake/read.ReadIssue]
 
-pub fn client_program_snowflake_managed_read(@actql/actql/connectors/snowflake/read.Read, String, String, String, Int32, Int32, Int32, Int32, Int32, String, (@actql/actql/connectors/snowflake/read.Read) -> Bool) -> @host_node.JsSnowflakeValue
+pub fn client_program_snowflake_managed_read(@actql/actql/connectors/snowflake/read.Read, String, String, String, Int32, Int32, Int32, Int32, Int32, String, (@actql/actql/connectors/snowflake/read.Read) -> Bool) -> @actql/actql/connectors/snowflake/host_node.JsSnowflakeValue
 
 pub fn client_program_snowflake_managed_read_capacity(Array[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 

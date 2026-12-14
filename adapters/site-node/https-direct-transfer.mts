@@ -1,6 +1,9 @@
+import {httpsExactRequestBody, httpsListenerProgress} from '@actql/client-wire';
+import {matchesRequest, mayReply, readBoundedRequest, replyJsonBytes} from '../host-common/http-server-operations.mjs';
+import {openHttpsListener} from './https-listener.mjs';
 import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
-import {createServer, request as httpsRequest} from 'node:https';
+import {request as httpsRequest} from 'node:https';
 import type {ClientRequest, IncomingMessage, OutgoingHttpHeaders, ServerResponse} from 'node:http';
 import type {PeerCertificate, TlsOptions, TLSSocket} from 'node:tls';
 import type {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
@@ -94,42 +97,16 @@ function siteBinding(value: {siteKey: string; siteGeneration: number}) {
 }
 
 function reply(response: ServerResponse, status: number, body: unknown) {
-  const bytes = Buffer.from(JSON.stringify(body), 'utf8');
-  response.writeHead(status, {
-    'content-type': 'application/json',
-    'content-length': String(bytes.byteLength),
-    'cache-control': 'no-store',
-  });
-  response.end(bytes);
+  replyJsonBytes(response, status, Buffer.from(JSON.stringify(body), 'utf8'));
 }
 
 function replyCanonical(response: ServerResponse, status: number, body: string) {
-  const bytes = Buffer.from(body, 'utf8');
-  response.writeHead(status, {
-    'content-type': 'application/json',
-    'content-length': String(bytes.byteLength),
-    'cache-control': 'no-store',
-  });
-  response.end(bytes);
+  replyJsonBytes(response, status, Buffer.from(body, 'utf8'));
 }
 
 async function readControlBody(request: IncomingMessage, maxBytes: number) {
-  const announced = request.headers['content-length'];
-  if (announced !== undefined &&
-      (!/^(0|[1-9][0-9]*)$/.test(announced) ||
-      Number(announced) > maxBytes)) {
-    fail('RemoteTransferControlBodyTooLarge');
-  }
-  const chunks: Buffer[] = [];
-  let length = 0;
-  for await (const chunk of request as AsyncIterable<Buffer>) {
-    length += chunk.byteLength;
-    if (length > maxBytes) fail('RemoteTransferControlBodyTooLarge');
-    chunks.push(chunk);
-  }
-  return new TextDecoder('utf-8', {fatal: true}).decode(
-    Buffer.concat(chunks, length),
-  );
+  const bytes = await readBoundedRequest(request, maxBytes, () => fail('RemoteTransferControlBodyTooLarge'), true);
+  return new TextDecoder('utf-8', {fatal: true}).decode(bytes);
 }
 
 function currentTime(clock: Clock) {
@@ -253,9 +230,7 @@ export async function startHttpsDirectTransferReceiver({
   const base = `/v1/sites/${encodeURIComponent(destinationSiteKey)}/` +
     `generations/${destinationSiteGeneration}/transfers`;
   const entries = new Map<string, Entry>();
-  let admissionClosed = false;
-  let listenerClosed = false;
-  let fullyClosed = false;
+  const progress = httpsListenerProgress();
   let closeInFlight: Promise<boolean> | undefined;
 
   const stateReply = (entry: Entry) => control.replyJson(entry.record);
@@ -315,18 +290,11 @@ export async function startHttpsDirectTransferReceiver({
     return reclaimed;
   };
 
-  const server = createServer({
-    key,
-    cert,
-    ca,
-    requestCert: true,
-    rejectUnauthorized: true,
-    minVersion: 'TLSv1.3',
-  }, async (request, response) => {
+  const listener = await openHttpsListener({key, cert, ca}, host, port, progress, async (request, response) => {
     try {
       const peer = peerFor(request);
-      if (request.method === 'POST' && request.url === base) {
-        if (admissionClosed || request.headers['content-type'] !==
+      if (matchesRequest(request, 'POST', base)) {
+        if (!progress.accepting() || request.headers['content-type'] !==
             'application/json') {
           fail('RemoteTransferUnavailable');
         }
@@ -421,18 +389,15 @@ export async function startHttpsDirectTransferReceiver({
         if (entry.operationInFlight) fail('RemoteTransferBusy');
         if (index !== entry.nextChunk) fail('RemoteTransferChunkOrder');
         const expected = entry.chunks[index]!;
-        const announced = request.headers['content-length'];
-        if (!text(announced) || !/^(0|[1-9][0-9]*)$/.test(announced) ||
-            BigInt(announced) !== expected.byteLength) {
+        const bodyBudget = httpsExactRequestBody(request.headers['content-length'] ?? '', String(expected.byteLength));
+        if (bodyBudget === null) {
           fail('RemoteTransferChunkLengthMismatch');
         }
         const writer = entry.writers[index]!;
-        let received = 0n;
         entry.operationInFlight = true;
         try {
           for await (const frame of request as AsyncIterable<Buffer>) {
-            received += BigInt(frame.byteLength);
-            if (received > expected.byteLength) {
+            if (!bodyBudget.accept(frame.byteLength)) {
               fail('RemoteTransferChunkLengthMismatch');
             }
             for (let offset = 0; offset < frame.byteLength;
@@ -442,7 +407,7 @@ export async function startHttpsDirectTransferReceiver({
               );
             }
           }
-          if (received !== expected.byteLength) {
+          if (!bodyBudget.complete()) {
             fail('RemoteTransferChunkLengthMismatch');
           }
           const body = await writer.sealPhysical();
@@ -520,7 +485,7 @@ export async function startHttpsDirectTransferReceiver({
       }
       fail('RemoteTransferUnavailable');
     } catch (error) {
-      if (!response.headersSent) {
+      if (mayReply(response)) {
         const hidden = (error as {code?: unknown} | undefined)?.code === 'RemoteTransferUnauthorized' ||
           (error as {code?: unknown} | undefined)?.code === 'RemoteTransferUnavailable';
         reply(response, hidden ? 404 : 409, {
@@ -530,21 +495,7 @@ export async function startHttpsDirectTransferReceiver({
         response.destroy(error as Error | undefined);
       }
     }
-  });
-  server.on('clientError', (_error, socket) => socket.destroy());
-  server.once('close', () => { listenerClosed = true; });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, () => {
-      server.off('error', reject);
-      resolve();
-    });
-  });
-  const address = server.address();
-  if (address === null || typeof address === 'string') {
-    server.close();
-    fail('DirectTransferReceiverAddressUnavailable');
-  }
+  }, () => fail('DirectTransferReceiverAddressUnavailable'));
 
   const claim = (requestCid: string): TransferClaim => {
     const entry = entries.get(requestCid);
@@ -564,8 +515,8 @@ export async function startHttpsDirectTransferReceiver({
   };
 
   return Object.freeze({
-    origin: `https://${host}:${address.port}`,
-    port: address.port,
+    origin: listener.origin,
+    port: listener.port,
     claim,
     async consume(requestCid, authorizeConsumer, accept, signal) {
       if (typeof authorizeConsumer !== 'function' ||
@@ -625,19 +576,13 @@ export async function startHttpsDirectTransferReceiver({
       return await persistFailure(entry, {sourceStopped});
     },
     async close() {
-      admissionClosed = true;
-      if (fullyClosed) return false;
+      progress.stopAdmission();
+      if (progress.finished()) return false;
       if (closeInFlight !== undefined) return await closeInFlight;
       const attempt = (async () => {
-        if (!listenerClosed) {
-          await new Promise<void>((resolve, reject) => server.close(error => {
-            if (error) reject(error);
-            else resolve();
-          }));
-          listenerClosed = true;
-        }
+        await listener.closeListener();
         if (entries.size !== 0) fail('RemoteTransferCleanupPending');
-        fullyClosed = true;
+        progress.finish();
         return true;
       })();
       closeInFlight = attempt;

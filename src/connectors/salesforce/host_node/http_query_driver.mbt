@@ -161,7 +161,7 @@ pub fn salesforce_drive_query_http(
 ) -> @js_async.Promise[JsQueryHttpValue] {
   @js_async.Promise::from_async(() => {
     let receipts = new_query_page_receipts()
-    let ports : @salesforce_host.QueryHttpPorts[
+    let ports : @http.QueryHttpPorts[
       JsQueryHttpValue,
       JsQueryHttpValue,
       JsQueryHttpValue,
@@ -208,7 +208,7 @@ pub fn salesforce_drive_query_http(
       finish: () => query_port_call(() => port.finish()),
       interrupt: () => query_port_call(() => port.interrupt()),
     }
-    match @salesforce_host.drive_query_http(ports) {
+    match @http.drive_query_http(ports) {
       Ok(completion) => query_drive_ok(completion, receipts)
       Err(Host(issue)) => query_drive_failed(issue)
       Err(Rejected) =>

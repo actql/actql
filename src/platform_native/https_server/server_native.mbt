@@ -10,7 +10,7 @@ fn supported_ffi() -> Bool {
 }
 
 ///|
-#borrow(host, certificate_path, key_path, client_ca_path)
+#borrow(host, certificate_path, key_path, client_ca_path, statuses, unavailable, stopped)
 extern "C" fn open_ffi(
   host : Bytes,
   host_length : Int32,
@@ -23,6 +23,12 @@ extern "C" fn open_ffi(
   client_ca_path_length : Int32,
   max_request_bytes : Int32,
   max_pending_requests : Int32,
+  statuses : Bytes,
+  statuses_length : Int32,
+  unavailable : Bytes,
+  unavailable_length : Int32,
+  stopped : Bytes,
+  stopped_length : Int32,
 ) -> Server = "actql_native_https_server_open"
 
 ///|

@@ -390,3 +390,15 @@ pub fn client_program_bigquery_job_read_matches_row_run(
 ) -> Bool {
   @bigquery_read.job_read_matches_row_run(value, run, acquisition)
 }
+
+///|
+#export_name("clientProgramBigQueryRunHttp")
+pub fn client_program_bigquery_run_http(
+  prepared : @bigquery_read.PreparedRead,
+  run : @client_row_source_host.RowRun,
+  job : @bigquery_catalog.QueryJob,
+  bounds : @bigquery_node.JsBigQueryHttpValue,
+  ports : @bigquery_node.JsBigQueryHttpValue,
+) -> @js_async.Promise[@bigquery_node.JsBigQueryHttpValue] {
+  @bigquery_node.run_http(prepared, run, job, bounds, ports)
+}

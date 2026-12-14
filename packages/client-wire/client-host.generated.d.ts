@@ -2396,6 +2396,35 @@ export declare function credentialHttpBearerPrefix(): string;
 export declare function credentialHttpAuthorizationHeaders(authenticationForm: boolean,
   presentation: string, secret: string): readonly (readonly [string, string])[];
 
+export declare function httpsRequestBodyBudget(maximum: number): Readonly<{
+  accept(bytes: number): boolean;
+  received(): number;
+  readCount(available: number, quantum: number): number;
+}>;
+export declare function httpsDeclaredBodyFits(value: string, maximum: number): boolean;
+export declare function httpsExactRoute(method: string, path: string, expectedMethod: string, expectedPath: string): boolean;
+export declare function httpsRoutePrefix(method: string, path: string, expectedMethod: string, prefix: string): boolean;
+export declare function httpsExactRequestBody(announced: string, expected: string): Readonly<{
+  accept(bytes: number): boolean;
+  complete(): boolean;
+}> | null;
+export declare function httpsListenerPort(port: number): boolean;
+export declare function httpsListenerProgress(): Readonly<{
+  accepting(): boolean;
+  stopAdmission(): boolean;
+  draining(outstanding: number): boolean;
+  listenerClosed(): boolean;
+  recordListenerClosed(): void;
+  finished(): boolean;
+  finish(): void;
+}>;
+export declare function httpsResponseProgress(): Readonly<{
+  mayReply(headersSent: boolean): boolean;
+  start(status: number, headersSent: boolean, writeHead: () => void): boolean;
+  write(bytes: number): boolean;
+  end(): boolean;
+}>;
+
 export declare function nodeStartupStateRoot(
   hasOverride: boolean, supplied: string,
   resolvePath: (path: string) => string, resolveHome: (relative: string) => string,

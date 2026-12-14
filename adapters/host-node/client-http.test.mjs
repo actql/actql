@@ -359,16 +359,15 @@ test('Client Host rejects missing movement consent and oversized bodies', async 
   });
   await withServer(handler, async base => {
     const path = `${base}/actql/client/0.1/status`;
-    const denied = await fetch(path, {method: 'POST',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify({connection: {mode: 'hybrid', owner: 'cloud',
-        runners: ['runner-a'], consentRefs: [],
-        movementPolicyRef: 'metadata-only'}, ref})});
+    const body = JSON.stringify({connection: {mode: 'hybrid', owner: 'cloud',
+      runners: ['runner-a'], consentRefs: [],
+      movementPolicyRef: 'metadata-only'}, ref}).padEnd(1024);
+    const send = wire => fetch(path, {method: 'POST',
+      headers: {'content-type': 'application/json'}, body: wire});
+    const denied = await send(body);
     assert.equal(denied.status, 403);
     assert.deepEqual(await denied.json(), {code: 'ClientConnectionDenied'});
-    const large = await fetch(path, {method: 'POST',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify({payload: 'x'.repeat(2000)})});
+    const large = await send(body + ' ');
     assert.equal(large.status, 413);
   });
 });

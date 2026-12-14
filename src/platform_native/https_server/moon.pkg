@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/https_server_operation" @https_operation,
   "moonbitlang/core/encoding/utf8",
 }
 

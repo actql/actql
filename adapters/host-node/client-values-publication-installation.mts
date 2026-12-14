@@ -390,7 +390,6 @@ export function bindNodeValuesPublicationInstallation(
     payload.saveReserved();
     payload.startWriting();
     const file = (await payload.allocate()).acquireFile();
-    while (!file.copyNext()) { /* The same synchronous file and export loan. */ }
     return seal(file);
   }
 
