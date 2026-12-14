@@ -4747,9 +4747,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     type EffectRetirementPage = Readonly<{holdings: readonly string[]; next: string | undefined}>;
     type EffectRetirementOwner = Readonly<{token: string; anchor_identity: string}>;
+    type RetireEffectPage = (holdings: readonly string[], drainedOwner?: EffectRetirementOwner) => Promise<void>;
+    type EffectRetirementPorts = Readonly<{
+      current(): void;
+      retire_source: RetireEffectPage;
+      retire_capture: RetireEffectPage;
+      timer(delayMs: number, fire: () => void): () => void;
+    }>;
+    type EffectRetirement = {readonly effectRetirement: unique symbol};
     const effectRetirementRuntime = moon as typeof moon & {
-      clientNodeEffectRetirementDelayMs(stopped: boolean, sourcePending: boolean, capturePending: boolean,
-        failed: boolean): number;
+      clientNewNodeEffectRetirement(enabled: boolean, readSource: (after: string) => EffectRetirementPage,
+        readCapture: (after: string) => EffectRetirementPage, report: (cause: unknown) => void): EffectRetirement;
+      clientProbeNodeEffectRetirement(original: EffectRetirement): boolean;
+      clientStartNodeEffectRetirement(original: EffectRetirement, ports: EffectRetirementPorts): Promise<void> | undefined;
+      clientStopNodeEffectRetirement(original: EffectRetirement): void;
+      clientDrainNodeEffectRetirement(original: EffectRetirement, ports: EffectRetirementPorts,
+        stoppedOwner: () => EffectRetirementOwner): Promise<void>;
       clientReadNodeEffectSourceRetirementPage(journal: typeof canonicalJournal.scopedFacts, after: string): unknown;
       clientFundNodeEffectCaptureConstruction(plaintext: number, maximum: number, fund: (bytes: bigint) => boolean): boolean;
       clientMatchNodeEffectCaptureLocator(expected: EffectCaptureLocator, observed: EffectCaptureLocator): boolean;
@@ -4773,17 +4786,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
     function readEffectRetirementPage(after: string): EffectRetirementPage {
       selectedJournalOwner.assertCurrent();
-      const page = checked(effectRetirementRuntime.clientReadNodeEffectSourceRetirementPage(
-        canonicalJournal.scopedFacts, after)) as Readonly<{holdings: readonly string[]; next: unknown}>;
-      return {holdings: page.holdings, next: runtimeUnboxedReferenceOption(page.next) as string | undefined};
+      return checked(effectRetirementRuntime.clientReadNodeEffectSourceRetirementPage(
+        canonicalJournal.scopedFacts, after)) as EffectRetirementPage;
     }
     function readEffectCaptureRetirementPage(after: string): EffectRetirementPage {
       selectedJournalOwner.assertCurrent();
-      const page = checked(effectRetirementRuntime.clientReadNodeEffectCaptureRetirementPage(
-        canonicalJournal.scopedFacts, after)) as Readonly<{holdings: readonly string[]; next: unknown}>;
-      return {holdings: page.holdings, next: runtimeUnboxedReferenceOption(page.next) as string | undefined};
+      return checked(effectRetirementRuntime.clientReadNodeEffectCaptureRetirementPage(
+        canonicalJournal.scopedFacts, after)) as EffectRetirementPage;
     }
-    async function initializeCanonicalPublication(coldEffectPage?: EffectRetirementPage) {
+    const effectRetirement = effectRetirementRuntime.clientNewNodeEffectRetirement(
+      !retainedHttpsCheckpoints && !retainedHttpsReadOnly, readEffectRetirementPage, readEffectCaptureRetirementPage,
+      (cause: unknown) => diagnostic('effect_capture_retirement_failed', {cause}));
+    async function initializeCanonicalPublication() {
     const local = {...installation, publisher: publisher ?? await openCanonicalPublisher()};
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
     const privateEvidenceKey = installedResultEvidenceKey({effectInstallation, mockAccount});
@@ -8581,11 +8595,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       try {diagnostic('effect_capture_retirement_failed', {cause});}
       catch { /* Diagnostic delivery cannot prevent reclamation or closing the Store. */ }
     }
-    async function retireEffectSourcePage(after: string, drainedOwner?: EffectRetirementOwner,
-        initialPage?: EffectRetirementPage) {
-      effectRetirementCurrent();
-      const {holdings, next} = initialPage ?? readEffectRetirementPage(after);
-      if (holdings.length === 0) return next;
+    async function retireEffectSourcePage(holdings: readonly string[], drainedOwner?: EffectRetirementOwner) {
       const eligible: string[] = [];
       effectRetirementRuntime.clientRunNodeEffectSourceRetirementPage(holdings, (holding: string) => {
         eligible.push(holding);
@@ -8661,11 +8671,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           reportEffectRetirementFailure(cause);
         } finally {workspace.close(work, failure);}
       }
-      return next;
     }
-    async function retireEffectCapturePage(after: string, drainedOwner?: EffectRetirementOwner) {
-      effectRetirementCurrent();
-      const {holdings, next} = readEffectCaptureRetirementPage(after);
+    async function retireEffectCapturePage(holdings: readonly string[], drainedOwner?: EffectRetirementOwner) {
       for (const key of holdings) {
         const work: HostRequest<'wait'> = {ref: {...scope, runDefinitionCid: ''},
           principalId: local.principal, connection: recoveryConnection, since: null, until: null};
@@ -8740,7 +8747,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           reportEffectRetirementFailure(cause);
         } finally {workspace.close(work, failure);}
       }
-      return next;
     }
     function retireModelOriginalsPage(at: string) {
       return modelRetirementRuntime.clientAdvanceNodeOriginalModelRetirement(
@@ -8769,35 +8775,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const modelRecovery = Symbol('Model recovery');
     let modelRetirementAt = Infinity;
     let modelRecoveryStopped = false;
-    let effectRetirementTimer: ReturnType<typeof setTimeout> | undefined;
-    let effectRetirementFlight: Promise<void> | undefined;
-    let effectRetirementAfter: string | undefined = '';
-    let effectCaptureRetirementAfter: string | undefined = '';
-    async function retireNextEffectPage(initialPage?: EffectRetirementPage) {
-      let pageFailed = false;
-      try {
-        if (effectRetirementAfter !== undefined) {
-          effectRetirementAfter = await retireEffectSourcePage(effectRetirementAfter, undefined, initialPage);
-        } else if (effectCaptureRetirementAfter !== undefined) {
-          effectCaptureRetirementAfter = await retireEffectCapturePage(effectCaptureRetirementAfter);
-        }
-      } catch (cause) {
-        pageFailed = true;
-        reportEffectRetirementFailure(cause);
-      } finally {
-        effectRetirementFlight = undefined;
-        continueEffectRetirement(pageFailed);
-      }
-    }
-    function continueEffectRetirement(failed = false) {
-      const delayMs = effectRetirementRuntime.clientNodeEffectRetirementDelayMs(modelRecoveryStopped,
-        effectRetirementAfter !== undefined, effectCaptureRetirementAfter !== undefined, failed);
-      if (delayMs === 0) return;
-      effectRetirementTimer = setTimeout(() => {
-        effectRetirementFlight = retireNextEffectPage();
-      }, delayMs);
-      effectRetirementTimer.unref();
-    }
+    const effectRetirementPorts: EffectRetirementPorts = {
+      current: effectRetirementCurrent,
+      retire_source: retireEffectSourcePage,
+      retire_capture: retireEffectCapturePage,
+      timer(delayMs, fire) {
+        const timer = setTimeout(fire, delayMs);
+        timer.unref();
+        return () => clearTimeout(timer);
+      },
+    };
     function armCheckpointRecoveryTimer() {
       clearTimeout(checkpointRecoveryTimer);
       const nowMs = Date.parse(now());
@@ -9203,7 +9190,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         modelRecoveryStopped = true;
         clearTimeout(checkpointRecoveryTimer);
         scheduledCheckpointRecovery.clear();
-        clearTimeout(effectRetirementTimer);
+        effectRetirementRuntime.clientStopNodeEffectRetirement(effectRetirement);
         await dispatch.drain(observation?.waitForDeliveries);
         await resumeOperations.drain(pendingModelResumes);
         await Promise.allSettled([...sourceCaptureRetirements.values()].map(({completion}) => completion));
@@ -9214,21 +9201,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           } catch (cause) {reportSourceCaptureRetirementFailure(ref, cause);}
         }
         if (sourceCaptureRetirements.size !== 0) throw clientOperationError('PublicationStoreCleanupPending');
-        await effectRetirementFlight;
-        if (!retainedHttpsCheckpoints && !retainedHttpsReadOnly) {
-          try {
+        await effectRetirementRuntime.clientDrainNodeEffectRetirement(effectRetirement, effectRetirementPorts,
+          () => {
             const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
-            const drainedOwner = {token: owner.token, anchor_identity: owner.identity};
-            // Retry the first page after draining local Runs, then spend one
-            // more page at the live sweep's cursor (or at the next fresh page).
-            const next = await retireEffectSourcePage('', drainedOwner);
-            const after = effectRetirementAfter || next;
-            if (after !== undefined) await retireEffectSourcePage(after, drainedOwner);
-            const nextCapture = await retireEffectCapturePage('', drainedOwner);
-            const captureAfter = effectCaptureRetirementAfter || nextCapture;
-            if (captureAfter !== undefined) await retireEffectCapturePage(captureAfter, drainedOwner);
-          } catch (cause) {reportEffectRetirementFailure(cause);}
-        }
+            return {token: owner.token, anchor_identity: owner.identity};
+          });
         modelRuntimeClosing = true;
         if (installedDecider?.decisionBudget.cleanupPending()) {
           throw clientOperationError('ExecutionAuthorizationCleanupPending');
@@ -9239,8 +9216,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closePublicationStore: local.publisher.view.close,
     };
     if (!retainedHttpsCheckpoints && !retainedHttpsReadOnly) {
-      effectRetirementFlight = retireNextEffectPage(coldEffectPage);
-      await effectRetirementFlight;
+      await effectRetirementRuntime.clientStartNodeEffectRetirement(effectRetirement, effectRetirementPorts);
       recoverApprovedContinuations(true);
       recoverDirectModels();
       modelRetirementAt = performance.now();
@@ -9263,23 +9239,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     let publicationFlight: ReturnType<typeof initializeCanonicalPublication> | undefined;
     let active: Awaited<ReturnType<typeof initializeCanonicalPublication>> | undefined;
-    let coldEffectPage: EffectRetirementPage | undefined;
-    try {coldEffectPage = readEffectRetirementPage('');}
-    catch (cause) {diagnostic('effect_capture_retirement_failed', {cause});}
     function activatePublication() {
       current();
-      return publicationFlight ??= initializeCanonicalPublication(coldEffectPage).then(result => {
+      return publicationFlight ??= initializeCanonicalPublication().then(result => {
         active = result;
         return result;
       });
     }
-    if (coldEffectPage !== undefined) {
-      const captures = readEffectCaptureRetirementPage('');
-      if (coldEffectPage.holdings.length !== 0 || coldEffectPage.next !== undefined ||
-          captures.holdings.length !== 0 || captures.next !== undefined) {
-        await activatePublication();
-      }
-    }
+    if (effectRetirementRuntime.clientProbeNodeEffectRetirement(effectRetirement)) await activatePublication();
     const port = bindInstalledLocalPort(requestPreparation, [localConnectionPorts,
       async (_, perform) => perform((await activatePublication()).ingress), () => active?.ingress], {
       withOperation,
