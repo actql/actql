@@ -306,9 +306,20 @@ pub fn SqliteRecordWriteLoan::stage(
 ) -> Bool {
   self.records.require_current()
   match expected_revision {
-    None => sqlite_insert_record(self.insert, namespace_name, key, body)
-    Some(revision) =>
-      sqlite_change_record(self.replace, namespace_name, key, revision, body)
+    None => {
+      let mutation : @batch.RecordMutation = InsertRecord
+      mutation.changed_rows(
+        sqlite_insert_record(self.insert, namespace_name, key, body),
+      )
+      is Ok(_)
+    }
+    Some(revision) => {
+      let mutation : @batch.RecordMutation = ReplaceRecord(revision)
+      mutation.changed_rows(
+        sqlite_change_record(self.replace, namespace_name, key, revision, body),
+      )
+      is Ok(_)
+    }
   }
 }
 
@@ -333,9 +344,13 @@ pub fn SqliteRecordWriteLoan::replace_exact_at(
       statement
     }
   }
-  sqlite_replace_exact_record(
-    statement, namespace_name, key, original, revision, body,
+  let mutation : @batch.RecordMutation = ReplaceRecord(original.revision)
+  mutation.changed_rows(
+    sqlite_replace_exact_record(
+      statement, namespace_name, key, original, revision, body,
+    ),
   )
+  is Ok(_)
 }
 
 ///|
@@ -346,13 +361,17 @@ pub fn SqliteRecordWriteLoan::remove_exact(
   original : SqliteRecordPoint,
 ) -> Bool {
   self.records.require_current()
-  sqlite_change_record(
-    self.remove,
-    namespace_name,
-    key,
-    original.revision,
-    original.body,
+  let mutation : @batch.RecordMutation = RemoveRecord(original.revision)
+  mutation.changed_rows(
+    sqlite_change_record(
+      self.remove,
+      namespace_name,
+      key,
+      original.revision,
+      original.body,
+    ),
   )
+  is Ok(_)
 }
 
 ///|
@@ -363,7 +382,11 @@ pub fn SqliteRecordWriteLoan::insert_if_absent(
   body : Bytes,
 ) -> Bool {
   self.records.require_current()
-  sqlite_insert_record(self.insert_if_absent, namespace_name, key, body)
+  let mutation : @batch.RecordMutation = InsertRecord
+  mutation.changed_rows(
+    sqlite_insert_record(self.insert_if_absent, namespace_name, key, body),
+  )
+  is Ok(_)
 }
 
 ///|
@@ -537,31 +560,72 @@ extern "js" fn sqlite_point_exact(
 ) -> SqliteRow = "(statement, namespaceName, key, revision, body) => statement.get(namespaceName, key, revision, body)"
 
 ///|
-extern "js" fn sqlite_insert_record(
+extern "js" fn sqlite_insert_record_changes(
   statement : SqliteStatement,
   namespace_name : String,
   key : String,
   body : Bytes,
-) -> Bool = "(statement, namespaceName, key, body) => statement.run(namespaceName, key, body).changes === 1"
+) -> SqliteValue = "(statement, namespaceName, key, body) => statement.run(namespaceName, key, body).changes"
 
 ///|
-extern "js" fn sqlite_change_record(
+fn sqlite_insert_record(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  body : Bytes,
+) -> Int64 {
+  sqlite_affected_row_count(
+    sqlite_insert_record_changes(statement, namespace_name, key, body),
+  )
+}
+
+///|
+extern "js" fn sqlite_change_record_changes(
   statement : SqliteStatement,
   namespace_name : String,
   key : String,
   revision : Int64,
   body : Bytes,
-) -> Bool = "(statement, namespaceName, key, revision, body) => statement.run(namespaceName, key, revision, body).changes === 1"
+) -> SqliteValue = "(statement, namespaceName, key, revision, body) => statement.run(namespaceName, key, revision, body).changes"
 
 ///|
-extern "js" fn sqlite_replace_exact_record(
+fn sqlite_change_record(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Int64 {
+  sqlite_affected_row_count(
+    sqlite_change_record_changes(statement, namespace_name, key, revision, body),
+  )
+}
+
+///|
+extern "js" fn sqlite_replace_exact_record_changes(
   statement : SqliteStatement,
   namespace_name : String,
   key : String,
   original : SqliteRecordPoint,
   revision : Int64,
   body : Bytes,
-) -> Bool = "(statement, namespaceName, key, original, revision, body) => statement.run(namespaceName, key, original.revision, original.body, revision, body).changes === 1"
+) -> SqliteValue = "(statement, namespaceName, key, original, revision, body) => statement.run(namespaceName, key, original.revision, original.body, revision, body).changes"
+
+///|
+fn sqlite_replace_exact_record(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  original : SqliteRecordPoint,
+  revision : Int64,
+  body : Bytes,
+) -> Int64 {
+  sqlite_affected_row_count(
+    sqlite_replace_exact_record_changes(
+      statement, namespace_name, key, original, revision, body,
+    ),
+  )
+}
 
 ///|
 extern "js" fn sqlite_row_missing(row : SqliteRow) -> Bool = "(row) => row === undefined"
@@ -611,3 +675,6 @@ extern "js" fn sqlite_point_bindings(
   remember : (NodeSqliteLoanIdentity, String, String, SqliteValue, SqliteValue) -> SqliteObservedHeader,
   match_exact : (SqliteExactGuards) -> Bool,
 ) -> SqlitePointBindings = "(bind, bindWrite, observe, copy, remember, matchExact) => ({bind, bindWrite, observe, copy, remember, matchExact})"
+
+///|
+extern "js" fn sqlite_affected_row_count(value : SqliteValue) -> Int64 = "(value) => Number.isSafeInteger(value) ? BigInt(value) : -1n"

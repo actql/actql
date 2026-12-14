@@ -114,7 +114,9 @@ pub(all) enum RecordMutation {
   ReplaceRecord(Int64)
   RemoveRecord(Int64)
 }
+pub fn RecordMutation::acknowledged_revision(Self) -> Int64
 pub fn RecordMutation::admit(Self, Int64, Int64) -> Result[Unit, MutationIssue]
+pub fn RecordMutation::changed_rows(Self, Int64) -> Result[Unit, MutationIssue]
 pub fn RecordMutation::outcome(Self, Int32, Int32, Int64, Bool, Bool) -> Result[Int64, MutationIssue]
 pub fn RecordMutation::select(Self) -> MutationStatement
 

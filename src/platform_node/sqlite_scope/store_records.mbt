@@ -22,23 +22,27 @@ pub fn client_prepare_node_sqlite_store_writes(
       )
     },
     (namespace_name, key, body) => {
-      guard sqlite_insert_record(insert, namespace_name, key, body) else {
-        sqlite_store_write_not_applied()
-        return 0L
-      }
-      0L
+      let mutation : @batch.RecordMutation = InsertRecord
+      sqlite_store_mutation_revision(
+        mutation,
+        sqlite_insert_record(insert, namespace_name, key, body),
+      )
     },
     (namespace_name, key, revision, body) => {
-      guard sqlite_change_record(replace, namespace_name, key, revision, body) else {
-        sqlite_store_write_not_applied()
-        return 0L
-      }
-      revision + 1L
+      let mutation : @batch.RecordMutation = ReplaceRecord(revision)
+      sqlite_store_mutation_revision(
+        mutation,
+        sqlite_change_record(replace, namespace_name, key, revision, body),
+      )
     },
     (namespace_name, key, revision, body) => {
-      guard sqlite_change_record(remove, namespace_name, key, revision, body) else {
-        return sqlite_store_write_not_applied()
-      }
+      let mutation : @batch.RecordMutation = RemoveRecord(revision)
+      ignore(
+        sqlite_store_mutation_revision(
+          mutation,
+          sqlite_change_record(remove, namespace_name, key, revision, body),
+        ),
+      )
     },
   )
 }
@@ -91,10 +95,17 @@ pub fn client_prepare_node_sqlite_store_metadata(
       sqlite_selected_ordinal(sqlite_store_get_one(last_claim, namespace_name))
     },
     (namespace_name, key, ordinal) => {
-      let changes = sqlite_insert_store_claim(
-        insert_claim, namespace_name, key, ordinal,
+      let mutation : @batch.RecordMutation = InsertRecord
+      ignore(
+        sqlite_store_mutation_revision(
+          mutation,
+          sqlite_affected_row_count(
+            sqlite_insert_store_claim(
+              insert_claim, namespace_name, key, ordinal,
+            ),
+          ),
+        ),
       )
-      guard changes == 1.0 else { return sqlite_store_write_not_applied() }
     },
     (scope, rows, bytes) => {
       guard publication else { return sqlite_publication_scope_required() }
@@ -205,7 +216,18 @@ extern "js" fn sqlite_remember_definition(
 ) -> SqliteObservedHeader = "(points, scope, key, row) => points.remember(scope, 'client_runs', key, row.revision, row['length(body)'])"
 
 ///|
-extern "js" fn sqlite_store_write_not_applied() -> Unit =
+fn sqlite_store_mutation_revision(
+  mutation : @batch.RecordMutation,
+  changes : Int64,
+) -> Int64 {
+  match mutation.changed_rows(changes) {
+    Ok(_) => mutation.acknowledged_revision()
+    Err(_) => sqlite_store_write_not_applied()
+  }
+}
+
+///|
+extern "js" fn sqlite_store_write_not_applied() -> Int64 =
   #|() => { throw new Error('LocalSqliteRecordWriteNotApplied'); }
 
 ///|
@@ -226,11 +248,7 @@ extern "js" fn sqlite_insert_store_claim(
   namespace_name : String,
   key : String,
   ordinal : Int64,
-) -> Double =
-  #|(statement, namespaceName, key, ordinal) => {
-  #|  const {changes} = statement.run(namespaceName, key, ordinal);
-  #|  return typeof changes === 'number' ? changes : -1;
-  #|}
+) -> SqliteValue = "(statement, namespaceName, key, ordinal) => statement.run(namespaceName, key, ordinal).changes"
 
 ///|
 extern "js" fn sqlite_evidence_operands_present(

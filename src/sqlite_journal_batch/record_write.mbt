@@ -94,6 +94,31 @@ pub fn RecordMutation::admit(
 }
 
 ///|
+/// Interpret the count from the original write, regardless of which SQLite
+/// driver executed its statement.
+pub fn RecordMutation::changed_rows(
+  self : RecordMutation,
+  changes : Int64,
+) -> Result[Unit, MutationIssue] {
+  if changes == 1L {
+    Ok(())
+  } else if self is InsertRecord {
+    Err(MutationUnexpectedCount)
+  } else {
+    Err(MutationCollision)
+  }
+}
+
+///|
+/// Return the revision after an admitted original write has been acknowledged.
+pub fn RecordMutation::acknowledged_revision(self : RecordMutation) -> Int64 {
+  match self {
+    ReplaceRecord(revision) => revision + 1L
+    _ => 0L
+  }
+}
+
+///|
 pub fn RecordMutation::outcome(
   self : RecordMutation,
   status : Int32,
@@ -114,14 +139,11 @@ pub fn RecordMutation::outcome(
     }
     return Err(MutationSqlFailure)
   }
-  if stepped && changes != 1L {
-    return Err(
-      if self is InsertRecord {
-        MutationUnexpectedCount
-      } else {
-        MutationCollision
-      },
-    )
+  if stepped {
+    match self.changed_rows(changes) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   if finished != SQLITE_OK {
     return Err(
@@ -135,8 +157,5 @@ pub fn RecordMutation::outcome(
   if reply_lost {
     return Err(MutationReplyLost)
   }
-  match self {
-    ReplaceRecord(revision) => Ok(revision + 1L)
-    _ => Ok(0L)
-  }
+  Ok(self.acknowledged_revision())
 }
