@@ -24,10 +24,7 @@ pub fn admit_utf8_length(
   text : String,
   limit : Int32,
 ) -> Result[Int32, Utf8AdmissionIssue] {
-  match admit_utf8_length64(text, limit.to_int64()) {
-    Ok(bytes) => Ok(bytes.to_int())
-    Err(issue) => Err(issue)
-  }
+  scan_utf8_length(text, limit.to_int64(), 2147483647, Int64::to_int)
 }
 
 ///|
@@ -50,6 +47,16 @@ fn admit_utf8_window(
   limit : Int64,
   window : Int32,
 ) -> Result[Int64, Utf8AdmissionIssue] {
+  scan_utf8_length(text, limit, window, x => x)
+}
+
+///|
+fn[Length] scan_utf8_length(
+  text : String,
+  limit : Int64,
+  window : Int32,
+  length : (Int64) -> Length,
+) -> Result[Length, Utf8AdmissionIssue] {
   if limit < 0 || window < 4 {
     return Err(InvalidLimit)
   }
@@ -63,7 +70,7 @@ fn admit_utf8_window(
     ascii_index += 1
   }
   if ascii_index == text.length() {
-    return Ok(ascii_index.to_int64())
+    return Ok(length(ascii_index.to_int64()))
   }
   let consumed = ascii_index / window * window
   let mut remaining = limit - consumed.to_int64()
@@ -94,5 +101,5 @@ fn admit_utf8_window(
     used += width
     index = next
   }
-  Ok(limit - remaining + used.to_int64())
+  Ok(length(limit - remaining + used.to_int64()))
 }
