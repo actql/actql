@@ -17,7 +17,7 @@ import {projectRestConnector} from '../../scripts/connector-authoring.mjs';
 const definition = {registration: 'explicit-rest', revision: 'one',
   profileVersion: 'actql-installed-explicit-rest/0.1', origin: 'https://explicit.invalid',
   auth: {kind: 'bearer'}, authoredViewsWire: '{"views":[]}', sources: [{resource: 'records',
-    fields: [{name: 'id', type: 'string', nullable: false}], read: {path: '/records'},
+    fields: [{name: 'id', type: 'string', nullable: false}], read: {method: 'GET', path: '/records'},
     pagination: {kind: 'none', items: []}, limits: {maxPageRows: 2, maxPageBytes: 1024,
       maxPages: 2, maxRows: 3, maxNodes: 128, maxDepth: 8, maxCursorBytes: 64}}]};
 const profile = {version: definition.profileVersion, connectorId: 'original-rest',
@@ -105,11 +105,16 @@ test('REST factory forwards the same managed CA bytes to its original Site servi
     maxNodes: 256, maxDepth: 16, maxCursorBytes: 128, maxTotalResponseBytes: 8192,
     pageSize: 4, maxIdentityBytes: 128, maxTargetBytes: 1024, maxValueNodes: 256,
     maxValueTextBytes: 2048, maxRowsWireBytes: 8192, maxRowsWireNodes: 512,
-    maxRowsWireDepth: 32, maxSecretBytes: 1024};
+    maxRowsWireDepth: 32, maxSecretBytes: 1024, maxDeclarationBytes: 4096, maxDeclarationNodes: 1000};
+  const require = createRequire(new URL('../../packages/local-node/package.json', import.meta.url));
+  const moon = require('@actql/local-node/runtime');
   const installation = {}, sourceInitialization = {prepareAuthoredDeclaration(wire) {
     assert.equal(this, sourceInitialization);assert.equal(wire, definition.authoredViewsWire);
-    return {declaration: {}, declared: {views: [{fields: ['id']}]}, environment: {wire: 'original'}};
-  },prepareReadTarget() {assert.fail('No target construction before original Site refusal');}};
+    return {declaration: {}, declared: {views: [{resource: 'records', fields: ['id']}]}, environment: {wire: 'original'}};
+  }, prepareReadTarget(material) {
+    assert(material.capacity());
+    return material.project();
+  }};
   const services = {
     sourceReaderImplementationProfile() {return policy;},
     sourceReaderImplementation() {return {capacity: {}, runAcquisitionLimits: {}};},
@@ -119,7 +124,7 @@ test('REST factory forwards the same managed CA bytes to its original Site servi
     }, createSourceReader() {assert.fail('No Reader before original Site');},
   };
   await assert.rejects(createInstalledRestSource(definition).load(profile, {installationServices: services,
-    sourceInitialization, installation, moon: {clientProgramInstalledSourceConstructionCapacity() {return {$tag:1,_0:{}};}}, resolveSecret() {},
+    sourceInitialization, installation, moon, resolveSecret() {},
     configurationReader: {readJson: async () => site, readText() {}, readOriginalBytes: async () => ca}}),
     cause => cause === sentinel);
 });
@@ -217,8 +222,10 @@ async function observeDemand(f,{refusal,beforeConfiguration}={}) {
   // refuses; it is not an actual Common grant, Ledger or physical backing.
   const require = createRequire(new URL('../../packages/local-node/package.json', import.meta.url));
   const originalRuntime = require('@actql/local-node/runtime');
-  for (const name of ['clientProgramRowSourceAdmitGetRead', 'clientProgramRowSourceGetReadMetadata',
+  for (const name of ['clientProgramRestReadAcceptsStatus',
+    'clientProgramRowSourceAdmitGetRead', 'clientProgramRowSourceGetReadMetadata',
     'clientProgramRowSourceGetReadCapacity', 'clientProgramRowSourceGetPageCapacity',
+    'clientProgramRowSourceAdmitGetDefinition', 'clientProgramRowSourceGetDefinitionCapacity',
     'clientProgramRowSourceGetReadPage', 'clientProgramRowSourceGetPageFrame',
     'clientProgramRowSourceGetReadIssueCode', 'clientProgramInstalledSourceConstructionCapacity',
     'clientProgramComposeInstalledSourceConstructionCapacity', 'clientProgramRowSourceGetRequestCapacity']) {
@@ -254,7 +261,7 @@ test('standard REST supplies exact immutable target DATA while approval keeps it
     const source=f.definition.sources[index],fields=source.fields.map(field=>field.name);
     assert.deepEqual(target,{connectorRegistration:f.definition.registration,connectorRevision:f.definition.revision,
       catalogCid:prepared.declared.catalog_cid,originalStringsCid:input.originalStringsCid,
-      origin:f.definition.origin,path:JSON.parse(source.readWire).path,resource:source.resource,fields});
+      origin:f.definition.origin,path:source.read.path,resource:source.resource,fields});
     assert(Object.isFrozen(target));assert(Object.isFrozen(target.fields));
     assert.equal(siteInput.admitsApprovalTarget(target,source.resource),true);
     assert.equal(siteInput.admitsApprovalTarget({...target,path:'/foreign'},source.resource),false);
@@ -313,7 +320,7 @@ test('REST target DATA uses the same Source original quote before construction a
   const f=demandFixture(authored),probe=await observeDemand(f,{beforeConfiguration({initialization,moon}) {
     initialization.prepareReadTarget=()=>assert.fail('No replacement Source constructor');
     moon.clientProgramInstalledSourceConstructionCapacity=()=>assert.fail('No replacement capacity method');
-    for (const name of ['clientProgramRowSourceAdmitGetRead',
+    for (const name of ['clientProgramRowSourceAdmitGetDefinition',
       'clientProgramComposeInstalledSourceConstructionCapacity', 'clientProgramRowSourceGetReadPage']) {
       moon[name]=()=>assert.fail('No replacement original GET method after configuration await');
     }
@@ -328,13 +335,13 @@ test('REST target DATA uses the same Source original quote before construction a
   assert.deepEqual(o.construction,['quote','compose','compose','reserve','project','quote']);
   assert.equal(o.rowSource.physicalTarget,o.retainedTarget.targets);
   for (const [index,request] of o.retainedTarget.requests.entries()) {
-    assert.equal(request.path,JSON.parse(f.definition.sources[index].readWire).path);
+    assert.equal(request.path,f.definition.sources[index].read.path);
     assert.equal(request.pairs,1);assert.equal(request.headers,1);
     assert(Object.isFrozen(request));assert.equal(typeof request.page,'function');
     assert.equal(typeof request.capacityOption,'function');
     assert.deepEqual(request.page(3,2,'original-cursor'),{method:'GET',
-      path:JSON.parse(f.definition.sources[index].readWire).path,
-      query:[['after','original-cursor']],headers:[['accept','application/json']],responseHeaders:[]});
+      path:f.definition.sources[index].read.path,
+      query:[['after','original-cursor']],headers:[['accept','application/json']],responseHeaders:['retry-after']});
   }
   assert(Object.isFrozen(o.retainedTarget.requests));
   assert(o.implementation.requestConstruction.capacity);

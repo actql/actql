@@ -1,6 +1,5 @@
-// Actual Common Catalog/check/lowering consumers. The final capture component
-// also supplies the original collection Reference issuer and fresh Content
-// Store. Account/resource ports remain explicit; no approval or target send.
+// Actual Common Catalog/check/lowering consumers with explicit Account and resource ports.
+// The installed Host cases cover durable capture and approval.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile, mkdtemp} from 'node:fs/promises';
@@ -19,31 +18,16 @@ import {createInstalledRowEffect, installedRowEffectOwnerBinding,
 import {installUpdateTargetOriginals} from '../../../host-node/installed-update-originals.mjs';
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 import {installNodeContentRun} from '../../../host-node/installed-content-run.mjs';
-import {prepareLocalFileStoreTarget} from './local-file-store-target.mjs';
-import {createNodeHostEntry} from '../../../host-node/entry.mjs';
-import {installStrategyContributions} from '../../../connectors-builtin/strategy.generated.mjs';
-import {withLocalExecutionPauseHandler} from '../../../local-node/retained-store.mjs';
-import {openLocalPublicationStore} from '../../../store-local/publication-store.mjs';
-import {acquiredEffectPublicationAdmission,sourceFreeContentEffectPublicationPlan,localContractLimits,localOutputLimits} from '../../../host-node/local-values-plan.mjs';
-import {createLocalFileStoreDriver,LOCAL_STORE_LIMITS} from './installed-project-file-effects.mjs';
-import {admitCompletedEffectfulRecoveryRecord, releaseCompletedRunPreparedPayloads} from '../../../host-common/completed-run-publication.mjs';
 
 type OwnerInput = Parameters<typeof createInstalledRowEffect>[0];
-type DriverInput = Parameters<typeof createLocalFileStoreDriver>[0];
 type OwnerFixture = Awaited<ReturnType<typeof storeOwnerFixture>>;
 type OwnerScenario = {withMapping?: boolean; driverKinds?: string[]; continuationBinding?: OwnerInput['continuationBinding'];
-  serializationOptions?: string; authoredResult?: boolean; withCollection?: boolean; requestBoundary?: Error;
-  inspectRequest?: (facts: unknown) => void; withLocalDriver?: boolean; withContentContracts?: boolean};
+  serializationOptions?: string; authoredResult?: boolean; requestBoundary?: Error;
+  inspectRequest?: (facts: unknown) => void; withContentContracts?: boolean};
 type Prepared = ReturnType<typeof fixture> & {serializationOptions?: string; authoredResult?: boolean};
 type CapturedInput = Parameters<OwnerFixture['owner']['prepareCaptured']>[0];
-type Captured = NonNullable<Awaited<ReturnType<OwnerFixture['owner']['prepareCaptured']>>>;
 type Family = ReturnType<ReturnType<typeof installNodeContentRun>['effectFamily']>;
-type FamilyPause = Parameters<Family['handlePause']>[0];
 type FamilyInput = Parameters<ReturnType<typeof installNodeContentRun>['effectFamily']>[0];
-type ContentStore = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-type Execution = Awaited<ReturnType<ReturnType<typeof createNodeHostEntry>['runCapturedEffectComputation']>>;
-type EffectAdmission = Parameters<typeof acquiredEffectPublicationAdmission>[0];
-type EffectPlan = Parameters<typeof sourceFreeContentEffectPublicationPlan>[0];
 type PlanCommand = {contract: string; target: unknown; input: Record<string, unknown>; from: {result: string}};
 type PlanStage = {id: string; effects?: Record<string, {command: PlanCommand}>;
   results: Record<string, {fields: string[]; from: string}>;
@@ -180,13 +164,11 @@ test('actual Local STORE refuses missing or wrong typed inputs and conflicting o
 });
 
 async function storeOwnerFixture({withMapping=true,driverKinds=['command'],continuationBinding,serializationOptions='',authoredResult=false,
-  withCollection=false,requestBoundary,inspectRequest,withLocalDriver=false,
-  withContentContracts=false}: OwnerScenario = {}) {
+  requestBoundary,inspectRequest,withContentContracts=false}: OwnerScenario = {}) {
   const f={...fixture(),serializationOptions,authoredResult},mapping=JSON.parse(f.data.mappingWire),command=JSON.parse(f.data.commandWire);
   // The fixture owns one actual installed sequence-contract admission, just
   // as the normal Host retains its original selection before creating Content.
-  // Every family/cold context below borrows this SAME original; no provider or
-  // runtime method reinterprets a registry wire or creates a replacement cache.
+  // The family context borrows this original sequence-contract admission.
   let contentBodies;
   if(withContentContracts){
     const [registryWire,aoaWire]=await Promise.all([
@@ -200,37 +182,22 @@ async function storeOwnerFixture({withMapping=true,driverKinds=['command'],conti
     contentBodies=Object.freeze({registry,values,fragment,ordered});
   }
   const unavailable=()=>assert.fail('Selection validation cannot perform provider work');
-  const target=withCollection?prepareLocalFileStoreTarget(moon,{...options,declaredWire:f.wire,
-    scopeCid:'sha256:'+'3'.repeat(64),authorityScopeCid:'sha256:'+'a'.repeat(64),
-    maxNodes:16384,maxDepth:64,assertCurrent(){}}):undefined;
-  const runOriginal=Object.freeze({explicitComponentResourcePort:true});
-  const driverLimits={...LOCAL_STORE_LIMITS,maxFileBytes:1000000};
-  const resources={bindRunOriginal:()=>runOriginal,
-    assertCurrent(value: object){assert.strictEqual(value,runOriginal);},limits:()=>driverLimits};
-  const local=withLocalDriver?createLocalFileStoreDriver({moon,
-    entry:{connection:'local',limits:{maxPathBytes:4096,maxFileBytes:1000000}} as DriverInput['entry'],
-    target: target!,command,bindingCid:'sha256:'+'b'.repeat(64),principalId:'component',
-    authorization:{} as DriverInput['authorization'],assertCurrent(){},resources,limits:driverLimits,
-    nativeFilesystem:()=>assert.fail('A component Preview must not send or mutate a target'),
-  }):undefined;
   const owner=await createInstalledRowEffect({moon,environmentWire:f.environment.wire,
     connectorId:'local',connectorRegistration:'local',connectorRevision:'local/0.1',connection:'local',
     runtimeBundleCid:'sha256:'+'d'.repeat(64),bindingCid:'sha256:'+'b'.repeat(64),
     ...(continuationBinding===undefined?{}:{continuationBinding}),
-    ...(target===undefined?{}:{issueOriginalCollectionReference:target.issueOriginalCollectionReference}),
     ledgerRoot:await mkdtemp(join(tmpdir(),'actql-store-original-')),
     mappings:withMapping?[{resource:'files',mappingRef:mapping.mapping_ref,
       mappingCid:mapping.mapping_contract_cid,body:f.data.mappingWire}]:[],
     commands:[{resource:'files',commandRef:command.command_id,
       commandCid:command.contract_cid,body:f.data.commandWire}],
-    ...(local===undefined?{}:{effectResources:resources}),
-    site:local?.site??{issueReadGrant:unavailable,issueEffectGrant:unavailable,close(){}},
+    site:{issueReadGrant:unavailable,issueEffectGrant:unavailable,close(){}},
     authorization:{authorize:unavailable},
-    driver:local===undefined?{kinds:driverKinds,...Object.fromEntries(['prepareRequest','requestFacts','writeOperation',
+    driver:{kinds:driverKinds,...Object.fromEntries(['prepareRequest','requestFacts','writeOperation',
       'send','project','footprint','recheckRequests','recoveryEntry','recoverRequests','requestCid']
       .map(name=>[name,name==='prepareRequest'&&requestBoundary!==undefined?(facts: unknown)=>{
         inspectRequest?.(facts);throw requestBoundary;
-      }:unavailable]))}:local.driver} as unknown as OwnerInput);
+      }:unavailable]))}} as unknown as OwnerInput);
   try{
     const publication=JSON.parse(f.publication);
     publication.storeTargets[0].installationOwnerCid=installedRowEffectOwnerBinding(owner)!.cid;
@@ -249,8 +216,8 @@ async function storeOwnerFixture({withMapping=true,driverKinds=['command'],conti
     const member={effect_id:descriptor.effectId,effect_kind:'command',target:descriptor.target,
       contract:descriptor.commandRef,resolved_command_contract_cid:descriptor.commandCid};
     const facts={prepared,compilation,selections,stageIndex,preview:{effects:[member]}};
-    return {owner,originals,prepared,compilation,selections,member,facts,declaredWire:f.wire,target,
-      localDriver:local?.driver,...(contentBodies===undefined?{}:{contentBodies}),
+    return {owner,originals,prepared,compilation,selections,member,facts,
+      ...(contentBodies===undefined?{}:{contentBodies}),
       close:()=>owner.close()};
   }catch(cause){await owner.close();throw cause;}
 }
@@ -472,257 +439,4 @@ test('actual compiled Content preserves zero private generation ceilings without
     expiresAt:'2099-01-01T00:00:00.000Z'},graph);
   assert.deepEqual(control.checkedClientSerializationGenerationLimits(compiled,graph),
     {maxRows:0,maxBytes:0,jsonLeafFields:1});
-});
-
-test('actual Local STORE authored Content captures Preview with its original published target',async t=>{
-  const f=await storeOwnerFixture({withContentContracts:true,authoredResult:true,withCollection:true,withLocalDriver:true});
-  const core=runtimeCore(moon),control=core.publicationControl;
-  const directory=await mkdtemp(join(tmpdir(),'actql-store-reference-component-'));
-  t.diagnostic(`Fresh component Store retained at ${directory}`);
-  const storeAuthorityCid='sha256:'+'8'.repeat(64);
-  let store: ContentStore | undefined, family: Family | undefined, execution: Execution | undefined,
-    stage: Captured | undefined;
-  try{
-    const {registry,values,fragment,ordered}=f.contentBodies!;
-    const allowed=checked(moon.clientProgramIssueAllowedEffectRun(f.compilation,
-      'sha256:'+'1'.repeat(64),'sha256:'+'2'.repeat(64),'2099-01-01T00:00:00.000Z'));
-    const definition=checked(moon.clientProgramIssueEffectRunDefinition(allowed,
-      'store-reference-component','store-reference-run','2026-10-21T00:00:00.000Z','2098-01-01T00:00:00.000Z'));
-    const runDefinition=control.admit('run_definition',moon.strategyPublicationContractJson(definition),
-      {maxWireBytes:1000000,maxNodes:100000,maxDepth:100});
-    const compiled=control.adoptCheckedClientEffectSerializationRun(allowed,runDefinition);
-    const owner=checked(moon.clientProgramBindCompiledEffectRun(f.prepared,allowed,definition));
-    store=await openLocalPublicationStore({directory,storeAuthorityCid,
-      capacityBytes:512*1024*1024,maxObjectBytes:localOutputLimits.maxWireBytes,maxObjects:100,
-      maxContractNodes:100000,maxContractDepth:100,privateEvidenceKey:Buffer.alloc(32,7)},control);
-    const content=installNodeContentRun({moon,core,registry,values,fragment,ordered,
-      namespaceId:'store-reference-component',authorityScopeCid:'sha256:'+'a'.repeat(64),
-      storeAuthorityCid,ownerPrincipal:'component',now:()=> '2026-10-21T00:00:00.000Z',authorize:()=>true});
-    family=content.effectFamily({prepared:f.prepared,plan:{kind:'effect',compiled,runDefinition,
-      serializationGraph:control.compiledSerializationGraph(compiled)},store,principalId:'component'} as FamilyInput);
-    const host=moon.clientProgramOpenSourceFreeFamilyEffectHost(owner,
-      registry,values,fragment,ordered,[family.provider]);
-    assert(host,'the actual authored Content has its original family Host');
-    const entry=createNodeHostEntry(()=>Promise.resolve(moon),installStrategyContributions);
-    execution=await entry.runCapturedEffectComputation(host,
-      {local:withLocalExecutionPauseHandler(undefined,boundary=>family!.handlePause(boundary as FamilyPause))});
-    assert.equal(execution.status,'host-tasks-completed');
-    assert(family.generation());
-    assert(moon.clientProgramEffectCompilationResultNames(f.compilation).includes('answer'));
-    const identity=moon.clientProgramEffectRequestIdentity(f.prepared,'sha256:'+'a'.repeat(64),
-      'store-reference-request',moon.clientProgramSourceFreeInputIntentCid());
-    assert(identity);
-    const acquired=acquiredEffectPublicationAdmission({moon,control,prepared:f.prepared,
-      compilation:f.compilation,allowed,definition,authorityScopeCid:'sha256:'+'a'.repeat(64),
-      namespaceId:'store-reference-component',storeAuthorityCid,now:()=> '2026-10-21T00:00:00.000Z',
-      resultDataPolicy:control.compiledSerializationPolicy(compiled)} as unknown as EffectAdmission);
-    const plan=sourceFreeContentEffectPublicationPlan({acquired,compiled,generation:family.generation()} as unknown as EffectPlan);
-    try{stage=(await f.owner.prepareCaptured({moon,control,store,execution,checkedHost:host,
-      prepared:f.prepared,compilation:f.compilation,identity,definition,publicationPlan:plan,
-      updateTargetSelections:f.selections,assertUpdateSelectionCurrent(){},contentOwner:family,
-      retainEffectCapture(){}} as unknown as CapturedInput))!;}
-    catch(error){t.diagnostic(`Original postcompute consumer: ${inspect(error,{depth:6})}`);throw error;}
-    assert(stage?.preview);
-    const preview=JSON.parse(control.effectComputationPreviewWire(stage.preview));
-    assert.equal(preview.effects.length,1);
-    assert.equal(preview.effects[0].effect_kind,'command');
-    assert.equal(preview.effects[0].changes.length,1);
-    assert.equal(preview.effects[0].changes[0].intended_changes.value.path,'copy.jsonl');
-    assert.deepEqual(preview.effects[0].changes[0].target_row_identity,JSON.parse(f.target!.resourceWire));
-  }finally{
-    await stage?.releaseInputs();
-    if(stage)await releaseCompletedRunPreparedPayloads(stage.storedResults,control);
-    await execution?.close();
-    if(execution)assert.equal((execution as Execution).cleanupPending(),false);
-    await family?.close();
-    if(family)assert.equal((family as Family).cleanupPending(),false);
-    await store?.close();
-    await f.close();
-  }
-});
-
-test('actual Local STORE saved capture retains Source artifact and saved Run ownership',async t=>{
-  const f=await storeOwnerFixture({withContentContracts:true,authoredResult:true,withCollection:true,withLocalDriver:true});
-  const core=runtimeCore(moon),control=core.publicationControl;
-  const directory=await mkdtemp(join(tmpdir(),'actql-store-cold-component-'));
-  t.diagnostic(`Fresh component Store retained at ${directory}`);
-  const storeAuthorityCid='sha256:'+'8'.repeat(64);
-  let store: ContentStore | undefined, family: Family | undefined, execution: Execution | undefined,
-    stage: Captured | undefined;
-  try{
-    const {registry,values,fragment,ordered}=f.contentBodies!;
-    const allowed=checked(moon.clientProgramIssueAllowedEffectRun(f.compilation,
-      'sha256:'+'1'.repeat(64),'sha256:'+'2'.repeat(64),'2099-01-01T00:00:00.000Z'));
-    const definition=checked(moon.clientProgramIssueEffectRunDefinition(allowed,
-      'store-reference-component','store-reference-run','2026-10-21T00:00:00.000Z','2098-01-01T00:00:00.000Z'));
-    const runDefinition=control.admit('run_definition',moon.strategyPublicationContractJson(definition),
-      {maxWireBytes:1000000,maxNodes:100000,maxDepth:100});
-    const compiled=control.adoptCheckedClientEffectSerializationRun(allowed,runDefinition);
-    const owner=checked(moon.clientProgramBindCompiledEffectRun(f.prepared,allowed,definition));
-    store=await openLocalPublicationStore({directory,storeAuthorityCid,
-      capacityBytes:512*1024*1024,maxObjectBytes:localOutputLimits.maxWireBytes,maxObjects:100,
-      maxContractNodes:100000,maxContractDepth:100,privateEvidenceKey:Buffer.alloc(32,7)},control);
-    const content=installNodeContentRun({moon,core,registry,values,fragment,ordered,
-      namespaceId:'store-reference-component',authorityScopeCid:'sha256:'+'a'.repeat(64),
-      storeAuthorityCid,ownerPrincipal:'component',now:()=> '2026-10-21T00:00:00.000Z',authorize:()=>true});
-    family=content.effectFamily({prepared:f.prepared,plan:{kind:'effect',compiled,runDefinition,
-      serializationGraph:control.compiledSerializationGraph(compiled)},store,principalId:'component'} as FamilyInput);
-    const host=moon.clientProgramOpenSourceFreeFamilyEffectHost(owner,
-      registry,values,fragment,ordered,[family.provider]);
-    assert(host,'the actual authored Content has its original family Host');
-    const entry=createNodeHostEntry(()=>Promise.resolve(moon),installStrategyContributions);
-    execution=await entry.runCapturedEffectComputation(host,
-      {local:withLocalExecutionPauseHandler(undefined,boundary=>family!.handlePause(boundary as FamilyPause))});
-    assert.equal(execution.status,'host-tasks-completed');
-    assert(family.generation());
-    assert(moon.clientProgramEffectCompilationResultNames(f.compilation).includes('answer'));
-    const identity=moon.clientProgramEffectRequestIdentity(f.prepared,'sha256:'+'a'.repeat(64),
-      'store-reference-request',moon.clientProgramSourceFreeInputIntentCid());
-    assert(identity);
-    const acquired=acquiredEffectPublicationAdmission({moon,control,prepared:f.prepared,
-      compilation:f.compilation,allowed,definition,authorityScopeCid:'sha256:'+'a'.repeat(64),
-      namespaceId:'store-reference-component',storeAuthorityCid,now:()=> '2026-10-21T00:00:00.000Z',
-      resultDataPolicy:control.compiledSerializationPolicy(compiled)} as unknown as EffectAdmission);
-    const plan=sourceFreeContentEffectPublicationPlan({acquired,compiled,generation:family.generation()} as unknown as EffectPlan);
-    try{stage=(await f.owner.prepareCaptured({moon,control,store,execution,checkedHost:host,
-      prepared:f.prepared,compilation:f.compilation,identity,definition,publicationPlan:plan,
-      updateTargetSelections:f.selections,assertUpdateSelectionCurrent(){},contentOwner:family,
-      retainEffectCapture(){}} as unknown as CapturedInput))!;}
-    catch(error){t.diagnostic(`Original postcompute consumer: ${inspect(error,{depth:6})}`);throw error;}
-    assert(stage?.preview);
-    const preview=JSON.parse(control.effectComputationPreviewWire(stage.preview));
-    assert.equal(preview.effects.length,1);
-    assert.equal(preview.effects[0].effect_kind,'command');
-    assert.equal(preview.effects[0].changes.length,1);
-    assert.equal(preview.effects[0].changes[0].intended_changes.value.path,'copy.jsonl');
-    assert.deepEqual(preview.effects[0].changes[0].target_row_identity,JSON.parse(f.target!.resourceWire));
-    const materials=JSON.parse(JSON.stringify(f.originals.captureRun({
-      prepared:f.prepared,compilation:f.compilation,allowed,definition,identity})));
-    await stage.releaseInputs();
-    await execution.close();assert.equal(execution.cleanupPending(),false);execution=undefined;
-    await family.close();assert.equal(family.cleanupPending(),false);family=undefined;
-    const recovered=admitCompletedEffectfulRecoveryRecord(stage.captureWire,store.storeAuthorityCid,
-      runDefinition,control,localContractLimits);
-    const restored=f.originals.restoreRun(materials,runDefinition,identity);
-    restored.assertUpdateSelectionCurrent();
-    assert.deepEqual(f.originals.captureRun({...restored,identity}),materials);
-    assert.deepEqual(JSON.parse(control.effectComputationPreviewWire(recovered.admitted.preview)),preview);
-    assert.equal(recovered.sources.length,1);
-    const savedSource=recovered.sources[0];
-    assert.equal(savedSource.memberIndex,0);
-    assert.equal(control.capturedEffectSourceArtifactCid(savedSource.source),savedSource.artifact.identity);
-    assert.equal(control.capturedEffectSourceStoreAuthorityCid(savedSource.source),storeAuthorityCid);
-    const holdingCid=control.capturedEffectSourceHoldingCid(savedSource.source);
-    assert.match(holdingCid,/^sha256:[0-9a-f]{64}$/u);
-    assert.equal((await store.inspectPhysicalHolding(holdingCid))?.holding_cid,holdingCid);
-    // The actual imported recovery boundary returned this exact nominal
-    // Source owner. Equal DATA cannot reconstruct its original capability.
-    assert.throws(()=>control.capturedEffectSourceArtifactCid(Object.freeze({...savedSource.source})),
-      /Foreign captured Effect source artifact/);
-    const foreignDefinition=control.admit('run_definition',moon.strategyPublicationContractJson(
-      checked(moon.clientProgramIssueEffectRunDefinition(allowed,'store-reference-component',
-        'foreign-cold-content-run','2026-10-21T00:00:00.000Z','2098-01-01T00:00:00.000Z'))),
-      {maxWireBytes:1000000,maxNodes:100000,maxDepth:100});
-    assert.throws(()=>f.originals.restoreRun(materials,foreignDefinition,identity));
-  }finally{
-    await stage?.releaseInputs();
-    if(stage)await releaseCompletedRunPreparedPayloads(stage.storedResults,control);
-    await execution?.close();
-    if(execution)assert.equal((execution as Execution).cleanupPending(),false);
-    await family?.close();
-    if(family)assert.equal((family as Family).cleanupPending(),false);
-    await store?.close();
-    await f.close();
-  }
-});
-
-test('actual Local STORE cold capture refuses altered original source schema',async t=>{
-  const f=await storeOwnerFixture({withContentContracts:true,authoredResult:true,withCollection:true,withLocalDriver:true});
-  const core=runtimeCore(moon),control=core.publicationControl;
-  const directory=await mkdtemp(join(tmpdir(),'actql-store-schema-controls-'));
-  t.diagnostic(`Fresh component Store retained at ${directory}`);
-  const storeAuthorityCid='sha256:'+'8'.repeat(64);
-  let store: ContentStore | undefined, family: Family | undefined, execution: Execution | undefined,
-    stage: Captured | undefined;
-  try{
-    const {registry,values,fragment,ordered}=f.contentBodies!;
-    const allowed=checked(moon.clientProgramIssueAllowedEffectRun(f.compilation,
-      'sha256:'+'1'.repeat(64),'sha256:'+'2'.repeat(64),'2099-01-01T00:00:00.000Z'));
-    const definition=checked(moon.clientProgramIssueEffectRunDefinition(allowed,
-      'store-reference-component','store-reference-run','2026-10-21T00:00:00.000Z','2098-01-01T00:00:00.000Z'));
-    const runDefinition=control.admit('run_definition',moon.strategyPublicationContractJson(definition),
-      {maxWireBytes:1000000,maxNodes:100000,maxDepth:100});
-    const compiled=control.adoptCheckedClientEffectSerializationRun(allowed,runDefinition);
-    const owner=checked(moon.clientProgramBindCompiledEffectRun(f.prepared,allowed,definition));
-    store=await openLocalPublicationStore({directory,storeAuthorityCid,
-      capacityBytes:512*1024*1024,maxObjectBytes:localOutputLimits.maxWireBytes,maxObjects:100,
-      maxContractNodes:100000,maxContractDepth:100,privateEvidenceKey:Buffer.alloc(32,7)},control);
-    const content=installNodeContentRun({moon,core,registry,values,fragment,ordered,
-      namespaceId:'store-reference-component',authorityScopeCid:'sha256:'+'a'.repeat(64),
-      storeAuthorityCid,ownerPrincipal:'component',now:()=> '2026-10-21T00:00:00.000Z',authorize:()=>true});
-    family=content.effectFamily({prepared:f.prepared,plan:{kind:'effect',compiled,runDefinition,
-      serializationGraph:control.compiledSerializationGraph(compiled)},store,principalId:'component'} as FamilyInput);
-    const host=moon.clientProgramOpenSourceFreeFamilyEffectHost(owner,
-      registry,values,fragment,ordered,[family.provider]);
-    assert(host,'the actual authored Content has its original family Host');
-    const entry=createNodeHostEntry(()=>Promise.resolve(moon),installStrategyContributions);
-    execution=await entry.runCapturedEffectComputation(host,
-      {local:withLocalExecutionPauseHandler(undefined,boundary=>family!.handlePause(boundary as FamilyPause))});
-    assert.equal(execution.status,'host-tasks-completed');
-    assert(family.generation());
-    assert(moon.clientProgramEffectCompilationResultNames(f.compilation).includes('answer'));
-    const identity=moon.clientProgramEffectRequestIdentity(f.prepared,'sha256:'+'a'.repeat(64),
-      'store-reference-request',moon.clientProgramSourceFreeInputIntentCid());
-    assert(identity);
-    const acquired=acquiredEffectPublicationAdmission({moon,control,prepared:f.prepared,
-      compilation:f.compilation,allowed,definition,authorityScopeCid:'sha256:'+'a'.repeat(64),
-      namespaceId:'store-reference-component',storeAuthorityCid,now:()=> '2026-10-21T00:00:00.000Z',
-      resultDataPolicy:control.compiledSerializationPolicy(compiled)} as unknown as EffectAdmission);
-    const plan=sourceFreeContentEffectPublicationPlan({acquired,compiled,generation:family.generation()} as unknown as EffectPlan);
-    try{stage=(await f.owner.prepareCaptured({moon,control,store,execution,checkedHost:host,
-      prepared:f.prepared,compilation:f.compilation,identity,definition,publicationPlan:plan,
-      updateTargetSelections:f.selections,assertUpdateSelectionCurrent(){},contentOwner:family,
-      retainEffectCapture(){}} as unknown as CapturedInput))!;}
-    catch(error){t.diagnostic(`Original postcompute consumer: ${inspect(error,{depth:6})}`);throw error;}
-    assert(stage?.preview);
-    const preview=JSON.parse(control.effectComputationPreviewWire(stage.preview));
-    assert.equal(preview.effects.length,1);
-    assert.equal(preview.effects[0].effect_kind,'command');
-    assert.equal(preview.effects[0].changes.length,1);
-    assert.equal(preview.effects[0].changes[0].intended_changes.value.path,'copy.jsonl');
-    assert.deepEqual(preview.effects[0].changes[0].target_row_identity,JSON.parse(f.target!.resourceWire));
-    await stage.releaseInputs();
-    await execution.close();assert.equal(execution.cleanupPending(),false);execution=undefined;
-    await family.close();assert.equal(family.cleanupPending(),false);family=undefined;
-    const original=JSON.parse(stage.captureWire);
-    assert.equal(original.effect_source_artifacts.length,1);
-    const originalSchema=original.effect_source_artifacts[0].schema;
-    assert.equal(originalSchema.cid,JSON.parse(original.effect_source_artifacts[0].artifact).result_schema_cid);
-    const selected=process.env.ACTQL_SCHEMA_NEGATIVE_SELECTION;
-    assert(selected===undefined||selected==='foreign schema identity'||selected==='changed same-identity schema bytes');
-    if(selected!=='changed same-identity schema bytes'){
-      const changed=JSON.parse(stage.captureWire);
-      changed.effect_source_artifacts[0].schema.cid='sha256:'+'f'.repeat(64);
-      assert.throws(()=>admitCompletedEffectfulRecoveryRecord(JSON.stringify(changed),store!.storeAuthorityCid,
-        runDefinition,control,localContractLimits),{code:'InvalidCompletedEffectSourceSchema'});
-    }
-    if(selected!=='foreign schema identity'){
-      // The Store's physical writer verifies the complete schema bytes against the admitted CID.
-      await assert.rejects(store.putPreparedResultSchema('{}',originalSchema.cid,runDefinition.identity),
-        {code:'PublicationObjectIdentityMismatch'});
-    }
-    const recovered=admitCompletedEffectfulRecoveryRecord(stage.captureWire,store.storeAuthorityCid,
-      runDefinition,control,localContractLimits);
-    assert.equal(recovered.sources.length,1);
-    assert.deepEqual(JSON.parse(stage.captureWire),original,'refusal leaves the original saved capture intact');
-  }finally{
-    await stage?.releaseInputs();
-    if(stage)await releaseCompletedRunPreparedPayloads(stage.storedResults,control);
-    await execution?.close();
-    if(execution)assert.equal((execution as Execution).cleanupPending(),false);
-    await family?.close();
-    if(family)assert.equal((family as Family).cleanupPending(),false);
-    await store?.close();
-    await f.close();
-  }
 });

@@ -42,6 +42,7 @@ type DescribedRequest = Readonly<{method: 'GET' | 'POST'; path: string; query: r
 type ChildRead<Value> = Readonly<{operation: string; prepare(): Readonly<{original: unknown;
   request: DescribedRequest; project(response: Response): Value}>}>;
 type ReadContext = Readonly<{project: Project; readChild<Value>(read: ChildRead<Value>): Promise<Value>;
+  readPages(prepare: () => ChildRead<{done: boolean; rows?: readonly unknown[]}>): Promise<void>;
   consumeObservation(): Promise<void>; consumePage(rows: readonly unknown[]): Promise<void>}>;
 type RowsWire = (page: unknown, names: readonly string[], bytes: number, nodes: number, depth: number) => unknown;
 type HistorySelection = (page: unknown, index: number, bytes: number, nodes: number, depth: number,
@@ -57,12 +58,12 @@ type SourceProvider = {
   slackWorkspaceIdentityMatches(identity: unknown, workspaceId: string): boolean;
   slackStartListRead(resource: string, maxPages: number, maxRows: number, pageSize: number): unknown;
   slackListColumnNames(resource: string): unknown;
-  slackListRequest(read: unknown, size: number, cursor: string | undefined): unknown;
   slackReadListPage: SlackListPageAdmission;
   slackListRowsWire: RowsWire;
   slackSpendListRequest(read: unknown): unknown;
   slackPlanFirstListRequest(read: unknown): unknown;
-  slackListRequestSize(read: unknown): unknown;
+  slackNextListRequest(read: unknown): unknown;
+  slackSourceStatusAccepted(accepted: boolean, status: () => number | undefined): boolean;
   slackPrepareMessageHistoryFromChannel: HistorySelection;
   slackMessageHistoryMatchesChannel(history: unknown, page: unknown, index: number): boolean;
   slackAdmitMessageHistoryPage: PageAdmission;
@@ -100,8 +101,8 @@ const checkedList = <Value,>(result: unknown) => {
   if(runtimeIsError(result))fail(runtimeField(result,0) as string);
   return checked(result) as Value;
 };
-const providerNames=['slackStartListRead','slackListColumnNames','slackListRequest','slackReadListPage',
-  'slackListRowsWire','slackSpendListRequest','slackPlanFirstListRequest','slackListRequestSize',
+const providerNames=['slackStartListRead','slackListColumnNames','slackReadListPage',
+  'slackListRowsWire','slackSpendListRequest','slackPlanFirstListRequest','slackNextListRequest','slackSourceStatusAccepted',
   'slackProjectWorkspaceIdentity','slackWorkspaceIdentityMatches',
   'slackPrepareMessageHistoryFromChannel','slackMessageHistoryMatchesChannel',
   'slackAdmitMessageHistoryPage','slackMessageHistoryRequestMatches','slackMessagePageRowCount',
@@ -130,27 +131,30 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
     if(!Number.isSafeInteger(count)||count<0||count>bound.maxTotalRows-observedRows)fail('InstalledSlackMessagesOccurrenceLimit');
     observedRows+=count;
   };
+  const describeChild=<Value,>(operation: string, method: 'GET' | 'POST', path: string, query: RequestQuery,
+    project: (body: Response['body']) => Value, body?: string, originalRequest?: unknown,
+    responseHeaders: readonly string[] = []): ChildRead<Value> => ({operation,prepare(){
+    if(Buffer.byteLength(requestTarget(path,query))>bound.maxTargetBytes)fail('SlackSourceTargetLimit');
+    const request=Object.freeze({method,path,query:Object.freeze(query.map(pair=>Object.freeze(pair.slice()))),
+      ...(body===undefined?{}:{body}),headers:Object.freeze([Object.freeze(['accept','application/json'])]),
+      responseHeaders:Object.freeze(responseHeaders)});
+    return{original:originalRequest??request,request,project(response){
+      if(!provider!.slackSourceStatusAccepted(response.accepted,()=>response.statusCode))fail('SlackSourceReadRejected');
+      return project(response.body);
+    }};
+  }});
+  const spendMessageRequest=()=>{
+    if(!messages)return;
+    if(requestCount>=bound.maxPages)fail('InstalledSlackMessagesRequestLimit');
+    requestCount++;
+  };
   const request=async <Value,>(context: ReadContext, operation: string, method: 'GET' | 'POST',
     path: string, query: RequestQuery, project: (body: Response['body']) => Value,
     body?: string, originalRequest?: unknown)=>{
-    // Consume the actual earlier response before allocating the next original
-    // request. The last response remains available for the coalesced row page.
+    // The final physical response remains available for the coalesced row page.
     if(chargePending){await context.consumeObservation();chargePending=false;}
-    if(messages&&requestCount>=bound.maxPages)fail('InstalledSlackMessagesRequestLimit');
-    requestCount++;
-    const value=await context.readChild({operation,prepare(){
-      if(Buffer.byteLength(requestTarget(path,query))>bound.maxTargetBytes)fail('SlackSourceTargetLimit');
-      const request=Object.freeze({method,path,query:Object.freeze(query.map(pair=>Object.freeze(pair.slice()))),
-        ...(body===undefined?{}:{body}),headers:Object.freeze([Object.freeze(['accept','application/json'])]),
-        responseHeaders:Object.freeze([])});
-      // The same fixed physical request is its original occurrence for the
-      // list/identity grammar. Dependent reads retain the Catalog-issued
-      // original instead; neither descriptor is an operation grant.
-      return{original:originalRequest??request,request,project(response){
-        if(!response.accepted||response.statusCode!==200)fail('SlackSourceReadRejected');
-        return project(response.body);
-      }};
-    }});
+    spendMessageRequest();
+    const value=await context.readChild(describeChild(operation,method,path,query,project,body,originalRequest));
     chargePending=true;return value;
   };
   const identity=async (context: ReadContext,afterIdentity?: () => unknown)=>{
@@ -168,14 +172,14 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
     await context.consumePage(rows);chargePending=false;outputRows+=rows.length;
   };
   const list=async(context: ReadContext, read: unknown)=>{
-    let cursor: string | undefined;
-    let size=checkedList<number>(await identity(context,()=>provider!.slackPlanFirstListRequest(read)));
-    for(;;){
-      const plan=context.project(()=>provider!.slackListRequest(read,size,cursor),undefined,[]);
+    checkedList(await identity(context,()=>provider!.slackPlanFirstListRequest(read)));
+    await context.readPages(()=>{
+      spendMessageRequest();
+      const plan=checkedList(provider!.slackNextListRequest(read));
       const operation=runtimeField(plan,0) as string;
       const path=runtimeField(plan,1) as string;
       const query=runtimeField(plan,2) as RequestQuery;
-      const page=await request(context,operation,'GET',path,query,body=>{
+      return describeChild(operation,'GET',path,query,body=>{
         const result=provider!.slackReadListPage(read,body,bound.maxResponseBytes,bound.maxNodes,bound.maxDepth,
           Math.min(bound.maxRows,bound.pageSize),bound.maxCursorBytes,bound.maxValueNodes,bound.maxValueTextBytes);
         if(runtimeIsError(result)){
@@ -187,21 +191,17 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
         }
         const accepted=checked(result);
         const original=runtimeField(accepted,0);
-        const next=runtimeField(accepted,1) as string | undefined;
-        const nextSize=()=>next===undefined?undefined:provider!.slackListRequestSize(read);
+        const done=runtimeField(accepted,1)===undefined;
         if(messages){
           const ids=runtimeField(accepted,2) as readonly string[];
-          accountRows(ids.length);channelPages!.push({original,ids});return{next,size:nextSize()};
+          accountRows(ids.length);channelPages!.push({original,ids});return {done};
         }
         const wire=checked(provider!.slackListRowsWire(original,names!,
           bound.maxRowsWireBytes,bound.maxRowsWireNodes,bound.maxRowsWireDepth)) as string;
-        return{next,rows:JSON.parse(wire) as readonly unknown[],size:nextSize()};
-      });
-      if(page.rows!==undefined){await context.consumePage(page.rows);chargePending=false;}
-      if(page.next===undefined)return;
-      cursor=page.next;
-      size=checkedList<number>(page.size);
-    }
+        return {done,rows:JSON.parse(wire) as readonly unknown[]};
+      },undefined,undefined,messages?[]:['retry-after']);
+    });
+    chargePending=messages;
   };
   const readReplies=async(context: ReadContext, page: unknown, index: number, channel: string)=>{
     const control=context.project(()=>{

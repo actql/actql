@@ -187,46 +187,22 @@ fn read_cursor(
   spec : CursorSpec,
   max_bytes : Int32,
 ) -> Result[String?, ListIssue] {
-  let token = match spec {
-    TokenAt(path) =>
-      match at_path(root, path[:]) {
-        Ok(None) => return Ok(None)
-        Err(_) => return Err(InvalidCursor)
-        Ok(Some(token)) if @decode.is_null(token) => return Ok(None)
-        Ok(Some(token)) => token
-      }
-    FlaggedToken(flag_at~, token_at~) => {
-      guard at_path(root, flag_at[:]) is Ok(Some(flag)) &&
-        @decode.boolean(flag) is Ok(has_more) else {
-        return Err(InvalidResponse)
-      }
-      guard at_path(root, token_at[:]) is Ok(Some(token)) else {
-        return Err(InvalidCursor)
-      }
-      if !has_more {
-        return if @decode.is_null(token) {
-          Ok(None)
-        } else {
-          Err(InvalidCursor)
-        }
-      }
-      token
-    }
+  let (token, flag) = match spec {
+    TokenAt(path) => (path, None)
+    FlaggedToken(flag_at~, token_at~) => (token_at, Some(flag_at))
   }
-  guard @decode.text(token) is Ok(text) else { return Err(InvalidCursor) }
-  if text.is_empty() {
-    return match spec {
-      TokenAt(_) => Ok(None)
-      FlaggedToken(..) => Err(InvalidCursor)
-    }
-  }
-  @admitted.admit_usage(
-    @contract.primitive(StringType, nullable=false),
+  @http.rest_cursor_value(
+    path => at_path(root, path[:]).map_err(_ => @http.InvalidContinuation),
     token,
-    { max_nodes: 1, max_depth: 1, max_text_bytes: max_bytes, },
-  )
-  .map(_ => Some(text))
-  .map_err(_ => BudgetExceeded)
+    flag,
+    max_bytes,
+  ).map_err(issue => {
+    match issue {
+      InvalidResponse => InvalidResponse
+      ContinuationLimit => BudgetExceeded
+      _ => InvalidCursor
+    }
+  })
 }
 
 ///|

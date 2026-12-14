@@ -3,6 +3,7 @@ priv enum CompletedExportRowPhase {
   Begin
   PrepareReferenceColumns
   MeasureColumn
+  MeasureShortName
   MeasureName(SteppedValueMeasure)
   MeasureCell(SteppedValueMeasure)
   MeasureNumber
@@ -59,7 +60,7 @@ fn close_completed_export_row(cursor : CompletedExportRowProgress) -> Unit {
   match cursor.phase {
     MeasureName(measure) | MeasureCell(measure) =>
       clear_stepped_measure(measure)
-    MeasureNumber => release_slots(cursor.workspace, 1)
+    MeasureShortName | MeasureNumber => release_slots(cursor.workspace, 1)
     MeasureWire(wire, writer) => {
       close_stepped_runtime_wire(wire)
       @encode.cancel_writer(writer)
@@ -168,6 +169,36 @@ fn start_completed_export_cell_measurement(
 }
 
 ///|
+fn start_completed_export_value_admission(
+  stream : CompletedOutputExport,
+  cursor : CompletedExportRowProgress,
+) -> CompletedExportIssue? {
+  let column = stream.order.columns[cursor.column].1
+  if !IndexedRows::cell_present(stream.rows, stream.row, column) {
+    if !charge_node(stream.budget, 2) {
+      return Some(Admission(CaptureLimit))
+    }
+    cursor.column += 1
+    cursor.phase = MeasureColumn
+    return None
+  }
+  let cell = completed_export_progress_cell(stream, cursor)
+  if cell is Number(_) {
+    // Keep the workspace admission and defer the node charge to the same step.
+    if !reserve_slots(cursor.workspace, 1) {
+      return Some(Admission(CaptureLimit))
+    }
+    cursor.phase = MeasureNumber
+  } else {
+    guard start_stepped_measure_result(cell, cursor.workspace) is Some(measure) else {
+      return Some(Admission(CaptureLimit))
+    }
+    cursor.phase = MeasureCell(measure)
+  }
+  None
+}
+
+///|
 fn record_completed_export_cell_usage(
   stream : CompletedOutputExport,
   cursor : CompletedExportRowProgress,
@@ -254,12 +285,28 @@ fn advance_completed_export_row_frame(
           if !reserve_slots(cursor.workspace, 1) {
             return Some(Admission(CaptureLimit))
           }
-          cursor.phase = MeasureName({
-            frames: [SteppedTextNext(stream.order.columns[cursor.column].0, 0)],
-            workspace: cursor.workspace,
-            workspace_failed: false,
-          })
+          let name = stream.order.columns[cursor.column].0
+          cursor.phase = if name.length() <= 64 {
+            MeasureShortName
+          } else {
+            MeasureName({
+              frames: [SteppedTextNext(name, 0)],
+              workspace: cursor.workspace,
+              workspace_failed: false,
+            })
+          }
         }
+      MeasureShortName => {
+        release_slots(cursor.workspace, 1)
+        cursor.phase = MeasureColumn
+        let name = stream.order.columns[cursor.column].0
+        if !charge_text(stream.budget, name) &&
+          charge_stepped_measure_text(name, 0, stream.budget) is None {
+          // A refusal keeps the debit for the same valid prefix.
+          return Some(Admission(CaptureLimit))
+        }
+        return start_completed_export_value_admission(stream, cursor)
+      }
       MeasureName(measure) | MeasureCell(measure) =>
         match advance_stepped_measure_result(measure, stream.budget) {
           SteppedMeasureContinue => ()
@@ -268,30 +315,7 @@ fn advance_completed_export_row_frame(
           SteppedMeasureComplete => {
             clear_stepped_measure(measure)
             if cursor.phase is MeasureName(_) {
-              let column = stream.order.columns[cursor.column].1
-              if !IndexedRows::cell_present(stream.rows, stream.row, column) {
-                if !charge_node(stream.budget, 2) {
-                  return Some(Admission(CaptureLimit))
-                }
-                cursor.column += 1
-                cursor.phase = MeasureColumn
-              } else {
-                let cell = completed_export_progress_cell(stream, cursor)
-                if cell is Number(_) {
-                  // Keep the workspace admission and defer the node charge
-                  // to the same step as the original single-frame measure.
-                  if !reserve_slots(cursor.workspace, 1) {
-                    return Some(Admission(CaptureLimit))
-                  }
-                  cursor.phase = MeasureNumber
-                } else {
-                  guard start_stepped_measure_result(cell, cursor.workspace)
-                    is Some(measure) else {
-                    return Some(Admission(CaptureLimit))
-                  }
-                  cursor.phase = MeasureCell(measure)
-                }
-              }
+              return start_completed_export_value_admission(stream, cursor)
             } else {
               return start_completed_export_cell_measurement(stream, cursor)
             }

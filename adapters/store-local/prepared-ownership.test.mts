@@ -29,41 +29,57 @@ async function fixture() {
 const prepared = (directory: string, dependency?: Readonly<{status(): unknown}>) =>
   prepareCanonicalLocalPublicationOwnership(directory, bounds, dependency);
 
-test('Publisher exclusion survives a failed close of the same physical Journal', async t => {
-  const f = await fixture();
-  const path = join(f.scratch.path, 'state', 'client.sqlite3');
-  const close = DatabaseSync.prototype.close;
-  const cause = new Error('OriginalJournalClosePending');
-  let permitted = false;
-  const attempts: DatabaseSync[] = [];
-  const fault = t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
-    if (this.isOpen && this.location('main') === path) {
-      attempts.push(this);
-      if (!permitted) throw cause;
+for (const closeFailure of ['error', 'unconfirmed'] as const) {
+  test(`Publisher exclusion survives ${closeFailure === 'error' ? 'a close error' : 'an unconfirmed close'} of the same Journal`, async t => {
+    const f = await fixture();
+    const path = join(f.scratch.path, 'state', 'client.sqlite3');
+    const close = DatabaseSync.prototype.close;
+    const cause = new Error('OriginalJournalClosePending');
+    let permitted = false;
+    const attempts: DatabaseSync[] = [];
+    const fault = t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
+      if (this.isOpen && this.location('main') === path) {
+        attempts.push(this);
+        if (!permitted) {
+          if (closeFailure === 'error') throw cause;
+          return false as unknown as void;
+        }
+      }
+      return close.call(this);
+    });
+    const selected = prepareCombinedWorkspacePublication(f.configuration);
+    try {
+      const publisher = await selected.openPublisher();
+      const closePending = () => closeFailure === 'error'
+        ? assert.rejects(selected.journal.close(), error => error === cause)
+        : assert.rejects(selected.journal.close());
+      await closePending();
+      assert.equal(attempts.length, 1);
+      assert.equal(attempts[0].isOpen, true);
+      assertStoreOwnerHeld(f.directory);
+      assert.equal((await closePreparedLocalPublicationStoreOwnership(publisher.owner)).pending, true);
+      await closePending();
+      assert.equal(attempts.length, 2);
+      assert.strictEqual(attempts[1], attempts[0]);
+      assert.equal(attempts[0].isOpen, true);
+      assertStoreOwnerHeld(f.directory);
+      permitted = true;
+      assert.equal((await selected.journal.close()).pending, false);
+      assert.equal(attempts.length, 3);
+      assert.strictEqual(attempts[2], attempts[0]);
+      assert.equal(attempts[0].isOpen, false);
+      assert.equal((await closePreparedLocalPublicationStoreOwnership(publisher.owner)).pending, false);
+      assertStoreOwnerAvailable(f.directory);
+      assert.equal((await selected.journal.close()).pending, false);
+      assert.equal(attempts.length, 3);
+    } finally {
+      permitted = true;
+      fault.mock.restore();
+      await selected.journal.close();
     }
-    return close.call(this);
+    f.scratch.passed();
   });
-  const selected = prepareCombinedWorkspacePublication(f.configuration);
-  try {
-    const publisher = await selected.openPublisher();
-    await assert.rejects(selected.journal.close(), error => error === cause);
-    assert.equal(attempts.length, 1);
-    assert.equal(attempts[0].isOpen, true);
-    assertStoreOwnerHeld(f.directory);
-    assert.equal((await closePreparedLocalPublicationStoreOwnership(publisher.owner)).pending, true);
-    permitted = true;
-    assert.equal((await selected.journal.close()).pending, false);
-    assert.equal(attempts[1], attempts[0]);
-    assert.equal(attempts[0].isOpen, false);
-    assert.equal((await closePreparedLocalPublicationStoreOwnership(publisher.owner)).pending, false);
-    assertStoreOwnerAvailable(f.directory);
-  } finally {
-    permitted = true;
-    fault.mock.restore();
-    await selected.journal.close();
-  }
-  f.scratch.passed();
-});
+}
 
 test('prepared dependency keeps its captured receiver and refuses ambiguous or failed close observations', async () => {
   const f = await fixture();

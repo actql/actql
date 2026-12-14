@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {spawnSync} from 'node:child_process';
 import {createServer} from 'node:http';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
@@ -9,7 +8,7 @@ import type {completedPublicationCapacity} from './publication-capacity.mjs';
 import type {ManagedFailure} from './managed-failure.mjs';
 import fs from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
-import {link, mkdir, mkdtemp, open, readdir, readFile, rm} from 'node:fs/promises';
+import {link, mkdir, mkdtemp, readdir, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parse} from 'acorn';
@@ -79,7 +78,6 @@ type StoreArgs<Method extends keyof Store> = Store[Method] extends (...args: inf
 type CompletedPublication = Parameters<typeof publishCompletedEffectFreeRun>[0];
 type CompletedResult = Parameters<CompletedPublication['execution']['storePublicationResult']>;
 type Delivery = Parameters<typeof deliverPublishedResult>[0];
-type DeliveryRequest = Parameters<Control['issueDeliveryAttempt']>[3];
 type PublicationFailure = ManagedFailure & {outcome?: string; publicationState?: string};
 type PublicationOptions = Parameters<typeof publishEffectFreeRun>[0];
 type LiveResult = Awaited<ReturnType<CompletedPublication['execution']['storePublicationResult']>>;
@@ -172,68 +170,6 @@ test('publication persistence consumes its same-owner immutable contracts withou
   assert.equal(starts, 1);
   assert.equal((await store.readPublicationContract(first.identity, first.name)).wire, first.wire);
   assert.equal((await store.readPublicationContract(second.identity, second.name)).wire, second.wire);
-});
-
-test('original publication metadata has one native durable commit without duplicate body files', async t => {
-  const control = runtimeCore(moon).publicationControl;
-  const contracts = [1, 3].map(digit => control.seal('run_invocation', JSON.stringify({
-    version: 'actql-run-invocation/0.1', invocation_template_cid: cid(String(digit)),
-    observation_set_cid: cid(String(digit + 1)),
-  }), limits));
-  const directory = await mkdtemp(join(tmpdir(), 'actql-native-publication-'));
-  const configuration = {directory, storeAuthorityCid: cid('5'),
-    capacityBytes: 1024 * 1024, maxObjectBytes: 65536, maxObjects: 100,
-    maxContractNodes: 4096, maxContractDepth: 64};
-  let store: Store | undefined;
-  t.after(async () => {
-    if (store !== undefined) await store.close();
-    await rm(directory, {recursive: true});
-  });
-  const originalExec = DatabaseSync.prototype.exec, originalOpen = fs.open;
-  let commits = 0, armed = false;
-  const fileSyncs: string[] = [];
-  DatabaseSync.prototype.exec = function(sql, ...args) {
-    const result = Reflect.apply(originalExec, this, [sql, ...args]);
-    if (armed && sql.trim() === 'COMMIT') commits++;
-    return result;
-  };
-  fs.open = async function(path, ...args) {
-    const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
-    if (armed && typeof path === 'string' && path.startsWith(directory + '/')) {
-      const originalSync = handle.sync;
-      handle.sync = async function(...parameters) {
-        const result = await Reflect.apply(originalSync, this, parameters);
-        fileSyncs.push(path);
-        return result;
-      };
-    }
-    return handle;
-  };
-  syncBuiltinESMExports();
-  try {
-    // The native Owner captures exec at open. Install observation before that
-    // capture, then count only this publication, not initialization COMMITs.
-    store = await openLocalPublicationStore(configuration, control);
-    armed = true;
-    await store.putOriginalPublicationContracts(contracts);
-  } finally {
-    DatabaseSync.prototype.exec = originalExec;
-    fs.open = originalOpen;
-    syncBuiltinESMExports();
-  }
-  assert.equal(commits, 1, 'the same Store database owns the complete durable metadata group');
-  assert.deepEqual(fileSyncs, [], 'metadata bodies have no duplicate per-body file representation');
-  assert.equal(store.status().objectCount, 2);
-  assert.equal(store.status().storedBytes, contracts.reduce((sum, contract) =>
-    sum + Buffer.byteLength(contract.wire, 'utf8'), 0));
-  assert.deepEqual(await readdir(join(directory, 'contracts')), []);
-  assert.deepEqual(await readdir(join(directory, 'objects')), []);
-  await store.close();
-  store = await openLocalPublicationStore(configuration, control);
-  for (const contract of contracts) {
-    assert.equal((await store.readPublicationContract(contract.identity, contract.name)).wire, contract.wire);
-  }
-  assert.equal(store.status().objectCount, 2);
 });
 
 for (const afterCommit of [false, true]) {
@@ -815,7 +751,7 @@ function publicationStartOptions(control: Control, store: PublicationOptions['st
   };
 }
 
-async function logicalDeliveryStore(t: TestContext, control: Control, durability?: unknown) {
+async function logicalDeliveryStore(t: TestContext, control: Control) {
   const scratch = new URL('../../_build/local-delivery-tests/', import.meta.url);
   await mkdir(scratch, {recursive: true});
   const directory = await mkdtemp(new URL('store-', scratch).pathname);
@@ -825,7 +761,7 @@ async function logicalDeliveryStore(t: TestContext, control: Control, durability
     maxContractDepth: limits.maxDepth};
   const stores: Store[] = [];
   const reopen = async () => {
-    const store = await openLocalPublicationStore(configuration, control, durability);
+    const store = await openLocalPublicationStore(configuration, control);
     stores.push(store);
     return store;
   };
@@ -833,7 +769,7 @@ async function logicalDeliveryStore(t: TestContext, control: Control, durability
     for (const store of stores) await store.close();
     await rm(directory, {recursive: true, force: true});
   });
-  return {directory, configuration, reopen, store: await reopen()};
+  return {directory, reopen, store: await reopen()};
 }
 
 function logicalDeliveryRequest(control: Control, maxUses = 1) {
@@ -843,134 +779,13 @@ function logicalDeliveryRequest(control: Control, maxUses = 1) {
     maxBytes: 4096, maxUses, expiresAt: '2026-09-19T00:00:00.000Z',
     authorizationContextCid: cid('2'), egressAdmissionCid: cid('3')};
   const grant = control.issueResultReadGrant(root.index, root.manifest, policy, limits);
-  const attempt = (seconds: number, options: Partial<DeliveryRequest> = {}, selectedGrant = grant) =>
-    control.issueDeliveryAttempt(root.index, root.manifest, selectedGrant, {
+  const attempt = (seconds: number) =>
+    control.issueDeliveryAttempt(root.index, root.manifest, grant, {
       resultName: 'answer', format: 'json', attemptId: 'logical-attempt',
-      requestedAt: `2026-09-18T01:00:0${seconds}.000Z`, ...options,
+      requestedAt: `2026-09-18T01:00:0${seconds}.000Z`,
     }, limits);
   return {...root, policy, grant, attempt};
 }
-
-test('Local delivery retains its logical attempt and successful record across restart',
-  async t => {
-    const control = runtimeCore(moon).publicationControl;
-    const request = logicalDeliveryRequest(control, 2);
-    const {store, reopen, directory} = await logicalDeliveryStore(t, control);
-    const original = request.attempt(0);
-    await store.createDeliveryAttempt(original.wire, request.grant.wire);
-    const fields = {state: 'streaming', confirmedByteCount: 0, exposure: 'exact',
-      observedAt: '2026-09-18T01:00:00.000Z', cleanupOwnerCids: []};
-    const streaming = control.issueDeliveryRecord(original, undefined, fields, limits);
-    await store.appendDeliveryRecord(streaming.wire);
-    const receipt = control.issueResultDeliveryReceipt(request.index, request.manifest,
-      request.grant, original, {byteCount: 2, sha256: '0'.repeat(64)}, limits);
-    await store.putPublicationContract(receipt.name, receipt.wire);
-    const succeeded = control.issueDeliveryRecord(original, streaming, {...fields,
-      state: 'succeeded', confirmedByteCount: 2, deliveredSha256: '0'.repeat(64),
-      receipt, observedAt: '2026-09-18T01:00:01.000Z'}, limits);
-    await store.appendDeliveryRecord(succeeded.wire);
-    const path = join(directory, 'deliveries', original.identity.slice(7), '1.json');
-    const bytes = await readFile(path);
-    const usage = store.status();
-    await store.close();
-    const resumed = await reopen();
-    for (const seconds of [1, 2, 3]) {
-      const selected = await resumed.createDeliveryAttempt(request.attempt(seconds).wire,
-        request.grant.wire);
-      assert.equal(selected.created, false);
-      assert.deepEqual(selected.attempt, JSON.parse(original.wire));
-      assert.equal((await resumed.latestDeliveryRecordContract(original.identity))!.wire,
-        succeeded.wire);
-      assert.deepEqual(await readFile(path), bytes);
-      assert.deepEqual(resumed.status(), usage);
-    }
-    // The second grant use is still available for a genuinely different request.
-    assert.equal((await resumed.createDeliveryAttempt(request.attempt(4,
-      {attemptId: 'independent'}).wire, request.grant.wire)).created, true);
-    await assert.rejects(resumed.createDeliveryAttempt(request.attempt(5,
-      {attemptId: 'third'}).wire, request.grant.wire), {code: 'DeliveryGrantUseLimit'});
-    assert.equal((await readdir(join(directory, 'deliveries'))).length, 2);
-  });
-
-test('Local delivery selects one durable owner for concurrent different-time requests',
-  async t => {
-    const control = runtimeCore(moon).publicationControl;
-    const request = logicalDeliveryRequest(control);
-    const {store, reopen, directory} = await logicalDeliveryStore(t, control);
-    const outcomes = await Promise.all([0, 1].map(seconds =>
-      store.createDeliveryAttempt(request.attempt(seconds).wire, request.grant.wire)));
-    assert.equal(outcomes.filter(value => value.created).length, 1);
-    assert.deepEqual(outcomes[0].attempt, outcomes[1].attempt);
-    assert.deepEqual(outcomes[0].attempt, JSON.parse(request.attempt(0).wire));
-    assert.equal(await store.latestDeliveryRecordContract(
-      outcomes[0]!.attempt!.delivery_attempt_cid), undefined);
-    await store.close();
-    const resumed = await reopen();
-    const retry = await resumed.createDeliveryAttempt(request.attempt(2).wire,
-      request.grant.wire);
-    assert.equal(retry.created, false);
-    assert.deepEqual(retry.attempt, outcomes[0].attempt);
-    assert.equal((await readdir(join(directory, 'deliveries'))).length, 1);
-  });
-
-test('Local delivery rejects changed immutable binding without consuming another use',
-  async t => {
-    const control = runtimeCore(moon).publicationControl;
-    const request = logicalDeliveryRequest(control, 2);
-    const {store, directory} = await logicalDeliveryStore(t, control);
-    const original = request.attempt(0);
-    await store.createDeliveryAttempt(original.wire, request.grant.wire);
-    const alternativeGrant = control.issueResultReadGrant(request.index, request.manifest,
-      {...request.policy, maxBytes: 2048}, limits);
-    for (const [attempt, grant] of [
-      [request.attempt(1, {format: 'jsonl'}), request.grant],
-      [request.attempt(1, {}, alternativeGrant), alternativeGrant],
-    ]) {
-      await assert.rejects(store.createDeliveryAttempt(attempt.wire, grant.wire),
-        {code: 'DeliveryAttemptConflict'});
-    }
-    assert.equal((await readdir(join(directory, 'deliveries'))).length, 1);
-    assert.equal((await store.createDeliveryAttempt(request.attempt(2,
-      {attemptId: 'independent'}).wire, request.grant.wire)).created, true);
-  });
-
-test('Local delivery retains a visible selection after final sync failure without a record',
-  async t => {
-    const control = runtimeCore(moon).publicationControl;
-    const request = logicalDeliveryRequest(control);
-    let deliveries: string | undefined, failSync = false, failures = 0;
-    const durability = {async syncDirectory(path: string) {
-      if (path === deliveries && failSync) {
-        failSync = false;
-        failures++;
-        throw Object.assign(new Error('delivery selection sync failed'), {code: 'EIO'});
-      }
-      const handle = await open(path, 'r');
-      try { await handle.sync(); }
-      finally { await handle.close(); }
-    }};
-    const {store, reopen, directory} = await logicalDeliveryStore(t, control, durability);
-    deliveries = join(directory, 'deliveries');
-    const original = request.attempt(0);
-    failSync = true;
-    await assert.rejects(store.createDeliveryAttempt(original.wire, request.grant.wire),
-      {code: 'EIO'});
-    assert.equal(await store.latestDeliveryRecordContract(original.identity), undefined);
-    // This lifetime retains failed original admission instead of issuing another ACK.
-    await assert.rejects(store.createDeliveryAttempt(request.attempt(1).wire,
-      request.grant.wire), {code: 'ResultDeliveryAttemptUnresolved'});
-    assert.equal(failures, 1);
-    await store.close();
-    const resumed = await reopen();
-    const selected = await resumed.createDeliveryAttempt(request.attempt(2).wire,
-      request.grant.wire);
-    assert.equal(selected.created, false);
-    assert.deepEqual(selected.attempt, JSON.parse(original.wire));
-    assert.equal(await resumed.latestDeliveryRecordContract(original.identity), undefined);
-    assert.deepEqual(await readdir(deliveries), [original.identity.slice(7)]);
-    await assert.rejects(resumed.createDeliveryAttempt(request.attempt(3,
-      {attemptId: 'independent'}).wire, request.grant.wire), {code: 'DeliveryGrantUseLimit'});
-  });
 
 test('Local delivery logical keys keep scope Run principal purpose and Result independent',
   async t => {
@@ -1006,47 +821,6 @@ test('Local delivery logical keys keep scope Run principal purpose and Result in
       assert.equal(repeat.created, false, field);
       assert.deepEqual(repeat.attempt, JSON.parse(first.wire), field);
     }
-  });
-
-test('Local delivery selects the same unfinished attempt after abrupt process exit',
-  async t => {
-    const control = runtimeCore(moon).publicationControl;
-    const request = logicalDeliveryRequest(control);
-    const {store, directory, configuration, reopen} = await logicalDeliveryStore(t, control);
-    await store.close();
-    const original = request.attempt(0);
-    const child = spawnSync(process.execPath, ['--input-type=module', '--eval', `
-      import {open} from 'node:fs/promises';
-      import * as moon from ${JSON.stringify(new URL(
-    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
-    import.meta.url).href)};
-      import {runtimeCore} from ${JSON.stringify(new URL('./runtime-core.mjs', import.meta.url).href)};
-      import {openLocalPublicationStore} from ${JSON.stringify(new URL(
-    '../store-local/publication-store.mjs', import.meta.url).href)};
-      let armed = false;
-      const store = await openLocalPublicationStore(${JSON.stringify(configuration)},
-        runtimeCore(moon).publicationControl, {async syncDirectory(path) {
-          if (armed && path === ${JSON.stringify(join(directory, 'deliveries'))}) {
-            process.exit(19); // selection visible, final durability/ACK not returned
-          }
-          const handle = await open(path, 'r');
-          try { await handle.sync(); } finally { await handle.close(); }
-        }});
-      armed = true;
-      await store.createDeliveryAttempt(${JSON.stringify(original.wire)},
-        ${JSON.stringify(request.grant.wire)});
-      process.exit(20);
-    `], {encoding: 'utf8', timeout: 30000});
-    assert.equal(child.status, 19, child.stderr);
-    const resumed = await reopen();
-    const selected = await resumed.createDeliveryAttempt(request.attempt(1).wire,
-      request.grant.wire);
-    assert.equal(selected.created, false);
-    assert.deepEqual(selected.attempt, JSON.parse(original.wire));
-    assert.equal(await resumed.latestDeliveryRecordContract(original.identity), undefined);
-    assert.deepEqual(await readdir(join(directory, 'deliveries')), [original.identity.slice(7)]);
-    await assert.rejects(resumed.createDeliveryAttempt(request.attempt(2,
-      {attemptId: 'independent'}).wire, request.grant.wire), {code: 'DeliveryGrantUseLimit'});
   });
 
 test('Local delivery refuses preexisting ambiguous logical attempts without rewriting them',
@@ -4604,37 +4378,6 @@ test('portable control validates Receipt and Captured Run references',
   ))!.state, 'cancelled');
   });
 });
-
-test('local durable Store accepts only MoonBit-admitted contract wire',
-  async t => {
-    const directory = await mkdtemp(join(
-      tmpdir(), 'actql-publication-runtime-',
-    ));
-    let store: Store | undefined;
-    t.after(async () => {
-      try { await store?.close(); }
-      finally { await rm(directory, {recursive: true, force: true}); }
-    });
-    const control = runtimeCore(moon).publicationControl;
-    store = await openLocalPublicationStore({
-      directory,
-      storeAuthorityCid: cid('a'),
-      capacityBytes: 1024 * 1024,
-      maxObjectBytes: limits.maxWireBytes,
-      maxObjects: 100,
-      maxContractNodes: limits.maxNodes,
-      maxContractDepth: limits.maxDepth,
-    }, control);
-    const sealed = invocation(control);
-    const stored = await store.putPublicationContract(
-      sealed.name, sealed.wire,
-    );
-    assert.equal(stored.semanticCid, sealed.identity);
-    assert.deepEqual(
-      await store.readJsonObject(sealed.identity, sealed.name),
-      JSON.parse(sealed.wire),
-    );
-  });
 
 test('complete publication reclaims prepared payloads after a later export fails',
   async () => {

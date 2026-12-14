@@ -108,6 +108,195 @@ extern "js" fn unopened_model_state_test_journal() -> @node_journal.Journal =
   #|() => ({read() { throw new Error('A fresh Model state directory has no pending original to read'); }})
 
 ///|
+extern "js" fn captured_input_test_file_opens(
+  root : String,
+  read : () -> Unit,
+) -> FixedArray[String] =
+  #| (root, read) => {
+  #|   const fs = process.getBuiltinModule('node:fs');
+  #|   const path = process.getBuiltinModule('node:path');
+  #|   const open = fs.openSync;
+  #|   const opened = [];
+  #|   fs.openSync = (file, ...args) => {
+  #|     if (typeof file === 'string' && path.dirname(file) === root) opened.push(path.basename(file));
+  #|     return Reflect.apply(open, fs, [file, ...args]);
+  #|   };
+  #|   try { read(); return opened; }
+  #|   finally { fs.openSync = open; }
+  #| }
+
+///|
+test "cold Model input custody never selects another Run's equal payload file" {
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let payload = @utf8.encode(
+    "{\"rows\":[[\"e\u0301\",null],[\"é\",7]],\"absent\":{}}",
+  )
+  let first = @publication_host.client_model_captured_input_receipt(
+    "first-run",
+    "sha256:" + "1".repeat(64),
+    payload,
+  )
+  let sibling = @publication_host.client_model_captured_input_receipt(
+    "second-run",
+    "sha256:" + "2".repeat(64),
+    payload,
+  )
+  assert_eq(first.cid, sibling.cid)
+  let key = Bytes::make(32, b'\x27')
+  let capacity : ClientNodePublicationCapacity = {
+    bytes: 1_048_576L,
+    objects: 8L,
+  }
+  let first_point = model_captured_input_key(
+    first.run_definition_cid,
+    first.cid,
+  )
+  let sibling_point = model_captured_input_key(
+    sibling.run_definition_cid,
+    sibling.cid,
+  )
+  let referenced : Array[Bytes] = []
+  fn storage(
+    files : ClientNodeModelEvidenceFiles,
+  ) -> ClientNodeModelEvidenceStorage {
+    {
+      files,
+      key,
+      max_record_bytes: 4096,
+      remaining_capacity: () => capacity,
+      fund: _ => true,
+    }
+  }
+  {
+    let db = open_original_model_state_test_database(
+      root, "fixture", b"current Run",
+    )
+    defer close_original_model_state_test_database(db)
+    let journal = original_model_state_test_journal(
+      db,
+      bind_original_model_state_test_points(db),
+      "",
+    )
+    let files = client_bind_node_model_evidence_files(journal, root, capacity).unwrap()
+    // Seed the two committed read originals using the actual file writer.
+    // The fixtures do not issue a Model admission or provider authority.
+    let writer = files.begin()
+    for (point, receipt) in [(first_point, first), (sibling_point, sibling)] {
+      let encrypted = seal_node_private_evidence_bytes(
+        key,
+        receipt.aad().unwrap(),
+        payload,
+        extent=@publication.ModelInput,
+      ).unwrap()
+      referenced.push(writer.stage(point, encrypted).unwrap())
+    }
+    assert_false(referenced[0] == referenced[1])
+    writer.seal().unwrap()
+    add_original_model_state_test_row(
+      db,
+      model_evidence_namespace,
+      first_point,
+      referenced[0],
+    )
+    add_original_model_state_test_row(
+      db,
+      model_evidence_namespace,
+      sibling_point,
+      referenced[1],
+    )
+    writer.finish(KeepPublishedEvidenceFiles)
+    assert_true(
+      client_read_node_model_captured_input(journal, first, storage(files))
+      is Ok(body) &&
+      body == payload,
+    )
+    replace_original_model_state_test_row(
+      db,
+      model_evidence_namespace,
+      first_point,
+      0L,
+      referenced[1],
+    )
+    assert_true(
+      client_read_node_model_captured_input(journal, first, storage(files))
+      is Err(_),
+    )
+  }
+  let db = reopen_source_capture_test_database(root)
+  defer close_original_model_state_test_database(db)
+  let journal = original_model_state_test_journal(
+    db,
+    bind_original_model_state_test_points(db),
+    "",
+  )
+  let files = client_bind_node_model_evidence_files(journal, root, capacity).unwrap()
+  let selected = storage(files)
+  let first_file = files.layout.file_name(first_point).unwrap()
+  let refused = Ref(false)
+  let opened = captured_input_test_file_opens(files.root, () => {
+    refused.val = client_read_node_model_captured_input(
+        journal, first, selected,
+      )
+      is Err(_)
+  })
+  assert_true(refused.val)
+  assert_eq(opened, [first_file])
+  assert_true(
+    client_read_node_model_captured_input(journal, sibling, selected)
+    is Ok(body) &&
+    body == payload,
+  )
+  replace_original_model_state_test_row(
+    db,
+    model_evidence_namespace,
+    first_point,
+    0L,
+    referenced[0],
+  )
+  assert_true(
+    client_read_node_model_captured_input(journal, first, selected) is Ok(body) &&
+    body == payload,
+  )
+  let model_path = node_content_path(files.root, first_file)
+  let model_inode = node_content_mark_at(model_path).inode()
+  let reference = NodeModelEvidenceFileReference::decode(referenced[0], 4096).unwrap()
+  let ciphertext = files.read(first_point, reference).unwrap()
+  // A caller-supplied file locator and a non-original revision are refused
+  // before opening data. Neither refusal removes the still-owned file.
+  let foreign_locator = @utf8.encode(
+    files.layout.file_name(sibling_point).unwrap(),
+  )
+  for (revision, body) in [(0L, foreign_locator), (1L, referenced[0])] {
+    replace_original_model_state_test_row(
+      db, model_evidence_namespace, first_point, revision, body,
+    )
+    refused.val = false
+    let unavailable = captured_input_test_file_opens(files.root, () => {
+      refused.val = client_read_node_model_captured_input(
+          journal, first, selected,
+        )
+        is Err(_)
+    })
+    assert_true(refused.val)
+    assert_true(unavailable.is_empty())
+    assert_eq(node_content_mark_at(model_path).inode(), model_inode)
+    assert_eq(files.read(first_point, reference).unwrap(), ciphertext)
+  }
+  replace_original_model_state_test_row(
+    db,
+    model_evidence_namespace,
+    first_point,
+    0L,
+    referenced[0],
+  )
+  assert_true(
+    client_read_node_model_captured_input(journal, first, selected) is Ok(body) &&
+    body == payload,
+  )
+}
+
+///|
 test "original Model state shares the bounded file staging and rollback" {
   let parent = model_state_test_directory()
   defer remove_model_state_test_directory(parent)

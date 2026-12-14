@@ -2,15 +2,12 @@
 // owners. Provider declarations supply DATA; no reader lifecycle is here.
 import {createHash} from 'node:crypto';
 import {types} from 'node:util';
-import {checked} from '../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {captureInstalledSourceServices} from './installed-host-services.mjs';
 import {createInstalledRowSource} from './installed-row-source.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 import {createRestSourceMetadata} from './rest-source-metadata.mjs';
 import {restSourcePageReader} from './rest-source-page.mjs';
-import {captureRestSourceRead, restSourceReadConstructionUnits,
-  restSourceRequestConstructionUnits} from './rest-source-request.mjs';
 import {captureRestReadOriginals, restReadOriginalControlUnits, restReadTransportConstructionUnits}
   from './rest-read-original.mjs';
 import {installedJsonSourceReaderLimitNames} from './installed-credential-source-reader.mjs';
@@ -19,7 +16,7 @@ import type {createInstalledCredentialSourceReader} from './installed-credential
 import type {DeclaredRestPublication} from './rest-source-metadata.mjs';
 import type {RestSourceProjection} from './rest-source-page.mjs';
 import type {RestReadOriginal} from './rest-read-original.mjs';
-import type {RestConstructionUnits, RestSourceRead} from './rest-source-request.mjs';
+import type {RestConstructionUnits} from './rest-source-request.mjs';
 
 type DefinitionSource = RestSourceInstallationDefinition['sources'][number];
 type Pagination = DefinitionSource['pagination'] & Readonly<{parameter?: string}>;
@@ -39,7 +36,7 @@ type PhysicalTarget = (resource: string, fields: unknown, originalPath?: string)
   origin: string; path: string; resource: string; fields: readonly string[];
 }>;
 type TargetMaterial = Readonly<{targets: readonly ReturnType<PhysicalTarget>[];
-  requests: readonly (RestSourceRead | RestReadOriginal)[]}>;
+  requests: readonly RestReadOriginal[]}>;
 type ReadOriginals = ReturnType<typeof captureRestReadOriginals>;
 type RowSourceInput = Parameters<typeof createInstalledRowSource<object, undefined, 'row-source-acquired'>>[0];
 type ProviderReader = ReturnType<typeof createInstalledCredentialSourceReader>;
@@ -60,55 +57,7 @@ const bounds = Object.freeze({maxPageRows: 'maxRows', maxPageBytes: 'maxResponse
   maxPages: 'maxPages', maxRows: 'maxTotalRows', maxNodes: 'maxNodes', maxDepth: 'maxDepth',
   maxCursorBytes: 'maxCursorBytes'} as const);
 
-// Select the existing Source constructor before configuration awaits. Its
-// original native capacity recipe owns proportional DATA, not callback counts.
-function capturePhysicalTargetConstruction(sourceInitialization: unknown, moon: object) {
-  const method = Object.getOwnPropertyDescriptor(sourceInitialization as object, 'prepareReadTarget');
-  const capacity = Object.getOwnPropertyDescriptor(moon, 'clientProgramInstalledSourceConstructionCapacity');
-  if (!method || !Object.hasOwn(method, 'value') || typeof method.value !== 'function' ||
-      !capacity || !Object.hasOwn(capacity, 'value') || typeof capacity.value !== 'function') {
-    fail('RestSourceInitializationUnavailable');
-  }
-  return (sources: readonly DefinitionSource[], declared: Declared, physicalTarget: PhysicalTarget): TargetMaterial => {
-    // One array, one eight-field target object per resource and its original
-    // ordered field values. String payloads are borrowed immutable originals.
-    let slots = 1n;
-    const requests = [0n, 0n, 0n, 0n, 0n, 0n];
-    for (const source of sources) {
-      const view = declared.views.find(view => view.resource === source.resource);
-      if (view === undefined) fail('RestSourceReadTargetMismatch');
-      slots += 9n + BigInt(view.fields.length);
-      const units = restSourceReadConstructionUnits(source.read!, (source.pagination as Pagination).parameter);
-      for (let index = 0; index < units.length; index++) requests[index] += units[index];
-    }
-    // Internal two-field wrapper and request vector. Public target DATA stays
-    // byte-for-byte the original eight-field shape. The SAME one initializer
-    // retains both outputs before any page constructor can borrow the request.
-    // The additional Core request-row projector is captured once per source:
-    // one closure with method+namespace captures and one result-record field
-    // (4 value slots), retained alongside the original request snapshot.
-    const wrapper = 4n + 5n * BigInt(sources.length);
-    return Reflect.apply(method.value, sourceInitialization, [Object.freeze({
-      capacity() {
-        return checked(Reflect.apply(capacity.value, moon, requests.map((units, index) =>
-          units + (index === 0 ? slots + wrapper : index === 3
-            // New method-entry pair3 + map result vector entry1 remain in
-            // constructor workspace alongside the retained closure/field.
-            ? slots + wrapper + 4n * BigInt(sources.length) : 0n))));
-      },
-      project() {
-        return Object.freeze({targets: Object.freeze(sources.map(source => physicalTarget(source.resource,
-          declared.views.find(view => view.resource === source.resource)!.fields))),
-        requests: Object.freeze(sources.map(source => captureRestSourceRead(
-          {method: 'GET', ...source.read}, (source.pagination as Pagination).parameter)))});
-      },
-    })]);
-  };
-}
-
-// The same initializer also retains the original Core parser/Bytes for the
-// shipped readWire representation. Legacy row-only DATA keeps its existing
-// projector above; Program/Account DATA cannot select a budget or Reader mode.
+// Construct typed request originals under the existing Source initializer.
 function captureCoreTargetConstruction(sourceInitialization: unknown, moon: object, originals: ReadOriginals) {
   const method = Object.getOwnPropertyDescriptor(sourceInitialization as object, 'prepareReadTarget');
   if (!method || !Object.hasOwn(method, 'value') || typeof method.value !== 'function') {
@@ -129,11 +78,11 @@ function captureCoreTargetConstruction(sourceInitialization: unknown, moon: obje
     return Reflect.apply(method.value, sourceInitialization, [Object.freeze({
       capacity() {return originals.composeConstruction(units, sources.length, index => {
         const source = sources[index];
-        return originals.quote(source.readWire!, (source.pagination as Pagination).parameter, policy);
+        return originals.quoteDefinition(source.read, (source.pagination as Pagination).parameter, policy);
       });},
       project() {
-        const requests = Object.freeze(sources.map(source => originals.project(
-          source.readWire!, (source.pagination as Pagination).parameter, policy)));
+        const requests = Object.freeze(sources.map(source => originals.projectDefinition(
+          source.read, (source.pagination as Pagination).parameter, policy)));
         return Object.freeze({targets: Object.freeze(sources.map((source, index) => physicalTarget(
           source.resource, declared.views.find(view => view.resource === source.resource)!.fields,
           requests[index].path))), requests});
@@ -145,9 +94,6 @@ function captureCoreTargetConstruction(sourceInitialization: unknown, moon: obje
 export function createInstalledRestSource(definition: RestSourceInstallationDefinition,
   {decodePage}: Readonly<{decodePage?: PageOptions['decodePage']}> = {}) {
   const metadata = createRestSourceMetadata(definition), original = metadata.definition;
-  const nativeReads = original.sources.some(source => Object.hasOwn(source, 'readWire'));
-  if (nativeReads && original.sources.some(source => typeof source.readWire !== 'string' ||
-      Object.hasOwn(source, 'read'))) fail('RestSourceReadDeclarationMismatch');
   if (decodePage !== undefined && typeof decodePage !== 'function') fail('InvalidRestSourceTransform');
   const operation = `${original.registration}:rest:read`;
   function captureDeclarationPreparation(sourceInitialization: unknown) {
@@ -184,11 +130,8 @@ export function createInstalledRestSource(definition: RestSourceInstallationDefi
       () => fail('RestSourceInstallationServicesUnavailable')) as Services;
     const {moon, installation, sourceInitialization, runtimeBundleCid, resolveSecret} = options;
     const prepare = captureDeclarationPreparation(sourceInitialization);
-    const originals = nativeReads ? captureRestReadOriginals(moon) : undefined;
-    const preparePhysicalTargets = nativeReads
-      ? captureCoreTargetConstruction(sourceInitialization, moon!, originals!)
-      : capturePhysicalTargetConstruction(sourceInitialization, moon!);
-    const requestCapacity = Object.getOwnPropertyDescriptor(moon!, 'clientProgramInstalledSourceConstructionCapacity')!.value;
+    const originals = captureRestReadOriginals(moon, true);
+    const preparePhysicalTargets = captureCoreTargetConstruction(sourceInitialization, moon!, originals);
     if (typeof resolveSecret !== 'function') fail('RestSourceCredentialMaterialUnavailable');
     const input = await metadata.readInputs(profile, {configurationReader: options.configurationReader});
     const {declaration, declared, environment} = prepare();
@@ -204,7 +147,6 @@ export function createInstalledRestSource(definition: RestSourceInstallationDefi
         }
       }
     }
-    // Both constructors select the same already-validated Source demand.
     // Other codec/workspace rejection bounds remain the selected Host policy.
     const limits = Object.freeze({maxPages: Math.max(...original.sources.map(source => source.limits.maxPages)),
       maxPageBytes: Math.max(...original.sources.map(source => source.limits.maxPageBytes)),
@@ -230,15 +172,13 @@ export function createInstalledRestSource(definition: RestSourceInstallationDefi
       }
       return Object.freeze({connectorRegistration: original.registration, connectorRevision: original.revision,
         catalogCid: declared.catalog_cid, originalStringsCid: input.originalStringsCid,
-        origin: original.origin, path: nativeReads
-          ? originalPath ?? material!.requests[original.sources.indexOf(source)].path : source.read!.path, resource, fields: Object.freeze([...fields])});
+        origin: original.origin, path: originalPath ?? material.requests[original.sources.indexOf(source)].path,
+        resource, fields: Object.freeze([...fields])});
     };
-    let material: TargetMaterial | undefined;
-    if (nativeReads) material = preparePhysicalTargets(original.sources, declared, physicalTarget, policy);
+    const material = preparePhysicalTargets(original.sources, declared, physicalTarget, policy);
     const requestUnits: [...RestConstructionUnits] = [0n, 0n, 0n, 0n, 0n, 0n];
     for (const source of original.sources) {
-      const units = nativeReads ? restReadTransportConstructionUnits(material!.requests[original.sources.indexOf(source)] as RestReadOriginal)
-        : restSourceRequestConstructionUnits(source.read!, (source.pagination as Pagination).parameter);
+      const units = restReadTransportConstructionUnits(material.requests[original.sources.indexOf(source)]);
       // Only one page request is entered at a time on the existing Reader.
       // All static Source snapshots are retained separately by the initializer.
       for (let index = 0; index < units.length; index++) {
@@ -250,18 +190,18 @@ export function createInstalledRestSource(definition: RestSourceInstallationDefi
     // Result overlap add6 workspace slots; all are charged before acquisition.
     requestUnits[3] += 6n;
     const requestConstruction = Object.freeze({
-      capacity: nativeReads ? originals!.requestCapacity(requestUnits, material!.requests as readonly RestReadOriginal[])
-        : checked(Reflect.apply(requestCapacity, moon, requestUnits)),
+      capacity: originals.requestCapacity(requestUnits, material.requests),
       maxRequestBytes: policy.maxTargetBytes});
     const implementation = services('sourceReaderImplementation', {installation, sourceInitialization, limits: implementationLimits,
       columnCount: Math.max(...declared.views.map(view => view.fields.length)), cursorProgress: true,
-      requestConstruction});
+      requestConstruction, streamingTransfer: true,
+      ...(decodePage === undefined ? {streamedResponseCapacity: true} : {})});
     const connection = `${original.registration}:${input.installed.connectorId}`;
     const opened = await services('openRowSite', {installation, sourceInitialization,
       accountConfiguration: input.installed.accountConfigurationWire, connection,
       profile: Object.freeze({...input.site, resourceOrigin: original.origin}), resolveSecret,
       ...(input.ca === undefined ? {} : {ca: input.ca}),
-      responseHeaders: [], runAcquisitionLimits: implementation.runAcquisitionLimits,
+      responseHeaders: ['retry-after'], runAcquisitionLimits: implementation.runAcquisitionLimits,
       admitsApprovalTarget(value: unknown, resource: string) {
         return value !== null && typeof value === 'object' && Array.isArray((value as {fields?: unknown}).fields) &&
           canonicalJson(value) === canonicalJson(physicalTarget(resource, (value as {fields?: unknown}).fields));
@@ -269,9 +209,8 @@ export function createInstalledRestSource(definition: RestSourceInstallationDefi
     const {site, authorization} = opened;
     let providerReader: ProviderReader | undefined;
     try {
-      if (!nativeReads) material = (preparePhysicalTargets as ReturnType<typeof capturePhysicalTargetConstruction>)(original.sources, declared, physicalTarget);
       const pages = new Map(original.sources.map((source, index) =>
-        [source.resource, restSourcePageReader({moon, source, decodePage, request: material!.requests[index]})]));
+        [source.resource, restSourcePageReader({moon, source, decodePage, request: material.requests[index]})]));
       // One original Host factory for the complete installation. Selecting a
       // pure resource adapter creates no second retirement/cleanup wrapper.
       providerReader = services('createSourceReader', {installation, sourceInitialization, implementation, site, operation,
@@ -286,7 +225,7 @@ export function createInstalledRestSource(definition: RestSourceInstallationDefi
         environmentWire: environment.wire,
         connectorId: input.installed.connectorId, connectorRegistration: original.registration,
         connectorRevision: original.revision, site, authorization, readOperation: operation,
-        physicalTarget: material!.targets,
+        physicalTarget: material.targets,
         bindingCid: cid({connectorId: input.installed.connectorId, connectorRegistration: original.registration,
           connectorRevision: original.revision, originalStringsCid: input.originalStringsCid,
           catalogCid: declared.catalog_cid, runtimeBundleCid, contextCid: authorization.context.contextCid}),

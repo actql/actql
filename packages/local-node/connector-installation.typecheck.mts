@@ -471,20 +471,20 @@ const originalReadWire: string = validateRestReadDeclaration('{"method":"GET","p
 // @ts-expect-error Offline author validation consumes an original wire, not an object/Host or grant.
 validateRestReadDeclaration({method: 'GET', path: '/records'});
 void originalReadWire;
-// Both supported static declaration representations remain explicit. Neither
-// an absent read nor two competing originals can select a Source constructor.
+// An installed Source accepts build-validated typed request fields.
 const restReadBase = {resource: 'records', resource_kind: 'record', fields: [],
   pagination: {kind: 'none' as const, items: []}, limits: {maxPageRows: 1,
     maxPageBytes: 1024, maxPages: 1, maxRows: 1, maxNodes: 64, maxDepth: 8, maxCursorBytes: 64}};
 const originalReadSource: RestSourceInstallationDefinition['sources'][number] = {
   ...restReadBase, read: {method: 'GET', path: '/records'}};
-const finiteReadSource: RestSourceInstallationDefinition['sources'][number] = {
-  ...restReadBase, readWire: '{"method":"GET","path":"/records"}'};
-// @ts-expect-error A generated original and a legacy object cannot both select the same read.
-const competingRestReads: RestSourceInstallationDefinition['sources'][number] = {...restReadBase, read: {method: 'GET', path: '/records'}, readWire: '{}'};
+const uncompiledRead: RestSourceInstallationDefinition['sources'][number] = {
+  ...restReadBase,
+  // @ts-expect-error Installations cannot select the wire used by the author validator.
+  read: '{"method":"GET","path":"/records"}',
+};
 // @ts-expect-error A Source must select one actual request declaration.
 const absentRestRead: RestSourceInstallationDefinition['sources'][number] = restReadBase;
-void [originalReadSource, finiteReadSource, competingRestReads, absentRestRead];
+void [originalReadSource, uncompiledRead, absentRestRead];
 const pureRestTransform: RestSourceTransform = (page, context) => {
   const wire: string = page.rowsWire;
   const column: string | undefined = context.columns[0];

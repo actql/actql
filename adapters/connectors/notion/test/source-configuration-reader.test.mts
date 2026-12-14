@@ -129,6 +129,9 @@ function fixture(role:Role, {textFailure, mutateMethods = false, badMethod, noCa
     },
     load() {return functions.load(profile, {sourceInitialization, installation,
       ...(role === 'slack' ? {moon: Object.freeze({
+        clientProgramInstalledStreamedSequenceReaderQuote() {
+          assert.fail('no runtime capacity before provider declaration');
+        },
         clientProgramInstalledSlackSourceReaderCapacity() {
           assert.fail('no runtime capacity before provider declaration');
         },

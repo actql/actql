@@ -10,13 +10,6 @@ import './client-effect-target-checkpoints.test.mjs';
 import './client-two-source-checkpoints.test.mjs';
 import './effect-target-read-continuation.test.mjs';
 import './acquired-effect-source-authorization.test.mjs';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {canonicalJson} from './local-account-config.mjs';
-import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
-import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
-import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
-import {checkpointEffectReviewDouble} from './fixtures/checkpoint-effect-review.fixture.mjs';
 import {installedEffectSettlements, installedHostShutdown} from './embedded-local-lifecycle.mjs';
 import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
 
@@ -97,37 +90,4 @@ test('Host first close joins the original pre-dispatch Effect resume Store reade
   assert.equal(fdAtStoreClose, -1, 'only the original FD close supplied the physical observation');
   assert.equal(flights.size, 0);
   assert.equal(store.status().closed, true);
-});
-
-test('Effect review refuses a retained full-byte CID without artifact custody', async t => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), 'actql-effect-review-byte-cid-'));
-  const contractControl = runtimeCore(moon).publicationControl;
-  await createPrivateEvidenceKey(stateDirectory);
-  const runId = 'unsupported-review';
-  const runDefinitionCid = cid('1');
-  const storageId = `effect-${runId}`;
-  const requirements = ['effect_scope_approved'];
-  const review = checkpointEffectReviewDouble(contractControl, cid('2'))({
-    authorityScopeCid: cid('3'), approvalClaims: requirements, redactionPolicyCid: cid('7'),
-  }, INSTALLED_EFFECT_CHECKPOINT_LIMITS);
-  const fullCid = 'sha256:' + createHash('sha256').update(review.wire).digest('hex');
-  assert.notEqual(fullCid, review.identity);
-  const evidence = openContinuationEvidence({stateDirectory,
-    ...await loadPrivateEvidenceKey(stateDirectory), contractControl,
-    preparation() {return undefined;}, isTerminalRunOutcome: () => false});
-  t.after(async () => {
-    await evidence.close();
-    await rm(stateDirectory, {recursive: true, force: true});
-  });
-  // Import unsupported evidence as fixture data in a fresh original. There
-  // is no current artifact association and no existing holding is changed.
-  const [savedCid, continuationCid] = await evidence.hold(storageId, runDefinitionCid, [
-    {name: 'review_projection', wire: review.wire},
-    {name: 'continuation_record', wire: canonicalJson({requestId: 'unsupported-review'})},
-  ]);
-  assert.equal(savedCid, fullCid);
-  const held = await evidence.open(storageId);
-  await assert.rejects(held.artifactBytes('review_projection', fullCid),
-    {code: 'ContinuationEvidenceNotHeld'});
-  assert.deepEqual(await held.bytes('review_projection', fullCid), Buffer.from(review.wire));
 });

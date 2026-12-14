@@ -1,10 +1,18 @@
 ///|
+priv enum SlackListPhase {
+  AwaitingIdentity
+  Ready(String?)
+  Finished
+}
+
+///|
 pub struct SlackListRead {
   priv definition : @catalog.SlackListDefinition
   priv sequence : @read_sequence.ReadSequence
   priv ids : Map[String, Bool]
   priv max_page_size : Int32
   priv mut next_size : Int32
+  priv mut phase : SlackListPhase
 }
 
 ///|
@@ -88,6 +96,7 @@ pub fn slack_start_list_read(
       ids: Map([]),
       max_page_size: page_size,
       next_size: @cmp.minimum(max_rows, page_size),
+      phase: AwaitingIdentity,
     }
   })
 }
@@ -102,8 +111,7 @@ pub fn slack_spend_list_request(read : SlackListRead) -> Result[Unit, String] {
 }
 
 ///|
-#export_name("slackListRequestSize")
-pub fn slack_list_request_size(read : SlackListRead) -> Result[Int32, String] {
+fn slack_list_request_size(read : SlackListRead) -> Result[Int32, String] {
   if read.next_size == 0 {
     Err(slack_list_refusal_code(read, RowLimit))
   } else {
@@ -115,15 +123,17 @@ pub fn slack_list_request_size(read : SlackListRead) -> Result[Int32, String] {
 #export_name("slackPlanFirstListRequest")
 pub fn slack_plan_first_list_request(
   read : SlackListRead,
-) -> Result[Int32, String] {
-  slack_list_request_size(read).bind(size => {
-    slack_spend_list_request(read).map(_ => size)
+) -> Result[Unit, String] {
+  guard read.phase is AwaitingIdentity else {
+    return Err("InvalidInstalledSlackRead")
+  }
+  slack_list_request_size(read).bind(_ => {
+    slack_spend_list_request(read).map(_ => read.phase = Ready(None))
   })
 }
 
 ///|
-#export_name("slackListRequest")
-pub fn slack_list_request(
+fn slack_list_request(
   read : SlackListRead,
   size : Int32,
   cursor : String?,
@@ -136,6 +146,19 @@ pub fn slack_list_request(
       @list.request_query(request, size, cursor).map(pair => [pair.0, pair.1]),
     ),
   )
+}
+
+///|
+#export_name("slackNextListRequest")
+pub fn slack_next_list_request(
+  read : SlackListRead,
+) -> Result[(String, String, FixedArray[FixedArray[String]]), String] {
+  guard read.phase is Ready(cursor) else {
+    return Err("InvalidInstalledSlackRead")
+  }
+  slack_list_request_size(read).map(size => {
+    slack_list_request(read, size, cursor)
+  })
 }
 
 ///|
@@ -175,10 +198,35 @@ pub fn slack_read_list_page(
     slack_accept_list_page(read, page)
     .map(accepted => {
       let (next, ids) = accepted
+      read.phase = match next {
+        Some(_) => Ready(next)
+        None => Finished
+      }
       (page, next, ids)
     })
     .map_err(code => (code, None))
   })
+}
+
+///|
+#external
+pub type SlackHttpStatus
+
+///|
+extern "js" fn slack_http_status_number(status : SlackHttpStatus) -> Double =
+  #|status => typeof status === "number" ? status : NaN
+
+///|
+#export_name("slackSourceStatusAccepted")
+pub fn slack_source_status_accepted(
+  accepted : Bool,
+  status : () -> SlackHttpStatus,
+) -> Bool {
+  @http.accepted_credential_http_status(
+    accepted,
+    () => slack_http_status_number(status()),
+    false,
+  )
 }
 
 ///|

@@ -41,7 +41,14 @@ function fixture(family: Family,{maxTotalRows=3,pages,loseCurrentAfterPage=false
   const consume=()=>{
     assert(pending);const charge=pending;pending=undefined;return charge;
   };
-  const context: Context={project:apply,async readChild(input){
+  const context: Context={project:apply,async readPages(prepare){
+    while(true){
+      const page=await this.readChild(prepare());
+      if(page.rows!==undefined)await this.consumePage(page.rows);
+      else if(!page.done)await this.consumeObservation();
+      if(page.done)return;
+    }
+  },async readChild(input){
     if(!current)throw cause;
     assert.equal(pending,undefined,'consume the previous charge before issuing another request');
     const {request,project}=input.prepare();
