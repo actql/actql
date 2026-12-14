@@ -25,6 +25,7 @@ import * as githubComment from '../connectors/github/site/github-comment-create.
 import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {githubAddCommentRequestJson, githubCommentExchangeJson, githubCommentRequestCid,
   githubFinalizeCommentRequestJson, githubCommentSubjectExchangeJson, githubLogicalCommentRequest} from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
+import * as sheetsMoon from '../../_build/js/release/build/connectors/sheets/host_node/host_node.js';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
 import {clientCredentialHttpObserveResponseHeaders, clientCredentialHttpRequestHeaders,
   clientEffectRequestFactsAdmit, clientEffectMappedRowMatches,
@@ -36,6 +37,8 @@ import {GITHUB_GRAPHQL_PATH, GITHUB_GRAPHQL_READ_OPERATION} from
 import {prepareSheetsAppend, sendSheetsAppend, SHEETS_APPEND_OPERATION,
   SHEETS_READ_OPERATION, SHEETS_LIMITS, prepareSheetsTargetRequest, projectSheetsTarget}
   from '../connectors/sheets/site/sheets-exchange.mjs';
+
+const {sheetsRangeTargetHttpRequest} = sheetsMoon;
 
 // Execute the complete internal adapter with its actual transport callees.
 // The constructor test below separately imports and exercises its real caller.
@@ -545,7 +548,7 @@ test('GitHub normal declaration keeps original GraphQL request, sender envelope 
 
 test('Sheets normal declaration keeps full logical value, batch target, original CID and physical exchange', async () => {
   const site = {apiOrigin: origin, spreadsheetId: 'sheet_original', appendSheetId: 7, columns: ['name'], gridRange: {}};
-  const providerMoon = {sheetsAppendRequestJson: () => '{"body":"{\\"requests\\":[]}"}',
+  const providerMoon = {sheetsRangeTargetHttpRequest, sheetsAppendRequestJson: () => '{"body":"{\\"requests\\":[]}"}',
     sheetsAppendRequestIdentity: () => ({$tag: 1, _0: providerCid})};
   const write = selectedWrite('../connectors/sheets/host/installed-sheets.mjs', {
     site, providerMoon, boundaryCid, SHEETS_APPEND_OPERATION, SHEETS_READ_OPERATION, SHEETS_LIMITS,
@@ -573,8 +576,8 @@ test('Sheets normal declaration keeps full logical value, batch target, original
 
 test('actual Sheets append exposes its original metadata HTTP phase to the same-parent Plan',()=>{
   const site={apiOrigin:origin,spreadsheetId:'sheet_original',appendSheetId:7,columns:['name'],gridRange:{}};
-  const providerMoon={},write=selectedWrite('../connectors/sheets/host/installed-sheets.mjs',{
-    site,providerMoon,boundaryCid,SHEETS_APPEND_OPERATION,SHEETS_READ_OPERATION,SHEETS_LIMITS,
+  const write=selectedWrite('../connectors/sheets/host/installed-sheets.mjs',{
+    site,providerMoon:sheetsMoon,boundaryCid,SHEETS_APPEND_OPERATION,SHEETS_READ_OPERATION,SHEETS_LIMITS,
     prepareSheetsAppend,prepareSheetsTargetRequest,
     projectSheetsTarget(){assert.fail('no metadata projection during original declaration');},
     projectSheetsAppend(){assert.fail('no output projection during original declaration');},
@@ -1000,7 +1003,8 @@ test('actual Sheets initial caller keeps original configuration declaration Mapp
   const services={async openRowSite(options) {assert.equal(this,services);assert.equal(options.installation,installation);
     assert.equal(options.sourceInitialization,scope);assert.deepEqual(calls,['/explicit/site','declaration','/explicit/publication','mappings']);
     calls.push('site');return {authorization,site:siteOwner};}};
-  const providerMoon={sheetsAppendRequestConstructionProfile(){assert.fail('No native quote before existing Effect factory');}};
+  const providerMoon={sheetsRangeTargetHttpRequest,
+    sheetsAppendRequestConstructionProfile(){assert.fail('No native quote before existing Effect factory');}};
   const {captureConfigurationReaders} = await import('./source-profile-json.mjs');
   const load=selectedSheetsInitialization({nodeTypes,captureConfigurationReaders,registration:'sheets',revision:'sheets/0.1',
     publicationVersion:'actql-sheets-publication/0.1',targetVersion:'actql-installed-sheets-target/0.1',
@@ -1361,7 +1365,8 @@ for(const rangeCommand of [true,'clear']){
       assert.equal(projection.capacity(),sourceQuantity);return projection.project();}});
     const moon={clientProgramInstalledSourceReaderPolicy:()=>[65536,100000,100],
       clientProgramResourceReferenceIssuer(admit,current){issuer={admit,current};return issuer;}};
-    const native={sheetsRangeReadConstructionCapacity(...args){assert.equal(this,native);calls.push('reader-quantity');
+    const native={sheetsRangeTargetHttpRequest,
+      sheetsRangeReadConstructionCapacity(...args){assert.equal(this,native);calls.push('reader-quantity');
       assert.deepEqual(args,[Buffer.byteLength(JSON.stringify(site.columns)),1,0,0,1,0,1,200000,32]);return quantity;},
       sheetsRangeReferenceConstructionCapacity(...args){assert.equal(this,native);calls.push('reference-quantity');
         assert.deepEqual(args,[Buffer.byteLength(site.apiOrigin),Buffer.byteLength(site.spreadsheetId)]);return sourceQuantity;},
