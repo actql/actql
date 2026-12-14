@@ -155,8 +155,33 @@ fn query_generated(
 
 ///|
 test "query capture accepts an owned prefix without evaluating its failing consumer" {
+  let catalog = query_catalog_fixture(filter_and_projection=true)
   let (query, owner) = query_sequence_fixture(
     extra=",{\"filter\":\"1 / (id - id) > 0\"}",
+    catalog=Some(catalog),
+  )
+  let source = @acquisition.derive_source_acquisition(
+    @acquisition.query_acquisition_owner(query),
+    @acquisition.query_acquisition_source_index(query),
+    10000,
+  ).unwrap()
+  let shapes = @environment.read_mode_shapes(
+    @environment.carrier_schema_modes(
+      @environment.source_request_carriers(catalog),
+    ),
+  )
+  let pushdown = @environment.check_pushdown_contracts(shapes, {
+    max_work: 100000,
+    max_contracts: 100,
+    max_operations: 100,
+  }).unwrap()
+  let declaration = @environment.source_pushdown(
+    pushdown,
+    @environment.source_request_member(
+      @acquisition.selected_contract(
+        @acquisition.mode_input(@acquisition.source_acquisition_mode(source)),
+      ),
+    ),
   )
   let prefix = query_generated(owner, prefix_end=Some(1))
   let admitted = @query.prepare_query_sequence(query, prefix, 10000).unwrap()
@@ -165,6 +190,8 @@ test "query capture accepts an owned prefix without evaluating its failing consu
     "main",
     "records",
     native_compile_limits(),
+    source,
+    declaration,
   ).unwrap()
   assert_eq(
     @duckdb.native_query_sql(native),
@@ -186,6 +213,8 @@ test "query capture accepts an owned prefix without evaluating its failing consu
       "main",
       "records",
       native_compile_limits(),
+      source,
+      declaration,
     )
     is Err(UnsupportedShape),
   )
