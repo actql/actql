@@ -5622,6 +5622,8 @@ pub fn client_program_row_source_begin_listing_page(@client_row_source_host.RowR
 
 pub fn client_program_row_source_begin_listing_request(@client_row_source_host.RowRun, String?, Int64) -> Result[Bool, @client_row_source_host.RowHostIssue]
 
+pub fn client_program_row_source_begin_physical_attempt(@client_row_source_host.RowRun) -> Result[Unit, @client_row_source_host.RowHostIssue]
+
 pub fn client_program_row_source_begin_with_page_limits(@client_row_source_host.RowRun, Int32, Int32, Int32, Int32, Int32, @value_admission.ReferenceIssuer?) -> Result[Bool, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_row_source_bind_file_read_profile(@client_row_source_host.RowDeclaration, String, @client_row_source_host.RowDeclaration, String, String, String, String, String, String, String?, Array[String], Array[String]) -> Result[@client_row_source_host.RowDeclaration, @client_row_source_host.RowMappingIssue]

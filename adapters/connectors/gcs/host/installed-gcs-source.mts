@@ -41,7 +41,8 @@ type Reader = (path: string, options: Readonly<{maxBytes: number}>) => unknown;
 type Secret = (context: Readonly<Record<string, unknown>>, signal?: AbortSignal) => unknown;
 type CleanupError = {code?: unknown; cleanupHandle?: unknown; cleanupPending?: unknown} | null | undefined;
 type ReadRequest =
-  | (Pick<FilePage, 'listing' | 'authorizationFor' | 'chargePage' | 'signal'> & {resource: 'files'})
+  | (Pick<FilePage, 'listing' | 'authorizationFor' | 'chargePage' | 'signal' |
+    'beginPhysicalAttempt'> & {resource: 'files'})
   | (Omit<ObjectPage, 'moon' | 'target' | 'limits' | 'credential' | 'callResource' | 'resourceFor'> & {resource: 'objects'})
   | (Omit<ContentPage, 'moon' | 'limits' | 'credential' | 'callResource' | 'resolveResource'> & {
     resource: 'contents'; capturedResourcePath(): string | PromiseLike<string>;
@@ -289,7 +290,8 @@ export async function loadInstalledGcsSource(profile: unknown, {root, principalI
             maxRequestBytes: limits.maxRequestBytes, maxTimeMs: limits.maxDurationMs},
           credential: site.credential, callResource: site.callResource, resourceFor,
           listing: options.listing, authorizationFor: options.authorizationFor,
-          chargePage: options.chargePage, signal: options.signal});
+          chargePage: options.chargePage, beginPhysicalAttempt: options.beginPhysicalAttempt,
+          signal: options.signal});
         if (options.resource !== 'contents' || typeof options.capturedResourcePath !== 'function' ||
             typeof options.captureContent !== 'function') fail('InstalledContentCaptureUnavailable');
         return readGcsKeyedContent({...options, moon: providerMoon, credential: site.credential,

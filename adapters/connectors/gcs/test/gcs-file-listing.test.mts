@@ -35,6 +35,7 @@ type Call = {
   operations: Map<string, {method: string; path: string; body?: string}>;
   journal: Record<string, boolean>;
   returnRejectedResponse: boolean;
+  beginPhysicalAttempt?(): void;
 };
 type Reply = {accepted: boolean; statusCode: number; headers: string[][]; body: Buffer};
 type Options = Omit<Mutable<ListingOptions>, 'target' | 'limits' | 'credential' | 'listing' | 'chargePage' | 'callResource'> & {
@@ -123,6 +124,22 @@ test('GCS listing retains empty continuation pages, exact keys and string genera
     assert.equal(request.body, undefined);
     assert.equal(call.returnRejectedResponse, true);
   }
+});
+
+test('GCS file listing hands its original attempt to the transport before a lost reply', async () => {
+  const {options, state} = fixture();
+  let debits = 0;
+  options.beginPhysicalAttempt = () => { debits++; };
+  options.callResource = async call => {
+    assert.equal(call.beginPhysicalAttempt, options.beginPhysicalAttempt);
+    call.beginPhysicalAttempt!();
+    state.calls.push(call);
+    throw new Error('LostGcsListingResponse');
+  };
+  await assert.rejects(readGcsFileListing(options), /LostGcsListingResponse/u);
+  assert.equal(debits, 1);
+  assert.equal(state.calls.length, 1);
+  assert.deepEqual(state.charges, []);
 });
 
 test('flat GCS listing refuses unexpected prefix pages without partial admission', async () => {

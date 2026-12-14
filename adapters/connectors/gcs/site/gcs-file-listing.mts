@@ -23,6 +23,7 @@ type ListingOptions = Readonly<{
   listing: Readonly<{beginRequest(token?: string): unknown; consumePage(body: Buffer,
     original: Readonly<{charge: unknown}>): unknown}>;
   authorizationFor(index: number): unknown; chargePage(body: Buffer): unknown;
+  beginPhysicalAttempt?(): void;
   resourceFor(target: ResourceSelection): unknown; signal?: AbortSignal;
   callResource?: (...args: never[]) => unknown;
 }>;
@@ -125,6 +126,7 @@ function page(body: Buffer, target: Target, maximum: number, moon: ListingRuntim
 // The prefix is an installed scope, not a translation of the ActQL glob.
 export async function readGcsFileListing(options: ListingOptions) {
   const {moon, target, limits, credential, callbacks} = setup(options);
+  const {beginPhysicalAttempt} = options;
   const signal = AbortSignal.any([AbortSignal.timeout(limits.maxTimeMs),
     ...(options.signal === undefined ? [] : [options.signal])]);
   let nextToken: string | undefined, firstScope: Scope | undefined, index = 0;
@@ -138,7 +140,7 @@ export async function readGcsFileListing(options: ListingOptions) {
     signal.throwIfAborted();
     const response = await invokeScopedCredentialOperation({
       authorization: auth, credential, callResource: callbacks.callResource,
-      operation: GCS_FILE_LIST_OPERATION, method: 'GET',
+      beginPhysicalAttempt, operation: GCS_FILE_LIST_OPERATION, method: 'GET',
       path: `/storage/v1/b/${encode(target.bucket)}/o`,
       query: [['prefix', target.prefix], ['maxResults', String(limits.maxPageItems)],
         ['projection', 'noAcl'],
