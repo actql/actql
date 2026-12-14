@@ -749,10 +749,38 @@ test "same Request keyed Serialization retains its one original compiler through
   assert_true(
     run.ledger is Some(original) && physical_equal(original, parent.ledger),
   )
+  assert_true(
+    installed_managed_serialization_run_matches(
+      run, request, prepared, compiled, definition,
+    ),
+  )
+  let duplicate_definition = @publication_host.issue_client_compiled_run_definition(
+    compiled, "request-keyed-content", "same-original", "2026-10-31T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  assert_eq(
+    @publication.publication_contract_identity(duplicate_definition),
+    @publication.publication_contract_identity(definition),
+  )
+  assert_false(
+    installed_managed_serialization_run_matches(
+      run, request, prepared, compiled, duplicate_definition,
+    ),
+  )
+  assert_true(
+    installed_managed_serialization_run_matches(
+      run, request, prepared, compiled, definition,
+    ),
+  )
   assert_eq(@resources.ledger_usage(parent.ledger).attempts, before.attempts)
   assert_eq(parent.program_artifact_work_spent, spent)
   assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
   assert_true(run.content is NoContent)
+  assert_false(
+    installed_managed_serialization_run_matches(
+      run, request, prepared, compiled, definition,
+    ),
+  )
   assert_true(
     @resources.preparation_body_borrow_value(held) is Some(original) &&
     physical_equal(original, prepared),
