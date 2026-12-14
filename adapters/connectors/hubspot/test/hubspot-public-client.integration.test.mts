@@ -1,4 +1,4 @@
-// Actual public callers over source-qualified runtime loans, not a release gate.
+// Public SDK callers over source-qualified runtime loans.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {inspect} from 'node:util';
@@ -131,10 +131,12 @@ for (const entrance of ['Local', 'HTTPS']) test(
     const cleanup = f.observations.filter(([name]) => name === 'dispatch_cleanup_completed');
     assert.equal(cleanup.length, 1);
     const usage = (cleanup[0][1] as Readonly<{resourceUsage: ResourceUsage}>).resourceUsage;
-    assert.equal(usage.holdings, '2');
-    for (const field of ['heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes',
-      'reservedExecutionBytes', 'uncertainTransferBytes']) assert.equal(usage[field], '0', field);
-    assert(BigInt(usage.transferredBytes) > 0n);
+    assert.equal(usage.holdings, '0', 'dispatch cleanup returns all live holdings');
+    for (const field of ['reservedAttempts', 'liveReservations', 'liveDelegations',
+      'heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes', 'reservedExecutionBytes',
+      'uncertainTransferBytes']) assert.equal(usage[field], '0', field);
+    assert(BigInt(usage.peakRetentionBytes) > 0n, 'the original dispatch held input or output bytes');
+    assert(BigInt(usage.transferredBytes) > 0n, 'returning holdings preserves consumed transfer');
     if (entrance === 'Local') {
       await f.closeHost();
       const restartPath = join(f.root, 'original-host-restart.json');
