@@ -13,6 +13,7 @@ import {openLocalFileRoot} from './root-filesystem.mjs';
 import {prepareLocalPayloadArea} from './root-payload-area.mjs';
 import {closeRootFile, publishRootFile, writeRootFileBytes} from './root-filesystem-write.mjs';
 import * as fileRuntime from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {prepareLocalPayloadReader} from './root-payload-reader.mjs';
 import {prepareLocalFileWrite} from './root-file-writer.mjs';
 import {prepareLocalStoredContentWrite} from './root-stored-content-writer.mjs';
 import {assertStoreOwnerHeld} from '../../../store-local/fixtures/publication-owner-lock.fixture.mjs';
@@ -578,7 +579,7 @@ test('actual Local consumer lists original files and pins exact content version 
   writeFileSync(join(path,'empty.txt'),'');
   const outside=directory('consumer-outside');writeFileSync(join(outside,'secret'),'not in root');
   symlinkSync(outside,join(path,'not-a-descendant'));
-  const filesystem=openLocalFileRoot({native,path,assertCurrent(){}});
+  const filesystem=openLocalFileRoot({moon: fileRuntime, native,path,assertCurrent(){}});
   const listing=filesystem.openReader({limits,assertCurrent(){}}),rows: FileObservation[] = [];
   try {
     await listing.list({...listingLimits,contentVersion:true,onFile(row){rows.push(row);}});
@@ -601,7 +602,7 @@ test('actual Local enumeration charges examined names with no emitted file', asy
   const path = directory('scan-byte-limit');
   mkdirSync(join(path, 'aa'));
   mkdirSync(join(path, 'bb'));
-  const filesystem = openLocalFileRoot({native, path, assertCurrent() {}});
+  const filesystem = openLocalFileRoot({moon: fileRuntime, native, path, assertCurrent() {}});
   const refused = filesystem.openReader({limits, assertCurrent() {}});
   try {
     const onFile = () => assert.fail('Unexpected file');
@@ -625,7 +626,7 @@ test('actual Local enumeration charges examined names with no emitted file', asy
 test('actual Local listing enforces its duration with a live Run signal and current reader', async t => {
   const path = directory('scan-duration-limit');
   writeFileSync(join(path, 'one'), 'one');
-  const filesystem = openLocalFileRoot({native, path, assertCurrent() {}});
+  const filesystem = openLocalFileRoot({moon: fileRuntime, native, path, assertCurrent() {}});
   const signal = new AbortController().signal;
   const reader = filesystem.openReader({limits, signal, assertCurrent() {}});
   let elapsed = 0;
@@ -654,7 +655,7 @@ test('actual Local listing enforces its duration during content hashing after th
       return chunk;
     },
   };
-  const filesystem = openLocalFileRoot({native: measured, path, assertCurrent() {}});
+  const filesystem = openLocalFileRoot({moon: fileRuntime, native: measured, path, assertCurrent() {}});
   const reader = filesystem.openReader({limits, assertCurrent() {}});
   try {
     await assert.rejects(reader.list({...listingLimits, contentVersion: true, maxDurationMs: 100,
@@ -669,7 +670,7 @@ test('actual Local listing enforces its duration during content hashing after th
 
 test('actual Local consumer keeps in-flight child pending and closes it after original callback settles',async()=>{
   const path=directory('consumer-pending');writeFileSync(join(path,'one'),'one');
-  const filesystem=openLocalFileRoot({native,path,assertCurrent(){}});
+  const filesystem=openLocalFileRoot({moon: fileRuntime, native,path,assertCurrent(){}});
   const reader=filesystem.openReader({limits,assertCurrent(){}});
   let enter: () => void,release: () => void;
   const entered=new Promise<void>(resolve=>{enter=resolve;}),barrier=new Promise<void>(resolve=>{release=resolve;});
@@ -686,7 +687,7 @@ test('actual Local consumer keeps in-flight child pending and closes it after or
 
 test('actual Local consumer refuses bounds and wrong versions without losing original cleanup',async()=>{
   const path=directory('consumer-refusal');writeFileSync(join(path,'one'),'one');
-  const filesystem=openLocalFileRoot({native,path,assertCurrent(){}});
+  const filesystem=openLocalFileRoot({moon: fileRuntime, native,path,assertCurrent(){}});
   for(const bad of [{...limits,maxFiles:0},Object.create(limits),{...limits,extra:1}])
     assert.throws(()=>filesystem.openReader({limits:bad,assertCurrent(){}}),{code:'InvalidLocalFileReadLimits'});
   const bounded=filesystem.openReader({limits:{...limits,maxFileBytes:2},assertCurrent(){}});
@@ -696,7 +697,7 @@ test('actual Local consumer refuses bounds and wrong versions without losing ori
   await assert.rejects(stale.read('one',{contentVersion:true,expectedVersion:'sha256:'+'0'.repeat(64)}),{code:'LocalFileVersionConflict'});
   assert.equal(stale.close().pending,false);assert.equal(filesystem.close().pending,false);
   const attempts=fault.attempts(),physicallyClosed=fault.physicallyClosed();let checks=0,carrier: CleanupFailure | undefined;
-  assert.throws(()=>openLocalFileRoot({native:fault.operations,path,assertCurrent(){
+  assert.throws(()=>openLocalFileRoot({moon: fileRuntime, native:fault.operations,path,assertCurrent(){
     if(++checks===2)throw Object.assign(new Error('current changed'),{code:'TestCurrentChanged'});
   }}),error=>{carrier=error as CleanupFailure;return (error as CleanupFailure).code==='LocalFileRootCleanupPending';});
   assert.equal(carrier!.cause.code,'TestCurrentChanged');
@@ -723,7 +724,7 @@ test('the SQLite Store lock has no other open through the product Files path', a
       if (args[1].toLowerCase() === name) fileOpens++;
       return native.openRootFile(...args);
     }};
-    const files = openLocalFileRoot({native: measured, path, assertCurrent() {return undefined;}});
+    const files = openLocalFileRoot({moon: fileRuntime, native: measured, path, assertCurrent() {return undefined;}});
     try {
       const reader = files.openReader({limits: {maxEntries: 128, maxDepth: 4,
         maxPathBytes: 256, maxFiles: 32, maxFileBytes: 4096, maxReadBytes: 8192},
@@ -765,7 +766,7 @@ test('observes exact payload content without returning bytes and fences the same
       return native.fileRootCurrent(...args);
     },
   };
-  const root = openLocalFileRoot({native: measured, path, assertCurrent() {return undefined;}});
+  const root = openLocalFileRoot({moon: fileRuntime, native: measured, path, assertCurrent() {return undefined;}});
   const openReader = (maxBytes = payload.length) => root.openReader({
     limits: {maxEntries: 1, maxDepth: 1, maxPathBytes: 72, maxFiles: 1,
       maxFileBytes: maxBytes, maxReadBytes: maxBytes},
@@ -778,8 +779,10 @@ test('observes exact payload content without returning bytes and fences the same
     digest: 'sha256:' + createHash('sha256').update(payload).digest('hex')};
   reads = 0;
   const foreign = openReader();
-  await assert.rejects(foreign.observeContent(name, {...expected, inode: expected.inode + 1n}),
-    {code: 'LocalFileOriginalChanged'});
+  const supplied = {...expected, inode: expected.inode + 1n};
+  const reopening = foreign.observeContent(name, supplied);
+  supplied.inode = expected.inode;
+  await assert.rejects(reopening, {code: 'LocalFileOriginalChanged'});
   assert.equal(reads, 0);
   assert.equal(foreign.close().pending, false);
 
@@ -821,7 +824,7 @@ test('reads a fragmented Result with the existing custody checks', async t => {
   writeFileSync(join(path, name), bytes);
   const original = lstatSync(join(path, name), {bigint: true});
   const requests: [number, number][] = [];
-  const root = openLocalFileRoot({path, assertCurrent: () => undefined, native: {...native,
+  const root = openLocalFileRoot({moon: fileRuntime, path, assertCurrent: () => undefined, native: {...native,
     fileRootRead(file: unknown, offset: number, length: number) {
       requests.push([offset, length]);
       return native.fileRootRead(file, offset, length);
@@ -851,6 +854,39 @@ test('reads a fragmented Result with the existing custody checks', async t => {
   } finally {
     assert.equal(reader.close().pending, false);
     assert.equal(root.close().pending, false);
+  }
+});
+
+test('reopens the retained Result generation and rejects a same-size replacement', async () => {
+  const path = directory('retained-result-generation');
+  const allocation = 'allocation';
+  const name = 'result';
+  const payload = Buffer.from('retained bytes');
+  mkdirSync(join(path, allocation));
+  writeFileSync(join(path, name), payload);
+  const rootStat = lstatSync(path, {bigint: true});
+  const directoryStat = lstatSync(join(path, allocation), {bigint: true});
+  const fileStat = lstatSync(join(path, name), {bigint: true});
+  const original = {
+    directory: {name: allocation, device: directoryStat.dev, inode: directoryStat.ino},
+    file: {name, device: fileStat.dev, inode: fileStat.ino, bytes: fileStat.size},
+  };
+  const openReader = () => prepareLocalPayloadReader(fileRuntime, native, path,
+    {device: rootStat.dev, inode: rootStat.ino}, () => undefined);
+  const current = openReader();
+  try {
+    assert.equal(current.observeGeneration(original, payload.length).assertCurrent(), undefined);
+  } finally {
+    assert.equal((await current.close()).pending, false);
+  }
+  renameSync(join(path, name), join(path, 'original-result'));
+  writeFileSync(join(path, name), payload);
+  const changed = openReader();
+  try {
+    assert.throws(() => changed.observeGeneration(original, payload.length), {code: 'LocalFileOriginalChanged'});
+    assert.deepEqual(readFileSync(join(path, name)), payload);
+  } finally {
+    assert.equal((await changed.close()).pending, false);
   }
 });
 

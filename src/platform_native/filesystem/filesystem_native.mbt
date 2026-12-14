@@ -194,14 +194,7 @@ extern "C" fn open_reader_ffi(
   root : Root,
   name : Bytes,
   length : Int32,
-  device : UInt64,
-  inode : UInt64,
-  size : Int64,
 ) -> Reader = "actql_native_filesystem_open_reader"
-
-///|
-#borrow(reader)
-extern "C" fn reader_ready_ffi(reader : Reader) -> Bool = "actql_native_filesystem_reader_ready"
 
 ///|
 #borrow(reader)
@@ -213,7 +206,23 @@ extern "C" fn reader_open_error_ffi(reader : Reader) -> Bytes = "actql_native_fi
 
 ///|
 #borrow(reader)
-extern "C" fn reader_open_kind_ffi(reader : Reader) -> Int32 = "actql_native_filesystem_reader_open_failure_kind"
+extern "C" fn reader_open_stat_kind_ffi(reader : Reader) -> Int32 = "actql_native_filesystem_reader_open_stat_kind"
+
+///|
+#borrow(reader)
+extern "C" fn reader_open_device_ffi(reader : Reader) -> UInt64 = "actql_native_filesystem_reader_open_device"
+
+///|
+#borrow(reader)
+extern "C" fn reader_open_inode_ffi(reader : Reader) -> UInt64 = "actql_native_filesystem_reader_open_inode"
+
+///|
+#borrow(reader)
+extern "C" fn reader_open_size_ffi(reader : Reader) -> Int64 = "actql_native_filesystem_reader_open_size"
+
+///|
+#borrow(reader)
+extern "C" fn reader_ack_open_ffi(reader : Reader) -> Unit = "actql_native_filesystem_reader_ack_open"
 
 ///|
 #borrow(reader)
@@ -751,31 +760,55 @@ fn Root::open_named_file_reader_with_custody(
     return Err(reader_open_failure(Read("Current read scope was refused")))
   }
   let encoded = @utf8.encode(name)
-  if root_is_scoped_ffi(self) {
-    return open_scoped_reader_with_custody(self, encoded, generation)
-  }
-  let reader = open_reader_ffi(
-    self,
-    encoded,
-    encoded.length(),
-    generation.device,
-    generation.inode,
-    generation.size,
+  let reopened = @physical_operations.reopen_exact_file(
+    {
+      device: generation.device,
+      inode: generation.inode,
+      size: generation.size,
+    },
+    () => {
+      if root_is_scoped_ffi(self) {
+        open_scoped_reader_with_custody(self, encoded)
+      } else {
+        Ok(open_reader_ffi(self, encoded, encoded.length()))
+      }
+    },
+    reader => {
+      let kind = reader_open_stat_kind_ffi(reader)
+      if kind == 0 {
+        let message = decode_diagnostic_message(reader_open_error_ffi(reader))
+        return Err(refused_open_reader(reader, Read(message)))
+      }
+      let observed : @physical_operations.FileReaderGeneration[UInt64, Int64]? = if kind ==
+        1 {
+        Some({
+          device: reader_open_device_ffi(reader),
+          inode: reader_open_inode_ffi(reader),
+          size: reader_open_size_ffi(reader),
+        })
+      } else {
+        None
+      }
+      Ok((observed, reader))
+    },
+    reader => refused_open_reader(reader, GenerationMismatch),
   )
-  if reader_ready_ffi(reader) {
-    Ok(reader)
-  } else {
-    let message = decode_diagnostic_message(reader_open_error_ffi(reader))
-    let issue = reader_open_issue(
-      reader_open_kind(reader_open_kind_ffi(reader)),
-      message,
-    )
-    let retained = match reader.close() {
-      Ok(_) => None
-      Err(_) => Some(reader)
-    }
-    Err({ original_issue: issue, reader: retained, })
+  reopened.map(reader => {
+    reader_ack_open_ffi(reader)
+    reader
+  })
+}
+
+///|
+fn refused_open_reader(
+  reader : Reader,
+  issue : NativeFilesystemIssue,
+) -> NativeReaderOpenFailure {
+  let retained = match reader.close() {
+    Ok(_) => None
+    Err(_) => Some(reader)
   }
+  { original_issue: issue, reader: retained, }
 }
 
 ///|
@@ -945,33 +978,5 @@ pub fn Root::open_child(
     Ok(child)
   } else {
     Err(RootOpen(decode_diagnostic_message(root_error_ffi(child))))
-  }
-}
-
-///|
-/// Private mapping of the original C open disposition. Diagnostic bytes are
-/// not an authority for this kind and cannot turn omission into success.
-priv enum NativeReaderOpenIssueKind {
-  GenerationFailure
-  ReadFailure
-}
-
-///|
-fn reader_open_kind(code : Int32) -> NativeReaderOpenIssueKind {
-  if code == 2 {
-    GenerationFailure
-  } else {
-    ReadFailure
-  }
-}
-
-///|
-fn reader_open_issue(
-  kind : NativeReaderOpenIssueKind,
-  detail : String,
-) -> NativeFilesystemIssue {
-  match kind {
-    GenerationFailure => GenerationMismatch
-    ReadFailure => Read(detail)
   }
 }

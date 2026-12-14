@@ -1,4 +1,4 @@
-import {openLocalFileRoot, physicalReadChild} from './root-filesystem.mjs';
+import {openLocalFileRoot, physicalReadChild, type RootFileReaderRuntime} from './root-filesystem.mjs';
 
 type Identity = Readonly<{device: bigint; inode: bigint}>;
 type File = Identity & Readonly<{name: string; bytes: bigint; sha256: string}>;
@@ -12,10 +12,10 @@ function fail(code = 'LocalPublicationPayloadChanged'): never {
 
 // The existing operation retains this child before opening and until its
 // native close acknowledges retirement.
-export function prepareLocalPayloadReader(native: unknown, path: string, managed: Identity,
+export function prepareLocalPayloadReader(moon: RootFileReaderRuntime, native: unknown, path: string, managed: Identity,
   assertCurrent: () => undefined) {
   let opened: ReturnType<typeof openLocalFileRoot> | undefined;
-  const child = physicalReadChild({namespace: native, path, assertCurrent}, fail,
+  const child = physicalReadChild({moon, namespace: native, path, assertCurrent}, fail,
     value => (value as {pending?: unknown} | null)?.pending === false,
     options => {
       opened = openLocalFileRoot(options);

@@ -6513,6 +6513,8 @@ pub fn client_renew_node_model_resume(@journal.Journal, ClientNodeCheckpointResu
 
 pub fn client_renew_node_source_read(@journal.Journal, ClientNodeTargetReadResume, ClientNodeEffectJournalAccess, () -> Int64, Int64) -> Result[ClientNodeTargetReadResume, ClientNodeEffectResolutionIssue]
 
+pub fn client_reopen_node_root_file(NodeRootReaderGeneration, () -> NodeRootReaderFile, (NodeRootReaderFile) -> NodeRootReaderObservation) -> NodeRootReaderObservation
+
 pub fn client_report_refused_effect_publication(@run_publication.EffectRunPublicationDisposition, @run_publication_js.JsEffectRunCompletionValue) -> @run_publication_js.JsEffectRunCompletionValue
 
 pub fn client_request_admit_record(String, String, String, String, String, String, String) -> @run_publication_host.ClientRequestIdentity?
@@ -9869,6 +9871,15 @@ pub type NodeRootCloseOutcome
 
 #external
 pub type NodeRootPublicationLoan
+
+#external
+pub type NodeRootReaderFile
+
+#external
+pub type NodeRootReaderGeneration
+
+#external
+pub type NodeRootReaderObservation
 
 #external
 pub type NodeRootWriterLoan

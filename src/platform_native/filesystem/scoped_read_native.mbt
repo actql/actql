@@ -47,9 +47,6 @@ extern "C" fn acquire_scoped_reader_ffi(
   root : Root,
   name : Bytes,
   length : Int32,
-  device : UInt64,
-  inode : UInt64,
-  size : Int64,
 ) -> ScopedReadAcquisition = "actql_native_filesystem_acquire_scoped_reader"
 
 ///|
@@ -203,16 +200,8 @@ pub fn Root::open_child_with_custody(
 fn open_scoped_reader_with_custody(
   root : Root,
   encoded : Bytes,
-  generation : NativeFileGeneration,
 ) -> Result[Reader, NativeReaderOpenFailure] {
-  let result = acquire_scoped_reader_ffi(
-    root,
-    encoded,
-    encoded.length(),
-    generation.device,
-    generation.inode,
-    generation.size,
-  )
+  let result = acquire_scoped_reader_ffi(root, encoded, encoded.length())
   let status = acquisition_status_ffi(result)
   guard acquisition_has_original_ffi(result) else {
     return Err(reader_open_failure(scoped_read_refusal(status, reader=true)))
@@ -224,18 +213,5 @@ fn open_scoped_reader_with_custody(
       reader: Some(reader),
     })
   }
-  if reader_ready_ffi(reader) {
-    Ok(reader)
-  } else {
-    let message = decode_diagnostic_message(reader_open_error_ffi(reader))
-    let issue = reader_open_issue(
-      reader_open_kind(reader_open_kind_ffi(reader)),
-      message,
-    )
-    let retained = match reader.close() {
-      Ok(_) => None
-      Err(_) => Some(reader)
-    }
-    Err({ original_issue: issue, reader: retained, })
-  }
+  Ok(reader)
 }

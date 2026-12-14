@@ -71,6 +71,11 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
       isAsyncFunction(value: unknown): boolean;
       refuse(): never;
     }>): import('../../adapters/host-node/installed-effect-recipe.mjs').InstalledEffectPlanRecipe | undefined;
+  export function clientReopenNodeRootFile<File, Observation extends {
+    metadata: Readonly<{dev: bigint; ino: bigint; size: bigint}>;
+  }>(expected: Readonly<{device: bigint; inode: bigint; size: bigint}>,
+    open: () => File, stat: (file: File) => Observation): Observation;
+
   export function clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
   // The clean TypeScript prepare runs before MoonBit emits this module. Use
   // the same narrow runtime ports as the installed adapters and their tests.

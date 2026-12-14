@@ -1,5 +1,5 @@
 import {writeRootFileBytes, stageRootPayloadFile, stopRootPayloadFile, sealRootPayloadFile, type RootPayloadWriterRuntime} from './root-filesystem-write.mjs';
-import {openLocalFileRoot, physicalReadChild} from './root-filesystem.mjs';
+import {openLocalFileRoot, physicalReadChild, type RootFileReaderRuntime} from './root-filesystem.mjs';
 
 type Identity = Readonly<{device: bigint; inode: bigint}>;
 type Native = Readonly<{
@@ -23,7 +23,7 @@ function fail(code = 'LocalPublicationPayloadAreaChanged'): never {
 
 // Physical only. The caller supplies the Common-selected name and retains
 // this owner from before acquisition through close.
-export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime, native: unknown, path: string, managed: Identity, name: string,
+export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime & RootFileReaderRuntime, native: unknown, path: string, managed: Identity, name: string,
   assertCurrent: () => undefined) {
   const keys = ['openFileRoot', 'fileRootStat', 'createPayloadArea', 'syncPayloadArea', 'fileRootClose',
     'openPayloadAreaFile', 'syncPayloadAreaFile', 'withFileRootWriter', 'withPayloadFileStaging',
@@ -145,7 +145,7 @@ export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime, native: 
           sealRootPayloadFile(moon, use => call('withPayloadFilePublication', original, resultRoot.original, name, use));
           current();
           let verifiedRoot: ReturnType<typeof openLocalFileRoot> | undefined;
-          finalReader = physicalReadChild({namespace: native, path, assertCurrent: current},
+          finalReader = physicalReadChild({moon, namespace: native, path, assertCurrent: current},
             fail, closed, options => {
               verifiedRoot = openLocalFileRoot(options);
               return verifiedRoot;
