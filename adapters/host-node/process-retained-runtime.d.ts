@@ -21,6 +21,12 @@ declare module '*/retained_host_bridge/retained_host_bridge.js' {
 }
 
 declare module '*/process_host_bridge/process_host_bridge.js' {
+  type ProcessFrames = import('./process-frames.mjs').ProcessFrameRuntime;
+  export const processLengthFrames: ProcessFrames['processLengthFrames'];
+  export const processBeginFrameFeed: ProcessFrames['processBeginFrameFeed'];
+  export const processFinishFrameFeed: ProcessFrames['processFinishFrameFeed'];
+  export const processEndFrames: ProcessFrames['processEndFrames'];
+  export const processFeedFrames: ProcessFrames['processFeedFrames'];
   export function processLedgerCreate(limits: ReturnType<typeof import('./process-accounting.mjs').snapshotProcessLimits>): unknown;
   export function processLedgerUsage(ledger: unknown): ReturnType<typeof import('./process-accounting.mjs').snapshotProcessUsage>;
   export function processReadReserve(ledger: unknown, bytes: bigint, scratch: bigint): unknown;

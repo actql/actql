@@ -919,7 +919,7 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope
+          moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope src/process_host_bridge
           node scripts/build-sdk-package.mjs --prepare
           node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index

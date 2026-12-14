@@ -169,14 +169,17 @@ test "holder channel retains at most one unread frame" {
   let writer = ends & 0xFFFF
   let frame = @utf8.encode("retained-transfer original-envelope\n")
   assert_eq(
-    channel_write_ffi(writer, reader, frame, frame.length(), 0),
+    write_channel_suffix(writer, reader, frame, frame.length(), 0),
     frame.length(),
   )
   for _ in 0..<8 {
-    assert_eq(channel_write_ffi(writer, reader, frame, frame.length(), 0), -2)
+    assert_eq(
+      write_channel_suffix(writer, reader, frame, frame.length(), 0),
+      -2,
+    )
   }
   // Unavailable inspection must not append another frame either.
-  assert_eq(channel_write_ffi(writer, -1, frame, frame.length(), 0), -1)
+  assert_eq(write_channel_suffix(writer, -1, frame, frame.length(), 0), -1)
   assert_eq(slot_close_ffi(writer), 0)
   assert_eq(slot_close_ffi(reader), 0)
 }
@@ -207,10 +210,10 @@ test "holder channel returns backpressure for a partial large frame" {
   let reader = ends >> 16
   let writer = ends & 0xFFFF
   let frame = Bytes::make(1024 * 1024, 0x78)
-  let written = channel_write_ffi(writer, reader, frame, frame.length(), 0)
+  let written = write_channel_suffix(writer, reader, frame, frame.length(), 0)
   assert_true(written > 0 && written < frame.length())
   assert_eq(
-    channel_write_ffi(writer, reader, frame, frame.length(), written),
+    write_channel_suffix(writer, reader, frame, frame.length(), written),
     -2,
   )
   assert_eq(slot_close_ffi(writer), 0)
