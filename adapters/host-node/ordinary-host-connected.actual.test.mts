@@ -37,6 +37,69 @@ import {checkStoredResultRetentionVariants} from '../../scripts/fixtures/saved-r
 import {assertRetiredEffectInputCapacity, observeEffectInputRetirement} from '../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import {multipleTargetMockProjectFiles} from './fixtures/mock-multiple-targets.fixture.mjs';
 
+test('a named Result commits its publication originals once without duplicate files', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-publication-metadata-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const root = join(directory, 'local');
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(root, stateDirectory, journalDatabaseFile);
+  const publicationRows = (db: DatabaseSync) => db.prepare(`SELECT namespace, record_key,
+    CAST(body AS TEXT) AS wire FROM actql_records
+    WHERE namespace IN ('publication_contract', 'public_index', 'committed_result')
+    ORDER BY namespace, record_key`).all();
+  const commits: ReturnType<typeof publicationRows>[] = [];
+  const seen = new Set<string>();
+  const key = (row: (typeof commits)[number][number]) => `${row.namespace}/${row.record_key}`;
+  const exec = DatabaseSync.prototype.exec;
+  let publishing = false;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if (publishing && sql === 'COMMIT' && this.location('main')?.endsWith(join('local', stateDirectory, journalDatabaseFile))) {
+      const rows = publicationRows(this);
+      const added = rows.filter(row => !seen.has(key(row)));
+      for (const row of rows) seen.add(key(row));
+      if (added.length > 0) commits.push(added);
+    }
+    return result;
+  });
+  const cwd = process.cwd();
+  let client;
+  try {
+    process.chdir(directory);
+    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+    publishing = true;
+    const run = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    publishing = false;
+    await client.close();
+    client = undefined;
+
+    assert.equal(commits.length, 1);
+    const [original] = commits;
+    assert.equal(original.filter(row => row.namespace === 'public_index').length, 1);
+    assert.equal(original.filter(row => row.namespace === 'committed_result').length, 1);
+    const bodies = original.filter(row => row.namespace === 'publication_contract');
+    assert.ok(bodies.find(row => row.record_key === run.ref.runDefinitionCid));
+    assert.ok(bodies.some(row => JSON.parse(String(row.wire)).version === 'actql-run-invocation/0.1'));
+    assert.ok(bodies.some(row => JSON.parse(String(row.wire)).version === 'actql-durable-result-binding/0.1'));
+    for (const name of await readdir(root, {recursive: true})) {
+      assert.ok(!bodies.some(row => name.includes(String(row.record_key).slice(7))),
+        'publication contract bodies are retained in SQLite without individual files');
+    }
+
+    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+    const db = new DatabaseSync(path, {readOnly: true});
+    try {assert.deepEqual(publicationRows(db), original);}
+    finally {db.close();}
+    const attached = await client.attach(run.ref);
+    assert.deepEqual(await attached.result('answer').all(), [{id: 17}]);
+  } finally {
+    publishing = false;
+    try {await client?.close();}
+    finally {process.chdir(cwd);}
+  }
+});
+
 type MockAccountOptions = Parameters<typeof initializeOrdinaryMockAccount>[0];
 type MockAccount = NonNullable<Awaited<ReturnType<typeof initializeOrdinaryMockAccount>>>;
 type MockAccountDocument = {entries: {entry_id: string; outcome: string}[]};

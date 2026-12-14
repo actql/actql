@@ -172,68 +172,6 @@ test('publication persistence consumes its same-owner immutable contracts withou
   assert.equal((await store.readPublicationContract(second.identity, second.name)).wire, second.wire);
 });
 
-test('original publication metadata has one native durable commit without duplicate body files', async t => {
-  const control = runtimeCore(moon).publicationControl;
-  const contracts = [1, 3].map(digit => control.seal('run_invocation', JSON.stringify({
-    version: 'actql-run-invocation/0.1', invocation_template_cid: cid(String(digit)),
-    observation_set_cid: cid(String(digit + 1)),
-  }), limits));
-  const directory = await mkdtemp(join(tmpdir(), 'actql-native-publication-'));
-  const configuration = {directory, storeAuthorityCid: cid('5'),
-    capacityBytes: 1024 * 1024, maxObjectBytes: 65536, maxObjects: 100,
-    maxContractNodes: 4096, maxContractDepth: 64};
-  let store: Store | undefined;
-  t.after(async () => {
-    if (store !== undefined) await store.close();
-    await rm(directory, {recursive: true});
-  });
-  const originalExec = DatabaseSync.prototype.exec, originalOpen = fs.open;
-  let commits = 0, armed = false;
-  const fileSyncs: string[] = [];
-  DatabaseSync.prototype.exec = function(sql, ...args) {
-    const result = Reflect.apply(originalExec, this, [sql, ...args]);
-    if (armed && sql.trim() === 'COMMIT') commits++;
-    return result;
-  };
-  fs.open = async function(path, ...args) {
-    const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
-    if (armed && typeof path === 'string' && path.startsWith(directory + '/')) {
-      const originalSync = handle.sync;
-      handle.sync = async function(...parameters) {
-        const result = await Reflect.apply(originalSync, this, parameters);
-        fileSyncs.push(path);
-        return result;
-      };
-    }
-    return handle;
-  };
-  syncBuiltinESMExports();
-  try {
-    // The native Owner captures exec at open. Install observation before that
-    // capture, then count only this publication, not initialization COMMITs.
-    store = await openLocalPublicationStore(configuration, control);
-    armed = true;
-    await store.putOriginalPublicationContracts(contracts);
-  } finally {
-    DatabaseSync.prototype.exec = originalExec;
-    fs.open = originalOpen;
-    syncBuiltinESMExports();
-  }
-  assert.equal(commits, 1, 'the same Store database owns the complete durable metadata group');
-  assert.deepEqual(fileSyncs, [], 'metadata bodies have no duplicate per-body file representation');
-  assert.equal(store.status().objectCount, 2);
-  assert.equal(store.status().storedBytes, contracts.reduce((sum, contract) =>
-    sum + Buffer.byteLength(contract.wire, 'utf8'), 0));
-  assert.deepEqual(await readdir(join(directory, 'contracts')), []);
-  assert.deepEqual(await readdir(join(directory, 'objects')), []);
-  await store.close();
-  store = await openLocalPublicationStore(configuration, control);
-  for (const contract of contracts) {
-    assert.equal((await store.readPublicationContract(contract.identity, contract.name)).wire, contract.wire);
-  }
-  assert.equal(store.status().objectCount, 2);
-});
-
 for (const afterCommit of [false, true]) {
   test(`native publication metadata retains capacity across ${afterCommit ? 'after' : 'before'} COMMIT reply loss`, async t => {
     const control = runtimeCore(moon).publicationControl;
