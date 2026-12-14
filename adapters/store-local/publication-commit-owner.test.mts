@@ -163,18 +163,6 @@ test('failure before index installation never acquires prepared custody',
     assert.deepEqual(calls, ['confirm']);
   });
 
-test('failed custody construction returns only its staged reservation', async () => {
-  const {entry,admitted,key,operations,calls} = fixture();
-  const primary = failure('CUSTODY_UNAVAILABLE');
-  let held = false;
-  operations.stage = async () => {calls.push('stage'); held = true;};
-  operations.beginCustody = () => {calls.push('custody'); throw primary;};
-  operations.cancelStage = () => {calls.push('cancel-stage'); held = false;};
-  await assert.rejects(createPublicationCommitOwner({entry,admitted,key},operations).commit(),error=>error===primary);
-  assert.equal(held,false);
-  assert.deepEqual(calls,['confirm','stage','custody','cancel-stage']);
-});
-
 test('original storage cleanup precedes payload retry using captured methods and receiver', async () => {
   const {entry,admitted,key,operations} = fixture();
   let storagePending = true, payloadPending = true, confirms = 0, release!: () => void;

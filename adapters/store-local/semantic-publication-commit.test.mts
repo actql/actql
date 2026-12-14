@@ -1069,6 +1069,7 @@ test('semantic publication rolls back a refused physical preparation before the 
   const attempts: SQLInputValue[][] = [];
   const outcomes: string[] = [];
   const pending = new Set<DatabaseSync>();
+  let armed = false;
   t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = prepare.call(this, sql);
     if (sql === 'INSERT INTO physical_object_preparations VALUES(?,?,?,?,?)') {
@@ -1076,6 +1077,7 @@ test('semantic publication rolls back a refused physical preparation before the 
       const run = statement.run;
       t.mock.method(statement, 'run', function(this: StatementSync, ...args: SQLInputValue[]) {
         const result = Reflect.apply(run, this, args);
+        if (!armed) return result;
         assert.equal(result.changes, 1);
         attempts.push(args);
         pending.add(owner);
@@ -1092,26 +1094,51 @@ test('semantic publication rolls back a refused physical preparation before the 
   });
 
   store = await openCombinedWorkspaceContent(configuration(directory));
+  const sibling = control.seal('run_invocation', JSON.stringify({
+    version: 'actql-run-invocation/0.1', invocation_template_cid: cid('template'),
+    observation_set_cid: cid('sibling observations'),
+  }));
+  await store.putSemantic(sibling.wire, sibling.identity);
+  const siblingAlias = aliasPath(directory, sibling.identity);
+  const siblingPayload = objectPath(directory, sibling.wire);
+  const siblingOriginal = await fsPromises.stat(siblingPayload, {bigint: true});
+  const originalUsage = store.status();
+  const originalCatalogCount = physicalObjects(directory);
+  const preparations = () => {
+    const observed = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+    try {return observed.prepare('SELECT cid FROM physical_object_preparations ORDER BY cid').all();}
+    finally {observed.close();}
+  };
+  const originalPreparations = preparations();
+  const originalObjects = await readdir(join(directory, 'publication', 'objects'));
+  const originalContracts = await readdir(join(directory, 'publication', 'contracts'));
+  assert.equal(originalUsage.objectCount, 1);
+  assert.equal(originalUsage.storedBytes, Buffer.byteLength(sibling.wire));
+
+  armed = true;
   await assert.rejects(store.putSemantic(contract.wire, contract.identity), error => error === failure);
   assert.deepEqual(outcomes, ['ROLLBACK']);
-  assert.equal(store.status().objectCount, 0);
-  assert.equal(store.status().storedBytes, 0);
-  for (const area of ['objects', 'contracts', 'staging']) {
-    assert.deepEqual(await readdir(join(directory, 'publication', area)), []);
-  }
-  const observed = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
-  try {
-    assert.deepEqual(observed.prepare('SELECT cid FROM physical_object_preparations').all(), []);
-  } finally { observed.close(); }
+  assert.deepEqual(store.status(), originalUsage);
+  assert.equal(physicalObjects(directory), originalCatalogCount);
+  assert.deepEqual(await readdir(join(directory, 'publication', 'objects')), originalObjects);
+  assert.deepEqual(await readdir(join(directory, 'publication', 'contracts')), originalContracts);
+  assert.deepEqual(await readdir(join(directory, 'publication', 'staging')), []);
+  assert.deepEqual(preparations(), originalPreparations);
 
   await store.putSemantic(contract.wire, contract.identity);
   assert.deepEqual(outcomes, ['ROLLBACK', 'COMMIT']);
   const original = [cid(contract.wire), Buffer.byteLength(contract.wire), contract.identity];
   assert.deepEqual(attempts.map(([physicalCid, bytes, , , identity]) => [physicalCid, bytes, identity]),
     [original, original]);
-  assert.equal(store.status().objectCount, 1);
-  assert.equal(store.status().storedBytes, Buffer.byteLength(contract.wire));
+  assert.equal(store.status().objectCount, originalUsage.objectCount + 1);
+  assert.equal(store.status().storedBytes, originalUsage.storedBytes + Buffer.byteLength(contract.wire));
   assert.deepEqual(await readFile(aliasPath(directory, contract.identity)), Buffer.from(contract.wire));
+  assert.deepEqual(await readFile(siblingAlias), Buffer.from(sibling.wire));
+  const retained = await fsPromises.stat(siblingPayload, {bigint: true});
+  assert.deepEqual([retained.dev, retained.ino], [siblingOriginal.dev, siblingOriginal.ino]);
+  await store.close();
+  store = undefined;
+  assert.equal(physicalObjects(directory), 2);
 });
 
 test('semantic metadata retains the same failed native close before publication or capacity retirement', async t => {
