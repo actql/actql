@@ -1732,6 +1732,9 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
       directory: join(scratch.path, 'captured-bytes'), storeAuthorityCid: token('1'),
       capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
       maxContractNodes: 1000, maxContractDepth: 32}, runtimeCore(moon).publicationControl);
+    // SQL holds both keyed responses before WHERE. Keep the synthetic Store
+    // name short enough for the complete logical Relation to fit its 4 KiB cap.
+    const fixtureContentStoreId = 'f';
     const preparedObjects = [], writers = [], holdings = [], issuedWires = new Set();
     let contentStoreClosed = false;
     let expectedContent = admittedContent;
@@ -1744,7 +1747,7 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
       await verifyRead();
       signal.throwIfAborted();
       const facts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition));
-      const binding = {content_store_id: 'fixture', content_store_cid: token('1'),
+      const binding = {content_store_id: fixtureContentStoreId, content_store_cid: token('1'),
         workspace_scope_cid: token('2'), storage_scope: 'workspace',
         retention_class: 'fixture', availability_evidence_cid: token('3'),
         effective_data_policy_cid: facts[3], data_classification: facts[4],
@@ -1768,7 +1771,7 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
         content_cid: contentCid, effective_data_policy_cid: facts[3],
         capture_authority_cid: readSubjectCid, reported_media_type: mediaType};
       const refBody = {$actql_ref: 'content', version: 'actql-content-ref/0.1',
-        media_type: mediaType, metadata: {content_store_id: 'fixture', content_cid: contentCid,
+        media_type: mediaType, metadata: {content_store_id: fixtureContentStoreId, content_cid: contentCid,
           media_type: mediaType, storage_scope: 'workspace', retention_class: 'fixture',
           availability_evidence_cid: token('3'), capture_authority: 'read_content',
           data_classification: facts[4], effective_data_policy_cid: facts[3],
