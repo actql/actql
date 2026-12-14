@@ -49,6 +49,7 @@ for (const entrance of ['local', 'https']) {
       assert.equal(stopped.originalRecord.state, 'streaming');
       assert.equal(stopped.originalRecord.sequence, 0);
       assert.equal(stopped.originalRecord.delivery_attempt_cid, selected.attempt.delivery_attempt_cid);
+      assert.ok(stopped.records.length > 0);
 
       const cold = await observeInstalledRead(scratch.path, {entrance, ref, attemptId,
         ...(entrance === 'https' ? {replayFormats: true} : {})}, 'restart.json');
@@ -66,6 +67,7 @@ for (const entrance of ['local', 'https']) {
         ]);
       }
       assert.deepEqual(cold.admissions, admissions);
+      assert.deepEqual(cold.records, stopped.records, 'reopening preserves the committed START without a second acknowledgement');
       assert.deepEqual(cold.counters, {lost: 0, readers: 0, physicalStarts: 0});
       scratch.passed();
       scratch.close();

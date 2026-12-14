@@ -93,10 +93,11 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
       const entries = admissions();
       const selected = entries.rows.find(entry => entry.attempt.attempt_id === exiting.attemptId);
       assert(selected);
-      const record = deliveryRecords().get(JSON.stringify(['delivery_record_head', selected.attempt.delivery_attempt_cid]));
+      const records = deliveryRecords();
+      const record = records.get(JSON.stringify(['delivery_record_head', selected.attempt.delivery_attempt_cid]));
       assert(typeof record?.body === 'string');
       assert.equal(record.revision, 0);
-      writeFileSync(output, JSON.stringify({...exiting, admissions: entries,
+      writeFileSync(output, JSON.stringify({...exiting, admissions: entries, records: [...records.values()],
         originalRecord: JSON.parse(Buffer.from(record.body, 'hex').toString('utf8')),
         counters: {lost, readers, physicalStarts}}));
       process.exit(19);
@@ -760,10 +761,11 @@ try {
     const second = await result.deliveryAttempt(attemptId);
     const status = (await run.status()).status;
     assert.deepEqual(admissions(), before);
-    if (retainedDeliveryRecords !== undefined) assert.deepEqual(deliveryRecords(), retainedDeliveryRecords);
+    const records = deliveryRecords();
+    assert.deepEqual(records, retainedDeliveryRecords);
     await writeFile(output, JSON.stringify({ref: run.ref, status,
       first, second, refused, ...(replayFormats ? {replays} : {}),
-      admissions: before, counters: {lost, readers, physicalStarts}}));
+      admissions: before, records: [...records.values()], counters: {lost, readers, physicalStarts}}));
   } else {
     assert(phase !== undefined || completion !== undefined || failedReadCommitLoss ||
       terminator !== undefined || lookupFailures || deliveryObservation);

@@ -784,45 +784,6 @@ test('joint START retains its initial original in one native claim and no open-t
   assert.equal(index.claim({...row,logical_key:'two',attempt_cid:cid('4')},1,initialWire).created,true);
 });
 
-for(const afterCommit of [false,true]) {
-  test(`native initial confirmation retains the same original across ${afterCommit?'after':'before'} COMMIT reply loss`,async t=>{
-    const directory=await mkdtemp(join(tmpdir(),'actql-delivery-index-confirm-'));
-    let index!: Index,armed=false,lost=false;
-    t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
-    const exec=DatabaseSync.prototype.exec;
-    t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
-      if(armed && !lost && sql==='COMMIT') {
-        lost=true;
-        if(afterCommit) Reflect.apply(exec,this,[sql]);
-        throw Object.assign(new Error('lost original initial ACK'),{code:'EIO'});
-      }
-      return Reflect.apply(exec,this,[sql]);
-    });
-    const path=join(directory,'index.sqlite3'), options={create:false,maxEntries:2,maxWireBytes:4096};
-    index=await openDeliveryAttemptIndex(path,{...options,create:true});
-    index.migrate([]);
-    const cid=(value: string)=>'sha256:'+value.repeat(64);
-    const row={logical_key:'one',attempt_cid:cid('1'),grant_cid:cid('2'),run_cid:cid('3'),
-      attempt_wire:'{}',grant_wire:'{}'};
-    index.claim(row,1,'{"initial":1}',cid('4'));index.close();
-    index=await openDeliveryAttemptIndex(path,options);
-    armed=true;
-    assert.throws(()=>index.confirmRecord(row.attempt_cid,cid('4'),'{"initial":1}'),
-      error=>(error as OutcomeError).code==='DeliveryAttemptIndexCommitOutcomeUnknown' && (error as OutcomeError).outcome==='unknown');
-    assert.throws(()=>index.confirmRecord(row.attempt_cid,cid('4'),'different'),
-      {code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
-    assert.throws(()=>index.claim({...row,logical_key:'replacement',attempt_cid:cid('5')},1),
-      {code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
-    assert.equal(index.confirmRecord(row.attempt_cid,cid('4'),'{"initial":1}'),true);
-    index.close();
-    const database=new DatabaseSync(path,{readOnly:true});
-    try {
-      assert.equal(database.prepare('SELECT ack_revision FROM initial_records').get()!.ack_revision,afterCommit?3:2);
-      assert.equal(database.prepare('SELECT uses FROM grant_uses').get()!.uses,1);
-    } finally {database.close();}
-  });
-}
-
 test('native completion CAS and retirement retain the other original Run and exact grant use',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-delivery-index-end-retirement-'));
   let index!: Index;
