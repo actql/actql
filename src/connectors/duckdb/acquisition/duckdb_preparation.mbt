@@ -53,6 +53,7 @@ pub fn prepare_duckdb_query(
       database_schema,
       table,
       limits,
+      duckdb_checked_pushdown(requirement),
     ) {
     Err(issue) => Err(DuckDBNativeIssue::Compilation(issue))
     Ok(query) =>
@@ -75,6 +76,30 @@ pub fn prepare_duckdb_query(
       }
   }
   Ok({ requirement, broad, native, })
+}
+
+///|
+/// Borrow the declaration of this exact checked Source occurrence.
+fn duckdb_checked_pushdown(
+  requirement : @planning.QueryRequirement,
+) -> @environment.SourcePushdown? {
+  let query = @query.query_sequence_requirement(
+    @planning.query_material_owner(
+      @planning.query_requirement_material(requirement),
+    ),
+  )
+  let requests = @sourcequery.query_acquisition_owner(query)
+  guard @sourcequery.pipeline_request_at(
+      requests,
+      @sourcequery.query_acquisition_source_index(query),
+    )
+    is Some(@sourcequery.Direct(mode, _)) else {
+    return None
+  }
+  @context.program_identity_source_pushdown(
+    @planning.query_requirement_program(requirement),
+    @sourcequery.selected_contract(@sourcequery.mode_input(mode)),
+  )
 }
 
 ///|

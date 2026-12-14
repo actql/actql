@@ -93,11 +93,24 @@ async function fixture(t, transport, item, cancel) {
   } finally { connection.closeSync(); instance.closeSync(); }
   const environment = JSON.parse(await readFile(new URL(
     './fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
+  const catalog = environment.connector_catalogs[0];
+  const view = environment.source_views[0];
+  const operations = item.pushdownOperations ?? ['projection', 'filter'];
+  if (operations.length > 0) {
+    const originalCid = view.pushdown.contract.cid;
+    const declared = catalog.contracts.find(contract => contract.cid === originalCid);
+    const registryIndex = environment.contract_registry.findIndex(contract => contract.cid === originalCid);
+    assert.notEqual(registryIndex, -1);
+    declared.body = {version: 'actql-source-view-pushdown/0.1', carrier: 'relation', operations};
+    delete declared.cid;
+    declared.cid = machineCid(declared);
+    environment.contract_registry[registryIndex] = declared;
+    view.pushdown.operations = operations;
+    view.pushdown.contract.cid = declared.cid;
+  }
   if (item.singleColumn) {
     // Exactly one physical cell per row lets the real receiver reach its
     // row ceiling without first exhausting the unchanged cell allowance.
-    const catalog = environment.connector_catalogs[0];
-    const view = environment.source_views[0];
     const schema = catalog.contracts.find(contract => contract.cid === view.output.schema.cid);
     const registryIndex = environment.contract_registry.findIndex(contract => contract.cid === schema.cid);
     assert.notEqual(registryIndex, -1);
@@ -106,6 +119,11 @@ async function fixture(t, transport, item, cancel) {
     schema.cid = machineCid(schema);
     environment.contract_registry[registryIndex] = schema;
     view.output.schema.cid = schema.cid;
+    environment.schema_snapshots[0].carrier_schema_contract_cid = schema.cid;
+  }
+  if (operations.length > 0 || item.singleColumn) {
+    catalog.contracts.sort((left, right) => left.cid.localeCompare(right.cid));
+    environment.contract_registry.sort((left, right) => machineCid(left).localeCompare(machineCid(right)));
     delete view.contract_cid;
     view.contract_cid = machineCid(view);
     catalog.source_views = [view];
@@ -115,7 +133,6 @@ async function fixture(t, transport, item, cancel) {
       member.source_contract_cid = view.contract_cid;
       member.source_view_contract_cid = view.contract_cid;
     }
-    environment.schema_snapshots[0].carrier_schema_contract_cid = schema.cid;
   }
   const base = JSON.parse(await readFile(join(root, 'spec/local-check-environment.json'), 'utf8'));
   const hostCapacityPolicy = base.host_policy_profile.capacity;
@@ -133,7 +150,6 @@ async function fixture(t, transport, item, cancel) {
       outcome: 'allow', principal: {all: true}, connection: {all: true},
       resource: {all: true}, operation: {any_of: ['read', 'write']}, exclusions: []}]});
   const sourceProfilePath = join(directory, 'source-profile.json');
-  const view = environment.source_views[0];
   await writeFile(sourceProfilePath, canonical({
     version: 'actql-installed-duckdb-source/0.1', database,
     schema: 'main', table: 'records', sourceRef: 'connector://crm/main/r#v',
@@ -146,6 +162,7 @@ async function fixture(t, transport, item, cancel) {
   // within one session. The installation never injects rows into the evaluator.
   let sessions = 0, sourceReads = 0, advances = 0;
   const readSessions = new WeakSet(), sql = new WeakMap(), connections = new WeakMap();
+  const sourceCommands = [];
   const prepared = new WeakMap();
   const extract = DuckDBConnection.prototype.extractStatements;
   const prepare = DuckDBExtractedStatements.prototype.prepare;
@@ -162,6 +179,7 @@ async function fixture(t, transport, item, cancel) {
     const value = prepared.get(this);
     if (/\bFROM\s+(?:"main"\.)?"records"(?=\s|$)/iu.test(value?.sql ?? '')) {
       sourceReads++;
+      sourceCommands.push(value.sql);
       if (!readSessions.has(value.connection)) {
         readSessions.add(value.connection); sessions++;
       }
@@ -233,6 +251,7 @@ async function fixture(t, transport, item, cancel) {
       return client;
     },
     counts: () => ({sessions, sourceReads, advances}),
+    sourceCommands: () => [...sourceCommands],
     cleaned: async () => {
       try { return await readdir(join(hostDirectory, 'carrier-snapshots')); }
       catch (error) {
@@ -309,6 +328,69 @@ const installedQueryCapacityProgram = JSON.stringify({version: 'actql/0.1', id: 
       steps: [{from: 'source', as: 'ordered', sort: [{field: 'id', dir: 'asc', nulls: 'last'}]}],
       results: {rows: {from: 'ordered', fields: ['id']}}},
 ], results: {answer: {from: {stage: 'compute', result: 'rows'}}}});
+
+function queryWithDownstreamLimit() {
+  const program = JSON.parse(installedQueryCapacityProgram);
+  const compute = program.stages[1];
+  compute.steps[0].from = 'unique';
+  compute.steps.unshift({from: 'source', as: 'unique', distinct: ['id']});
+  compute.steps.push({from: 'ordered', as: 'limited', take: {count: 1, offset: 0}});
+  compute.results.rows.from = 'limited';
+  return program;
+}
+
+test('installed DuckDB emits the declared projection and filter through the public Local client',
+  {timeout: 60_000}, async t => {
+    const rows = [{id: 2, amount: 2}, {id: 0, amount: 99}, {id: 1, amount: 1}];
+    const program = JSON.stringify(queryWithDownstreamLimit());
+    for (const [name, operations, native] of [
+      ['both operations', ['projection', 'filter'], true],
+      ['filter residual with order and limit declared', ['projection', 'order_by', 'limit'], false],
+      ['projection missing', ['filter'], false],
+    ]) {
+      await t.test(name, async sub => {
+        const f = await fixture(sub, 'local', {name: 'declared-pushdown', rows,
+          pushdownOperations: operations}, false);
+        const run = await f.client.startSource(program, {format: 'json',
+          submissionRef: f.client.newSubmission({nonce: 'duckdb-declared-pushdown'})});
+        const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+        assert.equal(state.status, 'succeeded', JSON.stringify(state));
+        assert.deepEqual(await run.result('answer').all(), [{id: 1}]);
+        const commands = f.sourceCommands();
+        assert.equal(commands.length, native ? 2 : 1);
+        assert.equal(f.counts().sessions, 1);
+        if (native) {
+          assert.match(commands[1], /^SELECT "id" AS "id" FROM "main"\."records" WHERE CAST\("id" AS DOUBLE\) > \?$/u);
+        } else {
+          assert.doesNotMatch(commands[0], /\bWHERE\b/u);
+        }
+        assert.ok(commands.every(sql => !/\b(?:ORDER BY|LIMIT|OFFSET)\b/u.test(sql)));
+      });
+    }
+  });
+
+test('installed DuckDB leaves a failing conjunct before a downstream limit',
+  {timeout: 60_000}, async t => {
+    const program = queryWithDownstreamLimit();
+    const id = {field: 'id'};
+    program.stages[0].steps[0].filter = {and: [
+      {gt: [id, {literal: 0}]},
+      {gt: [{divide: [{literal: 1}, id]}, {literal: 0}]},
+    ]};
+    const f = await fixture(t, 'local', {name: 'failing-conjunct',
+      rows: [{id: 1, amount: 1}, {id: 0, amount: 0}],
+      pushdownOperations: ['projection', 'filter', 'order_by', 'limit']}, false);
+    const run = await f.client.startSource(JSON.stringify(program), {format: 'json',
+      submissionRef: f.client.newSubmission({nonce: 'duckdb-failing-conjunct'})});
+    const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+    assert.equal(state.status, 'failed', JSON.stringify(state));
+    assert.equal(state.result_available, false);
+    assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+    assert.equal(f.counts().sessions, 1);
+    const commands = f.sourceCommands();
+    assert.equal(commands.length, 1);
+    assert.doesNotMatch(commands[0], /\b(?:WHERE|ORDER BY|LIMIT|OFFSET)\b/u);
+  });
 
 test('Local installed query capacity follows the selected declaration for 101 rows', {timeout: 60_000}, async t => {
   const expected = Array.from({length: 101}, (_, index) => ({id: index + 1}));

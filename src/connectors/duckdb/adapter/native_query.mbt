@@ -6,6 +6,7 @@ pub(all) enum NativeQueryIssue {
   UnsupportedShape
   UnsupportedPredicate
   UnsupportedField
+  Pushdown(@environment.PushdownResidualReason)
   InvalidIdentifier
   Lowering(@lower.KernelIssue)
   Parameter(ValueIssue)
@@ -98,6 +99,7 @@ pub fn compile_native_filter_select_prefix(
   database_schema : String,
   table : String,
   limits : NativeQueryLimits,
+  declaration : @environment.SourcePushdown?,
 ) -> Result[NativeQuery, NativeQueryIssue] {
   if @lower.sequence_count(sequence) != 2 {
     return Err(UnsupportedShape)
@@ -109,7 +111,14 @@ pub fn compile_native_filter_select_prefix(
     limits,
     None,
     owned_prefix=true,
+    purpose=Source(declaration),
   )
+}
+
+///|
+priv enum NativeQueryUse {
+  FixedInput
+  Source(@environment.SourcePushdown?)
 }
 
 ///|
@@ -120,6 +129,7 @@ fn compile_native_filter_select_base(
   limits : NativeQueryLimits,
   occurrence : (String, String)?,
   owned_prefix~ : Bool = false,
+  purpose~ : NativeQueryUse = FixedInput,
 ) -> Result[NativeQuery, NativeQueryIssue] {
   if limits.max_entries < 0 || limits.max_sql_bytes < 0 {
     return Err(InvalidLimits)
@@ -241,6 +251,27 @@ fn compile_native_filter_select_base(
         value: Null,
       }
     _ => return Err(UnsupportedPredicate)
+  }
+  if purpose is Source(declaration) {
+    guard @lower.preparation_input_schema(preparation, 0) is Some(input_schema) else {
+      return Err(UnsupportedShape)
+    }
+    let columns = fields.map(field => field.input)
+    let capability = native_filter_select_capability(declaration, input_schema, expression)
+    let decisions = @planning.assess_source_pushdown(
+      Some(capability),
+      [
+        @planning.FilterExpression(expression),
+        @planning.ProjectColumns(columns.exact_view()),
+      ],
+    )
+    for decision in decisions {
+      match decision {
+        Exact => ()
+        Residual(reason) => return Err(Pushdown(reason))
+        Prefilter => return Err(Pushdown(SemanticMismatch))
+      }
+    }
   }
   let output = { builder: StringBuilder(), remaining: limits.max_sql_bytes, }
   try {

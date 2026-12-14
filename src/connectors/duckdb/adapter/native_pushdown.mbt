@@ -1,0 +1,34 @@
+///|
+/// The filter was admitted by the native primitive comparison compiler for
+/// this checked schema. Its full input still goes through the validation scan.
+/// A different expression cannot reuse that proof.
+fn native_filter_select_capability(
+  declaration : @environment.SourcePushdown?,
+  schema : @schema.Schema,
+  comparison : @lower.Expression,
+) -> @planning.SourcePushdownCapability {
+  let assess = fn(
+    requirement : @planning.PushdownRequirement,
+  ) -> @environment.PushdownDecision {
+    match requirement {
+      FilterExpression(expression) if physical_equal(expression, comparison) =>
+        Exact
+      FilterExpression(_) => Residual(SemanticMismatch)
+      ProjectColumns(columns) => {
+        for column in columns {
+          guard column is @schema.Unqualified(name) else {
+            return Residual(
+              ColumnCapabilityUnsupported(@schema.reference_name(column)),
+            )
+          }
+          if @schema.lookup(schema, column) is None {
+            return Residual(ColumnCapabilityUnknown(name))
+          }
+        }
+        Exact
+      }
+      OrderKeys(_) | LimitRows(..) => Residual(ImplementationUnavailable)
+    }
+  }
+  { declaration, assess, }
+}
