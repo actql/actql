@@ -33,8 +33,8 @@ runs:
       shell: bash
       run: |
         if ! test -x /usr/bin/lsof; then
-          sudo apt-get update
-          sudo apt-get install --yes lsof
+          sudo apt-get -c scripts/ci-ubuntu-apt.conf update
+          sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes lsof
         fi
         test -x /usr/bin/lsof
     - name: Install pinned native DuckDB transport

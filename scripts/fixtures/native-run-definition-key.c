@@ -29,8 +29,15 @@ static int lookup(actql_native_sqlite_database *db, const char *definition) {
     (int32_t)strlen(definition));
 }
 static int insert(actql_native_sqlite_database *db, const char *key, const char *body) {
-  return actql_native_sqlite_database_insert(db, (moonbit_bytes_t)"client_runs", 11,
-    (moonbit_bytes_t)key, (int32_t)strlen(key), (moonbit_bytes_t)body, (int32_t)strlen(body));
+  static const char insert_sql[] = "INSERT INTO actql_records(namespace, record_key, revision, body) "
+    "VALUES(?1, ?2, 0, ?3)";
+  int64_t reply[5] = {0};
+  actql_native_sqlite_record_write(db, (moonbit_bytes_t)insert_sql, sizeof(insert_sql) - 1,
+    (moonbit_bytes_t)"client_runs", 11, (moonbit_bytes_t)key, (int32_t)strlen(key),
+    (moonbit_bytes_t)body, (int32_t)strlen(body), 3, 0, 0, false, reply);
+  assert(reply[3] == 1);
+  if (reply[0] == SQLITE_DONE) assert(reply[1] == SQLITE_OK && reply[2] == 1);
+  return (int)reply[0];
 }
 static void key_is(actql_native_sqlite_database *db, const char *key) {
   assert(db->result_key_length == (int)strlen(key));
@@ -45,6 +52,7 @@ int main(void) {
   library.bind_text = sqlite3_bind_text; library.bind_blob = sqlite3_bind_blob;
   library.column_blob = sqlite3_column_blob; library.column_bytes = sqlite3_column_bytes;
   library.column_int64 = sqlite3_column_int64; library.get_autocommit = sqlite3_get_autocommit;
+  library.changes64 = sqlite3_changes64;
   library.exec = sqlite3_exec; library.errmsg = sqlite3_errmsg;
   actql_native_sqlite_database db = {0};
   db.library = &library; db.opened = true; db.process = getpid();
@@ -55,7 +63,7 @@ int main(void) {
   assert(actql_native_client_run_definition_install(&db, 0) == 0);
   assert(lookup(&db, "selected") == 1);
   assert(prepares == 1 && steps == 1 && finalizes == 1 && fullscan == 0);
-  assert(insert(&db, "one", BODY("selected")) == 0);
+  assert(insert(&db, "one", BODY("selected")) == SQLITE_DONE);
   for (int i = 0; i < 1000; i++) {
     char statement[128];
     snprintf(statement, sizeof(statement), "INSERT INTO actql_records VALUES('unrelated','%04d',0,X'FF')", i);
@@ -69,16 +77,16 @@ int main(void) {
   puts("one indexed selected key and caller transaction only: PASS");
 
   sql(db.database, "BEGIN IMMEDIATE");
-  assert(insert(&db, "two", BODY("selected")) == 2);
+  assert((insert(&db, "two", BODY("selected")) & 0xff) == SQLITE_CONSTRAINT);
   assert(lookup(&db, "selected") == 0); key_is(&db, "one");
-  assert(insert(&db, "one", BODY("different")) == 2);
+  assert((insert(&db, "one", BODY("different")) & 0xff) == SQLITE_CONSTRAINT);
   assert(lookup(&db, "different") == 1);
   assert(db.result_key == NULL);
   assert(lookup(&db, "selected' OR 1=1 --") == 1);
   assert(!sqlite3_get_autocommit(db.database));
   puts("actual UNIQUE versus other collision is a locator not classification: PASS");
 
-  assert(insert(&db, "pending", BODY("uncommitted")) == 0);
+  assert(insert(&db, "pending", BODY("uncommitted")) == SQLITE_DONE);
   assert(lookup(&db, "uncommitted") == 0); key_is(&db, "pending");
   sql(db.database, "ROLLBACK");
   sql(db.database, "BEGIN IMMEDIATE");

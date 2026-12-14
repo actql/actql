@@ -2,8 +2,7 @@
 // from uncertain delivery; neither transport errors nor HTTP codes authorize retries.
 import {boundedHostJson, controlValue} from './transport-response.mjs';
 import {classifyHostHttpFailure, hostHttpResponseSucceeded, hostOperationIsSubmission,
-  projectHostTraceHeaders} from './client-observation.generated.mjs';
-import {validConnectionStringCredential} from '../connection-string.mjs';
+  projectHostTraceHeaders, validHttpConnectionCredential} from './client-observation.generated.mjs';
 import {connectionFailure} from './connection-options.mjs';
 import {ClientError, fail, ownedClientFailure, requestCancellationCause} from './errors.mjs';
 import {captureResponse} from './data.mjs';
@@ -116,9 +115,9 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
       }
       throw cause;
     }
-    if (selected.redactCredentialErrors ? !validConnectionStringCredential(credential)
-      : typeof credential !== 'string' || !credential ||
-        /[\r\n]/u.test(credential)) fail('InvalidConnectionToken');
+    if (!validHttpConnectionCredential(credential, Boolean(selected.redactCredentialErrors))) {
+      fail('InvalidConnectionToken');
+    }
     let response;
     if (cancellationContext !== undefined) {
       signal?.throwIfAborted();

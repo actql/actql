@@ -476,43 +476,31 @@ for (const loss of ['before-publication', 'after-publication']) {
     const rows = [];
     const read = async () => { for await (const row of reader) rows.push(row); };
     reading = true;
-    if (loss === 'before-publication') {
-      await assert.rejects(read, {attemptId: reader.attemptId, rowsYielded: 1});
-      assert.equal(reader.state(), 'prefix');
-    } else {
-      await read();
-      assert.equal(reader.state(), 'complete');
-    }
+    await read();
+    assert.equal(reader.state(), 'complete');
     reading = false;
     assert.deepEqual(rows, [{x: 9}]);
+    const retried = loss === 'before-publication';
     assert.deepEqual({terminalWrites, lost, storeCommits}, {
-      terminalWrites: 1, lost: 1, storeCommits: 4,
+      terminalWrites: retried ? 2 : 1, lost: 1, storeCommits: retried ? 5 : 4,
     });
-    assert.deepEqual(scopes, ['BEGIN', 'BEGIN IMMEDIATE', 'BEGIN IMMEDIATE', 'BEGIN']);
+    assert.deepEqual(scopes, ['BEGIN', 'BEGIN IMMEDIATE', 'BEGIN IMMEDIATE', 'BEGIN',
+      ...(retried ? ['BEGIN IMMEDIATE'] : [])]);
     const observed = await result.deliveryAttempt(reader.attemptId);
     assert.equal(observed.kind, 'found');
     assert.equal(observed.attempt.attempt_id, reader.attemptId);
-    if (loss === 'before-publication') {
-      assert.equal(observed.record.state, 'streaming');
-      assert.equal(observed.hostReleaseReceipt, null);
-      await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
-      await client.close();
-      client = await open({stateDir});
-      const restarted = (await client.attach(run.ref)).result('answer');
-      assert.equal((await restarted.describe()).resultName, 'answer');
-      const next = restarted.rows();
-      assert.notEqual(next.attemptId, reader.attemptId);
-      assert.deepEqual(await Array.fromAsync(next), [{x: 9}]);
-      assert.equal(next.state(), 'complete');
-      assert.equal((await restarted.deliveryAttempt(reader.attemptId)).record.state, 'streaming');
-    } else {
-      assert.equal(observed.record.state, 'succeeded');
-      assert.equal(observed.record.sequence, 1);
-      assert.equal(observed.record.confirmed_byte_count, 8);
-      assert.equal(observed.hostReleaseReceipt.delivered_sha256,
-        createHash('sha256').update('{"x":9}\n').digest('hex'));
-      assert.equal((await result.describe()).resultName, 'answer');
-    }
+    assert.equal(observed.record.state, 'succeeded');
+    assert.equal(observed.record.sequence, 1);
+    assert.equal(observed.record.confirmed_byte_count, 8);
+    assert.equal(observed.hostReleaseReceipt.delivered_sha256,
+      createHash('sha256').update('{"x":9}\n').digest('hex'));
+    assert.equal((await result.describe()).resultName, 'answer');
+    await client.close();
+    client = await open({stateDir});
+    const restarted = (await client.attach(run.ref)).result('answer');
+    assert.equal((await restarted.describe()).resultName, 'answer');
+    assert.deepEqual(await restarted.deliveryAttempt(reader.attemptId), observed);
+    assert.equal(terminalWrites, retried ? 2 : 1);
     assertSourceRuntimeReceiptCurrent(coherence);
   });
 }

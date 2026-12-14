@@ -1,5 +1,5 @@
 ///|
-fn runtime_digest_writer(
+fn runtime_member_writer(
   root : @filesystem.Root,
   name : String,
   body : Bytes,
@@ -13,27 +13,33 @@ fn runtime_digest_writer(
 }
 
 ///|
-test "Native Runtime reads digest-only members and retains exact collected metadata" {
+test "Native Runtime observes binary members and reads exact asset text" {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let root = @filesystem.open_private_root(path).unwrap()
   let runtime = local_runtime_empty(None)
   runtime.roots.push(root)
-  let binary = runtime_digest_writer(
+  let binary = runtime_member_writer(
     root,
     "runtime-digest-binary",
     Bytes::make(32769, 97),
   )
-  let metadata = runtime_digest_writer(
+  let metadata = runtime_member_writer(
     root, "runtime-digest-metadata", b"{\"ok\":true}\n",
   )
   let result = try {
-    let image = local_runtime_read_member(
-      runtime, root, "runtime-digest-binary", 32769L, "94c9394bd6ee8fcad7b37332529186fd12354dc39b0109db7e1bce510e25048d",
-      false,
+    let image = local_runtime_capture_member(
+      runtime,
+      root,
+      "runtime-digest-binary",
+      32769L,
+      collect=false,
     )
-    let text = local_runtime_read_member(
-      runtime, root, "runtime-digest-metadata", 12L, "e5f1eb4d806641698a35efe20e098efd20d7d57a9b90ee69079d5bb650920726",
-      true,
+    let text = local_runtime_capture_member(
+      runtime,
+      root,
+      "runtime-digest-metadata",
+      12L,
+      collect=true,
     )
     Ok((image, text))
   } catch {
@@ -51,25 +57,49 @@ test "Native Runtime reads digest-only members and retains exact collected metad
 }
 
 ///|
-test "Native Runtime refuses a wrong member digest without accepting a witness" {
+test "Native Runtime refuses missing members and wrong size or mode without accepting a witness" {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let root = @filesystem.open_private_root(path).unwrap()
   let runtime = local_runtime_empty(None)
   runtime.roots.push(root)
-  let writer = runtime_digest_writer(root, "runtime-digest-mismatch", b"abc")
+  let writer = runtime_member_writer(root, "runtime-size-mismatch", b"abc")
   let result = Ok(
-    local_runtime_read_member(
+    local_runtime_capture_member(
       runtime,
       root,
-      "runtime-digest-mismatch",
-      3L,
-      "0".repeat(64),
-      false,
+      "runtime-size-mismatch",
+      4L,
+      collect=false,
     ),
   ) catch {
     LocalRuntimeStop(issue) => Err(issue)
   }
-  assert_true(result is Err(Changed))
+  assert_true(result is Err(Limit))
+  let wrong_mode = Ok(
+    local_runtime_capture_member(
+      runtime,
+      root,
+      "runtime-size-mismatch",
+      3L,
+      collect=false,
+      expected_mode=Some(0o755),
+    ),
+  ) catch {
+    LocalRuntimeStop(issue) => Err(issue)
+  }
+  assert_true(wrong_mode is Err(Changed))
+  let missing = Ok(
+    local_runtime_capture_member(
+      runtime,
+      root,
+      "runtime-missing-member",
+      3L,
+      collect=false,
+    ),
+  ) catch {
+    LocalRuntimeStop(issue) => Err(issue)
+  }
+  assert_true(missing is Err(Physical(_)))
   assert_true(runtime.reader is None)
   assert_eq(runtime.witnesses.length(), 0)
   writer.cancel().unwrap()
@@ -80,7 +110,7 @@ test "Native Runtime refuses a wrong member digest without accepting a witness" 
 ///|
 // Independent SHA-256 vectors, not expectations computed by the product Hasher.
 // The binary case crosses sixteen 64 KiB reads, including a final short read.
-test "Native Runtime shared digest handles empty binary and chunk-boundary members repeatedly" {
+test "Native product digest handles empty and chunk-boundary files repeatedly" {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let root = @filesystem.open_private_root(path).unwrap()
   let runtime = local_runtime_empty(None)
@@ -112,16 +142,16 @@ test "Native Runtime shared digest handles empty binary and chunk-boundary membe
   for index, vector in vectors {
     let (body, digest) = vector
     let name = "shared-digest-vector-" + index.to_string()
-    let writer = runtime_digest_writer(root, name, body)
+    let writer = runtime_member_writer(root, name, body)
     for repeat = 0; repeat < 2; repeat = repeat + 1 {
       let result = Ok(
-        local_runtime_read_member(
+        local_runtime_capture_member(
           runtime,
           root,
           name,
           body.length().to_int64(),
-          digest,
-          false,
+          collect=false,
+          expected_sha256=digest,
           allow_empty=true,
         ),
       ) catch {
@@ -141,26 +171,29 @@ test "Native Runtime shared digest handles empty binary and chunk-boundary membe
 }
 
 ///|
-test "Native Runtime shared digest preserves empty and metadata collection limits" {
+test "Native Runtime preserves empty and asset collection limits" {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let root = @filesystem.open_private_root(path).unwrap()
   let runtime = local_runtime_empty(None)
   runtime.roots.push(root)
-  let empty = runtime_digest_writer(root, "shared-digest-empty", b"")
-  let metadata = runtime_digest_writer(
+  let empty = runtime_member_writer(root, "shared-digest-empty", b"")
+  let metadata = runtime_member_writer(
     root,
     "shared-digest-metadata-limit",
     Bytes::make(65536, 97),
   )
-  let too_large = runtime_digest_writer(
+  let too_large = runtime_member_writer(
     root,
     "shared-digest-metadata-over-limit",
     Bytes::make(65537, 97),
   )
   let rejected_empty = Ok(
-    local_runtime_read_member(
-      runtime, root, "shared-digest-empty", 0L, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      false,
+    local_runtime_capture_member(
+      runtime,
+      root,
+      "shared-digest-empty",
+      0L,
+      collect=false,
     ),
   ) catch {
     LocalRuntimeStop(issue) => Err(issue)
@@ -169,18 +202,20 @@ test "Native Runtime shared digest preserves empty and metadata collection limit
   assert_true(runtime.reader is None)
   assert_eq(runtime.witnesses.length(), 0)
   let result = try {
-    let empty_text = local_runtime_read_member(
+    let empty_text = local_runtime_capture_member(
       runtime,
       root,
       "shared-digest-empty",
       0L,
-      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      true,
+      collect=true,
       allow_empty=true,
     )
-    let text = local_runtime_read_member(
-      runtime, root, "shared-digest-metadata-limit", 65536L, "bf718b6f653bebc184e1479f1935b8da974d701b893afcf49e701f3e2f9f9c5a",
-      true,
+    let text = local_runtime_capture_member(
+      runtime,
+      root,
+      "shared-digest-metadata-limit",
+      65536L,
+      collect=true,
     )
     Ok((empty_text, text))
   } catch {
@@ -191,9 +226,12 @@ test "Native Runtime shared digest preserves empty and metadata collection limit
   assert_eq(text, "a".repeat(65536))
   assert_eq(runtime.witnesses.length(), 2)
   let oversized = Ok(
-    local_runtime_read_member(
-      runtime, root, "shared-digest-metadata-over-limit", 65537L, "008ffc88d3c96a9f307524eb361e47c5222a887fc45fa0c1fb8d429c5c23b430",
-      true,
+    local_runtime_capture_member(
+      runtime,
+      root,
+      "shared-digest-metadata-over-limit",
+      65537L,
+      collect=true,
     ),
   ) catch {
     LocalRuntimeStop(issue) => Err(issue)
@@ -208,17 +246,21 @@ test "Native Runtime shared digest preserves empty and metadata collection limit
 }
 
 ///|
-test "Native Runtime shared digest rejects wrong length and digest without witnesses" {
+test "Native product digest rejects wrong length and digest without witnesses" {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let root = @filesystem.open_private_root(path).unwrap()
   let runtime = local_runtime_empty(None)
   runtime.roots.push(root)
-  let writer = runtime_digest_writer(root, "shared-digest-refused", b"abc")
+  let writer = runtime_member_writer(root, "shared-digest-refused", b"abc")
   for bytes in [2L, 4L] {
     let result = Ok(
-      local_runtime_read_member(
-        runtime, root, "shared-digest-refused", bytes, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-        false,
+      local_runtime_capture_member(
+        runtime,
+        root,
+        "shared-digest-refused",
+        bytes,
+        collect=false,
+        expected_sha256="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
       ),
     ) catch {
       LocalRuntimeStop(issue) => Err(issue)
@@ -229,13 +271,13 @@ test "Native Runtime shared digest rejects wrong length and digest without witne
   }
   for collect in [false, true] {
     let result = Ok(
-      local_runtime_read_member(
+      local_runtime_capture_member(
         runtime,
         root,
         "shared-digest-refused",
         3L,
-        "0".repeat(64),
-        collect,
+        collect~,
+        expected_sha256="0".repeat(64),
       ),
     ) catch {
       LocalRuntimeStop(issue) => Err(issue)

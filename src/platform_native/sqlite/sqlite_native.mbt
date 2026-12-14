@@ -324,6 +324,7 @@ extern "C" fn open_database_ffi(
   path : Bytes,
   length : Int32,
   max_body_bytes : Int64,
+  busy_timeout_ms : Int32,
 ) -> Database = "actql_native_sqlite_open_database"
 
 ///|
@@ -333,6 +334,7 @@ extern "C" fn open_existing_database_ffi(
   path : Bytes,
   length : Int32,
   max_body_bytes : Int64,
+  busy_timeout_ms : Int32,
 ) -> Database = "actql_native_sqlite_open_existing_database"
 
 ///|
@@ -344,6 +346,7 @@ extern "C" fn initialize_owned_database_ffi(
   device : UInt64,
   inode : UInt64,
   max_body_bytes : Int64,
+  busy_timeout_ms : Int32,
 ) -> Database = "actql_native_sqlite_initialize_owned_database"
 
 ///|
@@ -353,6 +356,7 @@ extern "C" fn open_local_store_database_ffi(
   path : Bytes,
   length : Int32,
   max_body_bytes : Int64,
+  busy_timeout_ms : Int32,
 ) -> Database = "actql_native_sqlite_open_local_store_database"
 
 ///|
@@ -362,6 +366,7 @@ extern "C" fn open_existing_local_store_database_ffi(
   path : Bytes,
   length : Int32,
   max_body_bytes : Int64,
+  busy_timeout_ms : Int32,
 ) -> Database = "actql_native_sqlite_open_existing_local_store_database"
 
 ///|
@@ -371,6 +376,7 @@ extern "C" fn open_existing_journal_database_ffi(
   path : Bytes,
   length : Int32,
   max_body_bytes : Int64,
+  busy_timeout_ms : Int32,
 ) -> Database = "actql_native_sqlite_open_existing_journal_database"
 
 ///|
@@ -382,6 +388,7 @@ extern "C" fn initialize_owned_journal_database_ffi(
   device : UInt64,
   inode : UInt64,
   max_body_bytes : Int64,
+  busy_timeout_ms : Int32,
 ) -> Database = "actql_native_sqlite_initialize_owned_journal_database"
 
 ///|
@@ -395,6 +402,7 @@ extern "C" fn open_owned_shared_journal_ffi(
   max_body_bytes : Int64,
   shared_wal_bytes : Int64,
   existing : Int32,
+  busy_timeout_ms : Int32,
 ) -> Database = "actql_native_sqlite_open_owned_shared_journal"
 
 ///|
@@ -469,44 +477,6 @@ extern "C" fn database_ready_ffi(database : Database) -> Bool = "actql_native_sq
 ///|
 #borrow(database)
 extern "C" fn database_error_ffi(database : Database) -> Bytes = "actql_native_sqlite_database_error"
-
-///|
-#borrow(database, scope, key, body)
-extern "C" fn database_insert_ffi(
-  database : Database,
-  scope : Bytes,
-  scope_length : Int32,
-  key : Bytes,
-  key_length : Int32,
-  body : Bytes,
-  body_length : Int32,
-) -> Int32 = "actql_native_sqlite_database_insert"
-
-///|
-#borrow(database, scope, key, body)
-extern "C" fn database_compare_exchange_ffi(
-  database : Database,
-  scope : Bytes,
-  scope_length : Int32,
-  key : Bytes,
-  key_length : Int32,
-  expected_revision : Int64,
-  body : Bytes,
-  body_length : Int32,
-) -> Int32 = "actql_native_sqlite_database_compare_exchange"
-
-///|
-#borrow(database, scope, key, body)
-extern "C" fn database_remove_exact_ffi(
-  database : Database,
-  scope : Bytes,
-  scope_length : Int32,
-  key : Bytes,
-  key_length : Int32,
-  expected_revision : Int64,
-  body : Bytes,
-  body_length : Int32,
-) -> Int32 = "actql_native_sqlite_database_remove_exact"
 
 ///|
 #borrow(database)
@@ -926,6 +896,7 @@ pub fn Library::open_database(
     encoded,
     encoded.length(),
     max_body_bytes,
+    @batch.NATIVE_BUSY_TIMEOUT_MS,
   )
   if database_ready_ffi(database) {
     Ok(database)
@@ -963,7 +934,13 @@ pub fn Library::open_database_with_custody(
   }
   let encoded = @utf8.encode(path)
   sqlite_open_result_with_custody(
-    open_database_ffi(self, encoded, encoded.length(), max_body_bytes),
+    open_database_ffi(
+      self,
+      encoded,
+      encoded.length(),
+      max_body_bytes,
+      @batch.NATIVE_BUSY_TIMEOUT_MS,
+    ),
   )
 }
 
@@ -985,6 +962,7 @@ pub fn Library::open_existing_database(
     encoded,
     encoded.length(),
     max_body_bytes,
+    @batch.NATIVE_BUSY_TIMEOUT_MS,
   )
   if database_ready_ffi(database) {
     Ok(database)
@@ -1006,7 +984,13 @@ pub fn Library::open_existing_database_with_custody(
   }
   let encoded = @utf8.encode(path)
   sqlite_open_result_with_custody(
-    open_existing_database_ffi(self, encoded, encoded.length(), max_body_bytes),
+    open_existing_database_ffi(
+      self,
+      encoded,
+      encoded.length(),
+      max_body_bytes,
+      @batch.NATIVE_BUSY_TIMEOUT_MS,
+    ),
   )
 }
 
@@ -1029,6 +1013,7 @@ pub fn Library::open_local_store_database_with_custody(
       encoded,
       encoded.length(),
       max_body_bytes,
+      @batch.NATIVE_BUSY_TIMEOUT_MS,
     ),
   )
 }
@@ -1051,6 +1036,7 @@ pub fn Library::open_existing_local_store_database_with_custody(
       encoded,
       encoded.length(),
       max_body_bytes,
+      @batch.NATIVE_BUSY_TIMEOUT_MS,
     ),
   )
 }
@@ -1074,6 +1060,7 @@ pub fn Library::open_existing_journal_database_with_custody(
       encoded,
       encoded.length(),
       max_body_bytes,
+      @batch.NATIVE_BUSY_TIMEOUT_MS,
     ),
   )
 }
@@ -1100,6 +1087,7 @@ pub fn Library::initialize_owned_journal_database_with_custody(
       ownership.device,
       ownership.inode,
       max_body_bytes,
+      @batch.NATIVE_BUSY_TIMEOUT_MS,
     ),
   )
 }
@@ -1136,6 +1124,7 @@ pub fn Library::open_owned_shared_journal_with_custody(
       } else {
         0
       },
+      @batch.NATIVE_BUSY_TIMEOUT_MS,
     ),
   )
 }
@@ -1260,6 +1249,7 @@ pub fn Library::initialize_owned_database(
     ownership.device,
     ownership.inode,
     max_body_bytes,
+    @batch.NATIVE_BUSY_TIMEOUT_MS,
   )
   if database_ready_ffi(database) {
     Ok(database)
@@ -1290,6 +1280,7 @@ pub fn Library::initialize_owned_database_with_custody(
       ownership.device,
       ownership.inode,
       max_body_bytes,
+      @batch.NATIVE_BUSY_TIMEOUT_MS,
     ),
   )
 }
@@ -1354,118 +1345,6 @@ pub fn Database::close_checked(
 }
 
 ///|
-pub fn Database::insert(
-  self : Database,
-  scope : String,
-  key : String,
-  body : Bytes,
-) -> Result[Int64, NativeSqliteIssue] {
-  self.with_original_store_sql(false, fn() {
-    self.insert_in_scope(scope, key, body)
-  })
-}
-
-///|
-fn Database::insert_in_scope(
-  self : Database,
-  scope : String,
-  key : String,
-  body : Bytes,
-) -> Result[Int64, NativeSqliteIssue] {
-  let scope_bytes = @utf8.encode(scope)
-  let key_bytes = @utf8.encode(key)
-  if !valid_name(scope_bytes) || !valid_name(key_bytes) {
-    return Err(InvalidName)
-  }
-  let code = database_insert_ffi(
-    self,
-    scope_bytes,
-    scope_bytes.length(),
-    key_bytes,
-    key_bytes.length(),
-    body,
-    body.length(),
-  )
-  if code == 0 {
-    Ok(database_result_revision_ffi(self))
-  } else {
-    Err(operation_issue(self, code))
-  }
-}
-
-///|
-pub fn Database::compare_exchange(
-  self : Database,
-  scope : String,
-  key : String,
-  expected_revision : Int64,
-  body : Bytes,
-) -> Result[Int64, NativeSqliteIssue] {
-  self.with_original_store_sql(true, fn() {
-    let scope_bytes = @utf8.encode(scope)
-    let key_bytes = @utf8.encode(key)
-    if !valid_name(scope_bytes) || !valid_name(key_bytes) {
-      return Err(InvalidName)
-    }
-    if expected_revision < 0L {
-      return Err(Collision)
-    }
-    let code = database_compare_exchange_ffi(
-      self,
-      scope_bytes,
-      scope_bytes.length(),
-      key_bytes,
-      key_bytes.length(),
-      expected_revision,
-      body,
-      body.length(),
-    )
-    if code == 0 {
-      Ok(database_result_revision_ffi(self))
-    } else {
-      Err(operation_issue(self, code))
-    }
-  })
-}
-
-///|
-/// Remove one exact original row inside an already-open, unfenced transaction.
-/// This confirms neither transaction commit nor any other physical cleanup.
-pub fn Database::remove_exact(
-  self : Database,
-  scope : String,
-  key : String,
-  expected_revision : Int64,
-  expected_body : Bytes,
-) -> Result[Unit, NativeSqliteIssue] {
-  self.with_original_store_sql(true, fn() {
-    let scope_bytes = @utf8.encode(scope)
-    let key_bytes = @utf8.encode(key)
-    if !valid_name(scope_bytes) || !valid_name(key_bytes) {
-      return Err(InvalidName)
-    }
-    if expected_revision < 0L {
-      return Err(Collision)
-    }
-    let code = database_remove_exact_ffi(
-      self,
-      scope_bytes,
-      scope_bytes.length(),
-      key_bytes,
-      key_bytes.length(),
-      expected_revision,
-      expected_body,
-      expected_body.length(),
-    )
-    if code == 0 {
-      Ok(())
-    } else {
-      Err(operation_issue(self, code))
-    }
-  })
-}
-
-///|
 fn Database::transaction_step_code(
   self : Database,
   step : NativeSqliteTransactionStep,
@@ -1487,11 +1366,8 @@ fn Database::transaction_step_result(
     0 => Ok(())
     -2 => Err(DatabaseClosed)
     -1 => Err(Physical("SQLite transaction statement not issued"))
-    _ =>
-      match code & 0xFF {
-        5 | 6 => Err(Busy) // SQLITE_BUSY / SQLITE_LOCKED
-        _ => Err(Physical(decode_diagnostic(database_error_ffi(self))))
-      }
+    _ if @batch.sqlite_contention(code) => Err(Busy)
+    _ => Err(Physical(decode_diagnostic(database_error_ffi(self))))
   }
 }
 
@@ -2165,9 +2041,10 @@ fn Database::capacity_mutation_original(
 
 ///|
 fn sqlite_capacity_reply_code(code : Int32) -> Int32 {
-  match code & 0xFF {
-    5 | 6 => 3 // SQLITE_BUSY / SQLITE_LOCKED
-    _ => -1
+  if @batch.sqlite_contention(code) {
+    3
+  } else {
+    -1
   }
 }
 

@@ -6,13 +6,14 @@ import {types as nodeTypes} from 'node:util';
 import {runtimeUnboxedReferenceOption} from '../../../host-common/compiler-binding.generated.mjs';
 import {sourceJsonWireGeometry} from '../../../host-node/installed-source-construction-geometry.mjs';
 import {captureInstalledEffectPlanRecipe} from '../../../host-node/installed-effect-recipe.mjs';
+import type {RecipeAdmissionRuntime} from '../../../host-node/installed-effect-recipe.mjs';
 import {effectLedgerImplementationBounds} from '../../../host-node/effect-ledger-implementation-bounds.mjs';
 import {physicalContentReadWindowBytes} from '../../../store-local/publication-store-io.mjs';
 import {localFileWriteMaxComponents} from '../site/root-file-writer.mjs';
 import type {captureLocalFileWriteConstructionProfile} from '../site/root-file-writer-profile.mjs';
 import type {InstalledEffectPlanRecipe} from '../../../host-node/installed-effect-recipe.mjs';
 
-type Runtime = Readonly<{
+type Runtime = RecipeAdmissionRuntime & Readonly<{
   clientProgramInstalledLocalFileStoreControlWireBound(): number;
   clientProgramInstalledLocalFileStoreRecipeCapacities(bodyBytes: number, bodyNodes: number, bodyDepth: number,
     previewBytes: number, previewNodes: number, previewDepth: number, requestBytes: number, recoveryBytes: number,
@@ -206,7 +207,7 @@ export function prepareLocalFileStorePlanRecipe({moon, inputLimits, limits, writ
         [actual[0], actual[1], quantities[2], quantities[3], quantities[4], quantities[5]]));
     };
   }
-  return captureInstalledEffectPlanRecipe(Object.freeze({
+  return captureInstalledEffectPlanRecipe(moon, Object.freeze({
     memberOperations: Object.freeze([Object.freeze({operation: 'files.write.capture', extent: warmCapture}),
       Object.freeze({operation: 'files.write.capture', extent: coldCapture}),
       Object.freeze({operation: 'files.write.footprint', extent: footprint})]),

@@ -1,7 +1,17 @@
 supported_targets = "+js+wasm+native"
 
+#cfg(target="native")
+import {
+  "actql/actql/physical_operations/file_replacement",
+}
+
 import {
   "moonbitlang/core/encoding/utf8",
+}
+
+#cfg(target="native")
+import {
+  "actql/actql/physical_operations/file_seal",
 }
 
 #cfg(target="native")
@@ -47,6 +57,7 @@ options(
     "directory_census_native.mbt": [ "native" ],
     "directory_census_unsupported.mbt": [ "not", "native" ],
     "directory_census_native_wbtest.mbt": [ "native" ],
+    "file_replacement_native.mbt": [ "native" ],
     "file_observation_native.mbt": [ "native" ],
     "file_observation_unsupported.mbt": [ "not", "native" ],
     "file_observation_native_wbtest.mbt": [ "native" ],
@@ -62,6 +73,8 @@ options(
     "open_failure_custody_native_wbtest.mbt": [ "native" ],
     "reader_kind_native_wbtest.mbt": [ "native" ],
     "private_root_wbtest.mbt": [ "native" ],
+    "writer_seal_native.mbt": [ "native" ],
+    "writer_seal_native_wbtest.mbt": [ "native" ],
     "filesystem_unsupported_wbtest.mbt": [ "not", "native" ],
   },
 )

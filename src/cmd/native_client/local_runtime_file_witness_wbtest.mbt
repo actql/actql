@@ -45,7 +45,7 @@ fn runtime_file_witness_refuses_mutation(
 }
 
 ///|
-test "runtime file witnesses retain unchanged full originals through real Reader finish" {
+test "runtime file witnesses retain regular files and exact asset text" {
   let runtime = runtime_namespace_open("files-unchanged")
   assert_true(runtime.check_current() is Ok(_))
   assert_eq(runtime.assets().unwrap().environment, "abc")
