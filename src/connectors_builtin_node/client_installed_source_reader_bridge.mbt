@@ -118,6 +118,22 @@ pub fn client_program_installed_json_cursor_source_reader_capacity_with_request(
 }
 
 ///|
+#export_name("clientProgramInstalledStreamedSourceReaderQuote")
+pub fn client_program_installed_streamed_source_reader_quote(
+  limits : FixedArray[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  request : @execution.ExecutionCapacity,
+) -> (Int64, Int32, Int32) -> @execution.ExecutionCapacity? {
+  let original = Array::from_fixed_array(limits)
+  (received, responses, body) => {
+    @client_local_host.installed_streamed_json_source_reader_capacity(
+      original, columns, secret_bytes, request, received, responses, body,
+    )
+  }
+}
+
+///|
 pub fn client_program_installed_json_identity_cursor_source_reader_capacity_with_request(
   limits : Array[Int32],
   columns : Int32,
@@ -727,4 +743,161 @@ pub fn client_program_installed_salesforce_current_response_capacity__js(
     js_arg_15,
   )
   js_boundary_export_result
+}
+
+///|
+#external
+pub type JsSourcePageObservation
+
+///|
+#external
+pub type JsSourcePageOutcome
+
+///|
+extern "js" fn settle_source_page_port(
+  port : () -> @js_async.Promise[Unit],
+  done : () -> Unit,
+  refused : (JsSourcePageOutcome) -> Unit,
+) -> @js_async.Promise[Unit] =
+  #|(port, done, refused) => Promise.resolve().then(port).then(done, refused)
+
+///|
+extern "js" fn await_source_page(
+  send : (Int32, Int32) -> @js_async.Promise[JsSourcePageObservation],
+  attempt : Int32,
+  page : Int32,
+  done : (JsSourcePageObservation) -> Unit,
+  refused : (JsSourcePageOutcome) -> Unit,
+) -> @js_async.Promise[Unit] =
+  #|(send, attempt, page, done, refused) =>
+  #|  Promise.resolve().then(() => send(attempt, page)).then(done, refused)
+
+///|
+extern "js" fn source_page_status(page : JsSourcePageObservation) -> Int32 =
+  #|page => Number.isInteger(page.status) ? page.status : 0
+
+///|
+extern "js" fn source_page_method(page : JsSourcePageObservation) -> String =
+  #|page => page.method
+
+///|
+extern "js" fn source_page_observed_at(page : JsSourcePageObservation) -> Int64 =
+  #|page => page.observedAtMs
+
+///|
+extern "js" fn source_page_expires_at(page : JsSourcePageObservation) -> Int64 =
+  #|page => typeof page.expiresAtMs === 'bigint' ? page.expiresAtMs : 0n
+
+///|
+extern "js" fn source_page_retry_value(
+  page : JsSourcePageObservation,
+) -> String? =
+  #|page => page.retryAfter?.[0]
+
+///|
+extern "js" fn source_page_retry_occurrences(
+  page : JsSourcePageObservation,
+) -> Int32 =
+  #|page => page.retryAfter?.[1] ?? 0
+
+///|
+extern "js" fn finish_source_page(
+  page : JsSourcePageObservation,
+  done : (Bool) -> Unit,
+  refused : (JsSourcePageOutcome) -> Unit,
+) -> @js_async.Promise[Unit] =
+  #|(page, done, refused) => Promise.resolve().then(() => page.consume()).then(done, refused)
+
+///|
+extern "js" fn acknowledge_source_page_retry(
+  page : JsSourcePageObservation,
+) -> @js_async.Promise[Unit] =
+  #|page => page.acknowledgeRetry()
+
+///|
+extern "js" fn failed_source_page(code : String) -> JsSourcePageOutcome =
+  #|code => Object.assign(new Error(code), {code})
+
+///|
+extern "js" fn source_pages_succeeded() -> JsSourcePageOutcome =
+  #|() => ({ok: true})
+
+///|
+extern "js" fn source_pages_refused(
+  cause : JsSourcePageOutcome,
+) -> JsSourcePageOutcome =
+  #|cause => ({ok: false, cause})
+
+///|
+async fn[Value] source_page_port(
+  call : ((Value) -> Unit, (JsSourcePageOutcome) -> Unit) -> @js_async.Promise[
+    Unit,
+  ],
+) -> Result[Value, JsSourcePageOutcome] noraise {
+  let result = Ref(Err(failed_source_page("InstalledSourceReaderClosed")))
+  call(value => result.val = Ok(value), cause => result.val = Err(cause)).wait() catch {
+    _ => ()
+  }
+  result.val
+}
+
+///|
+#export_name("clientProgramDriveCredentialSourcePages")
+pub fn client_program_drive_credential_source_pages(
+  max_responses : Int32,
+  send : (Int32, Int32) -> @js_async.Promise[JsSourcePageObservation],
+  wait : (Int64) -> @js_async.Promise[Unit],
+) -> @js_async.Promise[JsSourcePageOutcome] {
+  @js_async.Promise::from_async(() => {
+    let outcome = @credential_io.drive_http_source_pages(
+      max_responses,
+      async fn(attempt, page) noraise {
+        let observed = source_page_port((done, refused) => {
+          await_source_page(send, attempt, page, done, refused)
+        })
+        observed.map(page => {
+          verb: if source_page_method(page) == "GET" {
+            Get
+          } else {
+            Post
+          },
+          status: source_page_status(page),
+          retry_after: source_page_retry_value(page).map(value => {
+            name: "retry-after",
+            value,
+            occurrences: source_page_retry_occurrences(page),
+          }),
+          observed_at_ms: source_page_observed_at(page),
+          authorised_until_ms: source_page_expires_at(page),
+          consume: () => {
+            source_page_port((done, refused) => {
+              finish_source_page(page, done, refused)
+            })
+          },
+          acknowledge_retry: () => {
+            source_page_port((done, refused) => {
+              settle_source_page_port(
+                () => acknowledge_source_page_retry(page),
+                () => done(()),
+                refused,
+              )
+            })
+          },
+        })
+      },
+      delay => {
+        source_page_port((done, refused) => {
+          settle_source_page_port(() => wait(delay), () => done(()), refused)
+        })
+      },
+    )
+    match outcome {
+      Ok(_) => source_pages_succeeded()
+      Err(Host(cause)) => source_pages_refused(cause)
+      Err(ResponseLimit) =>
+        source_pages_refused(
+          failed_source_page("InstalledSourceReaderResponseCountLimit"),
+        )
+    }
+  })
 }

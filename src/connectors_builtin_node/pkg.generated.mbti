@@ -13,6 +13,7 @@ import {
   "actql/actql/client_local_run",
   "actql/actql/client_row_source_host",
   "actql/actql/client_source_publication",
+  "actql/actql/connector_io",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/local",
@@ -1051,6 +1052,8 @@ pub fn client_program_begin_request_result_read_wire(@client_local_host.ClientRe
 
 pub fn client_program_begin_snapshot(@client_local_host.ClientProgramPublication, StrategyHostOutputExport) -> Result[@client_local_host.ClientProgramSnapshot, @client_local_host.ClientClosedValuesPreparationIssue]
 
+pub fn client_program_begin_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64, Bool, (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Unit, @client_row_source_host.RowSourceStreamIssue]
+
 pub fn client_program_bigquery_accept_response(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobResponse, Bytes) -> Result[Unit, @actql/actql/connectors/bigquery/read.JobIssue]
 
 pub fn client_program_bigquery_attempt_request(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobRequest) -> Result[Unit, @actql/actql/connectors/bigquery/read.JobIssue]
@@ -1582,6 +1585,8 @@ pub fn client_program_direct_values_result_root_wire(@run_publication_host.Clien
 pub fn client_program_discard_effect_run_explanation(@client_local_host.ClientRequestEffectRunExplanation[ClientLocalPreparationInputOriginal], @run_publication.PublicationContract, Bool) -> Result[Unit, @client_local_host.ClientRequestStaticContextIssue]
 
 pub fn client_program_discover_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, SalesforceDiscoveryInput, (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision], () -> Unit, (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[SalesforcePeekOutput]) -> @js_async.Promise[SalesforceDiscoveryReply]
+
+pub fn client_program_drive_credential_source_pages(Int32, (Int32, Int32) -> @js_async.Promise[JsSourcePageObservation], (Int64) -> @js_async.Promise[Unit]) -> @js_async.Promise[JsSourcePageOutcome]
 
 pub fn client_program_duckdb_capture_capacity_accepts(@client_local_host.ClientDuckDBCaptureCapacity, @actql/actql/connectors/duckdb/host.CaptureConfiguration) -> Bool
 
@@ -3121,6 +3126,8 @@ pub fn client_program_installed_standard_driver_recipe_capacities(Array[(@execut
 
 pub fn client_program_installed_standard_driver_recipe_capacities__js(FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, FixedArray[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int32) -> Result[FixedArray[@execution_relation.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue]
 
+pub fn client_program_installed_streamed_source_reader_quote(FixedArray[Int32], Int32, Int32, @execution_relation.ExecutionCapacity) -> (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn client_program_installed_structured_sdk_support_refusal(@model_execution.StructuredModelCapabilityIssue) -> String?
 
 pub fn client_program_installed_table_construction_inventory(Int64, Int64, Int64, Int64) -> Result[Array[Int64], @physical_resources.PreparationCapacityIssue]
@@ -4327,6 +4334,8 @@ pub fn client_program_observe_original_dispatch_failure(@client_local_host.Clien
 
 pub fn client_program_observe_original_infer_usage_action(@client_infer_host.OriginalInferUsagePublication, @model_execution.ModelUsageAction, String) -> Result[Unit, @client_infer_host.Issue]
 
+pub fn client_program_observe_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64) -> Result[Unit, @client_row_source_host.RowSourceStreamIssue]
+
 pub fn client_program_open_captured_composed_infer_host(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
 pub fn client_program_open_captured_composed_infer_host__js(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, FixedArray[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
@@ -5457,6 +5466,8 @@ pub fn client_program_resolve_installed_model_defaults(@run_publication_host.Cli
 
 pub fn client_program_resource_reference_issuer((String, String) -> Bool, (String) -> Bool) -> @value_admission.ReferenceIssuer
 
+pub fn client_program_rest_read_accepts_status(Bool, Int32) -> Bool
+
 pub fn client_program_restore_effect_query_time_preparation(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity) -> Result[@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientQueryTimeIssue]
 
 pub fn client_program_restore_infer_captured_input(@run_publication_host.ClientInferCapturedInput, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Result[@run_publication_host.ClientInferCapturedInput, @run_publication_host.ClientInferCallScopeIssue]
@@ -5575,6 +5586,8 @@ pub fn client_program_row_source_acquisition_contracts_construction_capacity(Int
 
 pub fn client_program_row_source_admit_acquisition_contracts(String, String) -> Result[@query_planning.QueryEvidenceContracts, @client_row_source_host.RowHostIssue]
 
+pub fn client_program_row_source_admit_get_definition(String, FixedArray[FixedArray[String]], String?, String?, Int32, String?, String, FixedArray[Int32]) -> Result[@client_row_source_host.RowSourceGetRead, @client_row_source_host.RowSourceGetReadIssue]
+
 pub fn client_program_row_source_admit_get_read(Bytes, Bool, String, Array[Int32]) -> Result[@client_row_source_host.RowSourceGetRead, @client_row_source_host.RowSourceGetReadIssue]
 
 pub fn client_program_row_source_admit_get_read__js(Bytes, Bool, String, FixedArray[Int32]) -> Result[@client_row_source_host.RowSourceGetRead, @client_row_source_host.RowSourceGetReadIssue]
@@ -5660,6 +5673,8 @@ pub fn client_program_row_source_file_read_profile_matches(@client_row_source_ho
 pub fn client_program_row_source_file_read_profile_matches__js(@client_row_source_host.RowDeclaration, String, @client_row_source_host.RowDeclaration, String, String, String, String, String, String, String?, FixedArray[String], FixedArray[String]) -> Bool
 
 pub fn client_program_row_source_finish(@client_row_source_host.RowRun) -> Result[Bool, @client_row_source_host.RowHostIssue]
+
+pub fn client_program_row_source_get_definition_capacity(FixedArray[Int32]) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_row_source_get_page_capacity(@client_row_source_host.RowSourceGetRead) -> @execution_relation.ExecutionCapacity?
 
@@ -5846,6 +5861,8 @@ pub fn client_program_salesforce_source_target__js(@actql/actql/connectors/sales
 pub fn client_program_same_saved_run_explanation_original(String, String?, String, String, String?, String?, String?, String?, String?, String, String?, String, String, String?, String?, String?, String?, String?) -> Bool
 
 pub fn client_program_same_saved_run_plan_original(String, String?, String, String?, String?, String, String?, String, String?, String?) -> Bool
+
+pub fn client_program_seal_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowSourceStreamIssue]
 
 pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
@@ -6042,6 +6059,8 @@ pub fn client_program_source_computation_pure(ClientSourceComputationBridgeOutco
 pub fn client_program_source_free_input_intent_cid() -> String
 
 pub fn client_program_source_publication_valid(@program_check.CheckEnvironment, String) -> Bool
+
+pub fn client_program_source_streamed_transfer_issue_code(@client_row_source_host.RowSourceStreamIssue) -> String
 
 pub fn client_program_stage_semantics_json(@run_publication_host.PreparedClientProgram, Int32) -> Result[String, @run_publication_host.ClientIdentityMaterialIssue]
 
@@ -6806,6 +6825,12 @@ pub fn client_with_node_values_stored_publication(@run_publication_host.ClientLo
 pub fn client_write_node_generated_content_input(ClientNodeGeneratedContentHolding, @run_publication_host.ClientSerializationInput, Int32, (Int32) -> Bool, () -> Bool) -> @js_async.Promise[Result[(String, String, String, Int32, Int32), @journal.HostError]]
 
 pub fn client_write_node_serialization_input(@run_publication_host.ClientSerializationInput, Int32, (Int32) -> Bool, () -> Bool, (Bytes, Int32, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[(String, String, String, Int32, Int32), @journal.HostError]]
+
+pub fn credential_oauth_refresh_invalidate(@connector_io.OAuthRefresh[String, OAuthHostValue], String?) -> Bool
+
+pub fn credential_oauth_refresh_open() -> @connector_io.OAuthRefresh[String, OAuthHostValue]
+
+pub fn credential_oauth_refresh_resolve(@connector_io.OAuthRefresh[String, OAuthHostValue], Double, () -> Double, () -> @js_async.Promise[String], String, String, String) -> @js_async.Promise[OAuthHostValue]
 
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 
@@ -9826,6 +9851,12 @@ type JsInstalledSourceResponses
 
 type JsKintoneHttpValue
 
+#external
+pub type JsSourcePageObservation
+
+#external
+pub type JsSourcePageOutcome
+
 type NativeJsonValue
 
 type NodeAttachDefinition
@@ -9947,6 +9978,9 @@ pub type NodeValuesSubmitData
 type NodeWaitRequest
 
 type NodeWaitState
+
+#external
+pub type OAuthHostValue
 
 type OriginalCredentialAuthenticationMaterial
 

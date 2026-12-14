@@ -3,6 +3,9 @@ import test from 'node:test';
 import {createSalesforceCliSecretResolver,
   inspectSalesforceCliConnection} from '../site/salesforce-cli-secret.mjs';
 
+const runtime = await import(process.env.ACTQL_TEST_COMMON_URL ??
+  new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+
 type InspectSettings = NonNullable<Parameters<typeof inspectSalesforceCliConnection>[1]>;
 type Invoke = NonNullable<InspectSettings['invoke']>;
 type ResolverSettings = Parameters<typeof createSalesforceCliSecretResolver>[0];
@@ -25,7 +28,7 @@ const resolver = (invoke: Invoke, overrides: Partial<ResolverSettings> = {}) =>
   createSalesforceCliSecretResolver({connection: binding,
     principal: scope.principal, namespaceId: scope.namespaceId,
     environment: scope.environment, siteKey: scope.siteKey,
-    siteGeneration: scope.siteGeneration, ...settings(invoke), ...overrides});
+    siteGeneration: scope.siteGeneration, runtime, ...settings(invoke), ...overrides});
 
 test('CLI connection inspection exposes no secret and uses public arguments',
   async () => {
@@ -201,7 +204,7 @@ test('production subprocess path rejects absent CLI without a fallback',
     const resolveSecret = createSalesforceCliSecretResolver({
       connection: binding, principal: scope.principal, namespaceId: scope.namespaceId,
       environment: scope.environment, siteKey: scope.siteKey,
-      siteGeneration: scope.siteGeneration,
+      siteGeneration: scope.siteGeneration, runtime,
       executable: 'actql-nonexistent-salesforce-cli-executable',
     });
     await assert.rejects(resolveSecret(scope), {

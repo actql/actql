@@ -181,6 +181,55 @@ pub fn client_program_row_source_ensure_response_transfer_capacity(
 }
 
 ///|
+#export_name("clientProgramBeginSourceStreamedTransfer")
+pub fn client_program_begin_source_streamed_transfer(
+  borrow : @client_row_source_host.RowRunResponseBorrow,
+  total_limit : Int64,
+  has_capacity : Bool,
+  capacity : (Int64, Int32, Int32) -> @execution.ExecutionCapacity?,
+) -> Result[Unit, @client_row_source_host.RowSourceStreamIssue] {
+  @client_row_source_host.begin_row_run_streamed_transfer(
+    borrow,
+    total_limit,
+    capacity?=if has_capacity { Some(capacity) } else { None },
+  )
+}
+
+///|
+#export_name("clientProgramObserveSourceStreamedTransfer")
+pub fn client_program_observe_source_streamed_transfer(
+  borrow : @client_row_source_host.RowRunResponseBorrow,
+  bytes : Int64,
+) -> Result[Unit, @client_row_source_host.RowSourceStreamIssue] {
+  @client_row_source_host.observe_row_run_streamed_transfer(borrow, bytes)
+}
+
+///|
+#export_name("clientProgramSealSourceStreamedTransfer")
+pub fn client_program_seal_source_streamed_transfer(
+  borrow : @client_row_source_host.RowRunResponseBorrow,
+  bytes : Int64,
+) -> Result[
+  @client_row_source_host.RowPageCharge,
+  @client_row_source_host.RowSourceStreamIssue,
+] {
+  @client_row_source_host.seal_row_run_streamed_transfer(borrow, bytes)
+}
+
+///|
+#export_name("clientProgramSourceStreamedTransferIssueCode")
+pub fn client_program_source_streamed_transfer_issue_code(
+  issue : @client_row_source_host.RowSourceStreamIssue,
+) -> String {
+  match issue {
+    Owner(_) => "InstalledSourceResponseAccountingFailed"
+    MinimumUnavailable => "InstalledSourceMinimumTransferUnavailable"
+    BoundUnavailable => "InstalledSourceTransferBoundUnavailable"
+    ActualLimitReached => "InstalledSourceResponseByteLimit"
+  }
+}
+
+///|
 /// Same original completed RowRun for Query and Whole input variants. This
 /// cannot enlarge a foreign capture, mint Source evidence or acknowledge stop.
 #export_name("clientProgramIdentifyRowCaptureSourceRelation")

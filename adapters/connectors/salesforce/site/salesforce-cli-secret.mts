@@ -2,7 +2,6 @@ import {execFile} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
 import {promisify} from 'node:util';
 
-
 import type {ExecFileOptionsWithStringEncoding} from 'node:child_process';
 
 type Invoke = (executable: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) =>
@@ -12,8 +11,17 @@ type Settings = Readonly<{executable?: string; timeoutMs?: number; maxOutputByte
 type Connection = Readonly<{alias: string; orgId: string; username: string; instanceOrigin: string}>;
 type Scope = Readonly<{principal?: unknown; namespaceId?: unknown; environment?: unknown; siteKey?: unknown;
   siteGeneration?: unknown; connectorRegistration?: unknown; resourceOrigin?: unknown}>;
+type OAuthResult = Readonly<{ok: true; token: string}> | Readonly<{ok: false; cause: unknown}>;
+type OAuthRuntime = Readonly<{
+  credentialOauthRefreshOpen(): unknown;
+  credentialOauthRefreshResolve(cache: unknown, reuseMs: number, clock: () => number,
+    renew: () => Promise<string>, clockIssue: string, invalidationIssue: string,
+    renewalIssue: string): Promise<OAuthResult>;
+  credentialOauthRefreshInvalidate(cache: unknown, token?: string): boolean;
+}>;
 type ResolverSettings = Settings & Readonly<{connection?: Connection; principal?: string; namespaceId?: string;
-  environment?: string; siteKey?: string; siteGeneration?: number; tokenReuseMs?: number; monotonicNow?: () => number}>;
+  environment?: string; siteKey?: string; siteGeneration?: number; tokenReuseMs?: number;
+  monotonicNow?: () => number; runtime?: unknown}>;
 type CliFailure = Readonly<{code?: unknown; killed?: unknown; signal?: unknown}> | null | undefined;
 
 const execute = promisify(execFile);
@@ -146,7 +154,7 @@ export async function inspectSalesforceCliConnection(alias: string, settings: Se
 /// must carry the exact org, user, and instance discovered at admission.
 export function createSalesforceCliSecretResolver({
   connection, principal, namespaceId, environment, siteKey, siteGeneration,
-  tokenReuseMs = 30_000, monotonicNow = () => performance.now(),
+  tokenReuseMs = 30_000, monotonicNow = () => performance.now(), runtime,
   ...settings
 }: ResolverSettings = {}) {
   const config = options(settings);
@@ -162,18 +170,16 @@ export function createSalesforceCliSecretResolver({
   const expected = Object.freeze({alias: connection.alias,
     orgId: connection.orgId, username: connection.username,
     instanceOrigin: expectedOrigin});
-  let cached: {token: string; issuedAt: number} | undefined;
-  let refreshFlight: Promise<string> | undefined;
-  let epoch = 0;
-  const clock = () => {
-    const value = monotonicNow();
-    if (!Number.isFinite(value) || value < 0) {
-      fail('SalesforceCliInvalidClock');
-    }
-    return value;
-  };
+  const oauth = runtime as OAuthRuntime | undefined;
+  if (typeof oauth?.credentialOauthRefreshOpen !== 'function' ||
+      typeof oauth.credentialOauthRefreshResolve !== 'function' ||
+      typeof oauth.credentialOauthRefreshInvalidate !== 'function') {
+    fail('SalesforceCliAuthenticationFailed');
+  }
+  const resolveRefresh = oauth.credentialOauthRefreshResolve.bind(oauth);
+  const invalidateRefresh = oauth.credentialOauthRefreshInvalidate.bind(oauth);
+  const cache = oauth.credentialOauthRefreshOpen();
   async function refresh() {
-    const startingEpoch = epoch;
     const before = await display(expected.alias, config);
     if (!sameConnection(before, expected)) {
       fail('SalesforceCliConnectionMismatch');
@@ -183,8 +189,6 @@ export function createSalesforceCliSecretResolver({
     if (!sameConnection(after, expected)) {
       fail('SalesforceCliConnectionMismatch');
     }
-    if (startingEpoch !== epoch) fail('SalesforceCliSessionInvalidated');
-    cached = {token, issuedAt: clock()};
     return token;
   }
   async function resolveSecret(scope: Scope | undefined, signal?: AbortSignal) {
@@ -197,30 +201,13 @@ export function createSalesforceCliSecretResolver({
       fail('SalesforceCliConnectionMismatch');
     }
     if (signal?.aborted) fail('SalesforceCliCancelled');
-    const current = clock();
-    if (cached && current >= cached.issuedAt &&
-        current - cached.issuedAt < tokenReuseMs) {
-      return cached.token;
-    }
-    cached = undefined;
-    if (!refreshFlight) {
-      const flight = refresh();
-      refreshFlight = flight;
-      flight.then(() => {
-        if (refreshFlight === flight) refreshFlight = undefined;
-      }, () => {
-        if (refreshFlight === flight) refreshFlight = undefined;
-      });
-    }
-    return await waitFor(refreshFlight, signal);
+    const resolved = resolveRefresh(cache, tokenReuseMs, monotonicNow, refresh,
+      'SalesforceCliInvalidClock', 'SalesforceCliSessionInvalidated', 'SalesforceCliAuthenticationFailed');
+    const result = await waitFor(resolved, signal);
+    if (!result.ok) throw result.cause;
+    return result.token;
   }
-  resolveSecret.invalidate = (token?: string) => {
-    if (token !== undefined && cached?.token !== token) return false;
-    const hadCredential = cached !== undefined || refreshFlight !== undefined;
-    cached = undefined;
-    epoch++;
-    return hadCredential;
-  };
+  resolveSecret.invalidate = (token?: string) => invalidateRefresh(cache, token);
   Object.defineProperty(resolveSecret, 'connectionOrgId', {
     value: expected.orgId, enumerable: true,
   });

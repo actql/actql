@@ -2,6 +2,7 @@ import {request as httpsRequest, type RequestOptions} from 'node:https';
 import {maxHeaderSize, type ClientRequest, type IncomingMessage} from 'node:http';
 import type {Socket} from 'node:net';
 import {types} from 'node:util';
+import {credentialHttpAuthorizationHeaders, credentialHttpBearerPrefix} from '@actql/client-wire';
 import type {CredentialHttpResponseLimits} from '../host-common/remote-credential-control.mjs';
 
 type Refuse = (code: string, cause?: unknown) => never;
@@ -56,7 +57,7 @@ export const httpsCredentialResponseHeaderByteLimit = maxHeaderSize;
 
 // The actual bearer-header constructor and its logical backing quote use
 // the same fixed prefix. No credential material is exposed by this DATA.
-export const httpsCredentialAuthorizationPrefix = 'Bearer ';
+export const httpsCredentialAuthorizationPrefix = credentialHttpBearerPrefix();
 
 // Implementation geometry of this original observed binary reader, not a
 // configurable body cap, transfer allowance or authority.
@@ -95,9 +96,8 @@ export function receive({hostname, port, path, method, body, bodyMediaType, requ
     const physicalHeaders: Readonly<Record<string, string | number | undefined>> = Object.freeze({
       accept: 'application/json',
       ...Object.fromEntries(headers),
-      ...(authenticationForm ? {} : binding?.secretPresentation === 'kintone-api-token'
-        ? {'x-cybozu-api-token': secret}
-        : {authorization: httpsCredentialAuthorizationPrefix + secret}),
+      ...Object.fromEntries(credentialHttpAuthorizationHeaders(
+        authenticationForm, binding?.secretPresentation ?? 'bearer', secret ?? '')),
       ...(body === undefined ? {} : {
         'content-type': bodyMediaType,
         'content-length': requestBytes,

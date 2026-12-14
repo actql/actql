@@ -190,7 +190,7 @@ export async function loadInstalledSlackSource(profile: unknown,{moon,providerMo
   if(capacity===undefined||capacity===null)fail('InstalledSourceReaderCapacityUnavailable');
   const readSequenceConstruction=Object.freeze({capacity,originalLimits:limits,sequences:selected.sequences,maxRequestBytes:2});
   const implementation=services('sourceReaderImplementation',{installation,sourceInitialization,
-    limits:selected.limits,columnCount,readSequenceConstruction});
+    limits:selected.limits,columnCount,readSequenceConstruction,streamingTransfer:true});
   const schemaLimits=[limits.maxDeclarationBytes,limits.maxDeclarationNodes,limits.maxDepth] as const;
   const view=(resource: string, resource_kind: string, schema_wire: string, facts_wire: string)=>
     ({resource,resource_kind,schema_wire,schema_cid:sha(schema_wire),facts_wire});

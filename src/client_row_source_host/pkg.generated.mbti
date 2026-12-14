@@ -59,6 +59,8 @@ pub fn admit_relation_target_key_wire(RelationOrderedTargetDocument, String) -> 
 
 pub fn admit_row_acquisition_contracts(String, String) -> Result[@query_planning.QueryEvidenceContracts, RowHostIssue]
 
+pub fn admit_row_source_get_definition(String, Array[(String, String)], String?, (String, Int32)?, (String, String)?, RowSourceGetReadLimits) -> Result[RowSourceGetRead, RowSourceGetReadIssue]
+
 pub fn admit_row_source_get_read(Bytes, String?, RowSourceGetReadLimits) -> Result[RowSourceGetRead, RowSourceGetReadIssue]
 
 pub fn advance_keyed_row_page(RowSourceRead, Int32) -> Result[RowKeyedPagePoll, RowSourceIssue]
@@ -100,6 +102,8 @@ pub fn begin_row_run_listing_page(RowRun, Bytes, Int64) -> Result[Unit, RowHostI
 pub fn begin_row_run_listing_request(RowRun, String?, Int64) -> Result[Unit, RowHostIssue]
 
 pub fn begin_row_run_response_attempt(RowRunResponseBorrow) -> Result[Unit, RowHostIssue]
+
+pub fn begin_row_run_streamed_transfer(RowRunResponseBorrow, Int64, capacity? : (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Unit, RowSourceStreamIssue]
 
 pub fn begin_row_run_with_page_limits(RowRun, RowPageLimits, Int32, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, RowHostIssue]
 
@@ -261,11 +265,15 @@ pub fn local_file_store_declaration_wires(RowDeclaration) -> (String, String, St
 
 pub fn local_file_store_target_identity(RowDeclaration) -> LocalFileStoreTargetIdentity?
 
+pub fn measured_row_source_json(RowSourceCapture) -> (Int64, Int64, Int32)?
+
 pub fn observe_relation_target(RelationTargetDocument, RowDeclaration, String, before_document? : @ref.Ref[@encode_core.EncodedDocument?]?) -> Result[RelationTargetRow, RowSourceIssue]
 
 pub fn observe_relation_target_from_catalog_key(RelationTargetDocument, RowDeclaration, String) -> Result[RelationTargetRow, RowSourceIssue]
 
 pub fn observe_relation_target_with_key(RelationOrderedTargetDocument, RowDeclaration, @decode_core.Cursor) -> Result[RelationTargetRow, RowSourceIssue]
+
+pub fn observe_row_run_streamed_transfer(RowRunResponseBorrow, Int64) -> Result[Unit, RowSourceStreamIssue]
 
 pub fn prepare_catalog_row_input_acquisition(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.PreparedSequence, @execution_relation.RegisteredRelationContracts, String, RowInputLimits, listing_policy? : @capacity_policy.Policy?) -> Result[RowInputAcquisition, RowHostIssue]
 
@@ -575,6 +583,8 @@ pub fn row_source_cursor_remaining_rows(RowSourceCursorProgress, Int32, Int32) -
 
 pub fn row_source_cursor_request_rows(RowSourceCursorProgress, Int32, Int32, Int32?) -> Result[Int32, RowSourceCursorIssue]
 
+pub fn row_source_get_definition_construction_capacity(RowSourceGetReadLimits) -> @execution_relation.ExecutionCapacity?
+
 pub fn row_source_get_page_construction_capacity(RowSourceGetRead) -> @execution_relation.ExecutionCapacity?
 
 pub fn row_source_get_page_construction_inventory(RowSourceGetRead) -> @execution_relation.PreparationRepresentationUnits?
@@ -616,6 +626,8 @@ pub fn row_source_typed_json_page_row_count(RowSourceProjectedJsonPage) -> Int32
 pub fn row_update_mapping_construction_capacity(RowDeclaration, String, String, String) -> @execution_relation.ExecutionCapacity?
 
 pub fn row_write_spec_from_writes(String, String) -> Result[RowWriteSpec, RowMappingIssue]
+
+pub fn seal_row_run_streamed_transfer(RowRunResponseBorrow, Int64) -> Result[RowPageCharge, RowSourceStreamIssue]
 
 pub fn select_mock_seed_revision(Bytes, MockSeedRevision?) -> MockSeedSelection
 
@@ -1143,6 +1155,13 @@ type RowSourcePreparation
 type RowSourceProjectedJsonPage
 
 type RowSourceRead
+
+pub(all) enum RowSourceStreamIssue {
+  Owner(RowHostIssue)
+  MinimumUnavailable
+  BoundUnavailable
+  ActualLimitReached
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RowViewSpec {

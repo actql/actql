@@ -221,6 +221,7 @@ fn start_keyed_row_acquisition_owned(
     closed: false,
     physical: None,
     page_charge: None,
+    measured_json: None,
     response_borrowed: false,
     input_progress: None,
     residual: None,
