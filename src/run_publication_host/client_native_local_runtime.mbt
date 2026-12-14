@@ -128,34 +128,6 @@ fn runtime_member(
 }
 
 ///|
-fn native_local_http_system(platform : String, dependency : String) -> Bool {
-  if platform == "darwin-arm64" {
-    match dependency {
-      "/usr/lib/libSystem.B.dylib"
-      | "/usr/lib/libz.1.dylib"
-      | "/System/Library/Frameworks/LDAP.framework/Versions/A/LDAP"
-      | "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"
-      | "/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices"
-      | "/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration" =>
-        true
-      _ => false
-    }
-  } else {
-    match dependency {
-      "libc.so.6"
-      | "libm.so.6"
-      | "libdl.so.2"
-      | "libpthread.so.0"
-      | "librt.so.1"
-      | "ld-linux-x86-64.so.2"
-      | "libz.so.1"
-      | "libgcc_s.so.1" => true
-      _ => false
-    }
-  }
-}
-
-///|
 fn runtime_assemble(
   wire : String,
   source_sha : String,
@@ -219,11 +191,10 @@ fn runtime_assemble(
   let library_roles : Array[String] = []
   let used_licenses : Array[String] = []
   let dependencies : Array[String] = []
-  let (remote_http_path, model_http_path) = if platform == "darwin-arm64" {
-    ("lib/libcurl.4.dylib", "lib/libcurl-model.4.dylib")
-  } else {
-    ("lib/libcurl.so.4", "lib/libcurl-model.so.4")
-  }
+  let remote_http_path = "lib/" +
+    @startup.runtime_http_library_name(platform, false)
+  let model_http_path = "lib/" +
+    @startup.runtime_http_library_name(platform, true)
   for item in runtime_elements(root, "libraries", 2, 8) {
     let object = runtime_object(item, [
       "role", "path", "bytes", "sha256", "license", "dependencies", "abi",
@@ -272,24 +243,16 @@ fn runtime_assemble(
       }
       declared.push(name)
       if role == "remote-http" || role == "model-http" {
-        if !native_local_http_system(platform, name) {
+        if !@startup.runtime_system_dependency(platform, name, true) {
           runtime_refuse(InvalidClosure)
         }
       } else {
         dependencies.push(name)
       }
     }
-    let key = if platform == "darwin-arm64" {
-      "minimumMacOS"
-    } else {
-      "minimumGlibc"
-    }
+    let key = @startup.library_abi_key(platform)
     let abi = runtime_object(@decode.lookup(object, "abi").unwrap(), [key])
-    let version = runtime_text(abi, key).split(".").to_array()
-    if (version.length() != 2 && version.length() != 3) ||
-      !version.all(part => {
-        !part.is_empty() && part.iter().all(c => c >= '0' && c <= '9')
-      }) {
+    if !@startup.valid_abi_version(runtime_text(abi, key)) {
       runtime_refuse(InvalidManifest)
     }
     append(entry)
@@ -299,15 +262,9 @@ fn runtime_assemble(
     !licenses.all(path => used_licenses.contains(path)) {
     runtime_refuse(InvalidClosure)
   }
-  let systems = if platform == "darwin-arm64" {
-    ["/usr/lib/libSystem.B.dylib", "/usr/lib/libz.1.dylib"]
-  } else {
-    [
-      "libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1", "ld-linux-x86-64.so.2",
-    ]
-  }
   if !dependencies.all(name => {
-      library_names.contains(name) || systems.contains(name)
+      library_names.contains(name) ||
+      @startup.runtime_system_dependency(platform, name, false)
     }) {
     runtime_refuse(InvalidClosure)
   }

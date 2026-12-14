@@ -272,7 +272,7 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
     if (controller!.signal.aborted) return runtimePair(true, undefined);
     try {
       body = prepareOriginalHttpChatRequest({moon, admittedProvider, request,
-        modelId, taskCid, promptCid, outputSchemaCid, modelSelector, limits: projectionLimits}).body;
+        modelId, taskCid, promptCid, outputSchemaCid, modelSelector, limits: projectionLimits, profile}).body;
       const requestBytes = Buffer.byteLength(body);
       if (body.length > maxRequestBytes || requestBytes > maxRequestBytes) return runtimePair(true, undefined);
       init = Object.freeze({method: 'POST', body, headers, redirect: 'error', signal: controller!.signal});

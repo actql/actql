@@ -315,9 +315,52 @@ test "original Model state commits and recovers one file reference and one reser
       assert_true(outcome is OutcomeUnknown(_, _))
     }
     assert_eq(footprint, [68, 1, 1, quoted])
+    let name = files.layout.file_name(target.key).unwrap()
+    let published_path = node_content_path(files.root, name)
+    let pending_path = node_content_path(files.pending(), name)
+    let published = node_content_mark_at(published_path)
+    if fault == "unknown" {
+      let pending = node_content_mark_at(pending_path)
+      assert_eq(pending.inode(), published.inode())
+      assert_eq(pending.device(), published.device())
+      let exact_wire_bytes = @utf8.encode(original_model_store_contract_wire())
+        .length()
+        .to_int64() +
+        name.length().to_int64()
+      for
+        (max_wire, max_entries, code) in [
+          (exact_wire_bytes, 0L, "PublicationStoreBootstrapEntriesLimit"),
+          (exact_wire_bytes - 1L, 1L, "PublicationStoreBootstrapWireLimit"),
+        ] {
+        guard client_bind_node_original_model_state_files(
+            journal, root, max_wire, max_entries,
+          )
+          is Err(cause) else {
+          abort("one-short opening must refuse")
+        }
+        assert_eq(node_content_file_error_code(cause), Some(code))
+        assert_eq(node_content_mark_at(pending_path).inode(), pending.inode())
+        assert_eq(
+          node_content_mark_at(published_path).inode(),
+          published.inode(),
+        )
+        assert_eq(original_model_state_test_footprint(database), footprint)
+      }
+      ignore(
+        client_bind_node_original_model_state_files(
+          journal, root, exact_wire_bytes, 1L,
+        ).unwrap(),
+      )
+    }
     let reopened = client_bind_node_original_model_state_files(
       journal, root, 4096L, 21L,
     ).unwrap()
+    assert_true(
+      @node_journal.attempt(() => node_content_mark_at(pending_path))
+      is Err(cause) &&
+      node_content_missing(cause),
+    )
+    assert_eq(node_content_mark_at(published_path).inode(), published.inode())
     let other_key = journal.read((rows, _) => {
       read_node_original_model_state(
         reopened,
@@ -342,6 +385,32 @@ test "original Model state commits and recovers one file reference and one reser
     assert_eq(saved.reference.namespace_name, target.namespace_name)
     assert_eq(saved.reference.row.key, target.key)
     assert_eq(saved.reference.row.body.length(), 68)
+    let retry_database = reopen_original_model_state_test_database(root)
+    defer close_original_model_state_test_database(retry_database)
+    let retry_journal = original_model_state_test_journal(
+      retry_database,
+      bind_original_model_state_test_points(retry_database),
+      "",
+    )
+    let retry = client_bind_node_original_model_state_files(
+      retry_journal, root, 4096L, 21L,
+    ).unwrap()
+    assert_true(
+      retain_node_original_model_state_at(
+        retry,
+        selected,
+        target,
+        cid,
+        key,
+        body,
+        4096L,
+        _ => true,
+        () => (),
+      )
+      is Committed(Some(_)),
+    )
+    assert_eq(node_content_mark_at(published_path).inode(), published.inode())
+    assert_eq(original_model_state_test_footprint(database), footprint)
     advance_original_model_state_test_revision(
       database,
       target.namespace_name,
@@ -574,6 +643,18 @@ test "the combined original Model Store observes the same legacy evidence" {
     "sha256:def0626111185344268591e12444d24a149fa754fa925382ae3228637fa317cd",
   )
   assert_eq(@utf8.encode(binding.contract), expected_wire)
+  let stopped = client_read_node_original_model_storage(binding, files, key, () => {
+    @node_journal.abort_write(
+      node_publication_coded_error("OriginalTestOwnerStopped"),
+    )
+  })
+  guard stopped is Err(cause) else {
+    abort("a stopped owner must not observe storage evidence")
+  }
+  assert_eq(
+    node_content_file_error_code(cause),
+    Some("OriginalTestOwnerStopped"),
+  )
   let previous_index = node_content_path(
     files.root,
     "delivery-attempts.sqlite3",

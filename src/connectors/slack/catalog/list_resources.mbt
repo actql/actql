@@ -14,99 +14,51 @@ pub struct SlackListPage {
 }
 
 ///|
-fn column(
-  name : String,
-  primitive : @contract.Primitive,
-  path : Array[String],
-  nullable~ : Bool = true,
-) -> @list.Column {
-  {
-    name,
-    contract: @contract.primitive(primitive, nullable~),
-    source: At(path),
-  }
-}
-
-///|
 fn users_definition() -> SlackListDefinition {
   let (spec, resource_kind, target_version, error_prefix, duplicate_error) = slack_users_list()
   { spec, resource_kind, target_version, error_prefix, duplicate_error, }
 }
 
 ///|
-let channel_list_operation : String = "slack:channels:list"
-
-///|
-fn channels_definition() -> SlackListDefinition {
-  {
-    spec: {
-      resource: "channels",
-      request: {
-        path: "/api/conversations.list",
-        operation: channel_list_operation,
-        fixed: [
-          ("types", "public_channel,private_channel"),
-          ("exclude_archived", "false"),
-        ],
-        size_arg: "limit",
-        cursor_arg: "cursor",
-      },
-      rows_at: ["channels"],
-      cursor: TokenAt(["response_metadata", "next_cursor"]),
-      columns: channel_columns(),
-      unique_key: Some("id"),
-      errors: { "missing_scope": "SlackConversationListMissingScope" },
-      check_page: None,
-      check_row: Some(public_or_private),
-    },
-    resource_kind: "slack_channels",
-    target_version: "actql-installed-slack-channels-target/0.1",
-    error_prefix: "SlackChannelList",
-    duplicate_error: "SlackChannelListDuplicateChannel",
-  }
+let slack_channels : SlackListDefinition = {
+  let (spec, resource_kind, target_version, error_prefix, duplicate_error) = slack_channels_list(
+    channel_member_count,
+    channel_created_at,
+    check_row=Some(public_or_private),
+  )
+  { spec, resource_kind, target_version, error_prefix, duplicate_error, }
 }
 
 ///|
-// History enumerates all four conversation kinds and retains the original
-// channel row. Its admission checks the eight shared columns.
+let slack_conversations : SlackListDefinition = {
+  let (spec, resource_kind, target_version, error_prefix, duplicate_error) = slack_conversations_list(
+    channel_member_count,
+    channel_created_at,
+    conversation_kind_value,
+    conversation_user,
+    check_row=Some(check_direct_flags),
+  )
+  { spec, resource_kind, target_version, error_prefix, duplicate_error, }
+}
+
+///|
+// History enumerates all four conversation kinds and checks the shared
+// channel columns before retaining the original channel row.
 let history_channels : SlackListDefinition = {
-  let channels = channels_definition()
-  {
-    ..channels,
-    spec: {
-      ..channels.spec,
-      resource: "messages",
-      request: {
-        ..channels.spec.request,
-        fixed: [
-          ("types", "public_channel,private_channel,mpim,im"),
-          ("exclude_archived", "false"),
-        ],
-      },
-      check_row: Some(check_direct_flags),
-    },
-  }
-}
-
-///|
-fn conversations_definition() -> SlackListDefinition {
-  {
-    ..history_channels,
-    spec: {
-      ..history_channels.spec,
-      resource: "conversations",
-      columns: conversation_columns(),
-    },
-    resource_kind: "slack_conversations",
-    target_version: "actql-installed-slack-conversations-target/0.1",
-  }
+  ..slack_channels,
+  spec: {
+    ..slack_channels.spec,
+    resource: "messages",
+    request: slack_conversations.spec.request,
+    check_row: Some(check_direct_flags),
+  },
 }
 
 ///|
 let slack_lists : Array[SlackListDefinition] = [
   users_definition(),
-  channels_definition(),
-  conversations_definition(),
+  slack_channels,
+  slack_conversations,
 ]
 
 ///|
@@ -166,7 +118,7 @@ pub fn project_slack_list(
 
 ///|
 fn channel_list_key(page : SlackListPage, index : Int32) -> String? {
-  guard index >= 0 && page.operation == channel_list_operation else {
+  guard index >= 0 && page.operation == slack_channels.spec.request.operation else {
     return None
   }
   @list.page_keys(page.data).get(index)

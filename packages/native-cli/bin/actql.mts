@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {constants} from 'node:os';
 import {installedLocalRuntimeEnvironment} from '../lib/local-runtime.mjs';
+import {nativeExecutableAbiAvailable, nativeLauncherPlatform} from '../lib/startup-platform.generated.mjs';
 import {projectInitArguments, projectInitialAdoptionArguments, scaffoldProject, requireProjectInitSupport} from '../lib/project-scaffold.mjs';
 
 import type {SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns} from 'node:child_process';
@@ -22,8 +23,8 @@ type Metadata = {version: string; platform: string; sourceSha: string;
   localRuntime?: Parameters<typeof installedLocalRuntimeEnvironment>[0]['metadata']};
 
 export function platformKey({platform, arch, glibc}: {platform: string; arch: string; glibc?: unknown}) {
-  if (platform === 'darwin' && arch === 'arm64') return 'darwin-arm64';
-  if (platform === 'linux' && arch === 'x64' && typeof glibc === 'string' && /^\d+\.\d+(?:\.\d+)?$/u.test(glibc)) return 'linux-x64-gnu';
+  const selected = nativeLauncherPlatform(platform, arch, glibc);
+  if (selected !== '') return selected;
   throw Object.assign(Error(`Unsupported platform: ${platform}/${arch}; Linux requires identifiable glibc. No alternative binary is used.`), {exitCode: 64});
 }
 
@@ -57,21 +58,11 @@ export function admitInstalledBinary({key, expected, metadata, binary, glibc, ma
       createHash('sha256').update(binary).digest('hex') !== expected.binarySha256) {
     throw Object.assign(Error('Native artifact identity mismatch; reinstall the fixed package cohort.'), {exitCode: 65});
   }
-  if (key === 'darwin-arm64') {
-    const parse = (value: unknown) => typeof value === 'string' && /^\d+\.\d+(?:\.\d+)?$/u.test(value)
-      ? [...value.split('.').map(Number), 0].slice(0, 3) : null;
-    const required = parse(metadata.abi.minimumMacOS), actual = parse(macOS);
-    const difference = required && actual && actual.map((v, i) => v - required[i]).find(v => v !== 0);
-    if (!required || !actual || difference! < 0) {
-      throw Object.assign(Error(`Unsupported macOS ${macOS}; Native executable requires at least ${metadata.abi.minimumMacOS}.`), {exitCode: 64});
-    }
+  if (key === 'darwin-arm64' && !nativeExecutableAbiAvailable(key, macOS, metadata.abi.minimumMacOS)) {
+    throw Object.assign(Error(`Unsupported macOS ${macOS}; Native executable requires at least ${metadata.abi.minimumMacOS}.`), {exitCode: 64});
   }
-  if (key === 'linux-x64-gnu') {
-    const parse = (value: unknown) => typeof value === 'string' && /^\d+\.\d+$/u.test(value) ? value.split('.').map(Number) : null;
-    const required = parse(metadata.abi.minimumGlibc), actual = parse(glibc?.split('.').slice(0, 2).join('.'));
-    if (!required || !actual || actual[0] < required[0] || actual[0] === required[0] && actual[1] < required[1]) {
-      throw Object.assign(Error(`Unsupported glibc ${glibc}; Native executable requires at least ${metadata.abi.minimumGlibc}.`), {exitCode: 64});
-    }
+  if (key === 'linux-x64-gnu' && !nativeExecutableAbiAvailable(key, glibc, metadata.abi.minimumGlibc)) {
+    throw Object.assign(Error(`Unsupported glibc ${glibc}; Native executable requires at least ${metadata.abi.minimumGlibc}.`), {exitCode: 64});
   }
 }
 

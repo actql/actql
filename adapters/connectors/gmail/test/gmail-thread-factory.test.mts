@@ -30,7 +30,7 @@ test('Gmail shared reader captures original methods receivers and cannot bind it
   moon.gmailPrepareThreadRead=function(...args){assert.equal(this,moon);return prepare(...args);};
   const {factory,reader,readerOptions}=await f.makeReader({moon});
   f.state.resolved=()=>{
-    moon.gmailNextThreadRequest=()=>{throw Error('replacement provider');};
+    moon.gmailDriveThreadSequence=()=>{throw Error('replacement provider');};
     f.suppliedSite.issueReadGrant=()=>{throw Error('replacement Site');};
     f.suppliedSite.callResource=()=>{throw Error('replacement physical caller');};
     f.options.verifyRead=()=>{throw Error('replacement current');};

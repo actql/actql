@@ -177,17 +177,20 @@ extern "C" fn client_ready_ffi(client : Client) -> Bool = "actql_native_http_cli
 extern "C" fn client_error_ffi(client : Client) -> Bytes = "actql_native_http_client_error"
 
 ///|
-#borrow(client, url, body)
+#borrow(client, url, body, credential_line)
 extern "C" fn client_post_json_ffi(
   client : Client,
   url : Bytes,
   url_length : Int32,
   body : Bytes,
   body_length : Int32,
+  credential_line : Bytes,
+  credential_name_length : Int32,
+  credential_line_length : Int32,
 ) -> Int32 = "actql_native_http_client_post_json"
 
 ///|
-#borrow(client, verb, url, headers, body)
+#borrow(client, verb, url, headers, body, credential_line)
 extern "C" fn client_request_ffi(
   client : Client,
   verb : Bytes,
@@ -198,10 +201,13 @@ extern "C" fn client_request_ffi(
   headers_length : Int32,
   body : Bytes,
   body_length : Int32,
+  credential_line : Bytes,
+  credential_name_length : Int32,
+  credential_line_length : Int32,
 ) -> Int32 = "actql_native_http_client_request"
 
 ///|
-#borrow(client, verb, url, target, headers, body, secret_path, capture)
+#borrow(client, verb, url, target, headers, body, secret_path, capture, credential_line)
 extern "C" fn client_request_bearer_file_ffi(
   client : Client,
   verb : Bytes,
@@ -220,10 +226,13 @@ extern "C" fn client_request_bearer_file_ffi(
   capture_headers : Bool,
   capture : @io.CredentialResponseHeaderCapture,
   feed : FuncRef[(@io.CredentialResponseHeaderCapture, Bytes) -> Unit],
+  credential_line : Bytes,
+  credential_name_length : Int32,
+  credential_line_length : Int32,
 ) -> Int32 = "actql_native_http_client_request_bearer_file"
 
 ///|
-#borrow(client, verb, url, headers, body, secret_path)
+#borrow(client, verb, url, headers, body, secret_path, credential_line)
 extern "C" fn client_start_bearer_post_ffi(
   client : Client,
   verb : Bytes,
@@ -237,19 +246,27 @@ extern "C" fn client_start_bearer_post_ffi(
   secret_path : Bytes,
   secret_path_length : Int32,
   expires_at_milliseconds : Int64,
+  credential_line : Bytes,
+  credential_name_length : Int32,
+  credential_line_length : Int32,
 ) -> Int32 = "actql_native_http_client_start_bearer_post"
 
 ///|
-#borrow(client, url, body, credential)
-extern "C" fn client_start_projected_bearer_post_ffi(
+#borrow(client, url, headers, credential_line, body, credential)
+extern "C" fn client_start_projected_json_post_ffi(
   client : Client,
   url : Bytes,
   url_length : Int32,
+  headers : Bytes,
+  headers_length : Int32,
+  credential_line : Bytes,
+  credential_name_length : Int32,
+  credential_line_length : Int32,
   body : Bytes,
   body_length : Int32,
   credential : @filesystem.PrivateFileProjection,
   expires_at_milliseconds : Int64,
-) -> Int32 = "actql_native_http_client_start_projected_bearer_post"
+) -> Int32 = "actql_native_http_client_start_projected_json_post"
 
 ///|
 #borrow(client)
@@ -631,6 +648,12 @@ pub fn Library::create_projected_bearer_client_with_custody(
 }
 
 ///|
+let native_bearer_header_line : Bytes = b"Authorization: Bearer "
+
+///|
+let native_bearer_header_name_length : Int32 = "authorization".length()
+
+///|
 pub fn Client::post_json(
   self : Client,
   url : String,
@@ -647,6 +670,9 @@ pub fn Client::post_json(
       encoded_url.length(),
       body,
       body.length(),
+      native_bearer_header_line,
+      native_bearer_header_name_length,
+      native_bearer_header_line.length(),
     ) {
     0 =>
       Ok({
@@ -671,6 +697,49 @@ fn method_name(verb : NativeHttpMethod) -> String {
     Put => "PUT"
     Patch => "PATCH"
   }
+}
+
+///|
+/// Prepared public request metadata. The credential line ends at its fixed
+/// prefix. The physical send reads the original secret and appends its value.
+struct ProjectedJsonPostHeaders {
+  public_headers : Bytes
+  credential_line : Bytes
+  credential_name_length : Int32
+}
+
+///|
+/// Prepare this JSON POST layout once for the selected provider declaration.
+/// `credential_prefix` is fixed metadata and contains no credential value.
+pub fn projected_json_post_headers(
+  credential_name : String,
+  credential_prefix : String,
+  provider_header : (String, String)?,
+) -> ProjectedJsonPostHeaders? {
+  if credential_name == "content-type" {
+    return None
+  }
+  let headers : Array[NativeHttpHeader] = [
+    { name: "content-type", value: "application/json", },
+  ]
+  if provider_header is Some((name, value)) {
+    if name == credential_name ||
+      name == "authorization" ||
+      name == "content-type" {
+      return None
+    }
+    headers.push({ name, value, })
+  }
+  guard encode_headers(headers) is Some(public_headers) &&
+    encode_headers([{ name: credential_name, value: credential_prefix, }])
+    is Some(credential_line) else {
+    return None
+  }
+  Some({
+    public_headers,
+    credential_line,
+    credential_name_length: credential_name.length(),
+  })
 }
 
 ///|
@@ -747,6 +816,9 @@ pub fn Client::request(
       encoded_headers.length(),
       body,
       body.length(),
+      native_bearer_header_line,
+      native_bearer_header_name_length,
+      native_bearer_header_line.length(),
     ) {
     0 =>
       Ok({
@@ -838,6 +910,9 @@ pub fn Client::request_bearer_file(
       !declaration.names().is_empty(),
       capture,
       fn(state, line) { state.accept(line) },
+      native_bearer_header_line,
+      native_bearer_header_name_length,
+      native_bearer_header_line.length(),
     ) {
     0 => receive_native_response(self, capture)
     status => Err(bearer_request_issue(self, status))
@@ -911,6 +986,9 @@ pub fn Client::start_bearer_post(
       encoded_secret_path,
       encoded_secret_path.length(),
       expires_at_milliseconds,
+      native_bearer_header_line,
+      native_bearer_header_name_length,
+      native_bearer_header_line.length(),
     ) {
     0 => Ok(())
     status => Err(bearer_request_issue(self, status))
@@ -920,9 +998,10 @@ pub fn Client::start_bearer_post(
 ///|
 /// Start one JSON POST using the retained private-file projection. The native
 /// transport checks the file generation and reads it only during this start.
-pub fn Client::start_projected_bearer_post(
+pub fn Client::start_projected_json_post(
   self : Client,
   url : String,
+  headers : ProjectedJsonPostHeaders,
   body : Bytes,
   credential : @filesystem.PrivateFileProjection,
   expires_at_milliseconds : Int64,
@@ -935,10 +1014,15 @@ pub fn Client::start_projected_bearer_post(
   }
   let encoded_url = @utf8.encode(url)
   match
-    client_start_projected_bearer_post_ffi(
+    client_start_projected_json_post_ffi(
       self,
       encoded_url,
       encoded_url.length(),
+      headers.public_headers,
+      headers.public_headers.length(),
+      headers.credential_line,
+      headers.credential_name_length,
+      headers.credential_line.length() - 1,
       body,
       body.length(),
       credential,

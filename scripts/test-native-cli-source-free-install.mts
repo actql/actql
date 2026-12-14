@@ -31,7 +31,8 @@ import {captureNativeMockCommand, nativeLauncherEnvelope,
 import {checkTerminalMockRows, terminalMockScenario} from '../adapters/host-node/fixtures/mock-project-terminal-public.mjs';
 import {observeNativeResourceOperatorShape} from './native-source-free-resource-shape.mjs';
 import {observeNativeUnionRows, observeNativeUnionRowPolicy} from './native-cli-union-rows.mjs';
-import {nativeModelTerminalCases, observeInstalledNativeModel} from './native-cli-model-scenario.mjs';
+import {nativeModelTerminalCases, nativeStandardModelApiModes,
+  observeInstalledNativeModel} from './native-cli-model-scenario.mjs';
 import {assertRelationEqualityRows, groupedCountCapacityProgram, groupedCountCapacityRows,
   relationCountCapacityProgram, relationEqualityCapacityProgram}
   from './fixtures/relation-count-capacity.mjs';
@@ -1992,14 +1993,29 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         }
       }
       const dependent = [];
+      const standardProviderFailures = [];
+      const standardProviders = requireDependentModel ?
+        await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-standard-providers'),
+          joinedFile: true, standardProviderPair: true}) : undefined;
       if (requireDependentModel) {
         for (const mode of ['completed', 'rate-limited', 'lost-reply'] as const) {
           dependent.push(await observeInstalledNativeModel({...installedModel,
             root: join(root, `controlled-dependency-${mode}`), dependent: mode}));
         }
+        for (const standardApiMode of nativeStandardModelApiModes) {
+          standardProviderFailures.push(await observeInstalledNativeModel({...installedModel,
+            root: join(root, `controlled-${standardApiMode}-lost-reply`), dependent: 'lost-reply', standardApiMode}));
+          for (const scenario of nativeModelTerminalCases.filter(({status}) => status === 429 || status === 503)) {
+            standardProviderFailures.push(await observeInstalledNativeModel({...installedModel,
+              root: join(root, `controlled-${standardApiMode}-${scenario.status}`), terminal: scenario, standardApiMode}));
+          }
+        }
       }
+      const standardProviderMismatch = requireDependentModel ?
+        await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-provider-kind-mismatch'),
+          standardApiMode: 'anthropic-messages', mismatchedProviderKind: true}) : undefined;
       return {...standalone, joined, named, fileEffect, ...(requireModelTerminal ? {terminal} : {}),
-        ...(requireDependentModel ? {dependent} : {})};
+        ...(requireDependentModel ? {dependent, standardProviders, standardProviderFailures, standardProviderMismatch} : {})};
     });
     const journalExhaustion = await phase('journal-exhaustion', async () => observeNativeJournalExhaustion({project: join(root, 'journal-exhaustion'),
       cli, assets: numericAssets, libraries: numericLibraries, environment: env, runtimeWire}));

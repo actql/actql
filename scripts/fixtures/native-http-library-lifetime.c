@@ -27,7 +27,7 @@ static void during_request(void *data) {
   assert(actql_native_http_client_close_checked(client) != 0);
   const char *target = "https://example.invalid/overlap";
   moonbit_bytes_t url = bytes(target), body = bytes("{}");
-  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2) == 3);
+  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2, NULL, 0, 0) == 3);
   moonbit_decref(url); moonbit_decref(body);
   assert(client->ca_path != NULL && !client->closed && client->holder_counted);
 }
@@ -238,12 +238,12 @@ static void original_read_identity(const char *image) {
   assert(!actql_native_http_library_ready(library));
   const char *target = "https://example.invalid/fixture";
   moonbit_bytes_t url = bytes(target), body = bytes("{}");
-  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2) == 3);
+  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2, NULL, 0, 0) == 3);
   assert(actql_native_http_client_stop_bearer_post(client) == -1);
   assert(actql_bootstrap_leave_read_context(domain[1]) == 0);
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
   assert(actql_native_http_library_ready(library));
-  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2) == 0);
+  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2, NULL, 0, 0) == 0);
   moonbit_decref(url); moonbit_decref(body);
   assert(actql_native_http_client_close_checked(client) == 0);
   assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
@@ -430,7 +430,7 @@ int main(int argc, char **argv) {
     actql_native_http_client *client = child(library); assert(actql_native_http_client_ready(client));
     callback(during_request, client);
     moonbit_bytes_t url = bytes("https://example.invalid/fixture"), body = bytes("{}");
-    assert(actql_native_http_client_post_json(client, url, (int32_t)strlen("https://example.invalid/fixture"), body, 2) == 2);
+    assert(actql_native_http_client_post_json(client, url, (int32_t)strlen("https://example.invalid/fixture"), body, 2, NULL, 0, 0) == 2);
     moonbit_decref(url); moonbit_decref(body);
     assert(actql_native_http_client_close_checked(client) == 0);
     assert(actql_native_http_test_live_children(library) == 0);

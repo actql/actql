@@ -550,6 +550,8 @@ pub fn model_provider_defaults_usage(ModelProviderDefaults) -> (Int32, Int32, In
 
 pub fn model_provider_handling_identity(ModelProviderHandling) -> String
 
+pub fn model_response_profile_codec_id(ModelResponseProfile) -> String
+
 pub fn model_response_profile_completion_basis(ModelResponseProfile) -> String
 
 pub fn model_response_profile_identity(ModelResponseProfile) -> String

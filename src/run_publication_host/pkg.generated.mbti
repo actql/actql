@@ -1724,13 +1724,9 @@ pub fn client_model_handed_off_preparation_capacity_available(ClientModelReadPre
 
 pub fn client_model_handed_off_read_capacity_available(ClientModelReadScope, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Bool
 
-pub fn client_model_http_environment_configuration_matches(@run_publication.RunEvidenceValue, String, String, String, String, String, String) -> Bool
-
 pub fn client_model_input_materialization_matches(ClientModelReadPreparation, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferCallScope, @execution_relation.PreparedInferRows, @execution_relation.CompletedOutput) -> Bool
 
 pub fn client_model_journal_original(ClientLocalNodeValuesFirstWrite) -> ClientLocalNodeModelJournalOriginal?
-
-pub fn client_model_original_credential_reference(@run_publication.RunEvidenceValue, String, String) -> String?
 
 pub fn client_model_original_origin_field(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?, @run_publication.RunEvidenceValue, String) -> Result[String, ClientModelOriginalOriginIssue]
 
@@ -2693,6 +2689,8 @@ pub fn finish_client_node_model_read_state(ClientNodeModelStateWriter, ClientCom
 pub fn finish_prepared_client_authoring_context(ClientAuthoringContextPreparation) -> Result[@run_publication.RunEvidenceValue, ClientAuthoringContextIssue]
 
 pub fn finish_prepared_client_local_normalization(ClientLocalNormalizationPreparation) -> Result[ClientLocalNormalization, ClientLocalNormalizationIssue]
+
+pub fn[Failure] generate_local_opaque_cid((Int32) -> Result[Bytes, Failure], (Bytes) -> Result[String, Failure]) -> Result[String, Failure]
 
 pub fn grow_client_model_read_preparation_consumer_capacity(ClientModelReadPreparation, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Result[Unit, ClientModelReadPreparationIssue]
 
@@ -4085,6 +4083,8 @@ pub fn select_client_local_publication_store(ClientLocalJournalInstallationOrigi
 pub fn select_client_local_retained_product_settings(ClientLocalJournalInstallationOriginal, ClientLocalRetainedJournalMarkers, ClientJournalPhysicalRow?, ClientJournalPhysicalRow) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue]
 
 pub fn select_client_local_retained_product_settings_from_adoption(ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?, ClientJournalPhysicalRow) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue]
+
+pub fn select_client_model_http_credential(@run_publication.RunEvidenceValue, String, String, String, String, String, String) -> ClientModelHttpCredential?
 
 pub fn select_client_node_submission_epoch_clock(ClientSubmissionEpochCustody, ClientSubmissionEpochToken, Int64, ClientNodeSubmissionEpochClock?) -> Result[ClientNodeSubmissionEpochClock, ClientNodeSubmissionEpochClockIssue]
 
@@ -7455,6 +7455,11 @@ pub(all) struct ClientModelCapturedInputReceipt {
   run_definition_cid : String
 }
 pub fn ClientModelCapturedInputReceipt::aad(Self) -> Bytes?
+
+pub(all) enum ClientModelHttpCredential {
+  Environment(String)
+  PrivateFile(String)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientModelInputCapacityIssue {

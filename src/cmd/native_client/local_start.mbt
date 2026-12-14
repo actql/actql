@@ -172,15 +172,11 @@ fn local_generation_cid(
 ) -> String raise ClientStop {
   native_timing_begin(23)
   defer native_timing_end(23)
-  let nonce = crypto
-    .random_bytes(32)
-    .unwrap_or_else(() => stop("LocalGenerationUnavailable"))
-  let digest = crypto
+  @run_host.generate_local_opaque_cid(count => crypto.random_bytes(count), nonce => {
+    crypto
     .sha256_hasher()
-    .unwrap_or_else(() => stop("LocalGenerationUnavailable"))
-  digest.update(nonce).unwrap_or_else(() => stop("LocalGenerationUnavailable"))
-  "sha256:" +
-  digest.finish_hex().unwrap_or_else(() => stop("LocalGenerationUnavailable"))
+    .bind(hash => hash.update(nonce).bind(_ => hash.finish_hex()))
+  }).unwrap_or_else(() => stop("LocalGenerationUnavailable"))
 }
 
 ///|

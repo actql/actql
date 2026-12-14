@@ -20,10 +20,32 @@ pub fn client_program_prepare_model_provider_originals(
 }
 
 ///|
-/// Verify the retained route used by the standard fixed Chat installer.
-/// A current installation must supply its fully resolved route.
-#export_name("clientProgramInstalledChatConfigurationMatches")
-pub fn client_program_installed_chat_configuration_matches(
+/// Project only the transport of the exact configuration bound to the
+/// selected Task. The Node port receives a reference and fixed header data.
+#export_name("clientProgramSelectInstalledChatTransport")
+pub fn client_program_select_installed_chat_transport(
+  task : @check_environment.NormalizedPublicModelTask,
+  binding : @publication.RunEvidenceValue,
+  configuration_wire : String,
+  model_id : String,
+  endpoint : String,
+  credential_environment : String,
+  api_mode : String,
+) -> (String, String, String, String, String, (String, String)?)? {
+  select_installed_chat_transport(
+    binding,
+    configuration_wire,
+    @check_environment.normalized_public_model_task_connector(task),
+    @check_environment.normalized_public_model_task_model_selector(task),
+    model_id,
+    endpoint,
+    credential_environment,
+    api_mode,
+  )
+}
+
+///|
+fn select_installed_chat_transport(
   binding : @publication.RunEvidenceValue,
   configuration_wire : String,
   provider_id : String,
@@ -31,12 +53,26 @@ pub fn client_program_installed_chat_configuration_matches(
   model_id : String,
   endpoint : String,
   credential_environment : String,
-) -> Bool {
-  if !endpoint.has_prefix("https://") {
-    return false
+  api_mode : String,
+) -> (String, String, String, String, String, (String, String)?)? {
+  guard @model.portable_generation_http_mode(api_mode) is Some(mode) &&
+    @publication_host.select_client_model_http_credential(
+      binding, configuration_wire, provider_id, selector, model_id, api_mode, endpoint,
+    )
+    is Some(@publication_host.Environment(credential)) &&
+    credential == credential_environment else {
+    return None
   }
-  @publication_host.client_model_http_environment_configuration_matches(
-    binding, configuration_wire, provider_id, selector, model_id, endpoint, credential_environment,
+  let headers = mode.headers()
+  Some(
+    (
+      endpoint,
+      credential,
+      headers.credential_name(),
+      headers.credential_prefix(),
+      mode.codec_id(),
+      headers.provider_header(),
+    ),
   )
 }
 

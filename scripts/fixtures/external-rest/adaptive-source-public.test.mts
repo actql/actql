@@ -6,6 +6,8 @@ import {performance} from 'node:perf_hooks';
 import test from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {connect, createInstalledConnectorTable} from '@actql/local-node';
+import {installedNotionFixture} from '../../../adapters/connectors/notion/test/installed-notion.fixture.mjs';
+import {installedSlackChannelsFixture} from '../../../adapters/connectors/slack/test/installed-slack-channels.fixture.mjs';
 import {userListFixture, userListReadLimits} from '../../../adapters/connectors/slack/test/user-list-read.fixture.mjs';
 import {canonicalJson} from '../../../adapters/host-node/local-account-config.mjs';
 import {writeRestConnector} from '../../connector-authoring.mjs';
@@ -245,4 +247,101 @@ test('the public Slack users Source fits a small input beneath large configured 
   await expectRun(run, 'succeeded');
   assert.deepEqual(await run.result('rows').all(), [{id: 'U1', name: 'one'}, {id: 'U2', name: 'two'}]);
   assert.equal(requests.length, 3);
+});
+
+async function readInstalledList(t: TestContext, fixture: Readonly<{
+  root: string; profile: Readonly<{connectorId: string}>; state: Readonly<{secret: string}>;
+}>, connector: string, resource: string, fields: string[],
+requestMemory?: HostInstallation['requestMemory']) {
+  const authorization = canonicalJson({...accountBase, entries: [
+    ...accountBase.entries, account('vendor-read', `${connector}:${fixture.profile.connectorId}`, 'read', resource),
+  ]});
+  const sourceProfilePath = join(fixture.root, 'public-source.json');
+  await writeFile(sourceProfilePath, JSON.stringify({...fixture.profile, accountConfigurationWire: authorization}));
+  const client = await connectFixture(t, {
+    directory: join(fixture.root, 'public-state'), sourceProfilePath,
+    authorization: {accountConfiguration: authorization},
+    resolveSourceSecret: async () => fixture.state.secret,
+    ...(requestMemory === undefined ? {} : {requestMemory}),
+  });
+  const program = externalRestProgram(fixture.profile.connectorId);
+  program.stages[0].inputs.customers.resource = resource;
+  program.stages[0].steps[0].select = fields;
+  program.stages[0].results.rows.fields = fields;
+  const run = await client.startSource(JSON.stringify(program), {format: 'json'});
+  await expectRun(run, 'succeeded');
+  return run.result('rows').all();
+}
+
+test('the public Notion users Source follows the continuation flag and projects person email', async t => {
+  const fixture = await installedNotionFixture(t);
+  assert.deepEqual(await readInstalledList(t, fixture, 'notion', 'users', ['id', 'email']), [
+    {id: 'U1', email: 'one@example.test'}, {id: 'U2', email: null},
+  ]);
+  assert.deepEqual(fixture.state.requests.map(request => [request.method, request.path, request.notionVersion]), [
+    ['GET', '/v1/users?page_size=10', '2026-03-11'],
+    ['GET', '/v1/users?page_size=10&start_cursor=opaque%2B%2F%3D%20cursor', '2026-03-11'],
+  ]);
+});
+
+function rateLimitedSlackCatalog(fixture: Awaited<ReturnType<typeof installedSlackChannelsFixture>>) {
+  Object.assign(fixture.profile.limits, {maxPages: 100, maxResponseBytes: 1_000_000,
+    maxTotalResponseBytes: 100_000_000, maxTotalRows: 100});
+  const observations: number[] = [];
+  fixture.state.beforeResponse = (_request, response) => {
+    observations.push(performance.now());
+    if (fixture.state.requests.length === 3) {
+      response.writeHead(429, {'content-type': 'application/json', 'retry-after': '1'});
+      response.end(JSON.stringify({ok: false, error: 'ratelimited'}));
+      fixture.state.pages.splice(1, 0, null);
+    }
+  };
+  return () => {
+    assert.deepEqual(fixture.state.requests.map(request => request.method), ['POST', 'GET', 'GET', 'GET']);
+    assert.equal(fixture.state.requests[3].path, fixture.state.requests[2].path);
+    assert(observations[3] - observations[2] >= 1000, 'the repeated cursor observed Retry-After');
+  };
+}
+const slackCatalogMemory = {retainedBytes: 95_000_000, executionBytes: 256_000_000};
+
+test('the public Slack catalog sends the configured filters and follows the generated channels cursor', async t => {
+  const fixture = await installedSlackChannelsFixture(t);
+  const assertRetry = rateLimitedSlackCatalog(fixture);
+  assert.deepEqual(await readInstalledList(t, fixture, 'slack', 'channels', ['id', 'name'], slackCatalogMemory), [
+    {id: 'C1', name: 'one'}, {id: 'C2', name: 'two'},
+  ]);
+  const requests = fixture.state.requests.map(request => new URL(request.path!, fixture.scope.resourceOrigin));
+  assert.deepEqual(requests.map(request => request.pathname), [
+    '/api/auth.test', '/api/conversations.list', '/api/conversations.list', '/api/conversations.list',
+  ]);
+  assert.deepEqual(requests.slice(1).map(request => [
+    request.searchParams.get('types'), request.searchParams.get('exclude_archived'),
+    request.searchParams.get('limit'), request.searchParams.get('cursor'),
+  ]), [
+    ['public_channel,private_channel', 'false', '10', null],
+    ['public_channel,private_channel', 'false', '10', 'opaque+/= cursor'],
+    ['public_channel,private_channel', 'false', '10', 'opaque+/= cursor'],
+  ]);
+  assertRetry();
+});
+
+test('the public Slack conversations Source keeps direct conversations in its generated catalog', async t => {
+  const fixture = await installedSlackChannelsFixture(t, {resource: 'conversations'});
+  fixture.state.pages = [
+    {ok: true, channels: [{id: 'D1', is_im: true, user: 'U1'}], response_metadata: {next_cursor: 'direct'}},
+    {ok: true, channels: [{id: 'G1', is_mpim: true}], response_metadata: {next_cursor: ''}},
+  ];
+  const assertRetry = rateLimitedSlackCatalog(fixture);
+  assert.deepEqual(await readInstalledList(t, fixture, 'slack', 'conversations',
+    ['id', 'kind', 'user'], slackCatalogMemory), [
+    {id: 'D1', kind: 'im', user: 'U1'}, {id: 'G1', kind: 'mpim', user: null},
+  ]);
+  const requests = fixture.state.requests.map(request => new URL(request.path!, fixture.scope.resourceOrigin));
+  assert.deepEqual(requests.map(request => request.pathname), [
+    '/api/auth.test', '/api/conversations.list', '/api/conversations.list', '/api/conversations.list',
+  ]);
+  assert.deepEqual(requests.slice(1).map(request => request.searchParams.get('types')),
+    Array(3).fill('public_channel,private_channel,mpim,im'));
+  assert.deepEqual(requests.slice(1).map(request => request.searchParams.get('cursor')), [null, 'direct', 'direct']);
+  assertRetry();
 });

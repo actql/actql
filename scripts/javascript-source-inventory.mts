@@ -26,6 +26,7 @@ const allowedPaths = new Set([
   'packages/client-wire/policy.generated.js',
   'packages/client-wire/publication.generated.js',
   'packages/coordinator-core/compiler-binding.generated.mjs',
+  'packages/native-cli/lib/startup-platform.generated.mjs',
   'packages/provider-ai-sdk/_internal/bounded-response.mjs',
   'packages/provider-ai-sdk/_internal/compiler-binding.generated.mjs',
   'packages/provider-http/_internal/bounded-response.mjs',

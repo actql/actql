@@ -68,7 +68,13 @@ test "unpublished Run exposes the original budget diagnostic only after confirme
     prework_cancellation: false,
   }
   let message = "original closed budget message"
-  fn issue(run, live, stop : ClientNodeUnpublishedStopFacts?, diagnostic) {
+  fn issue(
+    run,
+    live,
+    stop : ClientNodeUnpublishedStopFacts?,
+    diagnostic,
+    publication_refusal : @resources.PublicationByteRefusal?,
+  ) {
     issue_node_unpublished_run_state(
       run,
       "2026-12-11T00:00:00.000Z",
@@ -77,16 +83,55 @@ test "unpublished Run exposes the original budget diagnostic only after confirme
       stop,
       diagnostic,
       None,
+      publication_refusal~,
     ).unwrap()
   }
-  let confirmed = issue(original, false, Some(failed), Some(message))
+  let confirmed = issue(original, false, Some(failed), Some(message), None)
   assert_true(confirmed.contains("\"status\":\"failed\""))
   assert_true(confirmed.contains("\"code\":\"ACTQL_E_UNPUBLISHED_RUN\""))
   assert_true(confirmed.contains("\"message\":\"" + message + "\""))
-  let no_diagnostic = issue(original, false, Some(failed), None)
+  let no_diagnostic = issue(original, false, Some(failed), None, None)
   assert_true(
     no_diagnostic.contains("\"message\":\"Run ended before publication\""),
   )
+  let publication_refusal = client_program_snapshot_capacity_failure(
+    Err(
+      PublicationCapacityExceeded({
+        dimension: RetentionLimit,
+        requested: 170200712L,
+        available: 86111174L,
+        limit: 536870912L,
+      }),
+    ),
+  )
+  let capacity_message = "Publication capacity exceeded: retained_bytes limit (requested 170200712 additional bytes, 86111174 bytes available, limit 536870912 bytes)"
+  assert_eq(
+    publication_refusal,
+    Some({
+      dimension: RetentionLimit,
+      requested: 170200712L,
+      available: 86111174L,
+      limit: 536870912L,
+    }),
+  )
+  assert_eq(
+    client_program_snapshot_capacity_failure(Err(ForeignOriginal)),
+    None,
+  )
+  for effect_owner_required in [false, true] {
+    let capacity_refused = issue(
+      { ..original, effect_owner_required, },
+      false,
+      Some(failed),
+      Some(message),
+      publication_refusal,
+    )
+    assert_true(capacity_refused.contains("\"status\":\"failed\""))
+    assert_true(
+      capacity_refused.contains("\"code\":\"ACTQL_E_EXECUTION_LIMIT\""),
+    )
+    assert_true(capacity_refused.contains(capacity_message))
+  }
   for
     case in [
       (original, true, None, "running"),
@@ -106,7 +151,7 @@ test "unpublished Run exposes the original budget diagnostic only after confirme
       ({ ..original, cancelled: true, }, false, Some(failed), "cancelled"),
     ] {
     let (run, live, stop, status) = case
-    let wire = issue(run, live, stop, Some(message))
+    let wire = issue(run, live, stop, Some(message), publication_refusal)
     assert_true(wire.contains("\"status\":\"" + status + "\""))
     assert_false(wire.contains("\"terminal_error\""))
   }

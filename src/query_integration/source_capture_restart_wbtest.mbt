@@ -450,7 +450,9 @@ test "accounted source restore keeps configured Model quantities and original fa
   assert_eq(@resources.ledger_admission_limits(ledger), limits_before)
   let actual_held = @resources.ledger_usage(ledger).held_bytes
   assert_true(actual_held > 0L && actual_held < quantities[0])
-  assert_eq(@resources.ledger_usage(ledger).attempts, 0)
+  // The restored Source consumes one attempt. The original Model still owns
+  // its separate reserved attempt and its unchanged quantities.
+  assert_eq(@resources.ledger_usage(ledger).attempts, 1)
   assert_eq(@resources.ledger_usage(ledger).reserved_attempts, 1)
   assert_true(
     @client_local_host.close_accounted_client_source_capture(restored),
@@ -459,6 +461,8 @@ test "accounted source restore keeps configured Model quantities and original fa
     @client_local_host.accounted_client_source_capture_cleanup_pending(restored),
   )
   let mut after_close = @resources.ledger_usage(ledger)
+  assert_eq(after_close.attempts, 1)
+  assert_eq(after_close.reserved_attempts, 1)
   assert_eq(after_close.held_bytes, 0L)
   assert_eq(after_close.reserved_execution_bytes, 0L)
   // Failed decoding settles only its own reservation. Keep every actual
