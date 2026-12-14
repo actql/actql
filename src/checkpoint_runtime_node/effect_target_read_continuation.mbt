@@ -1,7 +1,7 @@
 ///|
 priv struct TargetReadSlot {
   target : TargetReadHostValue
-  gate : EffectReadGate
+  gate : @checkpoint.EffectReadGate[TargetReadHostValue]
   mut recorded : Bool
   mut checkpoint_cid : String?
   mut basis : TargetReadHostValue
@@ -23,7 +23,7 @@ priv struct TargetReadContinuation {
   mut admission : EffectReadAdmission?
   allow_defer : Bool
   mut pending_target : Int32?
-  lifetime : EffectReadLifetime
+  lifetime : @checkpoint.EffectReadLifetime
   mut ready : Bool
 }
 
@@ -60,7 +60,7 @@ fn TargetReadContinuation::close(
   self.lifetime.stop()
   let mut failure : TargetReadHostValue? = None
   for slot in self.slots {
-    slot.gate.close(acknowledge_completion=true) catch {
+    close_effect_read_gate(slot.gate, acknowledge_completion=true) catch {
       TargetReadFailed(cause) =>
         if failure is None || (failure is Some(previous) && previous.nullish()) {
           failure = Some(cause)
@@ -87,7 +87,7 @@ fn TargetReadContinuation::original_current(
 fn TargetReadContinuation::current(
   self : Self,
 ) -> Unit raise TargetReadHostFailure {
-  guard self.lifetime.live else {
+  guard self.lifetime.is_live() else {
     raise self.ports.refuse("EffectTargetReadOwnerClosed")
   }
   target_read_attempt(() => {
@@ -102,7 +102,7 @@ fn TargetReadContinuation::current(
   })
   if !self.options.field("assertOriginalCurrent").missing() {
     for slot in self.slots {
-      guard slot.gate.state is Open(gate) else { continue }
+      guard slot.gate.open_original() is Some(gate) else { continue }
       guard target_read_attempt(() => gate.field("assertCurrent").callable()) else {
         raise self.ports.refuse("EffectTargetReadOwnerClosed")
       }
@@ -563,7 +563,7 @@ async fn open_target_read_continuation(
   for target in targets.values() {
     slots.push({
       target,
-      gate: EffectReadGate::unopened(),
+      gate: @checkpoint.EffectReadGate::unopened(),
       recorded: false,
       checkpoint_cid: None,
       basis: target_read_undefined(),
@@ -585,7 +585,7 @@ async fn open_target_read_continuation(
     admission: None,
     allow_defer: allow_defer.missing() || allow_defer.truthy(),
     pending_target: None,
-    lifetime: EffectReadLifetime::open(),
+    lifetime: @checkpoint.EffectReadLifetime::open(),
     ready: false,
   }
   owner.original_current()

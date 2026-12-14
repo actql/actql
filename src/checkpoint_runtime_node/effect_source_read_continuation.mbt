@@ -21,7 +21,7 @@ priv struct SourceReadSlot {
   mut source : TargetReadHostValue
   mut adapter : TargetReadHostValue
   mut prepared : TargetReadHostValue
-  gate : EffectReadGate
+  gate : @checkpoint.EffectReadGate[TargetReadHostValue]
   mut checkpoint : TargetReadHostValue
   mut earlier : TargetReadHostValue
   mut decision : TargetReadHostValue
@@ -61,7 +61,7 @@ priv struct SourceReadContinuation {
   slots : Array[SourceReadSlot]
   tasks : Map[String, SourceReadSlot]
   restorations : Array[RestoredSourceRead]
-  lifetime : EffectReadLifetime
+  lifetime : @checkpoint.EffectReadLifetime
   mut pending_task : TargetReadHostValue
   mut version : String
   mut started : TargetReadHostValue
@@ -129,7 +129,7 @@ fn SourceReadContinuation::original_current(
     ignore(target_read_attempt(() => signal.invoke("throwIfAborted", [])))
   }
   let current = self.options.field("currentRun")
-  guard self.lifetime.live &&
+  guard self.lifetime.is_live() &&
     (current.missing() || target_read_attempt(() => current.call([]).truthy())) else {
     raise self.ports.refuse("ClientRunCancellationRequested")
   }
@@ -542,7 +542,7 @@ async fn SourceReadContinuation::authorize_access(
     action == "deny" ||
     !acquisition ||
     slot.decision.field("action").text() != "dispatch" ||
-    !self.lifetime.live ||
+    !self.lifetime.is_live() ||
     !self.same(scope, slot.scope.field("readTuple")) ||
     !self.approval_current(slot.checkpoint, slot.scope_cid()) {
     return decision
@@ -592,7 +592,7 @@ fn SourceReadContinuation::access_for(
     source: missing,
     adapter: missing,
     prepared: missing,
-    gate: EffectReadGate::unopened(),
+    gate: @checkpoint.EffectReadGate::unopened(),
     checkpoint: missing,
     earlier: missing,
     decision: missing,
@@ -1233,7 +1233,7 @@ async fn SourceReadContinuation::close(self : Self) -> TargetReadHostValue {
   }
   self.lifetime.stop()
   for slot in self.slots {
-    slot.gate.close(acknowledge_completion=false)
+    close_effect_read_gate(slot.gate, acknowledge_completion=false)
   }
   ignore(
     target_read_await(() => {
@@ -1320,7 +1320,7 @@ fn open_source_read_continuation(
     slots: [],
     tasks: Map([]),
     restorations: [],
-    lifetime: EffectReadLifetime::open(),
+    lifetime: @checkpoint.EffectReadLifetime::open(),
     pending_task: missing,
     version: source_continuation_version,
     started: missing,

@@ -2469,7 +2469,13 @@ fn native_shared_file_effect_observes_and_previews(
       assert_true(capture.close().unwrap())
     }
     for read in state.source_reads {
-      @local_values.retire_installed_source_read(read).unwrap()
+      assert_true(
+        read
+        .release((original, _) => {
+          @local_values.retire_installed_source_read(original).map(_ => true)
+        })
+        .unwrap(),
+      )
     }
     state.sources.clear()
     state.sources.shrink_to_fit()
@@ -2663,7 +2669,7 @@ fn native_shared_file_effect_observes_and_previews(
       assert_eq(read_file(), before)
       facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
       for target in state.targets {
-        assert_true(target.child is None && target.observed is None)
+        assert_true(target.child.original() is None && target.observed is None)
         assert_true(target._retained_request is Some(_))
         assert_true(target.close().unwrap())
       }
@@ -3563,7 +3569,13 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
   state.effect_host = None
   state.effect_capture = None
   assert_true(capture.close().unwrap())
-  @local_values.retire_installed_source_read(state.source_reads[0]).unwrap()
+  assert_true(
+    state.source_reads[0]
+    .release((original, _) => {
+      @local_values.retire_installed_source_read(original).map(_ => true)
+    })
+    .unwrap(),
+  )
   state.sources.clear()
   state.sources.shrink_to_fit()
   state.source_reads.clear()
