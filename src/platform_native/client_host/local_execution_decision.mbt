@@ -9,6 +9,10 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
   store : @publication_store.Store,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Bool {
+  let original_steps : Ref[Array[Array[String]]?] = Ref(None)
+  let observed_run : Ref[(@host.ClientRetainedRunJournalRow, String?)?] = Ref(
+    None,
+  )
   @strategy.install_managed_strategy_recorder(run, (run, task, decision) => {
     let journal = self.host.journal
     let staged : Ref[@host.ClientJournalPhysicalWritePlan?] = Ref(None)
@@ -25,63 +29,128 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
               client_journal_read(journal.database, table, key, reads~)
             }
             let mut plan_view = None
-            let observed = @host.read_client_retained_run_journal(
-              self.request,
-              read,
-              row => {
-                let record = match
-                  journal.admit_retained_record(
-                    row.key,
-                    { body: row.body, revision: row.revision, },
-                    reads~,
+            let mut observation = None
+            // Match inside SQLite under the same Write fence, without copying
+            // the unchanged Run body into the caller's arena again.
+            let unchanged = match observed_run.val {
+              Some((prior, _)) =>
+                match
+                  (operations.matches_row)(
+                    "client_runs",
+                    @host.client_retained_run_journal_row(prior),
                   ) {
-                  Ok(value) => value
-                  Err(issue) => return Err(issue)
+                  Ok(matches) => matches
+                  Err(issue) => return Err(Physical(issue))
                 }
-                guard record.physical_start_claimed &&
-                  !record.cancellation_requested() &&
-                  record.checkpoint is None &&
-                  @publication.publication_contract_identity(record.definition) ==
-                  @publication.publication_contract_identity(definition) else {
-                  return Err(CustodyLost)
+              None => false
+            }
+            let parent = if unchanged && observed_run.val is Some((prior, _)) {
+              prior
+            } else {
+              let observed = @host.read_client_retained_run_journal(
+                self.request,
+                read,
+                row => {
+                  let record = match
+                    journal.admit_retained_record(
+                      row.key,
+                      { body: row.body, revision: row.revision, },
+                      reads~,
+                    ) {
+                    Ok(value) => value
+                    Err(issue) => return Err(issue)
+                  }
+                  guard record.physical_start_claimed &&
+                    !record.cancellation_requested() &&
+                    record.checkpoint is None &&
+                    @publication.publication_contract_identity(
+                      record.definition,
+                    ) ==
+                    @publication.publication_contract_identity(definition) else {
+                    return Err(CustodyLost)
+                  }
+                  if observed_run.val is Some((prior, original)) {
+                    guard row.revision >
+                      @host.client_retained_run_journal_row(prior).revision &&
+                      original == record.run_observation_originals else {
+                      return Err(CustodyLost)
+                    }
+                  }
+                  observation = record.run_observation_originals
+                  if original_steps.val is None {
+                    plan_view = record.observation_original
+                      .bind(value => value.observation.plan())
+                      .map(value => value.view)
+                  }
+                  Ok({
+                    request: record.request,
+                    definition: record.definition,
+                    checkpoint: None,
+                    cancellation_head: record.cancellation_head,
+                    task_materials_cid: record.task_materials_cid,
+                  })
+                },
+                NativeClientRunJournalIssue::CustodyLost,
+              )
+              match observed {
+                Ok(Some(value)) => {
+                  observed_run.val = Some((value, observation))
+                  value
                 }
-                plan_view = record.observation_original
-                  .bind(value => value.observation.plan())
-                  .map(value => value.view)
-                Ok({
-                  request: record.request,
-                  definition: record.definition,
-                  checkpoint: None,
-                  cancellation_head: record.cancellation_head,
-                  task_materials_cid: record.task_materials_cid,
-                })
-              },
-              NativeClientRunJournalIssue::CustodyLost,
-            )
-            let parent = match observed {
-              Ok(Some(value)) => value
-              Err(Observation(issue)) => return Err(issue)
-              _ => return Err(CustodyLost)
+                Err(Observation(issue)) => return Err(issue)
+                _ => return Err(CustodyLost)
+              }
             }
             let bytes = @host.CLIENT_RUN_JOURNAL_BODY_BYTES
             guard operations.reads.before_metadata_construction is Some(fund) else {
               return Err(CustodyLost)
             }
-            let view = match plan_view {
-              None => None
-              Some(wire) =>
-                match native_cold_run_plan_input("plan_view", wire, fund) {
-                  Ok((value, _)) => Some(value)
-                  Err(issue) => return Err(issue)
-                }
+            if original_steps.val is None {
+              let view = match plan_view {
+                None => None
+                Some(wire) =>
+                  match native_cold_run_plan_input("plan_view", wire, fund) {
+                    Ok((value, _)) => Some(value)
+                    Err(issue) => return Err(issue)
+                  }
+              }
+              guard @host.client_managed_execution_attempt_steps(
+                  @strategy.captured_dag_graph(run),
+                  view,
+                  (tasks, steps) => {
+                    guard @host.client_managed_execution_attempt_step_inventory(
+                        tasks, steps,
+                      )
+                      is Some(peak) &&
+                      native_static_plan_variable_raw(
+                        0L,
+                        0L,
+                        0L,
+                        Int64::max(tasks.to_int64(), 2L * steps.to_int64()),
+                        0L,
+                        0L,
+                      )
+                      is Some(raw) else {
+                      return false
+                    }
+                    fund(peak, peak, raw) is Ok(_)
+                  },
+                )
+                is Ok(by_task) else {
+                return Err(CapacityExceeded)
+              }
+              original_steps.val = Some(by_task)
+            }
+            guard original_steps.val is Some(by_task) &&
+              by_task.get(task) is Some(ids) else {
+              return Err(CustodyLost)
             }
             let wire = match
               @host.client_managed_execution_attempt_wire(
-                run,
                 task,
                 1,
                 decision,
-                view,
+                ids[:],
                 bytes,
                 bytes,
                 bytes,

@@ -702,6 +702,12 @@ fn NativeLocalJournalReadQueries::operation_access(
     insert: (table, key, body) => {
       self.write_journal_row({ namespace_name: table, key, }, None, body)
     },
+    matches_row: (namespace_name, row) => {
+      self
+      .fund_journal_guards(1)
+      .bind(_ => self.physical_match_exact_rows([{ namespace_name, row, }]))
+      .map_err(issue => issue.sqlite_issue())
+    },
     remove_exact: (table, key, revision, body) => {
       (self.invalidate_snapshot)(Some(table))
       (native_local_journal_physical_port.remove_exact)(

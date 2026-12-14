@@ -1696,7 +1696,11 @@ pub fn client_logical_task_boundary_relation_output(ClientLogicalTaskBoundary, C
 
 pub fn client_logical_task_boundary_step_id(ClientLogicalTaskBoundary, ClientCompiledRun, PreparedClientProgram) -> Result[String, ClientLogicalTaskBoundaryIssue]
 
-pub fn client_managed_execution_attempt_wire(@physical_strategy_host.CapturedDAG, Int32, Int32, @physical_strategy_host.StrategyRevision, @canonical_json.CanonicalValue?, Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientRunExecutionDecisionIssue]
+pub fn client_managed_execution_attempt_step_inventory(Int32, Int32) -> Int64?
+
+pub fn client_managed_execution_attempt_steps(@physical_strategy.CheckedDAG, @canonical_json.CanonicalValue?, (Int32, Int32) -> Bool) -> Result[Array[Array[String]], ClientRunExecutionDecisionIssue]
+
+pub fn client_managed_execution_attempt_wire(Int32, Int32, @physical_strategy_host.StrategyRevision, ArrayView[String], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientRunExecutionDecisionIssue]
 
 pub fn client_manifest_attempt_json(String) -> String
 
@@ -3915,6 +3919,8 @@ pub fn recovered_client_table_preview_member_index(RecoveredClientTablePreview) 
 pub fn recovered_client_table_preview_operation(RecoveredClientTablePreview) -> @effect_application.TableOperation
 
 pub fn recovered_source_content_construction_capacity(String, String, @value_admission.ReferenceLimits, String) -> @execution_relation.ExecutionCapacity?
+
+pub fn refresh_client_run_execution_decision_parent(ClientRetainedRunJournalRow, ClientJournalPhysicalRow, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue]) -> Result[ClientRetainedRunJournalRow, ClientRunExecutionDecisionIssue]
 
 pub fn[A] register_client_keyed_acquisition(ClientKeyedAcquisition, String, (A) -> Bool) -> Result[@query_planning.QueryEvidenceRegistration[@sourceview_resolution.KeyedSourceFacts, @program_check.KeyedExecution, A], @query_planning.QueryEvidenceCustodyIssue]
 

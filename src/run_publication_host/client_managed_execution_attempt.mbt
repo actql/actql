@@ -1,12 +1,55 @@
 ///|
-/// Project the exact placement and the compiler's original operation keys.
+/// Index the original compiler Step IDs once in their original order.
+pub fn client_managed_execution_attempt_steps(
+  graph : @strategy.CheckedDAG,
+  original_plan : @canonical.CanonicalValue?,
+  fund : (Int32, Int32) -> Bool,
+) -> Result[Array[Array[String]], ClientRunExecutionDecisionIssue] {
+  let task_count = @strategy.graph_task_count(graph)
+  let steps = original_plan
+    .bind(plan => @canonical.object_field(plan, "logical_map"))
+    .bind(map => @canonical.object_field(map, "steps"))
+  let step_count = match steps {
+    Some(Array(items)) => @canonical.array_count(items)
+    _ => 0
+  }
+  if !fund(task_count, step_count) {
+    return Err(CapacityExceeded)
+  }
+  let by_task : Array[Array[String]] = Array::makei(task_count, _ => [])
+  try {
+    if steps is Some(Array(items)) {
+      for index in 0..<step_count {
+        let step = @canonical.array_at(items, index).unwrap()
+        let key = explanation_original_field(step, "key")
+        let stage = explanation_original_ordinal(key, "stage_ordinal")
+        let occurrence = explanation_original_field(key, "occurrence")
+        if explanation_original_text(occurrence, "kind") == "operation" {
+          let operation = explanation_original_ordinal(
+            occurrence, "operation_ordinal",
+          )
+          if @strategy.graph_stage_operation_task(graph, stage, operation)
+            is Some(task) &&
+            @strategy.graph_task_unit_index(graph, task) == Some(stage) {
+            by_task[task].push(explanation_original_text(step, "step_id"))
+          }
+        }
+      }
+    }
+    Ok(by_task)
+  } catch {
+    _ => Err(InvalidOriginal)
+  }
+}
+
+///|
+/// Project the exact placement and this task's original operation keys.
 /// The local execution owner supplies the durable attempt ordinal.
 pub fn client_managed_execution_attempt_wire(
-  run : @strategy.CapturedDAG,
   task : Int32,
   attempt : Int32,
   decision : @strategy.StrategyRevision,
-  original_plan : @canonical.CanonicalValue?,
+  logical_step_ids : ArrayView[String],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -22,7 +65,7 @@ pub fn client_managed_execution_attempt_wire(
     max_depth,
     writer => {
       emit_managed_execution_attempt(
-        writer, run, task, attempt, decision, registration, original_plan,
+        writer, task, attempt, decision, registration, logical_step_ids,
       )
     },
     fund_output,
@@ -32,17 +75,14 @@ pub fn client_managed_execution_attempt_wire(
 ///|
 fn emit_managed_execution_attempt(
   writer : @encode.Writer,
-  run : @strategy.CapturedDAG,
   task : Int32,
   attempt : Int32,
   decision : @strategy.StrategyRevision,
   registration : String,
-  original_plan : @canonical.CanonicalValue?,
+  logical_step_ids : ArrayView[String],
 ) -> Unit raise @encode.EncodeFailure {
   let peaks = @strategy.strategy_task_resource_peaks(decision, task)
   let assessment = @strategy.strategy_assessment(decision)
-  let graph = @strategy.captured_dag_graph(run)
-  let stage = @strategy.graph_task_unit_index(graph, task)
   @encode.begin_object(writer)
   @encode.key(writer, "attempt")
   @encode.number_value(writer, attempt.to_double())
@@ -73,30 +113,8 @@ fn emit_managed_execution_attempt(
   @encode.end_array(writer)
   @encode.key(writer, "logical_step_ids")
   @encode.begin_array(writer)
-  if stage is Some(stage) &&
-    original_plan is Some(plan) &&
-    @canonical.object_field(plan, "logical_map") is Some(map) &&
-    @canonical.object_field(map, "steps") is Some(Array(steps)) {
-    for index in 0..<@canonical.array_count(steps) {
-      let step = @canonical.array_at(steps, index).unwrap()
-      let key = explanation_original_field(step, "key")
-      if explanation_original_ordinal(key, "stage_ordinal") != stage {
-        continue
-      }
-      let occurrence = explanation_original_field(key, "occurrence")
-      if explanation_original_text(occurrence, "kind") == "operation" {
-        let operation = explanation_original_ordinal(
-          occurrence, "operation_ordinal",
-        )
-        if @strategy.graph_stage_operation_task(graph, stage, operation) ==
-          Some(task) {
-          @encode.string_value(
-            writer,
-            explanation_original_text(step, "step_id"),
-          )
-        }
-      }
-    }
+  for id in logical_step_ids {
+    @encode.string_value(writer, id)
   }
   @encode.end_array(writer)
   @encode.key(writer, "quantities")
@@ -172,4 +190,19 @@ fn emit_managed_execution_quantity(
     @encode.string_value(writer, bytes.to_string())
   }
   @encode.end_object(writer)
+}
+
+///|
+/// Back the task array and the append buffers for the lists of borrowed IDs.
+pub fn client_managed_execution_attempt_step_inventory(
+  tasks : Int32,
+  steps : Int32,
+) -> Int64? {
+  @execution.preparation_representation_cost({
+    record_headers: 2L + 3L * tasks.to_int64(),
+    reference_slots: tasks.to_int64() + 3L * steps.to_int64(),
+    scalar_words: 2L + 2L * tasks.to_int64(),
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  })
 }

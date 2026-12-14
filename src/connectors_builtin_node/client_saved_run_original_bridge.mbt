@@ -35,62 +35,109 @@ pub fn client_install_node_execution_decision_recorder(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Bool {
+  let original : Ref[
+    (@publication_host.ClientRetainedRunJournalRow, Array[Array[String]])?,
+  ] = Ref(None)
   @strategy.install_managed_strategy_recorder(run, (run, task, decision) => {
     let outcome = journal.commit_run_write(
       rows => {
-        let read : ClientNodePublicationRead = {
-          loan: rows.record_reader(),
-          fund: fund_body,
-          selected: None,
-        }
-        guard client_read_journal_saved_run_original(
-            namespace_id,
-            authority_scope,
-            definition_cid,
-            policy,
-            read,
-            fund_submission,
-            fund_run,
-            fund_task_materials,
-            fund_nested,
-            () => true,
-            None,
-          )
-          is Ok((saved, _, _, _)) &&
-          saved.execution_decision_parent() is Some(parent) else {
-          @node_journal.abort_write(
-            node_publication_coded_error("RunExecutionDecisionUnavailable"),
-          )
-          return None
-        }
-        let (_, _, observation) = saved.originals()
-        let view = match observation.plan() {
-          None => None
-          Some(plan) => {
-            let units = plan.view.length()
-            guard fund_nested(units, Int32::min(max_nodes, units), max_depth) &&
-              @publication.parse_interactive_run_control_shape(
-                "plan_view",
-                plan.view,
-                max_bytes,
-                max_nodes,
-                max_depth,
-              )
-              is Ok(value) else {
+        let read = client_bind_node_publication_read(
+          rows.record_reader(),
+          fund_body,
+          None,
+        )
+        let (parent, by_task) = match original.val {
+          Some((parent, by_task)) => {
+            guard refresh_node_execution_decision_parent(read, parent, fund_run)
+              is Some(current) else {
               @node_journal.abort_write(
                 node_publication_coded_error("RunExecutionDecisionUnavailable"),
               )
               return None
             }
-            Some(value)
+            (current, by_task)
+          }
+          None => {
+            guard client_read_journal_saved_run_original(
+                namespace_id,
+                authority_scope,
+                definition_cid,
+                policy,
+                read,
+                fund_submission,
+                fund_run,
+                fund_task_materials,
+                fund_nested,
+                () => true,
+                None,
+              )
+              is Ok((saved, _, _, _)) &&
+              saved.execution_decision_parent() is Some(parent) else {
+              @node_journal.abort_write(
+                node_publication_coded_error("RunExecutionDecisionUnavailable"),
+              )
+              return None
+            }
+            let (_, _, observation) = saved.originals()
+            let view = match observation.plan() {
+              None => None
+              Some(plan) => {
+                let units = plan.view.length()
+                guard fund_nested(
+                    units,
+                    Int32::min(max_nodes, units),
+                    max_depth,
+                  ) &&
+                  @publication.parse_interactive_run_control_shape(
+                    "plan_view",
+                    plan.view,
+                    max_bytes,
+                    max_nodes,
+                    max_depth,
+                  )
+                  is Ok(value) else {
+                  @node_journal.abort_write(
+                    node_publication_coded_error(
+                      "RunExecutionDecisionUnavailable",
+                    ),
+                  )
+                  return None
+                }
+                Some(value)
+              }
+            }
+            guard @publication_host.client_managed_execution_attempt_steps(
+                @strategy.captured_dag_graph(run),
+                view,
+                (tasks, steps) => {
+                  @publication_host.client_managed_execution_attempt_step_inventory(
+                    tasks, steps,
+                  )
+                  .map(fund_body)
+                  .unwrap_or(false)
+                },
+              )
+              is Ok(by_task) else {
+              @node_journal.abort_write(
+                node_publication_coded_error("RunExecutionDecisionUnavailable"),
+              )
+              return None
+            }
+            (parent, by_task)
           }
         }
+        original.val = Some((parent, by_task))
+        guard by_task.get(task) is Some(ids) else {
+          @node_journal.abort_write(
+            node_publication_coded_error("RunExecutionDecisionUnavailable"),
+          )
+          return None
+        }
         guard @publication_host.client_managed_execution_attempt_wire(
-            run,
             task,
             1,
             decision,
-            view,
+            ids[:],
             max_bytes,
             max_nodes,
             max_depth,
@@ -121,6 +168,43 @@ pub fn client_install_node_execution_decision_recorder(
     }
   })
   is Ok(_)
+}
+
+///|
+// The exact Write guard still compares the accepted Run revision and body.
+// Only a changed revision needs a new body and a fresh control-state decode.
+fn refresh_node_execution_decision_parent(
+  read : ClientNodePublicationRead,
+  original : @publication_host.ClientRetainedRunJournalRow,
+  fund : ClientNodeJournalDecodeFunding,
+) -> @publication_host.ClientRetainedRunJournalRow? {
+  let before = @publication_host.client_retained_run_journal_row(original)
+  guard read.loan.observe("client_runs", before.key) is Ok(Some(header)) else {
+    return None
+  }
+  if header.revision == before.revision {
+    if header.body_bytes == before.body.length().to_int64() {
+      return Some(original)
+    }
+    return None
+  }
+  guard read.point(
+      "client_runs",
+      before.key,
+      @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+    )
+    is Ok(Some(row)) else {
+    return None
+  }
+  match
+    @publication_host.refresh_client_run_execution_decision_parent(
+      original,
+      row,
+      stage => client_fund_node_run_journal_decode(stage, fund),
+    ) {
+    Ok(current) => Some(current)
+    Err(_) => None
+  }
 }
 
 ///|

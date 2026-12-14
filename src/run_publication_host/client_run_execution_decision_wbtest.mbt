@@ -218,3 +218,77 @@ test "saved attempts share one bounded read and order only their original Run's 
   )
   assert_eq(loaded, 1)
 }
+
+///|
+test "execution attempt step indexing preserves the original order for each task" {
+  let prepared = multi_source_prepared(multi_source_program)
+  let original = @canonical.from_json(
+    @json.parse(
+      (
+        #|{"logical_map":{"steps":[{"step_id":"join","key":{"stage_ordinal":2,"occurrence":{"kind":"operation","operation_ordinal":0}}},{"step_id":"left-filter","key":{"stage_ordinal":0,"occurrence":{"kind":"operation","operation_ordinal":0}}},{"step_id":"input","key":{"stage_ordinal":2,"occurrence":{"kind":"input","operation_ordinal":0}}},{"step_id":"left-select","key":{"stage_ordinal":0,"occurrence":{"kind":"operation","operation_ordinal":1}}}]}}
+      ),
+    ),
+    200,
+    12,
+    1000,
+    data_keys=true,
+  )
+  let mut funding = 0
+  let steps = client_managed_execution_attempt_steps(
+    prepared.graph,
+    Some(original),
+    (tasks, count) => {
+      funding += 1
+      tasks == 3 && count == 4
+    },
+  ).unwrap()
+  assert_eq(steps, [["left-filter", "left-select"], [], ["join"]])
+  assert_eq(funding, 1)
+}
+
+///|
+test "execution attempt refresh rejects cancellation and changed compiler originals" {
+  let initial = worker_key_test_retained()
+  let record = {
+    ..journal_encoding_original(),
+    request: initial.original.request,
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+  }
+  let before = {
+    ..initial.row,
+    body: client_run_journal_row_body(
+      record,
+      run_observation_originals=Some("original observation"),
+    ).unwrap(),
+  }
+  let original = { ..initial, row: before, }
+  let current = { ..before, revision: before.revision + 1L, }
+  let reserve = _ => Ok(())
+  assert_eq(
+    refresh_client_run_execution_decision_parent(original, current, reserve).unwrap().row.revision,
+    current.revision,
+  )
+  let cancelled = {
+    ..current,
+    body: client_run_journal_row_body(
+      { ..record, cancellation_head: Some(cancellation_journal_head_fixture), },
+      run_observation_originals=Some("original observation"),
+    ).unwrap(),
+  }
+  assert_true(
+    refresh_client_run_execution_decision_parent(original, cancelled, reserve)
+    is Err(ForeignOriginal),
+  )
+  let changed = {
+    ..current,
+    body: client_run_journal_row_body(
+      record,
+      run_observation_originals=Some("other observation"),
+    ).unwrap(),
+  }
+  assert_true(
+    refresh_client_run_execution_decision_parent(original, changed, reserve)
+    is Err(ForeignOriginal),
+  )
+}

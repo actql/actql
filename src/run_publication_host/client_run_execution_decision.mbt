@@ -20,6 +20,49 @@ pub struct ClientRunExecutionDecision {
 }
 
 ///|
+/// A changed Run row can still carry the same immutable originals. Decode
+/// its outer state without reopening the retained compiler or policy packets.
+pub fn refresh_client_run_execution_decision_parent(
+  original : ClientRetainedRunJournalRow,
+  row : ClientJournalPhysicalRow,
+  fund : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+) -> Result[ClientRetainedRunJournalRow, ClientRunExecutionDecisionIssue] {
+  guard row.key == original.row.key &&
+    row.revision > original.row.revision &&
+    decode_client_run_journal_row_with_retained_identity(
+      original.row.body,
+      original.original.request,
+      original.original.definition,
+      require_retained_identity=true,
+      before_construction=Some(fund),
+    )
+    is Ok((before, policy, observation)) &&
+    decode_client_run_journal_row_with_retained_identity(
+      row.body,
+      original.original.request,
+      original.original.definition,
+      require_retained_identity=true,
+      before_construction=Some(fund),
+    )
+    is Ok((after, next_policy, next_observation)) &&
+    after.physical_start_claimed &&
+    !after.cancellation_requested() &&
+    after.checkpoint == before.checkpoint &&
+    after.publication_binding == before.publication_binding &&
+    after.publication_policy_originals == before.publication_policy_originals &&
+    after.effect_material_originals == before.effect_material_originals &&
+    after.task_materials_cid == before.task_materials_cid &&
+    policy == next_policy &&
+    observation == next_observation else {
+    return Err(ForeignOriginal)
+  }
+  Ok({ row, original: original.original, })
+}
+
+///|
 pub fn client_run_execution_decision_point(
   request : ClientRequestIdentity,
   task : Int32,
