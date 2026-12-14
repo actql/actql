@@ -3,6 +3,7 @@
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {setTimeout as delay} from 'node:timers/promises';
+import {waitAfterHttpReadFollowUp} from '@actql/client-wire';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {AcquisitionOpenError} from '../../../host-common/acquisition-outcome.mjs';
@@ -252,7 +253,9 @@ export async function readBigQuerySqlApi({moon, prepared, rowRun, job, limits,
         if (!firstSendEntered) fail('BigQueryOriginalJobUnresolved');
       } else {
         await send(request);
-        if (bounds.pollDelayMs !== 0) await delay(bounds.pollDelayMs, undefined, {signal});
+        const waiting = waitAfterHttpReadFollowUp(bounds.pollDelayMs,
+          milliseconds => delay(milliseconds, undefined, {signal}));
+        if (waiting !== null) await waiting;
       }
     }
     if (!moon.clientProgramBigQueryJobComplete(jobRead)) fail('BigQueryReadIncomplete');
