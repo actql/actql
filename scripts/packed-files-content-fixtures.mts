@@ -13,7 +13,8 @@ export const contentFixtureFiles = Object.freeze([
   'content-command-restart.mjs', 'content-command-host.fixture.mjs',
   'content-command.fixture.mjs', 'content-command-custody.fixture.mjs',
   'content-command-stage.fixture.mjs',
-  'generated-content.fixture.mjs', 'file-listing-source.fixture.mjs',
+  'generated-content.fixture.mjs', 'workspace-combined-content-store.fixture.mjs',
+  'file-listing-source.fixture.mjs',
   'generated-model-installation.fixture.mjs',
   'managed-content-source.fixture.mjs',
 ].map(name => fixtureDirectory + name).concat([
@@ -24,13 +25,17 @@ export const contentFixtureData = Object.freeze([
   'spec/local-check-environment.json',
   'spec/contracts/actql-numeric-reduction.json',
   'spec/dependencies/actql-graph-laws.json',
+  'spec/dependencies/aoa-pipeline-registry.json',
+  'spec/contracts/actql-aoa.json',
+  'portability/corpus/model-response-profiles.json',
   'src/stage_results/infer_program_test.mbt',
 ]);
 export const contentProductFiles = Object.freeze([
   'adapters/host-common/runtime-result.mjs',
   'adapters/host-common/runtime-core.mjs',
-  'adapters/store-local/publication-store.mjs',
+  'adapters/host-node/ordinary-host-journal.mjs',
   'adapters/host-node/generated-content-holding.mjs',
+  'adapters/host-node/generated-content-write.mjs',
   'adapters/host-node/embedded-local.mjs',
   'adapters/host-node/installed-connectors.mjs',
   'adapters/host-node/installed-row-source.mjs',

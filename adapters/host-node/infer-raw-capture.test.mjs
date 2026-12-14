@@ -229,7 +229,7 @@ test('raw caller cleanup retries original failed writer release without replacem
   const original = retained[0];
   assert.equal(original.holding.status().preparedPending, true);
   assert.equal(f.store.status().storedBytes, f.originalObjectBytes + pendingBytes);
-  assert.equal(f.store.status().reservedBytes, 0);
+  assert.equal(f.store.status().storedBytes, await f.physicalBytes());
   assert.equal(persist.cleanup(call), false);
   await wake.wait(0);
   assert.equal(f.state.releases, 1);
@@ -239,7 +239,7 @@ test('raw caller cleanup retries original failed writer release without replacem
   await rawFixtureCleanup(persist, call, wake);
   assert.equal(original.holding.status().preparedPending, false);
   assert.equal(original.holding.status().abandoned, true);
-  assert.equal(f.store.status().reservedBytes, 0);
+  assert.equal(f.store.status().storedBytes, await f.physicalBytes());
   assert.equal(f.store.status().storedBytes, f.originalObjectBytes);
   assert.equal(retained.length, 1);
   assert.equal(observes, 1);

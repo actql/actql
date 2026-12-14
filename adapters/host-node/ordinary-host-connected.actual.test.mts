@@ -17,17 +17,18 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {ClientError, getSubmissionAttempt, type RunReference} from '../../packages/sdk/index.mjs';
 import type {ObservationRecord} from '../../packages/local-node/observation.js';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {loadExecutionAuthorizationRuntime} from './authorization.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
 import {selectInstalledSerializationGraph} from './local-model-content-publication.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
+import {observeOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
 import {initializeOrdinaryMockAccount} from './ordinary-mock-account.mjs';
 import {createAccountConstruction} from './account-construction.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../local-node/request-preparation-adapter.mjs';
 import {canonicalJson, observeInstalledAccountBinding} from './local-account-config.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
@@ -708,6 +709,16 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
     subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
   const publisher = await openPublisher();
   const authority = publisher.authorityInScope();
+  const usage = () => publisher.database.store.read(rows => rows.storeUsage(1n));
+  const before = usage();
+  const observed = observeOriginalLocalPublisherDatabase(publisher.view, publisher.owner);
+  const journalFile = await stat(join(root, 'state', 'client.sqlite3'), {bigint: true});
+  assert.deepEqual([observed.authorityCid, observed.device, observed.inode], [authority, journalFile.dev, journalFile.ino]);
+  assert.throws(() => observeOriginalLocalPublisherDatabase({...publisher.view}, publisher.owner),
+    {code: 'PublicationStoreOwnershipLost'});
+  assert.throws(() => observeOriginalLocalPublisherDatabase(publisher.view, {...publisher.owner}),
+    {code: 'PublicationStoreOwnershipLost'});
+  assert.deepEqual(usage(), before);
   for (let index = 0; index <= 5000; index++) {
     assert.equal(publisher.authorityInScope(), authority);
   }
@@ -894,7 +905,7 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
   }
 });
 
-test('retained standard Source adoption preserves its Account and refuses a foreign or concurrent owner', async t => {
+test('ordinary configured Account adoption preserves the retained standard Source inventory and refuses foreign or concurrent owners', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-standard-source-account-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const newJournal = () => prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
@@ -905,19 +916,32 @@ test('retained standard Source adoption preserves its Account and refuses a fore
   const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
     maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
   const current = canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'effect-owner', entries: []});
+  const configuredConnections = Array.from({length: 129}, (_, index) => `source-${index}`);
+  const modelTasks = Array.from({length: 65}, (_, index) =>
+    ['provider', 'sha256:' + createHash('sha256').update(`registered Task ${index}`).digest('hex')] as const);
   const standard = {...common, profile: 'standard' as const, localSource: {scope, sourceSubmission: true},
-    subjects: {controlConnection: connection, configuredConnections: [], modelTasks: [],
+    subjects: {controlConnection: connection, configuredConnections, modelTasks,
       requestTarget: [connection, 'salesforce-acquired'] as const}};
   const configured = {...common, profile: 'configured' as const,
     currentAuthorization: {accountConfiguration: current, siteKey: connection},
     retainedSourceAdoption: {authorityScopeCid: scope}};
+  const authorization = await loadExecutionAuthorizationRuntime();
   const original = newJournal();
   let saved: string;
   try {
     const opened = await original.openCanonicalValuesInstallation(options, standard);
     assert.equal(opened.authorityScopeCid, scope);
     assert.ok(opened.adoptedAuthorization.accountConfig);
+    assert.equal((await stat(opened.adoptedAuthorization.accountConfig)).mode & 0o777, 0o600);
     saved = await readFile(opened.adoptedAuthorization.accountConfig, 'utf8');
+    assert.equal(JSON.parse(saved).entries.length, 198);
+    const account = authorization.executionAuthorizationAdmit(saved);
+    const outcome = (subject: string, resource: string, operation: string) => JSON.parse(
+      authorization.executionAuthorizationEvaluationJson(
+        authorization.executionAuthorizationEvaluate(account, principal, subject, resource, operation))).outcome;
+    for (const source of configuredConnections) assert.equal(outcome(source, 'records', 'read'), 'allow');
+    for (const [provider, projectedTask] of modelTasks) assert.equal(outcome(provider, projectedTask, 'infer'), 'allow');
+    assert.equal(outcome('unregistered', 'records', 'read'), 'deny');
   } finally {assert.equal((await original.close()).pending, false);}
 
   const retained = newJournal();
@@ -926,6 +950,9 @@ test('retained standard Source adoption preserves its Account and refuses a fore
     assert.equal(opened.retainedStandardSourceAdopted, true);
     assert.equal(opened.authorityScopeCid, scope);
     assert.equal(opened.currentAuthorization.accountConfiguration, current);
+    const currentAccount = authorization.executionAuthorizationAdmit(current);
+    assert.equal(JSON.parse(authorization.executionAuthorizationEvaluationJson(
+      authorization.executionAuthorizationEvaluate(currentAccount, principal, configuredConnections[0]!, 'records', 'read'))).outcome, 'deny');
     assert.ok(opened.adoptedAuthorization.accountConfig);
     assert.equal(await readFile(opened.adoptedAuthorization.accountConfig, 'utf8'), saved);
     assert.notEqual(JSON.parse(saved).account_id, 'effect-owner');
@@ -944,6 +971,37 @@ test('retained standard Source adoption preserves its Account and refuses a fore
       return true;
     });
   } finally {assert.equal((await foreign.close()).pending, false);}
+
+  for (const [path, duringJournalOpen] of [[join(root, 'source', 'account.json'), false],
+    [join(root, 'state', 'initialization.json'), true]] as const) {
+    const originalBytes = await readFile(path);
+    const moved = path + '.test-original';
+    await rename(path, moved);
+    try {
+      for (const selection of [standard, configured]) {
+        const missing = newJournal();
+        try {
+          await assert.rejects(missing.openCanonicalValuesInstallation(options, selection), cause => {
+            const failure = describeFailure(cause);
+            if (duringJournalOpen) assert.equal(failure?.code, 'InstalledHostJournalCleanupPending');
+            assert.equal((duringJournalOpen ? failure?.cause : failure)?.code, 'LocalFileOriginalChanged');
+            return true;
+          });
+          await assert.rejects(stat(path), {code: 'ENOENT'});
+        } finally {assert.equal((await missing.close()).pending, false);}
+      }
+      assert.deepEqual(await readFile(moved), originalBytes);
+    } finally {
+      await rename(moved, path);
+    }
+  }
+  const restored = newJournal();
+  try {
+    const reopened = await restored.openCanonicalValuesInstallation(options, standard);
+    assert.equal(reopened.authorityScopeCid, scope);
+    assert.ok(reopened.adoptedAuthorization.accountConfig);
+    assert.equal(await readFile(reopened.adoptedAuthorization.accountConfig, 'utf8'), saved);
+  } finally {assert.equal((await restored.close()).pending, false);}
 });
 
 async function configuredLocal(t: TestContext, accountInHostRoot = false) {
@@ -1454,7 +1512,6 @@ async function accountFixture() {
   assert.equal(await journal.prepareCanonicalRoot(), 'fresh');
   const state = {};
   const current = () => journal.assertInitializationCurrent();
-  let store: Awaited<ReturnType<typeof openLocalPublicationStore>> | undefined;
   let accountConstruction: ReturnType<typeof createAccountConstruction> | undefined;
   const parent = openHostInitializationPreparation(state, moon, originals.installation,
     current, () => accountConstruction?.pending() ?? false);
@@ -1467,19 +1524,21 @@ async function accountFixture() {
     subject: {projectDirectory: root, backend: 'original-mock-test'},
     sources: [['salesforce', 'Account'], ['snowflake', 'usage_30d']], modelTasks: [],
     requestTarget: ['local-mock', 'installed-multi-acquired'], updateTarget: ['salesforce', 'Account'],
-    explicitSelection: true, assertExclusiveCurrent: current} satisfies MockAccountOptions;
+    explicitSelection: true, assertExclusiveCurrent: current, storeDirectory: 'source'} satisfies MockAccountOptions;
   return {root, journal, options, async adopt(binding: MockAccount) {
-    store = await openLocalPublicationStore({directory: join(root, 'publication'),
-      storeAuthorityCid: 'sha256:' + 'a'.repeat(64), capacityBytes: 536870912,
+    const {openPublisher} = await journal.openCanonicalValuesInstallation({
+      directory: join(root, 'publication'), capacityBytes: 536870912,
       maxObjectBytes: 10000000, maxObjects: 10000, maxContractNodes: 10000, maxContractDepth: 64,
-      privateEvidenceKey: binding.evidenceKey.key}, runtimeCore(moon).publicationControl,
-    undefined, undefined, journal.publicationOwnership());
+    }, {profile: 'configured', moon: moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'],
+      principal: options.principal, observedAt: '2026-10-13T00:00:04.000Z',
+      currentAuthorization: binding.authorization,
+      localSource: {scope: 'sha256:' + 'a'.repeat(64), sourceSubmission: true}}, undefined, construction);
+    const store = (await openPublisher()).view;
     await binding.adoptStore(store);
     return store;
   }, async close() {
     assert.equal(await construction.close(), true);
     closeHostInitializationPreparation(state);
-    await journal.close(); await store?.close();
     assert.equal((await journal.close()).pending, false);
   }};
 }
@@ -1563,10 +1622,31 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
   const checkpoints = join(root, 'checkpoints');
   const keyPath = join(checkpoints, 'private-evidence.key');
   const bindingPath = join(checkpoints, 'private-evidence-binding');
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const databasePath = join(root, stateDirectory, journalDatabaseFile);
+  function publicationRecords() {
+    const database = new DatabaseSync(databasePath, {readOnly: true});
+    try {
+      return database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('captured_content', 'public_index') ORDER BY namespace, record_key`).all();
+    } finally {database.close();}
+  }
   let client, primary, savedKey;
   process.chdir(directory);
   try {
     const options = {mode: 'local', owner: 'local', installation: {directory: root}};
+    const exec = DatabaseSync.prototype.exec;
+    let publishing = false, lostPublicationReplies = 0;
+    const publicationReply = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      if (publishing && sql === 'COMMIT' && lostPublicationReplies === 0 && this.prepare(
+        "SELECT 1 AS present FROM actql_records WHERE namespace = 'public_index' LIMIT 1",
+      ).get()?.present === 1) {
+        exec.call(this, sql);
+        lostPublicationReplies++;
+        throw new Error('Lost generated Content publication COMMIT acknowledgement');
+      }
+      return exec.call(this, sql);
+    });
     client = await connectEmbeddedLocal(options);
     savedKey = await readFile(keyPath);
     assert.equal(savedKey.length, 32, 'ordinary initialization selects the real key before any query');
@@ -1578,10 +1658,15 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
     await client.close(); client = undefined;
     client = await connectEmbeddedLocal(options);
     assert.deepEqual(await readFile(keyPath), savedKey, 'an unused Host reopen retains the same initial generation');
+    publishing = true;
     const execution = await client.startSource("SELECT 2 AS id\n" +
       "|> SERIALIZE FORMAT CSV PRESERVE ORDER OPTIONS (name = 'saved.csv', " +
       "header = TRUE, null_marker = r'\\N', max_rows = 3, max_bytes = 128)\n|> RESULT file;", {format: 'aql'});
     const before = await execution.wait(); assert.equal(before.status, 'succeeded');
+    publicationReply.mock.restore();
+    assert.equal(lostPublicationReplies, 1);
+    const originalRecords = publicationRecords();
+    assert.deepEqual(originalRecords.map(row => row.namespace), ['captured_content', 'public_index']);
     const rows = await execution.result('file').all(), ref = structuredClone(execution.ref);
     assert.deepEqual(await readFile(keyPath), savedKey);
     await client.close(); client = undefined;
@@ -1589,6 +1674,7 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
     const same = await client.attach(ref), after = await same.status();
     assert.equal(after.status, 'succeeded'); assert.equal(after.run_id, before.run_id);
     assert.deepEqual(await same.result('file').all(), rows);
+    assert.deepEqual(publicationRecords(), originalRecords);
     assert.deepEqual(await readFile(keyPath), savedKey);
     assert.equal(await readFile(bindingPath, 'utf8'), binding);
     await client.close(); client = undefined;
@@ -1909,7 +1995,7 @@ test('actual Mock adopted Store cannot be recreated from surviving config or key
     const binding = await initializeOrdinaryMockAccount(f.options);
     assert.ok(binding);
     await f.adopt(binding);
-    const path = join(f.root, 'publication', 'store.json');
+    const path = join(f.root, 'source', 'store.json');
     await rename(path, path + '.test-held');
     await assert.rejects(initializeOrdinaryMockAccount(f.options), {code: 'LocalMockAdoptedStateMissing'});
     await assert.rejects(stat(path), {code: 'ENOENT'});

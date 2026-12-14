@@ -16,7 +16,6 @@ import type {EffectDispatchClaim} from './effect-dispatch-claim.mjs';
 import type {installNodeValuesClientDispatchOwner, RetainedDebugEntry} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
 import type {prepareConfiguredSourceInputs} from './installed-managed-source.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -121,12 +120,9 @@ type EffectStart = Readonly<{
   }>): Promise<Readonly<{checkpoint?: Readonly<{checkpointCid: string}>; status?: string}> | undefined>;
   observePublication(ref: Reference): boolean | Promise<boolean>;
 }>;
-type PublisherSelection =
-  | Readonly<{publisher: Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
-      observePublication?: undefined}>
-  | Readonly<{publisher: object; observePublication(ref: Reference): boolean | Promise<boolean>}>;
-
 type Installation = Readonly<{
+  publisher: object;
+  observePublication(ref: Reference): boolean | Promise<boolean>;
   journal: Journal;
   moon: unknown;
   control: Parameters<typeof installNodeValuesPlanFirstWrite>[2] & Parameters<typeof bindNodeModelRunEvidence>[4] &
@@ -169,7 +165,7 @@ type Installation = Readonly<{
     current: () => boolean, policy: InstalledPolicy, at?: string): void;
   failEffectDispatchBarrier(submission: Submission, committed: NodeValuesPendingStart,
     current: () => boolean, policy: InstalledPolicy): Promise<void>;
-}> & PublisherSelection;
+}>;
 
 const isDispatchDefinition = (definition: BoundPlan['plan']['runDefinition']): definition is DispatchDefinition =>
   'name' in definition && definition.name === 'run_definition';
@@ -185,9 +181,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     now, prepare, authorizeStart, stopFacts, start} = original;
   const firstWrite = installNodeValuesPlanFirstWrite(moon, journal, control);
   const reserve = installNodeValuesDispatchReservation(moon, journal.store);
-  const claim = original.observePublication === undefined
-    ? installNodeValuesPhysicalClaim(moon, journal.store, publicationOwner, original.publisher)
-    : installNodeValuesPhysicalClaim(moon, journal.store, publicationOwner, publisher, original.observePublication);
+  const claim = installNodeValuesPhysicalClaim(moon, journal.store, publicationOwner, publisher, original.observePublication);
   const selectPublicationBinding = installNodeValuesPublicationBinding(moon, publisher, namespaceId);
 
   function selectModelJournalFor(prepared: NodeValuesSourceSubmissionOriginal,
@@ -317,6 +311,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         ...(publication === undefined ? {} :
           {completePublication: publication.complete,
             completeModelPublication: bound.model === true ? publication.completeModelPublication : undefined,
+            observeModelPublication: bound.model === true ? publication.observe : undefined,
             runTerminalContent: bound.terminal === true ? publication.runTerminalContent : undefined})});
     return Object.freeze({ref, durability: 'durable' as const, revision: 0});
   }

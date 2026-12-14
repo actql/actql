@@ -265,6 +265,7 @@ export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, 
   from './client-host.generated.js';
 export {ownCredentialResponseHeaderNames}
   from './client-host.generated.js';
+export {waitAfterHttpReadFollowUp, waitAfterHttpReadResponse} from './client-host.generated.js';
 export {ownerSnapshotChecks, ownerSnapshotMatches, ownerHostKey, validOwnerPosition, validOwnerHostCursors,
   prepareOwnerSources, projectOwnerSnapshot, planOwnerHistory, projectOwnerHistory, ownerDisclosure,
   defaultOwnerWireRequest, projectObservedOwner, setUnmatchedOwnerCursors, fitOwnerProjection,

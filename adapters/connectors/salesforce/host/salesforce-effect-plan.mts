@@ -4,6 +4,7 @@
 import {types as nodeTypes} from 'node:util';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {captureInstalledEffectPlanRecipe, effectRecoveryPreviewBounds} from '../../../host-node/installed-effect-plan.mjs';
+import {captureInstalledEffectRecipeRuntime} from '../../../host-node/installed-effect-recipe.mjs';
 import {sourceJsonWireGeometry} from '../../../host-node/installed-source-construction-geometry.mjs';
 import {localOutputLimits} from '../../../host-node/local-values-plan.mjs';
 import {effectLedgerImplementationBounds} from '../../../host-node/effect-ledger-implementation-bounds.mjs';
@@ -54,6 +55,7 @@ function originalMethod(receiver: unknown, name: string) {
 // and field counts come from the SAME restored immutable Mappings; native
 // Options and tuples pass unchanged to their original Core consumer.
 export function captureSalesforceEffectPlanRecipeBuilder({moon, salesforceMoon}: Readonly<{moon: unknown; salesforceMoon: unknown}>) {
+  const recipeRuntime = captureInstalledEffectRecipeRuntime(moon as object);
   const profileFor = originalMethod(salesforceMoon, 'salesforceEffectConstructionProfile');
   const captureFor = originalMethod(salesforceMoon, 'salesforceEffectInputCaptureConstructionProfile');
   const recoveryFor = originalMethod(salesforceMoon, 'salesforceEffectRecoveryInputConstructionProfile');
@@ -245,7 +247,7 @@ export function captureSalesforceEffectPlanRecipeBuilder({moon, salesforceMoon}:
         limits.write.maxRequestBytes, limits.write.maxResponseBytes);
       const recoveryConstruction = Object.freeze({operationIndex: memberOperations.length, inputExtent});
       memberOperations.push(memberOperations[0]);
-      recipes[kind] = captureInstalledEffectPlanRecipe(Object.freeze({
+      recipes[kind] = captureInstalledEffectPlanRecipe(recipeRuntime, Object.freeze({
         memberOperations: Object.freeze(memberOperations), rowOperations: Object.freeze(rowOperations),
         savedControlCodec: Object.freeze({maxEntryBytes: controlEntryBytes, fallbackCapacity: fallback[4]}),
         controlsPerRow: capacities[4], captureConstruction: Object.freeze({operationIndex: 0, inputExtent: warmCaptureInputExtent}), recoveryConstruction,

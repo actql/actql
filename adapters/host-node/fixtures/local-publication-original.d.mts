@@ -7,7 +7,7 @@ type ManagedRun = ReturnType<Preparation['manager']['adoptCapturePreparation']>;
 type Capture = Readonly<{acquisition: unknown; limits: Parameters<typeof computePhysicalCapacity>[0]}>;
 type Adoption = Readonly<{
   moon: FixtureMoon; preparation: Preparation; prepared: object;
-  request: object; identity: unknown; installedContracts: unknown; contracts: string[];
+  request: object; identity: unknown;
 }>;
 
 export function publicationOriginalFixture(moon: FixtureMoon, prepared: object, retainedOutput?: boolean):

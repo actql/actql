@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {clientAdmitInstalledEffectRecipe} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import test from 'node:test';
 import {prepareInstalledPhysicalWritePlanRecipe} from './installed-effect-recipe-construction.mjs';
 import {installedRowEffectConstructionLimits} from './installed-row-effect.mjs';
@@ -13,6 +14,7 @@ function fixture() {
   const fallback = Array.from({length: 6}, (_, index) => Object.freeze({fallback: index}));
   const ok = (value: unknown) => ({$tag: 1, _0: value});
   const moon: Runtime = {
+    clientAdmitInstalledEffectRecipe,
     clientProgramInstalledSourceConstructionCapacity(...values) {calls.push(['physical', ...values]); return ok(physical);},
     clientProgramInstalledEffectControlWireBound(bytes, maximum) {calls.push(['control', bytes, maximum]); return ok(2000);},
     clientProgramInstalledPhysicalWriteRecipeCapacities(...values) {

@@ -4,18 +4,13 @@
 import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp, open, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, open, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from './publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-
-const digest = (text: string) => `sha256:${createHash('sha256')
-  .update(text, 'utf8').digest('hex')}`;
-const control = createPublicationContractControlFixture();
+type Store = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
+const digest = (value: string | Uint8Array) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
 async function fixture(t: TestContext, maxObjectBytes = 128 * 1024) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-model-profile-'));
@@ -36,25 +31,24 @@ async function fixture(t: TestContext, maxObjectBytes = 128 * 1024) {
   });
   const configuration = {
     directory,
-    storeAuthorityCid: digest('C physical profile fixture authority'),
-    privateEvidenceKey: Buffer.alloc(32, 7),
     capacityBytes: 1024 * 1024,
     maxObjectBytes,
     maxObjects: 32,
     maxContractNodes: 4096,
     maxContractDepth: 64,
   };
-  const store = await openLocalPublicationStore(configuration, control);
-  stores.push(store);
-  return {store, configuration,
-    ownStore(value: Store) { stores.push(value);return value; },
-    pass() { passed = true; }};
+  async function openStore() {
+    const store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
+    stores.push(store);
+    return store;
+  }
+  return {store: await openStore(), directory, openStore, pass() { passed = true; }};
 }
 
 test('Model physical profile: independent UTF-8 envelope sizes and original '
     + 'wire survive Store restart', async t => {
   const f = await fixture(t);
-  const {store, configuration} = f;
+  const {store, directory} = f;
   // Fixed arithmetic: AES-GCM ciphertext length B; base64 4*ceil(B/3);
   // the closed envelope is 128 ASCII bytes before ciphertext. Expectations
   // are not calculated by the Store or from its observed envelope.
@@ -73,8 +67,9 @@ test('Model physical profile: independent UTF-8 envelope sizes and original '
       'model_invocation_evidence', wire, semanticCid,
     );
     assert.equal(prepared.bytes, encryptedBytes);
-    assert.equal((await store.verifyObject(prepared.physicalCid)).bytes,
-      encryptedBytes);
+    const envelope = await readFile(join(directory, 'publication', 'objects', prepared.physicalCid.slice(7)));
+    assert.equal(envelope.byteLength, encryptedBytes);
+    assert.equal(digest(envelope), prepared.physicalCid);
     assert.equal(prepared.prepared.status().pending, true);
     await store.commitPhysicalHolding({
       version: 'actql-local-physical-holding/0.1',
@@ -88,10 +83,11 @@ test('Model physical profile: independent UTF-8 envelope sizes and original '
     ), Buffer.from(wire, 'utf8'));
     originals.push({wire, semanticCid, holdingCid});
   }
-  assert.equal(store.status().reservedBytes, 0);
-  assert.equal(store.status().reservedObjects, 0);
+  // The combined charge includes stored objects and any reservations.
+  assert.equal(store.status().storedBytes, vectors.reduce((sum, [,, bytes]) => sum + bytes, 0));
+  assert.equal(store.status().objectCount, originals.length);
   await store.close();
-  const reopened = f.ownStore(await openLocalPublicationStore(configuration, control));
+  const reopened = await f.openStore();
   for (const {wire, semanticCid, holdingCid} of originals) {
     assert.deepEqual(await reopened.readPrivateEvidence(
       'model_invocation_evidence', semanticCid, holdingCid,
@@ -116,8 +112,7 @@ test('Model physical profile: exact envelope limit succeeds; one byte short '
     'model_invocation_evidence', 'abc', digest('C short physical envelope'),
   ), {code: 'PublicationObjectLimit'});
   assert.equal(short.store.status().storedBytes, 0);
-  assert.equal(short.store.status().reservedBytes, 0);
-  assert.equal(short.store.status().reservedObjects, 0);
+  assert.equal(short.store.status().objectCount, 0);
   exact.pass();
   short.pass();
 });

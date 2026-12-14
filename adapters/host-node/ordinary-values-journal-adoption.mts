@@ -17,7 +17,7 @@ import {prepareOrdinaryValuesProjectSource, readOrdinaryValuesProjectSource, sel
 import type {NodeValuesAccountSubject} from './client-values-journal-adoption.mjs';
 import {openNodeValuesJournal, type NodeValuesJournal, type NodeValuesJournalStartupScope, type NodeValuesStateLoan}
   from './client-values-journal-bootstrap.mjs';
-import type {InstalledAccountOriginals, prepareCanonicalStandardAccount}
+import type {prepareCanonicalStandardAccount}
   from './ordinary-local-account.mjs';
 
 type AccountFrame = ReturnType<NonNullable<Parameters<typeof prepareCanonicalStandardAccount>[3]>['begin']>;
@@ -25,7 +25,8 @@ const accountFile = 'account.json';
 const initializationFile = 'initialization.json';
 const custodyBytes = 8192;
 type ProjectSource = ReturnType<typeof readOrdinaryValuesProjectSource>;
-type JournalAccount = Pick<InstalledAccountOriginals, 'account' | 'journalStartupKind'>;
+type JournalAccount = Readonly<{account: ReturnType<typeof prepareCanonicalStandardAccount>['account'];
+  journalStartupKind: 'fresh' | 'retained'}>;
 
 function fail(): never {
   throw Object.assign(new Error('LocalAccountJournalOriginalChanged'), {code: 'LocalAccountJournalOriginalChanged'});

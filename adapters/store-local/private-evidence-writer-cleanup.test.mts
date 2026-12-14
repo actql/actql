@@ -1,6 +1,4 @@
-// Real FD/Store witness with explicit Core contract-control double. A write
-// failure plus close failure must retain the original writer's retry duty;
-// neither this witness nor disk accounting supplies a Model capacity grant.
+// Exercise the combined Store's real writers after a write and close failure.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
@@ -9,9 +7,8 @@ import {syncBuiltinESMExports} from 'node:module';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {interceptContentDirectorySync, openCombinedWorkspaceContent}
+  from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
 const cid = (value: BinaryLike) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
@@ -24,11 +21,10 @@ type WriterFailure = Error & {
 for (const bytesEntry of [false, true]) for (const frozen of [false, true]) {
 test(`private ${bytesEntry ? 'raw bytes' : 'wire'} writer retains ${frozen ? 'frozen' : 'mutable'} failure and same FD cleanup`, async t => {
   const directory = await fs.mkdtemp(join(tmpdir(), 'actql-c-private-writer-'));
-  const configuration = {directory, storeAuthorityCid: cid('original writer authority'),
-    privateEvidenceKey: Buffer.alloc(32, 7), capacityBytes: 1048576,
+  const configuration = {directory, capacityBytes: 1048576,
     maxObjectBytes: 16384, maxObjects: 40, maxContractNodes: 1000, maxContractDepth: 30};
-  const store = await openLocalPublicationStore(configuration,
-    createPublicationContractControlFixture());
+  const store = await openCombinedWorkspaceContent(configuration, {privateEvidence: true});
+  const publication = join(directory, 'publication');
   const originalOpen = fs.open;
   const primary = Object.assign(new Error('OriginalPrivateWriteFailed'),
     {code: 'OriginalPrivateWriteFailed'});
@@ -38,7 +34,7 @@ test(`private ${bytesEntry ? 'raw bytes' : 'wire'} writer retains ${frozen ? 'fr
   let originalHandle: FileHandle | undefined, error: WriterFailure | undefined, passed = false;
   fs.open = async (...args) => {
     const handle = await Reflect.apply(originalOpen, fs, args) as FileHandle;
-    if (!String(args[0]).startsWith(join(directory, 'staging', 'object-'))) return handle;
+    if (!String(args[0]).startsWith(join(publication, 'staging', 'object-'))) return handle;
     state.writers++;
     assert.equal(state.writers, 1);
     originalHandle = handle;
@@ -85,8 +81,8 @@ test(`private ${bytesEntry ? 'raw bytes' : 'wire'} writer retains ${frozen ? 'fr
     assert.fail('Original write must fail');
   } catch (observed) { error = observed as WriterFailure; }
   // E(3)=132 independently fixed closed-envelope bytes, never a heap amount.
-  assert.equal(store.status().reservedBytes, 132);
-  assert.equal(store.status().reservedObjects, 1);
+  assert.deepEqual(await fs.readdir(join(publication, 'objects')), []);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 132, objectCount: 1});
   assert.deepEqual(state, {writers: 1, writes: 1, closeAttempts: 1, physicalCloses: 0});
   assert.equal(frozen ? error!.cause : error, primary);
   assert.equal(error.cleanupFailure, closeFailure);
@@ -94,7 +90,7 @@ test(`private ${bytesEntry ? 'raw bytes' : 'wire'} writer retains ${frozen ? 'fr
   const cleanup = error!.cleanupHandle;
   assert.equal(typeof cleanup?.release, 'function');
   assert.equal(cleanup.status().pending, true);
-  await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
+  await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   const first = cleanup.release(), second = cleanup.release();
   assert.equal(first, second, 'same original cleanup single flight');
   assert.equal(cleanup.status().pending, true);
@@ -103,40 +99,43 @@ test(`private ${bytesEntry ? 'raw bytes' : 'wire'} writer retains ${frozen ? 'fr
   assert.equal(await cleanup.release(), false);
   assert.equal((await cleanup.retry()).pending, false);
   assert.deepEqual(state, {writers: 1, writes: 1, closeAttempts: 2, physicalCloses: 1});
-  assert.equal(store.status().reservedBytes, 0);
-  assert.equal(store.status().reservedObjects, 0);
-  assert.equal(store.status().storedBytes, 0);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
   passed = true;
 });
 }
 
 test('raw descriptor writer and earlier content cleanup retain both original duties', async t => {
   const directory = await fs.mkdtemp(join(tmpdir(), 'actql-c-dual-private-writer-'));
+  const publication = join(directory, 'publication');
   const originalOpen = fs.open;
   const primary = Object.freeze(Object.assign(new Error('OriginalDescriptorWriteFailed'),
     {code: 'OriginalDescriptorWriteFailed'}));
   const descriptorCloseFailure = new Error('OriginalDescriptorCloseFailed');
   const contentCleanupFailure = new Error('OriginalContentDirectoryAckFailed');
   let armContentCleanup = false, descriptorHandle: FileHandle | undefined, error: WriterFailure | undefined, passed = false;
+  let pauseContentCleanup = false;
+  const contentSyncEntered = Promise.withResolvers<void>();
+  const allowContentSync = Promise.withResolvers<void>();
   const state = {writers: 0, writes: 0, descriptorCloses: 0};
   const envelopePrefix = Buffer.from('{"version":"actql-private-publication-evidence/0.1","nonce":"');
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: cid('original dual writer authority'), privateEvidenceKey: Buffer.alloc(32, 7),
+  const store = await openCombinedWorkspaceContent({directory,
     capacityBytes: 1048576, maxObjectBytes: 16384, maxObjects: 40,
-    maxContractNodes: 1000, maxContractDepth: 30},
-  createPublicationContractControlFixture(), {
-    async syncDirectory(path: string) {
-      if (armContentCleanup && path === join(directory, 'objects')) {
-        armContentCleanup = false;
-        throw contentCleanupFailure;
-      }
-      const handle = await Reflect.apply(originalOpen, fs, [path, 'r']) as FileHandle;
-      try { await handle.sync(); } finally { await handle.close(); }
-    },
+    maxContractNodes: 1000, maxContractDepth: 30}, {privateEvidence: true});
+  interceptContentDirectorySync(t, directory, 'objects', async sync => {
+    if (armContentCleanup) {
+      armContentCleanup = false;
+      throw contentCleanupFailure;
+    }
+    if (pauseContentCleanup) {
+      contentSyncEntered.resolve();
+      await allowContentSync.promise;
+    }
+    await sync();
   });
+  const openWithSyncFault = fs.open;
   fs.open = async (...args) => {
-    const handle = await Reflect.apply(originalOpen, fs, args) as FileHandle;
-    if (!String(args[0]).startsWith(join(directory, 'staging', 'object-'))) return handle;
+    const handle = await Reflect.apply(openWithSyncFault, fs, args) as FileHandle;
+    if (!String(args[0]).startsWith(join(publication, 'staging', 'object-'))) return handle;
     let writerIndex: number | undefined;
     return new Proxy(handle, {get(target, key) {
       if (key === 'write') return async (...writeArgs: unknown[]) => {
@@ -165,6 +164,7 @@ test('raw descriptor writer and earlier content cleanup retain both original dut
   };
   syncBuiltinESMExports();
   t.after(async () => {
+    allowContentSync.resolve();
     fs.open = originalOpen;
     syncBuiltinESMExports();
     try { await error?.cleanupHandle?.release(); } catch { /* Keep same duty. */ }
@@ -186,19 +186,27 @@ test('raw descriptor writer and earlier content cleanup retain both original dut
   assert.equal(error!.cleanupPending, true);
   assert.equal(error.cleanupFailure, descriptorCloseFailure);
   assert.equal(error.contentCleanupFailure, contentCleanupFailure);
-  assert.equal(store.status().reservedBytes, 132);
-  assert.equal(store.status().storedBytes, 132, 'content unlink ACK still pending');
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 264, objectCount: 2});
   assert.deepEqual(state, {writers: 2, writes: 2, descriptorCloses: 1});
-  await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
+  await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
   const cleanup = error!.cleanupHandle;
   assert.equal(cleanup.status().pending, true);
-  const first = cleanup.release(), second = cleanup.release();
-  assert.equal(first, second);
+  pauseContentCleanup = true;
+  const first = cleanup.release();
+  try {
+    assert.equal(first, cleanup.release());
+    await Promise.race([
+      contentSyncEntered.promise,
+      first.then(() => assert.fail('content retirement completed before its directory acknowledgement')),
+    ]);
+    assert.equal(descriptorHandle?.fd, -1);
+    assert.deepEqual(await fs.readdir(join(publication, 'objects')), []);
+    assert.deepEqual(store.status(), {closed: false, storedBytes: 132, objectCount: 1},
+      'only the original content charge remains until its directory acknowledgement');
+  } finally { allowContentSync.resolve(); }
   await first;
   assert.equal(cleanup.status().pending, false);
-  assert.equal(store.status().reservedBytes, 0, 'same descriptor reservation retired');
-  assert.equal(store.status().storedBytes, 0, 'same content reclaim ACK confirmed');
-  assert.equal(store.status().reservedObjects, 0);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
   assert.deepEqual(state, {writers: 2, writes: 2, descriptorCloses: 2});
   await cleanup.release();
   assert.equal(state.descriptorCloses, 2);

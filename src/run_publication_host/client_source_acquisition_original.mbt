@@ -270,6 +270,32 @@ fn[E] confirm_client_saved_source_acquisition_original(
 }
 
 ///|
+/// A restored Model may consume materialized Content only after verifying the
+/// same checked acquisition, physical read tuple and installed connector.
+pub fn[E] check_client_saved_model_source_acquisition(
+  saved : ClientLocalSavedRunOriginal,
+  source : ClientSourceAcquisitionOriginals,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Bool,
+  custody_lost : E,
+) -> Bool {
+  confirm_client_saved_source_acquisition_original(
+    saved,
+    source,
+    read,
+    (bytes, nodes, depth) => {
+      if fund(bytes, nodes, depth) {
+        Ok(())
+      } else {
+        Err(CapacityExceeded)
+      }
+    },
+    custody_lost,
+  )
+  is Ok(_)
+}
+
+///|
 /// Observation uses the same authenticated Run and immutable Source row.
 /// Neither the Source's preparation nor its private binding is exposed.
 pub fn[E] inspect_client_saved_source_physical_start(

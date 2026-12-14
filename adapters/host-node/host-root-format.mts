@@ -1,12 +1,10 @@
 import {constants, type Dirent} from 'node:fs';
-import {lstat, mkdir, open, opendir, rename} from 'node:fs/promises';
-import {randomUUID} from 'node:crypto';
+import {lstat, mkdir, open, opendir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {rejectCanonicalHostState} from './canonical-host-root.mjs';
 import {readBoundedConfigurationText, withOriginalFile} from './source-profile-json.mjs';
 import {assertHostJournalDirectoryInspector, inspectHostJournalDirectoryFirstEntry}
   from './host-journal-directory.mjs';
-import {assertOriginalPreparedLocalPublicationStoreOwnership} from '../store-local/prepared-publication-store-ownership.mjs';
 
 type AccountAdoption = Readonly<{
   record_id: string;
@@ -151,56 +149,6 @@ async function admitMarker(root: string): Promise<HostMarker> {
       value.version !== 'actql-local-host-root/0.1' || value.isolation !== 'execution-namespace' ||
       !validAccountAdoption(value.account_bootstrap)) throw formatError('UnsupportedHostRootFormat', root);
   return value as HostMarker;
-}
-
-// A durable selection record in the existing Host format, not an Account
-// permit. The same Store exclusion guards first adoption and its confirmation.
-// Keeping it outside the configuration directory detects missing adopted
-// files. Its absence is NOT first-initialization authority: the initializer
-// separately needs actual fresh creation or its same saved pending intent.
-export async function readHostRootAccountAdoption(root: string, preparedOriginal: unknown) {
-  assertOriginalPreparedLocalPublicationStoreOwnership(preparedOriginal, join(root, 'publication'));
-  const marker = await admitMarker(root);
-  assertOriginalPreparedLocalPublicationStoreOwnership(preparedOriginal, join(root, 'publication'));
-  return marker.account_bootstrap;
-}
-
-export async function adoptHostRootAccount(root: string, preparedOriginal: unknown, supplied: unknown) {
-  assertOriginalPreparedLocalPublicationStoreOwnership(preparedOriginal, join(root, 'publication'));
-  if (!validAccountAdoption(supplied)) throw formatError('InvalidHostAccountAdoption', root);
-  const record = {...supplied, profile: {...supplied.profile}};
-  const marker = await admitMarker(root);
-  const assertCurrent = () => assertOriginalPreparedLocalPublicationStoreOwnership(
-    preparedOriginal, join(root, 'publication'));
-  assertCurrent();
-  if (marker.account_bootstrap !== undefined &&
-      JSON.stringify(marker.account_bootstrap) !== JSON.stringify(record)) {
-    throw formatError('HostAccountAdoptionConflict', root);
-  }
-  if (marker.account_bootstrap === undefined) {
-    const temporary = join(root, `.account-adoption-${randomUUID()}`);
-    const bytes = Buffer.from(JSON.stringify({...marker, account_bootstrap: record}), 'utf8');
-    if (bytes.byteLength > markerMaximumBytes) throw formatError('InvalidHostAccountAdoption', root);
-    // The existing original-file owner retains a failed close. Uncertain
-    // initialization never deletes or replays that original policy material.
-    await withOriginalFile(temporary, path => open(path,
-      constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600), async original => {
-      assertCurrent();
-      await original.writeFile(bytes);
-      await original.sync();
-      assertCurrent();
-    });
-    assertCurrent();
-    await rename(temporary, join(root, markerName));
-  }
-  // Also confirm the same visible record after a previous uncertain commit.
-  await withOriginalFile(root, path => open(path, constants.O_RDONLY), original => original.sync());
-  const confirmed = await admitMarker(root);
-  assertCurrent();
-  if (JSON.stringify(confirmed.account_bootstrap) !== JSON.stringify(record)) {
-    throw formatError('HostAccountAdoptionConflict', root);
-  }
-  return Object.freeze({...record, profile: Object.freeze({...record.profile})});
 }
 
 export async function admitHostRootFormat(root: string,

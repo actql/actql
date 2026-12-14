@@ -1,4 +1,4 @@
-import {fixtureHttpCredential, fixtureHttpRuntime, fixtureHttpValidation} from '../host-common/fixtures/credential-http.fixture.mjs';
+import {fixtureCommonRuntime, fixtureHttpCredential, fixtureHttpRuntime, fixtureHttpValidation} from '../host-common/fixtures/credential-http.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -924,6 +924,7 @@ test('actual automatic CREATE factory forwards the same earlier proposal bounds 
   const quote = () => ({$tag: 1, _0: {}});
   const moon = {
     ...fixtureHttpRuntime,
+    clientAdmitInstalledEffectRecipe: fixtureCommonRuntime.clientAdmitInstalledEffectRecipe,
     strategyRemoteManagedOutputEvidenceKind: () => 'unused-kind',
     clientProgramInstalledStandardCreateRequestRecipeCapacities(original, ...geometry) {
       assert.strictEqual(this, moon); assert.strictEqual(original, profile);
