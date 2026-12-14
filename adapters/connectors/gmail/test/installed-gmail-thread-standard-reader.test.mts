@@ -56,9 +56,7 @@ function fixture({sourceFailure}: {sourceFailure?: unknown} = {}) {
     gmailThreadRelationFactsWire(){assert.equal(this,provider);return 'facts';},
     gmailThreadColumnNames(){assert.equal(this,provider);return ['id','labels','last_message_date','message_count','subject'];}};
   const lateProvider = provider as typeof provider & Record<string, () => never>;
-  for(const name of ['gmailPrepareThreadRead','gmailNextThreadRequest','gmailThreadRequestJson','gmailThreadRequestMatches',
-    'gmailAcceptThreadList','gmailAcceptThread','gmailThreadProjectionMatchesRequest','gmailThreadReadCompleted',
-    'gmailCloseThreadRead','gmailThreadRowsWire']) lateProvider[name]=()=>assert.fail('No response in loader scope');
+  for(const name of ['gmailPrepareThreadRead','gmailDriveThreadSequence','gmailThreadRequestMatches','gmailCloseThreadRead']) lateProvider[name]=()=>assert.fail('No response in loader scope');
   const site={},authorization={context:{contextCid:'original-context'}},reader={capacity};
   const implementation=Object.freeze({capacity,runAcquisitionLimits:{}});let readerInput: ServiceInput | undefined;
   const services={

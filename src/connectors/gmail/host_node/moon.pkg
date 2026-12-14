@@ -4,4 +4,7 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/connectors/gmail/catalog",
+  "actql/actql/connector_io" @io,
+  "actql/actql/platform_node/journal",
+  "moonbitlang/core/async/js_async",
 }
