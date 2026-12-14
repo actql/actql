@@ -181,6 +181,7 @@ type ResourceOptions = Invocation & TlsOptions & {
   retainRunResponseOriginal?: boolean;
   isolateRunResponseBody?: boolean;
   currentBeforeSend?: CurrentRead;
+  beginPhysicalAttempt?: () => void;
   responseCustody?: unknown;
   observeResponseBytes?: (count: number) => unknown;
 };
@@ -887,6 +888,7 @@ async function callCredentialResource({
   retainRunResponseOriginal = false,
   isolateRunResponseBody = false,
   currentBeforeSend,
+  beginPhysicalAttempt,
   responseCustody,
   observeResponseBytes,
   signal,
@@ -902,7 +904,8 @@ async function callCredentialResource({
       typeof retainRunResponseOriginal !== 'boolean' ||
       typeof isolateRunResponseBody !== 'boolean' ||
       (isolateRunResponseBody && !retainRunResponseOriginal) ||
-      (currentBeforeSend !== undefined && typeof currentBeforeSend !== 'function')) {
+      (currentBeforeSend !== undefined && typeof currentBeforeSend !== 'function') ||
+      (beginPhysicalAttempt !== undefined && typeof beginPhysicalAttempt !== 'function')) {
     fail('InvalidRemoteCredentialCall');
   }
   const retainResponse = captureSourceResponseCustody(responseCustody, () =>
@@ -1006,6 +1009,9 @@ async function callCredentialResource({
       signal?.throwIfAborted();
       await currentBeforeSend();
     }
+    // Debit the original Source once it enters the send path. The final
+    // fences also cover synchronous reentry from the ledger's current check.
+    beginPhysicalAttempt?.();
     if (binding?.retiring) fail('RemoteCredentialBindingRetiring');
     if (binding?.borrow?.closing) fail('RemoteCredentialBindingBorrowRetiring');
     if (binding) requireSecretOriginalCurrent(binding);

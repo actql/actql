@@ -1,5 +1,4 @@
 import type {RetainPublicationPayload, retainCompletedResultPublicationPayload} from '../host-common/durable-result-payload.mjs';
-import {createHash, randomBytes} from 'node:crypto';
 import {bindNodeValuesPublicationCommit} from './client-values-publication-commit.mjs';
 import type {SealedNodeValuesPayload} from './client-values-payload-storage.mjs';
 import type {NodeValuesPublicationEvidence} from '../host-common/runtime-publication-validation-control.mjs';
@@ -196,6 +195,7 @@ type Runtime = Readonly<{
   clientInstallNodeEffectCapturePublisher: PublisherAdmission<object>;
   clientCheckNodeValuesPublication(publisher: object, request: object, attempt: object, authority: string,
     stage: Stage, index?: object): unknown;
+  clientNodeResultPayloadGeneration(): string;
   clientPrepareNodeValuesResultPayload(host: object, ...args: PayloadRequestArguments): unknown;
   clientPrepareNodeInferResultPayload(original: object, ...args: PayloadRequestArguments): unknown;
   clientPrepareNodeSerializedResultPayload(selection: object, generation: object, ...args: PayloadRequestArguments): unknown;
@@ -285,7 +285,7 @@ export function bindNodeValuesPublicationInstallation(
   function observeStoredPublication<Value extends SynchronousRuntimeData>(ref: RunReference,
     authorizedCurrent: () => boolean, fund: SavedFunding,
     consume: (owner: object, view: object, index: object, read: PublicationRead,
-      current: () => boolean, saved: object) => Value,
+      current: () => boolean, saved: object, store: object) => Value,
     authorityInScope?: () => string) {
     if (typeof runtime.clientWithNodeValuesStoredPublication !== 'function') {
       throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
@@ -325,7 +325,7 @@ export function bindNodeValuesPublicationInstallation(
           read, scopedCurrent, maxResults, maxCaptureBytes, reserve, reserve,
           (owner, view, index) => {
             try {
-              observed = {value: consume(owner, view, index, read, scopedCurrent, saved.original)};
+              observed = {value: consume(owner, view, index, read, scopedCurrent, saved.original, original)};
               return true;
             } catch (cause) {
               failure = {cause};
@@ -410,7 +410,7 @@ export function bindNodeValuesPublicationInstallation(
       if (commitEntered() || enteredOutputs.has(output)) {
         throw new TypeError('ClientNodeValuesResultPayloadUnavailable');
       }
-      const material = 'sha256:' + createHash('sha256').update(randomBytes(32)).digest('hex');
+      const material = runtime.clientNodeResultPayloadGeneration();
       let initial: Parameters<BindPayloadStorage>[1] | undefined;
       const selected = control.withNodeValuesPublisherOriginals(request, attempt, undefined,
         (originalRequest, originalAttempt) => control.withNodeResultPayloadOriginals(definition,
@@ -684,7 +684,7 @@ export function bindNodeValuesPublicationInstallation(
     withStoredPublicationObservation<Value extends SynchronousRuntimeData>(ref: RunReference,
       authorizedCurrent: () => boolean, fund: SavedFunding,
       consume: (owner: object, view: object, index: object, read: PublicationRead,
-        current: () => boolean, saved: object) => Value,
+        current: () => boolean, saved: object, store: object) => Value,
       authorityInScope?: () => string) {
       return Object.freeze(observeStoredPublication(ref, authorizedCurrent, fund, consume, authorityInScope));
     },

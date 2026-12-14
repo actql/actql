@@ -28,6 +28,7 @@ type Row = Readonly<{name: string; version: string; metadata: unknown}> & Readon
 type ListingOptions = Readonly<{
   moon: ObjectRuntime; target: Readonly<{bucket: string; prefix: string}>; limits: ObjectLimits; credential: unknown;
   authorizationFor(index: number): unknown; chargePage(body: Buffer): unknown;
+  beginPhysicalAttempt?(): void;
   consumePage(rows: readonly (Row & Readonly<{resource: object}>)[], original: Readonly<{charge: unknown}>): unknown;
   resourceFor(target: Readonly<{bucket: string; objectName: string}>): unknown;
   callResource: (...args: never[]) => unknown;
@@ -52,7 +53,7 @@ function result(moon: Pick<ObjectRuntime, 'gcsObjectFailureCode'>, value: unknow
 
 export async function readGcsObjects({moon, target, limits, credential,
   authorizationFor, chargePage, consumePage, resourceFor, callResource,
-  verifyRead, requestWire, signal: parentSignal}: ListingOptions) {
+  verifyRead, requestWire, beginPhysicalAttempt, signal: parentSignal}: ListingOptions) {
   if (!exact(target?.bucket, 222) || !exact(target?.prefix, 1024, true) ||
       !(['maxPageBytes', 'maxPageItems', 'maxRequestBytes', 'maxTimeMs', 'maxPages', 'maxRows'] as const)
         .every(name => positive(limits?.[name])) || limits.maxPageItems > 1000 ||
@@ -94,7 +95,7 @@ export async function readGcsObjects({moon, target, limits, credential,
     signal.throwIfAborted();
     const maximum = Math.min(bound.maxPageItems, bound.maxRows - count);
     const response = await invokeScopedCredentialOperation({authorization, credential,
-      callResource, operation: GCS_FILE_LIST_OPERATION, method: 'GET',
+      callResource, beginPhysicalAttempt, operation: GCS_FILE_LIST_OPERATION, method: 'GET',
       path: `/storage/v1/b/${encode(scope.bucket)}/o`,
       query: [['prefix', scope.prefix], ['maxResults', String(maximum)], ['projection', 'noAcl'],
         ...(next === undefined ? [] : [['pageToken', next]])],

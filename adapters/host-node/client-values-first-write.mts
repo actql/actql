@@ -250,7 +250,7 @@ type ValuesPlan = ReturnType<typeof sourceFreeValuesPlan>;
 type ModelPlan = ReturnType<typeof inferTaskRunAdmission> & Readonly<{originalInferRun: object}>;
 type ContentPlan = ReturnType<typeof serializationTaskRunAdmission>;
 type CapturedTaskPlan = ReturnType<typeof acquiredTaskRunAdmission>;
-type CapturedTaskOriginal = Readonly<{compilation: object; original: object}>;
+type CapturedTaskOriginal = Readonly<{compilation: object; original: object; logicalPlanOriginal?: object}>;
 type PublicationControl = ReturnType<typeof runtimeCore>['publicationControl'];
 type InstalledRetention = ReturnType<PublicationControl['issueNodeValuesInstalledRetention']>;
 const acceptedPlanOriginals = new WeakMap<AcceptedNodeValuesFirstWrite,
@@ -342,8 +342,13 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
     return accepted;
   };
   const admitManaged = (plan: ContentPlan | CapturedTaskPlan, input: ManagedPlanAdmission,
-      capture?: Readonly<{original: object; compilation?: object}>) => {
+      capture?: Readonly<{original: object; compilation?: object; logicalPlanOriginal?: object}>) => {
     const {prepared, request, managedRun, installedPolicy} = input;
+    const logicalPlan = capture?.logicalPlanOriginal === undefined ? undefined :
+      control.originalRunPlanAdmissionEvidence(capture.logicalPlanOriginal, plan.runDefinition,
+        (moon as Runtime).clientProgramDefinitionCid(prepared), {
+          prepared: plan.compiled.preparedEvidence.wire, authorization: plan.compiled.authorization.wire,
+        });
     const {accepted, retention} = journal.withPublisherInstallation(moon, (_, selectedPolicy) => {
       if (selectedPolicy !== installedPolicy || input.current() !== true) {
         throw new TypeError('ClientNodeValuesFirstWritePlanUnavailable');
@@ -356,6 +361,7 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
       const accepted = control.withNodeValuesFirstWriteOriginals(plan.compiled, plan.runDefinition, retention,
         (compiled, definition, originalRetention) => write({...input, compiled, compilation: capture?.compilation,
           definition, retention: originalRetention, runStartedAt: plan.createdAt, capturedTask,
+          compiledPlanView: logicalPlan?.planViewWire,
           terminalRun: capture?.compilation === undefined ? managedRun : undefined}));
       return {accepted, retention};
     });

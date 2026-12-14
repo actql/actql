@@ -48,6 +48,8 @@ const prepare = await import(managedModule.href).then(module => module.prepareGi
   .finally(() => hooks.deregister());
 const commonMoon = await import(new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
   import.meta.url).href);
+const githubMoon = await import(new URL('../../../../_build/js/release/build/connectors/github/host_node/host_node.js',
+  import.meta.url).href) as SequenceInput['moon'];
 type ReadPorts = Parameters<SequenceInput['moon']['githubRunRead']>[1];
 
 type PreparedRead = SequenceInput['preparedRead'];
@@ -94,6 +96,8 @@ function protocolFixture({foreign = false, isolatedBody = true, pagePending, pro
   let sends = 0, closeAttempts = 0;
   const decoder = {};
   const moon: SequenceInput['moon'] = Object.freeze({
+    githubDeclaresReadResource: githubMoon.githubDeclaresReadResource,
+    githubOpenSourceReader: githubMoon.githubOpenSourceReader,
     githubPrepareRead(selected: unknown) {
       assert.equal(selected, resource);
       return {kind: 'ready' as const, read: decoder};
@@ -220,6 +224,26 @@ test('GitHub native Source cannot retire its original prefix while page consumpt
   complete!();await assert.rejects(read);assert.equal(f.reader.observe().cleanupConfirmed,true);assert.equal(f.factory.retire(),true);
 });
 
+test('GitHub Reader refuses repeated starts and quotes without fetching or extending the prefix', async () => {
+  const pending = Promise.withResolvers<void>();
+  const f = protocolFixture({pagePending: pending.promise});
+  const read = f.reader.read();
+  try {
+    await Promise.race([f.consuming, read.then(() => assert.fail('consumption must still be pending'))]);
+    const provider = f.provider();
+    await assert.rejects(provider.read(undefined, {} as OriginalAuthorization), {code: 'GitHubSourceReadAlreadyStarted'});
+    assert.throws(() => provider.responseCapacity(21, undefined, undefined, 21n, 1),
+      {code: 'InvalidGitHubSourceResponseExtent'});
+    assert.deepEqual(f.responseExtents, [[21, 1, 21n, 0n, 21]]);
+    assert.equal(f.events.filter(event => event === 'receive').length, 1);
+  } finally {
+    pending.resolve();
+    await read;
+    f.reader.requestStop();
+    assert.equal(f.factory.retire(), true);
+  }
+});
+
 test('GitHub actual loader forwards original native capacity sequence and complete RowRun preparation', async () => {
   const source=readFileSync(new URL('../host/installed-github-source.mjs',import.meta.url),'utf8');
   const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'});
@@ -247,7 +271,8 @@ test('GitHub actual loader forwards original native capacity sequence and comple
     clientProgramInstalledNativeSourceReaderCapacity(original: number[],columns: number,secret: number,domain: unknown){
       assert.equal(original.length,16);assert.equal(original[0],4000000);assert.equal(original[6],10);
       assert.equal(columns,64);assert.equal(secret,128);assert.equal(domain,native);return capacity;}});
-  const providerMoon=Object.freeze({githubSourceReadPrefixConstructionCapacity(...args: unknown[]){
+  const providerMoon=Object.freeze({githubDeclaresReadResource:githubMoon.githubDeclaresReadResource,
+    githubOpenSourceReader:githubMoon.githubOpenSourceReader,githubSourceReadPrefixConstructionCapacity(...args: unknown[]){
     assert.deepEqual(args,[4000000,400000,32,100,10,100,0,16384,0,0n,0n,0]);quotes++;return native;}});
   const ports={readLimits:limits,rowLimits,httpsCredentialResponseHeaderByteLimit:16384,viewsUrl:new URL('file:///authored/views.json'),
     checkInstalledGitHubSourceProfile:(profile: unknown)=>profile,readSite:async()=>site,readGitHubPublication:async()=>publication,

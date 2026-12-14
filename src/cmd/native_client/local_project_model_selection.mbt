@@ -207,19 +207,6 @@ fn LocalProjectPortableModel::checked_environment(
       is Some((provider, _, _)) else {
       stop("LocalProjectBindingsUnavailable")
     }
-    let mut declared = false
-    for index in 0..<self.registry.provider_count() {
-      if self.registry.provider_at(index)
-        is Some((original_name, "openai", None)) &&
-        original_name == provider {
-        declared = true
-        break
-      }
-    }
-    // Only the protected installation selects the credential and route.
-    if !declared {
-      stop("LocalProjectBindingsUnavailable")
-    }
     let mut selected = None
     for index, candidate in installed {
       if candidate.task_id == name && candidate.provider_id == provider {
@@ -228,6 +215,19 @@ fn LocalProjectPortableModel::checked_environment(
       }
     }
     guard selected is Some(configuration) else {
+      stop("LocalProjectBindingsUnavailable")
+    }
+    let mut declared = false
+    for index in 0..<self.registry.provider_count() {
+      if self.registry.provider_at(index) is Some((original_name, kind, None)) &&
+        original_name == provider &&
+        configuration.matches_project_provider(kind) {
+        declared = true
+        break
+      }
+    }
+    // Only the protected installation selects the credential and route.
+    if !declared {
       stop("LocalProjectBindingsUnavailable")
     }
     let extent = @compiler_environment.public_model_task_normalization_construction_extent(

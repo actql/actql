@@ -56,9 +56,21 @@ fn native_saved_plan_reply(
     }
   }
   let prefix = "{\"plan_view\":"
+  let attempts_prefix = "{\"execution_attempts\":"
+  let attempts = saved.execution_attempts
+  let attempts_bytes = match attempts {
+    None => 0L
+    Some(wire) => {
+      guard @scalar.admit_utf8_length(wire, 2147483519) is Ok(length) else {
+        return Err(CapacityExceeded)
+      }
+      attempts_prefix.length().to_int64() + length.to_int64()
+    }
+  }
   let middle = ",\"run_ref\":"
   let suffix = ",\"version\":\"actql-run-plan-view/0.1\"}"
   let bytes = prefix.length().to_int64() +
+    attempts_bytes +
     view_bytes +
     middle.length().to_int64() +
     reference_bytes +
@@ -122,7 +134,14 @@ fn native_saved_plan_reply(
     @encode.end_object(reference)
     let reference = @encode.finish(reference)
     let output = StringBuilder()
-    output.write_string(prefix)
+    match attempts {
+      None => output.write_string(prefix)
+      Some(wire) => {
+        output.write_string(attempts_prefix)
+        output.write_string(wire)
+        output.write_string(",\"plan_view\":")
+      }
+    }
     output.write_string(saved.view)
     output.write_string(middle)
     output.write_string(reference)

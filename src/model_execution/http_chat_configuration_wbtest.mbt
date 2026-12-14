@@ -24,6 +24,25 @@ test "portable Model HTTP route requires the same adopted file identities" {
   assert_eq(route.selector, "authored-alias")
   assert_eq(route.model_id, "deployed-model")
   assert_eq(route.endpoint, "https://models.example/v1/chat/completions")
+  for mode in ["anthropic-messages", "gemini-generate-content"] {
+    let same_original = @utf8.encode(
+      wire.replace(old="chat-completions", new=mode),
+    )
+    assert_eq(
+      read_portable_model_http_chat_file_route(
+        same_original, "models/http", revision, contract, profile, "provider.key",
+        limits,
+      ),
+      Some({ ..route, api_mode: mode, }),
+    )
+    assert_true(
+      read_portable_model_http_chat_file_route(
+        same_original, "models/http", revision, contract, profile, "foreign.key",
+        limits,
+      )
+      is None,
+    )
+  }
   let next = read_portable_model_http_chat_file_route(
     @utf8.encode(wire.replace(old="deployed-model", new="another-model!")),
     "models/http",

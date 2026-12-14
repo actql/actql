@@ -1,10 +1,18 @@
-import type {clientReopenNodeRootFile} from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {createHash} from 'node:crypto';
+import type {clientMeasureNodeRootFile, clientNodeRootFileMetadataVersion, clientReadNodeResultPayload, clientReopenNodeRootFile}
+  from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {isAbsolute} from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {isNodeStoreOwnerArtifact} from '../../../host-common/sqlite-transaction.mjs';
 
-export type RootFileReaderRuntime = Readonly<{clientReopenNodeRootFile: typeof clientReopenNodeRootFile}>;
+export type RootFileReaderRuntime = Readonly<{
+  clientMeasureNodeRootFile: typeof clientMeasureNodeRootFile;
+  clientNodeRootFileMetadataVersion: typeof clientNodeRootFileMetadataVersion;
+  clientReadNodeResultPayload: typeof clientReadNodeResultPayload;
+  clientReopenNodeRootFile: typeof clientReopenNodeRootFile;
+}>;
+
+// The generated MoonBit declaration brands the bigint passed across this boundary.
+type RuntimeInt64 = Parameters<typeof clientNodeRootFileMetadataVersion>[0];
 
 type NativeMethods = Readonly<{
   openFileRoot(path: string): unknown;
@@ -49,10 +57,6 @@ function readMetadata(value: unknown): Metadata {
       (value as Metadata).changedNanos < 0n || (value as Metadata).changedNanos >= 1000000000n) fail('InvalidLocalFileMetadata');
   return Object.freeze(Object.fromEntries(metadataKeys.map(key => [key, (value as Metadata)[key]]))) as Metadata;
 }
-const version = (metadata: Metadata) => 'sha256:' + createHash('sha256').update(JSON.stringify({
-  size: String(metadata.size), modifiedSeconds: String(metadata.modifiedSeconds),
-  modifiedNanos: String(metadata.modifiedNanos),
-})).digest('hex');
 const currentResult = (value: unknown) => {
   if (value === undefined) return;
   if (value instanceof Promise) void value.catch(() => {});
@@ -73,6 +77,8 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
   const call = <Name extends keyof NativeMethods>(name: Name, ...args: Parameters<NativeMethods[Name]>) =>
     Reflect.apply(callbacks[name] as (...args: Parameters<NativeMethods[Name]>) => unknown, native, args);
   const readers = new Set<{close(): unknown}>();
+  const version = (metadata: Metadata) => moon.clientNodeRootFileMetadataVersion(
+    metadata.size as RuntimeInt64, metadata.modifiedSeconds as RuntimeInt64, metadata.modifiedNanos as RuntimeInt64);
   let root: unknown, rootClose: Slot | undefined, closing = false;
   const current = () => {
     if (closing) fail('LocalFileRootClosing');
@@ -183,23 +189,20 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
         // array slot per possible short read, then duplicating them at concat.
         // The caller retains its actual raw-buffer holding until capture ends.
         const bytes = collect ? Buffer.allocUnsafeSlow(Number(metadata.size)) : undefined;
-        const hash = createHash('sha256');
-        // The admitted file size bounds every offset to a safe integer for the Node addon.
-        let offset = 0n;
-        while (offset < metadata.size) {
-          checkContent();
-          const request = Math.min(65536, Number(metadata.size - offset));
-          const position = Number(offset);
-          const chunk = call('fileRootRead', slot.original, position, request);
-          if (!Buffer.isBuffer(chunk) || chunk.length === 0 || chunk.length > request) fail('LocalFileChanged');
-          hash.update(chunk);if (collect) chunk.copy(bytes!, position);
-          offset += BigInt(chunk.length);
-          await yieldTurn(undefined, {signal});
-        }
-        checkContent();
-        if (!equalMetadata(metadata, readMetadata(call('fileRootStat', slot.original)))) fail('LocalFileChanged');
-        return {version: 'sha256:' + hash.digest('hex'),
-          ...(collect ? {bytes} : {})};
+        const capturedVersion = await moon.clientMeasureNodeRootFile({
+          read(offset: number, length: number) {
+            const chunk = call('fileRootRead', slot.original, offset, length);
+            return Buffer.isBuffer(chunk) ? chunk : fail('LocalFileChanged');
+          },
+          check: checkContent,
+          finishVerification() {
+            checkContent();
+            if (!equalMetadata(metadata, readMetadata(call('fileRootStat', slot.original)))) fail('LocalFileChanged');
+          },
+          yieldVerification: () => yieldTurn(undefined, {signal}),
+          copyCaptured: (offset: number, chunk: Uint8Array) => bytes!.set(chunk, offset),
+        }, metadata.size as RuntimeInt64, collect);
+        return {version: capturedVersion, ...(collect ? {bytes} : {})};
       }
       function execute<T>(operation: () => Promise<T>) {
         check();if (flight !== undefined || failure !== undefined) fail('LocalFileReadAlreadyAttempted');
@@ -361,14 +364,11 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
               }
               return undefined;
             }
-            const hash = createHash('sha256');
             const port = {
               read(offset: number, length: number) {
                 const chunk = call('fileRootRead', file.original, offset, length);
                 return Buffer.isBuffer(chunk) ? chunk : fail('LocalFileChanged');
               },
-              hash(bytes: Buffer) {hash.update(bytes);},
-              digest: () => 'sha256:' + hash.digest('hex'),
               reserve: () => reserveRead(size),
               check, assertCurrent,
               finishVerification() {
@@ -382,11 +382,8 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
               yieldVerification: () => yieldTurn(undefined, {signal}),
               deliver: async (bytes: Buffer) => accept!(bytes),
             };
-            const {clientReadNodeResultPayload} = await import(new URL(
-              '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
-              import.meta.url).href) as {clientReadNodeResultPayload(loan: typeof port, size: bigint,
-                digest: string, windowBytes: number, variableWindow: boolean): Promise<string>};
-            const version = await clientReadNodeResultPayload(port, size, digest, windowBytes, currentWindow !== undefined);
+            const version = await moon.clientReadNodeResultPayload(
+              port, size as RuntimeInt64, digest, windowBytes, currentWindow !== undefined);
             return Object.freeze({device, inode, size, digest: version, assertCurrent});
           });
         },

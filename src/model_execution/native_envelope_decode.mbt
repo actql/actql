@@ -161,6 +161,7 @@ fn advance_native_envelope_decode(
           child.facts = Some({
             answer: None,
             provider_model: None,
+            provider_revision: None,
             provider_request_id: None,
             input_tokens: None,
             output_tokens: None,
@@ -171,6 +172,7 @@ fn advance_native_envelope_decode(
             role_seen: false,
             refused: false,
             malformed: false,
+            portable_outcome: None,
           })
           child.frames.push({ source: root, role: RootEnvelope, next: 0, })
           child.phase = ScanNativeEnvelope(root)

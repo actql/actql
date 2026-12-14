@@ -10,8 +10,25 @@ pub fn installed_managed_source_occurrence(
   guard owner.original is Some(original) &&
     physical_equal(original, owner) &&
     owner.ledger is Some(_) &&
-    physical_equal(owner.request, request) &&
-    owner.preparation is Some(PureManaged(_, actual)) &&
+    physical_equal(owner.request, request) else {
+    return Err(ForeignOriginal)
+  }
+  if owner.preparation is Some(PreparationContentManaged(_, actual)) {
+    guard physical_equal(actual, prepared) &&
+      owner.content is KeyedContent(selected, _) &&
+      physical_equal(selected.prepared, prepared) &&
+      @publication_host.client_keyed_direct_acquisition_coordinates(
+        selected.keyed,
+      )
+      is Some((stage, input, task)) &&
+      stage == selected.direct_stage &&
+      input == selected.direct_input &&
+      task == slot else {
+      return Err(ForeignOriginal)
+    }
+    return Ok((stage, input, task))
+  }
+  guard owner.preparation is Some(PureManaged(_, actual)) &&
     physical_equal(actual, prepared) &&
     installed_managed_run_direct_occurrence(owner, slot) is Some(coordinate) else {
     return Err(ForeignOriginal)

@@ -47,6 +47,8 @@ import {validOwnerRefShape, validOwnerCursorShape, validOwnerObservationsShape} 
 export {clientHostOperations} from './client-host.generated.js';
 export {ownCredentialResponseHeaderNames} from './client-host.generated.js';
 export {waitAfterHttpReadFollowUp, waitAfterHttpReadResponse} from './client-host.generated.js';
+export {httpsRequestBodyBudget, httpsDeclaredBodyFits, httpsExactRoute, httpsRoutePrefix, httpsExactRequestBody, httpsListenerPort,
+  httpsListenerProgress, httpsResponseProgress} from './client-host.generated.js';
 // Legacy JSON/YAML spellings remain accepted by the transport Client. The
 // named spellings select the corresponding installed source frontend.
 export const clientSourceFormats: typeof Public.clientSourceFormats = Object.freeze([
@@ -833,3 +835,5 @@ export function validResourcePeek(value: unknown, expected: Readonly<{resourceCo
         ['string', 'boolean'].includes(typeof cell) ||
         typeof cell === 'number' && Number.isFinite(cell)));
 }
+
+export {nodeStartupFilePlatform, nodeStartupStateRoot} from './client-host.generated.js';

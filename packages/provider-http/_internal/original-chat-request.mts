@@ -3,15 +3,15 @@ import {runtimeField, runtimeIsOk} from './compiler-binding.generated.mjs';
 // checks below still validate the complete returned bindings and text.
 interface ProjectionRuntime {
   clientProgramProjectHTTPChatRequest(provider: unknown, request: unknown, model: string,
-    maxBytes: number, maxNodes: number, maxDepth: number, maxFrames: number, maxWork: number): unknown;
+    maxBytes: number, maxNodes: number, maxDepth: number, maxFrames: number, maxWork: number, profile?: unknown): unknown;
 }
 interface ProjectionInput {moon: ProjectionRuntime; admittedProvider: unknown; request: unknown;
   modelId: string; taskCid: string; promptCid: string; outputSchemaCid: string;
-  modelSelector: string; limits: unknown}
+  modelSelector: string; limits: unknown; profile?: unknown}
 // Private preparation consumer only. Common owns interpretation of the
 // original Task, mapped input and strict schema. No SDK or vendor fetch runs.
 export function prepareOriginalHttpChatRequest({moon, admittedProvider, request,
-  modelId, taskCid, promptCid, outputSchemaCid, modelSelector, limits}: ProjectionInput) {
+  modelId, taskCid, promptCid, outputSchemaCid, modelSelector, limits, profile}: ProjectionInput) {
   if (typeof moon?.clientProgramProjectHTTPChatRequest !== 'function' ||
       typeof modelId !== 'string' || modelId.length === 0 ||
       limits === null || typeof limits !== 'object') {
@@ -31,7 +31,7 @@ export function prepareOriginalHttpChatRequest({moon, admittedProvider, request,
   }
   const [maxBytes, maxDepth, maxFrames, maxNodes, maxWork] = values as readonly number[];
   const projected = moon.clientProgramProjectHTTPChatRequest(admittedProvider,
-    request, modelId, maxBytes, maxNodes, maxDepth, maxFrames, maxWork);
+    request, modelId, maxBytes, maxNodes, maxDepth, maxFrames, maxWork, profile);
   if (!runtimeIsOk(projected)) throw new TypeError('HTTPChatOriginalProjectionRefused');
   const value = runtimeField(projected, 0);
   if (runtimeField(value, 1) !== taskCid || runtimeField(value, 2) !== promptCid ||

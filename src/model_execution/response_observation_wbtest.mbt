@@ -5,7 +5,7 @@ test "metadata emission cancellation retires its cursor and original writer" {
     "model-task:risk-score.v1",
   ).unwrap()
   let checked = model_execution_test_output(task)
-  let response = lift_historical_model_response({
+  let response = lift_historical_model_response(task, {
     value: checked.value,
     provider_model: "historical-model",
     provider_request_id: "historical-request",
@@ -13,6 +13,7 @@ test "metadata emission cancellation retires its cursor and original writer" {
     output_tokens: 0L,
     observed_at: "2026-10-11T00:00:00.000Z",
   })
+  assert_true(response is StructuredGeneration(_, _))
   let metadata = @canonical.from_json(
     Json::object({ "opaque": Json::string("e\u0301\r\n".repeat(100)) }),
     32,

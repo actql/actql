@@ -604,6 +604,91 @@ pub fn client_keyed_acquisition_reaches_serialization(
 }
 
 ///|
+/// Bound the original keyed serialization input through unary row borrowers.
+/// The Direct ceiling comes from the checked acquisition that will enforce it.
+/// The keyed side uses the original declared complete-per-key response bound.
+/// None preserves the ordinary conservative quote for other graph shapes.
+pub fn client_keyed_serialization_row_bounds(
+  selected : ClientSerializationPlanGraph,
+  keyed : ClientKeyedAcquisition,
+  direct_rows : Int32,
+  max_work : Int32,
+) -> (Int32, Int32)? {
+  guard direct_rows >= 0 &&
+    max_work > 0 &&
+    client_keyed_acquisition_reaches_serialization(
+      selected.owner,
+      keyed,
+      selected.task,
+      selected.step,
+      max_work~,
+    ) &&
+    @lower.serialization_step(selected.barrier) == selected.step &&
+    client_keyed_direct_acquisition_coordinates(keyed) is Some((_, direct, _)) &&
+    client_keyed_acquisition_coordinates(keyed) is Some((_, _, joined)) else {
+    return None
+  }
+  let join = @acquisition.keyed_source_join(keyed.facts)
+  let right_rows = @environment.lookup_capacity_rows_per_key(
+    @acquisition.keyed_source_capacity(keyed.facts),
+  )
+  guard right_rows > 0L && right_rows <= 2147483647L else { return None }
+  let operation = @acquisition.keyed_join_operation(join)
+  let per_left = match @join.kind(operation) {
+    @join.Inner | @join.Left => right_rows
+    @join.Semi | @join.Anti => 1L
+    _ => return None
+  }
+  let source = @lower.bound_preparation(keyed.owner)
+  guard @lower.node_at(source, selected.step) is Some(serialization) &&
+    @lower.node_input_count(serialization) == 1 &&
+    @lower.node_input_target(serialization, 0) is Some(input) else {
+    return None
+  }
+  let mut before_join = @acquisition.keyed_join_left(join)
+  let mut after_join = input
+  let mut work = max_work
+  while before_join != @pipeline.Input(direct) {
+    if work <= 0 {
+      return None
+    }
+    guard before_join is @pipeline.Step(step) &&
+      step < joined &&
+      @lower.node_at(source, step) is Some(node) &&
+      @lower.node_borrows_rows_without_expansion(node) &&
+      @lower.node_input_target(node, 0) is Some(previous) else {
+      return None
+    }
+    before_join = previous
+    work -= 1
+  }
+  while after_join != @pipeline.Step(joined) {
+    if work <= 0 {
+      return None
+    }
+    guard after_join is @pipeline.Step(step) &&
+      step > joined &&
+      step < selected.step &&
+      @lower.node_at(source, step) is Some(node) &&
+      @lower.node_borrows_rows_without_expansion(node) &&
+      @lower.node_input_target(node, 0) is Some(previous) else {
+      return None
+    }
+    after_join = previous
+    work -= 1
+  }
+  let rows = direct_rows.to_int64() * per_left
+  // Even a Semi/Anti join can hold every right row admitted for a key.
+  // The output limit cannot price any of these intermediate rows.
+  let peak_rows = direct_rows.to_int64() * right_rows
+  if peak_rows <= 2147483647L {
+    Some((peak_rows.to_int(), Int32::min(selected.max_rows, rows.to_int())))
+  } else {
+    None
+  }
+}
+
+///|
 /// The checked edge ports prove ancestry, including across a real Stage input.
 /// A keyed suffix additionally retains one exact nominal lowered owner. The
 /// decreasing task order and shared work cursor bound the scan without a new

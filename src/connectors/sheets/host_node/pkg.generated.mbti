@@ -54,6 +54,8 @@ pub fn sheets_clear_request_json(@catalog.ClearRangeBinding, @catalog.ClearRange
 
 pub fn sheets_clear_target_matches(@catalog.ClearRangeBinding, String) -> Bool
 
+pub fn sheets_grid_http_request(String, String) -> SheetsReadRequestWire
+
 pub fn sheets_grid_page_json(Bytes, String, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> String
 
 pub fn sheets_grid_read_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
@@ -102,6 +104,8 @@ pub fn sheets_range_request_cid(@catalog.RangeBinding, @catalog.RangeRequest) ->
 
 pub fn sheets_range_request_json(@catalog.RangeBinding, @catalog.RangeRequest) -> Result[String, @catalog.RangeFailure]
 
+pub fn sheets_range_target_http_request(String) -> SheetsReadRequestWire
+
 pub fn sheets_range_target_matches(@catalog.RangeBinding, String) -> Bool
 
 pub fn sheets_tabs_column_names() -> Array[String]
@@ -123,6 +127,8 @@ pub fn sheets_update_request_json(String, String, Int32, Int32, Int32, Int32, In
 // Errors
 
 // Types and methods
+#external
+pub type SheetsReadRequestWire
 
 // Type aliases
 

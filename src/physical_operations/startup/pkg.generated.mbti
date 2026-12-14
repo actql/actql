@@ -1,0 +1,39 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/physical_operations/startup"
+
+// Values
+pub fn compiled_platform_name(Int32) -> String?
+
+pub fn first_unsupported_library_abi(String, Int32, (Int32) -> String, (String) -> Double) -> Int32
+
+pub fn installed_executable_abi_available(String, String, String, (String) -> Double) -> Bool
+
+pub fn launcher_platform_name(String, String, String) -> String
+
+pub fn library_abi_key(String) -> String
+
+pub fn native_absolute_path(String) -> Bool
+
+pub fn native_state_location(String?, String?) -> Result[(String, String), StateRootIssue]
+
+pub fn node_files_platform_name(String, String) -> String?
+
+pub fn node_state_location(String?, (String) -> String, (String) -> String) -> String?
+
+pub fn runtime_http_library_name(String, Bool) -> String
+
+pub fn runtime_system_dependency(String, String, Bool) -> Bool
+
+pub fn valid_abi_version(String) -> Bool
+
+// Errors
+
+// Types and methods
+pub(all) enum StateRootIssue {
+  InvalidStateDirectory
+  HomeUnavailable
+}
+
+// Type aliases
+
+// Traits

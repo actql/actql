@@ -69,6 +69,26 @@ pub fn client_program_start_original_infer_observation_issuance(
 }
 
 ///|
+/// Measure the completed original before borrowing its publication metadata space.
+#export_name("clientProgramOriginalInferObservationWorkspace")
+pub fn client_program_original_infer_observation_workspace(
+  active : @infer_host.Execution,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
+  max_work : Int32,
+) -> Result[Int64, @infer_host.Issue] {
+  match
+    @infer_host.original_observation_issuance_metadata_bytes(active, {
+      max_slots,
+      max_wire_bytes,
+      max_work,
+    }) {
+    Some(bytes) => Ok(bytes)
+    None => Err(InvalidAdvance)
+  }
+}
+
+///|
 pub fn client_program_start_complete_original_infer_observation_issuance(
   active : Array[@infer_host.Execution],
   capacity : @model.OriginalModelPublicationCapacity,

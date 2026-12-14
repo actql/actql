@@ -464,8 +464,7 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
     }
     let body_bytes = request.body()
     control_bytes += body_bytes.length().to_int64()
-    if request.request_method() == "POST" &&
-      request.path() == "/v1/coordinator/output-plan" &&
+    if request.matches("POST", "/v1/coordinator/output-plan") &&
       request.peer_fingerprint() == admin_fingerprint {
       if body_bytes != b"{}" {
         reply(server, request, 400, "{\"error\":\"invalid_request\"}")

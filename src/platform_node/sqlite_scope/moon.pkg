@@ -5,4 +5,5 @@ pkgtype(kind: "foreign_library")
 import {
   "actql/actql/capacity_arithmetic" @arithmetic,
   "actql/actql/sqlite_journal_batch" @batch,
+  "actql/actql/platform_node/unkeyed_crypto" @crypto,
 }

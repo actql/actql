@@ -63,6 +63,7 @@ type ReadOptions = Readonly<{
   moon: Runtime; prepared: unknown; rowRun: Frame; job: unknown; limits: BigQueryLimits;
   authorizationFor(sequence: number): unknown;
   credential: Credential; verifyRead(): unknown; withOriginalJob(job: OriginalJob, send: () => Promise<void>): unknown;
+  beginPhysicalAttempt?(): void;
   signal?: AbortSignal; callResource?: typeof callHttpsCredentialResource;
 }>;
 
@@ -98,7 +99,7 @@ type BigQueryHttpPorts = Readonly<{
 }>;
 
 export async function readBigQuerySqlApi({moon, prepared, rowRun, job, limits,
-  authorizationFor, credential, verifyRead, withOriginalJob, signal,
+  authorizationFor, credential, verifyRead, withOriginalJob, beginPhysicalAttempt, signal,
   callResource = callHttpsCredentialResource}: ReadOptions) {
   // This private trusted assembly port must bind the same accepted Run/task,
   // Store epoch and actual prepared occurrence. It confirms the original CAS
@@ -140,7 +141,7 @@ export async function readBigQuerySqlApi({moon, prepared, rowRun, job, limits,
     send(authorization, method, path, body, maxRequestBytes, maxResponseBytes) {
       return invokeScopedCredentialOperation({authorization,
         credential: Object.freeze({...physicalCredential, binding, currentBeforeSend: verifyRead}),
-        callResource, operation: BIGQUERY_SQL_READ_OPERATION, method, path,
+        callResource, beginPhysicalAttempt, operation: BIGQUERY_SQL_READ_OPERATION, method, path,
         ...(body === undefined || body === null ? {} : {body}),
         headers: [['user-agent', 'actql-bigquery/0.1']], responseHeaders: ['content-encoding'],
         maxRequestBytes, maxResponseBytes, signal}) as Promise<ResourceResponse>;

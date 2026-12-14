@@ -1,35 +1,62 @@
 ///|
-// Private response custody for bounded checking and capture. The synchronous
-// provider API remains unchanged; restored records use the original typed
-// observation reader. Neither branch grants dispatch or profile authority.
-priv struct ModelObservedResponse {
-  value : @admitted.Value
-  observation : @publication.ModelCaptureObservation
+/// In-process answer at the common Model execution boundary. Each case holds
+/// the same admitted value and provider observation used by capture. The
+/// Decision case retains the typed answers without rendering generated text.
+pub enum ModelTaskResult {
+  StructuredGeneration(@admitted.Value, @publication.ModelCaptureObservation)
+  TypedDecision(@admitted.Value, @publication.ModelCaptureObservation)
+}
+
+///|
+fn ModelTaskResult::value(self : ModelTaskResult) -> @admitted.Value {
+  match self {
+    StructuredGeneration(value, _) | TypedDecision(value, _) => value
+  }
+}
+
+///|
+fn ModelTaskResult::observation(
+  self : ModelTaskResult,
+) -> @publication.ModelCaptureObservation {
+  match self {
+    StructuredGeneration(_, observation) | TypedDecision(_, observation) =>
+      observation
+  }
+}
+
+///|
+fn observe_model_task_result(
+  task : @environment.ModelTaskContract,
+  value : @admitted.Value,
+  observation : @publication.ModelCaptureObservation,
+) -> ModelTaskResult {
+  match @environment.model_task_kind(task) {
+    @environment.StructuredGenerate => StructuredGeneration(value, observation)
+    @environment.Decision => TypedDecision(value, observation)
+  }
 }
 
 ///|
 fn lift_historical_model_response(
+  task : @environment.ModelTaskContract,
   response : ModelResponse,
-) -> ModelObservedResponse {
-  {
-    value: response.value,
-    observation: {
-      origin: @publication.HistoricalAdmitted,
-      provider_model: Some(response.provider_model),
-      provider_revision: None,
-      provider_request_id: Some(response.provider_request_id),
-      gateway_request_id: None,
-      input_tokens: Some(response.input_tokens),
-      output_tokens: Some(response.output_tokens),
-      provider_finish_reason: None,
-      historical_finish_reason: Some("stop"),
-      response_profile_cid: None,
-      response_complete: None,
-      raw_response_artifact_cid: None,
-      provider_metadata: None,
-      observed_at: response.observed_at,
-    },
-  }
+) -> ModelTaskResult {
+  observe_model_task_result(task, response.value, {
+    origin: @publication.HistoricalAdmitted,
+    provider_model: Some(response.provider_model),
+    provider_revision: None,
+    provider_request_id: Some(response.provider_request_id),
+    gateway_request_id: None,
+    input_tokens: Some(response.input_tokens),
+    output_tokens: Some(response.output_tokens),
+    provider_finish_reason: None,
+    historical_finish_reason: Some("stop"),
+    response_profile_cid: None,
+    response_complete: None,
+    raw_response_artifact_cid: None,
+    provider_metadata: None,
+    observed_at: response.observed_at,
+  })
 }
 
 ///|

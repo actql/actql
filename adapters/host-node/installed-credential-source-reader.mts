@@ -25,6 +25,7 @@ type ReadOptions = Readonly<Record<string, unknown> & {
   verifyRead(): unknown;
   authorizationFor(index: number): unknown;
   chargePage(body: ArrayBufferView): unknown;
+  beginPhysicalAttempt?(): void;
 }>;
 type ReadResult = Readonly<{pages: number; rowCount: number}>;
 type Reader = Readonly<{
@@ -216,6 +217,8 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
       let authorizationFor: Method | undefined = ownMethod(options, 'authorizationFor');
       let authorizeReadChild = managedSequence ? ownMethod<Issued | undefined>(options, 'authorizeReadChild') : undefined;
       let chargePage: Method | undefined = ownMethod(options, 'chargePage');
+      let beginPhysicalAttempt = transfer === undefined
+        ? ownMethod<void>(options, 'beginPhysicalAttempt', true) : undefined;
       let consumePage = ownMethod(options, 'consumePage', managedSequence);
       let consumeObservation = ownMethod(options, 'consumeObservation', !managedSequence);
       let consumePageWire = ownMethod(options, 'consumePageWire', true);
@@ -296,7 +299,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
           responses = undefined;
           acquisition = closeBinding = retireBinding = selected = selectedSite = signal = stop = primary = undefined;
           provider = fetchPage = decodePage = runSequence = providerRetire = responseCapacity = onError = setupFailure = undefined;
-          verifyRead = authorizationFor = authorizeReadChild = chargePage = consumeObservation = consumePage = consumePageWire = consumeProjectedPage = consumeValues = reserveResponseCapacity = reserveTransferCapacity = transportFailure = undefined;
+          verifyRead = authorizationFor = authorizeReadChild = chargePage = beginPhysicalAttempt = consumeObservation = consumePage = consumePageWire = consumeProjectedPage = consumeValues = reserveResponseCapacity = reserveTransferCapacity = transportFailure = undefined;
           retired = true; readers.delete(handle);
           return true;
         } finally {cleanupRunning = false;}
@@ -394,6 +397,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
       function sourceResource(input: Readonly<Record<string, unknown>>, verifyCurrent: () => Promise<void>) {
         return Reflect.apply(callResource!, selectedSite!.site, [{...input,
           currentBeforeSend: () => beforeSourceSend(verifyCurrent),
+          ...(beginPhysicalAttempt === undefined ? {} : {beginPhysicalAttempt}),
           ...(transfer === undefined ? {} : {observeResponseBytes(count: number) {
             confirmedTransfer(transfer.observe, responseBorrow, BigInt(count));
           }}),

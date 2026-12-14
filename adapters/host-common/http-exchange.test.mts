@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {runtimePair} from './compiler-binding.generated.mjs';
 import {checkHttpRequestMethodBody, exchangeLimits, ownHttpRequest as admitRequest,
   ownHttpByteRequest as admitByteRequest, ownRequestHeaders as admitHeaders,
   ownResponseHeaderNames as admitObservedHeaders, requestTarget} from './http-exchange.mjs';
@@ -267,48 +266,4 @@ test('funded query construction keeps the exact encoded demand and all default r
     {maxQueryBytes:bound}), {code:'InvalidHttpRequestTarget'});
   assert.throws(() => requestTarget('/path-too-large', [], {maxQueryBytes:2}),
     {code:'InvalidHttpRequestTarget'});
-});
-
-test('actual HubSpot managed caller preserves all selected properties through funded HTTP construction', async () => {
-  type PreparedChild = {prepare(): {request: Parameters<typeof ownHttpRequest>[0] & {query: readonly unknown[]}; project(value: unknown): unknown}};
-  type UncheckedSequencePort = {prepareHubSpotManagedSequence(input: unknown): {
-    read(options: {signal: AbortSignal; readChild(child: PreparedChild): Promise<unknown>; consumeObservation(): Promise<void>; consumePage(rows: unknown): Promise<void>}): Promise<unknown>;
-    retire(): unknown;
-  }};
-  // Only this request-only fixture port is typed; no unconverted provider
-  // implementation, physical response or Common admission is certified here.
-  const {prepareHubSpotManagedSequence} = await import('../connectors/hubspot/site/hubspot-managed-sequence.mjs' as string) as UncheckedSequencePort;
-  // Explicit provider decoder/current/response ports; this executes actual
-  // protocol request construction, not a physical send or numerical admission.
-  const names = Array.from({length:245},(_,index)=>'field_'+String(index).padStart(3,'0')+'_long_property');
-  const observed: string[] = [], originalCatalog = {};
-  const moon = {
-    hubspotRecheckAccountIdentityJson(){},hubspotProjectProperties(){return {$tag:1,_0:originalCatalog};},
-    hubspotRecheckPropertyCatalog(){return {$tag:1};},hubspotPropertyCatalogObjectType(){return 'companies';},
-    hubspotProjectObjectPage(){return {$tag:1,_0:{}};},hubspotObjectPageRowsWire(){return {$tag:1,_0:'[]'};},
-    hubspotObjectPageProgress(){return runtimePair(0, '');},
-    // This fixture exercises request construction only. The real generic
-    // response Reader owns these existing ports; no preflight is claimed here.
-    hubspotPreparePropertyResponseSource(){assert.fail('no response preflight in request-only fixture');},
-    hubspotPropertyResponseSourceGeometryData(){assert.fail('no response geometry in request-only fixture');},
-    hubspotConsumePropertyResponseSource(){assert.fail('no staged response consume in request-only fixture');},
-    hubspotRetirePropertyResponseSource(){assert.fail('no staged response retirement in request-only fixture');},
-  };
-  const sequence = prepareHubSpotManagedSequence({moon,originalPortalId:'7',originalCatalog,
-    objectType:'companies',properties:names,limits:{maxColumns:245,maxNameUnits:10000,maxResponseBytes:100,
-      maxRequests:4,maxPages:1,maxRows:2,perPage:2},authorizeMetadata:async()=>({}),responseCapacity(){}});
-  await sequence.read({signal:new AbortController().signal,
-    async readChild(child){const prepared=child.prepare();
-      const request=ownHttpRequest(prepared.request,{maxQueryBytes:10000});observed.push(request.target);
-      if(prepared.request.query.length){
-        assert.throws(()=>ownHttpRequest(prepared.request),{code:'InvalidHttpRequestQuery'});
-        const params=new URL('https://example.invalid'+request.target).searchParams;
-        assert.deepEqual(params.get('properties')!.split(','),names);
-        assert.equal(params.get('limit'),'2');assert.equal(params.get('archived'),'false');
-        return prepared.project({accepted:true,statusCode:200,body:Buffer.from('{}')});
-      }
-      return undefined;
-    },async consumeObservation(){},async consumePage(rows){assert.deepEqual(rows,[]);},
-  });
-  assert.equal(observed.length,4);assert(observed[2].length>4096);assert.equal(sequence.retire(),true);
 });

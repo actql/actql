@@ -26,7 +26,6 @@ type NativeRunIndex<Contract extends PublicationContract> = Readonly<{
 type RunMetadataDirectories = Readonly<{
   attemptsDirectory: string;
   deliveriesDirectory: string;
-  manifestReadsDirectory: string;
   retentionExtensionsDirectory: string;
 }>;
 type RunMetadataPorts<Contract extends PublicationContract> =
@@ -44,7 +43,7 @@ type RunMetadataPorts<Contract extends PublicationContract> =
 
 export function createRunMetadataInventory<Contract extends PublicationContract>(
   configuration: Readonly<{maxObjectBytes: number}>,
-  {attemptsDirectory, deliveriesDirectory, manifestReadsDirectory, retentionExtensionsDirectory}: RunMetadataDirectories,
+  {attemptsDirectory, deliveriesDirectory, retentionExtensionsDirectory}: RunMetadataDirectories,
   recordNamePattern: RegExp,
   deliveryStarts: Map<string, StoredProgress<Contract>>,
   contractControl: Readonly<{deliverySuccessValid(attempt: Contract, receipt: Contract, record: Contract): unknown}>,
@@ -136,16 +135,6 @@ export function createRunMetadataInventory<Contract extends PublicationContract>
         if (recordValue.result_delivery_receipt_cid !== undefined) {
           collected.add(recordValue.result_delivery_receipt_cid);
         }
-      }
-    }
-    for (const name of await readdir(manifestReadsDirectory)) {
-      if (!/^[0-9a-f]{64}$/u.test(name)) {
-        fail('InvalidManifestReadStore');
-      }
-      const grantCid = `sha256:${name}`;
-      const grant = await readContract(grantCid, 'manifest_read_grant');
-      if ((grant.value as RunBoundContract).run_definition_cid === runDefinitionCid) {
-        collected.add(grantCid);
       }
     }
     const extensionRoot = retentionExtensionDirectory(keyHash);
@@ -269,20 +258,6 @@ export function createRunMetadataInventory<Contract extends PublicationContract>
     for (const [attemptCid,progress] of deliveryStarts) {
       if (progress.runCid === runDefinitionCid) deliveryStarts.delete(attemptCid);
     }
-    for (const name of await readdir(manifestReadsDirectory)) {
-      if (!/^[0-9a-f]{64}$/u.test(name)) {
-        fail('InvalidManifestReadStore');
-      }
-      const grant = await readContract(
-        `sha256:${name}`, 'manifest_read_grant',
-      );
-      if ((grant.value as RunBoundContract).run_definition_cid === runDefinitionCid) {
-        await rm(resolve(manifestReadsDirectory, name), {
-          recursive: true, force: false,
-        });
-      }
-    }
-    await syncDirectory(manifestReadsDirectory);
     try {
       await rm(retentionExtensionDirectory(keyHash), {
         recursive: true, force: false,

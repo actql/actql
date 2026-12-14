@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as moon from '../../../../_build/js/release/build/connectors/hubspot/host_node/host_node.js';
+import {fixtureHttpValidation} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import {createHubSpotUpdateObservationAdapter} from './hubspot-update-observations.mjs';
 import type {HubSpotReadSlot, HubSpotUpdateObservationFailure} from './hubspot-update-observations.mjs';
 import type {HubSpotResponse} from '../site/hubspot-account-read.mjs';
@@ -9,24 +11,35 @@ type Describe = Parameters<ReturnType<typeof createHubSpotUpdateObservationAdapt
 // same-token reductions are separately checked by the real MoonBit cases.
 function fixture({refuseAfter=false}={}){
   const originalCatalog={},freshCatalog={},target={},checks: unknown[]=[],outputs: {slot: HubSpotReadSlot; result: unknown}[]=[],retired: unknown[]=[];
-  let sequence=0;
+
   const ok=(value?: unknown)=>({$tag:1,_0:value});
   const native={
     hubspotRecheckAccountIdentityJson:()=>JSON.stringify({account:{portalId:'7',responseSha256:'a'.repeat(64)}}),
-    hubspotProjectProperties:()=>ok(freshCatalog),
-    hubspotRecheckPropertyCatalog(a: unknown,b: unknown){assert.equal(a,originalCatalog);assert.equal(b,freshCatalog);checks.push(b);if(refuseAfter&&checks.length===3)throw new Error('changed full Catalog');return ok();},
+    hubspotRequireHttpReadStatus: moon.hubspotRequireHttpReadStatus,
+    hubspotHttpPropertiesPath: moon.hubspotHttpPropertiesPath,
+    hubspotHttpTargetRequest: moon.hubspotHttpTargetRequest,
+    hubspotHttpEffectReadUsesTargetGate: moon.hubspotHttpEffectReadUsesTargetGate,
+    hubspotRunHttpDescription: moon.hubspotRunHttpDescription,
+    hubspotRunHttpTargets: moon.hubspotRunHttpTargets,
     hubspotPropertyCatalogObjectType:()=> 'companies',hubspotRecordReadBody:()=> '{}',
     hubspotRecheckRecordReadRequest:()=>ok(),hubspotProjectRecordRead:()=>ok({}),
     hubspotRecordReadWire:()=> '[{"id":"one","properties":{"name":"before"}}]',
-    hubspotPreparePropertyResponseSource:()=>ok({cursor:++sequence}),
-    hubspotPropertyResponseSourceGeometryData:()=> [2],hubspotConsumePropertyResponseSource:()=>ok(freshCatalog),
-    hubspotRetirePropertyResponseSource:(source: unknown)=>{retired.push(source);},
+    hubspotOpenPropertyHttpRead(catalog: unknown, slot: HubSpotReadSlot) {
+      assert.equal(catalog,originalCatalog); return {slot};
+    },
+    hubspotPreparePropertyHttpRead:()=>Object.freeze([2]),
+    hubspotConsumePropertyHttpRead(read: {slot: HubSpotReadSlot}) {
+      checks.push(freshCatalog);
+      if(refuseAfter && read.slot==='schema-after') throw new Error('changed full Catalog');
+      return ok(read.slot==='schema-after'?undefined:freshCatalog);
+    },
+    hubspotRetirePropertyHttpRead:(source: unknown)=>{retired.push(source);},
   };
   const original=Object.freeze({catalog:originalCatalog,resource:'companies',mappingCid:'mapping',mappingRef:'ref'});
   const member={kind:'update',resource:'companies',mapping:{mappingCid:'mapping',mappingRef:'ref'}} satisfies Describe['member'];
   const limits=Object.fromEntries(['maxResponseBytes','maxRequestBytes','maxNodes','maxDepth','maxProperties','maxNameUnits','maxRows','maxColumns','maxCursorUnits','maxValueNodes','maxValueTextBytes','maxOutputBytes','maxOutputNodes','maxOutputDepth','maxRequestNodes','maxRequestDepth'].map(x=>[x,32]));limits.maxRows=1;
   const adapter=createHubSpotUpdateObservationAdapter({moon:native,portalId:'7',installedFor:()=>original,
-    requests:{requestFacts:()=>({target:'one'}),nativeTargetRead:()=>target,objectType:()=> 'companies'},limits});
+    requests:{requestFacts:()=>({target:'one'}),nativeTargetRead:()=>target,objectType:()=> 'companies'},limits,requestValidation:fixtureHttpValidation});
   const options={member,authorizationFor:()=>({grant:{},useId:'use'}),verify:async()=>{},
     async readChild(auth,input,row,slot,consume){
       const body=Buffer.from('{}'),response={accepted:true,statusCode:200,body,headers:[]} as unknown as HubSpotResponse;

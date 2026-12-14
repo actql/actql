@@ -3,6 +3,8 @@ supported_targets = "js"
 pkgtype(kind: "foreign_library")
 
 import {
+  "actql/actql/physical_operations/startup",
+  "actql/actql/https_server_operation" @https,
   "actql/actql/client_wire_policy" @policy,
   "actql/actql/connector_io" @http,
 }

@@ -205,7 +205,24 @@ pub fn update_ascii_range(
     h.closed = true
     raise InvalidAsciiRange
   }
-  admit_length(h, (end - start).to_uint64())
+  let length = end - start
+  admit_length(h, length.to_uint64())
+  let used = h.used
+  if length < 64 - used {
+    // The span cannot complete this block. Keep the same left-to-right
+    // ASCII admission and record the accepted prefix if a unit is rejected.
+    for offset in 0..<length {
+      let unit = input[start + offset].to_int()
+      if unit >= 128 {
+        h.used = used + offset
+        h.closed = true
+        raise InvalidAsciiRange
+      }
+      h.block[used + offset] = unit.to_byte()
+    }
+    h.used = used + length
+    return
+  }
   let mut index = start
   while h.used != 0 && index < end {
     let unit = input[index].to_int()

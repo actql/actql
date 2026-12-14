@@ -17,6 +17,16 @@ type SourceBindingAdapter<Prepared> = Readonly<{
 type Source<Occurrence extends object, Prepared extends PreparedSource> = Readonly<{
   occurrence: Occurrence; prepared: Prepared; adapter: SourceBindingAdapter<Prepared>;
 }>;
+type SourceFacts = Readonly<{
+  sourceRef: string; sourceContractCid: string; carrierSchemaContractCid: string;
+  sourceDataPolicyCid: string; dataClassification: string; sourceViewContractCid: string;
+}>;
+type KeyedSourceOriginal = Readonly<{
+  occurrence: Readonly<{stage: number; input: number; task: number}>;
+  prepared: PreparedSource & Readonly<{checkedSource: SourceFacts &
+    Readonly<{selectionCid: string; programCid: string; parametersCid: string}>}>;
+  installationBinding: InstallationBinding;
+}>;
 const fail: () => never = () => { throw Object.assign(new Error('InstalledSourcePreparationMismatch'),
   {code: 'InstalledSourcePreparationMismatch'}); };
 const keys = (value: unknown, expected: string): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
@@ -39,7 +49,8 @@ export function validBoundSourceOccurrence(item: CandidateOccurrence | null | un
       [item.stage, item.input, item.task, item.computeTask ?? item.task].every(value => Number.isSafeInteger(value) && (value as number) >= 0) &&
       item.task === index
     : keys(item, 'stage,input,task,checkedSource,readTuple,physicalBinding,installationBinding') &&
-      item.stage === index && item.input === 0 && item.task === index;
+      item.stage === index && Number.isSafeInteger(item.input) && (item.input as number) >= 0 &&
+      item.task === index;
   const identity = whole
     ? keys(source, 'sourceInput,sourceRef,sourceContractCid,carrierSchemaContractCid,sourceDataPolicyCid,dataClassification,sourceViewContractCid') &&
       Array.isArray(source.sourceInput) && source.sourceInput.length === 2 && source.sourceInput.every(cid)
@@ -71,15 +82,12 @@ export function ordinarySourceDescriptors<Occurrence extends object, Prepared ex
 
 export function captureOrdinarySourceOriginals<Prepared extends PreparedSource>(sources: readonly Source<Readonly<{
   stage: number; input: number; task: number; computeTask?: number;
-}>, Prepared>[], environmentCid: string) {
+}>, Prepared>[], environmentCid: string, keyed?: KeyedSourceOriginal) {
   const descriptors = ordinarySourceDescriptors(sources);
   const acquisitions = descriptors.map((item, index) => {
     if (!validBoundSourceOccurrence(item as unknown as CandidateOccurrence, index) ||
         !validInstallationBinding(item.installationBinding)) fail();
-    const source = item.checkedSource as Readonly<{
-      sourceRef: string; sourceContractCid: string; carrierSchemaContractCid: string;
-      sourceDataPolicyCid: string; dataClassification: string; sourceViewContractCid: string;
-    }> & (Readonly<{sourceInput: readonly string[]}> |
+    const source = item.checkedSource as SourceFacts & (Readonly<{sourceInput: readonly string[]}> |
       Readonly<{requirementCid: string; inputContractCid: string; outputContractCid: string}>);
     const installed = item.installationBinding;
     return Object.freeze({
@@ -96,8 +104,25 @@ export function captureOrdinarySourceOriginals<Prepared extends PreparedSource>(
       connector_revision: installed.connectorRevision, binding_cid: installed.bindingCid,
     });
   });
+  const legacy = {version: BOUND_SOURCE_INVENTORY, environmentCid, acquisitions: descriptors};
+  if (keyed !== undefined) {
+    const {occurrence, prepared, installationBinding} = keyed;
+    const source = prepared.checkedSource;
+    acquisitions.push(Object.freeze({
+      coordinates: Object.freeze([occurrence.stage, occurrence.input, occurrence.task]),
+      source_ref: source.sourceRef, source_contract_cid: source.sourceContractCid,
+      carrier_schema_contract_cid: source.carrierSchemaContractCid,
+      source_data_policy_cid: source.sourceDataPolicyCid, data_classification: source.dataClassification,
+      source_view_contract_cid: source.sourceViewContractCid, whole_input: false,
+      selection_cids: Object.freeze([source.selectionCid, source.programCid, source.parametersCid]),
+      read_tuple_cid: valueCid(prepared.readTuple), physical_binding_cid: valueCid(prepared.physicalBinding),
+      connector_id: installationBinding.connectorId, connector_registration: installationBinding.connectorRegistration,
+      connector_revision: installationBinding.connectorRevision, binding_cid: installationBinding.bindingCid,
+    }));
+  }
   return Object.freeze({originals: Object.freeze({environment_cid: environmentCid, acquisitions: Object.freeze(acquisitions)}),
-    legacyInventory: canonicalJson({version: BOUND_SOURCE_INVENTORY, environmentCid, acquisitions: descriptors},
+    legacyInventory: canonicalJson(keyed === undefined ? legacy : {...legacy, acquisitions: [...descriptors,
+      {...keyed.occurrence, ...keyed.prepared, installationBinding: keyed.installationBinding}]},
       {dataKeys: true})});
 }
 

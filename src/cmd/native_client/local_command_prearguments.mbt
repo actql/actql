@@ -22,11 +22,8 @@ extern "C" fn command_compiled_platform_ffi() -> Int32 = "actql_native_client_co
 
 ///|
 fn command_compiled_platform_matches(platform : String) -> Bool {
-  match command_compiled_platform_ffi() {
-    1 => platform == "darwin-arm64"
-    2 => platform == "linux-x64-gnu"
-    _ => false
-  }
+  @startup.compiled_platform_name(command_compiled_platform_ffi()) ==
+  Some(platform)
 }
 
 ///|

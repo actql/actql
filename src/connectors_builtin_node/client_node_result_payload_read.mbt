@@ -10,13 +10,10 @@ extern "js" fn NodeResultPayloadReader::read_bytes(
 ) -> Bytes = "(reader, offset, window) => reader.read(Number(offset), window)"
 
 ///|
-extern "js" fn NodeResultPayloadReader::hash_bytes(
-  self : Self,
-  bytes : Bytes,
-) -> Unit = "(reader, bytes) => reader.hash(bytes)"
-
-///|
-extern "js" fn NodeResultPayloadReader::finish_hash(self : Self) -> String = "reader => reader.digest()"
+priv struct NodeResultPayloadProof {
+  reader : NodeResultPayloadReader
+  hash : @node_crypto.Sha256Hasher
+}
 
 ///|
 extern "js" fn NodeResultPayloadReader::reserve(self : Self) -> Unit = "reader => reader.reserve()"
@@ -39,6 +36,13 @@ extern "js" fn NodeResultPayloadReader::window(self : Self) -> Int32 = "reader =
 extern "js" fn NodeResultPayloadReader::yield_verification(
   self : Self,
 ) -> @js_async.Promise[Unit] = "reader => reader.yieldVerification()"
+
+///|
+extern "js" fn NodeResultPayloadReader::copy_captured(
+  self : Self,
+  offset : Int64,
+  bytes : Bytes,
+) -> Unit = "(reader, offset, bytes) => reader.copyCaptured(Number(offset), bytes)"
 
 ///|
 extern "js" fn NodeResultPayloadReader::deliver(
@@ -100,7 +104,7 @@ extern "js" fn settle_node_result_payload_read(
 ) -> @js_async.Promise[String] = "(work, finish) => work.then(finish)"
 
 ///|
-extern "js" fn throw_node_result_payload_read(
+extern "js" fn throw_node_result_payload_string_error(
   cause : @node_journal.HostError,
 ) -> String = "cause => { throw cause; }"
 
@@ -119,33 +123,33 @@ fn node_result_payload_read_issue(issue : Error) -> @node_journal.HostError {
 }
 
 ///|
-impl @payload.PayloadReader for NodeResultPayloadReader with fn read_payload(
+impl @payload.PayloadReader for NodeResultPayloadProof with fn read_payload(
   self,
   offset,
   window,
 ) {
   {
-    bytes: node_result_payload_io(() => self.read_bytes(offset.value(), window)),
+    bytes: node_result_payload_io(() => {
+      self.reader.read_bytes(offset.value(), window)
+    }),
     eof: false,
   }
 }
 
 ///|
-impl @payload.PayloadReader for NodeResultPayloadReader with fn hash_payload(
+impl @payload.PayloadReader for NodeResultPayloadProof with fn hash_payload(
   self,
   bytes,
 ) {
-  node_result_payload_io(() => self.hash_bytes(bytes))
+  node_result_payload_io(() => self.hash.update(bytes))
 }
 
 ///|
-impl @payload.PayloadReader for NodeResultPayloadReader with fn payload_digest(
+impl @payload.PayloadReader for NodeResultPayloadProof with fn payload_digest(
   self,
 ) {
-  match
-    @payload.PayloadDigest::admit(
-      node_result_payload_io(() => self.finish_hash()),
-    ) {
+  let digest = node_result_payload_io(() => self.hash.finish())
+  match @payload.PayloadDigest::admit("sha256:" + @sha.hex_bytes(digest)) {
     Some(digest) => digest
     None => raise ResultReadOriginalChanged
   }
@@ -165,8 +169,76 @@ fn node_payload_window(
 }
 
 ///|
+fn node_result_payload_outcome(
+  outcome : NodeResultPayloadReadOutcome,
+) -> String {
+  match outcome {
+    Ok(actual) => actual
+    Err(cause) => throw_node_result_payload_string_error(cause)
+  }
+}
+
+///|
+/// Hash a Local File's admitted contents and optionally copy the original
+/// bytes into the caller's allocated buffer in their original order.
+#export_name("clientMeasureNodeRootFile")
+pub fn client_measure_node_root_file(
+  reader : NodeResultPayloadReader,
+  size : Int64,
+  collect : Bool,
+) -> @js_async.Promise[String] {
+  let work = @js_async.Promise::from_async(() => {
+    Ok(measure_node_root_file(reader, size, collect)) catch {
+      issue => Err(node_result_payload_read_issue(issue))
+    }
+  })
+  settle_node_result_payload_read(work, node_result_payload_outcome)
+}
+
+///|
+async fn measure_node_root_file(
+  reader : NodeResultPayloadReader,
+  size : Int64,
+  collect : Bool,
+) -> String {
+  guard @payload.PayloadByteCount::admit(size) is Some(bytes) else {
+    raise InvalidResultReadOriginal
+  }
+  let original : NodeResultPayloadProof = {
+    reader,
+    hash: node_result_payload_io(() => @node_crypto.sha256_hasher()),
+  }
+  hash_node_result_payload(original, bytes, 65536, collect).wire()
+}
+
+///|
+async fn hash_node_result_payload(
+  original : NodeResultPayloadProof,
+  bytes : @payload.PayloadByteCount,
+  first_window : Int32,
+  collect : Bool,
+) -> @payload.PayloadDigest {
+  let reader = original.reader
+  let proof = @payload.PayloadReadCursor::new(bytes)
+  let mut copied = 0L
+  while proof.window(first_window) is Some(window) {
+    node_result_payload_io(() => reader.check_verification())
+    guard proof.verify_next(original, window) is Ok(chunk) else {
+      raise ResultReadChanged
+    }
+    if collect {
+      node_result_payload_io(() => reader.copy_captured(copied, chunk.bytes))
+      copied += chunk.bytes.length().to_int64()
+    }
+    wait_node_result_payload_port(() => reader.yield_verification())
+  }
+  node_result_payload_io(() => reader.finish_verification())
+  @payload.PayloadReader::payload_digest(original)
+}
+
+///|
 /// Verify the complete file before delivery. The Host owns the same FD,
-/// physical fences, hashing engine, capacity charging, and close.
+/// physical fences, capacity charging, and close.
 #export_name("clientReadNodeResultPayload")
 pub fn client_read_node_result_payload(
   reader : NodeResultPayloadReader,
@@ -186,12 +258,7 @@ pub fn client_read_node_result_payload(
       issue => Err(node_result_payload_read_issue(issue))
     }
   })
-  settle_node_result_payload_read(work, outcome => {
-    match outcome {
-      Ok(actual) => actual
-      Err(cause) => throw_node_result_payload_read(cause)
-    }
-  })
+  settle_node_result_payload_read(work, node_result_payload_outcome)
 }
 
 ///|
@@ -206,22 +273,17 @@ async fn read_node_result_payload(
     @payload.PayloadDigest::admit(digest) is Some(expected) else {
     raise InvalidResultReadOriginal
   }
+  let original : NodeResultPayloadProof = {
+    reader,
+    hash: node_result_payload_io(() => @node_crypto.sha256_hasher()),
+  }
   let first_window = if variable_window {
     node_payload_window(reader, delivery_window)
   } else {
     65536
   }
   node_result_payload_io(() => reader.reserve())
-  let proof = @payload.PayloadReadCursor::new(bytes)
-  while proof.window(first_window) is Some(window) {
-    node_result_payload_io(() => reader.check_verification())
-    guard proof.verify_next(reader, window) is Ok(_) else {
-      raise ResultReadChanged
-    }
-    wait_node_result_payload_port(() => reader.yield_verification())
-  }
-  node_result_payload_io(() => reader.finish_verification())
-  let actual = @payload.PayloadReader::payload_digest(reader)
+  let actual = hash_node_result_payload(original, bytes, first_window, false)
   node_result_payload_io(() => reader.assert_current())
   match @payload.verify_payload_digest(actual, expected) {
     Ok(_) => ()
@@ -241,7 +303,7 @@ async fn read_node_result_payload(
         previous = node_payload_window(reader, previous)
       }
       guard delivery.window(previous) is Some(window) &&
-        delivery.next(reader, window) is Ok(chunk) else {
+        delivery.next(original, window) is Ok(chunk) else {
         raise ResultReadChanged
       }
       node_result_payload_io(() => reader.assert_current())

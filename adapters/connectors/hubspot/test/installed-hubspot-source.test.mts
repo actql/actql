@@ -51,6 +51,28 @@ test('installed HubSpot keeps identity, schema and pages on the original account
   assert.deepEqual(ledgerUsageFieldsFor(common.clientProgramMultiCapturedLedgerUsage(ledger), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
 });
 
+for (const outcome of ['bodyless HTTP refusal', 'lost response'] as const) {
+  test(`installed HubSpot debits a managed child with a ${outcome}`, async t => {
+    const f = await fixture(t), source = await f.load(), preparation = await f.prepare(source);
+    const ledger = f.ledger();
+    f.state.onRequest = (request, response) => {
+      if (outcome === 'bodyless HTTP refusal') {
+        response.writeHead(503);
+        response.end();
+      } else {
+        request.socket.destroy();
+      }
+      return true;
+    };
+    await assert.rejects(source.openCapture({...preparation, ledger}));
+    assert.deepEqual(f.state.requests.map(value => value.path), ['/account-info/v3/details']);
+    const usage = ledgerUsageSnapshot(common.clientProgramMultiCapturedLedgerUsage(ledger));
+    assert.equal(usage.attempts, 1n);
+    assert.equal(usage.transferredBytes, 0n);
+    assert.equal(usage.holdings, 0n);
+  });
+}
+
 test('a data read grant cannot authorize identity or property metadata', async t => {
   for (const choice of [{account: 'deny'}, {propertyRead: 'deny'}]) {
     const f = await fixture(t, choice), source = await f.load(), preparation = await f.prepare(source);
