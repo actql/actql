@@ -43,7 +43,8 @@ const expected = {resource, version: '9007199254740993', name: 'in/e\u0301%2F.cs
 
 async function fixture({pages = [{kind: 'storage#objects', nextPageToken: 'next'},
   {kind: 'storage#objects', items: [object]}], admitReference = true,
-  attempts = 1, holdings = 1} = {}) {
+  attempts = 1, holdings = 1, responseFailure}: {pages?: object[]; admitReference?: boolean;
+    attempts?: number; holdings?: number; responseFailure?: 'empty' | 'lost'} = {}) {
   const profile = {version: 'actql-installed-gcs-source/0.1', connectorId: 'storage',
     project: 'fixture-project', bucket: 'actql-fixture', prefix: 'in/',
     mediaType: 'text/csv', siteProfilePath: '/fixture/site.json', accountConfigurationWire: '{}',
@@ -108,8 +109,13 @@ async function fixture({pages = [{kind: 'storage#objects', nextPageToken: 'next'
         assert.deepEqual(target, {bucket: object.bucket, objectName: object.name});
         return resource;
       },
-      callResource: async (call: object) => {
+      callResource: async (call: {beginPhysicalAttempt?(): void}) => {
+        call.beginPhysicalAttempt?.();
         state.calls.push(call);
+        if (responseFailure === 'lost') throw new Error('LostGcsResponse');
+        if (responseFailure === 'empty') {
+          return {accepted: false, statusCode: 503, headers: [], body: Buffer.alloc(0)};
+        }
         const body = Buffer.from(JSON.stringify(pages[state.calls.length - 1]));
         state.raw.push(body);
         return {accepted: true, statusCode: 200, headers: [], body};
@@ -203,6 +209,23 @@ test('GCS ordinary Source refuses insufficient original Ledger capacity before a
   assert.equal(value.state.calls.length, 0);
   assert.deepEqual(moon.clientProgramMultiCapturedLedgerUsage(short), before);
 });
+
+for (const responseFailure of ['empty', 'lost'] as const) {
+  test(`GCS ordinary Source debits a sent request when the response is ${responseFailure}`, async () => {
+    const value = await fixture({responseFailure});
+    await assert.rejects(value.adapter.openCapture({...value.inputs, ledger: value.ledger}),
+      responseFailure === 'empty' ? {code: 'GcsObjectListingRejected'} : /LostGcsResponse/u);
+    assert.equal(value.state.calls.length, 1);
+    const usage = moon.clientProgramMultiCapturedLedgerUsage(value.ledger);
+    const observed = ledgerUsageSnapshot(usage);
+    assert.equal(observed.attempts, 1n);
+    assert.equal(observed.transferredBytes, 0n);
+    assert.equal(observed.holdings, 0n);
+    assert.deepEqual(ledgerUsageFieldsFor(usage,
+      ['reservedTransferBytes', 'heldBytes', 'reservedRetentionBytes', 'reservedExecutionBytes']),
+      [0n, 0n, 0n, 0n]);
+  });
+}
 
 test('GCS ordinary Resource refusal cannot turn complete provider bytes into a capture', async () => {
   const value = await fixture({pages: [{kind: 'storage#objects', items: [object]}], admitReference: false});
