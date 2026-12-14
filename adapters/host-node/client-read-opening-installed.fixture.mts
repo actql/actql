@@ -1053,60 +1053,66 @@ try {
       assert.equal(reader.state(), 'open_unknown');
       assert.equal(reader.rowsYielded(), 0);
       await assert.rejects(Array.fromAsync(reader), {code: 'ReadAttemptAlreadyStarted'});
-      const saved = admissions();
-      const committed = phase === 'after-commit';
-      const afterOpening = deliveryRecords();
-      assert.equal(transactions.writes.length, 1, 'one COMMIT attempt changes delivery records');
-      const staged = transactions.writes[0];
-      assert(staged);
-      assert.equal(staged.size - beforeOpening.size, 7);
-      for (const [key, row] of beforeOpening) assert.deepEqual(staged.get(key), row);
-      assert.equal(saved.definitions, 1);
-      const observed = await result.deliveryAttempt(reader.attemptId);
-      if (committed) {
-        assert.equal(observed.kind, 'found');
-        assert.equal(observed.attempt.run_definition_cid, run.ref.runDefinitionCid);
-        assert.equal(observed.attempt.result_name, 'answer');
-        assert.equal(observed.record?.state, 'streaming');
-        assert.equal(observed.record?.sequence, 0);
-        assert.equal(observed.record?.delivery_attempt_cid, observed.attempt.delivery_attempt_cid);
-        assert.equal(observed.hostReleaseReceipt, null);
-        const record = saved.rows.find(row => row.attempt.attempt_id === reader.attemptId);
-        assert(record);
-        assert.deepEqual(observed.attempt, record.attempt);
-        assert.equal(record.grant.max_uses, 1);
-        assert.equal(record.usage.use_count, 1);
-        assert.deepEqual(record.usage.delivery_attempt_cids, [observed.attempt.delivery_attempt_cid]);
-        const attemptKey = idHash(reader.attemptId);
-        const attemptCid = observed.attempt.delivery_attempt_cid;
-        const grantCid = observed.attempt.result_read_grant_cid;
-        const expected = [
-          ['client_local_read_evidence', attemptKey],
-          ['publication_contract', attemptCid],
-          ['publication_contract', grantCid],
-          ['publication_contract', observed.record.delivery_record_cid],
-          ['delivery_attempt', attemptKey],
-          ['result_read_grant_usage', grantCid],
-          ['delivery_record_head', attemptCid],
-        ].map(key => JSON.stringify(key)).sort();
-        assert.deepEqual([...afterOpening.keys()].filter(key => !beforeOpening.has(key)).sort(), expected);
-        assert.deepEqual(afterOpening, staged);
+      const openingCommitAttempts = transactions.writes.length;
+      if (openingCommitAttempts !== 1) {
+        // Return the count to the parent so its mutation assertion can report the retry.
+        await writeFile(output, JSON.stringify({openingCommitAttempts}));
       } else {
-        assert.deepEqual(observed, {kind: 'not_found'});
-        assert.deepEqual(afterOpening, beforeOpening);
+        const saved = admissions();
+        const committed = phase === 'after-commit';
+        const afterOpening = deliveryRecords();
+        const staged = transactions.writes[0];
+        assert(staged);
+        assert.equal(staged.size - beforeOpening.size, 7);
+        for (const [key, row] of beforeOpening) assert.deepEqual(staged.get(key), row);
+        assert.equal(saved.definitions, 1);
+        const observed = await result.deliveryAttempt(reader.attemptId);
+        if (committed) {
+          assert.equal(observed.kind, 'found');
+          assert.equal(observed.attempt.run_definition_cid, run.ref.runDefinitionCid);
+          assert.equal(observed.attempt.result_name, 'answer');
+          assert.equal(observed.record?.state, 'streaming');
+          assert.equal(observed.record?.sequence, 0);
+          assert.equal(observed.record?.delivery_attempt_cid, observed.attempt.delivery_attempt_cid);
+          assert.equal(observed.hostReleaseReceipt, null);
+          const record = saved.rows.find(row => row.attempt.attempt_id === reader.attemptId);
+          assert(record);
+          assert.deepEqual(observed.attempt, record.attempt);
+          assert.equal(record.grant.max_uses, 1);
+          assert.equal(record.usage.use_count, 1);
+          assert.deepEqual(record.usage.delivery_attempt_cids, [observed.attempt.delivery_attempt_cid]);
+          const attemptKey = idHash(reader.attemptId);
+          const attemptCid = observed.attempt.delivery_attempt_cid;
+          const grantCid = observed.attempt.result_read_grant_cid;
+          const expected = [
+            ['client_local_read_evidence', attemptKey],
+            ['publication_contract', attemptCid],
+            ['publication_contract', grantCid],
+            ['publication_contract', observed.record.delivery_record_cid],
+            ['delivery_attempt', attemptKey],
+            ['result_read_grant_usage', grantCid],
+            ['delivery_record_head', attemptCid],
+          ].map(key => JSON.stringify(key)).sort();
+          assert.deepEqual([...afterOpening.keys()].filter(key => !beforeOpening.has(key)).sort(), expected);
+          assert.deepEqual(afterOpening, staged);
+        } else {
+          assert.deepEqual(observed, {kind: 'not_found'});
+          assert.deepEqual(afterOpening, beforeOpening);
+        }
+        assert.deepEqual(await result.deliveryAttempt('different-original-attempt'), {kind: 'not_found'});
+        allow = false;
+        try {await assert.rejects(result.deliveryAttempt(reader.attemptId));}
+        finally {allow = true;}
+        assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
+        assert.deepEqual(admissions(), saved);
+        assert.deepEqual(deliveryRecords(), afterOpening);
+        assert.deepEqual((await readdir(publicationDirectory, {recursive: true})).sort(), filesBeforeOpening,
+          'Opening and observing the delivery must not leave duplicate contract files');
+        assert.equal((await run.status()).status, 'succeeded');
+        await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed, baseline: complete,
+          admissions: saved, openingCommitAttempts,
+          counters: {lost, readers, physicalStarts}}));
       }
-      assert.deepEqual(await result.deliveryAttempt('different-original-attempt'), {kind: 'not_found'});
-      allow = false;
-      try {await assert.rejects(result.deliveryAttempt(reader.attemptId));}
-      finally {allow = true;}
-      assert.deepEqual(await result.deliveryAttempt(reader.attemptId), observed);
-      assert.deepEqual(admissions(), saved);
-      assert.deepEqual(deliveryRecords(), afterOpening);
-      assert.deepEqual((await readdir(publicationDirectory, {recursive: true})).sort(), filesBeforeOpening,
-        'Opening and observing the delivery must not leave duplicate contract files');
-      assert.equal((await run.status()).status, 'succeeded');
-      await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed, baseline: complete, admissions: saved,
-        counters: {lost, readers, physicalStarts}}));
     }
   }
 } finally {

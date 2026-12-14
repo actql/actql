@@ -29,7 +29,9 @@ async function fixture(t: TestContext) {
   put('packages/native-cli/package.json', JSON.stringify({name: 'actql', type: 'module', bin: {actql: 'bin/actql.mjs'}}));
   put('packages/native-cli/README.md', 'Synthetic staging control, not a Native execution.');
   put('packages/native-cli/bin/actql.mjs', 'import {read} from "../lib/local-runtime.mjs"; export {read};');
-  put('packages/native-cli/lib/local-runtime.mjs', 'export function read() {return 7;}');
+  put('packages/native-cli/lib/local-runtime.mjs',
+    'import {validNativeAbiVersion} from "./startup-platform.generated.mjs"; export function read() {return validNativeAbiVersion();}');
+  put('packages/native-cli/lib/startup-platform.generated.mjs', 'export function validNativeAbiVersion() {return true;}');
   put('packages/native-cli/lib/product-members.mjs', 'export const original = 7;');
   put('packages/native-cli/lib/project-template.mjs', 'export const template = "input-only";');
   put('packages/native-cli/lib/project-scaffold.mjs', 'import {template} from "./project-template.mjs"; export const scaffold = template;');
@@ -58,10 +60,12 @@ async function fixture(t: TestContext) {
 
 test('normal CLI copy inputs retain actual source and primary correspondence', async t => {
   const f = await fixture(t), result = await f.check();
-  assert.equal(result.correspondence.modules, 5);
-  assert.equal(result.correspondence.modules, 5);
-  assert.equal(result.dependencies.modules, 5);
-  assert.equal(f.checkedSource.modules.length, 5, 'ordinary producer inputs include both project helpers and the dormant member helper');
+  const launcherModules = nativeCliLauncherInputs.filter(name => name.endsWith('.mjs')).length;
+  assert.equal(result.correspondence.modules, launcherModules);
+  assert.equal(result.dependencies.modules, launcherModules);
+  rmSync(join(f.directory, 'lib/startup-platform.generated.mjs'));
+  await assert.rejects(f.check(), /Unresolved installed interface dependency/u);
+  assert.equal(f.checkedSource.modules.length, launcherModules);
   assert.equal(result.artifactSource, f.source);
 });
 
@@ -108,11 +112,11 @@ test('Native staged artifact references retain the original header validator and
 
 // Real authored copies and real Owner references, without building/packing or
 // executing a Native binary. This does not claim a complete installable cohort.
-test('actual ordinary Native launcher staging includes its dormant product metadata helper', async t => {
+test('actual ordinary Native launcher staging includes its product metadata and startup policy', async t => {
   const repository = fileURLToPath(new URL('../', import.meta.url));
   const checkedSource = await checkInterfaceOwners(repository, {manifests: ['packages/native-cli/package.json']});
   assert(checkedSource.modules.some(value => value.module === 'packages/native-cli/lib/product-members.mjs'));
-  for (const name of ['project-template.mjs', 'project-scaffold.mjs']) {
+  for (const name of ['project-template.mjs', 'project-scaffold.mjs', 'startup-platform.generated.mjs']) {
     assert(checkedSource.modules.some(value => value.module === `packages/native-cli/lib/${name}`));
   }
   const directory = mkdtempSync(join(tmpdir(), 'actql-cli-actual-authored-stage-'));
@@ -123,8 +127,9 @@ test('actual ordinary Native launcher staging includes its dormant product metad
   }
   const source = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: repository, encoding: 'utf8'}).trim();
   const result = await checkStagedNativeCliInterfaces({repository, directory, source, checkedSource});
-  assert.equal(result.correspondence.modules, 5);
-  assert.equal(result.dependencies.modules, 5);
+  const launcherModules = nativeCliLauncherInputs.filter(name => name.endsWith('.mjs')).length;
+  assert.equal(result.correspondence.modules, launcherModules);
+  assert.equal(result.dependencies.modules, launcherModules);
 });
 
 // Container/header controls only. These bytes are not compiled libraries and

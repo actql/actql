@@ -1,6 +1,7 @@
 // Normal shared native image selection for Files custody.
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
+import {nodeStartupFilePlatform} from '../../packages/client-wire/index.mjs';
 import packageCustody from './initial-control-package-custody.cjs';
 const require = createRequire(import.meta.url);
 const selectedStartup = process.execArgv.some(value => value === '@actql/node/selected-infer-startup' ||
@@ -20,14 +21,15 @@ export function localProjectFilesystem(): unknown {
   // Normal native delivery and Node's ABI checks, not a selected-preload image
   // recipe. Load failure stays a supported-backend gap; it never selects a
   // weaker pathname reader or another installation's resource original.
-  if (process.platform === 'darwin' && process.arch === 'arm64') {
+  const platform = nodeStartupFilePlatform(process.platform, process.arch);
+  if (platform === 'darwin-arm64') {
     if (existsSync(new URL('../../_build/native/directory-darwin-arm64.node', import.meta.url))) {
       return require('../../_build/native/directory-darwin-arm64.node');
     }
     if (existsSync(new URL('../../packages/local-node/_build/native/directory-darwin-arm64.node', import.meta.url))) {
       return require('../../packages/local-node/_build/native/directory-darwin-arm64.node');
     }
-  } else if (process.platform === 'darwin' && process.arch === 'x64') {
+  } else if (platform === 'darwin-x64') {
     if (existsSync(new URL('../../_build/native/directory-darwin-x64.node', import.meta.url))) {
       return require('../../_build/native/directory-darwin-x64.node');
     }
@@ -35,7 +37,7 @@ export function localProjectFilesystem(): unknown {
       return require('../../packages/local-node/_build/native/directory-darwin-x64.node');
     }
   }
-  if (process.platform === 'linux' && process.arch === 'x64') {
+  if (platform === 'linux-x64-gnu') {
     if (existsSync(new URL('../../_build/native/local-files-linux-x64.node', import.meta.url))) {
       return require('../../_build/native/local-files-linux-x64.node');
     }
