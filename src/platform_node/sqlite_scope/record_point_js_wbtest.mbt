@@ -109,11 +109,7 @@ test "Relation Sample points retain ordinal and port selection with funded recei
 test "publication metadata funds the selected SQLite row before copying its body" {
   let database = publication_point_test_database()
   let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
-  let points = client_bind_node_sqlite_record_points(
-    database, "SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2",
-    "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4",
-    "SELECT 1",
-  )
+  let points = publication_point_test_bindings(database)
   let funded : Array[Int64] = []
   fn verify(loan : SqliteRecordLoan) -> Unit raise {
     let contract = "publication_contract"
@@ -205,6 +201,52 @@ test "publication metadata funds the selected SQLite row before copying its body
 }
 
 ///|
+test "publication metadata reads only the selected keys in a populated Journal" {
+  let database = publication_point_test_database()
+  let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
+  let points = publication_point_test_bindings(database)
+  let selected : Array[String] = []
+  let funded = Ref(0L)
+  fn verify(loan : SqliteRecordLoan) -> Unit raise {
+    for index = 0; index < 65; index = index + 1 {
+      let key = "contract-" + index.to_string()
+      selected.push(key)
+      let stored = loan
+        .read("publication_contract", key, 2L, bytes => {
+          funded.val += bytes
+          true
+        })
+        .unwrap()
+      if index == 17 || index == 64 {
+        assert_true(stored is None)
+      } else {
+        assert_eq(stored.unwrap().body, b"{}")
+      }
+    }
+  }
+  record_scan_test_read(scope, points, loan => try! verify(loan))
+  assert_eq(
+    publication_point_test_selected(database).iter().to_array(),
+    selected,
+  )
+  assert_eq(publication_point_test_copies(database), 63)
+  assert_eq(publication_point_test_prepares(database), 1)
+  assert_eq(funded.val, 126L)
+  record_scan_test_close(database)
+}
+
+///|
+fn publication_point_test_bindings(
+  database : SqliteDatabase,
+) -> SqlitePointBindings {
+  client_bind_node_sqlite_record_points(
+    database, "SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2",
+    "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4",
+    "SELECT 1",
+  )
+}
+
+///|
 extern "js" fn publication_point_test_database() -> SqliteDatabase =
   #|() => {
   #|  const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
@@ -220,11 +262,24 @@ extern "js" fn publication_point_test_database() -> SqliteDatabase =
   #|    ['delivery_record_head', 'selected', '{"seq":0}'],
   #|    ['result_read_grant_usage', 'selected', '{"uses":1}'],
   #|  ]) insert.run(namespace, key, Buffer.from(body));
+  #|  for (let index = 0; index < 65; index++) {
+  #|    const key = `contract-${index}`;
+  #|    if (index !== 17 && index !== 64) insert.run('publication_contract', key, Buffer.from('{}'));
+  #|    insert.run('unrelated_namespace', key, Buffer.from('[]'));
+  #|  }
+  #|  for (let index = 0; index < 8; index++) {
+  #|    insert.run('publication_contract', `unselected-${index}`, Buffer.from('[]'));
+  #|  }
   #|  const prepare = database.prepare.bind(database);
+  #|  database.selectedKeys = [];
   #|  database.bodyCopies = 0;
   #|  database.bodyPrepares = 0;
   #|  database.prepare = sql => {
   #|    const statement = prepare(sql);
+  #|    if (sql.includes('length(body) AS body_bytes')) {
+  #|      const get = statement.get.bind(statement);
+  #|      statement.get = (...args) => { database.selectedKeys.push(args[1]); return get(...args); };
+  #|    }
   #|    if (sql.startsWith('SELECT body FROM main.actql_records')) {
   #|      database.bodyPrepares++;
   #|      const get = statement.get.bind(statement);
@@ -234,6 +289,11 @@ extern "js" fn publication_point_test_database() -> SqliteDatabase =
   #|  };
   #|  return database;
   #|}
+
+///|
+extern "js" fn publication_point_test_selected(
+  database : SqliteDatabase,
+) -> FixedArray[String] = "database => database.selectedKeys"
 
 ///|
 extern "js" fn publication_point_test_copies(
