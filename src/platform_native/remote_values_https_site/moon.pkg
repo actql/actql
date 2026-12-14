@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/https_server_operation" @https_operation,
   "actql/actql/platform_native/https_server" @https,
   "actql/actql/platform_native/http_client" @http,
   "actql/actql/platform_native/remote_journal" @journal,

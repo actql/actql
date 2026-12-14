@@ -1,0 +1,66 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/https_server_operation"
+
+// Values
+pub fn declared_body_fits(String, Int64) -> Bool
+
+pub fn declared_body_matches(String, Int64) -> Bool
+
+pub fn exact_route(String, String, String, String) -> Bool
+
+pub fn native_ingress_status(Bool, Bool, Bool) -> Int32
+
+pub fn native_ingress_statuses() -> Bytes
+
+pub fn native_request_unavailable() -> Bytes
+
+pub fn native_server_closed() -> Bytes
+
+pub fn route_prefix(String, String, String, String) -> Bool
+
+pub fn valid_buffered_response(Int32, String, Int64, Int64) -> Bool
+
+pub fn valid_header_name(String) -> Bool
+
+pub fn valid_listen(String, Int32) -> Bool
+
+pub fn valid_native_text(String) -> Bool
+
+// Errors
+
+// Types and methods
+pub struct BodyBudget {
+  // private fields
+}
+pub fn BodyBudget::accept(Self, Int64) -> Bool
+pub fn BodyBudget::complete(Self) -> Bool
+pub fn BodyBudget::exact(String, String) -> Self?
+pub fn BodyBudget::new(Int64) -> Self
+pub fn BodyBudget::read_count(Self, Int64, Int64) -> Int64
+pub fn BodyBudget::received(Self) -> Int64
+
+pub struct ListenerProgress {
+  // private fields
+}
+pub fn ListenerProgress::accepting(Self) -> Bool
+pub fn ListenerProgress::draining(Self, Int32) -> Bool
+pub fn ListenerProgress::finish(Self) -> Unit
+pub fn ListenerProgress::finished(Self) -> Bool
+pub fn ListenerProgress::listener_closed(Self) -> Bool
+pub fn ListenerProgress::new() -> Self
+pub fn ListenerProgress::record_listener_closed(Self) -> Unit
+pub fn ListenerProgress::stop_admission(Self) -> Bool
+
+pub struct ResponseProgress {
+  // private fields
+}
+pub fn ResponseProgress::buffered(Self, Int64) -> Bool
+pub fn ResponseProgress::end(Self) -> Bool
+pub fn ResponseProgress::may_reply(Self, Bool) -> Bool
+pub fn ResponseProgress::new(Int64?) -> Self
+pub fn ResponseProgress::start(Self, Int32, Bool, () -> Unit) -> Bool
+pub fn ResponseProgress::write(Self, Int64) -> Bool
+
+// Type aliases
+
+// Traits

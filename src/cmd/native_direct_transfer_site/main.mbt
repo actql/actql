@@ -242,8 +242,7 @@ fn handle_existing(
       _ => return Err(InvalidRequest)
     }
     let body = server_request.body()
-    let announced = server_request.header("content-length").unwrap_or("")
-    if announced != body.length().to_string() {
+    if !server_request.declared_body_matches(body.length()) {
       return Err(InvalidRequest)
     }
     let record = match
@@ -367,8 +366,7 @@ fn main {
   while running {
     match server.poll(1000) {
       Ok(Some(request)) =>
-        if request.request_method() == "POST" &&
-          request.path() == "/v1/admin/shutdown" &&
+        if request.matches("POST", "/v1/admin/shutdown") &&
           request.peer_fingerprint() == admin_fingerprint {
           ignore(
             server.respond(
@@ -376,7 +374,7 @@ fn main {
             ),
           )
           running = false
-        } else if request.request_method() == "POST" && request.path() == base {
+        } else if request.matches("POST", base) {
           respond(
             server,
             request,

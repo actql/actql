@@ -39,9 +39,9 @@ struct RequestState {
   httplib::Headers headers;
   std::string body;
   std::string peer_fingerprint;
-  int response_status = 503;
-  std::string response_type = "application/json";
-  std::string response_body = "{\"error\":\"server_closed\"}";
+  int response_status = 0;
+  std::string response_type;
+  std::string response_body;
   bool responded = false;
   bool header_present = false;
 };
@@ -56,6 +56,9 @@ struct ServerState {
   std::string error;
   int port = 0;
   size_t max_pending = 0;
+  std::string ingress_statuses;
+  std::string unavailable_body;
+  std::string stopped_body;
   bool ready = false;
   bool closing = false;
   bool closed = false;
@@ -119,6 +122,13 @@ void settle(RequestState *state, int status, const std::string &type,
   state->condition.notify_all();
 }
 
+int ingress_status(const ServerState *owner, size_t observation) {
+  const auto *table = reinterpret_cast<const unsigned char *>(
+      owner->ingress_statuses.data());
+  return (static_cast<int>(table[observation * 2]) << 8) |
+      static_cast<int>(table[observation * 2 + 1]);
+}
+
 void handle_request(ServerState *owner, const httplib::Request &request,
                     httplib::Response &response) {
   auto state = new RequestState();
@@ -129,10 +139,14 @@ void handle_request(ServerState *owner, const httplib::Request &request,
   state->peer_fingerprint = fingerprint(request);
   {
     std::lock_guard<std::mutex> lock(owner->mutex);
-    if (owner->closing || owner->pending.size() >= owner->max_pending ||
-        state->peer_fingerprint.empty()) {
-      settle(state, owner->closing ? 503 : 429, "application/json",
-             "{\"error\":\"request_unavailable\"}");
+    // Apply the MoonBit policy to a single queue/connection snapshot.
+    const size_t observation =
+        (owner->closing ? 4 : 0) |
+        (owner->pending.size() >= owner->max_pending ? 2 : 0) |
+        (state->peer_fingerprint.empty() ? 0 : 1);
+    const int status = ingress_status(owner, observation);
+    if (status != 0) {
+      settle(state, status, "application/json", owner->unavailable_body);
     } else {
       state->references.fetch_add(1);
       owner->active.insert(state);
@@ -161,8 +175,8 @@ void close_state(ServerState *state) {
     if (state->closing) return;
     state->closing = true;
     for (auto *request : state->active) {
-      settle(request, 503, "application/json",
-             "{\"error\":\"server_closed\"}");
+      settle(request, ingress_status(state, 4), "application/json",
+             state->stopped_body);
     }
     while (!state->pending.empty()) {
       auto *request = state->pending.front();
@@ -204,7 +218,10 @@ void *actql_native_https_server_open(
     moonbit_bytes_t certificate_path, int32_t certificate_path_length,
     moonbit_bytes_t key_path, int32_t key_path_length,
     moonbit_bytes_t client_ca_path, int32_t client_ca_path_length,
-    int32_t max_request_bytes, int32_t max_pending_requests) {
+    int32_t max_request_bytes, int32_t max_pending_requests,
+    moonbit_bytes_t statuses, int32_t statuses_length,
+    moonbit_bytes_t unavailable, int32_t unavailable_length,
+    moonbit_bytes_t stopped, int32_t stopped_length) {
   auto *handle = static_cast<ServerHandle *>(moonbit_make_external_object(
       finalize_server, sizeof(ServerHandle)));
   handle->state = new ServerState();
@@ -213,10 +230,13 @@ void *actql_native_https_server_open(
       ? static_cast<size_t>(max_pending_requests)
       : 0;
   if (port < 0 || port > 65535 || max_request_bytes <= 0 ||
-      max_pending_requests <= 0) {
+      max_pending_requests <= 0 || statuses_length != 16) {
     state->error = "invalid HTTPS server configuration";
     return handle;
   }
+  state->ingress_statuses = text(statuses, statuses_length);
+  state->unavailable_body = text(unavailable, unavailable_length);
+  state->stopped_body = text(stopped, stopped_length);
   const auto host_text = text(host, host_length);
   const auto certificate_text = text(certificate_path, certificate_path_length);
   const auto key_text = text(key_path, key_path_length);
