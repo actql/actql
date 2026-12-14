@@ -1089,10 +1089,12 @@ for (const applied of [false, true]) {
     else await assert.rejects(description, {code: 'ClientHostFailure'});
     assert.deepEqual(observe(), {writes: 1, faults: 1});
 
+    let observed;
     const publication = new DatabaseSync(storePath(stateDir), {readOnly: true});
     try {
       const uses = publication.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'manifest_read_grant_use'").all();
       assert.equal(uses.length, applied ? 1 : 0);
+      observed = uses;
       if (applied) {
         const {record_key, revision, body} = uses[0];
         const wire = Buffer.from(body).toString('utf8');
@@ -1105,6 +1107,16 @@ for (const applied of [false, true]) {
         assert.equal(grant?.revision, 0);
       }
     } finally { publication.close(); }
+    await client.close();
+    client = undefined;
+    client = await open({stateDir});
+    const retained = await client.attach(run.ref);
+    assert.equal((await retained.status()).status, 'succeeded');
+    const reopened = new DatabaseSync(storePath(stateDir), {readOnly: true});
+    try {
+      const uses = reopened.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'manifest_read_grant_use'").all();
+      assert.deepEqual(uses, observed, 'Cold open must neither duplicate nor undo the original use');
+    } finally { reopened.close(); }
     assertSourceRuntimeReceiptCurrent(coherence);
   });
 }
