@@ -6886,6 +6886,8 @@ pub fn duckdb_managed_dispatch__js(@connectors_builtin.ConfiguredComputeHost[@ph
 
 pub fn duckdb_managed_duration(@actql/actql/connectors/duckdb/driver.ManagedStrategyComputeHostConfiguration[Int32]) -> Int64?
 
+pub fn duckdb_node_capacity_quote(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> FixedArray[Int64]
+
 pub fn duckdb_registration(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @connector_sdk.CapabilityRegistration
 
 pub fn execution_authorization_account_json(AuthorizationAccount) -> String

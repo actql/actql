@@ -65,6 +65,7 @@ declare module '*/adapters/host-node/embedded-local.mjs' {
 }
 
 declare module '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' {
+  export const duckdbNodeCapacityQuote: import('../../adapters/connectors/duckdb/node/physical-capacity.mjs').DuckDBCapacityRuntime['duckdbNodeCapacityQuote'];
   export function clientAdmitInstalledEffectRecipe(recipe: unknown, maximum: number, entryLimit: number,
     responseLimit: number, host: Readonly<{
       isProxy(value: unknown): boolean;

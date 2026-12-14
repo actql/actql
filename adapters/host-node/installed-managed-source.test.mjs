@@ -21,6 +21,9 @@ import {createInstalledRowSourcePreparation} from './installed-row-source-prepar
 import {createInstalledRowSource} from './installed-row-source.mjs';
 
 const sourceOperationError = (code, cause) => Object.assign(new Error(code, {cause}), {code});
+const duckdbCapacityRuntime = () => import(
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+
 
 test('configured Source member borrows the exact checked read scope and adapter', async () => {
   const occurrence = {stage: 1, input: 0, task: 2}, sourceAccess = {}, originalAccess = {};
@@ -383,7 +386,8 @@ test('DuckDB quotes its actual pending capture and physical transport without se
   const profile = {database: '/never-opened.duckdb', schema: 'main', table: 'four_rows', sourceRef: 'source:rows',
     environmentWire: '{"connector_catalogs":[]}',sourceAccess:{authorization}, transportLimits: {maxRows: 4, maxCells: 4,
       maxTransportBytes: 1024, maxSqlBytes: 4096, maxParameters: 0, maxColumns: 1, memoryBytes: 1048576, threads: 1}};
-  const moon = {
+  const {duckdbNodeCapacityQuote} = await duckdbCapacityRuntime();
+  const moon = {duckdbNodeCapacityQuote,
     clientProgramQueryRequirementSourceRef(value) {return value === requirement ? profile.sourceRef : 'source:foreign';},
     clientProgramPrepareDuckDBCaptureCapacity(value, schema, table, ...contracts) {
       assert.strictEqual(value, requirement); assert.equal(schema, 'main'); assert.equal(table, 'four_rows');
@@ -409,7 +413,7 @@ test('DuckDB quotes its actual pending capture and physical transport without se
   assert.equal(Object.hasOwn(selection, 'declaration'), false);
   assert.equal(Object.hasOwn(selection, 'provider'), false);
   assert.deepEqual(calls, [], 'selecting inert native inputs prepares no Query or capture');
-  const result = adapter.managedCaptureCapacity(requirement), physical = computePhysicalCapacity(profile.transportLimits);
+  const result = adapter.managedCaptureCapacity(requirement), physical = computePhysicalCapacity(profile.transportLimits, moon);
   assert.deepEqual([selection.transferBytes, selection.executionBytes], [physical.transferBytes, physical.executionBytes]);
   assert.deepEqual(result, {capacity, transferBytes: physical.transferBytes, executionBytes: physical.executionBytes});
   assert.deepEqual(calls, ['pending', 'typed-capacity']);
@@ -746,7 +750,8 @@ test('DuckDB readonly metadata and explicit retained capture keep original bindi
       maxParameters: 0, maxColumns: 1, memoryBytes: 1048576, threads: 1},
     sourceAccess: {sourceRef: 'source:records', connection: 'original', resource: '/UNOPENED/readonly.duckdb',
       authorization: Object.freeze({close() {return true;}, authorize() {assert.fail('No new authorization');}})}};
-  const moon = {
+  const {duckdbNodeCapacityQuote} = await duckdbCapacityRuntime();
+  const moon = {duckdbNodeCapacityQuote,
     clientProgramMatchesRequestIdentity: (p, r) => p === program && r === request,
     clientProgramQueryRequirementSourceRef(value) {assert.equal(value, requirement); return profile.sourceRef;},
     clientProgramPrepareDuckDBCaptureCapacity(value, schema, table, ...contracts) {
@@ -858,7 +863,8 @@ test('DuckDB readonly and held-read preparations share their checked target and 
   let authorizations = 0;
   const sourceAccess = {sourceRef: 'source:original', connection: 'original', resource: '/UNOPENED/rows.duckdb',
     authorization: {async authorize() {authorizations++; return {action: 'waiting'};}}};
-  const moon = {
+  const {duckdbNodeCapacityQuote} = await duckdbCapacityRuntime();
+  const moon = {duckdbNodeCapacityQuote,
     clientProgramMatchesRequestIdentity: (p, r) => p === program && r === identity,
     clientProgramPrepareQueryAcquisition: () => ({$tag: 1, _0: {}}),
     clientProgramPrepareLocalQueryRequirement: () => ({$tag: 1, _0: requirement}),
