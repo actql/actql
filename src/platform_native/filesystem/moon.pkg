@@ -37,6 +37,7 @@ options(
     "writer_custody_native_wbtest.mbt": [ "native" ],
     "writer_custody_unsupported_wbtest.mbt": [ "not", "native" ],
     "writer_append_native.mbt": [ "native" ],
+    "writer_adopt_name_native.mbt": [ "native" ],
     "filesystem_native.mbt": [ "native" ],
     "file_reclamation_native.mbt": [ "native" ],
     "file_reclamation_native_wbtest.mbt": [ "native" ],
