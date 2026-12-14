@@ -356,11 +356,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
       lookup,
       native_read_profile=Some(profile),
       native_start=Some(
-        (
-          local_utc_now(),
-          local_status_watch_now_ffi(),
-          self.host.adoption_cid(),
-        ),
+        (local_utc_now(), local_status_watch_now(), self.host.adoption_cid()),
       ),
     ).unwrap_or_else(() => stop("LocalOriginalModelKeyedPlanUnavailable"))
   })
@@ -528,7 +524,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
             max_text_units: file_limits.page.max_bytes,
           },
           file_limits.page.max_bytes,
-          local_status_watch_now_ffi,
+          local_status_watch_now,
           local_utc_now,
           reference => (file._retained_resolve_identity)(binding, reference),
           read_profile=Some(binding._retained_read_profile),
@@ -565,7 +561,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
           first.request,
           self.host.adoption_cid(),
           local_utc_now(),
-          local_status_watch_now_ffi(),
+          local_status_watch_now(),
           16384,
           1024,
           20,
@@ -646,7 +642,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
       1024,
       20,
       retain_body=true,
-      native_completion=Some((local_utc_now(), local_status_watch_now_ffi())),
+      native_completion=Some((local_utc_now(), local_status_watch_now())),
     ).unwrap_or_else(() => stop("LocalOriginalContentAssemblyUnavailable"))
     |> ignore
   })

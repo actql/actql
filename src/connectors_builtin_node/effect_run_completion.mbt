@@ -35,3 +35,19 @@ pub fn client_report_refused_effect_publication(
 ) -> @publication_js.JsEffectRunCompletionValue {
   @publication_js.report_refused_effect_publication_js(disposition, issued)
 }
+
+///|
+#export_name("clientRunApprovedEffectExecution")
+pub fn client_run_approved_effect_execution(
+  ports : @publication_js.JsApprovedEffectExecution,
+) -> @js_async.Promise[@publication_js.JsEffectExecutionValue] {
+  @publication_js.run_approved_effect_js(ports)
+}
+
+///|
+#export_name("clientReconcileRecordedEffectExecution")
+pub fn client_reconcile_recorded_effect_execution(
+  ports : @publication_js.JsRecordedEffectExecution,
+) -> @js_async.Promise[@publication_js.JsEffectExecutionValue] {
+  @publication_js.reconcile_recorded_effect_js(ports)
+}

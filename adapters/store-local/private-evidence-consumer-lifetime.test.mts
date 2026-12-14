@@ -134,7 +134,7 @@ test('actual decoded capture keeps the original reservation through a failed con
   const capturedCid = cid('original capture');
   const run = {name: 'run_definition', identityField: 'run_definition_cid',
     identity: cid('original run'), wire: 'original run'};
-  const schema = {cid: cid('schema'), wire: 'original schema'};
+  const schema = {cid: cid('schema')};
   const artifactWire = JSON.stringify({result_schema_cid: schema.cid});
   const f = await fixture(t, authority => JSON.stringify({version:'actql-completed-effectful-capture/0.1',
     store_authority_cid:authority, run_definition:run.wire,

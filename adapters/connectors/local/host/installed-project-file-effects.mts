@@ -14,6 +14,7 @@ import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source
 import {retainInstalledHostInitializationFailure} from '../../../host-node/installed-host-cleanup.mjs';
 import {prepareLocalFileStoreTarget} from './local-file-store-target.mjs';
 import {prepareLocalStoredContentWrite} from '../site/root-stored-content-writer.mjs';
+import type {RootFileWriterRuntime} from '../site/root-filesystem-write.mjs';
 import {captureLocalFileWriteConstructionProfile} from '../site/root-file-writer-profile.mjs';
 import {prepareLocalFileStorePlanRecipe} from './local-file-store-plan.mjs';
 import type {InstalledEffectPhysicalOperation} from '../../../host-node/installed-effect-owned-operation.mjs';
@@ -27,7 +28,7 @@ type Borrow = WriteOptions['content'] & Readonly<{wire(): string}>;
 type ContentOwner = WriteOptions['contentOwner'];
 type Decision = Parameters<typeof assertAuthorizationAccountCurrent>[0];
 type Runtime = NonNullable<Parameters<typeof prepareLocalFileStoreTarget>[0]> &
-  Parameters<typeof prepareLocalFileStorePlanRecipe>[0]['moon'] & Parameters<typeof composeInstalledEffects>[1]['moon'];
+  Parameters<typeof prepareLocalFileStorePlanRecipe>[0]['moon'] & Parameters<typeof composeInstalledEffects>[1]['moon'] & RootFileWriterRuntime;
 type Entry = Readonly<{connection: string; connectorId: string; rootPath: string; scopeCid: string;
   wire: string; queryAliases: unknown; limits: Readonly<{maxPathBytes: number; maxFileBytes: number}>}>;
 type Bundle = Readonly<{project: unknown; connections: unknown; sources: readonly Entry[]}>;
@@ -52,6 +53,7 @@ type InstallationInput = Readonly<{
     originalsForProjectEffects(runtime: Runtime, preparation: Preparation): Bundle}>;
 }>;
 type DriverInput = Readonly<{
+  moon: RootFileWriterRuntime;
   entry: Pick<Entry, 'connection' | 'rootPath' | 'limits'>; target: Pick<Target, 'resourceWire'>;
   command: Command; bindingCid: string; principalId: string; authorization: Pick<Authorization, 'configurationCid'>;
   assertCurrent(): undefined; resources: Resources; limits: Limits; nativeFilesystem: unknown;
@@ -202,7 +204,7 @@ export async function installPreparedProjectLocalFileEffects({moon,preparation,s
       // per-row proof population belongs to its later same-Run control quote.
       const {driver,site}=installedSourceConfigurationReader(installationServices)!.prepareNativeInput(Object.freeze({
         capacity:()=>checked(moon.clientProgramInstalledSourceConstructionCapacity(10n,0n,0n,0n,0n,0n)),
-        project:()=>createLocalFileStoreDriver({entry,target,command,bindingCid,principalId,
+        project:()=>createLocalFileStoreDriver({moon,entry,target,command,bindingCid,principalId,
           authorization,assertCurrent:current,resources,limits,nativeFilesystem,writerProfile,
           maxRecoveryBytes:inputLimits.preview.maxWireBytes})})) as ReturnType<typeof createLocalFileStoreDriver>;
       // Counts come from the same checked managed Plan and retained input
@@ -249,7 +251,7 @@ export async function installPreparedProjectLocalFileEffects({moon,preparation,s
 // This physical adapter receives the original Account decision and Run port;
 // request DATA cannot construct either. The native child performs no I/O until
 // send, after the existing dispatch claim and any required Preview approval.
-export function createLocalFileStoreDriver({entry,target,command,bindingCid,principalId,
+export function createLocalFileStoreDriver({moon,entry,target,command,bindingCid,principalId,
   authorization,assertCurrent,resources,limits,nativeFilesystem,writerProfile,
   maxRecoveryBytes=limits.maxRequestBytes}: DriverInput) {
   if(!Number.isSafeInteger(maxRecoveryBytes)||maxRecoveryBytes<1||maxRecoveryBytes>2147483647)
@@ -541,7 +543,7 @@ export function createLocalFileStoreDriver({entry,target,command,bindingCid,prin
       decisionCurrent(grant.decision);
       if(original.writeChild!==undefined)fail('LocalFileWriteAlreadyAttempted');
       grant.used=true;
-      const write=prepareLocalStoredContentWrite({native:nativeFilesystem,rootPath:entry.rootPath,
+      const write=prepareLocalStoredContentWrite({moon,native:nativeFilesystem,rootPath:entry.rootPath,
         path:original.record.value.path,temporaryName:'.actql-store-'+randomUUID(),
         maxBytes:limits.maxFileBytes,overwrite:original.record.value.overwrite??false,
         contentOwner:original.contentOwner!,content:original.borrow!,signal,

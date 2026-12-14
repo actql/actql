@@ -179,86 +179,11 @@ pub fn client_program_snowflake_managed_read_capacity(
 }
 
 ///|
-#export_name("clientProgramSnowflakePrepareStatement")
-pub fn client_program_snowflake_prepare_statement(
-  read : @snowflake_read.Read,
-  request_id : String,
-  warehouse : String,
-  role : String,
-  timeout_seconds : Int32,
-  max_requests : Int32,
-  max_request_bytes : Int32,
-) -> Result[@snowflake_read.StatementRead, @snowflake_read.StatementIssue] {
-  @snowflake_read.prepare_statement_read(
-    read, request_id, warehouse, role, timeout_seconds, max_requests, max_request_bytes,
-  )
-}
-
-///|
 #export_name("clientProgramSnowflakeNextRequest")
 pub fn client_program_snowflake_next_request(
   value : @snowflake_read.StatementRead,
 ) -> Result[@snowflake_read.StatementRequest?, @snowflake_read.StatementIssue] {
   @snowflake_read.next_statement_request(value)
-}
-
-///|
-#export_name("clientProgramSnowflakeRequestMaterial")
-pub fn client_program_snowflake_request_material(
-  request : @snowflake_read.StatementRequest,
-) -> (String, String, String?, Int32) {
-  (
-    @snowflake_read.statement_request_method(request),
-    @snowflake_read.statement_request_path(request),
-    @snowflake_read.statement_request_body(request),
-    @snowflake_read.statement_request_sequence(request),
-  )
-}
-
-///|
-#export_name("clientProgramSnowflakeAttemptRequest")
-pub fn client_program_snowflake_attempt_request(
-  value : @snowflake_read.StatementRead,
-  request : @snowflake_read.StatementRequest,
-) -> Result[Unit, @snowflake_read.StatementIssue] {
-  @snowflake_read.attempt_statement_request(value, request)
-}
-
-///|
-#export_name("clientProgramSnowflakeAcceptResponse")
-pub fn client_program_snowflake_accept_response(
-  value : @snowflake_read.StatementRead,
-  response : @snowflake_read.StatementResponse,
-  body : Bytes,
-) -> Result[Unit, @snowflake_read.StatementIssue] {
-  @snowflake_read.accept_charged_statement_response(value, response, body)
-}
-
-///|
-#export_name("clientProgramSnowflakeStatementComplete")
-pub fn client_program_snowflake_statement_complete(
-  value : @snowflake_read.StatementRead,
-) -> Bool {
-  @snowflake_read.statement_read_complete(value)
-}
-
-///|
-#export_name("clientProgramSnowflakeStatementOriginal")
-pub fn client_program_snowflake_statement_original(
-  value : @snowflake_read.StatementRead,
-) -> (String, String?) {
-  (
-    @snowflake_read.statement_read_request_id(value),
-    @snowflake_read.statement_read_handle(value),
-  )
-}
-
-///|
-#export_name("clientProgramSnowflakeReadUsage")
-pub fn client_program_snowflake_read_usage(
-  value : @snowflake_read.Read,
-) -> (Int32, Int64) {
-  @snowflake_read.result_read_usage(value)
 }
 
 ///|
@@ -270,19 +195,6 @@ pub fn client_program_snowflake_record_decoder_refusal(
 ) -> Result[Unit, @snowflake_read.StatementIssue] {
   match @snowflake_read.reject_statement_response(value, response) {
     Err(InvalidResponse) => Ok(())
-    other => other
-  }
-}
-
-///|
-/// Unit records the original loss; it grants no successful completion or ACK.
-#export_name("clientProgramSnowflakeRecordResponseLoss")
-pub fn client_program_snowflake_record_response_loss(
-  value : @snowflake_read.StatementRead,
-  request : @snowflake_read.StatementRequest,
-) -> Result[Unit, @snowflake_read.StatementIssue] {
-  match @snowflake_read.mark_statement_response_unknown(value, request) {
-    Err(TransportUnknown) => Ok(())
     other => other
   }
 }
@@ -374,4 +286,25 @@ pub fn client_program_snowflake_read_declaration_construction_capacity__js(
     js_arg_8,
   )
   js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramSnowflakeManagedRead")
+pub fn client_program_snowflake_managed_read(
+  read : @snowflake_read.Read,
+  request_id : String,
+  warehouse : String,
+  role : String,
+  timeout : Int32,
+  max_requests : Int32,
+  max_request_bytes : Int32,
+  max_decoded_bytes : Int32,
+  poll_delay_ms : Int32,
+  authentication_type : String,
+  retire : (@snowflake_read.Read) -> Bool,
+) -> @snowflake_node.JsSnowflakeValue {
+  @snowflake_node.managed_read(
+    read, request_id, warehouse, role, timeout, max_requests, max_request_bytes,
+    max_decoded_bytes, poll_delay_ms, authentication_type, retire,
+  )
 }

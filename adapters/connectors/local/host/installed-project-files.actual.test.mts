@@ -236,7 +236,7 @@ test('combined Local Source and STORE initialization retain the same original co
     return Object.freeze({nativeOriginalBytes:8192,maxRootBytes:4096,maxNameBytes:1024,
       maxDepth:130,writeQuantumBytes:65536});
   },...Object.fromEntries(['openFileRoot','openFileDirectory','openRootFileWriter',
-    'fileRootCurrent','fileRootWrite','fileRootPublish','fileRootClose'].map(name=>
+    'fileRootCurrent','withFileRootWriter','withFileRootPublication','fileRootClose','withFileRootCleanup'].map(name=>
     [name,()=>{physical++;assert.fail('Initialization cannot perform a file operation');}]))});
   let effect;
   try{effect=f.parent.retain(await installPreparedProjectLocalFileEffects({

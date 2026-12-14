@@ -52,7 +52,18 @@ test "Native original Effect response preserves exact bytes and original attempt
   assert_true(
     journal.effect_row_response(dispatch, () => true, 4096) is Ok(None),
   )
+  let key = @host.client_request_scope_cid(request)
+  let prior_witness = database.read("client_effect_custody", key).unwrap()
   journal.record_effect_row_response(dispatch, response, 4096).unwrap()
+  let saved_witness = database.read("client_effect_custody", key).unwrap()
+  assert_eq(saved_witness.revision, prior_witness.revision + 1L)
+  assert_eq(
+    @utf8.decode(saved_witness.body),
+    @utf8.decode(prior_witness.body) +
+    "\nresponse\n" +
+    dispatch.dispatching.cid +
+    "\n33dbd5bffad21c7ae85a45adda2f59ac44b63faa1b91eaa7359994c2dc7dc82f",
+  )
   guard journal.lookup(request, true) is Ok(Retained(saved)) else {
     fail("Run missing")
   }
@@ -79,6 +90,9 @@ test "Native original Effect response preserves exact bytes and original attempt
   database.close_checked().unwrap()
   let reopened = epoch_test_database(name)
   let journal = open_native_client_run_journal(reopened, 8).unwrap()
+  let cold_witness = reopened.read("client_effect_custody", key).unwrap()
+  assert_eq(cold_witness.revision, saved_witness.revision)
+  assert_eq(cold_witness.body, saved_witness.body)
   assert_true(
     journal.effect_row_response(dispatch, () => true, 4096)
     is Err(Checkpoint(InvalidMaterial)),

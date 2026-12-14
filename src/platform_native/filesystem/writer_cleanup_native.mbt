@@ -97,26 +97,33 @@ fn Writer::cancel_name(
   if !writer_cleanup_name_pending_ffi(self, final_name) {
     return Ok(())
   }
-  let error = writer_stat_cleanup_name_once_ffi(self, final_name, observation)
-  match
-    @physical_operations.select_file_removal(
-      generation,
-      writer_file_observation(error, observation),
-      error => error == filesystem_missing_errno_ffi(),
-    ) {
-    Ok(AlreadyAbsent) => ()
-    Ok(RemoveOriginal) => {
-      let failure = writer_remove_cleanup_name_once_ffi(self, final_name)
-      if failure != 0 {
-        return Err(self.cleanup_failure(b"remove owned file\x00", failure))
+  @physical_operations.unlink_observed_file(
+    () => {
+      let error = writer_stat_cleanup_name_once_ffi(
+        self, final_name, observation,
+      )
+      match
+        @physical_operations.select_file_removal(
+          generation,
+          writer_file_observation(error, observation),
+          error => error == filesystem_missing_errno_ffi(),
+        ) {
+        Ok(AlreadyAbsent) => Ok(false)
+        Ok(RemoveOriginal) => Ok(true)
+        Ok(DifferentGeneration) => Err(GenerationMismatch)
+        Err(failure) =>
+          Err(self.cleanup_failure(b"inspect owned file\x00", failure))
       }
-    }
-    Ok(DifferentGeneration) => return Err(GenerationMismatch)
-    Err(failure) =>
-      return Err(self.cleanup_failure(b"inspect owned file\x00", failure))
-  }
-  writer_ack_cleanup_name_ffi(self, final_name)
-  Ok(())
+    },
+    () => {
+      let failure = writer_remove_cleanup_name_once_ffi(self, final_name)
+      if failure == 0 {
+        Ok(())
+      } else {
+        Err(self.cleanup_failure(b"remove owned file\x00", failure))
+      }
+    },
+  ).map(_ => writer_ack_cleanup_name_ffi(self, final_name))
 }
 
 ///|

@@ -47,6 +47,8 @@ pub fn credential_response_header_names(Array[String]) -> CredentialResponseHead
 
 pub fn decode_http_200_body(Int32, () -> BytesView) -> Result[String, HttpResponseIssue]
 
+pub async fn[Request, Issue] drive_async_query_job(() -> Result[Request?, Issue], async (Request) -> Result[AsyncQueryObservation, Issue], async (Request) -> Result[AsyncQueryObservation, Issue], AsyncQueryWait, Int32, async (Int32) -> Result[Unit, Issue]) -> Result[Unit, Issue]
+
 pub async fn[Request, Issue] drive_http_pages((Int32) -> Result[Request?, Issue], async (Request, Int32) -> Result[Unit, Issue]) -> Result[Unit, Issue]
 
 pub async fn[Request, Issue] drive_http_pages_noraise((Int32) -> Result[Request?, Issue], async (Request, Int32) -> Result[Unit, Issue] noraise) -> Result[Unit, Issue] noraise
@@ -54,6 +56,10 @@ pub async fn[Request, Issue] drive_http_pages_noraise((Int32) -> Result[Request?
 pub async fn[Issue] drive_http_source_pages(Int32, async (Int32, Int32) -> Result[HttpSourcePageObservation[Issue], Issue] noraise, async (Int64) -> Result[Unit, Issue] noraise) -> Result[Unit, HttpSourcePagesIssue[Issue]] noraise
 
 pub async fn[Response, Charge, Completion, Issue] drive_query_http(QueryHttpPorts[Response, Charge, Completion, Issue]) -> Result[Completion, QueryHttpIssue[Issue]]
+
+pub fn encode_async_query_component(String, Int32) -> String?
+
+pub fn http_read_coding(String) -> HttpReadCoding?
 
 pub fn http_read_poll_delay(HttpReadWaitBoundary, Int32) -> Int32?
 
@@ -86,6 +92,70 @@ pub fn valid_request_header_value(String) -> Bool
 // Errors
 
 // Types and methods
+pub struct AsyncQueryDispatch[Cursor, Material] {
+  // private fields
+}
+pub fn[Cursor, Material] AsyncQueryDispatch::details(Self[Cursor, Material]) -> (AsyncQueryPhase[Cursor], Int32, Material)
+
+pub(all) enum AsyncQueryIssue {
+  PendingRequest
+  RequestLimit
+  WrongRequest
+  WrongResponse
+  AlreadyAttempted
+  NotAttempted
+  AlreadyObserved
+}
+
+pub struct AsyncQueryJob[Cursor, Material, Charge] {
+  // private fields
+}
+pub fn[Cursor, Material, Charge] AsyncQueryJob::advance(Self[Cursor, Material, Charge], AsyncQueryDispatch[Cursor, Material], AsyncQueryProgress[Cursor]) -> Bool
+pub fn[Cursor, Material, Charge] AsyncQueryJob::attempt(Self[Cursor, Material, Charge], AsyncQueryDispatch[Cursor, Material]) -> Result[Unit, AsyncQueryIssue]
+pub fn[Cursor, Material, Charge] AsyncQueryJob::before_submit(Self[Cursor, Material, Charge]) -> Bool
+pub fn[Cursor, Material, Charge] AsyncQueryJob::consume(Self[Cursor, Material, Charge], AsyncQueryReply[Charge]) -> Result[Charge, AsyncQueryIssue]
+pub fn[Cursor, Material, Charge] AsyncQueryJob::interrupt(Self[Cursor, Material, Charge]) -> Unit
+pub fn[Cursor, Material, Charge] AsyncQueryJob::is_idle(Self[Cursor, Material, Charge]) -> Bool
+pub fn[Cursor, Material, Charge] AsyncQueryJob::is_unknown(Self[Cursor, Material, Charge]) -> Bool
+pub fn[Cursor, Material, Charge] AsyncQueryJob::lose_response(Self[Cursor, Material, Charge], AsyncQueryDispatch[Cursor, Material]) -> Result[Unit, AsyncQueryIssue]
+pub fn[Cursor, Material, Charge] AsyncQueryJob::matches_unattempted_submit(Self[Cursor, Material, Charge], AsyncQueryDispatch[Cursor, Material]) -> Bool
+pub fn[Cursor, Material, Charge] AsyncQueryJob::new(Int32) -> Self[Cursor, Material, Charge]
+pub fn[Cursor, Material, Charge, Issue] AsyncQueryJob::observe(Self[Cursor, Material, Charge], AsyncQueryDispatch[Cursor, Material], () -> Result[Charge, Issue]) -> Result[AsyncQueryReply[Charge], AsyncQueryOperationIssue[Issue]]
+pub fn[Cursor, Material, Charge, Issue] AsyncQueryJob::select(Self[Cursor, Material, Charge], (AsyncQueryPhase[Cursor]) -> Result[Material, Issue]) -> Result[AsyncQueryDispatch[Cursor, Material]?, AsyncQueryOperationIssue[Issue]]
+
+pub(all) enum AsyncQueryObservation {
+  ProviderPending
+  ProviderReceived
+}
+
+pub(all) enum AsyncQueryOperationIssue[Issue] {
+  Admission(AsyncQueryIssue)
+  Operation(Issue)
+}
+
+pub(all) enum AsyncQueryPhase[Cursor] {
+  SubmitQuery
+  PollQuery
+  ReadQueryPage(Cursor)
+}
+pub fn[Cursor] AsyncQueryPhase::advance(Self[Cursor], AsyncQueryProgress[Cursor]) -> Result[Self[Cursor]?, Unit]
+
+pub(all) enum AsyncQueryProgress[Cursor] {
+  JobRunning
+  FirstPageReady(Cursor)
+  PagePending
+  PageAccepted(Cursor?)
+}
+
+pub struct AsyncQueryReply[Charge] {
+  // private fields
+}
+
+pub(all) enum AsyncQueryWait {
+  AfterFollowUp
+  WhilePending
+}
+
 pub(all) enum CredentialHttpAdmissionIssue {
   UnsupportedOperation
   InvalidOperation
@@ -130,12 +200,37 @@ pub fn CredentialResponseHeaderNames::names(Self) -> Array[String]
 pub fn CredentialResponseHeaderNames::observe(Self, Array[(Int32, String)]) -> Array[CredentialObservedHeader]?
 pub fn CredentialResponseHeaderNames::observe_fields(Self, Array[(String, String)]) -> Array[CredentialObservedHeader]?
 
+pub(all) enum HttpAcquisitionEnd {
+  NotStarted
+  Stopped
+  Unknown
+}
+
 pub(all) enum HttpCompletion {
   Complete
   Interrupted
   Expired
   Failed
 }
+
+pub(all) enum HttpReadCoding {
+  Identity
+  Gzip
+}
+
+pub struct HttpReadProgress {
+  // private fields
+}
+pub fn HttpReadProgress::attempt(Self) -> Unit
+pub fn HttpReadProgress::claim_original(Self) -> Bool
+pub fn HttpReadProgress::close_original(Self) -> Bool
+pub fn HttpReadProgress::decode(Self, Int32) -> Unit
+pub fn HttpReadProgress::end(Self, Bool, Bool) -> HttpAcquisitionEnd
+pub fn HttpReadProgress::lose_response(Self) -> Unit
+pub fn HttpReadProgress::new() -> Self
+pub fn HttpReadProgress::open_original(Self) -> Bool
+pub fn HttpReadProgress::receive(Self, Int32) -> Unit
+pub fn HttpReadProgress::usage(Self) -> (Int32, Int64, Int64)
 
 pub(all) enum HttpReadWaitBoundary {
   FollowUpReceived

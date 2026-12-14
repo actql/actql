@@ -246,15 +246,15 @@ async test "watch refuses post-read current loss missing revision foreign Run an
 
 ///|
 test "watch uses the actual monotonic clock and restores its original signal handlers" {
-  assert_true(local_status_watch_begin_ffi())
-  let before = local_status_watch_now_ffi()
+  assert_true(local_status_watch_begin())
+  let before = local_status_watch_now()
   assert_true(before >= 0L)
-  assert_true(local_status_watch_pause_ffi(1))
-  assert_true(local_status_watch_now_ffi() >= before)
+  assert_true(local_status_watch_pause(1))
+  assert_true(local_status_watch_now() >= before)
   assert_false(local_status_watch_interrupted_ffi())
-  assert_true(local_status_watch_end_ffi())
-  assert_true(local_status_watch_begin_ffi())
-  assert_true(local_status_watch_end_ffi())
+  assert_true(local_status_watch_end())
+  assert_true(local_status_watch_begin())
+  assert_true(local_status_watch_end())
 }
 
 ///|

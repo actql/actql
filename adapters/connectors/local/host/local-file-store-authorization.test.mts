@@ -29,7 +29,7 @@ async function gate(t: TestContext, options: GateOptions = {}) {
 function local(t: TestContext, authorization: Gate, principalId = 'owner') {
   const noUse = new Proxy({}, {get() {assert.fail('grant-only test must not acquire Run, Content or native resources');}});
   const unusedFileOriginal = noUse as Driver['entry'] & Driver['target'] & Driver['command'] & Driver['resources'];
-  const {site} = createLocalFileStoreDriver({entry: {connection: 'local', rootPath: tmpdir(),
+  const {site} = createLocalFileStoreDriver({moon: noUse as Driver['moon'], entry: {connection: 'local', rootPath: tmpdir(),
     limits: {maxPathBytes: 256, maxFileBytes: 4096}}, target: unusedFileOriginal, command: unusedFileOriginal,
     bindingCid: cid('1'), principalId, authorization: authorization as Driver['authorization'], assertCurrent() {return undefined;},
     resources: unusedFileOriginal, limits: {...LOCAL_STORE_LIMITS, maxFileBytes: 4096}, nativeFilesystem: noUse});

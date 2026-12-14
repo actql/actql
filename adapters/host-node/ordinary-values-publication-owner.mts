@@ -19,6 +19,7 @@ type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;
 type ContentRuntime = Readonly<{
   clientNodeModelEvidenceWireLimit(maximum: number): number;
+  clientNodeAdmitsPhysicalHoldingNamespace(namespace: string): boolean;
   clientBindNodeModelEvidenceFiles(journal: ScopedFacts, root: string,
     capacity: ReturnType<NodeRemainingPublicationCapacity>): unknown;
   clientBindNodeOriginalModelStateFiles(journal: ScopedFacts, checkpoints: string,
@@ -72,7 +73,8 @@ export async function openOrdinaryValuesPublisher(
       const {maxObjects, maxObjectBytes} = selected;
       const child = bindCombinedKeyedRawPublication({directory, storeAuthorityCid: authorityCid,
         privateEvidenceKey: selected.privateEvidenceKey, maxObjects, maxObjectBytes, capacityBytes: selected.capacityBytes},
-      rawObjects, assertOwnerCurrent, prepared.directoryBootstrap?.readDirectory,
+      rawObjects, assertOwnerCurrent, runtime.clientNodeAdmitsPhysicalHoldingNamespace,
+      prepared.directoryBootstrap?.readDirectory,
       () => original.store.read(rows => rows.namespaceUsage('publication_payload') ?? {bytes: 0n, objects: 0n}));
       payloadChildren.add(child.close);
       return child;

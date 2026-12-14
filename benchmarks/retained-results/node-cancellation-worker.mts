@@ -1,6 +1,7 @@
 // Fixed diagnostic assembly over the same installed plan and managed worker.
 // One copied before-Compute observation synchronizes the real cancellation;
 // neither IPC nor the Program supplies executable code or completion evidence.
+import * as runtime from '../../_build/js/release/build/process_host_bridge/process_host_bridge.js';
 import {serveManagedStrategy} from '../../adapters/host-node/managed-strategy-worker.mjs';
 import type {ProcessFrameValue} from '../../adapters/host-node/process-frames.mjs';
 import {prepareExampleText} from '../../adapters/connectors/duckdb/node/examples/physical-strategy.mjs';
@@ -41,4 +42,4 @@ serveManagedStrategy<CancellationInput>(async (input, _signal, context) => {
       const opened = await plan.open(signal, binding);
       return {...opened, observer};
     }};
-}, {maxBytes: 1000000, maxNodes: 100000, maxDepth: 64});
+}, {maxBytes: 1000000, maxNodes: 100000, maxDepth: 64}, runtime);
