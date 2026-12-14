@@ -46,7 +46,14 @@ function fixture(resource: SourceOptions['resource'],respond: Respond,overrides:
   const apply: Context['project']=(fn,receiver,args)=>Reflect.apply(fn,receiver,args);
   const sequence=prepareSlackSourceReadSequence({moon:provider,workspaceId:'T-original',resource,
     names:['id'],limits:{...limits,...overrides}},apply);
-  const context: MutableContext={project:apply,async readChild(original){
+  const context: MutableContext={project:apply,async readPages(prepare){
+    while(true){
+      const page=await this.readChild(prepare());
+      if(page.rows!==undefined)await this.consumePage(page.rows);
+      else if(!page.done)await this.consumeObservation();
+      if(page.done)return;
+    }
+  },async readChild(original){
     assert.equal(charged,false,'each original charge must be consumed before another request');
     const selected=original.prepare();requests.push({operation:original.operation,...selected.request});
     const response=await respond(selected.request,requests.length);
@@ -323,7 +330,9 @@ async function sourceConstruction(){
     credentialAuthorityId:'authority',credentialKeyId:'key',credentialPrivateKeyPath:'/UNOPENED/key',
     environment:'fixture',journalRoot:'/UNOPENED/journal',namespaceId:'fixture',siteGeneration:1,siteKey:'slack'};
   const sourceInitialization=Object.freeze({prepareDeclaration(){assert.fail('No declaration beyond implementation boundary');}});
-  const moon={clientProgramInstalledSlackSourceReaderCapacity(...args: unknown[]){assert.equal(this,moon);quotes.push(args);return capacity;}};
+  const moon={clientProgramInstalledStreamedSequenceReaderQuote(...args: unknown[]){
+    assert.equal(this,moon);quotes.push(args);return ()=>capacity;
+  },clientProgramInstalledSlackSourceReaderCapacity(){assert.fail('No messages quote before selecting messages');}};
   const services={sourceReaderImplementationProfile(){assert.equal(this,services);
     return Object.fromEntries(installedJsonSourceReaderProfileLimitNames.map(name=>[name,100000]));},
     sourceReaderImplementation(value: ImplementationInput){assert.equal(this,services);input=value;throw stop;},
@@ -349,7 +358,7 @@ async function sourceConstruction(){
 
 test('Slack Source hands its complete original capacity and all operation occurrences to the generic service',async()=>{
   const f=await sourceConstruction();
-  assert.deepEqual(f.quotes,[[[8192,65536,512,16,10,20,9,10,128,128,1024,100,4096,8192,200,8],11,128,8]]);
+  assert.deepEqual(f.quotes,[[[8192,65536,512,16,10,20,9,10,128,128,1024,100,4096,8192,200,8],1,128,2]]);
   assert.equal(f.input.readSequenceConstruction.capacity,f.capacity);
   assert.deepEqual(f.input.readSequenceConstruction.originalLimits,f.selectedLimits);
   assert.equal(f.input.readSequenceConstruction.maxRequestBytes,2);

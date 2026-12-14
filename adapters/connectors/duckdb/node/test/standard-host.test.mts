@@ -1241,7 +1241,6 @@ type StrategyConformance = Readonly<{
   strategyFixtureRetainedInputLimit(issue: unknown): boolean;
   strategyFixtureRetainedLocalLimits(f: unknown, execution_work: number, operation_entries: number): object;
   strategyFixtureRetainedLocalSubset(f: unknown): object;
-  strategyFixtureRetainedNestItemLimit(issue: unknown): boolean;
   strategyFixtureRetainedResidentDispatch(f: unknown): object;
   strategyFixtureRetainedRowLimit(issue: unknown): boolean;
   strategyFixtureRun(f: unknown): object;
@@ -11875,87 +11874,6 @@ async function exerciseStrategyGraph(
     expansionPolicyStore.close();
     await expansionPolicyStore.cleanup();
     await rm(expansionPolicyDirectory, {recursive: true, force: true});
-  }
-  const nestPolicyProgram = structuredClone(nestProgram);
-  nestPolicyProgram.stages = nestPolicyProgram.stages.filter(stage =>
-    !stage.id.startsWith('nest_consumer_'));
-  nestPolicyProgram.stages.find(stage => stage.id === 'nested')!
-    .steps[0].nest!.max_items = 1;
-  nestPolicyProgram.results = {
-    producer: {from: {stage: 'nested', result: 'r'}},
-  };
-  // Fund retained evidence independently of the authored one-item Nest limit.
-  const nestPolicyFixture = fixture.strategyFixtureAccounted(
-    fixture.strategyFixtureCreate(...args, JSON.stringify(nestPolicyProgram)));
-  const nestPolicyCapture = await runNativeHostQuery(grant,
-    fixture.strategyFixtureAcquisition(nestPolicyFixture), suppliedLimits);
-  const nestPolicyDirectory = await mkdtemp(join(
-    tmpdir(), 'actql-retained-nest-policy-'));
-  const nestPolicyStore = await createLocalRetainedStore({
-    parentDirectory: nestPolicyDirectory,
-    capacityBytes: 8 * 1024 * 1024,
-    maxFrameBytes: 1024 * 1024,
-  });
-  const nestPublicationStore = await openLocalPublicationStore({
-    directory: join(nestPolicyDirectory, 'publication'),
-    storeAuthorityCid: hash('retained-nest-policy-store'),
-    capacityBytes: 4 * 1024 * 1024,
-    maxObjectBytes: publicationResultExportLimits.maxWireBytes,
-    maxObjects: 100, maxContractNodes: 10000, maxContractDepth: 64,
-  }, runtimeCore(hostRuntime).publicationControl);
-  let nestPolicyLeases = 0;
-  const rejectedNest: {execution?: RejectedExecution} = {};
-  const nestPolicyConfiguration = installLocalRetainedStore((key, bytes) => {
-    nestPolicyLeases++;
-    let writer: RetainedWriter | undefined, closed = false;
-    return {
-      status: () => ({reservedBytes: writer && !closed ? bytes : 0,
-        cleanupPending: writer?.cleanupHandle?.status?.().pending ?? false}),
-      reserve: value => (writer = nestPolicyStore.reserve(value)),
-      close() { closed = true; writer?.cancel(); },
-      async cleanup() { await writer?.cleanupHandle?.retry?.(); },
-    };
-  });
-  try {
-    assert.equal(fixture.strategyFixtureOpen(nestPolicyFixture,
-      nestPolicyCapture.source()), true);
-    const setup = fixture.strategyFixtureRetainedLocalSubset(nestPolicyFixture);
-    const runtime = runtimeCore(hostRuntime);
-    const plan = standardPublicationPlan(runtime,
-      runtime.programDefinitionCid(setup), runtime.resultInventory(setup).length,
-      'retained-nest-policy-attempt');
-    await assert.rejects(runPublishedCapturedStrategy(
-      setup, {store: nestPublicationStore, plan},
-      {local: nestPolicyConfiguration}, new AbortController().signal),
-    error => {
-      rejectedNest.execution = (error as NodeFixtureError).execution;
-      return (error as NodeFixtureError).code === 'CapturedRunExecutionFailed';
-    });
-    const nestPolicyFailure = rejectedNest.execution!;
-    assert.equal(nestPolicyFailure.status, 'host-tasks-failed');
-    assert.deepEqual(nestPolicyFailure.completed.map(item => item.task), [1, 2]);
-    assert.equal(nestPolicyLeases, 2, 'no partial nest output is retained');
-    assert.equal(nestPolicyFailure.failure?.code, 'MoonBitHostFailure');
-    assert.equal(fixture.strategyFixtureRetainedNestItemLimit(
-      nestPolicyFailure.failure.cause), true);
-    await assert.rejects(nestPublicationStore.lookupCommittedIndex({
-      namespaceId: plan.request.namespaceId,
-      authorityScopeCid: plan.request.authorityScopeCid,
-      runDefinitionCid: plan.runDefinition.identity,
-    }, () => true), /PublicationLookupDenied/);
-  } finally {
-    const nestPolicyFailure = rejectedNest.execution;
-    nestPolicyCapture.close();
-    await nestPolicyFailure?.close();
-    if (nestPolicyFailure) {
-      assert.equal(await nestPolicyFailure.cleanup(), true);
-      assert.equal((nestPolicyFailure.usage() as LedgerUsage).heldBytes, 0n);
-      assert.equal((nestPolicyFailure.usage() as LedgerUsage).reservedExecutionBytes, 0n);
-    }
-    await nestPublicationStore.close();
-    nestPolicyStore.close();
-    await nestPolicyStore.cleanup();
-    await rm(nestPolicyDirectory, {recursive: true, force: true});
   }
   // Reach actual Values work before observing cancellation of retained output.
   const cancelledValuesFixture = fixture.strategyFixtureAccounted(

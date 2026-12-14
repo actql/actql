@@ -683,7 +683,7 @@ export interface RestSourceInstallationDefinition {
   readonly profileVersion: string;
   readonly origin: string;
   readonly auth: Readonly<{kind: 'bearer'}>;
-  readonly sources: readonly (Readonly<{
+  readonly sources: readonly Readonly<{
     resource: string;
     resource_kind: string;
     fields: readonly ConnectorJsonObject[];
@@ -691,12 +691,10 @@ export interface RestSourceInstallationDefinition {
       Readonly<{kind: 'cursor'; items: readonly string[]; next: readonly string[]; parameter: string}>;
     limits: Readonly<{maxPageRows: number; maxPageBytes: number; maxPages: number;
       maxRows: number; maxNodes: number; maxDepth: number; maxCursorBytes: number}>;
-  }> & (
-    /** Generated, Common-validated original GET retained once by the Source initializer. */
-    Readonly<{readWire: string; read?: never}> |
-    /** Existing row-only installation DATA retains its original projector. */
-    Readonly<{read: Readonly<{method: 'GET'; path: string}>; readWire?: never}>
-  ))[];
+    read: Readonly<{method: 'GET'; path: string; query?: readonly (readonly [string, string])[];
+      pageSize?: Readonly<{parameter: string; limit: number}>;
+      versionHeader?: Readonly<{name: string; value: string}>}>;
+  }>[];
 }
 export interface RestSourceProfile {
   readonly version: string;

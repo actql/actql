@@ -29,29 +29,8 @@ fn column(
 
 ///|
 fn users_definition() -> SlackListDefinition {
-  {
-    spec: {
-      resource: "users",
-      request: {
-        path: "/api/users.list",
-        operation: "slack:users:list",
-        fixed: [],
-        size_arg: "limit",
-        cursor_arg: "cursor",
-      },
-      rows_at: ["members"],
-      cursor: TokenAt(["response_metadata", "next_cursor"]),
-      columns: users_columns(),
-      unique_key: Some("id"),
-      errors: Map([]),
-      check_page: None,
-      check_row: None,
-    },
-    resource_kind: "slack_users",
-    target_version: "actql-installed-slack-users-target/0.1",
-    error_prefix: "SlackUserList",
-    duplicate_error: "SlackUserListDuplicateUser",
-  }
+  let (spec, resource_kind, target_version, error_prefix, duplicate_error) = slack_users_list()
+  { spec, resource_kind, target_version, error_prefix, duplicate_error, }
 }
 
 ///|
@@ -156,16 +135,12 @@ pub fn slack_list_definition(
 fn slack_response_envelope(
   root : @decode.ObjectView,
 ) -> Result[Unit, @list.ListIssue] {
-  guard @decode.lookup(root, "ok") is Some(ok) else {
-    return Err(InvalidResponse)
-  }
-  let error = @decode.lookup(root, "error")
-  match @decode.boolean(ok) {
-    Ok(true) if error is None => Ok(())
-    Ok(false) if error is Some(error) && @decode.text(error) is Ok(code) =>
-      Err(ProviderError(code))
-    _ => Err(InvalidResponse)
-  }
+  @http.rest_check_success_fields(root, "ok", "error").map_err(issue => {
+    match issue {
+      ProviderError(code) => ProviderError(code)
+      _ => InvalidResponse
+    }
+  })
 }
 
 ///|

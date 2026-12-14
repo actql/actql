@@ -63,7 +63,7 @@ function captureTransformResult(value: unknown) {
 }
 
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
-const names = ['clientProgramRowSourceProjectJsonPage', 'clientProgramRowSourceJsonPageRowsWire',
+const names = ['clientProgramRestReadAcceptsStatus', 'clientProgramRowSourceProjectJsonPage', 'clientProgramRowSourceJsonPageRowsWire',
   'clientProgramRowSourceJsonPageOriginal', 'clientProgramRowSourceProjectTypedJsonPage',
   'clientProgramRowSourceTypedJsonPageRowCount', 'clientProgramRowSourceTypedJsonPageHasNextCursor',
   'clientProgramRowSourceTypedJsonPageNextCursor', 'clientProgramRowSourcePrepareCursorProgress',
@@ -140,7 +140,9 @@ export function restSourcePageReader({moon, source, decodePage, request: capture
           : Object.freeze(restSourcePageRequest(request, parameter, requestRows, cursor));
       },
       decodePage(response: Response, {pageIndex, rowCount}: Progress) {
-        if (!response.accepted || response.statusCode !== 200) fail('RestSourceProviderRejected');
+        if (original.clientProgramRestReadAcceptsStatus(response.accepted, response.statusCode) !== true) {
+          fail('RestSourceProviderRejected');
+        }
         const remaining = cursorResult(original.clientProgramRowSourceCursorRemainingRows(
           progress, pageIndex, rowCount)) as number;
         let page = project(response.body, items, nextPath, remaining, transform !== undefined);

@@ -316,9 +316,24 @@ export const deliveryAcceptanceCases: {
       },
     });
     const begin = f.store.beginDeliveryAttempt;
-    f.store.beginDeliveryAttempt = function (...input) {
+    f.store.beginDeliveryAttempt = function (original, streaming) {
       assert.equal(this, f.store);
-      return begin.apply(this, input);
+      const issued = control.readIssuedDeliveryAttempt(original);
+      const {attempt, index, manifest, grant, limits: issuedLimits} = issued;
+      assert.strictEqual(control.captureIssuedDeliveryAttempt(attempt, index, manifest, grant, issuedLimits), original);
+      assert.equal(control.captureIssuedDeliveryAttempt(attempt, index, manifest, grant,
+        {...issuedLimits, maxNodes: issuedLimits.maxNodes + 1}), undefined);
+      const readmitted = control.admit(attempt.name, attempt.wire, issuedLimits);
+      assert.equal(control.captureIssuedDeliveryAttempt(readmitted, index, manifest, grant, issuedLimits), undefined);
+      let foreignReads = 0;
+      const foreign = new Proxy(original, {get() {
+        foreignReads++;
+        throw new Error('Foreign delivery attempt was inspected');
+      }});
+      assert.throws(() => control.readIssuedDeliveryAttempt(foreign), TypeError);
+      assert.equal(foreignReads, 0);
+      assert.throws(() => control.readIssuedDeliveryAttempt({...original}), TypeError);
+      return begin.call(this, original, streaming);
     };
     f.store.appendDeliveryRecord = async () => assert.fail('A confirmed start already holds the initial record');
     const delivered = await f.deliver();

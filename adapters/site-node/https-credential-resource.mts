@@ -188,7 +188,8 @@ type ResourceResponse = Readonly<{
   useCid: string;
   accepted: boolean;
   statusCode: PhysicalResponse['statusCode'];
-  headers: ReturnType<typeof observeCredentialResponseHeaders>;
+  headers: ReturnType<typeof observeCredentialResponseHeaders>['pairs'];
+  retryAfter?: readonly [value: string, occurrences: number];
   body: Buffer;
 }>;
 type RunResponseFacts = Readonly<{
@@ -858,7 +859,9 @@ function observeCredentialResponseHeaders(received: readonly string[], names: re
   const observed = observe(names, received);
   if (runtimeIsError(observed)) fail(runtimeField(observed, 0) as string);
   const fields = checked(observed) as Array<[string, string, string]>;
-  return Object.freeze(fields.map(([name, value]) => Object.freeze([name, value] as const)));
+  const retryAfter = fields.find(([name]) => name === 'retry-after');
+  return {pairs: Object.freeze(fields.map(([name, value]) => Object.freeze([name, value] as const))),
+    ...(retryAfter === undefined ? {} : {retryAfter: Object.freeze([retryAfter[1], Number(retryAfter[2])] as const)})};
 }
 
 /// Execute one pre-registered HTTPS operation. Credential material is resolved
@@ -1084,20 +1087,22 @@ async function callCredentialResource({
     // Only the declared response headers are observed, as bounded pairs; an
     // observation beyond the caps is a refusal of this exchange, recorded
     // below like any other failure after the request started.
-    const headers = observeCredentialResponseHeaders(response.rawHeaders,
+    const {pairs: headers, retryAfter} = observeCredentialResponseHeaders(response.rawHeaders,
       operation.responseHeaders, admission.clientCredentialHttpObserveResponseHeaders);
     if (!retainRunResponseOriginal) {
       finishing = true;
       journal.finish(claimed.record.useCid, recorded.outcome);
       if (fenced) binding.receivedResponse = undefined;
       return Object.freeze({useCid: claimed.record.useCid, accepted,
-        statusCode: response.statusCode, headers, body: response.body});
+        statusCode: response.statusCode, headers, body: response.body,
+        ...(retryAfter === undefined ? {} : {retryAfter})});
     }
     const receipt = {
       useCid: claimed.record.useCid,
       accepted,
       statusCode: response.statusCode,
       headers,
+      ...(retryAfter === undefined ? {} : {retryAfter}),
     };
     const result = isolatedBody === undefined
       ? Object.freeze({...receipt, body: response.body})

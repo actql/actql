@@ -59,3 +59,6 @@ export declare function ownerCursorExpiry(now: number, maxAge: number): number;
 export declare function ownerCursorTime(expiry: number, now: () => number): 'cursor_mismatch' | 'cursor_expired' | 'matched';
 export declare function acceptedCredentialHttpStatus(accepted: boolean,
   status: () => number | undefined, requestedRange: boolean): boolean;
+export declare function credentialHttpBearerPrefix(): string;
+export declare function credentialHttpAuthorizationHeaders(authenticationForm: boolean,
+  presentation: string, secret: string): readonly (readonly [string, string])[];

@@ -115,10 +115,11 @@ test('the combined store refuses both split formats and an altered catalog witho
   }
 });
 
-test('combined catalog rejects a missing name custody trigger without writing', t => {
-  for (const trigger of ['actql_submission_names_insert', 'actql_submission_names_delete']) {
+test('combined catalog rejects missing records or name custody triggers without writing', t => {
+  for (const drop of ['DROP TABLE actql_records',
+    'DROP TRIGGER actql_submission_names_insert', 'DROP TRIGGER actql_submission_names_delete']) {
     const store = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0', combined);
-    store.database.exec(`DROP TRIGGER ${trigger}`);
+    store.database.exec(drop);
     const before = store.snapshot();
     assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
     assert.deepEqual(store.snapshot(), before);

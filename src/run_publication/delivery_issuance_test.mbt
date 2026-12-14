@@ -467,6 +467,19 @@ test "read grant use claims are durable, bounded, and retry-idempotent" {
     )
     is Err(DeliveryGrantUsageExhausted),
   )
+  let saved = Some((0L, @utf8.encode(wire)))
+  assert_true(
+    @run_publication.prepare_first_delivery_grant_use(
+      grant, first, saved, 32768, 256, 16,
+    )
+    is Err(PreviouslyClaimedGrantUse),
+  )
+  assert_true(
+    @run_publication.prepare_first_delivery_grant_use(
+      grant, second, saved, 32768, 256, 16,
+    )
+    is Err(GrantUseRefused(DeliveryGrantUsageExhausted)),
+  )
   assert_true(
     @run_publication.prepare_delivery_grant_usage_claim(
       grant,
@@ -482,6 +495,83 @@ test "read grant use claims are durable, bounded, and retry-idempotent" {
       16,
     )
     is Err(DeliveryGrantUsageInvalidWire),
+  )
+}
+
+///|
+test "a retained delivery retry leaves a second grant use available" {
+  let (index, manifest, _) = delivery_test_root()
+  let grant = @run_publication.issue_result_read_grant(
+    index,
+    manifest,
+    ["answer"],
+    ["json"],
+    "principal",
+    "download",
+    delivery_test_cid("a"),
+    4096,
+    2,
+    "2026-09-19T00:00:00.000Z",
+    delivery_test_cid("b"),
+    delivery_test_cid("c"),
+    32768,
+    256,
+    16,
+  ).unwrap()
+  let attempt = id => {
+    @run_publication.issue_delivery_attempt(
+      index, manifest, grant, "answer", "json", id, "2026-09-18T01:00:00.000Z", 32768,
+      256, 16,
+    ).unwrap()
+  }
+  let first = attempt("first")
+  let claim = @run_publication.prepare_delivery_grant_usage_claim(
+    grant,
+    None,
+    first,
+    32768,
+    256,
+    16,
+  ).unwrap()
+  let wire = @run_publication.delivery_grant_usage_claim_wire(claim)
+  let retry = @run_publication.prepare_delivery_grant_usage_claim(
+    grant,
+    Some(wire),
+    first,
+    32768,
+    256,
+    16,
+  ).unwrap()
+  assert_false(@run_publication.delivery_grant_usage_claim_is_new(retry))
+  assert_eq(@run_publication.delivery_grant_usage_claim_wire(retry), wire)
+  let (revision, independent) = @run_publication.prepare_first_delivery_grant_use(
+    grant,
+    attempt("second"),
+    Some((0L, @utf8.encode(wire))),
+    32768,
+    256,
+    16,
+  ).unwrap()
+  assert_eq(revision, Some(0L))
+  assert_true(@run_publication.delivery_grant_usage_claim_is_new(independent))
+  let saved = Some(
+    (
+      1L,
+      @utf8.encode(
+        @run_publication.delivery_grant_usage_claim_wire(independent),
+      ),
+    ),
+  )
+  assert_true(
+    @run_publication.prepare_first_delivery_grant_use(
+      grant,
+      attempt("third"),
+      saved,
+      32768,
+      256,
+      16,
+    )
+    is Err(GrantUseRefused(DeliveryGrantUsageExhausted)),
   )
 }
 
@@ -889,6 +979,24 @@ test "delivery receipt and records preserve attempt occurrence" {
     streaming,
     planned_record,
     Some(planned_receipt),
+  )
+  assert_true(
+    @run_publication.validate_delivery_success_evidence(
+      attempt, receipt, succeeded,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @run_publication.validate_delivery_success_evidence(
+      attempt, receipt, streaming,
+    )
+    is Err(DeliveryIssuanceReferenceMismatch("delivery_record")),
+  )
+  assert_true(
+    @run_publication.validate_delivery_success_evidence(
+      attempt, wrong_receipt, succeeded,
+    )
+    is Err(DeliveryIssuanceReferenceMismatch("delivery_record")),
   )
   let mutations = terminal.mutations()
   let observe = missing_receipt => {

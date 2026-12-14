@@ -8,6 +8,10 @@ pub fn admit_attach_reference(WireValue, (WireValue) -> Bool) -> WireValue
 
 pub fn admit_attached_run(WireValue, WireValue, WireValue, (WireValue, WireValue) -> Bool) -> WireValue
 
+pub fn credential_http_authorization_headers(Bool, String, String) -> FixedArray[FixedArray[String]]
+
+pub fn credential_http_bearer_prefix() -> String
+
 pub fn default_owner_wire_request(WireValue, WireValue, WireValue) -> WireValue
 
 pub fn fit_owner_projection(WireValue, WireValue, Int32, (Int32, Bool, Bool, (String) -> Double) -> Bool, () -> Double, () -> Unit, () -> Unit) -> Bool

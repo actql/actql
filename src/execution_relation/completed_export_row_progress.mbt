@@ -3,6 +3,7 @@ priv enum CompletedExportRowPhase {
   Begin
   PrepareReferenceColumns
   MeasureColumn
+  MeasureShortName
   MeasureName(SteppedValueMeasure)
   MeasureCell(SteppedValueMeasure)
   MeasureNumber
@@ -13,6 +14,7 @@ priv enum CompletedExportRowPhase {
   EmitPhysicalColumn
   EmitLogicalColumn
   EmitKey(@encode.OrderedKeyEmitCursor, Bool)
+  EmitNumber(Double, Bool)
   EmitCell(SteppedRuntimeWire, Bool)
   Complete
 }
@@ -59,12 +61,13 @@ fn close_completed_export_row(cursor : CompletedExportRowProgress) -> Unit {
   match cursor.phase {
     MeasureName(measure) | MeasureCell(measure) =>
       clear_stepped_measure(measure)
-    MeasureNumber => release_slots(cursor.workspace, 1)
+    MeasureShortName | MeasureNumber => release_slots(cursor.workspace, 1)
     MeasureWire(wire, writer) => {
       close_stepped_runtime_wire(wire)
       @encode.cancel_writer(writer)
     }
     EmitCell(wire, _) => close_stepped_runtime_wire(wire)
+    EmitNumber(_, _) => release_slots(cursor.workspace, 2)
     EmitKey(key, _) => {
       @encode.cancel_ordered_key(key)
       release_slots(cursor.workspace, 1)
@@ -102,21 +105,27 @@ fn completed_export_progress_writer(
 }
 
 ///|
-fn begin_completed_export_cell_wire(
+fn start_completed_export_cell_wire(
   stream : CompletedOutputExport,
   cursor : CompletedExportRowProgress,
   writer : @encode.Writer,
-) -> Result[SteppedRuntimeWire, CompletedExportIssue] {
-  start_stepped_runtime_wire(
-    completed_export_progress_cell(stream, cursor),
-    writer,
-    cursor.workspace,
-  ).map_err(issue => {
-    match issue {
-      Workspace => Admission(CaptureLimit)
-      Encoding(issue) => Wire(Encoding(issue))
+  logical : Bool,
+) -> CompletedExportIssue? {
+  let cell = completed_export_progress_cell(stream, cursor)
+  if cell is Number(number) {
+    // Keep the scalar wrapper and continuation slots at the original boundary.
+    if !reserve_slots(cursor.workspace, 2) {
+      return Some(Admission(CaptureLimit))
     }
-  })
+    cursor.phase = EmitNumber(number, logical)
+  } else {
+    match start_stepped_runtime_wire(cell, writer, cursor.workspace) {
+      Ok(wire) => cursor.phase = EmitCell(wire, logical)
+      Err(Workspace) => return Some(Admission(CaptureLimit))
+      Err(Encoding(issue)) => return Some(Wire(Encoding(issue)))
+    }
+  }
+  None
 }
 
 ///|
@@ -164,6 +173,36 @@ fn start_completed_export_cell_measurement(
     }
   }
   cursor.phase = MeasureWire(wire, writer)
+  None
+}
+
+///|
+fn start_completed_export_value_admission(
+  stream : CompletedOutputExport,
+  cursor : CompletedExportRowProgress,
+) -> CompletedExportIssue? {
+  let column = stream.order.columns[cursor.column].1
+  if !IndexedRows::cell_present(stream.rows, stream.row, column) {
+    if !charge_node(stream.budget, 2) {
+      return Some(Admission(CaptureLimit))
+    }
+    cursor.column += 1
+    cursor.phase = MeasureColumn
+    return None
+  }
+  let cell = completed_export_progress_cell(stream, cursor)
+  if cell is Number(_) {
+    // Keep the workspace admission and defer the node charge to the same step.
+    if !reserve_slots(cursor.workspace, 1) {
+      return Some(Admission(CaptureLimit))
+    }
+    cursor.phase = MeasureNumber
+  } else {
+    guard start_stepped_measure_result(cell, cursor.workspace) is Some(measure) else {
+      return Some(Admission(CaptureLimit))
+    }
+    cursor.phase = MeasureCell(measure)
+  }
   None
 }
 
@@ -254,12 +293,28 @@ fn advance_completed_export_row_frame(
           if !reserve_slots(cursor.workspace, 1) {
             return Some(Admission(CaptureLimit))
           }
-          cursor.phase = MeasureName({
-            frames: [SteppedTextNext(stream.order.columns[cursor.column].0, 0)],
-            workspace: cursor.workspace,
-            workspace_failed: false,
-          })
+          let name = stream.order.columns[cursor.column].0
+          cursor.phase = if name.length() <= 64 {
+            MeasureShortName
+          } else {
+            MeasureName({
+              frames: [SteppedTextNext(name, 0)],
+              workspace: cursor.workspace,
+              workspace_failed: false,
+            })
+          }
         }
+      MeasureShortName => {
+        release_slots(cursor.workspace, 1)
+        cursor.phase = MeasureColumn
+        let name = stream.order.columns[cursor.column].0
+        if !charge_text(stream.budget, name) &&
+          charge_stepped_measure_text(name, 0, stream.budget) is None {
+          // A refusal keeps the debit for the same valid prefix.
+          return Some(Admission(CaptureLimit))
+        }
+        return start_completed_export_value_admission(stream, cursor)
+      }
       MeasureName(measure) | MeasureCell(measure) =>
         match advance_stepped_measure_result(measure, stream.budget) {
           SteppedMeasureContinue => ()
@@ -268,30 +323,7 @@ fn advance_completed_export_row_frame(
           SteppedMeasureComplete => {
             clear_stepped_measure(measure)
             if cursor.phase is MeasureName(_) {
-              let column = stream.order.columns[cursor.column].1
-              if !IndexedRows::cell_present(stream.rows, stream.row, column) {
-                if !charge_node(stream.budget, 2) {
-                  return Some(Admission(CaptureLimit))
-                }
-                cursor.column += 1
-                cursor.phase = MeasureColumn
-              } else {
-                let cell = completed_export_progress_cell(stream, cursor)
-                if cell is Number(_) {
-                  // Keep the workspace admission and defer the node charge
-                  // to the same step as the original single-frame measure.
-                  if !reserve_slots(cursor.workspace, 1) {
-                    return Some(Admission(CaptureLimit))
-                  }
-                  cursor.phase = MeasureNumber
-                } else {
-                  guard start_stepped_measure_result(cell, cursor.workspace)
-                    is Some(measure) else {
-                    return Some(Admission(CaptureLimit))
-                  }
-                  cursor.phase = MeasureCell(measure)
-                }
-              }
+              return start_completed_export_value_admission(stream, cursor)
             } else {
               return start_completed_export_cell_measurement(stream, cursor)
             }
@@ -388,12 +420,9 @@ fn advance_completed_export_row_frame(
             )
           } else {
             @encode.ordered_key(writer, name)
-            let wire = match
-              begin_completed_export_cell_wire(stream, cursor, writer) {
-              Ok(wire) => wire
-              Err(issue) => return Some(issue)
-            }
-            cursor.phase = EmitCell(wire, logical)
+            return start_completed_export_cell_wire(
+              stream, cursor, writer, logical,
+            )
           }
         }
       }
@@ -406,17 +435,26 @@ fn advance_completed_export_row_frame(
           } else {
             EmitPhysicalColumn
           }
-          let wire = match
-            begin_completed_export_cell_wire(
-              stream,
-              cursor,
-              completed_export_progress_writer(stream, logical),
-            ) {
-            Ok(wire) => wire
-            Err(issue) => return Some(issue)
-          }
-          cursor.phase = EmitCell(wire, logical)
+          return start_completed_export_cell_wire(
+            stream,
+            cursor,
+            completed_export_progress_writer(stream, logical),
+            logical,
+          )
         }
+      EmitNumber(number, logical) => {
+        @encode.number_value(
+          completed_export_progress_writer(stream, logical),
+          number,
+        )
+        release_slots(cursor.workspace, 2)
+        cursor.column += 1
+        cursor.phase = if logical {
+          EmitLogicalColumn
+        } else {
+          EmitPhysicalColumn
+        }
+      }
       EmitCell(wire, logical) =>
         match advance_stepped_runtime_wire(wire) {
           Err(Workspace) => return Some(Admission(CaptureLimit))
@@ -576,6 +614,7 @@ fn completed_export_payload_fragment_bound(
         6 * Int32::min(64, name.length()) + 5
       }
     EmitKey(_, false) => @admitted.wire_emit_fragment_byte_bound()
+    EmitNumber(_, false) => stream.column_max_value_bytes[cursor.column]
     EmitCell(wire, false) =>
       match wire.cursor {
         CapturedWire(_) | TextWire(_) =>

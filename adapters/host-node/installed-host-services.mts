@@ -78,6 +78,8 @@ type SequenceConstruction = Readonly<{capacity: unknown; sequence?: Sequence; se
 type ImplementationSelection = Readonly<{
   value: ReaderImplementation; runtimeBundleCid: string; columns: number; requestConstruction?: RequestConstruction;
   readSequenceConstruction?: SequenceConstruction; preservingResponse: boolean; cursorProgress?: true | 'codec-identities';
+  streamingTransfer: boolean;
+  streamQuote?: (bytes: bigint, responses: number, body: number) => unknown;
 }>;
 type HostServices = Readonly<{
   sourceReaderImplementationProfile(options: unknown): ProfileLimits;
@@ -493,6 +495,7 @@ export function createInstalledHostServices({root, principalId, moon, assertCurr
   const cursorSourceRequestCapacity = moon.clientProgramInstalledJsonCursorSourceReaderCapacityWithRequest;
   const identityCursorSourceRequestCapacity = moon.clientProgramInstalledJsonIdentityCursorSourceReaderCapacityWithRequest;
   const sourceRequestCapacity = moon.clientProgramInstalledJsonSourceReaderCapacityWithRequest;
+  const streamedSourceCapacity = moon.clientProgramInstalledStreamedSourceReaderQuote;
   const preservingSourceRequestCapacity = moon.clientProgramInstalledPreservingJsonSourceReaderCapacityWithRequest;
   const current = () => {
     if (Reflect.apply(assertCurrent, receiver, []) !== undefined) fail('InstalledHostServiceCurrentCheckNotSynchronous');
@@ -543,6 +546,8 @@ export function createInstalledHostServices({root, principalId, moon, assertCurr
           (Object.hasOwn(fields, 'requestConstruction') ? 1 : 0) +
           (Object.hasOwn(fields, 'preservingRequestConstruction') ? 1 : 0) +
           (Object.hasOwn(fields, 'cursorProgress') ? 1 : 0) +
+          (Object.hasOwn(fields, 'streamingTransfer') ? 1 : 0) +
+          (Object.hasOwn(fields, 'streamedResponseCapacity') ? 1 : 0) +
           (Object.hasOwn(fields, 'readSequenceConstruction') ? 1 : 0) ||
           Object.hasOwn(fields, 'requestConstruction') && Object.hasOwn(fields, 'preservingRequestConstruction') || ['installation', 'limits', 'columnCount'].some(name =>
         !Object.hasOwn(fields[name] ?? {}, 'value'))) fail('InvalidInstalledSourceReaderSelection');
@@ -551,6 +556,14 @@ export function createInstalledHostServices({root, principalId, moon, assertCurr
       if (runtimeBundleCid === undefined) fail('ForeignInstalledHostServiceInstallation');
       const selection = requireSourceConstructor(services, installation, fields);
       const columns = fields.columnCount.value;
+      const stream = fields.streamingTransfer;
+      if (stream !== undefined && (!Object.hasOwn(stream, 'value') || stream.value !== true)) {
+        fail('InvalidInstalledSourceReaderSelection');
+      }
+      const streamingTransfer = stream !== undefined;
+      const streamedCapacity = fields.streamedResponseCapacity;
+      if (streamedCapacity !== undefined && (!Object.hasOwn(streamedCapacity, 'value') ||
+          streamedCapacity.value !== true || !streamingTransfer)) fail('InvalidInstalledSourceReaderSelection');
       const preservingResponse = Object.hasOwn(fields, 'preservingRequestConstruction');
       // Trusted Source construction selects its actual representation. Program
       // DATA and Account policy do not choose a cheaper quote or another mode.
@@ -645,20 +658,35 @@ export function createInstalledHostServices({root, principalId, moon, assertCurr
       const previous = sourceImplementations.get(selection);
       if (previous !== undefined) {
         if (previous.requestConstruction !== requestConstruction || previous.preservingResponse !== preservingResponse ||
+            previous.streamingTransfer !== streamingTransfer ||
+            (previous.streamQuote !== undefined) !== (streamedCapacity !== undefined) ||
             previous.cursorProgress !== cursorProgress ||
             previous.readSequenceConstruction !== readSequenceConstruction ||
             previous.runtimeBundleCid !== runtimeBundleCid || previous.columns !== columns ||
             names.some(name => previous.value.limits[name] !== limits[name])) fail('InstalledSourceReaderSelectionChanged');
         return previous.value;
       }
-      const capacity = readSequenceConstruction !== undefined ? readSequenceConstruction.capacity
+      let streamQuote: ImplementationSelection['streamQuote'];
+      if (streamedCapacity !== undefined) {
+        if (typeof streamedSourceCapacity !== 'function' || requestConstruction === undefined ||
+            cursorProgress !== true) fail('InstalledSourceReaderCapacityUnavailable');
+        const projected = Reflect.apply(streamedSourceCapacity, moon, [
+          installedJsonSourceReaderLimitNames.map(name => limits[name]), columns, limits.maxSecretBytes,
+          requestConstruction.capacity,
+        ]);
+        if (typeof projected !== 'function') fail('InstalledSourceReaderCapacityUnavailable');
+        streamQuote = projected;
+      }
+      const capacity = streamQuote !== undefined ? streamQuote(0n, 0, 0)
+        : readSequenceConstruction !== undefined ? readSequenceConstruction.capacity
         : Reflect.apply((requestConstruction === undefined ? selectedPageCapacity : selectedRequestCapacity) as CoreMethod, moon,
           [installedJsonSourceReaderLimitNames.map(name => limits[name]), columns, limits.maxSecretBytes,
             ...(requestConstruction === undefined ? [] : [requestConstruction.capacity])]);
       if (capacity === undefined || capacity === null) fail('InstalledSourceReaderCapacityUnavailable');
       const value = Object.freeze({capacity, limits, runAcquisitionLimits: Object.freeze({
         maxBindings: policy[1], maxSecretBytes: limits.maxSecretBytes})});
-      current(); sourceImplementations.set(selection, Object.freeze({runtimeBundleCid, columns, readSequenceConstruction, requestConstruction, preservingResponse, cursorProgress, value}));
+      current(); sourceImplementations.set(selection, Object.freeze({runtimeBundleCid, columns, readSequenceConstruction,
+        requestConstruction, preservingResponse, cursorProgress, streamingTransfer, streamQuote, value}));
       return value;
     },
     createSourceReader(options: unknown) {
@@ -711,6 +739,8 @@ export function createInstalledHostServices({root, principalId, moon, assertCurr
       if (resourceChildren !== undefined) Object.freeze(resourceChildren);
       const factory = createInstalledCredentialSourceReader({capacity: implementation.value.capacity,
         originalSite, [readerField]: fields[readerField].value, assertCurrent: current,
+        ...(implementation.streamingTransfer ? {streamingTransfer: true} : {}),
+        ...(implementation.streamQuote === undefined ? {} : {streamQuote: implementation.streamQuote}),
         ...(resourceChildren === undefined ? {} : {resourceChildren}),
         maxResponses: limits.maxPages,
         ...(standard ? {operation: fields.operation.value,

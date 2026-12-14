@@ -12,6 +12,7 @@ import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {readHostBundles, generateInstallations, generateInstallationTypes, moduleSpecifier} from './connector-host-bundles.mjs';
 import {projectCoreLedger} from './generate-ledger-transport-contract.mjs';
 import {generateNotionUserListReadWire} from './notion-user-list-read-wire.mjs';
+import {checkDeclaredList} from './connector-declared-list.mjs';
 export {checkHostBundle, readHostBundles, generateInstallations, generateInstallationTypes} from './connector-host-bundles.mjs';
 
 import type {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
@@ -81,6 +82,8 @@ const strategyTypesOutput = loading === 'selected'
   ? join(root, 'adapters', adapter, 'strategy.generated.d.mts') : undefined;
 const installationOutput = join(root, 'adapters', adapter, 'installations.generated.mjs');
 const installationTypesOutput = join(root, 'adapters', adapter, 'installations.generated.d.mts');
+const compiledSlackList = withInstallations && selection?.some(entry => entry.name === 'slack')
+  ? join(sourceRoot, 'connectors/slack/catalog/users_list.generated.mbt') : undefined;
 const portableSources = !withInstallations ? [] : (selection ?? []).flatMap(entry => {
   if (entry.portableAcquisitionPackage === undefined) return [];
   const directory = join(sourceRoot, 'connectors', entry.name, entry.portableAcquisitionPackage);
@@ -91,6 +94,7 @@ const portableSources = !withInstallations ? [] : (selection ?? []).flatMap(entr
   return [{name: entry.name, output: join(directory, 'acquisition.generated.mbt')}];
 });
 const outputs = [output, ...portableSources.map(entry => entry.output),
+  ...(compiledSlackList === undefined ? [] : [compiledSlackList]),
   ...(strategyTypesOutput === undefined ? [] : [strategyTypesOutput]),
   ...(withInstallations ? [installationOutput, installationTypesOutput] : []),
   join(sourceRoot, assembly, 'moon.pkg'),
@@ -122,6 +126,9 @@ for (let index = 0; index < outputs.length; index++) {
 }
 const installations = withInstallations
   ? readHostBundles(root, {selection, buildInputs}) : [];
+if (compiledSlackList !== undefined) {
+  checkDeclaredList(join(sourceRoot, 'connectors/slack/users-list.json'), compiledSlackList, 'slack_users_list', write);
+}
 if (buildInputs === undefined && installations.some(entry =>
     entry.assets.includes('src/connectors/notion/user-list-request.json'))) {
   generateNotionUserListReadWire(root, write);
