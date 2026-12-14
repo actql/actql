@@ -320,6 +320,7 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
     return Err(@host.StatusForeignOriginal)
   }
   let unavailable : NativeClientSavedRunStateIssue = Journal(CustodyLost)
+  let observed_clocks = []
   let result = self.with_original_journal_entries(
     (_, _) => Ok(Err(unavailable)),
     (host, queries, write) => {
@@ -335,6 +336,7 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
           sample.to_double(),
           queries.operation_access(),
           write,
+          observed_clocks,
         ) {
         Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
           Err(Journal(issue))
@@ -342,6 +344,13 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
       }
     },
   )
+  // A borrower only learns that its original Journal scope was returned here.
+  if result is Ok(_) {
+    let clocks = store.publication_clocks()
+    for clock in observed_clocks {
+      clocks.confirm(clock)
+    }
+  }
   let (prior, observed) = match result {
     Err(issue) =>
       return Err(@host.StatusObservationFailure(StatusAdoption(issue)))
