@@ -398,32 +398,6 @@ extern "C" fn open_owned_shared_journal_ffi(
 ) -> Database = "actql_native_sqlite_open_owned_shared_journal"
 
 ///|
-#borrow(database)
-extern "C" fn initialize_local_journal_catalog_ffi(
-  database : Database,
-) -> Int32 = "actql_native_sqlite_initialize_local_journal_catalog"
-
-///|
-#borrow(database)
-extern "C" fn read_local_journal_catalog_ffi(database : Database) -> Int32 = "actql_native_sqlite_read_local_journal_catalog"
-
-///|
-#borrow(database)
-extern "C" fn initialize_local_publication_catalog_ffi(
-  database : Database,
-) -> Int32 = "actql_native_sqlite_initialize_local_publication_catalog"
-
-///|
-#borrow(database)
-extern "C" fn read_local_publication_catalog_ffi(database : Database) -> Int32 = "actql_native_sqlite_read_local_publication_catalog"
-
-///|
-#borrow(database)
-extern "C" fn inspect_local_publication_catalog_ffi(
-  database : Database,
-) -> Int32 = "actql_native_sqlite_inspect_local_publication_catalog"
-
-///|
 #borrow(database, namespace_name, key, body)
 extern "C" fn match_local_journal_singleton_ffi(
   database : Database,
@@ -1181,7 +1155,7 @@ pub fn Database::initialize_local_journal_catalog(
   self : Database,
 ) -> Result[Unit, NativeSqliteIssue] {
   self.with_original_store_sql(false, fn() {
-    match initialize_local_journal_catalog_ffi(self) {
+    match self.run_local_catalog(0, true) {
       0 => Ok(())
       code => Err(operation_issue(self, code))
     }
@@ -1195,7 +1169,7 @@ pub fn Database::read_local_journal_catalog(
   self : Database,
 ) -> Result[Int64, NativeSqliteIssue] {
   self.with_original_store_sql(true, fn() {
-    match read_local_journal_catalog_ffi(self) {
+    match self.run_local_catalog(0, false) {
       0 => Ok(database_result_reservation_count_ffi(self))
       code => Err(operation_issue(self, code))
     }
@@ -1209,7 +1183,7 @@ pub fn Database::initialize_local_publication_catalog(
   self : Database,
 ) -> Result[Unit, NativeSqliteIssue] {
   self.with_original_store_sql(false, fn() {
-    match initialize_local_publication_catalog_ffi(self) {
+    match self.run_local_catalog(1, true) {
       0 => Ok(())
       code => Err(operation_issue(self, code))
     }
@@ -1223,7 +1197,7 @@ pub fn Database::read_local_publication_catalog(
   self : Database,
 ) -> Result[Int64, NativeSqliteIssue] {
   self.with_original_store_sql(false, fn() {
-    match read_local_publication_catalog_ffi(self) {
+    match self.run_local_catalog(1, false) {
       0 => Ok(database_result_reservation_count_ffi(self))
       code => Err(operation_issue(self, code))
     }
@@ -1235,7 +1209,7 @@ pub fn Database::read_local_publication_catalog(
 pub fn Database::inspect_local_publication_catalog(
   self : Database,
 ) -> Result[Unit, NativeSqliteIssue] {
-  match inspect_local_publication_catalog_ffi(self) {
+  match self.run_local_catalog(2, false) {
     0 => Ok(())
     code => Err(operation_issue(self, code))
   }

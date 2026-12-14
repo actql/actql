@@ -1,9 +1,7 @@
 import {localSqliteNativeArguments, prepareLocalSqliteStoreUsage,
   type LocalSqliteConnection, type LocalSqlitePointConnection} from './local-sqlite-record-rows.mjs';
 import {inspectSqliteSnapshot} from '../host-common/sqlite-format-inspection.mjs';
-import {createSqliteTransaction, matchNodeSqliteExactRows, readNodeSqliteSingleton} from '../host-common/sqlite-transaction.mjs';
-import {localSqliteCombinedFormat, localSqliteFormat as format,
-  localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
+import {createSqliteTransaction, matchNodeSqliteExactRows, nodeSqliteConnectionRuntime, readNodeSqliteSingleton} from '../host-common/sqlite-transaction.mjs';
 
 type EpochAuthorityAdmission = Readonly<{
   maxBodyBytes: bigint;
@@ -36,24 +34,6 @@ export type LocalSqliteStoreFormatSelection =
 type InspectionOptions = NonNullable<Parameters<typeof inspectSqliteSnapshot>[2]> &
   LocalSqliteStoreFormatSelection & Readonly<{maxSourceBytes: number; validateSource(): boolean}>;
 
-type DeclaredCatalog = Readonly<{
-  applicationId: number;
-  readCatalog: string;
-  catalog: readonly Readonly<{name: string; kind: string; table: string; ddl: string}>[];
-}>;
-
-function prepareCatalog({applicationId, readCatalog, catalog}: DeclaredCatalog) {
-  const entries = Object.freeze(catalog.map(entry => Object.freeze({...entry})));
-  const ordered = Object.freeze([...entries].sort((left, right) =>
-    left.name < right.name ? -1 : left.name === right.name ? 0 : 1));
-  return Object.freeze({applicationId, readCatalog, catalog: entries, ordered});
-}
-
-const journalCatalog = prepareCatalog(format);
-const publicationCatalog = prepareCatalog(localSqlitePublicationFormat);
-const combinedCatalog = prepareCatalog(localSqliteCombinedFormat);
-const catalogs = {journal: journalCatalog, publication: publicationCatalog, combined: combinedCatalog};
-
 export function localSqliteFormatErrorCode(role: LocalSqliteStoreRole | undefined) {
   return role === 'publication' ? 'UnknownPublicationStoreFormat' : 'UnknownSqliteJournalFormat';
 }
@@ -67,23 +47,13 @@ export function captureLocalSqliteStoreFormat(
   if (role === 'publication' && (original.retained !== undefined ||
       original.epochAuthority !== undefined || original.journalAdoption !== undefined ||
       original.installationRows !== undefined)) return fail();
-  return {catalog: catalogs[role], profile: original};
+  return {role, profile: original};
 }
 
 export function assertLocalSqliteCatalog(
-  database: LocalSqliteConnection, fail: () => never, selected = journalCatalog,
+  database: LocalSqliteConnection, fail: () => never, role: LocalSqliteStoreRole = 'journal',
 ): void {
-  if (selected !== journalCatalog && selected !== publicationCatalog && selected !== combinedCatalog) return fail();
-  if (database.prepare('PRAGMA main.application_id').get()?.application_id !== selected.applicationId) fail();
-  const catalog = database.prepare(selected.readCatalog);
-  catalog.setReturnArrays(true);
-  let expectedIndex = 0;
-  for (const row of catalog.all()) {
-    const expected = selected.ordered[expectedIndex++];
-    if (expected === undefined || !Array.isArray(row) || row.length !== 4 || row[0] !== expected.kind ||
-        row[1] !== expected.name || row[2] !== expected.table || row[3] !== expected.ddl) fail();
-  }
-  if (expectedIndex !== selected.ordered.length) fail();
+  if (!nodeSqliteConnectionRuntime().clientMatchNodeSqliteCatalog(database, role)) fail();
 }
 
 function isLimit(value: unknown): value is bigint {
@@ -173,21 +143,9 @@ export function assertExistingLocalSqliteFormat(path: string, {profile, role, ..
   inspectSqliteSnapshot(path, database => {
     const transaction = createSqliteTransaction(database, 'LocalSqliteFormatInspection');
     transaction.read(() => {
-      assertLocalSqliteCatalog(database, fail, original.catalog);
-      const points: LocalSqlitePointConnection = {
-        prepare(sql) {
-          const statement = database.prepare(sql);
-          const {get, setReadBigInts} = statement;
-          return {
-            get(...values) {
-              return Reflect.apply(get, statement, localSqliteNativeArguments(sql, values));
-            },
-            setReadBigInts(enabled) {
-              Reflect.apply(setReadBigInts, statement, [enabled]);
-            },
-          };
-        },
-      };
+      assertLocalSqliteCatalog(database, fail, original.role);
+      const points = nodeSqliteConnectionRuntime().clientBindNodeSqliteNamedArguments(
+        database, localSqliteNativeArguments);
       assertLocalSqliteStoreProfile(points, original.profile, fail);
     });
   }, {...options, code, requireWalHeader: true});

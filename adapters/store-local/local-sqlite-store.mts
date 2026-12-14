@@ -1,7 +1,6 @@
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {bindNodeSqliteScope,
+import {bindNodeSqliteScope, nodeSqliteConnectionRuntime,
   type ObserveSqliteCommitLoss, type SqliteLoan} from '../host-common/sqlite-transaction.mjs';
-import {localSqliteCombinedFormat} from './local-sqlite-format.generated.mjs';
 import {assertLocalSqliteCatalog, assertLocalSqliteStoreProfile, captureLocalSqliteStoreFormat,
   localSqliteFormatErrorCode, type LocalSqliteStoreFormatSelection} from './local-sqlite-format-inspection.mjs';
 import {prepareLocalSqliteRecordRows, type LocalSqliteConnection} from './local-sqlite-record-rows.mjs';
@@ -42,7 +41,7 @@ export function bindLocalSqliteStore(
   const role = selection.role;
   const code = localSqliteFormatErrorCode(role);
   const formatMismatch = () => {throw Object.assign(new Error(code), {code});};
-  const {catalog: format, profile} = captureLocalSqliteStoreFormat(role, selection.profile, formatMismatch);
+  const {role: selectedRole, profile} = captureLocalSqliteStoreFormat(role, selection.profile, formatMismatch);
   const original = selection.physicalOriginal;
   if (original !== undefined && original.database !== database) throw new Error('ForeignLocalSqlitePhysicalOriginal');
   const scope = bindNodeSqliteScope(database, assertCurrent, original === undefined ? unchanged :
@@ -62,11 +61,7 @@ export function bindLocalSqliteStore(
   const prepare = () => prepareLocalSqliteRecordRows(database, role);
   const borrow = selection.kind === 'fresh'
     ? run<BorrowRows>(true, false, loan => {
-      if (database.prepare('PRAGMA main.application_id').get()?.application_id !== 0 ||
-          database.prepare(format.readCatalog).get() !== undefined) formatMismatch();
-      database.exec('PRAGMA main.application_id = ' + format.applicationId);
-      for (const entry of format.catalog) database.exec(entry.ddl);
-      if (role === 'combined') database.exec(localSqliteCombinedFormat.seed);
+      if (!nodeSqliteConnectionRuntime().clientInitializeNodeSqliteCatalog(database, selectedRole)) formatMismatch();
       const prepareRows = prepare();
       if (selection.seed(prepareRows.write(loan)) !== undefined) {
         throw new TypeError('LocalSqliteStoreSeedMustBeSynchronous');
@@ -75,7 +70,7 @@ export function bindLocalSqliteStore(
       return prepareRows;
     })
     : run<BorrowRows>(false, false, () => {
-      assertLocalSqliteCatalog(database, formatMismatch, format);
+      assertLocalSqliteCatalog(database, formatMismatch, selectedRole);
       assertLocalSqliteStoreProfile(database, profile, formatMismatch);
       return prepare();
     });

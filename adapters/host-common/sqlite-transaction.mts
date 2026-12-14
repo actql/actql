@@ -3,7 +3,7 @@
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import type {DatabaseSync} from 'node:sqlite';
-import type {LocalSqliteConnection, LocalSqlitePointConnection} from '../store-local/local-sqlite-record-rows.mjs';
+import type {LocalSqliteConnection, LocalSqliteOperand, LocalSqlitePointConnection} from '../store-local/local-sqlite-record-rows.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 
 type TransactionDatabase = Readonly<{isTransaction: unknown; exec(sql: string): SynchronousRuntimeData}>;
@@ -95,6 +95,10 @@ type NodeSqliteRuntime = Readonly<{
   clientNodeBoundJournalPages(database: ConnectionConfiguration, pages: number): boolean;
   clientNodeConfigureObservationBusyTimeout(database: ConnectionConfiguration): void;
   clientCreateNodeJournalDatabase(path: string, closedOptions: boolean, primary: boolean): DatabaseSync;
+  clientInitializeNodeSqliteCatalog(database: LocalSqliteConnection, role: string): boolean;
+  clientMatchNodeSqliteCatalog(database: LocalSqliteConnection, role: string): boolean;
+  clientBindNodeSqliteNamedArguments(database: LocalSqliteConnection,
+    bindings: (sql: string, operands: LocalSqliteOperand[]) => unknown[]): LocalSqlitePointConnection;
   clientMatchNodeSqliteExactRows(database: LocalSqlitePointConnection, rows: readonly NodeSqliteExactRecord[]): boolean;
   clientReadNodeSqliteSingleton(database: LocalSqlitePointConnection, namespace: string, key: string,
     maxBodyBytes: bigint, admit: (revision: bigint, bytes: bigint) => boolean, fail: () => never): Uint8Array;

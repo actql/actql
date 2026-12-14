@@ -2,6 +2,8 @@
 package "actql/actql/platform_node/sqlite_scope"
 
 // Values
+pub fn client_bind_node_sqlite_named_arguments(SqliteDatabase, SqliteOperandBindings) -> SqliteDatabase
+
 pub fn client_bind_node_sqlite_record_points(SqliteDatabase) -> SqlitePointBindings
 
 pub fn client_bind_node_sqlite_reservations(SqliteDatabase) -> SqliteReservationAccess
@@ -14,7 +16,11 @@ pub fn client_configure_node_local_sqlite(SqliteDatabase, Bool) -> Bool
 
 pub fn client_create_node_journal_database(String, Bool, Bool) -> SqliteDatabase
 
+pub fn client_initialize_node_sqlite_catalog(SqliteDatabase, String) -> Bool
+
 pub fn client_is_node_store_owner_artifact(String) -> Bool
+
+pub fn client_match_node_sqlite_catalog(SqliteDatabase, String) -> Bool
 
 pub fn client_match_node_sqlite_exact_rows(SqliteDatabase, SqliteExactGuards) -> Bool
 
@@ -72,6 +78,8 @@ pub struct SqliteLinkedPageRow {
   owner_revision : Int64
   owner_body : Bytes
 }
+
+type SqliteOperandBindings
 
 #external
 pub type SqlitePointBindings

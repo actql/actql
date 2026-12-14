@@ -48,6 +48,8 @@ pub fn configure_local_sqlite_connection(Bool, (String, String, String) -> Bool,
 
 pub fn exact_guard_blob_slots(Int32) -> Array[Int32]
 
+pub fn local_sqlite_catalog(String) -> SqliteCatalog
+
 pub fn select(Int32, Int32) -> String
 
 pub fn select_exact_guards(Int32) -> String
@@ -109,6 +111,23 @@ pub(all) enum ScanRowIssue {
 pub(all) struct Selection {
   sql : String
   reuse : Bool
+}
+
+pub(all) struct SqliteCatalog {
+  application_id : Int32
+  query : String
+  definitions : Array[SqliteCatalogEntry]
+  read_order : FixedArray[Int32]
+  seed : String
+}
+pub fn SqliteCatalog::initialize(Self, () -> Bool, (String) -> Bool, (String) -> Bool, application_first~ : Bool) -> Bool
+pub fn SqliteCatalog::matches(Self, () -> Int32, (SqliteCatalogEntry) -> Bool) -> Int32
+
+pub(all) struct SqliteCatalogEntry {
+  kind : String
+  name : String
+  table : String
+  ddl : String
 }
 
 pub(all) struct Target {
