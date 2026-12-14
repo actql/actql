@@ -29,7 +29,7 @@ struct ClientNodeValuesResultPayload {
   ])?
   effect_source : ClientNodeEffectSourcePayloadOriginal?
   effect_dependency_digest : String?
-  mut allocation_owner : (Int32, Bytes)?
+  mut allocation_record : (Int32, Bytes)?
   mut replay : ClientNodeValuesResultReplay
 }
 
@@ -274,7 +274,7 @@ fn prepare_node_publication_payload(
     bind_result,
     effect_source: None,
     effect_dependency_digest: None,
-    allocation_owner: None,
+    allocation_record: None,
     replay: Pending,
   })
 }

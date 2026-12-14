@@ -37,7 +37,7 @@ export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime & RootFil
     Reflect.apply(operations[method] as (...data: Parameters<Native[Name]>) => unknown, native, args);
   const held: Slot[] = [];
   let root: Slot | undefined, area: Slot | undefined, attempted = false, stopping = false, synced = false;
-  let selected: Identity | undefined;
+  let selected: Identity | undefined, selectedFile: Identity | undefined;
   let triedFile = false;
   let finalReader: ReturnType<typeof physicalReadChild> | undefined;
   const closed = (value: unknown) => (value as {pending?: unknown} | null)?.pending === false;
@@ -76,6 +76,7 @@ export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime & RootFil
     return true;
   }
   return Object.freeze({
+    acquiredIdentities() {return {directory: selected, file: selectedFile};},
     start() {
       if (attempted) return fail();
       current();
@@ -108,6 +109,7 @@ export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime & RootFil
       const file = retain(call('openPayloadAreaFile', area.original, fileName, maxBytes));
       const original = file.original;
       const initial = stat(file);
+      selectedFile = {device: initial.device, inode: initial.inode};
       if (initial.size !== 0n) return fail();
       function fileCurrent() {
         current();

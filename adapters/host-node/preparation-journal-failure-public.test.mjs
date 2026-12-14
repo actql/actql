@@ -60,6 +60,9 @@ async function openPublicationFaultHost(root, certificates) {
 
 for (const entrance of ['Local', 'HTTPS']) {
 for (const [point, operation, refuseClose] of [
+  ['allocation directory sync', 'syncPayloadArea', false],
+  ['allocation file open', 'openPayloadAreaFile', false],
+  ['allocation file sync', 'syncPayloadAreaFile', false],
   ['stage', 'withPayloadFileStaging', false],
   ['stage acknowledgement', 'withPayloadFileStaging', false],
   ['append', 'withFileRootWriter', false],
@@ -70,12 +73,13 @@ for (const [point, operation, refuseClose] of [
     const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-result-write-refusal-'));
     const root = join(scratch, 'host');
     const trust = getCACertificates('default');
-    let session;
+    let session, inspected = false;
     t.after(async () => {
       try {await session?.close();}
       finally {
         setDefaultCACertificates(trust);
-        await rm(scratch, {recursive: true, force: true});
+        if (inspected) await rm(scratch, {recursive: true, force: true});
+        else t.diagnostic(`Result fault fixture retained at ${scratch}`);
       }
     });
     let certificates;
@@ -88,25 +92,33 @@ for (const [point, operation, refuseClose] of [
     const physical = localProjectFilesystem();
     const addon = Object.values(createRequire(import.meta.url).cache).find(entry => entry?.exports === physical);
     assert.ok(addon, 'the source checkout uses the cached Local Files native module');
-    let client, armed = false, failures = 0, opened = 0, selectedFile, closeRefusals = 0;
+    let client, armed = false, failures = 0, opened = 0, selectedArea, selectedFile, closeRefusals = 0;
+    function fault(name, expected, args) {
+      if (armed && name === operation && expected !== undefined && args[0] === expected && failures === 0) {
+        failures++;
+        if (point === 'stage acknowledgement') physical[name](...args);
+        throw Object.assign(new Error(`test refused Result payload ${point}`), {code: 'EIO'});
+      }
+      return physical[name](...args);
+    }
+    const beforeFile = operation === 'syncPayloadArea' || operation === 'openPayloadAreaFile';
     addon.exports = Object.freeze({
       ...physical,
+      createPayloadArea(...args) {
+        const area = physical.createPayloadArea(...args);
+        if (armed) selectedArea = area;
+        return area;
+      },
+      syncPayloadArea(...args) {return fault('syncPayloadArea', selectedArea, args);},
       openPayloadAreaFile(...args) {
-        const file = physical.openPayloadAreaFile(...args);
+        const file = fault('openPayloadAreaFile', selectedArea, args);
         if (armed) {
           opened++;
           selectedFile = file;
         }
         return file;
       },
-      [operation](...args) {
-        if (armed && args[0] === selectedFile && failures === 0) {
-          failures++;
-          if (point === 'stage acknowledgement') physical[operation](...args);
-          throw Object.assign(new Error(`test refused Result payload ${point}`), {code: 'EIO'});
-        }
-        return physical[operation](...args);
-      },
+      ...(beforeFile ? {} : {[operation](...args) {return fault(operation, selectedFile, args);}}),
       fileRootClose(file) {
         if (refuseClose && file === selectedFile && failures === 1 && closeRefusals === 0) {
           closeRefusals++;
@@ -150,7 +162,8 @@ for (const [point, operation, refuseClose] of [
     assert.equal(failed.status, 'failed');
     assert.equal(failed.result_available, false);
     assert.equal(failed.terminal_error.code, 'ACTQL_E_UNPUBLISHED_RUN');
-    assert.deepEqual({failures, opened}, {failures: 1, opened: 1});
+    const expectedOpen = beforeFile ? 0 : 1;
+    assert.deepEqual({failures, opened}, {failures: 1, opened: expectedOpen});
     const afterFailure = refuseClose ? undefined : await observePublication();
     await session.close();
     session = undefined;
@@ -166,10 +179,17 @@ for (const [point, operation, refuseClose] of [
     const afterReopen = await observePublication();
     const retained = await client.attach(sibling.ref);
     assert.deepEqual(await retained.result('answer').all(), [{id: 5}]);
-    assert.deepEqual({failures, opened}, {failures: 1, opened: 1});
+    assert.deepEqual({failures, opened}, {failures: 1, opened: expectedOpen});
+    for (const [phase, observed] of Object.entries({before, afterFailure, afterClose, afterReopen})) {
+      if (observed !== undefined) t.diagnostic(JSON.stringify({phase,
+        reservedBytes: observed.capacity.map(row => row.reserved_bytes),
+        allocationDirectories: observed.files.filter(name => /^alloc-[^/]+$/u.test(name)).length,
+      }));
+    }
     assert.deepEqual({afterFailure, afterClose, afterReopen},
       {afterFailure: refuseClose ? undefined : before, afterClose: before, afterReopen: before});
     assertSourceRuntimeReceiptCurrent(coherence);
+    inspected = true;
   });
 }
 }
