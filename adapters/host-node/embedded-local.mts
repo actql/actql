@@ -200,7 +200,7 @@ type PreparedAcquisition = Awaited<ReturnType<AcquireSource>> & InferSource & Re
 type SourceAccess = Parameters<AcquireSource>[1];
 type DispatchHeldSource = NonNullable<Parameters<ReturnType<typeof installNodeValuesClientDispatchOwner>['start']>[3]>;
 type DispatchSourceAdapter = NonNullable<DispatchHeldSource['preparedSources']>[number]['adapter'];
-type BoundAcquisitionAdapter = Pick<DispatchSourceAdapter, 'admitsSource' | 'open'> & Readonly<{
+type BoundAcquisitionAdapter = Pick<DispatchSourceAdapter, 'admitsSource' | 'open' | 'retirePreparedSource'> & Readonly<{
   connectorBindings: readonly Readonly<{connectorId: string; bindingCid: string}>[];
   connectorRegistration: string; connectorRevision: string;
   ordinaryRecoveryBinding?: (prepared: PreparedAcquisition) => unknown;
@@ -680,6 +680,10 @@ type EmbeddedHostPreparation = Readonly<{
   prepareManagedSerializationOutputDemand: (runtime: PreparationRuntime, prepared: object,
     compiled: OutputDemandArgs[1], selection: OutputDemandArgs[2], generation: OutputDemandArgs[3],
     reference: OutputDemandArgs[4], contract: OutputDemandArgs[5], output: OutputDemandArgs[6], identitySlots: OutputDemandArgs[7]) => ReturnType<NonNullable<ContentRunOptions['prepareSerializationOutputDemand']>>;
+  prepareManagedKeyedContentRun: (runtime: PreparationRuntime, prepared: object, request: object,
+    graph: KeyedContentArgs[2], recipe: KeyedContentArgs[3],
+    constructPlan: OrdinarySourceArgs<'prepareKeyedContentRun'>[4] | undefined,
+    contentPreparation: ContentPreparation) => LocalPlanRun;
   prepareManagedSerializationRun: (runtime: PreparationRuntime, prepared: object, request: object,
     plan: ContentPlan, limits: SerializationArgs[3], workspace: SerializationArgs[4],
     contentPreparation: ContentPreparation) => EmbeddedComputeRun;
@@ -1627,7 +1631,7 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
     current();
     const native = original?.nativeSource;
     if ((original?.declaration === undefined) === (native === undefined) ||
-        native === undefined && original!.provider === undefined ||
+        !plain && native === undefined && original!.provider === undefined ||
         typeof original!.transferBytes !== 'bigint' || original!.transferBytes < 0n ||
         typeof original!.executionBytes !== 'bigint' || original!.executionBytes < 0n ||
         native !== undefined && (!plain || native === null || !Object.isFrozen(native) ||
@@ -1919,8 +1923,7 @@ export function readLocalContentRunRequirements(originals: HostStartupOriginals,
   assertSourceManagedHostPreparation(originals);
   originalSourceManagedHostRequest(originals, prepared);
   const moon = (originals as RequirementsOriginals).installation.projectRuntime;
-  if ((originals as RequirementsOriginals).installation.projectSourcePreparation === undefined ||
-      typeof moon?.clientProgramInstalledManagedKeyedContentCheckPreparation !== 'function' ||
+  if (typeof moon?.clientProgramInstalledManagedKeyedContentCheckPreparation !== 'function' ||
       typeof moon?.clientProgramInstalledManagedKeyedContentRequirements !== 'function') {
     throw clientOperationError('InstalledContentRunPreparationUnavailable');
   }
@@ -3469,21 +3472,23 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           generation, reference, contract, output, identitySlots),
       prepareSerializationManagedRun: (prepared, request, plan, limits, workspace, original) => preparation.prepareManagedSerializationRun(
         moon, prepared, request as object, plan, limits, workspace, original as ContentPreparation) as ContentManagedRun,
-      prepareKeyedManagedRun: (prepared, request, graph, recipe, original) => {
-        if (typeof sourceProfile?.prepareManagedContentRun !== 'function') {
-          throw clientOperationError('InstalledContentRunPreparationUnavailable');
+      prepareKeyedManagedRun: (prepared, request, graph, recipe, original) =>
+        typeof sourceProfile?.prepareManagedContentRun === 'function'
+          ? sourceProfile.prepareManagedContentRun(prepared, request,
+            recipe as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedContentRun']>>[2], graph,
+            original as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedContentRun']>>[4]) as ContentManagedRun
+          : preparation.prepareManagedKeyedContentRun(moon, prepared, request as object, graph, recipe,
+            undefined, original as ContentPreparation) as ContentManagedRun,
+      borrowKeyedManagedLedger: (prepared, request, recipe, direct, keyed, capacity, managed) => {
+        if (typeof sourceProfile?.managedContentLedger === 'function') {
+          return sourceProfile.managedContentLedger(prepared, request,
+            recipe as Parameters<NonNullable<InstalledHostSourceProfile['managedContentLedger']>>[2], direct, keyed, capacity) as
+            ReturnType<NonNullable<ContentRunOptions['borrowKeyedManagedLedger']>>;
         }
-        return sourceProfile.prepareManagedContentRun(prepared, request,
-          recipe as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedContentRun']>>[2], graph,
-          original as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedContentRun']>>[4]) as ContentManagedRun;
-      },
-      borrowKeyedManagedLedger: (prepared, request, recipe,
-        direct, keyed, capacity) => {
-        if (typeof sourceProfile?.managedContentLedger !== 'function') {
-          throw clientOperationError('InstalledContentRunPreparationUnavailable');
-        }
-        return sourceProfile.managedContentLedger(prepared, request,
-          recipe as Parameters<NonNullable<InstalledHostSourceProfile['managedContentLedger']>>[2], direct, keyed, capacity) as
+        const borrow = moon.clientProgramInstalledManagedRunPrepareLedger;
+        if (typeof borrow !== 'function') throw clientOperationError('InstalledContentRunPreparationUnavailable');
+        return checked(Reflect.apply(borrow, moon, [managed.value, prepared, request, [direct.capacity],
+          [direct.transferBytes], [direct.executionBytes], scope.registry, scope.values, scope.fragment, scope.ordered])) as
           ReturnType<NonNullable<ContentRunOptions['borrowKeyedManagedLedger']>>;
       },
       faultInjection: authorization?.faultInjection});
@@ -5023,6 +5028,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               control);
         },
       }} : {}),
+      prepareKeyedContentLedger: input => installedContent().prepareKeyedLedger(
+        input as Parameters<ReturnType<typeof installNodeContentRun>['prepareKeyedLedger']>[0]),
       prepareOrdinaryAcquiredContentLedger: input => installedContent().prepareOrdinaryAcquiredLedger(
         input as Parameters<ReturnType<typeof installNodeContentRun>['prepareOrdinaryAcquiredLedger']>[0]),
       beforePublication: prepared => preparation.managedComputeReservePublication(moon, prepared as object)});
@@ -5393,7 +5400,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const requested = moon.clientProgramRequestIdentity(prepared, scope.authorityScopeCid, submission.requestId,
           acquisitionCount === 0 ? moon.clientProgramSourceFreeInputIntentCid() : moon.clientSubmittedIntentCid(original.intent));
         if (requested === undefined) throw clientOperationError('ClientProgramNeedsInputs');
-        async function prepareInputSources(retainOriginals = originalSourceAdmission) {
+        async function prepareInputSources(retainOriginals = originalSourceAdmission, keyedAcquisition?: unknown) {
           if (acquisitionCount !== 0 && acquisitionCount !== 1 && acquisitionCount !== 2) {
             throw clientOperationError('InstalledSourcePreparationMismatch');
           }
@@ -5413,12 +5420,44 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 : (access, sourceRef) => sourceDecisionAccess(submission, requested, occurrence, access, sourceRef),
             }, diagnostic);
           };
+          if (keyedAcquisition !== undefined && retainOriginals) {
+            const coordinates = runtimeUnboxedReferenceOption(moon.clientProgramKeyedAcquisitionInputCoordinates(keyedAcquisition));
+            const facts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition));
+            if (!Array.isArray(coordinates) || !Array.isArray(facts)) {
+              throw clientOperationError('InstalledKeyedSourceAdmissionInventoryUnavailable');
+            }
+            const adapter = installedSourceFor(sourceProfile, facts[0]);
+            const binding = adapter.connectorBindings[0];
+            if (adapter.prepareKeyed === undefined || binding === undefined) {
+              throw clientOperationError('InstalledKeyedSourceAdmissionInventoryUnavailable');
+            }
+            const direct = await prepareSource(0);
+            const occurrence = {stage: coordinates[0], input: coordinates[1], task: direct.occurrence.task};
+            try {
+              const {prepared: lookup} = await adapter.prepareKeyed({preparedProgram: prepared,
+                keyedAcquisition, requestIdentity: requested, sourceAccess: adapter.sourceAccess});
+              if (lookup === undefined) throw clientOperationError('InstalledKeyedSourceAdmissionInventoryUnavailable');
+              const installationBinding = {connectorId: binding.connectorId, bindingCid: binding.bindingCid,
+                connectorRegistration: adapter.connectorRegistration, connectorRevision: adapter.connectorRevision};
+              return {preparedSource: direct.prepared, preparedSourceAccess: direct.sourceAccess,
+                keyedSource: {acquisition: keyedAcquisition, prepared: lookup, occurrence, requestIdentity: requested},
+                sourceOriginals: () => captureOrdinarySourceOriginals([direct], evidenceCid,
+                  {occurrence, prepared: lookup, installationBinding})};
+            } catch (cause) {
+              try { direct.adapter.retirePreparedSource?.(direct.prepared); }
+              catch (retirementFailure) {
+                diagnostic('source_preparation_retirement_failed', {stage: 'member_preparation', cause: retirementFailure});
+              }
+              throw cause;
+            }
+          }
           return prepareConfiguredSourceInputs(acquisitionCount, prepareSource,
             retainOriginals ? evidenceCid : undefined, diagnostic);
         }
         if (runValuesInfer !== undefined) {
           const selection = prepareCombinedModelSelection(prepared, acquisitionCount);
           if (selection !== undefined) {
+            const keyedAcquisition = checked(moon.clientProgramSelectSingleKeyedAcquisition(prepared));
             const input = {preparedProgram: prepared, requestId: submission.requestId};
             // The pending admission still owns this prepared Program. The
             // running Model reserves these immutable bounds on its Run Ledger.
@@ -5432,30 +5471,44 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               throw clientOperationError('InstalledModelOperationalAdmissionUnavailable');
             }
             return {plan: plan as typeof plan & {originalInferRun: object}, requested, managedRun, model: true,
+              keyedContentAcquisition: keyedAcquisition,
               async prepareSources() {
                 await prepareMockModelInputs(selection);
-                return prepareInputSources();
+                return prepareInputSources(originalSourceAdmission, keyedAcquisition);
               }};
           }
         }
         if (moon.clientProgramSerializationOccurrences(prepared).length !== 0) {
+          const keyedAcquisition = checked(moon.clientProgramSelectSingleKeyedAcquisition(prepared));
           const admitted = serializationTaskRunAdmission({moon, control, preparedProgram: prepared, requestIdentity: requested,
             ...scope, now, resultDataPolicy: installedResultDataPolicy,
             publicationOriginal: preparation.managedComputePublicationOriginal(moon, prepared),
             prepareSerializationGraph: (selected, component) =>
               preparation.prepareManagedContentGraph(moon, prepared, selected, component),
-            compileSerialization: graph => preparation.prepareManagedContentCompilation(moon, prepared, graph),
+            compileSerialization: graph => keyedAcquisition === undefined
+              ? preparation.prepareManagedContentCompilation(moon, prepared, graph)
+              : installedContent().prepareManagedKeyedCompilation({preparedProgram: prepared, request: requested,
+                serializationGraph: graph as KeyedContentArgs[2], keyedAcquisition}),
           });
-          const managed = installedContent().prepareRun({
+          const managed = keyedAcquisition !== undefined
+            ? installedContent().prepareManagedKeyedRun({preparedProgram: prepared, plan: admitted as ContentPlan,
+              request: requested, keyedAcquisition})
+            : installedContent().prepareRun({
             preparedProgram: prepared, plan: admitted as ContentPlan, request: requested,
             ordinarySource: acquisitionCount > 0,
             fundJournal: acquisitionCount === 0 ? undefined : (_purpose, bytes, nodes, depth) =>
               original.fundEncode(bytes, nodes, depth),
           });
           if (managed?.value == null) throw clientOperationError('InstalledContentRunPreparationUnavailable');
+          const journalMaterial = keyedAcquisition === undefined ? managed.journalMaterial :
+            control.withNodeCapturedTaskJournalOriginals(admitted.compiled, admitted.runDefinition,
+              (compiled, definition) => checked(moon.clientProgramIssueInstalledKeyedSerializationJournalMaterials(
+                managed.value, prepared, requested, compiled, definition, original.current,
+                (_purpose: string, bytes: number, nodes: number, depth: number) =>
+                  original.fundEncode(bytes, nodes, depth))) as object, 'serialization');
           return {plan: admitted, requested, managedRun: managed.value, terminal: true as const,
-            journalMaterial: managed.journalMaterial,
-            prepareSources: acquisitionCount === 0 ? undefined : prepareInputSources};
+            journalMaterial, keyedContentAcquisition: keyedAcquisition,
+            prepareSources: acquisitionCount === 0 ? undefined : () => prepareInputSources(originalSourceAdmission, keyedAcquisition)};
         }
         if (acquisitionCount > 0) {
           if (acquisitionCount > 2) throw clientOperationError('ClientProgramUnsupported');
@@ -10233,13 +10286,16 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     },
     prepareManagedKeyedContentRun(runtime: PreparationRuntime, prepared: object, request: object,
         graph: KeyedContentArgs[2], recipe: KeyedContentArgs[3],
-        constructPlan: OrdinarySourceArgs<'prepareKeyedContentRun'>[4], contentPreparation: ContentPreparation) {
-      const manager = sourceManaged;
+        constructPlan: OrdinarySourceArgs<'prepareKeyedContentRun'>[4] | undefined, contentPreparation: ContentPreparation) {
+      const manager = sourceManaged ?? computeManaged;
+      const profile = record.managedSourceProfile;
       if (runtime !== moon || manager === undefined || typeof manager.prepareKeyedContentRun !== 'function' ||
-          record.managedSourceProfile === undefined || typeof constructPlan !== 'function') {
+          profile === undefined) {
         throw clientOperationError('InstalledContentRunPreparationUnavailable');
       }
-      assertSourceManagedInstallationCurrent(manager, originals);
+      const assertCurrent = sourceManaged === undefined
+        ? assertManagedComputeInstallationCurrent : assertSourceManagedInstallationCurrent;
+      assertCurrent(manager, originals);
       const runs = record.computeRuns ??= new WeakMap(), liveRuns = record.computeLiveRuns ??= new Set();
       originalInstallation!.computeRuns = runs;
       const prior = runs.get(prepared);
@@ -10251,7 +10307,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         checked(Reflect.apply(prior.check!, runtime, [prior.value, prepared, request])); return prior;
       }
       if (liveRuns.size === 4096) throw clientOperationError('InstalledComputeRunLimit');
-      const run: LocalPlanRun & ComputeRunRetention = {runtime, prepared, request, manager, contentGraph: graph, contentRecipe: recipe,
+      const run: LocalPlanRun & ComputeRunRetention = {runtime, prepared, request, manager, sourceProfile: profile,
+        contentGraph: graph, contentRecipe: recipe,
         preparationKind: 'keyed-content-plan', original: undefined, value: undefined,
         selectedKeyed: undefined, contentCompilation: undefined, closed: false, selecting: true};
       if (contentPreparation?.prepared !== prepared || contentPreparation.inputHolder === undefined ||
@@ -10270,11 +10327,41 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           throw clientOperationError('NodeManagedRunRuntimeUnavailable');
         }
         const control = runtimeCore(runtime).publicationControl;
+        const contentPlan = constructPlan ?? ((parent, input) => {
+          const keyedRuntime = runtime as PreparationRuntime & Pick<DispatchInstallation['moon'],
+            'clientProgramKeyedDirectAcquisitionCoordinates' | 'clientProgramKeyedAcquisitionSourceEvidenceFacts'> &
+            Pick<MockModelPlanRuntime, 'clientProgramSelectInstalledSourceInput' | 'clientProgramSelectedSourceInputRef'>;
+          const source = profile as unknown as Parameters<typeof installedSourceFor<InstalledHostSourceMember &
+            MockModelSourceAdapter>>[0];
+          const acquisition = recipe.keyedAcquisition;
+          const coordinates = keyedRuntime.clientProgramKeyedDirectAcquisitionCoordinates(acquisition);
+          const direct = checked(keyedRuntime.clientProgramSelectInstalledSourceInput(prepared, request,
+            runtimeField(coordinates, 0) as number, runtimeField(coordinates, 1) as number));
+          const directRef = keyedRuntime.clientProgramSelectedSourceInputRef(direct);
+          if (directRef === undefined) throw clientOperationError('InstalledContentRunPreparationUnavailable');
+          const facts = checked(keyedRuntime.clientProgramKeyedAcquisitionSourceEvidenceFacts(acquisition)) as readonly [string];
+          const directAdapter = installedSourceFor(source, directRef);
+          const keyedAdapter = installedSourceFor(source, facts[0]);
+          const directRead = directAdapter.managedEffectPlanSelection?.(undefined, directRef);
+          const keyedRead = keyedAdapter.managedEffectPlanSelection?.(undefined, facts[0]);
+          const keyed = keyedAdapter.keyedLedgerCapacity?.(acquisition);
+          const assets = prepareInstalledSequenceContractOriginal(originals!);
+          if (directRead?.declaration === undefined || keyedRead?.declaration === undefined ||
+              keyed === undefined || contentPreparation.contentControl === undefined) {
+            throw clientOperationError('InstalledContentRunPreparationUnavailable');
+          }
+          return contentPreparation.contentControl.prepareRequestKeyedPlan(parent, input, request, acquisition,
+            directRead.declaration, keyedRead.declaration, keyed.maxBytes, keyed.maxWork,
+            readInitialControlInstallationAsset(assets.control, originals, 'spec/contracts/actql-query-acquisition.json'),
+            readInitialControlInstallationAsset(assets.control, originals, 'spec/contracts/actql-query-process-evidence.json'),
+            [directRead.transferBytes, keyed.transferBytes], [directRead.executionBytes, keyed.executionBytes],
+            recipe.registry, recipe.task, recipe.step, recipe.prefixLimits, recipe.workspace);
+        });
         const adopted = manager.prepareKeyedContentRun(prepared,
           originalSourceManagedHostRequest(originals, prepared), request, graph,
           (parent, input) => {
             // Complete C backing must precede the actual selected constructor.
-            run.selectedKeyed = Reflect.apply(constructPlan, undefined, [parent, input]);
+            run.selectedKeyed = Reflect.apply(contentPlan, undefined, [parent, input]);
             return run.selectedKeyed;
           }, (parent, input, selected, originalGraph) => {
             run.contentCompilation = control.prepareCheckedClientRequestKeyedSerializationCompilation(
@@ -10283,7 +10370,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           }, contentPreparation);
         run.original = adopted.original; run.value = adopted.value; run.preparationFunded = true;
         checked(Reflect.apply(run.check!, runtime, [run.value, prepared, request]));
-        assertSourceManagedInstallationCurrent(manager, originals);
+        assertCurrent(manager, originals);
         return run;
       } catch (cause) {run.failure = cause; throw cause;}
       finally {run.selecting = false;}

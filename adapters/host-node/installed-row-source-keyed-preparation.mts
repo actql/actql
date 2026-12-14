@@ -8,7 +8,11 @@ import type {createInstalledRowSourceReadAuthority} from './installed-row-source
 type ReadAuthority = ReturnType<typeof createInstalledRowSourceReadAuthority>;
 type Prepared = Parameters<ReadAuthority['decideRead']>[0];
 type SourceAccess = Parameters<ReadAuthority['decideRead']>[1];
-type KeyedPrepared = Prepared & Readonly<{checkedSource: Readonly<{selectionCid: string}>}>;
+type KeyedPrepared = Prepared & Readonly<{checkedSource: Readonly<{
+  selectionCid: string; programCid: string; parametersCid: string; step: number;
+  sourceRef: string; sourceContractCid: string; carrierSchemaContractCid: string;
+  sourceDataPolicyCid: string; dataClassification: string; sourceViewContractCid: string;
+}>}>;
 type KeyedOwner = Readonly<{
   preparedProgram?: unknown;
   preparedEffect?: unknown;

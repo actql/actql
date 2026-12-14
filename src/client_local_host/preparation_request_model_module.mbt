@@ -675,6 +675,7 @@ pub fn[I] prepare_request_model_capture_module(
   native_database_schema~ : String? = None,
   native_table~ : String? = None,
   native_receipt_body~ : String? = None,
+  require_keyed_row~ : Bool = false,
   component_factory~ : ((
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
@@ -773,6 +774,11 @@ pub fn[I] prepare_request_model_capture_module(
         whole_inputs=whole,
       ) catch {
         issue => return Err(issue)
+      }
+      if require_keyed_row &&
+        !(@publication_host.select_client_single_keyed_acquisition(prepared)
+        is Ok(Some(_))) {
+        return Err(Installed(Unsupported))
       }
       let protocol_bytes = if whole {
         0L

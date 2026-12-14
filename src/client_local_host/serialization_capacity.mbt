@@ -363,7 +363,7 @@ fn client_keyed_serialization_output_demand(
   direct : ClientInstalledCaptureCapacity,
   limits : ClientSerializationWorkspaceLimits,
   captured_reference_nodes : Int32,
-) -> ClientSerializationOutputDemand? {
+) -> (ClientSerializationOutputDemand, Int32)? {
   guard captured_reference_nodes > 0 &&
     direct.original_input &&
     direct.provider is None &&
@@ -378,13 +378,13 @@ fn client_keyed_serialization_output_demand(
     )
     is Some(input_schema) &&
     @schema.field_count(input_schema) <= client_local_schema_proof_work() &&
-    @publication_host.client_keyed_serialization_input_row_bound(
+    @publication_host.client_keyed_serialization_row_bounds(
       component,
       keyed,
       @row_source_host.row_acquisition_max_rows(acquisition),
       client_local_schema_proof_work(),
     )
-    is Some(rows) else {
+    is Some((prefix_rows, rows)) else {
     return None
   }
   for index in 0..<@schema.field_count(input_schema) {
@@ -428,12 +428,109 @@ fn client_keyed_serialization_output_demand(
     is Some(capacity) else {
     return None
   }
-  Some({
-    limits: selected,
-    capacity,
-    generation_rows: rows,
-    result_limits: Some(result_limits),
-  })
+  Some(
+    (
+      {
+        limits: selected,
+        capacity,
+        generation_rows: rows,
+        result_limits: Some(result_limits),
+      },
+      prefix_rows,
+    ),
+  )
+}
+
+///|
+/// Bound the materialized cells of the retained prefix using the checked
+/// input and output schemas of its actual steps. Text, work, indexing and
+/// Fragment ceilings keep their original allowances.
+fn client_keyed_serialization_prefix_nodes(
+  sequence : @execution.GeneratedSequence,
+  keyed : @publication_host.ClientKeyedAcquisition,
+  serialization_step : Int32,
+  rows : Int32,
+  reference_nodes : Int32,
+) -> Int32? {
+  let owner = @execution.generated_sequence_owner(sequence)
+  let prepared = @lower.bound_preparation(owner)
+  guard physical_equal(
+      owner,
+      @publication_host.client_keyed_acquisition_owner(keyed),
+    ) &&
+    @publication_host.client_keyed_acquisition_coordinates(keyed)
+    is Some((_, _, join)) else {
+    return None
+  }
+  let count = @execution.generated_sequence_step_count(sequence)
+  let max_work = client_local_schema_proof_work()
+  guard count > 0 && count <= max_work else { return None }
+  let mut widest = 1L
+  let mut work = max_work
+  for candidate in 0..<count {
+    guard @execution.generated_sequence_step_index_at(sequence, candidate)
+      is Some(step) &&
+      @lower.node_at(prepared, step) is Some(node) else {
+      return None
+    }
+    // SERIALIZE's order-by lowers to a row sort in the prefix. The encoded
+    // ContentRef is produced later. The sort forwards its input schema.
+    let serialization_sort = step == serialization_step &&
+      @execution.generated_sequence_step_at(sequence, candidate)
+      is Some(@lower.RowStep(kernel)) &&
+      @lower.kernel_is_sort(kernel)
+    guard serialization_sort ||
+      step == join ||
+      @lower.node_borrows_rows_without_expansion(node) else {
+      return None
+    }
+    let inputs = @lower.node_input_count(node)
+    for port in 0..<(if serialization_sort { inputs } else { inputs + 1 }) {
+      let output = @pipeline.Step(step)
+      let target = if port == inputs {
+        Some(output)
+      } else {
+        @lower.node_input_target(node, port)
+      }
+      guard target is Some(target) &&
+        @lower.preparation_schema_at(prepared, target) is Some(schema) else {
+        return None
+      }
+      let fields = @schema.field_count(schema)
+      guard fields < work else { return None }
+      work -= fields + 1
+      let mut row_nodes = 1L
+      for field in 0..<fields {
+        guard @schema.field_at(schema, field) is Some(field) else {
+          return None
+        }
+        let contract = @schema.field_contract(field)
+        row_nodes += if contract.shape is @contract.ContentRef(..) {
+          reference_nodes.to_int64() + 1L
+        } else if @execution.json_leaf_representation_contract(contract) {
+          2L
+        } else if @admitted.reference_contract_value_node_bound(contract)
+          is Some(nodes) {
+          nodes.to_int64() + 1L
+        } else {
+          return None
+        }
+      }
+      widest = Int64::max(widest, row_nodes)
+    }
+  }
+  // Collection roots plus both inputs, output and the overlapping measured
+  // rows. Cursor and frame allowances remain independently charged.
+  guard @execution.checked_preparation_add_product(
+      4L,
+      widest * 4L,
+      Int32::max(rows, 1).to_int64(),
+    )
+    is Some(nodes) &&
+    nodes <= 2147483647L else {
+    return None
+  }
+  Some(nodes.to_int())
 }
 
 ///|

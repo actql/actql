@@ -449,6 +449,25 @@ pub fn client_program_issue_request_serialization_journal_materials(
 }
 
 ///|
+#export_name("clientProgramIssueInstalledKeyedSerializationJournalMaterials")
+pub fn client_program_issue_installed_keyed_serialization_journal_materials(
+  owner : @client_local_host.ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  current : () -> Bool,
+  fund : (String, Int32, Int32, Int32) -> Bool,
+) -> Result[
+  @publication_host.ClientCapturedTaskRunMaterials,
+  @publication_host.ClientTaskRunMaterialsIssue,
+] {
+  @client_local_host.issue_installed_keyed_serialization_journal_materials(
+    owner, prepared, request, compiled, definition, current, fund,
+  )
+}
+
+///|
 /// Same Request compiler and Content input constructor; the seven existing prefix
 /// configuration fields keep their original conversion. No bare Ledger or
 /// reconstructed graph crosses this entry.

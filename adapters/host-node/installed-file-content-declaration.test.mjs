@@ -25,6 +25,7 @@ import {rowListingCallbacks} from './installed-row-listing.mjs';
 import {acquisitionFailure} from '../host-common/acquisition-outcome.mjs';
 import {runCapturedInternalStrategy} from './entry.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
 import {issueStoredCapturedContent} from './generated-content-holding.mjs';
 import {retainCapturedContent} from './captured-content-holding.mjs';
@@ -1615,7 +1616,10 @@ test(verifyUnattestedRefusal
     assert.fail(inspect({error, events, listingRequests: value.listingRequests(),
       contentRequests: gets, modelCalls: calls, physicalIssue},
     {depth: 10, maxStringLength: 2000})));
-  const state = await run.wait({signal: AbortSignal.timeout(15000)});
+  const state = await run.wait({signal: AbortSignal.timeout(15000)}).catch(error =>
+    assert.fail(inspect({error, events, listingRequests: value.listingRequests(),
+      contentRequests: gets, modelCalls: calls, physicalIssue},
+    {depth: 8, maxArrayLength: 30, maxStringLength: 1000})));
   assert.equal(state.status, 'succeeded', inspect({state, events, physicalIssue}, {depth: 10}));
   const expected = [{name: 'invoice.pdf', outcome: 'ok', value: {reason: null, risk: 'high'}}];
   assert.deepEqual(await run.result('r').all(), expected);
@@ -1715,6 +1719,7 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
 async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, byteBacked = false,
   serializing = false, empty = false, emptySelector = false, cancel = false, publicUnknownSource = false,
   verifyDispatch = false, verifyColdResult = false, verifySources = false, verifyRunCapture = false}) {
+  verifyRunCapture ||= serializing;
   const formats = [
     {format: 'json', reverseSourceInputs: false},
     {format: 'json', reverseSourceInputs: true},
@@ -1973,7 +1978,8 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
       })]);
       await execution.cancel();
     }
-    const state = await execution.wait({signal: timeout});
+    const state = await execution.wait({signal: timeout}).catch(error =>
+      assert.fail(inspect({error, events, captureError}, {depth: 8, maxArrayLength: 24})));
     assert.equal(state.status, cancel ? 'cancelled' : 'succeeded',
       inspect({state, events, captureError}, {depth: 8, maxArrayLength: 12}));
     if (publicUnknownSource) {
@@ -1986,6 +1992,15 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
     const resultName = format === 'json' ? 'r' : 'main';
     const resultRows = cancel ? undefined : await execution.result(resultName).all()
       .catch(error => assert.fail(inspect({format, reverseSourceInputs, state, error}, {depth: 6})));
+    const generatedRows = () => {
+      const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+      const journal = new DatabaseSync(join(installation.directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+      try {
+        return journal.prepare('SELECT record_key, revision, body FROM actql_records WHERE namespace = ?')
+          .all('captured_content');
+      } finally {journal.close();}
+    };
+    const generatedDirectory = join(installation.directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
     if (cancel) {
       assert.equal(state.result_availability[resultName].state, 'unavailable');
       assert.equal(state.result_availability[resultName].reason, 'not_published');
@@ -1993,15 +2008,15 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
       assert.ok(cleanup, 'cancellation confirms dependent cleanup before Source reclamation');
       // Direct capture, lookup assembly and one keyed capture each create a
       // holding. Creations are cumulative, not live/refundable reservations.
-      assert.equal(cleanup.detail.resourceUsage.holdings, '3');
+      const acquired = events.findLast(({event, detail}) => event === 'acquisition_completed' && detail.kind === 'keyed');
+      assert.equal(acquired?.detail.resourceUsage.holdings, '3');
+      assert.equal(cleanup.detail.resourceUsage.holdings, '0');
       for (const quantity of ['heldBytes', 'reservedTransferBytes',
         'reservedRetentionBytes', 'reservedExecutionBytes', 'uncertainTransferBytes']) {
         assert.equal(cleanup.detail.resourceUsage[quantity], '0', quantity);
       }
-      const generated = Buffer.from('{"name":"invoice.pdf","content":' + canonical(expectedContent) + '}\n');
-      const generatedCid = createHash('sha256').update(generated).digest('hex');
-      await assert.rejects(readFile(join(installation.directory, 'publication', 'objects', generatedCid)),
-        {code: 'ENOENT'});
+      assert.deepEqual(generatedRows(), []);
+      assert.equal((await readdir(generatedDirectory)).some(name => name.startsWith('captured-')), false);
     } else {
     if (!serializing) {
       assert.deepEqual(resultRows, empty ? [] : [{name: 'invoice.pdf', content: expectedContent}]);
@@ -2013,8 +2028,17 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
       const expectedCid = `sha256:${createHash('sha256').update(expectedBytes).digest('hex')}`;
       assert.equal(resultRows[0].content.metadata.content_cid, expectedCid);
       assert.equal(resultRows[0].content.metadata.size_bytes, expectedBytes.length);
-      assert.deepEqual(await readFile(join(installation.directory, 'publication', 'objects',
-        expectedCid.slice('sha256:'.length))), expectedBytes);
+      const [allocation, extra] = generatedRows();
+      assert.ok(allocation);
+      assert.equal(extra, undefined);
+      assert.equal(allocation.revision, 1);
+      const [version, holding, wire, phase] = JSON.parse(Buffer.from(allocation.body).toString('utf8'));
+      assert.equal(version, 'actql-native-captured-content-custody/0.1');
+      assert.equal(holding, allocation.record_key);
+      assert.equal(phase, 'sealed');
+      assert.deepEqual(JSON.parse(wire), resultRows[0].content);
+      assert.deepEqual(await readFile(join(generatedDirectory, 'captured-content-' + holding.slice('sha256:'.length))),
+        expectedBytes);
     }
     }
     assert.equal(value.listingRequests(), emptySelector ? 0 : 1);
@@ -2110,10 +2134,12 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
       const originals = await Promise.all(names.map(async name =>
         JSON.parse(await readFile(join(holdings, name), 'utf8'))));
       const captured = originals.filter(original => original.namespace === 'content');
-      assert.equal(captured.length, 1);
-      assert.equal(captured[0].manifest_cid, resultRows[0].content.content_ref_cid);
-      assert.deepEqual(captured[0].objects, [{cid: contentCid, byte_count: payload.length}]);
-      assert.deepEqual(await readFile(join(resultsStore, 'objects', contentCid.slice('sha256:'.length))), payload);
+      assert.equal(captured.length, empty ? 0 : 1);
+      if (!empty) {
+        assert.equal(captured[0].manifest_cid, expectedContent.content_ref_cid);
+        assert.deepEqual(captured[0].objects, [{cid: contentCid, byte_count: payload.length}]);
+        assert.deepEqual(await readFile(join(resultsStore, 'objects', contentCid.slice('sha256:'.length))), payload);
+      }
     }
     if (serializing) {
       const journal = new DatabaseSync(join(installation.directory, 'state', 'client.sqlite3'),
@@ -2132,7 +2158,7 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
     if (byteBacked) {
       // Closing the producing Run/Host does not replace or discard byte custody.
       const chunks = [];
-      if (empty) assert.equal(holdings.length, 0, 'empty input never captures physical content');
+      if (empty || verifyRunCapture) assert.equal(holdings.length, 0, 'the fixture did not write captured input');
       else {
         await contentStore.consumePhysicalHolding(holdings[0].holding_cid, 0,
           chunk => chunks.push(Buffer.from(chunk)));

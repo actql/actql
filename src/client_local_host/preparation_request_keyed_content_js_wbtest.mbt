@@ -151,25 +151,25 @@ test "keyed serialization bounds only the selected Source and row-preserving suf
   let rows = @row_source_host.row_acquisition_max_rows(direct)
   assert_true(rows > 0)
   assert_eq(
-    @publication_host.client_keyed_serialization_input_row_bound(
+    @publication_host.client_keyed_serialization_row_bounds(
       fixture.graph,
       fixture.keyed,
       rows,
       10000,
     ),
-    Some(Int32::min(fixture.graph.max_rows, rows)),
+    Some((rows, Int32::min(fixture.graph.max_rows, rows))),
   )
   assert_eq(
-    @publication_host.client_keyed_serialization_input_row_bound(
+    @publication_host.client_keyed_serialization_row_bounds(
       fixture.graph,
       fixture.keyed,
       0,
       10000,
     ),
-    Some(0),
+    Some((0, 0)),
   )
   assert_eq(
-    @publication_host.client_keyed_serialization_input_row_bound(
+    @publication_host.client_keyed_serialization_row_bounds(
       fixture.graph,
       foreign.keyed,
       rows,
@@ -178,7 +178,7 @@ test "keyed serialization bounds only the selected Source and row-preserving suf
     None,
   )
   assert_eq(
-    @publication_host.client_keyed_serialization_input_row_bound(
+    @publication_host.client_keyed_serialization_row_bounds(
       fixture.graph,
       fixture.keyed,
       rows,

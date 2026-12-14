@@ -608,12 +608,12 @@ pub fn client_keyed_acquisition_reaches_serialization(
 /// The Direct ceiling comes from the checked acquisition that will enforce it.
 /// The keyed side uses the original declared complete-per-key response bound.
 /// None preserves the ordinary conservative quote for other graph shapes.
-pub fn client_keyed_serialization_input_row_bound(
+pub fn client_keyed_serialization_row_bounds(
   selected : ClientSerializationPlanGraph,
   keyed : ClientKeyedAcquisition,
   direct_rows : Int32,
   max_work : Int32,
-) -> Int32? {
+) -> (Int32, Int32)? {
   guard direct_rows >= 0 &&
     max_work > 0 &&
     client_keyed_acquisition_reaches_serialization(
@@ -678,8 +678,11 @@ pub fn client_keyed_serialization_input_row_bound(
     work -= 1
   }
   let rows = direct_rows.to_int64() * per_left
-  if rows <= 2147483647L {
-    Some(Int32::min(selected.max_rows, rows.to_int()))
+  // Even a Semi/Anti join can hold every right row admitted for a key.
+  // The output limit cannot price any of these intermediate rows.
+  let peak_rows = direct_rows.to_int64() * right_rows
+  if peak_rows <= 2147483647L {
+    Some((peak_rows.to_int(), Int32::min(selected.max_rows, rows.to_int())))
   } else {
     None
   }

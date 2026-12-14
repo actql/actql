@@ -1458,7 +1458,7 @@ pub fn client_keyed_run_journal_current(ClientKeyedRunJournalWrite, Bytes) -> Bo
 
 pub fn client_keyed_run_journal_usage(ClientKeyedRunJournalWrite, ClientJournalPhysicalCapacity, Int64, Int64) -> ClientJournalPhysicalCapacity?
 
-pub fn client_keyed_serialization_input_row_bound(ClientSerializationPlanGraph, ClientKeyedAcquisition, Int32, Int32) -> Int32?
+pub fn client_keyed_serialization_row_bounds(ClientSerializationPlanGraph, ClientKeyedAcquisition, Int32, Int32) -> (Int32, Int32)?
 
 pub fn client_keyed_source_response_encoding(ClientKeyedRequest) -> String?
 

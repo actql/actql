@@ -195,7 +195,7 @@ type ContentRun = ((options: ExecuteOptions) => Promise<Generated | undefined>) 
   prepareModelRun(options: PreparationInputs & Readonly<{model: ModelPreparation}>): void;
   generate(options: ContentExecution & {store: ContentHoldingStore}): Promise<Generated | undefined>;
   prepareManagedKeyedCompilation(options: KeyedCompilationInputs): unknown;
-  prepareManagedKeyedRun(options: KeyedPreparationInputs): void;
+  prepareManagedKeyedRun(options: KeyedPreparationInputs): Managed;
   captureKeyed(options: CaptureOptions): CapturedFrame;
   recoverKeyed: ReturnType<typeof createKeyedContentRunRecovery>;
   prepareEffectFamily(options: EffectSetup): EffectSelection;
@@ -260,7 +260,7 @@ type Setup = Bodies & Pick<CaptureSetup, 'namespaceId' | 'authorityScopeCid' | '
   prepareKeyedManagedRun?: (prepared: CommonObject, request: unknown, graph: PrepareGraph,
     recipe: KeyedRecipe, original: RetainedPreparation<KeyedPreparation>) => Managed | undefined;
   borrowKeyedManagedLedger?: (prepared: CommonObject, request: unknown, recipe: KeyedRecipe | undefined,
-    direct: LedgerCapacity, keyed: unknown, capacity: KeyedCapacity) => CommonObject | undefined;
+    direct: LedgerCapacity, keyed: unknown, capacity: KeyedCapacity, managed: Managed) => CommonObject | undefined;
   prepareSerializationManagedRun?: (prepared: CommonObject, request: unknown, plan: RunPlan,
     limits: PrefixLimits, workspace: Workspace | undefined, original: RetainedPreparation<Preparation>) => Managed | undefined;
   prepareModelManagedRun?: (prepared: CommonObject, request: unknown, model: ModelPreparation) => Managed | undefined;
@@ -819,6 +819,7 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
       throw new TypeError('InstalledContentRunPreparationUnavailable');
     }
     original.plan = plan;
+    return original.managed!;
   };
   run.captureKeyed = (options: CaptureOptions) => installRunKeyedContentCapture({moon, publications,
     control: core.contentCaptureControl, namespaceId, authorityScopeCid, storeAuthorityCid,
@@ -947,12 +948,13 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
     if (preparedRunRequired) {
       const original = preparedKeyedRuns.get(preparedProgram);
       if (original === undefined || original.retired || original.plan !== plan || original.failed ||
+          original.keyedAcquisition !== acquisition || original.managed?.value === undefined ||
           !capturedContent || typeof borrowKeyedManagedLedger !== 'function') {
         throw new TypeError('InstalledContentRunPreparationUnavailable');
       }
       assertRunCurrent!();
       const ledger = borrowKeyedManagedLedger(preparedProgram, original.request, original.recipe,
-        direct, acquisition, capacity);
+        direct, acquisition, capacity, original.managed);
       if (ledger === undefined) throw new TypeError('InstalledContentRunPreparationUnavailable');
       assertRunCurrent!();
       acquiredLedgers.set(ledger, plan.compiled);

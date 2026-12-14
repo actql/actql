@@ -121,6 +121,68 @@ fn client_source_admission_evidence_fits(
 }
 
 ///|
+fn matches_client_single_keyed_source_originals(
+  original : ClientLocalNodeValuesAdmission,
+  items : FixedArray[ClientSourceAcquisitionOriginal],
+) -> Bool {
+  guard items.length() == 2 &&
+    select_client_single_keyed_acquisition(original.compiled.owner)
+    is Ok(Some(keyed)) &&
+    client_keyed_direct_acquisition_coordinates(keyed)
+    is Some((direct_stage, direct_input, task)) &&
+    client_keyed_acquisition_coordinates(keyed)
+    is Some((stage, keyed_task, step)) &&
+    client_keyed_acquisition_source_evidence_facts(keyed) is Some(facts) else {
+    return false
+  }
+  let input = @checked.source_execution_subject(keyed.check).input
+  let direct = items[0]
+  let lookup = items[1]
+  let program = client_request_program_cid(original.request)
+  let parameters = client_request_parameters_cid(original.request)
+  guard direct_stage == stage &&
+    direct_input != input &&
+    direct.coordinates == [stage, direct_input, task] &&
+    lookup.coordinates == [stage, input, task] &&
+    !lookup.whole_input &&
+    lookup.source_ref == facts.source_ref &&
+    lookup.source_contract_cid == facts.source_contract_cid &&
+    lookup.carrier_schema_contract_cid == facts.carrier_schema_contract_cid &&
+    lookup.source_data_policy_cid == facts.source_data_policy_cid &&
+    lookup.data_classification == facts.data_classification &&
+    lookup.source_view_contract_cid == facts.source_view_contract_cid else {
+    return false
+  }
+  let bound = CLIENT_SOURCE_ADMISSION_EVIDENCE_BYTES
+  try {
+    let selection = @canonical.from_json(
+      {
+        "version": "actql-installed-keyed-selection/0.1",
+        "programCid": program,
+        "parametersCid": parameters,
+        "coordinates": [stage, input, keyed_task, step],
+        "sourceFacts": [
+          facts.source_ref,
+          facts.source_contract_cid,
+          facts.carrier_schema_contract_cid,
+          facts.source_data_policy_cid,
+          facts.data_classification,
+          facts.source_view_contract_cid,
+        ],
+      },
+      32,
+      3,
+      bound,
+      data_keys=true,
+    )
+    let selection_cid = @canonical.cid_value(selection, bound, 32, 3)
+    lookup.selection_cids == [selection_cid, program, parameters]
+  } catch {
+    _ => false
+  }
+}
+
+///|
 fn prepare_client_source_acquisition_originals(
   original : ClientLocalNodeValuesAdmission,
   source : ClientSourceAcquisitionOriginals,
@@ -131,15 +193,25 @@ fn prepare_client_source_acquisition_originals(
   ],
 ) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue] {
   let count = source.acquisitions.length()
+  let direct_count = prepared_client_acquisition_count(original.compiled.owner)
+  let keyed_pair = count == 2 && direct_count == 1
   guard count > 0 &&
     count <= 2 &&
-    count == prepared_client_acquisition_count(original.compiled.owner) &&
+    (if keyed_pair {
+      matches_client_single_keyed_source_originals(
+        original,
+        source.acquisitions,
+      )
+    } else {
+      count == direct_count
+    }) &&
     valid_client_request_cid(source.environment_cid) else {
     return Err(Encoding)
   }
   // A keyed JOIN can place its Direct input after the lookup input. Only
   // the checked Program can identify that original source occurrence.
-  if source.acquisitions.any(item => {
+  if !keyed_pair &&
+    source.acquisitions.any(item => {
       !item.whole_input &&
       item.coordinates.length() > 1 &&
       item.coordinates[1] != 0
@@ -193,9 +265,21 @@ fn encode_client_source_acquisition_originals(
   ],
 ) -> Result[Bytes, ClientJournalEncodingIssue] {
   let items : Array[Json] = []
+  // The two inputs of a checked keyed join share an authored task. The first
+  // Write verifies that pair against the checked graph. A cold read still
+  // requires the exact same bytes for both originals.
+  let keyed_pair = source.acquisitions.length() == 2 &&
+    source.acquisitions[0].coordinates.length() == 3 &&
+    source.acquisitions[1].coordinates.length() == 3 &&
+    source.acquisitions[0].coordinates[0] ==
+    source.acquisitions[1].coordinates[0] &&
+    source.acquisitions[0].coordinates[1] !=
+    source.acquisitions[1].coordinates[1] &&
+    source.acquisitions[0].coordinates[2] == 0 &&
+    source.acquisitions[1].coordinates[2] == 0
   for index, item in source.acquisitions {
     guard source_acquisition_original_json(item) is Some(json) &&
-      item.coordinates[2] == index else {
+      (keyed_pair || item.coordinates[2] == index) else {
       return Err(Encoding)
     }
     items.push(json)
