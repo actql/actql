@@ -62,8 +62,8 @@ type Command = (sql: string, parameters: readonly PhysicalParameter[], consume: 
   reuseInsert?: boolean, statementMode?: 'ordinary' | 'copy-parquet',
   receiveMetadata?: ReceiveMetadata) => Promise<readonly Field[]>;
 type ResidentAppender = Readonly<{
-  types: readonly PhysicalType[];
-  appendScalars(values: readonly (PhysicalScalar | number)[]): void;
+  scalarColumnCount: number | undefined;
+  appendScalarRows(rows: readonly unknown[], names: readonly string[]): void;
   append(parameters: readonly PhysicalParameter[]): void;
   flush(): void;
   finish(): void;
@@ -269,21 +269,21 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
         assertLive();
         if (!owner.available()) throw new DuckDBTransportError('AppenderUnavailable');
       };
+      const chargeRow = (bytes: number) => {
+        if (bytes > (limits.maxChunkBytes ?? limits.maxTransportBytes)) {
+          throw new DuckDBTransportError('ChunkBytes');
+        }
+        chargeBytes(bytes);
+      };
       return Object.freeze({
-        types: physical.types,
-        appendScalars(values) {
+        scalarColumnCount: physical.scalarColumnCount,
+        appendScalarRows(rows, names) {
           try {
             ensure();
             lifecycle.pending(true);
             try {
-              physical.appendScalars(values, (bytes: number) => {
-                if (bytes > (limits.maxChunkBytes ?? limits.maxTransportBytes)) {
-                  throw new DuckDBTransportError('ChunkBytes');
-                }
-                chargeBytes(bytes);
-              });
+              physical.appendScalarRows(rows, names, assertLive, chargeRow, () => usage.appendedRows++);
             } finally { lifecycle.pending(false); }
-            usage.appendedRows++;
           } catch (error) {
             owner.invalidate();
             recordAppenderFailure(error);
@@ -300,12 +300,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
             try {
               // Stage every typed value before charging or writing a native row.
               // The same bounded pass measures the physical transport charge.
-              physical.append(parameters, (bytes: number) => {
-                if (bytes > (limits.maxChunkBytes ?? limits.maxTransportBytes)) {
-                  throw new DuckDBTransportError('ChunkBytes');
-                }
-                chargeBytes(bytes);
-              });
+              physical.append(parameters, chargeRow);
             }
             finally { lifecycle.pending(false); }
             usage.appendedRows++;
