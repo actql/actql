@@ -406,6 +406,17 @@ test "independent Result encodings preserve canonical bytes and logical CID" {
     let physical = output_stream_identity(
         completed_relation_export_content(receipt),
       ).0
+    let measurement = completed_relation_export_measurement(receipt)
+    for column, (field, _) in stream.order.columns {
+      if field == "flag" {
+        assert_eq(measurement.column_rows[column], 3)
+        assert_eq(measurement.column_bytes[column], 13)
+        assert_eq(measurement.column_nodes[column], 3)
+        assert_eq(measurement.column_max_value_bytes[column], 5)
+        assert_eq(measurement.column_null_rows[column], 1)
+        assert_eq(measurement.column_admitted_depths[column], 0)
+      }
+    }
     cancel_completed_export_receipt(receipt.rows)
     (text.to_string(), cid, physical)
   }
