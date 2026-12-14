@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/connector_io" @http,
   "actql/actql/connectors/snowflake/catalog" @response,
   "actql/actql/connectors/snowflake/description",
   "actql/actql/client_row_source_host" @rows,
@@ -10,5 +11,4 @@ import {
   "actql/actql/physical_resources" @resources,
   "actql/actql/encode_core" @encode,
   "actql/actql/decode_scalar" @scalar,
-  "moonbitlang/core/encoding/utf8",
 }

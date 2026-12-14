@@ -278,17 +278,37 @@ fn grow_row_run_response_capacity_at_phase(
         Err(issue) => return Err(issue)
         Ok(value) => value
       }
-    InputResponse(acquisition) => {
-      guard row_input_acquisition_capacity(acquisition, Some(capacity))
-        is Some(combined) else {
+    InputResponse(_) => {
+      // The input already reserved its admitted row prefix on this same
+      // ledger entry. Replace only the provider component, keeping the
+      // receiver's funded rows and decode workspace in the total.
+      let (current_retained, current_execution) = match
+        @resources.reservation_capacity_amounts(
+          physical.ledger,
+          physical.reservation,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Physical(issue))
+      }
+      let extra_retained = @execution.execution_capacity_retained_bytes(
+          capacity,
+        ) -
+        @execution.execution_capacity_retained_bytes(previous)
+      let extra_execution = @execution.execution_capacity_execution_bytes(
+          capacity,
+        ) -
+        @execution.execution_capacity_execution_bytes(previous)
+      guard @execution.checked_preparation_add_product(
+          current_retained, extra_retained, 1L,
+        )
+        is Some(retained) &&
+        @execution.checked_preparation_add_product(
+          current_execution, extra_execution, 1L,
+        )
+        is Some(execution) else {
         return Err(Physical(InvalidLimits))
       }
-      let retained = @execution.execution_capacity_retained_bytes(combined)
-      let execution = @execution.execution_capacity_execution_bytes(combined)
-      if physical.execution_scratch > 9223372036854775807L - execution {
-        return Err(Physical(InvalidLimits))
-      }
-      (retained, execution + physical.execution_scratch)
+      (retained, execution)
     }
   }
   // Resource current may synchronously close/reenter this RowRun. Fence the

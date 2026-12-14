@@ -22,6 +22,7 @@ type FixtureOptions = {
   response: (attempt: number) => FixtureReply;
   pageBytes?: number;
   pageCount?: number;
+  namedView?: boolean;
   requestMemory?: HostInstallation['requestMemory'];
 };
 
@@ -59,7 +60,7 @@ const accountConfigurationWire = canonicalJson({...accountBase, entries: [
   account('customers', `acme:${connectorId}`, 'read', 'customers'), ...accountBase.entries,
 ]});
 
-async function start(t: TestContext, id: string, {response, pageBytes = 256, pageCount = 3, requestMemory}: FixtureOptions) {
+async function start(t: TestContext, id: string, {response, pageBytes = 256, pageCount = 3, requestMemory, namedView}: FixtureOptions) {
   const scratchParent = fileURLToPath(new URL('../../../_build/rest-public/', import.meta.url));
   await mkdir(scratchParent, {recursive: true});
   const exchanges: {at: number; path?: string}[] = [];
@@ -68,7 +69,7 @@ async function start(t: TestContext, id: string, {response, pageBytes = 256, pag
     routes: [{handle(request) {
       assert.equal(request.authorized, true);
       assert.equal(request.method, 'GET');
-      assert.equal(request.path, '/v1/customers');
+      assert.equal(request.pathname, '/v1/customers');
       exchanges.push({at: performance.now(), path: request.path});
       return response(exchanges.length);
     }}],
@@ -95,7 +96,9 @@ async function start(t: TestContext, id: string, {response, pageBytes = 256, pag
     resolveSourceSecret: async () => token,
     ...(requestMemory === undefined ? {} : {requestMemory}),
   });
-  const run = await client.startSource(JSON.stringify(externalRestProgram(connectorId)), {format: 'json'});
+  const program = externalRestProgram(connectorId);
+  if (namedView) program.stages[0].inputs.customers.view = 'records';
+  const run = await client.startSource(JSON.stringify(program), {format: 'json'});
   return {run, exchanges};
 }
 
@@ -123,19 +126,42 @@ test('the public REST Source reads with no input estimate and honors Retry-After
   assert(exchanges[1].at - exchanges[0].at >= 1000, 'the second physical send observed Retry-After');
 });
 
-test('the public REST Source rejects a response that actually exceeds its byte ceiling', async t => {
+test('the public REST Source sends the original cursor on the next page', async t => {
+  const second = {...row, id: 'second'};
+  const {run, exchanges} = await start(t, 'rest-multiple-pages', {namedView: true, response: attempt => ({
+    status: 200,
+    body: JSON.stringify({data: [attempt === 1 ? row : second],
+      next_cursor: attempt === 1 ? 'page-2' : null}),
+  })});
+  await expectRun(run, 'succeeded');
+  assert.deepEqual(await run.result('rows').all(), [row, second]);
+  assert.deepEqual(exchanges.map(exchange => exchange.path), ['/v1/customers', '/v1/customers?after=page-2']);
+});
+
+test('the public REST Source rejects an oversized second page before a third send', async t => {
   const body = smallReply().body.padEnd(257, ' ');
   assert.equal(Buffer.byteLength(body), 257);
   const {run, exchanges} = await start(t, 'rest-actual-limit', {
-    response: () => ({status: 200, body}),
+    response: attempt => ({status: 200, body: attempt === 1
+      ? JSON.stringify({data: [row], next_cursor: 'page-2'}) : body}),
   });
   const outcome = await expectRun(run, 'failed');
   assert.equal(outcome.result_available, false);
-  assert.equal(exchanges.length, 1);
+  assert.deepEqual(exchanges.map(exchange => exchange.path), ['/v1/customers', '/v1/customers?after=page-2']);
 });
 
-test('the public Slack users Source follows its generated list definition across two pages', async t => {
+async function startSlack(t: TestContext, {largeCeiling = false, retry = false} = {}) {
   const fixture = await userListFixture(t);
+  const times: number[] = [];
+  fixture.state.beforeResponse = (_request, response) => {
+    times.push(performance.now());
+    if (retry && fixture.state.requests.length === 3) {
+      response.writeHead(429, {'content-type': 'application/json', 'retry-after': '1'});
+      response.end(JSON.stringify({ok: false, error: 'ratelimited'}));
+      // The fixture normally selects its body by physical occurrence.
+      fixture.state.pages.splice(1, 0, null);
+    }
+  };
   const siteProfilePath = join(fixture.root, 'slack-site.json');
   const sourceProfilePath = join(fixture.root, 'slack-source.json');
   const authorization = canonicalJson({...accountBase, entries: [
@@ -153,23 +179,41 @@ test('the public Slack users Source follows its generated list definition across
     siteProfilePath, accountConfigurationWire: authorization, limits: {
       ...userListReadLimits, maxDeclarationBytes: 4096, maxDeclarationNodes: 1000,
       maxSecretBytes: 128, maxCaBytes: 16384,
+      ...(largeCeiling ? {maxPages: 100, maxResponseBytes: 1_000_000,
+        maxTotalResponseBytes: 100_000_000, maxTotalRows: 100} : {}),
     },
   }));
   const client = await connectFixture(t, {
     directory: join(fixture.root, 'state'), sourceProfilePath,
     authorization: {accountConfiguration: authorization},
     resolveSourceSecret: async () => fixture.state.secret,
+    // Below the 100 MB raw response-prefix allocation of the fixed recipe.
+    ...(largeCeiling ? {requestMemory: {retainedBytes: 95_000_000, executionBytes: 256_000_000}} : {}),
   });
   const program = externalRestProgram('workspace');
   program.stages[0].inputs.customers.resource = 'users';
   program.stages[0].steps[0].select = ['id', 'name'];
   program.stages[0].results.rows.fields = ['id', 'name'];
   const run = await client.startSource(JSON.stringify(program), {format: 'json'});
+  return {run, requests: fixture.state.requests, times};
+}
+
+test('the public Slack users Source honors Retry-After on the identical second page', async t => {
+  const {run, requests, times} = await startSlack(t, {retry: true});
   await expectRun(run, 'succeeded');
   assert.deepEqual(await run.result('rows').all(), [{id: 'U1', name: 'one'}, {id: 'U2', name: 'two'}]);
-  assert.deepEqual(fixture.state.requests.map(request => [request.method, request.path]), [
+  assert.deepEqual(requests.map(request => [request.method, request.path]), [
     ['POST', '/api/auth.test'],
     ['GET', '/api/users.list?limit=10'],
     ['GET', '/api/users.list?limit=10&cursor=opaque%2B%2F%3D%20cursor'],
+    ['GET', '/api/users.list?limit=10&cursor=opaque%2B%2F%3D%20cursor'],
   ]);
+  assert(times[3] - times[2] >= 1000, 'the repeated cursor observed Retry-After');
+});
+
+test('the public Slack users Source fits a small input beneath large configured ceilings', async t => {
+  const {run, requests} = await startSlack(t, {largeCeiling: true});
+  await expectRun(run, 'succeeded');
+  assert.deepEqual(await run.result('rows').all(), [{id: 'U1', name: 'one'}, {id: 'U2', name: 'two'}]);
+  assert.equal(requests.length, 3);
 });

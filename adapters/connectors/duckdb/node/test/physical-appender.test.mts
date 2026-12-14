@@ -66,18 +66,27 @@ test('scalar batches preserve exact doubles and reject malformed rows before nat
     'columnCount' | 'columnType' | 'appendDataChunk'> as unknown as DuckDBAppender;
   const appender = createPhysicalAppender(native, 3, {rows: 2, bytes: 1024});
   const charges: number[] = [];
-  assert.throws(() => appender.appendScalars([-0, 'true', 'é'], bytes => charges.push(bytes)),
+  let staged = 0;
+  const append = (rows: readonly unknown[]) => appender.appendScalarRows(rows, ['x', 'y', 'z'],
+    () => {}, bytes => { charges.push(bytes); }, () => { staged++; });
+  assert.equal(appender.scalarColumnCount, 3);
+  assert.throws(() => append([{x: -0, y: 'true', z: 'é'}]),
     {code: 'InvalidScalarImport'});
+  assert.throws(() => append([{x: -0, y: 'true', wrong: 'é'}]), {code: 'InvalidScalarImportRow'});
   assert.deepEqual(charges, [] as number[]);
-  appender.appendScalars([-0, true, 'é'], bytes => charges.push(bytes));
-  appender.appendScalars([1e308, false, null], bytes => charges.push(bytes));
+  assert.throws(() => append([{x: -0, y: true, z: 'é'}, {x: 1, y: false, z: 2}]),
+    {code: 'InvalidScalarImport'});
+  assert.equal(staged, 1);
+  assert.equal(chunks.length, 0);
+  append([{x: 1e308, y: false, z: null}]);
   appender.flush();
   assert.equal(chunks.length, 1);
   assert.equal(Object.is(chunks[0][0][0], -0), true);
   assert.deepEqual(chunks[0][0].slice(1), [1e308]);
   assert.deepEqual(chunks[0][1], [true, false]);
   assert.deepEqual(chunks[0][2], ['é', null]);
-  assert.equal(charges.length, 2);
+  assert.deepEqual(charges, [44, 43]);
+  assert.equal(staged, 2);
 });
 
 test('real appender preserves adopted physical scalar extremes, null and duplicate order', async () => {

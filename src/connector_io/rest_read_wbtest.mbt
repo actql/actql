@@ -120,69 +120,40 @@ test "REST URL and Link continuation remain on the original origin and resource"
 }
 
 ///|
-async test "REST page advancement requires the preceding acknowledgement and never sends after a refusal" {
-  let definition = {
-    operation: "list",
-    origin: "https://provider.example",
-    path: "/items",
-    auth: Bearer,
-    query: [("type", "current")],
-    page_size: Some(("limit", 5)),
-    headers: [],
-    response_headers: [],
-    response: SuccessField(status=200, ok="ok", error="error"),
-    items: ["items"],
-    pagination: Cursor(parameter="after", at=["next"], more_at=None),
-  }
+async test "HTTP page advancement requires acknowledgement and stops at a refused page" {
   let events = []
-  let request_count = Ref(0)
-  let outcome : Result[Unit, RestReadIssue[String]] = drive_rest_read(
-    definition,
-    {
-      max_pages: 5,
-      max_rows: 3L,
-      max_page_rows: 2,
-      max_continuation_bytes: 30,
+  let result : Result[Unit, HttpSourcePagesIssue[RestPageIssue]] = drive_http_source_pages(
+    5,
+    fn(attempt, page) {
+      if attempt != page {
+        abort("unexpected page")
+      }
+      events.push(("exchange", page))
+      Ok({
+        verb: Get,
+        status: 200,
+        retry_after: None,
+        observed_at_ms: 0L,
+        authorised_until_ms: 1000L,
+        acknowledge_retry: fn() { abort("unexpected retry") },
+        consume: fn() {
+          let body = if page == 0 {
+            b"{\"ok\":true,\"items\":[{\"id\":1}],\"next\":\"original\"}"
+          } else {
+            b"{\"ok\":false,\"error\":\"expired\"}"
+          }
+          @decode.open_object(rest_test_decode(body))
+          .map_err(_ => InvalidResponse)
+          .bind(root => rest_check_success_fields(root, "ok", "error"))
+          .map(_ => {
+            events.push(("ack", page))
+            false
+          })
+        },
+      })
     },
-    {
-      exchange: fn(request) {
-        request_count.val += 1
-        events.push("exchange")
-        let (query, body) = match request_count.val {
-          1 =>
-            (
-              [("type", "current"), ("limit", "2")],
-              b"{\"ok\":true,\"items\":[{\"id\":1}],\"next\":\"original\"}",
-            )
-          2 =>
-            (
-              [("type", "current"), ("limit", "2"), ("after", "original")],
-              b"{\"ok\":false,\"error\":\"expired\"}",
-            )
-          _ => abort("unexpected exchange")
-        }
-        if request.query != query || request.path != "/items" {
-          abort("unexpected request")
-        }
-        Ok({ accepted: true, status: 200, headers: [], body, })
-      },
-      decode: body => Ok((rest_test_decode(body), body)),
-      project: (_, maximum) => {
-        if maximum != 2 {
-          abort("unexpected remaining rows")
-        }
-        events.push("project")
-        Ok(1)
-      },
-      consume: fn(rows) {
-        if rows != 1 {
-          abort("unexpected row count")
-        }
-        events.push("ack")
-        Ok(())
-      },
-    },
+    fn(_) { abort("unexpected wait") },
   )
-  assert_true(outcome is Err(Page(ProviderError("expired"))))
-  assert_eq(events, ["exchange", "project", "ack", "exchange"])
+  assert_true(result is Err(Host(ProviderError("expired"))))
+  assert_eq(events, [("exchange", 0), ("ack", 0), ("exchange", 1)])
 }

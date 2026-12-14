@@ -364,6 +364,19 @@ fn release_original_model_state_capacity(
   guard (remaining_bytes == 0L) == (remaining_objects == 0L) else {
     return false
   }
+  let next = if remaining_objects == 0L {
+    None
+  } else {
+    Some((remaining_bytes, remaining_objects))
+  }
+  guard @capacity_arithmetic.journal_reservation_totals_after(
+      (previous.count, previous.bytes, previous.objects),
+      Some((previous.bytes, previous.objects)),
+      next,
+    )
+    is Ok((next_count, next_bytes, next_objects)) else {
+    return false
+  }
   if remaining_objects == 0L {
     remove_empty_model_state_reservation(
       rows,
@@ -379,8 +392,8 @@ fn release_original_model_state_capacity(
       "store",
       previous.bytes,
       previous.objects,
-      remaining_bytes,
-      remaining_objects,
+      next_bytes,
+      next_objects,
     )
     advance_node_delivery_namespace_usage(
       rows,
@@ -388,9 +401,9 @@ fn release_original_model_state_capacity(
       previous.bytes,
       previous.objects,
       1L,
-      remaining_bytes,
-      remaining_objects,
-      1L,
+      next_bytes,
+      next_objects,
+      next_count,
     )
   }
   true

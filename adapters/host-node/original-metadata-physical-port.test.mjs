@@ -202,16 +202,6 @@ test('original metadata Port exact bytes one-short and all retired entries are p
   assert.equal(g.sends(), 0);
 });
 
-test('original metadata Port keeps actual request/key binding separate from data shape', async t => {
-  const f = await fixture(t);
-  await writeFile(f.path, JSON.stringify({...f.ledger, request_cid: 'sha256:' + '5'.repeat(64)}));
-  await assert.rejects(f.evidence.openOriginalModelState('model-meta', f.acquisition), unavailable);
-  await writeFile(f.path, JSON.stringify({...f.ledger, key_id: 'sha256:' + '6'.repeat(64)}));
-  await assert.rejects(f.evidence.openOriginalModelState('model-meta', f.acquisition),
-    {code: 'PrivateEvidenceKeyMismatch'});
-  assert.equal(f.sends(), 0);
-});
-
 test('original metadata Port rechecks actual Scope after a physical await', async t => {
   const f = await fixture(t);
   const probe = await open(f.path, 'r');

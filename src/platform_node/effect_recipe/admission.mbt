@@ -64,12 +64,6 @@ extern "js" fn JsEffectRecipeValue::at(self : Self, index : Double) -> Self = "(
 extern "js" fn JsEffectRecipeValue::push(self : Self, value : Self) -> Unit = "(array, value) => { array.push(value) }"
 
 ///|
-extern "js" fn JsEffectRecipeValue::map(
-  self : Self,
-  f : (Self) -> Self,
-) -> Self = "(array, f) => array.map(f)"
-
-///|
 extern "js" fn JsEffectRecipeValue::property(self : Self, key : String) -> Self = "(value, key) => value[key]"
 
 ///|
@@ -654,7 +648,7 @@ fn admit_effect_recipe_owned_reads(
     return JsEffectRecipeValue::undefined()
   }
   let values = parent.field("ownedReadOperations")
-  ignore(bounded_effect_recipe_array(values, 1.0, 3.0))
+  let length = bounded_effect_recipe_array(values, 1.0, 3.0)
   require_effect_recipe(credentials.is_undefined())
   let phases : Set[String] = Set([])
   let indexes : Set[Double] = Set([])
@@ -669,38 +663,32 @@ fn admit_effect_recipe_owned_reads(
       effect_recipe_index(physical.property("operationIndex"), rows),
     )
   }
-  // This small input used Array.map for physical traversal. Keep its bounds
-  // and visitation semantics while admitting every visited entry here.
-  values
-  .map(fn(value) {
-    try {
-      let fields = effect_recipe_fields(
-        host,
-        value,
-        ["phase", "operationIndex"],
-        [],
-      )
-      let phase = fields.field("phase")
-      require_effect_recipe(phase.is_string())
-      let phase_name = phase.string()
-      require_effect_recipe(
-        (match phase_name {
-          "capture-target" | "apply-target" | "resume-target" => true
-          _ => false
-        }) &&
-        !phases.contains(phase_name),
-      )
-      let index_value = fields.field("operationIndex")
-      let index = effect_recipe_index(index_value, rows)
-      require_effect_recipe(!indexes.contains(index))
-      phases.insert(phase_name)
-      indexes.insert(index)
-      effect_recipe_record([("phase", phase), ("operationIndex", index_value)])
-    } catch {
-      InvalidEffectRecipe => host.refuse()
-    }
+  admit_effect_recipe_dense_array(host, values, length, fn(
+    value,
+  ) raise EffectRecipeAdmissionIssue {
+    let fields = effect_recipe_fields(
+      host,
+      value,
+      ["phase", "operationIndex"],
+      [],
+    )
+    let phase = fields.field("phase")
+    require_effect_recipe(phase.is_string())
+    let phase_name = phase.string()
+    require_effect_recipe(
+      (match phase_name {
+        "capture-target" | "apply-target" | "resume-target" => true
+        _ => false
+      }) &&
+      !phases.contains(phase_name),
+    )
+    let index_value = fields.field("operationIndex")
+    let index = effect_recipe_index(index_value, rows)
+    require_effect_recipe(!indexes.contains(index))
+    phases.insert(phase_name)
+    indexes.insert(index)
+    effect_recipe_record([("phase", phase), ("operationIndex", index_value)])
   })
-  .freeze()
 }
 
 ///|

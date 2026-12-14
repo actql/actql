@@ -56,6 +56,7 @@ export const installedConnectors = Object.freeze([
       Object.freeze({path: "adapters/connectors/duckdb/node/native-acquisition.mjs", href: new URL("../connectors/duckdb/node/native-acquisition.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/native-host-query.mjs", href: new URL("../connectors/duckdb/node/native-host-query.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/native-runtime.mjs", href: new URL("../connectors/duckdb/node/native-runtime.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/operation-runtime.mjs", href: new URL("../connectors/duckdb/node/operation-runtime.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/physical-appender.mjs", href: new URL("../connectors/duckdb/node/physical-appender.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/physical-capacity.mjs", href: new URL("../connectors/duckdb/node/physical-capacity.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/physical-values.mjs", href: new URL("../connectors/duckdb/node/physical-values.mjs", import.meta.url).href}),
@@ -298,7 +299,7 @@ export const installedConnectors = Object.freeze([
       Object.freeze({path: "src/connectors/slack/users-list.json", href: new URL("../../src/connectors/slack/users-list.json", import.meta.url).href}),
     ]),
     providerBundle: "connectors/slack/host_node",
-    responseHeaders: Object.freeze([]),
+    responseHeaders: Object.freeze(["retry-after"]),
     source: Object.freeze({
       profileVersion: "actql-installed-slack-source/0.1",
       effectCapture: "row",

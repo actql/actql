@@ -2,9 +2,7 @@
 test "record key scans prepare once per projection across SQLite Read loans" {
   let database = record_scan_test_database()
   let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
-  let points = client_bind_node_sqlite_record_points(
-    database, "SELECT 1", "SELECT 1", "SELECT 1",
-  )
+  let points = client_bind_node_sqlite_record_points(database)
   let expired = Ref(None)
   let pages = []
   let prepares = []
@@ -54,10 +52,7 @@ test "record key scans prepare once per projection across SQLite Read loans" {
 test "Relation Sample points retain ordinal and port selection with funded receipt-only reads" {
   let database = sample_point_test_database()
   let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
-  let points = client_bind_node_sqlite_record_points(
-    database, "SELECT record_key, revision, length(body) AS body_bytes FROM actql_records WHERE namespace = ? AND record_key = ?",
-    "SELECT 1", "SELECT 1",
-  )
+  let points = client_bind_node_sqlite_record_points(database)
   let run = "sha256:" + "a".repeat(64)
   let first = "sha256:" + "b".repeat(64)
   let second = "sha256:" + "c".repeat(64)
@@ -107,13 +102,12 @@ test "Relation Sample points retain ordinal and port selection with funded recei
 
 ///|
 test "publication metadata funds the selected SQLite row before copying its body" {
-  let database = publication_point_test_database()
-  let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
-  let points = client_bind_node_sqlite_record_points(
-    database, "SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2",
-    "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4",
-    "SELECT 1",
+  let database = publication_point_test_database(
+    @batch.buffered_point_header_sql(false),
+    @batch.buffered_point_copy_sql(false),
   )
+  let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
+  let points = client_bind_node_sqlite_record_points(database)
   let funded : Array[Int64] = []
   fn verify(loan : SqliteRecordLoan) -> Unit raise {
     let contract = "publication_contract"
@@ -155,8 +149,28 @@ test "publication metadata funds the selected SQLite row before copying its body
       assert_eq(publication_point_test_copies(database), copied_before + 1)
     }
   }
-  record_scan_test_read(scope, points, loan => try! verify(loan))
+  let expired = Ref(None)
+  record_scan_test_read(scope, points, loan => {
+    expired.val = Some(loan)
+    try! verify(loan)
+  })
   assert_eq(funded, [8L, 8L, 2L, 9L, 10L])
+  fn verify_next(loan : SqliteRecordLoan) -> Unit raise {
+    let prior = expired.val.unwrap()
+    assert_true(
+      sqlite_attempt(() => {
+        prior.read("publication_contract", "selected", 8L, _ => true)
+      })
+      is Err(_),
+    )
+    let sibling = loan
+      .read("publication_contract", "sibling", 8L, _ => true)
+      .unwrap()
+      .unwrap()
+    assert_eq(sibling.body, b"{\"\xc3\xa9\":0}")
+  }
+  record_scan_test_read(scope, points, loan => try! verify_next(loan))
+  assert_eq(publication_point_test_prepares(database), 1)
   fn verify_current(loan : SqliteRecordLoan) -> Unit raise {
     let original = loan
       .read("publication_contract", "selected", 8L, _ => {
@@ -185,8 +199,49 @@ test "publication metadata funds the selected SQLite row before copying its body
 }
 
 ///|
-extern "js" fn publication_point_test_database() -> SqliteDatabase =
-  #|() => {
+test "publication metadata reads only the selected keys in a populated Journal" {
+  let database = publication_point_test_database(
+    @batch.buffered_point_header_sql(false),
+    @batch.buffered_point_copy_sql(false),
+  )
+  let scope = client_bind_node_sqlite_scope(database, () => (), () => (), false)
+  let points = client_bind_node_sqlite_record_points(database)
+  let selected : Array[String] = []
+  let funded = Ref(0L)
+  fn verify(loan : SqliteRecordLoan) -> Unit raise {
+    for index = 0; index < 65; index = index + 1 {
+      let key = "contract-" + index.to_string()
+      selected.push(key)
+      let stored = loan
+        .read("publication_contract", key, 2L, bytes => {
+          funded.val += bytes
+          true
+        })
+        .unwrap()
+      if index == 17 || index == 64 {
+        assert_true(stored is None)
+      } else {
+        assert_eq(stored.unwrap().body, b"{}")
+      }
+    }
+  }
+  record_scan_test_read(scope, points, loan => try! verify(loan))
+  assert_eq(
+    publication_point_test_selected(database).iter().to_array(),
+    selected,
+  )
+  assert_eq(publication_point_test_copies(database), 63)
+  assert_eq(publication_point_test_prepares(database), 1)
+  assert_eq(funded.val, 126L)
+  record_scan_test_close(database)
+}
+
+///|
+extern "js" fn publication_point_test_database(
+  header_sql : String,
+  body_sql : String,
+) -> SqliteDatabase =
+  #|(headerSql, bodySql) => {
   #|  const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
   #|  const {Buffer} = process.getBuiltinModule('node:buffer');
   #|  const database = new DatabaseSync(':memory:');
@@ -200,11 +255,26 @@ extern "js" fn publication_point_test_database() -> SqliteDatabase =
   #|    ['delivery_record_head', 'selected', '{"seq":0}'],
   #|    ['result_read_grant_usage', 'selected', '{"uses":1}'],
   #|  ]) insert.run(namespace, key, Buffer.from(body));
+  #|  for (let index = 0; index < 65; index++) {
+  #|    const key = `contract-${index}`;
+  #|    if (index !== 17 && index !== 64) insert.run('publication_contract', key, Buffer.from('{}'));
+  #|    insert.run('unrelated_namespace', key, Buffer.from('[]'));
+  #|  }
+  #|  for (let index = 0; index < 8; index++) {
+  #|    insert.run('publication_contract', `unselected-${index}`, Buffer.from('[]'));
+  #|  }
   #|  const prepare = database.prepare.bind(database);
+  #|  database.selectedKeys = [];
   #|  database.bodyCopies = 0;
+  #|  database.bodyPrepares = 0;
   #|  database.prepare = sql => {
   #|    const statement = prepare(sql);
-  #|    if (sql.startsWith('SELECT body FROM main.actql_records')) {
+  #|    if (sql === headerSql) {
+  #|      const get = statement.get.bind(statement);
+  #|      statement.get = (...args) => { database.selectedKeys.push(args[1]); return get(...args); };
+  #|    }
+  #|    if (sql === bodySql) {
+  #|      database.bodyPrepares++;
   #|      const get = statement.get.bind(statement);
   #|      statement.get = (...args) => { database.bodyCopies++; return get(...args); };
   #|    }
@@ -214,9 +284,19 @@ extern "js" fn publication_point_test_database() -> SqliteDatabase =
   #|}
 
 ///|
+extern "js" fn publication_point_test_selected(
+  database : SqliteDatabase,
+) -> FixedArray[String] = "database => database.selectedKeys"
+
+///|
 extern "js" fn publication_point_test_copies(
   database : SqliteDatabase,
 ) -> Int32 = "(database) => database.bodyCopies"
+
+///|
+extern "js" fn publication_point_test_prepares(
+  database : SqliteDatabase,
+) -> Int32 = "(database) => database.bodyPrepares"
 
 ///|
 extern "js" fn publication_point_test_write(
@@ -266,10 +346,10 @@ extern "js" fn record_scan_test_database() -> SqliteDatabase =
   #|  const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
   #|  const database = new DatabaseSync(':memory:');
   #|  database.exec(`CREATE TABLE actql_records (
-  #|    namespace TEXT NOT NULL, record_key TEXT NOT NULL,
+  #|    namespace TEXT NOT NULL, record_key TEXT NOT NULL, revision INTEGER NOT NULL, body BLOB NOT NULL,
   #|    PRIMARY KEY (namespace, record_key)
   #|  );
-  #|  INSERT INTO actql_records VALUES ('first', 'é'), ('first', 'a'), ('second', 'b')`);
+  #|  INSERT INTO actql_records VALUES ('first', 'é', 0, X'00'), ('first', 'a', 0, X'00'), ('second', 'b', 0, X'00')`);
   #|  const prepare = database.prepare.bind(database);
   #|  database.keyScanPrepares = 0;
   #|  database.prepare = sql => {

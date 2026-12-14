@@ -143,6 +143,14 @@ priv enum MeasureFrame {
 /// O(depth) traversal space, no elements() copies or UTF-8 output allocation.
 /// Counts logical occurrences even when immutable backing values are shared.
 fn measure(value : @admitted.Value, depth : Int32, b : ValueBudget) -> Bool {
+  // These admitted scalars have a single node charge and no content to visit.
+  match value {
+    @admitted.Null
+    | @admitted.Boolean(_)
+    | @admitted.Number(_)
+    | @admitted.Signed64(_) => return charge_node(b, depth)
+    _ => ()
+  }
   let stack = [Read(value, depth)]
   while stack.pop() is Some(frame) {
     match frame {
@@ -357,23 +365,31 @@ fn step_bounded_text_measure(
 }
 
 ///|
+fn charge_stepped_measure_text(
+  text : String,
+  position : Int32,
+  budget : ValueBudget,
+) -> Int32? {
+  step_bounded_text_measure(text, position, width => {
+    if width > budget.limits.max_text_bytes - budget.text ||
+      width > remaining_value_work(budget) {
+      false
+    } else {
+      budget.text += width
+      budget.work += width
+      true
+    }
+  })
+}
+
+///|
 fn step_stepped_measure_text(
   cursor : SteppedValueMeasure,
   text : String,
   position : Int32,
   budget : ValueBudget,
 ) -> Bool {
-  guard step_bounded_text_measure(text, position, width => {
-      if width > budget.limits.max_text_bytes - budget.text ||
-        width > remaining_value_work(budget) {
-        false
-      } else {
-        budget.text += width
-        budget.work += width
-        true
-      }
-    })
-    is Some(index) else {
+  guard charge_stepped_measure_text(text, position, budget) is Some(index) else {
     return false
   }
   index == text.length() ||

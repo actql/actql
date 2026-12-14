@@ -164,7 +164,8 @@ export async function loadInstalledSlackSource(profile: unknown,{moon,providerMo
     new Error('InstalledSlackSourceServicesUnavailable'),{code:'InstalledSlackSourceServicesUnavailable'})) as Services;
   if(typeof resolveSecret!=='function')fail('SlackCredentialMaterialUnavailable');
   const capacityPort=Object.getOwnPropertyDescriptor(moon??{},'clientProgramInstalledSlackSourceReaderCapacity')?.value;
-  if(typeof capacityPort!=='function')fail('InstalledSourceReaderRuntimeUnavailable');
+  const listQuotePort=Object.getOwnPropertyDescriptor(moon??{},'clientProgramInstalledStreamedSequenceReaderQuote')?.value;
+  if(typeof capacityPort!=='function'||typeof listQuotePort!=='function')fail('InstalledSourceReaderRuntimeUnavailable');
   const{installed,site:siteProfile,ca,binding}=await readInputs(profile,configurationReader);
   const{limits}=installed;
   if(provider===null||typeof provider!=='object'||types.isProxy(provider))fail('InvalidInstalledSlackProvider');
@@ -181,14 +182,18 @@ export async function loadInstalledSlackSource(profile: unknown,{moon,providerMo
     fail('InstalledSlackImplementationBoundsExceeded');
   }
   const listDeclarations=Reflect.apply(declarationPorts.slackListDeclarations,provider,[]);
-  const columnCount=Math.max(...listDeclarations.map(([resource])=>
-    (checked(Reflect.apply(declarationPorts.slackListColumnNames,provider,[resource])) as readonly string[]).length),
-    Reflect.apply(declarationPorts.slackMessageColumnNames,provider,[]).length);
+  const listColumns=new Map(listDeclarations.map(([resource])=>[resource,
+    (checked(Reflect.apply(declarationPorts.slackListColumnNames,provider,[resource])) as readonly string[]).length]));
+  const messageColumns=Reflect.apply(declarationPorts.slackMessageColumnNames,provider,[]).length;
+  const columnCount=Math.max(messageColumns,...listColumns.values());
   const selected=slackReaderSelection(limits,columnCount,policy,listDeclarations);
-  const capacity=Reflect.apply(capacityPort,moon,[
-    installedJsonSourceReaderLimitNames.map(name=>selected.limits[name]),columnCount,limits.maxSecretBytes,limits.maxPages]);
+  const maxRequestBytes=2;
+  const capacityLimits=installedJsonSourceReaderLimitNames.map(name=>selected.limits[name]);
+  type Quote = (received: bigint, responses: number, body: number) => unknown;
+  const listQuote=(columns: number): Quote=>Reflect.apply(listQuotePort,moon,[capacityLimits,columns,limits.maxSecretBytes,maxRequestBytes]);
+  const capacity=listQuote(1)(0n,0,0);
   if(capacity===undefined||capacity===null)fail('InstalledSourceReaderCapacityUnavailable');
-  const readSequenceConstruction=Object.freeze({capacity,originalLimits:limits,sequences:selected.sequences,maxRequestBytes:2});
+  const readSequenceConstruction=Object.freeze({capacity,originalLimits:limits,sequences:selected.sequences,maxRequestBytes});
   const implementation=services('sourceReaderImplementation',{installation,sourceInitialization,
     limits:selected.limits,columnCount,readSequenceConstruction,streamingTransfer:true});
   const schemaLimits=[limits.maxDeclarationBytes,limits.maxDeclarationNodes,limits.maxDepth] as const;
@@ -220,12 +225,16 @@ export async function loadInstalledSlackSource(profile: unknown,{moon,providerMo
     opened=await services('openRowSite',{installation,sourceInitialization,
       profile:Object.freeze({...siteProfile,resourceOrigin:siteProfile.apiOrigin}),
       accountConfiguration:installed.accountConfigurationWire,connection,ca,
-      admitsApprovalTarget,responseHeaders:[],resolveSecret,runAcquisitionLimits:implementation.runAcquisitionLimits});
+      admitsApprovalTarget,responseHeaders:['retry-after'],resolveSecret,runAcquisitionLimits:implementation.runAcquisitionLimits});
     const{authorization,site}=opened;
     providerReader=services('createSourceReader',{installation,sourceInitialization,implementation,site,
       prepareReadSequence({resource,columns}: Selection,applySynchronousProjection: SourceSequence[1]){
-        return prepareSlackSourceReadSequence({moon:provider,workspaceId:installed.workspaceId,
+        const sequence=prepareSlackSourceReadSequence({moon:provider,workspaceId:installed.workspaceId,
           resource,names:columns,limits},applySynchronousProjection);
+        if(resource!=='messages')return Object.freeze({...sequence,streamQuote:listQuote(listColumns.get(resource)!)});
+        const messageCapacity=Reflect.apply(capacityPort,moon,[capacityLimits,messageColumns,limits.maxSecretBytes,limits.maxPages]);
+        if(messageCapacity===undefined||messageCapacity===null)fail('InstalledSourceReaderCapacityUnavailable');
+        return Object.freeze({...sequence,streamQuote:()=>messageCapacity});
       }});
     if(providerReader.capacity!==implementation.capacity)fail('InstalledSlackReaderImplementationMismatch');
     return await createInstalledRowSource({moon:moon!,declaration,declared,environment,environmentWire:environment.wire,

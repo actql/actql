@@ -50,7 +50,7 @@ fn check_channel_close_unknown_reuse(inspection : Bool) -> Unit raise {
   let independent = @utf8.encode("independent-new-pipe\n")
   // Repeated original cleanup must not close the independent reused number.
   assert_eq(
-    channel_write_ffi(
+    write_channel_suffix(
       original,
       new_reader,
       independent,

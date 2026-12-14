@@ -1,10 +1,10 @@
 import {lstat} from 'node:fs/promises';
 import type {ActivePhysicalRecordWriter} from './physical-holding-record-writer.mjs';
-import type {createPublicationSemanticReader, SemanticContract} from './publication-semantic-reader.mjs';
+import type {createPublicationSemanticReader, PublicationContract} from './publication-semantic-reader.mjs';
 import type {validateConfiguration} from './publication-store-inputs.mjs';
 import {cidPattern, exactKeys, fail, PublicationStoreError} from './publication-store-io.mjs';
 
-export type PublicationContract = SemanticContract & Readonly<{identityField: string}>;
+export type {PublicationContract} from './publication-semantic-reader.mjs';
 type ContractLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type ContractControl<Contract> = Readonly<{
   admit(name: string, wire: string, limits: ContractLimits): Contract;

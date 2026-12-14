@@ -3,7 +3,7 @@
 import { Socket } from 'node:net';
 import { createProcessFrameReader, encodeProcessFrame, executionProtocol } from './process-frames.mjs';
 import {decodeProcessLimits, encodeProcessUsage} from './process-accounting.mjs';
-import type {FrameLimits, ProcessFrameValue, UncheckedProcessEnvelope} from './process-frames.mjs';
+import type {FrameLimits, ProcessFrameRuntime, ProcessFrameValue, UncheckedProcessEnvelope} from './process-frames.mjs';
 import type {decodeProcessUsage} from './process-accounting.mjs';
 
 type ResourceLimits = ReturnType<typeof decodeProcessLimits>;
@@ -17,7 +17,7 @@ type PendingCall = Readonly<{call: number; resolve: (value: ProcessFrameValue | 
   reject: (reason: unknown) => void}>;
 
 export function serveManagedExecution(handler: ExecutionHandler, frames: FrameLimits,
-  { finish = async () => {}, accounting }: WorkerOptions = {}) {
+  runtime: ProcessFrameRuntime, { finish = async () => {}, accounting }: WorkerOptions = {}) {
   if (accounting !== undefined && typeof accounting !== 'function') throw new TypeError('InvalidProcessAccounting');
   const stream = new Socket({ fd: 3, readable: true, writable: true });
   let identity: ExecutionIdentity | undefined;
@@ -49,7 +49,7 @@ export function serveManagedExecution(handler: ExecutionHandler, frames: FrameLi
     }
     if (!active) finishOnce().catch(() => { process.exitCode = 1; });
   };
-  const reader = createProcessFrameReader(frames, ((message: UncheckedProcessEnvelope) => {
+  const reader = createProcessFrameReader(runtime, frames, ((message: UncheckedProcessEnvelope) => {
     if (!message || message.protocol !== executionProtocol ||
         typeof message.session !== 'string' || typeof message.run !== 'string' ||
         Object.keys(message).sort().join(',') !== 'body,kind,protocol,run,sequence,session') throw Error('InvalidEnvelope');
@@ -117,7 +117,7 @@ export function serveManagedExecution(handler: ExecutionHandler, frames: FrameLi
         if (stopped) await finishOnce();
       }
     })().catch(() => { process.exitCode = 1; stream.destroy(); });
-  }) as Parameters<typeof createProcessFrameReader>[1]);
+  }) as Parameters<typeof createProcessFrameReader>[2]);
   stream.on('data', (chunk: Buffer) => { try { reader.feed(chunk); } catch { stop(); } });
   stream.on('error', stop);
   stream.on('end', stop);

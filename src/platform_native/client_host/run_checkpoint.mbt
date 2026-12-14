@@ -393,88 +393,29 @@ fn NativeClientRunJournal::resolve_effect_checkpoint_with_operations(
       guard record.checkpoint is Some(checkpoint) else {
         return Err(Checkpoint(InvalidMaterial))
       }
-      let closure = match checkpoint.resolution_cid {
-        Some(cid) => @checkpoint.CheckpointClosure::Resolved(cid)
-        None => @checkpoint.CheckpointClosure::Open
-      }
       match
-        @checkpoint.decide_resolution_commit(
-          checkpoint.artifact,
-          closure,
+        checkpoint.prepare_verified_answer(
           verified,
-        ) {
-        DuplicateResolution => return Ok(record)
-        ConflictingResolution => return Err(Checkpoint(ConflictingResolution))
-        CheckpointExpired => return Err(Checkpoint(Expired))
-        CommitResolution => ()
-      }
-      // Historical verification cannot extend an open Checkpoint's answer
-      // deadline. Duplicates above still identify the original durable answer.
-      match @checkpoint.checkpoint_expired_at(checkpoint.artifact, updated_at) {
-        Ok(false) => ()
-        _ => return Err(Checkpoint(Expired))
-      }
-      if record.cancellation_requested() &&
-        verified.decision == @checkpoint.Approved {
-        return Err(Checkpoint(NeedsOriginalContinuation))
-      }
-      let next = match
-        @checkpoint.resolution_effect(
-          checkpoint.artifact,
-          verified.decision,
-          unknown_effects=checkpoint.unknown_effects,
-        ) {
-        MoveRun(value) => value
-        _ => return Err(Checkpoint(InvalidMaterial))
-      }
-      if !@checkpoint.run_transition_allowed(checkpoint.state.status, next) {
-        return Err(Checkpoint(InvalidMaterial))
-      }
-      let wire = if verified.decision == @checkpoint.Approved {
-        @checkpoint.issue_lifecycle_run_state(
-          checkpoint.state.run_id,
-          next,
           updated_at,
-          checkpoint.declared_results,
           native_checkpoint_limits(),
-        )
-      } else {
-        @checkpoint.issue_waiting_exit_run_state(
-          checkpoint.state.run_id,
-          updated_at,
-          checkpoint.declared_results,
-          checkpoint.unknown_effects,
-          native_checkpoint_limits(),
-        )
+          check_commit_deadline=true,
+          cancellation_requested=record.cancellation_requested(),
+        ) {
+        Ok(RetainCheckpointAnswer) => Ok(record)
+        Ok(WriteCheckpointAnswer(next)) =>
+          self.save_with_operations(
+            { ..record, checkpoint: Some(next), },
+            operations~,
+          )
+        Err(ConflictingCheckpointAnswer) =>
+          Err(Checkpoint(ConflictingResolution))
+        Err(ExpiredCheckpointAnswer) => Err(Checkpoint(Expired))
+        Err(CancelledCheckpointApproval) =>
+          Err(Checkpoint(NeedsOriginalContinuation))
+        Err(InvalidCheckpointAnswerTransition) =>
+          Err(Checkpoint(InvalidMaterial))
+        Err(CheckpointAnswerState(issue)) => Err(Checkpoint(State(issue)))
       }
-      let wire = match wire {
-        Ok(value) => value
-        Err(issue) => return Err(Checkpoint(State(issue)))
-      }
-      self.save_with_operations(
-        {
-          ..record,
-          checkpoint: Some({
-            ..checkpoint,
-            updated_at,
-            state: @checkpoint.admit_run_state_wire(
-              wire,
-              native_checkpoint_limits(),
-            ).unwrap(),
-            resolution_cid: Some(verified.resolution_cid),
-            verified_wire: Some(verified.wire),
-            resume_intent_id: verified.resume_intent_id,
-            resume_intent: verified.resume_intent_id.map(_ => {
-              state: @checkpoint.ResumePending,
-              generation: 0L,
-              claimant: "",
-              lease_expires_ms: 0L,
-            }),
-            settlement_only: false,
-          }),
-        },
-        operations~,
-      )
     },
     reads~,
   )

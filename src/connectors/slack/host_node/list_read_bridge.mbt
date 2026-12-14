@@ -2,7 +2,6 @@
 priv enum SlackListPhase {
   AwaitingIdentity
   Ready(String?)
-  Observing
   Finished
 }
 
@@ -147,6 +146,19 @@ fn slack_list_request(
       @list.request_query(request, size, cursor).map(pair => [pair.0, pair.1]),
     ),
   )
+}
+
+///|
+#export_name("slackNextListRequest")
+pub fn slack_next_list_request(
+  read : SlackListRead,
+) -> Result[(String, String, FixedArray[FixedArray[String]]), String] {
+  guard read.phase is Ready(cursor) else {
+    return Err("InvalidInstalledSlackRead")
+  }
+  slack_list_request_size(read).map(size => {
+    slack_list_request(read, size, cursor)
+  })
 }
 
 ///|

@@ -37,6 +37,69 @@ import {checkStoredResultRetentionVariants} from '../../scripts/fixtures/saved-r
 import {assertRetiredEffectInputCapacity, observeEffectInputRetirement} from '../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import {multipleTargetMockProjectFiles} from './fixtures/mock-multiple-targets.fixture.mjs';
 
+test('a named Result commits its publication originals once without duplicate files', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-publication-metadata-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const root = join(directory, 'local');
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(root, stateDirectory, journalDatabaseFile);
+  const publicationRows = (db: DatabaseSync) => db.prepare(`SELECT namespace, record_key,
+    CAST(body AS TEXT) AS wire FROM actql_records
+    WHERE namespace IN ('publication_contract', 'public_index', 'committed_result')
+    ORDER BY namespace, record_key`).all();
+  const commits: ReturnType<typeof publicationRows>[] = [];
+  const seen = new Set<string>();
+  const key = (row: (typeof commits)[number][number]) => `${row.namespace}/${row.record_key}`;
+  const exec = DatabaseSync.prototype.exec;
+  let publishing = false;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if (publishing && sql === 'COMMIT' && this.location('main')?.endsWith(join('local', stateDirectory, journalDatabaseFile))) {
+      const rows = publicationRows(this);
+      const added = rows.filter(row => !seen.has(key(row)));
+      for (const row of rows) seen.add(key(row));
+      if (added.length > 0) commits.push(added);
+    }
+    return result;
+  });
+  const cwd = process.cwd();
+  let client;
+  try {
+    process.chdir(directory);
+    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+    publishing = true;
+    const run = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    publishing = false;
+    await client.close();
+    client = undefined;
+
+    assert.equal(commits.length, 1);
+    const [original] = commits;
+    assert.equal(original.filter(row => row.namespace === 'public_index').length, 1);
+    assert.equal(original.filter(row => row.namespace === 'committed_result').length, 1);
+    const bodies = original.filter(row => row.namespace === 'publication_contract');
+    assert.ok(bodies.find(row => row.record_key === run.ref.runDefinitionCid));
+    assert.ok(bodies.some(row => JSON.parse(String(row.wire)).version === 'actql-run-invocation/0.1'));
+    assert.ok(bodies.some(row => JSON.parse(String(row.wire)).version === 'actql-durable-result-binding/0.1'));
+    for (const name of await readdir(root, {recursive: true})) {
+      assert.ok(!bodies.some(row => name.includes(String(row.record_key).slice(7))),
+        'publication contract bodies are retained in SQLite without individual files');
+    }
+
+    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+    const db = new DatabaseSync(path, {readOnly: true});
+    try {assert.deepEqual(publicationRows(db), original);}
+    finally {db.close();}
+    const attached = await client.attach(run.ref);
+    assert.deepEqual(await attached.result('answer').all(), [{id: 17}]);
+  } finally {
+    publishing = false;
+    try {await client?.close();}
+    finally {process.chdir(cwd);}
+  }
+});
+
 type MockAccountOptions = Parameters<typeof initializeOrdinaryMockAccount>[0];
 type MockAccount = NonNullable<Awaited<ReturnType<typeof initializeOrdinaryMockAccount>>>;
 type MockAccountDocument = {entries: {entry_id: string; outcome: string}[]};
@@ -197,6 +260,58 @@ test('ordinary actual Host SELECT all close reopen and independent instances wit
     await assert.rejects(attached.result('absent').deliveryAttempt(reader.attemptId), {code: 'ClientHostFailure'});
     assert.deepEqual(await a.sql('SELECT 4 AS id').all(), [{id: 4}]);
   } finally {try {await a?.close();} finally {try {await b?.close();} finally {process.chdir(cwd);}}}
+});
+
+test('ordinary named Result metadata expiry is scoped to its saved Run', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-description-deadline-'));
+  const initialTime = Date.now();
+  t.mock.timers.enable({apis: ['Date'], now: initialTime});
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
+  let client: Awaited<ReturnType<typeof open>> | undefined;
+  const databasePath = join(directory, 'state', 'client.sqlite3');
+  const readJournal = <T,>(read: (db: DatabaseSync) => T) => {
+    const database = new DatabaseSync(databasePath, {readOnly: true});
+    try {return read(database);}
+    finally {database.close();}
+  };
+  const grantUses = () => readJournal(database => Number(database.prepare(
+    'SELECT count(*) AS total FROM actql_records WHERE namespace = ?',
+  ).get('manifest_read_grant_use')?.total));
+  try {
+    client = await open();
+    const first = await client.startSource('SELECT 1 AS one\n|> RESULT answer;', {format: 'aql'});
+    assert.equal((await first.wait({signal: AbortSignal.timeout(5000)})).status, 'succeeded');
+    const deadline = readJournal(database => {
+      const row = database.prepare('SELECT body FROM actql_records WHERE namespace = ?').get('client_runs');
+      assert.ok(row?.body instanceof Uint8Array);
+      const saved = JSON.parse(Buffer.from(row.body).toString('utf8'));
+      const policy = JSON.parse(JSON.parse(saved.local_run_policy_originals).retention_policy_wire);
+      return Date.parse(policy.metadata_delete_by);
+    });
+    assert.ok(deadline > initialTime + 3_600_000);
+    t.mock.timers.setTime(initialTime + 3_600_000);
+    const second = await client.startSource('SELECT 2 AS two\n|> RESULT answer;', {format: 'aql'});
+    assert.equal((await second.wait({signal: AbortSignal.timeout(5000)})).status, 'succeeded');
+    await client.close();
+
+    t.mock.timers.setTime(deadline - 1);
+    client = await open();
+    const older = (await client.attach(first.ref)).result('answer');
+    const newer = (await client.attach(second.ref)).result('answer');
+    assert.deepEqual((await older.describe()).columns.map(column => column.name), ['one']);
+    const beforeRefusal = grantUses();
+    t.mock.timers.setTime(deadline);
+    await assert.rejects(older.describe(), {code: 'ResultDescriptionUnavailable'});
+    assert.equal(grantUses(), beforeRefusal);
+    assert.deepEqual((await newer.describe()).columns.map(column => column.name), ['two']);
+    assert.equal(grantUses(), beforeRefusal + 1);
+  } finally {
+    try {await client?.close();}
+    finally {
+      t.mock.timers.reset();
+      await rm(directory, {recursive: true, force: true});
+    }
+  }
 });
 
 test('ordinary actual Host verifies combined Result bytes before delivery', async t => {
@@ -393,20 +508,94 @@ test('ordinary actual Host delivers the same attempt once across concurrent read
     assert.equal(refused.status, 'rejected');
     assert.equal(refused.reason.code, 'ClientHostFailure');
     const retained = await result.deliveryAttempt(attemptId);
-    assert.equal(retained.kind, 'found');
+    assert.ok(retained.kind === 'found');
     assert.equal(retained.record?.state, 'succeeded');
+    assert.ok(retained.hostReleaseReceipt);
+    const receiptId = retained.hostReleaseReceipt.result_delivery_receipt_cid;
 
     const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-    const original = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile), {readOnly: true});
+    const path = join(root, stateDirectory, journalDatabaseFile);
+    const deliveryOriginals = () => {
+      const database = new DatabaseSync(path, {readOnly: true});
+      try {
+        return database.prepare(`SELECT namespace, record_key, revision, CAST(body AS TEXT) AS wire
+          FROM actql_records
+          WHERE namespace IN ('delivery_attempt', 'delivery_record_head', 'result_read_grant_usage')
+            OR (namespace = 'publication_contract' AND json_extract(CAST(body AS TEXT), '$.version')
+              IN ('actql-delivery-attempt/0.1', 'actql-result-delivery-receipt/0.1'))
+          ORDER BY namespace, record_key`).all();
+      } finally {database.close();}
+    };
+    const saved = deliveryOriginals();
+    assert.deepEqual(saved.filter(row => row.namespace === 'delivery_attempt').map(row => row.wire),
+      [retained.attempt.delivery_attempt_cid]);
+    assert.deepEqual(saved.filter(row => row.namespace === 'delivery_record_head').map(row => row.revision), [1]);
+    const usages = saved.filter(row => row.namespace === 'result_read_grant_usage');
+    assert.equal(usages.length, 1);
+    const usage = JSON.parse(String(usages[0].wire));
+    assert.equal(usage.use_count, 1);
+    assert.deepEqual(usage.delivery_attempt_cids, [retained.attempt.delivery_attempt_cid]);
+    const contracts = saved.filter(row => row.namespace === 'publication_contract');
+    assert.deepEqual(contracts.map(row => row.record_key).sort(), [
+      retained.attempt.delivery_attempt_cid, receiptId,
+    ].sort());
+
+    await client.close();
+    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+    const attached = await client.attach(run.ref);
+    assert.deepEqual(await attached.result('answer').deliveryAttempt(attemptId), retained);
+    assert.deepEqual(deliveryOriginals(), saved);
+
+    const reopenedResult = attached.result('answer');
+    const secondReader = reopenedResult.rows();
+    assert.notEqual(secondReader.attemptId, attemptId);
+    const repeated = [];
+    for await (const row of secondReader) repeated.push(row);
+    assert.deepEqual(repeated, rows[winner]);
+    const second = await reopenedResult.deliveryAttempt(secondReader.attemptId);
+    assert.equal(second.kind, 'found');
+    assert.equal(second.record?.state, 'succeeded');
+    assert.notEqual(second.attempt.delivery_attempt_cid, retained.attempt.delivery_attempt_cid);
+    assert.ok(second.hostReleaseReceipt);
+    const secondReceiptId = second.hostReleaseReceipt.result_delivery_receipt_cid;
+    assert.notEqual(secondReceiptId, receiptId);
+    assert.notEqual(second.hostReleaseReceipt.authorization_context_cid, retained.hostReleaseReceipt.authorization_context_cid);
+    assert.equal(second.hostReleaseReceipt.delivered_sha256, retained.hostReleaseReceipt.delivered_sha256);
+    assert.equal(second.hostReleaseReceipt.delivered_byte_count, retained.hostReleaseReceipt.delivered_byte_count);
+    const both = deliveryOriginals();
+    const originalReceipts = both.filter(row => row.record_key === receiptId);
+    const otherReceipts = both.filter(row => row.record_key === secondReceiptId);
+    assert.deepEqual(originalReceipts, contracts.filter(row => row.record_key === receiptId));
+    assert.equal(otherReceipts.length, 1);
+    const usedAttempts = both.filter(row => row.namespace === 'result_read_grant_usage')
+      .flatMap(row => (JSON.parse(String(row.wire)).delivery_attempt_cids as string[]));
+    assert.deepEqual(usedAttempts.sort(), [retained.attempt.delivery_attempt_cid, second.attempt.delivery_attempt_cid].sort());
+
+    const replaceOriginalReceipt = (wire: unknown) => {
+      assert(typeof wire === 'string');
+      const database = new DatabaseSync(path);
+      try {
+        const update = database.prepare('UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ?');
+        assert.equal(update.run(Buffer.from(wire), 'publication_contract', receiptId).changes, 1);
+      } finally {database.close();}
+    };
+    await client.close();
+    replaceOriginalReceipt(otherReceipts[0].wire);
     try {
-      const heads = original.prepare("SELECT revision FROM actql_records WHERE namespace = 'delivery_record_head'").all();
-      assert.deepEqual(heads.map(head => head.revision), [1]);
-      const receipts = original.prepare(
-        "SELECT count(*) AS total FROM actql_records WHERE namespace = 'publication_contract' AND " +
-        "json_extract(CAST(body AS TEXT), '$.version') = 'actql-result-delivery-receipt/0.1'",
-      ).get();
-      assert.equal(receipts?.total, 1);
-    } finally {original.close();}
+      client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+      const changed = (await client.attach(run.ref)).result('answer');
+      await assert.rejects(changed.deliveryAttempt(attemptId), {code: 'ClientHostFailure'});
+      assert.deepEqual(await changed.deliveryAttempt(secondReader.attemptId), second);
+    } finally {
+      await client.close();
+      replaceOriginalReceipt(originalReceipts[0].wire);
+    }
+
+    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+    const coldResult = (await client.attach(run.ref)).result('answer');
+    assert.deepEqual(await coldResult.deliveryAttempt(attemptId), retained);
+    assert.deepEqual(await coldResult.deliveryAttempt(secondReader.attemptId), second);
+    assert.deepEqual(deliveryOriginals(), both);
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 
@@ -488,6 +677,126 @@ test('ordinary actual Host rejects a changed committed Result after admitting th
       assert.deepEqual([...readResultKeys], [key]);
     } finally { peer.close(); }
     assert.equal(markReads, 0);
+  } finally {try {await client?.close();} finally {process.chdir(cwd);}}
+});
+
+test('ordinary actual Host rejects a changed committed Result index without rebuilding it', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-selected-publication-index-'));
+  const root = join(directory, 'host');
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(root, stateDirectory, journalDatabaseFile);
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+  let passed = false;
+  t.after(async () => {
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original committed index and sibling retained at ${directory}`);
+  });
+
+  const cwd = process.cwd();
+  let client;
+  try {
+    process.chdir(directory);
+    client = await open();
+    const selected = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+    const sibling = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await selected.wait()).status, 'succeeded');
+    assert.equal((await sibling.wait()).status, 'succeeded');
+    await client.close();
+    client = undefined;
+
+    function publicationRows() {
+      const database = new DatabaseSync(path, {readOnly: true});
+      try {
+        return database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+          WHERE namespace IN ('publication_contract', 'public_index', 'committed_result')
+          ORDER BY namespace, record_key`).all();
+      } finally {database.close();}
+    }
+    function setIndexBody(cid: string, bytes: Uint8Array) {
+      const database = new DatabaseSync(path);
+      try {
+        const statement = database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'publication_contract' AND record_key = ?");
+        assert.equal(statement.run(bytes, cid).changes, 1);
+      } finally {database.close();}
+    }
+    function indexCid(runDefinitionCid: string) {
+      const database = new DatabaseSync(path, {readOnly: true});
+      try {
+        const row = database.prepare(`SELECT json_extract(CAST(body AS TEXT), '$[1][3]') AS cid
+          FROM actql_records WHERE namespace = 'public_index'
+          AND json_extract(CAST(body AS TEXT), '$[1][2]') = ?`).get(runDefinitionCid);
+        assert.ok(typeof row?.cid === 'string');
+        return row.cid;
+      } finally {database.close();}
+    }
+    const selectedCid = indexCid(selected.ref.runDefinitionCid);
+    const siblingCid = indexCid(sibling.ref.runDefinitionCid);
+    assert.notEqual(selectedCid, siblingCid);
+    const original = publicationRows().find(row => row.namespace === 'publication_contract' && row.record_key === selectedCid);
+    assert.ok(original?.body instanceof Uint8Array);
+    const publicationPaths = async () => (await readdir(join(root, 'publication'), {recursive: true})).sort();
+    const namesBefore = await publicationPaths();
+    setIndexBody(selectedCid, Buffer.from('{}'));
+    const beforeOpen = publicationRows();
+
+    const publicationReads: {namespace: string; key: unknown}[] = [];
+    const prepare = DatabaseSync.prototype.prepare;
+    t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+      const statement = prepare.call(this, sql);
+      if (this.location() === path && /^SELECT .* FROM main\.actql_records WHERE namespace = \?1/u.test(sql)) {
+        const get = statement.get;
+        statement.get = new Proxy(get, {
+          apply(read, receiver, parameters: unknown[]) {
+            const bindings = parameters[0] as Record<string, unknown> | undefined;
+            const namespace = bindings?.['?1'];
+            if (namespace === 'publication_contract' || namespace === 'public_index' || namespace === 'committed_result') {
+              publicationReads.push({namespace, key: bindings?.['?2']});
+            }
+            return Reflect.apply(read, receiver, parameters);
+          },
+        });
+      }
+      return statement;
+    });
+
+    client = await open();
+    assert.equal(publicationReads.length, 0, 'cold open does not read or enumerate published history');
+    assert.deepEqual(publicationRows(), beforeOpen);
+    const unrelated = await client.attach(sibling.ref);
+    assert.deepEqual(unrelated.ref, sibling.ref);
+    assert.equal((await unrelated.result('answer').describe()).resultName, 'answer');
+    const contractKeys = () => publicationReads.filter(read => read.namespace === 'publication_contract').map(read => read.key);
+    assert.ok(contractKeys().includes(siblingCid));
+    assert.ok(!contractKeys().includes(selectedCid));
+    const corrupted = publicationRows();
+    const originalKeys = new Set(beforeOpen.map(row => `${row.namespace}/${row.record_key}`));
+    const isOriginal = (row: (typeof corrupted)[number]) => originalKeys.has(`${row.namespace}/${row.record_key}`);
+    assert.deepEqual(corrupted.filter(isOriginal), beforeOpen);
+    const added = corrupted.filter(row => !isOriginal(row));
+    assert.equal(added.length, 1);
+    const [grantRow] = added;
+    assert.ok(grantRow?.namespace === 'publication_contract' && grantRow.body instanceof Uint8Array);
+    const grant = JSON.parse(Buffer.from(grantRow.body).toString('utf8'));
+    assert.equal(grant.version, 'actql-manifest-read-grant/0.1');
+    assert.equal(grant.run_definition_cid, sibling.ref.runDefinitionCid);
+
+    const retained = await client.attach(selected.ref);
+    assert.deepEqual(retained.ref, selected.ref);
+    await assert.rejects(retained.result('answer').describe(), {code: 'ClientHostFailure'});
+    assert.ok(contractKeys().includes(selectedCid));
+    assert.deepEqual(publicationRows(), corrupted, 'refusal neither repairs the selected body nor writes more publication records');
+    assert.deepEqual(await publicationPaths(), namesBefore);
+    assert.deepEqual(await unrelated.result('answer').all(), [{id: 19}]);
+    await client.close();
+    client = undefined;
+
+    setIndexBody(selectedCid, original.body);
+    client = await open();
+    const restored = await client.attach(selected.ref);
+    assert.deepEqual(await restored.result('answer').all(), [{id: 17}]);
+    await client.close();
+    client = undefined;
+    passed = true;
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 
@@ -1043,7 +1352,8 @@ test('ordinary configured Local writes a fragmented Result with the existing cus
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = join(directory, stateDirectory, journalDatabaseFile);
   const {prepare, exec} = DatabaseSync.prototype;
-  const observed = {current: 0, scopes: 0, steps: 0, points: 0};
+  const observed = {current: 0, scopes: 0, physicalSteps: 0};
+  const exactChecks: {scope: number; namespaces: string[]}[] = [];
   let capturing: DatabaseSync | undefined, completed = false, armed = false;
   // Start on the actual ownership COMMIT and stop before the seal transaction.
   // The diagnostic query uses the original prepare, outside the counters.
@@ -1067,13 +1377,24 @@ test('ordinary configured Local writes a fragmented Result with the existing cus
   t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
     const connection = this;
     const statement = prepare.call(connection, sql);
-    const point = /^SELECT .* FROM main\.actql_records WHERE namespace = \?1 AND record_key = \?2/iu.test(sql);
     for (const method of ['get', 'all', 'run'] as const) {
       Object.defineProperty(statement, method, {value: new Proxy(statement[method], {
         apply(target, receiver, parameters) {
           if (capturing === connection) {
-            observed.steps++;
-            if (point) observed.points++;
+            observed.physicalSteps++;
+            if (method === 'get' && parameters[0] === 'publication_payload') {
+              // Count the original rows carried by each custody check.
+              assert.equal(parameters.length, 8);
+              const [payload, key, revision, body, allocation, allocationKey,
+                allocationRevision, allocationBody] = parameters;
+              assert.equal(typeof key, 'string');
+              assert.equal(allocationKey, key);
+              assert.equal(typeof revision, 'bigint');
+              assert.equal(typeof allocationRevision, 'bigint');
+              assert.ok(body instanceof Uint8Array);
+              assert.ok(allocationBody instanceof Uint8Array);
+              exactChecks.push({scope: observed.scopes, namespaces: [payload, allocation]});
+            }
           }
           return Reflect.apply(target, receiver, parameters);
         },
@@ -1094,7 +1415,11 @@ test('ordinary configured Local writes a fragmented Result with the existing cus
     const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
     assert.equal((await run.wait()).status, 'succeeded');
     assert.equal(completed, true);
-    assert.deepEqual(observed, {current: 36, scopes: 2, steps: 5, points: 4});
+    assert.deepEqual(exactChecks, [
+      {scope: 1, namespaces: ['publication_payload', 'publication_payload_allocation']},
+      {scope: 2, namespaces: ['publication_payload', 'publication_payload_allocation']},
+    ]);
+    assert.deepEqual(observed, {current: 36, scopes: 2, physicalSteps: 3});
     const results = join(directory, 'results');
     const names = (await readdir(results)).filter(name => name.startsWith('payload-'));
     assert.equal(names.length, 1);
@@ -1109,6 +1434,7 @@ test('ordinary configured Local submits the same Values Run only once for two co
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const submissionRef = client.newSubmission({nonce: 'concurrent-original'});
   const query = 'SELECT 19 AS id |> RESULT answer;';
+  let originalRef: RunReference;
   try {
     const first = client.startSource(query, {format: 'aql', submissionRef, attemptId: 'first-owner'});
     const second = client.startSource(query, {format: 'aql', submissionRef, attemptId: 'concurrent-owner'});
@@ -1117,6 +1443,7 @@ test('ordinary configured Local submits the same Values Run only once for two co
       getSubmissionAttempt(entry.value)?.kind === 'recorded');
     assert(accepted?.status === 'fulfilled');
     const original = accepted.value;
+    originalRef = original.ref;
     const repeated = attempts[0] === accepted ? attempts[1] : attempts[0];
     if (repeated.status === 'fulfilled') {
       assert.equal(getSubmissionAttempt(repeated.value)?.kind, 'already_satisfied');
@@ -1142,11 +1469,30 @@ test('ordinary configured Local submits the same Values Run only once for two co
       return true;
     });
   } finally {await client.close();}
-  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  function readPublishedOriginal() {
+    const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      assert.deepEqual(valuesSubmittedRows(database), [1, 1, 1]);
+      assert.equal(valuesPhysicalClaims(database), 1);
+      return database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('publication_contract', 'public_index', 'committed_result',
+          'publication_payload', 'publication_payload_allocation')
+        ORDER BY namespace, record_key`).all();
+    } finally {database.close();}
+  }
+  const beforeReopen = readPublishedOriginal();
+  for (const namespace of ['public_index', 'committed_result', 'publication_payload', 'publication_payload_allocation']) {
+    assert.equal(beforeReopen.filter(row => row.namespace === namespace).length, 1, namespace);
+  }
+
+  const reopened = await open();
   try {
-    assert.deepEqual(valuesSubmittedRows(database), [1, 1, 1]);
-    assert.equal(valuesPhysicalClaims(database), 1);
-  } finally {database.close();}
+    const repeated = await reopened.startSource(query, {format: 'aql', submissionRef, attemptId: 'cold-owner'});
+    assert.equal(getSubmissionAttempt(repeated)?.kind, 'already_satisfied');
+    assert.deepEqual(repeated.ref, originalRef);
+    assert.equal((await repeated.wait()).status, 'succeeded');
+    assert.deepEqual(readPublishedOriginal(), beforeReopen);
+  } finally {await reopened.close();}
 });
 
 for (const fault of ['lost admission COMMIT reply', 'authority revoked after admission COMMIT'] as const) {

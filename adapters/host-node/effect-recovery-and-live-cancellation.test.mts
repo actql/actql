@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import {generateKeyPairSync, sign} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {access, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {registerHooks} from 'node:module';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
+import {reviewBytesMatchCid} from '../../packages/sdk/checkpoints.mjs';
+import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
@@ -13,6 +15,7 @@ const captureUrl = new URL('../host-common/completed-run-publication.mjs', impor
 const routeUrl = new URL('./installed-row-effect-physical-route.mjs', import.meta.url).href;
 const captureProbeUrl = `${import.meta.url}?capture-recovery`;
 const routeProbeUrl = `${import.meta.url}?effect-send`;
+type RecoverCapture = typeof import('../host-common/completed-run-publication.mjs').admitCompletedEffectfulRecoveryRecord;
 
 // Inject the schema mismatch after write admission, before the private
 // holding is sealed. The cold reader opens and authenticates the saved bytes.
@@ -30,10 +33,13 @@ const probes = new Map([
       return prepare(...args);
     }
     export function admitCompletedEffectfulRecoveryRecord(...args) {
-      if (args[4] === undefined || probe.read === undefined) return recover(...args);
-      probe.read(args[0]);
-      try { return recover(...args); }
+      if (args[5] === undefined) return recover(...args);
+      probe.read?.(args[0]);
+      let result;
+      try { result = recover(...args); }
       catch (error) { probe.refuse?.(error); throw error; }
+      probe.recovered?.(result, args[1], args[3]);
+      return result;
     }
   `}],
   [routeUrl, {url: routeProbeUrl, source: `
@@ -68,6 +74,7 @@ const hooks = registerHooks({resolve(specifier, context, next) {
 }});
 const {probe: captureProbe} = await import(captureProbeUrl) as {probe: {
   write?(wire: string): string; read?(wire: string): void; refuse?(error: unknown): void;
+  recovered?(result: ReturnType<RecoverCapture>, authority: string, control: Parameters<RecoverCapture>[3]): void;
 }};
 const {probe: sendProbe} = await import(routeProbeUrl) as {probe: {
   beforeSend?(): Promise<void> | void; refuse?(error: unknown): void;
@@ -93,9 +100,22 @@ function heldSource(directory: string) {
   } finally {journal.close();}
 }
 
-for (const mismatch of [false, true]) {
-  test(mismatch ? 'Local STORE refuses a mismatched saved schema on recovery' :
-    'Local STORE recovers its saved Preview and source after Host restart', {timeout: 60_000}, async t => {
+function heldReview(directory: string, checkpointCid: string) {
+  const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const row = journal.prepare(`SELECT body FROM actql_records
+      WHERE namespace = 'effect_review_custody' AND record_key = ?`).get(checkpointCid);
+    assert.ok(row?.body instanceof Uint8Array, 'the selected Checkpoint owns a stored Review');
+    return Buffer.from(row.body);
+  } finally {journal.close();}
+}
+
+for (const {name, mismatch} of [
+  {name: 'Local STORE recovers its saved Preview and source after Host restart', mismatch: undefined},
+  {name: 'Local STORE refuses a mismatched saved schema on recovery', mismatch: 'identity'},
+  {name: 'Local STORE refuses a saved Source schema body alongside its identity', mismatch: 'body'},
+] as const) {
+  test(name, {timeout: 60_000}, async t => {
     const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
       prefix: 'store-capture-restart-', label: t.name});
     const directory = scratch.path, hostDirectory = join(directory, 'host'), data = join(directory, 'data');
@@ -129,26 +149,52 @@ for (const mismatch of [false, true]) {
     try {
       process.chdir(directory);
       client = await open();
-      if (mismatch) {
-        captureProbe.write = wire => {
-          assert.equal(savedWire, undefined, 'one capture is written');
-          const saved = JSON.parse(wire);
-          const [original] = saved.effect_source_artifacts;
-          assert.equal(saved.effect_source_artifacts.length, 1);
-          assert.equal(original.schema.cid, JSON.parse(original.artifact).result_schema_cid);
-          original.schema.cid = 'sha256:' + 'f'.repeat(64);
-          savedWire = JSON.stringify(saved);
-          return savedWire;
-        };
-      }
+      captureProbe.write = wire => {
+        assert.equal(savedWire, undefined, 'one capture is written');
+        const saved = JSON.parse(wire);
+        const [original] = saved.effect_source_artifacts;
+        assert.equal(saved.effect_source_artifacts.length, 1);
+        assert.deepEqual(original.schema, {cid: JSON.parse(original.artifact).result_schema_cid});
+        assert.equal(saved.result_schemas.length, 1);
+        assert.equal(typeof saved.result_schemas[0].wire, 'string');
+        if (mismatch === 'identity') original.schema.cid = 'sha256:' + 'f'.repeat(64);
+        if (mismatch === 'body') original.schema.wire = '{}';
+        savedWire = mismatch === undefined ? wire : JSON.stringify(saved);
+        return savedWire;
+      };
       const run = await client.startSource(storeProgram, {format: 'sql'});
       const held = await run.wait({signal: deadline()});
       assert.equal(held.status, 'waiting_checkpoint');
       captureProbe.write = undefined;
-      if (mismatch) assert.ok(savedWire, 'the mismatched capture was saved');
+      assert.ok(savedWire, 'the original capture was saved');
       const [checkpoint] = (await client.checkpoints()).items;
       assert.equal(checkpoint?.kind, 'effect_set');
       const preview = await client.reviewCheckpoint(checkpoint);
+      const displayed = JSON.parse(new TextDecoder().decode(preview.bytes));
+      assert.equal(preview.checkpointCid, checkpoint.checkpointCid);
+      assert.equal(preview.artifactCid, displayed.review_projection_cid);
+      assert.equal(await reviewBytesMatchCid(preview.bytes, preview.artifactCid), true);
+      assert.notEqual(preview.artifactCid, 'sha256:' + createHash('sha256').update(preview.bytes).digest('hex'));
+      const encryptedReview = heldReview(hostDirectory, checkpoint.checkpointCid);
+      assert.equal(encryptedReview.includes(Buffer.from(preview.bytes)), false);
+      assert.deepEqual(displayed.displayed_scope.effects, [
+        {count: 1, effect_id: 'aql_store_effect', kind: 'command', target: 'file_collection'},
+      ]);
+      assert.equal(displayed.displayed_rows.length, 1);
+      const [row] = displayed.displayed_rows;
+      const expectedTarget = canonicalJson({
+        version: 'actql.collection_resource_identity/0.1',
+        provider_namespace: 'local',
+        resource_kind: 'file_collection',
+        target_ref: 'connector://local/files',
+        collection_identity: {root: data},
+        boundary_topology: 'connector_connection',
+      }, {dataKeys: true});
+      assert.equal(row.target_row_identity.identity_cid,
+        'sha256:' + createHash('sha256').update(expectedTarget).digest('hex'));
+      assert.equal(row.target_row_identity.provider_namespace, 'local');
+      assert.equal(row.target_row_identity.resource_kind, 'file_collection');
+      assert.equal(row.intended_changes.value.path, 'copy.jsonl');
       const source = heldSource(hostDirectory);
       await client.close(); client = undefined;
       await assert.rejects(access(target), {code: 'ENOENT'});
@@ -158,11 +204,40 @@ for (const mismatch of [false, true]) {
       assert.deepEqual(same.ref, run.ref);
       assert.equal((await same.status()).run_id, held.run_id);
       assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
-      assert.deepEqual((await client.reviewCheckpoint(checkpoint)).bytes, preview.bytes);
+      assert.deepEqual(await client.reviewCheckpoint(checkpoint), preview);
+      assert.deepEqual(heldReview(hostDirectory, checkpoint.checkpointCid), encryptedReview);
       assert.deepEqual(heldSource(hostDirectory), source);
+      if (!mismatch) {
+        const wireCid = 'sha256:' + createHash('sha256').update(preview.bytes).digest('hex');
+        await assert.rejects(client.reviewCheckpoint({...checkpoint, reviewProjectionCid: wireCid}),
+          {code: 'ReviewIntegrityFailed'});
+
+        // Remove only the Review artifact from this fixture while keeping the
+        // original Checkpoint, Source and continuation available.
+        const database = new DatabaseSync(join(hostDirectory, stateDirectory, journalDatabaseFile));
+        try {
+          const key = checkpoint.checkpointCid;
+          const row = database.prepare(`SELECT revision, body FROM actql_records
+            WHERE namespace = 'effect_review_custody' AND record_key = ?`).get(key);
+          assert.ok(row?.body instanceof Uint8Array);
+          assert.equal(database.prepare(`DELETE FROM actql_records
+            WHERE namespace = 'effect_review_custody' AND record_key = ?`).run(key).changes, 1);
+          try {
+            await assert.rejects(client.reviewCheckpoint(checkpoint), {code: 'CheckpointReviewDenied'});
+            assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
+            assert.deepEqual(heldSource(hostDirectory), source);
+          } finally {
+            database.prepare(`INSERT INTO actql_records (namespace, record_key, revision, body)
+              VALUES ('effect_review_custody', ?, ?, ?)`).run(key, row.revision, row.body);
+          }
+        } finally {database.close();}
+        assert.deepEqual(await client.reviewCheckpoint(checkpoint), preview);
+        await assert.rejects(access(target), {code: 'ENOENT'});
+      }
 
       const refused: unknown[] = [];
       let read = 0;
+      let recovered = 0;
       if (mismatch) {
         captureProbe.read = wire => {
           assert.equal(wire, savedWire);
@@ -171,6 +246,18 @@ for (const mismatch of [false, true]) {
           read++;
         };
         captureProbe.refuse = error => refused.push(error);
+      } else {
+        captureProbe.recovered = (result, authority, control) => {
+          assert.equal(result.sources.length, 1);
+          const [member] = result.sources;
+          assert.equal(member.memberIndex, 0);
+          assert.equal(control.capturedEffectSourceArtifactCid(member.source), member.artifact.identity);
+          assert.equal(control.capturedEffectSourceStoreAuthorityCid(member.source), authority);
+          assert.equal(control.capturedEffectSourceHoldingCid(member.source), source.record_key);
+          assert.throws(() => control.capturedEffectSourceArtifactCid(Object.freeze({...member.source})),
+            /Foreign captured Effect source artifact/);
+          recovered++;
+        };
       }
       const approval = () => client!.resolveCheckpoints([{checkpoint, decision: 'approved'}],
         {signer: {keyId: 'reviewer', reviewerId: 'reviewer', authorityScopeCid: run.ref.authorityScopeCid,
@@ -189,6 +276,7 @@ for (const mismatch of [false, true]) {
         await assert.rejects(access(target), {code: 'ENOENT'});
       } else {
         const final = await terminal();
+        assert.ok(recovered > 0, 'approval uses the original retained Source owner');
         assert.equal(final.status, 'succeeded');
         assert.equal(final.run_id, held.run_id);
         assert.equal(await readFile(target, 'utf8'), '{"id":4}\n');
@@ -197,6 +285,7 @@ for (const mismatch of [false, true]) {
       }
     } finally {
       captureProbe.write = captureProbe.read = captureProbe.refuse = undefined;
+      captureProbe.recovered = undefined;
       try {await client?.close();} finally {process.chdir(previous);}
     }
     scratch.passed();

@@ -28,7 +28,7 @@ type CaptureOwner = ReturnType<typeof openNodeInferCaptureCustody>;
 type CaptureOptions = Parameters<typeof openNodeInferCaptureCustody>[0];
 type Projection = Parameters<typeof projectInferEvidence>[0];
 type SourceOptions = Parameters<typeof acquiredEffectContinuation>[0];
-type Continuation = NonNullable<ReturnType<typeof acquiredEffectContinuation>>;
+type Continuation = NonNullable<Awaited<ReturnType<typeof acquiredEffectContinuation>>>;
 type Source = Parameters<Continuation['beforeRead']>[0];
 type RestoredOriginal = ReturnType<Continuation['restore']>['captured'];
 type RestoredCapture = Omit<RestoredOriginal, 'close'> & Readonly<{close(): Awaitable<void | false>}>;
@@ -430,7 +430,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
         throw new Error('ModelSourceClosureMismatch');
       }
     }
-    sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
+    sourceContinuation = await acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
       acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
       submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
       currentRun: () => {try {assertCurrent(); return !signal.aborted;} catch {return false;}},
@@ -473,7 +473,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     // Retain both original approved request/response prefixes. A last ticket,
     // matching array or a single Source's closure cannot stand in for them.
     if (historical !== undefined) throw new Error('ModelMultiSourceClosureCustodyUnavailable');
-    sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
+    sourceContinuation = await acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
       acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
       submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
       currentRun: () => {try {assertCurrent(); return !signal.aborted;} catch {return false;}}});
@@ -499,7 +499,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
         throw new Error('ModelSourceClosureMismatch');
       }
     }
-    sourceContinuation = acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
+    sourceContinuation = await acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
       acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
       submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
       currentRun: () => {try {assertCurrent(); return !signal.aborted;} catch {return false;}},

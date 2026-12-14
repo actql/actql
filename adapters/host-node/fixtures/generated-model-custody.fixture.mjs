@@ -71,7 +71,7 @@ const hex = value => {
 };
 const objectPath = value => join(publication, 'objects', hex(value));
 const consume = createPublicationObjectConsumer(bound, objectPath, hex, active, 65536);
-const reader = createPhysicalHoldingRecordReader(bound, ['content', 'publication-private']);
+const reader = createPhysicalHoldingRecordReader(bound, namespace => namespace === 'content' || namespace === 'publication-private');
 const readers = createPhysicalHoldingReaders(active, hex,
   holding => reader.readPhysicalHoldingAt(join(publication, 'physical-holdings', hex(holding) + '.json'), holding),
   holding => reader.readPhysicalHoldingAt(join(publication, 'physical-holding-deletions', hex(holding) + '.json'), holding),

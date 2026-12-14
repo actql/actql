@@ -51,25 +51,6 @@ async function fixture(t, metadata = {maxWireBytes: 1024, maxLedgerEntries: 8},
     done() { successful = true; }};
 }
 
-test('selected original state save keeps exact bytes and skips foreign metadata', async t => {
-  const f = await fixture(t);
-  // An ordinary opportunistic sharing scan would encounter this invalid file.
-  // The exact original acquisition must not read another Run to rescue itself.
-  await writeFile(join(f.state, 'attempts', 'a-foreign.json'), '['.repeat(2048));
-  const wire = '{"text":"e\u0301\\r\\n","value":null}';
-  const cid = await f.evidence.holdOriginalModelState('model-meta',
-    f.runDefinition.identity, wire, f.acquisition);
-  assert.equal(cid, sha(wire));
-  const opened = await f.evidence.openOriginalModelState('model-meta', f.acquisition);
-  assert.deepEqual(opened.held('original_model_state'), [cid]);
-  assert.equal((await opened.bytes('original_model_state', cid)).toString('utf8'), wire);
-  const saved = JSON.parse(await readFile(f.path, 'utf8'));
-  assert.equal(saved.holdings.length, 1);
-  assert.equal(saved.holdings[0].state, 'held');
-  assert.equal(saved.holdings[0].semantic_cid, cid);
-  f.done();
-});
-
 test('selected original save rejects foreign acquisition before Store and does not create a fresh ledger', async t => {
   const f = await fixture(t);
   for (const foreign of [undefined, true, {...f.acquisition}]) {

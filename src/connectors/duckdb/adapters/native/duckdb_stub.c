@@ -174,13 +174,6 @@ typedef struct {
   uint8_t *decimal_scales;
   idx_t column_count;
   idx_t parameter_count;
-  idx_t bound_parameters;
-  int32_t max_columns;
-  int64_t max_rows;
-  int64_t rows;
-  int32_t max_chunk_rows;
-  int32_t max_chunk_bytes;
-  int32_t last_rows;
   char *fields_json;
   char *error;
   int32_t status;
@@ -1176,11 +1169,7 @@ static void actql_stream_fail(
 static actql_native_duckdb_stream *actql_native_duckdb_prepare_stream(
   actql_native_duckdb_database *database,
   moonbit_bytes_t sql,
-  int32_t length,
-  int32_t max_columns,
-  int64_t max_rows,
-  int32_t max_chunk_rows,
-  int32_t max_chunk_bytes
+  int32_t length
 ) {
   actql_native_duckdb_stream *query = moonbit_make_external_object(
     actql_native_duckdb_stream_query_finalize,
@@ -1192,11 +1181,6 @@ static actql_native_duckdb_stream *actql_native_duckdb_prepare_stream(
   query->status = 4;
   if (!database->opened || !database->accepting) {
     actql_stream_fail(query, 3, "DuckDB database is closed");
-    return query;
-  }
-  if (length < 1 || max_columns < 0 || max_rows < 0 ||
-      max_chunk_rows < 1 || max_chunk_bytes < 1) {
-    actql_stream_fail(query, 4, "Invalid DuckDB stream limits");
     return query;
   }
   char *sql_text = actql_copy_text(sql, length);
@@ -1215,10 +1199,6 @@ static actql_native_duckdb_stream *actql_native_duckdb_prepare_stream(
     return query;
   }
   query->parameter_count = database->library->nparams(query->statement);
-  query->max_columns = max_columns;
-  query->max_rows = max_rows;
-  query->max_chunk_rows = max_chunk_rows;
-  query->max_chunk_bytes = max_chunk_bytes;
   query->opened = true;
   query->status = 0;
   database->active_queries++;
@@ -1236,10 +1216,6 @@ static bool actql_native_duckdb_execute_stream(
     actql_stream_fail(query, 4, "DuckDB stream is not ready to execute");
     return false;
   }
-  if (query->bound_parameters != query->parameter_count) {
-    actql_stream_fail(query, 4, "DuckDB stream parameters are incomplete");
-    return false;
-  }
   actql_native_duckdb_library *library = query->database->library;
   duckdb_state state = library->execute_prepared_streaming(
     query->statement, &query->result
@@ -1252,10 +1228,19 @@ static bool actql_native_duckdb_execute_stream(
     return false;
   }
   query->column_count = library->column_count(&query->result);
-  if (query->column_count > (idx_t)query->max_columns) {
-    actql_stream_fail(query, 2, "DuckDB column limit exceeded");
-    return false;
-  }
+  return true;
+}
+
+int64_t actql_native_duckdb_stream_query_columns(
+  actql_native_duckdb_stream *query
+) {
+  return (int64_t)query->column_count;
+}
+
+int32_t actql_native_duckdb_stream_query_prepare_fields(
+  actql_native_duckdb_stream *query, int32_t max_bytes
+) {
+  actql_native_duckdb_library *library = query->database->library;
   size_t count = (size_t)query->column_count;
   query->types = calloc(count == 0 ? 1 : count, sizeof(duckdb_type));
   query->storage_types = calloc(count == 0 ? 1 : count, sizeof(duckdb_type));
@@ -1289,7 +1274,7 @@ static bool actql_native_duckdb_execute_stream(
       library->destroy_logical_type(&logical);
     }
   }
-  if (!actql_stream_fields(query, (size_t)query->max_chunk_bytes)) {
+  if (!actql_stream_fields(query, (size_t)max_bytes)) {
     actql_stream_fail(query, 2, "DuckDB metadata byte limit exceeded");
     return false;
   }
@@ -1301,21 +1286,9 @@ static bool actql_native_duckdb_execute_stream(
 void *actql_native_duckdb_prepare_stream_query(
   actql_native_duckdb_database *database,
   moonbit_bytes_t sql,
-  int32_t length,
-  int32_t max_columns,
-  int64_t max_rows,
-  int32_t max_chunk_rows,
-  int32_t max_chunk_bytes
+  int32_t length
 ) {
-  return actql_native_duckdb_prepare_stream(
-    database,
-    sql,
-    length,
-    max_columns,
-    max_rows,
-    max_chunk_rows,
-    max_chunk_bytes
-  );
+  return actql_native_duckdb_prepare_stream(database, sql, length);
 }
 
 static bool actql_native_duckdb_stream_bindable(
@@ -1327,12 +1300,7 @@ static bool actql_native_duckdb_stream_bindable(
     actql_stream_fail(query, 3, "DuckDB stream is closed");
     return false;
   }
-  if (index < 0 || (idx_t)index != query->bound_parameters ||
-      (idx_t)index >= query->parameter_count) {
-    actql_stream_fail(query, 4, "DuckDB parameter binding is out of order");
-    return false;
-  }
-  return true;
+  return index >= 0 && (idx_t)index < query->parameter_count;
 }
 
 static bool actql_native_duckdb_stream_bound(
@@ -1345,7 +1313,6 @@ static bool actql_native_duckdb_stream_bound(
     );
     return false;
   }
-  query->bound_parameters++;
   return true;
 }
 
@@ -1524,6 +1491,12 @@ int32_t actql_native_duckdb_stream_query_ready(
   return query->opened;
 }
 
+int32_t actql_native_duckdb_stream_query_accepting(
+  actql_native_duckdb_stream *query
+) {
+  return query->opened && query->database->accepting;
+}
+
 int32_t actql_native_duckdb_stream_query_executed(
   actql_native_duckdb_stream *query
 ) {
@@ -1542,55 +1515,49 @@ moonbit_bytes_t actql_native_duckdb_stream_query_fields(
   return actql_copy_bytes(query->fields_json);
 }
 
-moonbit_bytes_t actql_native_duckdb_stream_query_next(
+int64_t actql_native_duckdb_stream_query_probe(
   actql_native_duckdb_stream *query
 ) {
-  query->last_rows = 0;
-  if (!query->opened) {
-    if (query->status != 2 && query->status != 4) query->status = 3;
-    return actql_copy_bytes("");
-  }
-  if (!query->database->accepting) {
+  if (!query->opened || !query->database->accepting) {
     actql_stream_fail(query, 3, "DuckDB database is closed");
-    return actql_copy_bytes("");
+    return -1;
   }
-  if (query->status != 0) {
-    return actql_copy_bytes("");
-  }
+  if (query->status != 0) return -1;
   actql_native_duckdb_library *library = query->database->library;
-  while (query->chunk == NULL) {
+  if (query->chunk == NULL) {
     query->chunk = library->fetch_chunk(query->result);
     query->chunk_offset = 0;
     if (query->chunk == NULL) {
       const char *error = library->result_error(&query->result);
-      if (error != NULL && error[0] != '\0') {
-        actql_stream_fail(query, 4, error);
-      } else {
-        query->status = 1;
-      }
-      return actql_copy_bytes("");
-    }
-    if (library->data_chunk_get_column_count(query->chunk) !=
-        query->column_count) {
-      actql_stream_fail(query, 4, "DuckDB chunk shape changed");
-      return actql_copy_bytes("");
-    }
-    if (library->data_chunk_get_size(query->chunk) == 0) {
-      library->destroy_data_chunk(&query->chunk);
-      query->chunk = NULL;
+      actql_replace_error(&query->error, error);
+      return -1;
     }
   }
+  return (int64_t)(library->data_chunk_get_size(query->chunk) - query->chunk_offset);
+}
+
+int64_t actql_native_duckdb_stream_query_chunk_columns(
+  actql_native_duckdb_stream *query
+) {
+  return (int64_t)query->database->library->data_chunk_get_column_count(query->chunk);
+}
+
+void actql_native_duckdb_stream_query_release_chunk(
+  actql_native_duckdb_stream *query
+) {
+  query->database->library->destroy_data_chunk(&query->chunk);
+  query->chunk = NULL;
+  query->chunk_offset = 0;
+}
+
+moonbit_bytes_t actql_native_duckdb_stream_query_next(
+  actql_native_duckdb_stream *query, int32_t row_count, int32_t max_bytes
+) {
+  actql_native_duckdb_library *library = query->database->library;
+  idx_t rows = (idx_t)row_count;
   idx_t size = library->data_chunk_get_size(query->chunk);
-  idx_t available = size - query->chunk_offset;
-  idx_t rows = available < (idx_t)query->max_chunk_rows
-    ? available
-    : (idx_t)query->max_chunk_rows;
-  if ((int64_t)rows > query->max_rows - query->rows) {
-    actql_stream_fail(query, 2, "DuckDB row limit exceeded");
-    return actql_copy_bytes("");
-  }
   actql_bounded_text text;
-  actql_text_init(&text, (size_t)query->max_chunk_bytes);
+  actql_text_init(&text, (size_t)max_bytes);
   if (!actql_text_literal(&text, "[")) goto capacity;
   for (idx_t column = 0; column < query->column_count; column++) {
     if ((column > 0 && !actql_text_literal(&text, ",")) ||
@@ -1609,9 +1576,6 @@ moonbit_bytes_t actql_native_duckdb_stream_query_next(
   }
   if (!actql_text_literal(&text, "]")) goto capacity;
   query->chunk_offset += rows;
-  query->rows += (int64_t)rows;
-  query->last_rows = (int32_t)rows;
-  query->status = 0;
   if (query->chunk_offset == size) {
     library->destroy_data_chunk(&query->chunk);
     query->chunk = NULL;
@@ -1631,12 +1595,6 @@ int32_t actql_native_duckdb_stream_query_status(
   actql_native_duckdb_stream *query
 ) {
   return query->status;
-}
-
-int32_t actql_native_duckdb_stream_query_last_rows(
-  actql_native_duckdb_stream *query
-) {
-  return query->last_rows;
 }
 
 int32_t actql_native_duckdb_close_stream_query(

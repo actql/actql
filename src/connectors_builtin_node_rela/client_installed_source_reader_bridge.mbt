@@ -120,6 +120,22 @@ pub fn client_program_installed_json_cursor_source_reader_capacity_with_request(
 }
 
 ///|
+#export_name("clientProgramInstalledStreamedSequenceReaderQuote")
+pub fn client_program_installed_streamed_sequence_reader_quote(
+  limits : FixedArray[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  request_bytes : Int32,
+) -> (Int64, Int32, Int32) -> @execution.ExecutionCapacity? {
+  let original = Array::from_fixed_array(limits)
+  (received, responses, body) => {
+    @client_local_host.installed_streamed_source_sequence_reader_capacity(
+      original, columns, secret_bytes, request_bytes, received, responses, body,
+    )
+  }
+}
+
+///|
 #export_name("clientProgramInstalledStreamedSourceReaderQuote")
 pub fn client_program_installed_streamed_source_reader_quote(
   limits : FixedArray[Int32],

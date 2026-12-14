@@ -981,6 +981,33 @@ pub fn PublicationOutputExport::content_bytes(
 }
 
 ///|
+/// Match an exact writer handoff to the finished canonical output. The
+/// accepting sink must have taken its bytes from this same export.
+pub fn PublicationOutputExport::staged_payload_digest(
+  self : PublicationOutputExport,
+  request : @payload.PublicationPayloadRequest,
+  accepted_bytes : Int64,
+  max_row_depth : Int32,
+) -> Result[String, PublicationOutputExportIssue] {
+  guard self.receipt is Some(receipt) else { return Err(InvalidState) }
+  let (rows, bytes, _, depth, _) = @execution.completed_relation_export_scalar_geometry(
+    receipt,
+  )
+  // The row frame's limit excludes the outer array counted by the writer.
+  guard accepted_bytes == bytes.to_int64() &&
+    accepted_bytes == @payload.publication_payload_request_max_bytes(request) &&
+    rows.to_int64() == @payload.publication_payload_request_row_count(request) &&
+    max_row_depth >= 1 &&
+    max_row_depth <= 64 &&
+    depth <= max_row_depth + 1 &&
+    self.logical_relation_cid() is Ok(logical) &&
+    logical == @payload.publication_payload_request_logical_relation(request) else {
+    return Err(InvalidState)
+  }
+  self.content_cid()
+}
+
+///|
 pub fn PublicationOutputExport::content_nodes(
   self : PublicationOutputExport,
 ) -> Result[Int32, PublicationOutputExportIssue] {

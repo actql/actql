@@ -6,9 +6,6 @@ fn read_holder_lifetime_input() -> @slot.NativeHolderInput {
 }
 
 ///|
-extern "C" fn wait_holder_cleanup_signal_ffi() -> Int32 = "actql_executor_slot_wait_cleanup_signal"
-
-///|
 extern "C" fn park_holder_cleanup_unconfirmed_ffi() -> Int32 = "actql_executor_slot_park_cleanup_unconfirmed"
 
 ///|
@@ -20,7 +17,7 @@ fn wait_holder_cleanup_lifetime_signal() -> Unit {
 fn wait_holder_cleanup_lifetime_signal_with_report(
   report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Unit {
-  if wait_holder_cleanup_signal_ffi() != 0 {
+  if !@slot.wait_native_cleanup_signal() {
     // A failed mask/wait does not discard custody or start an immediate retry
     // loop. This fallback waits for a later signal and remains unconfirmed.
     report_progress("cleanup-pending", [("step", "holder-signal-wait")])

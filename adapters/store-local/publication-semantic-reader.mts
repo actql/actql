@@ -12,6 +12,7 @@ type NativeSelection = boolean | 'publication';
 type ReadDemand = (size: number) => unknown;
 type NativeContractRow = Readonly<{name: string; wire: string; publication?: true}>;
 export type SemanticContract = Readonly<{identity: string; name: string; wire: string}>;
+export type PublicationContract = SemanticContract & Readonly<{identityField: string}>;
 type SemanticOriginal<Contract> = Readonly<{bytes: Buffer}> & (
   Readonly<{native: Contract; publication: boolean; physicalCid?: never; generation?: never}> |
   Readonly<{native?: never; publication?: never; physicalCid: string; generation?: Readonly<{device: string; inode: string}>}>

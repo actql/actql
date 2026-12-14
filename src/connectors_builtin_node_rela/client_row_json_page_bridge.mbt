@@ -24,8 +24,11 @@ pub fn client_program_rest_read_accepts_status(
   accepted : Bool,
   status : Int32,
 ) -> Bool {
-  @credential_io.rest_response_status(ExactStatus(200), accepted, status)
-  is Ok(_)
+  @credential_io.accepted_credential_http_status(
+    accepted,
+    () => status.to_double(),
+    false,
+  )
 }
 
 ///|

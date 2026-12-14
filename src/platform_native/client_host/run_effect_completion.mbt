@@ -1,4 +1,148 @@
 ///|
+/// Retain the original attempt and its payloads until the Store acknowledges
+/// publication or cleanup. Command cleanup uses this same owner after refusal.
+pub(all) struct NativeFileEffectPublication {
+  members : Array[@publication.PublicationContract]
+  bindings : Array[@publication.PublicationContract]
+  schemas : Array[String]
+  generations : Array[String]
+  mut failed_generation : String?
+  mut output_failure : @native_publication.NativePublicationOutputIssue?
+  mut pending : @native_publication.NativePreparedEffectfulRunPublication?
+  mut retained_cleanup_failure : @native_publication.NativeEffectfulPublicationCancellationIssue?
+  mut commit_attempted : Bool
+  mut committed : @native_publication.NativeRunPublicationResult?
+}
+
+///|
+pub(all) struct NativeFileEffectPreparedPublication {
+  publisher : NativeLocalPublisherBinding
+  pending : @native_publication.NativePreparedEffectfulRunPublication
+  limits : @checkpoint.WireLimits
+}
+
+///|
+pub(all) suberror NativeFileEffectCompletionIssue {
+  FileEffectSaveCancelled(NativeLocalPublisherBinding)
+  FileEffectCommitFailed(@native_publication.NativeRunPublicationIssue)
+  FileEffectCleanupPending
+  FileEffectObservationFailed
+  FileEffectSettlementFailed(NativeLocalSavedEffectPublicationIssue)
+  FileEffectNeedsReconciliation
+}
+
+///|
+/// Publish the same restored computation. The caller supplies the original
+/// Store preparation, including its durable private attempt and Result bytes.
+pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_original_read(
+  self : Self,
+  saved : NativeFileEffectPublication,
+  open_private : (NativeLocalSavedEffectApprovalOriginal) -> (() -> NativeFileEffectPreparedPublication raise) raise,
+  remember_failure : (@native_publication.NativeRunPublicationIssue) -> Unit,
+  now : () -> String,
+  remember_observation : (NativeLocalObservedRunState) -> Unit,
+) -> NativeClientSavedRunState raise {
+  let retained : Ref[NativeClientSavedRunState?] = Ref(None)
+  @publication.client_publish_completed_effect({
+    confirm_capture: next => next(self.saved_effect_application_subject()),
+    confirm_record: (read, next) => {
+      next(self.same_saved_effect_application_record(read))
+    },
+    open_private: read => {
+      let commit = open_private(read.original)
+      next => {
+        let prepared = Ok(commit()) catch { error => Err(error) }
+        next(prepared)
+      }
+    },
+    publish: (prepared, next) => {
+      let outcome = Ok(saved.commit_publication(prepared)) catch {
+        error => {
+          let cause : Error = error
+          Err(cause)
+        }
+      }
+      next(outcome)
+    },
+    remember_failure: error => {
+      if error is FileEffectCommitFailed(issue) {
+        remember_failure(issue)
+      }
+    },
+    succeeded: _ => true,
+    mark_published: entry => {
+      let (prepared, _) = entry
+      let observed = self.host
+        .observe_effectful_publication_run_state(
+          prepared.publisher,
+          prepared.pending,
+          now(),
+          prepared.limits.max_nodes,
+          16,
+          1000,
+        )
+        .unwrap_or_else(() => raise FileEffectObservationFailed)
+      remember_observation(observed)
+      let state = match
+        self.settle_saved_publication_in_original_read(
+          observed,
+          saved.members,
+          @env.now().to_double(),
+        ) {
+        Ok(value) => value
+        Err(issue) => raise FileEffectSettlementFailed(issue)
+      }
+      retained.val = Some(state)
+    },
+    idempotent: entry => entry.1.idempotent,
+    release_payloads: (_, finish) => {
+      // An existing index was validated against these exact durable bindings.
+      // Its material generations remain public. Return the private handles.
+      saved.pending = None
+      saved.generations.clear()
+      finish()
+    },
+    finish: result => result,
+  })
+  |> ignore
+  retained.val.unwrap_or_else(() => raise FileEffectNeedsReconciliation)
+}
+
+///|
+fn NativeFileEffectPublication::commit_publication(
+  self : Self,
+  prepared : NativeFileEffectPreparedPublication,
+) -> @publication.ClientEffectPublication[
+  (
+    NativeFileEffectPreparedPublication,
+    @native_publication.NativeRunPublicationResult,
+  ),
+] raise NativeFileEffectCompletionIssue {
+  let pending = prepared.pending
+  self.pending = Some(pending)
+  self.commit_attempted = true
+  match pending.commit() {
+    Ok(committed) => {
+      self.committed = Some(committed)
+      if committed.committed || committed.idempotent {
+        @publication.Published((prepared, committed))
+      } else {
+        @publication.NeedsReconciliation
+      }
+    }
+    Err(SaveCancelled) => {
+      self.commit_attempted = false
+      if !(pending.cancel() is Ok(true)) {
+        raise FileEffectCleanupPending
+      }
+      self.pending = None
+      raise FileEffectSaveCancelled(prepared.publisher)
+    }
+    Err(issue) => raise FileEffectCommitFailed(issue)
+  }
+}
+
+///|
 priv struct NativeLocalEffectPublicationSettlement {
   claim : NativeClientEffectResumeClaim
   preview : @publication.EffectPreviewIdentity

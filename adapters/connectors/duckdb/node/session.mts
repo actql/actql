@@ -9,7 +9,9 @@ import type {PhysicalField as Field, PhysicalParameter, PhysicalScalar, Physical
 import {createPhysicalAppender} from './physical-appender.mjs';
 import { DuckDBTransportError, validateLimits } from './configuration.mjs';
 import {boundedTransport, maxNativeVectorRows} from './transport-bounds.mjs';
-import {checkContainerCapacity} from './physical-capacity.mjs';
+import {duckdbOperationReadPolicy, duckdbOperationFetch, duckdbOperationSessionPolicy,
+  duckdbOperationAppendPolicy, duckdbOperationFlushThen, duckdbOperationCancellationWait,
+  duckdbOperationFrameRows, duckdbOperationFrameRowLimit, duckdbOperationFrameRefusal} from './operation-runtime.mjs';
 import {assertBoundedVectorRuntime, boundedVectorItem, boundedVectorItemFits} from './bounded-vector.mjs';
 import environmentContract from '../environment-contract.json' with {type: 'json'};
 export { DuckDBTransportError, validateLimits } from './configuration.mjs';
@@ -60,8 +62,8 @@ type Command = (sql: string, parameters: readonly PhysicalParameter[], consume: 
   reuseInsert?: boolean, statementMode?: 'ordinary' | 'copy-parquet',
   receiveMetadata?: ReceiveMetadata) => Promise<readonly Field[]>;
 type ResidentAppender = Readonly<{
-  types: readonly PhysicalType[];
-  appendScalars(values: readonly (PhysicalScalar | number)[]): void;
+  scalarColumnCount: number | undefined;
+  appendScalarRows(rows: readonly unknown[], names: readonly string[]): void;
   append(parameters: readonly PhysicalParameter[]): void;
   flush(): void;
   finish(): void;
@@ -140,31 +142,31 @@ async function cancellationBoundary<Value>(start: (limits: Limits) => Promise<Va
   signal?: AbortSignal, accounting?: Settlement) {
   limits = validateLimits(limits);
   if (limits.cancelWaitMs === undefined || !signal) return start(limits);
-  let settled = false;
+  const wait = duckdbOperationCancellationWait();
   let terminalError: CleanupFailure | null | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let resolveDeadline!: (deadline: Deadline) => void;
   const deadline = new Promise<Deadline>(resolve => { resolveDeadline = resolve; });
   const onAbort = () => {
-    if (timer !== undefined || settled) return;
+    if (!wait.arm()) return;
     timer = setTimeout(() => resolveDeadline({ expired: true }), limits.cancelWaitMs);
   };
   signal.addEventListener('abort', onAbort, { once: true });
   const operation = Promise.resolve().then(() => start(limits)).then<Completion<Value>, Completion<Value>>(
-    value => { settled = true; return { value }; },
-    error => { settled = true; terminalError = error as CleanupFailure | null | undefined; return { failed: true, error }; },
+    value => { wait.settle(); return { value }; },
+    error => { wait.settle(); terminalError = error as CleanupFailure | null | undefined; return { failed: true, error }; },
   );
   if (signal.aborted) onAbort();
   let outcome = await Promise.race([operation, deadline]);
   signal.removeEventListener('abort', onAbort);
   clearTimeout(timer);
-  if (outcome.expired && settled) outcome = await operation;
+  if (outcome.expired && !wait.pending()) outcome = await operation;
   if (!outcome.expired) {
     if (outcome.failed) throw outcome.error;
     return outcome.value;
   }
   const status = () => Object.freeze({
-    pending: !settled || (terminalError?.cleanupHandle?.status().pending ?? false),
+    pending: wait.pending() || (terminalError?.cleanupHandle?.status().pending ?? false),
     errors: terminalError?.cleanupHandle?.status().errors ?? terminalError?.cleanupErrors ?? Object.freeze([]),
   });
   const failure = new DuckDBTransportError('Cancelled') as TransportFailure;
@@ -193,10 +195,12 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
   const bounded = boundedTransport(limits);
   if (bounded) assertBoundedVectorRuntime();
   accounting?.started();
-  let cancelled = signal?.aborted ?? false;
-  let active = true;
-  let busy = false;
-  let pending = false;
+  const lifecycle = duckdbOperationSessionPolicy(signal?.aborted ?? false);
+  const budget = duckdbOperationReadPolicy(limits.maxColumns, limits.maxRows, limits.maxCells,
+    limits.maxTransportBytes, limits.maxContainerBytes ?? -1, bounded ? maxNativeVectorRows : -1);
+  const requireOperation = (issue: string) => {
+    if (issue) throw new DuckDBTransportError(issue);
+  };
   let instance: DuckDBInstance | undefined;
   let connection: DuckDBConnection | undefined;
   let transaction = false;
@@ -229,67 +233,59 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
     );
     return promise;
   };
-  const usage = { rows: 0, cells: 0, transportBytes: 0, statements: 0, preparations: 0, chunks: 0,
+  const usage = { statements: 0, preparations: 0, chunks: 0,
     appendedRows: 0,
     commandMilliseconds: 0, prepareMilliseconds: 0, receiveCallbackMilliseconds: 0, cleanupMilliseconds: 0 };
   const destroyCachedInsert = () => {
     cachedInsert?.prepared.destroySync();
     cachedInsert = undefined;
   };
-  const assertLive = () => {
-    if (cancelled) throw new DuckDBTransportError('Cancelled');
-    if (!active) throw new DuckDBTransportError('SessionClosed');
-  };
+  const assertLive = () => requireOperation(lifecycle.current());
   const onAbort = () => {
-    cancelled = true;
-    // Do not interrupt a subsequent rollback/cleanup operation.
-    if (pending) connection?.interrupt();
+    if (lifecycle.cancel()) connection?.interrupt();
   };
   signal?.addEventListener('abort', onAbort, { once: true });
-  const chargeBytes = (n: number) => {
-    if (n > limits.maxTransportBytes - usage.transportBytes) throw new DuckDBTransportError('TransportBytes');
-    accounting?.chargeTransfer(n);
-    usage.transportBytes += n;
-  };
+  const chargeBytes = (bytes: number) =>
+    requireOperation(budget.charge(bytes, value => accounting?.chargeTransfer(value)));
   const startResidentAppender = async (table: string, columns: number): Promise<ResidentAppender> => {
     assertLive();
-    if (busy || readonly || !shared || activeAppender ||
+    if (lifecycle.commandPending() || readonly || !shared || activeAppender ||
         typeof table !== 'string' || !/^resident_(0|[1-9][0-9]{0,9})$/.test(table) ||
         !Number.isSafeInteger(columns) || columns < 1 || columns > limits.maxColumns) {
       throw new DuckDBTransportError('InvalidResidentAppender');
     }
-    busy = true;
+    lifecycle.begin();
     try {
-      pending = true;
+      lifecycle.pending(true);
       activeAppender = await connection!.createAppender(table, 'main');
-      pending = false;
+      lifecycle.pending(false);
       assertLive();
       const physical = createPhysicalAppender(activeAppender, columns, {
         rows: Math.min(limits.maxChunkRows ?? 64, 64),
         bytes: Math.min(limits.maxChunkBytes ?? limits.maxTransportBytes, 1024 * 1024),
       });
-      let live = true;
+      const owner = duckdbOperationAppendPolicy();
       const ensure = () => {
         assertLive();
-        if (!live) throw new DuckDBTransportError('AppenderUnavailable');
+        if (!owner.available()) throw new DuckDBTransportError('AppenderUnavailable');
+      };
+      const chargeRow = (bytes: number) => {
+        if (bytes > (limits.maxChunkBytes ?? limits.maxTransportBytes)) {
+          throw new DuckDBTransportError('ChunkBytes');
+        }
+        chargeBytes(bytes);
       };
       return Object.freeze({
-        types: physical.types,
-        appendScalars(values) {
+        scalarColumnCount: physical.scalarColumnCount,
+        appendScalarRows(rows, names) {
           try {
             ensure();
-            pending = true;
+            lifecycle.pending(true);
             try {
-              physical.appendScalars(values, (bytes: number) => {
-                if (bytes > (limits.maxChunkBytes ?? limits.maxTransportBytes)) {
-                  throw new DuckDBTransportError('ChunkBytes');
-                }
-                chargeBytes(bytes);
-              });
-            } finally { pending = false; }
-            usage.appendedRows++;
+              physical.appendScalarRows(rows, names, assertLive, chargeRow, () => usage.appendedRows++);
+            } finally { lifecycle.pending(false); }
           } catch (error) {
-            live = false;
+            owner.invalidate();
             recordAppenderFailure(error);
             throw error;
           }
@@ -300,21 +296,16 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
             if (!Array.isArray(parameters) || parameters.length !== columns) {
               throw new DuckDBTransportError('ImportColumns');
             }
-            pending = true;
+            lifecycle.pending(true);
             try {
               // Stage every typed value before charging or writing a native row.
               // The same bounded pass measures the physical transport charge.
-              physical.append(parameters, (bytes: number) => {
-                if (bytes > (limits.maxChunkBytes ?? limits.maxTransportBytes)) {
-                  throw new DuckDBTransportError('ChunkBytes');
-                }
-                chargeBytes(bytes);
-              });
+              physical.append(parameters, chargeRow);
             }
-            finally { pending = false; }
+            finally { lifecycle.pending(false); }
             usage.appendedRows++;
           } catch (error) {
-            live = false;
+            owner.invalidate();
             recordAppenderFailure(error);
             throw error;
           }
@@ -322,14 +313,13 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
         flush() {
           try {
             ensure();
-            pending = true;
+            lifecycle.pending(true);
             try {
-              physical.flush();
-              activeAppender!.flushSync();
+              duckdbOperationFlushThen(physical.flush, () => activeAppender!.flushSync());
             }
-            finally { pending = false; }
+            finally { lifecycle.pending(false); }
           } catch (error) {
-            live = false;
+            owner.invalidate();
             recordAppenderFailure(error);
             throw error;
           }
@@ -337,16 +327,15 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
         finish() {
           try {
             ensure();
-            pending = true;
+            lifecycle.pending(true);
             try {
-              physical.flush();
-              activeAppender!.closeSync();
+              duckdbOperationFlushThen(physical.flush, () => activeAppender!.closeSync());
               activeAppender = undefined;
-              live = false;
-              busy = false;
-            } finally { pending = false; }
+              owner.invalidate();
+              lifecycle.end();
+            } finally { lifecycle.pending(false); }
           } catch (error) {
-            live = false;
+            owner.invalidate();
             recordAppenderFailure(error);
             throw error;
           }
@@ -354,8 +343,8 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       });
     } catch (error) {
       recordAppenderFailure(error);
-      busy = false;
-      pending = false;
+      lifecycle.end();
+      lifecycle.pending(false);
       throw error;
     }
   };
@@ -364,7 +353,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
   const runCommand: Command = async (sql, parameters, consume, reuseInsert = false,
     statementMode = 'ordinary', receiveMetadata) => {
     assertLive();
-    if (busy) throw new DuckDBTransportError('ConcurrentCommand');
+    if (lifecycle.commandPending()) throw new DuckDBTransportError('ConcurrentCommand');
     if (receiveMetadata !== undefined && typeof receiveMetadata !== 'function') throw new DuckDBTransportError('InvalidMetadataReceiver');
     if (typeof sql !== 'string' || Buffer.byteLength(sql, 'utf8') > limits.maxSqlBytes) {
       throw new DuckDBTransportError('SqlBytes');
@@ -372,7 +361,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
     if (!Array.isArray(parameters) || parameters.length > limits.maxParameters) {
       throw new DuckDBTransportError('Parameters');
     }
-    checkContainerCapacity(limits, 0, parameters.length);
+    requireOperation(budget.containers(0, parameters.length, 0, 0));
     // Snapshot plain transport parameters before the first await. No Neo object
     // or caller-owned mutable array may change a bound command during execution.
     const bound = parameters.map(({ type, value }) => {
@@ -398,7 +387,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       chargeBytes(bytes);
       parameterBytes += bytes;
     }
-    busy = true;
+    lifecycle.begin();
     const commandStarted = performance.now();
     let prepared: DuckDBPreparedStatement | undefined;
     let result: Awaited<ReturnType<DuckDBPreparedStatement['stream']>> | undefined;
@@ -410,15 +399,15 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
         destroyCachedInsert();
         const prepareStarted = performance.now();
         try {
-          pending = true;
+          lifecycle.pending(true);
           const extracted = await connection!.extractStatements(sql);
-          pending = false;
+          lifecycle.pending(false);
           assertLive();
           if (extracted.count !== 1) throw new DuckDBTransportError('StatementCount');
-          pending = true;
+          lifecycle.pending(true);
           prepared = await extracted.prepare(0);
           usage.preparations++;
-          pending = false;
+          lifecycle.pending(false);
           assertLive();
         } finally { usage.prepareMilliseconds += performance.now() - prepareStarted; }
       }
@@ -434,12 +423,12 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       if (prepared.parameterCount !== bound.length) throw new DuckDBTransportError('ParameterCount');
       for (let i = 0; i < bound.length; i++) bindPhysicalValue(prepared, i + 1, bound[i]);
       usage.statements++;
-      pending = true;
+      lifecycle.pending(true);
       result = await prepared.stream();
-      pending = false;
+      lifecycle.pending(false);
       assertLive();
-      if (result.columnCount > limits.maxColumns) throw new DuckDBTransportError('Columns');
-      checkContainerCapacity(limits, result.columnCount, bound.length);
+      requireOperation(budget.columns(result.columnCount));
+      requireOperation(budget.containers(result.columnCount, bound.length, 0, 0));
       const fieldItems: Field[] = [];
       let fieldBytes = Buffer.byteLength('{"fields":[]}\n', 'utf8');
       for (let i = 0; i < result.columnCount; i++) {
@@ -459,27 +448,18 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       // The same cursor's typed metadata also exists for an empty result.
       if (receiveMetadata !== undefined) {await receiveMetadata(fields);assertLive();}
       for (;;) {
-        pending = true;
+        lifecycle.pending(true);
         const chunk = await result.fetchChunk();
-        pending = false;
+        lifecycle.pending(false);
         assertLive();
-        if (!chunk || chunk.rowCount === 0) break;
-        if (limits.maxContainerBytes !== undefined && fields.length === 0) {
-          throw new DuckDBTransportError('Columns');
-        }
-        if (bounded && chunk.rowCount > maxNativeVectorRows) throw new DuckDBTransportError('NativeChunkRows');
-        if (chunk.rowCount > limits.maxRows - usage.rows) throw new DuckDBTransportError('Rows');
-        if (fields.length !== 0 && chunk.rowCount > Math.floor((limits.maxCells - usage.cells) / fields.length)) {
-          throw new DuckDBTransportError('Cells');
-        }
-        usage.rows += chunk.rowCount;
-        usage.cells += chunk.rowCount * fields.length;
+        if (duckdbOperationFetch(chunk != null, chunk?.rowCount ?? 0) !== 'rows' || chunk == null) break;
+        requireOperation(budget.rows(chunk.rowCount, fields.length));
         const rowsPerBatch = limits.maxChunkRows ?? chunk.rowCount;
-        checkContainerCapacity(limits, fields.length, bound.length, chunk.rowCount,
-          Math.min(rowsPerBatch, chunk.rowCount));
+        requireOperation(budget.containers(fields.length, bound.length, chunk.rowCount,
+          duckdbOperationFrameRows(chunk.rowCount, rowsPerBatch)));
         const frameLimit = limits.maxChunkBytes ?? limits.maxTransportBytes;
         for (let start = 0; start < chunk.rowCount;) {
-          const maximumRows = Math.min(rowsPerBatch, chunk.rowCount - start);
+          const maximumRows = duckdbOperationFrameRows(chunk.rowCount - start, rowsPerBatch);
           const columns = fields.map((): PhysicalScalar[] => []);
           const emptyFrameBytes = Buffer.byteLength(JSON.stringify({
             rowCount: 0, columns,
@@ -492,11 +472,12 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
           let batchBytes = emptyFrameBytes;
           const candidate: PhysicalScalar[] = [];
           const singleRowBytes = limits.maxSingleRowBytes;
+          const remaining = budget.remaining();
+          const firstRowLimit = duckdbOperationFrameRowLimit(frameLimit, singleRowBytes ?? -1, remaining, 0);
+          let rowLimit = firstRowLimit;
           while (rowCount < maximumRows && batchBytes <= frameLimit) {
             candidate.length = 0;
             let nextBytes = batchBytes + String(rowCount + 1).length - String(rowCount).length;
-            const rowLimit = singleRowBytes !== undefined && rowCount === 0
-              ? Math.min(singleRowBytes, limits.maxTransportBytes - usage.transportBytes) : frameLimit;
             for (let i = 0; i < fields.length; i++) {
               const separator = rowCount === 0 ? 0 : 1;
               const vector = vectors[i], type = fields[i].type;
@@ -511,14 +492,14 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
             }
             if (candidate.length !== fields.length) {
               if (rowCount === 0) {
-                throw new DuckDBTransportError(singleRowBytes !== undefined &&
-                  rowLimit === limits.maxTransportBytes - usage.transportBytes ? 'TransportBytes' : 'ChunkBytes');
+                throw new DuckDBTransportError(duckdbOperationFrameRefusal(rowLimit, singleRowBytes ?? -1, remaining));
               }
               break;
             }
             for (let i = 0; i < fields.length; i++) columns[i].push(candidate[i]);
             batchBytes = nextBytes;
             rowCount++;
+            rowLimit = frameLimit;
           }
           chargeBytes(batchBytes);
           usage.chunks++;
@@ -534,7 +515,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       succeeded = true;
       return fields;
     } finally {
-      pending = false;
+      lifecycle.pending(false);
       try {
         try {
           // An unfinished stream blocks the connection's next statement, including ROLLBACK.
@@ -553,7 +534,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
         }
       } finally {
         usage.commandMilliseconds += performance.now() - commandStarted;
-        busy = false;
+        lifecycle.end();
       }
     }
   };
@@ -672,7 +653,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       // paths admitted when this private session was created; callers cannot
       // choose a format, option, glob or arbitrary destination.
       copyParquet,
-      usage: () => Object.freeze({ ...usage }),
+      usage: () => Object.freeze({ ...budget.usage(), ...usage }),
     }));
     assertLive();
     if (inFlight.size !== 0) throw new DuckDBTransportError('UnawaitedCommand');
@@ -688,11 +669,11 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
     }
   } catch (error) {
     failed = true;
-    failure = cancelled ? new DuckDBTransportError('Cancelled', { cause: error }) : error;
+    failure = lifecycle.cancelled() ? new DuckDBTransportError('Cancelled', { cause: error }) : error;
   } finally {
-    active = false;
+    const interrupt = lifecycle.close();
     signal?.removeEventListener('abort', onAbort);
-    if (pending) connection?.interrupt();
+    if (interrupt) connection?.interrupt();
     // Await actual native settlement before rollback/disconnect. No racing
     // cleanup or success while an ignored command is still accessing the DB.
     await Promise.allSettled([...inFlight]);
@@ -717,7 +698,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
     failure = new DuckDBTransportError('Cancelled');
   }
   if (failed) throw failure;
-  return Object.freeze({ value: result, usage: Object.freeze({ ...usage }) });
+  return Object.freeze({ value: result, usage: Object.freeze({ ...budget.usage(), ...usage }) });
 }
 
 function createInstance(path: string, readonly: boolean, limits: Limits, inputFiles: readonly string[] = []) {

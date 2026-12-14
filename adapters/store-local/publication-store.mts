@@ -384,7 +384,7 @@ async function openOriginalLocalPublicationStore(
   };
 
   const {parsePhysicalHolding, readPhysicalHoldingAt, admitPhysicalHolding} =
-    createPhysicalHoldingRecordReader(configuration, physicalHoldingNamespaces);
+    createPhysicalHoldingRecordReader(configuration, namespace => physicalHoldingNamespaces.includes(namespace));
 
   type HoldingReadAt = ReturnType<typeof createPhysicalHoldingRecordReader>['readPhysicalHoldingAt'];
   const readPhysicalHolding = (holdingCid: unknown, readDemand?: Parameters<HoldingReadAt>[2]) =>

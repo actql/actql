@@ -280,15 +280,16 @@ fn NativeLocalJournalReadQueries::physical_live_read(
 }
 
 ///|
-extern "C" fn native_journal_monotonic_milliseconds() -> Int64 = "actql_native_client_journal_monotonic_milliseconds"
-
-///|
 fn native_journal_physical_clock(
   source : @host.ClientJournalPhysicalClock,
 ) -> Result[Int64, NativeLocalJournalPhysicalIssue] {
   let value = match source {
     @host.UnixMilliseconds => @env.now().reinterpret_as_int64()
-    @host.MonotonicMilliseconds => native_journal_monotonic_milliseconds()
+    @host.MonotonicMilliseconds =>
+      match @clock.read(true) {
+        Ok(time) => time.milliseconds().unwrap_or(-1L)
+        Err(_) => -1L
+      }
   }
   if value < 0L {
     Err(PhysicalClockUnavailable)

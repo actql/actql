@@ -202,6 +202,8 @@ pub fn observe_row_run_streamed_transfer(
       return Err(BoundUnavailable)
     }
     match grow_row_run_response_capacity(borrow, required) {
+      Err(Physical(RetentionLimit | ExecutionLimit)) =>
+        return Err(MinimumUnavailable)
       Err(issue) => return Err(Owner(issue))
       Ok(_) => ()
     }
