@@ -161,6 +161,7 @@ export const installedConnectors = Object.freeze([
       Object.freeze({path: "adapters/connectors/hubspot/site/hubspot-managed-sequence.mjs", href: new URL("../connectors/hubspot/site/hubspot-managed-sequence.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/hubspot/site/hubspot-object-read.mjs", href: new URL("../connectors/hubspot/site/hubspot-object-read.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/hubspot/site/hubspot-target-read.mjs", href: new URL("../connectors/hubspot/site/hubspot-target-read.mjs", import.meta.url).href}),
+      Object.freeze({path: "src/connectors/hubspot/read-requests.json", href: new URL("../../src/connectors/hubspot/read-requests.json", import.meta.url).href}),
     ]),
     providerBundle: "connectors/hubspot/host_node",
     responseHeaders: Object.freeze([]),

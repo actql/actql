@@ -69,6 +69,24 @@ extern "js" fn hubspot_http_request(
   #|(method, path, query, body, hasBody) => Object.freeze({method, path, query, headers: Object.freeze([Object.freeze(["accept", "application/json"])]), responseHeaders: Object.freeze([]), ...(hasBody ? {body} : {})})
 
 ///|
+fn hubspot_declared_http_request(
+  request : (@http.Method, String, Array[(String, String)]),
+  body : String,
+  has_body : Bool,
+) -> JsHubSpotHttpValue {
+  let (verb, path, query) = request
+  hubspot_http_request(
+    verb.name(),
+    path,
+    FixedArray::from_array(
+      query.map(pair => hubspot_query_pair(pair.0, pair.1))[:],
+    ),
+    body,
+    has_body,
+  )
+}
+
+///|
 #export_name("hubspotRequireHttpReadStatus")
 pub fn hubspot_require_http_read_status(
   accepted : Bool,
@@ -81,9 +99,29 @@ pub fn hubspot_require_http_read_status(
 }
 
 ///|
-#export_name("hubspotHttpPropertiesPath")
-pub fn hubspot_http_properties_path(object_type : String) -> String {
-  "/crm/v3/properties/" + hubspot_path_segment(object_type)
+fn hubspot_http_properties_path(object_type : String) -> String {
+  let (_, path, _) = object_properties_http_read(
+    hubspot_path_segment(object_type),
+  )
+  path
+}
+
+///|
+#export_name("hubspotHttpAccountRequest")
+pub fn hubspot_http_account_request() -> JsHubSpotHttpValue {
+  hubspot_declared_http_request(account_details_http_read(), "", false)
+}
+
+///|
+#export_name("hubspotHttpPropertiesRequest")
+pub fn hubspot_http_properties_request(
+  object_type : String,
+) -> JsHubSpotHttpValue {
+  hubspot_declared_http_request(
+    object_properties_http_read(hubspot_path_segment(object_type)),
+    "",
+    false,
+  )
 }
 
 ///|
@@ -100,10 +138,8 @@ pub fn hubspot_http_target_request(
   if hubspot_http_utf8_length(body) > max_bytes {
     throw_hubspot_http_error("HubSpotUpdateTargetRequestLimit")
   }
-  hubspot_http_request(
-    "POST",
-    "/crm/v3/objects/" + hubspot_path_segment(object_type) + "/batch/read",
-    [],
+  hubspot_declared_http_request(
+    object_batch_read_http_read(hubspot_path_segment(object_type)),
     body,
     true,
   )
