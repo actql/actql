@@ -280,6 +280,85 @@ function savedCombinedModelContinuation(f, ref) {
   } finally {key.fill(0); database.close();}
 }
 
+function savedModelOriginalRows(f) {
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    return database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+      WHERE namespace IN ('client_runs', 'client_model_call_scopes', 'model_evidence_custody', 'client_model_call_ordinals')
+      ORDER BY namespace, record_key`).all();
+  } finally {database.close();}
+}
+
+test('public Model https: refuses a replaced Checkpoint key before opening saved Model data', async t => {
+  const f = await fixture(t, {transport: 'https'});
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  const original = savedCombinedModelContinuation(f, waiting.ref);
+  const inputCid = original.scope.slice(71);
+  const modelFile = join(f.root, 'host', 'results', '.model-evidence',
+    `input-${waiting.ref.runDefinitionCid.slice(7)}-${inputCid.slice(7)}`);
+  const encrypted = readFileSync(modelFile);
+  const saved = savedModelOriginalRows(f);
+  const key = join(f.root, 'host', 'checkpoints', 'private-evidence.key');
+  renameSync(key, `${key}.original`);
+  try {
+    writeFileSync(key, Buffer.alloc(32, 7), {flag: 'wx', mode: 0o600});
+    const refusal = f.phase('probe-mismatched-key', {}, 1, 'PrivateEvidenceKeyGenerationMismatch');
+    assert.deepEqual(refusal.ref, waiting.ref);
+    assert.equal(refusal.modelEvidenceFilesOpened, 0);
+    assert.deepEqual(readFileSync(modelFile), encrypted);
+    assert.deepEqual(savedModelOriginalRows(f), saved);
+    assertSends(f, []);
+  } finally {renameSync(`${key}.original`, key);}
+  const cold = f.phase('probe');
+  assertSameRun(waiting, cold);
+  assert.equal(cold.status, 'waiting_checkpoint');
+  assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), original);
+  assertSends(f, []);
+});
+
+test('public Model https: refuses a saved request from another Run before opening Model data', async t => {
+  const f = await fixture(t, {transport: 'https', resumeAfterAnswer: false});
+  const {runs: [selected, sibling]} = f.phase('cold-batch-wait');
+  const path = join(f.root, 'host', 'state', 'client.sqlite3');
+  const database = new DatabaseSync(path);
+  const rowFor = database.prepare(`SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'
+    AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`);
+  const first = rowFor.get(selected.ref.runDefinitionCid);
+  const other = rowFor.get(sibling.ref.runDefinitionCid);
+  const scope = database.prepare(`SELECT body FROM actql_records
+    WHERE namespace = 'client_model_call_scopes' AND record_key = ?`).get(selected.ref.runDefinitionCid);
+  database.close();
+  const firstRun = JSON.parse(Buffer.from(first.body));
+  const otherRun = JSON.parse(Buffer.from(other.body));
+  assert.equal(selected.ref.authorityScopeCid, sibling.ref.authorityScopeCid);
+  assert.notEqual(firstRun.request, otherRun.request);
+  const inputCid = Buffer.from(scope.body).toString('utf8', 71);
+  const modelFile = join(f.root, 'host', 'results', '.model-evidence',
+    `input-${selected.ref.runDefinitionCid.slice(7)}-${inputCid.slice(7)}`);
+  const encrypted = readFileSync(modelFile);
+  const writeRequest = body => {
+    const journal = new DatabaseSync(path);
+    try {
+      assert.equal(journal.prepare(`UPDATE actql_records SET body = ?
+        WHERE namespace = 'client_runs' AND record_key = ?`).run(body, first.record_key).changes, 1);
+    } finally {journal.close();}
+  };
+  writeRequest(Buffer.from(JSON.stringify({...firstRun, request: otherRun.request})));
+  const saved = savedModelOriginalRows(f);
+  try {
+    const refused = f.phase('probe-changed-request', {}, 1, 'MoonBitHostFailure');
+    assert.deepEqual(refused.modelEvidenceOpenNames.filter(name => name !== 'pending'), []);
+    assert.deepEqual(readFileSync(modelFile), encrypted);
+    assert.deepEqual(savedModelOriginalRows(f), saved);
+    assertSends(f, []);
+  } finally {writeRequest(first.body);}
+  const restored = f.phase('probe-changed-request');
+  assert.deepEqual(restored.selectedRun, selected);
+  assert.equal(restored.code, 'waiting_checkpoint');
+  assertSends(f, []);
+});
+
 test('public Model: combined direct Allow publishes from saved responses after restart', async t => {
   const f = await fixture(t, {immediate: true, combined: true, count: 3});
   const saved = f.phase('immediate-crash-saved', {}, 77);

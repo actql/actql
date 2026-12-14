@@ -1,6 +1,6 @@
 import {publicationOriginalFixture, adoptCapturedPublicationFixture} from '../../../../host-node/fixtures/local-publication-original.mjs';
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -10,9 +10,11 @@ import {createHash} from 'node:crypto';
 import {DuckDBInstance} from '@duckdb/node-api';
 import * as moonArtifact from '../../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as fixture from '../../../../../_build/js/release/build/connectors/duckdb/conformance/conformance.js';
+import type {Execution as ClientRun} from '../../../../../packages/sdk/index.mjs';
 import {canonicalText} from '../../../../../scripts/check-canonical-json.mjs';
 import {runtimeCore} from '../../../../host-common/runtime-core.mjs';
 import {openFundedClientPreparation} from '../../../../host-node/funded-client-preparation.fixture.mjs';
+import {connectEmbeddedLocal} from '../../../../host-node/embedded-local.mjs';
 import {createNodeHostEntry} from '../../../../host-node/entry.mjs';
 import {installStrategyContributions} from '../../../../connectors-builtin/strategy.generated.mjs';
 import {checked} from '../../../../host-common/runtime-result.mjs';
@@ -1141,21 +1143,64 @@ async function retainedRun(document: string, use: FixtureUse, mode = 'success',
   }
 }
 
+async function assertInstalledValuesPublication(t: TestContext, document: string,
+    expected: readonly unknown[], columns: readonly string[], taskCount = 3, retainedFiles = 3) {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-retained-values-publication-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const completions: unknown[] = [];
+  let dispatches = 0;
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
+    directory, retainedRelationOutput: true,
+    authorization: {
+      observe(event: string, detail: unknown) {
+        if (event === 'computed') completions.push(detail);
+        if (event === 'dispatch_reserved') dispatches++;
+      },
+    },
+  }});
+  const assertPublished = async (run: ClientRun) => {
+    const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)});
+    assert.equal(state.status, 'succeeded');
+    assert.deepEqual(Object.keys(state.result_availability).sort(), [...resultNames].sort());
+    for (const resultName of resultNames) {
+      const result = run.result(resultName);
+      assert.deepEqual(await result.all(), expected, resultName);
+      assert.deepEqual((await result.describe()).columns.map(column => column.name), columns, resultName);
+    }
+  };
+  let client = await open();
+  try {
+    const run = await client.startSource(document, {format: 'json', submissionRef: client.newSubmission()});
+    await assertPublished(run);
+    await client.close();
+    assert.equal(completions.length, 1);
+    const completed = completions[0] as {ref: ClientRun['ref'];
+      outputRepresentations: readonly {task: number; representation: string}[]};
+    assert.deepEqual(completed.ref, run.ref);
+    assert.deepEqual(completed.outputRepresentations.map(({task}) => task),
+      Array.from({length: taskCount}, (_, task) => task));
+    assert.equal(completed.outputRepresentations.filter(({representation}) =>
+      representation === 'retained-file').length, retainedFiles);
+    assert.equal(dispatches, 1);
+
+    client = await open();
+    const restored = await client.attach(run.ref);
+    assert.deepEqual(restored.ref, run.ref);
+    await assertPublished(restored);
+    assert.equal(completions.length, 1);
+    assert.equal(dispatches, 1);
+  } finally {await client.close();}
+}
+
 for (const filtered of [false, true]) {
   test(`retained object projection publishes nullable outcomes${filtered ? ' after property filtering' : ''}`,
-    async () => retainedRun(objectPropertyProgram(filtered),
-      async ({run, plan, publication, observations}) => {
-        const owner = await run();
-        assert.equal(owner.status, 'published');
-        assert.equal(observations().dispatches, 3);
-        await assertPublishedRows(publication, plan, owner.execution,
-          filtered ? [{id: 'a', risk: 'high'}] : [
-            {id: 'a', note: 'urgent', assessment: {input_key: {id: 'a'},
-              outcome: 'ok', value: {risk: 'high', reason: null}}},
-            {id: 'b', note: null, assessment: {input_key: {id: 'b'},
-              outcome: 'failed:refusal', value: null}},
-          ]);
-      }));
+    {timeout: 30000}, t => assertInstalledValuesPublication(t, objectPropertyProgram(filtered),
+      filtered ? [{id: 'a', risk: 'high'}] : [
+        {id: 'a', note: 'urgent', assessment: {input_key: {id: 'a'},
+          outcome: 'ok', value: {risk: 'high', reason: null}}},
+        {id: 'b', note: null, assessment: {input_key: {id: 'b'},
+          outcome: 'failed:refusal', value: null}},
+      ], filtered ? ['id', 'risk'] : ['id', 'note', 'assessment']));
 }
 
 for (const mode of ['success', 'cancel-during-export', 'cancel-during-export-preparation']) {
@@ -1483,26 +1528,25 @@ for (const withoutClientSelection of [false, true]) {
  }
 }
 
-for (const {family, name} of [
-  {family: 'graph', name: 'installed retained graph factory executes a normal mixed Stage'},
-  {family: 'events', name: 'installed retained events factory executes a normal mixed Stage'},
-  {family: 'vectors', name: 'installed retained vectors factory executes a normal mixed Stage'},
+for (const {family, expected, columns, tasks} of [
+  {family: 'graph', expected: [{id: 3}, {id: 2}, {id: 1}], columns: ['id'], tasks: 8},
+  {family: 'vectors', expected: [{id: 3, embedding: [0, 1]},
+    {id: 2, embedding: [0, 1]}, {id: 1, embedding: [0, 1]}], columns: ['id', 'embedding'], tasks: 9},
 ]) {
-  test(name,
-    async () => retainedRun(familyProgram(family),
-      async ({run, plan, publication, observations}) => {
-        const owner = await run();
-        assert.equal(owner.status, 'published');
-        assert.equal(observations().dispatches, family === 'graph' ? 8 : 9);
-        await assertPublishedRows(publication, plan, owner.execution,
-          family === 'events' ? [{id: 3, late: false}, {id: 2, late: false},
-            {id: 1, late: true}]
-            : family === 'vectors' ? [{id: 3, embedding: [0, 1]},
-              {id: 2, embedding: [0, 1]}, {id: 1, embedding: [0, 1]}]
-              : [{id: 3}, {id: 2}, {id: 1}]);
-      }, 'success', undefined, undefined, false,
-      {family, taskSteps: Array(family === 'graph' ? 8 : 9).fill(1)}));
+  test(`installed retained ${family} factory executes a normal mixed Stage`, {timeout: 30000},
+    t => assertInstalledValuesPublication(t, familyProgram(family), expected, columns, tasks, 1));
 }
+
+test('installed retained events factory executes a normal mixed Stage',
+  async () => retainedRun(familyProgram('events'),
+    async ({run, plan, publication, observations}) => {
+      const owner = await run();
+      assert.equal(owner.status, 'published');
+      assert.equal(observations().dispatches, 9);
+      await assertPublishedRows(publication, plan, owner.execution,
+        [{id: 3, late: false}, {id: 2, late: false}, {id: 1, late: true}]);
+    }, 'success', undefined, undefined, false,
+    {family: 'events', taskSteps: Array(9).fill(1)}));
 
 for (const {name, family, mode, cancelDispatch} of [
   {name: 'installed retained Events cancels during Carrier computation',
@@ -1704,33 +1748,9 @@ for (const {name, rows, expected} of [
   {name: 'empty source-free chain', rows: [], expected: []},
   {name: 'empty filtered output', rows: [{id: 1}], expected: []},
 ]) {
-  test(`retained Values publishes ${name} and two independent consumers`,
-    async () => retainedRun(program(rows), async ({run, plan, publication, leases}) => {
-      const owner = await run();
-      assert.equal(owner.status, 'published');
-      assert.deepEqual(owner.execution.completed.map(value => value.task), [0, 1, 2]);
-      assert.deepEqual(owner.execution.completed.map(value => value.realization),
-        ['local', 'local', 'local']);
-      assert.ok(owner.execution.completed.every(value =>
-        value.outputRepresentation === 'retained-file'));
-      assert.equal(leases.length, 3);
-      const inventory = owner.execution.publicationInventory!.occurrences;
-      assert.deepEqual(inventory.map(value => value.name).sort(), [...resultNames].sort());
-      // Resolve each independently named committed Result. A missing consumer
-      // cannot remove its own assertion by disappearing from the inventory.
-      for (const name of resultNames) {
-        const occurrence = inventory.find(value => value.name === name);
-        const chunks: Buffer[] = [];
-        const result = await publication.consumeCommittedResult({
-          namespaceId: plan.request.namespaceId,
-          authorityScopeCid: plan.request.authorityScopeCid,
-          runDefinitionCid: plan.runDefinition.identity,
-        }, (occurrence!.definitionContract as {identity: string}).identity, () => true,
-        chunk => chunks.push(Buffer.from(chunk)));
-        assert.equal(result.rowCount, expected.length);
-        assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')), expected);
-      }
-    }));
+  test(`retained Values publishes ${name} and two independent consumers`, {timeout: 30000}, async t => {
+    await assertInstalledValuesPublication(t, program(rows), expected, ['id']);
+  });
 }
 
 for (const fileInput of [false, true]) {
