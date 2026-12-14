@@ -34,6 +34,10 @@ pub fn https_route_prefix(String, String, String, String) -> Bool
 
 pub fn inspect_has_park(WireValue) -> Bool
 
+pub fn node_startup_file_platform(String, String) -> WireValue
+
+pub fn node_startup_state_root(Bool, String, (String) -> String, (String) -> String) -> WireValue
+
 pub fn own_credential_response_header_names(WireValue, WireValue, () -> FixedArray[String]) -> FixedArray[String]
 
 pub fn owner_cursor_expiry(Double, Double) -> Double

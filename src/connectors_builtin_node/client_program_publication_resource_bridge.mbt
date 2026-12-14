@@ -233,6 +233,20 @@ pub fn client_program_begin_snapshot(
 }
 
 ///|
+#export_name("clientProgramSnapshotCapacityFailure")
+pub fn client_program_snapshot_capacity_failure(
+  result : Result[
+    @client_local_host.ClientProgramSnapshot,
+    @client_local_host.ClientClosedValuesPreparationIssue,
+  ],
+) -> @resources.PublicationByteRefusal? {
+  match result {
+    Err(PublicationCapacityExceeded(refusal)) => Some(refusal)
+    _ => None
+  }
+}
+
+///|
 #export_name("clientProgramAdvanceSnapshot")
 pub fn client_program_advance_snapshot(
   snapshot : @client_local_host.ClientProgramSnapshot,

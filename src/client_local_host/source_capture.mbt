@@ -357,8 +357,13 @@ pub fn restore_client_source_capture(
 ) -> Result[ClientSourceCapture, ClientSourceCaptureIssue] {
   let prepared = match
     prepare_client_source_readmission(
-      requirement, saved_requirement_cid, expected_binding, saved_binding, descriptor_wire,
-      supplied_rows, custody_available,
+      requirement,
+      saved_requirement_cid,
+      expected_binding,
+      saved_binding,
+      descriptor_wire,
+      supplied_rows,
+      () => check_source_readmission_custody(custody_available),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -388,7 +393,7 @@ fn prepare_client_source_readmission(
   saved_binding : String,
   descriptor_wire : String,
   supplied_rows : Array[String],
-  custody_available : () -> Bool,
+  check_custody : () -> Result[Unit, ClientSourceCaptureIssue],
 ) -> Result[ClientSourceReadmissionPreparation, ClientSourceCaptureIssue] {
   let descriptor = match
     read_client_source_capture_descriptor(descriptor_wire) {
@@ -402,8 +407,9 @@ fn prepare_client_source_readmission(
     descriptor.rows != supplied_rows.length() {
     return Err(BindingMismatch)
   }
-  if !custody_available() {
-    return Err(CustodyUnavailable)
+  match check_custody() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let query = @planning.query_material_owner(
     @planning.query_requirement_material(requirement),
@@ -422,6 +428,17 @@ fn prepare_client_source_readmission(
     Err(issue) => return Err(Readmission(issue))
   }
   Ok({ query, preparation, descriptor, facts, })
+}
+
+///|
+fn check_source_readmission_custody(
+  custody_available : () -> Bool,
+) -> Result[Unit, ClientSourceCaptureIssue] {
+  if custody_available() {
+    Ok(())
+  } else {
+    Err(CustodyUnavailable)
+  }
 }
 
 ///|
@@ -650,13 +667,40 @@ pub fn restore_accounted_client_source_capture(
     }
     Ok(_) => ()
   }
-  let prepared = match
-    prepare_client_source_readmission(
-      requirement, saved_requirement_cid, expected_binding, saved_binding, descriptor_wire,
-      rows, custody_available,
+  let reservation = match
+    @resources.reserve_attempt(
+      ledger,
+      0L,
+      0L,
+      0L,
+      quantities=@resources.quantity_neutral_amounts(ledger),
     ) {
     Ok(value) => value
     Err(issue) => {
+      @resources.settle_capacity(ledger, quote_reservation) |> ignore
+      return Err(Physical(issue))
+    }
+  }
+  let prepared = match
+    prepare_client_source_readmission(
+      requirement,
+      saved_requirement_cid,
+      expected_binding,
+      saved_binding,
+      descriptor_wire,
+      rows,
+      () => {
+        // The saved binding has matched. Debit once before attempting to
+        // recover its local custody, even if that original is unavailable.
+        match @resources.consume_reserved_attempt(ledger, reservation) {
+          Ok(_) => check_source_readmission_custody(custody_available)
+          Err(issue) => Err(Physical(issue))
+        }
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => {
+      @resources.settle_reservation(ledger, reservation) |> ignore
       @resources.settle_capacity(ledger, quote_reservation) |> ignore
       return Err(issue)
     }
@@ -668,6 +712,7 @@ pub fn restore_accounted_client_source_capture(
       ledger, quote_reservation, source_readmission_header_retained_bytes, source_readmission_header_quote_execution,
     ) {
     Err(issue) => {
+      @resources.settle_reservation(ledger, reservation) |> ignore
       @resources.settle_capacity(ledger, quote_reservation) |> ignore
       return Err(Physical(issue))
     }
@@ -692,24 +737,20 @@ pub fn restore_accounted_client_source_capture(
   let restoring = match sized {
     Some(value) => value
     None => {
+      @resources.settle_reservation(ledger, reservation) |> ignore
       @resources.settle_capacity(ledger, quote_reservation) |> ignore
       return Err(Physical(InvalidCharge))
     }
   }
   let retained = @execution.execution_capacity_retained_bytes(restoring)
   let execution = @execution.execution_capacity_execution_bytes(restoring)
-  let reservation = match
-    @resources.reserve_attempt(
-      ledger,
-      0L,
-      retained,
-      execution,
-      // Restoring Source custody uses no Model quantities. The SAME Ledger
-      // still checks its current configuration and all physical limits.
-      quantities=@resources.quantity_neutral_amounts(ledger),
+  match
+    @resources.grow_execution_reservation_capacity(
+      ledger, reservation, retained, execution,
     ) {
-    Ok(value) => value
+    Ok(_) => ()
     Err(issue) => {
+      @resources.settle_reservation(ledger, reservation) |> ignore
       @resources.settle_capacity(ledger, quote_reservation) |> ignore
       return Err(Physical(issue))
     }

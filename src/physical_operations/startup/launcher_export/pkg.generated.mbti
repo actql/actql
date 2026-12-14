@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/physical_operations/startup/launcher_export"
+
+// Values
+pub fn first_unsupported_native_library_abi(JsValue, Int32, (Int32) -> JsValue) -> Int32
+
+pub fn native_executable_abi_available(String, JsValue, JsValue) -> Bool
+
+pub fn native_launcher_platform(String, String, JsValue) -> String
+
+pub fn native_library_abi_key(String) -> String
+
+pub fn native_runtime_http_library_name(String, Bool) -> String
+
+pub fn native_runtime_system_dependency(String, String, Bool) -> Bool
+
+pub fn valid_native_abi_version(JsValue) -> Bool
+
+// Errors
+
+// Types and methods
+type JsValue
+
+// Type aliases
+
+// Traits

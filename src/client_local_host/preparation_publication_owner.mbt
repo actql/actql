@@ -399,6 +399,24 @@ fn reserve_program_publication_growth(
 }
 
 ///|
+/// Carry the reached capacity refusal without sampling a later Ledger state.
+pub fn publication_capacity_failure(
+  refusal : @resources.PublicationByteRefusal,
+) -> (String, String)? {
+  let dimension = match refusal.dimension {
+    RetentionLimit => "retained_bytes"
+    ExecutionLimit => "execution_bytes"
+    _ => return None
+  }
+  Some(
+    (
+      "ACTQL_E_EXECUTION_LIMIT",
+      "Publication capacity exceeded: \{dimension} limit (requested \{refusal.requested} additional bytes, \{refusal.available} bytes available, limit \{refusal.limit} bytes)",
+    ),
+  )
+}
+
+///|
 /// Fund the Journal's original Model material on the same adopted Run. Each
 /// returned constructor retains its output on this body through retirement.
 pub fn prepare_installed_node_infer_journal_materials(

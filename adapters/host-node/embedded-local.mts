@@ -43,7 +43,7 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
-import {httpsListenerProgress, isClientSubmitRejection, validClientConnection} from '../../packages/client-wire/index.mjs';
+import {httpsListenerProgress, isClientSubmitRejection, nodeStartupStateRoot, validClientConnection} from '../../packages/client-wire/index.mjs';
 import {createEmbeddedHostRegistry, installedEffectSettlements, installedHostShutdown, managedPreparationRetirementContinuation,
   bindManagedComputeRunObservation, managedComputeUsageReader} from './embedded-local-lifecycle.mjs';
 import {installHttpRequestPreparation} from './http-request-preparation.mjs';
@@ -2170,10 +2170,10 @@ function sameEmbeddedInstallation(left: unknown, right: unknown) {
 
 function localStateRoot() {
   const supplied = process.env.ACTQL_LOCAL_STATE_DIR;
-  if (supplied !== undefined && !supplied) {
-    throw new TypeError('InvalidLocalStateDirectory');
-  }
-  return resolve(supplied ?? join(homedir(), '.local', 'share', 'actql'));
+  const root = nodeStartupStateRoot(supplied !== undefined, supplied ?? '',
+    path => resolve(path), relative => resolve(join(homedir(), relative)));
+  if (root === null) throw new TypeError('InvalidLocalStateDirectory');
+  return root;
 }
 
 // The realization this installed Host runs: source-free values Programs on
@@ -6469,7 +6469,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,
                 dispatch.live(ref) || dispatch.credentialRefusalPending(ref), stopped, stop,
                 stopped === undefined ? undefined : dispatch.failureMessage(ref),
-                dispatch.acceptedForObservation(ref)));
+                dispatch.acceptedForObservation(ref),
+                stopped === undefined ? undefined : dispatch.publicationCapacityFailure(ref)));
               if (typeof wire !== 'string') throw clientOperationError('RunStateObservationUnavailable');
               return Object.freeze({wire, withCurrent: observation.withCurrent});
             }
