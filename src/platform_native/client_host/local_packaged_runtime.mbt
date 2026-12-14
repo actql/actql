@@ -1,6 +1,6 @@
 ///|
 // Physical projection of the existing filesystem Owner, not an authority or
-// compatibility issuer. Only this whole-member reader can construct it.
+// compatibility issuer. Runtime capture owns each physical observation.
 struct NativeLocalPackagedRuntime {
   mut manifest : @host.ClientNativeLocalRuntime?
   mut assets : @host.ClientLocalProductAssets?
@@ -266,13 +266,13 @@ fn local_runtime_retain_root(
 }
 
 ///|
-fn local_runtime_read_member(
+fn local_runtime_capture_member(
   runtime : NativeLocalPackagedRuntime,
   root : @filesystem.Root,
   name : String,
   bytes : Int64,
-  hash : String,
-  collect : Bool,
+  collect~ : Bool,
+  expected_sha256? : String,
   expected_mode~ : Int32? = None,
   allow_empty~ : Bool = false,
 ) -> String raise LocalRuntimeStop {
@@ -291,6 +291,12 @@ fn local_runtime_read_member(
     mode {
     local_runtime_stop(Changed)
   }
+  if !collect && expected_sha256 is None {
+    original.check_current().map_err(issue => Physical(issue))
+    |> local_runtime_result
+    runtime.witnesses.push(original)
+    return ""
+  }
   let reader = match original.open_reader_with_custody() {
     Ok(reader) => reader
     Err(failure) => {
@@ -299,10 +305,12 @@ fn local_runtime_read_member(
     }
   }
   runtime.reader = Some(reader)
-  native_timing_count(16)
-  // Hash every member through the shared bounded incremental implementation.
-  // Physical failures retain this original Reader for the existing cleanup.
-  let hasher = @sha.hasher()
+  // Hash only bytes with an independent digest requirement. Physical failures
+  // retain this original Reader for the existing cleanup.
+  let hasher = expected_sha256.map(_ => {
+    native_timing_count(16)
+    @sha.hasher()
+  })
   // Reader.next returns owned immutable Bytes, independently of its C scratch.
   // Keep a complete metadata chunk directly. Short reads use one destination
   // bounded by the admitted size, rather than growing a byte-at-a-time Array.
@@ -317,12 +325,12 @@ fn local_runtime_read_member(
   while !done {
     let chunk = reader.next(65536).map_err(issue => Physical(issue))
       |> local_runtime_result
-    if !chunk.bytes.is_empty() {
+    if hasher is Some(active) && !chunk.bytes.is_empty() {
       // Attribute the digest transform separately from Reader and component
       // preparation. Empty EOF chunks add no digest work.
       native_timing_begin(31)
       defer native_timing_end(31)
-      @sha.update(hasher, chunk.bytes) catch {
+      @sha.update(active, chunk.bytes) catch {
         _ => local_runtime_stop(Limit)
       }
     }
@@ -351,15 +359,17 @@ fn local_runtime_read_member(
   |> local_runtime_result
   reader.finish().map_err(issue => Physical(issue)) |> local_runtime_result
   runtime.reader = None
-  let digest = {
-    native_timing_begin(31)
-    defer native_timing_end(31)
-    @sha.finish_hex(hasher) catch {
-      _ => local_runtime_stop(Limit)
+  if hasher is Some(active) && expected_sha256 is Some(expected) {
+    let digest = {
+      native_timing_begin(31)
+      defer native_timing_end(31)
+      @sha.finish_hex(active) catch {
+        _ => local_runtime_stop(Limit)
+      }
     }
-  }
-  if digest != hash {
-    local_runtime_stop(Changed)
+    if digest != expected {
+      local_runtime_stop(Changed)
+    }
   }
   original.check_current().map_err(issue => Physical(issue))
   |> local_runtime_result
@@ -382,8 +392,9 @@ fn local_runtime_read_member(
 }
 
 ///|
-/// Same finite recipe and bounded no-follow/generation-pinned reads as the
-/// existing packaged CLI. This observes files; it does not adopt configuration,
+/// Observe the finite installed Runtime with no-follow Root and file
+/// currentness checks and bounded reads for the manifest and contract assets.
+/// This does not adopt configuration,
 /// load a library, grant authority, acquire a Source or create a Run.
 pub fn open_native_local_packaged_runtime(
   root_path : String,
@@ -522,13 +533,13 @@ fn local_runtime_capture(
       .inspect_generation("local-runtime.json")
       .map_err(issue => Physical(issue)),
     ).unwrap_or_else(() => local_runtime_stop(Changed))
-    let wire = local_runtime_read_member(
+    let wire = local_runtime_capture_member(
       runtime,
       root,
       "local-runtime.json",
       generation.size,
-      manifest_sha256,
-      true,
+      collect=true,
+      expected_sha256=manifest_sha256,
     )
     let manifest = @host.admit_client_native_local_runtime(
         wire, source_sha, platform, manifest_sha256,
@@ -562,13 +573,12 @@ fn local_runtime_capture(
         parent_name = parts[0]
       }
       let collect = parts[0] == "data"
-      let body = local_runtime_read_member(
+      let body = local_runtime_capture_member(
         runtime,
         parent,
         parts[1],
         entry.bytes,
-        entry.sha256,
-        collect,
+        collect~,
       )
       if collect {
         bodies[entry.role] = body
@@ -1005,7 +1015,7 @@ extern "C" fn local_runtime_bind_command_member(
 ) -> Bool = "actql_native_client_bind_component_runtime"
 
 ///|
-/// The exact two already hashed members of this same retained Runtime. These
+/// The exact two physically observed members of this retained Runtime. These
 /// observations cannot issue initial control coverage or permit a load without
 /// the original trusted command bootstrap. Retain this Runtime through all
 /// component users; normal close/current rules remain unchanged.

@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn bind_journal_read_funding_js((Bool, String, Int32, Int64, Int32, Int32) -> Bool, (Double) -> Unit, (Int32, Int32, Int32) -> Bool, (Double) -> Unit) -> JsJournalReadFunding
+
 pub fn complete_effect_run_publication_js(JsEffectRunCompletionValue, () -> @js_async.Promise[JsEffectRunCompletionValue], (JsEffectRunCompletionValue) -> @js_async.Promise[@run_publication.ClientEffectPublication[JsEffectRunCompletionValue]]) -> @js_async.Promise[JsEffectRunCompletionValue]
 
 pub fn drive_authorized_result_js(JsResultDeliveryIO) -> @js_async.Promise[JsResultDeliveryRowReply]
@@ -14,6 +16,8 @@ pub fn drive_authorized_result_js(JsResultDeliveryIO) -> @js_async.Promise[JsRes
 pub fn drive_result_delivery_js(JsResultDeliveryIO) -> @js_async.Promise[JsResultDeliveryRowReply]
 
 pub fn feed_durable_result_row_frames(@run_publication.DurableResultRowFrames, Bytes) -> Result[JsDurableResultRows, @run_publication.DurableResultRowFrameIssue]
+
+pub fn journal_read_nonnegative_word64(Double, Double) -> Int64?
 
 pub fn observe_result_delivery_sink_js(Int32, JsResultDeliverySinkReport) -> JsResultDeliverySinkProgress?
 
@@ -39,6 +43,9 @@ type JsDurableResultRows
 pub type JsEffectRunCompletionValue
 
 #external
+pub type JsJournalReadFunding
+
+#external
 pub type JsResultDeliveryIO
 
 #external
@@ -55,6 +62,8 @@ pub type JsResultDeliverySinkReport
 
 // Type aliases
 pub type JsEffectPublicationOutcome = @run_publication.ClientEffectPublication[JsEffectRunCompletionValue]
+
+pub type JsJournalReserveDecode = (Bool, String, Int32, Int64, Int32, Int32) -> Bool
 
 pub type JsPublishEffectOutcome = () -> @js_async.Promise[@run_publication.ClientEffectPublication[JsEffectRunCompletionValue]]
 

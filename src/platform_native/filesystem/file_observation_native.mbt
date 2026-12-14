@@ -191,16 +191,15 @@ extern "C" fn observed_component_member_ffi(
 ) -> NativeObservedComponentMember = "actql_native_filesystem_observed_component_member"
 
 ///|
-/// Internal Runtime assembly only: the caller has already checked the complete
-/// Reader digest against the admitted member. This projection supplies physical
-/// file correspondence; the trusted entry must independently admit its original
-/// initial envelope before any selected load.
+/// Internal Runtime assembly only. This projection couples physical file
+/// correspondence with the admitted manifest's declared digest. The trusted entry
+/// still admits its original initial envelope before any selected load.
 pub fn NativeFileObservation::command_component_member(
   self : NativeFileObservation,
   kind : Int32,
   source : String,
   manifest : String,
-  digest : String,
+  declared_sha256 : String,
 ) -> Result[NativeObservedComponentMember, NativeFilesystemIssue] {
   match self.check_current() {
     Err(issue) => return Err(issue)
@@ -216,7 +215,7 @@ pub fn NativeFileObservation::command_component_member(
       kind,
       @utf8.encode(source),
       @utf8.encode(manifest),
-      @utf8.encode(digest),
+      @utf8.encode(declared_sha256),
     ),
   )
 }
