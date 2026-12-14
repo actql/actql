@@ -240,7 +240,7 @@ async fn run_hubspot_managed_http(
     JsHubSpotHttpValue,
   ],
   consume_metadata : () -> @js_async.Promise[JsHubSpotHttpValue],
-  consume_rows : (String) -> @js_async.Promise[JsHubSpotHttpValue],
+  consume_rows : (String, Int32) -> @js_async.Promise[JsHubSpotHttpValue],
   check_current : () -> @js_async.Promise[JsHubSpotHttpValue],
 ) -> Result[JsHubSpotHttpValue, JsHubSpotHttpValue] {
   if read.started {
@@ -302,7 +302,12 @@ async fn run_hubspot_managed_http(
       page => @catalog.object_page_row_count(page.0),
       page => page.0.next_after,
       async fn(page) {
-        let consume = () => consume_rows(hubspot_http_page_wire(page.1))
+        let consume = () => {
+          consume_rows(
+            hubspot_http_page_wire(page.1),
+            @catalog.object_page_row_count(page.0),
+          )
+        }
         await_hubspot_http(consume).map(_ => ())
       },
       budget_error,
@@ -325,7 +330,7 @@ pub fn hubspot_run_managed_http_read(
     JsHubSpotHttpValue,
   ],
   consume_metadata : () -> @js_async.Promise[JsHubSpotHttpValue],
-  consume_rows : (String) -> @js_async.Promise[JsHubSpotHttpValue],
+  consume_rows : (String, Int32) -> @js_async.Promise[JsHubSpotHttpValue],
   check_current : () -> @js_async.Promise[JsHubSpotHttpValue],
 ) -> @js_async.Promise[JsHubSpotHttpValue] {
   @js_async.Promise::from_async(() => {

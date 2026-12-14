@@ -44,7 +44,11 @@ function fixture(family: Family,{maxTotalRows=3,pages,loseCurrentAfterPage=false
   const context: Context={project:apply,async readPages(prepare){
     while(true){
       const page=await this.readChild(prepare());
-      if(page.rows!==undefined)await this.consumePage(page.rows);
+      if(page.rowsWire!==undefined){
+        const decoded=JSON.parse(page.rowsWire) as readonly unknown[];
+        assert.equal(page.rowCount,decoded.length);
+        await this.consumePage(decoded);
+      }
       else if(!page.done)await this.consumeObservation();
       if(page.done)return;
     }

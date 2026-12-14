@@ -7632,6 +7632,24 @@ pub fn client_installed_source_responses_retain(
 }
 
 ///|
+/// The serial page reader calls this after the latest original's charge is
+/// settled and its page no longer borrows the body. Older borrows can remain.
+#export_name("clientInstalledSourceResponsesRelease")
+pub fn client_installed_source_responses_release(
+  responses : JsInstalledSourceResponses,
+) -> Unit {
+  if responses.managed_originals is Some(originals) &&
+    originals.last() is Some(last) &&
+    physical_equal(last, responses.last) {
+    let absent = absent_installed_source_response()
+    // On JS the backing array can keep a slot after pop.
+    originals[originals.length() - 1] = absent
+    ignore(originals.pop())
+    responses.last = absent
+  }
+}
+
+///|
 #export_name("clientInstalledSourceResponsesLast")
 pub fn client_installed_source_responses_last(
   responses : JsInstalledSourceResponses,
