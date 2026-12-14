@@ -94,16 +94,10 @@ pub fn SqliteRecordLoan::observe(
     return Ok(None)
   }
   let observed_key = sqlite_header_key(header)
-  let revision = sqlite_header_revision(header)
-  let extent = sqlite_header_extent(header)
   guard sqlite_value_is_text(observed_key) &&
-    sqlite_value_is_integer(revision) &&
-    sqlite_value_is_integer(extent) else {
-    return Err(PointHeaderInvalid)
-  }
-  let revision = sqlite_integer_value(revision)
-  let extent = sqlite_integer_value(extent)
-  guard sqlite_text_value(observed_key) == key && revision >= 0L && extent >= 0L else {
+    sqlite_text_value(observed_key) == key &&
+    point_geometry(sqlite_header_revision(header), sqlite_header_extent(header))
+    is Some((revision, extent)) else {
     return Err(PointHeaderInvalid)
   }
   Ok(Some({ revision, body_bytes: extent, }))
@@ -127,11 +121,10 @@ pub fn SqliteRecordLoan::read(
     return Err(PointUnfunded)
   }
   self.require_current()
-  let row = sqlite_point_body(self.body, namespace_name, key, revision, extent)
-  guard !sqlite_row_missing(row) else { return Err(PointChanged) }
-  let body = sqlite_body_value(row)
-  guard sqlite_value_is_bytes(body) else { return Err(PointChanged) }
-  Ok(Some({ revision, body: sqlite_bytes_value(body), }))
+  match copy_original_point(self.body, namespace_name, key, revision, extent) {
+    Some(body) => Ok(Some({ revision, body, }))
+    None => Err(PointChanged)
+  }
 }
 
 ///|
@@ -208,22 +201,16 @@ pub fn SqliteRecordLoan::keys_after(
   self.require_current()
   let rows = match max_key_bytes {
     None => {
-      let scan = self.key_scan_statement(self.key_scan, "record_key")
+      let scan = self.key_scan_statement(self.key_scan, false)
       sqlite_linked_page_rows(scan, namespace_name, after, limit)
     }
     Some(bytes) => {
-      let scan = self.key_scan_statement(
-        self.bounded_key_scan,
-        BOUNDED_RECORD_KEY,
-      )
+      let scan = self.key_scan_statement(self.bounded_key_scan, true)
       sqlite_bounded_key_scan_rows(scan, bytes, namespace_name, after, limit)
     }
   }
   rows.map(row => sqlite_text_value(sqlite_header_key(row)))
 }
-
-///|
-const BOUNDED_RECORD_KEY = "CASE WHEN length(CAST(record_key AS BLOB)) <= ? THEN record_key ELSE '' END AS record_key"
 
 ///|
 /// Read between two exclusive keys using the namespace and key index. An
@@ -239,7 +226,7 @@ pub fn SqliteRecordLoan::keys_between(
   self.require_current()
   let scan = self.key_scan_statement(
     self.bounded_key_range,
-    BOUNDED_RECORD_KEY,
+    true,
     upper_bound=true,
   )
   sqlite_bounded_key_range_rows(
@@ -251,16 +238,15 @@ pub fn SqliteRecordLoan::keys_between(
 fn SqliteRecordLoan::key_scan_statement(
   self : Self,
   cached : Ref[SqliteStatement?],
-  projection : String,
+  max_key : Bool,
   upper_bound~ : Bool = false,
 ) -> SqliteStatement {
   match cached.val {
     Some(statement) => statement
     None => {
-      let upper = if upper_bound { " AND record_key < ?" } else { "" }
       let statement = sqlite_prepare_record(
         self.database,
-        "SELECT \{projection} FROM actql_records WHERE namespace = ? AND record_key > ?\{upper} ORDER BY actql_records.record_key LIMIT ?",
+        @batch.buffered_scan_keys_sql(max_key, upper_bound),
       )
       cached.val = Some(statement)
       statement
@@ -320,9 +306,20 @@ pub fn SqliteRecordWriteLoan::stage(
 ) -> Bool {
   self.records.require_current()
   match expected_revision {
-    None => sqlite_insert_record(self.insert, namespace_name, key, body)
-    Some(revision) =>
-      sqlite_change_record(self.replace, namespace_name, key, revision, body)
+    None => {
+      let mutation : @batch.RecordMutation = InsertRecord
+      mutation.changed_rows(
+        sqlite_insert_record(self.insert, namespace_name, key, body),
+      )
+      is Ok(_)
+    }
+    Some(revision) => {
+      let mutation : @batch.RecordMutation = ReplaceRecord(revision)
+      mutation.changed_rows(
+        sqlite_change_record(self.replace, namespace_name, key, revision, body),
+      )
+      is Ok(_)
+    }
   }
 }
 
@@ -347,9 +344,13 @@ pub fn SqliteRecordWriteLoan::replace_exact_at(
       statement
     }
   }
-  sqlite_replace_exact_record(
-    statement, namespace_name, key, original, revision, body,
+  let mutation : @batch.RecordMutation = ReplaceRecord(original.revision)
+  mutation.changed_rows(
+    sqlite_replace_exact_record(
+      statement, namespace_name, key, original, revision, body,
+    ),
   )
+  is Ok(_)
 }
 
 ///|
@@ -360,13 +361,17 @@ pub fn SqliteRecordWriteLoan::remove_exact(
   original : SqliteRecordPoint,
 ) -> Bool {
   self.records.require_current()
-  sqlite_change_record(
-    self.remove,
-    namespace_name,
-    key,
-    original.revision,
-    original.body,
+  let mutation : @batch.RecordMutation = RemoveRecord(original.revision)
+  mutation.changed_rows(
+    sqlite_change_record(
+      self.remove,
+      namespace_name,
+      key,
+      original.revision,
+      original.body,
+    ),
   )
+  is Ok(_)
 }
 
 ///|
@@ -377,7 +382,11 @@ pub fn SqliteRecordWriteLoan::insert_if_absent(
   body : Bytes,
 ) -> Bool {
   self.records.require_current()
-  sqlite_insert_record(self.insert_if_absent, namespace_name, key, body)
+  let mutation : @batch.RecordMutation = InsertRecord
+  mutation.changed_rows(
+    sqlite_insert_record(self.insert_if_absent, namespace_name, key, body),
+  )
+  is Ok(_)
 }
 
 ///|
@@ -409,14 +418,26 @@ pub fn SqliteRecordWriteLoan::scan_pending_content(
 #export_name("clientBindNodeSqliteRecordPoints")
 pub fn client_bind_node_sqlite_record_points(
   database : SqliteDatabase,
-  header_sql : String,
-  body_sql : String,
-  exact_sql : String,
 ) -> SqlitePointBindings {
-  let header = sqlite_prepare_record(database, header_sql)
+  let header = sqlite_prepare_record(
+    database,
+    @batch.buffered_point_header_sql(false),
+  )
   sqlite_read_integer_columns(header)
-  let body = sqlite_prepare_record(database, body_sql)
-  let exact = sqlite_prepare_record(database, exact_sql)
+  let body = sqlite_prepare_record(
+    database,
+    @batch.buffered_point_copy_sql(false),
+  )
+  let exact = sqlite_prepare_record(database, @batch.select_exact_guards(1))
+  let scan_header = sqlite_prepare_record(
+    database,
+    @batch.buffered_scan_header_sql(),
+  )
+  sqlite_read_integer_columns(scan_header)
+  let scan_body = sqlite_prepare_record(
+    database,
+    @batch.buffered_scan_copy_sql(),
+  )
   let body_slice = Ref(None)
   let linked_page = Ref(None)
   // The connection owns these statements. Each loan still checks its own
@@ -426,6 +447,16 @@ pub fn client_bind_node_sqlite_record_points(
   let bounded_key_range = Ref(None)
   let pending_effect_holdings = Ref(None)
   let replace_exact = Ref(None)
+  let custody : SqlitePointCustody = {
+    database,
+    header,
+    body,
+    singleton_header: Ref(None),
+    singleton_body: Ref(None),
+    scan_header,
+    scan_body,
+    originals: sqlite_create_header_origins(),
+  }
   let bind = current => {
     database,
     header,
@@ -439,20 +470,33 @@ pub fn client_bind_node_sqlite_record_points(
     pending_effect_holdings,
     current,
   }
-  sqlite_point_bindings(header, body, exact, bind, (
-    current,
-    insert,
-    replace,
-    insert_if_absent,
-    remove,
-  ) => {
-    records: bind(current),
-    insert,
-    replace,
-    replace_exact,
-    insert_if_absent,
-    remove,
-  })
+  sqlite_point_bindings(
+    bind,
+    (current, insert, replace, insert_if_absent, remove) => {
+      records: bind(current),
+      insert,
+      replace,
+      replace_exact,
+      insert_if_absent,
+      remove,
+    },
+    (scope, namespace_name, key, kind) => {
+      custody.observe(scope, namespace_name, key, sqlite_read_target(kind))
+    },
+    (scope, namespace_name, key, kind, original) => {
+      custody.copy(
+        scope,
+        namespace_name,
+        key,
+        sqlite_read_target(kind),
+        original,
+      )
+    },
+    (scope, namespace_name, key, revision, extent) => {
+      custody.remember(scope, namespace_name, key, Key, key, revision, extent)
+    },
+    guards => match_original_guards(database, exact, guards),
+  )
 }
 
 ///|
@@ -516,31 +560,72 @@ extern "js" fn sqlite_point_exact(
 ) -> SqliteRow = "(statement, namespaceName, key, revision, body) => statement.get(namespaceName, key, revision, body)"
 
 ///|
-extern "js" fn sqlite_insert_record(
+extern "js" fn sqlite_insert_record_changes(
   statement : SqliteStatement,
   namespace_name : String,
   key : String,
   body : Bytes,
-) -> Bool = "(statement, namespaceName, key, body) => statement.run(namespaceName, key, body).changes === 1"
+) -> SqliteValue = "(statement, namespaceName, key, body) => statement.run(namespaceName, key, body).changes"
 
 ///|
-extern "js" fn sqlite_change_record(
+fn sqlite_insert_record(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  body : Bytes,
+) -> Int64 {
+  sqlite_affected_row_count(
+    sqlite_insert_record_changes(statement, namespace_name, key, body),
+  )
+}
+
+///|
+extern "js" fn sqlite_change_record_changes(
   statement : SqliteStatement,
   namespace_name : String,
   key : String,
   revision : Int64,
   body : Bytes,
-) -> Bool = "(statement, namespaceName, key, revision, body) => statement.run(namespaceName, key, revision, body).changes === 1"
+) -> SqliteValue = "(statement, namespaceName, key, revision, body) => statement.run(namespaceName, key, revision, body).changes"
 
 ///|
-extern "js" fn sqlite_replace_exact_record(
+fn sqlite_change_record(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Int64 {
+  sqlite_affected_row_count(
+    sqlite_change_record_changes(statement, namespace_name, key, revision, body),
+  )
+}
+
+///|
+extern "js" fn sqlite_replace_exact_record_changes(
   statement : SqliteStatement,
   namespace_name : String,
   key : String,
   original : SqliteRecordPoint,
   revision : Int64,
   body : Bytes,
-) -> Bool = "(statement, namespaceName, key, original, revision, body) => statement.run(namespaceName, key, original.revision, original.body, revision, body).changes === 1"
+) -> SqliteValue = "(statement, namespaceName, key, original, revision, body) => statement.run(namespaceName, key, original.revision, original.body, revision, body).changes"
+
+///|
+fn sqlite_replace_exact_record(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  original : SqliteRecordPoint,
+  revision : Int64,
+  body : Bytes,
+) -> Int64 {
+  sqlite_affected_row_count(
+    sqlite_replace_exact_record_changes(
+      statement, namespace_name, key, original, revision, body,
+    ),
+  )
+}
 
 ///|
 extern "js" fn sqlite_row_missing(row : SqliteRow) -> Bool = "(row) => row === undefined"
@@ -577,9 +662,6 @@ extern "js" fn sqlite_bytes_value(value : SqliteValue) -> Bytes = "(value) => va
 
 ///|
 extern "js" fn sqlite_point_bindings(
-  header : SqliteStatement,
-  body : SqliteStatement,
-  exact : SqliteStatement,
   bind : (() -> NodeSqliteLoanIdentity) -> SqliteRecordLoan,
   bind_write : (
     () -> NodeSqliteLoanIdentity,
@@ -588,4 +670,11 @@ extern "js" fn sqlite_point_bindings(
     SqliteStatement,
     SqliteStatement,
   ) -> SqliteRecordWriteLoan,
-) -> SqlitePointBindings = "(header, body, exact, bind, bindWrite) => ({header, body, exact, bind, bindWrite})"
+  observe : (NodeSqliteLoanIdentity, String, String, String) -> SqliteObservedHeader,
+  copy : (NodeSqliteLoanIdentity, String, String, String, SqliteObservedHeader) -> Bytes,
+  remember : (NodeSqliteLoanIdentity, String, String, SqliteValue, SqliteValue) -> SqliteObservedHeader,
+  match_exact : (SqliteExactGuards) -> Bool,
+) -> SqlitePointBindings = "(bind, bindWrite, observe, copy, remember, matchExact) => ({bind, bindWrite, observe, copy, remember, matchExact})"
+
+///|
+extern "js" fn sqlite_affected_row_count(value : SqliteValue) -> Int64 = "(value) => Number.isSafeInteger(value) ? BigInt(value) : -1n"
