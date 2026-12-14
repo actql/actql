@@ -42,7 +42,7 @@ serveManagedExecution(async (request, signal, context) => {
   }
   return {limits: Object.fromEntries(Object.entries(context.resourceLimits)
     .map(([key, value]) => [key, typeof value === 'bigint' ? value.toString() : value]))};
-}, {maxBytes: 4096, maxNodes: 100, maxDepth: 10}, {
+}, {maxBytes: 4096, maxNodes: 100, maxDepth: 10}, runtime, {
   accounting: () => reportTransform(ledger ? runtime.processLedgerUsage(ledger) : emptyProcessUsage()),
   finish: async () => {
     for (const reservation of reservations) checked(runtime.processStopped(ledger, reservation));

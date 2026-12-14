@@ -1,6 +1,7 @@
 // Fixed application assembly. IPC never supplies an executable or module name.
 // This example exercises the product checker and standard Host in the worker;
 // it is not a separate fixture evaluator or an execution-proof constructor.
+import * as runtime from '../../../../../_build/js/release/build/process_host_bridge/process_host_bridge.js';
 import {serveManagedStrategy} from '../../../../host-node/managed-strategy-worker.mjs';
 import {enableNodeCompileCache} from '../../../../host-node/compile-cache.mjs';
 import {prepareExampleText} from './physical-strategy.mjs';
@@ -55,4 +56,4 @@ serveManagedStrategy(async (input: ExampleInput, _signal, context) => {
         planner_observations: plannerObservations} : {})},
       (_, value) => typeof value === 'bigint' ? value.toString() : value))};
   }};
-}, {maxBytes: 1000000, maxNodes: 100000, maxDepth: 64});
+}, {maxBytes: 1000000, maxNodes: 100000, maxDepth: 64}, runtime);

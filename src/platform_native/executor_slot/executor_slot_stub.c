@@ -450,23 +450,20 @@ int32_t actql_executor_slot_spawn_duplex(
     input_descriptor, output_descriptor, -1, NULL);
 }
 
-// -2 still running (non-blocking), exit status 0..255, 256 + signal when
-// terminated by a signal, -1 error.
+// A single waitpid observation: exit status 0..255, 256 + signal, or
+// 512 while running. A negative value carries the original errno.
 int32_t actql_executor_slot_wait(int32_t pid, int32_t block) {
-  if (pid <= 0) return -1;
+  if (pid <= 0) return -EINVAL;
   int status = 0;
-  while (true) {
-    pid_t observed = waitpid((pid_t)pid, &status, block ? 0 : WNOHANG);
-    if (observed == 0) return -2;
-    if (observed < 0) {
-      if (errno == EINTR) continue;
-      return -1;
-    }
-    if (WIFEXITED(status)) return WEXITSTATUS(status);
-    if (WIFSIGNALED(status)) return 256 + WTERMSIG(status);
-    return -1;
-  }
+  pid_t observed = waitpid((pid_t)pid, &status, block ? 0 : WNOHANG);
+  if (observed < 0) return -errno;
+  if (observed == 0) return 512;
+  if (WIFEXITED(status)) return WEXITSTATUS(status);
+  if (WIFSIGNALED(status)) return 256 + WTERMSIG(status);
+  return -EIO;
 }
+
+int32_t actql_executor_slot_interrupted_errno(void) { return EINTR; }
 
 int32_t actql_executor_slot_signal(int32_t pid, int32_t signal_number) {
   if (pid <= 0) return -1;
@@ -501,63 +498,46 @@ static void actql_executor_slot_on_terminate(int signal_number) {
   actql_executor_slot_cleanup_wake = 1;
 }
 
-int32_t actql_executor_slot_install_termination(void) {
-  // A holder that ended closes its channel; a write to it must fail, not
+void actql_executor_slot_ignore_sigpipe(void) {
+  // A holder that ended closes its channel. Writing to it must fail, not
   // stop the control process.
-  signal(SIGPIPE, SIG_IGN);
-  struct sigaction action;
-  memset(&action, 0, sizeof(action));
+  (void)signal(SIGPIPE, SIG_IGN);
+}
+
+int32_t actql_executor_slot_term_signal(void) { return SIGTERM; }
+int32_t actql_executor_slot_int_signal(void) { return SIGINT; }
+
+int32_t actql_executor_slot_register_termination_signal(int32_t signal_number) {
+  struct sigaction action = { 0 };
   action.sa_handler = actql_executor_slot_on_terminate;
   sigemptyset(&action.sa_mask);
-  if (sigaction(SIGTERM, &action, NULL) != 0) return -1;
-  if (sigaction(SIGINT, &action, NULL) != 0) return -1;
-  return 0;
+  return sigaction(signal_number, &action, NULL) == 0 ? 0 : -errno;
 }
 
 int32_t actql_executor_slot_termination_requested(void) {
   return actql_executor_slot_terminate_flag ? 1 : 0;
 }
 
-// A pending holder may lose its input channel. Keep the same process/custody
-// alive without rereading EOF or using the already-true termination flag as a
-// polling condition. Block watched signals before checking/consuming the wake;
-// sigsuspend atomically restores their delivery while waiting.
-int32_t actql_executor_slot_wait_cleanup_signal(void) {
-  sigset_t watched, previous, waiting;
-  sigemptyset(&watched);
-  sigaddset(&watched, SIGTERM);
-  sigaddset(&watched, SIGINT);
-  if (sigprocmask(SIG_BLOCK, &watched, &previous) != 0) return -1;
-  waiting = previous;
+// The caller owns the blocked mask while consuming the wake. Clearing
+// this transport flag does not acknowledge termination or cleanup.
+int32_t actql_executor_slot_take_cleanup_wake(void) {
+  int32_t observed = actql_executor_slot_cleanup_wake;
+  actql_executor_slot_cleanup_wake = 0;
+  return observed;
+}
+
+int32_t actql_executor_slot_suspend_for_cleanup(const sigset_t *previous) {
+  sigset_t waiting = *previous;
   sigdelset(&waiting, SIGTERM);
   sigdelset(&waiting, SIGINT);
-  while (!actql_executor_slot_cleanup_wake) {
-    if (sigsuspend(&waiting) != -1 || errno != EINTR) {
-      (void)sigprocmask(SIG_SETMASK, &previous, NULL);
-      return -1;
-    }
-  }
-  actql_executor_slot_cleanup_wake = 0;
-  if (sigprocmask(SIG_SETMASK, &previous, NULL) != 0) return -1;
-  return 0;
+  int observed = sigsuspend(&waiting);
+  return observed < 0 ? -errno : observed;
 }
 
 // Failure to establish the mask cannot be an ACK or an immediate retry loop.
 // Park without a flag test until a later signal; progress is unconfirmed here.
 int32_t actql_executor_slot_park_cleanup_unconfirmed(void) {
   return pause();
-}
-
-void actql_executor_slot_sleep_ms(int32_t milliseconds) {
-  if (milliseconds <= 0) return;
-  struct timespec remaining = {
-    .tv_sec = milliseconds / 1000,
-    .tv_nsec = (long)(milliseconds % 1000) * 1000000L,
-  };
-  // A termination request interrupts the wait.
-  while (nanosleep(&remaining, &remaining) != 0 && errno == EINTR &&
-         !actql_executor_slot_terminate_flag) {
-  }
 }
 
 // Appends one line and syncs it before returning, for acceptance evidence
@@ -599,26 +579,6 @@ int32_t actql_executor_slot_append_line(
   if (written && fsync(descriptor) != 0) written = false;
   if (close(descriptor) != 0) written = false;
   return written ? 0 : -1;
-}
-
-// Writes one line, newline included by the caller, to standard output
-// unbuffered, so progress reaches a pipe in order even when the process ends
-// abnormally. A line within PIPE_BUF goes out in one atomic write, so another
-// process writing to the same pipe cannot split it. 0 on success.
-int32_t actql_executor_slot_write_stdout_line(
-  moonbit_bytes_t line,
-  int32_t line_length
-) {
-  int32_t offset = 0;
-  while (offset < line_length) {
-    ssize_t count = write(1, line + offset, (size_t)(line_length - offset));
-    if (count < 0) {
-      if (errno == EINTR) continue;
-      return -1;
-    }
-    offset += (int32_t)count;
-  }
-  return 0;
 }
 
 // A one-way channel from the control process to a holder: returns
@@ -683,103 +643,63 @@ int32_t actql_executor_slot_test_reuse_closed_descriptor(int32_t target) {
   return reader;
 }
 
-// Append a suffix of one encoded frame, including its final newline.
-// Nonnegative means the exact number written; -2 means busy/unavailable, and
-// -1 means write failure. The caller retains any unfinished frame and offset.
-int32_t actql_executor_slot_channel_write(
-  int32_t descriptor,
-  int32_t inspection_descriptor,
-  moonbit_bytes_t frame,
-  int32_t frame_length,
-  int32_t offset
-) {
-  if (descriptor < 0 || inspection_descriptor < 0 || offset < 0 ||
-      offset >= frame_length) return -1;
-  if (offset == 0) {
-    int unread = 0;
-    // Inspect the read side without consuming it. Starting another frame
-    // while bytes are unread would accumulate stale repeated offers.
-    if (ioctl(inspection_descriptor, FIONREAD, &unread) != 0 || unread != 0)
-      return -2;
-  }
-  while (true) {
-    ssize_t count = write(descriptor, frame + offset,
-      (size_t)(frame_length - offset));
-    if (count > 0) return (int32_t)count;
-    if (count < 0 && errno == EINTR) continue;
-    if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return -2;
-    return -1;
-  }
+int32_t actql_executor_slot_channel_unread(int32_t descriptor) {
+  int unread = 0;
+  if (ioctl(descriptor, FIONREAD, &unread) != 0) return -errno;
+  return unread;
 }
 
-// Read one line from standard input, at most max_bytes. The first byte of the
-// result is 'L' followed by the line, 'E' at end of input, or 'X' when the
-// line is too long or reading failed.
-moonbit_bytes_t actql_executor_slot_read_input_line(int32_t max_bytes) {
-  if (max_bytes < 1) max_bytes = 1;
-  char *buffer = malloc((size_t)max_bytes + 1);
-  if (buffer == NULL) {
-    moonbit_bytes_t failed = moonbit_make_bytes_raw(1);
-    failed[0] = 'X';
-    return failed;
-  }
-  int32_t length = 0;
-  char status = 'L';
-  sigset_t watched, previous;
+int32_t actql_executor_slot_channel_write(
+  int32_t descriptor, moonbit_bytes_t frame, int32_t length, int32_t offset
+) {
+  if (offset < 0 || offset >= length) return -EINVAL;
+  ssize_t count = write(descriptor, frame + offset, (size_t)(length - offset));
+  return count < 0 ? -errno : (int32_t)count;
+}
+
+int32_t actql_executor_slot_would_block_errno(void) { return EWOULDBLOCK; }
+int32_t actql_executor_slot_again_errno(void) { return EAGAIN; }
+
+sigset_t *actql_executor_slot_begin_input(void) {
+  sigset_t *previous = malloc(sizeof(*previous));
+  if (previous == NULL) return NULL;
+  sigset_t watched;
   sigemptyset(&watched);
   sigaddset(&watched, SIGTERM);
   sigaddset(&watched, SIGINT);
-  bool masked = sigprocmask(SIG_BLOCK, &watched, &previous) == 0;
-  if (!masked) status = 'X';
-  while (masked) {
-    // A request delivered before read must also reach the pending lifetime;
-    // do not block waiting for a second signal merely to interrupt this read.
-    if (actql_executor_slot_terminate_flag) {
-      status = 'X';
-      break;
-    }
-    // Atomically enable the original signal mask while waiting for this same
-    // channel. A signal between the flag check and wait cannot be lost. This
-    // holder is the sole reader; no other thread drains a ready byte.
-    fd_set readable;
-    FD_ZERO(&readable);
-    FD_SET(STDIN_FILENO, &readable);
-    int ready = pselect(1, &readable, NULL, NULL, NULL, &previous);
-    if (ready < 0) {
-      if (errno == EINTR && !actql_executor_slot_terminate_flag) continue;
-      status = 'X';
-      break;
-    }
-    if (actql_executor_slot_terminate_flag) {
-      status = 'X';
-      break;
-    }
-    char byte;
-    ssize_t count = read(0, &byte, 1);
-    if (count < 0) {
-      if (errno == EINTR && !actql_executor_slot_terminate_flag) continue;
-      status = 'X';
-      break;
-    }
-    if (count == 0) {
-      if (length == 0) status = 'E';
-      break;
-    }
-    if (byte == '\n') break;
-    if (length == max_bytes) {
-      status = 'X';
-      break;
-    }
-    buffer[length] = byte;
-    length += 1;
+  if (sigprocmask(SIG_BLOCK, &watched, previous) != 0) {
+    free(previous);
+    return NULL;
   }
-  if (masked && sigprocmask(SIG_SETMASK, &previous, NULL) != 0) status = 'X';
-  int32_t returned = status == 'L' ? length : 0;
-  moonbit_bytes_t result = moonbit_make_bytes_raw(returned + 1);
-  result[0] = (uint8_t)status;
-  if (returned > 0) memcpy(result + 1, buffer, (size_t)returned);
-  free(buffer);
-  return result;
+  return previous;
+}
+
+// Atomically unmask while waiting on the input descriptor. The holder
+// exclusively owns the read end, so no other reader can drain a ready byte.
+int32_t actql_executor_slot_wait_input(const sigset_t *previous) {
+  fd_set readable;
+  FD_ZERO(&readable);
+  FD_SET(STDIN_FILENO, &readable);
+  int observed = pselect(1, &readable, NULL, NULL, NULL, previous);
+  return observed < 0 ? -errno : observed;
+}
+
+// A byte (0..255), EOF (256), or the original errno.
+int32_t actql_executor_slot_read_input_byte(void) {
+  uint8_t byte;
+  ssize_t count = read(STDIN_FILENO, &byte, 1);
+  return count < 0 ? -errno : count == 0 ? 256 : (int32_t)byte;
+}
+
+int32_t actql_executor_slot_end_input(sigset_t *previous) {
+  int status = sigprocmask(SIG_SETMASK, previous, NULL);
+  int error = status == 0 ? 0 : -errno;
+  free(previous);
+  return error;
+}
+
+int32_t actql_executor_slot_has_input_mask(const sigset_t *previous) {
+  return previous != NULL;
 }
 
 // Acceptance evidence only: ends this process at once with SIGKILL, as an

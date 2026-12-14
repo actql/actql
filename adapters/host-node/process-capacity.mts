@@ -1,5 +1,6 @@
 // Installed control Host wiring, not a connector-supplied completion verifier.
 import {prepareManagedExecution, startManagedExecution} from './process-channel.mjs';
+import type {ProcessLifecycleRuntime} from './process-channel.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {snapshotProcessLimits, snapshotProcessUsage, emptyProcessUsage} from './process-accounting.mjs';
 
@@ -21,7 +22,7 @@ type AccountingValue<Kind extends string> = {readonly [accountingIdentity]: Kind
 type Ledger = AccountingValue<'ledger'>;
 type Delegation = AccountingValue<'delegation'>;
 type Reservation = AccountingValue<'reservation'>;
-export type ProcessCapacityRuntime = Readonly<{
+export type ProcessCapacityRuntime = ProcessLifecycleRuntime & Readonly<{
   processLedgerCreate(limits: LedgerLimits): unknown;
   processLedgerUsage(ledger: Ledger): unknown;
   processReserve(ledger: Ledger, retained: bigint, execution: bigint): unknown;
@@ -87,7 +88,7 @@ export async function createManagedProcessHost(limits: unknown) {
       };
       let channel;
       try {
-        channel = await startManagedExecution(prepared, signal, () => {
+        channel = await startManagedExecution(runtime, prepared, signal, () => {
           if (delegation) checked(runtime.processDelegationStarted(ledger, delegation));
           else checked(runtime.processStarted(ledger, reservation!));
         });
