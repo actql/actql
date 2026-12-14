@@ -4,9 +4,6 @@ priv suberror BigQueryHttpFailure {
 }
 
 ///|
-type HttpSendResult = Result[Unit, @node_journal.HostError]
-
-///|
 priv struct RecordedHttpFailure {
   cause : @node_journal.HostError
 }
@@ -18,9 +15,7 @@ priv struct BigQueryHttpRun {
   progress : @http.HttpReadProgress
   mut read : @bigquery_read.Read?
   mut job : @bigquery_read.JobRead?
-  mut processing : Bool
-  mut binding_open : Bool
-  mut transport_bound : Bool
+  lifetime : @query_host.QueryLifetime
   mut last_observation : JsBigQueryHttpValue?
   mut last_exchange : JsBigQueryHttpValue?
   mut recording_failure : RecordedHttpFailure?
@@ -53,13 +48,6 @@ fn refuse_http(code : String) -> BigQueryHttpFailure {
 }
 
 ///|
-async fn BigQueryHttpRun::current(
-  self : Self,
-) -> Unit raise BigQueryHttpFailure {
-  http_ok(await_http_port(self.ports.current))
-}
-
-///|
 fn[Issue] BigQueryHttpRun::record_failure(self : Self, issue : Issue) -> Unit {
   self.recording_failure = Some({ cause: provider_http_error(issue), })
 }
@@ -75,76 +63,72 @@ async fn BigQueryHttpRun::send_request(
   let http_method = @bigquery_read.job_request_method(request)
   let path = @bigquery_read.job_request_path(request)
   let body = @bigquery_read.job_request_body(request)
-  self.current()
-  provider_ok(@bigquery_read.attempt_job_request(job, request))
-  self.progress.attempt()
-  let response = match
-    await_http_port(() => {
-      (self.ports.send)(
-        authorization,
-        http_method,
-        path,
-        body,
-        self.limits.max_request_bytes,
-        self.limits.query.description.max_bytes,
-      )
-    }) {
-    Ok(response) => response
-    Err(cause) => {
-      self.progress.lose_response()
-      match @bigquery_read.mark_job_response_unknown(job, request) {
-        Err(TransportUnknown) | Ok(_) => ()
-        Err(issue) => self.record_failure(issue)
-      }
-      raise HttpFailure(cause)
-    }
-  }
-  self.last_observation = Some(response)
-  let wire = response_body(response)
-  let ticket = provider_ok(
-    @bigquery_read.charge_job_response(
-      job,
-      request,
-      response_status(response),
-      wire,
+  let response = http_ok(
+    @query_host.send_query_request(
+      self.progress,
+      () => await_http_port(self.ports.current),
+      () => {
+        @bigquery_read.attempt_job_request(job, request).map_err(
+          provider_http_error,
+        )
+      },
+      () => {
+        await_http_port(() => {
+          (self.ports.send)(
+            authorization,
+            http_method,
+            path,
+            body,
+            self.limits.max_request_bytes,
+            self.limits.query.description.max_bytes,
+          )
+        })
+      },
+      () => {
+        match @bigquery_read.mark_job_response_unknown(job, request) {
+          Err(TransportUnknown) | Ok(_) => ()
+          Err(issue) => self.record_failure(issue)
+        }
+      },
     ),
   )
-  self.progress.receive(wire.length())
-  self.current()
-  let decoded = match
-    @node_journal.attempt(() => {
-      match @http.http_read_coding(response_encoding(response)) {
-        Some(Identity) => wire
-        Some(Gzip) =>
-          (self.ports.gunzip)(wire, self.limits.query.description.max_bytes)
-        None => {
-          @node_journal.abort_write(
-            @node_journal.coded_error("UnsupportedBigQueryResponseEncoding"),
+  self.last_observation = Some(response)
+  let (wire_sha, decoded_sha) = http_ok(
+    @query_host.admit_query_response(
+      self.progress,
+      response_body(response),
+      () => response_encoding(response),
+      self.limits.query.description.max_bytes,
+      "UnsupportedBigQueryResponseEncoding",
+      {
+        current: () => await_http_port(self.ports.current),
+        charge: wire => {
+          @bigquery_read.charge_job_response(
+            job,
+            request,
+            response_status(response),
+            wire,
+          ).map_err(provider_http_error)
+        },
+        reject: ticket => {
+          match @bigquery_read.reject_job_response(job, ticket) {
+            Err(InvalidResponse) | Ok(_) => ()
+            Err(issue) => self.record_failure(issue)
+          }
+        },
+        accept: (ticket, decoded) => {
+          @bigquery_read.accept_charged_job_response(job, ticket, decoded).map_err(
+            provider_http_error,
           )
-          panic()
-        }
-      }
-    }) {
-    Ok(decoded) => decoded
-    Err(cause) => {
-      match @bigquery_read.reject_job_response(job, ticket) {
-        Err(InvalidResponse) | Ok(_) => ()
-        Err(issue) => self.record_failure(issue)
-      }
-      raise HttpFailure(cause)
-    }
-  }
-  self.progress.decode(decoded.length())
-  self.current()
-  provider_ok(@bigquery_read.accept_charged_job_response(job, ticket, decoded))
+        },
+        gunzip: self.ports.gunzip,
+        sha256: self.ports.sha256,
+      },
+    ),
+  )
   self.last_exchange = Some(
     make_http_exchange(
-      sequence,
-      http_method,
-      path,
-      response,
-      (self.ports.sha256)(wire),
-      (self.ports.sha256)(decoded),
+      sequence, http_method, path, response, wire_sha, decoded_sha,
     ),
   )
 }
@@ -157,25 +141,15 @@ async fn BigQueryHttpRun::submit(
   record : @bigquery_read.JobOriginalRecord,
   initial : JsBigQueryHttpValue,
 ) -> Unit raise BigQueryHttpFailure {
-  if !@bigquery_read.job_original_record_matches_request(job, request, record) {
-    raise refuse_http("ForeignBigQueryOriginalJob")
-  }
-  if !self.progress.open_original() {
-    raise refuse_http("BigQueryOriginalJobAlreadyAttempted")
-  }
-  let pending : Ref[@js_async.Promise[HttpSendResult]?] = Ref(None)
-  let start_send = fn() {
-    if !self.progress.claim_original() {
-      @node_journal.abort_write(
-        @node_journal.coded_error("BigQueryOriginalJobAlreadyAttempted"),
-      )
-    }
-    if !@bigquery_read.job_original_record_matches_request(job, request, record) {
-      @node_journal.abort_write(
-        @node_journal.coded_error("ForeignBigQueryOriginalJob"),
-      )
-    }
-    let send : @js_async.Promise[HttpSendResult] = @js_async.Promise::from_async(() => {
+  let wire = @bigquery_read.job_original_record_wire(record)
+  http_ok(
+    @query_host.submit_original_query(
+      self.progress,
+      () => {
+        @bigquery_read.job_original_record_matches_request(job, request, record)
+      },
+      send => (self.ports.original)(job, request, record, wire, send),
+      async fn() {
         try {
           self.send_request(job, request, initial)
           Ok(())
@@ -183,48 +157,15 @@ async fn BigQueryHttpRun::submit(
           HttpFailure(cause) => Err(cause)
         }
       },
-    )
-    pending.val = Some(send)
-    original_send_handle(send, result => {
-      match result {
-        Ok(_) => ()
-        Err(cause) => @node_journal.abort_write(cause)
-      }
-    })
-  }
-  let wire = @bigquery_read.job_original_record_wire(record)
-  let original_outcome : Result[JsBigQueryHttpValue, @node_journal.HostError] = @node_journal.await_host(
-    (accept, refuse) => {
-      settle_original_port(
-        () => (self.ports.original)(job, request, record, wire, start_send),
-        () => ignore(self.progress.close_original()),
-        accept,
-        refuse,
-      )
-    },
-    cause => cause,
-    @node_journal.coded_error("BigQueryHttpInterrupted"),
-  ) catch {
-    _ => Err(@node_journal.coded_error("BigQueryHttpInterrupted"))
-  }
-  let sent = self.progress.close_original()
-  // Drain the original physical send even when its caller returned or threw.
-  // The callback's error is primary; an unawaited send still retains its error.
-  if pending.val is Some(send) {
-    let result = send.wait() catch {
-      _ => Err(@node_journal.coded_error("BigQueryHttpInterrupted"))
-    }
-    if result is Err(cause) {
-      self.send_failure = Some({ cause, })
-      if original_outcome is Ok(_) {
-        raise HttpFailure(cause)
-      }
-    }
-  }
-  ignore(http_ok(original_outcome))
-  if !sent {
-    raise refuse_http("BigQueryOriginalJobUnresolved")
-  }
+      cause => self.send_failure = Some({ cause, }),
+      {
+        foreign: "ForeignBigQueryOriginalJob",
+        attempted: "BigQueryOriginalJobAlreadyAttempted",
+        interrupted: "BigQueryHttpInterrupted",
+        unresolved: "BigQueryOriginalJobUnresolved",
+      },
+    ),
+  )
 }
 
 ///|
@@ -234,31 +175,29 @@ async fn BigQueryHttpRun::execute(
   row_run : @rows.RowRun,
   original_job : @catalog.QueryJob,
 ) -> JsBigQueryHttpValue raise BigQueryHttpFailure {
-  self.current()
-  let initial = http_ok(await_http_port(self.ports.initial))
-  self.current()
-  http_ok(
-    @node_journal.attempt(() => {
-      (self.ports.open)(initial, self.limits.max_secret_bytes)
+  let (initial, read) = http_ok(
+    @query_host.open_query(self.lifetime, {
+      current: () => await_http_port(self.ports.current),
+      initial: () => await_http_port(self.ports.initial),
+      open: initial => (self.ports.open)(initial, self.limits.max_secret_bytes),
+      borrow: () => {
+        @bigquery_read.borrow_accounted_read(
+          prepared,
+          row_run,
+          original_job,
+          self.limits.query,
+          self.limits.max_pages,
+        ).map_err(provider_http_error)
+      },
+      retain: read => self.read = Some(read),
+      bind: (read, stopped) => {
+        @bigquery_read.bind_borrowed_read_transport(read, stopped).map_err(
+          provider_http_error,
+        )
+      },
+      close: self.ports.close,
     }),
   )
-  self.binding_open = true
-  let read = provider_ok(
-    @bigquery_read.borrow_accounted_read(
-      prepared,
-      row_run,
-      original_job,
-      self.limits.query,
-      self.limits.max_pages,
-    ),
-  )
-  self.read = Some(read)
-  provider_ok(
-    @bigquery_read.bind_borrowed_read_transport(read, () => {
-      (self.ports.close)() && !self.processing
-    }),
-  )
-  self.transport_bound = true
   let job = provider_ok(
     @bigquery_read.prepare_job_read(
       read,
@@ -279,32 +218,32 @@ async fn BigQueryHttpRun::execute(
       max_material_bytes: self.limits.max_request_bytes,
     }),
   )
-  let progression = @http.drive_http_pages(
-    _ => @bigquery_read.next_job_request(job).map_err(provider_http_error),
-    async fn(request, _) {
+  let progression = @http.drive_async_query_job(
+    () => @bigquery_read.next_job_request(job).map_err(provider_http_error),
+    async fn(request) {
       try {
-        let sequence = @bigquery_read.job_request_sequence(request)
-        if sequence == 0 {
-          self.submit(job, request, record, initial)
-        } else {
-          let authorization = http_ok(
-            await_http_port(() => (self.ports.authorization)(sequence, initial)),
-          )
-          self.send_request(job, request, authorization)
-          if @http.http_read_poll_delay(
-              FollowUpReceived,
-              self.limits.poll_delay_ms,
-            )
-            is Some(milliseconds) {
-            http_ok(
-              await_http_port(() => (self.ports.wait_after_read)(milliseconds)),
-            )
-          }
-        }
-        Ok(())
+        self.submit(job, request, record, initial)
+        Ok(@http.ProviderReceived)
       } catch {
         HttpFailure(cause) => Err(cause)
       }
+    },
+    async fn(request) {
+      try {
+        let sequence = @bigquery_read.job_request_sequence(request)
+        let authorization = http_ok(
+          await_http_port(() => (self.ports.authorization)(sequence, initial)),
+        )
+        self.send_request(job, request, authorization)
+        Ok(@http.ProviderReceived)
+      } catch {
+        HttpFailure(cause) => Err(cause)
+      }
+    },
+    AfterFollowUp,
+    self.limits.poll_delay_ms,
+    milliseconds => {
+      await_http_port(() => (self.ports.wait_after_read)(milliseconds))
     },
   ) catch {
     _ => Err(@node_journal.coded_error("BigQueryHttpInterrupted"))
@@ -341,35 +280,29 @@ fn BigQueryHttpRun::finish(
   self : Self,
   execution : Result[JsBigQueryHttpValue, @node_journal.HostError],
 ) -> JsBigQueryHttpValue {
-  if execution is Err(_) && self.read is Some(read) {
-    @bigquery_read.interrupt_result_read(read)
+  let failure = match
+    self.lifetime.finish(self.progress, execution, {
+      interrupt: () => {
+        if self.read is Some(read) {
+          @bigquery_read.interrupt_result_read(read)
+        }
+      },
+      close: self.ports.close,
+      retire: () => if self.read is Some(read) { (self.ports.retire)(read) },
+      remote_done: () => {
+        self.job is Some(job) && @bigquery_read.job_read_remote_done(job)
+      },
+      pending: cause => {
+        match cause {
+          None => @node_journal.coded_error("BigQueryReadCleanupPending")
+          Some(cause) => http_cleanup_error(cause)
+        }
+      },
+    }) {
+    Ok(success) => return success
+    Err(failure) => failure
   }
-  self.processing = false
-  let mut stopped = !self.binding_open
-  let cleanup = @node_journal.attempt(() => {
-    if self.transport_bound {
-      (self.ports.retire)(self.read.unwrap())
-      stopped = true
-    } else {
-      if self.binding_open {
-        stopped = (self.ports.close)()
-      }
-      if self.read is Some(read) {
-        (self.ports.retire)(read)
-      }
-    }
-  })
-  let cause = match execution {
-    Err(cause) => cause
-    Ok(success) =>
-      match cleanup {
-        Ok(_) if stopped => return success
-        Ok(_) => @node_journal.coded_error("BigQueryReadCleanupPending")
-        Err(cause) => http_cleanup_error(cause)
-      }
-  }
-  let done = self.job is Some(job) && @bigquery_read.job_read_remote_done(job)
-  let outcome = match self.progress.end(stopped, done) {
+  let outcome = match failure.outcome {
     NotStarted => "not_started"
     Stopped => "stopped"
     Unknown => "unknown"
@@ -384,8 +317,8 @@ fn BigQueryHttpRun::finish(
   if self.send_failure is Some(failure) {
     details.push(make_http_detail("sendFailure", failure.cause, false))
   }
-  if cleanup is Err(failure) {
-    details.push(make_http_detail("cleanupFailure", failure, false))
+  if failure.cleanup_failure is Some(cause) {
+    details.push(make_http_detail("cleanupFailure", cause, false))
   }
   if self.job is Some(job) {
     let (project, job_id, location) = @catalog.query_job_reference(
@@ -399,7 +332,7 @@ fn BigQueryHttpRun::finish(
       ),
     )
   }
-  make_read_failure(cause, outcome, FixedArray::from_array(details[:]))
+  make_read_failure(failure.cause, outcome, FixedArray::from_array(details[:]))
 }
 
 ///|
@@ -419,9 +352,7 @@ pub fn run_http(
     progress: @http.HttpReadProgress::new(),
     read: None,
     job: None,
-    processing: true,
-    binding_open: false,
-    transport_bound: false,
+    lifetime: @query_host.QueryLifetime::new(),
     last_observation: None,
     last_exchange: None,
     recording_failure: None,

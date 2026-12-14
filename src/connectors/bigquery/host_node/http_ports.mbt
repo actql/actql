@@ -31,27 +31,6 @@ async fn[T] await_http_port(
 }
 
 ///|
-extern "js" fn settle_original_port(
-  action : () -> @js_async.Promise[JsBigQueryHttpValue],
-  close : () -> Unit,
-  accept : (JsBigQueryHttpValue) -> Unit,
-  refuse : (@node_journal.HostError) -> Unit,
-) -> @js_async.Promise[Unit] =
-  #|(action, close, accept, refuse) => Promise.resolve().then(action).then(
-  #|  value => { close(); accept(value); }, error => { close(); refuse(error); })
-
-///|
-extern "js" fn original_send_handle(
-  pending : @js_async.Promise[HttpSendResult],
-  finish : (HttpSendResult) -> Unit,
-) -> @js_async.Promise[Unit] =
-  #|(pending, finish) => {
-  #|  const send = pending.then(finish);
-  #|  void send.catch(() => {});
-  #|  return send;
-  #|}
-
-///|
 extern "js" fn reject_http_run(
   cause : @node_journal.HostError,
 ) -> @js_async.Promise[JsBigQueryHttpValue] =
