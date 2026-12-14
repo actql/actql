@@ -1,5 +1,6 @@
 // Native proposal and request DATA. The existing installed Effect owns the
 // read decision, Preview, claim, physical write and Unknown recovery.
+import type {KintoneBoundedHttpRead, KintoneHttpTarget, KintoneHttpWrite} from '../site/kintone-http-result.mjs';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
@@ -7,7 +8,6 @@ import {freezeInput} from '../../../../packages/sdk/internal/private-source-prep
 import {refusedEffectPreparation} from '../../../host-common/effect-preparation-result.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimeField, runtimeUnboxedReferenceOption} from '../../../host-common/compiler-binding.generated.mjs';
-import {KINTONE_RECORD_CREATE_OPERATION, KINTONE_RECORD_UPDATE_OPERATION} from '../site/kintone-record-write.mjs';
 
 type Options = Readonly<{moon: unknown; mapping: unknown; declaration: unknown; origin: string; appId: string;
   connectorId: string; resource: string; siteBindingCid: string; generationCid: string;
@@ -23,6 +23,9 @@ type Original = {proposal: unknown; lookup: unknown; identity: string; value: un
 type IdentityInput = Readonly<{logicalCid: unknown; requestTag?: unknown; targetBodyCid?: unknown; branch?: unknown; body?: unknown}>;
 type Finalized = Original & {branch: Branch; body: string; requestCid: string; requestTag: string};
 type Bridge = Readonly<{
+  RequireBoundedHttpRead: KintoneBoundedHttpRead;
+  UpsertHttpTarget(branch: Branch, space: string | undefined): KintoneHttpTarget;
+  ClassifyHttpWrite: KintoneHttpWrite;
   KeyUpsertMappingMaterial(mapping: unknown, declaration: unknown): unknown;
   PrepareKeyUpsertProposal(mapping: unknown, selector: string, input: Uint8Array, maxBytes: number, write: unknown, lookup: unknown): unknown;
   KeyUpsertProposalLookup(proposal: unknown): unknown;
@@ -103,6 +106,7 @@ export function createKintoneKeyUpsertRequestAdapter({moon, mapping, declaration
     'KeyUpsertProposalValueWire', 'KeyUpsertProposalBefore', 'KeyUpsertBeforeIdentity',
     'KeyUpsertBeforeWire', 'KeyUpsertBeforeVersionCid', 'FinalizeKeyUpsertRequest',
     'KeyUpsertExecutionMatches', 'KeyUpsertPhysicalRequest', 'RestoreKeyUpsertExecution',
+    'RequireBoundedHttpRead', 'ClassifyHttpWrite', 'UpsertHttpTarget',
     'KeyUpsertResponse', 'KeyUpsertOutcome', 'KeyUpsertOutcomeWire',
     'KeyUpsertOutcomeUsesRequest', 'KeyUpsertOutcomeResponseSha256',
     'LookupLimits', 'LookupApp', 'LookupBody', 'LookupRecheckForm', 'LookupResponse',
@@ -115,9 +119,9 @@ export function createKintoneKeyUpsertRequestAdapter({moon, mapping, declaration
       runtimeField(originalMapping, 4) !== connectorId || runtimeField(originalMapping, 5) !== resource) {
     fail('ForeignKintoneKeyUpsertMapping');
   }
-  const prefix = guestSpaceId === undefined ? '/k/v1/' : '/k/guest/' + guestSpaceId + '/v1/';
+  const {path} = native.UpsertHttpTarget('update', guestSpaceId);
   const binding = Object.freeze({connectorId, origin, appId, resource, siteBindingCid, generationCid,
-    mappingRef, mappingCid, key, path: prefix + 'records.json', codec: recoveryVersion});
+    mappingRef, mappingCid, key, path, codec: recoveryVersion});
   const mutation = (bytes: number) => native.MutationLimits(1, policy.maxIdentityBytes, policy.maxComparisonWork,
     bytes, policy.maxNodes, policy.maxDepth);
   const requestLimits = mutation(policy.maxRequestBytes), beforeLimits = mutation(policy.maxResponseBytes);
@@ -153,9 +157,8 @@ export function createKintoneKeyUpsertRequestAdapter({moon, mapping, declaration
     return lookup;
   };
   const responseBytes = (observation: Observation) => {
-    if (observation?.statusCode !== 200 || !(observation.body instanceof Uint8Array) ||
-        observation.body.byteLength > policy.maxResponseBytes) fail('InvalidKintoneKeyUpsertObservation');
-    return observation.body;
+    return native.RequireBoundedHttpRead(observation?.statusCode, () => observation?.body,
+      policy.maxResponseBytes, 'InvalidKintoneKeyUpsertObservation');
   };
   const target = (before: unknown, identity: string) => {
     const beforeWire = runtimeUnboxedReferenceOption(native.KeyUpsertBeforeWire(before));
@@ -232,27 +235,25 @@ export function createKintoneKeyUpsertRequestAdapter({moon, mapping, declaration
       if (finalized(request).requestTag !== requestTag) fail('KintoneKeyUpsertRequestTagMismatch');
     },
     writeRequest(request: unknown) {
-      const original = finalized(request), insert = original.branch === 'create';
-      return Object.freeze({operation: insert ? KINTONE_RECORD_CREATE_OPERATION : KINTONE_RECORD_UPDATE_OPERATION,
-        method: (insert ? 'POST' : 'PUT') as 'POST' | 'PUT', path: binding.path, body: original.body});
+      const original = finalized(request), target = native.UpsertHttpTarget(original.branch, guestSpaceId);
+      return Object.freeze({operation: target.operation, method: target.method, path: target.path, body: original.body});
     },
     projectResponse(request: unknown, observation: Observation) {
       const original = finalized(request);
       if (!Number.isInteger(observation?.statusCode) || !(observation.body instanceof Uint8Array) ||
           observation.body.byteLength > policy.maxResponseBytes) fail('InvalidKintoneKeyUpsertObservation');
-      try {
+      const bytes = observation.body;
+      return native.ClassifyHttpWrite(observation.statusCode!, observation, () => {
         const response = checked(native.KeyUpsertResponse(original.native, observation.statusCode!,
-          observation.body, beforeLimits));
+          bytes, beforeLimits));
         const projected = checked(native.KeyUpsertOutcome(original.native, response, beforeLimits));
         if (!native.KeyUpsertOutcomeUsesRequest(projected, original.native) ||
-            'sha256:' + native.KeyUpsertOutcomeResponseSha256(projected) !== digest(observation.body)) {
+            'sha256:' + native.KeyUpsertOutcomeResponseSha256(projected) !== digest(bytes)) {
           fail('ForeignKintoneKeyUpsertResponse');
         }
         return Object.freeze({kind: 'typed-success-response', projected,
           outcome: JSON.parse(native.KeyUpsertOutcomeWire(projected))});
-      } catch (cause) {
-        return Object.freeze({kind: 'unclassified-response', observation, cause});
-      }
+      });
     },
     savedWire(request: unknown) {
       const original = finalized(request);

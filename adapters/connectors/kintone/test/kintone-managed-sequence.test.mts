@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {kintoneManagedHttpFixturePorts} from './kintone-managed-http.fixture.mjs';
 import {createKintoneManagedSequence} from '../site/kintone-managed-sequence.mjs';
 
 type Prepare = ReturnType<typeof createKintoneManagedSequence>;
@@ -16,6 +17,7 @@ function fixture({complete=true,finalFormFailure=false}={}){
   let forms=0,pages=0,retired=0,previous: object={},sequence: Sequence;
   const initial=previous;
   const moon={
+    ...kintoneManagedHttpFixturePorts,
     clientProgramKintoneAdoptManagedBorrow(original: unknown,value: unknown){assert.equal(original,declaration);assert.equal(value,borrow);return ok(read);},
     clientProgramKintoneManagedColumns(value: unknown){assert.equal(value,read);return columns;},
     clientProgramKintoneManagedFormRequest(value: unknown){assert.equal(value,read);return ok('{"app":"12"}');},
