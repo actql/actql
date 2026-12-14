@@ -3,6 +3,9 @@
 declare module '*_build/js/release/build/connectors/salesforce/host_node/host_node.js' {
   type Loaded = typeof import('../host/installed-salesforce-site.mjs').loadInstalledSalesforceSite;
   type Runtime = NonNullable<Parameters<Loaded>[1]>['salesforceMoon'];
+  type TargetRuntime = Parameters<typeof import('../site/salesforce-target-observation.mjs').observeSalesforceTargetSet>[0]['moon'];
+  export const salesforceDriveTargetHttp: TargetRuntime['salesforceDriveTargetHttp'];
+  export const salesforceHttpTargetLimitsValid: TargetRuntime['salesforceHttpTargetLimitsValid'];
   type Rebuild = typeof import('../host/salesforce-effect-request-recovery.mjs').recoverCapturedSalesforceSingleRequests;
   export const salesforceCatalogObservationJson: Runtime['salesforceCatalogObservationJson'];
   export const salesforcePrepareReadProjection: Runtime['salesforcePrepareReadProjection'];

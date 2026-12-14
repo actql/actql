@@ -1,3 +1,4 @@
+import {salesforceHttpInt32} from './salesforce-http-boundary.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {invocationBindingsMatch, invokeScopedCredentialOperation, ownInvocationContext,
   ownInvocationLimits} from
@@ -20,6 +21,15 @@ type CredentialFacts = Parameters<RunOriginal[3]>[0];
 type CallResource = (input: Parameters<typeof callHttpsCredentialResource>[0]) => Response | PromiseLike<Response>;
 type TargetLimits = Readonly<{maxResponseBytes: number; maxNodes: number; maxDepth: number; maxIdentityBytes: number}>;
 type TargetRuntime = Readonly<{
+  salesforceAuthorizeTargetObservationHttp(request: unknown, catalog: unknown, credential: unknown,
+    scope: unknown, conditional: boolean): unknown;
+  salesforceProjectTargetHttpObservation(request: unknown, response: unknown, body: Uint8Array,
+    bytes: number, nodes: number, depth: number, identityBytes: number): unknown;
+  salesforceHttpTargetLimitsValid(bytes: number, nodes: number, depth: number, identityBytes: number): boolean;
+  salesforceDriveTargetHttp(members: readonly Member[], maxMembers: number, maxRows: number, maxTotalBytes: number,
+    checkCurrent: () => void, capture: (member: Member) => OwnedMember,
+    read: (member: OwnedMember, row: number, cap: number) => Promise<Observed>):
+      Promise<Readonly<{ok: true; observations: readonly (readonly Observed[])[]}> | Readonly<{ok: false; cause: unknown}>>;
   salesforceSingleWriteRequestMethod(request: unknown): string;
   salesforceSingleWriteRequestOrgId(request: unknown): string;
   salesforceSingleWriteRequestGrantOperation(request: unknown): string;
@@ -57,6 +67,9 @@ type Member = Readonly<{
   readChild?(authorization: SalesforceReadAuthorization, input: Parameters<CallResource>[0],
     rowIndex: number): ReturnType<CallResource>;
 }>;
+type OwnedMember = Readonly<{requests: readonly unknown[]; currentCatalog: unknown;
+  credential: Credential; limits: TargetLimits; authorizationForRow: Member['authorizationForRow'];
+  readChild: Member['readChild']}>;
 type TargetSet = Readonly<{moon: TargetRuntime; members: readonly Member[];
   maxMembers: number; maxRows: number; maxTotalResponseBytes: number; signal?: AbortSignal}>;
 
@@ -66,15 +79,12 @@ const fail: (code: string) => never = code => {
 // Membership is issued only by the actual Account read below, never by a
 // restored Catalog, copied response, ETag string or equal content identity.
 const accountTargetOriginals = new WeakMap<Observed, AccountOriginal>();
-const validLimits = (limits: TargetLimits) =>
-  Number.isSafeInteger(limits?.maxResponseBytes) &&
-  limits.maxResponseBytes >= 1 && limits.maxResponseBytes <= 1_000_000 &&
-  Number.isSafeInteger(limits.maxNodes) &&
-  limits.maxNodes >= 1 && limits.maxNodes <= 100_000 &&
-  Number.isSafeInteger(limits.maxDepth) &&
-  limits.maxDepth >= 1 && limits.maxDepth <= 64 &&
-  Number.isSafeInteger(limits.maxIdentityBytes) &&
-  limits.maxIdentityBytes >= 1 && limits.maxIdentityBytes <= 1_000_000;
+const validLimits = (moon: TargetRuntime, limits: TargetLimits) =>
+  salesforceHttpInt32(limits?.maxResponseBytes) && salesforceHttpInt32(limits.maxNodes) &&
+  salesforceHttpInt32(limits.maxDepth) && salesforceHttpInt32(limits.maxIdentityBytes) &&
+  moon.salesforceHttpTargetLimitsValid(limits.maxResponseBytes, limits.maxNodes, limits.maxDepth, limits.maxIdentityBytes);
+type TargetHttpRequest = Readonly<{operation: string; method: 'GET'; path: string; retainOriginal: boolean;
+  headers?: Parameters<typeof invokeScopedCredentialOperation>[0]['headers']; responseHeaders?: Parameters<typeof invokeScopedCredentialOperation>[0]['responseHeaders']}>;
 
 // Acquire bounded physical bytes for a prospective update-side Preview.
 // This is neither a target guard nor evidence that a write may be sent. The
@@ -86,70 +96,32 @@ async function observeSingleTarget({
 }: TargetOptions, accountConditional: boolean) {
   if (!moon || !request || !currentCatalog || !authorization?.grant ||
       !credential || typeof callResource !== 'function' ||
-      !validLimits(limits)) {
+      !validLimits(moon, limits)) {
     fail('InvalidSalesforceTargetObservation');
   }
   const context = ownInvocationContext({authorization, credential, limits,
     callbacks: {callResource}}) as Context;
   const scope = context.scope;
-  if (moon.salesforceSingleWriteRequestMethod(request) !== 'PATCH' ||
-      scope.operation !== 'salesforce:record:observe' ||
-      !matchesSalesforceCredentialOrg(context.credential,
-        moon.salesforceSingleWriteRequestOrgId(request)) ||
-      !moon.salesforceSingleWriteRequestScopeMatches(
-        request, scope.namespaceId, scope.principal, scope.environment,
-        scope.siteKey, scope.siteGeneration, scope.connectorRegistration,
-        scope.connectorRevision, scope.resourceOrigin,
-        scope.runInvocationCid, scope.dispatchRequestCid)) {
-    fail('ForeignSalesforceTargetObservation');
-  }
-  checked(moon.salesforceRecheckSingleWriteRequest(request, currentCatalog));
-  if (accountConditional &&
-      // The checked SingleWriteRequest Owner derives this exact object/Id path.
-      // External-ID and collection routes cannot satisfy this profile.
-      (!/^\/services\/data\/v[1-9][0-9]*\.[0-9]+\/sobjects\/Account\/[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/u
-        .test(moon.salesforceSingleWriteRequestPath(request)) ||
-       moon.salesforceSingleWriteRequestGrantOperation(request) !== 'salesforce:record:update')) {
-    fail('SalesforceAccountConditionalProfileUnavailable');
-  }
-  const useProjection = accountConditional ? context.credential.control.useProjection : undefined;
-  const grantIdentity = accountConditional ? context.credential.control.identity : undefined;
-  const expectedGrantCid = accountConditional
+  const {retainOriginal, ...http} = checked(moon.salesforceAuthorizeTargetObservationHttp(
+    request, currentCatalog, context.credential, scope, accountConditional)) as TargetHttpRequest;
+  const useProjection = retainOriginal ? context.credential.control.useProjection : undefined;
+  const grantIdentity = retainOriginal ? context.credential.control.identity : undefined;
+  const expectedGrantCid = retainOriginal
     ? Reflect.apply(grantIdentity!, context.credential.control, [context.authorization.grant]) : undefined;
   signal?.throwIfAborted();
   const response = await invokeScopedCredentialOperation({
     authorization: context.authorization,
-    credential: accountConditional ? {...context.credential,
+    credential: retainOriginal ? {...context.credential,
       retainRunResponseOriginal: true} : context.credential,
     callResource: context.callbacks.callResource,
-    operation: 'salesforce:record:observe', method: 'GET',
-    path: moon.salesforceSingleWriteRequestPath(request),
-    ...(accountConditional ? {
-      headers: [['accept', 'application/json'], ['accept-encoding', 'identity']],
-      responseHeaders: ['etag', 'content-encoding'],
-    } : {}),
+    ...http,
     maxResponseBytes: context.limits.maxResponseBytes,
     signal,
   }) as Response;
-  if (response.statusCode !== 200 && response.statusCode !== 404) {
-    fail('SalesforceTargetObservationRejected');
-  }
-  // A 404, especially on an external-ID path, is not proof that the
-  // approved target was absent. Only a verified 200 yields a version guard.
-  const record = response.statusCode === 200 ? checked(
-    moon.salesforcePrepareTargetObservation(
-      request, response.statusCode, response.body,
-      context.limits.maxResponseBytes, context.limits.maxNodes,
-      context.limits.maxDepth, context.limits.maxIdentityBytes)) : undefined;
-  const observed: Observed = Object.freeze({
-    request, useCid: response.useCid, statusCode: response.statusCode as 200 | 404,
-    body: response.body, record,
-    versionCid: record === undefined ? undefined :
-      moon.salesforceTargetObservationVersionCid(record),
-    beforeWire: record === undefined ? undefined :
-      moon.salesforceTargetObservationBeforeValueWire(record),
-  });
-  if (accountConditional) {
+  const observed = checked(moon.salesforceProjectTargetHttpObservation(
+    request, response, response.body, context.limits.maxResponseBytes,
+    context.limits.maxNodes, context.limits.maxDepth, context.limits.maxIdentityBytes)) as Observed;
+  if (retainOriginal) {
     accountTargetOriginals.set(observed, {moon, request, currentCatalog,
       control: context.credential.control, journal: context.credential.journal,
       scope: context.scope, expectedGrantCid, expectedUseId: context.authorization.useId,
@@ -253,67 +225,36 @@ export function retireSalesforceAccountTargetOriginal(observed: Observed) {
 export async function observeSalesforceTargetSet({
   moon, members, maxMembers, maxRows, maxTotalResponseBytes, signal,
 }: TargetSet) {
-  if (!moon || !Array.isArray(members) || members.length === 0 ||
-      !Number.isSafeInteger(maxMembers) || maxMembers < 1 ||
-      maxMembers > 1024 ||
-      members.length > maxMembers || !Number.isSafeInteger(maxRows) ||
-      maxRows < 1 || maxRows > 100_000 ||
-      !Number.isSafeInteger(maxTotalResponseBytes) ||
-      maxTotalResponseBytes < 1 || maxTotalResponseBytes > 100_000_000) {
+  if (!moon || !Array.isArray(members) || !salesforceHttpInt32(maxMembers) ||
+      !salesforceHttpInt32(maxRows) || !salesforceHttpInt32(maxTotalResponseBytes)) {
     fail('InvalidSalesforceTargetSet');
   }
-  let totalRows = 0;
-  const owned = members.map((member: Member) => {
-    const readChild = member?.readChild;
-    if (!Array.isArray(member?.requests) ||
-        member.requests.length === 0 ||
-        typeof member.authorizationForRow !== 'function' ||
-        readChild !== undefined && typeof readChild !== 'function' ||
-        !member.currentCatalog || !member.credential ||
-        !validLimits(member.limits)) {
-      fail('InvalidSalesforceTargetSet');
-    }
-    totalRows += member.requests.length;
-    if (totalRows > maxRows) fail('InvalidSalesforceTargetSet');
-    return Object.freeze({
-      requests: Object.freeze([...member.requests]),
-      currentCatalog: member.currentCatalog,
-      authorizationForRow: member.authorizationForRow,
-      // Retain the original callback and receiver before the first await. The
-      // shared owner still admits and retains its original physical child.
-      readChild: readChild === undefined ? undefined
-        : (...args: Parameters<NonNullable<Member['readChild']>>) => Reflect.apply(readChild, member, args),
-      credential: Object.freeze({...member.credential}),
-      limits: ownInvocationLimits(member.limits) as TargetLimits,
-    });
-  });
-  const observations = [];
-  let observedBytes = 0;
-  for (let memberIndex = 0; memberIndex < owned.length; memberIndex++) {
-    const member = owned[memberIndex];
-    const rows = [];
-    for (let rowIndex = 0; rowIndex < member.requests.length; rowIndex++) {
-      signal?.throwIfAborted();
-      const remaining = maxTotalResponseBytes - observedBytes;
-      if (remaining < 1) fail('SalesforceTargetSetByteLimit');
+  const observed = await moon.salesforceDriveTargetHttp(members, maxMembers, maxRows, maxTotalResponseBytes,
+    () => signal?.throwIfAborted(),
+    member => {
+      const readChild = member?.readChild;
+      if (!Array.isArray(member?.requests) || typeof member.authorizationForRow !== 'function' ||
+          readChild !== undefined && typeof readChild !== 'function' ||
+          !member.currentCatalog || !member.credential || !validLimits(moon, member.limits)) {
+        fail('InvalidSalesforceTargetSet');
+      }
+      return Object.freeze({
+        requests: Object.freeze([...member.requests]), currentCatalog: member.currentCatalog,
+        authorizationForRow: member.authorizationForRow,
+        readChild: readChild === undefined ? undefined
+          : (...args: Parameters<NonNullable<Member['readChild']>>) => Reflect.apply(readChild, member, args),
+        credential: Object.freeze({...member.credential}),
+        limits: ownInvocationLimits(member.limits) as TargetLimits,
+      });
+    },
+    async (member, rowIndex, maxResponseBytes) => {
       const authorization = await member.authorizationForRow(rowIndex);
-      const observed = await observeSalesforceSingleTarget({
-        moon, request: member.requests[rowIndex],
-        currentCatalog: member.currentCatalog,
-        authorization, credential: member.credential,
+      return observeSalesforceSingleTarget({moon, request: member.requests[rowIndex],
+        currentCatalog: member.currentCatalog, authorization, credential: member.credential,
         ...(member.readChild === undefined ? {} : {callResource: input =>
           member.readChild!(authorization, input, rowIndex)}),
-        limits: {...member.limits,
-          maxResponseBytes: Math.min(member.limits.maxResponseBytes,
-            remaining)}, signal,
-      });
-      observedBytes += observed.body.byteLength;
-      if (observed.versionCid === undefined) {
-        fail('UnresolvedSalesforceTarget');
-      }
-      rows.push(observed);
-    }
-    observations.push(Object.freeze(rows));
-  }
-  return Object.freeze(observations);
+        limits: {...member.limits, maxResponseBytes}, signal});
+    });
+  if (!observed.ok) throw observed.cause;
+  return observed.observations;
 }
