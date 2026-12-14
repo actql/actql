@@ -444,7 +444,11 @@ async fn execute_native_local_adoption(
     ignore(original.select_operator_host(matches, false))
   }
   let profile = original.project.bind(project => project.profile)
-  if profile != Some("mock") && local_project_execution_operation(operation) {
+  // Portable Model projects report the connection after admitting their
+  // installed bindings in local_command_project_environment.
+  if profile != Some("mock") &&
+    !(original.project is Some(project) && project.portable_model is Some(_)) &&
+    local_project_execution_operation(operation) {
     local_project_report_connection(profile, "LOCAL", settings.connection)
   }
   // The operator selects installation originals separately from submitted
