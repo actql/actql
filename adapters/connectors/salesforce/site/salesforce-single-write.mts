@@ -2,6 +2,7 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {matchesSalesforceCredentialOrg} from
   './salesforce-credential-binding.mjs';
+import {salesforceHttpInt32} from './salesforce-http-boundary.mjs';
 import {invokeScopedCredentialOperation, ownInvocationContext} from
   '../../../host-common/owned-invocation-context.mjs';
 
@@ -22,7 +23,8 @@ export type SalesforceUntypedWriteReply =
 type SalesforceSingleWriteReply = SalesforceUntypedWriteReply |
   Readonly<{kind: 'typed-failure-response'; observation: SalesforceWriteObservation; response: unknown}> |
   Readonly<{kind: 'typed-success-response'; observation: SalesforceWriteObservation; response: unknown; result: unknown}>;
-type Runtime = Readonly<{
+type Runtime = SalesforceWriteHttpLimitsRuntime & Readonly<{
+  salesforceAuthorizeSingleWriteHttp(request: unknown, current: unknown, credential: unknown, scope: unknown): unknown;
   salesforceClassifySingleWriteObservation(request: unknown, status: number, body: Uint8Array,
     bytes: number, nodes: number, depth: number, observation: SalesforceWriteObservation): SalesforceSingleWriteReply;
   salesforceSingleWriteRequestGrantOperation(request: unknown): string;
@@ -36,7 +38,17 @@ type Runtime = Readonly<{
 type Projection = Readonly<{moon: Runtime; request: unknown; observation: SalesforceWriteObservation; limits: SalesforceWriteLimits}>;
 type Write = SalesforceWriteInvocation<Runtime, SalesforceWriteLimits>;
 
-const count = (value: number) => Number.isSafeInteger(value) && value > 0;
+export type SalesforceWriteHttpRequest = Readonly<{operation: string; method: string; path: string; body: string}>;
+export type SalesforceWriteHttpLimitsRuntime = Readonly<{
+  salesforceHttpWriteLimitsValid(bytes: number, nodes: number, depth: number, rows: number, collections: boolean): boolean;
+  salesforceHttpWriteRequestBytesValid(maxBytes: number): boolean;
+}>;
+export function ownSalesforceWriteHttpLimits(moon: SalesforceWriteHttpLimitsRuntime,
+  limits: SalesforceWriteLimits, rows: number, collections: boolean) {
+  return salesforceHttpInt32(limits.maxResponseBytes) && salesforceHttpInt32(limits.maxNodes) &&
+    salesforceHttpInt32(limits.maxDepth) && salesforceHttpInt32(rows) &&
+    moon.salesforceHttpWriteLimitsValid(limits.maxResponseBytes, limits.maxNodes, limits.maxDepth, rows, collections);
+}
 const fail: (code: string) => never = code => {
   throw Object.assign(new Error(code), {code});
 };
@@ -47,9 +59,7 @@ export function projectSalesforceSingleObservation({
   moon, request, observation, limits,
 }: Projection) {
   if (!moon || !request || !observation || !limits ||
-      !count(limits.maxResponseBytes) || limits.maxResponseBytes > 1_000_000 ||
-      !count(limits.maxNodes) || limits.maxNodes > 1000 ||
-      !count(limits.maxDepth) || limits.maxDepth > 32 ||
+      !ownSalesforceWriteHttpLimits(moon, limits, 1, false) ||
       !Number.isSafeInteger(observation.statusCode) ||
       observation.statusCode! < 100 || observation.statusCode! > 599 ||
       !(observation.body instanceof Uint8Array)) {
@@ -77,37 +87,20 @@ export async function sendRawSalesforceSingleRecord({
       authorization.useId.length === 0 || !authorization.scope ||
       !credential || typeof credential !== 'object' ||
       typeof callResource !== 'function' || !limits ||
-      !count(limits.maxRequestBytes) || limits.maxRequestBytes > 1_000_000 ||
-      !count(limits.maxResponseBytes) ||
-      limits.maxResponseBytes > 1_000_000 ||
-      !count(limits.maxNodes) || limits.maxNodes > 1000 ||
-      !count(limits.maxDepth) || limits.maxDepth > 32) {
+      !salesforceHttpInt32(limits.maxRequestBytes) ||
+      !moon.salesforceHttpWriteRequestBytesValid(limits.maxRequestBytes) ||
+      !ownSalesforceWriteHttpLimits(moon, limits, 1, false)) {
     fail('InvalidSalesforceSingleWrite');
   }
   const context = ownInvocationContext({authorization, credential, limits,
     callbacks: {callResource}});
-  const scope = context.scope as SalesforceWriteScope;
-  const operation = moon.salesforceSingleWriteRequestGrantOperation(request);
-  if (!matchesSalesforceCredentialOrg(credential,
-      moon.salesforceSingleWriteRequestOrgId(request)) ||
-      scope.operation !== operation ||
-      !moon.salesforceSingleWriteRequestScopeMatches(
-        request, scope.namespaceId, scope.principal, scope.environment,
-        scope.siteKey, scope.siteGeneration, scope.connectorRegistration,
-        scope.connectorRevision, scope.resourceOrigin, scope.runInvocationCid,
-        scope.dispatchRequestCid)) {
-    fail('ForeignSalesforceSingleWrite');
-  }
-  checked(moon.salesforceRecheckSingleWriteRequest(
-    request, currentObservation));
+  const http = checked(moon.salesforceAuthorizeSingleWriteHttp(
+    request, currentObservation, context.credential, context.scope)) as SalesforceWriteHttpRequest;
   signal?.throwIfAborted();
   const response = await invokeScopedCredentialOperation({
     authorization: context.authorization,
     credential: context.credential,
-    callResource: context.callbacks.callResource, operation,
-    method: moon.salesforceSingleWriteRequestMethod(request),
-    path: moon.salesforceSingleWriteRequestPath(request),
-    body: moon.salesforceSingleWriteRequestBody(request),
+    callResource: context.callbacks.callResource, ...http,
     maxRequestBytes: context.limits.maxRequestBytes as number,
     maxResponseBytes: context.limits.maxResponseBytes as number,
     signal,

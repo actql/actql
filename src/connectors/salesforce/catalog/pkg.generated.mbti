@@ -17,6 +17,12 @@ pub fn acknowledge_query_page(QueryRead, QueryPage) -> Result[Unit, QueryReadIss
 
 pub fn address_component_role_bounds() -> (Int32, Int32)
 
+pub fn authorize_collection_write_http(WriteCollectionRequest, CatalogObservation, String, SalesforceHttpScope, Int32) -> Result[SalesforceHttpRequest, SalesforceHttpAdmissionIssue]
+
+pub fn authorize_single_write_http(SingleWriteRequest, CatalogObservation, String, SalesforceHttpScope) -> Result[SalesforceHttpRequest, SalesforceHttpAdmissionIssue]
+
+pub fn authorize_target_observation_http(SingleWriteRequest, CatalogObservation, String, SalesforceHttpScope, Bool) -> Result[SalesforceHttpRequest, SalesforceHttpAdmissionIssue]
+
 pub fn begin_catalog_sync(ResourceListing) -> CatalogSync
 
 pub fn begin_named_catalog_sync(Array[String]) -> Result[CatalogSync, ListingIssue]
@@ -99,6 +105,12 @@ pub fn generate_local_static_declaration(CatalogObservation, LocalCatalogObserva
 
 pub fn generate_static_declaration(CatalogObservation, CatalogObservationBinding, SalesforceImplementation, String, Array[String], DeclarationLimits) -> Result[StaticDeclaration, DeclarationIssue]
 
+pub fn http_target_limits_valid(TargetObservationLimits) -> Bool
+
+pub fn http_write_limits_valid(WriteCollectionResponseLimits, Bool) -> Bool
+
+pub fn http_write_request_bytes_valid(Int32) -> Bool
+
 pub fn interrupt_query_read(QueryRead) -> Bool
 
 pub fn local_target_read_request_binding(LocalTargetReadRequest) -> LocalCatalogObservationBinding
@@ -162,6 +174,8 @@ pub fn project_resource_listing(Bytes, ListLimits) -> Result[ResourceListing, Li
 pub fn project_resource_listing_for(Bytes, ListLimits, Array[String]) -> Result[ResourceListing, ListingIssue]
 
 pub fn project_single_effect_outcome(WriteSingleResponse, String, Int32, Int32, Int32) -> Result[WriteRowEffectProjection, WriteCollectionResponseIssue]
+
+pub fn project_target_http(SingleWriteRequest, Int32, Bytes, TargetObservationLimits, Bool) -> Result[TargetObservation?, TargetHttpProjectionIssue]
 
 pub fn project_write_collection_rejection(Int32, Bytes, WriteCollectionRequest, WriteCollectionResponseLimits) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue]
 
@@ -885,6 +899,34 @@ pub(all) struct RowSource {
   null_behavior : String
 }
 
+pub(all) enum SalesforceHttpAdmissionIssue {
+  ForeignRequest
+  Projection(WriteProjectionIssue)
+  RowLimit
+  AccountConditionalUnavailable
+}
+
+pub(all) struct SalesforceHttpRequest {
+  operation : String
+  verb : String
+  path : String
+  body : String?
+}
+
+pub(all) struct SalesforceHttpScope {
+  operation : String
+  namespace_id : String
+  principal : String
+  environment : String
+  site_key : String
+  site_generation : Int32
+  connector_registration : String
+  connector_revision : String
+  resource_origin : String
+  run_invocation_cid : String
+  dispatch_request_cid : String
+}
+
 pub struct SalesforceImplementation {
   connector_revision : String
   scan_read : Bool
@@ -921,6 +963,11 @@ pub struct StaticDeclaration {
   resources : Array[ResourceMetadata]
   manifest_entry : String
   manifest_entry_cid : String
+}
+
+pub(all) enum TargetHttpProjectionIssue {
+  Rejected
+  ProjectionFailure(TargetObservationIssue)
 }
 
 pub struct TargetObservation {

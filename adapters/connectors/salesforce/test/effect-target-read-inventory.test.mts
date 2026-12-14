@@ -423,16 +423,15 @@ test('Salesforce driver forwards the same managed Describe and write transport c
       return observation;
     }};
   const moon = {
-    salesforceSingleWriteRequestOrgId: (original: unknown) => {assert.equal(original, request); return 'org';},
-    salesforceSingleWriteRequestGrantOperation: () => 'salesforce:record:update',
-    salesforceSingleWriteRequestScopeMatches: () => true,
-    salesforceRecheckSingleWriteRequest(original: unknown, current: unknown) {
+    salesforceHttpWriteRequestBytesValid: () => true,
+    salesforceHttpWriteLimitsValid: () => true,
+    salesforceAuthorizeSingleWriteHttp(original: unknown, current: unknown, _credential: unknown, scope: {operation: string}) {
       assert.equal(original, request); assert.equal(current, observation);
-      return {$tag: 1, _0: undefined};
+      assert.equal(scope.operation, 'salesforce:record:update');
+      return {$tag: 1, _0: {operation: 'salesforce:record:update',
+        method: 'PATCH', path: '/record/original', body: '{"Name":"original"}'}};
     },
-    salesforceSingleWriteRequestMethod: () => 'PATCH',
-    salesforceSingleWriteRequestPath: () => '/record/original',
-    salesforceSingleWriteRequestBody: () => '{"Name":"original"}',
+
   };
   const driver = salesforceWriteDriver({salesforceMoon: moon, site,
     mappingOf: () => assert.fail('transport must keep the already prepared request'),
@@ -475,21 +474,22 @@ test('Salesforce target inventory preserves each original authorization and row 
   const journal = {}, secret = () => assert.fail('no secret resolution');
   const credential = {orgId: 'org', binding, control, journal, resolveSecret: secret};
   let calls = 0, authorizationsRead = 0;
+  const {salesforceDriveTargetHttp, salesforceHttpTargetLimitsValid} =
+    await import('../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js');
   const moon = {
-    salesforceSingleWriteRequestMethod: () => 'PATCH',
-    salesforceSingleWriteRequestOrgId: () => 'org',
-    salesforceSingleWriteRequestScopeMatches: () => true,
-    salesforceRecheckSingleWriteRequest(request: PreparedRow, original: unknown) {
+    salesforceDriveTargetHttp, salesforceHttpTargetLimitsValid,
+    salesforceAuthorizeTargetObservationHttp(request: PreparedRow, original: unknown,
+      _credential: unknown, scope: {operation: string}, conditional: boolean) {
       assert(requests.includes(request)); assert.strictEqual(original, current);
-      return {$tag: 1, _0: undefined};
+      assert.equal(scope.operation, 'salesforce:record:observe'); assert.equal(conditional, false);
+      return {$tag: 1, _0: {operation: scope.operation, method: 'GET', path: request.path, retainOriginal: false}};
     },
-    salesforceSingleWriteRequestPath: (request: PreparedRow) => request.path,
-    salesforcePrepareTargetObservation(request: PreparedRow, status: number, body: Buffer) {
-      assert.equal(status, 200); assert.equal(body.toString(), '{}');
-      return {$tag: 1, _0: {request}};
+    salesforceProjectTargetHttpObservation(request: PreparedRow,
+      response: {statusCode: number; useCid: string; body: Buffer}, body: Buffer) {
+      assert.equal(response.statusCode, 200); assert.equal(body.toString(), '{}');
+      return {$tag: 1, _0: {...response, request, record: {request},
+        versionCid: cid(request === requests[0] ? '1' : '2'), beforeWire: '{}'}};
     },
-    salesforceTargetObservationVersionCid: (record: RecordedTarget) => cid(record.request === requests[0] ? '1' : '2'),
-    salesforceTargetObservationBeforeValueWire: () => '{}',
     salesforcePrepareObservedPreviewRow: (request: PreparedRow, record: RecordedTarget) => {
       assert.strictEqual(record.request, request);
       return {$tag: 1, _0: {request}};
@@ -525,9 +525,10 @@ test('Salesforce target inventory preserves each original authorization and row 
 });
 
 test('invalid Salesforce managed target child refuses before an authorization or provider call', async () => {
+  const moon = await import('../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js');
   let authorizations = 0;
   for (const readChild of [null, {}, 0, 'callback']) {
-    await assert.rejects(observeSalesforceTargetSet({moon: {},
+    await assert.rejects(observeSalesforceTargetSet({moon,
       members: [{requests: [{}], currentCatalog: {}, credential: {},
         authorizationForRow() {authorizations++; throw new Error('must not issue');}, readChild,
         limits: {maxResponseBytes: 64, maxNodes: 16, maxDepth: 4, maxIdentityBytes: 128}}],
