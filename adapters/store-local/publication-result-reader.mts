@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import type {AuthorizeResultRows, FrameControl, FrameLimits, ReadRows, ResultReadMetadata} from '../host-common/result-delivery-store.mjs';
 import type {WireRunRef} from '../../packages/client-wire/index.js';
 import type {createPublicationContractStore, PublicationContract} from './publication-contract-store.mjs';
 import type {IndexReadDemand} from './publication-index-reader.mjs';
@@ -109,36 +110,7 @@ type ResultReaderPorts<Contract extends PublicationContract> =
     consumeObject: ReturnType<typeof createPublicationObjectConsumer>;
     verifyDurableResultBinding: ReturnType<typeof createDurableResultBindingVerifier<Contract>>;
   }>;
-type ResultReadRequest = Readonly<WireRunRef & {resultDefinitionCid: string}>;
-type ResultReadIdentity = Readonly<{
-  durableResultBindingCid: string;
-  logicalResultCid: string;
-  resultSchemaCid: string;
-}>;
-type ResultReadMetadata = ResultReadIdentity & Readonly<{
-  resultSchemaWire: string;
-  resultFields: readonly string[];
-  rowCount: number;
-  payloadBytes: number;
-}>;
-type Authorize = (facts: ResultReadRequest | (ResultReadRequest & ResultReadIdentity)) => unknown;
 type ConsumeBytes = (accept: (chunk: Buffer) => unknown) => Promise<Readonly<{cid: string; bytes: number}>>;
-type FrameLimits = Readonly<{maxRowBytes: number; maxDepth: number; maxFrameBytes: number}>;
-type FramePreparation = FrameLimits & Readonly<{maxBytes: number; maxRows: number}>;
-type FrameSummary = Readonly<{bytes: number; rows: number}>;
-type FrameControl<Frames> = Readonly<{
-  prepareDurableResultRowFrames(limits: FramePreparation): Frames;
-  prepareGrowingDurableResultRowFrames?(limits: FramePreparation): Frames;
-  durableResultRowFrameGrowth?(frames: Frames, bytes: number): number;
-  growDurableResultRowFrameBuffer?(frames: Frames, bytes: number): unknown;
-  feedDurableResultRowFrames(frames: Frames, chunk: Uint8Array): Iterable<string>;
-  finishDurableResultRowFrames(frames: Frames): FrameSummary;
-  cancelDurableResultRowFrames(frames: Frames): unknown;
-}>;
-type ReadRowConsumer = ((row: string, index: number) => unknown) &
-  Readonly<{batch(rows: readonly string[], firstIndex: number): unknown}>;
-type ReadRows = (accept: ReadRowConsumer,
-  beforeBufferGrowth?: (required: number) => number | PromiseLike<number>) => Promise<FrameSummary>;
 
 export function createCommittedResultReaders<Contract extends PublicationContract>(
   activeResultReaders: Map<string, number>,
@@ -148,7 +120,7 @@ export function createCommittedResultReaders<Contract extends PublicationContrac
   const withCommittedResult = async <Result,>(
     key: WireRunRef,
     resultDefinitionCid: string,
-    authorize: Authorize,
+    authorize: AuthorizeResultRows,
     use: (metadata: ResultReadMetadata, consume: ConsumeBytes) => Result | PromiseLike<Result>,
     readDemand?: IndexReadDemand<Contract>,
   ) => {
@@ -227,7 +199,7 @@ export function createCommittedResultReaders<Contract extends PublicationContrac
   const consumeCommittedResult = async (
     key: WireRunRef,
     resultDefinitionCid: string,
-    authorize: Authorize,
+    authorize: AuthorizeResultRows,
     accept: Parameters<ConsumeBytes>[0],
   ) => withCommittedResult(
     key,
@@ -250,7 +222,7 @@ export function createCommittedResultReaders<Contract extends PublicationContrac
   const withCommittedResultRows = async <Frames, Result,>(
     key: WireRunRef,
     resultDefinitionCid: string,
-    authorize: Authorize,
+    authorize: AuthorizeResultRows,
     frameLimits: FrameLimits,
     use: (metadata: ResultReadMetadata, readRows: ReadRows) => Result | PromiseLike<Result>,
     frameControl: FrameControl<Frames>,

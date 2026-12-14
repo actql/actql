@@ -17,6 +17,19 @@ pub fn client_program_local_csv_page(
 }
 
 ///|
+#export_name("clientProgramRestReadAcceptsStatus")
+pub fn client_program_rest_read_accepts_status(
+  accepted : Bool,
+  status : Int32,
+) -> Bool {
+  @credential_io.accepted_credential_http_status(
+    accepted,
+    () => status.to_double(),
+    false,
+  )
+}
+
+///|
 /// Pure original response-envelope DATA; no Source or physical receipt issue.
 // Pagination state below is the same provider-neutral Core DATA on every
 // target. The managed reader remains the only I/O and cleanup owner.
@@ -415,6 +428,45 @@ pub fn client_program_row_source_admit_get_read(
 }
 
 ///|
+#export_name("clientProgramRowSourceAdmitGetDefinition")
+pub fn client_program_row_source_admit_get_definition(
+  path : String,
+  fixed : FixedArray[FixedArray[String]],
+  cursor : String?,
+  page_size_name : String?,
+  page_size : Int32,
+  header_name : String?,
+  header_value : String,
+  raw_limits : FixedArray[Int32],
+) -> Result[
+  @client_row_source_host.RowSourceGetRead,
+  @client_row_source_host.RowSourceGetReadIssue,
+] {
+  guard get_read_bridge_limits(Array::from_fixed_array(raw_limits))
+    is Some(limits) else {
+    return Err(@client_row_source_host.InvalidLimits)
+  }
+  if fixed.length() > limits.max_query_pairs {
+    return Err(@client_row_source_host.InvalidQuery)
+  }
+  let query = []
+  for pair in fixed {
+    guard pair.length() == 2 else {
+      return Err(@client_row_source_host.InvalidQuery)
+    }
+    query.push((pair[0], pair[1]))
+  }
+  @client_row_source_host.admit_row_source_get_definition(
+    path,
+    query,
+    cursor,
+    page_size_name.map(name => (name, page_size)),
+    header_name.map(name => (name, header_value)),
+    limits,
+  )
+}
+
+///|
 #export_name("clientProgramRowSourceGetReadWire")
 pub fn client_program_row_source_get_read_wire(
   read : @client_row_source_host.RowSourceGetRead,
@@ -462,6 +514,20 @@ pub fn client_program_row_source_get_read_capacity(
 ) -> @execution.ExecutionCapacity? {
   guard get_read_bridge_limits(limits) is Some(limits) else { return None }
   @client_row_source_host.row_source_get_read_construction_capacity(limits)
+}
+
+///|
+#export_name("clientProgramRowSourceGetDefinitionCapacity")
+pub fn client_program_row_source_get_definition_capacity(
+  raw_limits : FixedArray[Int32],
+) -> @execution.ExecutionCapacity? {
+  guard get_read_bridge_limits(Array::from_fixed_array(raw_limits))
+    is Some(limits) else {
+    return None
+  }
+  @client_row_source_host.row_source_get_definition_construction_capacity(
+    limits,
+  )
 }
 
 ///|

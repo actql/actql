@@ -10,7 +10,6 @@ export type RestSourceRead = Readonly<{
   method: 'GET'; path: string; query?: readonly Pair[];
   pageSize?: PageSize; versionHeader?: VersionHeader; page?: undefined;
 }>;
-type RequestInventory = Omit<RestSourceRead, 'method'> & Readonly<{method?: 'GET'}>;
 export type RestConstructionUnits = readonly [retainedNodes: bigint, retainedTextBytes: bigint,
   retainedWireBytes: bigint, workspaceNodes: bigint, workspaceTextBytes: bigint, workspaceWireBytes: bigint];
 
@@ -96,51 +95,4 @@ export function restSourcePageRequest(read: RestSourceRead, cursorParameter: unk
   return {method: read.method, path: read.path, query,
     headers: [['accept', 'application/json'] as const, ...(read.versionHeader === undefined ? []
       : [[read.versionHeader.name, read.versionHeader.value]] as const)], responseHeaders: [] as string[]};
-}
-
-// Domain inventories for the existing Source constructor/Reader quantities.
-// These scan the trusted closed declaration, never serialize it, copy it or
-// accept a caller budget. Shared Core owns all slot/text tariffs and overflow.
-// The snapshot keeps its strings once; each page borrows those SAME originals.
-export function restSourceReadConstructionUnits(read: RequestInventory, cursorParameter?: string): RestConstructionUnits {
-  const pairs = BigInt(read.query?.length ?? 0);
-  const size = read.pageSize === undefined ? 0n : 1n;
-  const version = read.versionHeader === undefined ? 0n : 1n;
-  const fields = 2n + (read.query === undefined ? 0n : 1n) + size + version;
-  let text = BigInt((read.method ?? 'GET').length + read.path.length + (cursorParameter?.length ?? 0));
-  for (const [name, value] of read.query ?? []) text += BigInt(name.length + value.length);
-  if (size) text += BigInt(read.pageSize!.parameter.length);
-  if (version) text += BigInt(read.versionHeader!.name.length + read.versionHeader!.value.length);
-  const retained = 1n + fields + (read.query === undefined ? 0n : 1n + 4n * pairs) + 3n * (size + version);
-  // fields(): descriptor table+4-field descriptors, own-key array, entries,
-  // mapped entries and returned record =5+16n slots. Keep all three calls
-  // simultaneously, plus query descriptors/key/index arrays and pair captures,
-  // name Set backing and both output vectors. Do not rely on early GC/reuse.
-  const captures = 5n + 16n * fields + (size + version) * (5n + 16n * 2n);
-  const queryCapture = read.query === undefined ? 0n : 10n + 40n * pairs;
-  const nameSet = 5n + 4n * (pairs + size + (cursorParameter === undefined ? 0n : 1n));
-  // Descriptor/index enumerations can materialize bounded decimal index keys.
-  // Eight complete index-key vectors of at most10 UTF16 units are held here.
-  return Object.freeze([retained, 2n * text, 0n,
-    retained + captures + queryCapture + nameSet + 1n + fields, 160n * (pairs + 1n), 0n]);
-}
-
-export function restSourceRequestConstructionUnits(read: RequestInventory, cursorParameter?: string): RestConstructionUnits {
-  const fixed = BigInt(read.query?.length ?? 0);
-  const dynamic = (read.pageSize === undefined ? 0n : 1n) + (cursorParameter === undefined ? 0n : 1n);
-  const pairs = fixed + dynamic, headers = read.versionHeader === undefined ? 1n : 2n;
-  const query = BigInt(exchangeLimits.maxQueryBytes), path = BigInt(read.path.length);
-  // Returned five-field request, query+dynamic pairs, header pairs/vectors,
-  // response-header vector, then ownHttpRequest's object+owned header copies.
-  // Fixed query pairs and header/String DATA are borrowed from the funded
-  // Source snapshot; cursor is borrowed from its existing progress owner.
-  const retained = 6n + 1n + pairs + 3n * dynamic + 2n * (1n + 4n * headers) + 1n + 4n;
-  const retainedText = 2n * (10n + path + 1n + query);
-  // requestTarget: both RFC3986 encoding passes, pair strings, joined query
-  // and final target overlap with the request. Header validation's names Set,
-  // request copies, per-code-point iterators and refusal controls stay live.
-  // The query ceiling is the UNCHANGED HTTP owner limit, not a new grant.
-  const workspace = retained + (1n + 4n * pairs) + (5n + 4n * headers) + 12n;
-  const workspaceText = 2n * (4n * query + 2n * (path + 1n + query) + 10n);
-  return Object.freeze([retained, retainedText, 0n, workspace, workspaceText, 0n]);
 }

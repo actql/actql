@@ -1,0 +1,31 @@
+{
+  "version": "actql-rest-connector/0.1",
+  "resource": "users",
+  "resourceKind": "slack_users",
+  "targetVersion": "actql-installed-slack-users-target/0.1",
+  "errorPrefix": "SlackUserList",
+  "duplicateError": "SlackUserListDuplicateUser",
+  "operation": "slack:users:list",
+  "read": {
+    "method": "GET",
+    "path": "/api/users.list",
+    "sizeParameter": "limit"
+  },
+  "pagination": {
+    "kind": "cursor",
+    "items": ["members"],
+    "next": ["response_metadata", "next_cursor"],
+    "parameter": "cursor"
+  },
+  "fields": [
+    {"name": "id", "type": "string", "nullable": false, "at": ["id"]},
+    {"name": "name", "type": "string", "nullable": true, "at": ["name"]},
+    {"name": "real_name", "type": "string", "nullable": true, "at": ["profile", "real_name"]},
+    {"name": "display_name", "type": "string", "nullable": true, "at": ["profile", "display_name"]},
+    {"name": "email", "type": "string", "nullable": true, "at": ["profile", "email"]},
+    {"name": "tz", "type": "string", "nullable": true, "at": ["tz"]},
+    {"name": "is_bot", "type": "boolean", "nullable": true, "at": ["is_bot"]},
+    {"name": "deleted", "type": "boolean", "nullable": true, "at": ["deleted"]}
+  ],
+  "uniqueKey": "id"
+}

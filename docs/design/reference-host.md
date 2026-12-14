@@ -1631,18 +1631,12 @@ can be refused for row exhaustion.
 #### Original finite GET declarations
 
 The author tool validates an original GET declaration through its installed
-package's Common namespace. It emits the same accepted `readWire` String,
-not a Host handle, Account grant, selected Resource budget or executable callback.
-The legacy row-only installation DATA remains a separate supported representation;
-a source cannot supply both originals or mix representations in one installation.
+package's Common namespace. It emits the accepted typed request fields.
 The shipped public author entry creates no Host, store, credential or transport.
 
-The existing Source initializer quotes the complete read inventory before
-encoding or admission. It then retains each original UTF-8 input, independent
-Core byte copy, preserving parser/tree/index, checked read, target and private
-capsule through that SAME initialization reservation. Its controller keeps the
-full failed constructor peak. No failed parse, returned object or opaque getter
-proves retirement, and no spare budget or GC release is assumed. All request
+The existing Source initializer funds the typed read constructor and retains
+the checked read, target and private capsule through that same reservation.
+Its controller keeps the failed constructor peak until the original retires. All request
 semantics (GET, exact path, ordered literals, page-size/cursor collisions and the
 purpose-specific version header) are checked in Core. Provider-owned response
 envelopes and row/schema admission remain independent.

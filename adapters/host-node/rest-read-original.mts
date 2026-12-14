@@ -7,7 +7,7 @@ import {runtimeField, runtimeIsOk, runtimeIsError, runtimeUnboxedReferenceOption
 import {checked} from '../host-common/runtime-result.mjs';
 import {exchangeLimits} from '../host-common/http-exchange.mjs';
 
-import type {RestConstructionUnits, restSourcePageRequest} from './rest-source-request.mjs';
+import type {RestConstructionUnits, RestSourceRead, restSourcePageRequest} from './rest-source-request.mjs';
 
 type Port = (...args: unknown[]) => unknown;
 type ReadLimits = Readonly<{maxDeclarationBytes: number; maxDeclarationNodes: number;
@@ -26,14 +26,17 @@ const portNames = ['clientProgramRowSourceAdmitGetRead', 'clientProgramRowSource
   'clientProgramRowSourceGetReadIssueCode',
   'clientProgramInstalledSourceConstructionCapacity', 'clientProgramComposeInstalledSourceConstructionCapacity',
   'clientProgramRowSourceGetRequestCapacity'] as const;
+const definitionPorts = ['clientProgramRowSourceAdmitGetDefinition',
+  'clientProgramRowSourceGetDefinitionCapacity'] as const;
 
-export function captureRestReadOriginals(moon: unknown) {
+export function captureRestReadOriginals(moon: unknown, compiled = false) {
   if (!moon || typeof moon !== 'object' || types.isProxy(moon)) fail('RestReadOriginalRuntimeUnavailable');
-  const ports = Object.freeze(Object.fromEntries(portNames.map(name => {
+  const names = compiled ? [...portNames, ...definitionPorts] : portNames;
+  const ports = Object.freeze(Object.fromEntries(names.map(name => {
     const field = Object.getOwnPropertyDescriptor(moon, name);
     if (!field || !Object.hasOwn(field, 'value') || typeof field.value !== 'function') fail('RestReadOriginalRuntimeUnavailable');
     return [name, field.value.bind(moon)];
-  }))) as Readonly<Record<typeof portNames[number], Port>>;
+  }))) as Readonly<Record<(typeof portNames | typeof definitionPorts)[number], Port>>;
   const value = (result: unknown) => {
     if (runtimeIsOk(result)) return runtimeField(result, 0);
     if (runtimeIsError(result)) {
@@ -61,6 +64,39 @@ export function captureRestReadOriginals(moon: unknown) {
       profile.maxTargetBytes, exchangeLimits.maxQueryPairs, exchangeLimits.maxQueryBytes,
       exchangeLimits.maxHeaderNameBytes, exchangeLimits.maxHeaderValueBytes] as const);
   };
+  const definitionLimits = (definition: RestSourceRead, cursorParameter: string | undefined, profile: ReadLimits) => {
+    const pairs = (definition.query?.length ?? 0) + Number(cursorParameter !== undefined) +
+      Number(definition.pageSize !== undefined);
+    if (definition.method !== 'GET' || !Number.isSafeInteger(pairs) || pairs > exchangeLimits.maxQueryPairs) {
+      fail('InvalidRestReadOriginal');
+    }
+    return Object.freeze([profile.maxDeclarationBytes, profile.maxDeclarationNodes, profile.maxDepth,
+      profile.maxTargetBytes, pairs, exchangeLimits.maxQueryBytes, exchangeLimits.maxHeaderNameBytes,
+      exchangeLimits.maxHeaderValueBytes] as const);
+  };
+  const retained = (read: unknown): RestReadOriginal => {
+    const metadata = value(ports.clientProgramRowSourceGetReadMetadata(read));
+    const path = runtimeField(metadata, 0), present = runtimeField(metadata, 1);
+    const pageSize = runtimeField(metadata, 2), pairs = runtimeField(metadata, 3), headers = runtimeField(metadata, 4);
+    if (typeof path !== 'string' || typeof present !== 'boolean' ||
+        ![pageSize, pairs, headers].every(Number.isSafeInteger)) fail('RestReadOriginalRuntimeUnavailable');
+    const capacityOption = ports.clientProgramRowSourceGetPageCapacity(read);
+    quantity(capacityOption);
+    return Object.freeze({path, pageSize: present ? pageSize : undefined,
+      pairs, headers,
+      capacityOption() {return capacityOption;},
+      page(remaining: number, hint: number, cursor?: string) {
+        const page = value(ports.clientProgramRowSourceGetReadPage(read, remaining, hint,
+          cursor !== undefined, cursor ?? ''));
+        const frame = value(ports.clientProgramRowSourceGetPageFrame(page));
+        const method = runtimeField(frame, 0), path = runtimeField(frame, 1);
+        const query = runtimeField(frame, 2), headers = runtimeField(frame, 3);
+        if (method !== 'GET' || typeof path !== 'string' || !Array.isArray(query) || !Array.isArray(headers)) {
+          fail('RestReadOriginalRuntimeUnavailable');
+        }
+        return Object.freeze({method, path, query, headers, responseHeaders: compiled ? ['retry-after'] : []}) as PageRequest;
+      }} as RestReadOriginal);
+  };
   return Object.freeze({
     quote(readWire: string, cursorParameter: string | undefined, profile: ReadLimits) {
       // Quote DATA only: no UTF8 input, parser, per-read callback holder or
@@ -69,30 +105,17 @@ export function captureRestReadOriginals(moon: unknown) {
     },
     project(readWire: string, cursorParameter: string | undefined, profile: ReadLimits): RestReadOriginal {
       const limits = limitsFor(readWire, cursorParameter, profile);
-      const read = value(ports.clientProgramRowSourceAdmitGetRead(Buffer.from(readWire, 'utf8'),
-        cursorParameter !== undefined, cursorParameter ?? '', limits));
-      const metadata = value(ports.clientProgramRowSourceGetReadMetadata(read));
-      // This is actual Tuple5, NOT a FixedArray or a hand-built Option.
-      const path = runtimeField(metadata, 0), present = runtimeField(metadata, 1);
-      const pageSize = runtimeField(metadata, 2), pairs = runtimeField(metadata, 3), headers = runtimeField(metadata, 4);
-      if (typeof path !== 'string' || typeof present !== 'boolean' ||
-          ![pageSize, pairs, headers].every(Number.isSafeInteger)) fail('RestReadOriginalRuntimeUnavailable');
-      const capacityOption = ports.clientProgramRowSourceGetPageCapacity(read);
-      quantity(capacityOption);
-      return Object.freeze({path, pageSize: present ? pageSize : undefined,
-        pairs, headers,
-        capacityOption() {return capacityOption;},
-        page(remaining: number, hint: number, cursor?: string) {
-          const page = value(ports.clientProgramRowSourceGetReadPage(read, remaining, hint,
-            cursor !== undefined, cursor ?? ''));
-          const frame = value(ports.clientProgramRowSourceGetPageFrame(page));
-          const method = runtimeField(frame, 0), path = runtimeField(frame, 1);
-          const query = runtimeField(frame, 2), headers = runtimeField(frame, 3);
-          if (method !== 'GET' || typeof path !== 'string' || !Array.isArray(query) || !Array.isArray(headers)) {
-            fail('RestReadOriginalRuntimeUnavailable');
-          }
-          return Object.freeze({method, path, query, headers, responseHeaders: []}) as PageRequest;
-        }} as RestReadOriginal);
+      return retained(value(ports.clientProgramRowSourceAdmitGetRead(Buffer.from(readWire, 'utf8'),
+        cursorParameter !== undefined, cursorParameter ?? '', limits)));
+    },
+    quoteDefinition(definition: RestSourceRead, cursorParameter: string | undefined, profile: ReadLimits) {
+      return ports.clientProgramRowSourceGetDefinitionCapacity(definitionLimits(definition, cursorParameter, profile));
+    },
+    projectDefinition(definition: RestSourceRead, cursorParameter: string | undefined, profile: ReadLimits) {
+      const limits = definitionLimits(definition, cursorParameter, profile);
+      return retained(value(ports.clientProgramRowSourceAdmitGetDefinition(
+        definition.path, definition.query ?? [], cursorParameter, definition.pageSize?.parameter,
+        definition.pageSize?.limit ?? 0, definition.versionHeader?.name, definition.versionHeader?.value ?? '', limits)));
     },
     composeConstruction(units: RestConstructionUnits, count: number, quoteAtIndex: (index: number) => unknown) {
       if (!Number.isSafeInteger(count) || count < 0 || typeof quoteAtIndex !== 'function') fail('InvalidRestReadOriginal');

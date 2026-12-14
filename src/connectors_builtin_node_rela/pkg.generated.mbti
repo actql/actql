@@ -11,10 +11,12 @@ import {
   "actql/actql/client_local_preparation",
   "actql/actql/client_row_source_host",
   "actql/actql/client_source_publication",
+  "actql/actql/connector_io",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/local",
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
+  "actql/actql/connectors/snowflake/host_node",
   "actql/actql/connectors_builtin",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
@@ -431,6 +433,8 @@ pub fn client_program_begin_request_preparation(@physical_resources.NodePreparat
 
 pub fn client_program_begin_request_result_read_wire(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int64, Int64) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
+pub fn client_program_begin_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64, Bool, (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Unit, @client_row_source_host.RowSourceStreamIssue]
+
 pub fn client_program_bigquery_accept_response(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobResponse, Bytes) -> Result[Unit, @actql/actql/connectors/bigquery/read.JobIssue]
 
 pub fn client_program_bigquery_attempt_request(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobRequest) -> Result[Unit, @actql/actql/connectors/bigquery/read.JobIssue]
@@ -724,6 +728,8 @@ pub fn client_program_direct_values_result_root_wire(@run_publication_host.Clien
 pub fn client_program_discard_effect_run_explanation(@client_local_host.ClientRequestEffectRunExplanation[ClientLocalPreparationInputOriginal], @run_publication.PublicationContract, Bool) -> Result[Unit, @client_local_host.ClientRequestStaticContextIssue]
 
 pub fn client_program_discover_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, SalesforceDiscoveryInput, (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision], () -> Unit, (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[SalesforcePeekOutput]) -> @js_async.Promise[SalesforceDiscoveryReply]
+
+pub fn client_program_drive_credential_source_pages(Int32, (Int32, Int32) -> @js_async.Promise[JsSourcePageObservation], (Int64) -> @js_async.Promise[Unit]) -> @js_async.Promise[JsSourcePageOutcome]
 
 pub fn client_program_duckdb_capture_capacity_accepts(@client_local_host.ClientDuckDBCaptureCapacity, @actql/actql/connectors/duckdb/host.CaptureConfiguration) -> Bool
 
@@ -1435,6 +1441,10 @@ pub fn client_program_installed_source_reader_policy() -> Array[Int32]
 
 pub fn client_program_installed_source_reader_policy__js() -> FixedArray[Int32]
 
+pub fn client_program_installed_streamed_sequence_reader_quote(FixedArray[Int32], Int32, Int32, Int32) -> (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn client_program_installed_streamed_source_reader_quote(FixedArray[Int32], Int32, Int32, @execution_relation.ExecutionCapacity) -> (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn client_program_installed_table_source_body_capacity(@execution_relation.ExecutionCapacity, Int32, Int32) -> Result[@execution_relation.ExecutionCapacity, @physical_resources.PreparationCapacityIssue]
 
 pub fn client_program_installed_table_source_completed_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32, Int32, Int32) -> Result[@execution_relation.ExecutionCapacity, @physical_resources.PreparationCapacityIssue]
@@ -1645,6 +1655,8 @@ pub fn client_program_kintone_checked_rows(@actql/actql/connectors/kintone/catal
 
 pub fn client_program_kintone_checked_rows__js(@actql/actql/connectors/kintone/catalog.CheckedRecordPage) -> FixedArray[FixedArray[@value_admission.CheckedValue]]
 
+pub fn client_program_kintone_classify_http_write(Double, JsKintoneHttpValue, () -> JsKintoneHttpValue) -> JsKintoneHttpValue
+
 pub fn client_program_kintone_create_app_id(@actql/actql/connectors/kintone/catalog.RecordCreateRequest) -> String
 
 pub fn client_program_kintone_create_body(@actql/actql/connectors/kintone/catalog.RecordCreateRequest) -> String
@@ -1769,6 +1781,8 @@ pub fn client_program_kintone_delete_target_read_body(@actql/actql/connectors/ki
 
 pub fn client_program_kintone_delete_target_read_construction_capacity(@actql/actql/connectors/kintone/host.RecordDeleteMapping, Int32, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
+pub fn client_program_kintone_effect_read_http_target(String, String?) -> JsKintoneHttpValue
+
 pub fn client_program_kintone_finalize_key_upsert_request(@actql/actql/connectors/kintone/host.RecordKeyUpsertProposal, @actql/actql/connectors/kintone/host.RecordKeyUpsertBefore, @actql/actql/connectors/kintone/catalog.RecordWriteLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordKeyUpsertRequest, @actql/actql/connectors/kintone/host.RecordKeyUpsertExecutionIssue]
 
 pub fn client_program_kintone_finalize_update_request(@actql/actql/connectors/kintone/host.RecordUpdateProposal, @actql/actql/connectors/kintone/host.RecordUpdatePreview, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordUpdateRequest, @actql/actql/connectors/kintone/host.RecordUpdateExecutionIssue]
@@ -1776,6 +1790,8 @@ pub fn client_program_kintone_finalize_update_request(@actql/actql/connectors/ki
 pub fn client_program_kintone_form_limits(Int32, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/kintone/catalog.FormFieldLimits
 
 pub fn client_program_kintone_form_request_body(@actql/actql/connectors/kintone/host.PreparedRecordRead, Int32) -> Result[String, @actql/actql/connectors/kintone/host.RecordReadIssue]
+
+pub fn client_program_kintone_http_target(String, String?) -> JsKintoneHttpValue
 
 pub fn client_program_kintone_key_upsert_before(@actql/actql/connectors/kintone/host.RecordDeclaration, @actql/actql/connectors/kintone/catalog.RecordLookupObservation, @actql/actql/connectors/kintone/catalog.RecordValueLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordKeyUpsertBefore, @actql/actql/connectors/kintone/host.RecordReadIssue]
 
@@ -1873,6 +1889,10 @@ pub fn client_program_kintone_managed_complete(@actql/actql/connectors/kintone/h
 
 pub fn client_program_kintone_managed_form_request(@actql/actql/connectors/kintone/host.ManagedRecordRead, Int32) -> Result[String, @actql/actql/connectors/kintone/host.RecordReadIssue]
 
+pub fn client_program_kintone_managed_http_capacity(@actql/actql/connectors/kintone/host.ManagedHttpRead[JsKintoneHttpValue], Double, (String, Double, JsKintoneHttpValue) -> JsKintoneHttpValue) -> JsKintoneHttpValue
+
+pub fn client_program_kintone_managed_http_read_current(@actql/actql/connectors/kintone/host.ManagedHttpRead[JsKintoneHttpValue]) -> Bool
+
 pub fn client_program_kintone_managed_page_request(@actql/actql/connectors/kintone/host.ManagedRecordRead, Int32) -> Result[String, @actql/actql/connectors/kintone/host.RecordReadIssue]
 
 pub fn client_program_kintone_managed_project_page(@actql/actql/connectors/kintone/host.ManagedRecordRead, Bytes) -> Result[Array[Array[@value_admission.CheckedValue]], @actql/actql/connectors/kintone/host.RecordReadIssue]
@@ -1896,6 +1916,12 @@ pub fn client_program_kintone_managed_whole_matches(@actql/actql/connectors/kint
 pub fn client_program_kintone_metadata_identity_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_kintone_mutation_limits(Int32, Int32, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/kintone/catalog.RecordMutationLimits
+
+pub fn client_program_kintone_observe_effect_http_targets(Int32, (Int32) -> @js_async.Promise[JsKintoneHttpValue], (Int32) -> @js_async.Promise[JsKintoneHttpValue], (Int32, JsKintoneHttpValue) -> @js_async.Promise[Unit]) -> @js_async.Promise[JsKintoneHttpValue]
+
+pub fn client_program_kintone_open_form_http_occurrences() -> @actql/actql/connectors/kintone/host.FormHttpOccurrences
+
+pub fn client_program_kintone_open_form_http_uses(Int32) -> @actql/actql/connectors/kintone/host.FormHttpUses[JsKintoneHttpValue]
 
 pub fn client_program_kintone_original_record_target(@actql/actql/connectors/kintone/catalog.OriginalRecordPage, Int32, Int32) -> Result[@actql/actql/connectors/kintone/catalog.OriginalRecordTarget, @actql/actql/connectors/kintone/catalog.RecordMutationIssue]
 
@@ -1961,6 +1987,10 @@ pub fn client_program_kintone_recheck_read_form(@actql/actql/connectors/kintone/
 
 pub fn client_program_kintone_record_declaration(@actql/actql/connectors/kintone/host.RecordDeclaration) -> @client_row_source_host.RowDeclaration
 
+pub fn client_program_kintone_require_bounded_http_read(Double, () -> JsKintoneHttpValue, Int32, String) -> JsKintoneHttpValue
+
+pub fn client_program_kintone_require_http_scope(String, String, String?, String?, String?, String) -> Unit
+
 pub fn client_program_kintone_restore_create_execution_proposal(@actql/actql/connectors/kintone/host.RecordCreateMapping, Bytes, String, Int32, @actql/actql/connectors/kintone/catalog.RecordWriteLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordCreateRequest, @actql/actql/connectors/kintone/host.RecordCreateExecutionIssue]
 
 pub fn client_program_kintone_restore_key_upsert_execution(@actql/actql/connectors/kintone/host.RecordKeyUpsertMapping, String, Bytes, Bytes, String, String, Int32, @actql/actql/connectors/kintone/catalog.RecordLookupLimits, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, @actql/actql/connectors/kintone/catalog.RecordWriteLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[(@actql/actql/connectors/kintone/host.RecordKeyUpsertProposal, @actql/actql/connectors/kintone/host.RecordKeyUpsertBefore, @actql/actql/connectors/kintone/catalog.RecordKeyUpsertRequest), @actql/actql/connectors/kintone/host.RecordKeyUpsertExecutionIssue]
@@ -1968,6 +1998,12 @@ pub fn client_program_kintone_restore_key_upsert_execution(@actql/actql/connecto
 pub fn client_program_kintone_restore_update_execution(@actql/actql/connectors/kintone/host.RecordUpdateMapping, String, Bytes, Bytes, String, Int32, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, @actql/actql/connectors/kintone/catalog.RecordWriteLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[(@actql/actql/connectors/kintone/host.RecordUpdateProposal, @actql/actql/connectors/kintone/host.RecordUpdatePreview, @actql/actql/connectors/kintone/catalog.RecordUpdateRequest), @actql/actql/connectors/kintone/host.RecordUpdateExecutionIssue]
 
 pub fn client_program_kintone_retire_read(@actql/actql/connectors/kintone/host.RecordRead) -> Result[Unit, @actql/actql/connectors/kintone/host.RecordReadIssue]
+
+pub fn client_program_kintone_run_managed_http_read(@actql/actql/connectors/kintone/host.ManagedHttpRead[JsKintoneHttpValue], (() -> Unit) -> @js_async.Promise[Unit], (() -> Unit) -> @js_async.Promise[Unit], () -> Unit, () -> Bool) -> @js_async.Promise[JsKintoneHttpValue]
+
+pub fn client_program_kintone_take_form_http_use(@actql/actql/connectors/kintone/host.FormHttpUses[JsKintoneHttpValue], @actql/actql/connectors/kintone/host.FormHttpOccurrences, String, Int32, (Int32) -> @js_async.Promise[JsKintoneHttpValue]) -> @js_async.Promise[JsKintoneHttpValue]
+
+pub fn client_program_kintone_take_source_form_index(@actql/actql/connectors/kintone/host.FormHttpOccurrences, Int32) -> Int32
 
 pub fn client_program_kintone_update_add_construction_capacity(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
@@ -2046,6 +2082,8 @@ pub fn client_program_kintone_update_response_request(@actql/actql/connectors/ki
 pub fn client_program_kintone_update_target_construction_capacity(@actql/actql/connectors/kintone/host.RecordUpdateMapping, Int32, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_kintone_update_target_read_body(@actql/actql/connectors/kintone/host.RecordUpdateProposal, Int32, Int32, Int32, Int32) -> Result[String, @actql/actql/connectors/kintone/host.RecordUpdateExecutionIssue]
+
+pub fn client_program_kintone_upsert_http_target(String, String?) -> JsKintoneHttpValue
 
 pub fn client_program_kintone_value_limits(Int32, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/kintone/catalog.RecordValueLimits
 
@@ -2181,6 +2219,8 @@ pub fn client_program_notion_property_write_limits(Int32, Int32, Int32, Int32, I
 
 pub fn client_program_observe_original_dispatch_failure(@client_local_host.ClientOriginalExplanationCapture, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Result[(String, String, Int32, Int32, Bool, Bool, FixedArray[(Int32, String?)], String)?, @client_local_host.ClientOriginalExplanationCaptureIssue]
 
+pub fn client_program_observe_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64) -> Result[Unit, @client_row_source_host.RowSourceStreamIssue]
+
 pub fn client_program_open_captured_content_effect_host(@run_publication_host.PreparedClientEffectRun, @execution_query.CapturedInputSource, @physical_resources.Ledger, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, @local.ManagedProvider) -> ClientLocalEffectHost?
 
 pub fn client_program_open_captured_family_effect_host(@run_publication_host.PreparedClientEffectRun, @execution_query.CapturedInputSource, @physical_resources.Ledger, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Array[@local.ManagedProvider]) -> ClientLocalEffectHost?
@@ -2200,6 +2240,8 @@ pub fn client_program_open_installed_managed_capture_host__js(@client_local_host
 pub fn client_program_open_installed_managed_keyed_capture_host(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientKeyedLookupInput) -> ClientNodeReply[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @client_local_host.ClientInstalledCaptureHostIssue]
 
 pub fn client_program_open_installed_managed_source_free_host(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?, @client_local_host.ClientInstalledManagedRunIssue]
+
+pub fn client_program_open_kintone_managed_http_read(Int32, JsKintoneHttpValue) -> @actql/actql/connectors/kintone/host.ManagedHttpRead[JsKintoneHttpValue]
 
 pub fn client_program_open_local_effect_host_at_query_time(@run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger?, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Array[@local.ManagedProvider]) -> ClientLocalEffectHost?
 
@@ -2819,6 +2861,8 @@ pub fn client_program_requested_effect_stop_intent_cid(@run_publication_host.Cli
 
 pub fn client_program_requested_effect_stop_lifetime(@run_publication_host.ClientRequestedEffectStop) -> Result[(String, String), @run_publication_host.ClientRequestedEffectStopIssue]
 
+pub fn client_program_require_kintone_http_read_status(Double, String) -> Unit
+
 pub fn client_program_requires_acquisition_result_publication(@run_publication_host.PreparedClientProgram) -> Bool
 
 pub fn client_program_requires_query_time(@run_publication_host.PreparedClientProgram, Int32, Int32) -> Result[Bool, @run_publication_host.ClientQueryTimeIssue]
@@ -2862,6 +2906,8 @@ pub fn client_program_reserve_request_snapshot(@client_local_host.ClientRequestP
 pub fn client_program_resolve_installed_model_defaults(@run_publication_host.ClientModelProviderDefaults, String?, Int64?, Int32) -> Result[@check_environment.ResolvedModelProviderDefaults, @check_environment.ModelProviderDefaultsResolutionIssue]
 
 pub fn client_program_resource_reference_issuer((String, String) -> Bool, (String) -> Bool) -> @value_admission.ReferenceIssuer
+
+pub fn client_program_rest_read_accepts_status(Bool, Int32) -> Bool
 
 pub fn client_program_restore_effect_query_time_preparation(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity) -> Result[@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientQueryTimeIssue]
 
@@ -2909,6 +2955,8 @@ pub fn client_program_retain_request_submitted_intent(@client_local_host.ClientR
 
 pub fn client_program_retire_installed_effect_capture_recovery(@client_local_host.ClientInstalledEffectCaptureRecovery) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue]
 
+pub fn client_program_retire_kintone_managed_http_read(@actql/actql/connectors/kintone/host.ManagedHttpRead[JsKintoneHttpValue]) -> Bool
+
 pub fn client_program_return_capture_input_inventory(@client_local_host.ClientCaptureInputInventory[FixedArray[ClientNodeCaptureInput]]) -> Unit
 
 pub fn client_program_return_logical_observation(@client_local_host.ClientLogicalObservation) -> Result[Bool, @client_local_host.ClientLogicalObservationIssue]
@@ -2936,6 +2984,8 @@ pub fn client_program_row_source_accept_values__js(@client_row_source_host.RowRu
 pub fn client_program_row_source_acquisition_contracts_construction_capacity(Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_row_source_admit_acquisition_contracts(String, String) -> Result[@query_planning.QueryEvidenceContracts, @client_row_source_host.RowHostIssue]
+
+pub fn client_program_row_source_admit_get_definition(String, FixedArray[FixedArray[String]], String?, String?, Int32, String?, String, FixedArray[Int32]) -> Result[@client_row_source_host.RowSourceGetRead, @client_row_source_host.RowSourceGetReadIssue]
 
 pub fn client_program_row_source_admit_get_read(Bytes, Bool, String, Array[Int32]) -> Result[@client_row_source_host.RowSourceGetRead, @client_row_source_host.RowSourceGetReadIssue]
 
@@ -2998,6 +3048,8 @@ pub fn client_program_row_source_declaration_json(@client_row_source_host.RowDec
 pub fn client_program_row_source_ensure_response_transfer_capacity(@client_row_source_host.RowRunResponseBorrow, Int64) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_row_source_finish(@client_row_source_host.RowRun) -> Result[Bool, @client_row_source_host.RowHostIssue]
+
+pub fn client_program_row_source_get_definition_capacity(FixedArray[Int32]) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_row_source_get_page_capacity(@client_row_source_host.RowSourceGetRead) -> @execution_relation.ExecutionCapacity?
 
@@ -3179,6 +3231,8 @@ pub fn client_program_same_saved_run_explanation_original(String, String?, Strin
 
 pub fn client_program_same_saved_run_plan_original(String, String?, String, String?, String?, String, String?, String, String?, String?) -> Bool
 
+pub fn client_program_seal_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowSourceStreamIssue]
+
 pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
 pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
@@ -3201,13 +3255,9 @@ pub fn client_program_semantics_cid(@run_publication_host.PreparedClientProgram)
 
 pub fn client_program_semantics_json(@run_publication_host.PreparedClientProgram) -> Result[String, @run_publication_host.ClientIdentityMaterialIssue]
 
-pub fn client_program_snowflake_accept_response(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementResponse, Bytes) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
-
 pub fn client_program_snowflake_adopt_managed_read(@description.TableDescription, @client_row_source_host.RowRunResponseBorrow, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32) -> Result[@actql/actql/connectors/snowflake/read.Read, @actql/actql/connectors/snowflake/read.ReadIssue]
 
 pub fn client_program_snowflake_adopt_managed_response(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementRequest, Int32, @client_row_source_host.RowPageCharge) -> Result[@actql/actql/connectors/snowflake/read.StatementResponse, @actql/actql/connectors/snowflake/read.StatementIssue]
-
-pub fn client_program_snowflake_attempt_request(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementRequest) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
 
 pub fn client_program_snowflake_declaration_limits(Int32, Int32, Int32, Int32, Int32) -> @client_row_source_host.RowDeclarationLimits
 
@@ -3219,33 +3269,23 @@ pub fn client_program_snowflake_description_limits(Int32, Int32, Int32, Int32, I
 
 pub fn client_program_snowflake_generate_read_declaration(@description.TableDescription, String, String, String, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @actql/actql/connectors/snowflake/read.ReadIssue]
 
+pub fn client_program_snowflake_managed_read(@actql/actql/connectors/snowflake/read.Read, String, String, String, Int32, Int32, Int32, Int32, Int32, String, (@actql/actql/connectors/snowflake/read.Read) -> Bool) -> @host_node.JsSnowflakeValue
+
 pub fn client_program_snowflake_managed_read_capacity(Array[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_snowflake_managed_read_capacity__js(FixedArray[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_snowflake_next_request(@actql/actql/connectors/snowflake/read.StatementRead) -> Result[@actql/actql/connectors/snowflake/read.StatementRequest?, @actql/actql/connectors/snowflake/read.StatementIssue]
 
-pub fn client_program_snowflake_prepare_statement(@actql/actql/connectors/snowflake/read.Read, String, String, String, Int32, Int32, Int32) -> Result[@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementIssue]
-
 pub fn client_program_snowflake_read_declaration_construction_capacity(Array[Int32], Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_snowflake_read_declaration_construction_capacity__js(FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_program_snowflake_read_usage(@actql/actql/connectors/snowflake/read.Read) -> (Int32, Int64)
-
 pub fn client_program_snowflake_record_decoder_refusal(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementResponse) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
-
-pub fn client_program_snowflake_record_response_loss(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementRequest) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
-
-pub fn client_program_snowflake_request_material(@actql/actql/connectors/snowflake/read.StatementRequest) -> (String, String, String?, Int32)
 
 pub fn client_program_snowflake_response_limits(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64) -> @actql/actql/connectors/snowflake/catalog.ResponseLimits
 
 pub fn client_program_snowflake_retire_managed_read(@actql/actql/connectors/snowflake/read.Read) -> Bool
-
-pub fn client_program_snowflake_statement_complete(@actql/actql/connectors/snowflake/read.StatementRead) -> Bool
-
-pub fn client_program_snowflake_statement_original(@actql/actql/connectors/snowflake/read.StatementRead) -> (String, String?)
 
 pub fn client_program_source_capture_cleanup_pending(@client_local_host.ClientAccountedSourceCapture) -> Bool
 
@@ -3278,6 +3318,8 @@ pub fn client_program_source_computation_pure(ClientSourceComputationBridgeOutco
 pub fn client_program_source_free_input_intent_cid() -> String
 
 pub fn client_program_source_publication_valid(@program_check.CheckEnvironment, String) -> Bool
+
+pub fn client_program_source_streamed_transfer_issue_code(@client_row_source_host.RowSourceStreamIssue) -> String
 
 pub fn client_program_stage_semantics_json(@run_publication_host.PreparedClientProgram, Int32) -> Result[String, @run_publication_host.ClientIdentityMaterialIssue]
 
@@ -3493,6 +3535,8 @@ pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32,
 
 pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
 
+pub fn client_reconcile_recorded_effect_execution(@run_publication_js.JsRecordedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
+
 pub fn client_report_refused_effect_publication(@run_publication.EffectRunPublicationDisposition, @run_publication_js.JsEffectRunCompletionValue) -> @run_publication_js.JsEffectRunCompletionValue
 
 pub fn client_request_lookup_label_valid(String) -> Bool
@@ -3502,6 +3546,8 @@ pub fn client_restart_acknowledged(NodeValuesSubmitData, Bool) -> Bool
 pub fn client_restart_expiry_advances(Double, Double) -> Bool
 
 pub fn client_restart_prior_unresolvable(String, () -> Bool) -> Bool
+
+pub fn client_run_approved_effect_execution(@run_publication_js.JsApprovedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
 
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
@@ -3528,6 +3574,12 @@ pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> N
 pub fn client_values_submit_needs_first_preparation(Bool, Bool) -> Bool
 
 pub fn client_values_submit_observed(String, String) -> String?
+
+pub fn credential_oauth_refresh_invalidate(@connector_io.OAuthRefresh[String, OAuthHostValue], String?) -> Bool
+
+pub fn credential_oauth_refresh_open() -> @connector_io.OAuthRefresh[String, OAuthHostValue]
+
+pub fn credential_oauth_refresh_resolve(@connector_io.OAuthRefresh[String, OAuthHostValue], Double, () -> Double, () -> @js_async.Promise[String], String, String, String) -> @js_async.Promise[OAuthHostValue]
 
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 
@@ -5571,6 +5623,14 @@ type JsInstalledSourceResponse
 
 type JsInstalledSourceResponses
 
+type JsKintoneHttpValue
+
+#external
+pub type JsSourcePageObservation
+
+#external
+pub type JsSourcePageOutcome
+
 type NativeJsonValue
 
 #external
@@ -5591,6 +5651,9 @@ pub type NodeSubmissionLookupData
 
 #external
 pub type NodeValuesSubmitData
+
+#external
+pub type OAuthHostValue
 
 #external
 pub type RemoteHttpReply

@@ -13,12 +13,14 @@ import {
   "actql/actql/client_local_run",
   "actql/actql/client_row_source_host",
   "actql/actql/client_source_publication",
+  "actql/actql/connector_io",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/local",
   "actql/actql/connectors/mock/model",
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
+  "actql/actql/connectors/snowflake/host_node",
   "actql/actql/connectors_builtin",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
@@ -216,6 +218,8 @@ pub fn client_close_node_effect_revalidation(@journal.Journal, ClientNodeEffectR
 pub fn client_close_node_effect_unpublished_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
 
 pub fn client_close_node_recorded_effect_unpublished(@journal.Journal, ClientNodeRecordedEffectOriginal, ClientNodeRecordedEffectReceipts, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
+
+pub fn client_close_node_root_file(((NodeRootCleanupLoan) -> Int32) -> Int32, () -> NodeRootCloseOutcome) -> NodeRootCloseOutcome
 
 pub fn client_close_node_waiting_checkpoint(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Bool, ClientNodeEffectJournalAccess) -> Result[(Bool, Bool), ClientNodeEffectResolutionIssue]
 
@@ -535,6 +539,8 @@ pub fn client_node_accountless_https_operation(String) -> Bool
 
 pub fn client_node_active_source_approval_current(@sqlite_scope.SqliteRecordLoan, ClientNodeTargetReadResume, String, String, ClientNodeEffectJournalAccess, () -> Int64) -> Bool
 
+pub fn client_node_admits_physical_holding_namespace(String) -> Bool
+
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_captured_target_submission(ClientNodeEffectOpenedResume, String?) -> Result[String?, ClientNodeEffectResolutionIssue]
@@ -691,6 +697,8 @@ pub fn client_node_wait_run(NodeWaitRequest, () -> @js_async.Promise[Bool], () -
 
 pub fn client_node_wait_source_unavailable(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, Bool, Bool) -> Bool
 
+pub fn client_node_watch_explorer_signals(() -> @js_async.Promise[Unit], () -> Unit) -> Unit
+
 pub fn client_observe_journal_physical_read_stamp(@run_publication_host.ClientJournalPhysicalConnection, Double, Double, Double, Double, Double) -> Result[@run_publication_host.ClientJournalPhysicalReadStamp, Unit]
 
 pub fn client_observe_node_combined_relation_sample(@journal.ReadRows, @run_publication_host.ClientLocalSavedRunOriginal, String, () -> Bool, (Int64) -> Bool) -> Result[@journal.NodeRelationSampleOriginal?, String]
@@ -720,6 +728,8 @@ pub fn client_open_node_recorded_direct_effect(@journal.Journal, ClientNodeDirec
 pub fn client_open_node_source_capture_roster(ClientNodeSourceCaptureRead, FixedArray[SourceCaptureHolding]) -> Result[ClientNodeSourceCaptureRoster, @journal.HostError]
 
 pub fn client_open_node_target_read_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Int64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeTargetReadResume?, ClientNodeEffectResolutionIssue]
+
+pub fn client_own_node_effect_restoration() -> NodeEffectPreparationRetirement
 
 pub fn client_plan_node_content_evidence_directory(String, String, Bool, Bool, String) -> Result[String, @journal.HostError]
 
@@ -1050,6 +1060,8 @@ pub fn client_program_begin_request_preparation(@physical_resources.NodePreparat
 pub fn client_program_begin_request_result_read_wire(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int64, Int64) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_begin_snapshot(@client_local_host.ClientProgramPublication, StrategyHostOutputExport) -> Result[@client_local_host.ClientProgramSnapshot, @client_local_host.ClientClosedValuesPreparationIssue]
+
+pub fn client_program_begin_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64, Bool, (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Unit, @client_row_source_host.RowSourceStreamIssue]
 
 pub fn client_program_bigquery_accept_response(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobResponse, Bytes) -> Result[Unit, @actql/actql/connectors/bigquery/read.JobIssue]
 
@@ -1582,6 +1594,8 @@ pub fn client_program_direct_values_result_root_wire(@run_publication_host.Clien
 pub fn client_program_discard_effect_run_explanation(@client_local_host.ClientRequestEffectRunExplanation[ClientLocalPreparationInputOriginal], @run_publication.PublicationContract, Bool) -> Result[Unit, @client_local_host.ClientRequestStaticContextIssue]
 
 pub fn client_program_discover_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, SalesforceDiscoveryInput, (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision], () -> Unit, (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[SalesforcePeekOutput]) -> @js_async.Promise[SalesforceDiscoveryReply]
+
+pub fn client_program_drive_credential_source_pages(Int32, (Int32, Int32) -> @js_async.Promise[JsSourcePageObservation], (Int64) -> @js_async.Promise[Unit]) -> @js_async.Promise[JsSourcePageOutcome]
 
 pub fn client_program_duckdb_capture_capacity_accepts(@client_local_host.ClientDuckDBCaptureCapacity, @actql/actql/connectors/duckdb/host.CaptureConfiguration) -> Bool
 
@@ -3121,6 +3135,10 @@ pub fn client_program_installed_standard_driver_recipe_capacities(Array[(@execut
 
 pub fn client_program_installed_standard_driver_recipe_capacities__js(FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, FixedArray[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int32) -> Result[FixedArray[@execution_relation.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue]
 
+pub fn client_program_installed_streamed_sequence_reader_quote(FixedArray[Int32], Int32, Int32, Int32) -> (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn client_program_installed_streamed_source_reader_quote(FixedArray[Int32], Int32, Int32, @execution_relation.ExecutionCapacity) -> (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn client_program_installed_structured_sdk_support_refusal(@model_execution.StructuredModelCapabilityIssue) -> String?
 
 pub fn client_program_installed_table_construction_inventory(Int64, Int64, Int64, Int64) -> Result[Array[Int64], @physical_resources.PreparationCapacityIssue]
@@ -3611,6 +3629,8 @@ pub fn client_program_kintone_checked_rows(@actql/actql/connectors/kintone/catal
 
 pub fn client_program_kintone_checked_rows__js(@actql/actql/connectors/kintone/catalog.CheckedRecordPage) -> FixedArray[FixedArray[@value_admission.CheckedValue]]
 
+pub fn client_program_kintone_classify_http_write(Double, JsKintoneHttpValue, () -> JsKintoneHttpValue) -> JsKintoneHttpValue
+
 pub fn client_program_kintone_create_app_id(@actql/actql/connectors/kintone/catalog.RecordCreateRequest) -> String
 
 pub fn client_program_kintone_create_body(@actql/actql/connectors/kintone/catalog.RecordCreateRequest) -> String
@@ -3735,6 +3755,8 @@ pub fn client_program_kintone_delete_target_read_body(@actql/actql/connectors/ki
 
 pub fn client_program_kintone_delete_target_read_construction_capacity(@actql/actql/connectors/kintone/host.RecordDeleteMapping, Int32, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
+pub fn client_program_kintone_effect_read_http_target(String, String?) -> JsKintoneHttpValue
+
 pub fn client_program_kintone_finalize_key_upsert_request(@actql/actql/connectors/kintone/host.RecordKeyUpsertProposal, @actql/actql/connectors/kintone/host.RecordKeyUpsertBefore, @actql/actql/connectors/kintone/catalog.RecordWriteLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordKeyUpsertRequest, @actql/actql/connectors/kintone/host.RecordKeyUpsertExecutionIssue]
 
 pub fn client_program_kintone_finalize_update_request(@actql/actql/connectors/kintone/host.RecordUpdateProposal, @actql/actql/connectors/kintone/host.RecordUpdatePreview, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordUpdateRequest, @actql/actql/connectors/kintone/host.RecordUpdateExecutionIssue]
@@ -3742,6 +3764,8 @@ pub fn client_program_kintone_finalize_update_request(@actql/actql/connectors/ki
 pub fn client_program_kintone_form_limits(Int32, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/kintone/catalog.FormFieldLimits
 
 pub fn client_program_kintone_form_request_body(@actql/actql/connectors/kintone/host.PreparedRecordRead, Int32) -> Result[String, @actql/actql/connectors/kintone/host.RecordReadIssue]
+
+pub fn client_program_kintone_http_target(String, String?) -> JsKintoneHttpValue
 
 pub fn client_program_kintone_key_upsert_before(@actql/actql/connectors/kintone/host.RecordDeclaration, @actql/actql/connectors/kintone/catalog.RecordLookupObservation, @actql/actql/connectors/kintone/catalog.RecordValueLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordKeyUpsertBefore, @actql/actql/connectors/kintone/host.RecordReadIssue]
 
@@ -3839,6 +3863,10 @@ pub fn client_program_kintone_managed_complete(@actql/actql/connectors/kintone/h
 
 pub fn client_program_kintone_managed_form_request(@actql/actql/connectors/kintone/host.ManagedRecordRead, Int32) -> Result[String, @actql/actql/connectors/kintone/host.RecordReadIssue]
 
+pub fn client_program_kintone_managed_http_capacity(@actql/actql/connectors/kintone/host.ManagedHttpRead[JsKintoneHttpValue], Double, (String, Double, JsKintoneHttpValue) -> JsKintoneHttpValue) -> JsKintoneHttpValue
+
+pub fn client_program_kintone_managed_http_read_current(@actql/actql/connectors/kintone/host.ManagedHttpRead[JsKintoneHttpValue]) -> Bool
+
 pub fn client_program_kintone_managed_page_request(@actql/actql/connectors/kintone/host.ManagedRecordRead, Int32) -> Result[String, @actql/actql/connectors/kintone/host.RecordReadIssue]
 
 pub fn client_program_kintone_managed_project_page(@actql/actql/connectors/kintone/host.ManagedRecordRead, Bytes) -> Result[Array[Array[@value_admission.CheckedValue]], @actql/actql/connectors/kintone/host.RecordReadIssue]
@@ -3862,6 +3890,12 @@ pub fn client_program_kintone_managed_whole_matches(@actql/actql/connectors/kint
 pub fn client_program_kintone_metadata_identity_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_kintone_mutation_limits(Int32, Int32, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/kintone/catalog.RecordMutationLimits
+
+pub fn client_program_kintone_observe_effect_http_targets(Int32, (Int32) -> @js_async.Promise[JsKintoneHttpValue], (Int32) -> @js_async.Promise[JsKintoneHttpValue], (Int32, JsKintoneHttpValue) -> @js_async.Promise[Unit]) -> @js_async.Promise[JsKintoneHttpValue]
+
+pub fn client_program_kintone_open_form_http_occurrences() -> @actql/actql/connectors/kintone/host.FormHttpOccurrences
+
+pub fn client_program_kintone_open_form_http_uses(Int32) -> @actql/actql/connectors/kintone/host.FormHttpUses[JsKintoneHttpValue]
 
 pub fn client_program_kintone_original_record_target(@actql/actql/connectors/kintone/catalog.OriginalRecordPage, Int32, Int32) -> Result[@actql/actql/connectors/kintone/catalog.OriginalRecordTarget, @actql/actql/connectors/kintone/catalog.RecordMutationIssue]
 
@@ -3927,6 +3961,10 @@ pub fn client_program_kintone_recheck_read_form(@actql/actql/connectors/kintone/
 
 pub fn client_program_kintone_record_declaration(@actql/actql/connectors/kintone/host.RecordDeclaration) -> @client_row_source_host.RowDeclaration
 
+pub fn client_program_kintone_require_bounded_http_read(Double, () -> JsKintoneHttpValue, Int32, String) -> JsKintoneHttpValue
+
+pub fn client_program_kintone_require_http_scope(String, String, String?, String?, String?, String) -> Unit
+
 pub fn client_program_kintone_restore_create_execution_proposal(@actql/actql/connectors/kintone/host.RecordCreateMapping, Bytes, String, Int32, @actql/actql/connectors/kintone/catalog.RecordWriteLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordCreateRequest, @actql/actql/connectors/kintone/host.RecordCreateExecutionIssue]
 
 pub fn client_program_kintone_restore_key_upsert_execution(@actql/actql/connectors/kintone/host.RecordKeyUpsertMapping, String, Bytes, Bytes, String, String, Int32, @actql/actql/connectors/kintone/catalog.RecordLookupLimits, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, @actql/actql/connectors/kintone/catalog.RecordWriteLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[(@actql/actql/connectors/kintone/host.RecordKeyUpsertProposal, @actql/actql/connectors/kintone/host.RecordKeyUpsertBefore, @actql/actql/connectors/kintone/catalog.RecordKeyUpsertRequest), @actql/actql/connectors/kintone/host.RecordKeyUpsertExecutionIssue]
@@ -3934,6 +3972,12 @@ pub fn client_program_kintone_restore_key_upsert_execution(@actql/actql/connecto
 pub fn client_program_kintone_restore_update_execution(@actql/actql/connectors/kintone/host.RecordUpdateMapping, String, Bytes, Bytes, String, Int32, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, @actql/actql/connectors/kintone/catalog.RecordWriteLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[(@actql/actql/connectors/kintone/host.RecordUpdateProposal, @actql/actql/connectors/kintone/host.RecordUpdatePreview, @actql/actql/connectors/kintone/catalog.RecordUpdateRequest), @actql/actql/connectors/kintone/host.RecordUpdateExecutionIssue]
 
 pub fn client_program_kintone_retire_read(@actql/actql/connectors/kintone/host.RecordRead) -> Result[Unit, @actql/actql/connectors/kintone/host.RecordReadIssue]
+
+pub fn client_program_kintone_run_managed_http_read(@actql/actql/connectors/kintone/host.ManagedHttpRead[JsKintoneHttpValue], (() -> Unit) -> @js_async.Promise[Unit], (() -> Unit) -> @js_async.Promise[Unit], () -> Unit, () -> Bool) -> @js_async.Promise[JsKintoneHttpValue]
+
+pub fn client_program_kintone_take_form_http_use(@actql/actql/connectors/kintone/host.FormHttpUses[JsKintoneHttpValue], @actql/actql/connectors/kintone/host.FormHttpOccurrences, String, Int32, (Int32) -> @js_async.Promise[JsKintoneHttpValue]) -> @js_async.Promise[JsKintoneHttpValue]
+
+pub fn client_program_kintone_take_source_form_index(@actql/actql/connectors/kintone/host.FormHttpOccurrences, Int32) -> Int32
 
 pub fn client_program_kintone_update_add_construction_capacity(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
@@ -4012,6 +4056,8 @@ pub fn client_program_kintone_update_response_request(@actql/actql/connectors/ki
 pub fn client_program_kintone_update_target_construction_capacity(@actql/actql/connectors/kintone/host.RecordUpdateMapping, Int32, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_kintone_update_target_read_body(@actql/actql/connectors/kintone/host.RecordUpdateProposal, Int32, Int32, Int32, Int32) -> Result[String, @actql/actql/connectors/kintone/host.RecordUpdateExecutionIssue]
+
+pub fn client_program_kintone_upsert_http_target(String, String?) -> JsKintoneHttpValue
 
 pub fn client_program_kintone_value_limits(Int32, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/kintone/catalog.RecordValueLimits
 
@@ -4299,6 +4345,8 @@ pub fn client_program_observe_original_dispatch_failure(@client_local_host.Clien
 
 pub fn client_program_observe_original_infer_usage_action(@client_infer_host.OriginalInferUsagePublication, @model_execution.ModelUsageAction, String) -> Result[Unit, @client_infer_host.Issue]
 
+pub fn client_program_observe_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64) -> Result[Unit, @client_row_source_host.RowSourceStreamIssue]
+
 pub fn client_program_open_captured_composed_infer_host(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
 pub fn client_program_open_captured_composed_infer_host__js(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, FixedArray[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
@@ -4326,6 +4374,8 @@ pub fn client_program_open_installed_managed_source_free_composed_infer_host(@cl
 pub fn client_program_open_installed_managed_source_free_composed_infer_host__js(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, FixedArray[@local.ManagedProvider]) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_open_installed_managed_source_free_host(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Bool) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?, @client_local_host.ClientInstalledManagedRunIssue]
+
+pub fn client_program_open_kintone_managed_http_read(Int32, JsKintoneHttpValue) -> @actql/actql/connectors/kintone/host.ManagedHttpRead[JsKintoneHttpValue]
 
 pub fn client_program_open_local_effect_host_at_query_time(@run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger?, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Array[@local.ManagedProvider]) -> ClientLocalEffectHost?
 
@@ -5361,6 +5411,8 @@ pub fn client_program_requested_effect_stop_lifetime(@run_publication_host.Clien
 
 pub fn client_program_require_infer_call_entry(@client_infer_host.Execution) -> Result[Unit, @client_infer_host.InvocationBindingIssue]
 
+pub fn client_program_require_kintone_http_read_status(Double, String) -> Unit
+
 pub fn client_program_requires_acquisition_result_publication(@run_publication_host.PreparedClientProgram) -> Bool
 
 pub fn client_program_requires_query_time(@run_publication_host.PreparedClientProgram, Int32, Int32) -> Result[Bool, @run_publication_host.ClientQueryTimeIssue]
@@ -5424,6 +5476,8 @@ pub fn client_program_reserve_request_snapshot(@client_local_host.ClientRequestP
 pub fn client_program_resolve_installed_model_defaults(@run_publication_host.ClientModelProviderDefaults, String?, Int64?, Int32) -> Result[@check_environment.ResolvedModelProviderDefaults, @check_environment.ModelProviderDefaultsResolutionIssue]
 
 pub fn client_program_resource_reference_issuer((String, String) -> Bool, (String) -> Bool) -> @value_admission.ReferenceIssuer
+
+pub fn client_program_rest_read_accepts_status(Bool, Int32) -> Bool
 
 pub fn client_program_restore_effect_query_time_preparation(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity) -> Result[@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientQueryTimeIssue]
 
@@ -5495,6 +5549,8 @@ pub fn client_program_retire_installed_effect_captured_consumers(@client_local_h
 
 pub fn client_program_retire_installed_source_material(@physical_resources.PreparationCapacity[ClientLocalPreparationInputOriginal, (ClientLocalPreparationInputOriginal, @client_source_publication.PreparedPublishedQueryEnvironment)], ClientLocalPreparationInputOriginal) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
 
+pub fn client_program_retire_kintone_managed_http_read(@actql/actql/connectors/kintone/host.ManagedHttpRead[JsKintoneHttpValue]) -> Bool
+
 pub fn client_program_retire_mock_answers(@model.ModelMockAnswers, @check_environment.PublicModelTaskDeclaration) -> Result[Unit, @model.ModelMockAnswerIssue]
 
 pub fn client_program_retire_mock_profile(@check_environment.ModelMockProfile) -> Bool
@@ -5540,6 +5596,8 @@ pub fn client_program_row_source_accept_values__js(@client_row_source_host.RowRu
 pub fn client_program_row_source_acquisition_contracts_construction_capacity(Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_row_source_admit_acquisition_contracts(String, String) -> Result[@query_planning.QueryEvidenceContracts, @client_row_source_host.RowHostIssue]
+
+pub fn client_program_row_source_admit_get_definition(String, FixedArray[FixedArray[String]], String?, String?, Int32, String?, String, FixedArray[Int32]) -> Result[@client_row_source_host.RowSourceGetRead, @client_row_source_host.RowSourceGetReadIssue]
 
 pub fn client_program_row_source_admit_get_read(Bytes, Bool, String, Array[Int32]) -> Result[@client_row_source_host.RowSourceGetRead, @client_row_source_host.RowSourceGetReadIssue]
 
@@ -5626,6 +5684,8 @@ pub fn client_program_row_source_file_read_profile_matches(@client_row_source_ho
 pub fn client_program_row_source_file_read_profile_matches__js(@client_row_source_host.RowDeclaration, String, @client_row_source_host.RowDeclaration, String, String, String, String, String, String, String?, FixedArray[String], FixedArray[String]) -> Bool
 
 pub fn client_program_row_source_finish(@client_row_source_host.RowRun) -> Result[Bool, @client_row_source_host.RowHostIssue]
+
+pub fn client_program_row_source_get_definition_capacity(FixedArray[Int32]) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_row_source_get_page_capacity(@client_row_source_host.RowSourceGetRead) -> @execution_relation.ExecutionCapacity?
 
@@ -5813,6 +5873,8 @@ pub fn client_program_same_saved_run_explanation_original(String, String?, Strin
 
 pub fn client_program_same_saved_run_plan_original(String, String?, String, String?, String?, String, String?, String, String?, String?) -> Bool
 
+pub fn client_program_seal_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowSourceStreamIssue]
+
 pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
 pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
@@ -5931,13 +5993,9 @@ pub fn client_program_settle_infer_node_read_state(@run_publication_host.ClientN
 
 pub fn client_program_settle_infer_original_read_preparation(@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, Bool) -> Result[Unit, @run_publication_host.ClientModelReadPreparationIssue]
 
-pub fn client_program_snowflake_accept_response(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementResponse, Bytes) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
-
 pub fn client_program_snowflake_adopt_managed_read(@description.TableDescription, @client_row_source_host.RowRunResponseBorrow, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32) -> Result[@actql/actql/connectors/snowflake/read.Read, @actql/actql/connectors/snowflake/read.ReadIssue]
 
 pub fn client_program_snowflake_adopt_managed_response(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementRequest, Int32, @client_row_source_host.RowPageCharge) -> Result[@actql/actql/connectors/snowflake/read.StatementResponse, @actql/actql/connectors/snowflake/read.StatementIssue]
-
-pub fn client_program_snowflake_attempt_request(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementRequest) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
 
 pub fn client_program_snowflake_declaration_limits(Int32, Int32, Int32, Int32, Int32) -> @client_row_source_host.RowDeclarationLimits
 
@@ -5949,33 +6007,23 @@ pub fn client_program_snowflake_description_limits(Int32, Int32, Int32, Int32, I
 
 pub fn client_program_snowflake_generate_read_declaration(@description.TableDescription, String, String, String, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @actql/actql/connectors/snowflake/read.ReadIssue]
 
+pub fn client_program_snowflake_managed_read(@actql/actql/connectors/snowflake/read.Read, String, String, String, Int32, Int32, Int32, Int32, Int32, String, (@actql/actql/connectors/snowflake/read.Read) -> Bool) -> @host_node.JsSnowflakeValue
+
 pub fn client_program_snowflake_managed_read_capacity(Array[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_snowflake_managed_read_capacity__js(FixedArray[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_snowflake_next_request(@actql/actql/connectors/snowflake/read.StatementRead) -> Result[@actql/actql/connectors/snowflake/read.StatementRequest?, @actql/actql/connectors/snowflake/read.StatementIssue]
 
-pub fn client_program_snowflake_prepare_statement(@actql/actql/connectors/snowflake/read.Read, String, String, String, Int32, Int32, Int32) -> Result[@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementIssue]
-
 pub fn client_program_snowflake_read_declaration_construction_capacity(Array[Int32], Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_snowflake_read_declaration_construction_capacity__js(FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_program_snowflake_read_usage(@actql/actql/connectors/snowflake/read.Read) -> (Int32, Int64)
-
 pub fn client_program_snowflake_record_decoder_refusal(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementResponse) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
-
-pub fn client_program_snowflake_record_response_loss(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementRequest) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
-
-pub fn client_program_snowflake_request_material(@actql/actql/connectors/snowflake/read.StatementRequest) -> (String, String, String?, Int32)
 
 pub fn client_program_snowflake_response_limits(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64) -> @actql/actql/connectors/snowflake/catalog.ResponseLimits
 
 pub fn client_program_snowflake_retire_managed_read(@actql/actql/connectors/snowflake/read.Read) -> Bool
-
-pub fn client_program_snowflake_statement_complete(@actql/actql/connectors/snowflake/read.StatementRead) -> Bool
-
-pub fn client_program_snowflake_statement_original(@actql/actql/connectors/snowflake/read.StatementRead) -> (String, String?)
 
 pub fn client_program_source_capture_cleanup_pending(@client_local_host.ClientAccountedSourceCapture) -> Bool
 
@@ -6008,6 +6056,8 @@ pub fn client_program_source_computation_pure(ClientSourceComputationBridgeOutco
 pub fn client_program_source_free_input_intent_cid() -> String
 
 pub fn client_program_source_publication_valid(@program_check.CheckEnvironment, String) -> Bool
+
+pub fn client_program_source_streamed_transfer_issue_code(@client_row_source_host.RowSourceStreamIssue) -> String
 
 pub fn client_program_stage_semantics_json(@run_publication_host.PreparedClientProgram, Int32) -> Result[String, @run_publication_host.ClientIdentityMaterialIssue]
 
@@ -6377,6 +6427,8 @@ pub fn client_publish_completed_effect(@run_publication_js.JsCompletedEffectPubl
 
 pub fn client_publish_effect_outcome(@run_publication.EffectRunPublicationDisposition, () -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue]) -> @js_async.Promise[@run_publication.ClientEffectPublication[@run_publication_js.JsEffectRunCompletionValue]]
 
+pub fn client_publish_node_root_file(NodeRootPublicationLoan, Bool) -> Unit
+
 pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32, Int32, () -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, Int32) -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, String, Int32) -> @js_async.Promise[JsEffectCreateCheckValue]) -> @js_async.Promise[JsEffectCreateCheckValue]
 
 pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
@@ -6471,7 +6523,11 @@ pub fn client_read_request_lookup_deadline(String, String, String, (String, Stri
 
 pub fn client_reclaim_node_aborted_result_payload(@journal.Journal, ClientNodeValuesResultPayload, NodeEffectRetirementFiles, NodeEffectRetirementDirectory, () -> Unit) -> Result[Unit, @journal.HostError]
 
+pub fn client_reclaim_node_root_file(NodeEffectRetirementDirectory, String, UInt64, UInt64, Int64) -> Int32
+
 pub fn client_reconcile_node_stopped_values(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, FixedArray[String], String, (Int64) -> Bool, () -> Unit, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[Unit, @journal.HostError]
+
+pub fn client_reconcile_recorded_effect_execution(@run_publication_js.JsRecordedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
 
 pub fn client_record_node_direct_effect_outcomes(ClientNodeDirectEffectPrepared, @run_publication.EffectPreviewIdentity, FixedArray[@run_publication_host.ClientEffectDispatchOutcome], String, Int32, Bytes, ClientNodeEffectJournalAccess) -> Result[FixedArray[@effect_application.EffectLedgerEntry], @journal.HostError]
 
@@ -6503,6 +6559,8 @@ pub fn client_refuse_unsent_node_effect_resume(@journal.Journal, ClientNodeEffec
 
 pub fn client_release_node_empty_source_capture(ClientNodeSourceCaptureCleanup) -> Result[Unit, @journal.HostError]
 
+pub fn client_remove_node_root_directory(NodeEffectRetirementDirectory, String, UInt64, UInt64) -> Int32
+
 pub fn client_render_static_explanation_narrative(String, String) -> Result[String, Int32]
 
 pub fn client_renew_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, () -> Int64, Int64, ClientNodeEffectJournalAccess) -> Result[Int64, ClientNodeEffectResolutionIssue]
@@ -6510,6 +6568,8 @@ pub fn client_renew_node_effect_resume(@journal.Journal, ClientNodeEffectResumeA
 pub fn client_renew_node_model_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, () -> Int64, Int64, ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]
 
 pub fn client_renew_node_source_read(@journal.Journal, ClientNodeTargetReadResume, ClientNodeEffectJournalAccess, () -> Int64, Int64) -> Result[ClientNodeTargetReadResume, ClientNodeEffectResolutionIssue]
+
+pub fn client_reopen_node_root_file(NodeRootReaderGeneration, () -> NodeRootReaderFile, (NodeRootReaderFile) -> NodeRootReaderObservation) -> NodeRootReaderObservation
 
 pub fn client_report_refused_effect_publication(@run_publication.EffectRunPublicationDisposition, @run_publication_js.JsEffectRunCompletionValue) -> @run_publication_js.JsEffectRunCompletionValue
 
@@ -6557,6 +6617,8 @@ pub fn client_restart_prior_unresolvable(String, () -> Bool) -> Bool
 
 pub fn client_restore_journal_saved_run_state(@run_publication_host.ClientLocalSavedRunOriginal) -> Result[String?, Int32]
 
+pub fn client_restore_node_approved_effect(@run_publication_host.ClientEffectResumeSubmission, String, Bool, NodeEffectResumeReference, NodeEffectPreparationRetirement?, NodeEffectResumeRestorePorts) -> @js_async.Promise[NodeEffectResumedPreparation]
+
 pub fn client_restore_node_model_call(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Int32, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue?) -> Result[ClientNodeRestoredModelCall?, @journal.HostError]
 
 pub fn client_restore_node_values_start(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientSourceAcquisitionOriginals?, @run_publication.PublicationContract?, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (Int32, Int32, Int32) -> Bool, () -> Bool, Bool) -> Result[((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), ClientNodeValuesPublication), String]
@@ -6571,11 +6633,15 @@ pub fn client_retain_node_original_model_state(ClientNodeModelEvidenceFiles, Cli
 
 pub fn client_retain_node_stopped_unknown_model_evidence(@journal.Journal, ClientNodeModelJournalRun, @client_infer_host.Execution, @model_execution.ModelCallEntryJournalWrite, @run_publication_host.ClientLocalNodeValuesPublicationBinding, ClientNodeModelEvidenceStorage) -> Result[Unit, @journal.HostError]
 
+pub fn client_retire_node_effect_preparation(NodeEffectPreparationRetirement?, (NodeEffectResumePrepared) -> () -> Unit) -> Unit
+
 pub fn client_retire_node_effect_source_holding(@journal.Journal, String, ClientNodeEffectSourceRetirementScope, ClientNodeEffectJournalAccess, ClientNodeEffectSourceRetirementOriginals, NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Result[Unit, @journal.HostError]
 
 pub fn client_retire_node_model_cut_match(ClientNodeModelCutMatch) -> Unit
 
 pub fn client_retire_node_original_model_state_page(ClientNodeModelEvidenceFiles, @run_publication_host.ClientLocalSavedRunOriginal, String, String?, (Int64) -> Bool, () -> Unit) -> Result[String?, @journal.HostError]
+
+pub fn client_run_approved_effect_execution(@run_publication_js.JsApprovedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
 
 pub fn client_run_cancellation_action(@run_publication.PublicationContract, String, Bool, Bool, Bool) -> Int32
 
@@ -6584,6 +6650,8 @@ pub fn client_run_cancellation_confirmed(Bool, Bool, Bool, Bool, Bool, Bool, Boo
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
 pub fn client_run_node_effect_source_retirement_page(FixedArray[String], (String) -> Unit, (@journal.HostError) -> Unit) -> Unit
+
+pub fn client_run_node_payload_file_operation((NodePayloadFileLoan) -> String, ((NodePayloadFileLoan) -> String) -> String) -> Unit
 
 pub fn client_run_physical_start_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool) -> Int32
 
@@ -6596,6 +6664,8 @@ pub fn client_save_node_catalog_effect_response(@journal.Journal, ClientNodeReco
 pub fn client_save_node_original_model_state(ClientNodeModelCutSlotOriginals, ClientNodeOriginalModelStateOrigin, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], Bytes, String, String, Int32, Int32, Int32, Int64, (Int64) -> Bool, () -> Unit) -> Result[ClientNodeOriginalModelStateSaved, @journal.HostError]
 
 pub fn client_save_node_recorded_effect_outcome(@journal.Journal, ClientNodeRecordedEffectOriginal, @run_publication.EffectPreviewIdentity, @run_publication_host.ClientEffectDispatchOutcome, ClientNodeEffectResponseObservation, ClientNodeEffectJournalAccess) -> Result[(ClientNodeRecordedEffectOriginal, FixedArray[@effect_application.EffectLedgerEntry]), ClientNodeEffectResolutionIssue]
+
+pub fn client_seal_node_payload_file(NodePayloadFileLoan) -> String
 
 pub fn client_select_authenticated_node_submission_epoch_clock(@run_publication_host.ClientSubmissionEpochCustody, String, String, Double, Double, @run_publication_host.ClientNodeSubmissionEpochClock?, (String, Bytes) -> Bool) -> Result[(@run_publication_host.ClientNodeSubmissionEpochClock, Double, Double, Double, Double, String), String]
 
@@ -6659,6 +6729,8 @@ pub fn client_select_node_values_installed_policy(ClientNodeLocalJournalInstalla
 
 pub fn client_select_node_values_publication_binding(@run_publication.PublicationContract, String, String, Double, Double, Double, Double) -> Result[@run_publication_host.ClientLocalNodeValuesPublicationBinding, Unit]
 
+pub fn client_stage_node_payload_file(NodePayloadFileLoan) -> String
+
 pub fn client_stage_node_submitted_retirement(@run_publication_host.ClientNodeSubmissionEpochClock, String, Double, Double, Double, Double, Bytes, Int32, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool, (String, String, Double, Double, Bytes) -> Bool) -> Result[Bool, String]
 
 pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffectSettlementValue, String, (JsEffectSettlementValue, JsEffectSettlementValue, () -> String, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue, () -> String) -> JsEffectSettlementValue
@@ -6666,6 +6738,8 @@ pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffe
 pub fn client_start_node_model_cut_match(@client_infer_host.Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], ClientNodeOriginalModelStateSaved, @source_value.ParseLimits, @decode_core.Limits, Int32, Int32) -> Result[ClientNodeModelCutMatch, @journal.HostError]
 
 pub fn client_start_node_original_model_retirement() -> ClientNodeOriginalModelRetirementSweep
+
+pub fn client_stop_node_payload_file(NodePayloadFileLoan) -> String
 
 pub fn client_store_advance_original_validation(ClientStorePublicationValidation, Int32) -> Result[(Bool, Int32), ClientStorePublicationValidationIssue]
 
@@ -6771,7 +6845,15 @@ pub fn client_with_node_values_stored_publication(@run_publication_host.ClientLo
 
 pub fn client_write_node_generated_content_input(ClientNodeGeneratedContentHolding, @run_publication_host.ClientSerializationInput, Int32, (Int32) -> Bool, () -> Bool) -> @js_async.Promise[Result[(String, String, String, Int32, Int32), @journal.HostError]]
 
+pub fn client_write_node_root_file(Bytes, Int32, (Int32) -> Unit, (Int32, Int32, (NodeRootWriterLoan) -> Unit) -> Unit) -> Unit
+
 pub fn client_write_node_serialization_input(@run_publication_host.ClientSerializationInput, Int32, (Int32) -> Bool, () -> Bool, (Bytes, Int32, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[(String, String, String, Int32, Int32), @journal.HostError]]
+
+pub fn credential_oauth_refresh_invalidate(@connector_io.OAuthRefresh[String, OAuthHostValue], String?) -> Bool
+
+pub fn credential_oauth_refresh_open() -> @connector_io.OAuthRefresh[String, OAuthHostValue]
+
+pub fn credential_oauth_refresh_resolve(@connector_io.OAuthRefresh[String, OAuthHostValue], Double, () -> Double, () -> @js_async.Promise[String], String, String, String) -> @js_async.Promise[OAuthHostValue]
 
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 
@@ -9790,6 +9872,14 @@ type JsInstalledSourceResponse
 
 type JsInstalledSourceResponses
 
+type JsKintoneHttpValue
+
+#external
+pub type JsSourcePageObservation
+
+#external
+pub type JsSourcePageOutcome
+
 type NativeJsonValue
 
 type NodeAttachDefinition
@@ -9812,6 +9902,60 @@ type NodeControlHistoryRead
 
 #external
 pub type NodeCredentialHttpOutcome
+
+pub struct NodeEffectPreparationRetirement {
+  // private fields
+}
+
+#external
+pub type NodeEffectResumeDefinition
+
+#external
+pub type NodeEffectResumeLiveRun
+
+#external
+pub type NodeEffectResumeMaterial
+
+#external
+pub type NodeEffectResumePrepared
+
+#external
+pub type NodeEffectResumeReference
+
+pub(all) struct NodeEffectResumeRestorePorts {
+  live_runs : () -> NodeEffectResumeReference
+  runtime : NodeEffectResumeReference
+  check_live : (NodeEffectResumeLiveRun) -> NodeEffectResumeLiveRun
+  has_live : (NodeEffectResumeLiveRun) -> Bool
+  read_live_material : (NodeEffectResumePrepared) -> NodeEffectResumeMaterial
+  describe_definition : (@run_publication.PublicationContract) -> NodeEffectResumeDefinition
+  assert_current : () -> Unit
+  assert_not_aborted : () -> Unit
+  compiler_available : Bool
+  retain_input : (NodeEffectResumeReference) -> NodeEffectResumeReference
+  prepare : (NodeEffectResumeReference) -> @js_async.Promise[NodeEffectResumePrepared]
+  bind_source_request : (NodeEffectResumeReference, NodeEffectResumePrepared) -> Unit
+  assert_submitted_intent : (NodeEffectResumePrepared) -> Unit
+  prepared_kind : (NodeEffectResumePrepared) -> String
+  infer_occurrences : (NodeEffectResumePrepared) -> FixedArray[NodeEffectResumeReference]
+  prepare_one_infer : (NodeEffectResumePrepared, NodeEffectResumeReference) -> Unit
+  prepare_multiple_infers : (NodeEffectResumePrepared, FixedArray[NodeEffectResumeReference]) -> Unit
+  acquisition_count : (NodeEffectResumePrepared) -> Int32
+  has_model_selection : (NodeEffectResumePrepared) -> Bool
+  serialization_count : (NodeEffectResumePrepared) -> Int32
+  compile : (NodeEffectResumePrepared, NodeEffectResumeReference) -> NodeEffectResumeReference
+  restore_materials : (NodeEffectResumePrepared, NodeEffectResumeReference, NodeEffectResumeDefinition) -> NodeEffectResumeMaterial
+  query_time_required : (NodeEffectResumePrepared) -> Bool
+  restore_query_time : (NodeEffectResumePrepared, NodeEffectResumeReference, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity) -> NodeEffectResumeReference
+  adopt_model_compilation : (NodeEffectResumeReference, NodeEffectResumeDefinition, NodeEffectResumeReference) -> NodeEffectResumeReference
+  prepare_definition : (NodeEffectResumeReference) -> @js_async.Promise[NodeEffectResumeReference]
+  prepare_content_definition : (NodeEffectResumeReference) -> @js_async.Promise[NodeEffectResumeReference]
+  retain_material : (NodeEffectResumePrepared, String, NodeEffectResumeReference, NodeEffectResumeReference) -> Unit
+  read_prepared : (NodeEffectResumePrepared, @run_publication_host.ClientRequestIdentity) -> NodeEffectResumeLiveRun
+}
+
+#external
+pub type NodeEffectResumedPreparation
 
 #external
 pub type NodeEffectRetirementDirectory
@@ -9838,6 +9982,9 @@ type NodeLocalDebugResumeReply
 type NodeOwnerObservationControl
 
 #external
+pub type NodePayloadFileLoan
+
+#external
 pub type NodePublicationCommitReply
 
 #external
@@ -9857,6 +10004,27 @@ pub type NodeResultPayloadReader
 
 #external
 pub type NodeResultPayloadWriter
+
+#external
+pub type NodeRootCleanupLoan
+
+#external
+pub type NodeRootCloseOutcome
+
+#external
+pub type NodeRootPublicationLoan
+
+#external
+pub type NodeRootReaderFile
+
+#external
+pub type NodeRootReaderGeneration
+
+#external
+pub type NodeRootReaderObservation
+
+#external
+pub type NodeRootWriterLoan
 
 type NodeRunPlanOriginal
 
@@ -9911,6 +10079,9 @@ pub type NodeValuesSubmitData
 type NodeWaitRequest
 
 type NodeWaitState
+
+#external
+pub type OAuthHostValue
 
 type OriginalCredentialAuthenticationMaterial
 

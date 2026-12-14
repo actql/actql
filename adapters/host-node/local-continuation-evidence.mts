@@ -263,7 +263,7 @@ export function openSourceCaptureFiles(stateDirectory: string,
   const deletions = join(privateStore, 'physical-holding-deletions');
   const staging = join(privateStore, 'staging');
   const writers = new Set<ActivePhysicalRecordWriter>();
-  const readPhysical = createPhysicalHoldingRecordReader(CONTINUATION_STORE_CAPACITY, [NAMESPACE]);
+  const readPhysical = createPhysicalHoldingRecordReader(CONTINUATION_STORE_CAPACITY, namespace => namespace === NAMESPACE);
   const writePhysical = createPhysicalHoldingRecordWriter(staging, syncDirectoryPath, writers);
   const cidHex = (cid: string) => {
     if (!/^sha256:[0-9a-f]{64}$/u.test(cid)) fail('SourceCaptureCustodyUnavailable');

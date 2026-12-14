@@ -31,8 +31,7 @@ pub(all) enum RowSourceGetReadIssue {
 /// namespace. No physical handle or mutable cursor/permission state is added.
 struct RowSourceGetRead {
   origin : Ref[Unit]
-  raw : Bytes
-  root : @decode.Cursor
+  author_wire : (Bytes, @decode.Cursor)?
   path : String
   query : Array[(String, String)]
   cursor_parameter : String?
@@ -207,6 +206,107 @@ fn get_read_name_taken(
 }
 
 ///|
+fn append_get_read_query(
+  query : Array[(String, String)],
+  cursor : String?,
+  name : String,
+  value : String,
+  limits : RowSourceGetReadLimits,
+) -> Unit raise GetReadStop {
+  if !get_read_parameter(name) ||
+    value.length() > limits.max_query_value_units ||
+    !get_read_no_control(value, false) {
+    raise GetReadStop(InvalidQuery)
+  }
+  if get_read_name_taken(query, cursor, name) {
+    raise GetReadStop(DuplicateParameter)
+  }
+  query.push((name, value))
+}
+
+///|
+fn check_get_read_page_size(
+  query : Array[(String, String)],
+  cursor : String?,
+  parameter : String,
+  limit : Int32,
+) -> Unit raise GetReadStop {
+  if limit <= 0 || !get_read_parameter(parameter) {
+    raise GetReadStop(InvalidPageSize)
+  }
+  if get_read_name_taken(query, cursor, parameter) {
+    raise GetReadStop(DuplicateParameter)
+  }
+}
+
+///|
+fn check_get_read_query_width(
+  query : Array[(String, String)],
+  cursor : String?,
+  size : (String, Int32)?,
+  limits : RowSourceGetReadLimits,
+) -> Unit raise GetReadStop {
+  let extras = (if size is Some(_) { 1 } else { 0 }) +
+    (if cursor is Some(_) { 1 } else { 0 })
+  if extras > limits.max_query_pairs ||
+    query.length() > limits.max_query_pairs - extras {
+    raise GetReadStop(InvalidQuery)
+  }
+}
+
+///|
+/// Installs the finite build-generated declaration as typed DATA. This
+/// constructor owns one bounded request definition and never decodes a
+/// connector file or issues a Resource grant.
+pub fn admit_row_source_get_definition(
+  path : String,
+  fixed_query : Array[(String, String)],
+  cursor_parameter : String?,
+  page_size : (String, Int32)?,
+  version_header : (String, String)?,
+  limits : RowSourceGetReadLimits,
+) -> Result[RowSourceGetRead, RowSourceGetReadIssue] {
+  if !get_read_limits_valid(limits) {
+    return Err(InvalidLimits)
+  }
+  if cursor_parameter is Some(name) && !get_read_parameter(name) {
+    return Err(InvalidCursor)
+  }
+  if !get_read_path(path, limits.max_path_bytes) {
+    return Err(InvalidPath)
+  }
+  if fixed_query.length() > limits.max_query_pairs {
+    return Err(InvalidQuery)
+  }
+  try {
+    let query = []
+    for pair in fixed_query {
+      append_get_read_query(query, cursor_parameter, pair.0, pair.1, limits)
+    }
+    if page_size is Some((parameter, limit)) {
+      check_get_read_page_size(query, cursor_parameter, parameter, limit)
+    }
+    if version_header is Some((name, value)) &&
+      !get_read_header(name, value, limits) {
+      raise GetReadStop(InvalidHeader)
+    }
+    check_get_read_query_width(query, cursor_parameter, page_size, limits)
+    Ok({
+      origin: projected_json_page_origin,
+      author_wire: None,
+      path,
+      query,
+      cursor_parameter,
+      page_size,
+      version_header,
+      limits,
+    })
+  } catch {
+    GetReadStop(issue) => Err(issue)
+  }
+}
+
+///|
 /// Admit once before any request construction. Original strings/order remain
 /// exact; unknown/duplicate fields or ambiguous mappings refuse the whole read.
 pub fn admit_row_source_get_read(
@@ -269,15 +369,7 @@ pub fn admit_row_source_get_read(
           @decode.text(cell) is Ok(value) else {
           raise GetReadStop(InvalidQuery)
         }
-        if !get_read_parameter(name) ||
-          value.length() > limits.max_query_value_units ||
-          !get_read_no_control(value, false) {
-          raise GetReadStop(InvalidQuery)
-        }
-        if get_read_name_taken(query, cursor_parameter, name) {
-          raise GetReadStop(DuplicateParameter)
-        }
-        query.push((name, value))
+        append_get_read_query(query, cursor_parameter, name, value, limits)
       }
     }
     let page_size = if @decode.lookup(read, "pageSize") is Some(value) {
@@ -288,12 +380,7 @@ pub fn admit_row_source_get_read(
         raise GetReadStop(InvalidPageSize)
       }
       let parameter = get_read_text(size, "parameter")
-      if !get_read_parameter(parameter) {
-        raise GetReadStop(InvalidPageSize)
-      }
-      if get_read_name_taken(query, cursor_parameter, parameter) {
-        raise GetReadStop(DuplicateParameter)
-      }
+      check_get_read_page_size(query, cursor_parameter, parameter, limit)
       Some((parameter, limit))
     } else {
       None
@@ -311,16 +398,10 @@ pub fn admit_row_source_get_read(
     } else {
       None
     }
-    let extra = (if page_size is Some(_) { 1 } else { 0 }) +
-      (if cursor_parameter is Some(_) { 1 } else { 0 })
-    if extra > limits.max_query_pairs ||
-      query.length() > limits.max_query_pairs - extra {
-      raise GetReadStop(InvalidQuery)
-    }
+    check_get_read_query_width(query, cursor_parameter, page_size, limits)
     Ok({
       origin: projected_json_page_origin,
-      raw: original,
-      root,
+      author_wire: Some((original, root)),
       path,
       query,
       cursor_parameter,
@@ -387,12 +468,13 @@ pub fn row_source_get_read_page(
 pub fn row_source_get_read_original_wire(
   read : RowSourceGetRead,
 ) -> Result[String, RowSourceGetReadIssue] {
-  if !physical_equal(read.origin, projected_json_page_origin) ||
-    read.raw.length() > read.limits.max_bytes ||
-    @decode.object_length(read.root) is None {
+  guard physical_equal(read.origin, projected_json_page_origin) &&
+    read.author_wire is Some((bytes, root)) &&
+    bytes.length() <= read.limits.max_bytes &&
+    @decode.object_length(root) is Some(_) else {
     return Err(ForeignRead)
   }
-  Ok(@utf8.decode(read.raw)) catch {
+  Ok(@utf8.decode(bytes)) catch {
     _ => Err(InvalidRead)
   }
 }

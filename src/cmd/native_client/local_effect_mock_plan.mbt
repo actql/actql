@@ -26,11 +26,16 @@ priv struct LocalNativeMockEffectPlan {
   mut preview : LocalNativeMockEffectPreview?
   mut computation : LocalNativeMockEffectComputation?
   mut source_review : @local_host.NativeMockEffectReview?
+  read_lifetime : @checkpoint.EffectReadLifetime
   targets : Array[LocalNativeMockEffectTarget]
-  keyed_reads : Array[@local_values.ClientInstalledKeyedSourceRead]
+  keyed_reads : Array[
+    @checkpoint.EffectReadGate[@local_values.ClientInstalledKeyedSourceRead],
+  ]
   sources : Array[@row_file.NativeRelationFileCapture]
   source_failures : Array[@row_file.NativeRelationFileFailure]
-  source_reads : Array[@local_values.ClientInstalledSourceRead]
+  source_reads : Array[
+    @checkpoint.EffectReadGate[@local_values.ClientInstalledSourceRead],
+  ]
   captured_inputs : Array[@row_host.RowCapturedInput]
   input_originals : Array[LocalNativeMockEffectSourceOriginal]
 }
@@ -74,6 +79,7 @@ fn retain_native_mock_effect_plan(
     preview: None,
     computation: None,
     source_review: None,
+    read_lifetime: @checkpoint.EffectReadLifetime::open(),
     targets: [],
     keyed_reads: [],
     sources: [],

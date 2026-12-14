@@ -131,7 +131,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
   let valuesState: ValuesState | undefined, valuesStateAttempted = false, valuesStateUnknown = false;
   let valuesPublisherFlight: Promise<ValuesPublication> | undefined, valuesPublisher: ValuesPublication | undefined;
   let canonicalRootFlight: Promise<CanonicalRootAdmission> | undefined;
-  let emptyState: Parameters<typeof openFreshOrdinaryValuesState>[3];
+  let emptyState: Parameters<typeof openFreshOrdinaryValuesState>[4];
   let valuesInstallationFlight: Promise<ValuesInstallation> | undefined;
   const current = (): undefined => {
     if (closing || closed || originals.installation !== installation || installation.root !== root) {
@@ -282,15 +282,16 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
     openingFlight = work;
     return work;
   }
-  const openValuesState = (fresh: boolean) => {
+  const openValuesState = (fresh: boolean, moon: unknown) => {
     current();
     if (ownership === undefined || ownershipForwarded ||
         openingFlight !== undefined || valuesStateAttempted) throw new TypeError('ForeignInstalledHostJournal');
     valuesStateAttempted = true;
     try {
       const native = localProjectFilesystem();
-      valuesState = fresh ? openFreshOrdinaryValuesState(root, native, ownership, emptyState)
-        : openOrdinaryValuesState(root, native, ownership);
+      const filesystem = moon as Parameters<typeof openOrdinaryValuesState>[3];
+      valuesState = fresh ? openFreshOrdinaryValuesState(root, native, ownership, filesystem, emptyState)
+        : openOrdinaryValuesState(root, native, ownership, filesystem);
       return valuesState;
     } catch (cause) {
       // A failed native close may be the only remaining holder. Keep it
@@ -363,7 +364,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
           httpsScope: source.profile === 'configured' ? source.httpsScope : undefined}, source.localSource,
         admission === 'retained' && source.profile === 'configured' ? source.retainedOtherTransportScope : undefined);
       current();
-      const state = openValuesState(admission === 'fresh');
+      const state = openValuesState(admission === 'fresh', moon);
       const prepared = view.publicationOwnership();
       let retainedStandardSourceAdopted = false;
       function selectProjectSource(frame?: ReturnType<NonNullable<typeof construction>['begin']>) {
@@ -429,7 +430,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
   const view: OrdinaryJournalView = Object.freeze({assertCurrent: current, close, prepareCanonicalRoot,
     async openRetainedPublicationJournal(moon, principal) {
       if (await prepareCanonicalRoot() !== 'retained') noAccountOriginal();
-      const state = openValuesState(false);
+      const state = openValuesState(false, moon);
       state.publisher.readRetainedProjectSource(moon, selectNodeValuesAccountSubject(moon, principal));
       const authority = state.publisher.selectStoreAuthority(moon, principal);
       await openSelectedValuesJournal(() => state.openRetainedPublicationJournal(moon, journalRecipe()));

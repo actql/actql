@@ -34,6 +34,35 @@ let scan_exact_sql : String = "SELECT record_key, revision, body, typeof(body) =
   SCAN_SUFFIX
 
 ///|
+const BUFFERED_SCAN_NEXT : String = "FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1"
+
+///|
+/// Buffered SQLite drivers materialize each returned column before the caller
+/// can inspect it. The header and guarded copy therefore use separate replies.
+pub fn buffered_scan_header_sql() -> String {
+  "SELECT record_key, revision, length(body) AS body_bytes " +
+  BUFFERED_SCAN_NEXT
+}
+
+///|
+pub fn buffered_scan_copy_sql() -> String {
+  "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?3 AND revision = ?4 AND length(body) = ?5 AND record_key = (SELECT record_key " +
+  BUFFERED_SCAN_NEXT +
+  ")"
+}
+
+///|
+pub fn buffered_scan_keys_sql(max_key : Bool, upper_bound : Bool) -> String {
+  let projection = if max_key {
+    "CASE WHEN length(CAST(record_key AS BLOB)) <= ? THEN record_key ELSE '' END AS record_key"
+  } else {
+    "record_key"
+  }
+  let upper = if upper_bound { " AND record_key < ?" } else { "" }
+  "SELECT \{projection} FROM actql_records WHERE namespace = ? AND record_key > ?\{upper} ORDER BY actql_records.record_key LIMIT ?"
+}
+
+///|
 /// SQL always selects the next key before checking an observed original. A
 /// newly inserted predecessor must cause a mismatch, not be filtered out.
 pub fn Scan::select(self : Scan, namespace_name : String) -> Selection {
@@ -61,11 +90,23 @@ pub fn Scan::validate_row(
   storage_is_blob : Bool,
   original_key_matches : Bool,
 ) -> Result[Unit, ScanRowIssue] {
-  guard key_bytes > 0 &&
-    key_bytes <= 512 &&
-    revision >= 0L &&
-    body_bytes >= 0L &&
-    body_bytes <= 2147483647L else {
+  guard key_bytes > 0 && key_bytes <= 512 else { return Err(InvalidScanRecord) }
+  self.validate_selected(
+    database_limit, revision, body_bytes, storage_is_blob, original_key_matches,
+  )
+}
+
+///|
+/// Interpret the rest of the selected row after checking or bounding its key.
+pub fn Scan::validate_selected(
+  self : Scan,
+  database_limit : Int64,
+  revision : Int64,
+  body_bytes : Int64,
+  storage_is_blob : Bool,
+  original_key_matches : Bool,
+) -> Result[Unit, ScanRowIssue] {
+  guard revision >= 0L && body_bytes >= 0L && body_bytes <= 2147483647L else {
     return Err(InvalidScanRecord)
   }
   match self {

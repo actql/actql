@@ -10,21 +10,39 @@ pub fn NativeLocalEffectResumeOriginal::application_original_in_original_read(
   NativeLocalSavedEffectApprovalOriginal,
   NativeLocalInitialHostAttestationIssue,
 ] {
-  guard self.prepared &&
-    !self.retired &&
-    self.subject is Some(SavedSigningSubject(read)) &&
-    read.owner.saved_approval_original_live(read.original) &&
-    read.original.unit_definition_cid == self.unit_definition_cid &&
-    @publication.publication_contract_identity(read.original.invocation) ==
-    self.invocation_cid &&
-    @publication.publication_contract_identity(
-      read.original.materials.run_definition,
-    ) ==
-    @publication.publication_contract_identity(self.record.definition) &&
-    read.original.materials.request == Some(self.request) else {
+  guard self.saved_effect_application_subject() is Some(read) &&
+    self.same_saved_effect_application_record(read) else {
     return Err(HostAttestationUnavailable)
   }
   Ok(read.original)
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::saved_effect_application_subject(
+  self : Self,
+) -> NativeLocalSavedEffectSigningSubjectRead? {
+  guard self.prepared &&
+    !self.retired &&
+    self.subject is Some(SavedSigningSubject(read)) else {
+    return None
+  }
+  Some(read)
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::same_saved_effect_application_record(
+  self : Self,
+  read : NativeLocalSavedEffectSigningSubjectRead,
+) -> Bool {
+  read.owner.saved_approval_original_live(read.original) &&
+  read.original.unit_definition_cid == self.unit_definition_cid &&
+  @publication.publication_contract_identity(read.original.invocation) ==
+  self.invocation_cid &&
+  @publication.publication_contract_identity(
+    read.original.materials.run_definition,
+  ) ==
+  @publication.publication_contract_identity(self.record.definition) &&
+  read.original.materials.request == Some(self.request)
 }
 
 ///|

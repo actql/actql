@@ -35,7 +35,6 @@ const helperPath = 'adapters/host-node/native/napi-filesystem-helpers.inc';
 const platformPath = 'adapters/connectors/local/site/root-filesystem-platform.inc';
 const localFilesPath = 'adapters/connectors/local/site/root-filesystem.inc';
 const localWriterPath = 'adapters/connectors/local/site/root-file-writer.inc';
-const filesystemReclaimPath = 'src/platform_native/filesystem/filesystem_reclaim.inc';
 export const directoryNativeDescriptor = '_build/native/directory-original.json';
 const sha = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 const fail: (code: string) => never = code => { throw new Error(code); };
@@ -59,7 +58,7 @@ const hashPattern = /^[a-f0-9]{64}$/u;
 const nativeTargets = new Map([['darwin-arm64', '_build/native/directory-darwin-arm64.node'],
   ['linux-x64', '_build/native/local-files-linux-x64.node']]);
 export const ordinaryCompatibilityNode = '24.21.0';
-const nativeHeaders = [helperPath, platformPath, localFilesPath, localWriterPath, filesystemReclaimPath];
+const nativeHeaders = [helperPath, platformPath, localFilesPath, localWriterPath];
 const recipePaths = [darwinSourcePath, linuxSourcePath, ...nativeHeaders, 'scripts/build-node-directory-native.mjs', 'scripts/build-local-node-adapters.mjs',
   'scripts/initial-control-package-images.mjs', 'toolchain.json', 'release/client-cohort.json',
   'packages/local-node/package.json'];

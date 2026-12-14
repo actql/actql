@@ -1,5 +1,7 @@
 import type {SQLOutputValue} from 'node:sqlite';
-import type {NodeSqliteRecordBindings, NodeSqliteRecordLoan, NodeSqliteRecordWriteLoan}
+import {bindNodeSqliteRecordPoints, bindNodeSqliteReservations, nodeSqliteConnectionRuntime, prepareNodeSqliteStoreUsage, type NodeSqliteCapacity,
+  type NodeSqliteExactRecord, type NodeSqliteNamespaceUsage, type NodeSqliteReadTarget, type NodeSqliteRecordHeader,
+  type NodeSqliteRecordLoan, type NodeSqliteRecordWriteLoan, type NodeSqliteStoreUsage}
   from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat as format, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 import type {LocalSqliteStoreRole} from './local-sqlite-format-inspection.mjs';
@@ -45,54 +47,29 @@ export function localSqliteNativeArguments(sql: string, values: LocalSqliteOpera
 }
 
 type RecordKey = Readonly<{namespace: string; key: string}>;
-type ReadTarget =
-  | Readonly<{kind: 'key'; key: RecordKey}>
-  | Readonly<{kind: 'after'; key: RecordKey}>
-  | Readonly<{kind: 'singleton'; key: RecordKey}>;
-type RecordHeader = Readonly<{key: string; revision: bigint; bodyBytes: bigint}>;
-type ExactRecord = Readonly<{key: RecordKey; revision: bigint; body: Uint8Array}>;
-type Capacity = Readonly<{bytes: bigint; objects: bigint}>;
-type NamespaceUsage = Capacity & Readonly<{reservations: bigint}>;
+type ReadTarget = Readonly<{kind: NodeSqliteReadTarget; key: RecordKey}>;
+type RecordHeader = NodeSqliteRecordHeader;
+type ExactRecord = NodeSqliteExactRecord;
+type Capacity = NodeSqliteCapacity;
+type NamespaceUsage = NodeSqliteNamespaceUsage;
 type PublicationEvidenceInventory = Readonly<{rows: bigint; bodyBytes: bigint}>;
-type StoreUsage = Readonly<{reservations: bigint}> & (
-  | Readonly<{records: bigint; payloadBytes: bigint}>
-  | Readonly<{records: null; payloadBytes: null}>
-);
-
-function requireOneChange(statement: LocalSqliteStatement, ...values: LocalSqliteOperand[]) {
-  if (statement.run(...values).changes !== 1) throw new Error('LocalSqliteRecordWriteNotApplied');
-}
+type StoreUsage = NodeSqliteStoreUsage;
 
 function usageUnavailable(): never {
   throw new Error('LocalSqliteUsageUnavailable');
 }
 
-function nonnegative(value: unknown, fail = usageUnavailable): bigint {
-  if (typeof value !== 'bigint' || value < 0n) return fail();
-  return value;
-}
-
 export function prepareLocalSqliteStoreUsage(database: LocalSqlitePointConnection) {
-  const statement = database.prepare(format.readStoreUsage);
-  statement.setReadBigInts(true);
-  return (singleton: bigint, fail = usageUnavailable): StoreUsage | undefined => {
-    const row = statement.get(singleton);
-    if (row === undefined) return undefined;
-    const reservations = nonnegative(row.reservations, fail);
-    return row.records === null && row.payload_bytes === null
-      ? {reservations, records: null, payloadBytes: null}
-      : {reservations, records: nonnegative(row.records, fail), payloadBytes: nonnegative(row.payload_bytes, fail)};
-  };
+  const read = prepareNodeSqliteStoreUsage(database);
+  return (singleton: bigint, fail = usageUnavailable) => read(singleton, fail);
 }
 
 // The caller owns the original connection and selects each physical transaction.
 // Every operation requires that same connection and a live admitted scope.
 export function prepareLocalSqliteRecordRows(
   database: LocalSqliteConnection, role?: LocalSqliteStoreRole,
-  points?: NodeSqliteRecordBindings,
 ) {
-  const observed = new WeakMap<RecordHeader,
-    Readonly<{scope: object; kind: ReadTarget['kind']; namespace: string; key: string}>>();
+  const points = bindNodeSqliteRecordPoints(database);
   const loans = new WeakMap<object, Readonly<{currentScope(): object; write: boolean}>>();
   const current = (rows: object, writeRequested = false) => {
     const loan = loans.get(rows);
@@ -102,207 +79,122 @@ export function prepareLocalSqliteRecordRows(
     if (writeRequested && !loan.write) throw new Error('LocalSqliteStoreWriteScopeRequired');
     return scope;
   };
-  const numberRows = (sql: string) => {
-    const statement = database.prepare(sql);
-    statement.setReadBigInts(true);
-    return statement;
-  };
-  const observeRecord = points?.header ?? numberRows(format.observeRecord);
-  const observeNextRecord = numberRows(format.observeNextRecord);
-  let locateRunDefinition: LocalSqliteStatement | undefined;
-  let readPublicationEvidence: LocalSqliteStatement | undefined;
-  let observeSingletonRecord: LocalSqliteStatement | undefined;
-  let copyExactSingletonRecord: LocalSqliteStatement | undefined;
-  const copyExactRecord = points?.body ?? database.prepare(format.copyExactRecord);
-  const copyExactNextRecord = database.prepare(format.copyExactNextRecord);
-  const matchExactRecord = points?.exact ?? database.prepare(format.matchExactRecord);
-  const insertRecord = database.prepare(format.insertRecord);
-  const replaceRecord = database.prepare(format.replaceRecord);
-  const insertRecordIfAbsent = database.prepare(format.insertRecordIfAbsent);
-  const removeExactRecord = database.prepare(format.removeExactRecord);
-  const readReservation = numberRows(format.readReservation);
-  const readCapacityUsage = numberRows(format.readCapacityUsage);
-  const readStoreUsage = prepareLocalSqliteStoreUsage(database);
-  const insertStoreUsage = database.prepare(format.insertStoreUsage);
-  const insertReservation = database.prepare(format.insertReservation);
-  const updateReservation = database.prepare(format.replaceReservation);
-  const deleteReservation = database.prepare(format.deleteReservation);
-  const insertCapacityUsage = database.prepare(format.insertCapacityUsage);
-  const updateCapacityUsage = database.prepare(format.replaceCapacityUsage);
-  const deleteCapacityUsage = database.prepare(format.deleteCapacityUsage);
-  const updateStoreUsage = database.prepare(format.replaceStoreUsage);
-  const readClaim = numberRows(format.readClaim);
-  const readLastClaim = numberRows(format.readLastClaim);
-  const insertClaim = database.prepare(format.insertClaim);
+  const runtime = nodeSqliteConnectionRuntime();
+  const mutations = runtime.clientPrepareNodeSqliteStoreWrites(database, points);
+  const capacity = bindNodeSqliteReservations(database);
+  const metadata = runtime.clientPrepareNodeSqliteStoreMetadata(database, points, role === 'publication' || role === 'combined');
 
-  const retainHeader = (recordKey: unknown, revision: unknown, bodyBytes: unknown,
-    scope: object, target: ReadTarget): RecordHeader => {
-    if (typeof recordKey !== 'string' || typeof revision !== 'bigint' ||
-        typeof bodyBytes !== 'bigint' || revision < 0n || bodyBytes < 0n) {
-      throw new Error('LocalSqliteRecordHeaderUnavailable');
-    }
-    const header = Object.freeze({key: recordKey, revision, bodyBytes});
-    observed.set(header, {scope, kind: target.kind, namespace: target.key.namespace, key: target.key.key});
-    return header;
-  };
   const methods = Object.freeze({
     recordLoan(): NodeSqliteRecordLoan {
       const loan = loans.get(this);
-      if (points === undefined || loan === undefined) throw new Error('LocalSqliteStoreScopeUnavailable');
+      if (loan === undefined) throw new Error('LocalSqliteStoreScopeUnavailable');
       return points.bind(loan.currentScope);
     },
     recordWriteLoan(): NodeSqliteRecordWriteLoan {
       const loan = loans.get(this);
-      if (points === undefined || loan?.write !== true) throw new Error('LocalSqliteStoreWriteScopeRequired');
-      return points.bindWrite(loan.currentScope, insertRecord, replaceRecord, insertRecordIfAbsent, removeExactRecord);
+      if (loan?.write !== true) throw new Error('LocalSqliteStoreWriteScopeRequired');
+      return mutations.bindLoan(loan.currentScope);
     },
     observe(target: ReadTarget): RecordHeader | undefined {
       const scope = current(this);
-      if (target.kind === 'singleton') {
-        observeSingletonRecord ??= numberRows(format.observeSingletonRecord);
-        const {namespace, key} = target.key;
-        const row = observeSingletonRecord.get(namespace, key);
-        return row === undefined ? undefined : retainHeader(key, row.revision, row.body_bytes, scope, target);
-      }
-      const statement = target.kind === 'key' ? observeRecord : observeNextRecord;
-      const row = statement.get(target.key.namespace, target.key.key);
-      return row === undefined ? undefined : retainHeader(row.record_key, row.revision, row.body_bytes, scope, target);
+      const {namespace, key} = target.key;
+      return points.observe(scope, namespace, key, target.kind);
     },
     observeRunDefinitionOwner(definitionCid: string): RecordHeader | undefined {
       const scope = current(this);
-      locateRunDefinition ??= numberRows(format.readRunDefinitionOwner);
-      const row = locateRunDefinition.get(definitionCid);
-      if (row === undefined) return undefined;
-      const key = row.record_key;
-      if (typeof key !== 'string') throw new Error('LocalSqliteRecordHeaderUnavailable');
-      return retainHeader(key, row.revision, row['length(body)'], scope, {kind: 'key', key: {namespace: 'client_runs', key}});
+      return metadata.observeDefinition(scope, definitionCid);
     },
     copyExact(target: ReadTarget, header: RecordHeader): Uint8Array {
       const scope = current(this);
       const {namespace, key} = target.key;
-      const original = observed.get(header);
-      if (original === undefined || original.scope !== scope || original.namespace !== namespace ||
-          original.kind !== target.kind || original.key !== key) throw new Error('LocalSqliteRecordChanged');
-      let row: LocalSqliteRow | undefined;
-      if (target.kind === 'after') {
-        row = copyExactNextRecord.get(namespace, key, header.key, header.revision, header.bodyBytes);
-      } else if (key === header.key) {
-        // The same Write may have inserted a sibling after taking this header.
-        const copy = target.kind === 'singleton'
-          ? (copyExactSingletonRecord ??= database.prepare(format.copyExactSingletonRecord)) : copyExactRecord;
-        row = copy.get(namespace, key, header.revision, header.bodyBytes);
-      }
-      if (row === undefined || !(row.body instanceof Uint8Array)) throw new Error('LocalSqliteRecordChanged');
-      return row.body;
+      return points.copy(scope, namespace, key, target.kind, header);
     },
     matchExact(rows: readonly ExactRecord[]): boolean {
       current(this);
-      for (const {key, revision, body} of rows) {
-        if (matchExactRecord.get(key.namespace, key.key, revision, body) === undefined) return false;
-      }
-      return true;
+      return points.matchExact(rows);
     },
     insert(key: RecordKey, body: Uint8Array): bigint {
       current(this, true);
-      requireOneChange(insertRecord, key.namespace, key.key, body);
-      return 0n;
+      return mutations.insert(key.namespace, key.key, body);
     },
     compareExchange(key: RecordKey, revision: bigint, body: Uint8Array): bigint {
       current(this, true);
-      requireOneChange(replaceRecord, key.namespace, key.key, revision, body);
-      return revision + 1n;
+      return mutations.replace(key.namespace, key.key, revision, body);
     },
     removeExact({key, revision, body}: ExactRecord): void {
       current(this, true);
-      requireOneChange(removeExactRecord, key.namespace, key.key, revision, body);
+      mutations.remove(key.namespace, key.key, revision, body);
     },
     reservation(key: RecordKey): Capacity | undefined {
       current(this);
-      const row = readReservation.get(key.namespace, key.key);
-      return row === undefined ? undefined :
-        {bytes: nonnegative(row.reserved_bytes), objects: nonnegative(row.reserved_objects)};
+      return capacity.reservation(key.namespace, key.key);
     },
     namespaceUsage(namespace: string): NamespaceUsage | undefined {
       current(this);
-      const row = readCapacityUsage.get(namespace);
-      return row === undefined ? undefined : {
-        reservations: nonnegative(row.reservations),
-        bytes: nonnegative(row.reserved_bytes), objects: nonnegative(row.reserved_objects),
-      };
+      return capacity.namespaceUsage(namespace);
     },
     storeUsage(singleton: bigint): StoreUsage | undefined {
       current(this);
-      return readStoreUsage(singleton);
+      return capacity.storeUsage(singleton);
     },
     readPublicationEvidenceUsage(requestScope: string, limits: PublicationEvidenceInventory): PublicationEvidenceInventory {
       current(this, true);
-      if (role !== 'publication' && role !== 'combined') throw new Error('LocalSqlitePublicationScopeRequired');
-      if (typeof requestScope !== 'string' || requestScope.length === 0 ||
-          typeof limits.rows !== 'bigint' || limits.rows <= 0n || limits.rows >= 0x7fff_ffff_ffff_ffffn ||
-          typeof limits.bodyBytes !== 'bigint' || limits.bodyBytes <= 0n) return usageUnavailable();
-      if (readPublicationEvidence === undefined) {
-        readPublicationEvidence = numberRows(localSqlitePublicationFormat.readEvidenceForScope);
-        readPublicationEvidence.setReturnArrays(true);
-      }
-      // One extra row discloses an overfull scope without reading the rest.
-      const rows = readPublicationEvidence.all(requestScope, limits.rows + 1n);
-      let bodyBytes = 0n;
-      for (const row of rows) {
-        if (!Array.isArray(row) || row.length !== 1) return usageUnavailable();
-        const length = nonnegative(row[0]);
-        if (length === 0n) return usageUnavailable();
-        bodyBytes += length;
-      }
-      return {rows: BigInt(rows.length), bodyBytes};
+      return metadata.readEvidence(requestScope, limits.rows, limits.bodyBytes);
     },
     insertReservation(key: RecordKey, next: Capacity): void {
       current(this, true);
-      requireOneChange(insertReservation, key.namespace, key.key, next.bytes, next.objects);
+      capacity.write('insertReservation', [key.namespace, key.key, next.bytes, next.objects]);
     },
     replaceReservation(key: RecordKey, prior: Capacity, next: Capacity): void {
       current(this, true);
-      requireOneChange(updateReservation, key.namespace, key.key, prior.bytes, prior.objects,
-        next.bytes, next.objects);
+      capacity.write('replaceReservation', [key.namespace, key.key, prior.bytes, prior.objects,
+        next.bytes, next.objects]);
     },
     removeReservation(key: RecordKey, prior: Capacity): void {
       current(this, true);
-      requireOneChange(deleteReservation, key.namespace, key.key, prior.bytes, prior.objects);
+      capacity.write('deleteReservation', [key.namespace, key.key, prior.bytes, prior.objects]);
     },
     insertNamespaceUsage(namespace: string, next: NamespaceUsage): void {
       current(this, true);
-      requireOneChange(insertCapacityUsage, namespace, next.reservations, next.bytes, next.objects);
+      capacity.write('insertNamespace', [namespace, next.reservations, next.bytes, next.objects]);
     },
     replaceNamespaceUsage(namespace: string, prior: NamespaceUsage, next: NamespaceUsage): void {
       current(this, true);
-      requireOneChange(updateCapacityUsage, namespace, prior.reservations, prior.bytes, prior.objects,
-        next.reservations, next.bytes, next.objects);
+      capacity.write('replaceNamespace', [namespace, prior.reservations, prior.bytes, prior.objects,
+        next.reservations, next.bytes, next.objects]);
     },
     removeNamespaceUsage(namespace: string, prior: NamespaceUsage): void {
       current(this, true);
-      requireOneChange(deleteCapacityUsage, namespace, prior.reservations, prior.bytes, prior.objects);
+      capacity.write('deleteNamespace', [namespace, prior.reservations, prior.bytes, prior.objects]);
     },
     insertStoreUsage(singleton: bigint, next: StoreUsage): void {
       current(this, true);
-      requireOneChange(insertStoreUsage, singleton, next.reservations, next.records, next.payloadBytes);
+      capacity.write('insertStore', [singleton, next.reservations, next.records, next.payloadBytes]);
     },
     replaceStoreUsage(singleton: bigint, prior: StoreUsage, next: StoreUsage): void {
       current(this, true);
-      requireOneChange(updateStoreUsage, singleton, prior.reservations, prior.records, prior.payloadBytes,
-        next.reservations, next.records, next.payloadBytes);
+      capacity.write('replaceStore', [singleton, prior.reservations, prior.records, prior.payloadBytes,
+        next.reservations, next.records, next.payloadBytes]);
+    },
+    advanceKeyedReservation(key: RecordKey, prior: Capacity | undefined, next: Capacity,
+      maximum: bigint, fail: () => never): void {
+      capacity.advanceKeyed(key.namespace, key.key, prior, next, maximum, () => {current(this, true);}, fail);
+    },
+    applyNamespaceUsage(namespace: string, prior: NamespaceUsage | undefined, next: NamespaceUsage): void {
+      current(this, true);
+      capacity.applyNamespace(namespace, prior, next);
     },
     claimOrdinal(key: RecordKey): bigint | undefined {
       current(this);
-      const row = readClaim.get(key.namespace, key.key);
-      return row === undefined ? undefined : nonnegative(row.ordinal);
+      return metadata.claim(key.namespace, key.key);
     },
     lastClaimOrdinal(namespace: string): bigint | undefined {
       current(this);
-      const row = readLastClaim.get(namespace);
-      return row === undefined ? undefined : nonnegative(row.ordinal);
+      return metadata.lastClaim(namespace);
     },
     insertClaim(key: RecordKey, ordinal: bigint): void {
       current(this, true);
-      requireOneChange(insertClaim, key.namespace, key.key, ordinal);
+      metadata.insertClaim(key.namespace, key.key, ordinal);
     },
   });
   const readMethods = Object.freeze({

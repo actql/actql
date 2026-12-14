@@ -12,6 +12,8 @@ pub fn load_library(String) -> Result[Library, NativeDuckDBIssue]
 
 pub fn load_verified_component(@runtime_bundle.NativeRuntimeBundleComponentSource, @signature.Library) -> Result[Library, NativeDuckDBIssue]
 
+pub fn observed_native_duckdb_failure(Int32, () -> String) -> NativeDuckDBIssue
+
 pub fn restricted_open_limits(Int64) -> NativeDuckDBOpenLimits
 
 // Errors

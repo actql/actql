@@ -84,19 +84,18 @@ MOONBIT_FFI_EXPORT void *actql_native_filesystem_acquire_current_private_root(
 }
 
 MOONBIT_FFI_EXPORT void *actql_native_filesystem_acquire_scoped_reader(
-  actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length,
-  uint64_t device, uint64_t inode, int64_t size
+  actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length
 ) {
   actql_filesystem_scoped_acquisition *result = actql_filesystem_new_acquisition(true);
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
   if (root->read_context_user && actql_filesystem_current_read() == root->read_context) {
     actql_native_filesystem_reader *reader = NULL;
     result->status = actql_native_filesystem_scoped_open_reader(root, name, length,
-      device, inode, size, &reader);
+      &reader);
     result->original = reader;
   }
 #else
-  (void)root; (void)name; (void)length; (void)device; (void)inode; (void)size;
+  (void)root; (void)name; (void)length;
 #endif
   return result;
 }
