@@ -87,6 +87,7 @@ pub fn retained_client_run_explanation_view(
     @publication.RunEvidenceValue,
     @publication.PublicationContract,
   ) -> Bool)? = None,
+  execution_decisions~ : Array[ClientRunExecutionDecision] = [],
 ) -> Result[String, ClientRetainedExplanationIssue] {
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(InvalidReadLimits)
@@ -117,6 +118,14 @@ pub fn retained_client_run_explanation_view(
         Ok(facts) => Some(facts)
       }
   }
+  if !execution_decisions.is_empty() {
+    guard facts is Some(original) &&
+      retained_explanation_decisions_match(
+        original, definition_cid, execution_decisions,
+      ) else {
+      return Err(ForeignOriginal)
+    }
+  }
   let wire = try {
     let w = @encode.writer(max_bytes, max_nodes, max_depth)
     @encode.begin_object(w)
@@ -124,6 +133,14 @@ pub fn retained_client_run_explanation_view(
     @encode.begin_object(w)
     match facts {
       Some(value) => {
+        if !execution_decisions.is_empty() {
+          @encode.key(w, "execution_attempts")
+          @encode.begin_array(w)
+          for decision in execution_decisions {
+            @canonical.emit_value(decision.value, w)
+          }
+          @encode.end_array(w)
+        }
         @encode.key(w, "facts")
         @canonical.emit_value(value, w)
         @encode.key(w, "state")
@@ -160,6 +177,43 @@ pub fn retained_client_run_explanation_view(
   )
   .map(_ => wire)
   .map_err(issue => Contract(issue))
+}
+
+///|
+fn retained_explanation_decisions_match(
+  facts : @canonical.CanonicalValue,
+  definition_cid : String,
+  decisions : Array[ClientRunExecutionDecision],
+) -> Bool {
+  guard @canonical.object_field(facts, "steps") is Some(Array(steps)) else {
+    return false
+  }
+  let step_ids : Set[String] = Set([])
+  for index in 0..<@canonical.array_count(steps) {
+    let step = @canonical.array_at(steps, index).unwrap()
+    guard retained_explanation_text(step, "step_id") is Some(id) else {
+      return false
+    }
+    step_ids.insert(id)
+  }
+  let attempts : Set[(Int32, Int32)] = Set([])
+  for decision in decisions {
+    let point = (decision.task, decision.attempt)
+    guard decision.definition_cid == definition_cid &&
+      !attempts.contains(point) &&
+      @canonical.object_field(decision.value, "logical_step_ids")
+      is Some(Array(logical_steps)) else {
+      return false
+    }
+    attempts.insert(point)
+    for index in 0..<@canonical.array_count(logical_steps) {
+      guard @canonical.array_at(logical_steps, index) is Some(String(id)) &&
+        step_ids.contains(id) else {
+        return false
+      }
+    }
+  }
+  true
 }
 
 ///|

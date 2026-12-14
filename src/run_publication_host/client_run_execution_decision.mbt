@@ -1,0 +1,168 @@
+///|
+const CLIENT_RUN_EXECUTION_DECISION_NAMESPACE : String = "client_run_execution_decisions"
+
+///|
+#derive(Eq, Debug)
+pub(all) enum ClientRunExecutionDecisionIssue {
+  ForeignOriginal
+  InvalidOriginal
+  CapacityExceeded
+}
+
+///|
+/// The validated attempt evidence of one original Run. The point observation
+/// that supplies this value still owns authorization and Current.
+pub struct ClientRunExecutionDecision {
+  definition_cid : String
+  task : Int32
+  attempt : Int32
+  value : @canonical.CanonicalValue
+}
+
+///|
+pub fn client_run_execution_decision_point(
+  request : ClientRequestIdentity,
+  task : Int32,
+  attempt : Int32,
+) -> ClientJournalPhysicalKey {
+  let scope = client_request_scope_cid(request)
+  {
+    namespace_name: CLIENT_RUN_EXECUTION_DECISION_NAMESPACE,
+    key: "\{scope}:\{task}:\{attempt}",
+  }
+}
+
+///|
+fn decode_run_execution_decision(
+  wire : String,
+  definition_cid : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[ClientRunExecutionDecision, ClientRunExecutionDecisionIssue] {
+  guard @scalar.admit_utf8_length(wire, max_bytes) is Ok(bytes) else {
+    return Err(CapacityExceeded)
+  }
+  guard @publication.parse_interactive_run_control_shape(
+      "run_execution_attempt", wire, bytes, max_nodes, max_depth,
+    )
+    is Ok(value) &&
+    @canonical.object_field(value, "task") is Some(Number(task)) &&
+    @canonical.object_field(value, "attempt") is Some(Number(attempt)) &&
+    @canonical.object_field(value, "candidates") is Some(Array(candidates)) else {
+    return Err(InvalidOriginal)
+  }
+  let mut selected = false
+  for index in 0..<@canonical.array_count(candidates) {
+    let candidate = @canonical.array_at(candidates, index).unwrap()
+    if @canonical.object_field(candidate, "state") is Some(String("selected")) {
+      if selected {
+        return Err(InvalidOriginal)
+      }
+      selected = true
+    }
+  }
+  if !selected {
+    return Err(InvalidOriginal)
+  }
+  Ok({ definition_cid, task: task.to_int(), attempt: attempt.to_int(), value, })
+}
+
+///|
+/// Bind new attempt evidence to the actual original Run row. The caller's
+/// existing mutation owner supplies the limits and executes this plan in its
+/// fenced Write. An ambiguous acknowledgement can use matches_successor.
+pub fn prepare_client_run_execution_decision_write(
+  parent : ClientRetainedRunJournalRow,
+  attempt_wire : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[ClientJournalPhysicalWritePlan, ClientRunExecutionDecisionIssue] {
+  let definition_cid = @publication.publication_contract_identity(
+    parent.original.definition,
+  )
+  let framing_bytes = 66 + definition_cid.length()
+  if max_bytes <= framing_bytes {
+    return Err(CapacityExceeded)
+  }
+  let decision = match
+    decode_run_execution_decision(
+      attempt_wire,
+      definition_cid,
+      max_bytes - framing_bytes,
+      max_nodes,
+      max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let point = client_run_execution_decision_point(
+    parent.original.request,
+    decision.task,
+    decision.attempt,
+  )
+  let payload = definition_cid + "\n" + attempt_wire
+  guard @sha.text_hex(payload) is Ok(digest) else {
+    return Err(InvalidOriginal)
+  }
+  Ok({
+    guards: [{ namespace_name: "client_runs", row: parent.row, }],
+    mutations: [
+      {
+        target: point,
+        expected_revision: None,
+        body: @utf8.encode(digest + "\n" + payload),
+      },
+    ],
+    exact_replacement: None,
+  })
+}
+
+///|
+/// Decode an actual stored attempt, with the parent's Definition CID and the
+/// attempt coordinates checked against the read's original key.
+pub fn read_client_run_execution_decision(
+  parent : ClientRetainedRunJournalRow,
+  row : ClientJournalPhysicalRow,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[ClientRunExecutionDecision, ClientRunExecutionDecisionIssue] {
+  if row.body.length() > max_bytes {
+    return Err(CapacityExceeded)
+  }
+  guard row.revision == 0L else { return Err(InvalidOriginal) }
+  let body = @utf8.decode(row.body) catch { _ => return Err(InvalidOriginal) }
+  let definition_cid = @publication.publication_contract_identity(
+    parent.original.definition,
+  )
+  guard body.split("\n").to_array() is [digest, definition, wire] &&
+    digest.length() == 64 &&
+    @sha.text_hex(body.unsafe_substring(start=65, end=body.length()))
+    is Ok(expected) &&
+    digest == expected else {
+    return Err(InvalidOriginal)
+  }
+  guard definition == definition_cid else { return Err(ForeignOriginal) }
+  let decision = match
+    decode_run_execution_decision(
+      wire.to_owned(),
+      definition_cid,
+      max_bytes - 66 - definition_cid.length(),
+      max_nodes,
+      max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard row.key ==
+    client_run_execution_decision_point(
+      parent.original.request,
+      decision.task,
+      decision.attempt,
+    ).key else {
+    return Err(ForeignOriginal)
+  }
+  Ok(decision)
+}

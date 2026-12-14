@@ -2138,6 +2138,8 @@ pub fn client_retained_task_route_producer_dispatch(ClientRetainedTaskRoute) -> 
 
 pub fn client_retained_task_route_receipt(ClientRetainedTaskRoute) -> @remote_transfer.RemoteTransferDestinationReceipt
 
+pub fn client_run_execution_decision_point(ClientRequestIdentity, Int32, Int32) -> ClientJournalPhysicalKey
+
 pub fn client_run_journal_append_rows(ClientRunJournalAppend) -> (String, Bytes, Int64, Bytes)
 
 pub fn client_run_journal_decode_construction(ClientRunJournalConstruction, require_retained_identity? : Bool) -> (Int64, Int64)?
@@ -3504,6 +3506,8 @@ pub fn prepare_client_run_cancellation(@run_publication.PublicationContract, Str
 
 pub fn prepare_client_run_captured_content(ClientCompiledRun, @run_publication.PublicationContract, ClientKeyedAcquisition, ClientKeyedRequest, String, String, String, Int32, @value_admission.ReferenceLimits) -> Result[ClientCapturedContent, @run_publication.GeneratedContentReferenceIssue]
 
+pub fn prepare_client_run_execution_decision_write(ClientRetainedRunJournalRow, String, Int32, Int32, Int32) -> Result[ClientJournalPhysicalWritePlan, ClientRunExecutionDecisionIssue]
+
 pub fn[E] prepare_client_run_journal_append(ClientRequestIdentity, @run_publication.PublicationContract, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, local_policy_original? : ClientLocalRunPolicyOriginal?, run_observation_originals? : ClientRunObservationOriginals?, task_materials_cid? : String?, publication_policy_originals? : String?, definition_presence? : ((String) -> Result[Bool?, E])?, task_material_count? : ((Int32) -> Result[Bool?, E])?, validate_cancellation_run? : ((ClientJournalPhysicalRow) -> Result[ClientCancellationRunJournalInspection, E])?, inventory_original? : (() -> Result[ClientRunJournalInventoryOriginal, E])?) -> Result[ClientRunJournalAppendPlan, ClientRunJournalAppendIssue[E]]
 
 pub fn prepare_client_run_journal_initial_append(ClientRequestIdentity, @run_publication.PublicationContract, (Int32, Int64), local_run_policy_originals? : String?, run_observation_originals? : String?, task_materials_cid? : String?, publication_policy_originals? : String?, effect_material_originals? : String?, publication_binding? : String?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientRunJournalAppend, ClientJournalEncodingIssue]
@@ -3824,6 +3828,8 @@ pub fn[E] read_client_request_lookup_deadline(String, String, String, (String, S
 
 pub fn[E] read_client_retained_run_journal(ClientRequestIdentity, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E) -> Result[ClientRetainedRunJournalRow?, ClientRunJournalAppendIssue[E]]
 
+pub fn read_client_run_execution_decision(ClientRetainedRunJournalRow, ClientJournalPhysicalRow, Int32, Int32, Int32) -> Result[ClientRunExecutionDecision, ClientRunExecutionDecisionIssue]
+
 pub fn[E] read_client_run_observation_originals(@run_publication.PublicationContract, String, String?, Int32, Int32, Int32, ClientRunObservationCodec[E], (ClientRunObservationOriginalsIssue) -> E) -> Result[ClientRunObservationOriginals, E]
 
 pub fn[E] read_client_run_observation_plan(String, @run_publication.PublicationContract, String?, ClientRunObservationCodec[E]) -> Result[ClientRunObservationPlan, E]
@@ -3994,7 +4000,7 @@ pub fn retain_compiled_client_source_pure_input(ClientSourceInput, PreparedClien
 
 pub fn retained_client_run_explanation_context(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, String, String?, String?, String?, String?, String, String, Int32, Int32, Int32, Int32, (@run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Bool) -> Result[ClientRetainedExplanationContext?, ClientRetainedExplanationIssue]
 
-pub fn retained_client_run_explanation_view(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, String, String?, String?, String, String, String, Int32, Int32, Int32, before_binding? : ((@run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Bool)?) -> Result[String, ClientRetainedExplanationIssue]
+pub fn retained_client_run_explanation_view(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, String, String?, String?, String, String, String, Int32, Int32, Int32, before_binding? : ((@run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Bool)?, execution_decisions? : Array[ClientRunExecutionDecision]) -> Result[String, ClientRetainedExplanationIssue]
 
 pub fn retire_client_model_current_state_match(@physical_resources.OriginalCurrentStateMatch[ClientModelReadOrigin]) -> Unit
 
@@ -8654,6 +8660,20 @@ pub(all) enum ClientRunCompilation {
   Values(ClientValuesCompilation)
   Tasks(ClientTaskCompilation)
   Effects(ClientEffectAllowedRun)
+}
+
+pub struct ClientRunExecutionDecision {
+  definition_cid : String
+  task : Int32
+  attempt : Int32
+  value : @canonical_json.CanonicalValue
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClientRunExecutionDecisionIssue {
+  ForeignOriginal
+  InvalidOriginal
+  CapacityExceeded
 }
 
 pub(all) enum ClientRunExecutionFamily {
