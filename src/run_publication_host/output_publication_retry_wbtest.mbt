@@ -2,6 +2,7 @@
 fn retry_export(
   document~ : String = run_materials_document,
   max_batch_bytes~ : Int32 = 10000,
+  max_payload_bytes~ : Int32 = 100000,
 ) -> PublicationOutputExport {
   let prepared = input_result_prepared(document)
   let contracts = @execution.admit_relation_registry(
@@ -61,7 +62,7 @@ fn retry_export(
     max_result_workspace_entries: 100,
     max_rows: 100,
     values,
-    payload_wire: wire,
+    payload_wire: { ..wire, max_bytes: max_payload_bytes, },
     logical_wire: wire,
     schema: {
       max_fields: 10,
@@ -110,6 +111,8 @@ test "staged Result digest requires the completed canonical handoff" {
   wire.write_string(tail)
   let count = output.row_count().unwrap().to_int64()
   let logical = output.logical_relation_cid().unwrap()
+  let domain = "{\"sort\":\"relation\",\"value\":" + wire.to_string() + "}"
+  assert_eq(logical, "sha256:" + @sha.hex(@utf8.encode(domain)))
   let cid = fn(char : String) { "sha256:" + char.repeat(64) }
   let request = (rows, relation) => {
     @payload.prepare_publication_payload_request(
@@ -146,6 +149,46 @@ test "staged Result digest requires the completed canonical handoff" {
     output.staged_payload_digest(original, accepted, 0) is Err(InvalidState),
   )
   output.cancel()
+}
+
+///|
+test "failed mirrored Result handoffs cannot expose either digest" {
+  for failure in ["write", "limit", "cancel"] {
+    let output = retry_export(
+      max_batch_bytes=9,
+      max_payload_bytes=if failure == "limit" { 10 } else { 100000 },
+    )
+    output.start_logical_mirror().unwrap()
+    let (first, _, rows, issue) = output.advance_whole_rows(128, 1)
+    assert_eq(rows, 1)
+    assert_true(first.unwrap().batch is Some(_))
+    assert_true(issue is None)
+    assert_true(output.content_cid() is Err(InvalidState))
+    assert_true(output.logical_relation_cid() is Err(InvalidState))
+    if failure != "cancel" {
+      assert_eq(output.take_mirrored_payload(), Some(b"[{\"id\":1}"))
+      let (second, _, _, issue) = output.advance_whole_rows(128, 1)
+      if failure == "limit" {
+        assert_true(second is None)
+        assert_true(issue is Some(Output(_)))
+        assert_true(output.byte_refusal() is Some(_))
+      } else {
+        assert_true(issue is None)
+        assert_true(second.unwrap().batch is Some(_))
+        assert_true(output.rows_complete().unwrap())
+        assert_eq(output.take_mirrored_payload(), Some(b",{\"id\":2}"))
+        // The sink refuses the final write after the export has finished.
+        // The save owner cancels this provisional handoff before publication.
+        assert_eq(output.finish().unwrap(), "]")
+        assert_eq(output.take_mirrored_payload(), Some(b"]"))
+      }
+    }
+    output.cancel()
+    assert_true(output.take_mirrored_payload() is None)
+    assert_true(output.finish() is Err(_))
+    assert_true(output.content_cid() is Err(InvalidState))
+    assert_true(output.logical_relation_cid() is Err(InvalidState))
+  }
 }
 
 ///|
