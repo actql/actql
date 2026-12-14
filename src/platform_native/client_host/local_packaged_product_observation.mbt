@@ -92,13 +92,13 @@ fn local_product_read_descriptor(
     .map_err(issue => Physical(issue))
     |> local_runtime_result
   guard original is Some(generation) else { local_runtime_stop(Changed) }
-  let wire = local_runtime_read_member(
+  let wire = local_runtime_capture_member(
     runtime,
     root,
     "local-product-members.json",
     generation.size,
-    digest,
-    true,
+    collect=true,
+    expected_sha256=digest,
     // The formal descriptor writer explicitly chmods this one self-hash
     // exception. Its exact bytes still bind the independent expected digest.
     expected_mode=Some(0o644),
@@ -111,8 +111,7 @@ fn local_product_read_descriptor(
 
 ///|
 // The original runtime capture retains root, licenses, lib, data in this exact
-// closed group order. Reuse those Roots and their file observations; do not
-// reissue an observation cache for members already hashed by that same Owner.
+// closed group order. Reuse those Roots and their physical file observations.
 fn local_product_runtime_parent(
   runtime : NativeLocalPackagedRuntime,
   parent : String,
@@ -240,13 +239,13 @@ fn local_product_capture_part(
       local_runtime_stop(InvalidManifest)
     }
     ignore(
-      local_runtime_read_member(
+      local_runtime_capture_member(
         runtime,
         root,
         name,
         entry.bytes,
-        entry.sha256,
-        false,
+        collect=false,
+        expected_sha256=entry.sha256,
         expected_mode=Some(entry.mode),
         allow_empty=true,
       ),

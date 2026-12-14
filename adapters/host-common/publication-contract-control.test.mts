@@ -16,8 +16,9 @@ import {parse} from 'acorn';
 import {DatabaseSync} from 'node:sqlite';
 import {runtimeCore} from './runtime-core.mjs';
 import {checked} from './runtime-result.mjs';
-import {publishEffectFreeRun, publishEffectfulRun} from
+import {publishEffectFreeRun, publishEffectfulRun as publishTypedEffectfulRun} from
   './run-publication.mjs';
+import type {NodeEffectRunPublication} from '../host-node/effect-run-completion.mjs';
 import {retainIssuedEffectSetReceipt} from
   './effect-receipt-custody.mjs';
 import {publishCompletedEffectFreeRun} from
@@ -61,6 +62,15 @@ import {connect as connectClient} from '../../packages/sdk/index.mjs';
 const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
   import.meta.url).href);
+
+const completeEffectPublication: NodeEffectRunPublication = moon.clientCompleteEffectRunPublication;
+
+async function publishEffectfulRun(options: Parameters<typeof publishTypedEffectfulRun>[0]) {
+  const result = await completeEffectPublication({status: 'applied'}, async () => options.issuedSet,
+    issuedSet => publishTypedEffectfulRun({...options, issuedSet}, publication => publication));
+  assert.equal(result.status, 'published');
+  return result.completed;
+}
 
 type Control = ReturnType<typeof runtimeCore>['publicationControl'];
 type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
@@ -2067,9 +2077,13 @@ test('portable control validates Receipt and Captured Run references',
   const issuedSet = control.issueEffectSetApplyReceiptFromMembers(
     preview, [memberReceipt], [false], limits);
   assert.equal(issuedSet.identity, setReceipt.identity);
-  assert.equal(control.effectSetReceiptRunDisposition(preview, {
+  const disposition = control.effectSetReceiptRunDisposition(preview, {
     setWire: issuedSet.wire, memberWires: [memberReceipt.wire],
-  }, limits), 0);
+  }, limits);
+  const permitted = await completeEffectPublication({status: 'applied'}, async () => issuedSet,
+    () => control.publishEffectOutcome(disposition, async () => setReceipt));
+  assert.equal(permitted.status, 'published');
+  assert.equal(permitted.completed, setReceipt);
   assert.throws(() => control.issueEffectSetApplyReceiptFromMembers(
     preview, [memberReceipt], [], limits), {code: 'MoonBitHostFailure'});
   const finalChain = {

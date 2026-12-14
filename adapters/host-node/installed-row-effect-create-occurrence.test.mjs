@@ -51,9 +51,9 @@ const readPorts = (ownerOf, resourceFields = () => ({}), recipeOf = recipePort(o
     fail, text: value => typeof value === 'string' && value.length > 0,
     optionalFunction: unusedReadPort, kinds: [], guarded: unusedReadPort,
   });
-  const managedReadChild = createInstalledRowEffectReadChild({ownerOf, recipeOf, fail, requireSynchronousEffectResource});
+  const managedReadChild = createInstalledRowEffectReadChild({moon: commonMoon, ownerOf, recipeOf, fail, requireSynchronousEffectResource});
   const {describeMember, observeRows} = createInstalledRowEffectReadOperations({
-    ownerOf, recipeOf, managedReadChild, resourceFields, readDecision: unusedReadPort, fail,
+    moon: commonMoon, ownerOf, recipeOf, managedReadChild, resourceFields, readDecision: unusedReadPort, fail,
     sameValue: same, cidPattern: /^sha256:[0-9a-f]{64}$/,
   });
   return {recipeOf, managedReadChild, describeMember, observeRows};
@@ -66,7 +66,8 @@ const routeFixture = ports => {
   const recipeOf = recipePort(ports.ownerOf);
   return createInstalledRowEffectPhysicalRoute({
     ...readPorts(ports.ownerOf, ports.resourceFields, recipeOf), ...ports,
-    moon: {...ports.moon, clientReadEffectTargetMembers},
+    moon: {clientSelectInstalledEffectWriteBranch: commonMoon.clientSelectInstalledEffectWriteBranch,
+      ...ports.moon, clientReadEffectTargetMembers},
   });
 };
 const expression=(name,ports)=>{
@@ -483,7 +484,8 @@ test('actual capture operation retains the original bound child before invoking 
   const scope=Object.freeze({runtimeBundleCid:'runtime',connectorRegistration:'connector',connectorRevision:'revision',
     runInvocationCid:'run',dispatchRequestCid:'dispatch',operation:'form-read'});
   const raw=Object.freeze({grant,scope});let retired=false;
-  const moon={clientProgramInstalledEffectManagedPlanCaptureChildren:(owner,original)=>{assert.equal(owner,parent);assert.equal(original,plan);return 1;},
+  const moon={clientSelectInstalledEffectCredentialOperation: commonMoon.clientSelectInstalledEffectCredentialOperation,
+    clientProgramInstalledEffectManagedPlanCaptureChildren:(owner,original)=>{assert.equal(owner,parent);assert.equal(original,plan);return 1;},
     clientProgramInstalledEffectManagedOperationPlan:()=>({$tag:1,_0:plan}),
     clientProgramInstalledEffectManagedPlanOperation:(original,memberIndex,perRow,index,operation)=>{
       assert.equal(original,plan);assert.deepEqual([memberIndex,perRow,index,operation],[2,true,3,'form-read']);return {$tag:1,_0:extent};},

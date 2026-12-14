@@ -80,12 +80,44 @@ static int fixture_cancel(actql_native_filesystem_writer *writer) {
   return 0;
 }
 
+/* The standalone fixture drives seal primitives with its known original.
+ * The production order, restart, and refusals are exercised by MoonBit tests. */
+static int fixture_seal(actql_native_filesystem_writer *writer,
+                        moonbit_bytes_t final, int32_t length) {
+  if (actql_native_filesystem_writer_close_observation(writer) < 0) return -1;
+  if (!actql_native_filesystem_writer_ready(writer) ||
+      (actql_native_filesystem_writer_seal_state(writer) & 1)) return 3;
+  if (actql_native_filesystem_writer_sealed(writer)) return 0;
+  assert(actql_native_filesystem_writer_bind_seal_name(writer, final, length));
+  if (actql_native_filesystem_writer_sync_staging_once(writer) != 0) return -1;
+  uint64_t observation[4];
+  assert(actql_native_filesystem_writer_stat_staging_once(writer, observation) == 0);
+  assert(observation[0] && observation[1] == writer->device &&
+         observation[2] == writer->inode && observation[3] == (uint64_t)writer->written);
+  if (actql_native_filesystem_writer_close_staging_once(writer) != 0) return -1;
+  int failure = actql_native_filesystem_writer_link_final_once(writer);
+  if (failure == EEXIST) return 1;
+  assert(failure == 0);
+  actql_native_filesystem_writer_ack_final_link(writer);
+  assert(actql_native_filesystem_writer_stat_cleanup_name_once(writer, 1, observation) == 0);
+  assert(observation[0] && observation[1] == writer->device &&
+         observation[2] == writer->inode && observation[3] == (uint64_t)writer->written);
+  assert(actql_native_filesystem_writer_remove_cleanup_name_once(writer, 0) == 0);
+  actql_native_filesystem_writer_ack_cleanup_name(writer, 0);
+  assert(actql_native_filesystem_writer_sync_cleanup_root_once(writer) == 0);
+  assert(actql_native_filesystem_writer_stat_cleanup_name_once(writer, 1, observation) == 0);
+  assert(observation[0] && observation[1] == writer->device &&
+         observation[2] == writer->inode && observation[3] == (uint64_t)writer->written);
+  actql_native_filesystem_writer_ack_seal(writer);
+  return 0;
+}
+
 static void retry_cannot_finish_unknown(const char *directory, bool from_seal) {
   actql_native_filesystem_root root; actql_native_filesystem_writer w;
   writer_fixture(directory, &root, &w); int original = w.fd;
   close_error = EIO;
   moonbit_bytes_t final = text("object");
-  int result = from_seal ? actql_native_filesystem_writer_seal(&w, final, 6)
+  int result = from_seal ? fixture_seal(&w, final, 6)
                          : fixture_cancel(&w);
   assert(result == -1 && close_calls == 1);
   moonbit_bytes_t diagnostic = actql_native_filesystem_writer_error(&w);
@@ -98,7 +130,7 @@ static void retry_cannot_finish_unknown(const char *directory, bool from_seal) {
   int replacement = open("/dev/null", O_RDONLY);
   assert(replacement >= 0);
   if (replacement != original) { assert(dup2(replacement, original) == original); assert(close(replacement) == 0); }
-  assert((from_seal ? actql_native_filesystem_writer_seal(&w, final, 6)
+  assert((from_seal ? fixture_seal(&w, final, 6)
                     : fixture_cancel(&w)) == -1);
   assert(fixture_cancel(&w) == -1);
   assert(close_calls == 1 && fcntl(original, F_GETFD) >= 0);
@@ -121,7 +153,7 @@ static void sync_failure_is_before_close(const char *directory) {
   actql_native_filesystem_root root; actql_native_filesystem_writer w;
   writer_fixture(directory, &root, &w); sync_error = EIO;
   moonbit_bytes_t final = text("object");
-  assert(actql_native_filesystem_writer_seal(&w, final, 6) == -1);
+  assert(fixture_seal(&w, final, 6) == -1);
   assert(close_calls == 0 && w.fd == selected_fd);
   sync_error = 0; assert(fixture_cancel(&w) == 0);
   assert(close_calls == 1); assert(close(root.fd) == 0);
@@ -130,8 +162,8 @@ static void sync_failure_is_before_close(const char *directory) {
 static void confirmed_seal_is_idempotent(const char *directory) {
   actql_native_filesystem_root root; actql_native_filesystem_writer w;
   writer_fixture(directory, &root, &w); moonbit_bytes_t final = text("object");
-  assert(actql_native_filesystem_writer_seal(&w, final, 6) == 0);
-  assert(actql_native_filesystem_writer_seal(&w, final, 6) == 0 && close_calls == 1);
+  assert(fixture_seal(&w, final, 6) == 0);
+  assert(fixture_seal(&w, final, 6) == 0 && close_calls == 1);
   assert(fixture_cancel(&w) == 0 && close_calls == 1);
   assert(close(root.fd) == 0); moonbit_decref(final); release_buffers(&w);
 }
@@ -141,7 +173,7 @@ static void conflict_preserves_foreign_file(const char *directory) {
   int fd = openat(root.fd, "object", O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
   assert(fd >= 0 && write(fd, "different", 9) == 9 && close(fd) == 0);
   moonbit_bytes_t final = text("object");
-  assert(actql_native_filesystem_writer_seal(&w, final, 6) == 1);
+  assert(fixture_seal(&w, final, 6) == 1);
   assert(fixture_cancel(&w) == 0 && close_calls == 1);
   char bytes[9]; fd = openat(root.fd, "object", O_RDONLY | O_CLOEXEC);
   assert(fd >= 0 && read(fd, bytes, 9) == 9 && memcmp(bytes, "different", 9) == 0);
@@ -155,7 +187,8 @@ static void finalizer_preserves_unknown_material(const char *directory) {
   actql_native_filesystem_writer *writer = actql_native_filesystem_create_writer(root, stage, 5, 3);
   assert(writer->ready);
   moonbit_bytes_t body = text("abc");
-  assert(actql_native_filesystem_writer_append(writer, body, 3) == 0);
+  assert(actql_native_filesystem_write_staging_once(writer, body, 0, 3) == 3);
+  actql_native_filesystem_writer_record_written(writer, 3);
   selected_fd = writer->fd; close_calls = 0; close_error = EIO;
   no_retirement = false;
   assert(fixture_cancel(writer) == -1);

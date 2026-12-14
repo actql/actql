@@ -206,7 +206,7 @@ fn[T : IndexedRows] advance_stable_order_impl(
             s.source[s.right],
             s.order.length(),
             positional_at=s.positional_at,
-            workspace=Some(s.workspace),
+            workspace=s.workspace,
           ) {
           Err(issue) => return Err(issue)
           Ok(None) => return Ok(None)

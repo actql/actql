@@ -109,18 +109,7 @@ pub fn[File, Failure] write_all(
   bytes : BytesView,
   write : (File, Bytes, Int32, Int32) -> Result[Int32, Failure],
 ) -> Result[Unit, FileWriteFailure[Failure]] {
-  let body = bytes.data()
-  let end = bytes.start_offset() + bytes.length()
-  for offset = bytes.start_offset(); offset < end; {
-    let remaining = end - offset
-    match write(file, body, offset, remaining) {
-      Ok(written) if written > 0 && written <= remaining =>
-        continue offset + written
-      Ok(_) => return Err(NoProgress)
-      Err(error) => return Err(System(error))
-    }
-  }
-  Ok(())
+  write_all_with_progress(file, bytes, write).map_err(failure => failure.1)
 }
 
 ///|

@@ -245,11 +245,19 @@ pub fn admit_effect_set_apply_receipt_references(
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) enum EffectRunPublicationDisposition {
+  Publishable
+  NeedsReconciliation
+  Failed
+}
+
+///|
 /// Complete admitted member outcomes retained by the existing Receipt owner.
 /// This DATA is not a dispatch, cancellation, publication or physical ACK.
 pub struct EffectSetApplyReceiptEvidence {
   priv receipt : PublicationContract
-  priv disposition : Int32
+  priv disposition : EffectRunPublicationDisposition
   priv all_unattempted : Bool
   priv member_wire_usage : (Int32, Int32, Int32)?
 }
@@ -374,9 +382,9 @@ pub fn admit_effect_set_apply_receipt_evidence_view(
     return Err(SetStatusMismatch)
   }
   let disposition = match contract_string(set, "status") {
-    Some("applied") | Some("accepted") => 0
-    Some("unknown_outcome") => 1
-    _ => 2
+    Some("applied") | Some("accepted") => Publishable
+    Some("unknown_outcome") => NeedsReconciliation
+    _ => Failed
   }
   let mut all_unattempted = true
   for receipt in receipts {
@@ -396,6 +404,17 @@ pub fn admit_effect_set_apply_receipt_evidence_view(
 pub fn effect_set_apply_receipt_disposition(
   value : EffectSetApplyReceiptEvidence,
 ) -> Int32 {
+  match value.disposition {
+    Publishable => 0
+    NeedsReconciliation => 1
+    Failed => 2
+  }
+}
+
+///|
+pub fn effect_set_apply_receipt_publication_disposition(
+  value : EffectSetApplyReceiptEvidence,
+) -> EffectRunPublicationDisposition {
   value.disposition
 }
 
@@ -440,9 +459,9 @@ pub fn effect_set_apply_receipt_run_status(
   value : EffectSetApplyReceiptEvidence,
 ) -> String {
   match value.disposition {
-    0 => "succeeded"
-    1 => "needs_reconciliation"
-    _ => "failed"
+    Publishable => "succeeded"
+    NeedsReconciliation => "needs_reconciliation"
+    Failed => "failed"
   }
 }
 
@@ -469,7 +488,7 @@ pub fn effect_set_receipt_run_disposition(
 ) -> Result[Int32, EffectSetApplyReceiptBindingIssue] {
   admit_effect_set_apply_receipt_evidence(
     preview, set_wire, member_receipt_wires, max_wire_bytes, max_nodes, max_depth,
-  ).map(value => value.disposition)
+  ).map(effect_set_apply_receipt_disposition)
 }
 
 ///|
