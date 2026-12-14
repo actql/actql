@@ -97,6 +97,10 @@ const moon = process.env.ACTQL_MOON ?? (process.env.MOON_HOME ? join(process.env
 const roster: {
   readonly namespaces: readonly {readonly name: string; readonly formatBinding?: string}[];
   readonly nativeBootstrap: readonly string[];
+  readonly reservation: Readonly<Record<'readReservation' | 'readCapacityUsage' | 'readStoreUsage' | 'insertStoreUsage' | 'insertReservation' | 'replaceReservation' | 'deleteReservation' | 'insertCapacityUsage' | 'replaceCapacityUsage' | 'deleteCapacityUsage' | 'replaceStoreUsage', string>>;
+  readonly checkpointLinkedPage: Readonly<{extent: string; bodies: string}>;
+  readonly recordPoint: Readonly<Record<'observeRecord' | 'observeSingletonRecord' |
+    'copyExactRecord' | 'copyExactSingletonRecord' | 'observeNextRecord' | 'copyExactNextRecord' | 'matchExactRecord', string>>;
 } = JSON.parse(execFileSync(moon, ['run', '--target', 'js', '--frozen', 'src/cmd/local_sqlite_format'], {
   cwd: fileURLToPath(root), encoding: 'utf8',
 }));
@@ -175,14 +179,7 @@ const recordKey = keyPredicate(definition.keyColumns.records);
 const sameRecord = recordKey + ' AND revision = ?3 AND length(body) = length(?4) AND body = ?4';
 const replaceExactRecord = 'UPDATE main.actql_records SET revision = ?5, body = ?6 WHERE ' +
   sameRecord + ' AND revision < ?5';
-const noSiblingRecord = ' AND NOT EXISTS (SELECT 1 FROM main.actql_records ' +
-  'WHERE namespace = ?1 AND record_key <> ?2)';
-const nextInNamespace = 'SELECT record_key FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ' +
-  'ORDER BY record_key LIMIT 1';
-const capacityKey = keyPredicate(definition.keyColumns.capacity);
 const claimKey = keyPredicate(definition.keyColumns.claims);
-const capacityUsageKey = keyPredicate(definition.keyColumns.capacityUsage);
-const storeUsageKey = keyPredicate(definition.keyColumns.storeUsage);
 const insertRecord = 'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?1, ?2, 0, ?3)';
 const {runDefinition, readEvidenceRequest} = definition.selector;
 const storage = {
@@ -196,18 +193,13 @@ const storage = {
   readHeader: 'SELECT revision, length(body) FROM main.actql_records WHERE ' + recordKey,
   readBoundedBody: 'SELECT revision, length(body), CASE WHEN length(body) <= ?3 THEN body END ' +
     'FROM main.actql_records WHERE ' + recordKey,
-  observeRecord: 'SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE ' + recordKey,
-  observeSingletonRecord: 'SELECT revision, length(body) AS body_bytes FROM main.actql_records WHERE ' +
-    recordKey + noSiblingRecord,
-  observeNextRecord: 'SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records ' +
-    'WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1',
-  copyExactRecord: 'SELECT body FROM main.actql_records WHERE ' + recordKey +
-    ' AND revision = ?3 AND length(body) = ?4',
-  copyExactSingletonRecord: 'SELECT body FROM main.actql_records WHERE ' + recordKey +
-    ' AND revision = ?3 AND length(body) = ?4' + noSiblingRecord,
-  copyExactNextRecord: 'SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?3 ' +
-    'AND revision = ?4 AND length(body) = ?5 AND record_key = (' + nextInNamespace + ')',
-  matchExactRecord: 'SELECT 1 FROM main.actql_records WHERE ' + sameRecord,
+  observeRecord: roster.recordPoint.observeRecord,
+  observeSingletonRecord: roster.recordPoint.observeSingletonRecord,
+  observeNextRecord: roster.recordPoint.observeNextRecord,
+  copyExactRecord: roster.recordPoint.copyExactRecord,
+  copyExactSingletonRecord: roster.recordPoint.copyExactSingletonRecord,
+  copyExactNextRecord: roster.recordPoint.copyExactNextRecord,
+  matchExactRecord: roster.recordPoint.matchExactRecord,
   removeExactRecord: 'DELETE FROM main.actql_records WHERE ' + sameRecord,
   insertRecord,
   insertRecordIfAbsent: insertRecord + ` ON CONFLICT(${definition.keyColumns.records.join(', ')}) DO NOTHING`,
@@ -219,22 +211,17 @@ const storage = {
   readEvidenceForRequest: 'SELECT length(body) FROM main.actql_records ' +
     'INDEXED BY actql_client_read_evidence_request WHERE ' +
     `namespace = '${readEvidenceRequest.namespace}' AND (${readEvidenceRequest.expression}) = ?1 COLLATE BINARY LIMIT ?2`,
-  readReservation: 'SELECT reserved_bytes, reserved_objects FROM main.actql_capacity WHERE ' + capacityKey,
-  readCapacityUsage: 'SELECT reservations, reserved_bytes, reserved_objects FROM main.actql_capacity_usage WHERE ' + capacityUsageKey,
-  readStoreUsage: 'SELECT reservations, records, payload_bytes FROM main.actql_store_usage WHERE ' + storeUsageKey,
-  insertStoreUsage: 'INSERT INTO main.actql_store_usage(singleton, reservations, records, payload_bytes) VALUES (?1, ?2, ?3, ?4)',
-  insertReservation: 'INSERT INTO main.actql_capacity(namespace, reservation_key, reserved_bytes, reserved_objects) VALUES (?1, ?2, ?3, ?4)',
-  replaceReservation: 'UPDATE main.actql_capacity SET reserved_bytes = ?5, reserved_objects = ?6 WHERE ' +
-    capacityKey + ' AND reserved_bytes = ?3 AND reserved_objects = ?4',
-  deleteReservation: 'DELETE FROM main.actql_capacity WHERE ' +
-    capacityKey + ' AND reserved_bytes = ?3 AND reserved_objects = ?4',
-  insertCapacityUsage: 'INSERT INTO main.actql_capacity_usage(namespace, reservations, reserved_bytes, reserved_objects) VALUES (?1, ?2, ?3, ?4)',
-  replaceCapacityUsage: 'UPDATE main.actql_capacity_usage SET reservations = ?5, reserved_bytes = ?6, reserved_objects = ?7 WHERE ' +
-    capacityUsageKey + ' AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4',
-  deleteCapacityUsage: 'DELETE FROM main.actql_capacity_usage WHERE ' +
-    capacityUsageKey + ' AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4',
-  replaceStoreUsage: 'UPDATE main.actql_store_usage SET reservations = ?5, records = ?6, payload_bytes = ?7 WHERE ' +
-    storeUsageKey + ' AND reservations = ?2 AND records IS ?3 AND payload_bytes IS ?4',
+  readReservation: roster.reservation.readReservation,
+  readCapacityUsage: roster.reservation.readCapacityUsage,
+  readStoreUsage: roster.reservation.readStoreUsage,
+  insertStoreUsage: roster.reservation.insertStoreUsage,
+  insertReservation: roster.reservation.insertReservation,
+  replaceReservation: roster.reservation.replaceReservation,
+  deleteReservation: roster.reservation.deleteReservation,
+  insertCapacityUsage: roster.reservation.insertCapacityUsage,
+  replaceCapacityUsage: roster.reservation.replaceCapacityUsage,
+  deleteCapacityUsage: roster.reservation.deleteCapacityUsage,
+  replaceStoreUsage: roster.reservation.replaceStoreUsage,
   readClaim: 'SELECT ordinal FROM main.actql_claims WHERE ' + claimKey,
   readLastClaim: 'SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 ORDER BY ordinal DESC LIMIT 1',
   insertClaim: 'INSERT INTO main.actql_claims(namespace, claim_key, ordinal) VALUES (?1, ?2, ?3)',
@@ -356,41 +343,7 @@ const readPendingContent = `SELECT record_key, CASE WHEN length(body) <= ? THEN 
   `INDEXED BY ${pendingContentIndex.name} WHERE ${pendingContent} AND record_key >= ? ORDER BY record_key LIMIT 1`;
 const readPendingEffectHoldings = `SELECT record_key FROM main.${pendingEffectHoldingIndex.table} INDEXED BY ${pendingEffectHoldingIndex.name} ` +
   `WHERE ${pendingEffectHolding} AND record_key > ? ORDER BY record_key LIMIT ?`;
-// The first link is the Run. The page key ends in the Checkpoint CID, so its
-// companion rows can use the same page read through their primary-key range.
-const pendingCheckpointPage = `WITH checkpoint_links AS (
-SELECT p.record_key, p.revision, p.body AS pointer, link.key AS position,
-  o.namespace AS owner_namespace, o.record_key AS owner_key,
-  o.revision AS owner_revision, o.body AS owner_body
-FROM (
-  SELECT record_key, revision, body FROM main.${pendingContentIndex.table}
-  WHERE namespace = ? AND record_key > ? ORDER BY record_key LIMIT ?
-) AS p
-LEFT JOIN json_each(CASE WHEN length(p.body) <= 4096 AND json_valid(CAST(p.body AS TEXT))
-  THEN CASE WHEN json_array_length(CAST(p.body AS TEXT)) BETWEEN 1 AND 5 THEN CAST(p.body AS TEXT) END END) AS link
-LEFT JOIN main.${pendingContentIndex.table} AS o
-  ON o.namespace = CASE WHEN link.type = 'array' THEN json_extract(link.value, '$[0]') END
- AND o.record_key = CASE WHEN link.type = 'array' THEN json_extract(link.value, '$[1]') END
-), checkpoint_rows AS (
-  SELECT * FROM checkpoint_links
-  UNION ALL
-  SELECT p.record_key, p.revision, NULL, 5,
-    e.namespace, e.record_key, e.revision, e.body
-  FROM checkpoint_links AS p
-  JOIN main.${pendingContentIndex.table} AS e ON e.namespace = '${formatNamespace('EffectLedgerEntries')}'
-    AND e.record_key >= p.owner_key || '/' || substr(p.record_key, -71) || '/'
-    AND e.record_key < p.owner_key || '/' || substr(p.record_key, -71) || '0'
-  WHERE p.position = 0 AND p.owner_namespace = '${runDefinition.namespace}'
-)`;
-const pendingCheckpointExtent = `${pendingCheckpointPage}
-SELECT count(*) AS rows, count(owner_key) AS owners,
-  coalesce(sum(length(CAST(record_key AS BLOB)) + coalesce(length(pointer), 0) +
-               length(CAST(owner_namespace AS BLOB)) +
-               length(CAST(owner_key AS BLOB)) + length(owner_body)), 0) AS bytes
-FROM checkpoint_rows`;
-const pendingCheckpointBodies = `${pendingCheckpointPage}
-SELECT record_key, revision, pointer, owner_namespace, owner_key, owner_revision, owner_body
-FROM checkpoint_rows ORDER BY record_key, position, owner_key`;
+const {extent: pendingCheckpointExtent, bodies: pendingCheckpointBodies} = roster.checkpointLinkedPage;
 const {journalMode, lockingMode, synchronous} = connectionProfile;
 if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
   throw new Error('Invalid Local SQLite connection profile');
@@ -436,6 +389,27 @@ const bootstrapMoon = '// Generated from src/storage_namespace/roster.mbt.\n\n' 
 const moonfmt = process.env.MOON_HOME ? join(process.env.MOON_HOME, 'bin/moonfmt') : 'moonfmt';
 generated('src/platform_native/client_host/storage_namespace_bootstrap_generated.mbt',
   execFileSync(moonfmt, ['-'], {input: bootstrapMoon, encoding: 'utf8'}));
+generated('src/sqlite_journal_batch/connection_profile_generated.mbt',
+  ('// Generated by scripts/generate-local-sqlite-format.mts.\n\n' +
+    moonConstant('LOCAL_SQLITE_JOURNAL_MODE', 'String', journalMode) +
+    moonConstant('LOCAL_SQLITE_LOCKING_MODE', 'String', lockingMode) +
+    moonConstant('LOCAL_SQLITE_SYNCHRONOUS', 'Int32', synchronous)).trimEnd() + '\n');
+const moonCatalog = (name: string, id: number, query: string, definitions: readonly CatalogEntry[], seed = '') => {
+  const readOrder = definitions.map((_, index) => index).sort((left, right) =>
+    Buffer.compare(Buffer.from(definitions[left].name), Buffer.from(definitions[right].name)));
+  return '///|\n' + `fn ${name}_sqlite_catalog() -> SqliteCatalog {\n` +
+    `  { application_id: ${id}, query: ${quoted(query)}, seed: ${quoted(seed)}, read_order: [${readOrder.join(', ')}], definitions: [\n` +
+    definitions.map(({kind, name, table, ddl}) =>
+      `    {kind: ${quoted(kind)}, name: ${quoted(name)}, table: ${quoted(table)}, ddl: ${quoted(ddl)}},\n`).join('') +
+    '  ], }\n}\n';
+};
+generated('src/sqlite_journal_batch/catalog_generated.mbt', execFileSync(moonfmt, ['-'], {
+  input: '// Generated by scripts/generate-local-sqlite-format.mts.\n\n' +
+    moonCatalog('ordinary', applicationId, storage.readCatalog, entries) + '\n' +
+    moonCatalog('combined', combinedId, combinedReadCatalog, combinedCatalog, seedCombined) + '\n' +
+    moonCatalog('publication', publicationId, publication.readCatalog, publicationEntries),
+  encoding: 'utf8',
+}));
 generated('src/platform_node/sqlite_scope/content_recovery_sql_generated.mbt',
   ('// Generated by scripts/generate-local-sqlite-format.mts.\n\n' +
     moonConstant('READ_PENDING_CONTENT', 'String', readPendingContent) +
@@ -443,6 +417,20 @@ generated('src/platform_node/sqlite_scope/content_recovery_sql_generated.mbt',
     moonConstant('READ_PENDING_CHECKPOINT_EXTENT', 'String', pendingCheckpointExtent) +
     moonConstant('READ_PENDING_CHECKPOINT_BODIES', 'String', pendingCheckpointBodies) +
     moonConstant('REPLACE_EXACT_RECORD', 'String', replaceExactRecord)).trimEnd() + '\n');
+generated('src/platform_node/sqlite_scope/store_record_sql_generated.mbt',
+  ('// Generated by scripts/generate-local-sqlite-format.mts.\n\n' +
+    moonConstant('INSERT_STORE_RECORD', 'String', storage.insertRecord) +
+    moonConstant('REPLACE_STORE_RECORD', 'String', storage.replaceRecord) +
+    moonConstant('INSERT_STORE_RECORD_IF_ABSENT', 'String', storage.insertRecordIfAbsent) +
+    moonConstant('REMOVE_EXACT_STORE_RECORD', 'String', storage.removeExactRecord) +
+    moonConstant('READ_RUN_DEFINITION_OWNER', 'String', storage.readRunDefinitionOwner) +
+    moonConstant('READ_STORE_CLAIM', 'String', storage.readClaim) +
+    moonConstant('READ_LAST_STORE_CLAIM', 'String', storage.readLastClaim) +
+    moonConstant('INSERT_STORE_CLAIM', 'String', storage.insertClaim) +
+    moonConstant('READ_PUBLICATION_EVIDENCE_SCOPE', 'String', publication.readEvidenceForScope) +
+    moonConstant('READ_PHYSICAL_OBJECT_RECOVERY', 'String', physicalObjectRecovery.read) +
+    moonConstant('SEALED_PHYSICAL_OBJECT_RECOVERY', 'Int32', physicalObjectRecovery.sealed) +
+    moonConstant('UNSEALED_PHYSICAL_OBJECT_RECOVERY', 'Int32', physicalObjectRecovery.unsealed)).trimEnd() + '\n');
 generated('src/platform_node/sqlite_scope/relation_sample_sql_generated.mbt',
   '// Generated by scripts/generate-local-sqlite-format.mts.\n\n' +
   moonConstant('READ_RELATION_SAMPLE_ORDINALS', 'String', readRelationSampleOrdinals).trimEnd() + '\n');

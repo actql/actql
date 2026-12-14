@@ -232,6 +232,7 @@ fn LocalCommandBusinessPreparation::mock_effect_source_current(
   state : LocalNativeMockEffectPlan,
   run : @local_values.ClientInstalledManagedRun,
 ) -> Bool {
+  state.read_lifetime.is_live() &&
   !self.original.closing &&
   !self.original.closed &&
   self.original.journal is Some(capture) &&
@@ -350,7 +351,7 @@ fn LocalNativeMockEffectPlan::prepare_mock_effect_source_capture(
         Ok(value) => value
         Err(issue) => return Err(Read(issue))
       }
-      self.source_reads.push(read)
+      self.source_reads.push(@checkpoint.EffectReadGate::hold(read))
       self.input_originals.push(WholeEffectInput(original, acquisition))
       match selected._retained_reader {
         Rows(binding) =>
@@ -384,7 +385,7 @@ fn LocalNativeMockEffectPlan::prepare_mock_effect_source_capture(
         Ok(value) => value
         Err(issue) => return Err(Read(issue))
       }
-      self.source_reads.push(read)
+      self.source_reads.push(@checkpoint.EffectReadGate::hold(read))
       self.input_originals.push(QueryEffectInput(acquisition))
       @row_file.prepare_native_managed_relation_file_query_capture(
         arena,

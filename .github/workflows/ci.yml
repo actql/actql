@@ -2397,7 +2397,7 @@ jobs:
           SHARED_REMOTE_LINUX: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux }}
         run: |
           test "$(uname -m)" = x86_64
-          sudo apt-get install --yes --no-install-recommends gnupg gpgv
+          sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes --no-install-recommends gnupg gpgv
           output="$RUNNER_TEMP/native-cli-linux-local"
           selected=(--model-resolver --destination "$output/model-http")
           if [ "$SHARED_REMOTE_LINUX" = true ]; then
@@ -2767,7 +2767,7 @@ jobs:
         if: ${{ !cancelled() && steps.native-effect.outcome == 'failure' }}
         continue-on-error: true
         timeout-minutes: 5
-        run: sudo apt-get install --yes --no-install-recommends gdb
+        run: sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes --no-install-recommends gdb
       - name: Diagnose only failed Linux Effect consumer functions
         if: ${{ !cancelled() && steps.native-effect.outcome == 'failure' }}
         continue-on-error: true
@@ -2817,7 +2817,7 @@ jobs:
         if: ${{ !cancelled() && steps.native-effect.outcome != 'failure' && steps.native-runtime-test.outcome == 'failure' }}
         continue-on-error: true
         timeout-minutes: 5
-        run: sudo apt-get install --yes --no-install-recommends gdb
+        run: sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes --no-install-recommends gdb
       - name: Diagnose only failed Linux Effect consumer functions (Site fallback)
         if: ${{ !cancelled() && steps.native-effect.outcome != 'failure' && steps.native-runtime-test.outcome == 'failure' }}
         continue-on-error: true

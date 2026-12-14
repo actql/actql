@@ -247,15 +247,19 @@ pub fn client_visit_node_values_payload_reservation(
     ) {
     return Err(Record(InvalidTransition))
   }
+  guard @capacity_arithmetic.journal_reservation_totals_after(
+      (namespace_count, namespace_bytes, namespace_objects),
+      None,
+      Some((requested, 1L)),
+    )
+    is Ok((next_count, next_bytes, next_objects)) else {
+    return Err(Record(InvalidTransition))
+  }
   let successor = FixedArray::make(10, 0.0)
   set_node_values_payload_capacity_word(successor, 0, requested)
-  set_node_values_payload_capacity_word(
-    successor,
-    2,
-    namespace_bytes + requested,
-  )
-  set_node_values_payload_capacity_word(successor, 4, namespace_objects + 1L)
-  set_node_values_payload_capacity_word(successor, 6, namespace_count + 1L)
+  set_node_values_payload_capacity_word(successor, 2, next_bytes)
+  set_node_values_payload_capacity_word(successor, 4, next_objects)
+  set_node_values_payload_capacity_word(successor, 6, next_count)
   set_node_values_payload_capacity_word(successor, 8, store_count + 1L)
   if visit(
       @payload.PUBLICATION_PAYLOAD_NAMESPACE,

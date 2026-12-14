@@ -467,8 +467,7 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
                   reservations: decodeJournalWord64(successor[6], successor[7], 'i64')};
                 const all = {...total, reservations: decodeJournalWord64(successor[8], successor[9], 'i64')};
                 rows.insertReservation(reservation, {bytes: amount, objects: 1n});
-                if (namespace === undefined) rows.insertNamespaceUsage(namespaceName, values);
-                else rows.replaceNamespaceUsage(namespaceName, namespace, values);
+                rows.applyNamespaceUsage(namespaceName, namespace, values);
                 rows.replaceStoreUsage(1n, total, all);
                 next = {namespace: values, total: all};
                 return true;

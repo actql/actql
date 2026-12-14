@@ -12,11 +12,6 @@ type TargetGroup = Omit<EffectTarget, 'physicalBindings'> & {physicalBindings: P
 type InventoryEntry = Readonly<{
   readTuple?: Partial<ReadTuple> | null; physicalBinding?: Record<string, unknown> | null;
 }>;
-type Scope = Readonly<{
-  runDefinitionCid: string; unitId: string; authorityScopeCid: string;
-  principalId: string; inventoryCid: string; target: EffectTarget;
-}>;
-
 
 export const EFFECT_TARGET_CONTINUATION = 'actql-effect-target-read-continuation/0.1';
 const fail: () => never = () => { throw Object.assign(new Error('InvalidEffectTargetReadInventory'),
@@ -59,12 +54,4 @@ export function effectTargetReadInventory(inventory: unknown): Readonly<{targets
     version: 'actql-effect-target-read-inventory/0.1', targets}, {dataKeys: true});
   return Object.freeze({targets, inventoryCid: `sha256:${createHash('sha256')
     .update(preimage, 'utf8').digest('hex')}`});
-}
-
-export function effectTargetReadScope({runDefinitionCid, unitId,
-  authorityScopeCid, principalId, inventoryCid, target}: Scope) {
-  return freeze({version: 'actql-effect-target-read-scope/0.1',
-    run_definition_cid: runDefinitionCid, unit_id: unitId,
-    authority_scope_cid: authorityScopeCid, principal_id: principalId,
-    inventory_cid: inventoryCid, target} as const);
 }

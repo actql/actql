@@ -56,22 +56,8 @@ export function bindCombinedKeyedSourceJournal(journal: Journal, moon: unknown, 
       const next = runtime.clientNodeCheckKeyedRunJournalWrite(write.plan, rows.copyExact(target, header),
         (prior ?? empty).bytes, (prior ?? empty).objects, rows.reservation(write.other)?.objects ?? 0n, maxBytes);
       if (next === undefined) fail('ClientKeyedLookupActivationUnresolved');
-      const namespace = rows.namespaceUsage(write.usage.namespace);
-      const change = {reservations: (namespace?.reservations ?? 0n) + (prior === undefined ? 1n : 0n),
-        bytes: (namespace?.bytes ?? 0n) + next.bytes - (prior?.bytes ?? 0n),
-        objects: (namespace?.objects ?? 0n) + next.objects - (prior?.objects ?? 0n)};
-      if (prior === undefined) {
-        const total = rows.storeUsage(1n);
-        if (total === undefined || total.reservations >= BigInt(localSqliteFormat.ordinaryReservationLimit)) {
-          fail('ClientKeyedLookupActivationUnresolved');
-        }
-        rows.insertReservation(write.usage, next);
-        rows.replaceStoreUsage(1n, total, {...total, reservations: total.reservations + 1n});
-      } else {
-        rows.replaceReservation(write.usage, prior, next);
-      }
-      if (namespace === undefined) rows.insertNamespaceUsage(write.usage.namespace, change);
-      else rows.replaceNamespaceUsage(write.usage.namespace, namespace, change);
+      rows.advanceKeyedReservation(write.usage, prior, next, BigInt(localSqliteFormat.ordinaryReservationLimit),
+        () => fail('ClientKeyedLookupActivationUnresolved'));
       rows.insert(write.target, write.body);
       return undefined;
     });

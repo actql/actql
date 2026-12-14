@@ -295,8 +295,8 @@ jobs:
         run: |
           echo "NATIVE_APPROVAL_COLLECTOR_SOURCE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           cp scripts/test-native-approval-cpu-diagnostic.mjs "$RUNNER_TEMP/native-approval/cpu-diagnostic.mjs"
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends linux-tools-generic
+          sudo apt-get -c scripts/ci-ubuntu-apt.conf update
+          sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes --no-install-recommends linux-tools-generic
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import {appendFileSync, existsSync, readdirSync} from 'node:fs';
