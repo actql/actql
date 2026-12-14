@@ -7,6 +7,7 @@ import {retainFirstAndLatestCleanupError} from './managed-failure.mjs';
 import {issuedEffectSetReceiptWires} from './effect-receipt-custody.mjs';
 
 import type {publicationAction} from './publication-action.mjs';
+import type {createRunStateControls, EffectPublicationOutcome} from './runtime-run-state-control.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
@@ -123,9 +124,9 @@ type Control = Readonly<{
   effectfulCommitValid?(chain: EffectChain, preview: EffectPreview, receipts: EffectReceipts, request: Contract,
     attempt: Contract, index: Contract, limits: Limits): boolean;
 }>;
-type EffectControl = Control & Readonly<{
+type EffectControl = Control & Pick<ReturnType<typeof createRunStateControls>['effectRunStateControls'],
+  'effectSetReceiptRunDisposition' | 'publishEffectOutcome' | 'publishCompletedEffect'> & Readonly<{
   issueEffectfulFinalRunReceipt(chain: EffectChain, preview: EffectPreview, receipts: ReceiptWires, limits: Limits): Contract;
-  effectSetReceiptRunDisposition(preview: EffectPreview, receipts: ReceiptWires, limits: Limits): number;
   effectPrivateEvidenceBinding(preview: EffectPreview, authorityCid: string): EffectPrivateBinding;
   capturedEffectSourceArtifactCid(source: CommonObject): string;
 }>;
@@ -1173,7 +1174,10 @@ export async function publishEffectFreeRun(options: Options) {
 // The caller must first establish each physical row outcome from the saved
 // response and issue the complete set through the common MoonBit owner.
 // This boundary only sequences final publication and never sends an Effect.
-export async function publishEffectfulRun(options: EffectOptions) {
+export type EffectPublicationCommit = Awaited<ReturnType<typeof publishRun>>;
+
+export async function publishEffectfulRun<Reply>(options: EffectOptions,
+  project: (publication: EffectPublicationCommit) => Reply): Promise<EffectPublicationOutcome<Reply>> {
   const keys = ['store', 'control', 'chain', 'preview', 'ledger', 'issuedSet',
     'effectSources', 'sourceArtifacts', 'request', 'attempt', 'limits', 'now', 'signal'];
   if (options != null && Object.hasOwn(options, 'recoveryResources')) keys.push('recoveryResources');
@@ -1201,9 +1205,12 @@ export async function publishEffectfulRun(options: EffectOptions) {
   const disposition = control.effectSetReceiptRunDisposition(
     preview, issuedWires, limits,
   );
-  if (disposition === 1) fail('EffectfulRunNeedsReconciliation');
-  if (disposition === 2) fail('EffectfulRunFailed');
-  if (disposition !== 0) fail('InvalidEffectSetRunDisposition');
+  return control.publishEffectOutcome(disposition,
+    async () => project(await commitEffectfulRun(options, issuedWires)));
+}
+
+async function commitEffectfulRun(options: EffectOptions, issuedWires: ReceiptWires) {
+  const {store, control, chain, preview, effectSources, sourceArtifacts, limits} = options;
   const issuedFinal = options.recoveryResources === undefined
     ? control.issueEffectfulFinalRunReceipt(chain, preview, issuedWires, limits)
     : constructEffectfulPublication(options.recoveryResources, chain.capturedRun,

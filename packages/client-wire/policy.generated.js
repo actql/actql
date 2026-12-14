@@ -1,3 +1,22 @@
+function _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue20UnsupportedOperation() {}
+_M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue20UnsupportedOperation.prototype.$tag = 0;
+function _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue16InvalidOperation() {}
+_M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue16InvalidOperation.prototype.$tag = 1;
+function _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue14RequestHeaders(param0) {
+  this._0 = param0;
+}
+_M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue14RequestHeaders.prototype.$tag = 2;
+function _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue19ResponseHeaderNames() {}
+_M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue19ResponseHeaderNames.prototype.$tag = 3;
+var _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue19ResponseHeaderNames__ = new _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue19ResponseHeaderNames();
+function _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err.prototype.$tag = 0;
+function _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE2Ok(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE2Ok.prototype.$tag = 1;
 function $oob() {
   throw new Error("Index out of bounds");
 }
@@ -137,6 +156,8 @@ var _M0FP45actql5actql20client__wire__policy6export23observed__owner__vector = o
 var _M0FP45actql5actql20client__wire__policy6export23observed__owner__record = (view, vector) => ({view, vector});
 var _M0FP45actql5actql20client__wire__policy6export25unmatched__owner__cursors = indices => indices.map(index => ({index, kind:'unavailable'}));
 var _M0FP45actql5actql20client__wire__policy6export10wire__text = (value, read, invalid) => typeof value === 'string' ? read(value) : invalid();
+var _M0FP45actql5actql20client__wire__policy6export26response__header__name__at = (names, index) => names[index];
+var _M0FP45actql5actql20client__wire__policy6export34response__header__names__validated = (validate, names) => !!validate(names);
 var _M0FP45actql5actql20client__wire__policy6export20rejected__attachment = kind => ({kind});
 var _M0FP45actql5actql20client__wire__policy6export20accepted__attachment = admission => ({kind: 'admitted', admission});
 var _M0FP092moonbitlang_2fcore_2fbuiltin_2fStringBuilder_24as_24_40moonbitlang_2fcore_2fbuiltin_2eLogger = { method_0: _M0IPB13StringBuilderPB6Logger13write__string, method_1: _M0IP016_24default__implPB6Logger16write__substringGRPB13StringBuilderE, method_2: _M0IPB13StringBuilderPB6Logger11write__view, method_3: _M0IPB13StringBuilderPB6Logger11write__char, method_4: _M0IP016_24default__implPB6Logger28write__string__interpolationGRPB13StringBuilderE, method_5: _M0IP016_24default__implPB6Logger5writeGRPB13StringBuilderE };
@@ -146,6 +167,8 @@ var _M0MPB4Iter4nextN6constrS220GsE = 0;
 var _M0MPB4Iter4nextN6constrS221GsE = 0;
 var _M0MPB4Iter4IterN6constrS238GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
 var _M0MPB4Iter4IterN6constrS244GsE = 0;
+var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS479 = new _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue14RequestHeaders(0);
+var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS480 = new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS479);
 function _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGRP45actql5actql20client__wire__policy6export9WireValueEE(dst, dst_offset, src, src_offset, len) {
   if (dst === src && dst_offset < src_offset) {
     let _tmp = 0;
@@ -930,6 +953,9 @@ function _M0MPB4Iter11find__firstGURP45actql5actql20client__wire__policy6export1
     }
   }
 }
+function _M0MPC16double6Double7to__int(self) {
+  return self !== self ? 0 : self >= 2147483647 ? 2147483647 : self <= -2147483648 ? -2147483648 : self | 0;
+}
 function _M0MPC16double6Double5floor(_tmp) {
   return Math.floor(_tmp);
 }
@@ -1001,6 +1027,9 @@ function _M0FP35actql5actql13connector__io34accepted__credential__http__status(a
   }
   const code = status();
   return code === 200 || requested_range && code === 206;
+}
+function _M0FP35actql5actql13connector__io32credential__http__header__counts(request_count, response_count) {
+  return request_count < 0 || request_count > 16 ? _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS480 : response_count < 0 || response_count > 16 ? new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue19ResponseHeaderNames__) : new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE2Ok(undefined);
 }
 function _M0FP45actql5actql20client__wire__policy6export25valid__wait__wire__fields(until, since) {
   return _M0FP45actql5actql20client__wire__policy6export20nullable__wire__text(until, _M0FP35actql5actql20client__wire__policy28valid__wait__condition__text) && _M0FP45actql5actql20client__wire__policy6export22nullable__wire__number(since, _M0FP35actql5actql20client__wire__policy21valid__wait__revision);
@@ -1705,6 +1734,51 @@ function _M0FP45actql5actql20client__wire__policy6export18inspect__has__park(pau
 function _M0FP45actql5actql20client__wire__policy6export34accepted__credential__http__status(accepted, status, requested_range) {
   return _M0FP35actql5actql13connector__io34accepted__credential__http__status(accepted, status, requested_range);
 }
+function _M0FP45actql5actql20client__wire__policy6export40own__credential__response__header__names(names, validate, reject) {
+  if (_M0FP45actql5actql20client__wire__policy6export15wire__is__array(names)) {
+    const size = _M0FP45actql5actql20client__wire__policy6export12wire__number(_M0FP45actql5actql20client__wire__policy6export11wire__field(names, "length"));
+    const count = _M0MPC16double6Double7to__int(size);
+    _L: {
+      if (count + 0 === size) {
+        const _bind = _M0FP35actql5actql13connector__io32credential__http__header__counts(0, count);
+        if (_bind.$tag === 1) {
+          const owned = $make_array_len_and_init(count, "");
+          let _tmp = 0;
+          while (true) {
+            const index = _tmp;
+            if (index < count) {
+              const name = _M0FP45actql5actql20client__wire__policy6export26response__header__name__at(names, index);
+              if (_M0FP45actql5actql20client__wire__policy6export14wire__is__text(name)) {
+                if (index >>> 0 < owned.length) {
+                  owned[index] = _M0FP45actql5actql20client__wire__policy6export12wire__string(name);
+                } else {
+                  $oob();
+                }
+              } else {
+                return reject();
+              }
+              _tmp = index + 1 | 0;
+              continue;
+            } else {
+              break;
+            }
+          }
+          if (count > 0 && (_M0FP45actql5actql20client__wire__policy6export15wire__undefined(validate) || !_M0FP45actql5actql20client__wire__policy6export34response__header__names__validated(validate, owned))) {
+            return reject();
+          }
+          return owned;
+        } else {
+          break _L;
+        }
+      } else {
+        break _L;
+      }
+    }
+    return reject();
+  } else {
+    return reject();
+  }
+}
 function _M0FP45actql5actql20client__wire__policy6export24admit__attach__reference(value, check_shape) {
   return check_shape(value) ? value : _M0FP45actql5actql20client__wire__policy6export19missing__attachment();
 }
@@ -1717,4 +1791,4 @@ function _M0FP45actql5actql20client__wire__policy6export20admit__attached__run(v
   }
   return _M0FP45actql5actql20client__wire__policy6export20accepted__attachment(value);
 }
-export { _M0FP45actql5actql20client__wire__policy6export25valid__wait__wire__fields as validWaitWireFields, _M0FP45actql5actql20client__wire__policy6export19owner__wire__limits as ownerWireLimits, _M0FP45actql5actql20client__wire__policy6export29default__owner__wire__request as defaultOwnerWireRequest, _M0FP45actql5actql20client__wire__policy6export27valid__owner__wire__request as validOwnerWireRequest, _M0FP45actql5actql20client__wire__policy6export25valid__owner__wire__reply as validOwnerWireReply, _M0FP45actql5actql20client__wire__policy6export24owner__snapshot__matches as ownerSnapshotMatches, _M0FP45actql5actql20client__wire__policy6export23owner__snapshot__checks as ownerSnapshotChecks, _M0FP45actql5actql20client__wire__policy6export24project__owner__snapshot as projectOwnerSnapshot, _M0FP45actql5actql20client__wire__policy6export17owner__disclosure as ownerDisclosure, _M0FP45actql5actql20client__wire__policy6export16owner__host__key as ownerHostKey, _M0FP45actql5actql20client__wire__policy6export22valid__owner__position as validOwnerPosition, _M0FP45actql5actql20client__wire__policy6export27valid__owner__host__cursors as validOwnerHostCursors, _M0FP45actql5actql20client__wire__policy6export23prepare__owner__sources as prepareOwnerSources, _M0FP45actql5actql20client__wire__policy6export20plan__owner__history as planOwnerHistory, _M0FP45actql5actql20client__wire__policy6export23project__owner__history as projectOwnerHistory, _M0FP45actql5actql20client__wire__policy6export24project__observed__owner as projectObservedOwner, _M0FP45actql5actql20client__wire__policy6export30set__unmatched__owner__cursors as setUnmatchedOwnerCursors, _M0FP45actql5actql20client__wire__policy6export22fit__owner__projection as fitOwnerProjection, _M0FP45actql5actql20client__wire__policy6export19owner__cursor__time as ownerCursorTime, _M0FP45actql5actql20client__wire__policy6export27valid__owner__cursor__clock as validOwnerCursorClock, _M0FP45actql5actql20client__wire__policy6export21owner__cursor__expiry as ownerCursorExpiry, _M0FP45actql5actql20client__wire__policy6export27valid__inspect__host__input as validInspectHostInput, _M0FP45actql5actql20client__wire__policy6export28read__bounded__inspect__wire as readBoundedInspectWire, _M0FP45actql5actql20client__wire__policy6export25valid__run__inspect__view as validRunInspectView, _M0FP45actql5actql20client__wire__policy6export29valid__inspect__legacy__state as validInspectLegacyState, _M0FP45actql5actql20client__wire__policy6export18inspect__has__park as inspectHasPark, _M0FP45actql5actql20client__wire__policy6export34accepted__credential__http__status as acceptedCredentialHttpStatus, _M0FP45actql5actql20client__wire__policy6export24admit__attach__reference as admitAttachReference, _M0FP45actql5actql20client__wire__policy6export20admit__attached__run as admitAttachedRun }
+export { _M0FP45actql5actql20client__wire__policy6export25valid__wait__wire__fields as validWaitWireFields, _M0FP45actql5actql20client__wire__policy6export19owner__wire__limits as ownerWireLimits, _M0FP45actql5actql20client__wire__policy6export29default__owner__wire__request as defaultOwnerWireRequest, _M0FP45actql5actql20client__wire__policy6export27valid__owner__wire__request as validOwnerWireRequest, _M0FP45actql5actql20client__wire__policy6export25valid__owner__wire__reply as validOwnerWireReply, _M0FP45actql5actql20client__wire__policy6export24owner__snapshot__matches as ownerSnapshotMatches, _M0FP45actql5actql20client__wire__policy6export23owner__snapshot__checks as ownerSnapshotChecks, _M0FP45actql5actql20client__wire__policy6export24project__owner__snapshot as projectOwnerSnapshot, _M0FP45actql5actql20client__wire__policy6export17owner__disclosure as ownerDisclosure, _M0FP45actql5actql20client__wire__policy6export16owner__host__key as ownerHostKey, _M0FP45actql5actql20client__wire__policy6export22valid__owner__position as validOwnerPosition, _M0FP45actql5actql20client__wire__policy6export27valid__owner__host__cursors as validOwnerHostCursors, _M0FP45actql5actql20client__wire__policy6export23prepare__owner__sources as prepareOwnerSources, _M0FP45actql5actql20client__wire__policy6export20plan__owner__history as planOwnerHistory, _M0FP45actql5actql20client__wire__policy6export23project__owner__history as projectOwnerHistory, _M0FP45actql5actql20client__wire__policy6export24project__observed__owner as projectObservedOwner, _M0FP45actql5actql20client__wire__policy6export30set__unmatched__owner__cursors as setUnmatchedOwnerCursors, _M0FP45actql5actql20client__wire__policy6export22fit__owner__projection as fitOwnerProjection, _M0FP45actql5actql20client__wire__policy6export19owner__cursor__time as ownerCursorTime, _M0FP45actql5actql20client__wire__policy6export27valid__owner__cursor__clock as validOwnerCursorClock, _M0FP45actql5actql20client__wire__policy6export21owner__cursor__expiry as ownerCursorExpiry, _M0FP45actql5actql20client__wire__policy6export27valid__inspect__host__input as validInspectHostInput, _M0FP45actql5actql20client__wire__policy6export28read__bounded__inspect__wire as readBoundedInspectWire, _M0FP45actql5actql20client__wire__policy6export25valid__run__inspect__view as validRunInspectView, _M0FP45actql5actql20client__wire__policy6export29valid__inspect__legacy__state as validInspectLegacyState, _M0FP45actql5actql20client__wire__policy6export18inspect__has__park as inspectHasPark, _M0FP45actql5actql20client__wire__policy6export34accepted__credential__http__status as acceptedCredentialHttpStatus, _M0FP45actql5actql20client__wire__policy6export40own__credential__response__header__names as ownCredentialResponseHeaderNames, _M0FP45actql5actql20client__wire__policy6export24admit__attach__reference as admitAttachReference, _M0FP45actql5actql20client__wire__policy6export20admit__attached__run as admitAttachedRun }

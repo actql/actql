@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/physical_operations/directory_removal"
+
+// Values
+pub fn[Issue] remove_exact_directory((UInt64, UInt64), () -> Result[(Bool, UInt64, UInt64), Issue], () -> Result[Unit, Issue], () -> Result[Unit, Issue], (Issue) -> Bool, (Issue) -> Bool) -> Result[Bool, DirectoryRemovalFailure[Issue]]
+
+// Errors
+
+// Types and methods
+pub(all) enum DirectoryRemovalFailure[Issue] {
+  DirectoryChanged
+  InspectFailed(Issue)
+  RemoveFailed(Issue)
+  ParentSyncFailed(Issue)
+}
+
+// Type aliases
+
+// Traits

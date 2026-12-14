@@ -36,9 +36,12 @@ async function fixture(t, variants = [{}, {}]) {
   t.after(() => rm(root, {recursive: true, force: true}));
   const calls = [];
   const unused = action => () => { calls.push(action); assert.fail(action); };
-  const moon = {strategyRemoteManagedOutputEvidenceKind: () => 'test-unused-kind',
+  const moon = {
+    clientSelectInstalledEffectCredentialOperation: commonMoon.clientSelectInstalledEffectCredentialOperation,
+    strategyRemoteManagedOutputEvidenceKind: () => 'test-unused-kind',
     clientProgramEffectCompilationPlanWire: compilation =>
-    JSON.stringify({execution_material: {program: compilation}})};
+      JSON.stringify({execution_material: {program: compilation}}),
+  };
   const effects = [], descriptors = [], installations = [];
   for (const [index, variant] of variants.entries()) {
     const name = `owner-${index}`;

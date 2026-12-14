@@ -2,7 +2,7 @@ import {retainFirstAndLatestCleanupError} from './managed-failure.mjs';
 // Complete publication of every checked Named Result retained by one finished
 // Effect-free Run. MoonBit issues and validates every semantic contract. This
 // coordinator only sequences bounded export and durable Store effects.
-import {publishEffectFreeRun, publishEffectfulRun} from
+import {publishEffectFreeRun, publishEffectfulRun, type EffectPublicationCommit} from
   './run-publication.mjs';
 import {preparePrivatePublicationHolding, type BeforeHoldingCommit} from
   './private-publication-holding.mjs';
@@ -10,6 +10,7 @@ import {preparePrivatePublicationHolding, type BeforeHoldingCommit} from
 import type {storeCompletedResultPublicationPayload} from './durable-result-payload.mjs';
 import type {publicationAction} from './publication-action.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
+import type {EffectPublicationOutcome} from './runtime-run-state-control.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type CommonObject = Extract<SynchronousRuntimeData, object>;
@@ -1867,7 +1868,14 @@ export async function transferCompletedEffectfulCaptureCustody({
 // Publish only from the retained completed owner and an issued physical
 // Effect set. A failed or uncertain commit leaves every owner available for
 // reconciliation; a repeated call never re-runs Compute or Effect dispatch.
-export async function publishCompletedEffectfulRun(options: CompletedEffectOptions) {
+type CompletedEffectPublication = Readonly<{
+  publication: EffectPublicationCommit;
+  computation: Computation;
+  storedResults: StoredResults;
+}>;
+
+export async function publishCompletedEffectfulRun(options: CompletedEffectOptions):
+  Promise<EffectPublicationOutcome<CompletedEffectPublication>> {
   if (!exactKeys(options, [
     'execution', 'store', 'storedResults', 'control', 'computation',
     'preview', 'ledger', 'issuedSet', 'request', 'attempt',
@@ -1880,50 +1888,37 @@ export async function publishCompletedEffectfulRun(options: CompletedEffectOptio
   });
   const captureHolding = completedEffectfulOwners.get(computation)!
     .captureHolding;
-  if (typeof store.inspectPhysicalHolding !== 'function' ||
-      JSON.stringify(await store.inspectPhysicalHolding(
-        captureHolding.holding_cid)) !== JSON.stringify(captureHolding)) {
-    fail('CompletedEffectfulCaptureUnavailable');
-  }
-  const captureRecord = completedResultOwners.get(storedResults)!
-    .captureRecordOwner;
-  if (captureRecord === undefined ||
-      await store.confirmPrivateEvidence(captureRecord.binding as WireBinding) ===
-        undefined) {
-    fail('CompletedEffectfulCaptureRecordUnavailable');
-  }
-  let privateOwner = privateEffectfulHoldings.get(computation);
-  if (privateOwner === undefined) {
-    const binding = control.effectPrivateEvidenceBinding(
-      preview, store.storeAuthorityCid,
-    );
-    privateOwner = preparePrivatePublicationHolding(store, binding);
-    privateEffectfulHoldings.set(computation, privateOwner);
-  }
-  const resultOwner = completedResultOwners.get(storedResults)!;
-  resultOwner.privateEffectOwner = privateOwner;
-  resultOwner.publicationFailure = undefined;
-  let publication;
-  try {
-    await privateOwner.commit();
-    const publicationOptions: EffectPublication & {recoveryResources?: RecoveryResources} = {store, control, ...inventory, ledger, issuedSet,
-      request, attempt, limits: contractLimits, now, signal};
-    const resources = completedEffectfulOwners.get(computation)!.recoveryResources;
-    if (resources !== undefined) publicationOptions.recoveryResources = resources;
-    publication = await publishEffectfulRun(publicationOptions);
-  } catch (error) {
-    // Preserve the exact original, including any same-Store cleanup receiver,
-    // before an outer caller can attempt interrupted Effect completion.
-    resultOwner.publicationFailure = Object.freeze({error});
-    throw error;
-  }
-  if (publication.state === 'succeeded') {
-    completedResultOwners.get(storedResults)!.capturePublished = true;
-  }
-  if (publication.idempotent) {
-    await releaseCompletedRunPreparedPayloads(storedResults, control);
-  }
-  return Object.freeze({publication, computation, storedResults});
+  let resultOwner: RetainedResult;
+  return control.publishCompletedEffect({
+    confirmCapture: async () => typeof store.inspectPhysicalHolding === 'function' &&
+      JSON.stringify(await store.inspectPhysicalHolding(captureHolding.holding_cid)) === JSON.stringify(captureHolding),
+    confirmRecord: async () => {
+      const record = completedResultOwners.get(storedResults)!.captureRecordOwner;
+      return record !== undefined && await store.confirmPrivateEvidence(record.binding as WireBinding) !== undefined;
+    },
+    openPrivate() {
+      let holding = privateEffectfulHoldings.get(computation);
+      if (holding === undefined) {
+        const binding = control.effectPrivateEvidenceBinding(preview, store.storeAuthorityCid);
+        holding = preparePrivatePublicationHolding(store, binding);
+        privateEffectfulHoldings.set(computation, holding);
+      }
+      resultOwner = completedResultOwners.get(storedResults)!;
+      resultOwner.privateEffectOwner = holding;
+      resultOwner.publicationFailure = undefined;
+      return holding.commit.bind(holding);
+    },
+    publish() {
+      const resources = completedEffectfulOwners.get(computation)!.recoveryResources;
+      return publishEffectfulRun({store, control, ...inventory, ledger, issuedSet,
+        request, attempt, limits: contractLimits, now, signal,
+        ...(resources === undefined ? {} : {recoveryResources: resources})},
+      publication => Object.freeze({publication, computation, storedResults}));
+    },
+    rememberFailure(error) { resultOwner.publicationFailure = Object.freeze({error}); },
+    markPublished() { resultOwner.capturePublished = true; },
+    releasePayloads: () => releaseCompletedRunPreparedPayloads(storedResults, control),
+  });
 }
 
 type CompletedEvidenceResult = Readonly<{publication: LiveResult['publication']}>;

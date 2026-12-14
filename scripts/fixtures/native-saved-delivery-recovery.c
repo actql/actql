@@ -10,7 +10,7 @@
 int32_t recovery_real_commit(void *);
 int32_t recovery_real_lookup_start(void *, int64_t);
 int32_t recovery_real_lookup_stop(void *, int64_t);
-void recovery_real_write(void *, unsigned char *, int32_t,
+void recovery_real_record_write(void *, unsigned char *, int32_t,
     unsigned char *, int32_t, unsigned char *, int32_t, unsigned char *,
     int32_t, int32_t, int64_t, int32_t, bool, int64_t *);
 void recovery_real_fence(void *);
@@ -21,7 +21,7 @@ int64_t recovery_real_cursor_column(void *, int32_t);
 int32_t recovery_real_cursor_copy(void *, int32_t, int32_t, int32_t);
 int32_t recovery_real_cursor_finish(void *);
 void *recovery_real_writer(void *, unsigned char *, int32_t, int64_t);
-int32_t recovery_real_append(void *, unsigned char *, int32_t);
+int32_t recovery_real_write(void *, unsigned char *, int32_t, int32_t);
 void actql_native_sqlite_test_fail_commit_reply(void *, int32_t);
 void actql_native_sqlite_test_lookup_fault(void *, int32_t);
 
@@ -47,7 +47,7 @@ void actql_native_sqlite_record_write(
     unsigned char *scope, int32_t scope_length, unsigned char *key, int32_t key_length,
     unsigned char *body, int32_t body_length, int32_t body_slot, int64_t revision,
     int32_t revision_slot, bool observe_insert_fault, int64_t *reply) {
-  recovery_real_write(database, sql, sql_length, scope, scope_length,
+  recovery_real_record_write(database, sql, sql_length, scope, scope_length,
     key, key_length, body, body_length, body_slot, revision, revision_slot, observe_insert_fault, reply);
   const char *mode = getenv("ACTQL_TEST_PUBLICATION_COMMIT");
   if (revision_slot == 0 && mode != NULL && is_scope(scope, scope_length, "public_index") &&
@@ -171,10 +171,12 @@ void *actql_native_filesystem_create_writer(void *root, unsigned char *name,
   return writer;
 }
 
-int32_t actql_native_filesystem_writer_append(void *writer,
-                                             unsigned char *bytes,
-                                             int32_t length) {
-  if (result_writer != 0 && (uintptr_t)writer == result_writer)
-    observation("body-bytes", length);
-  return recovery_real_append(writer, bytes, length);
+int32_t actql_native_filesystem_write_staging_once(void *writer,
+                                                   unsigned char *bytes,
+                                                   int32_t offset,
+                                                   int32_t length) {
+  int32_t written = recovery_real_write(writer, bytes, offset, length);
+  if (written > 0 && result_writer != 0 && (uintptr_t)writer == result_writer)
+    observation("body-bytes", written);
+  return written;
 }

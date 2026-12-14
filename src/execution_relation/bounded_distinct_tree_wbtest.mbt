@@ -219,7 +219,7 @@ test "whole-row DISTINCT complete comparator accepts exact work and rejects one 
         2,
         1,
         complete_values=true,
-        workspace=Some(workspace),
+        workspace~,
       )
       if !(result is Ok(None)) {
         break

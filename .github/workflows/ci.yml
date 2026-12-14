@@ -2219,8 +2219,8 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
       - name: Install Native compiler headers
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes libsqlite3-dev
+          sudo apt-get -c scripts/ci-ubuntu-apt.conf update
+          sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes libsqlite3-dev
       - name: Download the exact Client package artifact
         uses: ./.github/actions/download-client-packages
         with:
@@ -2578,8 +2578,8 @@ jobs:
         if: ${{ failure() && (steps.functional_profile.outcome == 'failure' || steps.approval_profile.outcome == 'failure') }}
         run: |
           if [ ! -x /usr/bin/strace ]; then
-            sudo apt-get update
-            sudo apt-get install --yes --no-install-recommends strace
+            sudo apt-get -c scripts/ci-ubuntu-apt.conf update
+            sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes --no-install-recommends strace
           fi
           timeout 300s node scripts/test-native-cli-mock-install.mjs \
             "$RUNNER_TEMP/native-cli-linux-local/release" \
@@ -3266,8 +3266,8 @@ jobs:
 
           if ! network_tools_available; then
             sudo timeout --kill-after=5s 120s bash -ec '
-              apt-get update
-              apt-get install --yes iproute2 iptables curl
+              apt-get -c scripts/ci-ubuntu-apt.conf update
+              apt-get -c scripts/ci-ubuntu-apt.conf install --yes iproute2 iptables curl
             '
             network_tools_available
           fi
