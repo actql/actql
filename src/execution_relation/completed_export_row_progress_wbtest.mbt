@@ -138,6 +138,49 @@ test "numeric row export charges its node at the original step and retains the w
 }
 
 ///|
+test "short column name refusal keeps the same multibyte prefix debit" {
+  let name = "aé"
+  let source = export_fixture(
+    bound_pipeline(
+      "[{\"values\":{\"schema\":{\"aé\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"aé\":1}]},\"as\":\"v\"},{\"select\":[\"aé\"]}]",
+    ),
+  )
+  let mut measured = ""
+  for available in [1, 2, 3] {
+    let stream = prepare_completed_output_export(
+      source,
+      1,
+      { ..stream_value_limits(), max_text_bytes: available, },
+      row_wire_limits(),
+      64,
+    ).unwrap()
+    for _ in 0..<2 {
+      assert_eq(advance_completed_output_export(stream, 1, 3).unwrap().steps, 1)
+    }
+    let cursor = stream.pending_row.unwrap()
+    assert_eq(cursor.workspace.live, 2)
+    let poll = advance_completed_output_export(stream, 1, 3)
+    assert_eq(completed_output_export_poll_steps(stream), 1)
+    if available == 3 {
+      assert_true(poll.unwrap().batch is None)
+      assert_eq(stream.budget.text, 3)
+      assert_eq(stream.budget.work, 4)
+      assert_eq(cursor.workspace.live, 2)
+      let part = advance_completed_output_export(stream, 64, 3).unwrap()
+      measured = part.batch.unwrap()
+    } else {
+      assert_true(poll is Err(Admission(CaptureLimit)))
+      assert_eq(stream.budget.text, 1)
+      assert_eq(stream.budget.work, 2)
+      assert_eq(cursor.workspace.live, 0)
+    }
+    cancel_completed_output_export(stream)
+    assert_eq(cursor.workspace.live, 0)
+  }
+  assert_eq(measured, "[{\"" + name + "\":1}")
+}
+
+///|
 test "row export cancellation and revocation clear private roots not the producer" {
   for revoke in [false, true] {
     for stop in [1, 3, 12, 15, 17, 31] {
