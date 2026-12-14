@@ -40,6 +40,125 @@ function physicalObjects(directory: string) {
   finally { database.close(); }
 }
 
+async function retainContentHolding(store: Store, label: string, bytes: Buffer) {
+  const bodyCid = cid(bytes);
+  const writer = store.createPreparedObjectWriter(bytes.length);
+  await writer.append(bytes);
+  const {prepared} = await writer.seal(bodyCid);
+  const record = {
+    version: 'actql-local-physical-holding/0.1',
+    namespace: 'content',
+    holding_cid: cid(`holding ${label}`),
+    manifest_cid: cid(`manifest ${label}`),
+    objects: [{cid: bodyCid, byte_count: bytes.length}],
+  };
+  await store.commitPhysicalHolding(record, [prepared]);
+  return record;
+}
+
+test('current Store reopens without walking immutable holdings and reads only the selected original', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-holding-selection-'));
+  const holdings = join(directory, 'publication', 'physical-holdings');
+  const body = Buffer.from('history 7');
+  let store: Store | undefined;
+  let passed = false;
+  t.after(async () => {
+    await store?.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original holding history retained at ${directory}`);
+  });
+  store = await openCombinedWorkspaceContent(configuration(directory));
+  const records = [];
+  for (let index = 0; index < 12; index++) {
+    records.push(await retainContentHolding(store, String(index), Buffer.from(`history ${index}`)));
+  }
+  assert.equal(await store.close(), true);
+  store = undefined;
+
+  const originals = {readdir: fsPromises.readdir, lstat: fsPromises.lstat, open: fsPromises.open};
+  const enumerations: string[] = [], stats: string[] = [], reads: string[] = [];
+  t.mock.method(fsPromises, 'readdir', (path: PathLike, ...args: unknown[]) => {
+    if (String(path) === holdings) enumerations.push(String(path));
+    return Reflect.apply(originals.readdir, fsPromises, [path, ...args]);
+  });
+  t.mock.method(fsPromises, 'lstat', (path: PathLike, ...args: unknown[]) => {
+    if (String(path).startsWith(holdings + sep)) stats.push(String(path));
+    return Reflect.apply(originals.lstat, fsPromises, [path, ...args]);
+  });
+  t.mock.method(fsPromises, 'open', (path: PathLike, ...args: unknown[]) => {
+    if (String(path).startsWith(holdings + sep)) reads.push(String(path));
+    return Reflect.apply(originals.open, fsPromises, [path, ...args]);
+  });
+  syncBuiltinESMExports();
+  try {
+    store = await openCombinedWorkspaceContent(configuration(directory));
+    assert.deepEqual({enumerations, stats, reads}, {enumerations: [], stats: [], reads: []});
+    const selected = records[7]!;
+    const selectedPath = join(holdings, selected.holding_cid.slice(7) + '.json');
+    assert.deepEqual(await store.inspectPhysicalHolding(selected.holding_cid), selected);
+    assert.deepEqual(enumerations, []);
+    assert.deepEqual(reads, [selectedPath]);
+    assert.ok(stats.length > 0 && stats.every(path => path === selectedPath));
+    const chunks: Buffer[] = [];
+    await store.consumePhysicalHolding(selected.holding_cid, 0, chunk => { chunks.push(Buffer.from(chunk)); });
+    assert.deepEqual(Buffer.concat(chunks), body);
+    assert.equal(store.status().objectCount, 12);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('current Store refuses only the selected invalid holding and preserves its bytes or inode', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-invalid-holding-selection-'));
+  const holdings = join(directory, 'publication', 'physical-holdings');
+  const body = Buffer.from('selected original rows');
+  let store: Store | undefined;
+  let passed = false;
+  t.after(async () => {
+    await store?.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original holding records retained at ${directory}`);
+  });
+  store = await openCombinedWorkspaceContent(configuration(directory));
+  const selected = await retainContentHolding(store, 'selected', body);
+  assert.equal(await store.close(), true);
+  store = undefined;
+  const namedPath = (holdingCid: string) => join(holdings, holdingCid.slice(7) + '.json');
+  const invalid = [
+    {key: cid('malformed'), bytes: Buffer.from('{incomplete'), code: 'InvalidPublicationPhysicalHoldingStore'},
+    {key: cid('foreign identity'), bytes: Buffer.from(JSON.stringify(selected)), code: 'InvalidPublicationPhysicalHoldingStore'},
+    {key: cid('directory'), bytes: undefined, code: 'InvalidPublicationStoreObject'},
+    {key: cid('symlink'), bytes: undefined, code: 'ELOOP'},
+  ];
+  const paths = invalid.map(item => namedPath(item.key));
+  await fsPromises.writeFile(paths[0]!, invalid[0]!.bytes!);
+  await fsPromises.writeFile(paths[1]!, invalid[1]!.bytes!);
+  await fsPromises.mkdir(paths[2]!);
+  await fsPromises.symlink(namedPath(selected.holding_cid), paths[3]!);
+  const originals = await Promise.all(paths.map(path => fsPromises.lstat(path)));
+  store = await openCombinedWorkspaceContent(configuration(directory));
+  assert.deepEqual(await store.inspectPhysicalHolding(selected.holding_cid), selected);
+  const chunks: Buffer[] = [];
+  await store.consumePhysicalHolding(selected.holding_cid, 0, chunk => { chunks.push(Buffer.from(chunk)); });
+  assert.deepEqual(Buffer.concat(chunks), body);
+  for (const [index, item] of invalid.entries()) {
+    const path = paths[index]!;
+    const original = originals[index]!;
+    await assert.rejects(store.inspectPhysicalHolding(item.key), {code: item.code});
+    const retained = await fsPromises.lstat(path);
+    assert.deepEqual([retained.dev, retained.ino, retained.mode], [original.dev, original.ino, original.mode]);
+    if (item.bytes !== undefined) assert.deepEqual(await readFile(path), item.bytes);
+  }
+  assert.deepEqual(await store.inspectPhysicalHolding(selected.holding_cid), selected);
+  assert.equal(store.status().objectCount, 1);
+  assert.equal(store.status().storedBytes, body.length);
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
 test('semantic metadata shares one acknowledged dirty and sealed quota lifetime across durable preparations', async t => {
   const directory=await mkdtemp(join(tmpdir(),'actql-semantic-quota-lifetime-'));
   let store: Store | undefined, header: string | undefined;
