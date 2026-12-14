@@ -894,12 +894,22 @@ test('a rejected Salesforce Effect Set writes nothing', async t => {
   const root = join(x.directory, 'state');
   t.after(observeLegacyModelDatabaseOpens(join(root, 'state', 'client.sqlite3')));
   const {execution, checkpoint} = await heldSet(t, x, 'salesforce-set-b', true);
-  await answer(t, x, checkpoint, 'rejected', execution.ref.authorityScopeCid, true);
+  const signed = await answer(t, x, checkpoint, 'rejected', execution.ref.authorityScopeCid, true);
   const host = await remoteHost(t, x.installation, x.directory,
     {configuration: x.configuration, combinedSite: true});
   const attached = await (await host.as('owner-token')).attach(execution.ref);
-  await waitFor(async () => ['failed', 'cancelled'].includes(
-    (await attached.status()).status));
+  const rejected = await waitFor(async () => {
+    const state = await attached.status();
+    return ['failed', 'cancelled'].includes(state.status) ? state : undefined;
+  });
+  const reviewer = await host.as('reviewer-token');
+  const retry = await reviewer.resolveCheckpoints(signed);
+  assert.deepEqual(retry.results.map(item => item.status), ['duplicate']);
+  const conflict = await reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+    {signer: {...signer, authorityScopeCid: execution.ref.authorityScopeCid}});
+  assert.deepEqual(conflict.results, [{checkpointCid: checkpoint.checkpointCid,
+    status: 'conflicting', reason: 'CheckpointResolutionConflict'}]);
+  assert.deepEqual(await attached.status(), rejected);
   assert.equal(writesOf(x.installation.org).length, 0);
   await host.close();
   await assertNoLegacyModelDatabases(root);

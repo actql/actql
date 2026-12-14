@@ -2,6 +2,8 @@ supported_targets = "native"
 
 import {
   "moonbitlang/core/encoding/utf8",
+  "actql/actql/physical_operations" @physical,
+  "actql/actql/platform_native/clock",
 }
 
 import {

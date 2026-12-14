@@ -7,6 +7,7 @@ import {mkdir, mkdtemp} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import type {TestContext} from 'node:test';
 import {fileURLToPath} from 'node:url';
+import * as fileRuntime from '../../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {canonicalJson} from '../../../../../packages/sdk/host-port.mjs';
 import {createLocalFileStoreDriver, LOCAL_STORE_LIMITS} from '../../host/installed-project-file-effects.mjs';
 type DriverInput = Parameters<typeof createLocalFileStoreDriver>[0];
@@ -64,7 +65,7 @@ export async function physicalLocal(t: Pick<TestContext, 'after' | 'diagnostic'>
   }, consumeContent(selected, accept) {
     assert.strictEqual(selected, binding); assert.equal(live, true); reads++; accept(bytes);
   }});
-  const {driver, site} = createLocalFileStoreDriver({entry: {connection: 'local', rootPath: directory,
+  const {driver, site} = createLocalFileStoreDriver({moon: fileRuntime, entry: {connection: 'local', rootPath: directory,
     limits: {maxPathBytes: 1024} as DriverInput['entry']['limits']}, target: {resourceWire: wire(resource)}, command, bindingCid: cid('1'),
     principalId: 'owner', authorization: authorization as DriverInput['authorization'], assertCurrent() {}, limits, nativeFilesystem,
     resources: {assertCurrent: current, limits(original: object) {current(original); return limits;}} as unknown as DriverInput['resources']});

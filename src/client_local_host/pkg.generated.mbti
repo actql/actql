@@ -981,6 +981,8 @@ pub fn installed_standard_driver_recipe_capacities(Array[(@execution_relation.Ex
 
 pub fn installed_streamed_json_source_reader_capacity(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity, Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_streamed_source_sequence_reader_capacity(Array[Int32], Int32, Int32, Int32, Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn installed_table_construction_inventory(Int64, Int64, Int64, Int64) -> Array[Int64]?
 
 pub fn installed_table_source_body_capacity(@execution_relation.ExecutionCapacity, Int32, Int32) -> @execution_relation.ExecutionCapacity?

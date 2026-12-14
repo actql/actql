@@ -301,7 +301,7 @@ export const installedConnectors = Object.freeze([
       Object.freeze({path: "src/connectors/slack/users-list.json", href: new URL("../../src/connectors/slack/users-list.json", import.meta.url).href}),
     ]),
     providerBundle: "connectors/slack/host_node",
-    responseHeaders: Object.freeze([]),
+    responseHeaders: Object.freeze(["retry-after"]),
     source: Object.freeze({
       profileVersion: "actql-installed-slack-source/0.1",
       effectCapture: "row",

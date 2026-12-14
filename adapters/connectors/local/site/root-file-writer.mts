@@ -1,6 +1,7 @@
 // Descriptor custody for one already authorized Local file write. The caller
 // retains the original Effect claim, Content read/availability and resource
 // child; this module creates none of those capabilities or a success receipt.
+import {closeRootFile, publishRootFile, writeRootFileBytes, type RootFileWriterRuntime} from './root-filesystem-write.mjs';
 import {isAbsolute} from 'node:path';
 import {isNodeStoreOwnerArtifact} from '../../../host-common/sqlite-transaction.mjs';
 
@@ -9,11 +10,13 @@ type NativeMethods = Readonly<{
   openFileDirectory(root: unknown, name: string, maxEntries: number): unknown;
   openRootFileWriter(root: unknown, temporary: string, name: string, maxBytes: number): unknown;
   fileRootCurrent(original: unknown): unknown;
-  fileRootWrite(writer: unknown, bytes: Buffer): unknown;
-  fileRootPublish(writer: unknown, overwrite: boolean): unknown;
+  withFileRootWriter(writer: unknown, bytes: Buffer, write: (loan: unknown) => void): unknown;
+  withFileRootPublication(writer: unknown, publish: (loan: unknown) => void): unknown;
   fileRootClose(original: unknown): unknown;
+  withFileRootCleanup(original: unknown, cleanup: (loan: unknown) => number): unknown;
 }>;
 type WriterInput = Readonly<{
+  moon: RootFileWriterRuntime;
   native: unknown;
   rootPath: string;
   path: string;
@@ -34,9 +37,9 @@ const bufferBacking = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint
 const ordinaryBacking = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!;
 export const localFileWriteMaxComponents = 128;
 const operations = ['openFileRoot','openFileDirectory','openRootFileWriter',
-  'fileRootCurrent','fileRootWrite','fileRootPublish','fileRootClose'] as const;
+  'fileRootCurrent','withFileRootWriter','withFileRootPublication','fileRootClose','withFileRootCleanup'] as const;
 
-export function prepareLocalFileWrite({native, rootPath, path, temporaryName,
+export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryName,
   maxBytes, overwrite = false, assertCurrent, signal, writeQuantumBytes = 65536, observeWriteBytes}: WriterInput) {
   if (!text(rootPath,4096) || !isAbsolute(rootPath) || !text(path,4096) || isAbsolute(path) ||
       !text(temporaryName,1024) || temporaryName.includes('/') ||
@@ -90,7 +93,9 @@ export function prepareLocalFileWrite({native, rootPath, path, temporaryName,
     for (const slot of slots.slice().reverse()) {
       if (slot.outcome === 'closed' || slot.outcome === 'unknown') continue;
       try {
-        const observation = call('fileRootClose',slot.original);
+        const observation = closeRootFile(moon,
+          cleanup => call('withFileRootCleanup', slot.original, cleanup),
+          () => call('fileRootClose', slot.original));
         const outcome = Object.getOwnPropertyDescriptor(observation ?? {},'outcome')?.value;
         if (!['closed','pending','unknown'].includes(outcome)) fail('LocalFileCloseUnconfirmed');
         slot.outcome = outcome;
@@ -122,13 +127,12 @@ export function prepareLocalFileWrite({native, rootPath, path, temporaryName,
         try {ordinaryBacking.call(bufferBacking.call(bytes));}
         catch {fail('InvalidLocalFileWriteBytes');}
         if (bytes.length > maxBytes-written) fail('LocalFileBytesLimit');
-        for (let offset=0;offset<bytes.length;offset+=writeQuantumBytes) {
+        writeRootFileBytes(moon, bytes, writeQuantumBytes, length => {
           current();
-          const end = Math.min(bytes.length, offset + writeQuantumBytes);
-          const observed = observeWriteBytes?.(BigInt(end - offset));
+          const observed = observeWriteBytes?.(BigInt(length));
           if (observed !== undefined) fail('InvalidLocalFileWriteObservation');
-          current();call('fileRootWrite',writer,Buffer.prototype.subarray.call(bytes,offset,end));
-        }
+          current();
+        }, (chunk, write) => call('withFileRootWriter', writer, chunk, write));
         written += bytes.length;
       });
     },
@@ -136,7 +140,7 @@ export function prepareLocalFileWrite({native, rootPath, path, temporaryName,
       return perform(()=>{
         if (writer === undefined || publishAttempted) fail('LocalFileWriteUnavailable');
         publishAttempted = true; // A thrown post-rename durability is Unknown, not resend.
-        call('fileRootPublish',writer,overwrite);
+        publishRootFile(moon, overwrite, publish => call('withFileRootPublication', writer, publish));
         current();
         return Object.freeze({path,bytes:written}); // Physical facts only, not an Effect ACK.
       });

@@ -110,73 +110,65 @@ export function encodeProcessFrame(value: unknown, inputLimits: unknown) {
   return frame;
 }
 
-export function createProcessFrameReader(inputLimits: unknown, accept: SynchronousObserver<ProcessFrameValue>,
-  beforeBodyAllocation?: SynchronousObserver<number>, bodyReceived?: SynchronousObserver<Buffer>,
-  bodySnapshot?: SynchronousObserver<BodyGeometry>) {
+declare const processLengthFramesIdentity: unique symbol;
+type ProcessLengthFrames = {readonly [processLengthFramesIdentity]: true};
+export type ProcessFrameRuntime = Readonly<{
+  processLengthFrames(limit: number): ProcessLengthFrames;
+  processBeginFrameFeed(reader: ProcessLengthFrames): boolean;
+  processFinishFrameFeed(reader: ProcessLengthFrames, failed: boolean): void;
+  processEndFrames(reader: ProcessLengthFrames): string;
+  processFeedFrames(reader: ProcessLengthFrames, length: number,
+    copy: (header: boolean, destination: number, source: number, length: number) => void,
+    announced: () => number, admit: (length: number) => void, allocate: (length: number) => void,
+    received: () => void, decode: () => void, deliver: () => void): string;
+}>;
+
+export function createProcessFrameReader(runtime: ProcessFrameRuntime, inputLimits: unknown,
+  accept: SynchronousObserver<ProcessFrameValue>, beforeBodyAllocation?: SynchronousObserver<number>,
+  bodyReceived?: SynchronousObserver<Buffer>, bodySnapshot?: SynchronousObserver<BodyGeometry>) {
   const limits = validateFrameLimits(inputLimits);
   if (beforeBodyAllocation !== undefined && typeof beforeBodyAllocation !== 'function' ||
       bodyReceived !== undefined && typeof bodyReceived !== 'function' ||
       bodySnapshot !== undefined && typeof bodySnapshot !== 'function') {
     fail('InvalidFrameCapacityHandoff');
   }
+  const cursor = runtime.processLengthFrames(limits.maxBytes);
   const header = Buffer.alloc(4);
-  let headerBytes = 0;
   let body: Buffer | undefined;
-  let bodyBytes = 0;
-  let closed = false;
-  let feeding = false;
-  const feed = (chunk: unknown) => {
-    if (closed || feeding) fail('FrameReaderClosed');
-    if (!Buffer.isBuffer(chunk)) fail('InvalidFrameBytes');
-    feeding = true;
-    try {
-      let offset = 0;
-      while (offset < chunk.length) {
-        if (!body) {
-          const size = Math.min(4 - headerBytes, chunk.length - offset);
-          chunk.copy(header, headerBytes, offset, offset + size);
-          headerBytes += size; offset += size;
-          if (headerBytes !== 4) continue;
-          const length = header.readUInt32BE(0);
-          if (length < 1 || length > limits.maxBytes) fail('FrameByteLimit');
-          // Length is checked before allocating a payload, including a peer
-          // which announces a huge message and never sends its body.
-          // An installed consumer can enter its SAME original backing here,
-          // before the raw body, UTF8 String or JSON tree exists. This trusted
-          // private entry is synchronous; its return is not an admission proof.
-          if (beforeBodyAllocation !== undefined) {
-            beforeBodyAllocation(length);
-            // Its original Resource/current callback may close this reader.
-            if (closed) fail('FrameReaderClosed');
-          }
-          body = Buffer.allocUnsafe(length);
-        }
-        const size = Math.min(body.length - bodyBytes, chunk.length - offset);
-        chunk.copy(body, bodyBytes, offset, offset + size);
-        bodyBytes += size; offset += size;
-        if (bodyBytes !== body.length) continue;
-        // Observe ONLY the fully received original Buffer, before even a
-        // refused UTF8/JSON decode. Announced length never supplies this fact.
-        if (bodyReceived !== undefined) {
-          bodyReceived(body);
-          if (closed) fail('FrameReaderClosed');
-        }
-        const text = new TextDecoder('utf-8', { fatal: true }).decode(body);
-        const value = snapshot(JSON.parse(text), limits, false, bodySnapshot);
-        body = undefined; bodyBytes = 0; headerBytes = 0;
-        accept(value);
-      }
-    } catch (error) {
-      closed = true; body = undefined;
-      throw error;
-    } finally { feeding = false; }
-  };
   return Object.freeze({
-    feed,
+    feed(chunk: unknown) {
+      if (!runtime.processBeginFrameFeed(cursor)) fail('FrameReaderClosed');
+      if (!Buffer.isBuffer(chunk)) {
+        runtime.processFinishFrameFeed(cursor, false);
+        fail('InvalidFrameBytes');
+      }
+      let value: ProcessFrameValue;
+      try {
+        const issue = runtime.processFeedFrames(cursor, chunk.length,
+          (isHeader, destination, source, length) => {
+            chunk.copy(isHeader ? header : body!, destination, source, source + length);
+          },
+          () => header.readUInt32BE(0),
+          length => beforeBodyAllocation?.(length),
+          length => {body = Buffer.allocUnsafe(length);},
+          () => bodyReceived?.(body!),
+          () => {
+            const text = new TextDecoder('utf-8', {fatal: true}).decode(body);
+            value = snapshot(JSON.parse(text), limits, false, bodySnapshot);
+          },
+          () => {body = undefined; accept(value);});
+        if (issue) fail(issue);
+        runtime.processFinishFrameFeed(cursor, false);
+      } catch (error) {
+        runtime.processFinishFrameFeed(cursor, true);
+        body = undefined;
+        throw error;
+      }
+    },
     end() {
-      if (closed) fail('FrameReaderClosed');
-      closed = true;
-      if (headerBytes || body) { body = undefined; fail('TruncatedFrame'); }
+      const issue = runtime.processEndFrames(cursor);
+      if (issue === 'TruncatedFrame') body = undefined;
+      if (issue) fail(issue);
     },
   });
 }

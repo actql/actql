@@ -113,3 +113,68 @@ test "provider attempt is spent before zero-byte I/O and pending cleanup keeps i
   )
   assert_eq(@resources.ledger_usage(ledger), closed)
 }
+
+///|
+test "unavailable response construction capacity refuses the stream before a physical attempt" {
+  let (_, acquisition) = row_page_acquisition()
+  let ledger = provider_capacity_ledger(acquisition)
+  let run = provider_capacity_start(acquisition, ledger, "stream-minimum")
+  @row_host.begin_row_run(run, 128, 10, 10).unwrap()
+  let borrow = @row_host.borrow_row_run_responses(run, acquisition).unwrap()
+  @row_host.bind_row_run_response_borrow_cleanup(borrow, () => true).unwrap()
+  let quote : (Int64, Int, Int) -> @execution.ExecutionCapacity? = fn(_, _, _) { @execution.execution_capacity(100L, 200L) }
+  assert_true(
+    @row_host.begin_row_run_streamed_transfer(borrow, 128L, capacity=quote)
+    is Err(MinimumUnavailable),
+  )
+  let usage = @resources.ledger_usage(ledger)
+  assert_eq(usage.attempts, 0)
+  assert_eq(usage.transferred_bytes, 0L)
+  @row_host.close_accounted_row_run(run).unwrap()
+}
+
+///|
+test "unavailable response growth keeps the minimum refusal and charges the received bytes" {
+  let (_, acquisition) = row_page_acquisition()
+  let ledger = provider_capacity_ledger(acquisition)
+  let run = provider_capacity_start(acquisition, ledger, "stream-growth")
+  @row_host.begin_row_run(run, 128, 10, 10).unwrap()
+  let borrow = @row_host.borrow_row_run_responses(run, acquisition).unwrap()
+  @row_host.bind_row_run_response_borrow_cleanup(borrow, () => true).unwrap()
+  let quote : (Int64, Int, Int) -> @execution.ExecutionCapacity? = fn(received, _, _) {
+    if received == 0L {
+      @execution.execution_capacity(7L, 9L)
+    } else {
+      @execution.execution_capacity(7L, 200L)
+    }
+  }
+  @row_host.begin_row_run_streamed_transfer(borrow, 128L, capacity=quote).unwrap()
+  assert_true(
+    @row_host.observe_row_run_streamed_transfer(borrow, 3L)
+    is Err(MinimumUnavailable),
+  )
+  assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 3L)
+  @row_host.close_accounted_row_run(run).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 3L)
+}
+
+///|
+test "a second streamed response exceeding the total remains an actual transfer limit" {
+  let (_, acquisition) = row_page_acquisition()
+  let ledger = provider_capacity_ledger(acquisition)
+  let run = provider_capacity_start(acquisition, ledger, "stream-total-limit")
+  @row_host.begin_row_run(run, 128, 10, 10).unwrap()
+  let borrow = @row_host.borrow_row_run_responses(run, acquisition).unwrap()
+  @row_host.bind_row_run_response_borrow_cleanup(borrow, () => true).unwrap()
+  @row_host.begin_row_run_streamed_transfer(borrow, 3L).unwrap()
+  @row_host.observe_row_run_streamed_transfer(borrow, 2L).unwrap()
+  let first = @row_host.seal_row_run_streamed_transfer(borrow, 2L).unwrap()
+  @row_host.consume_row_run_response_charge(run, first).unwrap()
+  @row_host.begin_row_run_streamed_transfer(borrow, 3L).unwrap()
+  assert_true(
+    @row_host.observe_row_run_streamed_transfer(borrow, 2L)
+    is Err(ActualLimitReached),
+  )
+  assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 4L)
+  @row_host.close_accounted_row_run(run).unwrap()
+}

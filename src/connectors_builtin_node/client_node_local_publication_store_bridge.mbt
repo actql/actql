@@ -81,3 +81,15 @@ fn client_node_publication_observes_same_store(
     physical,
   )
 }
+
+///|
+/// Select the existing physical holding kinds the combined Store owns.
+#export_name("clientNodeAdmitsPhysicalHoldingNamespace")
+pub fn client_node_admits_physical_holding_namespace(
+  namespace_name : String,
+) -> Bool {
+  match namespace_name {
+    "publication-private" | "content" | "remote-transfer" => true
+    _ => false
+  }
+}

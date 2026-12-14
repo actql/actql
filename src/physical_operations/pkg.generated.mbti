@@ -4,13 +4,21 @@ package "actql/actql/physical_operations"
 // Values
 pub fn advance_file_read_offset(Int64, Int64, Int32) -> Int64?
 
+pub fn[Failure] read_delimited_process_frame(() -> Result[Byte?, Failure], Int32, Byte) -> ProcessFrameRead[Failure]
+
 pub fn[File, Failure] read_exact(File, Bytes, (File, Bytes, Int32, Int32) -> Result[Int32, Failure], (Failure) -> Bool) -> Result[Unit, FileReadFailure[Failure]]
+
+pub fn[Original, Metadata, Identity : Eq, Size : Eq, Failure] reopen_exact_file(FileReaderGeneration[Identity, Size], () -> Result[Original, Failure], (Original) -> Result[(FileReaderGeneration[Identity, Size]?, Metadata), Failure], (Original) -> Failure) -> Result[Metadata, Failure]
 
 pub fn[Value, Failure] retry_interrupted(() -> Result[Value, Failure], (Failure) -> Bool) -> Result[Value, Failure]
 
 pub fn[Failure] select_file_removal((UInt64, UInt64, Int64), Result[(Bool, UInt64, UInt64, Int64), Failure], (Failure) -> Bool) -> Result[FileRemovalDecision, Failure]
 
 pub fn[Handle, Failure] sync_handle(Handle, (Handle) -> Result[Unit, Failure], (Failure) -> Bool) -> Result[Unit, Failure]
+
+pub fn[Issue] unlink_observed_file(() -> Result[Bool, Issue], () -> Result[Unit, Issue]) -> Result[Unit, Issue]
+
+pub fn[Failure] wait_with_remaining(PhysicalTime, (PhysicalTime) -> WaitObservation[Failure], (Failure) -> Bool, () -> Bool) -> WaitObservation[Failure]
 
 pub fn[File, Failure] write_all(File, BytesView, (File, Bytes, Int32, Int32) -> Result[Int32, Failure]) -> Result[Unit, FileWriteFailure[Failure]]
 
@@ -88,6 +96,12 @@ pub(all) enum FileReadFailure[Failure] {
   ReadSystem(Failure)
 }
 
+pub(all) struct FileReaderGeneration[Identity, Size] {
+  device : Identity
+  inode : Identity
+  size : Size
+}
+
 pub(all) enum FileRemovalDecision {
   AlreadyAbsent
   RemoveOriginal
@@ -110,6 +124,46 @@ pub(all) struct PhysicalTime {
   seconds : Int64
   nanoseconds : Int32
 }
+pub fn PhysicalTime::milliseconds(Self) -> Int64?
+
+pub(all) enum ProcessFrameRead[Failure] {
+  ProcessFrame(Bytes)
+  ProcessEnd
+  ProcessFrameTooLarge
+  ProcessReadFailed(Failure)
+}
+
+pub(all) enum ProcessLengthFrameIssue {
+  ChannelReaderClosed
+  ChannelFrameTooLarge
+  ChannelFrameTruncated
+}
+
+type ProcessLengthFrames
+pub fn ProcessLengthFrames::begin_feed(Self) -> Bool
+pub fn ProcessLengthFrames::end(Self) -> Result[Unit, ProcessLengthFrameIssue]
+pub fn ProcessLengthFrames::feed(Self, Int32, (Bool, Int32, Int32, Int32) -> Unit, () -> UInt32, (Int32) -> Unit, (Int32) -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Result[Unit, ProcessLengthFrameIssue]
+pub fn ProcessLengthFrames::finish_feed(Self, Bool) -> Unit
+pub fn ProcessLengthFrames::new(Int32) -> Self
+
+type ProcessLifetime[Exit]
+pub fn[Exit] ProcessLifetime::acknowledge_exit(Self[Exit], Exit) -> Bool
+pub fn[Exit] ProcessLifetime::begin_stop(Self[Exit]) -> Bool
+pub fn[Exit] ProcessLifetime::new() -> Self[Exit]
+pub fn[Exit] ProcessLifetime::observed_exit(Self[Exit]) -> Exit?
+pub fn[Exit] ProcessLifetime::signal(Self[Exit], () -> Bool) -> Bool
+pub fn[Exit] ProcessLifetime::stopping(Self[Exit]) -> Bool
+pub fn[Exit, Failure] ProcessLifetime::wait(Self[Exit], () -> Result[Exit?, Failure], (Failure) -> Bool) -> Result[Exit?, Failure]
+
+type SignalPair
+pub fn SignalPair::install(Self, (Bool) -> Bool, () -> Unit, (Bool) -> Bool) -> Bool
+pub fn SignalPair::new() -> Self
+pub fn SignalPair::restore(Self, (Bool) -> Bool) -> Bool
+
+type WaitCompletion
+pub fn WaitCompletion::finish(Self) -> Bool
+pub fn WaitCompletion::finished(Self) -> Bool
+pub fn WaitCompletion::new() -> Self
 
 pub(all) struct WaitObservation[Failure] {
   remaining : PhysicalTime?

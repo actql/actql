@@ -53,12 +53,23 @@ pub fn[Issue] replace_admitted_file(
   if (steps.recheck_originals)() is Err(issue) {
     return Err(issue)
   }
-  if (steps.rename_once)() is Err(issue) {
-    return Err(issue)
-  }
-  (steps.record_rename)()
-  if (steps.sync_parent_once)() is Err(issue) {
-    return Err(issue)
-  }
-  (steps.check_replacement)()
+  publish_renamed_file(
+    steps.rename_once,
+    steps.record_rename,
+    steps.sync_parent_once,
+  ).bind(_ => (steps.check_replacement)())
+}
+
+///|
+/// The rename creates the publication outcome. Record it before following up
+/// with durability so a failed sync cannot cause a second rename.
+pub fn[Issue] publish_renamed_file(
+  rename_once : () -> Result[Unit, Issue],
+  record_rename : () -> Unit,
+  sync_parent_once : () -> Result[Unit, Issue],
+) -> Result[Unit, Issue] {
+  rename_once().bind(_ => {
+    record_rename()
+    sync_parent_once()
+  })
 }

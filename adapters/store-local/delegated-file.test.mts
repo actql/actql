@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { createLocalRetainedStore } from './files.mjs';
 import { openDelegatedFile } from './delegated-file.mjs';
 import { consumeDelegatedFile } from './delegated-reader.mjs';
-import { startManagedExecution } from '../host-node/process-channel.mjs';
+import { startManagedExecution } from '../host-node/process-channel-test-fixture.mjs';
 
 type StoreWriter = ReturnType<Awaited<ReturnType<typeof createLocalRetainedStore>>['reserve']>;
 type WriteReport = NonNullable<Parameters<StoreWriter['finishDelegated']>[0]>;

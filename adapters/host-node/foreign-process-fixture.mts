@@ -1,3 +1,4 @@
+import {processRuntime} from './process-channel-test-fixture.mjs';
 // Deliberately invalid peer used only by process-channel boundary tests.
 import { Socket } from 'node:net';
 import { createProcessFrameReader, encodeProcessFrame } from './process-frames.mjs';
@@ -9,7 +10,7 @@ type FixtureEnvelope = Pick<UncheckedProcessEnvelope, 'session' | 'run' | 'seque
 
 const frames = { maxBytes: 4096, maxNodes: 100, maxDepth: 10 };
 const socket = new Socket({ fd: 3, readable: true, writable: true });
-const reader = createProcessFrameReader(frames, ((message: FixtureEnvelope) => {
+const reader = createProcessFrameReader(processRuntime, frames, ((message: FixtureEnvelope) => {
   if (message.kind === 'stop') { socket.end(); return; }
   const reply = { ...message, kind: message.kind === 'hello' ? 'ready' : 'reply', body: null };
   if (message.kind === 'execute') {
@@ -32,6 +33,6 @@ const reader = createProcessFrameReader(frames, ((message: FixtureEnvelope) => {
     }
   }
   socket.write(encodeProcessFrame(reply, frames));
-}) as Parameters<typeof createProcessFrameReader>[1]);
+}) as Parameters<typeof createProcessFrameReader>[2]);
 socket.on('data', (chunk: Buffer) => reader.feed(chunk));
 socket.on('error', () => socket.destroy());

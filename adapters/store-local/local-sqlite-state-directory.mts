@@ -1,3 +1,4 @@
+import {closeRootFile, publishRootFile, writeRootFileBytes, type RootFileWriterRuntime} from '../connectors/local/site/root-filesystem-write.mjs';
 import {localSqliteFormat, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 import {randomUUID} from 'node:crypto';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -34,10 +35,10 @@ function fail(code: string): never {
   throw Object.assign(new Error(code), {code});
 }
 
-export function openLocalSqliteStateDirectory(native: unknown, installationRoot: string,
+export function openLocalSqliteStateDirectory(moon: RootFileWriterRuntime, native: unknown, installationRoot: string,
   original: DirectoryIdentity) {
   if (native === null || typeof native !== 'object') fail('LocalSqliteStateDirectoryUnavailable');
-  const names = ['openFileRoot', 'openLockedFileDirectory', 'fileRootCurrent', 'fileRootClose'] as const;
+  const names = ['openFileRoot', 'openLockedFileDirectory', 'fileRootCurrent', 'fileRootClose', 'withFileRootCleanup'] as const;
   const methods = Object.fromEntries(names.map(name => [name,
     Object.getOwnPropertyDescriptor(native, name)?.value])) as Record<typeof names[number], unknown>;
   if (names.some(name => typeof methods[name] !== 'function')) fail('LocalSqliteStateDirectoryUnavailable');
@@ -52,7 +53,9 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
     // Once a physical close was attempted, an unknown acknowledgement stays
     // with this handle. A later close observes that same failure.
     try {
-      closeOutcome = call('fileRootClose', handle) as CloseOutcome;
+      closeOutcome = closeRootFile(moon,
+        cleanup => call('withFileRootCleanup', handle, cleanup),
+        () => call('fileRootClose', handle)) as CloseOutcome;
       if (closeOutcome?.outcome !== 'closed') fail('LocalSqliteStateDirectoryCloseUnknown');
     } catch (cause) {
       closeFailed = true;
@@ -81,7 +84,7 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
     assertCurrent();
     if (lending || file !== undefined || source !== undefined || results !== undefined || account !== undefined || closeFailed) fail('LocalSqliteStateDirectoryScopeActive');
     const operations = ['openFileDirectory', 'openRootFile', 'fileRootStat', 'fileRootRead',
-      'openRootFileWriter', 'openStateSourceFileWriter', 'fileRootWrite', 'fileRootPublish',
+      'openRootFileWriter', 'openStateSourceFileWriter', 'withFileRootWriter', 'withFileRootPublication',
       'createPayloadArea', 'syncPayloadArea'] as const;
     const originals = Object.fromEntries(operations.map(name =>
       [name, Object.getOwnPropertyDescriptor(native, name)?.value])) as Record<typeof operations[number], unknown>;
@@ -162,14 +165,10 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
       }
       const bytes = Buffer.from(body);
       return withFile(() => openWriter(bytes.byteLength), () => {
-        for (let offset = 0; offset < bytes.byteLength; offset += 65536) {
-          current();
-          if (perform('fileRootWrite', file, bytes.subarray(offset, offset + 65536)) !== undefined) {
-            return fail('LocalSqliteStateFileUnavailable');
-          }
-        }
+        writeRootFileBytes(moon, bytes, 65536, current, (chunk, write) =>
+          perform('withFileRootWriter', file, chunk, write));
         current();
-        if (perform('fileRootPublish', file, false) !== undefined) return fail('LocalSqliteStateFileUnavailable');
+        publishRootFile(moon, false, publish => perform('withFileRootPublication', file, publish));
         const saved = readOpenedFile(bytes.byteLength);
         if (!saved.body.equals(bytes)) return fail('LocalSqliteStateFileChanged');
         return saved;

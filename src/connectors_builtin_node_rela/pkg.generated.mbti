@@ -16,6 +16,7 @@ import {
   "actql/actql/connectors/local",
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
+  "actql/actql/connectors/snowflake/host_node",
   "actql/actql/connectors_builtin",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
@@ -1439,6 +1440,8 @@ pub fn client_program_installed_slack_source_reader_capacity__js(FixedArray[Int3
 pub fn client_program_installed_source_reader_policy() -> Array[Int32]
 
 pub fn client_program_installed_source_reader_policy__js() -> FixedArray[Int32]
+
+pub fn client_program_installed_streamed_sequence_reader_quote(FixedArray[Int32], Int32, Int32, Int32) -> (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_installed_streamed_source_reader_quote(FixedArray[Int32], Int32, Int32, @execution_relation.ExecutionCapacity) -> (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -3252,13 +3255,9 @@ pub fn client_program_semantics_cid(@run_publication_host.PreparedClientProgram)
 
 pub fn client_program_semantics_json(@run_publication_host.PreparedClientProgram) -> Result[String, @run_publication_host.ClientIdentityMaterialIssue]
 
-pub fn client_program_snowflake_accept_response(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementResponse, Bytes) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
-
 pub fn client_program_snowflake_adopt_managed_read(@description.TableDescription, @client_row_source_host.RowRunResponseBorrow, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32) -> Result[@actql/actql/connectors/snowflake/read.Read, @actql/actql/connectors/snowflake/read.ReadIssue]
 
 pub fn client_program_snowflake_adopt_managed_response(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementRequest, Int32, @client_row_source_host.RowPageCharge) -> Result[@actql/actql/connectors/snowflake/read.StatementResponse, @actql/actql/connectors/snowflake/read.StatementIssue]
-
-pub fn client_program_snowflake_attempt_request(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementRequest) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
 
 pub fn client_program_snowflake_declaration_limits(Int32, Int32, Int32, Int32, Int32) -> @client_row_source_host.RowDeclarationLimits
 
@@ -3270,33 +3269,23 @@ pub fn client_program_snowflake_description_limits(Int32, Int32, Int32, Int32, I
 
 pub fn client_program_snowflake_generate_read_declaration(@description.TableDescription, String, String, String, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @actql/actql/connectors/snowflake/read.ReadIssue]
 
+pub fn client_program_snowflake_managed_read(@actql/actql/connectors/snowflake/read.Read, String, String, String, Int32, Int32, Int32, Int32, Int32, String, (@actql/actql/connectors/snowflake/read.Read) -> Bool) -> @host_node.JsSnowflakeValue
+
 pub fn client_program_snowflake_managed_read_capacity(Array[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_snowflake_managed_read_capacity__js(FixedArray[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_snowflake_next_request(@actql/actql/connectors/snowflake/read.StatementRead) -> Result[@actql/actql/connectors/snowflake/read.StatementRequest?, @actql/actql/connectors/snowflake/read.StatementIssue]
 
-pub fn client_program_snowflake_prepare_statement(@actql/actql/connectors/snowflake/read.Read, String, String, String, Int32, Int32, Int32) -> Result[@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementIssue]
-
 pub fn client_program_snowflake_read_declaration_construction_capacity(Array[Int32], Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_snowflake_read_declaration_construction_capacity__js(FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_program_snowflake_read_usage(@actql/actql/connectors/snowflake/read.Read) -> (Int32, Int64)
-
 pub fn client_program_snowflake_record_decoder_refusal(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementResponse) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
-
-pub fn client_program_snowflake_record_response_loss(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementRequest) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
-
-pub fn client_program_snowflake_request_material(@actql/actql/connectors/snowflake/read.StatementRequest) -> (String, String, String?, Int32)
 
 pub fn client_program_snowflake_response_limits(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64) -> @actql/actql/connectors/snowflake/catalog.ResponseLimits
 
 pub fn client_program_snowflake_retire_managed_read(@actql/actql/connectors/snowflake/read.Read) -> Bool
-
-pub fn client_program_snowflake_statement_complete(@actql/actql/connectors/snowflake/read.StatementRead) -> Bool
-
-pub fn client_program_snowflake_statement_original(@actql/actql/connectors/snowflake/read.StatementRead) -> (String, String?)
 
 pub fn client_program_source_capture_cleanup_pending(@client_local_host.ClientAccountedSourceCapture) -> Bool
 
@@ -3546,6 +3535,8 @@ pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32,
 
 pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
 
+pub fn client_reconcile_recorded_effect_execution(@run_publication_js.JsRecordedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
+
 pub fn client_report_refused_effect_publication(@run_publication.EffectRunPublicationDisposition, @run_publication_js.JsEffectRunCompletionValue) -> @run_publication_js.JsEffectRunCompletionValue
 
 pub fn client_request_lookup_label_valid(String) -> Bool
@@ -3555,6 +3546,8 @@ pub fn client_restart_acknowledged(NodeValuesSubmitData, Bool) -> Bool
 pub fn client_restart_expiry_advances(Double, Double) -> Bool
 
 pub fn client_restart_prior_unresolvable(String, () -> Bool) -> Bool
+
+pub fn client_run_approved_effect_execution(@run_publication_js.JsApprovedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
 
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 

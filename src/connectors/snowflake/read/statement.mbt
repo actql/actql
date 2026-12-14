@@ -19,11 +19,10 @@ pub(all) enum StatementIssue {
 }
 
 ///|
-priv enum StatementRequestKind {
-  Submit
-  Status
-  Partition(Int32)
-}
+type StatementRequestKind = @http.AsyncQueryPhase[Int32]
+
+///|
+type StatementMaterial = (String, String, String?)
 
 ///|
 /// Provider request progress for the same already-accounted Read. This does
@@ -32,28 +31,20 @@ pub struct StatementRead {
   priv read : Read
   priv request_id : String
   priv body : String
-  priv max_requests : Int32
   priv max_request_bytes : Int32
-  priv mut issued : Int32
-  priv mut pending : StatementRequest?
-  priv mut pending_response : StatementResponse?
-  priv mut next : StatementRequestKind?
+  priv progress : @http.AsyncQueryJob[
+    Int32,
+    StatementMaterial,
+    @rows.RowPageCharge,
+  ]
   priv mut handle : String?
-  priv mut unknown : Bool
 }
 
 ///|
 /// One nominal, one-shot physical request candidate. Its path/body is material;
 /// dispatch still requires the existing current credential/Source authority.
 pub struct StatementRequest {
-  priv owner : StatementRead
-  priv sequence : Int32
-  priv kind : StatementRequestKind
-  priv http_method : String
-  priv path : String
-  priv body : String?
-  priv mut attempted : Bool
-  priv mut observed : Bool
+  priv original : @http.AsyncQueryDispatch[Int32, StatementMaterial]
 }
 
 ///|
@@ -61,11 +52,9 @@ pub struct StatementRequest {
 /// any decompression or provider JSON parsing. This ticket grants no rows or
 /// successful completion and can be admitted only by its original session.
 pub struct StatementResponse {
-  priv owner : StatementRead
   priv request : StatementRequest
-  priv charge : @rows.RowPageCharge
+  priv original : @http.AsyncQueryReply[@rows.RowPageCharge]
   priv status_code : Int32
-  priv mut consumed : Bool
 }
 
 ///|
@@ -110,44 +99,11 @@ fn statement_handle_path(
     suffix.length() > max_bytes - prefix.length() {
     return Err(InvalidSettings)
   }
-  let mut remaining = max_bytes - prefix.length() - suffix.length()
-  let bytes = @utf8.encode(handle)
-  for byte in bytes {
-    let byte = byte.to_int()
-    let unreserved = (byte >= 65 && byte <= 90) ||
-      (byte >= 97 && byte <= 122) ||
-      (byte >= 48 && byte <= 57) ||
-      byte == 45 ||
-      byte == 46 ||
-      byte == 95 ||
-      byte == 126
-    let needed = if unreserved { 1 } else { 3 }
-    if needed > remaining {
-      return Err(InvalidSettings)
-    }
-    remaining -= needed
+  let remaining = max_bytes - prefix.length() - suffix.length()
+  match @http.encode_async_query_component(handle, remaining) {
+    Some(encoded) => Ok(prefix + encoded + suffix)
+    None => Err(InvalidSettings)
   }
-  let out = StringBuilder()
-  let hex = "0123456789ABCDEF"
-  out.write_string(prefix)
-  for byte in bytes {
-    let byte = byte.to_int()
-    if (byte >= 65 && byte <= 90) ||
-      (byte >= 97 && byte <= 122) ||
-      (byte >= 48 && byte <= 57) ||
-      byte == 45 ||
-      byte == 46 ||
-      byte == 95 ||
-      byte == 126 {
-      out.write_char(byte.to_char().unwrap())
-    } else {
-      out.write_char('%')
-      out.write_char(hex[byte / 16].to_int().to_char().unwrap())
-      out.write_char(hex[byte % 16].to_int().to_char().unwrap())
-    }
-  }
-  out.write_string(suffix)
-  Ok(out.to_string())
 }
 
 ///|
@@ -236,20 +192,15 @@ pub fn prepare_statement_read(
     read,
     request_id,
     body,
-    max_requests,
     max_request_bytes,
-    issued: 0,
-    pending: None,
-    pending_response: None,
-    next: Some(Submit),
+    progress: @http.AsyncQueryJob::new(max_requests),
     handle: None,
-    unknown: false,
   })
 }
 
 ///|
 fn statement_live(value : StatementRead) -> Bool {
-  read_available(value.read) && !value.unknown
+  read_available(value.read) && !value.progress.is_unknown()
 }
 
 ///|
@@ -258,8 +209,48 @@ fn[T] fail_statement(
   issue : StatementIssue,
 ) -> Result[T, StatementIssue] {
   interrupt_result_read(value.read)
-  value.next = None
+  value.progress.interrupt()
   Err(issue)
+}
+
+///|
+fn statement_issue(issue : @http.AsyncQueryIssue) -> StatementIssue {
+  match issue {
+    PendingRequest => PendingRequest
+    RequestLimit => RequestLimit
+    WrongRequest => WrongRequest
+    WrongResponse => WrongResponse
+    AlreadyAttempted => AlreadyAttempted
+    NotAttempted => NotAttempted
+    AlreadyObserved => AlreadyObserved
+  }
+}
+
+///|
+fn statement_request_material(
+  value : StatementRead,
+  kind : StatementRequestKind,
+) -> Result[StatementMaterial, StatementIssue] {
+  match kind {
+    SubmitQuery =>
+      Ok(
+        (
+          "POST",
+          "/api/v2/statements?requestId=" + value.request_id,
+          Some(value.body),
+        ),
+      )
+    PollQuery | ReadQueryPage(_) => {
+      guard value.handle is Some(handle) else { return Err(InvalidResponse) }
+      let partition = match kind {
+        ReadQueryPage(index) => Some(index)
+        _ => None
+      }
+      statement_handle_path(handle, partition, value.max_request_bytes).map(path => {
+        ("GET", path, None)
+      })
+    }
+  }
 }
 
 ///|
@@ -269,60 +260,12 @@ pub fn next_statement_request(
   if !statement_live(value) {
     return Err(Closed)
   }
-  if value.pending is Some(_) || value.pending_response is Some(_) {
-    return Err(PendingRequest)
+  match value.progress.select(kind => statement_request_material(value, kind)) {
+    Ok(next) => Ok(next.map(original => { original, }))
+    Err(Admission(RequestLimit)) => fail_statement(value, RequestLimit)
+    Err(Admission(issue)) => Err(statement_issue(issue))
+    Err(Operation(issue)) => fail_statement(value, issue)
   }
-  guard value.next is Some(kind) else { return Ok(None) }
-  if value.issued >= value.max_requests {
-    return fail_statement(value, RequestLimit)
-  }
-  let (http_method, path, body) = match kind {
-    Submit =>
-      (
-        "POST",
-        "/api/v2/statements?requestId=" + value.request_id,
-        Some(value.body),
-      )
-    Status | Partition(_) => {
-      guard value.handle is Some(handle) else {
-        return fail_statement(value, InvalidResponse)
-      }
-      let partition = match kind {
-        Partition(index) => Some(index)
-        _ => None
-      }
-      let path = match
-        statement_handle_path(handle, partition, value.max_request_bytes) {
-        Ok(path) => path
-        Err(issue) => return fail_statement(value, issue)
-      }
-      ("GET", path, None)
-    }
-  }
-  let request = {
-    owner: value,
-    sequence: value.issued,
-    kind,
-    http_method,
-    path,
-    body,
-    attempted: false,
-    observed: false,
-  }
-  value.issued += 1
-  value.pending = Some(request)
-  value.next = None
-  Ok(Some(request))
-}
-
-///|
-fn statement_original_request(
-  value : StatementRead,
-  request : StatementRequest,
-) -> Bool {
-  physical_equal(value, request.owner) &&
-  value.pending is Some(pending) &&
-  physical_equal(request, pending)
 }
 
 ///|
@@ -335,37 +278,31 @@ pub fn attempt_statement_request(
   if !statement_live(value) {
     return Err(Closed)
   }
-  if !statement_original_request(value, request) {
-    return Err(WrongRequest)
-  }
-  if request.observed {
-    return Err(AlreadyObserved)
-  }
-  if request.attempted {
-    return Err(AlreadyAttempted)
-  }
-  request.attempted = true
-  Ok(())
+  value.progress.attempt(request.original).map_err(statement_issue)
 }
 
 ///|
 pub fn statement_request_method(request : StatementRequest) -> String {
-  request.http_method
+  let (_, _, (http_method, _, _)) = request.original.details()
+  http_method
 }
 
 ///|
 pub fn statement_request_path(request : StatementRequest) -> String {
-  request.path
+  let (_, _, (_, path, _)) = request.original.details()
+  path
 }
 
 ///|
 pub fn statement_request_body(request : StatementRequest) -> String? {
-  request.body
+  let (_, _, (_, _, body)) = request.original.details()
+  body
 }
 
 ///|
 pub fn statement_request_sequence(request : StatementRequest) -> Int32 {
-  request.sequence
+  let (_, sequence, _) = request.original.details()
+  sequence
 }
 
 ///|
@@ -381,15 +318,11 @@ pub fn charge_statement_response(
   if value.read.custody is ManagedBorrow(_) {
     return Err(WrongResponse)
   }
-  match check_statement_response_request(value, request) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let charge = match @rows.charge_row_run_page(value.read.run, wire_body) {
-    Ok(value) => value
-    Err(issue) => return fail_statement(value, Read(Host(issue)))
-  }
-  Ok(bind_statement_response(value, request, status_code, charge))
+  observe_statement_response(value, request, status_code, () => {
+    @rows.charge_row_run_page(value.read.run, wire_body).map_err(issue => {
+      Read(Host(issue))
+    })
+  })
 }
 
 ///|
@@ -404,70 +337,35 @@ pub fn adopt_statement_response(
     @rows.row_run_response_charge_current(borrow, charge) else {
     return Err(WrongResponse)
   }
-  check_statement_response_request(value, request).map(_ => {
-    bind_statement_response(value, request, status_code, charge)
-  })
+  observe_statement_response(value, request, status_code, () => Ok(charge))
 }
 
 ///|
-fn check_statement_response_request(
-  value : StatementRead,
-  request : StatementRequest,
-) -> Result[Unit, StatementIssue] {
-  if !statement_live(value) {
-    return Err(Closed)
-  }
-  if request.observed {
-    return Err(AlreadyObserved)
-  }
-  if !statement_original_request(value, request) {
-    return Err(WrongRequest)
-  }
-  if !request.attempted {
-    return Err(NotAttempted)
-  }
-  Ok(())
-}
-
-///|
-fn bind_statement_response(
+fn observe_statement_response(
   value : StatementRead,
   request : StatementRequest,
   status_code : Int32,
-  charge : @rows.RowPageCharge,
-) -> StatementResponse {
-  request.observed = true
-  value.pending = None
-  let response = {
-    owner: value,
-    request,
-    charge,
-    status_code,
-    consumed: false,
+  charge : () -> Result[@rows.RowPageCharge, StatementIssue],
+) -> Result[StatementResponse, StatementIssue] {
+  if !statement_live(value) {
+    return Err(Closed)
   }
-  value.pending_response = Some(response)
-  response
+  match value.progress.observe(request.original, charge) {
+    Ok(original) => Ok({ request, original, status_code, })
+    Err(Admission(issue)) => Err(statement_issue(issue))
+    Err(Operation(issue)) => fail_statement(value, issue)
+  }
 }
 
 ///|
 fn consume_statement_response(
   value : StatementRead,
   response : StatementResponse,
-) -> Result[Unit, StatementIssue] {
+) -> Result[@rows.RowPageCharge, StatementIssue] {
   if !statement_live(value) {
     return Err(Closed)
   }
-  if response.consumed {
-    return Err(AlreadyObserved)
-  }
-  guard physical_equal(value, response.owner) &&
-    value.pending_response is Some(expected) &&
-    physical_equal(response, expected) else {
-    return Err(WrongResponse)
-  }
-  response.consumed = true
-  value.pending_response = None
-  Ok(())
+  value.progress.consume(response.original).map_err(statement_issue)
 }
 
 ///|
@@ -492,16 +390,16 @@ pub fn accept_charged_statement_response(
   response : StatementResponse,
   decoded_body : Bytes,
 ) -> Result[Unit, StatementIssue] {
-  match consume_statement_response(value, response) {
-    Ok(_) => ()
+  let charge = match consume_statement_response(value, response) {
+    Ok(charge) => charge
     Err(issue) => return Err(issue)
   }
   let read = value.read
   let request = response.request
   let status_code = response.status_code
-  let charge = response.charge
+  let (kind, _, _) = request.original.details()
   if status_code == 202 {
-    if request.kind is Partition(_) {
+    if kind is ReadQueryPage(_) {
       return fail_statement(value, InvalidResponse)
     }
     let handle = match
@@ -517,16 +415,15 @@ pub fn accept_charged_statement_response(
       Err(issue) => return fail_statement(value, Read(Host(issue)))
     }
     value.handle = Some(handle)
-    value.next = Some(Status)
-    return Ok(())
+    return advance_statement(value, request, JobRunning)
   }
   if status_code != 200 {
     return fail_statement(value, HttpRejected(status_code))
   }
-  let accepted = match request.kind {
-    Partition(ordinal) =>
+  let accepted = match kind {
+    ReadQueryPage(ordinal) =>
       accept_charged_result_partition(read, charge, ordinal, decoded_body)
-    Submit | Status =>
+    SubmitQuery | PollQuery =>
       accept_charged_first_result(read, charge, decoded_body, value.handle)
   }
   match accepted {
@@ -553,11 +450,23 @@ pub fn accept_charged_statement_response(
         read.finished = true
       }
     }
-    value.next = None
+    advance_statement(value, request, PageAccepted(None))
   } else {
-    value.next = Some(Partition(read.pages))
+    advance_statement(value, request, PageAccepted(Some(read.pages)))
   }
-  Ok(())
+}
+
+///|
+fn advance_statement(
+  value : StatementRead,
+  request : StatementRequest,
+  progress : @http.AsyncQueryProgress[Int32],
+) -> Result[Unit, StatementIssue] {
+  if value.progress.advance(request.original, progress) {
+    Ok(())
+  } else {
+    fail_statement(value, InvalidResponse)
+  }
 }
 
 ///|
@@ -585,25 +494,15 @@ pub fn mark_statement_response_unknown(
   value : StatementRead,
   request : StatementRequest,
 ) -> Result[Unit, StatementIssue] {
-  if !statement_original_request(value, request) {
-    return Err(WrongRequest)
+  match value.progress.lose_response(request.original) {
+    Ok(_) => fail_statement(value, TransportUnknown)
+    Err(issue) => Err(statement_issue(issue))
   }
-  if !request.attempted {
-    return Err(NotAttempted)
-  }
-  request.observed = true
-  value.pending = None
-  value.unknown = true
-  fail_statement(value, TransportUnknown)
 }
 
 ///|
 pub fn statement_read_complete(value : StatementRead) -> Bool {
-  statement_live(value) &&
-  value.read.finished &&
-  value.pending_response is None &&
-  value.pending is None &&
-  value.next is None
+  statement_live(value) && value.read.finished && value.progress.is_idle()
 }
 
 ///|
