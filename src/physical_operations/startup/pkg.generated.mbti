@@ -2,9 +2,13 @@
 package "actql/actql/physical_operations/startup"
 
 // Values
+pub fn compiled_platform_name(Int32) -> String?
+
 pub fn native_absolute_path(String) -> Bool
 
 pub fn native_state_location(String?, String?) -> Result[(String, String), StateRootIssue]
+
+pub fn node_files_platform_name(String, String) -> String?
 
 pub fn node_state_location(String?, (String) -> String, (String) -> String) -> String?
 

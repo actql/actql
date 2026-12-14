@@ -64,3 +64,4 @@ export declare function nodeStartupStateRoot(
   hasOverride: boolean, supplied: string,
   resolvePath: (path: string) => string, resolveHome: (relative: string) => string,
 ): string | null;
+export declare function nodeStartupFilePlatform(os: string, arch: string): 'darwin-arm64' | 'darwin-x64' | 'linux-x64-gnu' | null;

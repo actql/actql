@@ -363,4 +363,4 @@ export declare function snapshotCheckRequest(value: unknown): unknown;
 export declare function prepareClientHostRequest(operation: ClientHostOperation,
   value: unknown, retainSnapshot?: boolean): Readonly<{body: unknown; connection: WireConnection}> | undefined;
 
-export {nodeStartupStateRoot} from './client-host.generated.js';
+export {nodeStartupFilePlatform, nodeStartupStateRoot} from './client-host.generated.js';
