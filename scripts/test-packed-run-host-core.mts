@@ -66,10 +66,12 @@ assert.equal(JSON.parse(checkpoints.waitingExitState('original-run',
   'invalid-time', '[]', '[]')).ok, false);
 const resultAccess = await import('@actql/run-host-core/result-access');
 const {installResultAccessAuthority} = resultAccess;
-const {exerciseResultDeliveryAcceptance} =
+const {deliveryAcceptanceCases, exerciseResultDeliveryAcceptance} =
   await import('./result-delivery-acceptance.mjs');
-assert.equal((await exerciseResultDeliveryAcceptance(resultAccess,
-  openResultDeliveryControl)).length, 11);
+const deliveryCases = Object.keys(deliveryAcceptanceCases);
+assert.ok(deliveryCases.length > 0);
+assert.deepEqual(await exerciseResultDeliveryAcceptance(resultAccess,
+  openResultDeliveryControl), deliveryCases);
 assert.equal(typeof installResultAccessAuthority, 'function');
 assert.equal(openResultDeliveryControl()
   .beginResultAccessProgress().kind, 'result-access-progress');

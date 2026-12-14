@@ -4,17 +4,19 @@ import {ledgerUsageSnapshot} from '../host-common/runtime-core.mjs';
 // whole-Run physical Ledger proof; the dispatcher must adopt these same owners.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp, open, readFile, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
+import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {interceptPublicationDirectorySync, openCombinedWorkspaceContent} from
+  './fixtures/workspace-combined-content-store.fixture.mjs';
 import {runGeneratedContentPrefix, identifyGeneratedContentInput} from './generated-content-write.mjs';
-import {issueStoredGeneratedContent, retainGeneratedContentEvidence} from './generated-content-holding.mjs';
-import {publishCompletedEffectFreeRun} from '../host-common/completed-run-publication.mjs';
+import {consumeStoredContentOriginal, issueStoredGeneratedContent, restoreStoredGeneratedContentOriginal,
+  retainGeneratedContentEvidence} from './generated-content-holding.mjs';
 import {serializationPublicationExecution} from './serialization-result-publication.mjs';
 import {serializationTaskPublicationPlan} from './local-values-plan.mjs';
 import {fundedAuthoringContextOriginalFixture, openFundedClientPreparation} from
@@ -27,14 +29,6 @@ function writeOriginalContent({input, writer, remainingWork, chargeWork, signal}
   return control.writeInput(input, remainingWork(), chargeWork, signal, writer);
 }
 
-function payloadRejection(causeCode) {
-  return error => {
-    assert.equal(error.code, 'DurableResultPayloadFailed');
-    assert.equal(error.cause?.code, causeCode);
-    assert.equal(error.cleanupPending, false);
-    return true;
-  };
-}
 const token = byte => `sha256:${byte.repeat(64)}`;
 const hash = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 const environmentWire = (await readFile(new URL('../../spec/local-check-environment.json',
@@ -80,19 +74,21 @@ const referenceIdentities = {
     'b17c98a0d78e2b87d44e6d890d2557abe2ecdc740925f9eeb3f8615565aeb627'],
 };
 
-function expectedReference(bytes, mediaType, workCase) {
-  const [issuerCid, refCid] = referenceIdentities[workCase].map(value => `sha256:${value}`);
-  return {$actql_ref: 'content', version: 'actql-content-ref/0.1', media_type: mediaType,
-    content_ref_cid: refCid, metadata: {content_store_id: 'fixture', content_cid: hash(bytes),
+function expectedReference(bytes, mediaType, storeCid) {
+  const contentCid = hash(bytes);
+  const issuer = {version: 'actql-content-issuer-evidence/0.1',
+    issuer_kind: 'content_derivation', issuer_contract_cid: token('5'),
+    content_store_cid: storeCid, workspace_scope_cid: token('2'),
+    content_cid: contentCid, effective_data_policy_cid: token('4'),
+    capture_authority_cid: token('6')};
+  const reference = {$actql_ref: 'content', version: 'actql-content-ref/0.1', media_type: mediaType,
+    metadata: {content_store_id: 'fixture', content_cid: contentCid,
       media_type: mediaType, storage_scope: 'workspace', retention_class: 'fixture',
       availability_evidence_cid: token('3'), capture_authority: 'read_content',
       data_classification: 'internal', effective_data_policy_cid: token('4'),
       size_bytes: Buffer.byteLength(bytes), truncated: false,
-      issuer_evidence: {version: 'actql-content-issuer-evidence/0.1',
-        issuer_kind: 'content_derivation', issuer_contract_cid: token('5'),
-        content_store_cid: token('1'), workspace_scope_cid: token('2'),
-        content_cid: hash(bytes), effective_data_policy_cid: token('4'),
-        capture_authority_cid: token('6'), evidence_cid: issuerCid}}};
+      issuer_evidence: {...issuer, evidence_cid: hash(canonicalText(issuer))}}};
+  return {...reference, content_ref_cid: hash(canonicalText(reference))};
 }
 
 function contentProgram({empty = false, detour = false, format = 'jsonl'} = {}) {
@@ -123,13 +119,12 @@ function preparation(options) {
 
 async function fixture(t, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-content-write-'));
-  const configuration = {directory, storeAuthorityCid: token('1'),
-    capacityBytes: options.capacityBytes ?? 65536,
+  const configuration = {directory, capacityBytes: options.capacityBytes ?? 65536,
     maxObjectBytes: options.maxObjectBytes ?? 8192, maxObjects: options.maxObjects ?? 20,
-    maxContractNodes: 1000, maxContractDepth: 32,
-    privateEvidenceKey: Buffer.alloc(32, 7)};
-  let store = await openLocalPublicationStore(configuration, runtime.publicationControl,
-  options.durability?.(directory));
+    maxContractNodes: 1000, maxContractDepth: 32};
+  const openStore = () => openCombinedWorkspaceContent(configuration,
+    {privateEvidence: options.privateEvidence === true});
+  let store = await openStore();
   let prefix;
   let writer;
   let funded;
@@ -166,10 +161,10 @@ async function fixture(t, options = {}) {
   const encoder = control.encoder(barrier, options.generationLimits ?? generationLimits);
   const input = control.bindInput(barrier, output, encoder);
   writer = store.createPreparedObjectWriter(128);
-  return {store, input, encoder, writer, prefix, prepared, ledger, capacity,
+  return {directory, store, input, encoder, writer, prefix, prepared, ledger, capacity,
     async reopenStore() {
       await store.close();
-      store = await openLocalPublicationStore(configuration, runtime.publicationControl);
+      store = await openStore();
       // This test helper reopens only an already-sealed/adopted byte writer.
       // It never forgets provisional or failed cleanup custody.
       assert.equal(writer.status().reservationHeld, false);
@@ -253,7 +248,9 @@ test('prefix transport refuses rollback or overflowing work instead of returning
 });
 
 test('actual stored Content closes only its compiled Run component and preserves byte lifetime', async t => {
-  const value = await fixture(t, {capacityBytes: 262144, maxObjectBytes: 65536, maxObjects: 100, funded: true});
+  const value = await fixture(t, {capacityBytes: 262144, maxObjectBytes: 65536,
+    maxObjects: 100, funded: true, privateEvidence: true});
+  const storeCid = value.store.storeAuthorityCid;
   const policy = {kind: 'data_policy',
     cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563',
     wire: '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}'};
@@ -287,7 +284,7 @@ test('actual stored Content closes only its compiled Run component and preserves
     chargeWork: delta => { used += delta; return used <= 10000; }});
   const expectedBytes = '{"id":2,"p":null}\n{"id":1,"p":7}\n';
   assert.equal(generated.contentCid, hash(expectedBytes));
-  const binding = {content_store_id: 'fixture', content_store_cid: token('1'),
+  const binding = {content_store_id: 'fixture', content_store_cid: storeCid,
     workspace_scope_cid: token('2'), storage_scope: 'workspace', retention_class: 'fixture',
     availability_evidence_cid: token('3'), effective_data_policy_cid: policy.cid,
     data_classification: 'unknown', issuer_contract_cid: token('5'), capture_authority_cid: token('6')};
@@ -296,14 +293,12 @@ test('actual stored Content closes only its compiled Run component and preserves
   const physical = await value.writer.seal(hash(expectedBytes));
   const holding = {version: 'actql-local-physical-holding/0.1', namespace: 'content',
     holding_cid: publications.checkedClientSerializationByteHoldingCid(compiled,
-      definition, token('1')), manifest_cid: description.identity,
+      definition, storeCid), manifest_cid: description.identity,
     objects: [{cid: physical.cid, byte_count: physical.bytes}]};
   await value.store.commitPhysicalHolding(holding, [physical.prepared]);
   let live = true;
   let retained;
   let capturedRunForStorage;
-  let publishedRunKey;
-  let publishedEvidence;
   let readingStore = value.store;
   try {
     const content = await issueStoredGeneratedContent({store: value.store, control,
@@ -345,9 +340,9 @@ test('actual stored Content closes only its compiled Run component and preserves
     assert.equal(derivationBody.media_type, 'application/x-ndjson');
     assert.equal(derivationBody.name, 'selected.jsonl');
     assert.throws(() => publications.checkedClientSerializationRecoveryBindings(
-      {...compiled}, generation, token('1')), /Foreign Client Content generation/u);
+      {...compiled}, generation, storeCid), /Foreign Client Content generation/u);
     assert.throws(() => publications.checkedClientSerializationRecoveryBindings(
-      anotherRun, generation, token('1')), /recovery binding unavailable/u);
+      anotherRun, generation, storeCid), /recovery binding unavailable/u);
     assert.throws(() => publications.checkedClientSerializationRecoveryBindings(
       compiled, generation, token('9')), /recovery binding unavailable/u);
     let custodyRegistered = false;
@@ -396,7 +391,7 @@ test('actual stored Content closes only its compiled Run component and preserves
       // holding expectation or a sampled physical layout.
       assert.equal(binding.holdingCid, hash(JSON.stringify({node_id: body.node_id,
         role: binding.name, run_definition_cid: definition.identity,
-        store_authority_cid: token('1'), version: 'actql-content-private-holding/0.1'})));
+        store_authority_cid: storeCid, version: 'actql-content-private-holding/0.1'})));
       assert.ok(await value.store.confirmPrivateEvidence(binding));
     }
     const issued = publications.issueCheckedClientSerializationInvocation(compiled,
@@ -488,26 +483,22 @@ test('actual stored Content closes only its compiled Run component and preserves
       assert.deepEqual(proofs[0].content_evidence, derivationBody);
       assert.deepEqual(proofs[0].invocation_template, JSON.parse(compiled.template.wire));
       assert.equal(publications.capturedContentGenerationCount(captured), 1);
-      const storage = publications.capturedContentGenerationStorage(captured, definition, token('1'), 0);
+      const storage = publications.capturedContentGenerationStorage(captured, definition, storeCid, 0);
       assert.equal(storage.holdingCid, hash(JSON.stringify({node_id: body.node_id,
         role: 'content_bytes', run_definition_cid: definition.identity,
-        store_authority_cid: token('1'), version: 'actql-content-private-holding/0.1'})));
+        store_authority_cid: storeCid, version: 'actql-content-private-holding/0.1'})));
       assert.equal(storage.holdingCid, holding.holding_cid);
       assert.equal(storage.manifestCid, row.content.content_ref_cid);
       assert.equal(storage.contentCid, hash(expectedBytes));
       assert.equal(storage.byteCount, BigInt(Buffer.byteLength(expectedBytes)));
       assert.deepEqual(storage.bindings, retained.bindings);
-      assert.deepEqual(await value.store.confirmCapturedContentHoldings(captured, definition),
-        [holding.holding_cid, ...retained.bindings.map(item => item.holdingCid)].sort());
+      assert.deepEqual(await value.store.inspectPhysicalHolding(storage.holdingCid), holding);
       assert.throws(() => publications.capturedContentGenerationStorage(captured, definition,
         token('9'), 0), /storage binding unavailable/u);
       assert.throws(() => publications.capturedContentGenerationStorage(captured, definition,
-        token('1'), 1), /storage binding unavailable/u);
-      await assert.rejects(value.store.confirmCapturedContentHoldings(captured, resultDefinition),
-        /storage binding unavailable/u);
-      // The real completed publisher owns contract issuance, prepared Result
-      // adoption and the atomic index. This adapter only exports the original
-      // already-completed port; it is not installed Run dispatch acceptance.
+        storeCid, 1), /storage binding unavailable/u);
+      // The canonical publisher uses this bounded export before it can seal
+      // any payload. Refusals must leave the original generation available.
       const execution = serializationPublicationExecution({moon, core: runtime,
         compiled, preparedProgram: value.prepared, generation, contractLimits: limits,
         remainingWork: () => 10000 - used,
@@ -517,20 +508,11 @@ test('actual stored Content closes only its compiled Run component and preserves
       assert.throws(() => serializationPublicationExecution({moon, core: runtime,
         compiled: anotherRun, preparedProgram: value.prepared, generation, contractLimits: limits,
         remainingWork: () => 10000, chargeWork: () => true}), /generation unavailable/u);
-      let indexResponsesLost = 0;
-      const uncertainStore = {...value.store, async commitIndex(...args) {
-        const result = await value.store.commitIndex(...args);
-        if (indexResponsesLost === 0) {
-          indexResponsesLost++;
-          throw new Error('ContentPublicationCommitResponseLost');
-        }
-        return result;
-      }};
       const options = {moon, control: publications, preparedProgram: value.prepared,
         admitted: {...compiled, compiled, runDefinition: definition,
           authoringContextOriginal: fundedAuthoringContextOriginalFixture(moon, value.prepared),
           createdAt: '2026-10-09T00:00:00.000Z'}, generation, authorityScopeCid: token('6'),
-        namespaceId: 'local', storeAuthorityCid: token('1'), outputLimits: resultLimits,
+        namespaceId: 'local', storeAuthorityCid: storeCid, outputLimits: resultLimits,
         now: () => '2026-10-09T00:00:03.000Z'};
       const publicationPlan = serializationTaskPublicationPlan(options);
       assert.equal(publicationPlan.invocation.identity, issued.invocation.identity);
@@ -546,31 +528,32 @@ test('actual stored Content closes only its compiled Run component and preserves
         runDefinition: definition, invocation: publicationPlan.invocation,
         ...publicationPlan.results[0]};
       const beforeDeniedView = value.store.status();
+      const refuseRetention = () => assert.fail('a refused export cannot reach payload retention');
       const deniedView = serializationPublicationExecution({moon, core: runtime,
         compiled, preparedProgram: value.prepared, generation, contractLimits: limits,
         remainingWork: () => 0, chargeWork: () => assert.fail('no work was granted')});
-      await assert.rejects(deniedView.storePublicationResult(0, value.store, resultRequest),
-        payloadRejection('GeneratedContentWorkLimit'));
+      await assert.rejects(deniedView.retainPublicationResult(0, resultRequest, refuseRetention),
+        {code: 'GeneratedContentWorkLimit'});
       const aborted = new AbortController();
       aborted.abort(new Error('ContentPublicationCancelled'));
-      await assert.rejects(execution.storePublicationResult(0, value.store, resultRequest,
+      await assert.rejects(execution.retainPublicationResult(0, resultRequest, refuseRetention,
         aborted.signal), /ContentPublicationCancelled/u);
       let refusedWork = 0;
       const refusedCharge = serializationPublicationExecution({moon, core: runtime,
         compiled, preparedProgram: value.prepared, generation, contractLimits: limits,
         remainingWork: () => 1000, quantum: 1,
         chargeWork(delta) { refusedWork += delta; return false; }});
-      await assert.rejects(refusedCharge.storePublicationResult(0, value.store, resultRequest),
-        payloadRejection('GeneratedContentWorkLimit'));
+      await assert.rejects(refusedCharge.retainPublicationResult(0, resultRequest, refuseRetention),
+        {code: 'GeneratedContentWorkLimit'});
       assert.equal(refusedWork, 1, 'the first granted mapping step is retained on refusal');
       let failedViewWork = 0;
       const shortMapper = serializationPublicationExecution({moon, core: runtime,
         compiled, preparedProgram: value.prepared, generation, contractLimits: limits,
         remainingWork: () => 1000, quantum: 64,
         chargeWork(delta) { failedViewWork += delta; return true; }});
-      await assert.rejects(shortMapper.storePublicationResult(0, value.store,
-        {...resultRequest, outputLimits: {...resultLimits, maxResultMappingWork: 5}}),
-      payloadRejection('GeneratedContentResultFailed'));
+      await assert.rejects(shortMapper.retainPublicationResult(0,
+        {...resultRequest, outputLimits: {...resultLimits, maxResultMappingWork: 5}},
+        refuseRetention), {code: 'GeneratedContentResultFailed'});
       // The existing Result schema uses canonical field order: content first,
       // not the authored projection's name first. One initial search frame,
       // name/content mismatch frame, then seven content spelling/binding frames
@@ -592,24 +575,14 @@ test('actual stored Content closes only its compiled Run component and preserves
         compiled, preparedProgram: value.prepared, generation, contractLimits: limits,
         remainingWork: () => 1000, quantum: 1,
         chargeWork(delta) { failedExportWork += delta; return true; }});
-      await assert.rejects(shortExport.storePublicationResult(0, value.store,
-        {...resultRequest, outputLimits: {...resultLimits, maxValueWork: 1}}),
-      payloadRejection('GeneratedContentResultFailed'));
+      await assert.rejects(shortExport.retainPublicationResult(0,
+        {...resultRequest, outputLimits: {...resultLimits, maxValueWork: 1}},
+        refuseRetention), {code: 'GeneratedContentResultFailed'});
       assert.ok(exportPolls > 0, 'the actual export, not the projection, refuses');
       assert.ok(failedExportWork > failedViewWork, 'failed export work reaches the same Run allowance');
-      assert.equal(value.store.status().storedBytes, beforeDeniedView.storedBytes);
-      assert.equal(value.store.status().reservedBytes, beforeDeniedView.reservedBytes);
+      assert.deepEqual(value.store.status(), beforeDeniedView);
       assert.equal(control.completedOutput(compiled, generation), output,
         'cancelling a Result view does not revoke the original byte custody');
-      const assembled = await publishCompletedEffectFreeRun({...publicationPlan,
-        execution, store: uncertainStore, control: publications, signal: undefined});
-      assert.equal(indexResponsesLost, 1);
-      assert.equal(assembled.publication.state, 'succeeded');
-      publishedRunKey = {namespaceId: 'local', authorityScopeCid: token('6'),
-        runDefinitionCid: definition.identity};
-      publishedEvidence = assembled.evidence;
-      assert.equal(await value.store.validateCommittedEvidence(assembled.publication.index,
-        publishedEvidence), true);
     } finally {
       if (exported) runtime.outputExportControl.cancel(exported);
       control.resultCancel(selected);
@@ -620,9 +593,8 @@ test('actual stored Content closes only its compiled Run component and preserves
     assert.throws(() => publications.issueCheckedClientSerializationInvocation(compiled,
       anotherDefinition, generation, {maxWireBytes: 100000, maxNodes: 10000, maxDepth: 100}),
     /RunHostContentInvocationRejected/u);
-    // Reopening the actual Store verifies disk custody, not separate-process
-    // Run recovery or a reissued ContentRef. The public dispatcher must still
-    // adopt the original immutable inventory and validate current authority.
+    // Reopen the real combined Store and use the production recovery reader
+    // with the original checked Run and its immutable evidence inventory.
     readingStore = await value.reopenStore();
     for (const binding of retained.bindings) {
       const stored = await readingStore.readPrivateEvidence(binding.name,
@@ -630,24 +602,33 @@ test('actual stored Content closes only its compiled Run component and preserves
       assert.equal(stored.toString('utf8'), binding.wire);
       assert.ok(await readingStore.confirmPrivateEvidence(binding));
     }
+    const readers = new Set();
+    let restored;
+    const recovery = {store: readingStore, publications, control,
+      capturedRun: capturedRunForStorage, runDefinition: definition, index: 0,
+      candidate: control.recoveryCandidate(description.wire, binding, referenceLimits),
+      workspaceScopeCid: token('2'), effectiveDataPolicyCid: policy.cid, available: () => live,
+      authorize: identity => identity === description.identity, assertCurrent() {},
+      limits: referenceLimits, readers, retainOriginal(original) {restored = original;}};
+    await assert.rejects(restoreStoredGeneratedContentOriginal({...recovery, runDefinition: resultDefinition}),
+      /storage binding unavailable/u);
+    const reissued = await restoreStoredGeneratedContentOriginal(recovery);
+    assert.ok(reissued);
+    assert.equal(restored.issued, reissued);
+    assert.deepEqual(restored.holding, holding);
+    assert.equal(readers.size, 0);
     const chunks = [];
-    await readingStore.consumePhysicalHolding(holding.holding_cid, 0,
-      chunk => chunks.push(Buffer.from(chunk)));
+    await consumeStoredContentOriginal({store: readingStore, original: restored, readers,
+      assertCurrent() {}, accept: chunk => {chunks.push(Buffer.from(chunk));}});
+    assert.equal(readers.size, 0);
     assert.equal(Buffer.concat(chunks).toString(), expectedBytes);
-    assert.deepEqual(await readingStore.confirmCapturedContentHoldings(capturedRunForStorage, definition),
-      [holding.holding_cid, ...retained.bindings.map(item => item.holdingCid)].sort());
-    const committed = await readingStore.confirmCommittedIndex(publishedRunKey);
-    assert.ok(committed);
-    const committedIndex = await readingStore.readPublicationContract(
-      committed.public_index_entry_cid, 'public_index_entry');
-    assert.equal(await readingStore.validateCommittedEvidence(committedIndex,
-      publishedEvidence), true);
     // Retiring one original proof cannot be hidden by its copy in the
     // CapturedRun; the byte holding alone is not a complete saved inventory.
     const retiredProof = await readingStore.retirePhysicalHolding(retained.bindings[0].holdingCid);
     assert.equal(retiredProof.deleted, true);
-    await assert.rejects(readingStore.confirmCapturedContentHoldings(capturedRunForStorage, definition),
-      /PublicationContentEvidenceUnavailable/u);
+    await assert.rejects(restoreStoredGeneratedContentOriginal(recovery),
+      {code: 'StoredContentRecoveryEvidenceUnavailable'});
+    assert.equal(readers.size, 0);
     live = false;
     await assert.rejects(retained.retry(), /recovery binding unavailable/u);
     assert.equal(privateCommitCalls, 4, 'revoked generation cannot restart Store writes');
@@ -657,11 +638,6 @@ test('actual stored Content closes only its compiled Run component and preserves
     /RunHostContentInvocationRejected/u);
     assert.ok(readingStore.status().storedBytes > Buffer.byteLength(expectedBytes));
   } finally {
-    if (publishedRunKey !== undefined) {
-      const retired = await readingStore.retireCommittedPublicationMetadata(publishedRunKey,
-        '2026-10-09T00:00:04.000Z');
-      assert.equal(retired.deleted, true);
-    }
     for (const binding of retained?.bindings ?? []) {
       await readingStore.retirePhysicalHolding(binding.holdingCid);
     }
@@ -693,12 +669,15 @@ test('Content transport writes the actual filtered completion with exact bytes a
       const workCase = `${format}/${empty}`;
       if (!invariantWork.has(workCase)) invariantWork.set(workCase, used);
       else assert.equal(used, invariantWork.get(workCase));
-      const binding = {content_store_id: 'fixture', content_store_cid: token('1'),
+      const binding = {content_store_id: 'fixture', content_store_cid: value.store.storeAuthorityCid,
         workspace_scope_cid: token('2'), storage_scope: 'workspace', retention_class: 'fixture',
         availability_evidence_cid: token('3'), effective_data_policy_cid: token('4'),
         data_classification: 'internal', issuer_contract_cid: token('5'), capture_authority_cid: token('6')};
       const candidate = control.candidate(value.encoder, binding, referenceLimits);
-      const expectedContent = expectedReference(expected, mediaType, workCase);
+      const fixed = expectedReference(expected, mediaType, token('1'));
+      assert.deepEqual([fixed.metadata.issuer_evidence.evidence_cid, fixed.content_ref_cid],
+        referenceIdentities[workCase].map(value => `sha256:${value}`));
+      const expectedContent = expectedReference(expected, mediaType, value.store.storeAuthorityCid);
       assert.equal(control.inspect(candidate).identity, expectedContent.content_ref_cid);
       assert.deepEqual(JSON.parse(control.inspect(candidate).wire), expectedContent);
       const physical = await value.writer.seal(completed.contentCid);
@@ -815,6 +794,8 @@ test('Content input identity work shortage and cancellation retain the original 
   }
 });
 
+// The transport cases below never seal an object. Store usage is precisely
+// the outstanding reservation, and writer status identifies its owner.
 test('Content transport requires the actual typed empty completion', async t => {
   const value = await fixture(t, {empty: true});
   let used = 0;
@@ -825,7 +806,7 @@ test('Content transport requires the actual typed empty completion', async t => 
   assert.equal(completed.sizeBytes, 0);
   assert.equal(completed.contentCid, hash(''));
   await value.writer.cancel();
-  assert.equal(value.store.status().reservedBytes, 0);
+  assert.equal(value.store.status().storedBytes, 0);
   await assert.rejects(control.writeInput({}, 100, () => assert.fail('work charged'),
     undefined, {append: () => assert.fail('bytes offered')}), /Foreign Content input/u);
 });
@@ -846,11 +827,11 @@ test('Content transport retains the original sink reservation after cancellation
   /cancel after a real sink append/u);
   assert.ok(used > 0);
   assert.ok(appended > 0);
-  assert.equal(value.store.status().reservedBytes, 128);
+  assert.equal(value.store.status().storedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   await value.writer.cancel();
-  assert.equal(value.store.status().reservedBytes, 0);
+  assert.equal(value.store.status().storedBytes, 0);
 });
 
 test('Content transport refuses an exhausted allowance without refunding work', async t => {
@@ -861,11 +842,11 @@ test('Content transport refuses an exhausted allowance without refunding work', 
     chargeWork: delta => { used += delta; return used <= 2; }}),
   {code: 'GeneratedContentWorkLimit'});
   assert.equal(used, 2);
-  assert.equal(value.store.status().reservedBytes, 128);
+  assert.equal(value.store.status().storedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   await value.writer.cancel();
-  assert.equal(value.store.status().reservedBytes, 0);
+  assert.equal(value.store.status().storedBytes, 0);
 });
 
 test('Content transport charges a failed encoder poll before refusing completion', async t => {
@@ -876,25 +857,24 @@ test('Content transport charges a failed encoder poll before refusing completion
     chargeWork: delta => { used += delta; return true; }}),
   {code: 'GeneratedContentEncodingFailed'});
   assert.ok(used > 0, 'the failing poll itself reports consumed work');
-  assert.equal(value.store.status().reservedBytes, 128);
+  assert.equal(value.store.status().storedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   await value.writer.cancel();
-  assert.equal(value.store.status().reservedBytes, 0);
+  assert.equal(value.store.status().storedBytes, 0);
 });
 
 test('Content sink failure retains capacity through failed cleanup and exact retry', async t => {
   let failCleanup = false;
-  const value = await fixture(t, {durability: directory => ({
-    async syncDirectory(path) {
-      if (failCleanup && path === join(directory, 'staging')) {
-        failCleanup = false;
-        throw Object.assign(new Error('original sink cleanup not durable'), {code: 'EIO'});
-      }
-      const handle = await open(path, 'r');
-      try { await handle.sync(); } finally { await handle.close(); }
-    },
-  })});
+  const value = await fixture(t);
+  const staging = join(value.directory, 'publication', 'staging');
+  interceptPublicationDirectorySync(t, value.directory, async (path, sync) => {
+    if (failCleanup && path === staging) {
+      failCleanup = false;
+      throw Object.assign(new Error('original sink cleanup not durable'), {code: 'EIO'});
+    }
+    await sync();
+  });
   const originalFailure = new Error('sink failed after actual append');
   let used = 0;
   const writer = {async append(piece) {
@@ -906,17 +886,17 @@ test('Content sink failure retains capacity through failed cleanup and exact ret
     chargeWork: delta => { used += delta; return true; }}), error => error === originalFailure);
   assert.ok(used > 0);
   assert.ok(value.writer.status().bytes > 0);
-  assert.equal(value.store.status().reservedBytes, 128);
+  assert.equal(value.store.status().storedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   failCleanup = true;
   await assert.rejects(value.writer.cancel(), {code: 'EIO'});
   assert.equal(value.writer.status().cleanupPending, true);
   assert.equal(value.writer.status().reservationHeld, true);
-  assert.equal(value.store.status().reservedBytes, 128);
+  assert.equal(value.store.status().storedBytes, 128);
   assert.equal(await value.writer.cancel(), true);
   assert.equal(value.writer.status().cleanupPending, false);
-  assert.equal(value.store.status().reservedBytes, 0);
+  assert.equal(value.store.status().storedBytes, 0);
   assert.equal(await value.writer.cancel(), false);
 });
 

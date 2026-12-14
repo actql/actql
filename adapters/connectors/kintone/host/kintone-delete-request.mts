@@ -1,5 +1,6 @@
 // Request DATA for the existing row Effect. Site and Effect owners retain
 // physical reads, approval, dispatch, reconciliation and teardown.
+import type {KintoneBoundedHttpRead, KintoneHttpTarget, KintoneHttpWrite} from '../site/kintone-http-result.mjs';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
@@ -21,6 +22,9 @@ type Original = {identity: string; read: string; logicalCid: string; target?: Ta
 type Finalized = Original & {target: Target; body: string; requestCid: string; requestTag: string;
   targetBodyBase64: string; targetBodyCid: string};
 type Bridge = Readonly<{
+  RequireBoundedHttpRead: KintoneBoundedHttpRead;
+  HttpTarget(operation: string, space: string | undefined): KintoneHttpTarget;
+  ClassifyHttpWrite: KintoneHttpWrite;
   DeleteMappingMatchesDeclaration(mapping: unknown, declaration: unknown): boolean;
   DeleteMappingMatchesRequest(mapping: unknown, request: unknown): boolean;
   DeleteMappingBody(mapping: unknown): string;
@@ -78,6 +82,7 @@ export function createKintoneDeleteRequestAdapter({moon, mapping, declaration, o
     'DeleteMappingMatchesDeclaration', 'DeleteMappingMatchesRequest', 'DeleteMappingBody',
     'DeleteMappingRecheckForm', 'DeleteTargetReadBody', 'PrepareDeleteTargetRead',
     'DeletePreviewIdentity', 'DeletePreviewBefore', 'DeletePreviewVersionCid', 'DeleteApp', 'DeleteBody',
+    'RequireBoundedHttpRead', 'ClassifyHttpWrite', 'HttpTarget',
     'DeleteObservedOutcome', 'DeletePreviewOutcomeMatches', 'DeletePreviewOutcomeWire',
     'DeletePreviewOutcomeResponseSha256', 'DeletePreviewOutcomeRowCid',
     'MutationLimits', 'PageLimits', 'ValueLimits', 'FormLimits',
@@ -93,9 +98,9 @@ export function createKintoneDeleteRequestAdapter({moon, mapping, declaration, o
     primary_identity: primaryIdentity} = JSON.parse(native.DeleteMappingBody(mapping)) as MappingWire;
   if (typeof mappingRef !== 'string' || !isCid(mappingCid) || primaryIdentity !== '$id' ||
       targetRef !== `connector://${connectorId}/${resource}`) fail('ForeignKintoneDeleteMapping');
-  const prefix = guestSpaceId === undefined ? '/k/v1/' : `/k/guest/${guestSpaceId}/v1/`;
+  const httpTarget = native.HttpTarget('kintone:records:delete', guestSpaceId);
   const binding = Object.freeze({codec, origin, appId, connectorId, resource, siteBindingCid, generationCid,
-    mappingRef, mappingCid, method: 'POST', override: 'DELETE', path: prefix + 'records.json'});
+    mappingRef, mappingCid, method: httpTarget.method, override: httpTarget.override!, path: httpTarget.path});
   const mutationLimits = (maximum: number) => native.MutationLimits(1, policy.maxIdentityBytes, policy.maxComparisonWork,
     maximum, policy.maxNodes, policy.maxDepth);
   const requestLimits = mutationLimits(policy.maxRequestBytes), beforeLimits = mutationLimits(policy.maxResponseBytes);
@@ -112,9 +117,8 @@ export function createKintoneDeleteRequestAdapter({moon, mapping, declaration, o
     return original;
   };
   const observed = (response: Observation) => {
-    if (response?.statusCode !== 200 || !(response.body instanceof Uint8Array) ||
-        response.body.byteLength > policy.maxResponseBytes) fail('InvalidKintoneDeleteObservation');
-    return response.body;
+    return native.RequireBoundedHttpRead(response?.statusCode, () => response?.body,
+      policy.maxResponseBytes, 'InvalidKintoneDeleteObservation');
   };
   const readBody = (identity: string) => checked(native.DeleteTargetReadBody(mapping, identity, policy.maxFields, requestLimits)) as string;
   const logicalIdentity = (identity: string) => digest(encode({binding, identity}));
@@ -187,18 +191,17 @@ export function createKintoneDeleteRequestAdapter({moon, mapping, declaration, o
           ![memberIndex, rowIndex].every(value => Number.isInteger(value) && value >= 0 && value <= 2147483647)) {
         fail('InvalidKintoneDeleteObservation');
       }
-      try {
+      const bytes = observation.body;
+      return native.ClassifyHttpWrite(observation.statusCode!, observation, () => {
         const projected = checked(native.DeleteObservedOutcome(mapping, original.native, original.preview,
-          observation.statusCode!, observation.body, preview, memberIndex, rowIndex, beforeLimits));
+          observation.statusCode!, bytes, preview, memberIndex, rowIndex, beforeLimits));
         const responseSha256 = native.DeletePreviewOutcomeResponseSha256(projected);
         if (!native.DeletePreviewOutcomeMatches(projected, mapping, original.native, preview, memberIndex, rowIndex) ||
-            'sha256:' + responseSha256 !== digest(observation.body)) fail('ForeignKintoneDeleteObservation');
+            'sha256:' + responseSha256 !== digest(bytes)) fail('ForeignKintoneDeleteObservation');
         return Object.freeze({kind: 'typed-success-response', projected, responseSha256,
           rowPreviewCid: native.DeletePreviewOutcomeRowCid(projected),
           outcome: JSON.parse(native.DeletePreviewOutcomeWire(projected))});
-      } catch (cause) {
-        return Object.freeze({kind: 'unclassified-response', observation, cause});
-      }
+      });
     },
     savedWire(request: unknown) {
       const {identity, logicalCid, requestTag, targetBodyBase64, targetBodyCid, body, requestCid} = final(request);

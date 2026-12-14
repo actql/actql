@@ -14,7 +14,8 @@ import {keyedInputRetentionSelection} from './local-values-plan.mjs';
 import type {CombinedKeyedSourceJournal} from './combined-keyed-source-journal.mjs';
 import type {createInstalledRowSourceKeyedLookup} from './installed-row-source-keyed-lookup.mjs';
 import type {createInstalledRowSourceKeyedPreparation} from './installed-row-source-keyed-preparation.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {installNodeContentRun} from './installed-content-run.mjs';
+import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 
 type Preparation = ReturnType<typeof createInstalledRowSourceKeyedPreparation>;
 type OpenLookup = ReturnType<typeof createInstalledRowSourceKeyedLookup>;
@@ -34,7 +35,12 @@ type Activation = Parameters<Journal['persistOriginalKeyedLookupActivation']>;
 type Page = Parameters<Journal['persistOriginalKeyedLookupPage']>;
 type RawRequest = Extract<Parameters<typeof preparePrivatePublicationHolding>[1], {contentCid: string}>;
 type HoldingStore = Parameters<typeof preparePrivatePublicationHolding>[0];
-type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type CapturedContentStore = NonNullable<Parameters<ReturnType<typeof installNodeContentRun>['captureKeyed']>[0]['store']>;
+type RawStore = ReturnType<typeof bindCombinedKeyedRawPublication>;
+type ContentHoldings = Awaited<ReturnType<RawStore['capturedContent']>>;
+type Store = CapturedContentStore &
+  Pick<RawStore, 'prepareLookupRawEvidence' | 'confirmLookupRawEvidence' | 'prepareModelRawEvidence' | 'confirmModelRawEvidence'> &
+  Pick<ContentHoldings, 'preparePrivateEvidence' | 'confirmPrivateEvidence' | 'commitPhysicalHolding'>;
 type ReadCleanup = Readonly<{status(): Readonly<{pending: boolean}>; retry(): unknown}>;
 type Custody = Readonly<{
   close(): unknown;

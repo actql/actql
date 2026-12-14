@@ -30,14 +30,15 @@ function observations(scenario: Scenario) {
     modelCalls: phase === 'approve-model' ? 1 : 0,
     sends: phase === 'approve' ? 1 : 0, writeGrants: phase === 'approve' ? 1 : 0,
     ...(!['capture', 'approve-model'].includes(phase) && !scenario.fault ? {rows: [row],
-      ...(scenario.attachment ? {attachmentRows: [{name: 'approved.csv', content,
+      ...(scenario.denyAttachmentRead ? {attachmentRefusal: {code: 'ResultAccessDenied', status: 403}} : {}),
+      ...(scenario.attachment && !scenario.denyAttachmentRead ? {attachmentRows: [{name: 'approved.csv', content,
         media_type: 'text/csv', size_bytes: 20, row_count: 1}]} : {})} : {}),
     ...(scenario.fault ? {result_available: false} : {}),
   }));
   return {scenario, phases, bytes: Buffer.from(packedContentBytes),
     receipt: {content_cid: packedContentCid, request_cid: `sha256:${'1'.repeat(64)}`}};
 }
-test('four synthetic observation shapes match the separately declared byte expectations', () => {
+test('packed observation shapes match byte and Result access expectations', () => {
   for (const scenario of packedContentCases) verifyPackedContentScenario(observations(scenario));
 });
 test('Pure selection preserves both transports, intermediate rows, restart and Unknown without a Model case', () => {

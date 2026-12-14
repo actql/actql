@@ -65,6 +65,12 @@ declare module '*/adapters/host-node/embedded-local.mjs' {
 }
 
 declare module '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' {
+  export function clientAdmitInstalledEffectRecipe(recipe: unknown, maximum: number, entryLimit: number,
+    responseLimit: number, host: Readonly<{
+      isProxy(value: unknown): boolean;
+      isAsyncFunction(value: unknown): boolean;
+      refuse(): never;
+    }>): import('../../adapters/host-node/installed-effect-recipe.mjs').InstalledEffectPlanRecipe | undefined;
   export function clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
   // The clean TypeScript prepare runs before MoonBit emits this module. Use
   // the same narrow runtime ports as the installed adapters and their tests.
@@ -306,6 +312,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     text_time: boolean, veca: boolean, rela: boolean, sga: boolean, tea: boolean, calendar: boolean, text_rank:
     boolean, numeric_profile_cid: string, graph_law_cid: string): unknown;
   export function clientProgramSerializationCapacityBytes(capacity: unknown): [bigint, bigint];
+  export function clientProgramInstalledSerializationOutputCeilings(): Readonly<{_0: number; _1: number}>;
   type SerializationOccurrence = Readonly<{_0: number; _1: number}>;
   export function clientProgramSerializationOccurrences(owner: unknown): SerializationOccurrence[];
   export function clientProgramEffectSerializationOccurrences(owner: unknown): SerializationOccurrence[];

@@ -22,6 +22,8 @@ pub fn classify_credential_http_outcome(Method, CredentialHttpEvidence) -> Crede
 
 pub fn classify_http_completion(HttpCompletion, Bool) -> Result[Unit, HttpResponseIssue]
 
+pub fn[Response, Issue] classify_write_http_projection(Bool, Result[Response, Issue]) -> WriteHttpObservation[Response, Issue]
+
 pub fn client_credential_http_admission(String, String, Bool, Double, Double, (Double, String)?, () -> (Array[(String, String)], Array[String])) -> Result[CredentialRequestTarget, CredentialHttpAdmissionIssue]
 
 pub fn credential_http_header_counts(Int32, Int32) -> Result[Unit, CredentialHttpAdmissionIssue]
@@ -45,6 +47,8 @@ pub fn decode_http_200_body(Int32, () -> BytesView) -> Result[String, HttpRespon
 pub async fn[Request, Issue] drive_http_pages((Int32) -> Result[Request?, Issue], async (Request, Int32) -> Result[Unit, Issue]) -> Result[Unit, Issue]
 
 pub async fn[Response, Charge, Completion, Issue] drive_query_http(QueryHttpPorts[Response, Charge, Completion, Issue]) -> Result[Completion, QueryHttpIssue[Issue]]
+
+pub fn http_read_poll_delay(HttpReadWaitBoundary, Int32) -> Int32?
 
 pub fn http_response_fits_limit(Int64, Int64) -> Bool
 
@@ -145,6 +149,11 @@ pub(all) enum HttpReadBudgetIssue {
   CursorCycle
 }
 
+pub(all) enum HttpReadWaitBoundary {
+  FollowUpReceived
+  ChargedResponse(Double)
+}
+
 pub(all) enum HttpResponseIssue {
   CapacityExceeded
   Cancelled
@@ -212,6 +221,12 @@ pub(all) struct Response {
   status : Int32
   headers : Array[(String, String)]
   body : Bytes
+}
+
+pub(all) enum WriteHttpObservation[Response, Issue] {
+  Classified(Response)
+  Unclassified(Issue)
+  UntypedProviderResponse(Issue)
 }
 
 // Type aliases

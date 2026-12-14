@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import crypto, {createHash, type BinaryToTextEncoding} from 'node:crypto';
 import {constants} from 'node:fs';
-import fs, {lstat, mkdtemp, open, readFile, rm, unlink, writeFile, type FileHandle} from 'node:fs/promises';
+import fs, {lstat, mkdtemp, open, rm, unlink, writeFile, type FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
-import {runInNewContext} from 'node:vm';
 
 import {physicalContentReadWindowBytes} from './publication-store-io.mjs';
 import {createPublicationObjectVerifier, type ReadFailureCarrier, type SemanticReader} from './publication-object-verifier.mjs';
@@ -38,16 +37,6 @@ const verifierModule = new URL('./publication-object-verifier.mjs', import.meta.
 const originalCreateHash = createHash;
 const originalOpen = open;
 
-// Only the frozen baseline is evaluated from Source. Current tests use the
-// emitted verifier and intercept its actual Node built-in calls.
-function historicalBody(source: string) {
-  const start = source.indexOf('  const verifyObject = async cid => {');
-  const end = source.indexOf('\n  // One bounded metadata snapshot.', start);
-  assert(start >= 0 && end > start);
-  return source.slice(start, end);
-}
-const fail = (code: string) => { throw Object.assign(new Error(code), {code}); };
-const quantity = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const state = (changes: Partial<SelectedMetadata> | undefined) => ({
   isFile: () => true, size: 4, dev: 1, ino: 2, mtimeMs: 3, ...changes,
 });
@@ -73,23 +62,15 @@ function verifierWithNodeHooks(path: string, configuration: {maxObjectBytes: num
   };
 }
 
-function fixture(source?: string, options: VerifierFixtureOptions = {}) {
-  let reads = 0, hashed = 0, closes = 0, retiredStreams = 0, createdStreams = 0;
+function fixture(options: VerifierFixtureOptions = {}) {
+  let reads = 0, hashed = 0, closes = 0;
   const chunks = (options.chunks ?? ['ab', 'cd']).map(chunk => Buffer.from(chunk));
   const destinations: ReadDestination[] = [];
   let selected = 0, offset = 0;
   const handle = {
     async stat() { return reads === 0 ? state(options.before) : state(options.after); },
     createReadStream() {
-      createdStreams++;
-      return (async function* () {
-        try {
-          for (const chunk of options.chunks ?? ['ab', 'cd']) {
-            reads++;
-            yield Buffer.from(chunk);
-          }
-        } finally { retiredStreams++; }
-      })();
+      assert.fail('Object verification must use the original bounded read');
     },
     async read(buffer: Buffer, start: number, length: number, position: number) {
       reads++;
@@ -124,15 +105,8 @@ function fixture(source?: string, options: VerifierFixtureOptions = {}) {
     },
     cidHex: () => originalCreateHash('sha256').update(options.expected ?? 'abcd').digest('hex'),
   };
-  const verify: (cid: string) => ReturnType<ReturnType<typeof createPublicationObjectVerifier>> = source === undefined ? verifierWithNodeHooks('original-object', configuration, readerDuties, hooks)
-    : runInNewContext(`(() => {${historicalBody(source)} return verifyObject;})()`, {
-      ...hooks, Buffer, constants, quantity, fail, configuration,
-      active() {}, activeSemanticReaders: readerDuties,
-      objectPath: () => 'original-object',
-    });
-  return {verify, destinations, counts: () => ({
-    reads, hashed, closes, retiredStreams, createdStreams,
-  })};
+  const verify = verifierWithNodeHooks('original-object', configuration, readerDuties, hooks);
+  return {verify, destinations, counts: () => ({reads, hashed, closes})};
 }
 const corrupt = (error: NodeJS.ErrnoException | undefined) => error?.code === 'PublicationObjectCorrupt';
 const invalid = (error: NodeJS.ErrnoException | undefined) => error?.code === 'InvalidPublicationStoreObject';
@@ -143,7 +117,7 @@ test('object verifier hashes exact declared bytes using one original read backin
     const result = await f.verify('original');
     assert.equal(result.bytes, 4);
     assert.deepEqual(f.counts(), {
-      reads: 3, hashed: 4, closes: 1, retiredStreams: 0, createdStreams: 0,
+      reads: 3, hashed: 4, closes: 1,
     });
     assert.equal(f.destinations.length, 3);
     assert(f.destinations.every(read => read.buffer === f.destinations[0]!.buffer));
@@ -152,24 +126,12 @@ test('object verifier hashes exact declared bytes using one original read backin
       [[0, 5, 0], [0, 3, 2], [0, 1, 4]]);
   });
 
-test('fixed verifier baseline hashes growing input; new guard stops before overflow hash',
+test('object verifier stops before hashing bytes beyond the declared extent',
   async () => {
-    // Byte-exact accepted-main witness, not a dependency on a private Git
-    // object or a rewritten copy of the old algorithm.
-    const original = JSON.parse(await readFile(new URL(
-      './streaming-object-read-original.fixture.json', import.meta.url,
-    ), 'utf8'));
-    assert.equal(createHash('sha256').update(original.body).digest('hex'),
-      original.sha256);
-    const previous = fixture(original.body +
-      '\n  // One bounded metadata snapshot.', {chunks: ['abc', 'def', 'ghi']});
-    await assert.rejects(previous.verify('original'), corrupt);
-    assert.equal(previous.counts().hashed, 9);
-    assert.equal(previous.counts().reads, 3);
-    const current = fixture(undefined, {chunks: ['abc', 'def', 'ghi']});
+    const current = fixture({chunks: ['abc', 'def', 'ghi']});
     await assert.rejects(current.verify('original'), corrupt);
     assert.deepEqual(current.counts(), {
-      reads: 2, hashed: 3, closes: 1, retiredStreams: 0, createdStreams: 0,
+      reads: 2, hashed: 3, closes: 1,
     });
   });
 
@@ -178,26 +140,24 @@ test('changed FD identity or size rejects before acquiring payload bytes',
     for (const before of [
       {isFile: () => false}, {ino: 99}, {size: 5}, {mtimeMs: 99},
     ]) {
-      const f = fixture(undefined, {before});
+      const f = fixture({before});
       await assert.rejects(f.verify('original'), invalid);
       assert.equal(f.counts().hashed, 0);
-      assert.equal(f.counts().createdStreams, 0);
       assert.equal(f.counts().closes, 1);
     }
   });
 
 test('empty object works; one-short, truncation and mutation remain refusals',
   async () => {
-    const empty = fixture(undefined, {
+    const empty = fixture({
       path: {size: 0}, before: {size: 0}, after: {size: 0}, chunks: [],
       maximum: 0, expected: '',
     });
     assert.equal((await empty.verify('empty')).bytes, 0);
-    const short = fixture(undefined, {maximum: 3});
+    const short = fixture({maximum: 3});
     await assert.rejects(short.verify('original'), invalid);
-    assert.equal(short.counts().createdStreams, 0);
     for (const options of [{chunks: ['ab']}, {after: {mtimeMs: 99}}]) {
-      const f = fixture(undefined, options);
+      const f = fixture(options);
       await assert.rejects(f.verify('original'), corrupt);
       assert.equal(f.counts().closes, 1);
     }
@@ -206,7 +166,7 @@ test('empty object works; one-short, truncation and mutation remain refusals',
 test('original close failure propagates and is not verifier completion',
   async () => {
     const failure = new Error('ClosePending');
-    const f = fixture(undefined, {closeFailure: failure});
+    const f = fixture({closeFailure: failure});
     await assert.rejects(f.verify('original'), error => error === failure);
     assert.equal(f.counts().closes, 1);
   });

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {kintoneManagedHttpFixturePorts} from './kintone-managed-http.fixture.mjs';
 import {createKintoneManagedSequence} from '../site/kintone-managed-sequence.mjs';
 
 type Prepare = ReturnType<typeof createKintoneManagedSequence>;
@@ -10,12 +11,13 @@ type Input = Parameters<Prepare>[0];
 const ok=<Value,>(value: Value)=>({$tag:1,_0:value});
 // Native projection and Account are explicit ports here. Real native originals
 // are exercised by kintone_managed_read_wbtest; no capacity/physical claim here.
-function fixture({complete=true,finalFormFailure=false}={}){
+function fixture({complete=true,finalFormFailure=false,httpPorts=kintoneManagedHttpFixturePorts}={}){
   const events: string[]=[],borrow={},declaration={},read={},formGrant={},verifyCurrent=async()=>{};
   const columns=Object.freeze(['$id']),rows=Object.freeze([Object.freeze([{}])]);
   let forms=0,pages=0,retired=0,previous: object={},sequence: Sequence;
   const initial=previous;
   const moon={
+    ...httpPorts,
     clientProgramKintoneAdoptManagedBorrow(original: unknown,value: unknown){assert.equal(original,declaration);assert.equal(value,borrow);return ok(read);},
     clientProgramKintoneManagedColumns(value: unknown){assert.equal(value,read);return columns;},
     clientProgramKintoneManagedFormRequest(value: unknown){assert.equal(value,read);return ok('{"app":"12"}');},
@@ -54,6 +56,17 @@ test('managed Kintone uses original borrow and generic charge/quote/consume sequ
   assert.deepEqual(f.counts(),{forms:2,pages:1,retired:0});
   assert.equal(f.sequence.retire(),true);assert.equal(f.sequence.retire(),true);assert.equal(f.counts().retired,1);
   await assert.rejects(f.sequence.read(f.context),{code:'ForeignKintoneManagedSequence'});
+});
+test('managed Kintone runs Form, page and final Form through the RelA runtime',async()=>{
+  const httpPorts=await import(new URL(
+    '../../../../_build/js/release/build/connectors_builtin_node_rela/connectors_builtin_node_rela.js',
+    import.meta.url).href);
+  const f=fixture({httpPorts});
+  await f.sequence.read(f.context);
+  assert.deepEqual(f.events,['authorize-form','quote-form','form','observation','quote-page','page','values',
+    'authorize-form','quote-form','form','observation']);
+  assert.deepEqual(f.counts(),{forms:2,pages:1,retired:0});
+  assert.equal(f.sequence.retire(),true);
 });
 test('managed Kintone cannot complete after final Form drift or invent another page beyond original maximum',async()=>{
   const drift=fixture({finalFormFailure:true});await assert.rejects(drift.sequence.read(drift.context),/FormDrift/);

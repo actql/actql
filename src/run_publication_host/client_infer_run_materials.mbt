@@ -184,7 +184,12 @@ pub fn admit_client_infer_run_materials(
   // or the composed compiler used by the ordinary Host. Syntax alone cannot
   // select its original: only a complete saved admission/Run match can do so.
   // Both candidates use this same checked input and saved Model contract.
-  let modes = if legacy_step is Some(_) { [false, true] } else { [true] }
+  let modes = if legacy_step is Some(_) &&
+    prepared_client_serialization_occurrences(input.prepared).is_empty() {
+    [false, true]
+  } else {
+    [true]
+  }
   let mut selected : ClientTaskRunMaterials? = None
   let mut first_error : ClientTaskRunMaterialsIssue? = None
   for composed in modes {
@@ -284,6 +289,39 @@ fn infer_run_materials_installed_graph(
   guard prepared_client_composed_infer_occurrence(prepared) is Some(occurrence) else {
     return Err(UnsupportedProgram)
   }
+  match prepared_client_serialization_occurrences(prepared) {
+    [] => ()
+    [(task, step)] if prepared_client_acquisition_count(prepared) == 1 => {
+      let (max_rows, max_bytes) = installed_serialization_output_ceilings()
+      let component = match
+        issue_prepared_client_acquired_serialization_plan_component(
+          prepared,
+          task,
+          step,
+          max_rows,
+          max_bytes,
+          limits.max_sequence_work,
+          prepared_client_values_sequence_limits(prepared),
+          limits.max_evidence_bytes,
+          limits.max_evidence_nodes,
+          limits.max_evidence_depth,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Serialization(Generation(issue)))
+      }
+      return issue_prepared_client_serialized_infer_plan_graph(
+        occurrence,
+        component,
+        execution,
+        limits.sequence,
+        limits.max_evidence_bytes,
+        limits.max_evidence_nodes,
+        limits.max_evidence_depth,
+        include_results=false,
+      )
+    }
+    _ => return Err(UnsupportedProgram)
+  }
   issue_installed_client_composed_infer_plan_graph(
     occurrence,
     execution,
@@ -292,6 +330,30 @@ fn infer_run_materials_installed_graph(
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
   )
+}
+
+///|
+fn original_acquired_serialized_infer_material_supported(
+  compilation : ClientTaskCompilation,
+  component : ClientSerializationPlanGraph,
+) -> Bool {
+  guard compilation.infer is None &&
+    compilation.infers is [graph] &&
+    graph.serialization is Some(original) &&
+    physical_equal(original, component) &&
+    prepared_client_acquisition_count(compilation.owner) == 1 &&
+    prepared_client_serialization_occurrences(compilation.owner) ==
+    [(component.task, component.step)] else {
+    return false
+  }
+  let (rows, bytes) = @lower.serialization_author_guards(component.barrier)
+  let (max_rows, max_bytes) = installed_serialization_output_ceilings()
+  let rows_limit = max_rows.to_int64()
+  let bytes_limit = max_bytes.to_int64()
+  component.max_rows.to_int64() ==
+  Int64::min(rows_limit, rows.unwrap_or(rows_limit)) &&
+  component.max_bytes.to_int64() ==
+  Int64::min(bytes_limit, bytes.unwrap_or(bytes_limit))
 }
 
 ///|
@@ -620,7 +682,13 @@ pub fn issue_original_client_infer_run_materials(
   guard compiled.compilation is Tasks(compilation) &&
     physical_equal(compilation.owner, prepared) &&
     !compilation.infers.is_empty() &&
-    compilation.serialization is None else {
+    (match compilation.serialization {
+      None => true
+      Some(component) =>
+        original_acquired_serialized_infer_material_supported(
+          compilation, component,
+        )
+    }) else {
     return Err(Binding(UnsupportedProgram))
   }
   match

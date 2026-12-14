@@ -36,6 +36,7 @@ const physicalExchange = `        const response = await receive({
             key,
             signal,
             maxResponseBytes,
+            responseLimits,
             binding,
             retainRunResponseOriginal,
             observeResponseBytes,
@@ -65,7 +66,7 @@ const mutations: readonly Mutation[] = [
   ['a lost Effect reply automatically resends the authorized physical write',
     physicalExchange,
     `    const physicalOptions = { ...operation, secret, ca, cert, key, signal, maxResponseBytes,
-      binding, retainRunResponseOriginal, observeResponseBytes };
+      responseLimits, binding, retainRunResponseOriginal, observeResponseBytes };
     const response = await receive(physicalOptions, fail).catch(() => receive(physicalOptions, fail));`,
     boundary, ownerCases, false, 'adapters/site-node/https-credential-resource.mjs'],
   ['an unresolved Effect is presented as successful',

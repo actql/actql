@@ -1,41 +1,46 @@
 import assert from 'node:assert/strict';
-import {open} from 'node:fs/promises';
+import fs from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
 import {join} from 'node:path';
-import {openLocalPublicationStore} from './publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 
-type Selection = {directory: string} & Record<string, unknown>;
+type Selection = Parameters<typeof openCombinedWorkspaceContent>[0];
 type Input = {selection: Selection} & (
   {cut: 'unsealed-quota'} |
-  {cut: 'before-publish'; name: string; wire: string}
+  {cut: 'before-publish'; identity: string; wire: string}
 );
 
 const input: Input = JSON.parse(process.argv[2]);
 const control = createPublicationContractControlFixture();
 if (input.cut === 'unsealed-quota') {
-  const store = await openLocalPublicationStore(input.selection, control);
+  const store = await openCombinedWorkspaceContent(input.selection);
   for (let i = 0; i < 3; i++) {
     const value = control.seal('run_invocation', JSON.stringify({version: 'actql-run-invocation/0.1',
       invocation_template_cid: 'sha256:' + String(i + 1).repeat(64),
       observation_set_cid: 'sha256:' + '4'.repeat(64)}));
-    await store.putPublicationContract(value.name, value.wire);
+    await store.putSemantic(value.wire, value.identity);
   }
   process.stdout.write(JSON.stringify(store.status()));
   process.exit(0); // Exercise recovery before Store close acknowledges the quota snapshot.
 }
 
 assert(input.cut === 'before-publish');
-let armed = false;
-const store = await openLocalPublicationStore(input.selection, control, {
-  async syncDirectory(path: string) {
-    const fd = await open(path, 'r');
-    try { await fd.sync(); } finally { await fd.close(); }
-    if (armed && path === join(input.selection.directory, 'objects')) {
+const store = await openCombinedWorkspaceContent(input.selection);
+const objectsDirectory = join(input.selection.directory, 'publication', 'objects');
+const open = fs.open;
+fs.open = async (...args) => {
+  const handle = await open(...args);
+  if (args[0] === objectsDirectory) {
+    const sync = handle.sync;
+    handle.sync = async function() {
+      await Reflect.apply(sync, this, []);
       process.stdout.write('ORIGINAL_OBJECT_DURABLE');
       process.exit(0);
-    }
-  },
-});
-armed = true;
-await store.putPublicationContract(input.name, input.wire);
+    };
+  }
+  return handle;
+};
+syncBuiltinESMExports();
+await store.putSemantic(input.wire, input.identity);
 throw Error('missing selected crash point');
