@@ -4121,6 +4121,75 @@ test "independent staged Result writers share capacity and isolate a refused app
 }
 
 ///|
+test "Native staged Result releases its allocation after its staging name fails to sync" {
+  let label = "staged-result-name-sync-failure"
+  let capacity = 4096L
+  let (store, database, state, authority, fixture, library, root) = native_result_staging_test_store(
+    label, capacity,
+  )
+  let generation = native_payload_cid(label + "-generation")
+  let staged = store
+    .begin_staged_result(
+      fixture.run_definition,
+      fixture.attempt,
+      generation,
+      @sha.hex(@utf8.encode(label + "-index")),
+      capacity,
+    )
+    .unwrap()
+  let body = b"[{\"value\":1}]"
+  staged.append(body).unwrap()
+  let directory = staged.record.directory()
+  let reservation = staged.record.reservation()
+  let usage = store.capacity_usage().unwrap()
+  assert_eq(usage.reserved_bytes, body.length().to_int64())
+  let request = @payload.prepare_publication_payload_request(
+    authority,
+    @publication.publication_contract_identity(fixture.attempt),
+    generation,
+    @publication.publication_contract_identity(fixture.definitions[0]),
+    native_payload_cid(label + "-relation"),
+    native_payload_cid(label + "-schema"),
+    @publication.publication_contract_identity(fixture.orderings[0]),
+    native_payload_cid(label + "-codec"),
+    body.length().to_int64(),
+    1L,
+  ).unwrap()
+  test_fail_root_sync(store.root, 1)
+  guard staged.seal_staged_payload(request, "sha256:" + @sha.hex(body))
+    is Err(Filesystem(@filesystem.Write(message))) else {
+    abort("expected the staging name sync to fail")
+  }
+  assert_true(message.contains("sync Store root"))
+  // The combined publication caller cancels this exact staged owner on failure.
+  staged.cancel().unwrap()
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_true(
+    database.read(RESULT_STAGING_NAMESPACE, generation) is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    database.read_capacity("publication_payload", reservation)
+    is Err(@sqlite.NotFound),
+  )
+  assert_eq(store.root.inspect_directory(directory).unwrap(), None)
+  let name = @payload.publication_payload_staging_name(request)
+  assert_eq(store.root.inspect_generation(name).unwrap(), None)
+  let output_root = store.root.private_ownership().unwrap()
+  assert_true(store.close().unwrap())
+  database.close_checked().unwrap()
+
+  let (reopened, database) = reopen_native_result_staging_test_store(
+    library, root, state, output_root, authority, capacity,
+  )
+  assert_eq(reopened.capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_eq(reopened.root.inspect_directory(directory).unwrap(), None)
+  assert_eq(reopened.root.inspect_generation(name).unwrap(), None)
+  assert_true(reopened.close().unwrap())
+  database.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
 test "sealed Result verification during recovery stops at a later cancellation window" {
   let label = "wide-staged-verification"
   let capacity = 262144L

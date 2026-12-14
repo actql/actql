@@ -63,9 +63,10 @@ fn build_job_original_record(
   if project == "." || project == ".." {
     return Err(InvalidRecord)
   }
-  let encoded = match job_component(project, limits.max_material_bytes) {
-    Ok(value) => value
-    Err(_) => return Err(Limit)
+  let encoded = match
+    @http.encode_async_query_component(project, limits.max_material_bytes) {
+    Some(value) => value
+    None => return Err(Limit)
   }
   if path != "/bigquery/v2/projects/" + encoded + "/jobs" {
     return Err(InvalidRecord)
@@ -112,17 +113,7 @@ pub fn job_original_record(
   if !job_live(value) {
     return Err(Closed)
   }
-  let first = match value.pending {
-    Some(request) =>
-      value.issued == 1 &&
-      request.sequence == 0 &&
-      request.kind is Submit &&
-      !request.attempted &&
-      !request.observed &&
-      job_original_request(value, request)
-    None => value.issued == 0 && value.next is Some(Submit)
-  }
-  if !first || value.pending_response is Some(_) {
+  if !value.progress.before_submit() {
     return Err(NotOriginalSubmit)
   }
   build_job_original_record(
@@ -215,14 +206,10 @@ pub fn job_original_record_matches_request(
   record : JobOriginalRecord,
 ) -> Bool {
   job_live(value) &&
-  job_original_request(value, request) &&
-  request.kind is Submit &&
-  request.sequence == 0 &&
-  !request.attempted &&
-  !request.observed &&
+  value.progress.matches_unattempted_submit(request.original) &&
   @catalog.query_job_reference(job_read_original(value)) ==
   @catalog.query_job_reference(record.job) &&
-  request.http_method == "POST" &&
-  request.path == record.path &&
-  request.body == Some(record.body)
+  job_request_method(request) == "POST" &&
+  job_request_path(request) == record.path &&
+  job_request_body(request) == Some(record.body)
 }

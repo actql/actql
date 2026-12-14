@@ -248,13 +248,29 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         file.current();
         return selected;
       });
-      const identity = file.stage(names.stage);
-      let started = false, done = false, failed = false, finalizing = false, sealEntered = false;
+      let finalizing = false, sealEntered = false;
+      function copy() {
+        current();
+        store.read(rows => {
+          current();
+          if (!rows.matchExact([{key, ...owned}, {key: allocation, ...ownedArea}])) return fail();
+          file.current();
+          return undefined;
+        });
+        for (;;) {
+          const done = checked(runtime.clientCopyNodeValuesResultPayload(original, file));
+          if (typeof done !== 'boolean') return fail();
+          current();
+          if (done) return;
+        }
+      }
       async function seal<Binding>(confirm: (row: Row, physical: SealedFile) => Binding, signal?: AbortSignal) {
-        if (!done || failed || finalizing) return fail();
+        if (finalizing) return fail();
+        finalizing = true;
+        file.stage(names.stage);
+        copy();
         signal?.throwIfAborted();
         current();
-        finalizing = true;
         const physical = await file.finalize(names.object, digest, signal);
         signal?.throwIfAborted();
         current();
@@ -276,30 +292,6 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         return Object.freeze({material, point: key, name: names.object, row, physical, binding, prepared});
       }
       return Object.freeze({
-        identity,
-        copyNext() {
-          if (done || failed) return fail();
-          current();
-          try {
-            if (!started) {
-              store.read(rows => {
-                current();
-                if (!rows.matchExact([{key, ...owned}, {key: allocation, ...ownedArea}])) return fail();
-                file.current();
-                return undefined;
-              });
-              started = true;
-            }
-            const doneWriting = checked(runtime.clientCopyNodeValuesResultPayload(original, file));
-            if (typeof doneWriting !== 'boolean') return fail();
-            if (doneWriting) current();
-            done = doneWriting;
-            return done;
-          } catch (primary) {
-            failed = true;
-            throw primary;
-          }
-        },
         async sealResult(limits: WireLimits, signal?: AbortSignal): Promise<SealedNodeValuesPayload> {
           try {
             return await seal((row, physical) => {
@@ -310,7 +302,7 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
               return binding;
             }, signal);
           } catch (cause) {
-            if (!signal?.aborted) throw cause;
+            if (sealEntered && !signal?.aborted) throw cause;
             let pending = true;
             let cleanupError: unknown;
             let reader: Reader | undefined;

@@ -82,8 +82,16 @@ const strategyTypesOutput = loading === 'selected'
   ? join(root, 'adapters', adapter, 'strategy.generated.d.mts') : undefined;
 const installationOutput = join(root, 'adapters', adapter, 'installations.generated.mjs');
 const installationTypesOutput = join(root, 'adapters', adapter, 'installations.generated.d.mts');
-const compiledSlackList = withInstallations && selection?.some(entry => entry.name === 'slack')
-  ? join(sourceRoot, 'connectors/slack/catalog/users_list.generated.mbt') : undefined;
+const declaredLists = [
+  {connector: 'notion', input: 'user-list-request.json', name: 'notion_users_list', file: 'users_list'},
+  {connector: 'slack', input: 'users-list.json', name: 'slack_users_list', file: 'users_list'},
+  {connector: 'slack', input: 'channels-list.json', name: 'slack_channels_list', file: 'channels_list'},
+  {connector: 'slack', input: 'conversations-list.json', name: 'slack_conversations_list', file: 'conversations_list'},
+].filter(list => withInstallations && selection?.some(entry => entry.name === list.connector)).map(list => ({
+  name: list.name,
+  input: join(sourceRoot, 'connectors', list.connector, list.input),
+  output: join(sourceRoot, 'connectors', list.connector, 'catalog', list.file + '.generated.mbt'),
+}));
 const portableSources = !withInstallations ? [] : (selection ?? []).flatMap(entry => {
   if (entry.portableAcquisitionPackage === undefined) return [];
   const directory = join(sourceRoot, 'connectors', entry.name, entry.portableAcquisitionPackage);
@@ -103,8 +111,8 @@ const declaredReads = buildInputs === undefined ? installations.flatMap(entry =>
     output: join(sourceRoot, entry.providerBundle, 'read_requests.generated.mbt')}];
 }) : [];
 const outputs = [output, ...portableSources.map(entry => entry.output),
+  ...declaredLists.map(list => list.output),
   ...declaredReads.map(entry => entry.output),
-  ...(compiledSlackList === undefined ? [] : [compiledSlackList]),
   ...(strategyTypesOutput === undefined ? [] : [strategyTypesOutput]),
   ...(withInstallations ? [installationOutput, installationTypesOutput] : []),
   join(sourceRoot, assembly, 'moon.pkg'),
@@ -134,8 +142,8 @@ for (let index = 0; index < outputs.length; index++) {
     }
   }
 }
-if (compiledSlackList !== undefined) {
-  checkDeclaredList(join(sourceRoot, 'connectors/slack/users-list.json'), compiledSlackList, 'slack_users_list', write);
+for (const {input, output, name} of declaredLists) {
+  checkDeclaredList(input, output, name, write);
 }
 for (const entry of declaredReads) checkDeclaredReadRequests(entry.input, entry.output, write);
 if (buildInputs === undefined && installations.some(entry =>

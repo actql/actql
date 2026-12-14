@@ -13,11 +13,7 @@ fn channel_limits() -> @list.DecodeLimits {
 
 ///|
 fn channel_project(text : String) -> Result[SlackListPage, @list.ListIssue] {
-  project_slack_list(
-    channels_definition(),
-    @utf8.encode(text),
-    channel_limits(),
-  )
+  project_slack_list(slack_channels, @utf8.encode(text), channel_limits())
 }
 
 ///|
@@ -31,7 +27,7 @@ test "Slack channels preserve original topic purpose booleans and exact int64 wi
   assert_eq(
     @list.rows_wire(
       page.data,
-      @list.column_names(channels_definition().spec)[:],
+      @list.column_names(slack_channels.spec)[:],
       8192,
       100,
       8,
@@ -103,7 +99,7 @@ test "Slack channel missing observations remain nullable and terminal cursors st
     assert_eq(
       @list.rows_wire(
         page.data,
-        @list.column_names(channels_definition().spec)[:],
+        @list.column_names(slack_channels.spec)[:],
         1024,
         100,
         8,
@@ -169,7 +165,7 @@ test "Slack channel exact cumulative cell and response budgets are not per row a
     max_value_nodes: 16,
     max_value_text_bytes: 4,
   }
-  assert_true(project_slack_list(channels_definition(), raw, bound) is Ok(_))
+  assert_true(project_slack_list(slack_channels, raw, bound) is Ok(_))
   for
     limited in [
       { ..bound, max_bytes: raw.length() - 1, },
@@ -180,11 +176,10 @@ test "Slack channel exact cumulative cell and response budgets are not per row a
       { ..bound, max_depth: 1, },
     ] {
     assert_true(
-      project_slack_list(channels_definition(), raw, limited)
-      is Err(BudgetExceeded),
+      project_slack_list(slack_channels, raw, limited) is Err(BudgetExceeded),
     )
   }
-  let page = project_slack_list(channels_definition(), raw, bound).unwrap()
+  let page = project_slack_list(slack_channels, raw, bound).unwrap()
   assert_eq(
     @list.rows_wire(page.data, ["id", "id"][:], 100, 10, 4),
     Err(InvalidSelection("id")),
@@ -201,7 +196,7 @@ test "Slack channel exact cumulative cell and response budgets are not per row a
 
 ///|
 test "Slack channel checked schema separates count int64 from created timestamp and permission" {
-  let schema = @list.schema_wire(channels_definition().spec, 8192, 1000, 16).unwrap()
+  let schema = @list.schema_wire(slack_channels.spec, 8192, 1000, 16).unwrap()
   assert_true(
     schema.contains("\"member_count\":{\"nullable\":true,\"type\":\"int64\"}"),
   )
@@ -209,7 +204,7 @@ test "Slack channel checked schema separates count int64 from created timestamp 
     schema.contains("\"created\":{\"nullable\":true,\"type\":\"timestamp\"}"),
   )
   assert_eq(
-    @list.facts_wire(channels_definition().spec),
+    @list.facts_wire(slack_channels.spec),
     "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}",
   )
 }
