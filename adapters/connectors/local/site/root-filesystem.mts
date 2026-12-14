@@ -1,7 +1,17 @@
+import type {clientReopenNodeRootFile} from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
 import {isAbsolute} from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {isNodeStoreOwnerArtifact} from '../../../host-common/sqlite-transaction.mjs';
+
+const require = createRequire(import.meta.url);
+// Retained generation observations are synchronous. Ordinary file listing can
+// still load this adapter before the linked MoonBit package is available.
+function reopenOperation() {
+  return (require('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js') as
+    {clientReopenNodeRootFile: typeof clientReopenNodeRootFile}).clientReopenNodeRootFile;
+}
 
 type NativeMethods = Readonly<{
   openFileRoot(path: string): unknown;
@@ -312,11 +322,13 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
               pathComponents(directory.name).length !== 1 || pathComponents(file.name).length !== 1 ||
               file.bytes < 0n || file.bytes > BigInt(bounds.maxFileBytes)) fail('InvalidLocalFileReadLimits');
           const allocation = acquire('openFileDirectory', root, directory.name, 1);
-          const opened = acquire('openRootFile', root, file.name);
-          const area = readMetadata(call('fileRootStat', allocation.original));
-          const generation = readMetadata(call('fileRootStat', opened.original));
-          if (area.dev !== directory.device || area.ino !== directory.inode ||
-              generation.dev !== file.device || generation.ino !== file.inode || generation.size !== file.bytes) {
+          const {opened, area, metadata: generation} = reopenOperation()(
+            {device: file.device, inode: file.inode, size: file.bytes},
+            () => acquire('openRootFile', root, file.name),
+            opened => ({opened,
+              area: readMetadata(call('fileRootStat', allocation.original)),
+              metadata: readMetadata(call('fileRootStat', opened.original))}));
+          if (area.dev !== directory.device || area.ino !== directory.inode) {
             fail('LocalFileOriginalChanged');
           }
           const assertCurrent = (): undefined => {
@@ -349,11 +361,10 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
             fail('LocalFileBytesLimit');
           }
           return execute(async () => {
-            const file = openPath(components);
-            const metadata = readMetadata(call('fileRootStat', file.original));
-            if (metadata.dev !== device || metadata.ino !== inode || metadata.size !== size) {
-              fail('LocalFileOriginalChanged');
-            }
+            const {file, metadata} = reopenOperation()(
+              {device, inode, size},
+              () => openPath(components),
+              file => ({file, metadata: readMetadata(call('fileRootStat', file.original))}));
             function assertCurrent(): undefined {
               check();
               if (stopping || released) fail('LocalFileReadClosing');

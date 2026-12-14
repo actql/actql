@@ -145,7 +145,7 @@ typedef struct {
   char *error;
   unsigned char *chunk;
   int32_t diagnostic_ceiling;
-  int32_t open_failure_kind;
+  int32_t open_stat_kind;
   int32_t chunk_length;
   int64_t offset;
   uint64_t device;
@@ -158,11 +158,6 @@ typedef struct {
   int32_t close_result;
   char *close_error;
 } actql_native_filesystem_reader;
-
-enum {
-  ACTQL_READER_OPEN_READ_FAILURE = 1,
-  ACTQL_READER_OPEN_GENERATION_MISMATCH = 2
-};
 
 struct actql_native_private_file_projection {
   actql_native_filesystem_root *root;
@@ -2534,17 +2529,10 @@ int32_t actql_native_filesystem_root_result_directory_acquired(
   return root == NULL ? 0 : root->result_directory_acquired;
 }
 
-static int32_t actql_native_filesystem_reader_close_once(
-  actql_native_filesystem_reader *reader
-);
-
 void *actql_native_filesystem_open_reader(
   actql_native_filesystem_root *root,
   moonbit_bytes_t name,
-  int32_t length,
-  uint64_t device,
-  uint64_t inode,
-  int64_t size
+  int32_t length
 ) {
   actql_native_filesystem_reader *reader = moonbit_make_external_object(
     actql_native_filesystem_reader_finalize,
@@ -2553,12 +2541,8 @@ void *actql_native_filesystem_open_reader(
   memset(reader, 0, sizeof(*reader));
   reader->fd = -1;
   reader->diagnostic_ceiling = root == NULL ? 0 : root->diagnostic_ceiling;
-  reader->open_failure_kind = ACTQL_READER_OPEN_READ_FAILURE;
   reader->root = root;
   if (root != NULL) moonbit_incref(root);
-  reader->device = device;
-  reader->inode = inode;
-  reader->size = size;
   if (root == NULL || root->fd < 0) {
     actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "Store root is unavailable");
     return reader;
@@ -2568,7 +2552,7 @@ void *actql_native_filesystem_open_reader(
     actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "object name allocation failed");
     return reader;
   }
-  if (!actql_valid_file_component(name_text, (size_t)length) || size < 0) {
+  if (!actql_valid_file_component(name_text, (size_t)length)) {
     free(name_text);
     actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "invalid object generation");
     return reader;
@@ -2583,33 +2567,50 @@ void *actql_native_filesystem_open_reader(
   struct stat status;
   if (fstat(reader->fd, &status) != 0) {
     int stat_error = errno;
-    actql_native_filesystem_reader_close_once(reader);
     actql_replace_bounded_errno_error(&reader->error, reader->diagnostic_ceiling, "inspect committed file", stat_error);
     return reader;
   }
-  if (!S_ISREG(status.st_mode) ||
-      !actql_exact_generation(&status, device, inode, size)) {
-    reader->open_failure_kind = ACTQL_READER_OPEN_GENERATION_MISMATCH;
-    actql_native_filesystem_reader_close_once(reader);
-    actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "generation mismatch");
-    return reader;
-  }
-  reader->ready = true;
-  reader->open_failure_kind = 0;
+  reader->device = (uint64_t)status.st_dev;
+  reader->inode = (uint64_t)status.st_ino;
+  reader->size = (int64_t)status.st_size;
+  reader->open_stat_kind = S_ISREG(status.st_mode) ? 1 : 2;
   return reader;
+}
+
+int32_t actql_native_filesystem_reader_open_stat_kind(
+  actql_native_filesystem_reader *reader
+) {
+  return reader->open_stat_kind;
+}
+
+uint64_t actql_native_filesystem_reader_open_device(
+  actql_native_filesystem_reader *reader
+) {
+  return reader->device;
+}
+
+uint64_t actql_native_filesystem_reader_open_inode(
+  actql_native_filesystem_reader *reader
+) {
+  return reader->inode;
+}
+
+int64_t actql_native_filesystem_reader_open_size(
+  actql_native_filesystem_reader *reader
+) {
+  return reader->size;
+}
+
+void actql_native_filesystem_reader_ack_open(
+  actql_native_filesystem_reader *reader
+) {
+  reader->ready = true;
 }
 
 int32_t actql_native_filesystem_reader_ready(
   actql_native_filesystem_reader *reader
 ) {
   return reader != NULL && reader->ready && reader->fd >= 0;
-}
-
-// Original physical open disposition, independent of fallible diagnostic text.
-int32_t actql_native_filesystem_reader_open_failure_kind(
-  actql_native_filesystem_reader *reader
-) {
-  return reader == NULL ? ACTQL_READER_OPEN_READ_FAILURE : reader->open_failure_kind;
 }
 
 moonbit_bytes_t actql_native_filesystem_reader_error(

@@ -11,6 +11,7 @@ import {createHash} from 'node:crypto';
 import {createOwnedScratch, type OwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {openLocalFileRoot} from './root-filesystem.mjs';
 import {prepareLocalPayloadArea} from './root-payload-area.mjs';
+import {prepareLocalPayloadReader} from './root-payload-reader.mjs';
 import {prepareLocalFileWrite} from './root-file-writer.mjs';
 import {prepareLocalStoredContentWrite} from './root-stored-content-writer.mjs';
 import {openLocalPublicationStore} from '../../../store-local/publication-store.mjs';
@@ -699,8 +700,10 @@ test('observes exact payload content without returning bytes and fences the same
     digest: 'sha256:' + createHash('sha256').update(payload).digest('hex')};
   reads = 0;
   const foreign = openReader();
-  await assert.rejects(foreign.observeContent(name, {...expected, inode: expected.inode + 1n}),
-    {code: 'LocalFileOriginalChanged'});
+  const supplied = {...expected, inode: expected.inode + 1n};
+  const reopening = foreign.observeContent(name, supplied);
+  supplied.inode = expected.inode;
+  await assert.rejects(reopening, {code: 'LocalFileOriginalChanged'});
   assert.equal(reads, 0);
   assert.equal(foreign.close().pending, false);
 
@@ -772,6 +775,39 @@ test('reads a fragmented Result with the existing custody checks', async t => {
   } finally {
     assert.equal(reader.close().pending, false);
     assert.equal(root.close().pending, false);
+  }
+});
+
+test('reopens the retained Result generation and rejects a same-size replacement', async () => {
+  const path = directory('retained-result-generation');
+  const allocation = 'allocation';
+  const name = 'result';
+  const payload = Buffer.from('retained bytes');
+  mkdirSync(join(path, allocation));
+  writeFileSync(join(path, name), payload);
+  const rootStat = lstatSync(path, {bigint: true});
+  const directoryStat = lstatSync(join(path, allocation), {bigint: true});
+  const fileStat = lstatSync(join(path, name), {bigint: true});
+  const original = {
+    directory: {name: allocation, device: directoryStat.dev, inode: directoryStat.ino},
+    file: {name, device: fileStat.dev, inode: fileStat.ino, bytes: fileStat.size},
+  };
+  const openReader = () => prepareLocalPayloadReader(native, path,
+    {device: rootStat.dev, inode: rootStat.ino}, () => undefined);
+  const current = openReader();
+  try {
+    assert.equal(current.observeGeneration(original, payload.length).assertCurrent(), undefined);
+  } finally {
+    assert.equal((await current.close()).pending, false);
+  }
+  renameSync(join(path, name), join(path, 'original-result'));
+  writeFileSync(join(path, name), payload);
+  const changed = openReader();
+  try {
+    assert.throws(() => changed.observeGeneration(original, payload.length), {code: 'LocalFileOriginalChanged'});
+    assert.deepEqual(readFileSync(join(path, name)), payload);
+  } finally {
+    assert.equal((await changed.close()).pending, false);
   }
 });
 

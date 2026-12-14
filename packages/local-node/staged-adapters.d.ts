@@ -65,6 +65,11 @@ declare module '*/adapters/host-node/embedded-local.mjs' {
 }
 
 declare module '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' {
+  export function clientReopenNodeRootFile<File, Observation extends {
+    metadata: Readonly<{dev: bigint; ino: bigint; size: bigint}>;
+  }>(expected: Readonly<{device: bigint; inode: bigint; size: bigint}>,
+    open: () => File, stat: (file: File) => Observation): Observation;
+
   export function clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
   // The clean TypeScript prepare runs before MoonBit emits this module. Use
   // the same narrow runtime ports as the installed adapters and their tests.
