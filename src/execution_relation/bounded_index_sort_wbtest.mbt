@@ -138,3 +138,38 @@ test "bounded index sort stops within an advance before charging another step" {
   assert_eq(execution.reported_work, 4L)
   assert_true(cleanup_bounded_index_sort(execution))
 }
+
+///|
+test "numeric index entries keep stable order and release keys for either merge parity" {
+  for count in [0, 1, 4, 5, 8, 9] {
+    let entries = numeric_sort_entries(count)
+    let execution = start_bounded_index_sort_stepped(
+      @bounded.control(),
+      count,
+      (left, right) => Ok(Some(left % 3 - right % 3)),
+      numeric_entries=Some(entries),
+    ).unwrap()
+    let mut sorted = None
+    for _ in 0..<256 {
+      match advance_bounded_index_sort(execution, 1).unwrap() {
+        BoundedIndexSortContinue => ()
+        BoundedIndexSortComplete(indices) => {
+          sorted = Some(indices)
+          break
+        }
+        _ => fail("numeric index sort did not complete")
+      }
+    }
+    let expected = []
+    for key in 0..<3 {
+      for row in 0..<count {
+        if row % 3 == key {
+          expected.push(row)
+        }
+      }
+    }
+    assert_eq(sorted.unwrap(), expected)
+    assert_true(cleanup_bounded_index_sort(execution))
+    assert_true(entries.rows.is_empty())
+  }
+}

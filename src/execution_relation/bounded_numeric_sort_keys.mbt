@@ -2,7 +2,7 @@
 /// Resolve up to two numeric sort terms into physical source columns once.
 /// The sealed table stays with the original ProducerRead throughout the sort.
 fn prepare_borrowed_numeric_sort_reader(
-  state : BoundedBindingRowsState,
+  state : BoundedBindingRowsState, entries : NumericSortEntries,
 ) -> ((Int32, Int32) -> Double?)? {
   guard state.input is CompletedBindingInput(read) &&
     !read.bound.output.completion.readmitted &&
@@ -68,10 +68,22 @@ fn prepare_borrowed_numeric_sort_reader(
     PresenceTable(_) => return None
   }
   Some((row, term) => {
-    if producer_read_available(read) {
-      key(row, if term == 0 { first } else { second })
+    // Preserve the availability check on every operand, including cache hits.
+    // Missing operands still fail at the comparison that first needs them.
+    if !producer_read_available(read) {
+      return None
+    }
+    let entry = entries.rows[row]
+    if term == 0 {
+      if entry.first is None {
+        entry.first = key(row, first)
+      }
+      entry.first
     } else {
-      None
+      if entry.second is None {
+        entry.second = key(row, second)
+      }
+      entry.second
     }
   })
 }

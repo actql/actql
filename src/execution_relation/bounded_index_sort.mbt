@@ -7,10 +7,38 @@ priv enum BoundedIndexSortPhase {
 }
 
 ///|
+priv struct NumericSortEntry {
+  mut index : Int32
+  mut first : Double?
+  mut second : Double?
+}
+
+///|
+/// One reserved merge array uses entries that also hold the source row's keys.
+/// A merge changes the index in an entry without moving that entry's keys.
+priv struct NumericSortEntries {
+  mut from_entries : Bool
+  mut rows : Array[NumericSortEntry]
+}
+
+///|
+fn numeric_sort_entries(count : Int32) -> NumericSortEntries {
+  // Start on the side that leaves the final permutation in the Int32 array.
+  let mut width = count - 1
+  let mut from_entries = false
+  while width > 0 {
+    from_entries = !from_entries
+    width = width >> 1
+  }
+  { from_entries, rows: [], }
+}
+
+///|
 priv struct BoundedIndexSortState {
   count : Int32
   compare : (Int32, Int32) -> Result[Int32?, RowIssue]
   before_step : (() -> Bool)?
+  numeric_entries : NumericSortEntries?
   mut phase : BoundedIndexSortPhase
   mut source : Array[Int32]
   mut target : Array[Int32]
@@ -36,6 +64,14 @@ priv enum BoundedIndexSortPoll {
   BoundedIndexSortComplete(Array[Int32])
   BoundedIndexSortFailed(RowIssue)
   BoundedIndexSortStopped(@bounded.StopReason)
+}
+
+///|
+fn bounded_sort_source_index(state : BoundedIndexSortState, slot : Int32) -> Int32 {
+  match state.numeric_entries {
+    Some(entries) if entries.from_entries => entries.rows[slot].index
+    _ => state.source[slot]
+  }
 }
 
 ///|
@@ -69,8 +105,12 @@ fn bounded_index_sort_step(
           state.phase = PrepareRun
           continue
         }
-        state.source.push(state.source.length())
-        state.target.push(0)
+        let row = state.source.length()
+        state.source.push(row)
+        match state.numeric_entries {
+          Some(entries) => entries.rows.push({ index: row, first: None, second: None, })
+          None => state.target.push(0)
+        }
         used += 1
         progress += 1
       }
@@ -80,9 +120,14 @@ fn bounded_index_sort_step(
           return @bounded.Complete(state.source, progress, used)
         }
         if state.start >= state.count {
-          let previous = state.source
-          state.source = state.target
-          state.target = previous
+          match state.numeric_entries {
+            Some(entries) => entries.from_entries = !entries.from_entries
+            None => {
+              let previous = state.source
+              state.source = state.target
+              state.target = previous
+            }
+          }
           state.start = 0
           if state.width > state.count / 2 {
             state.width = state.count
@@ -115,7 +160,10 @@ fn bounded_index_sort_step(
           true
         } else {
           match
-            (state.compare)(state.source[state.left], state.source[state.right]) {
+            (state.compare)(
+              bounded_sort_source_index(state, state.left),
+              bounded_sort_source_index(state, state.right),
+            ) {
             Ok(Some(value)) => value <= 0
             Ok(None) => {
               used += 1
@@ -125,12 +173,24 @@ fn bounded_index_sort_step(
             Err(issue) => return @bounded.Failed(issue, progress, used + 1)
           }
         }
-        if choose_left {
-          state.target[state.output] = state.source[state.left]
+        let source_slot = if choose_left {
+          let slot = state.left
           state.left += 1
+          slot
         } else {
-          state.target[state.output] = state.source[state.right]
+          let slot = state.right
           state.right += 1
+          slot
+        }
+        let index = bounded_sort_source_index(state, source_slot)
+        match state.numeric_entries {
+          Some(entries) =>
+            if entries.from_entries {
+              state.source[state.output] = index
+            } else {
+              entries.rows[state.output].index = index
+            }
+          None => state.target[state.output] = index
         }
         state.output += 1
         used += 1
@@ -150,6 +210,7 @@ fn start_bounded_index_sort_stepped(
   count : Int32,
   compare : (Int32, Int32) -> Result[Int32?, RowIssue],
   before_step~ : (() -> Bool)? = None,
+  numeric_entries~ : NumericSortEntries? = None,
 ) -> BoundedIndexSort? {
   if count < 0 {
     return None
@@ -158,6 +219,7 @@ fn start_bounded_index_sort_stepped(
     count,
     compare,
     before_step,
+    numeric_entries,
     phase: Initialize,
     source: [],
     target: [],
@@ -176,6 +238,9 @@ fn start_bounded_index_sort_stepped(
     value => {
       value.source = []
       value.target = []
+      if value.numeric_entries is Some(entries) {
+        entries.rows = []
+      }
       true
     },
     _ => true,

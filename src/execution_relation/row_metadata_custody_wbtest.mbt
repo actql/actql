@@ -30,6 +30,7 @@ test "row metadata custody survives cancellation and delayed sort cleanup" {
   assert_true(held >= 2)
   let cleanup_calls = Ref(0)
   let child_state : BoundedIndexSortState = {
+    numeric_entries: None,
     count: 1,
     compare: (_, _) => Ok(Some(0)),
     before_step: None,

@@ -795,10 +795,12 @@ fn binding_sort_comparison_result(
 ///|
 fn bounded_binding_sort_comparator(
   state : BoundedBindingRowsState,
-) -> (Int32, Int32) -> Result[Int32?, RowIssue] {
+  count : Int32,
+) -> ((Int32, Int32) -> Result[Int32?, RowIssue], NumericSortEntries?) {
   if state.sort_kernel is Some(kernel) && @lower.kernel_is_sort(kernel) {
-    if prepare_borrowed_numeric_sort_reader(state) is Some(read_key) {
-      return (left, right) => {
+    let entries = numeric_sort_entries(count)
+    if prepare_borrowed_numeric_sort_reader(state, entries) is Some(read_key) {
+      let compare = (left, right) => {
         compare_borrowed_numeric_sort_keys(
           read_key,
           state.comparison,
@@ -808,12 +810,13 @@ fn bounded_binding_sort_comparator(
           right,
         )
       }
+      return (compare, Some(entries))
     }
     let read_cell = stable_binding_sort_reader(state.input)
     let positional_at = term => {
       bounded_binding_sort_positional_count(state, term)
     }
-    fn(left, right) {
+    let compare = fn(left, right) {
       bounded_row_comparison_step_with(
         state.comparison,
         state.sort_orders,
@@ -827,8 +830,9 @@ fn bounded_binding_sort_comparator(
       )
       |> binding_sort_comparison_result
     }
+    (compare, None)
   } else {
-    fn(left, right) {
+    let compare = fn(left, right) {
       bounded_row_comparison_step(
         state,
         left,
@@ -837,6 +841,7 @@ fn bounded_binding_sort_comparator(
       )
       |> binding_sort_comparison_result
     }
+    (compare, None)
   }
 }
 
@@ -2218,10 +2223,11 @@ fn bounded_binding_rows_step(
           !reserve_slots(state.workspace, count * 2) {
           return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
         }
+        let (compare, numeric_entries) = bounded_binding_sort_comparator(state, count)
         state.sort_execution = start_bounded_index_sort_stepped(
           state.engine,
           count,
-          bounded_binding_sort_comparator(state),
+          compare,
           before_step=Some(() => {
             if !(state.available)() {
               state.sort_input_unavailable = true
@@ -2229,6 +2235,7 @@ fn bounded_binding_rows_step(
             }
             state.comparison.phase != -1 || spend_control(state.control, 1)
           }),
+          numeric_entries~,
         )
         guard state.sort_execution is Some(_) else {
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
