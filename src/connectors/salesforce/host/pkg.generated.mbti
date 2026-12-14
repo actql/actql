@@ -18,8 +18,6 @@ pub fn accept_managed_query_page(ManagedQuery, String, Bytes) -> Result[@catalog
 
 pub fn cancel_managed_query(ManagedQuery) -> Bool
 
-pub async fn[Response, Charge, Completion, Issue] drive_query_http(QueryHttpPorts[Response, Charge, Completion, Issue]) -> Result[Completion, QueryHttpIssue[Issue]]
-
 pub fn effect_capture_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, @source_value.ParseLimits, @catalog.ListLimits, @catalog.DescribeLimits, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, recovery_input_bytes? : Int32, recovery_source_nodes? : Int32?, recovery_preflight? : Bool, named_source_geometry? : @source_value.JsonSourceGeometry?) -> Array[@execution_relation.ExecutionCapacity]?
 
 pub fn effect_construction_profile(@catalog.WriteBodyLimits, @catalog.WriteRequestLimits, @catalog.TargetObservationLimits, @catalog.WriteCollectionResponseLimits, @catalog.DescribeLimits, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
@@ -153,28 +151,6 @@ pub(all) enum ManagedQueryIssue {
   Values(@execution_relation.ManagedOutputValueIssue)
   Closed
   Incomplete
-}
-
-pub(all) enum QueryHttpIssue[Issue] {
-  Host(Issue)
-  Rejected
-  Incomplete
-}
-
-pub(all) struct QueryHttpPorts[Response, Charge, Completion, Issue] {
-  next_path : () -> Result[String?, Issue]
-  send : async (String, QueryRequestPosition) -> Result[Response, Issue]
-  accepted : (Response) -> Result[Bool, Issue]
-  charge : async (Response) -> Result[Charge, Issue]
-  consume : async (String, Int32, Response, Charge) -> Result[Unit, Issue]
-  complete : () -> Result[Bool, Issue]
-  finish : () -> Result[Completion, Issue]
-  interrupt : () -> Result[Unit, Issue]
-}
-
-pub(all) enum QueryRequestPosition {
-  Initial
-  Next(Int32)
 }
 
 type SalesforceReadPreparation

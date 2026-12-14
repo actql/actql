@@ -181,6 +181,39 @@ test "short column name refusal keeps the same multibyte prefix debit" {
 }
 
 ///|
+test "numeric output holds both slots until its own byte-limit step" {
+  for limit in [6, 7] {
+    let source = export_fixture(capture_fixture())
+    let stream = prepare_completed_output_export(
+      source,
+      2,
+      stream_value_limits(),
+      { ..row_wire_limits(), max_bytes: limit, },
+      64,
+    ).unwrap()
+    // The first key completes at byte six. Its number has a separate step.
+    for _ in 0..<12 {
+      assert_eq(advance_completed_output_export(stream, 1, 3).unwrap().steps, 1)
+    }
+    let cursor = stream.pending_row.unwrap()
+    assert_eq(cursor.workspace.live, 3)
+    let emitted = advance_completed_output_export(stream, 1, 3)
+    assert_eq(completed_output_export_poll_steps(stream), 1)
+    if limit == 6 {
+      assert_true(emitted is Err(Wire(Encoding(@encode.OutputLimit))))
+      assert_eq(cursor.workspace.live, 0)
+    } else {
+      assert_true(emitted.unwrap().batch is None)
+      assert_eq(cursor.workspace.live, 1)
+    }
+    cancel_completed_output_export(stream)
+    assert_eq(cursor.workspace.live, 0)
+    assert_true(stream.source is None && stream.pending_row is None)
+    assert_true(completed_output_available(source))
+  }
+}
+
+///|
 test "row export cancellation and revocation clear private roots not the producer" {
   for revoke in [false, true] {
     for stop in [1, 3, 12, 15, 17, 31] {

@@ -48,8 +48,10 @@ export function resultBody(jobId: string,{rows=[['a1',decimal38,'down'],['a2','0
   ...(token===undefined?{}:{pageToken:token})}));
 }
 
-export async function originalBigQueryRowOwner({selectedFields = fields} = {}) {
-  const descriptionLimits = moon.clientProgramBigQueryDescriptionLimits(4096, 1000,
+export async function originalBigQueryRowOwner({selectedFields = fields, requestId = randomUUID(),
+  maxResponseBytes = 4096, transferCapacity = 24000n}: {selectedFields?: typeof fields;
+    requestId?: string; maxResponseBytes?: number; transferCapacity?: bigint} = {}) {
+  const descriptionLimits = moon.clientProgramBigQueryDescriptionLimits(maxResponseBytes, 1000,
     16, 16, 4096, 4096);
   const declarationLimits = moon.clientProgramBigQueryDeclarationLimits(200000,
     20000, 32, 1, 3);
@@ -89,12 +91,11 @@ export async function originalBigQueryRowOwner({selectedFields = fields} = {}) {
   const acquisition = moon.clientProgramBigQueryReadAcquisition(prepared);
   // Explicit test units, not normal product prices. This is the same ledger
   // and original run consumed by the physical driver, never a second root.
-  const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 24000n as CapacityBytes,
+  const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, transferCapacity as CapacityBytes,
     100000000n as CapacityBytes, 100000000n as CapacityBytes, 0));
-  const requestId = randomUUID();
   const run = checked(moon.clientProgramRowSourceStartAccounted(acquisition,
-    requestId, () => true, ledger, 24000n as CapacityBytes, 4096n as CapacityBytes));
-  checked(moon.clientProgramRowSourceBegin(run, 4096, 2, 2, undefined));
+    requestId, () => true, ledger, transferCapacity as CapacityBytes, BigInt(maxResponseBytes) as CapacityBytes));
+  checked(moon.clientProgramRowSourceBegin(run, maxResponseBytes, 2, 2, undefined));
   return {prepared, acquisition, run, ledger, requestId, requirement,
     originals: {description, declaration, declared, environment, program,
       descriptionLimits, declarationLimits, registry,

@@ -127,7 +127,7 @@ test('BigQuery normal generated table selects the real source role without an in
 test('BigQuery domain facade preserves original acquisition Job and request callbacks',async t=>{
   const f=await fixture(t),description=Object.freeze({}),declaration=Object.freeze({}),prepared=Object.freeze({}),acquisition=Object.freeze({});
   const names=['ReadDeclarationConstructionCapacity','DescriptionLimits','DeclarationLimits','DescribeTable','GenerateReadDeclaration','PrepareRead','ReadAcquisition','OriginalJob',
-    'BorrowRead','QueryLimits','PrepareJob','NextRequest','RequestMaterial','AttemptRequest','ChargeResponse','AcceptResponse','RecordDecoderRefusal',
+    'RunHttp','BorrowRead','QueryLimits','PrepareJob','NextRequest','RequestMaterial','AttemptRequest','ChargeResponse','AcceptResponse','RecordDecoderRefusal',
     'RecordResponseLoss','JobComplete','JobRemoteDone','JobOriginal','ReadUsage','InterruptRead','RetireReadBorrow','BindReadTransport',
     'JobRecordLimits','JobOriginalRecord','JobOriginalRecordWire','JobOriginalRecordMatchesRequest','JobReadMatchesRowRun'];
   const moon: Record<string, Stub>=Object.fromEntries(names.map(n=>['clientProgramBigQuery'+n,()=>assert.fail('unexpected runtime use '+n)]));
