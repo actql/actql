@@ -1,7 +1,8 @@
 // Inert diagnostics of the existing dispatch Owner and SAME Journal frame.
 // No product module is re-executed, arbitrary Error text inspected, input checked,
 // execution state changed or cleanup/current authority issued here.
-import {originalDispatchFailureSnapshot} from '../host-common/dispatch-failure-observation.mjs';
+import {originalDispatchFailureSnapshot, originalPublicationCapacityFailure}
+  from '../host-common/dispatch-failure-observation.mjs';
 import {types as nodeTypes} from 'node:util';
 
 // Only fixed internal and system codes may appear in retained CI evidence.
@@ -317,6 +318,11 @@ function failureCauseExplanation(cause: string, describeCause?: DescribeCause) {
     return typeof value === 'string' && value.length > 0 && value.length <= rowFailureExplanationUnits
       ? value : undefined;
   } catch { return undefined; }
+}
+
+export function dispatchPublicationCapacityFailure(error: unknown) {
+  return originalPublicationCapacityFailure(failureData(error, 'primaryFailure')) ??
+    originalPublicationCapacityFailure(error);
 }
 
 export function publicBudgetFailureMessage(error: unknown, describeCause?: DescribeCause) {
