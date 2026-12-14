@@ -5,4 +5,5 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/physical_resources" @resources,
+  "actql/actql/physical_operations" @physical,
 }
