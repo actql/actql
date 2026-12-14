@@ -225,6 +225,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     verify: (grant: unknown) => boolean, ledger: unknown, transferredBytes: bigint, executionBytes: bigint): unknown;
   export function clientProgramRowSourceBegin(run: unknown, maxPageBytes: number, maxPageRows: number,
     maxCaptureRows: number, referenceIssuer: unknown): unknown;
+  export function clientProgramRowSourceBeginPhysicalAttempt(run: unknown): unknown;
   export function clientProgramRowSourceFinish(run: unknown): unknown;
   export function clientProgramRowSourceCaptureBegin(run: unknown): unknown;
   export function clientProgramRowSourceCaptureAdvance(run: unknown, quantum: number): unknown;

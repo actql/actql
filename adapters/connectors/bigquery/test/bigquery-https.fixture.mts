@@ -164,7 +164,8 @@ export async function bigqueryHttpsFixture(t: TestContext, {accountOutcome = 'al
     authorizationFor: async (sequence: number) => ({grant, scope, useId: `bq-${row!.requestId}-${sequence}`}),
     credential: {control, journal, ca, resolveSecret: async () => {
       state.resolutions++; await state.resolve?.(); return 'bigquery-fixture-secret';
-    }}, verifyRead, withOriginalJob};
+    }}, verifyRead, withOriginalJob,
+    beginPhysicalAttempt() { checked(moon.clientProgramRowSourceBeginPhysicalAttempt(frame.run)); }};
   return {root, moon, state, row, frame, scope, grant, control, journal, options,
     writeAccount, read: (overrides?: Partial<ReadOptions>) => readBigQuerySqlApi({...options, ...overrides})};
 }
