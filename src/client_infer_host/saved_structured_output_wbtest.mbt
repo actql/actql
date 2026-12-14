@@ -6,7 +6,7 @@ let structured_raw_configuration : String =
 fn structured_raw_fixture_profile() -> @environment.ModelResponseProfile {
   async_response_profile(
     task_cid="sha256:96ac9b2a06dae7a547aba6db6011d92bf6649a8832f65b1b986068b9561c8b31",
-    profile_cid="sha256:0475472264a9a557131a3d11b83d92af8a9e5e916fed38c2d19a148dd6c8d519",
+    profile_cid="sha256:0a6cf15bb792e99838495be5fc3c723d308a8cc798bbe02dcf5974affc6c0340",
   )
 }
 
