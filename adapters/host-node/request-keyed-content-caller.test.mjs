@@ -13,6 +13,7 @@ import {openLocalFileRoot,physicalReadChild} from '../connectors/local/site/root
 import {installNodeContentRun} from './installed-content-run.mjs';
 import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mjs';
 import {constructRequestDomain} from './ordinary-source-model-materials.mjs';
+import {returnManagedCaptureInventory} from './embedded-local.mjs';
 
 // Actual Local constructor -> Host bag -> Request manager -> runtime port.
 // Core nominal/Resource/current interfaces are explicit fixture ports. This is
@@ -25,9 +26,9 @@ function method(file, name, ports) {
     for(const value of Object.values(n)){if(Array.isArray(value))value.forEach(walk);else if(value&&typeof value==='object')walk(value);}};
   walk(parse(s,{ecmaVersion:'latest',sourceType:'module'}));assert(selected,name);
   const registration = register === undefined ? '' : s.slice(register.start,register.end);
-  return Function('constructRequestDomain', ...Object.keys(ports),
+  return Function('constructRequestDomain', 'returnManagedCaptureInventory', ...Object.keys(ports),
     `const pendingRunRegistrations=new Set();${registration}\nreturn ({${s.slice(selected.start,selected.end)}}).${name};`
-  )(constructRequestDomain, ...Object.values(ports));
+  )(constructRequestDomain, returnManagedCaptureInventory, ...Object.values(ports));
 }
 const fail=code=>{throw Object.assign(new Error(code),{code});},ok=value=>({$tag:1,_0:value});
 async function fixture({failurePhase,failure,failKeyedRead,hostRetirement=false,requestPlanOnly=false}={}) {

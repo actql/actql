@@ -1403,7 +1403,7 @@ function retainedManagedCaptureInventory(originals: HostStartupOriginals, run: E
       preparedProgram: prepared, sourceSelection, installedContracts, serialization}));
 }
 
-function returnManagedCaptureInventory(run: EmbeddedComputeRun) {
+export function returnManagedCaptureInventory(run: EmbeddedComputeRun) {
   const original = run.captureInputInventory;
   if (original !== undefined) {
     (run.runtime as PreparationRuntime & CaptureInventoryRuntime).clientProgramReturnCaptureInputInventory(original);
