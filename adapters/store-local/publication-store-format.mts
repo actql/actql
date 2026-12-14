@@ -18,7 +18,7 @@ type OpeningCause = Readonly<OpeningFailureFields> | null | undefined;
 // The explicit profile publisher initializes these directories before any Run.
 export const publicationStoreWorkDirectories = [
   'objects', 'contracts', 'staging', 'prepared-custody', 'effect-capture-custody', 'prepared-schemas',
-  'attempts', 'deliveries', 'manifest-reads', 'indexes', 'retention-extensions', 'metadata-inventories',
+  'attempts', 'deliveries', 'indexes', 'retention-extensions', 'metadata-inventories',
   'metadata-deletions', 'physical-holdings', 'physical-holding-deletions', 'deletions', 'clocks',
 ] as const;
 
