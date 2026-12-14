@@ -180,21 +180,22 @@ export function checkDeclaredList(input: string, output: string, name: string, w
   else if (readFileSync(output, 'utf8') !== generated) throw new Error(`StaleDeclaredList: ${output}`);
 }
 
-// Provider request DATA that binds one admitted path segment. The templated
-// part belongs to the provider's original identifier check.
+// The caller supplies any admitted path segment and dynamic query values.
 export function checkDeclaredReadRequests(input: string, output: string, write: boolean) {
   const original: unknown = JSON.parse(readFileSync(input, 'utf8'));
   const invalid = () => new Error(`InvalidDeclaredReadRequests: ${input}`);
   if (original === null || typeof original !== 'object' || Array.isArray(original) ||
       Object.keys(original).length === 0) throw invalid();
   const methods = {GET: 'Get', POST: 'Post'} as const;
+  const segmentPath = /^\/(?:[A-Za-z0-9_-]+\/)+\{id\}(?::[A-Za-z][A-Za-z0-9]*)?(?:\/[A-Za-z0-9_-]+)*$/u;
   const functions = Object.entries(original).map(([name, request]) => {
     if (!/^[a-z][a-z0-9_]*$/u.test(name) ||
-        !fields(request, ['method', 'path', 'query', 'queryInPath']) ||
+        !fields(request, ['method', 'path', 'query', 'queryInPath'], ['parameters']) ||
         (request.method !== 'GET' && request.method !== 'POST') ||
         typeof request.path !== 'string' ||
-        !/^\/(?:[A-Za-z0-9_-]+\/)+\{id\}(?::[A-Za-z][A-Za-z0-9]*)?$/u.test(request.path) ||
-        typeof request.queryInPath !== 'boolean' || !Array.isArray(request.query)) throw invalid();
+        !(fixedPath.test(request.path) || segmentPath.test(request.path)) ||
+        typeof request.queryInPath !== 'boolean' || !Array.isArray(request.query) ||
+        (Object.hasOwn(request, 'parameters') && (!Array.isArray(request.parameters) || request.queryInPath))) throw invalid();
     const names = new Set<string>();
     const query: [string, string][] = request.query.map(pair => {
       if (!Array.isArray(pair) || pair.length !== 2 || !text(pair[0]) ||
@@ -202,21 +203,43 @@ export function checkDeclaredReadRequests(input: string, output: string, write: 
       names.add(pair[0]);
       return [pair[0], pair[1]];
     });
-    const [prefix, suffix] = request.path.split('{id}');
+    const parameters = (Array.isArray(request.parameters) ? request.parameters : []).map(parameter => {
+      if (!fields(parameter, ['name', 'optional']) || !text(parameter.name) ||
+          !identifier.test(parameter.name) || names.has(parameter.name) ||
+          typeof parameter.optional !== 'boolean') throw invalid();
+      names.add(parameter.name);
+      return {name: parameter.name, optional: parameter.optional};
+    });
+    const hasSegment = segmentPath.test(request.path);
+    const [prefix, suffix = ''] = request.path.split('{id}');
     const target = request.queryInPath && query.length
       ? suffix + '?' + query.map(([key, value]) => key + '=' + encodeURIComponent(value)).join('&')
       : suffix;
     const pairs = request.queryInPath ? [] : query;
-    const result = '(@http.Method, String, Array[(String, String)])';
-    const definition = `fn ${name}_http_read(id : String) -> ${result} {`;
+    const returnTypes = ['@http.Method', 'String', 'Array[(String, String)]'];
+    const result = `(${returnTypes.join(', ')})`;
+    const args = [...(hasSegment ? ['id : String'] : []),
+      ...parameters.map(({optional}, index) => `parameter_${index} : String${optional ? '?' : ''}`)];
+    let definition = `fn ${name}_http_read(${args.join(', ')}) -> ${result} {`;
+    if (definition.length > 80) {
+      definition = args.length === 0
+        ? `fn ${name}_http_read() -> (\n${returnTypes.map(type => `  ${type},\n`).join('')}) {`
+        : `fn ${name}_http_read(\n${args.map(arg => `  ${arg},\n`).join('')}) -> ${result} {`;
+    }
+    const path = hasSegment ? 'prefix + id + suffix' : 'prefix + suffix';
     return [
       '///|',
-      definition.length <= 80 ? definition : `fn ${name}_http_read(\n  id : String,\n) -> ${result} {`,
+      definition,
       `  let prefix = ${JSON.stringify(prefix)}`,
       `  let suffix = ${JSON.stringify(target)}`,
       ...pairs.map(([, value], index) => `  let value_${index} = ${JSON.stringify(value)}`),
       `  let query = [${pairs.map(([key], index) => `(${JSON.stringify(key)}, value_${index})`).join(', ')}]`,
-      `  (${methods[request.method]}, prefix + id + suffix, query)`,
+      ...parameters.flatMap(({name, optional}, index) => optional ? [
+        `  if parameter_${index} is Some(value) {`,
+        `    query.push((${JSON.stringify(name)}, value))`,
+        '  }',
+      ] : [`  query.push((${JSON.stringify(name)}, parameter_${index}))`]),
+      `  (${methods[request.method]}, ${path}, query)`,
       '}',
     ].join('\n');
   });
