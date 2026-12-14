@@ -157,3 +157,24 @@ test "unavailable response growth keeps the minimum refusal and charges the rece
   @row_host.close_accounted_row_run(run).unwrap()
   assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 3L)
 }
+
+///|
+test "a second streamed response exceeding the total remains an actual transfer limit" {
+  let (_, acquisition) = row_page_acquisition()
+  let ledger = provider_capacity_ledger(acquisition)
+  let run = provider_capacity_start(acquisition, ledger, "stream-total-limit")
+  @row_host.begin_row_run(run, 128, 10, 10).unwrap()
+  let borrow = @row_host.borrow_row_run_responses(run, acquisition).unwrap()
+  @row_host.bind_row_run_response_borrow_cleanup(borrow, () => true).unwrap()
+  @row_host.begin_row_run_streamed_transfer(borrow, 3L).unwrap()
+  @row_host.observe_row_run_streamed_transfer(borrow, 2L).unwrap()
+  let first = @row_host.seal_row_run_streamed_transfer(borrow, 2L).unwrap()
+  @row_host.consume_row_run_response_charge(run, first).unwrap()
+  @row_host.begin_row_run_streamed_transfer(borrow, 3L).unwrap()
+  assert_true(
+    @row_host.observe_row_run_streamed_transfer(borrow, 2L)
+    is Err(ActualLimitReached),
+  )
+  assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 4L)
+  @row_host.close_accounted_row_run(run).unwrap()
+}

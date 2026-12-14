@@ -138,15 +138,16 @@ test('the public REST Source sends the original cursor on the next page', async 
   assert.deepEqual(exchanges.map(exchange => exchange.path), ['/v1/customers', '/v1/customers?after=page-2']);
 });
 
-test('the public REST Source rejects a response that actually exceeds its byte ceiling', async t => {
+test('the public REST Source rejects an oversized second page before a third send', async t => {
   const body = smallReply().body.padEnd(257, ' ');
   assert.equal(Buffer.byteLength(body), 257);
   const {run, exchanges} = await start(t, 'rest-actual-limit', {
-    response: () => ({status: 200, body}),
+    response: attempt => ({status: 200, body: attempt === 1
+      ? JSON.stringify({data: [row], next_cursor: 'page-2'}) : body}),
   });
   const outcome = await expectRun(run, 'failed');
   assert.equal(outcome.result_available, false);
-  assert.equal(exchanges.length, 1);
+  assert.deepEqual(exchanges.map(exchange => exchange.path), ['/v1/customers', '/v1/customers?after=page-2']);
 });
 
 async function startSlack(t: TestContext, {largeCeiling = false, retry = false} = {}) {
