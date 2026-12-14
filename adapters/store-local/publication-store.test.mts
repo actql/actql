@@ -9511,55 +9511,6 @@ test('Content holdings share bytes without merging their custody or extending re
     assert.equal(setup.store.status().reservedBytes, 0);
   });
 
-test('physical Transfer holding survives reopen and reclaims exact objects',
-  async t => {
-    const setup = await fixture(t);
-    const values = ['alpha', '日本語'];
-    const prepared = [];
-    for (const value of values) {
-      prepared.push(await preparePhysical(setup.store, value));
-    }
-    const holdingCid = digest('transfer holding a');
-    const record = physicalHolding(
-      holdingCid,
-      digest('physical manifest a'),
-      prepared.map(object => ({cid: object.cid, byte_count: object.bytes})),
-    );
-    const committed = await setup.store.commitPhysicalHolding(
-      record,
-      prepared.map(object => object.prepared),
-    );
-    assert.equal(committed.created, true);
-    assert.equal(setup.store.status().storedBytes, 14);
-    assert.equal(setup.store.status().objectCount, 2);
-    assert.equal(prepared.every(object =>
-      object.prepared.status().pending === false), true);
-
-    await setup.store.close();
-    const reopened = await openLocalPublicationStore(
-      setup.configuration,
-      contractControl,
-    );
-    t.after(async () => { await reopened.close(); });
-    assert.deepEqual(await reopened.inspectPhysicalHolding(holdingCid), record);
-    const received = [];
-    for (let index = 0; index < values.length; index++) {
-      const chunks: Buffer[] = [];
-      await reopened.consumePhysicalHolding(
-        holdingCid,
-        index,
-        chunk => chunks.push(Buffer.from(chunk)),
-      );
-      received.push(Buffer.concat(chunks).toString('utf8'));
-    }
-    assert.deepEqual(received, values);
-    const retired = await reopened.retirePhysicalHolding(holdingCid);
-    assert.equal(retired.deleted, true);
-    assert.equal(retired.cleanup.status().pending, false);
-    assert.equal(reopened.status().storedBytes, 0);
-    assert.equal(reopened.status().objectCount, 0);
-  });
-
 for (const namespace of ['remote-transfer', 'content']) {
 test(`visible physical holdings retry directory durability before success (${namespace})`,
   async t => {
@@ -9638,45 +9589,6 @@ test(`visible physical holdings retry directory durability before success (${nam
     assert.equal(store.status().storedBytes, 0);
   });
 }
-
-test('independent Transfer holdings share bytes but release independently',
-  async t => {
-    const {store} = await fixture(t);
-    const first = await preparePhysical(store, 'shared');
-    const firstRecord = physicalHolding(
-      digest('transfer holding first'),
-      digest('physical manifest shared'),
-      [{cid: first.cid, byte_count: first.bytes}],
-    );
-    await store.commitPhysicalHolding(firstRecord, [first.prepared]);
-
-    const second = await preparePhysical(store, 'shared');
-    const secondRecord = physicalHolding(
-      digest('transfer holding second'),
-      digest('physical manifest shared'),
-      [{cid: second.cid, byte_count: second.bytes}],
-    );
-    await store.commitPhysicalHolding(secondRecord, [second.prepared]);
-    assert.equal(store.status().storedBytes, 6);
-    assert.equal(store.status().objectCount, 1);
-
-    assert.equal((await store.retirePhysicalHolding(
-      firstRecord.holding_cid,
-    )).deleted, true);
-    assert.equal(store.status().storedBytes, 6);
-    const chunks: Buffer[] = [];
-    await store.consumePhysicalHolding(
-      secondRecord.holding_cid,
-      0,
-      chunk => chunks.push(Buffer.from(chunk)),
-    );
-    assert.equal(Buffer.concat(chunks).toString('utf8'), 'shared');
-    assert.equal((await store.retirePhysicalHolding(
-      secondRecord.holding_cid,
-    )).deleted, true);
-    assert.equal(store.status().storedBytes, 0);
-    assert.equal(store.status().objectCount, 0);
-  });
 
 test('sealed Transfer holding is reused without uploading source again',
   async t => {

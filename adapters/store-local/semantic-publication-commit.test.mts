@@ -475,6 +475,85 @@ test('current Store recovers the exact chunked Content bytes in another process'
   passed = true;
 });
 
+async function prepareTransferObject(store: Store, value: string) {
+  const bytes = Buffer.from(value, 'utf8');
+  const writer = store.createPreparedObjectWriter(bytes.byteLength);
+  await writer.append(bytes);
+  return writer.seal(cid(bytes));
+}
+
+function transferHolding(identifier: string, manifestCid: string,
+    objects: readonly Readonly<{cid: string; bytes: number}>[]) {
+  return {version: 'actql-local-physical-holding/0.1', namespace: 'remote-transfer',
+    holding_cid: cid(identifier), manifest_cid: manifestCid,
+    objects: objects.map(object => ({cid: object.cid, byte_count: object.bytes}))};
+}
+
+test('current Store recovers a physical Transfer holding and retires its exact objects', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-transfer-holding-reopen-'));
+  const selected = configuration(directory);
+  let store = await openCombinedWorkspaceContent(selected);
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original Transfer holding retained at ${directory}`);
+  });
+  const values = ['alpha', '日本語'];
+  const prepared = [];
+  for (const value of values) prepared.push(await prepareTransferObject(store, value));
+  const record = transferHolding('transfer holding a', cid('physical manifest a'), prepared);
+  assert.equal((await store.commitPhysicalHolding(record, prepared.map(object => object.prepared))).created, true);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 14, objectCount: 2});
+  assert.equal(prepared.every(object => object.prepared.status().pending === false), true);
+
+  assert.equal(await store.close(), true);
+  store = await openCombinedWorkspaceContent(selected);
+  assert.deepEqual(await store.inspectPhysicalHolding(record.holding_cid), record);
+  const received = [];
+  for (let index = 0; index < values.length; index++) {
+    const chunks: Buffer[] = [];
+    await store.consumePhysicalHolding(record.holding_cid, index, chunk => { chunks.push(Buffer.from(chunk)); });
+    received.push(Buffer.concat(chunks).toString('utf8'));
+  }
+  assert.deepEqual(received, values);
+  const retired = await store.retirePhysicalHolding(record.holding_cid);
+  assert.equal(retired.deleted, true);
+  assert.equal(retired.cleanup?.status().pending, false);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('current Store charges shared Transfer bytes once and releases each holding independently', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-transfer-holding-shared-'));
+  const store = await openCombinedWorkspaceContent(configuration(directory));
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original shared Transfer holdings retained at ${directory}`);
+  });
+  const manifest = cid('physical manifest shared');
+  const first = await prepareTransferObject(store, 'shared');
+  const firstRecord = transferHolding('transfer holding first', manifest, [first]);
+  await store.commitPhysicalHolding(firstRecord, [first.prepared]);
+  const second = await prepareTransferObject(store, 'shared');
+  const secondRecord = transferHolding('transfer holding second', manifest, [second]);
+  await store.commitPhysicalHolding(secondRecord, [second.prepared]);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 6, objectCount: 1});
+
+  assert.equal((await store.retirePhysicalHolding(firstRecord.holding_cid)).deleted, true);
+  assert.equal(store.status().storedBytes, 6);
+  const chunks: Buffer[] = [];
+  await store.consumePhysicalHolding(secondRecord.holding_cid, 0, chunk => { chunks.push(Buffer.from(chunk)); });
+  assert.equal(Buffer.concat(chunks).toString('utf8'), 'shared');
+  assert.equal((await store.retirePhysicalHolding(secondRecord.holding_cid)).deleted, true);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
 test('semantic metadata shares one acknowledged dirty and sealed quota lifetime across durable preparations', async t => {
   const directory=await mkdtemp(join(tmpdir(),'actql-semantic-quota-lifetime-'));
   let store: Store | undefined, header: string | undefined;
