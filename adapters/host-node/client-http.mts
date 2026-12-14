@@ -705,10 +705,11 @@ export function createClientHttpHandler({
           // The shared owner confirms sink completion before issuing and
           // persisting its receipt and succeeded record. Only their successful
           // return authorizes HTTP EOF; failure destroys the partial response.
-          requestLifetime?.beforeReply();
-          // A closed response cannot acknowledge the original native end.
-          // Settle its transport failure so the same Request can finish.
-          await acknowledgeResponse(response, ack => { finishResponse(response, undefined, ack); });
+          // A saved receipt can return without invoking the sink at all.
+          await acknowledgeResponse(response, ack => {
+            begin();
+            finishResponse(response, undefined, ack);
+          });
           try {observeConsumed?.();}
           catch { /* Observation cannot change an acknowledged delivery. */ }
         } finally { observer.release(); }
