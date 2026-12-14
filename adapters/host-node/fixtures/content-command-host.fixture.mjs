@@ -24,7 +24,8 @@ import {contentCommandFixture} from './content-command.fixture.mjs';
 import {canonical, cid, resource, token} from './file-listing-source.fixture.mjs';
 
 export async function openContentCommandHost({scratch, generated, keys, entrance,
-  allowSourceRead = true, allowAttachmentRead = false, fault, modelInstallation, llm, hostCapacityPolicy,
+  allowSourceRead = true, allowAttachmentRead = false, allowCheckpointReview = false,
+  fault, modelInstallation, llm, hostCapacityPolicy,
   faultInjection, modelApprovalRequired = false, generatedCommand = false,
   onPrepareContent, prepareContentChild, originalContentValue, installEffects = true, observeResultReadStatus}) {
   const content = JSON.parse(generated.description.wire);
@@ -358,6 +359,7 @@ export async function openContentCommandHost({scratch, generated, keys, entrance
         }, faultInjection),
         reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: owner,
           publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
+        ...(allowCheckpointReview ? {reviewReaders: [owner]} : {}),
         hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
         observe: (event, detail) => events.push({event, detail})}};
   let client, server, host, previousCertificates;
