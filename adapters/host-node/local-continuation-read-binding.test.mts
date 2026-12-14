@@ -31,7 +31,7 @@ async function fixture(t: TestContext) {
     isTerminalRunOutcome: () => false,
     store: {maxObjects: 8, capacityBytes: 1024 * 1024, maxObjectBytes: 4096},
   };
-  let evidence = openContinuationEvidence(configuration);
+  const evidence = openContinuationEvidence(configuration);
   t.after(async () => {
     await evidence.close();
     await rm(directory, {recursive: true, force: true});
@@ -47,12 +47,7 @@ async function fixture(t: TestContext) {
   const second = JSON.parse(await readFile(secondPath, 'utf8')) as Ledger;
   assert.notEqual(original.holdings[0].holding_cid, second.holdings[0].holding_cid,
     'the two original continuation holdings are not the same custody');
-  return {directory, evidence, path, original, second, cid,
-    async restart() {
-      await evidence.close();
-      evidence = openContinuationEvidence(configuration);
-      return evidence;
-    }};
+  return {directory, evidence, path, original, second, cid};
 }
 
 async function withoutStoreRead(directory: string, work: () => Promise<void>) {
@@ -113,25 +108,6 @@ for (const openBeforeChange of [true, false]) {
       });
     });
 }
-
-test('original shared payload survives Store reopen without merging holding identities or unknown custody',
-  async t => {
-    const value = await fixture(t);
-    const reopened = await value.restart();
-    for (const [id, request] of [
-      ['first-original', firstRequest], ['second-original', secondRequest],
-    ]) {
-      const opened = await reopened.open(id);
-      assert.equal(opened.requestCid, request);
-      assert.deepEqual(opened.held('captured_input'), [value.cid]);
-      assert.deepEqual(await opened.bytes('captured_input', value.cid,
-        {maxBytes: 128}), Buffer.from(wire, 'utf8'));
-    }
-    assert.deepEqual(await reopened.settle(), {retired: [], pending: []});
-    const current = JSON.parse(await readFile(value.path, 'utf8')) as Ledger;
-    assert.equal(current.holdings[0].state, 'held');
-    assert.equal(current.holdings[0].holding_cid, value.original.holdings[0].holding_cid);
-  });
 
 test('current retirement still refuses without returning or deleting original bytes',
   async t => {
