@@ -184,13 +184,15 @@ pub fn hubspot_project_http_update(
   if status - status != 0.0 || status != status.floor() {
     throw_hubspot_http_error("InvalidHubSpotWriteObservation")
   }
-  let provider_status = if status == 200.0 { 200 } else { 0 }
-  match
-    @catalog.project_record_write_success(
-      request, provider_status, body, max_bytes, max_nodes, max_depth, max_rows,
-    ) {
-    Err(_) => hubspot_unclassified_http_update()
-    Ok(response) => {
+  let success_status = status == 200.0
+  let provider_status = if success_status { 200 } else { 0 }
+  let projected = @catalog.project_record_write_success(
+    request, provider_status, body, max_bytes, max_nodes, max_depth, max_rows,
+  )
+  match @http.classify_write_http_projection(success_status, projected) {
+    Unclassified(_) | UntypedProviderResponse(_) =>
+      hubspot_unclassified_http_update()
+    Classified(response) => {
       let expected = expected_target()
       guard @catalog.record_write_response_count(response) == 1 &&
         @catalog.record_write_response_result(response, 0)
