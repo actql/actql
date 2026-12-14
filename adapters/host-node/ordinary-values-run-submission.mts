@@ -34,17 +34,17 @@ type FirstWrite = ReturnType<typeof installNodeValuesPlanFirstWrite>;
 type ModelPlan = Parameters<FirstWrite['model']>[0];
 type ContentPlan = Parameters<FirstWrite['content']>[0];
 type CapturedTaskPlan = Parameters<FirstWrite['capturedTask']>[0];
-type PreparedSources = Awaited<ReturnType<typeof prepareConfiguredSourceInputs>>;
+type PreparedSources = Awaited<ReturnType<typeof prepareConfiguredSourceInputs>> & Pick<Parameters<Start>[3], 'keyedSource'>;
 type SelectModelJournal = NonNullable<Parameters<Start>[3]['selectModelJournal']>;
 type AuthorizeStart = Parameters<Parameters<ReturnType<typeof installNodeValuesDispatchReservation>>[0]['authorizeRunStart']>[0];
 type StopFacts = Parameters<typeof bindNodeValuesDispatch>[3];
 type BoundPlan = Readonly<{requested: object; managedRun: object}> & (
   | Readonly<{plan: ValuesPlan; compilation: object; model?: undefined; terminal?: undefined}>
-  | Readonly<{plan: ContentPlan; terminal: true; model?: undefined;
+  | Readonly<{plan: ContentPlan; terminal: true; model?: undefined; keyedContentAcquisition?: unknown;
       journalMaterial?: object; prepareSources?: () => Promise<PreparedSources>}>
   | Readonly<{plan: CapturedTaskPlan; capturedTask: Parameters<FirstWrite['capturedTask']>[2];
       prepareSources(): Promise<PreparedSources>; terminal?: undefined; model?: undefined}>
-  | Readonly<{plan: ModelPlan; model: true; terminal?: undefined;
+  | Readonly<{plan: ModelPlan; model: true; terminal?: undefined; keyedContentAcquisition?: unknown;
       prepareSources(): Promise<PreparedSources>}>
 );
 type InstalledPolicy = NonNullable<Parameters<typeof sourceFreeValuesPlan>[0]['installedValuesPolicy']>;
@@ -305,7 +305,9 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     }, original.failPreDispatch === undefined ? undefined :
       reserved => original.failPreDispatch!(submission, reserved, current, policy));
     void start(submission, requested, {ref, runDefinition: definition},
-      {plan, managedRun, valuesDispatch, ...dispatchSources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
+      {plan, managedRun, valuesDispatch, ...dispatchSources,
+        keyedContentAcquisition: bound.terminal === true || bound.model === true ? bound.keyedContentAcquisition : undefined,
+        ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
         ...(sampleProfile === undefined ? {} : {combinedDebugEntry: true, sampleProfile,
           retainedDebugEntry: retained?.debug?.entry}),
         ...(publication === undefined ? {} :

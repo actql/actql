@@ -594,6 +594,8 @@ pub fn client_captured_content_holding_cid(ClientCapturedContent) -> String?
 
 pub fn client_captured_content_identity(ClientCapturedContent) -> String
 
+pub fn client_captured_content_reference_node_limit() -> Int32
+
 pub fn client_captured_content_storage(ClientCapturedContent) -> (String, String, String, Int32)
 
 pub fn client_captured_content_wire(ClientCapturedContent) -> String
@@ -1457,6 +1459,8 @@ pub fn client_keyed_request_wire(ClientKeyedRequest, Int32, Int32, Int32) -> Res
 pub fn client_keyed_run_journal_current(ClientKeyedRunJournalWrite, Bytes) -> Bool
 
 pub fn client_keyed_run_journal_usage(ClientKeyedRunJournalWrite, ClientJournalPhysicalCapacity, Int64, Int64) -> ClientJournalPhysicalCapacity?
+
+pub fn client_keyed_serialization_row_bounds(ClientSerializationPlanGraph, ClientKeyedAcquisition, Int32, Int32) -> (Int32, Int32)?
 
 pub fn client_keyed_source_response_encoding(ClientKeyedRequest) -> String?
 

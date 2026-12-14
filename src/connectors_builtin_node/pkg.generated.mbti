@@ -2898,6 +2898,8 @@ pub fn client_program_installed_json_source_reader_profile(Int32, Int32) -> Arra
 
 pub fn client_program_installed_json_source_reader_profile__js(Int32, Int32) -> FixedArray[Int32]?
 
+pub fn client_program_installed_keyed_serialization_output_demand(@client_local_host.ClientInstalledManagedKeyedPreparation) -> (@execution_relation.ExecutionCapacity, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32)?
+
 pub fn client_program_installed_keyed_source_read_acquisition(@client_local_host.ClientInstalledKeyedSourceRead) -> Result[@client_row_source_host.RowKeyedAcquisition, @client_local_host.ClientInstalledSourceReadIssue]
 
 pub fn client_program_installed_keyed_source_read_check_current(@client_local_host.ClientInstalledKeyedSourceRead) -> Result[Unit, @client_local_host.ClientInstalledSourceReadIssue]
@@ -3299,6 +3301,8 @@ pub fn client_program_issue_installed_effect_keyed_invocation(@client_local_host
 pub fn client_program_issue_installed_effect_multi_captured_invocation(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, ClientLocalEffectHost, @run_publication_host.ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@query_planning.QueryRequirement], Array[String], Array[String], String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @client_local_host.ClientClosedValuesPreparationIssue]
 
 pub fn client_program_issue_installed_effect_multi_captured_invocation__js(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, ClientLocalEffectHost, @run_publication_host.ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, FixedArray[@execution_query.CapturedInputSource], FixedArray[@execution_query.CapturedSourceRelationIdentity], FixedArray[@query_planning.QueryRequirement], FixedArray[String], FixedArray[String], String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @client_local_host.ClientClosedValuesPreparationIssue]
+
+pub fn client_program_issue_installed_keyed_serialization_journal_materials(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, () -> Bool, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
 
 pub fn client_program_issue_installed_keyed_source_effect_local_result_artifact(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, @run_publication_host.ClientEffectKeyedSourceUnit, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @client_local_host.ClientEffectUnitPreparationIssue]
 
@@ -4455,6 +4459,8 @@ pub fn client_program_original_explanation_facts_wire(@client_local_host.ClientO
 pub fn client_program_original_explanation_plan_wire(@client_local_host.ClientOriginalExplanationCapture) -> Result[String, @client_local_host.ClientOriginalExplanationCaptureIssue]
 
 pub fn client_program_original_infer_capture_inventory_capacity(@client_infer_host.Execution, @model_execution.OriginalModelPublicationCapacity) -> Result[(Int32, Int64, Int64), @client_infer_host.Issue]
+
+pub fn client_program_original_infer_observation_workspace(@client_infer_host.Execution, Int32, Int32, Int32) -> Result[Int64, @client_infer_host.Issue]
 
 pub fn client_program_original_infer_publication_execution_bytes(@model_execution.OriginalModelPublicationCapacity) -> Int64
 

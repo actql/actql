@@ -1338,10 +1338,11 @@ function publicationControl(moon: RuntimeBindings) {
     },
     withNodeCapturedTaskJournalOriginals<Value extends SynchronousRuntimeData>(
       compiled: CompiledRun, definition: unknown, use: (compiled: object, definition: object) => Value,
+      kind: 'tasks' | 'serialization' = 'tasks',
     ): Value {
       const value = compiledRunTokens.get(compiled);
       const originalDefinition = token(definition);
-      if (compiled.kind !== 'tasks' || typeof value !== 'object' || value === null ||
+      if (compiled.kind !== kind || typeof value !== 'object' || value === null ||
           typeof originalDefinition !== 'object' || originalDefinition === null) {
         throw new TypeError('Foreign Client captured Task original');
       }
