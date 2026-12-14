@@ -17,44 +17,21 @@ const requestCid = `sha256:${'2'.repeat(64)}`;
 // Ledger or derive a new token, current cut, response or dispatch grant.
 const wire = '["actql-original-ledger-state/0.1",["17","2","3","11","7003","3002"],["17","0","0","0","0","0","0","7003","3002","7003"],["0","0","0"],null,[["0","0","0"],["0","0","0"],["0","0","0"]],"-3",["1","0","0",true,true,false,"reading",true],["-1","0","3","2",true,false,null,null,[false,false,false],null],[["-2","0","7000","3000",true,false,null,null,[false,false,false],null]],[],[]]';
 
-async function fixture(t, {current = {status: 'waiting_checkpoint'}} = {}) {
+async function fixture(t, current) {
   const state = await mkdtemp(join(tmpdir(), 'actql-model-state-storage-'));
   t.after(() => rm(state, {recursive: true, force: true}));
   await createPrivateEvidenceKey(state);
   const key = await loadPrivateEvidenceKey(state);
-  const observations = {current};
-  const open = () => openContinuationEvidence({stateDirectory: state,
+  const evidence = openContinuationEvidence({stateDirectory: state,
     ...key, contractControl: runtimeCore(moon).publicationControl,
-    preparation: () => observations.current,
+    preparation: () => current,
     isTerminalRunOutcome: runtime.runOutcomeTerminal});
-  let evidence = open();
   t.after(() => evidence.close());
-  return {state, observations, get evidence() { return evidence; },
-    async restart() { await evidence.close(); evidence = open(); },
-    ledgerPath: id => join(state, 'attempts', `${id}.json`)};
+  return {state, evidence, ledgerPath: id => join(state, 'attempts', `${id}.json`)};
 }
 
-test('Original Model state role preserves custody without exact release evidence', async t => {
-  const f = await fixture(t);
-  const [cid] = await f.evidence.hold(owner, requestCid, [{name: role, wire}]);
-  for (const status of ['running', 'waiting_checkpoint', 'resuming',
-    'needs_reconciliation', 'succeeded', 'failed', 'cancelled', 'unknown']) {
-    f.observations.current = {status: 'run_created', runStatus: status};
-    const result = await f.evidence.settle();
-    assert.deepEqual(result, {retired: [], pending: []});
-    assert.equal((await (await f.evidence.open(owner)).bytes(role, cid)).toString(), wire);
-  }
-  // Missing observation after restart or an abandoned preparation is not an
-  // original Model/token release acknowledgement.
-  f.observations.current = undefined;
-  await f.evidence.abandon(owner);
-  await f.restart();
-  assert.deepEqual(await f.evidence.settle(), {retired: [], pending: []});
-  assert.equal((await (await f.evidence.open(owner)).bytes(role, cid)).toString(), wire);
-});
-
 test('Original Model state role stays held through retryable sibling cleanup failure', async t => {
-  const f = await fixture(t, {current: {status: 'run_created', runStatus: 'cancelled'}});
+  const f = await fixture(t, {status: 'run_created', runStatus: 'cancelled'});
   const [cid] = await f.evidence.hold(owner, requestCid,
     [{name: role, wire}, {name: 'source_capture', wire: '{"rows":[1]}'}]);
   const path = join(f.state, 'private-store', 'physical-holdings');

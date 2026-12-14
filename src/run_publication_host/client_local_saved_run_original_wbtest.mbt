@@ -268,13 +268,53 @@ fn verify_local_saved_run_original(
     }
     assert_true(unresolved.model_original_retirement_preimage() is None)
   }
-  let closed = {
+  // After restart the latest observation can be the saved Checkpoint. Missing
+  // transient execution state never makes an unresolved Model original due.
+  let checkpoint_only = {
     ..terminal,
-    checkpoint_outcome: Some(
-      (Failed, Some(@checkpoint.ResumeCompleted), @checkpoint.ModelInvocation),
-    ),
+    snapshot: { ..terminal.snapshot, state_original: None, },
   }
-  assert_true(closed.model_original_retirement_preimage() is Some(_))
+  let nonterminal : Array[@publication.RunOutcomeStatus] = [
+    Preparing,
+    Running,
+    WaitingCheckpoint,
+    Resuming,
+    NeedsReconciliation,
+  ]
+  for outcome in nonterminal {
+    let unresolved = {
+      ..checkpoint_only,
+      checkpoint_outcome: Some((outcome, None, @checkpoint.ModelInvocation)),
+    }
+    assert_true(unresolved.model_original_retirement_preimage() is None)
+  }
+  assert_true(checkpoint_only.model_original_retirement_preimage() is None)
+  let terminal_outcomes : Array[@publication.RunOutcomeStatus] = [
+    Succeeded,
+    Failed,
+    Cancelled,
+  ]
+  for outcome in terminal_outcomes {
+    let closed = {
+      ..checkpoint_only,
+      checkpoint_outcome: Some(
+        (
+          outcome,
+          Some(@checkpoint.ResumeCompleted),
+          @checkpoint.ModelInvocation,
+        ),
+      ),
+    }
+    let retirement = closed.model_original_retirement_preimage().unwrap()
+    assert_eq(retirement.run.key, retiring.run.key)
+    assert_eq(retirement.run.revision, retiring.run.revision)
+    assert_eq(retirement.run.body, retiring.run.body)
+    assert_eq(retirement.submission.key, retiring.submission.key)
+    assert_eq(retirement.submission.revision, retiring.submission.revision)
+    assert_eq(retirement.submission.body, retiring.submission.body)
+    assert_false(retirement.deletion_due("2026-10-13T23:59:59.999Z"))
+    assert_true(retirement.deletion_due("2026-10-14T00:00:00.000Z"))
+  }
   let state : Result[
     ClientSavedRunState?,
     ClientSavedRunStateRestoreIssue[Unit],
