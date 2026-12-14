@@ -46,7 +46,7 @@ fn static_plan_validation_schema_profile(index : Int32) -> (Int32, Bool, Bool)? 
     | StringCeilingRule(_)
     | ObjectCeilingRule(_) => ()
     StringRule(_, _, pattern, _) =>
-      // CID/decimal and path-prefix predicates are indexed scalar walks. Timestamp pattern2
+      // CID/decimal and path-prefix predicates are indexed scalar walks. Timestamp pattern 2
       // owns the SAME fixed17-index Array in valid_timestamp; it is quoted
       // separately below, rather than pretending all patterns allocate alike.
       if pattern == 2 {
@@ -55,7 +55,8 @@ fn static_plan_validation_schema_profile(index : Int32) -> (Int32, Bool, Bool)? 
         pattern != 1 &&
         pattern != 5 &&
         pattern != 8 &&
-        pattern != 9 {
+        pattern != 9 &&
+        pattern != 12 {
         return None
       }
     ArrayRule(item, _, distinct, _) => {

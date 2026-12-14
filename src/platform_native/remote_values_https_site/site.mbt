@@ -152,19 +152,23 @@ pub fn NativeRemoteValuesHttpsSite::poll(
     Ok(None) => return Ok(false)
     Err(issue) => return Err(Server(issue))
   }
-  if request.peer_fingerprint() != self.coordinator_fingerprint ||
-    request.request_method() != "POST" ||
-    (
-      request.path() != self.dispatch_path &&
-      request.path() != self.query_path &&
-      request.path() != self.cancel_path &&
-      request.path() != self.release_path &&
-      request.path() != self.output_plan_path &&
-      request.path() != self.output_execute_path
-    ) {
+  if request.peer_fingerprint() != self.coordinator_fingerprint {
     return self.reply(request, 404, "{\"error\":\"not_found\"}").map(_ => true)
   }
-  if request.path() == self.output_execute_path && self.direct_output is None {
+  let path = request.path()
+  let received_method = request.request_method()
+  let matches = expected_path => {
+    @https_operation.exact_route(received_method, path, "POST", expected_path)
+  }
+  if !(matches(self.dispatch_path) ||
+    matches(self.query_path) ||
+    matches(self.cancel_path) ||
+    matches(self.release_path) ||
+    matches(self.output_plan_path) ||
+    matches(self.output_execute_path)) {
+    return self.reply(request, 404, "{\"error\":\"not_found\"}").map(_ => true)
+  }
+  if path == self.output_execute_path && self.direct_output is None {
     return self.reply(request, 404, "{\"error\":\"not_found\"}").map(_ => true)
   }
   if request.header("content-type") != Some("application/json") {
@@ -185,15 +189,15 @@ pub fn NativeRemoteValuesHttpsSite::poll(
         .reply(request, 400, "{\"error\":\"invalid_request\"}")
         .map(_ => true)
   }
-  let response = if request.path() == self.dispatch_path {
+  let response = if path == self.dispatch_path {
     self.endpoint.dispatch_json(body, claimed_cid)
-  } else if request.path() == self.cancel_path {
+  } else if path == self.cancel_path {
     self.endpoint.cancel_json(body, claimed_cid)
-  } else if request.path() == self.release_path {
+  } else if path == self.release_path {
     self.endpoint.release_json(body, claimed_cid)
-  } else if request.path() == self.output_plan_path {
+  } else if path == self.output_plan_path {
     self.endpoint.output_plan_json(body, claimed_cid)
-  } else if request.path() == self.output_execute_path {
+  } else if path == self.output_execute_path {
     match self.direct_output {
       Some(direct) =>
         self.endpoint.send_output_direct_json(
@@ -220,9 +224,9 @@ pub fn NativeRemoteValuesHttpsSite::poll(
       self.reply(request, 400, "{\"error\":\"invalid_request\"}")
     Err(@values.Journal(@journal.MissingDispatch)) if request.path() ==
       self.query_path ||
-      request.path() == self.cancel_path ||
-      request.path() == self.release_path ||
-      request.path() == self.output_execute_path =>
+      path == self.cancel_path ||
+      path == self.release_path ||
+      path == self.output_execute_path =>
       self.reply(request, 404, "{\"error\":\"not_found\"}")
     Err(_) => self.reply(request, 503, "{\"error\":\"site_unavailable\"}")
   }

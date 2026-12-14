@@ -560,8 +560,11 @@ fn main {
       Ok(Some(request)) => {
         let path = request.path()
         let parts = path.split("/").to_array()
-        if request.request_method() == "POST" &&
-          path == "/v1/admin/shutdown" &&
+        let received_method = request.request_method()
+        let route_matches = expected => {
+          @https_operation.exact_route(received_method, path, "POST", expected)
+        }
+        if route_matches("/v1/admin/shutdown") &&
           peer_matches(request, admin_fingerprint) {
           ignore(
             server.respond(
@@ -569,8 +572,7 @@ fn main {
             ),
           )
           running = false
-        } else if request.request_method() == "POST" &&
-          path == "/v1/transfer-store/uploads" {
+        } else if route_matches("/v1/transfer-store/uploads") {
           let admitted = admitted_request(
             request, source_fingerprint, source_site, source_generation, "upload",
             source_grant_cid, destination_grant_cid, route_capability_cid, clock,
@@ -587,8 +589,7 @@ fn main {
                 )
             },
           )
-        } else if request.request_method() == "POST" &&
-          path == "/v1/transfer-store/downloads" {
+        } else if route_matches("/v1/transfer-store/downloads") {
           let admitted = admitted_request(
             request, destination_fingerprint, destination_site, destination_generation,
             "download", source_grant_cid, destination_grant_cid, route_capability_cid,
@@ -613,7 +614,7 @@ fn main {
             None => respond_json(server, request, Err(Unavailable))
             Some(entry) =>
               if operation == "uploads" &&
-                request.request_method() == "PUT" &&
+                received_method == "PUT" &&
                 parts.length() == 7 &&
                 parts[5] == "chunks" {
                 let index : Int32 = @string.from_str(parts[6].to_owned()) catch {
@@ -652,7 +653,7 @@ fn main {
                   respond_json(server, request, result)
                 }
               } else if operation == "uploads" &&
-                request.request_method() == "POST" &&
+                received_method == "POST" &&
                 parts.length() == 6 &&
                 parts[5] == "commit" {
                 if !peer_matches(request, source_fingerprint) ||
@@ -681,7 +682,7 @@ fn main {
                   )
                 }
               } else if operation == "uploads" &&
-                request.request_method() == "POST" &&
+                received_method == "POST" &&
                 parts.length() == 6 &&
                 parts[5] == "completion" {
                 let admitted = admitted_request(
@@ -721,7 +722,7 @@ fn main {
                 if !peer_matches(request, destination_fingerprint) ||
                   !active(clock, entry.request) {
                   respond_json(server, request, Err(Unauthorized))
-                } else if request.request_method() == "GET" &&
+                } else if received_method == "GET" &&
                   parts.length() == 8 &&
                   parts[6] == "chunks" {
                   let index : Int32 = @string.from_str(parts[7].to_owned()) catch {
@@ -781,7 +782,7 @@ fn main {
                     Ok(_) => ()
                     Err(issue) => respond_json(server, request, Err(issue))
                   }
-                } else if request.request_method() == "POST" &&
+                } else if received_method == "POST" &&
                   parts.length() == 7 &&
                   parts[6] == "complete" {
                   let claimed = request
@@ -807,7 +808,7 @@ fn main {
                         )
                     },
                   )
-                } else if request.request_method() == "POST" &&
+                } else if received_method == "POST" &&
                   parts.length() == 7 &&
                   parts[6] == "cancel" {
                   respond_json(

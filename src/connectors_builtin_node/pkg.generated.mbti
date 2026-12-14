@@ -20,7 +20,6 @@ import {
   "actql/actql/connectors/mock/model",
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
-  "actql/actql/connectors/snowflake/host_node",
   "actql/actql/connectors_builtin",
   "actql/actql/decode_core",
   "actql/actql/effect_application",
@@ -377,6 +376,8 @@ pub fn client_inspect_node_source_physical_start(@run_publication_host.ClientLoc
 
 pub fn client_install_node_effect_capture_publisher(@run_publication_host.ClientEffectCaptureOriginal, @run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> AuthorizationAccount, () -> Bool, (String, String, String, String, String, String?) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 
+pub fn client_install_node_execution_decision_recorder(@physical_strategy_host.CapturedDAG, @journal.Journal, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit, Int32, Int32, Int32) -> Bool
+
 pub fn client_install_node_values_publisher(ClientNodeValuesPublication, @run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> AuthorizationAccount, () -> Bool, (String, String, String, String, String, String?) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 
 pub fn client_installation_preparation_grant_admit(@remote_credential.InstallationPreparationSubject, String, String) -> @remote_credential.InstallationPreparationCredentialGrant raise NodeHostFailure
@@ -451,7 +452,7 @@ pub fn client_installed_source_responses_clear(JsInstalledSourceResponses) -> Un
 
 pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsInstalledSourceResponse
 
-pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses
+pub fn client_installed_source_responses_new(Bool) -> JsInstalledSourceResponses
 
 pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
@@ -1126,6 +1127,8 @@ pub fn client_program_bigquery_record_response_loss(@actql/actql/connectors/bigq
 pub fn client_program_bigquery_request_material(@actql/actql/connectors/bigquery/read.JobRequest) -> (String, String, String?, Int32)
 
 pub fn client_program_bigquery_retire_read_borrow(@actql/actql/connectors/bigquery/read.Read) -> Result[Unit, @actql/actql/connectors/bigquery/read.ReadIssue]
+
+pub fn client_program_bigquery_run_http(@actql/actql/connectors/bigquery/read.PreparedRead, @client_row_source_host.RowRun, @actql/actql/connectors/bigquery/catalog.QueryJob, @actql/actql/connectors/bigquery/host_node.JsBigQueryHttpValue, @actql/actql/connectors/bigquery/host_node.JsBigQueryHttpValue) -> @js_async.Promise[@actql/actql/connectors/bigquery/host_node.JsBigQueryHttpValue]
 
 pub fn client_program_bind_compiled_effect_run(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract) -> Result[@run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientEffectCompiledRunIssue]
 
@@ -5135,7 +5138,7 @@ pub fn client_program_read_request_checked_static_plan(@client_local_host.Client
 
 pub fn client_program_read_request_checked_static_plan__js(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, Int32, Int32, FixedArray[@run_publication_host.ClientInferPlanGraph], Bool) -> ClientNodeReply[String, ClientRequestStaticPlanBridgeIssue]
 
-pub fn client_program_read_request_explanation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, String, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue]
+pub fn client_program_read_request_explanation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, String, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32, @client_local_host.ClientRequestExplanationDecisions?) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue]
 
 pub fn client_program_read_request_explanation_context(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, String, String?, String?, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue]
 
@@ -6009,7 +6012,7 @@ pub fn client_program_snowflake_description_limits(Int32, Int32, Int32, Int32, I
 
 pub fn client_program_snowflake_generate_read_declaration(@description.TableDescription, String, String, String, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @actql/actql/connectors/snowflake/read.ReadIssue]
 
-pub fn client_program_snowflake_managed_read(@actql/actql/connectors/snowflake/read.Read, String, String, String, Int32, Int32, Int32, Int32, Int32, String, (@actql/actql/connectors/snowflake/read.Read) -> Bool) -> @host_node.JsSnowflakeValue
+pub fn client_program_snowflake_managed_read(@actql/actql/connectors/snowflake/read.Read, String, String, String, Int32, Int32, Int32, Int32, Int32, String, (@actql/actql/connectors/snowflake/read.Read) -> Bool) -> @actql/actql/connectors/snowflake/host_node.JsSnowflakeValue
 
 pub fn client_program_snowflake_managed_read_capacity(Array[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -6363,7 +6366,7 @@ pub fn client_project_connections_name(@run_publication_host.ClientProjectConnec
 
 pub fn client_project_connections_original_wire(@run_publication_host.ClientProjectConnections) -> String
 
-pub fn client_project_journal_saved_run_explanation(Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue], ClientNodePublicationRead, Bool) -> Result[(String, String, String, (String, String, String, String?, String?)?)?, @journal.HostError]
+pub fn client_project_journal_saved_run_explanation(Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue], ClientNodePublicationRead, Bool, Int32, Int32, Int32) -> Result[(String, String, String, (String, String, String, String?, String?)?, (@client_local_host.ClientRequestExplanationDecisions, String)?)?, @journal.HostError]
 
 pub fn client_project_model_registry_admit(String) -> Result[@run_publication_host.ClientProjectModelRegistry, @run_publication_host.ClientProjectBindingsIssue]
 

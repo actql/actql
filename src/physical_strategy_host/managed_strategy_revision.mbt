@@ -1,0 +1,122 @@
+///|
+/// The cost choice was made for an exact prepared candidate. Its estimates
+/// describe the attempt without supplying authority or reserved capacity.
+pub(all) struct ManagedStrategyEstimate {
+  position : Int32
+  estimated_fastest : Bool
+  resource_peaks : @cost.TaskResourcePeaks?
+  exclusions : Array[ManagedStrategyExclusion]
+}
+
+///|
+pub(all) enum ManagedStrategyExclusionReason {
+  Unsupported
+  FixedRegistration
+}
+
+///|
+pub(all) struct ManagedStrategyExclusion {
+  registration : String
+  reason : ManagedStrategyExclusionReason
+}
+
+///|
+fn[T] capture_started_managed_strategy(
+  run : CapturedDAG,
+  task : Int32,
+  candidate : @connector.ManagedFixedComputeCandidate[T],
+  capacity : PhysicalEnvelope,
+  before : @resources.LedgerUsage,
+  estimate : ManagedStrategyEstimate,
+) -> StrategyRevision {
+  let duration = @connector.managed_fixed_compute_candidate_duration(candidate)
+  {
+    number: run.revisions,
+    generation: run.generation,
+    choices: [],
+    managed_exclusions: estimate.exclusions,
+    managed_offer: Some({
+      owner: run.offer_owner,
+      task,
+      registration: @connector.managed_fixed_compute_candidate_registration(
+        candidate,
+      ),
+      duration,
+      capacity,
+      resource_peaks: estimate.resource_peaks,
+      work_slots: 0,
+      lines: [],
+      resident: None,
+      resident_output_bytes: 0L,
+    }),
+    assessment: {
+      position: estimate.position,
+      duration,
+      rejection: None,
+      transfer_bytes: capacity.transfer_bytes,
+      retained_bytes: capacity.retained_bytes,
+      execution_bytes: capacity.execution_bytes,
+    },
+    before,
+    search_complete: true,
+    estimated_fastest: estimate.estimated_fastest,
+    selection_source: if estimate.estimated_fastest {
+      OfflineLatency
+    } else {
+      HostProposal
+    },
+  }
+}
+
+///|
+pub fn strategy_managed_exclusions(
+  revision : StrategyRevision,
+) -> Array[ManagedStrategyExclusion] {
+  revision.managed_exclusions.copy()
+}
+
+///|
+pub fn strategy_managed_registration_key(
+  revision : StrategyRevision,
+  task : Int32,
+) -> String? {
+  strategy_registration(revision, task).map(
+    @connector.capability_registration_selection_key,
+  )
+}
+
+///|
+/// Observes the original started attempt even after its execution closes.
+pub fn captured_managed_task_strategy(
+  run : CapturedDAG,
+  task : Int32,
+) -> StrategyRevision? {
+  run.managed_strategy_revisions.get(task).bind(value => value)
+}
+
+///|
+/// An existing Run owner installs its Journal write before issuing work.
+/// Installation grants no task activation or resource backing.
+pub fn install_managed_strategy_recorder(
+  run : CapturedDAG,
+  record : (CapturedDAG, Int32, StrategyRevision) -> Result[Unit, RunIssue],
+) -> Result[Unit, RunIssue] {
+  if run.stopped ||
+    run.running is Some(_) ||
+    run.record_managed_strategy is Some(_) ||
+    run.managed_strategy_revisions.any(revision => revision is Some(_)) {
+    return Err(NotReady)
+  }
+  run.record_managed_strategy = Some(record)
+  Ok(())
+}
+
+///|
+pub fn managed_strategy_recording_refused() -> RunIssue {
+  Implementation(ManagedStrategyRecordingRefused)
+}
+
+///|
+priv suberror ManagedStrategyRecordingIssue {
+  ManagedStrategyRecordingRefused
+}

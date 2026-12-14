@@ -97,7 +97,7 @@ fn local_saved_run_explain(
   output.append(
     "ActQL EXPLAIN · saved Run\nRun: " +
     local_explain_literal(Json::string(id)) +
-    "\nRecorded compiler plan; runtime choices and measurements are not represented.\n",
+    "\nRecorded compiler plan.\n",
   )
   let plan = @json.parse(plan_wire) catch {
     _ => stop("LocalOriginalRunPlanUnavailable")
@@ -107,6 +107,9 @@ fn local_saved_run_explain(
     plan,
     verbose=child.flags.get("verbose").unwrap_or(false),
   )
+  if selected.execution_attempts_wire() is Some(attempts) {
+    output.append("\nExecution attempts: " + attempts + "\n")
+  }
   output.text.to_string()
 }
 

@@ -1107,6 +1107,8 @@ pub fn managed_producer_measurement_usage(ManagedProducerMeasurement) -> (Int32,
 
 pub fn[T] managed_producer_read_available(ManagedProducerRead[T]) -> Bool
 
+pub fn[T] managed_producer_read_capture_usage(ManagedProducerRead[T]) -> ValueUsage
+
 pub fn[T] managed_producer_read_column(ManagedProducerRead[T], Int32) -> Int32?
 
 pub fn[T] managed_producer_read_column_measurement(ManagedProducerRead[T], Int32) -> ManagedColumnMeasurement?
@@ -1706,6 +1708,8 @@ pub fn supplied_key_validation_peak_entries(SuppliedKeyValidation) -> Int32
 pub fn supplied_relation_input_binding(SuppliedRelationRead) -> ManagedInputBinding
 
 pub fn supplied_relation_read_available(SuppliedRelationRead) -> Bool
+
+pub fn supplied_relation_read_capture_usage(SuppliedRelationRead) -> ValueUsage
 
 pub fn supplied_relation_read_cell(SuppliedRelationRead, Int32, Int32) -> @value_admission.Value?
 

@@ -191,7 +191,7 @@ export async function loadInstalledBigQuerySource(value: unknown, {root, princip
   const {installed, site: siteProfile, metadata, ca} = await readInputs(value, readers.readJson, readers.readText as Reader['readText'], false);
   const {limits} = installed;
   const names = ['ReadDeclarationConstructionCapacity', 'DescriptionLimits', 'DeclarationLimits', 'DescribeTable', 'GenerateReadDeclaration',
-    'PrepareRead', 'ReadAcquisition', 'OriginalJob', 'BorrowRead', 'QueryLimits', 'PrepareJob', 'NextRequest',
+    'PrepareRead', 'ReadAcquisition', 'OriginalJob', 'RunHttp', 'BorrowRead', 'QueryLimits', 'PrepareJob', 'NextRequest',
     'RequestMaterial', 'AttemptRequest', 'ChargeResponse', 'AcceptResponse', 'RecordDecoderRefusal',
     'RecordResponseLoss', 'JobComplete', 'JobRemoteDone', 'JobOriginal', 'ReadUsage', 'InterruptRead',
     'RetireReadBorrow', 'BindReadTransport', 'JobRecordLimits', 'JobOriginalRecord', 'JobOriginalRecordWire',
