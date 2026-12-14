@@ -110,17 +110,17 @@ test "whole Source timed Plan and module retain the first original invocation" {
     ),
   ).unwrap()
   assert_true(
-    prepare_installed_managed_whole_source_plan_at_query_time(
+    prepare_installed_capture_plan_for_sources(
       prepared,
       request,
-      source,
-      4096L,
-      4096L,
+      CaptureWholeInputs([source]),
+      [4096L],
+      [4096L],
       contracts,
       contracts.original.values_body,
       contracts.original.fragment_body,
       contracts.original.ordered_body,
-      None,
+      query_time=Some(time),
       retained_output=true,
       provider_factory=factory,
     )
@@ -133,33 +133,35 @@ test "whole Source timed Plan and module retain the first original invocation" {
   ).unwrap()
   assert_false(physical_equal(copied_request, request))
   assert_true(
-    prepare_installed_managed_whole_source_plan_at_query_time(
+    prepare_installed_capture_plan_for_sources(
       prepared,
       copied_request,
-      source,
-      4096L,
-      4096L,
+      CaptureWholeInputs([source]),
+      [4096L],
+      [4096L],
       contracts,
       contracts.original.values_body,
       contracts.original.fragment_body,
       contracts.original.ordered_body,
-      invocation,
+      query_time=Some(time),
+      invocation~,
       retained_output=true,
       provider_factory=factory,
     )
     is Err(ForeignOriginal),
   )
-  let plan = prepare_installed_managed_whole_source_plan_at_query_time(
+  let plan = prepare_installed_capture_plan_for_sources(
     prepared,
     request,
-    source,
-    4096L,
-    4096L,
+    CaptureWholeInputs([source]),
+    [4096L],
+    [4096L],
     contracts,
     contracts.original.values_body,
     contracts.original.fragment_body,
     contracts.original.ordered_body,
-    invocation,
+    query_time=Some(time),
+    invocation~,
     retained_output=true,
     provider_factory=factory,
   ).unwrap()

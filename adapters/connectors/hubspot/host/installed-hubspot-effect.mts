@@ -292,7 +292,7 @@ export async function loadInstalledHubSpotEffect(profile: unknown, {moon, provid
         requestLimits: Object.freeze({maxProperties: mappingLimits.maxProperties, body: bodyLimits,
           request: limits.request, maxRecoveryBytes}), readLimits: limits.read, writeLimits: limits.write,
         maxRows: ownerLimits.maxRows, maxMembers: ownerLimits.maxMembers, maxRecoveryBytes});
-      bindInstalledDeclaredUpdatePlan(write, site, profile);
+      bindInstalledDeclaredUpdatePlan(moon, write, site, profile);
       return Object.freeze({write});
     },
   }));

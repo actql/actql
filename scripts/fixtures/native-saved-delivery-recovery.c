@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,9 +10,9 @@
 int32_t recovery_real_commit(void *);
 int32_t recovery_real_lookup_start(void *, int64_t);
 int32_t recovery_real_lookup_stop(void *, int64_t);
-int32_t recovery_real_insert(void *, unsigned char *, int32_t,
-                             unsigned char *, int32_t, unsigned char *,
-                             int32_t, int64_t);
+void recovery_real_record_write(void *, unsigned char *, int32_t,
+    unsigned char *, int32_t, unsigned char *, int32_t, unsigned char *,
+    int32_t, int32_t, int64_t, int32_t, bool, int64_t *);
 void recovery_real_fence(void *);
 void actql_native_sqlite_test_fail_commit_after(void *, int32_t, int32_t);
 int32_t recovery_real_cursor_open(void *, unsigned char *, int32_t, int32_t);
@@ -41,21 +42,22 @@ static int is_scope(const unsigned char *scope, int32_t length, const char *name
   return (size_t)length == strlen(name) && memcmp(scope, name, (size_t)length) == 0;
 }
 
-int32_t actql_native_sqlite_database_insert_with_body_extent(
-    void *database, unsigned char *scope, int32_t scope_length,
-    unsigned char *key, int32_t key_length, unsigned char *body,
-    int32_t body_length, int64_t body_extent) {
-  int32_t reply = recovery_real_insert(database, scope, scope_length,
-      key, key_length, body, body_length, body_extent);
+void actql_native_sqlite_record_write(
+    void *database, unsigned char *sql, int32_t sql_length,
+    unsigned char *scope, int32_t scope_length, unsigned char *key, int32_t key_length,
+    unsigned char *body, int32_t body_length, int32_t body_slot, int64_t revision,
+    int32_t revision_slot, bool observe_insert_fault, int64_t *reply) {
+  recovery_real_record_write(database, sql, sql_length, scope, scope_length,
+    key, key_length, body, body_length, body_slot, revision, revision_slot, observe_insert_fault, reply);
   const char *mode = getenv("ACTQL_TEST_PUBLICATION_COMMIT");
-  if (reply == 0 && mode != NULL && is_scope(scope, scope_length, "public_index")) {
+  if (revision_slot == 0 && mode != NULL && is_scope(scope, scope_length, "public_index") &&
+      reply[0] == 101 && reply[1] == 0 && reply[2] == 1 && reply[4] == 0) {
     if (publication_database == NULL) {
       publication_database = database;
       actql_native_sqlite_test_fail_commit_after(database, 0, strcmp(mode, "after") == 0);
     }
-    observation("publication-insert", reply);
+    observation("publication-insert", 0);
   }
-  return reply;
 }
 
 void actql_native_sqlite_database_fence_original_store(void *database) {

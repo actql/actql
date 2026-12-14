@@ -495,7 +495,7 @@ async function retainedRun(document: string, use: FixtureUse, mode = 'success',
         (acquisition, limits) => {
           captureRun = adoptCapturedPublicationFixture({moon, preparation,
             prepared, request: preparationRequest, identity: captureRequestIdentity,
-            acquisition, limits, installedContracts, contracts});
+            acquisition, limits});
           assert.ok(captureRun);
           // Retain the actual returned Run before any later projection can fail.
           const publicationPreparation = preparation!.manager.publicationPreparation(prepared!);

@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/physical_operations/file_replacement"
+
+import {
+  "actql/actql/physical_operations",
+}
+
+// Values
+pub fn[Issue] replace_admitted_file(FileReplacementSteps[Issue]) -> Result[Unit, Issue]
+
+// Errors
+
+// Types and methods
+pub(all) struct FileReplacementSteps[Issue] {
+  prepare_staging : () -> Result[Unit, Issue]
+  close_staging : () -> Result[Unit, Issue]
+  recheck_originals : () -> Result[Unit, Issue]
+  rename_once : () -> Result[Unit, Issue]
+  record_rename : () -> Unit
+  sync_parent_once : () -> Result[Unit, Issue]
+  check_replacement : () -> Result[Unit, Issue]
+}
+
+pub(all) struct ObservedFile {
+  regular : Bool
+  info : @physical_operations.FileInformation
+}
+pub fn ObservedFile::same_file(Self, Self) -> Bool
+
+// Type aliases
+
+// Traits

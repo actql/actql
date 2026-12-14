@@ -460,9 +460,7 @@ test('checked acquired source and downstream task emit their input ports',
       assert.ok(captureRequestIdentity);
       captureRun = adoptCapturedPublicationFixture({moon, preparation, prepared,
         request: preparationRequest, identity: captureRequestIdentity,
-        acquisition: nativeSetup, limits: sourceOptions.transportLimits,
-        installedContracts: registry, contracts: [registryWire,
-          sourceOptions.values, sourceOptions.fragment, sourceOptions.ordered]});
+        acquisition: nativeSetup, limits: sourceOptions.transportLimits});
       assert.ok(captureRun);
       const publicationPreparation = preparation.manager.publicationPreparation(prepared);
       assert.strictEqual(publicationPreparation, captureRun.value);
@@ -2419,7 +2417,7 @@ async function acquiredEffectOwnerFixture(t, phase) {
       moon.clientProgramInstalledJsonEffectRequestConstructionCapacity(empty, 1000000, 100000, 64),
     ]));
     const operation = 'component.capture-evidence';
-    const recipe = captureInstalledEffectPlanRecipe(Object.freeze({
+    const recipe = captureInstalledEffectPlanRecipe(moon, Object.freeze({
       memberOperations: Object.freeze([Object.freeze({operation,
         extent: checked(moon.clientProgramInstalledEffectOperationExtentFromCapacity(
           operation, construction, 0n, false))})]),

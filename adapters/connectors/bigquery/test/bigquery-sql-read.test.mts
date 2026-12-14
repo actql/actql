@@ -18,7 +18,7 @@ test('original TLS POST, status and gzip pages feed the exact Common Signed64 ca
     const i = f.state.requests.length - 1;
     return {body: wire[i], headers: i < 2 ? {} : {'content-encoding': 'gzip'}};
   };
-  const result = await f.read();
+  const result = await f.read({limits: {...f.options.limits, pollDelayMs: 1}});
   const prefix = `/bigquery/v2/projects/acme-project`;
   assert.deepEqual(f.state.requests.map(r => [r.method, r.path]), [
     ['POST', `${prefix}/jobs`], ['GET', `${prefix}/jobs/${f.row.requestId}?location=EU`],

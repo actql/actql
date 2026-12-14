@@ -39,3 +39,4 @@ export function hostHttpResponseSucceeded(status: number): boolean;
 export function classifyHostHttpFailure(operation: string, status: number, candidate: unknown):
   Readonly<{kind: 'submissionUnknown' | 'ownedReadRefusal' | 'refused'; code: string}>;
 export function projectHostTraceHeaders(parent: unknown): Readonly<{traceparent: string}> | null;
+export function validHttpConnectionCredential(credential: unknown, connectionString: boolean): credential is string;
