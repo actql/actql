@@ -197,7 +197,9 @@ fn[T] append_managed_producer_bridge_cells(
   values : Array[@admitted.CheckedValue?],
 ) -> Result[Unit, ManagedProducerBridgeIssue] {
   let appended = if @schema.all_fields_required(schema) {
-    append_admitted_output(bridge.admitted, values.map(value => value.unwrap()))
+    append_admitted_output_cells(bridge.admitted, values.length(), column => {
+      values[column]
+    })
   } else {
     let row = match
       admit_relation_row(schema, values, bridge.admitted.buffer.budget.limits) {
