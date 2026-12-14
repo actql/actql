@@ -3472,13 +3472,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           generation, reference, contract, output, identitySlots),
       prepareSerializationManagedRun: (prepared, request, plan, limits, workspace, original) => preparation.prepareManagedSerializationRun(
         moon, prepared, request as object, plan, limits, workspace, original as ContentPreparation) as ContentManagedRun,
-      prepareKeyedManagedRun: (prepared, request, graph, recipe, original) =>
-        typeof sourceProfile?.prepareManagedContentRun === 'function'
-          ? sourceProfile.prepareManagedContentRun(prepared, request,
+      prepareKeyedManagedRun: (prepared, request, graph, recipe, original) => {
+        if (typeof sourceProfile?.prepareManagedContentRun === 'function') {
+          return sourceProfile.prepareManagedContentRun(prepared, request,
             recipe as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedContentRun']>>[2], graph,
-            original as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedContentRun']>>[4]) as ContentManagedRun
-          : preparation.prepareManagedKeyedContentRun(moon, prepared, request as object, graph, recipe,
-            undefined, original as ContentPreparation) as ContentManagedRun,
+            original as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedContentRun']>>[4]) as ContentManagedRun;
+        }
+        if (typeof preparation.prepareManagedKeyedContentRun !== 'function') {
+          throw clientOperationError('InstalledContentRunPreparationUnavailable');
+        }
+        return preparation.prepareManagedKeyedContentRun(moon, prepared, request as object, graph, recipe,
+          undefined, original as ContentPreparation) as ContentManagedRun;
+      },
       borrowKeyedManagedLedger: (prepared, request, recipe, direct, keyed, capacity, managed) => {
         if (typeof sourceProfile?.managedContentLedger === 'function') {
           return sourceProfile.managedContentLedger(prepared, request,
