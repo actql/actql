@@ -617,6 +617,31 @@ test('actual Local consumer lists original files and pins exact content version 
   } finally {assert.equal(listing.close().pending,false);assert.equal(filesystem.close().pending,false);}
 });
 
+test('Local File content read rejects an empty or oversized chunk after progress', async () => {
+  const path = directory('invalid-content-chunk');
+  writeFileSync(join(path, 'input.txt'), 'abcdef');
+  const faults = {
+    empty: () => Buffer.alloc(0),
+    oversized: (length: number) => Buffer.alloc(length + 1),
+  };
+  for (const [mode, invalid] of Object.entries(faults)) {
+    const attempts: Array<[number, number]> = [];
+    const selected = {...native, fileRootRead(file: unknown, offset: number, length: number) {
+      attempts.push([offset, length]);
+      return offset === 0 ? native.fileRootRead(file, offset, 2) : invalid(length);
+    }};
+    const filesystem = openLocalFileRoot({moon: fileRuntime, native: selected, path, assertCurrent() {}});
+    const reader = filesystem.openReader({limits, assertCurrent() {}});
+    try {
+      await assert.rejects(reader.read('input.txt', {contentVersion: true}), {code: 'LocalFileChanged'}, mode);
+      assert.deepEqual(attempts, [[0, 6], [2, 4]], mode);
+    } finally {
+      assert.equal(reader.close().pending, false);
+      assert.equal(filesystem.close().pending, false);
+    }
+  }
+});
+
 test('actual Local enumeration charges examined names with no emitted file', async () => {
   const path = directory('scan-byte-limit');
   mkdirSync(join(path, 'aa'));
