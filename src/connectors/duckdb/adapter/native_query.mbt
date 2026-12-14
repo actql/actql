@@ -99,6 +99,7 @@ pub fn compile_native_filter_select_prefix(
   database_schema : String,
   table : String,
   limits : NativeQueryLimits,
+  source : @sourcequery.SourceAcquisition,
   declaration : @environment.SourcePushdown?,
 ) -> Result[NativeQuery, NativeQueryIssue] {
   if @lower.sequence_count(sequence) != 2 {
@@ -111,14 +112,14 @@ pub fn compile_native_filter_select_prefix(
     limits,
     None,
     owned_prefix=true,
-    purpose=Source(declaration),
+    purpose=Source(source, declaration),
   )
 }
 
 ///|
 priv enum NativeQueryUse {
   FixedInput
-  Source(@environment.SourcePushdown?)
+  Source(@sourcequery.SourceAcquisition, @environment.SourcePushdown?)
 }
 
 ///|
@@ -252,21 +253,23 @@ fn compile_native_filter_select_base(
       }
     _ => return Err(UnsupportedPredicate)
   }
-  if purpose is Source(declaration) {
+  if purpose is Source(source, declaration) {
     guard @lower.preparation_input_schema(preparation, 0) is Some(input_schema) else {
       return Err(UnsupportedShape)
     }
-    let columns = fields.map(field => field.input)
     let capability = native_filter_select_capability(declaration, input_schema, expression)
-    let decisions = @planning.assess_source_pushdown(
-      Some(capability),
-      [
-        @planning.FilterExpression(expression),
-        @planning.ProjectColumns(columns.exact_view()),
-      ],
-    )
-    for decision in decisions {
-      match decision {
+    guard @planning.assess_checked_source_pushdown(
+        source, owner, Some(capability), {
+          work: limits.expressions.max_work,
+          bindings: limits.max_entries,
+          name_bytes: limits.max_sql_bytes,
+          expression: limits.expressions,
+        },
+      ) is Ok(assessment) && assessment.operations.length() >= 2 else {
+      return Err(UnsupportedShape)
+    }
+    for index in 0..<2 {
+      match assessment.operations[index].decision {
         Exact => ()
         Residual(reason) => return Err(Pushdown(reason))
         Prefilter => return Err(Pushdown(SemanticMismatch))

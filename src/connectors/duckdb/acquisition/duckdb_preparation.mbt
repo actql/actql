@@ -24,11 +24,10 @@ pub fn prepare_duckdb_query(
   max_columns : Int32,
   limits : @duckdb.NativeQueryLimits,
 ) -> Result[DuckDBQueryPreparation, @duckdb.NativeQueryIssue] {
-  let owner = @query.query_sequence_owner(
-    @planning.query_material_owner(
-      @planning.query_requirement_material(requirement),
-    ),
+  let sequence = @planning.query_material_owner(
+    @planning.query_requirement_material(requirement),
   )
+  let owner = @query.query_sequence_owner(sequence)
   let broad = match
     @duckdb.prepare_broad_scan(
       owner,
@@ -41,20 +40,28 @@ pub fn prepare_duckdb_query(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let native = match
-    @duckdb.compile_native_filter_select_prefix(
-      @execution.generated_prepared_sequence(
-        @query.query_generated_sequence(
-          @planning.query_material_owner(
-            @planning.query_requirement_material(requirement),
-          ),
-        ),
-      ),
-      database_schema,
-      table,
-      limits,
-      duckdb_checked_pushdown(requirement),
+  let query = @query.query_sequence_requirement(sequence)
+  let requests = @sourcequery.query_acquisition_owner(query)
+  let native_query = match
+    @sourcequery.derive_source_acquisition(
+      requests,
+      @sourcequery.query_acquisition_source_index(query),
+      limits.expressions.max_work,
     ) {
+    Err(_) => Err(@duckdb.UnsupportedShape)
+    Ok(source) => {
+      let mode = @sourcequery.source_acquisition_mode(source)
+      let declaration = @context.program_identity_source_pushdown(
+        @planning.query_requirement_program(requirement),
+        @sourcequery.selected_contract(@sourcequery.mode_input(mode)),
+      )
+      @duckdb.compile_native_filter_select_prefix(
+        @execution.generated_prepared_sequence(@query.query_generated_sequence(sequence)),
+        database_schema, table, limits, source, declaration,
+      )
+    }
+  }
+  let native = match native_query {
     Err(issue) => Err(DuckDBNativeIssue::Compilation(issue))
     Ok(query) =>
       match
@@ -76,30 +83,6 @@ pub fn prepare_duckdb_query(
       }
   }
   Ok({ requirement, broad, native, })
-}
-
-///|
-/// Borrow the declaration of this exact checked Source occurrence.
-fn duckdb_checked_pushdown(
-  requirement : @planning.QueryRequirement,
-) -> @environment.SourcePushdown? {
-  let query = @query.query_sequence_requirement(
-    @planning.query_material_owner(
-      @planning.query_requirement_material(requirement),
-    ),
-  )
-  let requests = @sourcequery.query_acquisition_owner(query)
-  guard @sourcequery.pipeline_request_at(
-      requests,
-      @sourcequery.query_acquisition_source_index(query),
-    )
-    is Some(@sourcequery.Direct(mode, _)) else {
-    return None
-  }
-  @context.program_identity_source_pushdown(
-    @planning.query_requirement_program(requirement),
-    @sourcequery.selected_contract(@sourcequery.mode_input(mode)),
-  )
 }
 
 ///|

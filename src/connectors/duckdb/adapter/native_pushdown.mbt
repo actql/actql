@@ -7,11 +7,16 @@ fn native_filter_select_capability(
   schema : @schema.Schema,
   comparison : @lower.Expression,
 ) -> @planning.SourcePushdownCapability {
+  let source = @lower.expression_source(comparison)
+  let index = @decode.tree_index(source, source)
   let assess = fn(
     requirement : @planning.PushdownRequirement,
   ) -> @environment.PushdownDecision {
     match requirement {
-      FilterExpression(expression) if physical_equal(expression, comparison) =>
+      FilterExpression(expression) if @decode.tree_index(
+        source,
+        @lower.expression_source(expression),
+      ) == index =>
         Exact
       FilterExpression(_) => Residual(SemanticMismatch)
       ProjectColumns(columns) => {

@@ -13,5 +13,4 @@ import {
   "actql/actql/pipeline_typing" @pipeline,
   "actql/actql/encode_core" @encode,
   "actql/actql/pipeline_check_context" @context,
-  "actql/actql/check_environment" @environment,
 }
