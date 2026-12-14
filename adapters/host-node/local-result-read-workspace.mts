@@ -11,6 +11,7 @@ import type {installClientRunExplanation} from './client-run-explanation.mjs';
 import type {ControlReadRequest, installClientRunSample} from './client-run-plan.mjs';
 import type {installClientRunInspect} from './client-run-inspect.mjs';
 import type {Handler} from './in-process-client.mjs';
+import type {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
 
 type ResultWorkspace = NonNullable<Parameters<typeof installResultAccessService>[0]['readWorkspace']>;
 type ResultRequest = Parameters<ResultWorkspace['begin']>[0];
@@ -37,7 +38,13 @@ type ReadBinding<Args extends unknown[] = []> =
   (parent: unknown, request: Request, ...args: Args) => unknown;
 type ReserveCaptureScratch = (peak: number) => boolean;
 type ReserveJournalScratch = (reserve: () => boolean) => boolean;
+type JournalReadFunding = Parameters<ReturnType<typeof bindJournalSavedRunRead>>[3];
 type Runtime = Readonly<{
+  clientBindNodeJournalReadFunding(
+    decode: (submission: boolean, phase: string, bytes: number, textUnits: bigint, nodes: number, depth: number) => boolean,
+    construction: (peak: number) => void, nested: JournalReadFunding['nested'],
+    body: (bytes: number) => void,
+  ): JournalReadFunding;
   clientProgramReserveRequestResultRead:
     ReadBinding<[maxRow: number, frame: number, schemaUnits: number, maxNodes: number, desiredWindow: number]>;
   clientProgramGrowRequestResultReadFrame: ReadBinding<[units: number]>;
@@ -241,7 +248,7 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       throw cause;
     }
   }
-  return Object.freeze({
+  const workspace = Object.freeze({
     sameExplanationOriginal: runtime.clientProgramSameSavedRunExplanationOriginal,
     begin(request: Request, control?: object) {
       if (closing || reads.has(request)) unavailable();
@@ -417,6 +424,15 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       entry.metadataActive = true;
       return true;
     },
+    journalFunding(request: ResultMetadataRequest, reserveBody = (bytes: number) => workspace.metadata(request, bytes)): JournalReadFunding {
+      return runtime.clientBindNodeJournalReadFunding(
+        (submission, phase, bytes, textUnits, nodes, depth) =>
+          workspace.journalDecode(request, submission, phase, bytes, textUnits, nodes, depth),
+        peak => workspace.construction(request, peak),
+        (bytes, nodes, depth) => workspace.journalConstruction(request, bytes, nodes, depth),
+        reserveBody,
+      );
+    },
     metadataRetain(request: ResultRequest, slot: number, originalContract: Parameters<ResultWorkspace['metadataRetain']>[2], mode: number) {
       const entry = original(request);
       if (!entry.active || typeof entry.retained !== 'function') unavailable();
@@ -537,4 +553,5 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       return Object.freeze({pending: reads.size !== 0});
     },
   });
+  return workspace;
 }

@@ -9,7 +9,6 @@ import {
   installResultAccessAuthority,
   installResultAccessService,
 } from '../host-common/result-access.mjs';
-import {journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
 import {finishResultDeliverySink, ResultDeliveryError, sinkWriteFailure, writeResultDeliverySink}
   from '../host-common/result-delivery.mjs';
 import type {bindNodeValuesPublicationInstallation} from './client-values-publication-installation.mjs';
@@ -26,10 +25,10 @@ type Publication = ReturnType<typeof bindNodeValuesPublicationInstallation>;
 type DescriptionRead = Publication['describeResultWire'];
 type DescriptionRequest = Parameters<typeof describeAuthorizedResult>[1];
 type ResultReadWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
-  'begin' | 'metadata' | 'journalDecode' | 'journalConstruction' | 'construction' | 'close'>;
+  'begin' | 'journalFunding' | 'metadata' | 'close'>;
 type PayloadReader = ReturnType<Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>['preparePayloadReader']>;
 type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
-  'begin' | 'close' | 'deliveryJournalFunding' | 'journalDecode' | 'journalConstruction' | 'construction' | 'metadata' |
+  'begin' | 'close' | 'deliveryJournalFunding' | 'journalFunding' | 'metadata' |
   'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'rows'>;
 type DeliveryLimits = Parameters<DeliveryWorkspace['prepare']>[2];
 type FrameLimits = Parameters<DeliveryWorkspace['prepare']>[3];
@@ -81,32 +80,10 @@ export function bindNodeResultAccess(service: Parameters<typeof deliverAuthorize
 }
 
 export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
-  request: Parameters<ResultReadWorkspace['journalDecode']>[0],
-  reserveBody = (bytes: number) => workspace.metadata(request, bytes),
+  request: Parameters<ResultReadWorkspace['journalFunding']>[0],
+  reserveBody?: (bytes: number) => undefined,
 ): Parameters<DescriptionRead>[2] {
-  return {
-    submission(phase, bytes, low, high, nodes, depth) {
-      return workspace.journalDecode(request, true, phase, bytes,
-        journalNonnegativeI64([low, high]), nodes, depth);
-    },
-    run(phase, bytes, low, high, nodes, depth) {
-      return workspace.journalDecode(request, false, phase, bytes,
-        journalNonnegativeI64([low, high]), nodes, depth);
-    },
-    construction(growth) {
-      if (growth > 2147483647n) return false;
-      workspace.construction(request, Number(growth));
-      return true;
-    },
-    nested(bytes, nodes, depth) {
-      return workspace.journalConstruction(request, bytes, nodes, depth);
-    },
-    body(bytes) {
-      if (bytes > 2147483647n) return false;
-      reserveBody(Number(bytes));
-      return true;
-    },
-  };
+  return workspace.journalFunding(request, reserveBody);
 }
 
 export function installNodeValuesDeliveryAttempt({read, authorization, now, workspace}: Readonly<{

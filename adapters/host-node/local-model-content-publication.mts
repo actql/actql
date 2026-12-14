@@ -32,6 +32,7 @@ type InferOccurrence = {
 type InferRestore = Pick<InferOccurrence, 'preparedProgram' | 'restored'> & {
   control: RestoreControls & Parameters<typeof prepareQueryInvocation>[0];
   requestIdentity?: unknown;
+  serializationGraph?: unknown;
 };
 type ContentSelection = Readonly<{
   task: number; step: number; maxRows: number; maxBytes: number; resultDataPolicy: unknown;
@@ -47,6 +48,7 @@ type ContentGraphOptions = {
     clientProgramEffectSerializationOccurrences(program: unknown): unknown;
     clientProgramSerializationOccurrences(program: unknown): unknown;
     clientProgramAcquisitionCount(program: unknown): number;
+    clientProgramInstalledSerializationOutputCeilings(): unknown;
   };
   control: ContentGraphControl;
   preparedProgram: unknown;
@@ -147,7 +149,7 @@ export function selectRestoredInferOccurrence({moon, control, preparedProgram, r
   return selected[0];
 }
 
-export function restoreInferTaskRunAdmission({control, preparedProgram, restored, requestIdentity}: InferRestore) {
+export function restoreInferTaskRunAdmission({control, preparedProgram, restored, requestIdentity, serializationGraph}: InferRestore) {
   control.checkRestoredClientInferRunOwner(restored, preparedProgram);
   if (restored.compiled.kind !== 'infer') {
     throw new TypeError('ForeignInstalledInferOriginalRun');
@@ -167,6 +169,7 @@ export function restoreInferTaskRunAdmission({control, preparedProgram, restored
   return Object.freeze({...compiled, compiled, runDefinition, requestIdentity,
     ...queryTime,
     authoringContextOriginal: restored.authoringContextOriginal,
+    ...(serializationGraph === undefined ? {} : {serializationGraph}),
     createdAt: (JSON.parse(runDefinition.wire) as {created_at: string}).created_at, inferGraph: restored.graph});
 }
 
@@ -194,8 +197,9 @@ export function selectInstalledSerializationGraph(options: ContentGraphOptions, 
     throw new TypeError('InstalledContentComponentUnsupported');
   }
   const occurrence = occurrences[0];
+  const limits = moon.clientProgramInstalledSerializationOutputCeilings();
   const selected = {task: runtimeField(occurrence, 0) as number, step: runtimeField(occurrence, 1) as number,
-      maxRows: localOutputLimits.maxRows, maxBytes: localOutputLimits.maxWireBytes,
+      maxRows: runtimeField(limits, 0) as number, maxBytes: runtimeField(limits, 1) as number,
       resultDataPolicy: options.resultDataPolicy ?? inferResultPolicy};
   if (options.prepareSerializationGraph !== undefined) {
     return options.prepareSerializationGraph(selected, component);

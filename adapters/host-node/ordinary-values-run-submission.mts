@@ -317,6 +317,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         ...(publication === undefined ? {} :
           {completePublication: publication.complete,
             completeModelPublication: bound.model === true ? publication.completeModelPublication : undefined,
+            observeModelPublication: bound.model === true ? publication.observe : undefined,
             runTerminalContent: bound.terminal === true ? publication.runTerminalContent : undefined})});
     return Object.freeze({ref, durability: 'durable' as const, revision: 0});
   }

@@ -34,7 +34,7 @@ function fixture() {
   const prepare = (options: ProfileOptions) => {
     const writer = Object.freeze({kind: 'update'});
     const site = Object.freeze({});
-    bindInstalledDeclaredUpdatePlan(writer, site, profile(options));
+    bindInstalledDeclaredUpdatePlan(profile.recipeRuntime, writer, site, profile(options));
     return originalPlan(installedDeclaredUpdatePlan(writer, site, 64));
   };
   const options = {mapping: f.options.mapping, fields: Object.freeze(['Computed', 'Subject', 'Tags']),
@@ -50,8 +50,9 @@ test('kintone DELETE recipe binds all reads, finalization and the distinct DELET
   const {f, options} = fixture(), moon = f.moon as typeof Common;
   const mapping = checked(moon.clientProgramKintonePrepareDeleteMapping(f.options.declaration,
     'inquiries', 'required', moon.clientProgramKintoneDeclarationLimits(65536, 8000, 32, 4, 16)));
-  const plan = originalPlan(composeInstalledTargetMutationRecipe(
-    captureKintoneEffectConstruction({moon, kind: 'delete'})({...options, mapping})));
+  const prepare = captureKintoneEffectConstruction({moon, kind: 'delete'});
+  const plan = originalPlan(composeInstalledTargetMutationRecipe(prepare.recipeRuntime,
+    prepare({...options, mapping})));
   assert.equal(plan.credentialOperations.length, 13);
   const write = originalOperation(moon, plan, 'write');
   assert.equal(plan.rowOperations[write.operationIndex]?.operation, 'kintone:records:delete');

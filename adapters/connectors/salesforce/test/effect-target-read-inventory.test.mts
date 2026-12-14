@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
 import {types as nodeTypes} from 'node:util';
 import {parse, type FunctionDeclaration} from 'acorn';
+import {clientAdmitInstalledEffectRecipe} from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {observeSalesforceTargetSet} from '../site/salesforce-target-observation.mjs';
 import {salesforceWriteDriver} from '../host/salesforce-write-driver.mjs';
@@ -117,6 +118,7 @@ function managedRecipeFixture() {
   const calls: unknown[][] = [], extents: TestExtent[] = [], captureInputs: unknown[][] = [];
   const ok = <T,>(value: T) => ({$tag: 1, _0: value});
   const moon = {
+    clientAdmitInstalledEffectRecipe,
     clientProgramInstalledEffectControlWireBound(outcome: number,maximum: number) {assert.equal(maximum,1000000);return ok(outcome+1510);},
     clientProgramInstalledDescribedEffectInputRecipeCapacities(...args: unknown[]) {
       assert.strictEqual(this, moon);assert.strictEqual(args[0], profile);assert.strictEqual(args[1], capture);

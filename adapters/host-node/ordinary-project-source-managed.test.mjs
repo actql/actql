@@ -55,8 +55,12 @@ async function fixture() {
     clientProgramAcquisitionCount: () => coordinates.length,
     clientProgramRequestParametersOriginal: () => ok(undefined),
     clientProgramAdoptRequestProgramPreparation: () => assert.fail('No source-free adoption'),
-    clientProgramPrepareRequestCaptureModuleBody: () => ok(),
-    clientProgramAdoptRequestCapturePreparation: () => ok(managed),
+    clientProgramPrepareAndAdoptRequestCapture(_parent, _receipt, _prepared, _request, _admission,
+      _values, _fragment, _ordered, _retained, _timed, readInventory, _invoke, current) {
+      assert.equal(readInventory(), plan);
+      current();
+      return ok(managed);
+    },
     clientProgramInstalledManagedSourceOccurrence(value, owner, intent, slot) {
       assert.strictEqual(value, managed); assert.strictEqual(owner, prepared);
       assert.strictEqual(intent, identity);
@@ -72,7 +76,7 @@ async function fixture() {
     },
   };
   const context = Object.freeze({runtime: moon, preparedEnvironment: {}, retainedRelationOutput: true});
-  originals.installation = {sequenceContractOriginal: {moon, admission: {}}};
+  originals.installation = {sequenceContractOriginal: {moon, admission: {}, contracts: {values: "", expression: "", ordered: ""}}};
   const view = await sources.prepareOrdinaryProjectSourceManagedInstallation(originals, {
     validator(value) {validations++; assert.strictEqual(value, originals); current();},
     retainedValidator(value) {assert.strictEqual(value, originals); current();},

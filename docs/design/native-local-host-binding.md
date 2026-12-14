@@ -1658,9 +1658,10 @@ Historical packets and descriptors are not rewritten to implement this order.
 
 The descriptor's pure census projection contains only expected immediate names
 and file/directory kinds. Physical enumeration must compare the complete bounded
-set through the same OriginalRoot and reject unknown entries, symlinks, extra
-empty directories and changed mode/hash/generation. Unknown directory contents
-must not be accumulated without a bound. The descriptor's 65,536-byte/8,192-node
+set through the same OriginalRoot and reject unknown entries, symlinks and extra
+empty directories. The separate opened-member checks validate mode, size and
+current generation and apply the digest policy for each member. Unknown
+directory contents must not be accumulated without a bound. The descriptor's 65,536-byte/8,192-node
 intake ceilings do not establish workspace funding or permit retaining extra
 physical resources. Root/Reader cleanup remains owned until its actual ACK.
 
@@ -1679,6 +1680,24 @@ integer byte counts/modes and digests, with only the descriptor's own exact root
 path excluded. It rejects alternate bytes and exposes bounded indexed members,
 not a mutable inventory array. These literal comparisons and intake checks do
 not issue a physical witness, compatibility, workspace funding or authority.
+
+## Installed Runtime startup
+
+Installation verifies the packaged member bytes. Native startup verifies the
+`local-runtime.json` SHA-256, source and platform, then captures each listed
+regular file through its opened parent Root and compares its size with the
+manifest. The formal product placement also compares each observed mode and
+size with the inventory. For Runtime members that placement compares the
+declared hashes between the manifest and the inventory. It verifies the product
+descriptor bytes and the content digests of other formal product files in the
+existing path.
+
+Native startup reads the contract assets for the existing contract assembly.
+Library and license observations require no content read at that stage. A
+same-size change made before Native observation is outside its member-content
+checks. The original Root/stat still detects changes to the observed file and
+binds the selected SQLite, Crypto and Model HTTP components to their loaders.
+The launcher retains its existing verification.
 
 ## Original package-file observations
 
@@ -2423,8 +2442,9 @@ directory, ACL and path operations. These are separate terms from each other
 and from actual Read-backed storage. Each helper requires its actual entry
 original and complete finite envelope before its first covered call. This
 includes the first `dlopen` and its initializers. The Runtime's
-hashed member observation retains its original Root/stat association; its path,
-digest and nominal Runtime association do not issue that initial original.
+member observation retains its original Root/stat association. Its path,
+manifest-declared digest and nominal Runtime association do not issue that
+initial original.
 A selected load consumes one original attempt, records even a failed load, and
 checks actual handle/symbol-image correspondence before initialization or use.
 Missing entry coverage cannot select a legacy diagnostic load instead.
