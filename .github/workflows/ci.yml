@@ -989,6 +989,13 @@ jobs:
       - name: Test durable Remote Site dispatch admission
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: npm run test:remote-site-runtime
+      - name: Test installed Source attempts when HTTPS sends receive no body
+        if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
+        run: >-
+          node --test --test-concurrency=1
+          adapters/connectors/calendar/test/installed-calendar-capture.test.mjs
+          adapters/connectors/hubspot/test/installed-hubspot-source.test.mjs
+          adapters/connectors/bigquery/test/bigquery-sql-read.test.mjs
       - name: Test HubSpot Named Result recovery and cleanup
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: node --test --test-concurrency=1 adapters/connectors/hubspot/test/hubspot-public-client.integration.test.mjs

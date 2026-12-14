@@ -3,7 +3,8 @@
     "registration": "calendar",
     "revision": "calendar/0.1",
     "providerBundle": "connectors/calendar/host_node",
-    "responseHeaders": []
+    "responseHeaders": [],
+    "assets": ["src/connectors/calendar/calendars-list.json"]
   },
   "acquisition": {
     "node": {

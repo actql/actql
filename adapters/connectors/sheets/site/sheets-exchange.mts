@@ -16,7 +16,7 @@ import {prepareOwnedSheetsClearRequest, ownedSheetsClearRequestCid,
 
 type GridInput = Parameters<typeof prepareSheetsGridPages>[0];
 type TargetInput = Parameters<typeof prepareSheetsRangeTargetPages>[0];
-type GridRuntime = GridInput['moon'];
+type GridRuntime = Pick<GridInput['moon'], 'sheetsGridRequestJson'>;
 type TargetRuntime = TargetInput['moon'];
 type Range = GridInput['range'];
 type Columns = GridInput['columns'];
@@ -24,14 +24,9 @@ type CodecLimits = readonly [bytes: number, nodes: number, depth: number, cells:
 type Response = Awaited<ReturnType<typeof callHttpsCredentialResource>>;
 type ReadResponse = Pick<Response, 'accepted' | 'body' | 'statusCode'>;
 type Observation = Readonly<{statusCode: number; body: Buffer}>;
-type Page = Readonly<{rows: readonly unknown[]; excludedBlankRows: number}>;
 type Transport = Readonly<{credential: unknown; callResource: (...args: never[]) => unknown; signal?: AbortSignal}>;
 type SendTransport = Transport & Readonly<{authorization: unknown}>;
 type RequestExchange = SendTransport & Readonly<{operation: string; path: string; body?: string; method?: string}>;
-type ReadTransport = Transport & Readonly<{
-  authorizationFor(index: number): unknown; chargePage(body: Buffer): unknown;
-  consumePage(rows: readonly unknown[], ticket: Readonly<{charge: unknown}>): unknown;
-}>;
 type Positioned = Readonly<{spreadsheetId: string; columns: Columns; range: Range}>;
 type TargetProject = Positioned & Readonly<{moon: TargetRuntime; appendSheetId: number}>;
 type OutcomeRuntime = Readonly<{
@@ -60,7 +55,6 @@ export const SHEETS_LIMITS = Object.freeze({maxRequestBytes: 300_000,
   maxCells: 6_400, maxRows: 100});
 // Content type and credentials belong to the physical resource owner.
 const headers = Object.freeze([['accept', 'application/json']]);
-const fields = 'spreadsheetId,sheets(properties(sheetId),data(startRow,startColumn,rowData(values(effectiveValue,userEnteredValue))))';
 const fail: (code: string, cause?: unknown) => never = (code, cause) => { throw Object.assign(new Error(code, {cause}), {code}); };
 const basePath = (id: string) => {
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/u.test(id)) {
@@ -108,31 +102,10 @@ export function projectSheetsTarget({moon, spreadsheetId, columns, range,
 
 export async function checkSheetsTarget({moon, spreadsheetId, columns, range,
   appendSheetId, authorization, credential, callResource, signal}: TargetProject & SendTransport) {
-  const request = prepareSheetsTargetRequest(spreadsheetId);
+  const request = prepareSheetsTargetRequest(moon, spreadsheetId);
   const response = await exchange({authorization, credential, callResource,
     operation: SHEETS_READ_OPERATION, ...request, signal});
   return projectSheetsTarget({moon, spreadsheetId, columns, range, appendSheetId, response});
-}
-
-export async function readSheetsGrid({moon, spreadsheetId, columns, range,
-  credential, callResource, authorizationFor, chargePage, consumePage, signal}:
-  Positioned & ReadTransport & Readonly<{moon: GridRuntime}>) {
-  const body = checkSheetsGridConfiguration(moon, columns, range);
-  const authorization = await authorizationFor(0);
-  const response = await exchange({authorization, credential, callResource,
-    operation: SHEETS_READ_OPERATION,
-    path: `${basePath(spreadsheetId)}:getByDataFilter?fields=${encodeURIComponent(fields)}`,
-    body, signal});
-  const charge = await chargePage(response.body);
-  if (!acceptedCredentialResponse(response)) fail('SheetsReadRejected');
-  const {page} = decoded<{page: Page}>(moon.sheetsGridPageJson(response.body, spreadsheetId,
-    JSON.stringify(columns), ...rangeArgs(range),
-    ...codecLimits(SHEETS_LIMITS.maxResponseBytes)));
-  if (page.rows.length > SHEETS_LIMITS.maxRows) fail('SheetsReadRowLimit');
-  signal?.throwIfAborted();
-  await consumePage(page.rows, {charge});
-  return Object.freeze({pages: 1, rows: page.rows.length,
-    excludedBlankRows: page.excludedBlankRows});
 }
 
 export function prepareSheetsAppend({moon, origin, spreadsheetId, sheetId,
@@ -179,24 +152,6 @@ export function projectSheetsAppend({moon, request, observation}: Readonly<
   return {kind: 'typed-success-response', outcome: {state: 'applied', result: {
     spreadsheet_id: request.spreadsheetId, sheet_id: request.sheetId,
     acknowledged_rows: 1}}};
-}
-
-// A range target is acquired from checked provider metadata, not from a
-// caller-authored ResourceRef or observed row coordinate. Charge the complete
-// response before admitting its projection through the ordinary Source owner.
-export async function readSheetsRangeTarget({moon, spreadsheetId, columns, range,
-  target, authorizationFor, credential, callResource, chargePage, consumePage, signal}:
-  Positioned & ReadTransport & Readonly<{moon: TargetRuntime; target: unknown}>) {
-  const authorization = await authorizationFor(0);
-  const response = await exchange({authorization, credential, callResource,
-    operation: SHEETS_READ_OPERATION, ...prepareSheetsTargetRequest(spreadsheetId), signal});
-  const charge = await chargePage(response.body);
-  if (!acceptedCredentialResponse(response)) fail('SheetsTargetUnverified');
-  decoded(moon.sheetsTargetJson(response.body, spreadsheetId, JSON.stringify(columns),
-    ...rangeArgs(range), range.sheetId, ...codecLimits(SHEETS_LIMITS.maxResponseBytes)));
-  signal?.throwIfAborted();
-  await consumePage([{target}], {charge});
-  return Object.freeze({pages: 1, rows: 1});
 }
 
 export function sheetsUpdateRequestCid(request: object) {

@@ -28,21 +28,17 @@ pub struct CalendarListPage {
   response_sha256 : String
   next_page_token : String?
   priv rows : Array[Array[@admitted.CheckedValue]]
+  priv keys : Array[String]
 }
 
 ///|
-fn calendar_list_columns() -> Array[(String, String)] {
-  [
-    ("id", "id"),
-    ("summary", "summary"),
-    ("time_zone", "timeZone"),
-    ("access_role", "accessRole"),
-  ]
+pub fn calendar_list_request() -> @list.RequestSpec {
+  declared_calendar_list().request
 }
 
 ///|
 pub fn calendar_list_column_names() -> Array[String] {
-  calendar_list_columns().map(entry => entry.0)
+  declared_calendar_list().columns.map(column => column.name)
 }
 
 ///|
@@ -97,7 +93,11 @@ pub fn project_calendar_list(
     @decode.text(kind) is Ok("calendar#calendarList") else {
     return Err(InvalidResponse)
   }
-  let next_page_token = match @decode.field(root, "nextPageToken") {
+  let spec = declared_calendar_list()
+  guard spec.cursor is TokenAt([token_key]) && spec.rows_at is [rows_key] else {
+    return Err(InvalidResponse)
+  }
+  let next_page_token = match @decode.field(root, token_key) {
     Missing => None
     ExplicitNull => return Err(InvalidCursor)
     Present(value) => {
@@ -109,9 +109,14 @@ pub fn project_calendar_list(
       Some(token)
     }
   }
-  let list = match @decode.field(root, "items") {
+  let list = match @decode.field(root, rows_key) {
     Missing =>
-      return Ok({ response_sha256: @sha.hex(bytes), next_page_token, rows: [], })
+      return Ok({
+        response_sha256: @sha.hex(bytes),
+        next_page_token,
+        rows: [],
+        keys: [],
+      })
     ExplicitNull => return Err(InvalidResponse)
     Present(value) => value
   }
@@ -123,7 +128,7 @@ pub fn project_calendar_list(
   }
   let rows = []
   let ids : Map[String, Bool] = Map([])
-  let contract = @contract.primitive(@contract.StringType, nullable=false)
+  let keys = []
   let mut nodes = limits.max_value_nodes
   let mut text_bytes = limits.max_value_text_bytes
   for index in 0..<count {
@@ -139,12 +144,14 @@ pub fn project_calendar_list(
       _ => return Err(InvalidResponse)
     }
     let values = []
-    for (name, native_name) in calendar_list_columns() {
-      guard @decode.lookup(row, native_name) is Some(value) &&
+    for column in spec.columns {
+      let name = column.name
+      guard column.source is At([native_name]) &&
+        @decode.lookup(row, native_name) is Some(value) &&
         @decode.text(value) is Ok(text) else {
         return Err(InvalidCell(name))
       }
-      if name == "id" {
+      if spec.unique_key == Some(name) {
         if text.is_empty() {
           return Err(InvalidCell(name))
         }
@@ -152,11 +159,12 @@ pub fn project_calendar_list(
           return Err(DuplicateCalendar(text))
         }
         ids[text] = true
+        keys.push(text)
       }
       // All declared fields are checked before any selected projection. No
       // schema inference, provider type table or permission comes from values.
       let (checked, used_nodes, used_text) = match
-        @admitted.admit_usage(contract, value, {
+        @admitted.admit_usage(column.contract, value, {
           max_nodes: nodes,
           max_depth: limits.max_depth,
           max_text_bytes: text_bytes,
@@ -172,7 +180,7 @@ pub fn project_calendar_list(
     }
     rows.push(values)
   }
-  Ok({ response_sha256: @sha.hex(bytes), next_page_token, rows, })
+  Ok({ response_sha256: @sha.hex(bytes), next_page_token, rows, keys, })
 }
 
 ///|
@@ -184,12 +192,7 @@ pub fn calendar_list_row_count(page : CalendarListPage) -> Int32 {
 // Source key observation is independent of requested columns. The physical
 // sequencer also rejects repeated original keys across response pages.
 pub fn calendar_list_ids(page : CalendarListPage) -> Array[String] {
-  page.rows.map(row => {
-    match row[0].value {
-      @admitted.Text(value) => value
-      _ => abort("checked Calendar string invariant")
-    }
-  })
+  page.keys.copy()
 }
 
 ///|
@@ -203,7 +206,7 @@ pub fn calendar_list_rows_wire(
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
-  let columns = calendar_list_columns()
+  let columns = calendar_list_column_names()
   let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(entry => entry.0 == name) {
@@ -211,7 +214,7 @@ pub fn calendar_list_rows_wire(
     }
     let mut matched = None
     for index, column in columns {
-      if column.0 == name {
+      if column == name {
         matched = Some(index)
       }
     }
@@ -247,46 +250,17 @@ pub fn calendar_list_schema_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, CalendarListIssue] {
-  if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
-    return Err(InvalidLimits)
-  }
-  let object = match
-    @contract.object_contract(
-      calendar_list_column_names().map(name => {
-        (name, @contract.primitive(@contract.StringType, nullable=false))
-      }),
-      nullable=false,
-      max_fields=4,
-      max_name_bytes=64,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidResponse)
-  }
-  guard object.shape is @contract.Object(fields) else {
-    return Err(InvalidResponse)
-  }
-  let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
-    _ => return Err(BudgetExceeded)
-  }
-  try {
-    @encode.begin_ordered_object(writer)
-    // The full fixed declared field map is ordered by Common's wire rule.
-    for index in 0..<@contract.field_count(fields) {
-      let field = @contract.field_at(fields, index).unwrap()
-      @encode.ordered_key(writer, field.name)
-      @contract.emit_checked(field.contract, writer)
-    }
-    @encode.end_object(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    _ => {
-      @encode.cancel_writer(writer)
-      Err(BudgetExceeded)
-    }
-  }
+  @list.schema_wire(declared_calendar_list(), max_bytes, max_nodes, max_depth).map_err(issue => {
+      match issue {
+        InvalidLimits => InvalidLimits
+        BudgetExceeded => BudgetExceeded
+        _ => InvalidResponse
+      }
+    },
+  )
 }
 
 ///|
 pub fn calendar_list_facts_wire() -> String {
-  "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}"
+  @list.facts_wire(declared_calendar_list())
 }

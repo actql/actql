@@ -208,6 +208,8 @@ pub fn client_installation_preparation_use_projection__js(@remote_credential.Ins
 
 pub fn client_installation_preparation_use_wire(@remote_credential.InstallationPreparationCredentialUse) -> String raise NodeHostFailure
 
+pub fn client_installed_local_execution_context_cid(String) -> String
+
 pub fn client_installed_source_responses_clear(JsInstalledSourceResponses) -> Unit
 
 pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsInstalledSourceResponse

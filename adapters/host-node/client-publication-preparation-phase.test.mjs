@@ -25,6 +25,7 @@ test('funded source-free Tasks plan forwards its original publication owner and 
  let issues=0,retentionIssues=0,captures=0,dataPolicy;
  const control={
    selectLocalNodePublicationClock,
+   installedLocalExecutionContextCid: () => 'fixture-context-cid',
    prepareCheckedClientCompiledRun(actual,kind){assert.strictEqual(actual,prepared);assert.equal(kind,'tasks');return compiled;},
    defineCheckedClientCompiledRun(actual){assert.strictEqual(actual,compiled);return definition;},
    captureOriginalClientRunPlan(actual,body,run,limits){

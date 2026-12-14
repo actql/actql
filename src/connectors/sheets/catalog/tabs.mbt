@@ -88,17 +88,7 @@ pub fn project_sheet_tabs(
     limits.max_value_text_bytes <= 0 {
     return Err(InvalidLimits)
   }
-  if spreadsheet_id.is_empty() ||
-    spreadsheet_id.length() > 128 ||
-    !spreadsheet_id
-    .iter()
-    .all(c => {
-      (c >= 'a' && c <= 'z') ||
-      (c >= 'A' && c <= 'Z') ||
-      (c >= '0' && c <= '9') ||
-      c == '-' ||
-      c == '_'
-    }) {
+  if !valid_spreadsheet_id(spreadsheet_id) {
     return Err(ForeignSpreadsheet)
   }
   let cursor = match

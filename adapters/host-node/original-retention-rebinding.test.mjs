@@ -6,7 +6,8 @@ import {openNominalInstalledMockSource} from './fixtures/nominal-installed-mock-
 import * as clockRuntime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore as clockRuntimeCore} from '../host-common/runtime-core.mjs';
 
-const {selectLocalNodePublicationClock} = clockRuntimeCore(clockRuntime).publicationControl;
+const {selectLocalNodePublicationClock, installedLocalExecutionContextCid} =
+  clockRuntimeCore(clockRuntime).publicationControl;
 
 test('imported Mock profile forwards its same Host record and refuses retired current before hooks', async () => {
   // Explicit typed Resource/Environment ports delimit this adapter component.
@@ -126,7 +127,7 @@ test('actual Values and Tasks initial-retention callers forward only their same 
     const compiled = {admission: {}, compiledPlan: {identity: cid('4')},
       preparedEvidence: {wire: 'prepared'}, authorization: {wire: 'authorization'}, kind};
     const control = {
-      selectLocalNodePublicationClock,
+      selectLocalNodePublicationClock, installedLocalExecutionContextCid,
       prepareCheckedClientCompiledRun(actual, actualKind) {
         assert.strictEqual(actual, prepared); assert.equal(actualKind, kind); return compiled;
       },

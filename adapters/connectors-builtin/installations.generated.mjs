@@ -24,6 +24,7 @@ export const installedConnectors = Object.freeze([
     implementationFiles: Object.freeze([
       Object.freeze({path: "adapters/connectors/calendar/host/installed-calendar-source.mjs", href: new URL("../connectors/calendar/host/installed-calendar-source.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/calendar/site/calendar-list-read.mjs", href: new URL("../connectors/calendar/site/calendar-list-read.mjs", import.meta.url).href}),
+      Object.freeze({path: "src/connectors/calendar/calendars-list.json", href: new URL("../../src/connectors/calendar/calendars-list.json", import.meta.url).href}),
     ]),
     providerBundle: "connectors/calendar/host_node",
     responseHeaders: Object.freeze([]),
@@ -274,6 +275,7 @@ export const installedConnectors = Object.freeze([
       Object.freeze({path: "adapters/connectors/sheets/site/sheets-exchange.mjs", href: new URL("../connectors/sheets/site/sheets-exchange.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/sheets/site/sheets-grid-pages.mjs", href: new URL("../connectors/sheets/site/sheets-grid-pages.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/sheets/site/sheets-owned-request.mjs", href: new URL("../connectors/sheets/site/sheets-owned-request.mjs", import.meta.url).href}),
+      Object.freeze({path: "src/connectors/sheets/read-requests.json", href: new URL("../../src/connectors/sheets/read-requests.json", import.meta.url).href}),
     ]),
     providerBundle: "connectors/sheets/host_node",
     responseHeaders: Object.freeze([]),

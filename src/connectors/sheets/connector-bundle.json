@@ -3,7 +3,8 @@
     "registration": "sheets",
     "revision": "sheets/0.1",
     "providerBundle": "connectors/sheets/host_node",
-    "responseHeaders": []
+    "responseHeaders": [],
+    "assets": ["src/connectors/sheets/read-requests.json"]
   },
   "acquisition": {
     "node": {

@@ -1,0 +1,18 @@
+{
+  "grid": {
+    "method": "POST",
+    "path": "/v4/spreadsheets/{id}:getByDataFilter",
+    "query": [
+      ["fields", "spreadsheetId,sheets(properties(sheetId),data(startRow,startColumn,rowData(values(effectiveValue,userEnteredValue))))"]
+    ],
+    "queryInPath": false
+  },
+  "range_target": {
+    "method": "GET",
+    "path": "/v4/spreadsheets/{id}",
+    "query": [
+      ["fields", "spreadsheetId,sheets(properties(sheetId,sheetType,gridProperties(rowCount,columnCount)))"]
+    ],
+    "queryInPath": true
+  }
+}
