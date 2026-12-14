@@ -522,6 +522,8 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_match_node_effect_capture_locator(ClientNodeEffectCaptureLocator, ClientNodeEffectCaptureLocator) -> Bool
 
+pub fn client_new_node_effect_retirement(Bool, (String) -> ClientNodeEffectSourceRetirementPage, (String) -> ClientNodeEffectSourceRetirementPage, (@journal.HostError) -> Unit) -> ClientNodeEffectRetirement
+
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
 
 pub fn client_node_accountless_https_metadata(Bool, () -> Bool, () -> String, () -> Bool) -> String
@@ -565,8 +567,6 @@ pub fn client_node_effect_model_journal_original(ClientNodeValuesPhysicalClaim, 
 pub fn client_node_effect_projection_is_terminal(String, () -> String) -> Bool
 
 pub fn client_node_effect_resume_authorization_denied(ClientNodeEffectResolutionIssue) -> Bool
-
-pub fn client_node_effect_retirement_delay_ms(Bool, Bool, Bool, Bool) -> Int32
 
 pub fn client_node_host_connection_matches(String, String, String, String, String, String, String, Bool, String, String) -> Bool
 
@@ -9108,10 +9108,25 @@ pub struct ClientNodeEffectResumeSelection {
   revoked : ClientNodeEffectRevalidation?
 }
 
+pub struct ClientNodeEffectRetirement {
+  // private fields
+}
+pub fn ClientNodeEffectRetirement::client_drain_node_effect_retirement(Self, ClientNodeEffectRetirementPorts, () -> @run_publication_host.ClientLocalExecutionOwnerOriginal) -> @js_async.Promise[Unit]
+pub fn ClientNodeEffectRetirement::client_probe_node_effect_retirement(Self) -> Bool
+pub fn ClientNodeEffectRetirement::client_start_node_effect_retirement(Self, ClientNodeEffectRetirementPorts) -> @js_async.Promise[Unit]?
+pub fn ClientNodeEffectRetirement::client_stop_node_effect_retirement(Self) -> Unit
+
 pub(all) struct ClientNodeEffectRetirementCapture {
   definition : @run_publication.PublicationContract
   locator : ClientNodeEffectCaptureLocator
   request : @run_publication_host.ClientRequestIdentity
+}
+
+pub(all) struct ClientNodeEffectRetirementPorts {
+  current : () -> Unit
+  retire_source : (FixedArray[String], @run_publication_host.ClientLocalExecutionOwnerOriginal?) -> @js_async.Promise[Unit]
+  retire_capture : (FixedArray[String], @run_publication_host.ClientLocalExecutionOwnerOriginal?) -> @js_async.Promise[Unit]
+  timer : (Int32, () -> Unit) -> () -> Unit
 }
 
 pub struct ClientNodeEffectRevalidation {

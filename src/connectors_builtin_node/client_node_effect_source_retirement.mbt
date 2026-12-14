@@ -76,8 +76,7 @@ pub fn client_read_node_effect_capture_retirement_page(
 ///|
 /// A zero delay means that no timer should be armed. A failed page keeps
 /// its cursor and uses the longer delay before retrying on the active Host.
-#export_name("clientNodeEffectRetirementDelayMs")
-pub fn client_node_effect_retirement_delay_ms(
+fn client_node_effect_retirement_delay_ms(
   stopped : Bool,
   source_pending : Bool,
   capture_pending : Bool,
