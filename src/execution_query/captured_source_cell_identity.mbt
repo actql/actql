@@ -91,7 +91,7 @@ pub fn start_captured_source_cell_identity(
   // its first covered constructor; do not repeat that callback here.
   let input = match source.owner {
     InputCapture(input) => Some(input.read)
-    QueryCapture(_) => None
+    QueryCapture(_) | OrderedSourceCapture(_, _) => None
   }
   @execution.start_completed_relation_identity_scan(
     @execution.restrict_completed_output(source.output, source.live),
