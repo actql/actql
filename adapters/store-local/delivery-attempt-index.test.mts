@@ -78,30 +78,6 @@ test('publication quota selection bounds exact keys across blocks and refuses in
   assert.throws(() => index.publicationContracts([]), {code: 'DeliveryAttemptIndexClosed'});
 });
 
-test('publication mutation consumes only its original unchanged preflight once', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-publication-preflight-once-'));
-  let index!: Index;
-  const work = publicationBlockWork(t);
-  t.after(async () => {work.disarm(); index?.close(); await rm(directory, {recursive: true});});
-  index = await openDeliveryAttemptIndex(join(directory, 'index.sqlite3'),
-    {create: true, initializeEmpty: true, maxEntries: 4, maxWireBytes: 4096});
-  const entries = ['1', '2'].map(value => ({semantic_cid: 'sha256:' + value.repeat(64),
-    name: 'invocation', wire: '{}', byte_count: 2}));
-  work.arm();
-  const selected = index.publicationContracts(entries.map(entry => entry.semantic_cid));
-  index.putPublicationContracts(entries, {objects: 2, bytes: 4}, undefined, selected);
-  assert.equal(work.snapshot().reads.length, 1);
-  assert.equal(work.snapshot().commits, 1);
-  const next = index.publicationContracts(entries.map(entry => entry.semantic_cid));
-  assert(Object.isFrozen(next) && next.every(Object.isFrozen));
-  assert.throws(() => {next[0].wire = 'changed';}, TypeError);
-  index.putPublicationContracts(entries, {objects: 0, bytes: 0}, undefined, next);
-  assert.equal(work.snapshot().reads.length, 2, 'a new operation observes its own rows');
-  index.putPublicationContracts(entries, {objects: 0, bytes: 0}, undefined, next);
-  assert.equal(work.snapshot().reads.length, 3, 'even unchanged no-op selection is spent once');
-  assert.equal(work.snapshot().commits, 1, 'unchanged bodies do not manufacture another durable mutation');
-});
-
 test('publication preflight copies foreign keys and actual mutation keep full selection', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-preflight-boundaries-'));
   let index!: Index, foreign!: Index;

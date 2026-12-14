@@ -212,6 +212,32 @@ test('semantic metadata commits its payload and final names without intermediate
     const linked = await fsPromises.stat(alias, {bigint: true});
     assert.deepEqual([linked.dev, linked.ino], [physical.dev, physical.ino]);
     assert.deepEqual(await readFile(alias), Buffer.from(contract.wire));
+
+    const exec = DatabaseSync.prototype.exec;
+    let repeatedCommits = 0;
+    const repeat = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      const result = Reflect.apply(exec, this, [sql]);
+      if (sql === 'COMMIT') repeatedCommits++;
+      return result;
+    });
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        assert.deepEqual(await store.putSemantic(contract.wire, contract.identity), {
+          semanticCid: contract.identity,
+          physical: {...stored.physical, created: false},
+          created: false,
+        });
+      }
+      assert.equal(repeatedCommits, 0);
+    } finally {
+      repeat.mock.restore();
+    }
+    assert.equal(fileSyncs, 1);
+    assert.equal(store.status().objectCount, 1);
+    assert.equal(store.status().storedBytes, Buffer.byteLength(contract.wire));
+    const retained = await fsPromises.stat(alias, {bigint: true});
+    assert.deepEqual([retained.dev, retained.ino], [linked.dev, linked.ino]);
+    assert.deepEqual(await readFile(alias), Buffer.from(contract.wire));
     await store.close();
     assert.equal(physicalObjects(directory), 1, 'close seals exactly the one acknowledged physical allocation');
   } finally {
