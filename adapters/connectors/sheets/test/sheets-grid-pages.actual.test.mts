@@ -35,7 +35,7 @@ test('actual Sheets callback codec refuses cell errors foreign spreadsheet and e
 });
 
 test('actual Sheets metadata projection preserves original target refusal separately from transport rejection',()=>{
-  const request=prepareSheetsTargetRequest('book');assert.equal(request.method,'GET');
+  const request=prepareSheetsTargetRequest(moon,'book');assert.equal(request.method,'GET');
   assert.equal(Object.hasOwn(request,'body'),false);
   assert.equal(new URL(request.path,'https://fixture.invalid').searchParams.get('fields'),
     'spreadsheetId,sheets(properties(sheetId,sheetType,gridProperties(rowCount,columnCount)))');

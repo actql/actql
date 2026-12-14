@@ -128,17 +128,7 @@ pub fn admit_range_binding(
     Ok(_) => ()
     Err(issue) => return Err(range_contract_failure(issue))
   }
-  if spreadsheet_id.is_empty() ||
-    spreadsheet_id.length() > 128 ||
-    !spreadsheet_id
-    .iter()
-    .all(character => {
-      (character >= 'A' && character <= 'Z') ||
-      (character >= 'a' && character <= 'z') ||
-      (character >= '0' && character <= '9') ||
-      character == '_' ||
-      character == '-'
-    }) {
+  if !valid_spreadsheet_id(spreadsheet_id) {
     return Err(range_failure("InvalidSheetsSpreadsheetId"))
   }
   let target = match
