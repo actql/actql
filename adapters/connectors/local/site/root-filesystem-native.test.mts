@@ -12,8 +12,7 @@ import {createOwnedScratch, type OwnedScratch} from '../../../../scripts/owned-s
 import {openLocalFileRoot} from './root-filesystem.mjs';
 import {prepareLocalPayloadArea} from './root-payload-area.mjs';
 import {closeRootFile, publishRootFile, writeRootFileBytes} from './root-filesystem-write.mjs';
-import {clientReclaimNodeRootFile, clientRemoveNodeRootDirectory}
-  from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as fileRuntime from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {prepareLocalFileWrite} from './root-file-writer.mjs';
 import {prepareLocalStoredContentWrite} from './root-stored-content-writer.mjs';
 import {openLocalPublicationStore} from '../../../store-local/publication-store.mjs';
@@ -89,17 +88,17 @@ test.after(()=>{scratch?.passed();});
 const directory=(name: string)=>{const path=join(scratch!.path,name);mkdirSync(path);return path;};
 
 const writeRoot = (original: unknown, bytes: Buffer) =>
-  writeRootFileBytes(bytes, 65536, () => {}, (chunk, write) => native.withFileRootWriter(original, chunk, write));
+  writeRootFileBytes(fileRuntime, bytes, 65536, () => {}, (chunk, write) => native.withFileRootWriter(original, chunk, write));
 const publishRoot = (original: unknown, replace: boolean) =>
-  publishRootFile(replace, publish => native.withFileRootPublication(original, publish));
+  publishRootFile(fileRuntime, replace, publish => native.withFileRootPublication(original, publish));
 const closeWriter = (original: unknown) =>
-  closeRootFile(cleanup => native.withFileRootCleanup(original, cleanup), () => native.fileRootClose(original));
+  closeRootFile(fileRuntime, cleanup => native.withFileRootCleanup(original, cleanup), () => native.fileRootClose(original));
 const reclaimRoot = (root: unknown, name: string, device: bigint, inode: bigint, size: bigint) =>
   native.withFileRootDirectory(root, loan =>
-    clientReclaimNodeRootFile(loan as Parameters<typeof clientReclaimNodeRootFile>[0], name,
-      device as Parameters<typeof clientReclaimNodeRootFile>[2],
-      inode as Parameters<typeof clientReclaimNodeRootFile>[3],
-      size as Parameters<typeof clientReclaimNodeRootFile>[4]));
+    fileRuntime.clientReclaimNodeRootFile(loan as Parameters<typeof fileRuntime.clientReclaimNodeRootFile>[0], name,
+      device as Parameters<typeof fileRuntime.clientReclaimNodeRootFile>[2],
+      inode as Parameters<typeof fileRuntime.clientReclaimNodeRootFile>[3],
+      size as Parameters<typeof fileRuntime.clientReclaimNodeRootFile>[4]));
 const removeRootDirectory = (root: unknown, name: string, device: bigint, inode: bigint) =>
   native.withFileRootDirectory(root, loan => {
     let errno = 0;
@@ -108,9 +107,9 @@ const removeRootDirectory = (root: unknown, name: string, device: bigint, inode:
       rmdir(component: string) { return errno = loan.rmdir(component); },
       sync: loan.sync.bind(loan),
     };
-    const status = clientRemoveNodeRootDirectory(physical as Parameters<typeof clientRemoveNodeRootDirectory>[0], name,
-      device as Parameters<typeof clientRemoveNodeRootDirectory>[2],
-      inode as Parameters<typeof clientRemoveNodeRootDirectory>[3]);
+    const status = fileRuntime.clientRemoveNodeRootDirectory(physical as Parameters<typeof fileRuntime.clientRemoveNodeRootDirectory>[0], name,
+      device as Parameters<typeof fileRuntime.clientRemoveNodeRootDirectory>[2],
+      inode as Parameters<typeof fileRuntime.clientRemoveNodeRootDirectory>[3]);
     return {status, errno};
   });
 
@@ -154,7 +153,7 @@ async function storedWriteFixture(t: TestContext, name: string, bytes: Buffer, {
   return {path,store,readers,content,contentOwner,
     retire(){live=false;},
     prepare(options: Partial<WriteInput> = {}) {
-      child=prepareLocalStoredContentWrite({native,rootPath:path,path:'result',
+      child=prepareLocalStoredContentWrite({moon: fileRuntime, native,rootPath:path,path:'result',
         temporaryName:'.stage',maxBytes:bytes.length,contentOwner,content,
         assertCurrent(){},...options});
       return child;
@@ -207,7 +206,7 @@ test('actual Local stored Content close stays pending during original read and n
 test('actual Local write child defers acquisition, streams exact bytes and closes every original FD',()=>{
   const path=directory('writer-child');mkdirSync(join(path,'nested'));let checks=0;
   const bytes=Buffer.from('exact e\u0301\n');
-  const child=prepareLocalFileWrite({native,rootPath:path,path:'nested/result.txt',
+  const child=prepareLocalFileWrite({moon: fileRuntime, native,rootPath:path,path:'nested/result.txt',
     temporaryName:'.stage',maxBytes:bytes.length,assertCurrent(){checks++;}});
   assert.deepEqual(child.status(),{pending:true});assert.equal(checks,0,'no covered I/O at factory time');
   child.start();child.write(bytes.subarray(0,3));child.write(bytes.subarray(3));
@@ -221,13 +220,13 @@ test('actual Local write child defers acquisition, streams exact bytes and close
 test('actual Local write child keeps acquired cleanup before current refusal and never retries publish',()=>{
   const path=directory('writer-child-current');let checks=0;
   const stopped=Object.assign(new Error('current retired'),{code:'TestCurrentRetired'});
-  const child=prepareLocalFileWrite({native,rootPath:path,path:'result',temporaryName:'.stage',
+  const child=prepareLocalFileWrite({moon: fileRuntime, native,rootPath:path,path:'result',temporaryName:'.stage',
     maxBytes:8,assertCurrent(){if(++checks===5)throw stopped;}});
   assert.throws(()=>child.start(),error=>error===stopped);
   assert.equal(child.close().pending,false);assert.equal(existsSync(join(path,'.stage')),false);
   let publishes=0;
   const observedNative={...native,withFileRootPublication(...args: Parameters<NativeFilesystem['withFileRootPublication']>){publishes++;return native.withFileRootPublication(...args);}};
-  const pending=prepareLocalFileWrite({native:observedNative,rootPath:path,path:'result',temporaryName:'.again',
+  const pending=prepareLocalFileWrite({moon: fileRuntime, native:observedNative,rootPath:path,path:'result',temporaryName:'.again',
     maxBytes:8,assertCurrent(){}});
   pending.start();pending.write(Buffer.from('one'));writeFileSync(join(path,'result'),'keep');
   assert.throws(()=>pending.publish(),{code:'LocalFileDestinationExists'});
@@ -238,11 +237,11 @@ test('actual Local write child keeps acquired cleanup before current refusal and
 
 test('actual Local write child retains exact POSIX names and rejects concurrently mutable byte backing',()=>{
   const path=directory('writer-child-exact'),name='exact\\e\u0301.txt';
-  const child=prepareLocalFileWrite({native,rootPath:path,path:name,temporaryName:'.stage',
+  const child=prepareLocalFileWrite({moon: fileRuntime, native,rootPath:path,path:name,temporaryName:'.stage',
     maxBytes:3,assertCurrent(){}});
   child.start();child.write(Buffer.from('one'));assert.deepEqual(child.publish(),{path:name,bytes:3});
   assert.equal(child.close().pending,false);assert.equal(readFileSync(join(path,name),'utf8'),'one');
-  const shared=prepareLocalFileWrite({native,rootPath:path,path:'never',temporaryName:'.shared',
+  const shared=prepareLocalFileWrite({moon: fileRuntime, native,rootPath:path,path:'never',temporaryName:'.shared',
     maxBytes:3,assertCurrent(){}});
   shared.start();
   assert.throws(()=>shared.write(Buffer.from(new SharedArrayBuffer(3))),{code:'InvalidLocalFileWriteBytes'});
@@ -447,7 +446,7 @@ test('a short write resumes at the reported byte and cleanup retries only parent
   const writer = native.openRootFileWriter(root, '.stage', 'result', 8);
   const offsets: number[] = [];
   try {
-    writeRootFileBytes(Buffer.from('abcdef'), 65536, () => {}, (chunk, apply) =>
+    writeRootFileBytes(fileRuntime, Buffer.from('abcdef'), 65536, () => {}, (chunk, apply) =>
       native.withFileRootWriter(writer, chunk, original => {
         const loan = original as {writeOnce(offset: number, count: number): number; recordWrite(count: number, errno: number): void};
         apply({
@@ -462,7 +461,7 @@ test('a short write resumes at the reported byte and cleanup retries only parent
     assert.deepEqual(offsets, [0, 0, 2, 4]);
     assert.equal(readFileSync(join(path, '.stage'), 'utf8'), 'abcdef');
     let unlinkCalls = 0, syncCalls = 0;
-    const close = () => closeRootFile(use => native.withFileRootCleanup(writer, value => {
+    const close = () => closeRootFile(fileRuntime, use => native.withFileRootCleanup(writer, value => {
       const loan = value as {descriptorStat(): unknown; nameStat(): unknown;
         unlinkOnce(): number; syncOnce(): number; unlinked: boolean};
       return use({
@@ -737,7 +736,7 @@ test('the SQLite Store lock has no other open through the product Files path', a
       assert(list.includes('store.json'));
       for (const target of [name, name.toUpperCase(), name + '-journal']) {
         assert.throws(() => reader.read(target), {code: 'InvalidLocalFilePath'});
-        assert.throws(() => prepareLocalFileWrite({native, rootPath: path, path: target,
+        assert.throws(() => prepareLocalFileWrite({moon: fileRuntime, native, rootPath: path, path: target,
           temporaryName: 'staging', maxBytes: 8, assertCurrent() {return undefined;}}),
         {code: 'InvalidLocalFileWrite'});
       }
@@ -870,7 +869,7 @@ test('retains the exclusive payload area through sync and refuses a reused name'
     return result;
   }};
   const scope = () => undefined;
-  const current = prepareLocalPayloadArea(selectedNative, path, managed, name, scope);
+  const current = prepareLocalPayloadArea(fileRuntime, selectedNative, path, managed, name, scope);
   const acquired = current.start();
   assert.throws(current.confirmed, {code: 'LocalPublicationPayloadAreaChanged'});
   assert.throws(current.sync, error => error === injected);
@@ -879,7 +878,7 @@ test('retains the exclusive payload area through sync and refuses a reused name'
   assert.strictEqual(current.confirmed(), acquired);
   assert.throws(current.start, {code: 'LocalPublicationPayloadAreaChanged'});
 
-  const foreign = prepareLocalPayloadArea(native, path, managed, name, scope);
+  const foreign = prepareLocalPayloadArea(fileRuntime, native, path, managed, name, scope);
   assert.throws(foreign.start, {code: 'LocalFileOriginalChanged'});
   assert.equal(await foreign.close(), true);
   assert.equal(lstatSync(join(path, name), {bigint: true}).ino, acquired.inode);
@@ -891,7 +890,7 @@ test('retains the exclusive payload area through sync and refuses a reused name'
   assert.notEqual(lstatSync(join(path, name), {bigint: true}).ino, acquired.inode);
 
   const replacement = directory('foreign-publication-payload-parent');
-  const changed = prepareLocalPayloadArea(native, replacement, managed, name, scope);
+  const changed = prepareLocalPayloadArea(fileRuntime, native, replacement, managed, name, scope);
   assert.throws(changed.start, {code: 'LocalPublicationPayloadAreaChanged'});
   assert(!existsSync(join(replacement, name)));
   assert.equal(await changed.close(), true);
@@ -902,7 +901,7 @@ test('opens one confined payload file and preserves its owned bytes across close
   const name = 'alloc-' + '9'.repeat(64) + '-1';
   const originalRoot = lstatSync(path, {bigint: true});
   const scope = () => undefined;
-  const area = prepareLocalPayloadArea(native, path, {device: originalRoot.dev, inode: originalRoot.ino}, name, scope);
+  const area = prepareLocalPayloadArea(fileRuntime, native, path, {device: originalRoot.dev, inode: originalRoot.ino}, name, scope);
   area.start();
   assert.throws(() => area.openFile('payload', 3), {code: 'LocalPublicationPayloadAreaChanged'});
   area.sync();
@@ -940,7 +939,7 @@ test('aborting during payload verification stops the reader before reporting a s
     abort.abort(reason);
     return bytes;
   }};
-  const area = prepareLocalPayloadArea(selected, path, {device: root.dev, inode: root.ino},
+  const area = prepareLocalPayloadArea(fileRuntime, selected, path, {device: root.dev, inode: root.ino},
     'alloc-' + '3'.repeat(64) + '-1', () => undefined);
   area.start();
   area.sync();
@@ -959,7 +958,7 @@ test('aborting during payload verification stops the reader before reporting a s
 test('final-name collision preserves the stopped writer and its existing destination', async () => {
   const path = directory('payload-final-name-collision');
   const root = lstatSync(path, {bigint: true});
-  const area = prepareLocalPayloadArea(native, path, {device: root.dev, inode: root.ino},
+  const area = prepareLocalPayloadArea(fileRuntime, native, path, {device: root.dev, inode: root.ino},
     'alloc-' + '1'.repeat(64) + '-1', () => undefined);
   area.start();
   area.sync();
@@ -990,7 +989,7 @@ test('losing the final-name reply keeps the same physical carrier without linkin
     assert.equal(returned, '');
     throw lost;
   }};
-  const area = prepareLocalPayloadArea(selected, path, {device: root.dev, inode: root.ino},
+  const area = prepareLocalPayloadArea(fileRuntime, selected, path, {device: root.dev, inode: root.ino},
     'alloc-' + '2'.repeat(64) + '-1', () => undefined);
   area.start();
   area.sync();

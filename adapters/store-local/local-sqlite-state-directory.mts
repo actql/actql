@@ -1,4 +1,4 @@
-import {closeRootFile, publishRootFile, writeRootFileBytes} from '../connectors/local/site/root-filesystem-write.mjs';
+import {closeRootFile, publishRootFile, writeRootFileBytes, type RootFileWriterRuntime} from '../connectors/local/site/root-filesystem-write.mjs';
 import {localSqliteFormat, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 import {randomUUID} from 'node:crypto';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -35,7 +35,7 @@ function fail(code: string): never {
   throw Object.assign(new Error(code), {code});
 }
 
-export function openLocalSqliteStateDirectory(native: unknown, installationRoot: string,
+export function openLocalSqliteStateDirectory(moon: RootFileWriterRuntime, native: unknown, installationRoot: string,
   original: DirectoryIdentity) {
   if (native === null || typeof native !== 'object') fail('LocalSqliteStateDirectoryUnavailable');
   const names = ['openFileRoot', 'openLockedFileDirectory', 'fileRootCurrent', 'fileRootClose', 'withFileRootCleanup'] as const;
@@ -53,7 +53,7 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
     // Once a physical close was attempted, an unknown acknowledgement stays
     // with this handle. A later close observes that same failure.
     try {
-      closeOutcome = closeRootFile(
+      closeOutcome = closeRootFile(moon,
         cleanup => call('withFileRootCleanup', handle, cleanup),
         () => call('fileRootClose', handle)) as CloseOutcome;
       if (closeOutcome?.outcome !== 'closed') fail('LocalSqliteStateDirectoryCloseUnknown');
@@ -165,10 +165,10 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
       }
       const bytes = Buffer.from(body);
       return withFile(() => openWriter(bytes.byteLength), () => {
-        writeRootFileBytes(bytes, 65536, current, (chunk, write) =>
+        writeRootFileBytes(moon, bytes, 65536, current, (chunk, write) =>
           perform('withFileRootWriter', file, chunk, write));
         current();
-        publishRootFile(false, publish => perform('withFileRootPublication', file, publish));
+        publishRootFile(moon, false, publish => perform('withFileRootPublication', file, publish));
         const saved = readOpenedFile(bytes.byteLength);
         if (!saved.body.equals(bytes)) return fail('LocalSqliteStateFileChanged');
         return saved;

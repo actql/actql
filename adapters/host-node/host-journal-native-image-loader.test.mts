@@ -1,5 +1,5 @@
-// Matching-artifact mechanism diagnostic, not an operational admission. No
-// compiler, Common runtime, installed Host or historical state is involved.
+// Matching-artifact diagnostic. The state-writer cases use the compiled
+// Common operations directly alongside the native fixture.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {closeSync, constants, fstatSync, fsyncSync, mkdirSync, openSync,
@@ -10,6 +10,7 @@ import {createRequire} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import test from 'node:test';
+import * as fileRuntime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {publishRootFile, writeRootFileBytes} from '../connectors/local/site/root-filesystem-write.mjs';
 import {openLocalSqliteStateDirectory} from '../store-local/local-sqlite-state-directory.mjs';
@@ -108,18 +109,18 @@ test('selected Darwin Node initializes a private named image before unlinking it
     const state = join(scratch.path, localSqliteFormat.storeLocation.stateDirectory);
     mkdirSync(state, {mode: 0o700});
     const {dev: device, ino: inode} = statSync(state, {bigint: true});
-    const lease = openLocalSqliteStateDirectory(module.exports, scratch.path, {device, inode});
+    const lease = openLocalSqliteStateDirectory(fileRuntime, module.exports, scratch.path, {device, inode});
     try {
       lease.assertCurrent();
-      assert.throws(() => openLocalSqliteStateDirectory(module.exports, scratch.path, {device, inode}),
+      assert.throws(() => openLocalSqliteStateDirectory(fileRuntime, module.exports, scratch.path, {device, inode}),
         {code: 'LocalSqliteStateDirectoryBusy'});
-      assert.throws(() => openLocalSqliteStateDirectory(module.exports, scratch.path, {device, inode: inode + 1n}),
+      assert.throws(() => openLocalSqliteStateDirectory(fileRuntime, module.exports, scratch.path, {device, inode: inode + 1n}),
         {code: 'LocalFileOriginalChanged'});
     } finally {
       assert.equal(lease.close(), true);
     }
     assert.throws(lease.assertCurrent, {code: 'LocalFileOriginalChanged'});
-    const successor = openLocalSqliteStateDirectory(module.exports, scratch.path, {device, inode});
+    const successor = openLocalSqliteStateDirectory(fileRuntime, module.exports, scratch.path, {device, inode});
     assert.equal(successor.close(), true);
     const native = module.exports as NativeFixtureOperations;
     const stateName = localSqliteFormat.storeLocation.stateDirectory;
@@ -132,14 +133,14 @@ test('selected Darwin Node initializes a private named image before unlinking it
       assert.equal(native.fileRootCurrent(ancestorWriter), undefined);
       const stateWriter = native.openRootFileWriter(stateLock, '.state-item', 'state-item', 16);
       try {
-        assert.equal(writeRootFileBytes(Buffer.from('original'), 65536, () => {}, (chunk, write) =>
+        assert.equal(writeRootFileBytes(fileRuntime, Buffer.from('original'), 65536, () => {}, (chunk, write) =>
           native.withFileRootWriter(stateWriter, chunk, write)), undefined);
-        assert.equal(publishRootFile(false, publish => native.withFileRootPublication(stateWriter, publish)), undefined);
+        assert.equal(publishRootFile(fileRuntime, false, publish => native.withFileRootPublication(stateWriter, publish)), undefined);
       } finally {
         assert.deepEqual(native.fileRootClose(stateWriter), closed);
       }
       assert.equal(readFileSync(join(state, 'state-item'), 'utf8'), 'original');
-      assert.throws(() => openLocalSqliteStateDirectory(native, scratch.path, {device, inode}),
+      assert.throws(() => openLocalSqliteStateDirectory(fileRuntime, native, scratch.path, {device, inode}),
         {code: 'LocalSqliteStateDirectoryBusy'});
     } finally {
       assert.deepEqual(native.fileRootClose(ancestorWriter), closed);
