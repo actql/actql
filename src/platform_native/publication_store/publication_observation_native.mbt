@@ -10,7 +10,7 @@ pub fn[Issue] Store::observe_original_result_status(
   limits : @publication.CommittedPublicationLimits,
   admit : (NativeCommittedResult) -> Result[Unit, Issue],
 ) -> Result[
-  Result[(@publication.PublicationContract, String)?, Issue],
+  Result[(@publication.PublicationContract, String, String)?, Issue],
   NativePublicationStoreIssue,
 ] {
   self.with_borrowed_journal_write(write, write => {
@@ -60,8 +60,11 @@ pub fn[Issue] Store::observe_original_result_status(
         },
       )
     })
-    .bind(clock => self.observe_trusted_clock_in_scope(write, clock, at))
-    .map(trusted_at => Ok(Some((resolved.retention, trusted_at))))
+    .bind(clock => {
+      self
+      .observe_trusted_clock_in_scope(write, clock, at)
+      .map(trusted_at => Ok(Some((resolved.retention, clock, trusted_at))))
+    })
   })
 }
 

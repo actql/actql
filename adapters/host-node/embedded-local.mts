@@ -6415,8 +6415,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }
             const at = settled === undefined ? new Date(Number(sample)).toISOString() : now();
             const observation = publication.withStoredPublicationObservation(ref, authorized, fund,
-              (owner, view, _index, read, current, saved) => {
-                const value = checked(moon.clientObserveNodeValuesRunAvailability(saved, owner, view,
+              (owner, view, _index, read, current, saved, store) => {
+                const value = checked(moon.clientObserveNodeValuesRunAvailability(saved, store, owner, view,
                   at, maxResults, read,
                   (words: readonly number[]) => constructionWords(words[2], words[3]),
                   (directory: string, name: string, words: readonly number[]) => {

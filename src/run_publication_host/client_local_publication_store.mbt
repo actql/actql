@@ -17,11 +17,19 @@ struct ClientLocalPublicationStoreOriginal {
   namespace_id : String
   authority_cid : String
   binding : String
+  clocks : ClientPublicationClockConfirmation
 }
 
 ///|
 pub fn ClientLocalPublicationStoreOriginal::authority(self : Self) -> String {
   self.authority_cid
+}
+
+///|
+pub fn ClientLocalPublicationStoreOriginal::publication_clocks(
+  self : Self,
+) -> ClientPublicationClockConfirmation {
+  self.clocks
 }
 
 ///|
@@ -67,6 +75,7 @@ pub fn select_client_local_publication_store(
     namespace_id,
     authority_cid,
     binding,
+    clocks: ClientPublicationClockConfirmation::new(),
   })
   .map_err(_ => InvalidBinding)
 }

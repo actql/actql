@@ -285,7 +285,7 @@ export function bindNodeValuesPublicationInstallation(
   function observeStoredPublication<Value extends SynchronousRuntimeData>(ref: RunReference,
     authorizedCurrent: () => boolean, fund: SavedFunding,
     consume: (owner: object, view: object, index: object, read: PublicationRead,
-      current: () => boolean, saved: object) => Value,
+      current: () => boolean, saved: object, store: object) => Value,
     authorityInScope?: () => string) {
     if (typeof runtime.clientWithNodeValuesStoredPublication !== 'function') {
       throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
@@ -325,7 +325,7 @@ export function bindNodeValuesPublicationInstallation(
           read, scopedCurrent, maxResults, maxCaptureBytes, reserve, reserve,
           (owner, view, index) => {
             try {
-              observed = {value: consume(owner, view, index, read, scopedCurrent, saved.original)};
+              observed = {value: consume(owner, view, index, read, scopedCurrent, saved.original, original)};
               return true;
             } catch (cause) {
               failure = {cause};
@@ -684,7 +684,7 @@ export function bindNodeValuesPublicationInstallation(
     withStoredPublicationObservation<Value extends SynchronousRuntimeData>(ref: RunReference,
       authorizedCurrent: () => boolean, fund: SavedFunding,
       consume: (owner: object, view: object, index: object, read: PublicationRead,
-        current: () => boolean, saved: object) => Value,
+        current: () => boolean, saved: object, store: object) => Value,
       authorityInScope?: () => string) {
       return Object.freeze(observeStoredPublication(ref, authorizedCurrent, fund, consume, authorityInScope));
     },

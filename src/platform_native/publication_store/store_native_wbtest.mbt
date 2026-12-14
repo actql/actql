@@ -2334,6 +2334,57 @@ test "native trusted clock remains monotonic across restart" {
 }
 
 ///|
+test "native Store refuses to recreate its confirmed clock while the owner is open" {
+  guard native_payload_fixture("trusted-clock-loss", 64L)
+    is Some((store, authority, library, root)) else {
+    return
+  }
+  let clock = native_payload_cid("trusted-clock-loss-contract")
+  let first = "2026-09-20T01:00:00.000Z"
+  let later = "2026-09-20T01:00:00.001Z"
+  assert_eq(store.observe_trusted_clock(clock, first).unwrap(), first)
+  let database = store.database
+  let original = database.read("trusted_clock", clock).unwrap()
+  database.begin_journal_write().unwrap()
+  database
+  .remove_exact("trusted_clock", clock, original.revision, original.body)
+  .unwrap()
+  database.commit_journal_write().unwrap()
+
+  assert_true(store.observe_trusted_clock(clock, later) is Err(ClockRegression))
+  assert_true(database.read("trusted_clock", clock) is Err(@sqlite.NotFound))
+  assert_true(store.close().unwrap())
+
+  let reopened = open_store(library, root, authority, 64L, 8L, 65536L).unwrap()
+  assert_eq(reopened.observe_trusted_clock(clock, later).unwrap(), later)
+  assert_true(reopened.close().unwrap())
+}
+
+///|
+test "native Store refuses a durable clock below its live confirmed floor" {
+  guard native_payload_fixture("trusted-clock-rollback", 64L)
+    is Some((store, _, _, _)) else {
+    return
+  }
+  let clock = native_payload_cid("trusted-clock-rollback-contract")
+  let first = "2026-09-20T01:00:00.000Z"
+  let later = "2026-09-20T01:00:00.001Z"
+  let earlier = b"2026-09-20T00:59:59.999Z"
+  assert_eq(store.observe_trusted_clock(clock, first).unwrap(), first)
+  let database = store.database
+  let original = database.read("trusted_clock", clock).unwrap()
+  let revision = database
+    .compare_exchange("trusted_clock", clock, original.revision, earlier)
+    .unwrap()
+
+  assert_true(store.observe_trusted_clock(clock, later) is Err(ClockRegression))
+  let replaced = database.read("trusted_clock", clock).unwrap()
+  assert_eq(replaced.revision, revision)
+  assert_eq(replaced.body, earlier)
+  assert_true(store.close().unwrap())
+}
+
+///|
 test "native formal delivery durably binds attempt receipt and success" {
   guard native_payload_fixture("formal-delivery", 256L)
     is Some((store, authority, library, root)) else {

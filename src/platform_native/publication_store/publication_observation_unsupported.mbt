@@ -10,7 +10,7 @@ pub fn[Issue] Store::observe_original_result_status(
   _limits : @publication.CommittedPublicationLimits,
   _admit : (NativeCommittedResult) -> Result[Unit, Issue],
 ) -> Result[
-  Result[(@publication.PublicationContract, String)?, Issue],
+  Result[(@publication.PublicationContract, String, String)?, Issue],
   NativePublicationStoreIssue,
 ] {
   Err(UnsupportedTarget)
