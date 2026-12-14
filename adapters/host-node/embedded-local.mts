@@ -4990,6 +4990,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       preparationCustody: localPreparationCustody, retainedRelationOutput,
       assertInstalledModelPreflight: prepared => assertInstalledModelPreflight(inferSelections.get(prepared as object)),
       runInfer: runValuesInfer,
+      runKeyedContent: {
+        captureKeyed: input => installedContent().captureKeyed(
+          input as Parameters<ReturnType<typeof installNodeContentRun>['captureKeyed']>[0]),
+      },
       prepareModelContentLedger: facts => installedContent().prepareAcquiredLedger(
         facts as Parameters<ReturnType<typeof installNodeContentRun>['prepareAcquiredLedger']>[0]),
       ...(combinedDebugEnabled ? {combinedDebug: {
@@ -5455,7 +5459,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           if (acquisitionCount > 2) throw clientOperationError('ClientProgramUnsupported');
           let retained: Parameters<typeof acquiredTaskRunAdmission>[0]['invocationOriginal'];
           let captured: Readonly<{plan: ReturnType<typeof acquiredTaskRunAdmission>;
-            capturedTask: Readonly<{original: object; compilation: object}>}> | undefined;
+            capturedTask: Readonly<{original: object; compilation: object; logicalPlanOriginal?: object}>}> | undefined;
           const prepareSourceRun = captureInstalledManagedRunRoute({sourceProfile, preparation, moon,
             prepareInvocation: (preparedProgram, requestIdentity, compilationOriginal, retainedInvocation) => {
               const invocation = prepareTimedClientInvocation({control, preparedProgram, requestIdentity, compilationOriginal,
@@ -5473,7 +5477,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 return typeof selected === 'object' && selected !== null ? selected : undefined;
               });
               if (material === undefined) return false;
-              captured = {plan, capturedTask: {original: material, compilation: compilationOriginal}};
+              captured = {plan, capturedTask: {original: material, compilation: compilationOriginal,
+                logicalPlanOriginal: sourceFreePlanOriginal(plan)}};
               return true;
             }});
           if (typeof managedRun !== 'object' || managedRun === null || captured === undefined) {

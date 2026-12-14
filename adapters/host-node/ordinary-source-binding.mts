@@ -39,7 +39,8 @@ export function validBoundSourceOccurrence(item: CandidateOccurrence | null | un
       [item.stage, item.input, item.task, item.computeTask ?? item.task].every(value => Number.isSafeInteger(value) && (value as number) >= 0) &&
       item.task === index
     : keys(item, 'stage,input,task,checkedSource,readTuple,physicalBinding,installationBinding') &&
-      item.stage === index && item.input === 0 && item.task === index;
+      item.stage === index && Number.isSafeInteger(item.input) && (item.input as number) >= 0 &&
+      item.task === index;
   const identity = whole
     ? keys(source, 'sourceInput,sourceRef,sourceContractCid,carrierSchemaContractCid,sourceDataPolicyCid,dataClassification,sourceViewContractCid') &&
       Array.isArray(source.sourceInput) && source.sourceInput.length === 2 && source.sourceInput.every(cid)

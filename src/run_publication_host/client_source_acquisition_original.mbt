@@ -137,6 +137,31 @@ fn prepare_client_source_acquisition_originals(
     valid_client_request_cid(source.environment_cid) else {
     return Err(Encoding)
   }
+  // A keyed JOIN can place its Direct input after the lookup input. Only
+  // the checked Program can identify that original source occurrence.
+  if source.acquisitions.any(item => {
+      !item.whole_input &&
+      item.coordinates.length() > 1 &&
+      item.coordinates[1] != 0
+    }) {
+    guard select_client_direct_acquisition_occurrences(
+        original.compiled.owner,
+        1000000,
+      )
+      is Ok(occurrences) &&
+      client_direct_acquisition_occurrence_count(occurrences) == count else {
+      return Err(Encoding)
+    }
+    for index, item in source.acquisitions {
+      if !item.whole_input {
+        guard client_direct_acquisition_occurrence_at(occurrences, index)
+          is Some((stage, input, _)) &&
+          item.coordinates == [stage, input, index] else {
+          return Err(Encoding)
+        }
+      }
+    }
+  }
   if !client_source_admission_evidence_fits(
       @publication.run_evidence_value_json(original.observation.prepared()),
       @publication.run_evidence_value_json(original.observation.authorization()),

@@ -946,7 +946,9 @@ type ValuesDispatchOptions = Pick<Options, 'moon' | 'control' | 'hostConnection'
   'storeAuthorityCid' | 'now' | 'preparationCustody' | 'beforePublication' |
   'retainedRelationOutput' | 'sourceProfile' | 'faultInjection' | 'authorizeLogicalObservation' |
   'assertInstalledModelPreflight'> &
-  Readonly<{store: object; runInfer?: RunInfer<object>; prepareOrdinaryAcquiredContentLedger?: PrepareLedger;
+  Readonly<{store: object; runInfer?: RunInfer<object>;
+    runKeyedContent?: Pick<NonNullable<Options['runContent']>, 'captureKeyed'>;
+    prepareOrdinaryAcquiredContentLedger?: PrepareLedger;
     prepareModelContentLedger?: PrepareLedger;
     combinedDebug?: {
       prepare(values: NonNullable<Held['valuesDispatch']>,
@@ -978,6 +980,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     managedComputeRequired = installedJournal === undefined,
     runPublished = runPublishedCapturedStrategy} = installedJournal ?? {};
   const combinedDebug = 'combinedDebug' in options ? options.combinedDebug : undefined;
+  const runKeyedContent = 'runKeyedContent' in options ? options.runKeyedContent : runContent;
   const authorizeSampleCapture = combinedDebug?.authorizeSampleCapture ?? retainedSampleCapture;
   const runInfer = runValuesInfer ?? runInstalledInfer;
   const prepareOrdinaryAcquiredContentLedger = 'prepareOrdinaryAcquiredContentLedger' in options
@@ -1082,8 +1085,8 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     },
     retainedRelationOutput, authorityScopeCid, control,
   });
-  const acquireKeyedSources = installedJournal === undefined ? undefined : createClientDispatchKeyedAcquisition({
-    moon, control, runContent, store: installedJournal.store, registry, values, fragment, ordered,
+  const acquireKeyedSources = createClientDispatchKeyedAcquisition({
+    moon, control, runContent: runKeyedContent, store, registry, values, fragment, ordered,
     step, resourceUsage, now, authorityScopeCid, namespaceId, storeAuthorityCid, retainedRelationOutput,
   });
 
@@ -1397,13 +1400,14 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         const keyedAdapter = installedSourceFor(sourceProfile, (facts as readonly [string])[0]);
         if (typeof installedSource.openCapture !== 'function' ||
             typeof keyedAdapter.openKeyedLookup !== 'function' ||
+            typeof keyedAdapter.prepareKeyed !== 'function' ||
             typeof keyedAdapter.keyedLedgerCapacity !== 'function') {
           throw new Error('InstalledKeyedSourceCapacityUnavailable');
         }
         const direct = installedSource!.ledgerCapacity!(preparedSource);
         const capacity = keyedAdapter.keyedLedgerCapacity(keyedAcquisition);
         const capturedContent = keyedAdapter.requiresRunContentCapture === true;
-        if (capturedContent && typeof runContent?.captureKeyed !== 'function') {
+        if (capturedContent && typeof runKeyedContent?.captureKeyed !== 'function') {
           throw new Error('InstalledContentCaptureUnavailable');
         }
         const retainedKeyed = held!.keyedSource;
@@ -1414,9 +1418,9 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
               installationBinding: {connectorId: keyedAdapter.connectorBindings[0].connectorId,
                 connectorRegistration: keyedAdapter.connectorRegistration, connectorRevision: keyedAdapter.connectorRevision,
                 bindingCid: keyedAdapter.connectorBindings[0].bindingCid}}) ?? keyedAdapter.sourceAccess;
-        const preparedKeyed = retainedKeyed === undefined ? undefined :
-          (await keyedAdapter.prepareKeyed!({preparedProgram, keyedAcquisition,
-            requestIdentity: retainedKeyed.requestIdentity, sourceAccess: keyedAccess})).prepared;
+        const preparedKeyed = retainedKeyed === undefined && installedJournal !== undefined ? undefined :
+          (await keyedAdapter.prepareKeyed({preparedProgram, keyedAcquisition,
+            requestIdentity: retainedKeyed?.requestIdentity ?? requested, sourceAccess: keyedAccess})).prepared;
         // Captured Content must retain the admitted physical read binding.
         // Refuse missing custody before reserving a start or listing any rows;
         // acquisition rechecks that binding before issuing its Content frame.
@@ -1440,7 +1444,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
           ledger = checked(moon.clientProgramInstalledManagedRunPrepareLedger(
             held!.managedRun, preparedProgram, requested, [direct.capacity],
             [direct.transferBytes], [direct.executionBytes], registry, values, fragment, ordered));
-        } else ledger = generatingContent ? runContent!.prepareKeyedLedger!({preparedProgram, plan: held!.plan!,
+        } else ledger = generatingContent ? runContent?.prepareKeyedLedger?.({preparedProgram, plan: held!.plan!,
           direct, acquisition: keyedAcquisition, capacity, capturedContent}) :
           inferring ? runInfer!.prepareKeyedLedger!({preparedProgram, plan: held!.plan!,
             direct, acquisition: keyedAcquisition, capacity, capturedContent}) :
@@ -1959,7 +1963,6 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         submission!.requestId, installedSource?.sourceAccess) ??
         held!.preparedSourceAccess ?? installedSource?.sourceAccess;
       if (keyedSelection !== undefined) {
-        if (acquireKeyedSources === undefined) throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
         const keyed = await acquireKeyedSources(entry, preparedProgram, keyedSelection, held!.plan as PreparedPlan, actual);
         held!.plan = keyed.plan;
         setup = keyed.setup as Setup | undefined;

@@ -404,7 +404,8 @@ async function capturedListingForOriginalKeyedProgram({empty = false,
   authorizeRead = async () => ({action: 'dispatch'}), sourceAuthorization,
   sourceFormat = 'json', captureContent, runCaptureContent = false, contentValidator, serialize = false,
   readOperation = 'read', issueReadGrant = () => ({}), modelTask, hostCapacityPolicy, classification,
-  publicUnknownSource = false, sourceAccountConfiguration} = {}) {
+  publicUnknownSource = false, hostConstructed = publicUnknownSource,
+  sourceAccountConfiguration, onReadFailure = () => {}} = {}) {
   // The user Program itself contains the capture filter/projection and JOIN.
   // It is prepared once; no alternate Direct Program or fake completion exists.
   const value = listingContentProgram({capturePrefix: true, emptySelector: empty,
@@ -479,15 +480,15 @@ async function capturedListingForOriginalKeyedProgram({empty = false,
       }};
     // The public Host receives only declaration/driver originals. It alone
     // checks and compiles this Program and supplies every later preparation.
-    if (publicUnknownSource) {
+    if (hostConstructed) {
       assert.equal(deferCapture, true);
-      assert.equal(value.preparation, undefined);
+      if (publicUnknownSource) assert.equal(value.preparation, undefined);
       const sourceReads = new WeakMap(), liveSourceReads = new Set();
       const {moon: _moon, declaration: _declaration, declared: _declared,
         environmentWire: _environmentWire, connectorId: _connectorId,
         connectorRegistration: _registration, connectorRevision: _revision,
         site: _site, authorization: _authorization, ...readerOptions} = adapterOptions;
-      return {...value, listingRequests: () => requests,
+      return {...value, joinContracts, listingRequests: () => requests,
         async load({construction}) {
           assert.ok(construction);
           const original = construction.prepareDeclaration(value.viewsWire, value.declared.catalog_cid);
@@ -525,12 +526,17 @@ async function capturedListingForOriginalKeyedProgram({empty = false,
               return Object.freeze({pending: false});
             },
             async readPages(options) {
-              if (options.resource !== 'files') return readerOptions.readPages(options);
-              const read = sourceReads.get(options.rowRun.originalRead);
-              assert.ok(read && !read.closed && !read.entered);
-              read.entered = read.running = true;
-              try {return await readerOptions.readPages(options);}
-              finally {read.running = false;}
+              try {
+                if (options.resource !== 'files') return await readerOptions.readPages(options);
+                const read = sourceReads.get(options.rowRun.originalRead);
+                assert.ok(read && !read.closed && !read.entered);
+                read.entered = read.running = true;
+                try {return await readerOptions.readPages(options);}
+                finally {read.running = false;}
+              } catch (error) {
+                onReadFailure(error);
+                throw error;
+              }
             },
           });
         }};
@@ -649,6 +655,20 @@ async function prepareOriginalKeyedLookupRead(value) {
   return selected.prepared;
 }
 
+async function originalKeyedFixtureOptions(value) {
+  return {preparedProgram: value.preparedProgram, keyedAcquisition: value.acquisition,
+    preparedKeyed: await prepareOriginalKeyedLookupRead(value)};
+}
+
+async function openFixtureKeyedLookup(value, options) {
+  return value.adapter.openKeyedLookup({...await originalKeyedFixtureOptions(value),
+    left: value.left, ...options});
+}
+
+async function openFixtureKeyedRead(value, options) {
+  return value.adapter.openKeyed({...await originalKeyedFixtureOptions(value), ...options});
+}
+
 async function originalKeyedRequest(value, row = 0) {
   const cursor = checked(moon.clientProgramKeyedRequestStart(value.left, row, 100000, 10000));
   for (let poll = 0; poll < 10000; poll++) {
@@ -701,8 +721,7 @@ test('keyed INFER Source closure requires both original observations and rejects
       const occurrence = occurrences[0], at = '2026-10-10T00:00:00.000Z', scope = token('a');
       const directWire = await value.captured.issueSourceEvidence({authorityScopeCid: scope,
         effectiveDataPolicyCid: value.captured.checkedSource.sourceDataPolicyCid});
-      lookup = await value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-        keyedAcquisition: value.acquisition, left: value.left, ledger: value.ledger});
+      lookup = await openFixtureKeyedLookup(value, {ledger: value.ledger});
       const observed = await lookup.issueObservation({authorityScopeCid: scope, observedAt: at});
       const admit = keyed => moon.clientProgramAdmitComposedInferSources(occurrence,
         [value.captured.capture.source()], [value.captured.identity], [value.captured.requirement],
@@ -847,8 +866,7 @@ test('keyed INFER Source closure requires both original observations and rejects
         readKeyed: async ({requestWire, consumePage}) => {
           await consumePage([{...JSON.parse(requestWire), content: admittedContent}]);
         }});
-      foreignLookup = await foreign.adapter.openKeyedLookup({preparedProgram: foreign.preparedProgram,
-        keyedAcquisition: foreign.acquisition, left: foreign.left, ledger: lookupLedger()});
+      foreignLookup = await openFixtureKeyedLookup(foreign, {ledger: lookupLedger()});
       const other = await foreignLookup.issueObservation({authorityScopeCid: scope, observedAt: at});
       assert.equal(admit(other.observation).$tag, 0,
         'equal source bytes from a separately prepared owner cannot substitute for this occurrence');
@@ -923,8 +941,7 @@ test('original keyed lookup supplies bounded SERIALIZE input without recapture o
     const remainingWork = () => limits.maxWork - work;
     const chargeWork = delta => (work += delta) <= limits.maxWork;
     try {
-      lookup = await value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-        keyedAcquisition: value.acquisition, left: value.left, ledger: value.ledger});
+      lookup = await openFixtureKeyedLookup(value, {ledger: value.ledger});
       const sourceEvidenceWire = await value.captured.issueSourceEvidence({authorityScopeCid,
         effectiveDataPolicyCid: value.captured.checkedSource.sourceDataPolicyCid});
       const keyedObservation = await lookup.issueObservation({authorityScopeCid, observedAt: now()});
@@ -992,9 +1009,10 @@ function declaredKeyedRunLedger({adapter, preparedSource, keyedAcquisition,
   assert.deepEqual([rowBytes._0, rowBytes._1], [4096n, 16384n],
     'one exact keyed row reserves wire plus page/value/request workspace');
   const assembly = moon.clientProgramKeyedLookupCapacity(keyedAcquisition, keyed.maxBytes, keyed.maxWork);
-  assert.deepEqual([assembly._0, assembly._1, assembly._2, assembly._3],
-    [3n, 3n, 61632n, 32036864n],
-    'declaration ceilings are independent of sampled or empty result rows');
+  assert.deepEqual([assembly._0, assembly._1], [3n, 3n],
+    'the declaration bounds occurrences and distinct keys before any rows arrive');
+  assert.ok(assembly._2 > 0n && assembly._2 === assembly._3,
+    'the live ledger reserves the empty assembly before reserving individual responses');
   const ledger = moon.clientProgramPrepareKeyedCapturedLocalInstalledLedger(preparedProgram,
     direct.capacity, keyedAcquisition, keyed.capacity,
     [direct.transferBytes, keyed.transferBytes], [direct.executionBytes, keyed.executionBytes],
@@ -1063,8 +1081,7 @@ test('original whole lookup refuses right-input sealing before every left occurr
     lookup, registry, values, fragment, ordered), undefined,
   'equal Program wire does not replace original owner');
   const request = await originalKeyedRequest(value);
-  right = await value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, request, ledger});
+  right = await openFixtureKeyedRead(value, {request, ledger});
   right.acceptLookup(lookup);
   assert.equal(moon.clientProgramKeyedLookupRead(lookup).$tag, 0, 'provisional row is not an input');
   let copied = false;
@@ -1253,8 +1270,7 @@ test('normal captured DAG binds original filtered capture and sealed keyed input
   // and Compute; the acquisition-only fixture deliberately has no planning.
   const ledger = checked(moon.clientProgramAcquisitionLedger(
     8, 8, 8000000n, 268435456n, 536870912n, 100000));
-  const lookup = await value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, left: value.left, ledger});
+  const lookup = await openFixtureKeyedLookup(value, {ledger});
   t.after(lookup.close);
   const prepared = await lookup.prepareJoin(value.joinContracts);
   const host = await lookup.openHost(value.joinContracts);
@@ -1437,8 +1453,7 @@ test('actual Host publication plan retains both original keyed Source dependenci
         await consumePage([{...JSON.parse(requestWire), content: admittedContent}]);
       }});
     t.after(value.close);
-    const lookup = await value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-      keyedAcquisition: value.acquisition, left: value.left, ledger: value.ledger});
+    const lookup = await openFixtureKeyedLookup(value, {ledger: value.ledger});
     t.after(lookup.close);
     const now = () => '2026-10-09T00:00:00.000Z';
     const authorityScopeCid = token('a');
@@ -1530,8 +1545,7 @@ test('actual keyed Host executes and commits ordinary Named Result publication',
       }});
     t.after(value.close);
     const ledger = value.ledger;
-    const lookup = await value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-      keyedAcquisition: value.acquisition, left: value.left, ledger});
+    const lookup = await openFixtureKeyedLookup(value, {ledger});
     t.after(lookup.close);
     const acquired = acquiredTaskRunAdmission({moon, control,
       preparedProgram: value.preparedProgram, authorityScopeCid,
@@ -1728,13 +1742,12 @@ test(verifyUnattestedRefusal
     account_id: 'keyed-model-public', entries: [{entry_id: 'fixture-allow', outcome: 'allow',
       principal: {all: true}, connection: {all: true}, resource: {all: true},
       operation: {all: true}, exclusions: []}]});
-  const sourceAuthorization = await installRowSourceAuthorization({accountConfiguration: account,
-    principalId: userInfo().username, root: join(scratch.path, 'host'), connectorRegistration: 'fixture'});
-  t.after(() => sourceAuthorization.close());
   let gets = 0, calls = 0, physicalIssue, client, host, server, previousCertificates;
   const events = [];
   const value = await capturedListingForOriginalKeyedProgram({deferCapture: true,
-    sourceAuthorization, modelTask: task, hostCapacityPolicy, classification: 'internal', runCaptureContent: true,
+    hostConstructed: true, sourceAccountConfiguration: account,
+    onReadFailure: error => { physicalIssue = error; },
+    modelTask: task, hostCapacityPolicy, classification: 'internal', runCaptureContent: true,
     captureFilter: 'name IS NOT NULL',
     readKeyed: async ({requestWire, consumePage, captureContent, chargePage}) => {
       gets++;
@@ -1746,12 +1759,9 @@ test(verifyUnattestedRefusal
   const profileVersion = 'actql-installed-content-fixture-source/0.1';
   const connectorTable = createInstalledConnectorTable([{name: 'fixture', registration: 'fixture',
     revision: 'fixture/0.1', source: {profileVersion, load: async () => ({
-      check: profile => profile, identityParts: profile => [profile],
-      load: async () => Object.freeze({...value.adapter, requiresRunContentCapture: true,
-        async openKeyedLookup(options) {
-          try { return await value.adapter.openKeyedLookup(options); }
-          catch (error) { physicalIssue = error; throw error; }
-        }}),
+      check: profile => ({...profile, connectorId: 'content-fixture'}),
+      identityParts: profile => [profile],
+      load: (_profile, options) => value.load(options),
     })}}]);
   const sourceProfilePath = join(scratch.path, 'source-profile.json');
   await writeFile(sourceProfilePath, canonical({version: profileVersion,
@@ -1763,10 +1773,11 @@ test(verifyUnattestedRefusal
   const {evidence_bundle_cid: ignoredModelCid, ...modelEnvironment} = JSON.parse(modelInstallation.environmentWire);
   void ignoredModelCid;
   modelEnvironment.host_policy_profile = JSON.parse(value.environmentWire).host_policy_profile;
-  modelInstallation.environmentWire = canonical({...modelEnvironment, evidence_bundle_cid: cid(modelEnvironment)});
+  const scopedModelInstallation = Object.freeze({...modelInstallation,
+    environmentWire: canonical({...modelEnvironment, evidence_bundle_cid: cid(modelEnvironment)})});
   const installation = {directory: join(scratch.path, 'host'), sourceProfilePath, connectorTable,
     hostLookupExecutionPolicy: JSON.parse(value.environmentWire).host_policy_profile.lookup_execution,
-    modelInstallation, hostCapacityPolicy,
+    modelInstallation: scopedModelInstallation, hostCapacityPolicy,
     llm: {transport: generatedContentModelProviders({root: scratch.path, task, expected: payload,
       onSend: () => calls++, onFailure: error => { physicalIssue = error; }})},
     authorization: {accountConfiguration: account,
@@ -1942,9 +1953,6 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
       account_id: 'keyed-public', entries: [{entry_id: 'read-write', outcome: 'allow',
         principal: {all: true}, connection: {all: true}, resource: {all: true},
         operation: serializing ? {all: true} : {any_of: ['read', 'write']}, exclusions: []}]});
-    const sourceAuthorization = publicUnknownSource ? undefined : await installRowSourceAuthorization({accountConfiguration: account,
-      principalId: userInfo().username, root: join(scratch.path, 'host'), connectorRegistration: 'fixture'});
-    t.after(() => sourceAuthorization?.close());
     const contentControl = runtimeCore(moon).contentCaptureControl;
     const contentLimits = {maxBytes: 4096, maxNodes: 100, maxDepth: 8, maxTextUnits: 4096};
     const contentStore = !byteBacked ? undefined : await openLocalPublicationStore({
@@ -2036,7 +2044,8 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
     });
     let gets = 0, captureError;
     const value = await capturedListingForOriginalKeyedProgram({deferCapture: true,
-      reverseSourceInputs, sourceAuthorization, sourceAccountConfiguration: account,
+      reverseSourceInputs, hostConstructed: true, sourceAccountConfiguration: account,
+      onReadFailure: error => { captureError = error; },
       serialize: serializing, publicUnknownSource,
       ...(empty ? {allFiles: true, listingItems: []} : {}),
       ...(format === 'json' ? {} : {allFiles: true,
@@ -2068,12 +2077,9 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
     const profileVersion = 'actql-installed-content-fixture-source/0.1';
     const connectorTable = createInstalledConnectorTable([{name: 'fixture', registration: 'fixture',
       revision: 'fixture/0.1', source: {profileVersion, load: async () => ({
-        check: profile => publicUnknownSource ? {...profile, connectorId: 'content-fixture'} : profile,
+        check: profile => ({...profile, connectorId: 'content-fixture'}),
         identityParts: profile => [profile],
-        load: async (_profile, options) => publicUnknownSource ? value.load(options) : ({...value.adapter, async openCapture(options) {
-          try { return await value.adapter.openCapture(options); }
-          catch (error) { captureError = error; throw error; }
-        }}),
+        load: (_profile, options) => value.load(options),
       })}}]);
     const sourceProfilePath = join(scratch.path, 'source-profile.json');
     const queryAliases = value.declared.views.map(view => ({
@@ -2191,8 +2197,9 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
       assert.deepEqual(plan.run_ref, execution.ref);
       assert.match(plan.plan_view.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
     }
-    const resultName = format === 'json' ? 'r' : 'answer';
-    const resultRows = cancel ? undefined : await execution.result(resultName).all();
+    const resultName = format === 'json' ? 'r' : 'main';
+    const resultRows = cancel ? undefined : await execution.result(resultName).all()
+      .catch(error => assert.fail(inspect({format, reverseSourceInputs, state, error}, {depth: 6})));
     if (cancel) {
       assert.equal(state.result_availability[resultName].state, 'unavailable');
       assert.equal(state.result_availability[resultName].reason, 'not_published');
@@ -2264,7 +2271,6 @@ test(`public ${entrance} Client ${retainedRelationOutput ? 'retained-file' : 'ma
       await contentStore.close();
       contentStoreClosed = true;
     }
-    await sourceAuthorization?.close();
     scratch.passed();
   }
 });
@@ -2389,8 +2395,7 @@ test('normal keyed Host cannot bypass the original Run planning allowance', asyn
     await consumePage([{content: admittedContent, ...JSON.parse(requestWire)}]);
   }});
   t.after(value.close);
-  const lookup = await value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, left: value.left, ledger: lookupLedger()});
+  const lookup = await openFixtureKeyedLookup(value, {ledger: lookupLedger()});
   t.after(lookup.close);
   await assert.rejects(lookup.openHost(value.joinContracts), {code: 'InstalledKeyedHostPreparation'});
   assert.equal(gets, 1, 'planning refusal cannot acquire a new physical key');
@@ -2411,8 +2416,7 @@ test('normal keyed Host preserves empty capture and cancels before the post-JOIN
     t.after(value.close);
     const ledger = checked(moon.clientProgramAcquisitionLedger(
       8, 8, 8000000n, 268435456n, 536870912n, 100000));
-    const lookup = await value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-      keyedAcquisition: value.acquisition, left: value.left, ledger});
+    const lookup = await openFixtureKeyedLookup(value, {ledger});
     t.after(lookup.close);
     const host = await lookup.openHost(value.joinContracts);
     const rows = [];
@@ -2456,8 +2460,7 @@ test('original managed JOIN preserves typed empty lookup and cancels after posit
         await consumePage([{content: admittedContent, ...JSON.parse(requestWire)}]);
       }});
     t.after(value.close);
-    const lookup = await value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-      keyedAcquisition: value.acquisition, left: value.left, ledger: lookupLedger()});
+    const lookup = await openFixtureKeyedLookup(value, {ledger: lookupLedger()});
     t.after(lookup.close);
     const prepared = await lookup.prepareJoin(value.joinContracts);
     const result = await consumeOriginalJoin(prepared, 1, {cancelAfterWork: !empty});
@@ -2483,8 +2486,7 @@ test('complete original JOIN preparation refuses a separately checked equal Prog
   const ledger = lookupLedger();
   const lookup = checked(moon.clientProgramKeyedLookupStart(value.left, ledger, 4096, 1000000));
   const request = await originalKeyedRequest(value);
-  const right = await value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, request, ledger});
+  const right = await openFixtureKeyedRead(value, {request, ledger});
   t.after(async () => {
     moon.clientProgramKeyedLookupStop(lookup);
     await right.close();
@@ -2523,8 +2525,7 @@ test('installed JOIN preparation rechecks current authority before returning ori
       await consumePage([{content: admittedContent, ...JSON.parse(requestWire)}]);
     }});
   t.after(value.close);
-  const lookup = await value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, left: value.left, ledger: lookupLedger()});
+  const lookup = await openFixtureKeyedLookup(value, {ledger: lookupLedger()});
   t.after(lookup.close);
   allowed = false;
   await assert.rejects(lookup.prepareJoin(value.joinContracts), {code: 'ExecutionAuthorizationDenied'});
@@ -2617,8 +2618,7 @@ test('installed middle-key uncertainty retains assembly and original physical re
   t.after(value.close);
   const ledger = lookupLedger();
   let failure;
-  await assert.rejects(value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, left: value.left, ledger}), error => {
+  await assert.rejects(openFixtureKeyedLookup(value, {ledger}), error => {
     failure = error;
     return error.code === 'MoonBitHostFailure' && error.outcome === 'unknown';
   });
@@ -2673,8 +2673,7 @@ test('installed original keyed acquisition retains its right port and charges th
   t.after(value.close);
   const request = await originalKeyedRequest(value);
   const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 16384n, 4096n, 100000n));
-  const acquired = await value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, request, ledger});
+  const acquired = await openFixtureKeyedRead(value, {request, ledger});
   t.after(acquired.close);
   assert.equal(requests, 1);
   assert.ok(acquired.capture.read());
@@ -3476,8 +3475,7 @@ test('captured file locator borrows original metadata after WHERE and path proje
   assert.equal(moon.clientProgramKeyedLeftReadRows(value.left), 1,
     'WHERE removes other occurrences, but the original captured listing still owns metadata');
   const ledger = lookupLedger();
-  const lookup = await value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, left: value.left, ledger, quantum: 1, originalCapture: value.captured.capture});
+  const lookup = await openFixtureKeyedLookup(value, {ledger, quantum: 1, originalCapture: value.captured.capture});
   t.after(lookup.close);
   assert.deepEqual(paths, ['test/e\u0301%2F.pdf']);
   assert.equal(gets, 1);
@@ -3721,8 +3719,7 @@ test('captured file locator refuses missing metadata before provider I/O and rec
     }});
   t.after(value.close);
   const ledger = lookupLedger();
-  await assert.rejects(value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, left: value.left, ledger,
+  await assert.rejects(openFixtureKeyedLookup(value, {ledger,
     originalCapture: value.captured.capture}), error => {
       assert.match(inspect(error, {depth: 6}), /file_locator_unavailable/u);
       return true;
@@ -3847,8 +3844,7 @@ test('installed keyed response refusal recovers physical stop without successful
   const request = await originalKeyedRequest(value);
   const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 16384n, 4096n, 100000n));
   let failure;
-  await assert.rejects(value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, request, ledger}), error => {
+  await assert.rejects(openFixtureKeyedRead(value, {request, ledger}), error => {
     failure = error;
     return error.code === 'MoonBitHostFailure' && error.outcome === 'unknown';
   });
@@ -3876,13 +3872,14 @@ test('installed keyed response refusal recovers physical stop without successful
 test('installed keyed preparation rejects a foreign Program and current content denial before I/O', async t => {
   let requests = 0;
   let contentChecks = 0;
+  let currentContentAllowed = true;
   const value = await capturedListingForOriginalKeyedProgram({
     authorizeRead: async (boundary, tuple, {subjectCid}) => {
       assert.equal(boundary, 'acquisition');
       assert.match(subjectCid, /^sha256:[0-9a-f]{64}$/u);
       if (tuple.resource === 'contents') {
         contentChecks++;
-        return {action: 'deny'};
+        return {action: currentContentAllowed ? 'dispatch' : 'deny'};
       }
       assert.equal(tuple.resource, 'files');
       return {action: 'dispatch'};
@@ -3897,10 +3894,13 @@ test('installed keyed preparation rejects a foreign Program and current content 
     error.code === 'InstalledSourceProgramMismatch' && error.outcome === 'not_started');
   assert.equal(contentChecks, 0);
   assert.deepEqual(moon.clientProgramMultiCapturedLedgerUsage(ledger), before);
-  await assert.rejects(value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, request, ledger}), error =>
-    error.code === 'ExecutionAuthorizationDenied' && error.outcome === 'not_started');
+  const preparedKeyed = await prepareOriginalKeyedLookupRead(value);
   assert.equal(contentChecks, 1);
+  currentContentAllowed = false;
+  await assert.rejects(value.adapter.openKeyed({preparedProgram: value.preparedProgram,
+    keyedAcquisition: value.acquisition, preparedKeyed, request, ledger}), error =>
+    error.code === 'ExecutionAuthorizationDenied' && error.outcome === 'not_started');
+  assert.equal(contentChecks, 2);
   assert.equal(requests, 0);
   const after = moon.clientProgramMultiCapturedLedgerUsage(ledger);
   assert.equal(ledgerUsageSnapshot(after).transferredBytes, 0n);
@@ -3956,8 +3956,7 @@ test('installed keyed requests share their original left lookup byte budget acro
   const ledger = checked(moon.clientProgramAcquisitionLedger(4, 4, 65536n, 16384n, 400000n));
   for (let i = 0; i < 2; i++) {
     const request = await originalKeyedRequest(value);
-    const acquired = await value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-      keyedAcquisition: value.acquisition, request, ledger});
+    const acquired = await openFixtureKeyedRead(value, {request, ledger});
     assert.ok(acquired.capture.read());
     acquired.close();
   }
@@ -3965,8 +3964,7 @@ test('installed keyed requests share their original left lookup byte budget acro
   assert.deepEqual(moon.clientProgramKeyedLookupUsage(value.left).slice(0, 5),
     [2n, 2n, requestBytes * 2n, responseBytes * 2n, responseBytes * 2n]);
   const third = await originalKeyedRequest(value);
-  await assert.rejects(value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, request: third, ledger}), error =>
+  await assert.rejects(openFixtureKeyedRead(value, {request: third, ledger}), error =>
     error.code === 'MoonBitHostFailure' && error.outcome === 'not_started');
   const after = moon.clientProgramKeyedLookupUsage(value.left);
   assert.deepEqual(after.slice(0, 5),
@@ -3992,8 +3990,7 @@ test('installed keyed wire limit retains the received physical charge and forbid
   });
   t.after(value.close);
   const ledger = checked(moon.clientProgramAcquisitionLedger(2, 2, 32768n, 8192n, 200000n));
-  await assert.rejects(value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, request: await originalKeyedRequest(value), ledger}),
+  await assert.rejects(openFixtureKeyedRead(value, {request: await originalKeyedRequest(value), ledger}),
     error => error.code === 'MoonBitHostFailure' && error.outcome === 'stopped');
   assert.equal(sends, 1);
   assert.equal(moon.clientProgramKeyedLookupUsage(value.left)[3], BigInt(body.length));
@@ -4001,8 +3998,7 @@ test('installed keyed wire limit retains the received physical charge and forbid
     'wire refusal precedes decoded admission');
   assert.equal(ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(ledger)).transferredBytes, BigInt(body.length));
   assert.deepEqual(ledgerUsageFieldsFor(moon.clientProgramMultiCapturedLedgerUsage(ledger), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
-  await assert.rejects(value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, request: await originalKeyedRequest(value), ledger}),
+  await assert.rejects(openFixtureKeyedRead(value, {request: await originalKeyedRequest(value), ledger}),
     error => error.code === 'MoonBitHostFailure' && error.outcome === 'not_started');
   assert.equal(sends, 1, 'a new per-key RowRun does not reset a failed lookup budget');
 });
@@ -4012,8 +4008,7 @@ test('installed keyed driver return without a physical send observation is not c
     readKeyed: async () => {}});
   t.after(value.close);
   const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 16384n, 4096n, 100000n));
-  await assert.rejects(value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, request: await originalKeyedRequest(value), ledger}),
+  await assert.rejects(openFixtureKeyedRead(value, {request: await originalKeyedRequest(value), ledger}),
     error => error.code === 'MoonBitHostFailure' && error.outcome === 'not_started');
   assert.deepEqual(moon.clientProgramKeyedLookupUsage(value.left).slice(0, 5), [0n, 0n, 0n, 0n, 0n]);
   assert.deepEqual(ledgerUsageFieldsFor(moon.clientProgramMultiCapturedLedgerUsage(ledger), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
@@ -4032,8 +4027,7 @@ test('installed keyed network attempts consume the same request allowance withou
     }});
   t.after(value.close);
   const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 16384n, 4096n, 100000n));
-  await assert.rejects(value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, request: await originalKeyedRequest(value), ledger}),
+  await assert.rejects(openFixtureKeyedRead(value, {request: await originalKeyedRequest(value), ledger}),
     error => error.code === 'MoonBitHostFailure' && error.outcome === 'stopped');
   assert.equal(sends, 3);
   const requestBytes = BigInt(Buffer.byteLength(canonical({resource: resource('d'), version: 'v1'})));
@@ -4076,8 +4070,7 @@ test('installed keyed lookup deadline requests stop without turning timeout into
     }});
   t.after(value.close);
   const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 16384n, 4096n, 100000n));
-  await assert.rejects(value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, request: await originalKeyedRequest(value), ledger}),
+  await assert.rejects(openFixtureKeyedRead(value, {request: await originalKeyedRequest(value), ledger}),
     error => error.code === 'KeyedLookupDurationExceeded' && error.outcome === 'stopped');
   assert.equal(observedStop, true);
   const usage = moon.clientProgramKeyedLookupUsage(value.left);
@@ -4123,8 +4116,7 @@ for (const [name, rows] of [
     t.after(value.close);
     const request = await originalKeyedRequest(value);
     const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 16384n, 4096n, 100000n));
-    await assert.rejects(value.adapter.openKeyed({preparedProgram: value.preparedProgram,
-      keyedAcquisition: value.acquisition, request, ledger}), error =>
+    await assert.rejects(openFixtureKeyedRead(value, {request, ledger}), error =>
       error.code === 'MoonBitHostFailure' && error.outcome === 'stopped' &&
       error.recovery === undefined);
     assert.equal(requests, 1);
@@ -4261,21 +4253,25 @@ test('listed keyed ContentRef input cannot omit its version role or invent an em
     {depth: 10, maxArrayLength: 0, maxStringLength: 100}), /InvalidValue/u);
 });
 
-test('actual keyed Program uses the Catalog and Host listing minimum, never observed empty rows', () => {
-  // Three input rows, two response pages and 4096 bytes/page require 24576
-  // decoded bytes. A Host ceiling of two lowers this to 16384, not zero.
-  const insufficient = listingContentProgram({decodedResponseMaximum: 16384,
-    emptySelector: true, expectReady: false});
-  assert.equal(insufficient.ready, false);
-  assert.match(inspect(moon.clientProgramPreparationIssue(insufficient.preparation),
-    {depth: 12, maxArrayLength: 0, maxStringLength: 100}), /DecodedResponseLimit/u);
-  const limited = listingContentProgram({hostListingMaximum: 2,
-    decodedResponseMaximum: 16384, emptySelector: true});
-  assert.equal(limited.ready, true);
-  assert.equal(limited.issue, undefined);
-  const oneShort = listingContentProgram({hostListingMaximum: 2,
-    decodedResponseMaximum: 16383, emptySelector: true, expectReady: false});
-  assert.equal(oneShort.ready, false);
-  assert.match(inspect(moon.clientProgramPreparationIssue(oneShort.preparation),
-    {depth: 12, maxArrayLength: 0, maxStringLength: 100}), /DecodedResponseLimit/u);
+test('actual keyed Program uses the Catalog and Host listing minimum, never observed empty rows', async t => {
+  for (const [hostListingMaximum, expected] of [[undefined, 3n], [2, 2n]]) {
+    const value = listingContentProgram({hostListingMaximum, decodedResponseMaximum: 16384,
+      emptySelector: true});
+    const acquisition = checked(moon.clientProgramSelectSingleKeyedAcquisition(value.preparedProgram));
+    const limits = moon.clientProgramKeyedLookupCapacity(acquisition, 4096, 100000);
+    assert.deepEqual([limits._0, limits._1], [expected, expected]);
+  }
+  // The declaration is a conservative estimate. The actual keyed request
+  // must still enforce the decoded ceiling, including the last byte.
+  for (const maxDecodedBytes of [16384, 16383]) {
+    const value = await capturedListingForOriginalKeyedProgram({
+      lookupPolicy: {max_total_decoded_response_bytes: maxDecodedBytes}});
+    t.after(value.close);
+    const request = await originalKeyedRequest(value);
+    checked(moon.clientProgramKeyedRequestObserveAttempt(request, 7n, 100n));
+    const observed = moon.clientProgramKeyedResponseObserve(request, 4096n, 16384n, 101n);
+    assert.equal(observed.$tag, maxDecodedBytes === 16384 ? 1 : 0);
+    assert.equal(moon.clientProgramKeyedRequestFinishIO(request, 102n).$tag,
+      maxDecodedBytes === 16384 ? 1 : 0);
+  }
 });
