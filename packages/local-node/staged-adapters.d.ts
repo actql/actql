@@ -77,6 +77,8 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     open: () => File, stat: (file: File) => Observation): Observation;
   export function clientReadNodeResultPayload(reader: unknown, size: bigint, digest: string,
     windowBytes: number, variableWindow: boolean): Promise<string>;
+  export function clientMeasureNodeRootFile(reader: unknown, size: bigint, collect: boolean): Promise<string>;
+  export function clientNodeRootFileMetadataVersion(size: bigint, modifiedSeconds: bigint, modifiedNanos: bigint): string;
 
   export function clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
   // The clean TypeScript prepare runs before MoonBit emits this module. Use
