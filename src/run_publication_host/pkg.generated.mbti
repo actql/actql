@@ -524,6 +524,8 @@ pub fn check_client_node_model_preparation_layout(ClientNodeModelPreparationLayo
 
 pub fn check_client_private_continuation_retention(Bytes, String, Int32, Int32) -> Result[Unit, ClientPrivateContinuationRetentionIssue]
 
+pub fn[E] check_client_saved_model_source_acquisition(ClientLocalSavedRunOriginal, ClientSourceAcquisitionOriginals, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Bool, E) -> Bool
+
 pub fn check_client_source_array_profile(@program_check.CheckedProgram) -> Result[Unit, ClientSourcePreparationIssue]
 
 pub fn check_client_submission_journal_capacity(PreparedClientProgram, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status~ : Bool, restart? : Bool) -> Result[Unit, ClientJournalEncodingIssue]
@@ -2747,6 +2749,8 @@ pub fn install_client_local_node_values_publisher(ClientLocalNodeValuesPublicati
 pub fn install_client_retained_input_current(() -> @execution_site.ExecutionSite, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool) -> ClientRetainedInputCurrent
 
 pub fn install_client_retained_input_owner_current((String, String, String) -> Bool, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool) -> ClientRetainedInputCurrent
+
+pub fn installed_serialization_output_ceilings() -> (Int32, Int32)
 
 pub fn issue_acquired_client_effect_local_invocation(PreparedClientEffectComputation, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, Int32, Int32, Int32, unit? : Int32) -> Result[ClientLocalUnitInvocation[PreparedClientEffectComputation], ClientEffectLocalInvocationIssue]
 

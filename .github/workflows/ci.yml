@@ -959,7 +959,7 @@ jobs:
         run: node --test adapters/store-local/metadata-deletion-owner.test.mjs
       - name: Test publication commit and delivery custody
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
-        run: node --test adapters/store-local/delivery-attempt-index.test.mjs adapters/store-local/delivery-attempt-schema-statements.test.mjs adapters/store-local/delivery-completion.test.mjs adapters/store-local/semantic-publication-commit.test.mjs adapters/store-local/prepared-custody-atomic-record.test.mjs adapters/store-local/prepared-custody-pending-admission.test.mjs
+        run: node --test adapters/store-local/delivery-attempt-index.test.mjs adapters/store-local/delivery-completion.test.mjs adapters/store-local/semantic-publication-commit.test.mjs adapters/store-local/prepared-custody-atomic-record.test.mjs adapters/store-local/prepared-custody-pending-admission.test.mjs
       - name: Test portable publication control with the durable Store
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/host-common/publication-contract-control.test.mjs adapters/host-common/durable-result-payload.test.mjs adapters/host-common/publication-yield.test.mjs adapters/host-common/captured-computation-retention.test.mjs adapters/host-common/publication-capacity.test.mjs adapters/host-common/publication-capacity-common.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs
@@ -1055,6 +1055,13 @@ jobs:
           node scripts/local-checks.mjs test node --
           --test-name-pattern '^(ordinary (actual (Host (SELECT all|uses the combined observation|verifies combined Result bytes|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens|Mock Host (approves and publishes|preserves an uncertain|recovers a saved response|resumes an approval committed|does not resend a dispatch committed|releases a shared Effect input|closes a refused))|combined (Journal (retries a pending Publisher return|shares one byte and object limit)|Model evidence decrypts)|configured (Account adoption|Local))|local: compiler Plan and original Run Inspect are read-only$|signed Local wait distinguishes a pending Run from published success$|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)|^(Local file Account|HTTPS file Account|HTTPS reopened with inline Account|HTTPS inline Account) (retains public Debug park, resume, and receipt lookup|without Debug permission refuses a Debug start)$'
           adapters/host-node/ordinary-host-connected.actual.test.mjs adapters/host-node/client-interactive-read-public.test.mjs
+      - name: Test generated Content custody in the combined Store
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        run: |
+          node scripts/local-checks.mjs test node -- adapters/host-node/generated-content-write.test.mjs
+          node scripts/local-checks.mjs test node -- --test-name-pattern '^captured Content inventory restores every original holding' adapters/host-node/installed-file-content-declaration.test.mjs
+          node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-command-public.test.mjs
+          node scripts/local-checks.mjs test node -- --test-name-pattern '^public (Local|HTTPS) Content COMMAND recovers approval in a different process' adapters/host-node/installed-content-command-restart.test.mjs
       - name: Test owner-bound private evidence key initialization
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
@@ -1712,6 +1719,14 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- adapters/host-node/local-checkpoint-answer.actual.test.mjs adapters/host-node/local-checkpoint-authority.actual.test.mjs
+      - name: Test retained Model attachment evidence after Host close
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: >-
+          node scripts/local-checks.mjs test node --
+          --test-name-pattern '^public (Local|HTTPS) typed Content INFER: (exact bytes|cleanup retry)$'
+          adapters/host-node/installed-content-infer-public.test.mjs
       - name: Test distribution caller source-response-custody.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
@@ -1727,6 +1742,14 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-family-custody.test.mjs adapters/host-node/table-owned-site-retirement.test.mjs
+      - name: Test serialized Content Model admission and recovery
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: >-
+          node scripts/local-checks.mjs test node --
+          --test-name-pattern 'acquired SERIALIZE feeds the same Run'
+          adapters/host-node/installed-content-infer-public.test.mjs
   # Mutation checks run on schedule and manual dispatch only.
   client-distribution-mutations:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && github.event_name != 'pull_request' && needs.select-targets.outputs.profile == 'full' }}
@@ -2171,9 +2194,7 @@ jobs:
       - name: Recover incomplete Effect capture custody after process death
         run: |
           node scripts/local-checks.mjs test node -- --test-name-pattern '^acquired Effect recovers after process death at' adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
-          for boundary in effect-source effect-capture publication-private; do
-            node scripts/test-effect-capture-crash.mjs "$boundary"
-          done
+          node scripts/local-checks.mjs test node -- --test-name-pattern '^combined Content retains the shared payload and retries the final directory sync$' adapters/host-node/generated-content-holding.test.mjs
       - name: Test Run budget diagnostic observation
         run: node --test adapters/host-node/client-run-budget-observation.test.mjs
   # Preserve the existing required Client result, including failed, cancelled

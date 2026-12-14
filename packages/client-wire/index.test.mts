@@ -2,6 +2,7 @@ import test from 'node:test';
 import './workspace-binding.test.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {setTimeout as delay} from 'node:timers/promises';
 import {admitAttachedRun, snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
   checkpointLimits, clientHostOperations, clientSourceFormats, isClientSubmitRejection,
   validCheckpointPage, validCheckOutcome,
@@ -11,7 +12,8 @@ import {admitAttachedRun, snapshotClientRequest, snapshotCheckRequest, prepareCl
   resourceLimits, validResourceInspection, validResourceListing,
   validResourcePeek,
   validSubmitPreparationError,
-  validSubmitReply, validWireRunExplanationViewShape} from './index.mjs';
+  validSubmitReply, validWireRunExplanationViewShape,
+  waitAfterHttpReadFollowUp, waitAfterHttpReadResponse} from './index.mjs';
 import type {
   ClientHostOperation, WireConnection, WireDeliveryAttempt, WireDeliveryRecord, WireHostReleaseReceipt,
 } from './index.js';
@@ -23,6 +25,28 @@ const connection = Object.freeze({mode: 'remote', owner: 'remote',
 const ref = Object.freeze({namespaceId: 'namespace-a',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`});
+
+test('a SQL API read only starts abortable timers at its admitted wait boundaries', async () => {
+  const controller = new AbortController();
+  const scheduled: number[] = [];
+  const wait = (duration: number) => {
+    scheduled.push(duration);
+    return delay(duration, undefined, {signal: controller.signal});
+  };
+  assert.equal(waitAfterHttpReadFollowUp(0, wait), null);
+  assert.equal(waitAfterHttpReadResponse(202, 0, wait), null);
+  assert.equal(waitAfterHttpReadResponse(200, 60_000, wait), null);
+  assert.equal(waitAfterHttpReadResponse(429, 60_000, wait), null);
+  assert.deepEqual(scheduled, []);
+
+  const followUp = waitAfterHttpReadFollowUp(60_000, wait);
+  const pending = waitAfterHttpReadResponse(202, 45_000, wait);
+  controller.abort();
+  assert.ok(followUp && pending);
+  await Promise.all([assert.rejects(followUp, {name: 'AbortError'}),
+    assert.rejects(pending, {name: 'AbortError'})]);
+  assert.deepEqual(scheduled, [60_000, 45_000]);
+});
 
 test('wait wire ingress preserves the shared condition and revision bounds', () => {
   for (const selected of [connection, {...connection, mode: 'local', owner: 'local'}]) {

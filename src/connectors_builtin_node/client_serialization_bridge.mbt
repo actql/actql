@@ -3,6 +3,15 @@
 /// It does not implement a second encoder or create authority from JSON.
 
 ///|
+#export_name("clientProgramInstalledSerializationOutputCeilings")
+pub fn client_program_installed_serialization_output_ceilings() -> (
+  Int32,
+  Int32,
+) {
+  @publication_host.installed_serialization_output_ceilings()
+}
+
+///|
 #external
 type JsClientSerializationOccurrences
 

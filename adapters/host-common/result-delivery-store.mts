@@ -2,17 +2,25 @@ import {finishResultDeliverySink, ResultDeliveryError, sinkWriteFailure, writeRe
   type ResultDeliverySink, type SinkWriteFailure, type SinkWriteProgress, type SinkWriteReport} from './result-delivery.mjs';
 import type {WireRunRef} from '../../packages/client-wire/index.js';
 import type {PublicationContract} from '../store-local/publication-contract-store.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {createDeliveryAttemptStore} from '../store-local/delivery-attempt-store.mjs';
+import type {createDeliveryRecordStore} from '../store-local/delivery-record-store.mjs';
+import type {createPublicationIndexReader} from '../store-local/publication-index-reader.mjs';
+import type {createCommittedResultReaders} from '../store-local/publication-result-reader.mjs';
 
 type Awaitable<T> = T | PromiseLike<T>;
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Format = 'json' | 'jsonl' | 'csv';
 type Exposure = 'exact' | 'unknown_additional';
-type LocalStore = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-type Store = Pick<LocalStore,
-  'confirmCommittedIndex' | 'readPublicationContract' | 'beginDeliveryAttempt' |
-  'latestDeliveryRecordContract' | 'confirmDeliveryRecord' | 'appendDeliveryRecord' |
-  'appendDeliveryCompletion' | 'withCommittedResultRows'>;
+type IndexReader = ReturnType<typeof createPublicationIndexReader<PublicationContract>>;
+type Store = Readonly<{
+  confirmCommittedIndex: IndexReader['confirmSelectedCommittedIndex'];
+  readPublicationContract(cid: string, name: unknown,
+    readDemand?: (size: number) => unknown): Promise<PublicationContract>;
+}> &
+  Pick<ReturnType<typeof createDeliveryAttemptStore<PublicationContract>>, 'beginDeliveryAttempt'> &
+  Pick<ReturnType<typeof createDeliveryRecordStore<PublicationContract>>,
+    'latestDeliveryRecordContract' | 'confirmDeliveryRecord' | 'appendDeliveryRecord' | 'appendDeliveryCompletion'> &
+  Pick<ReturnType<typeof createCommittedResultReaders<PublicationContract>>, 'withCommittedResultRows'>;
 type ReadDemand = NonNullable<Parameters<Store['confirmCommittedIndex']>[1]>;
 type FrameLimits = Parameters<Store['withCommittedResultRows']>[3];
 type FrameControl = Parameters<Store['withCommittedResultRows']>[5];

@@ -11,6 +11,7 @@ import {localOutputLimits, localContractLimits} from './local-values-plan.mjs';
 import {cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
 import {canonical} from './fixtures/file-listing-source.fixture.mjs';
 import {constructRequestDomain} from './ordinary-source-model-materials.mjs';
+import {returnManagedCaptureInventory} from './embedded-local.mjs';
 
 // Actual methods with explicit Core/current ports. These are not a compiled
 // Common ABI, a physical capacity admission or an ordinary Content receipt.
@@ -24,9 +25,9 @@ function method(file, name, ports, {methodOnly = false} = {}) {
     }};
   walk(parse(source,{ecmaVersion:'latest',sourceType:'module'}));assert(found,name);
   const registration = register === undefined ? '' : source.slice(register.start, register.end);
-  return Function('constructRequestDomain', ...Object.keys(ports),
+  return Function('constructRequestDomain', 'returnManagedCaptureInventory', ...Object.keys(ports),
     `const pendingRunRegistrations=new Set();${registration}\nreturn ({${source.slice(found.start,found.end)}}).${name};`
-  )(constructRequestDomain, ...Object.values(ports));
+  )(constructRequestDomain, returnManagedCaptureInventory, ...Object.values(ports));
 }
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 
@@ -783,6 +784,8 @@ test('Content fixture selects the same one-page wire extents before its installe
   const declared = {catalog_cid: 'original declaration', views: [{fields: ['destination', 'content', 'name']}]};
   const command={destination:'original destination',content:'original content'};
   declared.command_bodies=[canonical(command)];
+  const rows = [{...command, name: 'approved.csv'}];
+  const body = Buffer.from(canonical(rows));
   const fixture={declarationViewsWire:'original declaration wire',declared,command,
     commandCatalogCid:declared.catalog_cid,commandContracts:{}};
   // Exact existing profile fields with a smaller control for the same min law.
@@ -804,7 +807,7 @@ test('Content fixture selects the same one-page wire extents before its installe
     }};
     const reached = new Error('original installed reader constructor boundary');
     const load = method('./fixtures/managed-content-source.fixture.mjs', 'load', {
-      assert, canonical, fixture, origin, installedJsonSourceReaderLimitNames: names,
+      assert, canonical, fixture, origin, rows, body, installedJsonSourceReaderLimitNames: names,
       captureInstalledSourceServices(value) {
         assert.equal(value, services);
         return (name, args) => {

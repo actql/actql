@@ -42,7 +42,6 @@ export {cancelNodeRunContinuation, confirmNodeRunCancellation, observeNodeRestor
 import type {WireRunRef} from '../../packages/client-wire/index.js';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {readCombinedRelationSample} from './client-relation-sample-adoption.mjs';
 import type {prepareInstalledRunStateObservation, issueInstalledRunControlObservation}
   from '../host-common/run-state-observation.mjs';
@@ -233,6 +232,7 @@ type Held = {
   completePublication?: NonNullable<Parameters<typeof runPublishedCapturedStrategy>[11]>;
   runTerminalContent?: (input: Omit<PhysicalDispatch, 'store'> & Readonly<{acquiredContent?: unknown}>) => Promise<unknown>;
   completeModelPublication?: import('./client-values-publication-installation.mjs').CompleteNodeValuesPublication;
+  observeModelPublication?(ref: Ref): boolean | Promise<boolean>;
   selectModelJournal?: SelectNodeModelJournal;
   sampleProfile?: string;
   prepareSampleStart?: ReturnType<typeof installNodeRelationSampleStart>;
@@ -321,6 +321,7 @@ type InferDispatch = Omit<PhysicalDispatch, 'store'> & Readonly<{preparationHold
   sourceCaptures?: SourceCaptureStore;
   selectModelJournal?: SelectNodeModelJournal;
   completeModelPublication?: Held['completeModelPublication'];
+  observeModelPublication?: Held['observeModelPublication'];
   submission: Readonly<Record<string, unknown>>}>;
 type RunInfer<Original extends object = Pick<PhysicalDispatch, 'store'>> =
   ((facts: InferDispatch & Original) => Awaitable<InferResult | undefined>) & {
@@ -385,7 +386,7 @@ type SourceProfile = Parameters<typeof installedSourceFor<Adapter>>[0] & Readonl
 type Options = Pick<KeyedPorts, 'registry' | 'values' | 'fragment' | 'ordered' | 'namespaceId' | 'authorityScopeCid' | 'storeAuthorityCid' | 'now'> &
   Readonly<{
     moon: Moon; control: Control; journal: JournalPort;
-    store: Stop['store'] & Awaited<ReturnType<typeof openLocalPublicationStore>>;
+    store: Stop['store'];
     checkpoints?: CheckpointPort;
     startRun(input: Readonly<{identity: unknown; namespaceId: string; principalId: string; connection: object}>):
       Awaitable<Readonly<{kind: string; ref: Ref; revision?: number}>>;
@@ -946,6 +947,7 @@ type ValuesDispatchOptions = Pick<Options, 'moon' | 'control' | 'hostConnection'
   'retainedRelationOutput' | 'sourceProfile' | 'faultInjection' | 'authorizeLogicalObservation' |
   'assertInstalledModelPreflight'> &
   Readonly<{store: object; runInfer?: RunInfer<object>; prepareOrdinaryAcquiredContentLedger?: PrepareLedger;
+    prepareModelContentLedger?: PrepareLedger;
     combinedDebug?: {
       prepare(values: NonNullable<Held['valuesDispatch']>,
         ...args: Parameters<NonNullable<ReturnType<typeof installNodeRelationSampleDebugEntry>>>): Entry['debugControl'];
@@ -980,6 +982,8 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
   const runInfer = runValuesInfer ?? runInstalledInfer;
   const prepareOrdinaryAcquiredContentLedger = 'prepareOrdinaryAcquiredContentLedger' in options
     ? options.prepareOrdinaryAcquiredContentLedger : runContent?.prepareOrdinaryAcquiredLedger;
+  const prepareModelContentLedger = 'prepareModelContentLedger' in options
+    ? options.prepareModelContentLedger : runContent?.prepareAcquiredLedger;
   function requireInstalledJournal() {
     if (installedJournal === undefined) throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
     return installedJournal;
@@ -1340,7 +1344,8 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         }
         if (typeof runInfer !== 'function') throw new Error('InstalledInferDispatchUnavailable');
       }
-      if ((serializing || generatingContent) && runTerminalContent === undefined && typeof runContent !== 'function') {
+      if ((serializing || generatingContent) && runTerminalContent === undefined &&
+          typeof runContent !== 'function' && !(inferring && prepareModelContentLedger !== undefined)) {
         // Only the Host's installed physical composition may consume this
         // checked Content plan. Never execute it as dense Relation/Values.
         throw new Error('InstalledContentDispatchUnavailable');
@@ -1537,7 +1542,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
           !(multiple && ordinaryContent)) {
         if (multiple ||
             (ordinaryContent ? prepareOrdinaryAcquiredContentLedger === undefined
-              : typeof (requestModelAcquired ? runInfer! : runContent!).prepareAcquiredLedger !== 'function') ||
+              : typeof (requestModelAcquired ? runInfer!.prepareAcquiredLedger : prepareModelContentLedger) !== 'function') ||
             typeof installedSource?.ledgerCapacity !== 'function') {
           throw new Error('InstalledContentAcquiredDispatchUnavailable');
         }
@@ -1558,8 +1563,15 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
           ledger = prepareOrdinaryAcquiredContentLedger!({preparedProgram, plan: held!.plan!,
             sourceCapacities: [installedSource!.ledgerCapacity!(held!.preparedSource!)]});
           entry.borrowedSources = true;
-        } else ledger = runContent!.prepareAcquiredLedger!({preparedProgram, plan: held!.plan!,
-          sourceCapacity: installedSource!.ledgerCapacity!(held!.preparedSource!)});
+        } else {
+          if (inferring && held!.managedRun !== undefined) {
+            retainDispatchPreparationHost(entry, moon, held!.managedRun, preparedProgram, requested,
+              preparationLease !== undefined);
+            entry.borrowedSources = true;
+          }
+          ledger = prepareModelContentLedger!({preparedProgram, plan: held!.plan!,
+            sourceCapacity: installedSource!.ledgerCapacity!(held!.preparedSource!)});
+        }
         entry.acquisitionLedger = ledger;
       }
       const singleAccounted = acquiring && !multiple && keyedSelection === undefined &&
@@ -2163,6 +2175,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
       if (inferring) {
         const completeModelPublication = held!.completeModelPublication;
         const invoke: InferDispatch = {preparedProgram, plan: held!.plan!, completeModelPublication, sourceCaptures,
+          observeModelPublication: held!.observeModelPublication,
           preparationHolder: entry.preparationHostBorrow,
           ...(held!.selectModelJournal === undefined ? {} : {selectModelJournal: held!.selectModelJournal}),
           acquiredInfer, acquiredContent,

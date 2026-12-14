@@ -5,17 +5,18 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {mkdtemp, open, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {issueStoredGeneratedContent} from './generated-content-holding.mjs';
 import {retainCapturedContent} from './captured-content-holding.mjs';
 import {createGeneratedContentFixture, generatedContentFixtureControl as control}
   from './fixtures/generated-content.fixture.mjs';
+import {interceptContentDirectorySync, observeHoldingDirectorySync, openCombinedWorkspaceContent}
+  from './fixtures/workspace-combined-content-store.fixture.mjs';
 
 const token = byte => `sha256:${byte.repeat(64)}`;
 const hash = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -116,21 +117,16 @@ test('generated Content rejects wrong scope policy and holding without discardin
 });
 
 test('generated Content reconciles a lost holding commit response before issuance', async t => {
-  let failSync = false;
-  const value = await setup(t, {durability: directory => ({
-    async syncDirectory(path) {
-      if (failSync && path === join(directory, 'physical-holdings')) {
-        failSync = false;
-        throw Object.assign(new Error('lost holding durability response'), {code: 'EIO'});
-      }
-      const file = await open(path, 'r');
-      try { await file.sync(); } finally { await file.close(); }
-    },
-  })});
-  // Store startup may sync the holding directory. Arm the fault for commit.
-  failSync = true;
+  const value = await setup(t);
+  let lost = 0;
+  observeHoldingDirectorySync(t, value.configuration.directory, () => {
+    if (lost !== 0) return;
+    lost++;
+    throw Object.assign(new Error('lost holding durability response'), {code: 'EIO'});
+  });
   await assert.rejects(value.store.commitPhysicalHolding(value.holding,
     [value.physical.prepared]), {code: 'EIO'});
+  assert.equal(lost, 1);
   assert.equal(value.physical.prepared.status().pending, true);
   assert.equal(value.authorityChecks(), 0);
   assert.ok(await value.issue());
@@ -138,6 +134,55 @@ test('generated Content reconciles a lost holding commit response before issuanc
   assert.equal(value.store.status().objectCount, 1);
   await value.store.retirePhysicalHolding(value.holding.holding_cid);
   assert.equal(value.store.status().storedBytes, 0);
+});
+
+test('combined Content retains the shared payload and retries the final directory sync', async t => {
+  const value = await setup(t);
+  const {holding} = value;
+  await value.store.commitPhysicalHolding(holding, [value.physical.prepared]);
+  const shared = {...holding, holding_cid: hash('separate holding of the same bytes')};
+  await value.store.commitPhysicalHolding(shared, [], [holding.holding_cid]);
+  await value.store.close();
+  const store = await openCombinedWorkspaceContent(value.configuration);
+  try {
+    const object = join(value.configuration.directory, 'publication', 'objects', holding.objects[0].cid.slice(7));
+    const usage = store.status();
+    assert.deepEqual(usage, {closed: false, storedBytes: 3, objectCount: 1});
+
+    const failure = Object.assign(new Error('failed final object directory sync'), {code: 'EIO'});
+    let attempts = 0;
+    interceptContentDirectorySync(t, value.configuration.directory, 'objects', async sync => {
+      attempts++;
+      if (attempts === 1) throw failure;
+      await sync();
+    });
+    assert.equal((await store.retirePhysicalHolding(holding.holding_cid)).deleted, true);
+    assert.equal(attempts, 0, 'the first holding cannot unlink shared content');
+    assert.deepEqual(await store.inspectPhysicalHolding(shared.holding_cid), shared);
+    assert.deepEqual(await readFile(object), Buffer.from('id\n'));
+    assert.deepEqual(store.status(), usage);
+
+    const retired = await store.retirePhysicalHolding(shared.holding_cid);
+    assert.deepEqual(retired.record, shared);
+    assert.equal(retired.deleted, false);
+    assert.deepEqual(retired.cleanup.status(), {pending: true, errors: [failure]});
+    assert.equal(attempts, 1);
+    await assert.rejects(readFile(object), {code: 'ENOENT'});
+    assert.deepEqual(store.status(), usage, 'capacity is still held before the directory ACK');
+    await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
+
+    assert.equal((await retired.cleanup.retry()).pending, false);
+    assert.equal(attempts, 2);
+    assert.equal((await retired.cleanup.retry()).pending, false);
+    assert.equal(attempts, 2);
+    assert.equal(await store.inspectPhysicalHolding(shared.holding_cid), undefined);
+    assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  } finally {
+    try {
+      await store.retirePhysicalHolding(holding.holding_cid);
+      await store.retirePhysicalHolding(shared.holding_cid);
+    } finally { await store.close(); }
+  }
 });
 
 test('generated Content failure reports consumed work and cannot issue a candidate', async t => {
@@ -164,20 +209,12 @@ test('generated Content failure reports consumed work and cannot issue a candida
 });
 
 test('generated Content rechecks holding authority after awaited Store confirmation', async t => {
-  let afterSync;
-  const value = await setup(t, {durability: directory => ({
-    async syncDirectory(path) {
-      const file = await open(path, 'r');
-      try { await file.sync(); } finally { await file.close(); }
-      if (path === join(directory, 'physical-holdings')) afterSync?.();
-    },
-  })});
+  const value = await setup(t);
   await value.store.commitPhysicalHolding(value.holding, [value.physical.prepared]);
-  afterSync = value.invalidate;
+  observeHoldingDirectorySync(t, value.configuration.directory, value.invalidate);
   await assert.rejects(value.issue(), {code: 'GeneratedContentHoldingUnavailable'});
   assert.equal(value.authorityChecks(), 0);
   assert.equal(value.store.status().storedBytes, 3);
-  afterSync = undefined;
   await value.store.retirePhysicalHolding(value.holding.holding_cid);
   assert.equal(value.store.status().storedBytes, 0);
 });

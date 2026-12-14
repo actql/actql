@@ -1,5 +1,4 @@
-// Real encrypted Store and private holding owner; the contract-control fixture
-// and injected commit/confirmation faults do not prove genuine Core admission.
+// Real encrypted Store and private holding owner with commit and confirmation faults.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
@@ -7,8 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {createPublicationContractControlFixture} from './publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 import {preparePrivatePublicationHolding} from './private-publication-holding.mjs';
 
 type HoldingStore = Parameters<typeof preparePrivatePublicationHolding>[0];
@@ -19,15 +17,6 @@ type CustodyFailure = OriginalFailure & Readonly<{
   cleanupHandle?: HoldingOwner;
   reconciliationFailure?: unknown;
 }>;
-type FixtureStore = HoldingStore & Readonly<{
-  preparePrivateEvidence: NonNullable<HoldingStore['preparePrivateEvidence']>;
-  confirmPrivateEvidence: NonNullable<HoldingStore['confirmPrivateEvidence']>;
-  close(): Promise<boolean>;
-  inspectPhysicalHolding(cid: string): Promise<unknown>;
-  retirePhysicalHolding(cid: string): Promise<unknown>;
-  readPrivateEvidence(name: string, semanticCid: string, holdingCid: string): Promise<Buffer>;
-}>;
-
 const cid = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
 async function fixture(t: TestContext, lostReply: boolean, originalFailure?: OriginalFailure) {
@@ -38,10 +27,9 @@ async function fixture(t: TestContext, lostReply: boolean, originalFailure?: Ori
   const primary = originalFailure ?? Object.freeze(Object.assign(new Error('OriginalPrivateCommitFailure'),
     {code: 'OriginalPrivateCommitFailure'}));
   const secondary = Object.freeze(new Error('OriginalPrivateReconciliationFailure'));
-  const store = await openLocalPublicationStore({directory,
-    storeAuthorityCid: cid('frozen original authority'), privateEvidenceKey: Buffer.alloc(32, 7),
+  const store = await openCombinedWorkspaceContent({directory,
     capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
-    maxContractNodes: 256, maxContractDepth: 32}, createPublicationContractControlFixture()) as FixtureStore;
+    maxContractNodes: 256, maxContractDepth: 32}, {privateEvidence: true});
   let injected = true, afterCommit = false;
   const counts = {prepare: 0, commit: 0, confirm: 0};
   const owner = preparePrivatePublicationHolding({

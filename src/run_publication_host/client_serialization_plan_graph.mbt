@@ -26,6 +26,12 @@ pub struct ClientSerializationPlanGraph {
 }
 
 ///|
+/// The installed Content generation ceilings. Author limits can narrow them.
+pub fn installed_serialization_output_ceilings() -> (Int32, Int32) {
+  (10000, 10000000)
+}
+
+///|
 // The same immutable original read used by the Model component. This is DATA
 // for compiler construction, not current authority or physical backing. The
 // constructor caller retains the complete component before using these parts.

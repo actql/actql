@@ -158,10 +158,10 @@ const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
 let branch, selection;
 const walk = (node, parents = []) => {
   if (!node || typeof node !== 'object') return;
-  if (node.type === 'CallExpression' && node.callee?.object?.name === 'runContent' &&
+  if (node.type === 'CallExpression' && node.callee?.object?.name === 'runInfer' &&
       node.callee.property?.name === 'prepareAcquiredLedger') {
-    branch = parents.find(p => p.type === 'IfStatement' &&
-      source.slice(p.test.start, p.test.end).includes('generatingContent'));
+    branch ??= parents.find(p => p.type === 'IfStatement' &&
+      source.slice(p.test.start, p.test.end).includes('generatingContent || requestModelAcquired'));
   }
   if (node.type === 'VariableDeclaration' && node.declarations[0]?.id?.name === 'requestModelAcquired') selection = node;
   for (const value of Object.values(node)) {
@@ -189,7 +189,7 @@ test('plain Request Model dispatch borrows its same adopted Source Ledger before
       assert.strictEqual(actualPrepared, prepared); assert.strictEqual(actualRequest, request);
       assert.equal(custody, true); calls.push('same parent borrow');
     },
-    runContent: {prepareAcquiredLedger() {assert.fail('plain Model has no Content prefix');}},
+    prepareModelContentLedger() {assert.fail('plain Model has no Content prefix');},
     runInfer: {prepareAcquiredLedger(actual) {
       assert.deepEqual(actual, {preparedProgram: prepared, plan, sourceCapacity: capacity});
       calls.push('same Model Ledger'); return ledger;

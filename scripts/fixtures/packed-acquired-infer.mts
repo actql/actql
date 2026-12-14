@@ -14,8 +14,11 @@ import {canonical, cid, configuration, expected} from
   './installed-acquired-infer-fixture.mjs';
 
 const mode = process.argv[2];
-assert.ok(['success', 'cancel', 'capture', 'replay'].includes(mode));
-const root = resolve(mode === 'replay' ? 'capture' : mode);
+assert.ok(['success', 'cancel', 'usage', 'capture', 'replay',
+  'capture-change', 'replay-changed'].includes(mode));
+const replaying = mode === 'replay' || mode === 'replay-changed';
+const capturing = mode === 'capture' || mode === 'capture-change';
+const root = resolve(mode === 'replay' ? 'capture' : mode === 'replay-changed' ? 'capture-change' : mode);
 const hostRoot = join(root, 'host');
 const sourceRef = 'connector://crm/main/r#v';
 mkdirSync(root, {recursive: true});
@@ -67,9 +70,11 @@ const {DuckDBInstance} = createRequire(new URL(
 const instance = await DuckDBInstance.create(database);
 const connection = await instance.connect();
 try {
-  if (mode !== 'replay') {
+  if (!replaying) {
     await connection.run('CREATE TABLE records(id DOUBLE, amount VARCHAR)');
     await connection.run("INSERT INTO records VALUES (1, 'urgent')");
+  } else if (mode === 'replay-changed') {
+    await connection.run("UPDATE records SET amount = 'changed'");
   }
 } finally {
   connection.closeSync();
@@ -91,13 +96,13 @@ writeFileSync(join(root, 'source-profile.json'), canonical({
 }));
 const {installation, taskCid} = configuration(base);
 const keyPath = join(root, 'fixture-keys.json');
-const keys = mode === 'replay' ? JSON.parse(readFileSync(keyPath, 'utf8')) :
+const keys = replaying ? JSON.parse(readFileSync(keyPath, 'utf8')) :
   (() => {
     const pair = generateKeyPairSync('ed25519');
     return {privateKey: pair.privateKey.export({type: 'pkcs8', format: 'pem'}),
       publicKey: pair.publicKey.export({type: 'spki', format: 'pem'})};
   })();
-if (mode === 'capture') writeFileSync(keyPath, JSON.stringify(keys), {mode: 0o600});
+if (capturing) writeFileSync(keyPath, JSON.stringify(keys), {mode: 0o600});
 let calls = 0;
 let cancelled = false;
 let run: Awaited<ReturnType<import('@actql/sdk').Client['start']>>;
@@ -171,13 +176,13 @@ const authorization = {
       readSourceOriginal(run.ref, true);
       await run.cancel();
     }
-    if ((mode === 'capture' || mode === 'success') && name === 'infer_capture_committed') {
+    if ((capturing || mode === 'success') && name === 'infer_capture_committed') {
       await startedRun;
       readSourceOriginal(run.ref, true);
     }
-    if (mode === 'capture' && name === 'infer_capture_committed') {
+    if (capturing && name === 'infer_capture_committed') {
       assert.equal(calls, 1);
-      writeFileSync('capture-boundary.json', JSON.stringify({calls, name}));
+      writeFileSync(join(root, 'capture-boundary.json'), JSON.stringify({calls, name}));
       process.exit(0);
     }
   },
@@ -214,7 +219,7 @@ const client = await connect({mode: 'local', owner: 'local',
                 '"urgent"');
               return moon.clientProgramModelResponse(request,
                 '{"reason":null,"risk":"high"}', 'packed-acquired-risk-model',
-                'packed-acquired-request', 1n, 2n, new Date().toISOString());
+                'packed-acquired-request', 1n, mode === 'usage' ? 1000n : 2n, new Date().toISOString());
             }))}), () => true),
     }]},
   }});
@@ -229,17 +234,17 @@ const program = {version: 'actql/0.1', id: 'packed-acquired-infer',
   results: {answer: {from: {stage: 'main', result: 'captured'}}}};
 try {
   const submissionPath = join(root, 'submission.json');
-  const submissionRef = mode === 'replay'
+  const submissionRef = replaying
     ? JSON.parse(readFileSync(submissionPath, 'utf8'))
     : client.newSubmission({nonce: 'packed-acquired-infer'});
-  if (mode !== 'replay') writeFileSync(submissionPath, JSON.stringify(submissionRef));
+  if (capturing) writeFileSync(submissionPath, JSON.stringify(submissionRef));
   run = await client.start(program, {submissionRef});
   started();
   const terminal = await run.wait();
-  assert.equal(terminal.status, mode === 'cancel' ? 'cancelled' : 'succeeded');
-  if (mode === 'cancel') await assert.rejects(run.result('answer').all());
+  assert.equal(terminal.status, mode === 'cancel' ? 'cancelled' : mode === 'usage' ? 'failed' : 'succeeded');
+  if (mode === 'cancel' || mode === 'usage') await assert.rejects(run.result('answer').all());
   else assert.deepEqual(await run.result('answer').all(), expected);
-  assert.equal(calls, mode === 'replay' ? 0 : 1);
+  assert.equal(calls, replaying ? 0 : 1);
   const storeCid = `sha256:${createHash('sha256').update(JSON.stringify({
     version: 'actql-local-store-owner/0.1', root: join(hostRoot, 'source', 'results'),
     principalId: userInfo().username})).digest('hex')}`;
@@ -248,13 +253,13 @@ try {
     ['model_attempt_accounting', 'model_attempt_outcome', 'model_dispatch_authority']);
   const accounting = evidence.get('model_attempt_accounting');
   assert.equal(accounting.input_tokens, 1);
-  assert.equal(accounting.output_tokens, 2);
+  assert.equal(accounting.output_tokens, mode === 'usage' ? 1000 : 2);
   assert.equal(accounting.cost_units, null);
   assert.ok(accounting.cumulative_work > 0);
-  if (mode === 'cancel') {
+  if (mode === 'cancel' || mode === 'usage') {
     const outcome = evidence.get('model_attempt_outcome');
-    assert.equal(outcome.category, 'ok');
-    assert.equal(outcome.failure, null);
+    assert.equal(outcome.category, mode === 'usage' ? 'contract_violation' : 'ok');
+    assert.equal(outcome.failure, mode === 'usage' ? 'budget_exceeded' : null);
   }
   console.log(JSON.stringify({mode, status: terminal.status, calls,
     evidenceHoldings: 4}));

@@ -57,8 +57,8 @@ type CapturedCommand = {child: ChildProcess; stdoutSnapshot(): string; stderrSna
 type RunningTransfer = {operation: CapturedCommand; origin: string; stopping?: Promise<void>; shutdown?: () => Promise<void>};
 type TransferAuthority = {certificatePath: string; siteKey: string; siteGeneration: number};
 type TransferServiceConfiguration = {
-  mode: string; instance: number; host: string; port: number; keyPath: string;
-  certificatePath: string; caPath: string; root: string; journalPath: string; readyPath: string;
+  mode: string; host: string; port: number; keyPath: string;
+  certificatePath: string; caPath: string; root: string; journalPath: string;
   sourceAuthority: TransferAuthority; destinationAuthority: TransferAuthority;
   destinationSiteKey: string; destinationSiteGeneration: number;
   sourceGrantCid: string; destinationGrantCid: string; routeCapabilityCid: string;
@@ -1955,20 +1955,6 @@ verification: try {
     nativeDestinationNamespace ?? nativeSiteNamespace,
     nativeDestinationUser ?? nativeSiteUser,
   );
-  const waitForServiceFile = async (path: string, operation: CapturedCommand): Promise<{origin: string}> => {
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline) {
-      if (existsSync(path)) return JSON.parse(await readFile(path, 'utf8'));
-      if (operation.child.exitCode !== null) {
-        const outcome = await operation.completed;
-        throw new Error(
-          `product Transfer service exited: ${JSON.stringify(outcome)}`,
-        );
-      }
-      await new Promise(resolve => setTimeout(resolve, 20));
-    }
-    throw new Error(`product Transfer service did not create ${path}`);
-  };
   const startProductTransferService = async (
     configuration: TransferServiceConfiguration,
     {destination = false} = {},
@@ -2141,19 +2127,7 @@ verification: try {
       }
       throw new Error('native Transfer Store did not accept mTLS traffic');
     }
-    const configurationPath = join(
-      root,
-      `transfer-service-${configuration.mode}-${configuration.instance}.json`,
-    );
-    await writeFile(configurationPath, JSON.stringify(configuration), {
-      mode: 0o600,
-    });
-    const script = join(repositoryRoot, 'scripts/run-product-transfer-service.mjs');
-    const operation = destination
-      ? runCapturedAtDestination(process.execPath, [script, configurationPath])
-      : runCapturedIn(process.execPath, [script, configurationPath], {});
-    const ready = await waitForServiceFile(configuration.readyPath, operation);
-    return {operation, origin: ready.origin, stopping: undefined};
+    throw new Error('unsupported transfer service mode');
   };
   stopProductTransferService = async (running, signal = 'SIGTERM') => {
     if (running === undefined) return;
@@ -2513,17 +2487,8 @@ verification: try {
     applicationOutputRoute,
   );
   await mkdir(transferServiceRoot, {recursive: true});
-  const transferServiceReady = join(
-    productTransferRoot,
-    `${applicationOutputRoute}-ready-1.json`,
-  );
-  const transferServiceUploadReplied = join(
-    productTransferRoot,
-    `${applicationOutputRoute}-upload-replied.json`,
-  );
   const transferServiceConfiguration = {
     mode: applicationOutputRoute,
-    instance: 1,
     host: applicationOutputRoute === 'direct'
       ? nativeDestinationHost
       : nativeHttpHost,
@@ -2543,11 +2508,6 @@ verification: try {
     caPath: join(root, 'ca.crt'),
     root: transferServiceRoot,
     journalPath: join(productTransferRoot, `${applicationOutputRoute}-journal`),
-    readyPath: transferServiceReady,
-    uploadRepliedPath: applicationOutputRoute === 'store'
-      ? transferServiceUploadReplied
-      : undefined,
-    storeAuthorityCid: physicalCid('native-output-transfer-store'),
     sourceAuthority: {
       certificatePath: join(root, 'client.crt'),
       siteKey: 'native-standard-transfer-site',
@@ -2957,12 +2917,7 @@ verification: try {
         await stopProductTransferService(productTransferService, 'SIGKILL');
         const restartedConfiguration = {
           ...transferServiceConfiguration,
-          instance: 2,
           port: Number(new URL(transferServiceOrigin).port),
-          readyPath: join(
-            productTransferRoot,
-            `${applicationOutputRoute}-ready-2.json`,
-          ),
         };
         productTransferService = await startProductTransferService(
           restartedConfiguration,

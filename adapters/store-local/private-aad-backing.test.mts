@@ -1,4 +1,4 @@
-// Actual Store/crypto; portable contract control remains an explicit double.
+// Observe the combined Store's actual crypto and dedicated AAD backings.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import crypto from 'node:crypto';
@@ -7,19 +7,16 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openLocalPublicationStore} from './publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
+import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
 
 const cid = (value: BinaryLike) => `sha256:${crypto.createHash('sha256').update(value).digest('hex')}`;
 
 test('private raw content and descriptor AAD have exact distinct backings through Store reopen', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-aad-backing-'));
-  const configuration = {directory, storeAuthorityCid: cid('AAD backing authority'),
-    privateEvidenceKey: Buffer.alloc(32, 7), capacityBytes: 1048576,
+  const configuration = {directory, capacityBytes: 1048576,
     maxObjectBytes: 16384, maxObjects: 40, maxContractNodes: 1000, maxContractDepth: 30};
-  const control = createPublicationContractControlFixture();
-  type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+  const open = () => openCombinedWorkspaceContent(configuration, {privateEvidence: true});
+  type Store = Awaited<ReturnType<typeof open>>;
   const stores: Store[] = [],
     pending: Awaited<ReturnType<Store['prepareModelRawEvidence']>>[number][] = [];
   let passed = false;
@@ -50,7 +47,7 @@ test('private raw content and descriptor AAD have exact distinct backings throug
     if (passed) await rm(directory, {recursive: true, force: true});
     else t.diagnostic(`Preserved original AAD-backing failure: ${directory}`);
   });
-  const store = await openLocalPublicationStore(configuration, control);
+  const store = await open();
   stores.push(store);
   const raw = Buffer.alloc(8192);
   for (let index = 0; index < raw.length; index++) raw[index] = index % 251;
@@ -78,16 +75,17 @@ test('private raw content and descriptor AAD have exact distinct backings throug
   prepared.map(object => object.prepared));
   for (const object of pending.splice(0)) await object.prepared.release();
   assert.equal(await store.close(), true);
-  const reopened = await openLocalPublicationStore(configuration, control);
+  const reopened = await open();
   stores.push(reopened);
-  assert.deepEqual(await reopened.readModelRawEvidence(binding), raw);
+  const confirmed = await reopened.confirmModelRawEvidence(binding);
+  assert.deepEqual(confirmed!.bytes, raw);
   assert.equal(aads.length, 4);
   verify(aads[2], 'model_raw_descriptor');
   verify(aads[3], 'model_raw_content');
   assert.equal(new Set(aads.map(bytes => bytes.buffer)).size, 4);
   t.diagnostic(JSON.stringify({aadBytes: aads.map(bytes => bytes.length),
     aadBackingBytes: aads.map(bytes => bytes.buffer.byteLength),
-    qualification: 'Actual crypto and reopened Store, Core contract-control double; no normal funding.',
+    qualification: 'Actual crypto and reopened combined Store.',
     normalNumericProfile: null, publicE2E: 0}));
   passed = true;
 });

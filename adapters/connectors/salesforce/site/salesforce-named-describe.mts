@@ -7,7 +7,7 @@ import {invocationBindingsMatch, invokeScopedCredentialOperation,
   ownInvocationAuthorization, ownInvocationLimits} from
   '../../../host-common/owned-invocation-context.mjs';
 
-import type {SalesforceCatalogRequest, SalesforceCatalogRuntime, SalesforceCatalogScope,
+import type {SalesforceCatalogRequest, SalesforceCatalogRuntime,
   SalesforceReadAuthorization} from './salesforce-catalog-sync.mjs';
 
 type CredentialOriginal = Parameters<typeof withHttpsCredentialRunResponseOriginal>;
@@ -16,11 +16,14 @@ type Credential = SalesforceCatalogRequest['credential'];
 type PublicationCredential = Credential & Readonly<{control: CredentialOriginal[1]; journal: CredentialOriginal[2]}>;
 type DescribeLimits = SalesforceCatalogRequest['describeLimits'];
 type DescribeRuntime = Pick<SalesforceCatalogRuntime, 'salesforceCatalogCancel' | 'salesforceCatalogResponseSha256' |
-  'salesforceCatalogDescribe' | 'salesforceCatalogUnavailable' | 'salesforceCatalogHttpFailure' |
-  'salesforceCatalogFinish' | 'salesforcePrepareCatalogObservation' | 'salesforceCatalogObservationJson' |
+  'salesforceCatalogAcceptHttpDescribe' | 'salesforcePrepareCatalogHttpEndpoint' | 'salesforceCatalogHttpPath' |
+  'salesforceDriveCatalogDescribes' | 'salesforcePrepareCatalogObservation' | 'salesforceCatalogObservationJson' |
   'salesforceCatalogObservationCid'> & Readonly<{
     salesforceCatalogBeginNamed(names: readonly string[]): unknown;
     salesforceCatalogResourceState(sync: unknown, name: string): number;
+    salesforceRetainNamedDescribeOriginals(result: unknown, credential: unknown, responses: readonly OriginalResponse[] | undefined): void;
+    salesforceBorrowNamedDescribeOriginals(result: unknown, credential: unknown, names: readonly string[] | undefined):
+      readonly OriginalResponse[] | undefined;
   }>;
 type Evidence<Nullable> = Readonly<{
   version: typeof NAMED_EVIDENCE_VERSION; names: readonly string[]; outcomes: readonly number[];
@@ -35,7 +38,6 @@ type Describe = Omit<SalesforceCatalogRequest,
     retainPublicationOriginals?: boolean; controlConstruction?: Construct;
   }>;
 type OriginalResponse = Readonly<{name: string; response: Response; path: string}>;
-type Original = Readonly<{credential: Credential; responses: readonly OriginalResponse[]}>;
 type DescribeResult = Awaited<ReturnType<typeof describeSalesforceResources>>;
 type PublicationOriginals = Pick<DescribeResult, 'observation' | 'observationJson' | 'observationCid'> & Readonly<{
   evidence: Evidence<null>;
@@ -56,13 +58,7 @@ type RecoverRuntime = Pick<SalesforceCatalogRuntime, 'salesforceCatalogObservati
 type Recovery = Readonly<{moon: RecoverRuntime; evidence: Evidence<null | undefined>;
   expectedObservationCid: string; beforeRecover?: (evidence: Evidence<null | undefined>,
     bodies: readonly (Uint8Array | undefined)[] | undefined) => unknown}>;
-type CatalogFailure = Readonly<{code?: unknown}> | null | undefined;
 
-// Live Describe correspondence is held only for an explicitly retained result.
-// Recovered Catalog evidence never registers in this map.
-const describeOriginals = new WeakMap<DescribeResult, Original>();
-
-const versionPattern = /^v[1-9][0-9]*\.[0-9]+$/;
 const namePattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const describeOperation = 'salesforce:catalog:describe';
 export {describeOperation as salesforceDescribeOperation};
@@ -87,7 +83,8 @@ export async function describeSalesforceResources({
   retainPublicationOriginals = false,
   maxRetainedBytes = 0, callResource = callHttpsCredentialResource, signal, controlConstruction,
 }: Describe) {
-  if (!moon || !versionPattern.test(apiVersion) ||
+  const endpoint = typeof apiVersion === 'string' ? moon?.salesforcePrepareCatalogHttpEndpoint(apiVersion) : undefined;
+  if (!endpoint ||
       typeof connectionRevision !== 'string' || connectionRevision === '' ||
       !matchesSalesforceCredentialOrg(credential, orgId) ||
       typeof syncOccurrence !== 'string' || syncOccurrence === '' ||
@@ -116,83 +113,25 @@ export async function describeSalesforceResources({
   // stays outside it; retained Catalog/evidence backing survives between phases.
   const construct = <Value,>(callback: () => Value) => controlConstruction === undefined ? callback()
     : controlConstruction(undefined, callback, []);
-  const sync = construct(() => checked(moon.salesforceCatalogBeginNamed([...resources])));
-  const prefix = `/services/data/${apiVersion}/sobjects/`;
-  const bodies: (string | null)[] = [];
-  const originalResponses: OriginalResponse[] = [];
-  const useCids: (string | undefined)[] = [];
-  const digests: (string | undefined)[] = [];
-  let scope: SalesforceCatalogScope | undefined;
-  let retainedBytes = 0;
-  let interruptionCode: string | undefined;
-  let originalPublicationFailure: {cause: unknown} | undefined;
-  for (const name of resources) {
-    if (signal?.aborted) {
-      interruptionCode = 'SalesforceCatalogCancelled';
-      checked(moon.salesforceCatalogCancel(sync));
-      break;
-    }
-    try {
-      const authorization = ownInvocationAuthorization(
-        await authorizationForDescribe(name)) as SalesforceReadAuthorization;
-      if (!authorization?.grant || typeof authorization.useId !== 'string' ||
-          authorization.scope?.operation !== describeOperation ||
-          (scope !== undefined &&
-            !invocationBindingsMatch(authorization.scope, scope))) {
-        fail('InvalidSalesforceCatalogAuthorization');
-      }
-      scope ??= authorization.scope;
-      const remaining = retainEvidence
-        ? maxRetainedBytes - retainedBytes : limits.maxBytes;
-      if (remaining < 1) fail('SalesforceCatalogRetainedLimit');
-      const response = await invokeScopedCredentialOperation({
-        authorization, credential: retainPublicationOriginals
-          ? {...credential, retainRunResponseOriginal: true} : credential, callResource,
-        operation: describeOperation, method: 'GET',
-        path: `${prefix}${name}/describe`,
-        maxResponseBytes: Math.min(limits.maxBytes, remaining), signal,
-      }) as Response;
-      if (retainPublicationOriginals) originalResponses.push(Object.freeze({name, response, path: `${prefix}${name}/describe`}));
-      construct(() => {
-        const bytes = Buffer.from(response.body);
-        retainedBytes += retainEvidence ? bytes.byteLength : 0;
-        bodies.push(retainEvidence ? bytes.toString('base64') : null);
-        useCids.push(response.useCid);
-        digests.push(moon.salesforceCatalogResponseSha256(response.body));
-        if (response.accepted) {
-          checked(moon.salesforceCatalogDescribe(sync, name, response.body,
-            limits.maxBytes, limits.maxNodes, limits.maxDepth,
-            limits.maxFields, limits.maxNameUnits));
-        } else {
-          checked(moon.salesforceCatalogUnavailable(sync, name,
-            moon.salesforceCatalogHttpFailure(response.statusCode,
-              response.body, limits.maxBytes)));
-        }
-      });
-    } catch (error) {
-      if ((error as CatalogFailure)?.code === 'MoonBitHostFailure' ||
-          (error as CatalogFailure)?.code === 'InvalidHostRuntimeResult') throw error;
-      interruptionCode = signal?.aborted ? 'SalesforceCatalogCancelled'
-        : typeof (error as CatalogFailure)?.code === 'string' ? (error as {code: string}).code
-          : 'SalesforceCatalogInterrupted';
-      if (retainPublicationOriginals) originalPublicationFailure = {cause: error};
-      checked(moon.salesforceCatalogCancel(sync));
-      break;
-    }
-  }
-  checked(moon.salesforceCatalogFinish(sync));
-  // Original Journal outcome/cleanup failures belong to the same Host owner.
-  // The live publication path must not replace their carrier with a status code.
-  if (originalPublicationFailure !== undefined) throw originalPublicationFailure.cause;
-  if (scope === undefined) {
-    // No describe was authorized: nothing was observed.
-    fail(interruptionCode ?? 'SalesforceCatalogInterrupted');
-  }
-  while (useCids.length < resources.length) {
-    useCids.push(undefined);
-    digests.push(undefined);
-    bodies.push(null);
-  }
+  const names = Object.freeze([...resources]);
+  const sync = construct(() => checked(moon.salesforceCatalogBeginNamed(names)));
+  const described = await moon.salesforceDriveCatalogDescribes<Response>({
+    authorize: async name => ownInvocationAuthorization(await authorizationForDescribe(name)),
+    sameBinding: invocationBindingsMatch,
+    cancelled: () => signal?.aborted === true,
+    send: (authorization, path, maxResponseBytes, retainOriginal) => invokeScopedCredentialOperation({
+      authorization, credential: retainOriginal ? {...credential, retainRunResponseOriginal: true} : credential,
+      callResource, operation: describeOperation, method: 'GET', path, maxResponseBytes, signal,
+    }) as Response | PromiseLike<Response>,
+    acceptDescribe(name, response) {
+      checked(moon.salesforceCatalogAcceptHttpDescribe(sync, name, response.accepted, response.statusCode ?? 0,
+        response.body, limits.maxBytes, limits.maxNodes, limits.maxDepth, limits.maxFields, limits.maxNameUnits));
+    },
+    construct,
+  }, sync, endpoint, undefined, names.length, limits.maxBytes, retainEvidence, maxRetainedBytes, 0,
+  retainPublicationOriginals);
+  if (!described.ok) throw described.cause;
+  const {scope, bodies, useCids, digests, status, interruptionCode, originals} = described.value;
   return construct(() => {
     const observation = checked(moon.salesforcePrepareCatalogObservation(
       sync, scope!.namespaceId, scope!.principal, scope!.environment,
@@ -201,18 +140,18 @@ export async function describeSalesforceResources({
       scope!.resourceOrigin, scope!.runInvocationCid, scope!.dispatchRequestCid,
       syncOccurrence, '', useCids, digests, maxObservationBytes));
     const observationJson = moon.salesforceCatalogObservationJson(observation);
-    const outcomes = resources.map(name =>
+    const outcomes = names.map(name =>
       moon.salesforceCatalogResourceState(sync, name));
     const result = Object.freeze({
       observation, observationJson,
       observationCid: moon.salesforceCatalogObservationCid(observation),
-      status: interruptionCode === undefined ? 'observed' : 'interrupted',
+      status,
       interruptionCode,
       evidence: retainEvidence ? Object.freeze({
         version: NAMED_EVIDENCE_VERSION,
-        names: Object.freeze([...resources]),
+        names,
         outcomes: Object.freeze(outcomes),
-        describeBodyBase64: Object.freeze(bodies),
+        describeBodyBase64: Object.freeze(bodies.map(value => value ?? null)),
         describeUseCids: Object.freeze(useCids.map(value => value ?? null)),
         describeResponseSha256: Object.freeze(
           digests.map(value => value ?? null)),
@@ -221,24 +160,20 @@ export async function describeSalesforceResources({
         observationJson,
       }) : undefined,
     });
-    if (retainPublicationOriginals && interruptionCode === undefined) {
-      describeOriginals.set(result, {credential, responses: Object.freeze(originalResponses)});
-    }
+    moon.salesforceRetainNamedDescribeOriginals(result, credential, originals);
     return result;
   });
 }
 
 // The same physical Credential Owner confirms the original grant/use and raw
 // response. This synchronous projection issues neither authority nor custody.
-export function withSalesforceNamedDescribeOriginals<Value>(result: DescribeResult, credential: PublicationCredential,
-  consume: (originals: PublicationOriginals) => Value) {
-  const original = describeOriginals.get(result);
-  if (original === undefined || original.credential !== credential ||
-      typeof consume !== 'function' ||
-      original.responses.length !== result.evidence!.names.length) {
+export function withSalesforceNamedDescribeOriginals<Value>(moon: Pick<DescribeRuntime, 'salesforceBorrowNamedDescribeOriginals'>,
+  result: DescribeResult, credential: PublicationCredential, consume: (originals: PublicationOriginals) => Value) {
+  const responses = moon.salesforceBorrowNamedDescribeOriginals(result, credential, result.evidence?.names);
+  if (responses === undefined || typeof consume !== 'function') {
     fail('SalesforceDescribeOriginalUnavailable');
   }
-  const operations = original.responses.map(({name, response, path}, index) =>
+  const operations = responses.map(({name, response, path}, index) =>
     withHttpsCredentialRunResponseOriginal(response, credential.control,
       credential.journal, facts => {
         if (name !== result.evidence!.names[index] || facts.method !== 'GET' ||
@@ -254,7 +189,7 @@ export function withSalesforceNamedDescribeOriginals<Value>(result: DescribeResu
   // Raw aliases reach the synchronous finisher. The Credential Owner remains
   // the sole membership/hash authority before any result can leave this borrow.
   const recheckOriginals = () => {
-    for (const {response} of original.responses) {
+    for (const {response} of responses) {
       withHttpsCredentialRunResponseOriginal(response, credential.control,
         credential.journal, () => undefined);
     }
