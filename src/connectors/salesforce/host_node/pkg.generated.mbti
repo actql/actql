@@ -21,6 +21,8 @@ pub fn salesforce_authorize_target_observation_http(@catalog.SingleWriteRequest,
 
 pub fn salesforce_begin_query_read(@catalog.ReadProjection, String, Int32, Int32, Int32, Int32, Int32, Int32, Int64) -> @catalog.QueryRead raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_borrow_named_describe_originals(JsQueryHttpValue, JsQueryHttpValue, FixedArray[String]?) -> FixedArray[JsQueryHttpValue]?
+
 pub fn salesforce_catalog_accept_http_describe(@catalog.CatalogSync, String, Bool, Int32, Bytes, Int32, Int32, Int32, Int32, Int32) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_begin(@catalog.ResourceListing) -> @catalog.CatalogSync
@@ -36,6 +38,10 @@ pub fn salesforce_catalog_finish(@catalog.CatalogSync) -> Bool raise SalesforceC
 pub fn salesforce_catalog_http_failure(Int32, Bytes, Int32) -> Int32
 
 pub fn salesforce_catalog_http_path(@catalog.CatalogHttpEndpoint, String?) -> String?
+
+pub fn salesforce_catalog_list_authorization_scope(JsQueryHttpValue) -> JsQueryHttpValue
+
+pub fn salesforce_catalog_listing_request(@catalog.CatalogHttpEndpoint, Int32, Bool, Int32) -> JsQueryHttpValue
 
 pub fn salesforce_catalog_next(@catalog.CatalogSync) -> String?
 
@@ -56,6 +62,8 @@ pub fn salesforce_check_declared_read(@catalog.StaticDeclaration, @catalog.ReadP
 pub fn salesforce_check_execution_collection_write(@catalog.ExecutionMapping, @catalog.WriteCollectionRequest) -> Unit raise SalesforceDeclarationBridgeIssue
 
 pub fn salesforce_check_execution_single_write(@catalog.ExecutionMapping, @catalog.SingleWriteRequest) -> Unit raise SalesforceDeclarationBridgeIssue
+
+pub fn salesforce_check_query_catalog_refresh(String, () -> Unit) -> Unit
 
 pub fn salesforce_check_write_capability_request(@catalog.WriteCapabilityEvidence, @catalog.SingleWriteRequest, String) -> Unit raise SalesforceCatalogBridgeIssue
 
@@ -92,6 +100,8 @@ pub fn salesforce_collection_write_request_target_identity(@catalog.WriteCollect
 pub fn salesforce_collection_write_response_row_applied(@catalog.WriteCollectionResponse, Int32) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_collection_write_response_row_cid(@catalog.WriteCollectionResponse, Int32) -> String raise SalesforceCatalogBridgeIssue
+
+pub fn salesforce_drive_catalog_describes(JsCatalogHttpPort, @catalog.CatalogSync, @catalog.CatalogHttpEndpoint, JsQueryHttpValue, Int32, Int32, Bool, Int32, Int32, Bool) -> @js_async.Promise[JsQueryHttpValue]
 
 pub fn salesforce_drive_query_http(JsQueryHttpPort) -> @js_async.Promise[JsQueryHttpValue]
 
@@ -215,6 +225,8 @@ pub fn salesforce_prepare_write_target_identity(@catalog.WriteProjection, Int32,
 
 pub fn salesforce_project_collection_effect_outcome(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.WriteCollectionResponse, Int32, Int32, Int32, Int32) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue
 
+pub fn salesforce_project_http_listing(Bool, Int32, Bytes, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String]?) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
+
 pub fn salesforce_project_listing(Bytes, Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_project_listing_for(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Array[String]) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
@@ -224,6 +236,8 @@ pub fn salesforce_project_listing_for__js(Bytes, Int32, Int32, Int32, Int32, Int
 pub fn salesforce_project_single_effect_outcome(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.SingleWriteRequest, @catalog.WriteSingleResponse, Int32, Int32, Int32, Int32) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_project_target_http_observation(@catalog.SingleWriteRequest, JsQueryHttpValue, Bytes, Int32, Int32, Int32, Int32) -> JsQueryHttpValue raise SalesforceCatalogBridgeIssue
+
+pub fn salesforce_query_authorization_scope(JsQueryHttpValue, JsQueryHttpValue, (JsQueryHttpValue, JsQueryHttpValue) -> Bool) -> JsQueryHttpValue
 
 pub fn salesforce_query_page_response_sha256(@catalog.QueryPage) -> String
 
@@ -282,6 +296,8 @@ pub fn salesforce_recover_single_write_request(@run_publication.EffectPreviewIde
 pub fn salesforce_recovery_preview_member_count(@run_publication.EffectPreviewIdentity) -> Int32
 
 pub fn salesforce_recovery_preview_row_count(@run_publication.EffectPreviewIdentity, Int32) -> Int32?
+
+pub fn salesforce_retain_named_describe_originals(JsQueryHttpValue, JsQueryHttpValue, FixedArray[JsQueryHttpValue]?) -> Unit
 
 pub fn salesforce_single_write_member_footprint(Array[@catalog.SingleWriteRequest], Int32, Int32) -> (String, String, String, String, String, Array[String]) raise SalesforceCatalogBridgeIssue
 
@@ -379,6 +395,8 @@ pub(all) suberror SalesforceDeclarationBridgeIssue {
 }
 
 // Types and methods
+type JsCatalogHttpPort
+
 type JsQueryHttpPort
 
 type JsQueryHttpValue

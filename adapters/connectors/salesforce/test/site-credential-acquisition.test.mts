@@ -289,7 +289,7 @@ test('managed Salesforce Describe enters the same synchronous construction frame
   let active = false, checking = false, entries = 0;
   const observed: string[] = [];
   const names = ['salesforceCatalogBeginNamed', 'salesforceCatalogAcceptHttpDescribe',
-    'salesforceCatalogResponseSha256', 'salesforcePrepareCatalogObservation', 'salesforceCatalogObservationJson'] as const;
+    'salesforcePrepareCatalogObservation', 'salesforceCatalogObservationJson'] as const;
   const provider = Object.freeze({...salesforceMoon, ...Object.fromEntries(names.map(name =>
     [name, (...args: unknown[]) => {
       if (checking) {assert(active, `${name} must have original before-call backing`);observed.push(name);}

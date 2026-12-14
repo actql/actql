@@ -90,18 +90,6 @@ const fail: (code: string) => never = code => {
   throw Object.assign(new Error(code), {code});
 };
 
-function validateAuthorization(authorization: SalesforceReadAuthorization, originalScope?: SalesforceCatalogScope) {
-  if (!authorization || typeof authorization.useId !== 'string' ||
-      authorization.useId.length === 0 || !authorization.grant ||
-      !authorization.scope || authorization.scope.operation !== operation ||
-      !count(authorization.scope.siteGeneration) ||
-      (originalScope && !invocationBindingsMatch(
-        authorization.scope, originalScope))) {
-    fail('InvalidSalesforceQueryAuthorization');
-  }
-  return authorization.scope;
-}
-
 function validateLimits(limits: QueryLimits) {
   if (!limits || !count(limits.maxBytes) || limits.maxBytes === 0 ||
       !count(limits.maxNodes) || limits.maxNodes === 0 ||
@@ -114,7 +102,7 @@ function validateLimits(limits: QueryLimits) {
   }
 }
 
-function validateRead({
+async function validateRead({
   moon,
   plan,
   initialAuthorization,
@@ -141,7 +129,8 @@ function validateRead({
     authorization: initialAuthorization, credential, limits,
     callbacks: {authorizationForPage, consumePage, chargePage, callResource},
   });
-  const scope = validateAuthorization(context.authorization as SalesforceReadAuthorization);
+  const {salesforceQueryAuthorizationScope} = await import(queryDriverUrl.href);
+  const scope = salesforceQueryAuthorizationScope(context.authorization, undefined, invocationBindingsMatch) as SalesforceCatalogScope;
   if (!moon.salesforceReadProjectionScopeMatches(
     plan, scope.namespaceId, scope.principal, scope.environment,
     scope.siteKey, scope.siteGeneration, scope.connectorRegistration,
@@ -169,10 +158,10 @@ async function recheckCurrentCatalog(options: RecheckOptions) {
       callResource,
       signal,
     });
-  if (refreshed.status === 'interrupted') {
-    fail('SalesforceCatalogRefreshInterrupted');
-  }
-  checked(moon.salesforceRecheckReadProjection(plan, refreshed.observation));
+  const {salesforceCheckQueryCatalogRefresh} = await import(queryDriverUrl.href);
+  salesforceCheckQueryCatalogRefresh(refreshed.status, () => {
+    checked(moon.salesforceRecheckReadProjection(plan, refreshed.observation));
+  });
   return Object.freeze({
     observationCid: refreshed.observationCid,
     observationJson: refreshed.observationJson,
@@ -185,6 +174,7 @@ const queryDriverUrl = new URL(
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js', import.meta.url);
 
 async function driveQueryPages<Completion extends object>({
+  moon,
   initialAuthorization,
   authorizationForPage,
   credential,
@@ -194,10 +184,10 @@ async function driveQueryPages<Completion extends object>({
   callResource,
   signal,
 }: DriveOptions, scope: SalesforceCatalogScope, owner: ReadOwner<Completion>) {
-  const {salesforceDriveQueryHttp} = await import(queryDriverUrl.href);
+  const {salesforceDriveQueryHttp, salesforceQueryAuthorizationScope} = await import(queryDriverUrl.href);
   const send = (path: string, supplied: unknown) => {
     const authorization = ownInvocationAuthorization(supplied) as SalesforceReadAuthorization;
-    validateAuthorization(authorization, scope);
+    salesforceQueryAuthorizationScope(authorization, scope, invocationBindingsMatch);
     signal?.throwIfAborted();
     return invokeScopedCredentialOperation({authorization, credential, callResource, operation,
       method: 'GET', path, maxResponseBytes: limits.maxBytes, signal});
@@ -216,6 +206,8 @@ async function driveQueryPages<Completion extends object>({
     acceptPage: (path: string, body: Uint8Array) => checked(owner.acceptPage(path, body)),
     consumePage,
     acknowledgePage: (page: unknown) => owner.acknowledgePage?.(page),
+    pageDigest: (page: unknown) => moon.salesforceQueryPageResponseSha256(page),
+    pageRows: (page: unknown) => moon.salesforceQueryPageRowCount(page),
     complete: owner.complete,
     finish() {
       const rowCount = owner.rowCount();
@@ -234,7 +226,7 @@ async function driveQueryPages<Completion extends object>({
 export async function readSalesforceQuery(options: QueryOptions) {
   const {moon, plan, apiVersion, limits} = options;
   if (typeof apiVersion !== 'string') fail('InvalidSalesforceQueryRead');
-  const context = validateRead(options);
+  const context = await validateRead(options);
   const currentCatalog = await recheckCurrentCatalog({
     ...options, credential: context.credential,
     refreshCatalog: context.refreshCatalog,
@@ -291,7 +283,7 @@ export async function readSalesforceManagedQuery(options: ManagedOptions) {
   if (typeof apiVersion !== 'string' || !values) {
     fail('InvalidSalesforceQueryRead');
   }
-  const context = validateRead({consumePage: async () => {}, ...options});
+  const context = await validateRead({consumePage: async () => {}, ...options});
   const currentCatalog = await recheckCurrentCatalog({
     ...options, credential: context.credential,
     refreshCatalog: context.refreshCatalog,

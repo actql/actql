@@ -80,12 +80,12 @@ extern "js" fn JsQueryHttpPort::accept_page(
   self : Self,
   path : String,
   response : JsQueryHttpValue,
-) -> @catalog.QueryPage = "(port, path, response) => port.acceptPage(path, response.body)"
+) -> JsQueryHttpValue = "(port, path, response) => port.acceptPage(path, response.body)"
 
 ///|
 extern "js" fn JsQueryHttpPort::consume_page(
   self : Self,
-  page : @catalog.QueryPage,
+  page : JsQueryHttpValue,
   path : String,
   index : Int32,
   charge : JsQueryHttpValue,
@@ -94,8 +94,22 @@ extern "js" fn JsQueryHttpPort::consume_page(
 ///|
 extern "js" fn JsQueryHttpPort::acknowledge_page(
   self : Self,
-  page : @catalog.QueryPage,
+  page : JsQueryHttpValue,
 ) -> Unit = "(port, page) => { port.acknowledgePage(page); }"
+
+///|
+extern "js" fn JsQueryHttpPort::page_digest(
+  self : Self,
+  page : JsQueryHttpValue,
+) -> String =
+  #|(port, page) => port.pageDigest(page)
+
+///|
+extern "js" fn JsQueryHttpPort::page_rows(
+  self : Self,
+  page : JsQueryHttpValue,
+) -> Int32 =
+  #|(port, page) => port.pageRows(page)
 
 ///|
 extern "js" fn JsQueryHttpPort::complete(self : Self) -> Bool =
@@ -184,8 +198,8 @@ pub fn salesforce_drive_query_http(
             query_page_receipt(
               path,
               response,
-              @catalog.query_page_response_sha256(page),
-              @catalog.query_page_row_count(page),
+              port.page_digest(page),
+              port.page_rows(page),
             ),
           )
         })
@@ -203,4 +217,44 @@ pub fn salesforce_drive_query_http(
         query_drive_failed(query_drive_error("SalesforceQueryIncomplete"))
     }
   })
+}
+
+///|
+#export_name("salesforceCheckQueryCatalogRefresh")
+pub fn salesforce_check_query_catalog_refresh(
+  status : String,
+  recheck : () -> Unit,
+) -> Unit {
+  if status == "interrupted" {
+    throw_salesforce_http_error("SalesforceCatalogRefreshInterrupted")
+    return
+  }
+  recheck()
+}
+
+///|
+extern "js" fn query_scope_generation_valid(value : JsQueryHttpValue) -> Bool =
+  #|value => Number.isSafeInteger(value?.siteGeneration) && value.siteGeneration >= 0
+
+///|
+#export_name("salesforceQueryAuthorizationScope")
+pub fn salesforce_query_authorization_scope(
+  authorization : JsQueryHttpValue,
+  original : JsQueryHttpValue,
+  same_binding : (JsQueryHttpValue, JsQueryHttpValue) -> Bool,
+) -> JsQueryHttpValue {
+  guard catalog_authorization_scope(authorization) is Some(scope) &&
+    catalog_has_grant(authorization) &&
+    catalog_use_id(authorization) is Some(use_id) &&
+    !use_id.is_empty() &&
+    catalog_scope_operation(scope) is Some("salesforce:query:read") &&
+    query_scope_generation_valid(scope) &&
+    (match optional_http_value(original) {
+      None => true
+      Some(previous) => same_binding(scope, previous)
+    }) else {
+    throw_salesforce_http_error("InvalidSalesforceQueryAuthorization")
+    panic()
+  }
+  scope
 }

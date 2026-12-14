@@ -30,7 +30,34 @@ type Context = Omit<ReturnType<typeof ownInvocationContext>, 'authorization' | '
 
 type ProjectionBounds = [body: Uint8Array, bytes: number, nodes: number, depth: number,
   maxResources: number, maxSelected: number, nameUnits: number];
+export type CatalogDescribePorts<Response extends SalesforceReadResponse> = Readonly<{
+  authorize(name: string): unknown | PromiseLike<unknown>;
+  sameBinding(scope: unknown, original: unknown): boolean;
+  cancelled(): boolean;
+  send(authorization: SalesforceReadAuthorization, path: string, maxBytes: number, retainOriginal: boolean):
+    Response | PromiseLike<Response>;
+  acceptDescribe(name: string, response: Response): void;
+  construct(action: () => void): void;
+}>;
+type CatalogDescribes<Response> = Readonly<{
+  scope: SalesforceCatalogScope; status: 'observed' | 'interrupted' | 'complete' | 'partial';
+  interruptionCode: string | undefined;
+  bodies: readonly (string | undefined)[]; useCids: readonly (string | undefined)[];
+  digests: readonly (string | undefined)[];
+  originals?: readonly Readonly<{name: string; path: string; response: Response}>[];
+}>;
+export type CatalogDescribeResult<Response> =
+  Readonly<{ok: true; value: CatalogDescribes<Response>}> | Readonly<{ok: false; cause: unknown}>;
 export type SalesforceCatalogRuntime = Readonly<{
+  salesforceCatalogListAuthorizationScope(authorization: SalesforceReadAuthorization): SalesforceCatalogScope;
+  salesforceCatalogListingRequest(endpoint: unknown, maxBytes: number, retain: boolean, maxRetained: number):
+    Readonly<{operation: string; method: 'GET'; path: string; maxResponseBytes: number}>;
+  salesforceProjectHttpListing(accepted: boolean, status: number, ...input:
+    [...bounds: ProjectionBounds, resources: readonly string[] | undefined]): unknown;
+  salesforceDriveCatalogDescribes<Response extends SalesforceReadResponse>(ports: CatalogDescribePorts<Response>,
+    sync: unknown, endpoint: unknown, scope: SalesforceCatalogScope | undefined, total: number, maxBytes: number,
+    retainBodies: boolean, retainedLimit: number, initialBytes: number, retainOriginals: boolean):
+    Promise<CatalogDescribeResult<Response>>;
   salesforceCatalogHttpFailure(status: number | undefined, body: Uint8Array, maxBytes: number): number;
   salesforceProjectListing(...bounds: ProjectionBounds): unknown;
   salesforceProjectListingFor(...input: [...bounds: ProjectionBounds, resources: readonly string[]]): unknown;
@@ -59,12 +86,8 @@ export type SalesforceCatalogRequest = Readonly<{
   listLimits: ListLimits; describeLimits: DescribeLimits; retainResponses?: boolean; maxRetainedBytes?: number;
   callResource?: SalesforceReadCall; signal?: AbortSignal; resources?: readonly string[];
 }>;
-type CatalogFailure = Readonly<{code?: unknown}> | null | undefined;
 
 const namePattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const listOperation = 'salesforce:catalog:list';
-const describeOperation = 'salesforce:catalog:describe';
-
 const count = (value: number) => Number.isInteger(value) && value >= 0 &&
   value <= 2_147_483_647;
 const fail: (code: string) => never = code => {
@@ -80,20 +103,6 @@ function validateLimits(limits: ListLimits) {
       limits.maxSelected > limits.maxResources) {
     fail('InvalidSalesforceCatalogLimits');
   }
-}
-
-function validateAuthorization(authorization: SalesforceReadAuthorization, operation: string, originalScope?: SalesforceCatalogScope) {
-  if (!authorization || typeof authorization.useId !== 'string' ||
-      authorization.useId.length === 0 || !authorization.grant ||
-      !authorization.scope || authorization.scope.operation !== operation ||
-      !count(authorization.scope.siteGeneration)) {
-    fail('InvalidSalesforceCatalogAuthorization');
-  }
-  if (originalScope !== undefined &&
-      !invocationBindingsMatch(authorization.scope, originalScope)) {
-    fail('ForeignSalesforceCatalogBinding');
-  }
-  return authorization.scope;
 }
 
 async function scopedGet({authorization, path, maxBytes, credential,
@@ -162,106 +171,38 @@ export async function syncSalesforceCatalog({
   }) as Context;
   const listLimits = context.limits;
   const describeLimits = ownInvocationLimits(requestedDescribeLimits) as DescribeLimits;
-  const listScope = validateAuthorization(context.authorization, listOperation);
+  const listScope = moon.salesforceCatalogListAuthorizationScope(context.authorization);
   signal?.throwIfAborted();
-  const listResponse = await scopedGet({
-    authorization: context.authorization,
-    path: moon.salesforceCatalogHttpPath(endpoint, undefined)!,
-    maxBytes: retainResponses
-      ? Math.min(listLimits.maxBytes, maxRetainedBytes)
-      : listLimits.maxBytes,
-    credential: context.credential,
-    callResource: context.callbacks.callResource,
-    signal,
-  });
-  if (!listResponse.accepted) {
-    const reason = moon.salesforceCatalogHttpFailure(
-      listResponse.statusCode, listResponse.body, listLimits.maxBytes);
-    throw Object.assign(new Error('SalesforceCatalogListRejected'), {
-      code: 'SalesforceCatalogListRejected', reason,
-    });
-  }
-  const listing = checked(resources === undefined
-    ? moon.salesforceProjectListing(
-      listResponse.body,
-      listLimits.maxBytes,
-      listLimits.maxNodes,
-      listLimits.maxDepth,
-      listLimits.maxResources,
-      listLimits.maxSelected,
-      listLimits.maxNameUnits,
-    )
-    : moon.salesforceProjectListingFor(
-      listResponse.body,
-      listLimits.maxBytes,
-      listLimits.maxNodes,
-      listLimits.maxDepth,
-      listLimits.maxResources,
-      listLimits.maxSelected,
-      listLimits.maxNameUnits,
-      [...resources],
-    ));
+  const listResponse = await invokeScopedCredentialOperation({
+    ...moon.salesforceCatalogListingRequest(endpoint, listLimits.maxBytes, retainResponses, maxRetainedBytes),
+    authorization: context.authorization, credential: context.credential,
+    callResource: context.callbacks.callResource, signal,
+  }) as SalesforceReadResponse;
+  const listing = checked(moon.salesforceProjectHttpListing(listResponse.accepted, listResponse.statusCode ?? 0,
+    listResponse.body, listLimits.maxBytes, listLimits.maxNodes, listLimits.maxDepth, listLimits.maxResources,
+    listLimits.maxSelected, listLimits.maxNameUnits, resources === undefined ? undefined : [...resources]));
   const sync = moon.salesforceCatalogBegin(listing);
   const selectedNames = moon.salesforceCatalogResourceNames(listing);
   const listBytes = retainResponses ? Buffer.from(listResponse.body) : undefined;
-  let retainedBytes = listBytes?.byteLength ?? 0;
-  const describeBodies: (string | null)[] = [];
-  const describeUseCids: (string | undefined)[] = [];
-  const describeResponseSha256: (string | undefined)[] = [];
-  let interruptionCode: string | undefined;
-  while (true) {
-    const name = moon.salesforceCatalogNext(sync);
-    if (name === undefined || name === null) break;
-    const path = moon.salesforceCatalogHttpPath(endpoint, name);
-    if (path === undefined) fail('InvalidSalesforceCatalogResource');
-    if (signal?.aborted) {
-      interruptionCode = 'SalesforceCatalogCancelled';
-      checked(moon.salesforceCatalogCancel(sync));
-      break;
-    }
-    try {
-      const authorization = ownInvocationAuthorization(
-        await context.callbacks.authorizationForDescribe(name)) as SalesforceReadAuthorization;
-      validateAuthorization(authorization, describeOperation, listScope);
-      const remaining = retainResponses
-        ? maxRetainedBytes - retainedBytes : describeLimits.maxBytes;
-      if (remaining < 1) fail('SalesforceCatalogRetainedLimit');
-      const response = await scopedGet({
-        authorization,
-        path,
-        maxBytes: Math.min(describeLimits.maxBytes, remaining),
-        credential: context.credential,
-        callResource: context.callbacks.callResource,
-        signal,
-      });
-      const responseBytes = retainResponses
-        ? Buffer.from(response.body) : undefined;
-      retainedBytes += responseBytes?.byteLength ?? 0;
-      describeBodies.push(responseBytes?.toString('base64') ?? null);
-      describeUseCids.push(response.useCid);
-      describeResponseSha256.push(
-        moon.salesforceCatalogResponseSha256(response.body));
+  const described = await moon.salesforceDriveCatalogDescribes({
+    authorize: async name => ownInvocationAuthorization(await context.callbacks.authorizationForDescribe(name)),
+    sameBinding: invocationBindingsMatch,
+    cancelled: () => signal?.aborted === true,
+    send: (authorization, path, maxBytes) => scopedGet({
+      authorization, path, maxBytes, credential: context.credential,
+      callResource: context.callbacks.callResource, signal,
+    }),
+    acceptDescribe(name, response) {
       checked(moon.salesforceCatalogAcceptHttpDescribe(sync, name, response.accepted, response.statusCode ?? 0,
         response.body, describeLimits.maxBytes, describeLimits.maxNodes, describeLimits.maxDepth,
         describeLimits.maxFields, describeLimits.maxNameUnits));
-    } catch (error) {
-      if ((error as CatalogFailure)?.code === 'MoonBitHostFailure' ||
-          (error as CatalogFailure)?.code === 'InvalidHostRuntimeResult') throw error;
-      interruptionCode = signal?.aborted
-        ? 'SalesforceCatalogCancelled'
-        : typeof (error as CatalogFailure)?.code === 'string'
-          ? (error as {code: string}).code
-          : 'SalesforceCatalogInterrupted';
-      checked(moon.salesforceCatalogCancel(sync));
-      break;
-    }
-  }
-  const complete = checked(moon.salesforceCatalogFinish(sync));
-  while (describeUseCids.length < selectedNames.length) {
-    describeUseCids.push(undefined);
-    describeResponseSha256.push(undefined);
-    describeBodies.push(null);
-  }
+    },
+    construct: action => action(),
+  }, sync, endpoint, listScope, selectedNames.length, describeLimits.maxBytes,
+  retainResponses, maxRetainedBytes, listBytes?.byteLength ?? 0, false);
+  if (!described.ok) throw described.cause;
+  const {bodies: describeBodies, useCids: describeUseCids, digests: describeResponseSha256,
+    status, interruptionCode} = described.value;
   const observation = checked(moon.salesforcePrepareCatalogObservation(
     sync,
     listScope.namespaceId,
@@ -288,9 +229,7 @@ export async function syncSalesforceCatalog({
     observation,
     observationCid: moon.salesforceCatalogObservationCid(observation),
     observationJson: moon.salesforceCatalogObservationJson(observation),
-    status: interruptionCode !== undefined
-      ? 'interrupted'
-      : complete ? 'complete' : 'partial',
+    status,
     interruptionCode,
     listUseCid: listResponse.useCid,
     describeUseCids: Object.freeze(describeUseCids),
@@ -298,7 +237,7 @@ export async function syncSalesforceCatalog({
     retainedResponses: retainResponses ? Object.freeze({
       observationJson: moon.salesforceCatalogObservationJson(observation),
       listBodyBase64: listBytes!.toString('base64'),
-      describeBodyBase64: Object.freeze(describeBodies),
+      describeBodyBase64: Object.freeze(describeBodies.map(value => value ?? null)),
       listLimits: Object.freeze({...listLimits}),
       describeLimits: Object.freeze({...describeLimits}),
       maxObservationBytes,
