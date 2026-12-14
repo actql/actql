@@ -203,6 +203,33 @@ for (const mismatch of [false, true]) {
       assert.deepEqual(await client.reviewCheckpoint(checkpoint), preview);
       assert.deepEqual(heldReview(hostDirectory, checkpoint.checkpointCid), encryptedReview);
       assert.deepEqual(heldSource(hostDirectory), source);
+      if (!mismatch) {
+        const wireCid = 'sha256:' + createHash('sha256').update(preview.bytes).digest('hex');
+        await assert.rejects(client.reviewCheckpoint({...checkpoint, reviewProjectionCid: wireCid}),
+          {code: 'ReviewIntegrityFailed'});
+
+        // Remove only the Review artifact from this fixture while keeping the
+        // original Checkpoint, Source and continuation available.
+        const database = new DatabaseSync(join(hostDirectory, stateDirectory, journalDatabaseFile));
+        try {
+          const key = checkpoint.checkpointCid;
+          const row = database.prepare(`SELECT revision, body FROM actql_records
+            WHERE namespace = 'effect_review_custody' AND record_key = ?`).get(key);
+          assert.ok(row?.body instanceof Uint8Array);
+          assert.equal(database.prepare(`DELETE FROM actql_records
+            WHERE namespace = 'effect_review_custody' AND record_key = ?`).run(key).changes, 1);
+          try {
+            await assert.rejects(client.reviewCheckpoint(checkpoint), {code: 'CheckpointReviewDenied'});
+            assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
+            assert.deepEqual(heldSource(hostDirectory), source);
+          } finally {
+            database.prepare(`INSERT INTO actql_records (namespace, record_key, revision, body)
+              VALUES ('effect_review_custody', ?, ?, ?)`).run(key, row.revision, row.body);
+          }
+        } finally {database.close();}
+        assert.deepEqual(await client.reviewCheckpoint(checkpoint), preview);
+        await assert.rejects(access(target), {code: 'ENOENT'});
+      }
 
       const refused: unknown[] = [];
       let read = 0;
