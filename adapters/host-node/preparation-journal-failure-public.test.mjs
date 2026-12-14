@@ -15,12 +15,12 @@ import {localSqliteCombinedFormat, localSqliteFormat, localSqlitePublicationForm
 const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
 const {resultsDirectory} = localSqlitePublicationFormat.storeLocation;
 const storePath = root => join(root, stateDirectory, journalDatabaseFile);
-let open,connect,openInstalledRemoteHttpHost,getSubmissionInput,coherence,localProjectFilesystem;
+let open,connect,openInstalledRemoteHttpHost,getSubmissionInput,getSubmissionAttempt,coherence,localProjectFilesystem;
 before(async()=>{
  coherence=await verifyLocalSourceRuntime(fileURLToPath(new URL('../../',import.meta.url)));
  ({open,connect}=await import('../../packages/node/index.mjs'));
  ({openInstalledRemoteHttpHost}=await import('../../packages/local-node/http-host.mjs'));
- ({getSubmissionInput}=await import('../../packages/sdk/index.mjs'));
+ ({getSubmissionInput,getSubmissionAttempt}=await import('../../packages/sdk/index.mjs'));
  ({localProjectFilesystem}=await import('../../packages/local-node/adapters/host-node/local-files-native.mjs'));
 });
 
@@ -351,6 +351,8 @@ for (const applied of [false, true]) {
             WHERE namespace IN ('public_index', 'committed_result') ORDER BY namespace, record_key`).all(),
           capacity: database.prepare(`SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
             WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all(),
+          physicalClaims: database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs' " +
+            "AND json_extract(CAST(body AS TEXT), '$.physical_start_claimed') = 1").get().n,
         };
       } finally {
         database.close();
@@ -388,10 +390,10 @@ for (const applied of [false, true]) {
     });
 
     client = await open({stateDir});
-    const original = await client.startSource('WITH n AS (SELECT 9 AS id) FROM n |> RESULT answer ' +
-      '|> WHERE id > 0 |> RESULT sibling', {
-      format: 'aql', submissionRef: client.newSubmission({nonce: 'publication-reply'}),
-    });
+    const query = 'WITH n AS (SELECT 9 AS id) FROM n |> RESULT answer |> WHERE id > 0 |> RESULT sibling';
+    const submissionRef = client.newSubmission({nonce: 'publication-reply'});
+    const original = await client.startSource(query, {format: 'aql', submissionRef, attemptId: 'original-write'});
+    assert.equal(getSubmissionAttempt(original)?.kind, 'recorded');
     const completed = await original.wait({signal: AbortSignal.timeout(15000)});
     assert.equal(completed.status, applied ? 'succeeded' : 'needs_reconciliation');
     const saved = savedPublication();
@@ -405,6 +407,12 @@ for (const applied of [false, true]) {
       client = await open({stateDir});
       const retained = await client.attach(original.ref);
       assert.equal((await retained.status()).run_id, completed.run_id);
+      assert.equal(saved.physicalClaims, 1);
+      const repeated = await client.startSource(query, {format: 'aql', submissionRef, attemptId: 'cold-repeat'});
+      assert.equal(getSubmissionAttempt(repeated)?.kind, 'already_satisfied');
+      assert.deepEqual(repeated.ref, original.ref);
+      assert.equal((await repeated.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+      assert.deepEqual(savedPublication(), saved, 'the same submission reuses the publication and physical claim');
       for (const name of ['answer', 'sibling']) {
         assert.deepEqual(await retained.result(name).all(), [{id: 9}], name);
       }

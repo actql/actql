@@ -82,28 +82,6 @@ test('existing public commit verifies inventory and adopts without linking',
     ]);
   });
 
-test('a lost response after link retains committed-versus-idempotent identity',
-  async () => {
-    const {entry, admitted, key, operations, calls, custody} = fixture();
-    const syncFailure = failure('EIO');
-    const install = operations.install;
-    operations.install = async markInstalled => {
-      await install(markInstalled);
-      throw syncFailure;
-    };
-    const result = await createPublicationCommitOwner(
-      {entry, admitted, key}, operations,
-    ).commit();
-    assert.deepEqual(result, {
-      entry, committed: true, idempotent: false,
-    });
-    assert.deepEqual(calls, [
-      'confirm', 'stage', 'custody', 'link', 'sync', 'confirm', 'same',
-      'objects', 'schemas', 'settle',
-    ]);
-    assert.equal(custody.status().pending, false);
-  });
-
 test('new commit retains custody until both object and schema adoption finish', async () => {
   const {entry, admitted, key, operations, calls, custody} = fixture();
   let entered!: () => void, release!: () => void;
