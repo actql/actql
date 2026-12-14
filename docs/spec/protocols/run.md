@@ -1222,6 +1222,7 @@ them MUST return explicit `not_projected`; it MUST NOT compile current text,
 reacquire a Source or rerun INFER to repair the omission. This family adds no
 default Sample, heavy per-step scan or mandatory facts retention to Normal Run.
 
+<!-- requirement-block: execution-attempt-resolve-lost-write -->
 The Saved Run Plan and Explanation envelopes MAY include the same
 `execution_attempts` retained for that Run. An attempt identifies its original
 physical task, attempt number, strategy revision and checked logical Step identities.
