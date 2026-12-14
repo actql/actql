@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/llm/wire"
+
+import {
+  "actql/actql/decode_core",
+  "actql/actql/encode_core",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn emit_anthropic_messages_request(@encode_core.Writer, String, String, String, Int32, @json.Json, Double) -> Unit raise @encode_core.EncodeFailure
+
+pub fn emit_gemini_generate_content_request(@encode_core.Writer, String, String, Int32, @json.Json, Double, Double) -> Unit raise @encode_core.EncodeFailure
+
+pub fn emit_jev_decision_request(@encode_core.Writer, String, @json.Json, Map[String, @json.Json]) -> Unit raise @encode_core.EncodeFailure
+
+pub fn emit_openai_responses_request(@encode_core.Writer, String, String, String, Int32, @json.Json, temperature? : Double, top_p? : Double) -> Unit raise @encode_core.EncodeFailure
+
+pub fn observe_jev_decision_response(@decode_core.Cursor) -> (String?, ReportedTokenUsage)
+
+pub fn project_anthropic_messages_response(@decode_core.Cursor) -> StructuredResponse
+
+pub fn project_gemini_generate_content_response(@decode_core.Cursor) -> StructuredResponse
+
+pub fn project_openai_responses_response(@decode_core.Cursor) -> StructuredResponse
+
+// Errors
+
+// Types and methods
+pub(all) struct ReportedTokenUsage {
+  input_tokens : Int64?
+  output_tokens : Int64?
+  valid : Bool
+}
+
+pub(all) struct StructuredResponse {
+  usage : ReportedTokenUsage
+  reported_model : String?
+  reported_revision : String?
+  request_id : String?
+  reason : String?
+  result : StructuredResult
+}
+
+pub(all) enum StructuredResult {
+  Generated(String)
+  Refused
+  Incomplete
+  NoCandidate
+  GenerationFailed(String?)
+  InvalidResponse
+}
+
+// Type aliases
+
+// Traits
