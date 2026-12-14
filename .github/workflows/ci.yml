@@ -1089,6 +1089,14 @@ jobs:
         run: |
           node --test --test-name-pattern '^ordinary Local source binds its finite native delivery images to the actual build inputs$' scripts/runtime-package-inputs.test.mjs
           npm run check:local-node-source-assets
+      - name: Test installed Snowflake query progression and response ownership
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'connectors' }}
+        run: >-
+          node --test
+          adapters/connectors/snowflake/test/installed-snowflake-source.test.mjs
+          adapters/connectors/snowflake/test/snowflake-public-client.integration.test.mjs
+          adapters/connectors/snowflake/test/snowflake-sql-read.test.mjs
+          adapters/connectors/snowflake/test/snowflake-thrown-value.test.mjs
   # Share only clean-checkout tarballs and their source/digest manifest.
   # Consumers retain fresh installs and private target/native build outputs.
   client-packages:
