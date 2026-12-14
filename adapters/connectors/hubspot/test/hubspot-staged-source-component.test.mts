@@ -15,7 +15,10 @@ type Rows = Parameters<Reader['consumePage']>[0];
 type Mode = 'ok' | 'grow' | 'http' | 'mutate' | 'cancel' | 'bom';
 
 const providerPath = '../../../../_build/js/debug/build/connectors/hubspot/host_node/host_node.js';
-const moon = await import(providerPath) as Provider;
+const moon = await import(providerPath) as Provider & Readonly<{
+  hubspotProjectProperties(body: Uint8Array, objectType: string, maxBytes: number, maxNodes: number,
+    maxDepth: number, maxProperties: number, maxNameUnits: number): unknown;
+}>;
 
 const limits=Object.freeze({maxResponseBytes:100000,maxNodes:1000,maxDepth:16,maxProperties:8,
   maxNameUnits:100,maxPages:1,maxRows:1,maxRequests:4,perPage:1,maxColumns:2,maxCursorUnits:64,
@@ -27,14 +30,14 @@ function fixture(mode: Mode) {
   const original=checked(moon.hubspotProjectProperties(bytes(schema),'companies',100000,1000,16,8,100));
   const controller=new AbortController();
   const events: string[]=[];
-  let count=0,total=0n,legacy=0,consumed=0,retired=0;
-  let staged: ReturnType<Provider['hubspotPreparePropertyResponseSource']>;
+  let count=0,total=0n,rechecked=0;
+  let originalGeometry: readonly number[] | undefined;
   const primary=Object.assign(new Error('selected grow refused'),{code:'SelectedGrowRefusal'});
   const provider: Provider={...moon,
-    hubspotPreparePropertyResponseSource(...args){events.push('preflight');return staged=moon.hubspotPreparePropertyResponseSource(...args);},
-    hubspotConsumePropertyResponseSource(...args){consumed++;events.push('consume');return moon.hubspotConsumePropertyResponseSource(...args);},
-    hubspotRetirePropertyResponseSource(...args){retired++;moon.hubspotRetirePropertyResponseSource(...args);},
-    hubspotProjectProperties(...args){legacy++;return moon.hubspotProjectProperties(...args);},
+    hubspotManagedHttpPropertyCatalog(...args) {
+      rechecked++; events.push('recheck');
+      return moon.hubspotManagedHttpPropertyCatalog(...args);
+    },
   };
   let currentBody: Buffer;
   let rows: Rows | undefined;
@@ -45,12 +48,15 @@ function fixture(mode: Mode) {
       assert.equal(received,total);assert.equal(bodies.length,count);events.push('reserve');
       if(count===2){
         assert.ok(geometry);
+        originalGeometry=geometry;
+        events.push('preflight funded');
         assert.equal(geometry.length,mode==='http'?0:12);
         if(geometry.length){assert(geometry[11]<32);assert.equal(geometry[0],currentBody.byteLength);}
         if(mode==='grow')throw primary;
         if(mode==='mutate')currentBody[0]=0x20;
         if(mode==='cancel')controller.abort();
       }
+      if (count>2) assert.strictEqual(geometry, originalGeometry);
       return {sameOriginalPrefix:bodies};
     },
   });
@@ -70,44 +76,47 @@ function fixture(mode: Mode) {
     async consumeObservation(){events.push('observation');},
     async consumePage(value){rows=value;},
   });
-  return {sequence,context,events,primary,counts:()=>({legacy,consumed,retired}),
-    staged:()=>staged,rows:()=>rows};
+  const assertRetired = () => {
+    assert.equal(sequence.retire(),true);
+    assert.equal(sequence.retire(),true);
+    assert.throws(() => sequence.responseCapacity(0, Buffer.alloc(0), '/never', 0n, count+1),
+      {code:'HubSpotManagedSequenceClosed'});
+  };
+  return {sequence,context,events,primary,rechecked:()=>rechecked,
+    geometry:()=>originalGeometry,assertRetired,rows:()=>rows};
+
 }
 
 test('staged ordinary managed caller consumes SAME Source after reserve and keeps final unknown role complete',async()=>{
   const f=fixture('ok');await f.sequence.read(f.context);
   assert.deepEqual(f.rows(),[{id:'41',name:'Expected'}]);
-  assert.deepEqual(f.counts(),{legacy:1,consumed:1,retired:0});
-  const i=f.events.indexOf('preflight');assert.deepEqual(f.events.slice(i,i+4),['preflight','reserve','project','consume']);
-  assert.equal(f.sequence.retire(),true);assert.equal(f.sequence.retire(),true);
-  assert.deepEqual(f.counts(),{legacy:1,consumed:1,retired:1});
+  assert.equal(f.rechecked(),2);
+  const i=f.events.indexOf('preflight funded');assert.deepEqual(f.events.slice(i-1,i+3),['reserve','preflight funded','project','recheck']);
+  f.assertRetired();
 });
 
 test('staged grow refusal keeps original primary and unconsumed Source until SAME Reader retirement',async()=>{
   const f=fixture('grow');await assert.rejects(f.sequence.read(f.context),e=>e===f.primary);
-  assert.equal(moon.hubspotPropertyResponseSourceGeometryData(f.staged()).length,12);
-  assert.deepEqual(f.counts(),{legacy:0,consumed:0,retired:0});
-  assert.equal(f.sequence.retire(),true);
-  assert.deepEqual(moon.hubspotPropertyResponseSourceGeometryData(f.staged()),[]);
+  assert.equal(f.geometry()?.length,12);
+  assert.equal(f.rechecked(),0);
+  f.assertRetired();
 });
 
 test('staged Unicode failure remains behind original HTTP refusal',async()=>{
   const f=fixture('http');await assert.rejects(f.sequence.read(f.context),{code:'HubSpotReadRejected'});
-  assert.deepEqual(f.counts(),{legacy:0,consumed:0,retired:0});assert.equal(f.sequence.retire(),true);
+  assert.equal(f.rechecked(),0);f.assertRetired();
 });
 
 test('staged mutation and cancellation cannot decode or fall back to replacement input',async()=>{
   const mutated=fixture('mutate');await assert.rejects(mutated.sequence.read(mutated.context),{code:'MoonBitHostFailure'});
-  assert.deepEqual(mutated.counts(),{legacy:0,consumed:1,retired:0});assert.equal(mutated.sequence.retire(),true);
+  assert.equal(mutated.rechecked(),1);mutated.assertRetired();
   const canceled=fixture('cancel');await assert.rejects(canceled.sequence.read(canceled.context),{name:'AbortError'});
-  assert.deepEqual(canceled.counts(),{legacy:0,consumed:0,retired:0});assert.equal(canceled.sequence.retire(),true);
-  assert.deepEqual(moon.hubspotPropertyResponseSourceGeometryData(canceled.staged()),[]);
+  assert.equal(canceled.rechecked(),0);canceled.assertRetired();
 });
 
 test('staged final matching provider caller preserves BOM numeric input and one-use original',async()=>{
   const f=fixture('bom');await f.sequence.read(f.context);
   assert.deepEqual(f.rows(),[{id:'41',name:'Expected'}]);
-  assert.deepEqual(f.counts(),{legacy:1,consumed:1,retired:0});
-  assert.deepEqual(moon.hubspotPropertyResponseSourceGeometryData(f.staged()),[]);
-  assert.equal(f.sequence.retire(),true);
+  assert.equal(f.rechecked(),2);
+  f.assertRetired();
 });

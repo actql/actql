@@ -402,3 +402,16 @@ pub fn object_page_columns(page : ObjectPage) -> Array[String] {
 pub fn object_row_values(row : ObjectRow) -> Array[@admitted.CheckedValue] {
   row.values.copy()
 }
+
+///|
+pub fn visit_object_page_ids(
+  page : ObjectPage,
+  visit : (String) -> Bool,
+) -> Bool {
+  for row in page.rows {
+    if !visit(row.id) {
+      return false
+    }
+  }
+  true
+}
