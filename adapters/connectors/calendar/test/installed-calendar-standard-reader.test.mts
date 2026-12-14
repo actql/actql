@@ -12,6 +12,7 @@ import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {captureConfigurationReaders} from '../../../host-node/source-profile-json.mjs';
 import {captureInstalledSourceServices} from '../../../host-node/installed-host-services.mjs';
+import {calendarListReadPorts} from '../site/calendar-list-read.mjs';
 
 const source=await readFile(new URL('../host/installed-calendar-source.mjs',import.meta.url),'utf8');
 const declarations=(code: string)=>parse(code,{ecmaVersion:'latest',sourceType:'module'}).body.map(node=>(node as Node & {declaration?: Node | null}).declaration??node);
@@ -46,11 +47,15 @@ function fixture({implementationFailure,sourceFailure,foreignCapacity=false}: Op
   }};
   const provider={
     calendarListColumnNames(){assert.equal(this,provider);return columns.slice();},
+    calendarListOperation(){assert.equal(this,provider);return 'calendar:calendars:list';},
     calendarListSchemaWire(){assert.equal(this,provider);events.push('schema');return ok('original-schema');},
     calendarListRelationFactsWire(){assert.equal(this,provider);return'original-facts';},
     calendarProjectCalendarList(){assert.fail('No response in construction scope');},
     calendarListRowsWire(){assert.fail('No response');},
-    calendarListMetadataJson(){assert.fail('No response');},
+    calendarStartListRead(){assert.fail('No read in construction scope');},
+    calendarListHttpRequest(){assert.fail('No request');},
+    calendarListPageRows(){assert.fail('No response');},
+    calendarListAcceptPage(){assert.fail('No response');},
   };
   const implementation=Object.freeze({capacity,runAcquisitionLimits:acquisition});
   const authorization={context:{contextCid:'original-context'}},site={},reader=Object.freeze({capacity:foreignCapacity?{}:capacity});
@@ -87,7 +92,7 @@ function fixture({implementationFailure,sourceFailure,foreignCapacity=false}: Op
     events.push('configuration');return siteProfile;
   },readText(){assert.fail('No CA selected');}};
   const ports={createHash,isAbsolute,nodeTypes,types:nodeTypes,canonicalJson,checked,captureConfigurationReaders,
-    captureInstalledSourceServices,CALENDAR_LIST_OPERATION:'calendar:calendars:list',
+    captureInstalledSourceServices,calendarListReadPorts,
     prepareCalendarListPages(){assert.fail('No page read in constructor scope');},
     createInstalledRowSource(input: SourceInput){
       assert.equal(input.declaration,declaration);assert.equal(input.declared,declared);

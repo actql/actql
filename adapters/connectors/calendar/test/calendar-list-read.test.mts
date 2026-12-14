@@ -1,7 +1,7 @@
 import {ledgerUsageSnapshot} from '../../../host-common/runtime-core.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {CalendarListReadFailure} from '../site/calendar-list-read.mjs';
+import {CalendarListReadFailure,calendarListReadPorts} from '../site/calendar-list-read.mjs';
 import {calendarFixture, calendarRecord} from './calendar-list.fixture.mjs';
 
 type FixtureFailure = Error & {cause?: {code?: string}};
@@ -144,7 +144,7 @@ test('Calendar stop after the first received page keeps the same cause and preve
 
 test('Calendar reader factory snapshots each original provider and limit getter once before I/O',async t=>{
   const f=await calendarFixture(t);const reads=new Map<string, number>();const moon={}, limits={} as typeof f.options.limits;
-  for(const name of ['calendarProjectCalendarList','calendarListRowsWire','calendarListMetadataJson','calendarListColumnNames'] as const){
+  for(const name of calendarListReadPorts){
     Object.defineProperty(moon,name,{enumerable:true,get(){reads.set(name,(reads.get(name)??0)+1);return f.options.moon[name];}});
   }
   for(const [name,value] of Object.entries(f.options.limits)){

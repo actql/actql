@@ -137,7 +137,11 @@ export function renderDeclaredList(value: unknown, functionName: string): string
     `      operation: ${quoted(original.operation)},`,
     ...(original.read.fixed?.length ? [
       '      fixed: [',
-      ...original.read.fixed.map(value => `        ${pair(value)},`),
+      ...original.read.fixed.flatMap(value => {
+        const line = `        ${pair(value)},`;
+        if (line.length <= 80) return [line];
+        return ['        (', `          ${quoted(value[0])}, ${quoted(value[1])},`, '        ),'];
+      }),
       '      ],',
     ] : ['      fixed: [],']),
     `      size_arg: ${quoted(sizeParameter(original.read))},`,

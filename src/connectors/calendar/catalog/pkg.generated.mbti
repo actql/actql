@@ -3,6 +3,7 @@ package "actql/actql/connectors/calendar/catalog"
 
 import {
   "actql/actql/calendar_profile",
+  "actql/actql/connectors/read_sequence/declared_list",
   "moonbitlang/core/debug",
 }
 
@@ -58,6 +59,8 @@ pub fn calendar_list_column_names() -> Array[String]
 pub fn calendar_list_facts_wire() -> String
 
 pub fn calendar_list_ids(CalendarListPage) -> Array[String]
+
+pub fn calendar_list_request() -> @declared_list.RequestSpec
 
 pub fn calendar_list_row_count(CalendarListPage) -> Int32
 

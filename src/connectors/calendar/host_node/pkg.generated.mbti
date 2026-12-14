@@ -36,11 +36,17 @@ pub fn calendar_free_busy_rows_wire__js(@catalog.CalendarFreeBusyPage, FixedArra
 
 pub fn calendar_free_busy_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.CalendarFreeBusyIssue]
 
+pub fn calendar_list_accept_page(CalendarListRead, @catalog.CalendarListPage, Int32, Int32) -> CalendarListReadWire
+
 pub fn calendar_list_column_names() -> Array[String]
 
 pub fn calendar_list_column_names__js() -> FixedArray[String]
 
-pub fn calendar_list_metadata_json(@catalog.CalendarListPage) -> String
+pub fn calendar_list_http_request(CalendarListRead, Int32, Int32) -> CalendarListReadWire
+
+pub fn calendar_list_operation() -> String
+
+pub fn calendar_list_page_rows(CalendarListRead, Int32) -> Int32
 
 pub fn calendar_list_relation_facts_wire() -> String
 
@@ -60,9 +66,17 @@ pub fn calendar_project_calendar_list(Bytes, Int32, Int32, Int32, Int32, Int32, 
 
 pub fn calendar_project_free_busy(Bytes, @catalog.CalendarFreeBusyQuery, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.CalendarFreeBusyPage, @catalog.CalendarFreeBusyIssue]
 
+pub fn calendar_start_list_read(Int32, Int32, Int32, Int32) -> CalendarListRead
+
 // Errors
 
 // Types and methods
+pub struct CalendarListRead {
+  // private fields
+}
+
+#external
+pub type CalendarListReadWire
 
 // Type aliases
 

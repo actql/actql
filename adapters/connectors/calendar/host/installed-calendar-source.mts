@@ -9,7 +9,7 @@ import {captureConfigurationReaders} from '../../../host-node/source-profile-jso
 import {retainInstalledHostInitializationFailure} from '../../../host-node/installed-host-cleanup.mjs';
 import {createInstalledRowSource} from '../../../host-node/installed-row-source.mjs';
 import {captureInstalledSourceServices} from '../../../host-node/installed-host-services.mjs';
-import {prepareCalendarListPages,CALENDAR_LIST_OPERATION} from '../site/calendar-list-read.mjs';
+import {prepareCalendarListPages,calendarListReadPorts} from '../site/calendar-list-read.mjs';
 import type {CalendarListBindings, CalendarListLimits, CalendarListProjection} from '../site/calendar-list-read.mjs';
 import type {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
 
@@ -22,14 +22,14 @@ const siteKeys=['version','apiOrigin','credentialAuthorityId','credentialKeyId',
 const limitKeys=['maxResponseBytes','maxNodes','maxDepth','maxPages','maxRows','maxRequests','perPage',
   'maxCursorUnits','maxValueNodes','maxValueTextBytes','maxRowsWireBytes','maxRowsWireNodes','maxRowsWireDepth',
   'maxDeclarationBytes','maxDeclarationNodes','maxSecretBytes','maxCaBytes'] as const;
-const providerNames=['calendarProjectCalendarList','calendarListRowsWire','calendarListMetadataJson',
-  'calendarListColumnNames','calendarListSchemaWire','calendarListRelationFactsWire'] as const;
+const providerNames=[...calendarListReadPorts,'calendarListOperation','calendarListSchemaWire','calendarListRelationFactsWire'] as const;
 type Limits = CalendarListLimits & Readonly<Record<typeof limitKeys[number], number>>;
 type Site = Readonly<Record<Exclude<typeof siteKeys[number], 'siteGeneration'>, string> &
   {siteGeneration: number; caPath?: string}>;
 type Profile = Readonly<{version: typeof INSTALLED_CALENDAR_SOURCE_VERSION; connectorId: string;
   siteProfilePath: string; accountConfigurationWire: string; limits: Limits}>;
 type Provider = CalendarListBindings & Readonly<{
+  calendarListOperation(): string;
   calendarListSchemaWire(maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   calendarListRelationFactsWire(): string;
 }>;
@@ -157,6 +157,7 @@ export async function loadInstalledCalendarSource(profile: unknown,{moon,provide
   if(configurationReader===undefined||configurationReader===null)fail('InstalledCalendarConfigurationReaderUnavailable');
   if(typeof resolveSecret!=='function')fail('CalendarCredentialMaterialUnavailable');
   const provider=captureProvider(providerMoon);
+  const operation=provider.calendarListOperation();
   const{installed,site:siteProfile,ca,binding}=await readInputs(profile,configurationReader),{limits}=installed;
   const implementationProfile=services('sourceReaderImplementationProfile',{
     installation,sourceInitialization,metadataResponses:0,originUnits:siteProfile.apiOrigin.length});
@@ -183,7 +184,7 @@ export async function loadInstalledCalendarSource(profile: unknown,{moon,provide
       responseHeaders:[],resolveSecret,runAcquisitionLimits:implementation.runAcquisitionLimits});
     const{authorization,site}=opened;
     providerReader=services('createSourceReader',{installation,sourceInitialization,implementation,site,
-      operation:CALENDAR_LIST_OPERATION,
+      operation,
       preparePageReader({resource:selected,columns}: PageSelection,applySynchronousProjection: CalendarListProjection){
         if(selected!==resource)fail('UndeclaredCalendarResource');
         return prepareCalendarListPages({moon:provider,names:columns,limits},applySynchronousProjection);
@@ -191,7 +192,7 @@ export async function loadInstalledCalendarSource(profile: unknown,{moon,provide
     if(providerReader.capacity!==implementation.capacity)fail('InstalledCalendarReaderImplementationMismatch');
     return await createInstalledRowSource({moon: moon!,declaration,declared,environmentWire:environment.wire,environment,sourceInitialization,
       connectorId:installed.connectorId,connectorRegistration:registration,connectorRevision:revision,
-      authorization,site,readOperation:CALENDAR_LIST_OPERATION,physicalTarget:target,
+      authorization,site,readOperation:operation,physicalTarget:target,
       bindingCid:cid({version:'actql-installed-calendar-list-binding/0.1',connectorId:installed.connectorId,
         connectorRegistration:registration,connectorRevision:revision,contextCid:authorization.context.contextCid,
         runtimeBundleCid,...binding,site:siteProfile}),
