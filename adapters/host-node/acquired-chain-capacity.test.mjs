@@ -147,11 +147,13 @@ async function fixture(t, transport, item, cancel) {
   const base = JSON.parse(await readFile(join(root, 'spec/local-check-environment.json'), 'utf8'));
   const hostCapacityPolicy = base.host_policy_profile.capacity;
   environment.host_policy_profile = base.host_policy_profile;
-  const processEvidence = await readFile(new URL(
-    '../../spec/contracts/actql-query-process-evidence.json', import.meta.url), 'utf8');
-  environment.connector_capabilities[0].capability_contract_cids.push(
-    machineCid(JSON.parse(processEvidence)));
-  environment.connector_capabilities[0].capability_contract_cids.sort();
+  if (item.ordinaryReceipt !== false) {
+    const processEvidence = await readFile(new URL(
+      '../../spec/contracts/actql-query-process-evidence.json', import.meta.url), 'utf8');
+    environment.connector_capabilities[0].capability_contract_cids.push(
+      machineCid(JSON.parse(processEvidence)));
+    environment.connector_capabilities[0].capability_contract_cids.sort();
+  }
   delete environment.evidence_bundle_cid;
   environment.evidence_bundle_cid = 'sha256:' + createHash('sha256')
     .update(canonical(environment)).digest('hex');
@@ -355,14 +357,17 @@ test('installed DuckDB emits the declared projection and filter through the publ
   {timeout: 60_000}, async t => {
     const rows = [{id: 2, amount: 2}, {id: 0, amount: 99}, {id: 1, amount: 1}];
     const program = JSON.stringify(queryWithDownstreamLimit());
-    for (const [name, operations, native] of [
-      ['both operations', ['projection', 'filter'], true],
-      ['filter residual with order and limit declared', ['projection', 'order_by', 'limit'], false],
-      ['projection missing', ['filter'], false],
+    for (const {name, operations, ordinaryReceipt, native} of [
+      {name: 'both operations', operations: ['projection', 'filter'], native: true},
+      {name: 'filter residual with order and limit declared',
+        operations: ['projection', 'order_by', 'limit'], native: false},
+      {name: 'projection missing', operations: ['filter'], native: false},
+      {name: 'two-receipt Source with no pushdown operations',
+        operations: [], ordinaryReceipt: false, native: true},
     ]) {
       await t.test(name, async sub => {
         const f = await fixture(sub, 'local', {name: 'declared-pushdown', rows,
-          pushdownOperations: operations}, false);
+          pushdownOperations: operations, ordinaryReceipt}, false);
         const run = await f.client.startSource(program, {format: 'json',
           submissionRef: f.client.newSubmission({nonce: 'duckdb-declared-pushdown'})});
         const state = await run.wait({signal: AbortSignal.timeout(30_000)});

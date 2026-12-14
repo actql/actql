@@ -141,6 +141,33 @@ pub fn source_acquisition_evidence_members(
 }
 
 ///|
+/// Select the Source evidence profile from its original Catalog declaration.
+/// This profile does not establish an observed schema or permit acquisition.
+pub fn source_request_declares_query_receipt(
+  requests : @acquisition.PipelineRequests,
+  source_index : Int32,
+) -> Result[Bool, @environment.SourceEvidenceMemberIssue] {
+  guard @acquisition.pipeline_request_at(requests, source_index)
+    is Some(@acquisition.Direct(mode, _)) &&
+    @environment.read_mode_kind(@acquisition.mode_contract(mode)) ==
+    @environment.SnapshotMode else {
+    return Ok(false)
+  }
+  let selected = @acquisition.mode_input(mode)
+  guard selected_source_evidence_facts(selected) is Some(facts) else {
+    return Err(@environment.ContractMismatch("checked_source"))
+  }
+  let item = @environment.source_request_member(
+    @acquisition.selected_contract(selected),
+  )
+  @environment.connector_source_declares_evidence(
+    @environment.member_environment(item),
+    source_evidence_selector(facts),
+    query_evidence_contract_identity(),
+  )
+}
+
+///|
 pub fn query_source_evidence_fact_values(
   facts : QuerySourceEvidenceFacts,
 ) -> Array[String] {
@@ -231,12 +258,22 @@ fn selected_source_evidence_members(
   let environment = @environment.member_environment(
     @environment.source_request_member(selected),
   )
-  @environment.select_connector_source_evidence_members(environment, {
+  @environment.select_connector_source_evidence_members(
+    environment,
+    source_evidence_selector(facts),
+  )
+}
+
+///|
+fn source_evidence_selector(
+  facts : QuerySourceEvidenceFacts,
+) -> @environment.ConnectorSourceEvidenceSelector {
+  {
     source_ref: facts.source_ref,
     source_contract_cid: facts.source_contract_cid,
     source_view_contract_cid: facts.source_view_contract_cid,
     carrier_schema_contract_cid: facts.carrier_schema_contract_cid,
     source_data_policy_cid: facts.source_data_policy_cid,
     data_classification: facts.data_classification,
-  })
+  }
 }

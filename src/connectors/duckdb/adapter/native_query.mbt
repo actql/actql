@@ -99,8 +99,7 @@ pub fn compile_native_filter_select_prefix(
   database_schema : String,
   table : String,
   limits : NativeQueryLimits,
-  source : @sourcequery.SourceAcquisition,
-  declaration : @environment.SourcePushdown?,
+  pushdown~ : (@sourcequery.SourceAcquisition, @environment.SourcePushdown?)? = None,
 ) -> Result[NativeQuery, NativeQueryIssue] {
   if @lower.sequence_count(sequence) != 2 {
     return Err(UnsupportedShape)
@@ -112,14 +111,8 @@ pub fn compile_native_filter_select_prefix(
     limits,
     None,
     owned_prefix=true,
-    purpose=Source(source, declaration),
+    pushdown~,
   )
-}
-
-///|
-priv enum NativeQueryUse {
-  FixedInput
-  Source(@sourcequery.SourceAcquisition, @environment.SourcePushdown?)
 }
 
 ///|
@@ -130,7 +123,7 @@ fn compile_native_filter_select_base(
   limits : NativeQueryLimits,
   occurrence : (String, String)?,
   owned_prefix~ : Bool = false,
-  purpose~ : NativeQueryUse = FixedInput,
+  pushdown~ : (@sourcequery.SourceAcquisition, @environment.SourcePushdown?)? = None,
 ) -> Result[NativeQuery, NativeQueryIssue] {
   if limits.max_entries < 0 || limits.max_sql_bytes < 0 {
     return Err(InvalidLimits)
@@ -253,7 +246,7 @@ fn compile_native_filter_select_base(
       }
     _ => return Err(UnsupportedPredicate)
   }
-  if purpose is Source(source, declaration) {
+  if pushdown is Some((source, declaration)) {
     guard @lower.preparation_input_schema(preparation, 0) is Some(input_schema) else {
       return Err(UnsupportedShape)
     }

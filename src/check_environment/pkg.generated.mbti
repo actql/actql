@@ -240,6 +240,8 @@ pub fn connector_manifest_entry(ConnectorManifest, String) -> ConnectorManifestE
 
 pub fn connector_manifest_entry_identity(ConnectorManifestEntry) -> (String, String, String, String)
 
+pub fn connector_source_declares_evidence(WireEnvironment, ConnectorSourceEvidenceSelector, String) -> Result[Bool, SourceEvidenceMemberIssue]
+
 pub fn connector_source_evidence_member_cids(ConnectorSourceEvidenceMembers) -> (String, String)
 
 pub fn connector_source_evidence_supports(ConnectorSourceEvidenceMembers, Array[String]) -> Bool

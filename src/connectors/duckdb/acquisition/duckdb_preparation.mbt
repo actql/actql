@@ -42,30 +42,38 @@ pub fn prepare_duckdb_query(
   }
   let query = @query.query_sequence_requirement(sequence)
   let requests = @sourcequery.query_acquisition_owner(query)
+  let source_index = @sourcequery.query_acquisition_source_index(query)
+  let checked_sequence = @execution.generated_prepared_sequence(
+    @query.query_generated_sequence(sequence),
+  )
   let native_query = match
-    @sourcequery.derive_source_acquisition(
-      requests,
-      @sourcequery.query_acquisition_source_index(query),
-      limits.expressions.max_work,
-    ) {
+    @planning.source_request_declares_query_receipt(requests, source_index) {
     Err(_) => Err(@duckdb.UnsupportedShape)
-    Ok(source) => {
-      let mode = @sourcequery.source_acquisition_mode(source)
-      let declaration = @context.program_identity_source_pushdown(
-        @planning.query_requirement_program(requirement),
-        @sourcequery.selected_contract(@sourcequery.mode_input(mode)),
-      )
+    Ok(false) =>
       @duckdb.compile_native_filter_select_prefix(
-        @execution.generated_prepared_sequence(
-          @query.query_generated_sequence(sequence),
-        ),
-        database_schema,
-        table,
-        limits,
-        source,
-        declaration,
+        checked_sequence, database_schema, table, limits,
       )
-    }
+    Ok(true) =>
+      @sourcequery.derive_source_acquisition(
+        requests,
+        source_index,
+        limits.expressions.max_work,
+      )
+      .map_err(_ => @duckdb.UnsupportedShape)
+      .bind(source => {
+        let mode = @sourcequery.source_acquisition_mode(source)
+        let declaration = @context.program_identity_source_pushdown(
+          @planning.query_requirement_program(requirement),
+          @sourcequery.selected_contract(@sourcequery.mode_input(mode)),
+        )
+        @duckdb.compile_native_filter_select_prefix(
+          checked_sequence,
+          database_schema,
+          table,
+          limits,
+          pushdown=Some((source, declaration)),
+        )
+      })
   }
   let native = match native_query {
     Err(issue) => Err(DuckDBNativeIssue::Compilation(issue))

@@ -190,8 +190,7 @@ test "query capture accepts an owned prefix without evaluating its failing consu
     "main",
     "records",
     native_compile_limits(),
-    source,
-    declaration,
+    pushdown=Some((source, declaration)),
   ).unwrap()
   assert_eq(
     @duckdb.native_query_sql(native),
@@ -213,8 +212,7 @@ test "query capture accepts an owned prefix without evaluating its failing consu
       "main",
       "records",
       native_compile_limits(),
-      source,
-      declaration,
+      pushdown=Some((source, declaration)),
     )
     is Err(UnsupportedShape),
   )
