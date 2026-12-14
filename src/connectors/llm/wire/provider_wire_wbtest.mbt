@@ -18,7 +18,7 @@ test "Responses distinguishes completion, refusal and incomplete output" {
   let complete = project_openai_responses_response(
     response_fixture(
       (
-        #| {"id":"r1","model":"observed","status":"completed","output":[{"type":"reasoning"},{"type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"x\":"},{"type":"output_text","text":"1}"}]}],"usage":{"input_tokens":0}}
+        #| {"id":"r1","model":"observed","status":"completed","output":[{"type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"x\":1}"}]}],"usage":{"input_tokens":0}}
       ),
     ),
   )
@@ -112,7 +112,7 @@ test "GenerateContent separates no candidate and block and keeps zero usage" {
       ),
     ),
   )
-  assert_true(refused.result is Refused)
+  assert_true(refused.result is SafetyRejected)
   assert_eq(refused.reason, Some("SAFETY"))
   let complete = project_gemini_generate_content_response(
     response_fixture(
@@ -255,4 +255,197 @@ test "Gemini adds reported supplementary counts without fabricating missing base
   )
   assert_eq(absent.usage.output_tokens, None)
   assert_true(absent.usage.valid)
+}
+
+///|
+test "Responses accepts only the original single-item structured profile" {
+  for
+    wire in [
+      // The pinned adapter reports both shapes as "other".
+      (
+        #| {"status":"completed","output":[{"type":"reasoning"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{}"}]}]}
+      ),
+      (
+        #| {"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{"},{"type":"output_text","text":"}"}]}]}
+      ),
+      (
+        #| {"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{}"},{"type":"refusal","refusal":"no"}]}]}
+      ),
+      (
+        #| {"status":"incomplete","incomplete_details":{"reason":"other"}}
+      ),
+    ] {
+    let response = project_openai_responses_response(response_fixture(wire))
+    assert_true(response.result is InvalidResponse)
+  }
+  let filtered = project_openai_responses_response(
+    response_fixture(
+      (
+        #| {"status":"incomplete","incomplete_details":{"reason":"content_filter"}}
+      ),
+    ),
+  )
+  assert_true(filtered.result is SafetyRejected)
+  assert_eq(filtered.reason, Some("content_filter"))
+}
+
+///|
+test "Malformed provider identifiers cannot be hidden as missing facts" {
+  let responses = project_openai_responses_response(
+    response_fixture(
+      (
+        #| {"id":false,"model":"observed","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{}"}]}],"usage":{"input_tokens":0}}
+      ),
+    ),
+  )
+  assert_true(responses.result is InvalidResponse)
+  assert_eq(responses.reported_model, Some("observed"))
+  assert_eq(responses.usage.input_tokens, Some(0L))
+  let messages = project_anthropic_messages_response(
+    response_fixture(
+      (
+        #| {"type":"message","role":"assistant","id":"m1","model":"","stop_reason":"end_turn","content":[{"type":"text","text":"{}"}]}
+      ),
+    ),
+  )
+  assert_true(messages.result is InvalidResponse)
+  assert_eq(messages.request_id, Some("m1"))
+  let gemini = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"responseId":[],"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"{}"}]}}]}
+      ),
+    ),
+  )
+  assert_true(gemini.result is InvalidResponse)
+  let null_id = project_openai_responses_response(
+    response_fixture(
+      (
+        #| {"id":null,"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{}"}]}]}
+      ),
+    ),
+  )
+  assert_true(null_id.result is Generated("{}"))
+  assert_eq(null_id.request_id, None)
+}
+
+///|
+test "GenerateContent does not use text or thought to mask a function call" {
+  let answer = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"{}","functionCall":{"name":"foreign","args":{}}}]}}]}
+      ),
+    ),
+  )
+  assert_true(answer.result is InvalidResponse)
+  let thought = project_gemini_generate_content_response(
+    response_fixture(
+      (
+        #| {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"thought":true,"functionCall":{"name":"foreign","args":{}}},{"text":"{}"}]}}]}
+      ),
+    ),
+  )
+  assert_true(thought.result is InvalidResponse)
+}
+
+///|
+test "Provider request writers refuse a byte or node limit before finalization" {
+  let schema : Json = { "type": "object", "properties": {} }
+  let state : Json = ["one", "two"]
+  let questions : Map[String, Json] = {
+    "choice": { "type": "boolean", "instructions": "" },
+  }
+  let codecs : Array[(@encode.Writer) -> Unit raise @encode.EncodeFailure] = [
+    writer => {
+      emit_openai_responses_request(writer, "model", "sys", "input", 16, schema)
+    },
+    writer => {
+      emit_anthropic_messages_request(
+        writer, "model", "sys", "input", 16, schema, 0.2,
+      )
+    },
+    writer => {
+      emit_gemini_generate_content_request(
+        writer, "sys", "input", 16, schema, 0.2, 1.0,
+      )
+    },
+    writer => emit_jev_decision_request(writer, "model", state, questions),
+  ]
+  for emit in codecs {
+    let full = @encode.writer(4096, 128, 12)
+    emit(full)
+    let expected = @encode.finish(full)
+    let exact = @encode.writer(expected.length(), 128, 12)
+    emit(exact)
+    assert_eq(@encode.finish(exact), expected)
+    for
+      writer in [
+        @encode.writer(expected.length() - 1, 128, 12),
+        @encode.writer(4096, 1, 12),
+        @encode.writer(4096, 128, 1),
+      ] {
+      let result = Ok(emit(writer)) catch { issue => Err(issue) }
+      assert_true(result is Err(@encode.OutputLimit))
+      let finishing = Ok(@encode.finish(writer)) catch { issue => Err(issue) }
+      assert_true(finishing is Err(_))
+    }
+  }
+}
+
+///|
+test "Structured provider codecs preserve checked Int64 token options" {
+  let schema : Json = { "type": "object", "properties": {} }
+  let codecs : Array[
+    ((@encode.Writer, Int64) -> Unit raise @encode.EncodeFailure, String),
+  ] = [
+    (
+      (writer, limit) => {
+        emit_openai_responses_request(
+          writer, "model", "sys", "input", limit, schema,
+        )
+      },
+      "max_output_tokens",
+    ),
+    (
+      (writer, limit) => {
+        emit_anthropic_messages_request(
+          writer, "model", "sys", "input", limit, schema, 0.2,
+        )
+      },
+      "max_tokens",
+    ),
+    (
+      (writer, limit) => {
+        emit_gemini_generate_content_request(
+          writer, "sys", "input", limit, schema, 0.2, 1.0,
+        )
+      },
+      "maxOutputTokens",
+    ),
+  ]
+  for codec in codecs {
+    let (emit, field) = codec
+    let admitted = @encode.writer(4096, 128, 12)
+    emit(admitted, 9007199254740991L)
+    let json = @json.parse(@encode.finish(admitted))
+    let body = if field == "maxOutputTokens" {
+      match json {
+        Object(values) => values["generationConfig"]
+        _ => fail("configuration missing")
+      }
+    } else {
+      json
+    }
+    match body {
+      Object(values) =>
+        assert_eq(values[field], Json::number(9007199254740991.0))
+      _ => fail("provider body missing")
+    }
+    let refused = @encode.writer(4096, 128, 12)
+    let result = Ok(emit(refused, 9007199254740992L)) catch {
+      issue => Err(issue)
+    }
+    assert_true(result is Err(@encode.InvalidNumber))
+  }
 }

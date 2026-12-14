@@ -4,7 +4,7 @@ pub fn emit_anthropic_messages_request(
   model : String,
   system : String,
   user : String,
-  max_output_tokens : Int32,
+  max_output_tokens : Int64,
   schema : Json,
   temperature : Double,
 ) -> Unit raise @encode.EncodeFailure {
@@ -17,7 +17,7 @@ pub fn emit_anthropic_messages_request(
         "content": [{ "type": "text", "text": Json::string(user) }],
       },
     ],
-    "max_tokens": Json::number(max_output_tokens.to_double()),
+    "max_tokens": output_token_limit(max_output_tokens),
     "temperature": Json::number(temperature),
     "output_config": { "format": { "type": "json_schema", "schema": schema } },
   }
@@ -40,18 +40,7 @@ pub fn project_anthropic_messages_response(
       _ => InvalidResponse
     }
   }
-  {
-    usage,
-    reported_model: response_text(root, "model"),
-    reported_revision: None,
-    request_id: response_text(root, "id"),
-    reason,
-    result: if usage.valid {
-      result
-    } else {
-      InvalidResponse
-    },
-  }
+  structured_response(root, "model", "id", usage, reason, result)
 }
 
 ///|

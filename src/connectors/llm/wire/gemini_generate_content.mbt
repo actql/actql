@@ -3,7 +3,7 @@ pub fn emit_gemini_generate_content_request(
   writer : @encode.Writer,
   system : String,
   user : String,
-  max_output_tokens : Int32,
+  max_output_tokens : Int64,
   schema : Json,
   temperature : Double,
   top_p : Double,
@@ -14,7 +14,7 @@ pub fn emit_gemini_generate_content_request(
     "generationConfig": {
       "temperature": Json::number(temperature),
       "topP": Json::number(top_p),
-      "maxOutputTokens": Json::number(max_output_tokens.to_double()),
+      "maxOutputTokens": output_token_limit(max_output_tokens),
       "responseMimeType": "application/json",
       "responseJsonSchema": schema,
     },
@@ -28,18 +28,7 @@ pub fn project_gemini_generate_content_response(
 ) -> StructuredResponse {
   let usage = gemini_reported_usage(root)
   let (reason, result) = gemini_content_result(root)
-  {
-    usage,
-    reported_model: response_text(root, "modelVersion"),
-    reported_revision: None,
-    request_id: response_text(root, "responseId"),
-    reason,
-    result: if usage.valid {
-      result
-    } else {
-      InvalidResponse
-    },
-  }
+  structured_response(root, "modelVersion", "responseId", usage, reason, result)
 }
 
 ///|
@@ -90,7 +79,7 @@ fn gemini_content_result(root : @decode.Cursor) -> (String?, StructuredResult) {
   if response_field(root, "promptFeedback") is Some(feedback) &&
     response_text(feedback, "blockReason") is Some(block) &&
     block != "BLOCK_REASON_UNSPECIFIED" {
-    return (Some(block), Refused)
+    return (Some(block), SafetyRejected)
   }
   match response_field(root, "candidates") {
     None => (None, NoCandidate)
@@ -122,7 +111,7 @@ fn gemini_candidate(candidate : @decode.Cursor) -> (String?, StructuredResult) {
       | "IMAGE_SAFETY"
       | "IMAGE_PROHIBITED_CONTENT"
       | "IMAGE_RECITATION",
-    ) => Refused
+    ) => SafetyRejected
     _ => InvalidResponse
   }
   (reason, result)
@@ -140,6 +129,9 @@ fn gemini_candidate_text(candidate : @decode.Cursor) -> StructuredResult {
   let mut saw_text = false
   for index in 0..<count {
     guard @decode.element_at(parts, index) is Some(part) else {
+      return InvalidResponse
+    }
+    if response_field(part, "functionCall") is Some(_) {
       return InvalidResponse
     }
     if response_field(part, "thought") is Some(thought) {

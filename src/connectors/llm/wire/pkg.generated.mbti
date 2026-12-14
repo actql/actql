@@ -8,13 +8,13 @@ import {
 }
 
 // Values
-pub fn emit_anthropic_messages_request(@encode_core.Writer, String, String, String, Int32, @json.Json, Double) -> Unit raise @encode_core.EncodeFailure
+pub fn emit_anthropic_messages_request(@encode_core.Writer, String, String, String, Int64, @json.Json, Double) -> Unit raise @encode_core.EncodeFailure
 
-pub fn emit_gemini_generate_content_request(@encode_core.Writer, String, String, Int32, @json.Json, Double, Double) -> Unit raise @encode_core.EncodeFailure
+pub fn emit_gemini_generate_content_request(@encode_core.Writer, String, String, Int64, @json.Json, Double, Double) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_jev_decision_request(@encode_core.Writer, String, @json.Json, Map[String, @json.Json]) -> Unit raise @encode_core.EncodeFailure
 
-pub fn emit_openai_responses_request(@encode_core.Writer, String, String, String, Int32, @json.Json, temperature? : Double, top_p? : Double) -> Unit raise @encode_core.EncodeFailure
+pub fn emit_openai_responses_request(@encode_core.Writer, String, String, String, Int64, @json.Json, temperature? : Double, top_p? : Double) -> Unit raise @encode_core.EncodeFailure
 
 pub fn observe_jev_decision_response(@decode_core.Cursor) -> (String?, ReportedTokenUsage)
 
@@ -45,6 +45,7 @@ pub(all) struct StructuredResponse {
 pub(all) enum StructuredResult {
   Generated(String)
   Refused
+  SafetyRejected
   Incomplete
   NoCandidate
   GenerationFailed(String?)

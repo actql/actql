@@ -15,6 +15,7 @@ pub(all) struct StructuredResponse {
 pub(all) enum StructuredResult {
   Generated(String)
   Refused
+  SafetyRejected
   Incomplete
   NoCandidate
   GenerationFailed(String?)
@@ -33,6 +34,47 @@ fn response_text(root : @decode.Cursor, name : String) -> String? {
     return None
   }
   Some(value)
+}
+
+///|
+fn response_identifier(
+  root : @decode.Cursor,
+  name : String,
+) -> Result[String?, Unit] {
+  match response_field(root, name) {
+    None => Ok(None)
+    Some(field) if @decode.is_null(field) => Ok(None)
+    Some(field) =>
+      match @decode.text(field) {
+        Ok(value) if !value.is_empty() => Ok(Some(value))
+        _ => Err(())
+      }
+  }
+}
+
+///|
+fn structured_response(
+  root : @decode.Cursor,
+  model_field : String,
+  id_field : String,
+  usage : ReportedTokenUsage,
+  reason : String?,
+  result : StructuredResult,
+) -> StructuredResponse {
+  let model = response_identifier(root, model_field)
+  let request_id = response_identifier(root, id_field)
+  {
+    usage,
+    reported_model: model.unwrap_or(None),
+    reported_revision: None,
+    request_id: request_id.unwrap_or(None),
+    reason,
+    result: if usage.valid && model is Ok(_) && request_id is Ok(_) {
+      result
+    } else {
+      InvalidResponse
+    },
+  }
 }
 
 ///|

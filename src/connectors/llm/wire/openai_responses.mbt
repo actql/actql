@@ -7,7 +7,7 @@ pub fn emit_openai_responses_request(
   model : String,
   system : String,
   user : String,
-  max_output_tokens : Int32,
+  max_output_tokens : Int64,
   schema : Json,
   temperature? : Double,
   top_p? : Double,
@@ -21,7 +21,7 @@ pub fn emit_openai_responses_request(
         "content": [{ "type": "input_text", "text": Json::string(user) }],
       },
     ],
-    "max_output_tokens": Json::number(max_output_tokens.to_double()),
+    "max_output_tokens": output_token_limit(max_output_tokens),
     "store": false,
     "text": {
       "format": {
@@ -78,70 +78,43 @@ pub fn project_openai_responses_response(
         }
       Some("incomplete") =>
         match detail {
-          Some("content_filter") => Refused
-          _ => Incomplete
+          Some("content_filter") => SafetyRejected
+          Some("max_output_tokens") => Incomplete
+          _ => InvalidResponse
         }
       Some("failed") => GenerationFailed(None)
       _ => InvalidResponse
     }
   }
-  {
-    usage,
-    reported_model: response_text(root, "model"),
-    reported_revision: None,
-    request_id: response_text(root, "id"),
-    reason,
-    result: if usage.valid {
-      result
-    } else {
-      InvalidResponse
-    },
-  }
+  structured_response(root, "model", "id", usage, reason, result)
 }
 
 ///|
 fn responses_message(root : @decode.Cursor) -> StructuredResult {
+  // The initial Responses profile accepts the same single assistant item
+  // and single content part as its registered counterpart.
   guard response_field(root, "output") is Some(output) &&
-    @decode.array_length(output) is Some(count) else {
-    return InvalidResponse
-  }
-  let mut message = None
-  for index in 0..<count {
-    guard @decode.element_at(output, index) is Some(item) else {
-      return InvalidResponse
-    }
-    match response_text(item, "type") {
-      Some("reasoning") => ()
-      Some("message") if message is None => message = Some(item)
-      _ => return InvalidResponse
-    }
-  }
-  guard message is Some(item) &&
+    @decode.array_length(output) is Some(1) &&
+    @decode.element_at(output, 0) is Some(item) &&
+    response_text(item, "type") == Some("message") &&
     response_text(item, "role") == Some("assistant") &&
     response_field(item, "content") is Some(content) &&
-    @decode.array_length(content) is Some(count) &&
-    count > 0 else {
+    @decode.array_length(content) is Some(1) &&
+    @decode.element_at(content, 0) is Some(part) else {
     return InvalidResponse
   }
   if response_field(item, "status") is Some(_) &&
     response_text(item, "status") != Some("completed") {
     return InvalidResponse
   }
-  let text = StringBuilder()
-  for index in 0..<count {
-    guard @decode.element_at(content, index) is Some(part) else {
-      return InvalidResponse
-    }
-    match response_text(part, "type") {
-      Some("output_text") =>
-        match response_text(part, "text") {
-          Some(value) => text.write_string(value)
-          None => return InvalidResponse
-        }
-      Some("refusal") if response_text(part, "refusal") is Some(value) &&
-        !value.is_empty() => return Refused
-      _ => return InvalidResponse
-    }
+  match response_text(part, "type") {
+    Some("output_text") =>
+      match response_text(part, "text") {
+        Some(value) => Generated(value)
+        None => InvalidResponse
+      }
+    Some("refusal") if response_text(part, "refusal") is Some(value) &&
+      !value.is_empty() => Refused
+    _ => InvalidResponse
   }
-  Generated(text.to_string())
 }
