@@ -40,6 +40,8 @@ const knownReferenceStatusRequiresResultStore = true;
 type PrepareProject = (path: string) => Promise<{configuration: readonly string[]}>;
 type DependentMode = 'completed' | 'rate-limited' | 'lost-reply';
 type ModelApiMode = 'chat-completions' | 'anthropic-messages' | 'gemini-generate-content';
+type StandardProviderApiMode = Exclude<ModelApiMode, 'chat-completions'>;
+export const nativeStandardModelApiModes = ['anthropic-messages', 'gemini-generate-content'] as const;
 type ModelSelection = {
   prefix: string; taskId: string; model: string; token: string; provider: string; receivesModelOutput?: boolean;
   apiMode: ModelApiMode;
@@ -73,7 +75,7 @@ type ConfigureModelProject = {
   project: string; endpoints: ReadonlyMap<string, string>; certPath: string; assets: ModelAssets; runtimeSha256: string;
   selections: readonly ModelSelection[]; joined?: ReturnType<typeof nativeJoinedModelRun> | null;
   dependent?: DependentMode | null; fileEffect?: {fixture: FileModelEffect; policy: FileEffectPolicy};
-  omitUsageRead?: boolean; itemCount?: number;
+  omitUsageRead?: boolean; itemCount?: number; mismatchedProviderKind?: boolean;
 };
 type PrepareFileModelEffect = Pick<ConfigureModelTask, 'project' | 'endpoint' | 'certPath' | 'runtimeSha256'> & {
   prepareProject: PrepareProject; assets: ModelAssets;
@@ -90,6 +92,7 @@ type ModelInvocation<Image extends {role: string}> = {
   environment: NodeJS.ProcessEnv; runtimeSha256: string; assets: ModelAssets; records: {push(record: CommandRecord): unknown};
   joinedFile?: boolean; terminal?: ModelTerminal | null; referenceControl?: boolean;
   dependent?: DependentMode | null; fileModelEffect?: boolean; includeReview?: boolean; standardProviderPair?: boolean;
+  standardApiMode?: StandardProviderApiMode; mismatchedProviderKind?: boolean;
 };
 type Custody = Awaited<ReturnType<typeof inspectNativeModelCustody>>;
 type ChatRequest = {model: string; messages?: readonly {role: unknown; content: unknown}[]};
@@ -315,7 +318,8 @@ async function configureModelTask({
 }
 
 async function configureModelProject({project, endpoints, certPath, assets, runtimeSha256, selections,
-  joined, dependent, fileEffect, omitUsageRead = false, itemCount = 1}: ConfigureModelProject) {
+  joined, dependent, fileEffect, omitUsageRead = false, itemCount = 1,
+  mismatchedProviderKind = false}: ConfigureModelProject) {
   const environmentPath = join(project, 'environment.json');
   const environment = await json<BundledEnvironment>(environmentPath);
   assert.deepEqual(environment.model_task_contracts, []);
@@ -424,7 +428,8 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
     await write(join(project, 'actql.config.json'), {version: 'actql-config/0.1',
       state_dir: './' + localSqliteFormat.storeLocation.stateDirectory, model_tasks: './model-tasks.json'});
     await write(join(project, 'model-tasks.json'), {version: 'actql-model-tasks/0.1',
-      providers: Object.fromEntries(selections.map(({provider, apiMode}) => [provider, {type: modelProtocols[apiMode].type}])),
+      providers: Object.fromEntries(selections.map(({provider, apiMode}) => [provider,
+        {type: mismatchedProviderKind ? 'openai' : modelProtocols[apiMode].type}])),
       tasks: Object.fromEntries(configured.map(({task, taskFile}) => [task.task_id, './' + taskFile])),
       default_provider: selections[0].provider});
   }
@@ -547,9 +552,11 @@ export function requireNativeModelCommandFailure(timing: string, expected: Expec
 
 export async function observeInstalledNativeModel<Image extends {role: string}>({root, binary, modelImage, prepareProject,
   environment, runtimeSha256, assets, records, joinedFile = false, terminal = null, referenceControl = false,
-  dependent = null, fileModelEffect = false, includeReview = false, standardProviderPair = false}: ModelInvocation<Image>) {
+  dependent = null, fileModelEffect = false, includeReview = false, standardProviderPair = false,
+  standardApiMode, mismatchedProviderKind = false}: ModelInvocation<Image>) {
   assert(!includeReview || joinedFile);
   assert(!standardProviderPair || joinedFile);
+  assert(!mismatchedProviderKind || (standardApiMode && !joinedFile && !dependent));
   assert(modelImage?.role === 'model-http', 'Required Model HTTPS member is unavailable');
   assert(!fileModelEffect || !joinedFile);
   await mkdir(root, {mode: 0o700});
@@ -570,7 +577,7 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
     provider: standardProviderPair ? (index === 0 ? 'models/anthropic' : 'models/gemini') :
       dependent ? (index === 0 ? 'models/r6-producer' : 'models/r6-receiver') : sharedProvider,
     apiMode: standardProviderPair ? (index === 0 ? 'anthropic-messages' : 'gemini-generate-content') :
-      'chat-completions',
+      dependent && index === 0 ? 'chat-completions' : standardApiMode ?? 'chat-completions',
     token: 'synthetic-controlled-model-' + randomUUID(),
   }));
   const taskIds = selections.map(({taskId}) => taskId);
@@ -619,13 +626,14 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
         if (effect) effectInput = input;
         notesMatch = true;
       } else {
-        const messages = JSON.stringify(body.messages);
+        const messages = selected.apiMode === 'chat-completions' ? JSON.stringify(body.messages) :
+          JSON.stringify(structuredModelRequestInput(body, selected));
         notesMatch = typeof messages === 'string' && messages.includes(`original input ${n}`);
       }
       const {credentialHeader, credentialPrefix} = modelProtocols[selected.apiMode];
       const credential = request.headersDistinct[credentialHeader] ?? [];
       const authorized = credential.length === 1 && credential[0] === credentialPrefix + selected.token;
-      if (standardProviderPair) {
+      if (selected.apiMode !== 'chat-completions') {
         for (const other of Object.values(modelProtocols)) {
           if (other.credentialHeader !== credentialHeader)
             assert.equal(request.headersDistinct[other.credentialHeader], undefined);
@@ -715,7 +723,7 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
     } else {
       ({configuration} = await prepareProject(project));
       originals = await configureModelProject({project, endpoints, certPath, assets, runtimeSha256,
-        selections, joined, dependent, itemCount: terminal?.items ?? 1});
+        selections, joined, dependent, itemCount: terminal?.items ?? 1, mismatchedProviderKind});
     }
     const tasks = originals.map(({task}) => task);
     const custodyOptions = joined || terminal || effect ?
@@ -806,6 +814,15 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
         }
       }
     };
+    if (mismatchedProviderKind) {
+      const file = 'mismatched-provider.json';
+      await write(join(project, file), program(selections[0].taskId, 1));
+      const refusal = await cli('run-mismatched-provider', ['run', file, '--format', 'json'],
+        {expectedFailure: 'actql-native-client: LocalProjectBindingsUnavailable'});
+      assert.deepEqual(refusal.events, []);
+      requireSends(0);
+      return {image: modelImage, fixture: 'controlled-loopback-provider-kind-mismatch', phases, calls, connections};
+    }
     if (effect) {
       assert(custodyOptions && effectPolicy);
       const policy = effectPolicy;
