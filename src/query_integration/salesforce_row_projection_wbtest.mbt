@@ -145,8 +145,10 @@ fn salesforce_row_declaration(
 }
 
 ///|
-fn salesforce_row_catalog() -> @environment.SourceRequestContracts {
-  let declaration = salesforce_row_declaration()
+fn salesforce_row_catalog(
+  filterable~ : Bool = false,
+) -> @environment.SourceRequestContracts {
+  let declaration = salesforce_row_declaration(filterable~)
   let (wire, cid) = declaration_environment(
     [declaration.catalog],
     declaration.contracts,
@@ -159,9 +161,11 @@ fn salesforce_row_catalog() -> @environment.SourceRequestContracts {
 }
 
 ///|
-fn salesforce_row_requirement() -> @planning.QueryRequirement raise {
+fn salesforce_row_requirement(
+  filterable~ : Bool = false,
+) -> @planning.QueryRequirement raise {
   let checked = query_checked_program_fixture(
-    catalog=Some(salesforce_row_catalog()),
+    catalog=Some(salesforce_row_catalog(filterable~)),
   )
   let sequence = query_checked_sequence(checked)
   @planning.prepare_query_requirement(
@@ -219,7 +223,7 @@ test "Salesforce projection binds the exact checked source" {
 
 ///|
 test "Salesforce pushes an exact checked integer comparison and retains residual" {
-  let requirement = salesforce_row_requirement()
+  let requirement = salesforce_row_requirement(filterable=true)
   let preparation = @salesforce_host.prepare_salesforce_row_projection(
     requirement,
     salesforce_row_plan(filterable=true),
@@ -233,7 +237,7 @@ test "Salesforce pushes an exact checked integer comparison and retains residual
     "SELECT id FROM r WHERE id > 1",
   )
   let unfilterable = @salesforce_host.prepare_salesforce_row_projection(
-    requirement,
+    salesforce_row_requirement(),
     salesforce_row_plan(),
     "crm/main",
     salesforce_row_declaration(),
