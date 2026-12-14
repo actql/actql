@@ -3066,6 +3066,8 @@ pub fn client_program_installed_salesforce_source_reader_response_capacity(Array
 
 pub fn client_program_installed_salesforce_source_reader_response_capacity__js(FixedArray[Int32], Int32, Int32, FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn client_program_installed_serialization_output_ceilings() -> (Int32, Int32)
+
 pub fn client_program_installed_slack_source_reader_capacity(Array[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_installed_slack_source_reader_capacity__js(FixedArray[Int32], Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?

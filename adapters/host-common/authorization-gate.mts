@@ -1462,8 +1462,9 @@ export function admitResumedDispatch(dispatchJournal: ResumeJournal | undefined,
 
 // Boundary helper: continue only with a dispatch decision for this exact
 // scope. Every other outcome stops before the protected operation.
-export async function requireAuthorizedDispatch(gate: Pick<Gate, 'authorize'>, boundary: Boundary, scope: Scope,
-  options?: AuthorizeOptions) {
+export async function requireAuthorizedDispatch<Outcome extends Pick<Decision, 'action' | 'basis' | 'reason'>>(
+  gate: Readonly<{authorize(boundary: Boundary, scope: Scope, options?: AuthorizeOptions): Promise<Outcome>}>,
+  boundary: Boundary, scope: Scope, options?: AuthorizeOptions) {
   const decision = await gate.authorize(boundary, scope, options);
   if (decision.action !== 'dispatch') {
     throw new ExecutionAuthorizationError(decision);

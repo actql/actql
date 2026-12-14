@@ -292,13 +292,14 @@ fn infer_run_materials_installed_graph(
   match prepared_client_serialization_occurrences(prepared) {
     [] => ()
     [(task, step)] if prepared_client_acquisition_count(prepared) == 1 => {
+      let (max_rows, max_bytes) = installed_serialization_output_ceilings()
       let component = match
         issue_prepared_client_acquired_serialization_plan_component(
           prepared,
           task,
           step,
-          installed_serialized_infer_max_rows,
-          installed_serialized_infer_max_bytes,
+          max_rows,
+          max_bytes,
           limits.max_sequence_work,
           prepared_client_values_sequence_limits(prepared),
           limits.max_evidence_bytes,
@@ -332,15 +333,6 @@ fn infer_run_materials_installed_graph(
 }
 
 ///|
-// The installed Local Content output ceilings. The original checked author
-// bounds can lower them. Use their effective values to ensure cold compilation
-// can reconstruct the same graph from the saved Program and Environment.
-let installed_serialized_infer_max_rows = 10000
-
-///|
-let installed_serialized_infer_max_bytes = 10000000
-
-///|
 fn original_acquired_serialized_infer_material_supported(
   compilation : ClientTaskCompilation,
   component : ClientSerializationPlanGraph,
@@ -355,16 +347,13 @@ fn original_acquired_serialized_infer_material_supported(
     return false
   }
   let (rows, bytes) = @lower.serialization_author_guards(component.barrier)
+  let (max_rows, max_bytes) = installed_serialization_output_ceilings()
+  let rows_limit = max_rows.to_int64()
+  let bytes_limit = max_bytes.to_int64()
   component.max_rows.to_int64() ==
-  Int64::min(
-    installed_serialized_infer_max_rows.to_int64(),
-    rows.unwrap_or(installed_serialized_infer_max_rows.to_int64()),
-  ) &&
+  Int64::min(rows_limit, rows.unwrap_or(rows_limit)) &&
   component.max_bytes.to_int64() ==
-  Int64::min(
-    installed_serialized_infer_max_bytes.to_int64(),
-    bytes.unwrap_or(installed_serialized_infer_max_bytes.to_int64()),
-  )
+  Int64::min(bytes_limit, bytes.unwrap_or(bytes_limit))
 }
 
 ///|

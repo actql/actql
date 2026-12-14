@@ -48,6 +48,7 @@ type ContentGraphOptions = {
     clientProgramEffectSerializationOccurrences(program: unknown): unknown;
     clientProgramSerializationOccurrences(program: unknown): unknown;
     clientProgramAcquisitionCount(program: unknown): number;
+    clientProgramInstalledSerializationOutputCeilings(): unknown;
   };
   control: ContentGraphControl;
   preparedProgram: unknown;
@@ -196,8 +197,9 @@ export function selectInstalledSerializationGraph(options: ContentGraphOptions, 
     throw new TypeError('InstalledContentComponentUnsupported');
   }
   const occurrence = occurrences[0];
+  const limits = moon.clientProgramInstalledSerializationOutputCeilings();
   const selected = {task: runtimeField(occurrence, 0) as number, step: runtimeField(occurrence, 1) as number,
-      maxRows: localOutputLimits.maxRows, maxBytes: localOutputLimits.maxWireBytes,
+      maxRows: runtimeField(limits, 0) as number, maxBytes: runtimeField(limits, 1) as number,
       resultDataPolicy: options.resultDataPolicy ?? inferResultPolicy};
   if (options.prepareSerializationGraph !== undefined) {
     return options.prepareSerializationGraph(selected, component);

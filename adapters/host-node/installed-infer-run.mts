@@ -3,7 +3,7 @@
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {projectInferEvidence} from './infer-evaluation-evidence.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
+import {requireAuthorizedDispatch} from '../host-common/authorization-gate.mjs';
 import {publishCompletedEffectFreeRun} from '../host-common/completed-run-publication.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
 import {inferTaskPublicationPlan} from './local-values-plan.mjs';
@@ -710,9 +710,11 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         const access = sourceAccessFor(preparedSource);
         if (selected.serializationGraph !== undefined && confirmSerializedSource !== undefined) {
           confirmSerializedSource(source);
-          const decision = await access.authorization.authorize('acquisition', preparedSource.readTuple);
-          current();
-          if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);
+          await requireAuthorizedDispatch({async authorize(boundary, tuple, options) {
+            const decision = await access.authorization.authorize(boundary, tuple, options);
+            current();
+            return decision;
+          }}, 'acquisition', preparedSource.readTuple);
         } else {
           if (saved === undefined || sourceCaptures === undefined) throw new Error('ModelSourceClosureCustodyUnavailable');
           const declaredResults = Array.from({length: moon.clientProgramResultCount(preparedProgram)},
