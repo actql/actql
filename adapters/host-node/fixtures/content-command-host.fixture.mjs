@@ -24,7 +24,7 @@ import {contentCommandFixture} from './content-command.fixture.mjs';
 import {canonical, cid, resource, token} from './file-listing-source.fixture.mjs';
 
 export async function openContentCommandHost({scratch, generated, keys, entrance,
-  allowSourceRead = true, fault, modelInstallation, llm, hostCapacityPolicy,
+  allowSourceRead = true, fault, modelInstallation, llm, hostCapacityPolicy, sourceNames,
   faultInjection, modelApprovalRequired = false, generatedCommand = false,
   onPrepareContent, prepareContentChild, originalContentValue, installEffects = true}) {
   const content = JSON.parse(generated.description.wire);
@@ -133,7 +133,7 @@ export async function openContentCommandHost({scratch, generated, keys, entrance
     assert.equal(generated.store.status().storedBytes, 3);
   };
   const managedSource = await openManagedContentSourceFixture({scratch, keys, account,
-    generated, destination, content, fixture, allowSourceRead, onRead: () => reads++});
+    generated, destination, content, fixture, allowSourceRead, sourceNames, onRead: () => reads++});
   const sourceVersion = 'actql-installed-command-fixture-source/0.1';
   const effectVersion = 'actql-installed-command-fixture-effect/0.1';
   const connectorTable = createInstalledConnectorTable([{name: 'fixture',
