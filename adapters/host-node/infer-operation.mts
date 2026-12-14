@@ -268,6 +268,10 @@ type ContentControl = Readonly<{
   startCheckedClientRestoredGeneratedInferExecution(compiled: unknown, definition: unknown, generation: unknown,
     program: unknown, graph: unknown, provider: unknown, environment: unknown, snapshot: unknown,
     available: Acknowledge): unknown;
+  startCheckedClientOriginalRestoredGeneratedInferExecution(compiled: unknown, definition: unknown, generation: unknown,
+    program: unknown, graph: unknown, provider: unknown, environment: unknown, snapshot: unknown,
+    available: Acknowledge, consumer: unknown, readRetained: bigint, readExecution: bigint,
+    modelRetained: bigint, modelExecution: bigint): unknown;
   startCheckedClientGeneratedInferExecution(compiled: unknown, generation: unknown, program: unknown,
     graph: unknown, provider: unknown): unknown;
   startCheckedClientOriginalGeneratedInferExecution(compiled: unknown, generation: unknown, program: unknown,
@@ -579,7 +583,8 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
   const restoringOriginal = restoredPreparation !== undefined;
   if (restoringOriginal) {
     if (originalPreparation !== undefined || restoredInput?.savedScope === undefined ||
-        composedInput === undefined || serializedInput !== undefined || keyedInput !== undefined) {
+        (serializedInput === undefined ? composedInput === undefined
+          : composedInput !== undefined || serializedInput.inputs !== undefined) || keyedInput !== undefined) {
       throw new TypeError('InvalidInferOriginalPreparation');
     }
     originalPreparation = restoredPreparation;
@@ -809,10 +814,17 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
             originalPreparation.readRetainedBytes, originalPreparation.readExecutionBytes,
             originalPreparation.modelRetainedBytes, originalPreparation.modelExecutionBytes)
       : restoredInput !== undefined
-      ? serializedInput.control.startCheckedClientRestoredGeneratedInferExecution(
-        serializedInput.compiled, serializedInput.definition, serializedInput.generation,
-        preparedProgram, graph, provider, {registry, values, fragment, ordered},
-        restoredInput.snapshot, () => restoredInput.token.available)
+      ? originalPreparation === undefined
+        ? serializedInput.control.startCheckedClientRestoredGeneratedInferExecution(
+          serializedInput.compiled, serializedInput.definition, serializedInput.generation,
+          preparedProgram, graph, provider, {registry, values, fragment, ordered},
+          restoredInput.snapshot, () => restoredInput.token.available)
+        : serializedInput.control.startCheckedClientOriginalRestoredGeneratedInferExecution(
+          serializedInput.compiled, serializedInput.definition, serializedInput.generation,
+          preparedProgram, graph, provider, {registry, values, fragment, ordered},
+          restoredInput.snapshot, () => restoredInput.token.available, originalConsumer,
+          originalPreparation.readRetainedBytes, originalPreparation.readExecutionBytes,
+          originalPreparation.modelRetainedBytes, originalPreparation.modelExecutionBytes)
       : originalPreparation === undefined
         ? serializedInput.control.startCheckedClientGeneratedInferExecution(
           serializedInput.compiled, serializedInput.generation, preparedProgram, graph, provider)

@@ -36,15 +36,25 @@ const program = () => ({version: 'actql/0.1', id: 'captured-content-model',
   results: {answer: {from: {stage: 'main', result: 'answer'}}}});
 
 for (const entrance of ['Local', 'HTTPS']) {
-for (const scenario of ['completed', 'approval custody', 'approval resume']) {
+for (const scenario of ['completed', 'approval custody', 'approval resume',
+  ...(entrance === 'Local' ? ['near declared input bounds'] : [])]) {
 test(`public ${entrance} acquired SERIALIZE feeds the same Run's typed Content INFER${scenario === 'completed' ? '' : ': ' + scenario}`, async t => {
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: 'generated-content-infer-', label: 'public acquired SERIALIZE to Model'});
   const original = await createGeneratedContentFixture(t);
   await original.store.commitPhysicalHolding(original.holding, [original.physical.prepared]);
-  const {task, installation, hostCapacityPolicy} = await mediaInstallation({requestBytes: 4096, contentBytes: 32});
+  const nearBounds = scenario === 'near declared input bounds';
+  const approval = scenario === 'approval custody' || scenario === 'approval resume';
+  const bounds = nearBounds ? {maxRows: 16, maxBytes: 1024} : {maxRows: 1, maxBytes: 32};
+  const sourceNames = nearBounds ? Array.from({length: 16},
+    (_, row) => `${String(row).padStart(2, '0')}${'x'.repeat(58)}`) : ['approved.csv'];
+  const {task, installation, hostCapacityPolicy} = await mediaInstallation({requestBytes: 4096, contentBytes: bounds.maxBytes});
   // The Content CSV law always quotes text cells; safe headers are unquoted.
-  const expected = Buffer.from('name\n"approved.csv"\n');
+  const expected = Buffer.from(`name\n${sourceNames.map(name => `"${name}"\n`).join('')}`);
+  if (nearBounds) {
+    assert.equal(sourceNames.length, bounds.maxRows);
+    assert.equal(expected.length, 1013);
+  }
   const expectedCid = `sha256:${createHash('sha256').update(expected).digest('hex')}`;
   let calls = 0, generations = 0, preparations = 0, host, physicalIssue;
   const keys = generateKeyPairSync('ed25519');
@@ -55,27 +65,29 @@ test(`public ${entrance} acquired SERIALIZE feeds the same Run's typed Content I
   host = await openContentCommandHost({scratch, generated: original,
     keys, entrance, installEffects: false, modelInstallation: installation,
     llm: {transport: modelTransport}, hostCapacityPolicy,
-    modelApprovalRequired: scenario !== 'completed',
+    modelApprovalRequired: approval, sourceNames,
     faultInjection: step => { if (step === 'content_workspace_reserved') generations++; }});
   t.after(() => host.close());
-  const submitted = generatedContentInferProgram();
+  const submitted = generatedContentInferProgram(bounds);
   const run = await host.client.startSource(JSON.stringify(submitted), {format: 'json',
     submissionRef: host.client.newSubmission({nonce: 'acquired-serialize-infer'})}).catch(error => {
       t.diagnostic(inspect({error, events: host.events}, {depth: 12})); throw error;
     });
   const state = await run.wait({signal: AbortSignal.timeout(15000)});
-  if (scenario !== 'completed') {
+  if (approval) {
     assert.equal(state.status, 'waiting_checkpoint', inspect({state, events: host.events}, {depth: 12}));
     assert.equal(calls, 0, 'no Model send before approval');
     assert.equal(generations, 1);
     assert.equal(host.reads(), 1);
     assert.equal(host.sends(), 0);
-    await host.close();
+    await host.close().catch(error => {
+      t.diagnostic(inspect({error, events: host.events, physicalIssue}, {depth: 12})); throw error;
+    });
     const {stdout} = await promisify(execFile)(process.execPath,
       [new URL('./fixtures/generated-model-custody.fixture.mjs', import.meta.url).pathname,
         join(scratch.path, 'host'), run.ref.runDefinitionCid], {timeout: 30000, maxBuffer: 262144});
-    const {receipt, snapshot, recoveredReferenceWire, recoveredBytes} = JSON.parse(stdout);
-    assert.equal(receipt.runDefinitionCid, run.ref.runDefinitionCid);
+    const {runDefinitionCid, snapshot, recoveredReferenceWire, recoveredBytes} = JSON.parse(stdout);
+    assert.equal(runDefinitionCid, run.ref.runDefinitionCid);
     const recovery = snapshot.contentGeneration;
     assert.equal(recoveredReferenceWire, recovery.referenceWire,
       'separate process reissues the exact original Ref after physical confirmation');
@@ -102,10 +114,12 @@ test(`public ${entrance} acquired SERIALIZE feeds the same Run's typed Content I
       expectedCid.slice('sha256:'.length))), expected);
     if (scenario === 'approval resume') {
       host = await openContentCommandHost({scratch, generated: original, keys, entrance,
-        modelInstallation: installation, llm: {transport: modelTransport}, hostCapacityPolicy,
+        installEffects: false, modelInstallation: installation, llm: {transport: modelTransport}, hostCapacityPolicy,
         modelApprovalRequired: true, allowSourceRead: false,
         faultInjection: step => { if (step === 'content_workspace_reserved') generations++; }});
-      const attached = await host.client.attach(run.ref);
+      const attached = await host.client.attach(run.ref).catch(error => {
+        t.diagnostic(inspect({operation: 'attach', error, events: host.events}, {depth: 12})); throw error;
+      });
       const checkpoints = (await host.client.checkpoints()).items;
       assert.equal(checkpoints.length, 1);
       const resolved = await host.client.resolveCheckpoints(
@@ -113,6 +127,8 @@ test(`public ${entrance} acquired SERIALIZE feeds the same Run's typed Content I
           signer: {keyId: 'reviewer', reviewerId: 'reviewer',
             authorityScopeCid: run.ref.authorityScopeCid,
             sign: bytes => sign(null, bytes, keys.privateKey)},
+        }).catch(error => {
+          t.diagnostic(inspect({operation: 'resolveCheckpoints', error, events: host.events}, {depth: 12})); throw error;
         });
       assert.equal(resolved.results[0].status, 'committed');
       const resumeSignal = AbortSignal.timeout(15000);

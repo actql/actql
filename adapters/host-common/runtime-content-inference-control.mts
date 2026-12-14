@@ -54,6 +54,11 @@ type CommonContentInferenceBindings = Readonly<{
     generation: unknown, graph: unknown, sequenceContracts: unknown, values: string, provider: unknown,
     binding: string, descriptor: string, rows: unknown, custody: () => boolean, fragment: string,
     ordered: string): unknown;
+  clientProgramStartOriginalRestoredGeneratedInferInput(prepared: unknown, compiled: unknown, definition: unknown,
+    generation: unknown, graph: unknown, sequenceContracts: unknown, values: string, provider: unknown,
+    binding: string, descriptor: string, rows: unknown, custody: () => boolean, fragment: string,
+    ordered: string, consumer: unknown, readRetained: bigint, readExecution: bigint,
+    modelRetained: bigint, modelExecution: bigint): unknown;
   clientProgramStartRestoredGeneratedInferInputs(compiled: unknown, definition: unknown, generation: unknown,
     graph: unknown, inputs: unknown, provider: unknown, binding: string, descriptor: string,
     custody: () => boolean): unknown;
@@ -207,6 +212,20 @@ export function createContentInferenceControls(moon: CommonContentInferenceBindi
         prepared, run, token(definition), original, graph, bodies.registry, bodies.values,
         provider, snapshot.binding, snapshot.descriptorWire, snapshot.rows, available,
         bodies.fragment, bodies.ordered), 'RunHostContentInferInputRejected');
+    },
+    startCheckedClientOriginalRestoredGeneratedInferExecution(compiled: unknown, definition: unknown,
+      generation: unknown, prepared: unknown, graph: unknown, provider: unknown, bodies: RestoredContentBodies,
+      snapshot: RetainedContent, available: () => boolean, consumer: unknown, readRetained: bigint,
+      readExecution: bigint, modelRetained: bigint, modelExecution: bigint) {
+      const run = compiledContent(compiled);
+      const original = serializationGenerationTokens.get(generation as object);
+      if (original === undefined || typeof available !== 'function') {
+        throw new TypeError('Foreign Client Content generation');
+      }
+      return compiledRunResult(moon.clientProgramStartOriginalRestoredGeneratedInferInput(
+        prepared, run, token(definition), original, graph, bodies.registry, bodies.values,
+        provider, snapshot.binding, snapshot.descriptorWire, snapshot.rows, available,
+        bodies.fragment, bodies.ordered, consumer, readRetained, readExecution, modelRetained, modelExecution), 'RunHostContentInferInputRejected');
     },
     startCheckedClientRestoredGeneratedInferInputs(compiled: unknown, definition: unknown, generation: unknown,
       graph: unknown, inputs: readonly unknown[], provider: unknown, snapshot: RetainedContentIdentity,
