@@ -24,6 +24,7 @@ export const installedConnectors = Object.freeze([
     implementationFiles: Object.freeze([
       Object.freeze({path: "adapters/connectors/calendar/host/installed-calendar-source.mjs", href: new URL("../connectors/calendar/host/installed-calendar-source.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/calendar/site/calendar-list-read.mjs", href: new URL("../connectors/calendar/site/calendar-list-read.mjs", import.meta.url).href}),
+      Object.freeze({path: "src/connectors/calendar/calendars-list.json", href: new URL("../../src/connectors/calendar/calendars-list.json", import.meta.url).href}),
     ]),
     providerBundle: "connectors/calendar/host_node",
     responseHeaders: Object.freeze([]),

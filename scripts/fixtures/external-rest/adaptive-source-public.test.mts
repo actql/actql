@@ -62,6 +62,51 @@ const accountConfigurationWire = canonicalJson({...accountBase, entries: [
   account('customers', `acme:${connectorId}`, 'read', 'customers'), ...accountBase.entries,
 ]});
 
+test('the public Calendar Source reads its declared fields over two pages', async t => {
+  const {calendarFixture} = await import('../../../adapters/connectors/calendar/test/calendar-list.fixture.mjs');
+  const fixture = await calendarFixture(t, {accounted: false});
+  const siteProfilePath = join(fixture.root, 'installed-site.json');
+  const sourceProfilePath = join(fixture.root, 'installed-source.json');
+  const authorization = canonicalJson({...accountBase, entries: [
+    account('calendars', 'calendar:fixture', 'read', 'calendars'), ...accountBase.entries,
+  ]});
+  await writeFile(siteProfilePath, JSON.stringify({
+    version: 'actql-installed-calendar-site/0.1', apiOrigin: fixture.scope.resourceOrigin,
+    credentialAuthorityId: 'calendar-fixture', credentialKeyId: 'key',
+    credentialPrivateKeyPath: join(fixture.root, 'credential-authority.key'),
+    environment: 'test', journalRoot: join(fixture.root, 'installed-journal'),
+    namespaceId: 'fixture', siteGeneration: 1, siteKey: 'site', caPath: join(fixture.root, 'server.crt'),
+  }));
+  await writeFile(sourceProfilePath, JSON.stringify({
+    version: 'actql-installed-calendar-source/0.1', connectorId: 'fixture',
+    siteProfilePath, accountConfigurationWire: authorization,
+    limits: {...fixture.options.limits, maxDeclarationBytes: 4096, maxDeclarationNodes: 1000,
+      maxSecretBytes: 128, maxCaBytes: 16384},
+  }));
+  const client = await connectFixture(t, {
+    directory: join(fixture.root, 'state'), sourceProfilePath,
+    authorization: {accountConfiguration: authorization},
+    resolveSourceSecret: async () => fixture.state.secret,
+  });
+  const program = externalRestProgram('fixture');
+  program.stages[0].inputs.customers.resource = 'calendars';
+  program.stages[0].steps[0].select = ['id', 'summary'];
+  program.stages[0].results.rows.fields = ['id', 'summary'];
+  const run = await client.startSource(JSON.stringify(program), {format: 'json'});
+  await expectRun(run, 'succeeded');
+  assert.deepEqual(await run.result('rows').all(), [{id: 'one', summary: 'one'}, {id: 'two', summary: 'two'}]);
+  assert.deepEqual(fixture.state.requests.map(request => {
+    const url = new URL(request.path!, fixture.scope.resourceOrigin);
+    return [request.method, url.pathname, [...url.searchParams]];
+  }), [null, 'opaque /+é'].map(token => [
+    'GET', '/calendar/v3/users/me/calendarList', [
+      ['maxResults', '2'], ['showHidden', 'true'], ['showDeleted', 'false'],
+      ['fields', 'kind,items(id,summary,timeZone,accessRole,deleted),nextPageToken'],
+      ...(token === null ? [] : [['pageToken', token]]),
+    ],
+  ]));
+});
+
 async function start(t: TestContext, id: string, {response, pageBytes = 256, pageCount = 3, requestMemory, namedView}: FixtureOptions) {
   const scratchParent = fileURLToPath(new URL('../../../_build/rest-public/', import.meta.url));
   await mkdir(scratchParent, {recursive: true});
