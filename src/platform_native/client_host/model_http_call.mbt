@@ -1107,9 +1107,9 @@ fn prepare_native_model_http_post_headers(
 ) -> @http.ProjectedJsonPostHeaders {
   let headers = mode.headers()
   @http.projected_json_post_headers(
-    headers.credential_name,
-    headers.credential_prefix,
-    headers.provider_header,
+    headers.credential_name(),
+    headers.credential_prefix(),
+    headers.provider_header(),
   ).unwrap()
 }
 
