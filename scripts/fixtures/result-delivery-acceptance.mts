@@ -276,6 +276,28 @@ export {fixture as createResultDeliveryFixture};
 export const deliveryAcceptanceCases: {
   [name: string]: (api: Api, control: ResultDeliveryControl) => Promise<void>;
 } = {
+  async 'missing delivery ports refuse before claiming or exposing bytes'(api, control) {
+    function assertUnopened(state: DeliveryState) {
+      assert.equal(state.selected, undefined);
+      assert.equal(state.admissions, 0);
+      assert.equal(state.grantUses, 0);
+      assert.equal(state.readers, 0);
+      assert.deepEqual(state.records, []);
+      assert.deepEqual(state.chunks, []);
+      assert.equal(state.finishes, 0);
+    }
+    for (const method of ['beginDeliveryAttempt', 'appendDeliveryCompletion'] as const) {
+      const f = fixture(api, control);
+      Reflect.deleteProperty(f.store, method);
+      await assert.rejects(f.deliver(), {code: 'InvalidResultDeliveryStore'});
+      assertUnopened(f.state);
+    }
+    const withoutOriginal = {...control};
+    Reflect.deleteProperty(withoutOriginal, 'captureIssuedDeliveryAttempt');
+    const f = fixture(api, withoutOriginal);
+    await assert.rejects(f.deliver(), {code: 'InvalidResultDeliveryControl'});
+    assertUnopened(f.state);
+  },
   async 'a framed batch transfers one sink-owned buffer'(api, control) {
     const rows = ['{"value":7}', '{"value":8}', '{"value":9}'];
     const funded: (readonly string[])[] = [];

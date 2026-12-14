@@ -196,24 +196,6 @@ function deliveryOptions(f: Awaited<ReturnType<typeof fixture>>, sink: Delivery[
   return {options, facade};
 }
 
-function lookupDelivery(store: Store, {indexKey, resultName, attemptId}: Delivery) {
-  return store.lookupDeliveryAttempt({indexKey, resultName, attemptId,
-    principalId: 'principal', purpose: 'download'});
-}
-
-for (const method of ['beginDeliveryAttempt', 'appendDeliveryCompletion'] as const) {
-  test(`delivery refuses a Store without ${method} before publishing`, async t => {
-    const f = await fixture(t, undefined, false);
-    const {options, facade} = deliveryOptions(f, {
-      write() { assert.fail('A Store without atomic delivery cannot write'); },
-      finish() { assert.fail('A Store without atomic delivery cannot finish'); },
-    });
-    Reflect.deleteProperty(facade, method);
-    await assert.rejects(deliverPublishedResult(options), {code: 'InvalidResultDeliveryStore'});
-    assert.equal(await lookupDelivery(f.store, options), undefined);
-  });
-}
-
 test('native START metadata commits without duplicate contract files or directory ACKs', async t => {
   const f = await fixture(t,undefined,false);
   const original = f.control.captureIssuedDeliveryAttempt(f.root.attempt,f.root.index,
@@ -464,16 +446,4 @@ test('actual delivery caller captures START and does not append another initial 
   assert.equal(beginCalls, 1);
   assert.equal(records, 0);
   assert(writes > 0);
-});
-
-test('delivery START requires capture of the original issued attempt', async t => {
-  const f = await fixture(t, undefined, false);
-  const {options} = deliveryOptions(f, {
-    write() { assert.fail('Missing attempt capture must refuse before output'); },
-    finish() { assert.fail('Missing attempt capture must refuse before output'); },
-  });
-  options.control = {...f.control};
-  Reflect.deleteProperty(options.control, 'captureIssuedDeliveryAttempt');
-  await assert.rejects(deliverPublishedResult(options), {code: 'InvalidResultDeliveryControl'});
-  assert.equal(await lookupDelivery(f.store, options), undefined);
 });
