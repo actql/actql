@@ -810,8 +810,6 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       phases.push(observed);
       return {stdout: record.stdout, ...observed, accounting, raw};
     }
-    assert.equal(JSON.parse((await cli('adopt', ['adopt', '--initialize-signing', '--json'])).stdout).kind,
-      'local_host_adopted');
     const runs: RunObservation[] = [];
     const requireSends = (n: number) => {
       assert.equal(calls.length, n);
@@ -823,6 +821,16 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
         }
       }
     };
+    if (queryEndpoint) {
+      // Adoption validates the installed HTTP configuration before a Run can start.
+      const refusal = await cli('adopt-query-endpoint', ['adopt', '--initialize-signing', '--json'],
+        {expectedFailure: 'actql-native-client: LocalHostCustodyLost', connectionReports: 0});
+      assert.deepEqual(refusal.events, []);
+      requireSends(0);
+      return {image: modelImage, fixture: 'controlled-loopback-query-endpoint-refusal', phases, calls, connections};
+    }
+    assert.equal(JSON.parse((await cli('adopt', ['adopt', '--initialize-signing', '--json'])).stdout).kind,
+      'local_host_adopted');
     if (mismatchedProviderKind) {
       const file = 'mismatched-provider.json';
       await write(join(project, file), program(selections[0].taskId, 1));
@@ -831,15 +839,6 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       assert.deepEqual(refusal.events, []);
       requireSends(0);
       return {image: modelImage, fixture: 'controlled-loopback-provider-kind-mismatch', phases, calls, connections};
-    }
-    if (queryEndpoint) {
-      const file = 'query-endpoint.json';
-      await write(join(project, file), program(selections[0].taskId, 1));
-      const refusal = await cli('run-query-endpoint', ['run', file, '--format', 'json'],
-        {expectedFailure: 'actql-native-client: LocalHostCustodyLost', connectionReports: 0});
-      assert.deepEqual(refusal.events, []);
-      requireSends(0);
-      return {image: modelImage, fixture: 'controlled-loopback-query-endpoint-refusal', phases, calls, connections};
     }
     if (effect) {
       assert(custodyOptions && effectPolicy);
