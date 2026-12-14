@@ -851,6 +851,7 @@ test('ordinary Local advances the same Result clock in order and refuses regress
 for (const [condition, refusedBody] of [
   ['future floor', Buffer.from('2099-01-01T00:00:00.000Z')],
   ['damaged record', Buffer.of(0xff)],
+  ['malformed timestamp', Buffer.from('not-a-timestamp')],
   ['record over its read limit', Buffer.alloc(65, 0x20)],
 ]) {
   test(`ordinary Local keeps an unreadable Result clock (${condition}) without opening a delivery`, async t => {
@@ -1071,6 +1072,59 @@ for (const applied of [false, true]) {
   });
 }
 
+test('ordinary Local keeps an uncertain clock commit fenced until the owner reopens', async t => {
+  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-unconfirmed-'));
+  let client, armed = false;
+  const observe = loseOriginalRecordCommit(t, stateDir, 'trusted_clock', false, () => armed);
+  t.after(async () => {
+    try { await client?.close(); }
+    finally { await rm(stateDir, {recursive: true, force: true}); }
+  });
+
+  function usage() {
+    const database = new DatabaseSync(storePath(stateDir), {readOnly: true});
+    try {
+      return database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('delivery_attempt', 'manifest_read_grant_use')
+        ORDER BY namespace, record_key`).all();
+    } finally { database.close(); }
+  }
+
+  client = await open({stateDir});
+  const run = await client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  const start = Date.now();
+  t.mock.timers.enable({apis: ['Date'], now: start});
+  const result = run.result('answer');
+  assert.equal((await result.describe()).resultName, 'answer');
+  const [original] = publicationClockRows(stateDir);
+  const originalUses = usage();
+  assert.deepEqual(originalUses.map(row => row.namespace), ['manifest_read_grant_use']);
+
+  armed = true;
+  for (const at of [20, 30]) {
+    t.mock.timers.setTime(start + at);
+    await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+    assert.deepEqual(observe(), {writes: 1, faults: 1});
+    assert.deepEqual(publicationClockRows(stateDir), [original]);
+    assert.deepEqual(usage(), originalUses);
+  }
+
+  await client.close();
+  client = await open({stateDir});
+  const retained = await client.attach(run.ref);
+  t.mock.timers.setTime(start + 10);
+  assert.equal((await retained.result('answer').describe()).resultName, 'answer');
+  const [confirmed, extra] = publicationClockRows(stateDir);
+  assert.equal(extra, undefined);
+  assert.equal(confirmed.record_key, original.record_key);
+  assert.equal(confirmed.revision, original.revision + 1);
+  assert.equal(Buffer.from(confirmed.body).toString(), new Date(start + 10).toISOString());
+  assert.deepEqual(observe(), {writes: 2, faults: 1});
+  assert.deepEqual(usage().map(row => row.namespace), ['manifest_read_grant_use', 'manifest_read_grant_use']);
+  assertSourceRuntimeReceiptCurrent(coherence);
+});
+
 for (const applied of [false, true]) {
   test(`ordinary Local observes manifest use when its COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-manifest-use-reply-'));
@@ -1160,4 +1214,189 @@ test('funded adopted but undispatched preparations retire after journal write fa
   assertSourceRuntimeReceiptCurrent(coherence);
   if(successful) await rm(stateDir,{recursive:true,force:true});
  }
+});
+
+test('ordinary Local cold opening defers all clock reads to the selected Result', async t => {
+  const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-clock-selection-'));
+  const stateDir = join(scratch, 'host');
+  let session, database, passed = false;
+  t.after(async () => {
+    database?.close();
+    try { await session?.close(); }
+    finally {
+      if (passed) await rm(scratch, {recursive: true, force: true});
+      else t.diagnostic(`retained root: ${scratch}`);
+    }
+  });
+
+  session = await openPublicationFaultHost(stateDir);
+  const run = await session.client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  assert.equal((await run.result('answer').describe()).resultName, 'answer');
+  await session.close();
+  session = undefined;
+
+  const path = storePath(stateDir);
+  database = new DatabaseSync(path);
+  const clocks = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock' ORDER BY record_key");
+  const insert = database.prepare("INSERT INTO actql_records (namespace, record_key, revision, body) VALUES ('trusted_clock', ?, 0, ?)");
+  const [selected, unexpected] = clocks.all();
+  assert.ok(selected);
+  assert.equal(unexpected, undefined);
+  const unrelatedKeys = Array.from({length: 8}, (_, index) =>
+    'sha256:' + createHash('sha256').update('unrelated-clock-' + index).digest('hex'));
+  for (const key of unrelatedKeys) assert.equal(insert.run(key, Buffer.from('invalid clock')).changes, 1);
+  const originals = clocks.all();
+  assert.equal(originals.length, 9);
+
+  const reads = [];
+  const prepare = DatabaseSync.prototype.prepare;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+    const statement = Reflect.apply(prepare, this, [sql]);
+    if (this.location() === path && /^SELECT\b/iu.test(sql) && /\bactql_records\b/u.test(sql)) {
+      for (const method of ['get', 'all', 'iterate']) {
+        statement[method] = new Proxy(statement[method], {
+          apply(read, receiver, parameters) {
+            const [bindings, key] = parameters;
+            const namespace = typeof bindings === 'object' && bindings !== null ? bindings['?1'] : bindings;
+            const recordKey = typeof bindings === 'object' && bindings !== null ? bindings['?2'] : key;
+            if (namespace === 'trusted_clock' || /['"]trusted_clock['"]/u.test(sql)) {
+              reads.push({method, key: recordKey ?? null});
+            }
+            return Reflect.apply(read, receiver, parameters);
+          },
+        });
+      }
+    }
+    return statement;
+  });
+
+  session = await openPublicationFaultHost(stateDir);
+  const retained = await session.client.attach(run.ref);
+  assert.deepEqual(reads, [], 'cold open and attach read no clock rows');
+  assert.deepEqual(clocks.all(), originals);
+  assert.equal((await retained.result('answer').describe()).resultName, 'answer');
+  assert.ok(reads.length > 0, 'the observer sees the selected clock lookup');
+  assert.deepEqual([...new Set(reads.map(row => row.key))], [selected.record_key]);
+  assert.deepEqual(clocks.all().filter(row => unrelatedKeys.includes(row.record_key)),
+    originals.filter(row => unrelatedKeys.includes(row.record_key)));
+  t.diagnostic(`cold reads 0, selected point reads ${reads.length}, unrelated clocks ${unrelatedKeys.length}`);
+  passed = true;
+});
+
+test('ordinary Local observes a same-size valid replacement of the confirmed Result clock', async t => {
+  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-replacement-'));
+  let client;
+  t.after(async () => {
+    try { await client?.close(); }
+    finally { await rm(stateDir, {recursive: true, force: true}); }
+  });
+
+  client = await open({stateDir});
+  const run = await client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  const start = Date.now();
+  t.mock.timers.enable({apis: ['Date'], now: start});
+  const result = run.result('answer');
+  assert.equal((await result.describe()).resultName, 'answer');
+  const [original, unexpected] = publicationClockRows(stateDir);
+  assert.ok(original);
+  assert.equal(unexpected, undefined);
+
+  const publication = new DatabaseSync(storePath(stateDir));
+  const replacement = Buffer.from(new Date(start + 2).toISOString());
+  t.after(() => publication.close());
+  assert.equal(replacement.byteLength, original.body.byteLength);
+  assert.equal(publication.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'trusted_clock' AND record_key = ?")
+    .run(replacement, original.record_key).changes, 1);
+  const replaced = publicationClockRows(stateDir);
+  assert.deepEqual(replaced.map(row => [row.record_key, row.revision, Buffer.from(row.body)]),
+    [[original.record_key, original.revision, replacement]]);
+  const grantUsage = publication.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'manifest_read_grant_use' ORDER BY record_key");
+  const before = grantUsage.all();
+  assert.equal(before.length, 1);
+
+  t.mock.timers.setTime(start + 1);
+  await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+  const refused = await run.status();
+  assert.equal(refused.status, 'succeeded');
+  assert.equal(refused.result_availability.answer.state, 'unknown');
+  assert.equal(refused.result_availability.answer.reason, 'clock_uncertain');
+  assert.deepEqual(publicationClockRows(stateDir), replaced);
+  assert.deepEqual(grantUsage.all(), before);
+
+  t.mock.timers.setTime(start + 3);
+  assert.equal((await result.describe()).resultName, 'answer');
+  assert.deepEqual(publicationClockRows(stateDir).map(row => [row.record_key, row.revision, Buffer.from(row.body)]),
+    [[original.record_key, original.revision + 1, Buffer.from(new Date(start + 3).toISOString())]]);
+  assert.equal(grantUsage.all().length, 2);
+  await client.close();
+  client = undefined;
+  assertSourceRuntimeReceiptCurrent(coherence);
+});
+
+test('Local confirms an advanced clock without reading it again after its successful COMMIT', async t => {
+  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-clock-commit-selection-'));
+  let client;
+  t.after(async () => {
+    try { await client?.close(); }
+    finally { await rm(stateDir, {recursive: true, force: true}); }
+  });
+  const path = storePath(stateDir);
+  const {prepare, exec} = DatabaseSync.prototype;
+  const writes = new WeakSet();
+  const operations = [];
+  function namespaceOf(parameters) {
+    const [binding] = parameters;
+    return typeof binding === 'object' && binding !== null ? binding['?1'] : binding;
+  }
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+    const statement = Reflect.apply(prepare, this, [sql]);
+    if (this.location() !== path) return statement;
+    const observe = (method, predicate, capture) => {
+      statement[method] = new Proxy(statement[method], {
+        apply(action, receiver, parameters) {
+          const value = Reflect.apply(action, receiver, parameters);
+          if (namespaceOf(parameters) === 'trusted_clock' && predicate(value)) capture();
+          return value;
+        },
+      });
+    };
+    if (/^SELECT\b/iu.test(sql) && /\bactql_records\b/u.test(sql)) {
+      for (const method of ['get', 'all', 'iterate']) {
+        observe(method, () => true, () => operations.push('read'));
+      }
+    } else if (sql === localSqliteFormat.replaceRecord) {
+      observe('run', value => Number(value.changes) === 1, () => {
+        operations.push('write');
+        writes.add(this);
+      });
+    }
+    return statement;
+  });
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    const value = Reflect.apply(exec, this, [sql]);
+    if (sql === 'COMMIT' && writes.delete(this)) operations.push('commit');
+    return value;
+  });
+
+  client = await open({stateDir});
+  const run = await client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  const start = Date.now();
+  t.mock.timers.enable({apis: ['Date'], now: start});
+  const result = run.result('answer');
+  assert.equal((await result.describe()).resultName, 'answer');
+  const original = publicationClockRows(stateDir);
+
+  operations.length = 0;
+  t.mock.timers.setTime(start + 1);
+  assert.equal((await result.describe()).resultName, 'answer');
+  assert.ok(operations.includes('read'), 'the observer sees the original clock read');
+  assert.deepEqual(operations.filter(operation => operation !== 'read'), ['write', 'commit']);
+  assert.equal(operations.at(-1), 'commit', 'the successful write is not a second wire admission');
+  const persisted = publicationClockRows(stateDir);
+  assert.deepEqual(persisted.map(row => [row.record_key, row.revision, Buffer.from(row.body).toString()]),
+    [[original[0].record_key, original[0].revision + 1, new Date(start + 1).toISOString()]]);
+  t.diagnostic(`clock journal operations: ${operations.join(', ')}`);
 });
