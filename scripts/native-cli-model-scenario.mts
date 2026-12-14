@@ -92,7 +92,7 @@ type ModelInvocation<Image extends {role: string}> = {
   environment: NodeJS.ProcessEnv; runtimeSha256: string; assets: ModelAssets; records: {push(record: CommandRecord): unknown};
   joinedFile?: boolean; terminal?: ModelTerminal | null; referenceControl?: boolean;
   dependent?: DependentMode | null; fileModelEffect?: boolean; includeReview?: boolean; standardProviderPair?: boolean;
-  standardApiMode?: StandardProviderApiMode; mismatchedProviderKind?: boolean;
+  standardApiMode?: StandardProviderApiMode; mismatchedProviderKind?: boolean; queryEndpoint?: boolean;
 };
 type Custody = Awaited<ReturnType<typeof inspectNativeModelCustody>>;
 type ChatRequest = {model: string; messages?: readonly {role: unknown; content: unknown}[]};
@@ -114,7 +114,8 @@ type CommandFailure = {
   pid?: number; code?: string | number; exitCode?: number | null; signal?: string | null;
   stdout?: string; stderr?: string; killed?: boolean;
 };
-type CommandOptions = {cwd?: string; config?: readonly string[]; expectedFailure?: ExpectedFailure};
+type CommandOptions = {cwd?: string; config?: readonly string[]; expectedFailure?: ExpectedFailure;
+  connectionReports?: number};
 type ModelCommand = Phase & {stdout: string} & Omit<ReturnType<typeof splitNativeModelConfirmations>, 'timing'>;
 type ReplyReceipt = {content: string; bytes: number; status: number; eof: true};
 type Delivery = Parameters<typeof requireNativeJoinedDelivery>[0];
@@ -553,7 +554,7 @@ export function requireNativeModelCommandFailure(timing: string, expected: Expec
 export async function observeInstalledNativeModel<Image extends {role: string}>({root, binary, modelImage, prepareProject,
   environment, runtimeSha256, assets, records, joinedFile = false, terminal = null, referenceControl = false,
   dependent = null, fileModelEffect = false, includeReview = false, standardProviderPair = false,
-  standardApiMode, mismatchedProviderKind = false}: ModelInvocation<Image>) {
+  standardApiMode, mismatchedProviderKind = false, queryEndpoint = false}: ModelInvocation<Image>) {
   assert(!includeReview || joinedFile);
   assert(!standardProviderPair || joinedFile);
   assert(!mismatchedProviderKind || (standardApiMode && !joinedFile && !dependent));
@@ -701,7 +702,8 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       const address = server.address();
       const selection = selections.find(selection => selection.provider === id);
       assert(selection);
-      endpoints.set(id, `https://127.0.0.1:${(address as import('node:net').AddressInfo).port}${modelRequestPath(selection)}`);
+      const route = modelRequestPath(selection) + (queryEndpoint ? '?mode=extra' : '');
+      endpoints.set(id, `https://127.0.0.1:${(address as import('node:net').AddressInfo).port}${route}`);
     }
     if (dependent || standardProviderPair) {
       assert.equal(providers.length, 2);
@@ -729,7 +731,7 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
     const custodyOptions = joined || terminal || effect ?
       await modelCustodyOptions(project, originals, joined ? 2 : 1) : null;
     async function cli(phase: string, args: readonly string[],
-      {cwd = project, config = configuration, expectedFailure}: CommandOptions = {}): Promise<ModelCommand> {
+      {cwd = project, config = configuration, expectedFailure, connectionReports}: CommandOptions = {}): Promise<ModelCommand> {
       const record: CommandRecord = {phase, args, physicalRequests: calls.length};
       records.push(record);
       const confirmations = ((joined || terminal) && phase === 'run-1') || (effect && phase === 'run');
@@ -760,6 +762,13 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       const nativeTiming = expectedFailure ? requireNativeModelCommandFailure(timing, expectedFailure) : timing;
       if (expectedFailure) assert.equal(record.stdout, '');
       const groups = nativeProjectAcceptanceObservations(nativeTiming);
+      if (connectionReports !== undefined) {
+        const prefix = 'ACTQL_PROFILE ';
+        const connections = nativeTiming.split('\n').filter(line => line.startsWith(prefix))
+          .map(line => JSON.parse(line.slice(prefix.length)) as {mode: string; connection?: string})
+          .filter(row => row.mode === 'LOCAL' && row.connection !== undefined);
+        assert.equal(connections.length, connectionReports, phase);
+      }
       assert.equal(groups.length, 1);
       assert.equal(groups[0].pid, record.pid);
       const phaseRows = record.stderr.split('\n').filter(line => line.startsWith('ACTQL_NATIVE_PHASE '))
@@ -822,6 +831,15 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       assert.deepEqual(refusal.events, []);
       requireSends(0);
       return {image: modelImage, fixture: 'controlled-loopback-provider-kind-mismatch', phases, calls, connections};
+    }
+    if (queryEndpoint) {
+      const file = 'query-endpoint.json';
+      await write(join(project, file), program(selections[0].taskId, 1));
+      const refusal = await cli('run-query-endpoint', ['run', file, '--format', 'json'],
+        {expectedFailure: 'actql-native-client: LocalHostCustodyLost', connectionReports: 0});
+      assert.deepEqual(refusal.events, []);
+      requireSends(0);
+      return {image: modelImage, fixture: 'controlled-loopback-query-endpoint-refusal', phases, calls, connections};
     }
     if (effect) {
       assert(custodyOptions && effectPolicy);
@@ -1156,6 +1174,12 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       const n = index + 1;
       const {file} = scenario;
       await write(join(project, file), scenario.program);
+      if (standardProviderPair && n === 1) {
+        const humanCheck = await cli('check-connection-report', ['check', file, '--format', 'json'],
+          {connectionReports: 1});
+        assert.deepEqual(humanCheck.events, []);
+        requireSends(sends);
+      }
       const checked = await cli(`check-${n}`, ['check', file, '--format', 'json', '--json']);
       const check = JSON.parse(checked.stdout);
       assert.equal(check.outcome, 'completed');

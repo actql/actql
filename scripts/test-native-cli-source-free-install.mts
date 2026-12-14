@@ -2014,8 +2014,12 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       const standardProviderMismatch = requireDependentModel ?
         await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-provider-kind-mismatch'),
           standardApiMode: 'anthropic-messages', mismatchedProviderKind: true}) : undefined;
+      const queryEndpointRefusal = requireDependentModel ?
+        await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-query-endpoint-refusal'),
+          queryEndpoint: true}) : undefined;
       return {...standalone, joined, named, fileEffect, ...(requireModelTerminal ? {terminal} : {}),
-        ...(requireDependentModel ? {dependent, standardProviders, standardProviderFailures, standardProviderMismatch} : {})};
+        ...(requireDependentModel ? {dependent, standardProviders, standardProviderFailures,
+          standardProviderMismatch, queryEndpointRefusal} : {})};
     });
     const journalExhaustion = await phase('journal-exhaustion', async () => observeNativeJournalExhaustion({project: join(root, 'journal-exhaustion'),
       cli, assets: numericAssets, libraries: numericLibraries, environment: env, runtimeWire}));
