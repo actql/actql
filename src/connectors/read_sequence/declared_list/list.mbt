@@ -21,6 +21,40 @@ pub(all) struct Column {
 }
 
 ///|
+pub type ColumnProjection = (RowInput, @contract.Contract) -> Result[
+  @admitted.CheckedValue,
+  ListIssue,
+]
+
+///|
+pub type RowCheck = (@decode.ObjectView) -> Result[Unit, ListIssue]
+
+///|
+pub fn column(
+  name : String,
+  primitive : @contract.Primitive,
+  path : Array[String],
+  nullable~ : Bool = true,
+) -> Column {
+  {
+    name,
+    contract: @contract.primitive(primitive, nullable~),
+    source: At(path),
+  }
+}
+
+///|
+pub fn derived_column(
+  name : String,
+  primitive : @contract.Primitive,
+  project : ColumnProjection,
+  nullable~ : Bool = true,
+) -> Column {
+  let contract = @contract.primitive(primitive, nullable~)
+  { name, contract, source: Derived(row => project(row, contract)), }
+}
+
+///|
 pub(all) enum CursorSpec {
   TokenAt(Array[String])
   FlaggedToken(flag_at~ : Array[String], token_at~ : Array[String])
@@ -36,7 +70,7 @@ pub(all) struct ListSpec[B] {
   unique_key : String?
   errors : Map[String, String]
   check_page : ((B, @decode.ObjectView) -> Result[Unit, ListIssue])?
-  check_row : ((@decode.ObjectView) -> Result[Unit, ListIssue])?
+  check_row : RowCheck?
 }
 
 ///|

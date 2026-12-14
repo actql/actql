@@ -42,37 +42,10 @@ fn notion_user_issue(issue : @list.ListIssue) -> NotionUserListIssue {
 }
 
 ///|
-fn user_contract(name : String) -> @contract.Contract {
-  @contract.primitive(StringType, nullable=name != "id")
-}
-
-///|
-let notion_users : @list.ListSpec[Unit] = {
-  resource: "users",
-  request: {
-    path: "/v1/users",
-    operation: "notion:users:list",
-    fixed: [],
-    size_arg: "page_size",
-    cursor_arg: "start_cursor",
-  },
-  rows_at: ["results"],
-  cursor: FlaggedToken(flag_at=["has_more"], token_at=["next_cursor"]),
-  columns: [
-    { name: "id", contract: user_contract("id"), source: At(["id"]), },
-    { name: "name", contract: user_contract("name"), source: At(["name"]), },
-    { name: "type", contract: user_contract("type"), source: At(["type"]), },
-    {
-      name: "email",
-      contract: user_contract("email"),
-      source: Derived(notion_user_email),
-    },
-  ],
-  unique_key: Some("id"),
-  errors: {},
-  check_page: None,
-  check_row: Some(check_notion_user),
-}
+let notion_users : @list.ListSpec[Unit] = notion_users_list(
+  notion_user_email,
+  check_row=Some(check_notion_user),
+)
 
 ///|
 pub fn notion_user_list_column_names() -> Array[String] {
@@ -114,6 +87,7 @@ fn check_notion_user_variant(
 ///|
 fn notion_user_email(
   row : @list.RowInput,
+  contract : @contract.Contract,
 ) -> Result[@admitted.CheckedValue, @list.ListIssue] {
   let email = if text_is(row.object, "type", "person") &&
     @decode.lookup(row.object, "person") is Some(person) &&
@@ -122,7 +96,6 @@ fn notion_user_email(
   } else {
     None
   }
-  let contract = user_contract("email")
   guard email is Some(email) else {
     return Ok(@admitted.checked_null_value(contract).unwrap())
   }
@@ -160,7 +133,7 @@ pub fn project_notion_user_list(
     @decode.open_object(details) is Ok(_) &&
     @decode.lookup(root, "results") is Some(results) &&
     @decode.array_length(results) is Some(count) &&
-    count <= 100 else {
+    count <= notion_users_list_page_limit else {
     return Err(InvalidResponse)
   }
   @list.read_page(

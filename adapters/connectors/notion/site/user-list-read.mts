@@ -7,20 +7,12 @@ import {requestTarget} from '../../../host-common/http-exchange.mjs';
 import {captureRestSourceRead, restSourcePageRequest} from '../../../host-node/rest-source-request.mjs';
 import type {RestSourceRead} from '../../../host-node/rest-source-request.mjs';
 import type {RestReadOriginal} from '../../../host-node/rest-read-original.mjs';
-import userListRequest from '../../../../src/connectors/notion/user-list-request.json' with {type: 'json'};
+import {notionUserListOperation, notionUserListRequest as userListRequest} from './user-list-read-wire.generated.mjs';
 
-// Immutable provider-authored DATA. Production captures its request snapshot
-// under the original Source initializer; importing this asset issues no grant.
-Object.freeze(userListRequest.read.pageSize);
-Object.freeze(userListRequest.read.versionHeader);
-Object.freeze(userListRequest.read);
-Object.freeze(userListRequest.pagination.items);
-Object.freeze(userListRequest.pagination.next);
-Object.freeze(userListRequest.pagination);
-export const NOTION_USER_LIST_REQUEST = Object.freeze(userListRequest);
+export const NOTION_USER_LIST_REQUEST = userListRequest;
 const cursorParameter = userListRequest.pagination.parameter;
 
-export const NOTION_USER_LIST_OPERATION = 'notion:users:list';
+export const NOTION_USER_LIST_OPERATION = notionUserListOperation;
 // Reviewed vendor request version, not an ActQL identity/version authority.
 export const NOTION_USER_LIST_API_VERSION = userListRequest.read.versionHeader.value;
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};

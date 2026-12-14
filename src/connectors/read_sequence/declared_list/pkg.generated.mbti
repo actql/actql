@@ -14,7 +14,11 @@ pub fn accept_page(@read_sequence.ReadSequence, Page) -> @read_sequence.Step
 
 pub fn admit_response(Bytes, Int32, Int32, Int32) -> Result[PageInput, ListIssue]
 
+pub fn column(String, @value_contract.Primitive, Array[String], nullable? : Bool) -> Column
+
 pub fn[B] column_names(ListSpec[B]) -> Array[String]
+
+pub fn derived_column(String, @value_contract.Primitive, (RowInput, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue], nullable? : Bool) -> Column
 
 pub fn[B] facts_wire(ListSpec[B]) -> String
 
@@ -112,5 +116,8 @@ pub struct RowInput {
 }
 
 // Type aliases
+pub type ColumnProjection = (RowInput, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue]
+
+pub type RowCheck = (@decode_core.ObjectView) -> Result[Unit, ListIssue]
 
 // Traits

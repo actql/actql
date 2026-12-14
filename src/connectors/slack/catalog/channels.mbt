@@ -131,56 +131,50 @@ fn channel_created(
 }
 
 ///|
-fn channel_columns() -> Array[@list.Column] {
-  let count = @contract.primitive(Signed64Type, nullable=true)
-  let timestamp = @contract.primitive(TimestampType, nullable=true)
-  [
-    column("id", StringType, ["id"], nullable=false),
-    column("name", StringType, ["name"]),
-    column("topic", StringType, ["topic", "value"]),
-    column("purpose", StringType, ["purpose", "value"]),
-    {
-      name: "member_count",
-      contract: count,
-      source: Derived(row => {
-        exact_channel_number(row, "num_members", "member_count", count, (
-          value,
-          contract,
-        ) => {
-          @admitted.recheck_runtime_value_usage(
-            @admitted.signed64_value(value),
-            contract,
-            { max_nodes: 1, max_depth: 1, max_text_bytes: 0, },
-          ).map(result => result.0)
-        })
-      }),
-    },
-    column("is_private", BooleanType, ["is_private"]),
-    column("is_archived", BooleanType, ["is_archived"]),
-    {
-      name: "created",
-      contract: timestamp,
-      source: Derived(row => {
-        exact_channel_number(
-          row, "created", "created", timestamp, channel_created,
-        )
-      }),
-    },
-  ]
+fn channel_member_count(
+  row : @list.RowInput,
+  contract : @contract.Contract,
+) -> Result[@admitted.CheckedValue, @list.ListIssue] {
+  exact_channel_number(row, "num_members", "member_count", contract, (
+    value,
+    contract,
+  ) => {
+    @admitted.recheck_runtime_value_usage(
+      @admitted.signed64_value(value),
+      contract,
+      { max_nodes: 1, max_depth: 1, max_text_bytes: 0, },
+    ).map(result => result.0)
+  })
 }
 
 ///|
-fn conversation_kind_value(
-  row : @decode.ObjectView,
-  labels : @contract.Contract,
+fn channel_created_at(
+  row : @list.RowInput,
+  contract : @contract.Contract,
 ) -> Result[@admitted.CheckedValue, @list.ListIssue] {
+  exact_channel_number(row, "created", "created", contract, channel_created)
+}
+
+///|
+let conversation_labels : @contract.Contract = @contract.string_enum_contract(
+  ["public_channel", "private_channel", "im", "mpim"],
+  { max_nodes: 8, max_depth: 2, max_text_bytes: 64, },
+  nullable=true,
+).unwrap()
+
+///|
+fn conversation_kind_value(
+  input : @list.RowInput,
+  _contract : @contract.Contract,
+) -> Result[@admitted.CheckedValue, @list.ListIssue] {
+  let row = input.object
   let im = @decode.lookup(row, "is_im") is Some(flag) &&
     @decode.boolean(flag) is Ok(true)
   let mpim = @decode.lookup(row, "is_mpim") is Some(flag) &&
     @decode.boolean(flag) is Ok(true)
   conversation_kind(row, im, mpim).map(kind => {
     match kind {
-      None => @admitted.checked_null_value(labels).unwrap()
+      None => @admitted.checked_null_value(conversation_labels).unwrap()
       Some(kind) => {
         let label = match kind {
           PublicChannel => "public_channel"
@@ -190,7 +184,7 @@ fn conversation_kind_value(
         }
         @admitted.checked_text_value(
           label,
-          @contract.with_nullability(labels, false),
+          @contract.with_nullability(conversation_labels, false),
         ).unwrap()
       }
     }
@@ -199,9 +193,10 @@ fn conversation_kind_value(
 
 ///|
 fn conversation_user(
-  row : @decode.ObjectView,
+  input : @list.RowInput,
   contract : @contract.Contract,
 ) -> Result[@admitted.CheckedValue, @list.ListIssue] {
+  let row = input.object
   guard @decode.lookup(row, "is_im") is Some(im) &&
     @decode.boolean(im) is Ok(true) else {
     return Ok(@admitted.checked_null_value(contract).unwrap())
@@ -221,26 +216,4 @@ fn conversation_user(
       )
     }
   }
-}
-
-///|
-fn conversation_columns() -> Array[@list.Column] {
-  let columns = channel_columns()
-  let string = @contract.primitive(StringType, nullable=true)
-  let labels = @contract.string_enum_contract(
-    ["public_channel", "private_channel", "im", "mpim"],
-    { max_nodes: 8, max_depth: 2, max_text_bytes: 64, },
-    nullable=true,
-  ).unwrap()
-  columns.push({
-    name: "kind",
-    contract: string,
-    source: Derived(row => conversation_kind_value(row.object, labels)),
-  })
-  columns.push({
-    name: "user",
-    contract: string,
-    source: Derived(row => conversation_user(row.object, string)),
-  })
-  columns
 }
