@@ -20,7 +20,7 @@ type ReadFailure = AcquisitionOpenError & {cause: {code: string};
 };
 
 test('actual TLS POST, same-handle GET and gzip partition feed the original Host capture', async t => {
-  const f = await snowflakeFixture(t);
+  const f = await snowflakeFixture(t, {pollDelayMs: 1});
   const bodies = [pending('slash/?雪%'), resultBody({handle: 'slash/?雪%', parts: [1, 1],
     rows: [['a1', decimal38, 'down']]}), Buffer.from('{"data":[["a2","0",null]]}')];
   const wire = [bodies[0], gzipSync(bodies[1]), gzipSync(bodies[2])];

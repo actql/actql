@@ -79,6 +79,7 @@ type ManagedReadInput<Member> = Readonly<{
   accountTargetRead?: boolean;
 }>;
 type ReadChildControls<Member> = Readonly<{
+  moon: object;
   ownerOf(member: Member): Readonly<{site: Site}>;
   recipeOf: RecipeOf<Member>;
   requireSynchronousEffectResource: SynchronousResource;
@@ -181,7 +182,7 @@ export function createInstalledRowEffectPhysicalOperation<Member extends Physica
           inputExtent: selected.inputExtent} as OwnedPhysicalOptions),
         assertCurrent, signal});
     }
-    const selected = selectInstalledEffectCredentialOperation(recipe, phase, credentialSlot);
+    const selected = selectInstalledEffectCredentialOperation(moon, recipe, phase, credentialSlot);
     const perRow = selected?.perRow ?? true;
     const operations = perRow ? recipe?.rowOperations : recipe?.memberOperations;
     const responseBytes = maxResponseBytes ?? selected?.maxResponseBytes;
@@ -217,7 +218,7 @@ export function createInstalledRowEffectPhysicalOperation<Member extends Physica
 }
 
 export function createInstalledRowEffectReadChild<Member extends MemberRef>({
-  ownerOf, recipeOf, requireSynchronousEffectResource, fail,
+  moon, ownerOf, recipeOf, requireSynchronousEffectResource, fail,
 }: ReadChildControls<Member>) {
   const reject: ReadChildControls<Member>['fail'] = fail;
   const managedReadChild = ({member, phase, physicalOperations, runInvocationCid,
@@ -242,7 +243,7 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
       slot?: string, project?: (response: unknown) => unknown, prepareOperations?: () => unknown) => {
       if (project !== undefined && (typeof project !== 'function' || nodeTypes.isProxy(project) ||
           nodeTypes.isAsyncFunction(project))) reject('ForeignInstalledEffectReadChild');
-      const selected = selectInstalledEffectCredentialOperation(recipe, phase, slot);
+      const selected = selectInstalledEffectCredentialOperation(moon, recipe, phase, slot);
       if (selected === undefined ||
           prepareOperations !== undefined && (typeof prepareOperations !== 'function' ||
             selected.maxTargetBytes === undefined || slot !== 'target')) reject('ForeignInstalledEffectReadChild');
@@ -366,7 +367,7 @@ export function createInstalledRowEffectReadOperations<Member extends StageMembe
       observed = await observe({authorizationForRow: read.authorizationForRow});
     } else {
       const recipe = recipeOf(member);
-      const slot = selectInstalledEffectCredentialOperation(recipe, phase, 'target');
+      const slot = selectInstalledEffectCredentialOperation(moon, recipe, phase, 'target');
       const operation = owned.targetRead!.operation;
       if (slot === undefined || slot.perRow === false || slot.resource !== undefined ||
           recipe!.rowOperations[slot.operationIndex]?.operation !== operation) {

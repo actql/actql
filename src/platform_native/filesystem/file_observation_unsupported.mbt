@@ -63,7 +63,7 @@ pub fn NativeFileObservation::command_component_member(
   _kind : Int32,
   _source : String,
   _manifest : String,
-  _digest : String,
+  _declared_sha256 : String,
 ) -> Result[NativeObservedComponentMember, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }

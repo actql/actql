@@ -55,6 +55,7 @@ static int actql_sync_root(actql_native_filesystem_root *root) {
   return fsync(root->fd);
 }
 
+#ifndef ACTQL_NATIVE_ROOT_RECLAIM
 ACTQL_FILESYSTEM_RECLAIM_LINKAGE
 int32_t actql_native_filesystem_reclaim_generation(
   actql_native_filesystem_root *root,
@@ -114,9 +115,12 @@ int32_t actql_native_filesystem_reclaim_generation(
   return 0;
 }
 
+#endif
+
 // Removes one exact empty directory below the root: 0 when removed or
 // already absent, 1 when another directory or a file holds the name, 3 when
 // it is not empty, -1 otherwise.
+#ifdef ACTQL_NODE_DIRECTORY_REMOVAL
 ACTQL_FILESYSTEM_RECLAIM_LINKAGE
 int32_t actql_native_filesystem_remove_directory(
   actql_native_filesystem_root *root,
@@ -168,6 +172,8 @@ int32_t actql_native_filesystem_remove_directory(
   }
   return 0;
 }
+
+#endif
 
 // Ordinary output basenames are not internal object identifiers. Preserve
 // their exact bytes and let the selected filesystem enforce its actual limit.

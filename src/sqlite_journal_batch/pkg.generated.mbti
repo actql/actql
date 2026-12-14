@@ -6,6 +6,10 @@ pub const BATCH_SLOTS : Int32 = 32
 
 pub const EXACT_BINDINGS_PER_ROW : Int32 = 4
 
+pub const NATIVE_BUSY_TIMEOUT_MS : Int32 = 5000
+
+pub const PUBLICATION_INDEX_NAMESPACE : String = "public_index"
+
 pub const SQLITE_DELETE_CAPACITY_USAGE : String = "DELETE FROM main.actql_capacity_usage WHERE namespace = ?1 AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4"
 
 pub const SQLITE_DELETE_RESERVATION : String = "DELETE FROM main.actql_capacity WHERE namespace = ?1 AND reservation_key = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4"
@@ -54,6 +58,8 @@ pub fn select(Int32, Int32) -> String
 
 pub fn select_exact_guards(Int32) -> String
 
+pub fn sqlite_contention(Int32) -> Bool
+
 // Errors
 
 // Types and methods
@@ -68,6 +74,22 @@ pub(all) struct ExactRow {
   key : String
   revision : Int64
   body : Bytes
+}
+
+pub(all) enum MutationIssue {
+  MutationBodyTooLarge
+  MutationCollision
+  MutationBusy
+  MutationSqlFailure
+  MutationUnexpectedCount
+  MutationReplyLost
+}
+
+pub(all) struct MutationStatement {
+  sql : Bytes
+  body_slot : Int32
+  revision_slot : Int32
+  revision : Int64
 }
 
 pub(all) enum PointRead {
@@ -86,6 +108,15 @@ pub(all) enum PointRowIssue {
   PointOriginalChanged
   PointBodyTooLarge
 }
+
+pub(all) enum RecordMutation {
+  InsertRecord
+  ReplaceRecord(Int64)
+  RemoveRecord(Int64)
+}
+pub fn RecordMutation::admit(Self, Int64, Int64) -> Result[Unit, MutationIssue]
+pub fn RecordMutation::outcome(Self, Int32, Int32, Int64, Bool, Bool) -> Result[Int64, MutationIssue]
+pub fn RecordMutation::select(Self) -> MutationStatement
 
 pub(all) enum RowIssue {
   BodyTooLarge

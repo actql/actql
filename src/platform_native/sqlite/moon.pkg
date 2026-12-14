@@ -19,6 +19,7 @@ options(
     "record_scan_native.mbt": [ "native" ],
     "record_read_cursor_native.mbt": [ "native" ],
     "point_read_native.mbt": [ "native" ],
+    "record_write_native.mbt": [ "native" ],
     "journal_capacity_native.mbt": [ "native" ],
     "journal_body_batch_native.mbt": [ "native" ],
     "journal_body_batch_native_wbtest.mbt": [ "native" ],

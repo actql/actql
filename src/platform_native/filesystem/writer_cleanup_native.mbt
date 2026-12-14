@@ -69,17 +69,11 @@ fn Writer::cleanup_failure(
 }
 
 ///|
-fn Writer::cancel_name(
-  self : Writer,
-  final_name : Bool,
-  generation : (UInt64, UInt64, Int64),
+fn writer_file_observation(
+  error : Int32,
   observation : FixedArray[UInt64],
-) -> Result[Unit, NativeFilesystemIssue] {
-  if !writer_cleanup_name_pending_ffi(self, final_name) {
-    return Ok(())
-  }
-  let error = writer_stat_cleanup_name_once_ffi(self, final_name, observation)
-  let observed = if error == 0 {
+) -> Result[(Bool, UInt64, UInt64, Int64), Int32] {
+  if error == 0 {
     Ok(
       (
         observation[0] != 0UL,
@@ -91,10 +85,25 @@ fn Writer::cancel_name(
   } else {
     Err(error)
   }
+}
+
+///|
+fn Writer::cancel_name(
+  self : Writer,
+  final_name : Bool,
+  generation : (UInt64, UInt64, Int64),
+  observation : FixedArray[UInt64],
+) -> Result[Unit, NativeFilesystemIssue] {
+  if !writer_cleanup_name_pending_ffi(self, final_name) {
+    return Ok(())
+  }
+  let error = writer_stat_cleanup_name_once_ffi(self, final_name, observation)
   match
-    @physical_operations.select_file_removal(generation, observed, error => {
-      error == filesystem_missing_errno_ffi()
-    }) {
+    @physical_operations.select_file_removal(
+      generation,
+      writer_file_observation(error, observation),
+      error => error == filesystem_missing_errno_ffi(),
+    ) {
     Ok(AlreadyAbsent) => ()
     Ok(RemoveOriginal) => {
       let failure = writer_remove_cleanup_name_once_ffi(self, final_name)

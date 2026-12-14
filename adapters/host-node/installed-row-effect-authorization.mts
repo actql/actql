@@ -83,8 +83,8 @@ export function createInstalledRowEffectCapability<Member extends MemberRef>({
     const {connectorRegistration, connectorRevision, runtimeBundleCid, bindingCid, connection, owned,
       updateWriteSlot} = ownerOf(member);
     const recipe = member.kind === 'upsert' ? recipeOf(member) : undefined;
-    const absent = selectInstalledEffectCredentialOperation(recipe, 'write', 'absent');
-    const present = selectInstalledEffectCredentialOperation(recipe, 'write', 'present');
+    const absent = selectInstalledEffectCredentialOperation(moon, recipe, 'write', 'absent');
+    const present = selectInstalledEffectCredentialOperation(moon, recipe, 'write', 'present');
     return Object.freeze({
     identity: cid({
       version: CAPABILITY_VERSION,
