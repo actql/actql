@@ -4,7 +4,7 @@ import {ledgerUsageSnapshot} from '../host-common/runtime-core.mjs';
 // whole-Run physical Ledger proof; the dispatcher must adopt these same owners.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp, open, readFile, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -12,6 +12,8 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {interceptPublicationDirectorySync, openCombinedWorkspaceContent} from
+  './fixtures/workspace-combined-content-store.fixture.mjs';
 import {runGeneratedContentPrefix, identifyGeneratedContentInput} from './generated-content-write.mjs';
 import {issueStoredGeneratedContent, retainGeneratedContentEvidence} from './generated-content-holding.mjs';
 import {publishCompletedEffectFreeRun} from '../host-common/completed-run-publication.mjs';
@@ -123,13 +125,14 @@ function preparation(options) {
 
 async function fixture(t, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-content-write-'));
-  const configuration = {directory, storeAuthorityCid: token('1'),
-    capacityBytes: options.capacityBytes ?? 65536,
+  const configuration = {directory, capacityBytes: options.capacityBytes ?? 65536,
     maxObjectBytes: options.maxObjectBytes ?? 8192, maxObjects: options.maxObjects ?? 20,
-    maxContractNodes: 1000, maxContractDepth: 32,
-    privateEvidenceKey: Buffer.alloc(32, 7)};
-  let store = await openLocalPublicationStore(configuration, runtime.publicationControl,
-  options.durability?.(directory));
+    maxContractNodes: 1000, maxContractDepth: 32};
+  const openStore = options.standalone
+    ? () => openLocalPublicationStore({...configuration, storeAuthorityCid: token('1'),
+      privateEvidenceKey: Buffer.alloc(32, 7)}, runtime.publicationControl)
+    : () => openCombinedWorkspaceContent(configuration);
+  let store = await openStore();
   let prefix;
   let writer;
   let funded;
@@ -166,10 +169,10 @@ async function fixture(t, options = {}) {
   const encoder = control.encoder(barrier, options.generationLimits ?? generationLimits);
   const input = control.bindInput(barrier, output, encoder);
   writer = store.createPreparedObjectWriter(128);
-  return {store, input, encoder, writer, prefix, prepared, ledger, capacity,
+  return {directory, store, input, encoder, writer, prefix, prepared, ledger, capacity,
     async reopenStore() {
       await store.close();
-      store = await openLocalPublicationStore(configuration, runtime.publicationControl);
+      store = await openStore();
       // This test helper reopens only an already-sealed/adopted byte writer.
       // It never forgets provisional or failed cleanup custody.
       assert.equal(writer.status().reservationHeld, false);
@@ -253,7 +256,7 @@ test('prefix transport refuses rollback or overflowing work instead of returning
 });
 
 test('actual stored Content closes only its compiled Run component and preserves byte lifetime', async t => {
-  const value = await fixture(t, {capacityBytes: 262144, maxObjectBytes: 65536, maxObjects: 100, funded: true});
+  const value = await fixture(t, {capacityBytes: 262144, maxObjectBytes: 65536, maxObjects: 100, funded: true, standalone: true});
   const policy = {kind: 'data_policy',
     cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563',
     wire: '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}'};
@@ -680,7 +683,7 @@ test('Content transport writes the actual filtered completion with exact bytes a
     {quantum: 7, format: 'csv', empty: true, expected: 'id,p\r\n'},
   ]) {
     await t.test(`${format} ${empty ? 'empty' : 'filtered'} export quantum ${quantum}`, async t => {
-      const value = await fixture(t, {format, empty});
+      const value = await fixture(t, {format, empty, standalone: true});
       const rowCount = empty ? 0 : 2;
       const mediaType = format === 'csv' ? 'text/csv' : 'application/x-ndjson';
       let used = 0;
@@ -722,7 +725,7 @@ test('Content transport writes the actual filtered completion with exact bytes a
           media_type: mediaType, name: `selected.${format}`,
           row_count: rowCount, size_bytes: Buffer.byteLength(expected)});
         if (format === 'jsonl' && !empty && quantum === 1) {
-          const foreign = await fixture(t);
+          const foreign = await fixture(t, {standalone: true});
           await writeOriginalContent({...foreign,
             remainingWork: () => 10000, chargeWork: () => true});
           const equalCandidate = control.candidate(foreign.encoder, binding, referenceLimits);
@@ -815,6 +818,8 @@ test('Content input identity work shortage and cancellation retain the original 
   }
 });
 
+// The transport cases below never seal an object. Store usage is precisely
+// the outstanding reservation, and writer status identifies its owner.
 test('Content transport requires the actual typed empty completion', async t => {
   const value = await fixture(t, {empty: true});
   let used = 0;
@@ -825,7 +830,7 @@ test('Content transport requires the actual typed empty completion', async t => 
   assert.equal(completed.sizeBytes, 0);
   assert.equal(completed.contentCid, hash(''));
   await value.writer.cancel();
-  assert.equal(value.store.status().reservedBytes, 0);
+  assert.equal(value.store.status().storedBytes, 0);
   await assert.rejects(control.writeInput({}, 100, () => assert.fail('work charged'),
     undefined, {append: () => assert.fail('bytes offered')}), /Foreign Content input/u);
 });
@@ -846,11 +851,11 @@ test('Content transport retains the original sink reservation after cancellation
   /cancel after a real sink append/u);
   assert.ok(used > 0);
   assert.ok(appended > 0);
-  assert.equal(value.store.status().reservedBytes, 128);
+  assert.equal(value.store.status().storedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   await value.writer.cancel();
-  assert.equal(value.store.status().reservedBytes, 0);
+  assert.equal(value.store.status().storedBytes, 0);
 });
 
 test('Content transport refuses an exhausted allowance without refunding work', async t => {
@@ -861,11 +866,11 @@ test('Content transport refuses an exhausted allowance without refunding work', 
     chargeWork: delta => { used += delta; return used <= 2; }}),
   {code: 'GeneratedContentWorkLimit'});
   assert.equal(used, 2);
-  assert.equal(value.store.status().reservedBytes, 128);
+  assert.equal(value.store.status().storedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   await value.writer.cancel();
-  assert.equal(value.store.status().reservedBytes, 0);
+  assert.equal(value.store.status().storedBytes, 0);
 });
 
 test('Content transport charges a failed encoder poll before refusing completion', async t => {
@@ -876,25 +881,24 @@ test('Content transport charges a failed encoder poll before refusing completion
     chargeWork: delta => { used += delta; return true; }}),
   {code: 'GeneratedContentEncodingFailed'});
   assert.ok(used > 0, 'the failing poll itself reports consumed work');
-  assert.equal(value.store.status().reservedBytes, 128);
+  assert.equal(value.store.status().storedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   await value.writer.cancel();
-  assert.equal(value.store.status().reservedBytes, 0);
+  assert.equal(value.store.status().storedBytes, 0);
 });
 
 test('Content sink failure retains capacity through failed cleanup and exact retry', async t => {
   let failCleanup = false;
-  const value = await fixture(t, {durability: directory => ({
-    async syncDirectory(path) {
-      if (failCleanup && path === join(directory, 'staging')) {
-        failCleanup = false;
-        throw Object.assign(new Error('original sink cleanup not durable'), {code: 'EIO'});
-      }
-      const handle = await open(path, 'r');
-      try { await handle.sync(); } finally { await handle.close(); }
-    },
-  })});
+  const value = await fixture(t);
+  const staging = join(value.directory, 'publication', 'staging');
+  interceptPublicationDirectorySync(t, value.directory, async (path, sync) => {
+    if (failCleanup && path === staging) {
+      failCleanup = false;
+      throw Object.assign(new Error('original sink cleanup not durable'), {code: 'EIO'});
+    }
+    await sync();
+  });
   const originalFailure = new Error('sink failed after actual append');
   let used = 0;
   const writer = {async append(piece) {
@@ -906,17 +910,17 @@ test('Content sink failure retains capacity through failed cleanup and exact ret
     chargeWork: delta => { used += delta; return true; }}), error => error === originalFailure);
   assert.ok(used > 0);
   assert.ok(value.writer.status().bytes > 0);
-  assert.equal(value.store.status().reservedBytes, 128);
+  assert.equal(value.store.status().storedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   failCleanup = true;
   await assert.rejects(value.writer.cancel(), {code: 'EIO'});
   assert.equal(value.writer.status().cleanupPending, true);
   assert.equal(value.writer.status().reservationHeld, true);
-  assert.equal(value.store.status().reservedBytes, 128);
+  assert.equal(value.store.status().storedBytes, 128);
   assert.equal(await value.writer.cancel(), true);
   assert.equal(value.writer.status().cleanupPending, false);
-  assert.equal(value.store.status().reservedBytes, 0);
+  assert.equal(value.store.status().storedBytes, 0);
   assert.equal(await value.writer.cancel(), false);
 });
 
