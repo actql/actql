@@ -153,39 +153,76 @@ pub fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let limits = original.wire_limits
-  let members = match
-    publisher.with_original_journal_read((host, operations) => {
-      if !physical_equal(host, self.host) {
-        return Err(SelectionMismatch)
+  @publication.client_reconcile_recorded_effect(
+    next => {
+      match self.read_recovered_file_effect_members(publisher, original) {
+        Ok(members) => next(members)
+        Err(issue) => Err(issue)
       }
-      let reads = operations.reads
-      host.journal
-      .transaction_with_reads(
-        () => {
-          if !self.authority_current(publication=Some(publisher)) {
-            return Err(AuthorizationDenied)
-          }
-          let record = match
-            host.journal.retained(self.request, reads=Some(reads)) {
-            Ok(Some(value)) if value.revision == self.record.revision => value
-            Ok(_) => return Err(Checkpoint(StaleRevision))
-            Err(issue) => return Err(issue)
-          }
-          host.journal.recover_file_effect_members_locked(
-            record,
-            original.preview,
-            limits,
-            reads,
-          )
-        },
-        reads=Some(reads),
+    },
+    @publication.AppliedReceipts,
+    members => {
+      self.complete_recovered_file_effect(
+        publisher, original, members, observed_at,
       )
-      .map_err(issue => Journal(issue))
-    }) {
-    Ok(value) => value
-    Err(issue) => return Err(Publisher(issue))
+    },
+    result => result.unwrap_or(Err(Construction)),
+  ) catch {
+    _ => Err(Construction)
   }
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::read_recovered_file_effect_members(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  original : NativeLocalSavedEffectApprovalOriginal,
+) -> Result[
+  Array[@publication.PublicationContract],
+  NativeLocalSavedEffectPublicationIssue,
+] {
+  let limits = original.wire_limits
+  publisher
+  .with_original_journal_read((host, operations) => {
+    if !physical_equal(host, self.host) {
+      return Err(SelectionMismatch)
+    }
+    let reads = operations.reads
+    host.journal
+    .transaction_with_reads(
+      () => {
+        if !self.authority_current(publication=Some(publisher)) {
+          return Err(AuthorizationDenied)
+        }
+        let record = match
+          host.journal.retained(self.request, reads=Some(reads)) {
+          Ok(Some(value)) if value.revision == self.record.revision => value
+          Ok(_) => return Err(Checkpoint(StaleRevision))
+          Err(issue) => return Err(issue)
+        }
+        host.journal.recover_file_effect_members_locked(
+          record,
+          original.preview,
+          limits,
+          reads,
+        )
+      },
+      reads=Some(reads),
+    )
+    .map_err(issue => Journal(issue))
+  })
+  .map_err(issue => Publisher(issue))
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  members : Array[@publication.PublicationContract],
+  observed_at : String,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
+  let limits = original.wire_limits
   let set = match
     @publication.issue_effect_set_apply_receipt_from_members(
       original.preview,

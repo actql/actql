@@ -110,9 +110,12 @@ function heldReview(directory: string, checkpointCid: string) {
   } finally {journal.close();}
 }
 
-for (const mismatch of [false, true]) {
-  test(mismatch ? 'Local STORE refuses a mismatched saved schema on recovery' :
-    'Local STORE recovers its saved Preview and source after Host restart', {timeout: 60_000}, async t => {
+for (const {name, mismatch} of [
+  {name: 'Local STORE recovers its saved Preview and source after Host restart', mismatch: undefined},
+  {name: 'Local STORE refuses a mismatched saved schema on recovery', mismatch: 'identity'},
+  {name: 'Local STORE refuses a saved Source schema body alongside its identity', mismatch: 'body'},
+] as const) {
+  test(name, {timeout: 60_000}, async t => {
     const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
       prefix: 'store-capture-restart-', label: t.name});
     const directory = scratch.path, hostDirectory = join(directory, 'host'), data = join(directory, 'data');
@@ -146,23 +149,24 @@ for (const mismatch of [false, true]) {
     try {
       process.chdir(directory);
       client = await open();
-      if (mismatch) {
-        captureProbe.write = wire => {
-          assert.equal(savedWire, undefined, 'one capture is written');
-          const saved = JSON.parse(wire);
-          const [original] = saved.effect_source_artifacts;
-          assert.equal(saved.effect_source_artifacts.length, 1);
-          assert.equal(original.schema.cid, JSON.parse(original.artifact).result_schema_cid);
-          original.schema.cid = 'sha256:' + 'f'.repeat(64);
-          savedWire = JSON.stringify(saved);
-          return savedWire;
-        };
-      }
+      captureProbe.write = wire => {
+        assert.equal(savedWire, undefined, 'one capture is written');
+        const saved = JSON.parse(wire);
+        const [original] = saved.effect_source_artifacts;
+        assert.equal(saved.effect_source_artifacts.length, 1);
+        assert.deepEqual(original.schema, {cid: JSON.parse(original.artifact).result_schema_cid});
+        assert.equal(saved.result_schemas.length, 1);
+        assert.equal(typeof saved.result_schemas[0].wire, 'string');
+        if (mismatch === 'identity') original.schema.cid = 'sha256:' + 'f'.repeat(64);
+        if (mismatch === 'body') original.schema.wire = '{}';
+        savedWire = mismatch === undefined ? wire : JSON.stringify(saved);
+        return savedWire;
+      };
       const run = await client.startSource(storeProgram, {format: 'sql'});
       const held = await run.wait({signal: deadline()});
       assert.equal(held.status, 'waiting_checkpoint');
       captureProbe.write = undefined;
-      if (mismatch) assert.ok(savedWire, 'the mismatched capture was saved');
+      assert.ok(savedWire, 'the original capture was saved');
       const [checkpoint] = (await client.checkpoints()).items;
       assert.equal(checkpoint?.kind, 'effect_set');
       const preview = await client.reviewCheckpoint(checkpoint);

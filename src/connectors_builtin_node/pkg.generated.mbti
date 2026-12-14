@@ -537,6 +537,8 @@ pub fn client_node_accountless_https_operation(String) -> Bool
 
 pub fn client_node_active_source_approval_current(@sqlite_scope.SqliteRecordLoan, ClientNodeTargetReadResume, String, String, ClientNodeEffectJournalAccess, () -> Int64) -> Bool
 
+pub fn client_node_admits_physical_holding_namespace(String) -> Bool
+
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_captured_target_submission(ClientNodeEffectOpenedResume, String?) -> Result[String?, ClientNodeEffectResolutionIssue]
@@ -6515,6 +6517,8 @@ pub fn client_reclaim_node_root_file(NodeEffectRetirementDirectory, String, UInt
 
 pub fn client_reconcile_node_stopped_values(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, FixedArray[String], String, (Int64) -> Bool, () -> Unit, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[Unit, @journal.HostError]
 
+pub fn client_reconcile_recorded_effect_execution(@run_publication_js.JsRecordedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
+
 pub fn client_record_node_direct_effect_outcomes(ClientNodeDirectEffectPrepared, @run_publication.EffectPreviewIdentity, FixedArray[@run_publication_host.ClientEffectDispatchOutcome], String, Int32, Bytes, ClientNodeEffectJournalAccess) -> Result[FixedArray[@effect_application.EffectLedgerEntry], @journal.HostError]
 
 pub fn client_record_node_direct_effect_response(ClientNodeDirectEffectPrepared, FixedArray[@effect_application.EffectLedgerEntry], String, Int32, Bytes, ClientNodeEffectJournalAccess) -> Result[Unit, @journal.HostError]
@@ -6626,6 +6630,8 @@ pub fn client_retire_node_effect_source_holding(@journal.Journal, String, Client
 pub fn client_retire_node_model_cut_match(ClientNodeModelCutMatch) -> Unit
 
 pub fn client_retire_node_original_model_state_page(ClientNodeModelEvidenceFiles, @run_publication_host.ClientLocalSavedRunOriginal, String, String?, (Int64) -> Bool, () -> Unit) -> Result[String?, @journal.HostError]
+
+pub fn client_run_approved_effect_execution(@run_publication_js.JsApprovedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
 
 pub fn client_run_cancellation_action(@run_publication.PublicationContract, String, Bool, Bool, Bool) -> Int32
 

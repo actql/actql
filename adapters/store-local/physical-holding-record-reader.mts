@@ -32,7 +32,7 @@ export const closedMetadataObjectExtent = (value: Readonly<Record<string, unknow
 };
 
 export function createPhysicalHoldingRecordReader(
-  configuration: HoldingBounds, physicalHoldingNamespaces: readonly string[],
+  configuration: HoldingBounds, admitsNamespace: (namespace: string) => boolean,
 ) {
   const parsePhysicalHolding = (bytes: Buffer): PhysicalHoldingRecord => {
     let value: unknown;
@@ -44,7 +44,7 @@ export function createPhysicalHoldingRecordReader(
       'version', 'namespace', 'holding_cid', 'manifest_cid', 'objects',
     ]) ||
         value.version !== 'actql-local-physical-holding/0.1' ||
-        !physicalHoldingNamespaces.includes(value.namespace as string) ||
+        typeof value.namespace !== 'string' || !admitsNamespace(value.namespace) ||
         !cidPattern.test(value.holding_cid as string) ||
         !cidPattern.test(value.manifest_cid as string) ||
         !Array.isArray(value.objects) ||

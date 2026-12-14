@@ -3527,6 +3527,8 @@ pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32,
 
 pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
 
+pub fn client_reconcile_recorded_effect_execution(@run_publication_js.JsRecordedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
+
 pub fn client_report_refused_effect_publication(@run_publication.EffectRunPublicationDisposition, @run_publication_js.JsEffectRunCompletionValue) -> @run_publication_js.JsEffectRunCompletionValue
 
 pub fn client_request_lookup_label_valid(String) -> Bool
@@ -3536,6 +3538,8 @@ pub fn client_restart_acknowledged(NodeValuesSubmitData, Bool) -> Bool
 pub fn client_restart_expiry_advances(Double, Double) -> Bool
 
 pub fn client_restart_prior_unresolvable(String, () -> Bool) -> Bool
+
+pub fn client_run_approved_effect_execution(@run_publication_js.JsApprovedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
 
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
