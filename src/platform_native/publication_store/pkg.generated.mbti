@@ -303,9 +303,9 @@ pub(all) struct NativeSavedResultMaterialLease {
 }
 
 type NativeStagedResult
-pub fn NativeStagedResult::append(Self, Bytes) -> Result[Unit, NativePublicationStoreIssue]
+pub fn[Issue] NativeStagedResult::append_exported(Self, () -> Int32, (Int32) -> Result[Unit, Issue]) -> Result[Result[Bool, Issue], NativePublicationStoreIssue]
 pub fn NativeStagedResult::cancel(Self) -> Result[Unit, NativePublicationStoreIssue]
-pub fn NativeStagedResult::seal(Self, @publication_payload.PublicationPayloadRequest, String, Int32, Int32, observe_bytes? : (Int32) -> Result[Unit, NativePublicationStoreIssue]) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]
+pub fn NativeStagedResult::seal(Self, @publication_payload.PublicationPayloadRequest, Int32) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]
 
 type PayloadCleanupOwner
 pub fn PayloadCleanupOwner::pending(Self) -> Bool
@@ -345,7 +345,7 @@ type Store
 pub fn Store::acquire_payload_cleanup(Self, @publication_payload.PublicationPayloadRequest) -> Result[PayloadCleanupOwner, NativePublicationStoreIssue]
 pub fn Store::begin_payload(Self, @publication_payload.PublicationPayloadRequest) -> Result[PayloadWriter, NativePublicationStoreIssue]
 pub fn Store::begin_result_delivery(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int32, Int64, evidence? : NativePublicationFirstDeliveryEvidence?) -> Result[ResultDelivery, NativePublicationStoreIssue]
-pub fn Store::begin_result_staging(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, Int64) -> Result[NativeStagedResult, NativePublicationStoreIssue]
+pub fn Store::begin_result_staging(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, Int64, @run_publication_host.PublicationOutputExport) -> Result[NativeStagedResult, NativePublicationStoreIssue]
 pub fn Store::begin_run_payload(Self, @publication_payload.PublicationPayloadRequest, @run_publication.PublicationContract, @run_publication.PublicationContract) -> Result[PayloadWriter, NativePublicationStoreIssue]
 pub fn Store::capacity_usage(Self) -> Result[@sqlite.NativeCapacityUsage, NativePublicationStoreIssue]
 pub fn Store::capture_wire_replay_in_write(Self) -> Bool

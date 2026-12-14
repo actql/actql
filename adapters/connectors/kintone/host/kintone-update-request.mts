@@ -1,5 +1,6 @@
 // Same-runtime native proposal/observed target/request DATA. The existing Row
 // Effect owns authorization, physical reads, Preview, claim, send and cleanup.
+import type {KintoneBoundedHttpRead, KintoneHttpTarget, KintoneHttpWrite} from '../site/kintone-http-result.mjs';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
@@ -8,6 +9,9 @@ import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs'
 
 type ReceiverMethod = (...args: unknown[]) => unknown;
 type Bridge = Readonly<{
+  RequireBoundedHttpRead: KintoneBoundedHttpRead;
+  HttpTarget(operation: string, space: string | undefined): KintoneHttpTarget;
+  ClassifyHttpWrite: KintoneHttpWrite;
   UpdateMappingMatchesDeclaration(mapping: unknown, declaration: unknown): boolean;
   UpdateMappingBody(mapping: unknown): unknown;
   UpdateMappingRef(mapping: unknown): unknown;
@@ -91,6 +95,7 @@ export function createKintoneUpdateRequestAdapter({moon, mapping, declaration, o
     'UpdateTargetReadBody', 'PrepareUpdatePreview', 'UpdatePreviewIdentity', 'UpdatePreviewBeforeWire',
     'UpdatePreviewVersionCid', 'FinalizeUpdateRequest', 'UpdateExecutionMatches', 'RestoreUpdateExecution',
     'UpdateBody', 'MutationLimits', 'PageLimits', 'ValueLimits', 'WriteLimits', 'FormLimits',
+    'RequireBoundedHttpRead', 'ClassifyHttpWrite', 'HttpTarget',
     'UpdateMappingRecheckForm', 'UpdateResponse', 'UpdateEffectOutcome', 'UpdateEffectOutcomeWire',
     'UpdateEffectOutcomeMatchesRequest', 'UpdateEffectOutcomeResponseSha256',
   ].map(name => [name, method(moon, 'clientProgramKintone' + name)]))) as Bridge;
@@ -102,9 +107,9 @@ export function createKintoneUpdateRequestAdapter({moon, mapping, declaration, o
       body.target_ref !== 'connector://' + connectorId + '/' + resource || body.primary_identity !== '$id') {
     fail('ForeignKintoneUpdateMapping');
   }
-  const prefix = guestSpaceId === undefined ? '/k/v1/' : `/k/guest/${guestSpaceId}/v1/`;
+  const httpTarget = native.HttpTarget('kintone:records:update', guestSpaceId);
   const binding = Object.freeze({connectorId, origin, appId, resource, siteBindingCid, generationCid,
-    mappingRef, mappingCid, method: 'PUT', path: prefix + 'records.json', codec: recoveryVersion});
+    mappingRef, mappingCid, method: httpTarget.method, path: httpTarget.path, codec: recoveryVersion});
   const requestLimits = native.MutationLimits(1, policy.maxIdentityBytes, policy.maxComparisonWork,
     policy.maxRequestBytes, policy.maxNodes, policy.maxDepth);
   const beforeLimits = native.MutationLimits(1, policy.maxIdentityBytes, policy.maxComparisonWork,
@@ -150,9 +155,8 @@ export function createKintoneUpdateRequestAdapter({moon, mapping, declaration, o
     return original as Original & Required<Pick<Original, 'body' | 'requestCid'>>;
   };
   const observed = (observation: Observation | null | undefined) => {
-    if (observation?.statusCode !== 200 || !(observation.body instanceof Uint8Array) ||
-        observation.body.byteLength > policy.maxResponseBytes) fail('InvalidKintoneTargetObservation');
-    return observation.body;
+    return native.RequireBoundedHttpRead(observation?.statusCode, () => observation?.body,
+      policy.maxResponseBytes, 'InvalidKintoneTargetObservation');
   };
   return Object.freeze({mappingRef, mappingCid, binding,
     prepare({value, selector}: Readonly<{value: unknown; selector?: unknown}>) {
@@ -212,21 +216,18 @@ export function createKintoneUpdateRequestAdapter({moon, mapping, declaration, o
       const original = finalized(request);
       if (!Number.isInteger(observation?.statusCode) || !(observation.body instanceof Uint8Array) ||
           observation.body.byteLength > policy.maxResponseBytes) fail('InvalidKintoneUpdateObservation');
-      try {
+      const bytes = observation.body;
+      return native.ClassifyHttpWrite(observation.statusCode!, observation, () => {
         const response = checked(native.UpdateResponse(original.native, observation.statusCode!,
-          observation.body, beforeLimits));
+          bytes, beforeLimits));
         const projected = checked(native.UpdateEffectOutcome(original.native, response, beforeLimits));
         if (!native.UpdateEffectOutcomeMatchesRequest(projected, original.native) ||
-            'sha256:' + native.UpdateEffectOutcomeResponseSha256(projected) !== wireCid(observation.body)) {
+            'sha256:' + native.UpdateEffectOutcomeResponseSha256(projected) !== wireCid(bytes)) {
           fail('ForeignKintoneUpdateResponse');
         }
         return Object.freeze({kind: 'typed-success-response' as const, projected,
           outcome: JSON.parse(native.UpdateEffectOutcomeWire(projected))});
-      } catch (cause) {
-        // A rejected or malformed provider response never supplies absence,
-        // known nonacceptance, a retry or a successful Effect outcome.
-        return Object.freeze({kind: 'unclassified-response' as const, observation, cause});
-      }
+      });
     },
     savedWire(request: object) {
       const original = finalized(request);

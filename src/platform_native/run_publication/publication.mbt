@@ -519,6 +519,7 @@ pub fn persist_publication_output_native(
         context.material_generation_cid,
         index_key,
         context.max_payload_bytes,
+        output,
       ) {
       Ok(value) => Some(value)
       Err(issue) => {
@@ -593,8 +594,7 @@ fn persist_native_result_rows(
     match next {
       Ok(Some(_)) =>
         if staging is Some(staged) &&
-          append_mirrored_result_batch(output, staged, cancellation)
-          is Err(issue) {
+          append_mirrored_result_batch(staged, cancellation) is Err(issue) {
           output.cancel()
           return Err(issue)
         }
@@ -621,7 +621,7 @@ fn persist_native_result_rows(
   match output.finish() {
     Ok(_) =>
       if staging is Some(staged) &&
-        append_mirrored_result_batch(output, staged, cancellation) is Err(issue) {
+        append_mirrored_result_batch(staged, cancellation) is Err(issue) {
         output.cancel()
         return Err(issue)
       }
@@ -730,18 +730,10 @@ fn persist_native_result_rows(
     return Err(issue)
   }
   let payload = if staging is Some(staged) {
-    guard output.content_cid() is Ok(digest) &&
-      content_bytes <= 2147483647L &&
-      sealed_capture_row_bound(output, fields, content_bytes) is Some(row_bytes) else {
-      output.cancel()
-      return Err(InvalidOutputConfiguration)
-    }
     match
       seal_staged_result_cancellable(
         staged,
         payload_request,
-        digest,
-        row_bytes,
         Int32::min(max_depth, 64),
         cancellation,
       ) {
