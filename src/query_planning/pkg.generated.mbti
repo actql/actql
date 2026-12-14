@@ -33,6 +33,8 @@ pub fn admit_query_evidence_contracts(@canonical_json.CanonicalValue, @canonical
 
 pub fn admit_query_two_receipt_contract(QueryEvidenceContracts, @canonical_json.CanonicalValue, QueryEvidenceLimits) -> Result[QueryTwoReceiptContract, QueryEvidenceContractIssue]
 
+pub fn assess_source_pushdown(SourcePushdownCapability?, ArrayView[PushdownRequirement]) -> Array[@check_environment.PushdownDecision]
+
 pub fn[Q, T] bind_acquisition_candidate(@connector_sdk.CapabilityRegistration, Q, T, @physical_cost.DurationEstimate, @connector_sdk.QueryQuantities) -> Result[PreparedAcquisition[Q, T], QueryPlanningIssue]
 
 pub fn[I, A, R] bind_captured_query_evidence_input(QueryEvidenceCaptured[I, A, R], QueryEvidenceIssued[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R, @lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared, () -> Bool) -> Result[@execution_relation.BoundProducerInput, QueryEvidenceConsumerIssue]

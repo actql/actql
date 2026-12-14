@@ -327,6 +327,19 @@ pub(all) enum PushdownCandidateDecision {
 }
 
 ///|
+/// A declaration is only an upper bound on this SourceView's capabilities.
+pub fn source_declares_pushdown(
+  source : SourcePushdown?,
+  operation : PushdownOperation,
+) -> Bool {
+  match source {
+    Some(source) =>
+      source.contract.operations.contains(operation.declared_name())
+    None => false
+  }
+}
+
+///|
 /// Decide using the admitted Source and the selected implementation's original
 /// observation. An unobserved column is distinct from an explicit refusal.
 pub fn assess_pushdown_candidate(
@@ -335,8 +348,7 @@ pub fn assess_pushdown_candidate(
   columns : ArrayView[String],
   capability : (String) -> Bool?,
 ) -> PushdownCandidateDecision {
-  guard source is Some(source) &&
-    source.contract.operations.contains(operation.declared_name()) else {
+  guard source_declares_pushdown(source, operation) else {
     return KeepResidual(OperationUndeclared)
   }
   for column in columns {

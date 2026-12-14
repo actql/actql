@@ -922,6 +922,8 @@ pub fn source_correlation_pair_count(SourceCorrelation) -> Int32
 
 pub fn source_correlation_source(SourceCorrelation) -> @decode_core.Cursor
 
+pub fn source_declares_pushdown(SourcePushdown?, PushdownOperation) -> Bool
+
 pub fn source_lookup_body(SourceLookupFacts) -> LookupFacts
 
 pub fn source_lookup_facts(LookupCapacities, Member) -> SourceLookupFacts?

@@ -18,3 +18,59 @@ pub(all) struct SourcePushdownCapability {
   declaration : @environment.SourcePushdown?
   assess : (PushdownRequirement) -> @environment.PushdownDecision
 }
+
+///|
+/// Classify the checked operations of one Source in their original order.
+/// The caller supplies only operations whose operands are bound to this
+/// Source. A residual or prefilter keeps the original Host operator. Later
+/// operators cannot run ahead of that boundary as part of this prefix.
+pub fn assess_source_pushdown(
+  capability : SourcePushdownCapability?,
+  requirements : ArrayView[PushdownRequirement],
+) -> Array[@environment.PushdownDecision] {
+  let decisions = Array(capacity=requirements.length())
+  let mut earlier_residual = false
+  for requirement in requirements {
+    let decision = assess_source_pushdown_requirement(
+      capability, requirement, earlier_residual,
+    )
+    if !(decision is @environment.Exact) {
+      earlier_residual = true
+    }
+    decisions.push(decision)
+  }
+  decisions
+}
+
+///|
+fn assess_source_pushdown_requirement(
+  capability : SourcePushdownCapability?,
+  requirement : PushdownRequirement,
+  earlier_residual : Bool,
+) -> @environment.PushdownDecision {
+  guard capability is Some(capability) else {
+    return Residual(ImplementationUnavailable)
+  }
+  let operation : @environment.PushdownOperation = match requirement {
+    ProjectColumns(_) => Projection
+    FilterExpression(_) => Filter
+    OrderKeys(_) => OrderBy
+    LimitRows(..) => Limit
+  }
+  guard @environment.source_declares_pushdown(capability.declaration, operation) else {
+    return Residual(OperationUndeclared)
+  }
+  if earlier_residual {
+    return Residual(EarlierResidual)
+  }
+  match (capability.assess)(requirement) {
+    Prefilter =>
+      if requirement is FilterExpression(expression) &&
+        @lower.expression_source_prefilter_preserves_failures(expression) {
+        Prefilter
+      } else {
+        Residual(SemanticMismatch)
+      }
+    decision => decision
+  }
+}
