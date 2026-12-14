@@ -30,7 +30,7 @@ priv struct LocalNativeSavedEffectFileWork {
   mut received : Int64
   mut submitted : Int64
   mut response_pending : Bool
-  mut publication : LocalNativeSavedEffectPublication?
+  mut publication : @local_host.NativeFileEffectPublication?
 }
 
 ///|

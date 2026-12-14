@@ -145,7 +145,7 @@ typedef struct {
   char *error;
   unsigned char *chunk;
   int32_t diagnostic_ceiling;
-  int32_t open_failure_kind;
+  int32_t open_stat_kind;
   int32_t chunk_length;
   int64_t offset;
   uint64_t device;
@@ -158,11 +158,6 @@ typedef struct {
   int32_t close_result;
   char *close_error;
 } actql_native_filesystem_reader;
-
-enum {
-  ACTQL_READER_OPEN_READ_FAILURE = 1,
-  ACTQL_READER_OPEN_GENERATION_MISMATCH = 2
-};
 
 struct actql_native_private_file_projection {
   actql_native_filesystem_root *root;
@@ -291,9 +286,7 @@ static void actql_replace_bounded_errno_error(
   free(*target); *target = copy;
 }
 
-#define ACTQL_NATIVE_ROOT_RECLAIM
 #include "filesystem_reclaim.inc"
-#undef ACTQL_NATIVE_ROOT_RECLAIM
 
 int32_t actql_native_filesystem_stat_reclaim_name_once(
   actql_native_filesystem_root *root,
@@ -542,46 +535,6 @@ static int actql_close_writer_file(actql_native_filesystem_writer *writer) {
   actql_replace_bounded_errno_error(&writer->close_error,
     writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "close writer", errno);
   return -1;
-}
-
-static int actql_remove_owned_name(
-  actql_native_filesystem_writer *writer,
-  const char *name,
-  bool *present
-) {
-  if (!*present) return 0;
-  struct stat status;
-  if (fstatat(
-        writer->root->fd,
-        name,
-        &status,
-        AT_SYMLINK_NOFOLLOW
-      ) != 0) {
-    if (errno == ENOENT) {
-      *present = false;
-      return 0;
-    }
-    actql_replace_bounded_errno_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "inspect owned file", errno);
-    return -1;
-  }
-  if (!S_ISREG(status.st_mode) || !actql_exact_generation(
-        &status,
-        writer->device,
-        writer->inode,
-        writer->written
-      )) {
-    actql_replace_bounded_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "owned file generation changed");
-    return 2;
-  }
-  if (unlinkat(writer->root->fd, name, 0) != 0) {
-    actql_replace_bounded_errno_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "remove owned file", errno);
-    return -1;
-  }
-  *present = false;
-  return 0;
 }
 
 static void actql_native_filesystem_root_finalize(void *value) {
@@ -2259,109 +2212,66 @@ void actql_native_filesystem_record_replacement_seal(actql_native_filesystem_wri
   writer->sealed = true;
 }
 
-// Gives the open staging file a second name and drops its private one: the
-// new name is linked exclusively (an existing file is a conflict and is never
-// replaced), verified as the same generation, and only then is the private
-// name removed and the root synchronized. 0 on success, 1 on conflict, 2 when
-// the generation changed, 3 when the writer cannot be renamed, -1 otherwise.
-int32_t actql_native_filesystem_writer_adopt_name(
+typedef struct {
+  char *name;
+} actql_filesystem_adopted_name;
+
+static void actql_filesystem_adopted_name_finalize(void *value) {
+  actql_filesystem_adopted_name *adopted = value;
+  free(adopted->name);
+}
+
+void *actql_native_filesystem_prepare_adopted_name(
+  moonbit_bytes_t name, int32_t length
+) {
+  actql_filesystem_adopted_name *adopted = moonbit_make_external_object(
+    actql_filesystem_adopted_name_finalize, sizeof(actql_filesystem_adopted_name));
+  adopted->name = actql_copy_text(name, length);
+  return adopted;
+}
+
+int32_t actql_native_filesystem_adopted_name_available(
+  actql_filesystem_adopted_name *adopted
+) {
+  return adopted->name != NULL;
+}
+
+void *actql_native_filesystem_writer_original_root(
+  actql_native_filesystem_writer *writer
+) {
+  moonbit_incref(writer->root);
+  return writer->root;
+}
+
+int32_t actql_native_filesystem_link_adopted_name_once(
   actql_native_filesystem_writer *writer,
   actql_native_filesystem_root *target,
-  moonbit_bytes_t name,
-  int32_t length
+  moonbit_bytes_t name
 ) {
-  if (target == NULL || target->fd < 0) return 3;
-  if (writer == NULL || !writer->ready || writer->cancelled ||
-      writer->cleanup_requested || writer->sealed || writer->fd < 0 ||
-      !writer->staging_present) {
-    return 3;
-  }
-  char *adopted = actql_copy_text(name, length);
-  if (adopted == NULL) {
-    actql_replace_bounded_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "adopted name allocation failed");
-    return -1;
-  }
-  if (!actql_valid_name(adopted, (size_t)length) ||
-      (target == writer->root && strcmp(adopted, writer->staging_name) == 0)) {
-    free(adopted);
-    actql_replace_bounded_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "invalid adopted name");
-    return -1;
-  }
-  actql_replace_bounded_error(&writer->error,
-    writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, NULL);
-  if (linkat(
-        writer->root->fd,
-        writer->staging_name,
-        target->fd,
-        adopted,
-        0
-      ) != 0) {
-    int link_error = errno;
-    free(adopted);
-    if (link_error == EEXIST) return 1;
-    actql_replace_bounded_errno_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "link adopted name", link_error);
-    return -1;
-  }
-  struct stat status;
-  if (fstatat(target->fd, adopted, &status, AT_SYMLINK_NOFOLLOW) != 0) {
-    int stat_error = errno;
-    unlinkat(target->fd, adopted, 0);
-    free(adopted);
-    actql_replace_bounded_errno_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "inspect adopted name", stat_error);
-    return -1;
-  }
-  if (!S_ISREG(status.st_mode) || !actql_exact_generation(
-        &status,
-        writer->device,
-        writer->inode,
-        writer->written
-      )) {
-    unlinkat(target->fd, adopted, 0);
-    free(adopted);
-    actql_replace_bounded_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "adopted name generation changed");
-    return 2;
-  }
-  // The private name goes from its own root; from here the writer's names
-  // live under the target root.
-  actql_native_filesystem_root *origin = writer->root;
-  char *private_name = writer->staging_name;
-  bool private_present = writer->staging_present;
-  int remove_result = actql_remove_owned_name(
-    writer,
-    private_name,
-    &private_present
-  );
-  if (remove_result != 0) {
-    // Both names stay; cleanup of either finds the same generation. The
-    // adopted name is dropped again so the writer keeps one root.
-    unlinkat(target->fd, adopted, 0);
-    free(adopted);
-    return remove_result;
-  }
-  free(private_name);
-  writer->staging_name = adopted;
-  if (target != origin) {
+  return linkat(writer->root->fd, writer->staging_name,
+    target->fd, (const char *)name, 0) == 0 ? 0 : errno;
+}
+
+void actql_native_filesystem_ack_adopted_name(
+  actql_native_filesystem_writer *writer,
+  actql_native_filesystem_root *target,
+  actql_filesystem_adopted_name *adopted
+) {
+  free(writer->staging_name);
+  writer->staging_name = adopted->name;
+  adopted->name = NULL;
+  if (writer->root != target) {
+    actql_native_filesystem_root *origin = writer->root;
     moonbit_incref(target);
     writer->root = target;
-    if (actql_sync_root(origin) != 0) {
-      actql_replace_bounded_errno_error(&writer->error,
-        writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "sync allocation root", errno);
-      moonbit_decref(origin);
-      return -1;
-    }
     moonbit_decref(origin);
   }
-  if (actql_sync_root(writer->root) != 0) {
-    actql_replace_bounded_errno_error(&writer->error,
-      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling, "sync Store root", errno);
-    return -1;
-  }
-  return 0;
+}
+
+int32_t actql_native_filesystem_sync_adoption_root_once(
+  actql_native_filesystem_root *root
+) {
+  return actql_sync_root(root) == 0 ? 0 : errno;
 }
 
 // Retire only this descriptor while retaining all owned names for inspection.
@@ -2565,17 +2475,10 @@ int32_t actql_native_filesystem_root_result_directory_acquired(
   return root == NULL ? 0 : root->result_directory_acquired;
 }
 
-static int32_t actql_native_filesystem_reader_close_once(
-  actql_native_filesystem_reader *reader
-);
-
 void *actql_native_filesystem_open_reader(
   actql_native_filesystem_root *root,
   moonbit_bytes_t name,
-  int32_t length,
-  uint64_t device,
-  uint64_t inode,
-  int64_t size
+  int32_t length
 ) {
   actql_native_filesystem_reader *reader = moonbit_make_external_object(
     actql_native_filesystem_reader_finalize,
@@ -2584,12 +2487,8 @@ void *actql_native_filesystem_open_reader(
   memset(reader, 0, sizeof(*reader));
   reader->fd = -1;
   reader->diagnostic_ceiling = root == NULL ? 0 : root->diagnostic_ceiling;
-  reader->open_failure_kind = ACTQL_READER_OPEN_READ_FAILURE;
   reader->root = root;
   if (root != NULL) moonbit_incref(root);
-  reader->device = device;
-  reader->inode = inode;
-  reader->size = size;
   if (root == NULL || root->fd < 0) {
     actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "Store root is unavailable");
     return reader;
@@ -2599,7 +2498,7 @@ void *actql_native_filesystem_open_reader(
     actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "object name allocation failed");
     return reader;
   }
-  if (!actql_valid_file_component(name_text, (size_t)length) || size < 0) {
+  if (!actql_valid_file_component(name_text, (size_t)length)) {
     free(name_text);
     actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "invalid object generation");
     return reader;
@@ -2614,33 +2513,50 @@ void *actql_native_filesystem_open_reader(
   struct stat status;
   if (fstat(reader->fd, &status) != 0) {
     int stat_error = errno;
-    actql_native_filesystem_reader_close_once(reader);
     actql_replace_bounded_errno_error(&reader->error, reader->diagnostic_ceiling, "inspect committed file", stat_error);
     return reader;
   }
-  if (!S_ISREG(status.st_mode) ||
-      !actql_exact_generation(&status, device, inode, size)) {
-    reader->open_failure_kind = ACTQL_READER_OPEN_GENERATION_MISMATCH;
-    actql_native_filesystem_reader_close_once(reader);
-    actql_replace_bounded_error(&reader->error, reader->diagnostic_ceiling, "generation mismatch");
-    return reader;
-  }
-  reader->ready = true;
-  reader->open_failure_kind = 0;
+  reader->device = (uint64_t)status.st_dev;
+  reader->inode = (uint64_t)status.st_ino;
+  reader->size = (int64_t)status.st_size;
+  reader->open_stat_kind = S_ISREG(status.st_mode) ? 1 : 2;
   return reader;
+}
+
+int32_t actql_native_filesystem_reader_open_stat_kind(
+  actql_native_filesystem_reader *reader
+) {
+  return reader->open_stat_kind;
+}
+
+uint64_t actql_native_filesystem_reader_open_device(
+  actql_native_filesystem_reader *reader
+) {
+  return reader->device;
+}
+
+uint64_t actql_native_filesystem_reader_open_inode(
+  actql_native_filesystem_reader *reader
+) {
+  return reader->inode;
+}
+
+int64_t actql_native_filesystem_reader_open_size(
+  actql_native_filesystem_reader *reader
+) {
+  return reader->size;
+}
+
+void actql_native_filesystem_reader_ack_open(
+  actql_native_filesystem_reader *reader
+) {
+  reader->ready = true;
 }
 
 int32_t actql_native_filesystem_reader_ready(
   actql_native_filesystem_reader *reader
 ) {
   return reader != NULL && reader->ready && reader->fd >= 0;
-}
-
-// Original physical open disposition, independent of fallible diagnostic text.
-int32_t actql_native_filesystem_reader_open_failure_kind(
-  actql_native_filesystem_reader *reader
-) {
-  return reader == NULL ? ACTQL_READER_OPEN_READ_FAILURE : reader->open_failure_kind;
 }
 
 moonbit_bytes_t actql_native_filesystem_reader_error(

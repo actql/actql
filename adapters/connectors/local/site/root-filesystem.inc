@@ -19,7 +19,7 @@ typedef struct local_fs_original {
   struct local_fs_original *parent;
   napi_ref retained, parent_reference;
   int descriptor, failure, close_error;
-  bool consumed, closed, stopping, directory, writable, published, unlinked;
+  bool consumed, closed, stopping, directory, writable, published, unlinked, cleanup_synced;
   bool write_active, write_lock, write_peer, exclusive_directory, publication_lock, payload_area, payload_file;
   bool payload_stage_entered, payload_staged, payload_stop_prepared, payload_final_entered;
   dev_t payload_root_device;
@@ -389,29 +389,8 @@ static napi_value local_fs_close(napi_env env, napi_callback_info info) {
   if (!original) return unavailable(env, "ForeignLocalFileRoot");
   original->stopping = true;
   if (!original->consumed && !original->children) {
-    if (original->writable && !original->payload_file && !original->published && original->descriptor >= 0) {
-      struct stat descriptor, named, parent;
-      /* Abort removes only this acquired temporary inode. A substituted name
-       * or uncertain unlink is retained, never mistaken for cleanup ACK. */
-      if (original->parent->descriptor < 0 ||
-          fstat(original->parent->descriptor, &parent) != 0 ||
-          !local_fs_same(&original->parent->identity, &parent)) {
-        original->failure = errno ? errno : ESTALE;
-        goto observed;
-      }
-      if (!original->unlinked) {
-        if (fstat(original->descriptor, &descriptor) != 0 ||
-            fstatat(original->parent->descriptor, original->name, &named, AT_SYMLINK_NOFOLLOW) != 0 ||
-            !local_fs_same(&descriptor, &named) ||
-            unlinkat(original->parent->descriptor, original->name, 0) != 0) {
-          original->failure = errno ? errno : ESTALE; goto observed;
-        }
-        original->unlinked = true;
-      }
-      if (fsync(original->parent->descriptor) != 0) {
-        original->failure = errno; goto observed;
-      }
-    }
+    if (original->writable && !original->payload_file && !original->published &&
+        original->descriptor >= 0 && !original->cleanup_synced) goto observed;
     original->consumed = true;
     int descriptor = original->descriptor; original->descriptor = -1;
     DIR *stream = original->stream; original->stream = NULL;
@@ -448,116 +427,119 @@ observed:;
       napi_object_freeze(env, result) != napi_ok) return NULL;
   return result;
 }
+/* A callback may keep the JS object, but no operation can recover the
+ * original once the synchronous loan ends, including on exception. */
+typedef struct { void *original; } local_fs_loan;
+
+static void local_fs_loan_finalize(napi_env env, void *data, void *hint) {
+  (void)env; (void)hint;
+  free(data);
+}
+
+static napi_value local_fs_loan_object(napi_env env, const napi_type_tag *tag,
+    const napi_property_descriptor *methods, size_t method_count) {
+  napi_value object;
+  if (napi_create_object(env, &object) != napi_ok ||
+      napi_type_tag_object(env, object, tag) != napi_ok ||
+      napi_define_properties(env, object, method_count, methods) != napi_ok) return NULL;
+  return object;
+}
+
+static napi_value local_fs_call_loan(napi_env env, napi_value original,
+    napi_value callback, napi_value object, void *state) {
+  napi_value result;
+  if (!object || napi_object_freeze(env, object) != napi_ok) return NULL;
+  local_fs_loan *loan = malloc(sizeof(*loan));
+  if (!loan) return unavailable(env, "LocalFileAllocationFailed");
+  loan->original = state;
+  if (napi_wrap(env, object, loan, local_fs_loan_finalize, NULL, NULL) != napi_ok) {
+    free(loan);
+    return NULL;
+  }
+  napi_status invoked = napi_call_function(env, original, callback, 1, &object, &result);
+  loan->original = NULL;
+  return invoked == napi_ok ? result : NULL;
+}
+
+static void *local_fs_loan_state(napi_env env, napi_callback_info info,
+    const napi_type_tag *tag, size_t expected, napi_value *args) {
+  napi_value receiver;
+  size_t count = expected;
+  bool matches = false;
+  void *wrapped = NULL;
+  if (napi_get_cb_info(env, info, &count, args, &receiver, NULL) != napi_ok ||
+      count != expected ||
+      napi_check_object_type_tag(env, receiver, tag, &matches) != napi_ok || !matches ||
+      napi_unwrap(env, receiver, &wrapped) != napi_ok || !wrapped) return NULL;
+  return ((local_fs_loan *)wrapped)->original;
+}
+
 #include "root-file-writer.inc"
 
-/* Borrow only the original directory descriptor. The shared implementation
- * reports the same status and supplies errno without Native diagnostic text. */
-typedef struct {
-  int fd;
-  int32_t diagnostic_ceiling, test_sync_failures;
-  char *error;
-  uint64_t result_device, result_inode;
-  int64_t result_size;
-} actql_native_filesystem_root;
-typedef uint8_t *moonbit_bytes_t;
+/* This loan lasts for the synchronous callback. It keeps the directory open
+ * and performs the descriptor/name custody check once at admission. */
+static const napi_type_tag local_fs_directory_loan = {
+  UINT64_C(0x414354514c444952), UINT64_C(0x4c4f414e2d763031)
+};
 
-static void actql_replace_bounded_error(char **target, int32_t ceiling, const char *text) {
-  (void)target; (void)ceiling; (void)text;
-}
-static void actql_replace_bounded_errno_error(
-  char **target, int32_t ceiling, const char *operation, int number
-) {
-  (void)target; (void)ceiling; (void)operation;
-  errno = number;
+static local_fs_original *local_fs_loan_arguments(napi_env env, napi_callback_info info,
+    size_t expected, napi_value *args) {
+  local_fs_original *directory = local_fs_loan_state(env, info, &local_fs_directory_loan, expected, args);
+  return directory && !directory->stopping ? directory : NULL;
 }
 
-#define ACTQL_FILESYSTEM_RECLAIM_LINKAGE static
-#define ACTQL_NODE_DIRECTORY_REMOVAL
-#include "../../../../src/platform_native/filesystem/filesystem_reclaim.inc"
-#undef ACTQL_NODE_DIRECTORY_REMOVAL
-
-typedef struct {
-  actql_native_filesystem_root root;
+static napi_value local_fs_loan_stat(napi_env env, napi_callback_info info) {
+  napi_value args[1];
+  local_fs_original *directory = local_fs_loan_arguments(env, info, 1, args);
   char name[LOCAL_NAME_BYTES + 1];
-  uint64_t device, inode;
-  int64_t size;
-} local_fs_reclaim_argument;
+  struct stat value;
+  if (!directory) return unavailable(env, "LocalFileOriginalChanged");
+  if (!local_fs_text(env, args[0], name, LOCAL_NAME_BYTES, false, false))
+    return unavailable(env, "InvalidLocalFilePath");
+  if (fstatat(directory->descriptor, name, &value, AT_SYMLINK_NOFOLLOW) != 0)
+    return local_fs_errno(env, errno);
+  return local_fs_name_observation(env, &value);
+}
 
-static bool local_fs_reclaim_arguments(napi_env env, napi_callback_info info,
-    size_t expected, local_fs_reclaim_argument *input) {
-  napi_value args[5]; size_t count = expected; void *data = NULL; bool lossless;
-  if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok ||
-      count != expected || !data ||
-      (expected >= 2 && !local_fs_text(env, args[1], input->name, LOCAL_NAME_BYTES, false, false)) ||
-      (expected >= 4 &&
-        (napi_get_value_bigint_uint64(env, args[2], &input->device, &lossless) != napi_ok || !lossless ||
-         napi_get_value_bigint_uint64(env, args[3], &input->inode, &lossless) != napi_ok || !lossless)) ||
-      (expected == 5 &&
-        (napi_get_value_bigint_int64(env, args[4], &input->size, &lossless) != napi_ok || !lossless))) return false;
+static napi_value local_fs_loan_unlink(napi_env env, napi_callback_info info) {
+  napi_value args[1];
+  void *data = NULL;
+  if (napi_get_cb_info(env, info, NULL, NULL, NULL, &data) != napi_ok) return NULL;
+  local_fs_original *directory = local_fs_loan_arguments(env, info, 1, args);
+  char name[LOCAL_NAME_BYTES + 1];
+  if (!directory) return unavailable(env, "LocalFileOriginalChanged");
+  if (!local_fs_text(env, args[0], name, LOCAL_NAME_BYTES, false, false))
+    return unavailable(env, "InvalidLocalFilePath");
+  return local_fs_errno(env, unlinkat(directory->descriptor, name, data ? AT_REMOVEDIR : 0) == 0 ? 0 : errno);
+}
+
+static napi_value local_fs_loan_sync(napi_env env, napi_callback_info info) {
+  local_fs_original *directory = local_fs_loan_arguments(env, info, 0, NULL);
+  if (!directory) return unavailable(env, "LocalFileOriginalChanged");
+  return local_fs_errno(env, fsync(directory->descriptor) == 0 ? 0 : errno);
+}
+
+static napi_value local_fs_with_directory(napi_env env, napi_callback_info info) {
+  napi_value args[2], loan, result;
+  size_t count = 2;
+  void *data = NULL;
+  if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok || count != 2 || !data)
+    return unavailable(env, "ForeignLocalFileRoot");
   local_fs_original *directory = local_fs_argument(env, args[0], data);
-  if (!directory || !directory->directory || !local_fs_current(directory)) return false;
-  input->root.fd = directory->descriptor;
-  return true;
-}
-static napi_value local_fs_reclaim_receipt(napi_env env, int32_t status, int system_error,
-    const actql_native_filesystem_root *observed) {
-  napi_value receipt, code, error;
-  if (napi_create_object(env, &receipt) != napi_ok ||
-      napi_create_int32(env, status, &code) != napi_ok ||
-      napi_create_int32(env, system_error, &error) != napi_ok ||
-      napi_set_named_property(env, receipt, "status", code) != napi_ok ||
-      napi_set_named_property(env, receipt, "errno", error) != napi_ok) return NULL;
-  if (observed) {
-    napi_value device, inode, size;
-    if (napi_create_bigint_uint64(env, observed->result_device, &device) != napi_ok ||
-        napi_create_bigint_uint64(env, observed->result_inode, &inode) != napi_ok ||
-        napi_create_bigint_int64(env, observed->result_size, &size) != napi_ok ||
-        napi_set_named_property(env, receipt, "device", device) != napi_ok ||
-        napi_set_named_property(env, receipt, "inode", inode) != napi_ok ||
-        napi_set_named_property(env, receipt, "size", size) != napi_ok) return NULL;
-  }
-  return napi_object_freeze(env, receipt) == napi_ok ? receipt : NULL;
-}
-static napi_value local_fs_reclaim_generation(napi_env env, napi_callback_info info) {
-  local_fs_reclaim_argument input = {0};
-  if (!local_fs_reclaim_arguments(env, info, 5, &input))
-    return unavailable(env, "LocalFileOriginalChanged");
-  errno = 0;
-  int32_t status = actql_native_filesystem_reclaim_generation(&input.root,
-    (uint8_t *)input.name, (int32_t)strlen(input.name), input.device, input.inode, input.size);
-  return local_fs_reclaim_receipt(env, status, status == 0 ? 0 : errno, NULL);
-}
-static napi_value local_fs_remove_directory(napi_env env, napi_callback_info info) {
-  local_fs_reclaim_argument input = {0};
-  if (!local_fs_reclaim_arguments(env, info, 4, &input))
-    return unavailable(env, "LocalFileOriginalChanged");
-  errno = 0;
-  int32_t status = actql_native_filesystem_remove_directory(&input.root,
-    (uint8_t *)input.name, (int32_t)strlen(input.name), input.device, input.inode);
-  return local_fs_reclaim_receipt(env, status, status == 0 ? 0 : errno, NULL);
-}
-static napi_value local_fs_inspect_for_reclamation(napi_env env, napi_callback_info info,
-    int32_t (*inspect)(actql_native_filesystem_root *, moonbit_bytes_t, int32_t)) {
-  local_fs_reclaim_argument input = {0};
-  if (!local_fs_reclaim_arguments(env, info, 2, &input))
-    return unavailable(env, "LocalFileOriginalChanged");
-  errno = 0;
-  int32_t status = inspect(&input.root, (uint8_t *)input.name, (int32_t)strlen(input.name));
-  return local_fs_reclaim_receipt(env, status, errno, &input.root);
-}
-static napi_value local_fs_inspect_generation(napi_env env, napi_callback_info info) {
-  return local_fs_inspect_for_reclamation(env, info, actql_native_filesystem_inspect_generation);
-}
-static napi_value local_fs_inspect_directory(napi_env env, napi_callback_info info) {
-  return local_fs_inspect_for_reclamation(env, info, actql_native_filesystem_inspect_directory);
-}
-static napi_value local_fs_sync_root(napi_env env, napi_callback_info info) {
-  local_fs_reclaim_argument input = {0};
-  if (!local_fs_reclaim_arguments(env, info, 1, &input))
-    return unavailable(env, "LocalFileOriginalChanged");
-  errno = 0;
-  int32_t status = actql_sync_root(&input.root);
-  return local_fs_reclaim_receipt(env, status, errno, NULL);
+  if (!directory || !directory->directory || directory->children == UINT32_MAX ||
+      !local_fs_current(directory)) return unavailable(env, "LocalFileOriginalChanged");
+  static const napi_property_descriptor methods[] = {
+    {.utf8name = "stat", .method = local_fs_loan_stat},
+    {.utf8name = "unlink", .method = local_fs_loan_unlink},
+    {.utf8name = "rmdir", .method = local_fs_loan_unlink, .data = (void *)1},
+    {.utf8name = "sync", .method = local_fs_loan_sync},
+  };
+  loan = local_fs_loan_object(env, &local_fs_directory_loan, methods,
+    sizeof(methods) / sizeof(methods[0]));
+  directory->children++;
+  result = local_fs_call_loan(env, args[0], args[1], loan, directory);
+  directory->children--;
+  return result;
 }
 /* Inert implementation DATA from this same image, not a Resource or allowance.
  * Each retained path descriptor owns one real allocation, including its name
@@ -583,20 +565,18 @@ static bool initialize_local_files(napi_env env, napi_value exports) {
   owner->tag.lower = (uint64_t)(uintptr_t)owner; owner->tag.upper = UINT64_C(0x414354514c46494c);
   const char *names[] = {"openFileRoot", "openLockedFileRoot", "openFileDirectory", "openRootFile", "fileRootCurrent",
     "fileRootStat", "fileRootNext", "fileRootRead", "fileRootClose", "fileRootEntryKind",
-    "openRootFileWriter", "fileRootWrite", "fileRootPublish",
+    "openRootFileWriter", "withFileRootWriter", "withFileRootPublication",
     "localFileWriteConstructionProfile",
     "openLockedFileDirectory", "createPayloadArea", "syncPayloadArea", "openPayloadAreaFile", "syncPayloadAreaFile",
-    "stagePayloadAreaFile", "preparePayloadFileStop", "publishStoppedPayloadFile", "openStateSourceFileWriter",
-    "reclaimFileGeneration", "removeEmptyDirectory", "inspectFileGeneration",
-    "inspectFileDirectory", "syncFileRoot"};
+    "withPayloadFileStaging", "withPayloadFileStop", "withPayloadFilePublication", "openStateSourceFileWriter",
+    "withFileRootDirectory", "withFileRootCleanup"};
   napi_callback callbacks[] = {local_fs_open_root, local_fs_open_locked_root, local_fs_open_directory, local_fs_open_file,
     local_fs_check, local_fs_stat, local_fs_next, local_fs_read, local_fs_close, local_fs_entry_kind,
-    local_fs_open_writer, local_fs_write, local_fs_publish,
+    local_fs_open_writer, local_fs_with_writer, local_fs_with_writer_publication,
     local_fs_write_construction_profile,
     local_fs_open_locked_directory, local_fs_create_payload_area, local_fs_sync_payload_area, local_fs_open_payload_area_file, local_fs_sync_payload_area_file,
-    local_fs_stage_payload_area_file, local_fs_prepare_payload_file_stop, local_fs_publish_stopped_payload_file, local_fs_open_source_writer,
-    local_fs_reclaim_generation, local_fs_remove_directory, local_fs_inspect_generation,
-    local_fs_inspect_directory, local_fs_sync_root};
+    local_fs_with_payload_staging, local_fs_with_payload_stop, local_fs_with_payload_publication, local_fs_open_source_writer,
+    local_fs_with_directory, local_fs_with_writer_cleanup};
   for (size_t index = 0; index < sizeof(callbacks) / sizeof(callbacks[0]); index++) {
     napi_value function;
     if (napi_create_function(env, names[index], NAPI_AUTO_LENGTH, callbacks[index], owner, &function) != napi_ok ||

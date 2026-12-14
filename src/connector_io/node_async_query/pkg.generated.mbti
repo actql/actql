@@ -1,0 +1,73 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connector_io/node_async_query"
+
+import {
+  "actql/actql/connector_io",
+  "actql/actql/platform_node/journal",
+  "moonbitlang/core/async/js_async",
+}
+
+// Values
+pub async fn[Charge] admit_query_response(@connector_io.HttpReadProgress, Bytes, () -> String, Int32, String, QueryResponsePorts[Charge]) -> Result[(String, String), @journal.HostError] noraise
+
+pub async fn[Credential, Read] open_query(QueryLifetime, OpenQueryPorts[Credential, Read]) -> Result[(Credential, Read), @journal.HostError] noraise
+
+pub async fn[Response] send_query_request(@connector_io.HttpReadProgress, async () -> Result[Unit, @journal.HostError] noraise, () -> Result[Unit, @journal.HostError], async () -> Result[Response, @journal.HostError] noraise, () -> Unit) -> Result[Response, @journal.HostError] noraise
+
+pub async fn[Reply] submit_original_query(@connector_io.HttpReadProgress, () -> Bool, (() -> @js_async.Promise[Unit]) -> @js_async.Promise[Reply], async () -> Result[Unit, @journal.HostError], (@journal.HostError) -> Unit, OriginalQueryErrors) -> Result[Unit, @journal.HostError] noraise
+
+// Errors
+
+// Types and methods
+pub(all) struct OpenQueryPorts[Credential, Read] {
+  current : async () -> Result[Unit, @journal.HostError] noraise
+  initial : async () -> Result[Credential, @journal.HostError] noraise
+  open : (Credential) -> Unit
+  borrow : () -> Result[Read, @journal.HostError]
+  retain : (Read) -> Unit
+  bind : (Read, () -> Bool) -> Result[Unit, @journal.HostError]
+  close : () -> Bool
+}
+
+pub(all) struct OriginalQueryErrors {
+  foreign : String
+  attempted : String
+  interrupted : String
+  unresolved : String
+}
+
+pub(all) struct QueryCleanupFailure {
+  cause : @journal.HostError
+  cleanup_failure : @journal.HostError?
+  outcome : @connector_io.HttpAcquisitionEnd
+}
+
+pub(all) struct QueryCleanupPorts {
+  interrupt : () -> Unit
+  close : () -> Bool
+  retire : () -> Unit
+  remote_done : () -> Bool
+  pending : (@journal.HostError?) -> @journal.HostError
+}
+
+pub struct QueryLifetime {
+  // private fields
+}
+pub fn QueryLifetime::bound(Self) -> Unit
+pub fn[Value] QueryLifetime::finish(Self, @connector_io.HttpReadProgress, Result[Value, @journal.HostError], QueryCleanupPorts) -> Result[Value, QueryCleanupFailure]
+pub fn QueryLifetime::new() -> Self
+pub fn QueryLifetime::opened(Self) -> Unit
+pub fn QueryLifetime::transport_stopped(Self, () -> Bool) -> Bool
+
+pub(all) struct QueryResponsePorts[Charge] {
+  current : async () -> Result[Unit, @journal.HostError] noraise
+  charge : (Bytes) -> Result[Charge, @journal.HostError]
+  reject : (Charge) -> Unit
+  accept : (Charge, Bytes) -> Result[Unit, @journal.HostError]
+  gunzip : (Bytes, Int32) -> Bytes
+  sha256 : (Bytes) -> String
+}
+
+// Type aliases
+
+// Traits

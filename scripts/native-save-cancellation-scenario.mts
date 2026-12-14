@@ -102,7 +102,6 @@ const saveObserver = String.raw`
 typedef ssize_t (*write_fn)(int, const void *, size_t);
 typedef ssize_t (*read_fn)(int, void *, size_t);
 typedef ssize_t (*pread_fn)(int, void *, size_t, off_t);
-typedef int (*close_fn)(int);
 typedef int (*fstatat_fn)(int, const char *, struct stat *, int);
 
 static void rendezvous(const char *marker) {
@@ -186,8 +185,7 @@ static ssize_t observe_write(int fd, const void *bytes, size_t size) {
   return written;
 }
 
-static _Atomic int verification_fd = -1;
-static _Atomic size_t verification_bytes;
+static _Atomic unsigned sealed_read;
 
 static int sealed_result_file(int fd, const char *directory) {
   struct stat actual;
@@ -209,19 +207,18 @@ static int sealed_result_file(int fd, const char *directory) {
   return match;
 }
 
-static int watch_verification_read(int fd, int positioned, off_t offset) {
-  const char *directory = getenv("ACTQL_TEST_VERIFY_DIRECTORY");
-  return directory && fd > STDERR_FILENO && atomic_load(&verification_fd) == -1 &&
-    (positioned ? offset : lseek(fd, 0, SEEK_CUR)) == 0 && sealed_result_file(fd, directory);
+static int watch_sealed_read(int fd) {
+  const char *directory = getenv("ACTQL_TEST_SEALED_DIRECTORY");
+  return directory && fd > STDERR_FILENO && atomic_load(&sealed_read) == 0 &&
+    sealed_result_file(fd, directory);
 }
 
-static ssize_t record_verification_read(int fd, int watch, ssize_t count) {
-  if (watch && count > 0) {
-    atomic_store(&verification_bytes, (size_t)count);
-    atomic_store(&verification_fd, fd);
-    rendezvous("ACTQL_TEST_SEALED_RESULT_READ\n");
-  } else if (count > 0 && atomic_load(&verification_fd) == fd) {
-    atomic_fetch_add(&verification_bytes, (size_t)count);
+static ssize_t record_sealed_read(int watch, ssize_t count) {
+  if (watch && count > 0 && atomic_exchange(&sealed_read, 1) == 0) {
+    int saved_errno = errno;
+    static const char marker[] = "ACTQL_TEST_SEALED_RESULT_READ\n";
+    (void)write(STDERR_FILENO, marker, sizeof(marker) - 1);
+    errno = saved_errno;
   }
   return count;
 }
@@ -234,9 +231,9 @@ static ssize_t observe_read(int fd, void *bytes, size_t size) {
   if (!original) { errno = ENOSYS; return -1; }
 #endif
   int saved_errno = errno;
-  int watch = watch_verification_read(fd, 0, 0);
+  int watch = watch_sealed_read(fd);
   errno = saved_errno;
-  return record_verification_read(fd, watch, original(fd, bytes, size));
+  return record_sealed_read(watch, original(fd, bytes, size));
 }
 
 static ssize_t observe_pread(int fd, void *bytes, size_t size, off_t offset) {
@@ -247,28 +244,9 @@ static ssize_t observe_pread(int fd, void *bytes, size_t size, off_t offset) {
   if (!original) { errno = ENOSYS; return -1; }
 #endif
   int saved_errno = errno;
-  int watch = watch_verification_read(fd, 1, offset);
+  int watch = watch_sealed_read(fd);
   errno = saved_errno;
-  return record_verification_read(fd, watch, original(fd, bytes, size, offset));
-}
-
-static int observe_close(int fd) {
-#ifdef __APPLE__
-  close_fn original = close;
-#else
-  close_fn original = (close_fn)dlsym(RTLD_NEXT, "close");
-  if (!original) { errno = ENOSYS; return -1; }
-#endif
-  int result = original(fd);
-  if (result == 0 && atomic_compare_exchange_strong(&verification_fd, &fd, -2)) {
-    int saved_errno = errno;
-    char marker[100];
-    int length = snprintf(marker, sizeof(marker), "ACTQL_TEST_SEALED_RESULT_READER_CLOSED %zu\n",
-      atomic_load(&verification_bytes));
-    if (length > 0 && (size_t)length < sizeof(marker)) (void)write(STDERR_FILENO, marker, (size_t)length);
-    errno = saved_errno;
-  }
-  return result;
+  return record_sealed_read(watch, original(fd, bytes, size, offset));
 }
 
 #ifdef __APPLE__
@@ -280,8 +258,6 @@ __attribute__((used, section("__DATA,__interpose")))
 static const struct { read_fn replacement, original; } read_interpose = {observe_read, read};
 __attribute__((used, section("__DATA,__interpose")))
 static const struct { pread_fn replacement, original; } pread_interpose = {observe_pread, pread};
-__attribute__((used, section("__DATA,__interpose")))
-static const struct { close_fn replacement, original; } close_interpose = {observe_close, close};
 #else
 int fstatat(int fd, const char *name, struct stat *result, int flags) {
   return observe_fstatat(fd, name, result, flags);
@@ -294,9 +270,6 @@ ssize_t read(int fd, void *bytes, size_t size) {
 }
 ssize_t pread(int fd, void *bytes, size_t size, off_t offset) {
   return observe_pread(fd, bytes, size, offset);
-}
-int close(int fd) {
-  return observe_close(fd);
 }
 #endif
 `;
@@ -311,12 +284,12 @@ async function observeNativeSave(project: string, environment: NodeJS.ProcessEnv
   assert.equal(compile.status, 0, compile.stderr);
   const directory = await realpath(join(project, '.actql', 'results'));
   return (binary: string, args: readonly string[], afterSeal: boolean, beforeBinding = false,
-    verifySealed = false) => stoppedNative(binary, args, project, {
+    observeSealedReads = false) => stoppedNative(binary, args, project, {
     ...environment, [apple ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: library,
-    ACTQL_TEST_STAGING_DIRECTORY: verifySealed ? undefined : directory,
+    ACTQL_TEST_STAGING_DIRECTORY: directory,
     ACTQL_TEST_BEFORE_BINDING_DIRECTORY: beforeBinding ? directory : undefined,
     ACTQL_TEST_STAGING_ORDINAL: afterSeal ? '2' : '1',
-    ACTQL_TEST_VERIFY_DIRECTORY: verifySealed ? directory : undefined,
+    ACTQL_TEST_SEALED_DIRECTORY: observeSealedReads ? directory : undefined,
   }, true);
 }
 
@@ -505,66 +478,56 @@ function cancellationProgram(rowCount = 160, resultCount = 6) {
   return {names, program};
 }
 
-export async function runNativeSaveVerificationCancellationScenario({root, binary, environment, run}: {
+export async function runNativeSaveAfterSealCancellationScenario({root, binary, environment, run}: {
   root: string; binary: string; environment: NodeJS.ProcessEnv;
   run: (args: readonly string[], cwd: string) => Promise<CommandResult>;
 }) {
-  const project = join(root, 'native-save-cancel-verification');
+  const project = join(root, 'native-save-cancel-after-seal');
   const installation = await run(['init', '--template', 'deal-review-mock', project], root);
   assert.equal(installation.signal, null, installation.stderr);
   assert.equal(installation.code, 0, installation.stderr);
-  const {names, program} = cancellationProgram(160, 1);
+  const {names, program} = cancellationProgram(160, 2);
   await writeFile(join(project, 'cancel-sealed.json'), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
   const observe = await observeNativeSave(project, environment, root);
   const db = new DatabaseSync(join(project, '.actql', 'state', 'client.sqlite3'), {readOnly: true});
   const initialReservations = db.prepare("SELECT * FROM actql_capacity WHERE namespace = 'publication_payload' ORDER BY reservation_key").all();
-  const owner = observe(binary, ['run', 'cancel-sealed.json', '--format', 'json', '--json'], false, false, true);
+  const owner = observe(binary, ['run', 'cancel-sealed.json', '--format', 'json', '--json'], true, false, true);
   try {
-    const deadline = Date.now() + 120_000;
-    const marker = 'ACTQL_TEST_SEALED_RESULT_READ\n';
-    while (!owner.stderrText().includes(marker) && owner.child.exitCode === null &&
-        owner.child.signalCode === null && Date.now() < deadline) await pause(2);
-    assert(owner.stderrText().includes(marker), owner.stderrText());
-    const resultRows = db.prepare(resultMaterialKeys).all();
-    assert.equal(new Set(resultRows.map(row => row.record_key)).size, 1);
-    const key = String(resultRows[0]!.record_key);
-    const name = join(project, '.actql', 'results', 'payload-' + key.slice(7));
-    const sealedSize = (await stat(name)).size;
-    assert(sealedSize > 16_384);
-    assert.equal(JSON.parse(Buffer.from(asBody(db.prepare(
-      "SELECT body FROM actql_records WHERE namespace = 'publication_payload' AND record_key = ?",
-    ).get(key)!.body)).toString()).state, 'sealed');
+    const staged = await waitForStagedSave(db, project, owner, new Set(), Date.now() + 120_000, true);
+    const sealed = staged.sealed[0]!;
+    const sealedSize = (await stat(sealed.path)).size;
+    assert(sealedSize > Number(staged.size));
     assert(db.prepare("SELECT reservation_key FROM actql_capacity WHERE namespace = 'publication_payload'").all().length > 0);
     const indexes = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
     assert.equal(indexes.length, 1);
-    await writeFile(join(project, 'verification-submission.json'), asBody(indexes[0]!.body));
-    const submission = ['--submission-ref-file', 'verification-submission.json'];
+    await writeFile(join(project, 'sealed-submission.json'), asBody(indexes[0]!.body));
+    const submission = ['--submission-ref-file', 'sealed-submission.json'];
     const found = json(await run(['--mode', 'local', 'lookup-submission', ...submission], project)) as Lookup;
-    await writeFile(join(project, 'verification-run.json'), JSON.stringify(found.ref));
-    const selector = [...submission, '--ref-file', 'verification-run.json'];
+    await writeFile(join(project, 'sealed-run.json'), JSON.stringify(found.ref));
+    const selector = [...submission, '--ref-file', 'sealed-run.json'];
     const cancel = json(await run(['--mode', 'local', 'cancel', ...selector,
-      '--expected-revision', found.controlRevision, '--cancel-id', 'cancel-during-verification',
-      '--operation-attempt-id', 'cancel-during-verification-attempt'], project));
+      '--expected-revision', found.controlRevision, '--cancel-id', 'cancel-after-seal',
+      '--operation-attempt-id', 'cancel-after-seal-attempt'], project));
     assert.equal(cancel.action, 'accepted');
     owner.child.stdin!.end('\n');
     const stopped = await owner.completed;
     assert.equal(json(stopped).status, 'cancelled');
-    const closed = /ACTQL_TEST_SEALED_RESULT_READER_CLOSED (\d+)/u.exec(stopped.stderr);
-    assert(closed, stopped.stderr);
-    const verifiedBytes = Number(closed[1]);
-    assert.equal(verifiedBytes, 16_384, 'the cancellation must close the reader before it reaches the end');
+    assert.doesNotMatch(stopped.stderr, /ACTQL_TEST_SEALED_RESULT_READ/u);
     assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 0);
     assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'publication_result_staging'").get()!.count, 0);
     const retired = db.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'publication_payload'").all();
     assert.equal(retired.length, 1);
-    assert.equal(retired[0]!.record_key, key);
+    assert.equal(retired[0]!.record_key, sealed.key);
     assert.equal(JSON.parse(Buffer.from(asBody(retired[0]!.body)).toString()).state, 'reclaimed');
     assert.deepEqual(db.prepare("SELECT * FROM actql_capacity WHERE namespace = 'publication_payload' ORDER BY reservation_key").all(), initialReservations);
-    await assert.rejects(stat(name), {code: 'ENOENT'});
-    const result = await run(['result', found.requestId, '--result', names[0]!, '--format', 'jsonl'], project);
-    assert.equal(result.code, 1, result.stderr);
-    assert.equal(result.stdout, '');
-    return {sealedSize, verifiedBytes};
+    await assert.rejects(stat(sealed.path), {code: 'ENOENT'});
+    await assert.rejects(stat(staged.path), {code: 'ENOENT'});
+    for (const name of names) {
+      const result = await run(['result', found.requestId, '--result', name, '--format', 'jsonl'], project);
+      assert.equal(result.code, 1, result.stderr);
+      assert.equal(result.stdout, '');
+    }
+    return {sealedSize, stagedBytes: Number(staged.size)};
   } finally {
     db.close();
     if (owner.child.exitCode === null && owner.child.signalCode === null) owner.child.kill('SIGKILL');

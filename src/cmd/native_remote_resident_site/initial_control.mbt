@@ -529,7 +529,7 @@ fn wait_resident_initial_cleanup() -> Unit {
     resident_control_diagnostic_ffi(4)
     ignore(park_holder_cleanup_unconfirmed_ffi())
   }
-  if wait_holder_cleanup_signal_ffi() != 0 {
+  if !@slot.wait_native_cleanup_signal() {
     resident_control_diagnostic_ffi(4)
     ignore(park_holder_cleanup_unconfirmed_ffi())
   }
