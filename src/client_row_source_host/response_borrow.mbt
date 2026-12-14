@@ -290,16 +290,22 @@ fn grow_row_run_response_capacity_at_phase(
         Ok(value) => value
         Err(issue) => return Err(Physical(issue))
       }
-      let extra_retained = @execution.execution_capacity_retained_bytes(capacity) -
+      let extra_retained = @execution.execution_capacity_retained_bytes(
+          capacity,
+        ) -
         @execution.execution_capacity_retained_bytes(previous)
-      let extra_execution = @execution.execution_capacity_execution_bytes(capacity) -
+      let extra_execution = @execution.execution_capacity_execution_bytes(
+          capacity,
+        ) -
         @execution.execution_capacity_execution_bytes(previous)
       guard @execution.checked_preparation_add_product(
           current_retained, extra_retained, 1L,
-        ) is Some(retained) &&
+        )
+        is Some(retained) &&
         @execution.checked_preparation_add_product(
           current_execution, extra_execution, 1L,
-        ) is Some(execution) else {
+        )
+        is Some(execution) else {
         return Err(Physical(InvalidLimits))
       }
       (retained, execution)

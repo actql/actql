@@ -22,7 +22,11 @@ pub fn client_program_rest_read_accepts_status(
   accepted : Bool,
   status : Int32,
 ) -> Bool {
-  @credential_io.accepted_credential_http_status(accepted, () => status.to_double(), false)
+  @credential_io.accepted_credential_http_status(
+    accepted,
+    () => status.to_double(),
+    false,
+  )
 }
 
 ///|

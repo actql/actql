@@ -122,7 +122,13 @@ test "unavailable response construction capacity refuses the stream before a phy
   @row_host.begin_row_run(run, 128, 10, 10).unwrap()
   let borrow = @row_host.borrow_row_run_responses(run, acquisition).unwrap()
   @row_host.bind_row_run_response_borrow_cleanup(borrow, () => true).unwrap()
-  let quote : (Int64, Int, Int) -> @execution.ExecutionCapacity? = fn(_, _, _) { @execution.execution_capacity(100L, 200L) }
+  let quote : (Int64, Int32, Int32) -> @execution.ExecutionCapacity? = fn(
+    _,
+    _,
+    _,
+  ) {
+    @execution.execution_capacity(100L, 200L)
+  }
   assert_true(
     @row_host.begin_row_run_streamed_transfer(borrow, 128L, capacity=quote)
     is Err(MinimumUnavailable),
@@ -141,7 +147,11 @@ test "unavailable response growth keeps the minimum refusal and charges the rece
   @row_host.begin_row_run(run, 128, 10, 10).unwrap()
   let borrow = @row_host.borrow_row_run_responses(run, acquisition).unwrap()
   @row_host.bind_row_run_response_borrow_cleanup(borrow, () => true).unwrap()
-  let quote : (Int64, Int, Int) -> @execution.ExecutionCapacity? = fn(received, _, _) {
+  let quote : (Int64, Int32, Int32) -> @execution.ExecutionCapacity? = fn(
+    received,
+    _,
+    _,
+  ) {
     if received == 0L {
       @execution.execution_capacity(7L, 9L)
     } else {

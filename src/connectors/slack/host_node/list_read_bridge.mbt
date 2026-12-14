@@ -156,7 +156,9 @@ pub fn slack_next_list_request(
   guard read.phase is Ready(cursor) else {
     return Err("InvalidInstalledSlackRead")
   }
-  slack_list_request_size(read).map(size => slack_list_request(read, size, cursor))
+  slack_list_request_size(read).map(size => {
+    slack_list_request(read, size, cursor)
+  })
 }
 
 ///|

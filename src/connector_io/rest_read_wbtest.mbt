@@ -125,7 +125,9 @@ async test "HTTP page advancement requires acknowledgement and stops at a refuse
   let result : Result[Unit, HttpSourcePagesIssue[RestPageIssue]] = drive_http_source_pages(
     5,
     fn(attempt, page) {
-      if attempt != page { abort("unexpected page") }
+      if attempt != page {
+        abort("unexpected page")
+      }
       events.push(("exchange", page))
       Ok({
         verb: Get,

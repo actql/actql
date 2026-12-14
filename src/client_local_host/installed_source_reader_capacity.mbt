@@ -959,8 +959,7 @@ pub fn installed_streamed_source_sequence_reader_capacity(
       streamed=Some((received, responses, body)),
     )
     is Some(reader) &&
-    @execution.execution_capacity(0L, request_bytes.to_int64())
-    is Some(request) else {
+    @execution.execution_capacity(0L, request_bytes.to_int64()) is Some(request) else {
     return None
   }
   @execution.add_execution_capacity(reader, request)
