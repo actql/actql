@@ -251,7 +251,7 @@ fn compile_native_filter_select_base(
   // assessment even when the Source supports the two-receipt Query as well.
   if pushdown is Some((source, declaration)) &&
     !(declaration is Some(declared) &&
-      @environment.pushdown_operation_count(declared.contract) == 0) {
+    @environment.pushdown_operation_count(declared.contract) == 0) {
     guard @lower.preparation_input_schema(preparation, 0) is Some(input_schema) else {
       return Err(UnsupportedShape)
     }
