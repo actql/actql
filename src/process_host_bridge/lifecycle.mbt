@@ -95,3 +95,22 @@ pub fn process_record_request(
   count.issued = number
   true
 }
+
+///|
+#external
+pub type NodeSpawnedProcess
+
+///|
+/// The pre-spawn debit can itself synchronously notify cancellation. Its
+/// return is neither a physical launch nor authority to ignore that change.
+#export_name("processLaunchOnce")
+pub fn process_launch_once(
+  current : () -> Unit,
+  record_attempt : () -> Unit,
+  launch : () -> NodeSpawnedProcess,
+) -> NodeSpawnedProcess {
+  current()
+  record_attempt()
+  current()
+  launch()
+}

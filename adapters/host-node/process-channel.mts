@@ -1,6 +1,7 @@
 // Trusted Host implementation primitive, invoked after common start/reservation.
 // A reply is transport material, never authority to complete an ActQL task.
 import { spawn } from 'node:child_process';
+import type {ChildProcess} from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {types as utilTypes} from 'node:util';
@@ -19,6 +20,7 @@ type ProcessLifetime = {readonly [processLifetimeIdentity]: true};
 declare const processSequenceIdentity: unique symbol;
 type ProcessRequestSequence = {readonly [processSequenceIdentity]: true};
 export type ProcessLifecycleRuntime = ProcessFrameRuntime & Readonly<{
+  processLaunchOnce(current: () => void, debit: () => void, launch: () => ChildProcess): ChildProcess;
   processLifetime(): ProcessLifetime;
   processBeginStop(lifetime: ProcessLifetime): boolean;
   processStopping(lifetime: ProcessLifetime): boolean;
@@ -119,25 +121,22 @@ export async function startManagedExecution(runtime: ProcessLifecycleRuntime,
   const { executable, runtimePath, hello, envelope, frames, session, run, maxRequests, graceMs, startupMs,
     service, maxHostCalls, budget, beforeBodyAllocation, bodyReceived, bodySnapshot } = preparations.get(prepared)!;
   preparations.delete(prepared);
-  signal?.throwIfAborted();
-  // Installed Host accounting records the attempted physical handoff after
-  // pure refusals. A callback-triggered abort keeps that debit but cannot spawn.
-  // This trusted hook must finish synchronously and grants no authority.
-  if (beforeSpawn !== undefined) {
-    const result = beforeSpawn() as unknown;
-    if (result !== undefined) {
-      // Refuse async handoff without leaking an unobserved rejection.
-      if (utilTypes.isPromise(result)) Promise.prototype.then.call(result, () => {}, () => {});
-      throw new TypeError('InvalidExecutionHandoff');
-    }
-  }
-  signal?.throwIfAborted();
   const lifetime = runtime.processLifetime();
   const requests = runtime.processRequestSequence(maxRequests);
   const calls = runtime.processRequestSequence(maxHostCalls);
-  const child = spawn(runtimePath, [executable], {
-    stdio: ['ignore', 'ignore', 'ignore', 'pipe'],
-  });
+  const child = runtime.processLaunchOnce(
+    () => signal?.throwIfAborted(),
+    () => {
+      if (beforeSpawn === undefined) return;
+      const result = beforeSpawn() as unknown;
+      if (result !== undefined) {
+        // Refuse async handoff without leaking an unobserved rejection.
+        if (utilTypes.isPromise(result)) Promise.prototype.then.call(result, () => {}, () => {});
+        throw new TypeError('InvalidExecutionHandoff');
+      }
+    },
+    () => spawn(runtimePath, [executable], {stdio: ['ignore', 'ignore', 'ignore', 'pipe']}),
+  );
   const stream = child.stdio[3] as Duplex;
   // Diagnostic wire counts, not logical transfer admission or delivery receipts.
   // Count attempted writes and every received byte, including rejected frames.

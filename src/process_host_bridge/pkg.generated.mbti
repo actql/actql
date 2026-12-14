@@ -25,6 +25,8 @@ pub fn process_feed_frames(@physical_operations.ProcessLengthFrames, Int32, (Boo
 
 pub fn process_finish_frame_feed(@physical_operations.ProcessLengthFrames, Bool) -> Unit
 
+pub fn process_launch_once(() -> Unit, () -> Unit, () -> NodeSpawnedProcess) -> NodeSpawnedProcess
+
 pub fn process_ledger_create(@physical_resources.LedgerLimits) -> @physical_resources.Ledger raise ProcessCapacityFailure
 
 pub fn process_ledger_usage(@physical_resources.Ledger) -> @physical_resources.LedgerUsage
@@ -65,6 +67,9 @@ type ProcessCapacityFailure
 // Types and methods
 #external
 pub type NodeProcessExit
+
+#external
+pub type NodeSpawnedProcess
 
 type ProcessRequestSequence
 
