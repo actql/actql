@@ -8,20 +8,29 @@ const primitives = {
   timestamp: 'TimestampType',
 } as const;
 
-type Column = {name: string; type: keyof typeof primitives; nullable: boolean; at: string[]};
+type Column = {name: string; type: keyof typeof primitives; nullable: boolean} &
+  ({at: string[]} | {derived: true});
+type Pair = [string, string];
+type ListRead = {method: 'GET'; path: string; fixed?: Pair[]} & (
+  {sizeParameter: string} |
+  {pageSize: {parameter: string; limit: number}; versionHeader: {name: string; value: string}}
+);
 type Definition = {
   version: 'actql-rest-connector/0.1';
   resource: string;
-  resourceKind: string;
-  targetVersion: string;
-  errorPrefix: string;
-  duplicateError: string;
   operation: string;
-  read: {method: 'GET'; path: string; sizeParameter: string};
-  pagination: {kind: 'cursor'; items: string[]; next: string[]; parameter: string};
+  read: ListRead;
+  pagination: {kind: 'cursor'; items: string[]; next: string[]; parameter: string; flag?: string[]};
   fields: Column[];
   uniqueKey: string;
+  errors?: Pair[];
+  resourceKind?: string;
+  targetVersion?: string;
+  errorPrefix?: string;
+  duplicateError?: string;
 };
+
+const installationKeys = ['resourceKind', 'targetVersion', 'errorPrefix', 'duplicateError'] as const;
 
 const identifier = /^[A-Za-z][A-Za-z0-9_]*$/u;
 const fixedPath = /^\/(?:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\/)*[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/u;
@@ -30,78 +39,137 @@ const text = (value: unknown): value is string =>
 const path = (value: unknown): value is string[] => Array.isArray(value) &&
   value.length > 0 && value.every(key => text(key) && identifier.test(key));
 
-function fields(value: unknown, names: readonly string[]): value is Record<string, unknown> {
+function fields(value: unknown, required: readonly string[], optional: readonly string[] = []): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value) &&
-    Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value, name));
+    required.every(name => Object.hasOwn(value, name)) &&
+    Object.keys(value).every(name => required.includes(name) || optional.includes(name));
+}
+
+function uniquePairs(value: unknown): value is Pair[] {
+  if (!Array.isArray(value)) return false;
+  const keys = new Set<string>();
+  for (const pair of value) {
+    if (!Array.isArray(pair) || pair.length !== 2 || !text(pair[0]) || !text(pair[1]) || keys.has(pair[0])) return false;
+    keys.add(pair[0]);
+  }
+  return true;
+}
+
+function sizeParameter(read: ListRead): string {
+  return 'sizeParameter' in read ? read.sizeParameter : read.pageSize.parameter;
+}
+
+function admittedRead(read: unknown): read is ListRead {
+  if (!(fields(read, ['method', 'path', 'sizeParameter'], ['fixed']) ||
+    fields(read, ['method', 'path', 'pageSize', 'versionHeader'], ['fixed'])) ||
+    read.method !== 'GET' || !text(read.path) || !fixedPath.test(read.path) ||
+    (Object.hasOwn(read, 'fixed') && !uniquePairs(read.fixed))) return false;
+  if (Object.hasOwn(read, 'sizeParameter')) return text(read.sizeParameter) && identifier.test(read.sizeParameter);
+  const {pageSize, versionHeader} = read;
+  return fields(pageSize, ['parameter', 'limit']) && text(pageSize.parameter) && identifier.test(pageSize.parameter) &&
+    typeof pageSize.limit === 'number' && Number.isSafeInteger(pageSize.limit) && pageSize.limit > 0 &&
+    pageSize.limit <= 2147483647 &&
+    fields(versionHeader, ['name', 'value']) && text(versionHeader.name) && text(versionHeader.value);
 }
 
 function admitted(definition: unknown): definition is Definition {
-  if (!fields(definition, ['version', 'resource', 'resourceKind', 'targetVersion', 'errorPrefix',
-    'duplicateError', 'operation', 'read', 'pagination', 'fields', 'uniqueKey'])) return false;
+  if (!fields(definition, ['version', 'resource', 'operation', 'read', 'pagination', 'fields', 'uniqueKey'],
+    [...installationKeys, 'errors'])) return false;
   const {read, pagination, fields: columns, uniqueKey} = definition;
+  const metadata = installationKeys.filter(key => Object.hasOwn(definition, key));
   if (definition.version !== 'actql-rest-connector/0.1' ||
-      ![definition.resource, definition.resourceKind, definition.targetVersion, definition.errorPrefix,
-        definition.duplicateError, definition.operation, uniqueKey].every(text) ||
-      !fields(read, ['method', 'path', 'sizeParameter']) ||
-      read.method !== 'GET' || !text(read.path) || !fixedPath.test(read.path) ||
-      !text(read.sizeParameter) || !identifier.test(read.sizeParameter) ||
-      !fields(pagination, ['kind', 'items', 'next', 'parameter']) || pagination.kind !== 'cursor' ||
+      ![definition.resource, definition.operation, uniqueKey].every(text) ||
+      (metadata.length !== 0 && (metadata.length !== installationKeys.length ||
+        !metadata.every(key => text(definition[key])))) ||
+      (Object.hasOwn(definition, 'errors') && !uniquePairs(definition.errors)) ||
+      !admittedRead(read) ||
+      !fields(pagination, ['kind', 'items', 'next', 'parameter'], ['flag']) || pagination.kind !== 'cursor' ||
       !path(pagination.items) || !path(pagination.next) ||
+      (Object.hasOwn(pagination, 'flag') && !path(pagination.flag)) ||
       !text(pagination.parameter) || !identifier.test(pagination.parameter) ||
-      pagination.parameter === read.sizeParameter ||
+      pagination.parameter === sizeParameter(read) ||
+      read.fixed?.some(([name]) => !identifier.test(name) ||
+        name === sizeParameter(read) || name === pagination.parameter) ||
       !Array.isArray(columns) || columns.length === 0) return false;
   const seen = new Set<string>();
   let keyAdmitted = false;
   for (const column of columns) {
-    if (!fields(column, ['name', 'type', 'nullable', 'at']) ||
-        !text(column.name) || !identifier.test(column.name) || seen.has(column.name) ||
-        !text(column.type) || !Object.hasOwn(primitives, column.type) ||
-        typeof column.nullable !== 'boolean' || !path(column.at)) return false;
+    if (!(fields(column, ['name', 'type', 'nullable', 'at']) && path(column.at) ||
+      fields(column, ['name', 'type', 'nullable', 'derived']) && column.derived === true) ||
+      !text(column.name) || !identifier.test(column.name) || seen.has(column.name) ||
+      !text(column.type) || !Object.hasOwn(primitives, column.type) || typeof column.nullable !== 'boolean') return false;
     seen.add(column.name);
-    if (column.name === uniqueKey && !column.nullable && column.type === 'string') keyAdmitted = true;
+    if (column.name === uniqueKey && !column.nullable && column.type === 'string' && 'at' in column) keyAdmitted = true;
   }
   return keyAdmitted;
 }
 
-// Only typed, closed DATA can reach the generated portable implementation.
-// The declaration cannot supply an expression, callback, or credential.
-export function renderDeclaredList(original: unknown, functionName: string): string {
-  if (!admitted(original) || !identifier.test(functionName)) {
-    throw new Error('InvalidDeclaredListSourceDefinition');
-  }
+export function admitDeclaredList(original: unknown): Definition {
+  if (!admitted(original)) throw new Error('InvalidDeclaredListSourceDefinition');
+  return original;
+}
+
+// The declaration selects original fields or a typed projection supplied by
+// the caller. It cannot supply an expression, callback, or credential.
+export function renderDeclaredList(value: unknown, functionName: string): string {
+  if (!identifier.test(functionName)) throw new Error('InvalidDeclaredListSourceDefinition');
+  const original = admitDeclaredList(value);
   const quoted = (value: string) => JSON.stringify(value);
   const array = (value: readonly string[]) => '[' + value.map(quoted).join(', ') + ']';
+  const pair = ([name, value]: Pair) => `(${quoted(name)}, ${quoted(value)})`;
+  const {pagination} = original;
+  const hooks = original.fields.filter(field => 'derived' in field);
+  const cursor = pagination.flag === undefined ? `TokenAt(${array(pagination.next)})` :
+    `FlaggedToken(flag_at=${array(pagination.flag)}, token_at=${array(pagination.next)})`;
+  const withInstallation = original.resourceKind !== undefined;
   return [
     '// Generated by connector-declared-list.mjs. Edit the connector definition.',
     '',
     '///|',
-    `fn ${functionName}() -> (@list.ListSpec[Unit], String, String, String, String) {`,
+    `fn ${functionName}(`,
+    ...hooks.map(field => `  project_${field.name} : @list.ColumnProjection,`),
+    '  check_row~ : @list.RowCheck? = None,',
+    ')' + (withInstallation ? ' -> (@list.ListSpec[Unit], String, String, String, String) {' : ' -> @list.ListSpec[Unit] {'),
     '  let spec : @list.ListSpec[Unit] = {',
     `    resource: ${quoted(original.resource)},`,
     '    request: {',
     `      path: ${quoted(original.read.path)},`,
     `      operation: ${quoted(original.operation)},`,
-    '      fixed: [],',
-    `      size_arg: ${quoted(original.read.sizeParameter)},`,
-    `      cursor_arg: ${quoted(original.pagination.parameter)},`,
+    ...(original.read.fixed?.length ? [
+      '      fixed: [',
+      ...original.read.fixed.map(value => `        ${pair(value)},`),
+      '      ],',
+    ] : ['      fixed: [],']),
+    `      size_arg: ${quoted(sizeParameter(original.read))},`,
+    `      cursor_arg: ${quoted(pagination.parameter)},`,
     '    },',
-    `    rows_at: ${array(original.pagination.items)},`,
-    `    cursor: TokenAt(${array(original.pagination.next)}),`,
+    `    rows_at: ${array(pagination.items)},`,
+    `    cursor: ${cursor},`,
     '    columns: [',
-    ...original.fields.map(field =>
-      `      column(${quoted(field.name)}, ${primitives[field.type]}, ${array(field.at)}${field.nullable ? '' : ', nullable=false'}),`),
+    ...original.fields.map(field => {
+      const constructor = 'at' in field ? 'column' : 'derived_column';
+      const source = 'at' in field ? array(field.at) : `project_${field.name}`;
+      return `      @list.${constructor}(${quoted(field.name)}, ${primitives[field.type]}, ${source}${field.nullable ? '' : ', nullable=false'}),`;
+    }),
     '    ],',
     `    unique_key: Some(${quoted(original.uniqueKey)}),`,
-    '    errors: Map([]),',
+    `    errors: Map([${(original.errors ?? []).map(pair).join(', ')}]),`,
     '    check_page: None,',
-    '    check_row: None,',
+    '    check_row,',
     '  }',
-    `  let resource_kind = ${quoted(original.resourceKind)}`,
-    `  let target_version = ${quoted(original.targetVersion)}`,
-    `  let error_prefix = ${quoted(original.errorPrefix)}`,
-    `  let duplicate_error = ${quoted(original.duplicateError)}`,
-    '  (spec, resource_kind, target_version, error_prefix, duplicate_error)',
+    ...(withInstallation ? [
+      `  let resource_kind = ${quoted(original.resourceKind!)}`,
+      `  let target_version = ${quoted(original.targetVersion!)}`,
+      `  let error_prefix = ${quoted(original.errorPrefix!)}`,
+      `  let duplicate_error = ${quoted(original.duplicateError!)}`,
+      '  (spec, resource_kind, target_version, error_prefix, duplicate_error)',
+    ] : ['  spec']),
     '}',
+    ...('pageSize' in original.read ? [
+      '',
+      '///|',
+      `let ${functionName}_page_limit : Int32 = ${original.read.pageSize.limit}`,
+    ] : []),
     '',
   ].join('\n');
 }

@@ -1,0 +1,35 @@
+{
+  "version": "actql-rest-connector/0.1",
+  "resource": "conversations",
+  "resourceKind": "slack_conversations",
+  "targetVersion": "actql-installed-slack-conversations-target/0.1",
+  "errorPrefix": "SlackChannelList",
+  "duplicateError": "SlackChannelListDuplicateChannel",
+  "operation": "slack:channels:list",
+  "read": {
+    "method": "GET",
+    "path": "/api/conversations.list",
+    "sizeParameter": "limit",
+    "fixed": [["types", "public_channel,private_channel,mpim,im"], ["exclude_archived", "false"]]
+  },
+  "pagination": {
+    "kind": "cursor",
+    "items": ["channels"],
+    "next": ["response_metadata", "next_cursor"],
+    "parameter": "cursor"
+  },
+  "fields": [
+    {"name": "id", "type": "string", "nullable": false, "at": ["id"]},
+    {"name": "name", "type": "string", "nullable": true, "at": ["name"]},
+    {"name": "topic", "type": "string", "nullable": true, "at": ["topic", "value"]},
+    {"name": "purpose", "type": "string", "nullable": true, "at": ["purpose", "value"]},
+    {"name": "member_count", "type": "integer", "nullable": true, "derived": true},
+    {"name": "is_private", "type": "boolean", "nullable": true, "at": ["is_private"]},
+    {"name": "is_archived", "type": "boolean", "nullable": true, "at": ["is_archived"]},
+    {"name": "created", "type": "timestamp", "nullable": true, "derived": true},
+    {"name": "kind", "type": "string", "nullable": true, "derived": true},
+    {"name": "user", "type": "string", "nullable": true, "derived": true}
+  ],
+  "uniqueKey": "id",
+  "errors": [["missing_scope", "SlackConversationListMissingScope"]]
+}

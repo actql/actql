@@ -166,6 +166,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   type BigQuery = Parameters<typeof import('../../adapters/connectors/bigquery/site/bigquery-sql-read.mjs').readBigQuerySqlApi>[0]['moon'];
   type BigQueryInstallation = Parameters<typeof import('../../adapters/connectors/bigquery/host/installed-bigquery-source.mjs').loadInstalledBigQuerySource>[1]['moon'];
 
+  export const clientProgramBigQueryRunHttp: BigQuery['clientProgramBigQueryRunHttp'];
   export const clientProgramBigQueryDescriptionLimits: BigQuery['clientProgramBigQueryDescriptionLimits'];
   export const clientProgramBigQueryQueryLimits: BigQuery['clientProgramBigQueryQueryLimits'];
   export const clientProgramBigQueryReadAcquisition: BigQuery['clientProgramBigQueryReadAcquisition'];

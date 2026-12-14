@@ -1,4 +1,7 @@
 {
+  "version": "actql-rest-connector/0.1",
+  "resource": "users",
+  "operation": "notion:users:list",
   "read": {
     "method": "GET",
     "path": "/v1/users",
@@ -9,6 +12,14 @@
     "kind": "cursor",
     "items": ["results"],
     "next": ["next_cursor"],
-    "parameter": "start_cursor"
-  }
+    "parameter": "start_cursor",
+    "flag": ["has_more"]
+  },
+  "fields": [
+    {"name": "id", "type": "string", "nullable": false, "at": ["id"]},
+    {"name": "name", "type": "string", "nullable": true, "at": ["name"]},
+    {"name": "type", "type": "string", "nullable": true, "at": ["type"]},
+    {"name": "email", "type": "string", "nullable": true, "derived": true}
+  ],
+  "uniqueKey": "id"
 }
