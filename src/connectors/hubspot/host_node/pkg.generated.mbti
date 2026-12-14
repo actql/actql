@@ -22,9 +22,11 @@ pub fn hubspot_execution_mapping_fields__js(@catalog.ExecutionMapping) -> FixedA
 
 pub fn hubspot_execution_mapping_ref(@catalog.ExecutionMapping) -> String
 
+pub fn hubspot_http_account_request() -> JsHubSpotHttpValue
+
 pub fn hubspot_http_effect_read_uses_target_gate(String, Bool) -> Bool
 
-pub fn hubspot_http_properties_path(String) -> String
+pub fn hubspot_http_properties_request(String) -> JsHubSpotHttpValue
 
 pub fn hubspot_http_target_request(String, String, Int32) -> JsHubSpotHttpValue
 
@@ -175,7 +177,7 @@ pub struct HubSpotManagedHttpRead {
   budget : @connector_io.HttpReadBudget
   selected : FixedArray[String]
   object_type : String
-  object_path : String
+  object_segment : String
   schema_path : String
   metadata_limits : @catalog.PropertyLimits
   mut started : Bool
