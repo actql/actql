@@ -44,6 +44,21 @@ pub(all) enum ClientNodeValuesResultPayloadIssue {
 }
 
 ///|
+#export_name("clientNodeResultPayloadGeneration")
+pub fn client_node_result_payload_generation() -> String {
+  match
+    @publication_host.generate_local_opaque_cid(
+      count => @node_journal.attempt(() => @node_crypto.random_bytes(count)),
+      nonce => {
+        @node_journal.attempt(() => @sha.hex_bytes(@node_crypto.sha256(nonce)))
+      },
+    ) {
+    Ok(generation) => generation
+    Err(cause) => throw_node_result_payload_string_error(cause)
+  }
+}
+
+///|
 /// Select the existing completed Result output and the already-authorized
 /// publication attempt. This prepares intent bytes before physical acquisition.
 #export_name("clientPrepareNodeValuesResultPayload")
