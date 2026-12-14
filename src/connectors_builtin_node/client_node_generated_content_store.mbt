@@ -276,6 +276,15 @@ fn ClientNodeGeneratedContentHolding::resize(
   before : Int64,
   after : Int64,
 ) -> Unit {
+  guard @capacity_arithmetic.journal_reservation_totals_after(
+      (count, used, objects),
+      Some((before, 1L)),
+      Some((after, 1L)),
+    )
+    is Ok((next_count, next_bytes, next_objects)) else {
+    node_content_abort()
+    return
+  }
   node_content_resize_reservation(
     rows,
     node_content_quota_namespace,
@@ -284,14 +293,8 @@ fn ClientNodeGeneratedContentHolding::resize(
     after,
   )
   node_content_replace_usage(
-    rows,
-    node_content_quota_namespace,
-    used,
-    objects,
-    count,
-    used - before + after,
-    objects,
-    count,
+    rows, node_content_quota_namespace, used, objects, count, next_bytes, next_objects,
+    next_count,
   )
 }
 
@@ -344,6 +347,15 @@ fn ClientNodeGeneratedContentHolding::reserve(
           )
           return
         }
+        guard @capacity_arithmetic.journal_reservation_totals_after(
+            (count, used, objects),
+            None,
+            Some((reserved, 1L)),
+          )
+          is Ok((next_count, next_bytes, next_objects)) else {
+          node_content_abort()
+          return
+        }
         node_content_add_reservation(
           rows,
           node_content_quota_namespace,
@@ -352,18 +364,12 @@ fn ClientNodeGeneratedContentHolding::reserve(
         )
         if present {
           node_content_replace_usage(
-            rows,
-            node_content_quota_namespace,
-            used,
-            objects,
-            count,
-            used + reserved,
-            objects + 1L,
-            count + 1L,
+            rows, node_content_quota_namespace, used, objects, count, next_bytes,
+            next_objects, next_count,
           )
         } else {
           node_content_insert_usage(
-            rows, node_content_quota_namespace, reserved, 1L, 1L,
+            rows, node_content_quota_namespace, next_bytes, next_objects, next_count,
           )
         }
         node_content_replace_total(rows, total, total + 1L)
@@ -640,23 +646,26 @@ fn release_node_content_reservation(
       node_content_abort()
       return
     }
+    guard @capacity_arithmetic.journal_reservation_totals_after(
+        (count, used_bytes, objects),
+        Some((bytes, 1L)),
+        None,
+      )
+      is Ok((next_count, next_bytes, next_objects)) else {
+      node_content_abort()
+      return
+    }
     node_content_remove_reservation(
       rows, node_content_quota_namespace, key, bytes,
     )
-    if count == 1L {
+    if next_count == 0L {
       node_content_remove_usage(
         rows, node_content_quota_namespace, used_bytes, objects,
       )
     } else {
       node_content_replace_usage(
-        rows,
-        node_content_quota_namespace,
-        used_bytes,
-        objects,
-        count,
-        used_bytes - bytes,
-        objects - 1L,
-        count - 1L,
+        rows, node_content_quota_namespace, used_bytes, objects, count, next_bytes,
+        next_objects, next_count,
       )
     }
     node_content_replace_total(rows, total, total - 1L)

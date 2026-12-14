@@ -215,6 +215,64 @@ fn[I] prepare_local_native_file_request_module(
     @local_values.MissingQueryContracts =>
       stop("LocalQueryContractsNotInstalled")
   }
+  let (sources, capacities, transport, executing) = native_capture_inputs_result(
+    @local_values.collect_request_native_capture_inputs(
+      parent,
+      input,
+      prepared,
+      () => {
+        Ok(
+          collect_native_query_capture_inputs(
+            control, prepared, declarations, direct, protocols, contracts, assets,
+          ),
+        ) catch {
+          issue => Err(issue)
+        }
+      },
+    ),
+  )
+  prepare_native_installed_capture_module(
+    parent,
+    input,
+    prepared,
+    request,
+    @local_values.CaptureQueries(capacities),
+    transport,
+    executing,
+    contracts,
+    assets,
+    "LocalSourcePlanUnavailable",
+    control=Some(control),
+  )
+  (None, Query(sources))
+}
+
+///|
+fn[T] native_capture_inputs_result(
+  result : Result[T, @local_values.ClientCaptureInputIssue[ClientStop]],
+) -> T raise ClientStop {
+  match result {
+    Ok(value) => value
+    Err(@local_values.CaptureInputRead(issue)) => raise issue
+    Err(_) => stop("LocalBusinessOriginalUnavailable")
+  }
+}
+
+///|
+fn collect_native_query_capture_inputs(
+  control : LocalCommandPreparationOriginal,
+  prepared : @run_host.PreparedClientProgram,
+  declarations : Array[LocalProjectMockSourceDeclaration],
+  direct : @run_host.ClientDirectAcquisitionOccurrences,
+  protocols : @planning.QueryEvidenceContracts,
+  contracts : @local_values.ClientInstalledSequenceContracts,
+  assets : @run_host.ClientLocalProductAssets,
+) -> (
+  Array[@local_host.NativeRelationFileQuerySource],
+  Array[@local_values.ClientInstalledCaptureCapacity],
+  Array[Int64],
+  Array[Int64],
+) raise ClientStop {
   let count = @run_host.client_direct_acquisition_occurrence_count(direct)
   let sources : Array[@local_host.NativeRelationFileQuerySource] = []
   let capacities : Array[@local_values.ClientInstalledCaptureCapacity] = []
@@ -269,20 +327,7 @@ fn[I] prepare_local_native_file_request_module(
     transport.push(row.limits.page.max_bytes.to_int64())
     executing.push(row.limits.page.max_bytes.to_int64())
   }
-  prepare_native_installed_capture_module(
-    parent,
-    input,
-    prepared,
-    request,
-    @local_values.CaptureQueries(capacities),
-    transport,
-    executing,
-    contracts,
-    assets,
-    "LocalSourcePlanUnavailable",
-    control=Some(control),
-  )
-  (None, Query(sources))
+  (sources, capacities, transport, executing)
 }
 
 ///|

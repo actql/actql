@@ -3,5 +3,6 @@ supported_targets = "js"
 pkgtype(kind: "executable")
 
 import {
+  "actql/actql/sqlite_journal_batch" @batch,
   "actql/actql/storage_namespace",
 }

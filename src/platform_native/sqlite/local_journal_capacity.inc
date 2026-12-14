@@ -49,10 +49,10 @@ static int32_t actql_canonical_capacity_usage_scope(actql_native_sqlite_database
   if (!actql_local_publication_catalog_scope(database) ||
       !database->journal_immediate_transaction) return 5;
   if (!database->canonical_capacity_role_current) {
-    const actql_local_catalog_profile *profile = database->journal_catalog_observed
-      ? &actql_journal_catalog_profile : &actql_publication_catalog_profile;
-    int code = actql_pragma_text_result(database, "PRAGMA main.application_id",
-        profile->application_id);
+    const char *application_id = database->journal_catalog_observed
+      ? ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID)
+      : ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_PUBLICATION_APPLICATION_ID);
+    int code = actql_pragma_text_result(database, "PRAGMA main.application_id", application_id);
     if (code != SQLITE_OK) return actql_catalog_profile_result(database, code,
         !database->journal_catalog_observed);
     database->canonical_capacity_role_current = true;

@@ -2,6 +2,14 @@
 pub const BATCH_SLOTS : Int32 = 32
 
 ///|
+pub const EXACT_BINDINGS_PER_ROW : Int32 = 4
+
+///|
+pub fn exact_guard_blob_slots(count : Int32) -> Array[Int32] {
+  Array::makei(count, index => (index + 1) * EXACT_BINDINGS_PER_ROW - 1)
+}
+
+///|
 pub(all) struct Target {
   namespace_name : String
   key : String
@@ -55,6 +63,29 @@ fn write_slots(sql : StringBuilder, count : Int32, targets : Bool) -> Unit {
 }
 
 ///|
+let changed_guard_rows : String =
+  #|SELECT 1 FROM guards g LEFT JOIN main.actql_records r
+  #|ON r.namespace=g.ns AND r.record_key=g.k
+  #|WHERE r.revision IS NOT g.rev OR typeof(r.revision)<>'integer'
+  #|OR typeof(r.body)<>'blob' OR r.body IS NOT g.body
+
+///|
+/// Exact guards alone need only their original parameters. Begin with SELECT
+/// so the physical port can admit this as a read without a write allowance.
+pub fn select_exact_guards(count : Int32) -> String {
+  if count == 1 {
+    return "SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = length(?4) AND body = ?4"
+  }
+  let sql = StringBuilder()
+  sql.write_string("SELECT 1 WHERE NOT EXISTS (WITH guards(ns,k,rev,body) AS (")
+  write_slots(sql, count, false)
+  sql.write_string(") ")
+  sql.write_string(changed_guard_rows)
+  sql.write_char(')')
+  sql.to_string()
+}
+
+///|
 /// Keep matching, the ordered terminal prefix and response geometry in the
 /// same SQLite snapshot. Only admitted BLOBs appear in the physical result.
 pub fn select(targets : Int32, guards : Int32) -> String {
@@ -63,12 +94,10 @@ pub fn select(targets : Int32, guards : Int32) -> String {
   write_slots(sql, targets, true)
   sql.write_string("),guards(ns,k,rev,body) AS (")
   write_slots(sql, guards, false)
+  sql.write_string("),matched(ok) AS MATERIALIZED (SELECT NOT EXISTS (")
+  sql.write_string(changed_guard_rows)
   let query =
-    #|),matched(ok) AS MATERIALIZED (SELECT NOT EXISTS (
-    #|SELECT 1 FROM guards g LEFT JOIN main.actql_records r
-    #|ON r.namespace=g.ns AND r.record_key=g.k
-    #|WHERE r.revision IS NOT g.rev OR typeof(r.revision)<>'integer'
-    #|OR typeof(r.body)<>'blob' OR r.body IS NOT g.body)),
+    #|)),
     #|raw AS MATERIALIZED (SELECT w.ord,w.ns,w.k,w.cap,r.revision AS rev,
     #|length(r.body) AS extent,typeof(r.body) AS storage,typeof(r.revision) AS rev_storage,
     #|r.record_key IS NOT NULL AS present
