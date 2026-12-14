@@ -226,6 +226,7 @@ pub fn open_source_inputs_dag(
   graph : CheckedDAG,
   sources : Array[@query.CapturedInputSource],
   ledger : @resources.Ledger,
+  ordered_result~ : @query.CapturedInputSource? = None,
 ) -> Result[CapturedDAG, RunIssue] {
   let (reads, _) = match source_inputs_original_reads(graph, sources) {
     Ok(value) => value
@@ -234,7 +235,26 @@ pub fn open_source_inputs_dag(
   if reads.length() != graph.supplied_slots_count() {
     return Err(ForeignCapture)
   }
-  open_checked_dag(graph, [], ledger, [], supplied_reads=reads)
+  let completed_sources = match ordered_result {
+    None => []
+    Some(result) => {
+      guard !graph_program_has_effects(graph) &&
+        graph.captured_prefix_value() == 0 &&
+        reads is [(task, _, read)] &&
+        @query.bind_captured_ordered_source_task(result, read) is Some(output) else {
+        return Err(ForeignCapture)
+      }
+      [(task, output)]
+    }
+  }
+  open_checked_dag(
+    graph,
+    [],
+    ledger,
+    [],
+    supplied_reads=reads,
+    retained_source_tasks=completed_sources,
+  )
 }
 
 ///|

@@ -479,18 +479,46 @@ pub fn client_program_open_installed_managed_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   sources : Array[@query.CapturedInputSource],
+  ordered_result~ : @query.CapturedInputSource? = None,
 ) -> ClientNodeReply[
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @client_local_host.ClientInstalledCaptureHostIssue,
 ] {
   let result = Ok(
     @client_local_host.open_installed_managed_capture_host(
-      owner, prepared, request, sources,
+      owner,
+      prepared,
+      request,
+      sources,
+      ordered_result~,
     ).0,
   ) catch {
     issue => Err(issue)
   }
   ClientNodeReply(result)
+}
+
+///|
+/// Both handles come from the same installed read. The common Host checks
+/// their original binding and the exact checked task output before opening.
+#export_name("clientProgramOpenInstalledOrderedSourceCaptureHost")
+pub fn client_program_open_installed_ordered_source_capture_host(
+  owner : @client_local_host.ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  input : @query.CapturedInputSource,
+  ordered_result : @query.CapturedInputSource,
+) -> ClientNodeReply[
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @client_local_host.ClientInstalledCaptureHostIssue,
+] {
+  client_program_open_installed_managed_capture_host(
+    owner,
+    prepared,
+    request,
+    [input],
+    ordered_result=Some(ordered_result),
+  )
 }
 
 ///|

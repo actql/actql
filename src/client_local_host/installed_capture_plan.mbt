@@ -632,6 +632,7 @@ pub fn open_installed_managed_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   sources : Array[@query.CapturedInputSource],
+  ordered_result~ : @query.CapturedInputSource? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -642,6 +643,7 @@ pub fn open_installed_managed_capture_host(
   }
   guard value.captured_preparation is Some(plan) &&
     plan.configuration is Some(_) &&
+    (ordered_result is None || !plan.whole_sources.is_empty()) &&
     sources.length() ==
     (if !plan.whole_sources.is_empty() {
       plan.whole_sources.length()
@@ -661,6 +663,7 @@ pub fn open_installed_managed_capture_host(
     prepared,
     request,
     sources.copy(),
+    ordered_result,
   )
 }
 
@@ -670,6 +673,7 @@ fn open_installed_managed_capture_host_owned(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   sources : Array[@query.CapturedInputSource],
+  ordered_result : @query.CapturedInputSource?,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @strategy.CapturedDAG,
@@ -708,7 +712,7 @@ fn open_installed_managed_capture_host_owned(
         raise Managed(ForeignOriginal)
       }
     }
-    @strategy.open_source_inputs_dag(graph, sources, ledger)
+    @strategy.open_source_inputs_dag(graph, sources, ledger, ordered_result~)
   } else if first == 1 {
     @strategy.open_captured_dag(graph, sources[0], ledger)
   } else {

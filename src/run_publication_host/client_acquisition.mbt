@@ -209,16 +209,17 @@ pub fn prepared_client_has_checked_sources(
 }
 
 ///|
-/// The original checked Catalog facts for one Source. These facts are used
-/// to validate a later physical observation, never to authorize a file read.
+/// The original Catalog facts belong to the checked Source input. Later
+/// computation may stay entirely with the Host; it does not determine the
+/// Source identity used to validate a physical observation.
 pub fn prepared_client_source_evidence_facts(
   value : PreparedClientProgram,
   stage : Int32,
   source_index : Int32,
 ) -> @planning.QuerySourceEvidenceFacts? {
-  prepare_client_query_acquisition(value, stage, source_index)
+  prepare_client_source_acquisition(value, stage, source_index)
   .to_option()
-  .bind(@planning.query_acquisition_source_evidence_facts)
+  .bind(@planning.source_acquisition_evidence_facts)
 }
 
 ///|
