@@ -134,8 +134,6 @@ type ManagedRunContracts = Readonly<{
   initialControl: unknown; values: string; expression: string; ordered: string;
 }>;
 type InstalledContractArgs = [admission: unknown, values: string, fragment: string | undefined, ordered: string | undefined];
-type WholeSourcePlanArgs<Amount> = [prepared: object, request: unknown, capacities: unknown,
-  transfer: Amount, execution: Amount, ...contracts: InstalledContractArgs, retainedOutput: boolean];
 type OriginalQueryRuntime = Parameters<typeof import('./original-query-preparation.mjs').prepareOriginalSourceQuery>[0]['moon'];
 type InstalledSequenceAdmission = Parameters<NonNullable<OriginalQueryRuntime['clientProgramPrepareLocalQueryRequirement']>>[3];
 type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & OriginalQueryRuntime & SourceEffectRuntime & Readonly<{
@@ -150,13 +148,6 @@ type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & Orig
     ...args: [...InstalledContractArgs, retainedOutput: boolean]): unknown;
   clientProgramInstalledManagedRunIssueIsUnsupported?(issue: unknown): boolean;
   clientProgramPreparedInstalledManagedSourceFreeRequirements?(original: unknown): unknown;
-  clientProgramPrepareInstalledManagedWholeSourcePlan?(...args: WholeSourcePlanArgs<bigint>): unknown;
-  clientProgramPrepareInstalledManagedWholeSourcesPlan?(...args: WholeSourcePlanArgs<readonly bigint[]>): unknown;
-  clientProgramPrepareInstalledManagedWholeSourcePlanAtQueryTime?(...args: [...WholeSourcePlanArgs<bigint>, invocation: unknown]): unknown;
-  clientProgramPrepareInstalledManagedWholeSourcesPlanAtQueryTime?(...args: [...WholeSourcePlanArgs<readonly bigint[]>, invocation: unknown]): unknown;
-  clientProgramInstalledManagedCapturePlanPrepare?(prepared: object, request: unknown, capacities: readonly unknown[],
-    transfers: readonly bigint[], executions: readonly bigint[],
-    ...args: [...InstalledContractArgs, retainedOutput: boolean, queryTime: unknown]): unknown;
   clientProgramInstalledManagedKeyedContentCheckPreparation?(value: unknown, prepared: object): unknown;
   clientProgramInstalledManagedKeyedContentRequirements?(value: unknown): unknown;
   clientSubmittedIntent(wire: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
@@ -1452,54 +1443,6 @@ function retainedManagedCaptureInventory(originals: HostStartupOriginals, run: E
     throw clientOperationError('ForeignInstalledComputeRun');
   }
   return run.sourceCapacities!;
-}
-
-// The Request manager invokes this only while its original constructor input
-// remains borrowed. Complete/adopt retains this exact Plan; no Run quote or
-// sequence preparation is substituted after an original refusal.
-function prepareManagedComputeCapturePlan(originals: HostStartupOriginals, run: EmbeddedComputeRun, invocationOriginal: unknown) {
-  const {projectRuntime: moon, retainedRelationOutput} = (originals as RequirementsOriginals).installation;
-  if (typeof retainedRelationOutput !== 'boolean') {
-    throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-  }
-  const contracts = installedManagedRunContracts(originals);
-  const inventory = retainedManagedCaptureInventory(originals, run, contracts);
-  const installed = prepareInstalledSequenceContractOriginal(originals);
-  let plan;
-  if (inventory[0].kind === 'whole-input') {
-    const timed = run.queryTimePreparation !== undefined;
-    const plural = inventory.length > 1;
-    const construct = moon[timed
-      ? plural ? 'clientProgramPrepareInstalledManagedWholeSourcesPlanAtQueryTime' : 'clientProgramPrepareInstalledManagedWholeSourcePlanAtQueryTime'
-      : plural ? 'clientProgramPrepareInstalledManagedWholeSourcesPlan' : 'clientProgramPrepareInstalledManagedWholeSourcePlan'];
-    if (inventory.some(value => value.kind !== 'whole-input') || typeof construct !== 'function') {
-      throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-    }
-    const args = [
-      run.prepared!, run.request,
-      plural ? inventory.map(value => value.capacity) : inventory[0].capacity,
-      plural ? inventory.map(value => value.transferBytes) : inventory[0].transferBytes,
-      plural ? inventory.map(value => value.executionBytes) : inventory[0].executionBytes,
-      installed.admission, contracts.values, contracts.expression, contracts.ordered, retainedRelationOutput];
-    // Same temporary Core Option as ModuleBody. The typed constructor checks
-    // it; no additional projection, retained carrier or legacy timed fallback.
-    plan = checked(Reflect.apply(construct, moon, timed ? [...args, invocationOriginal] : args));
-  } else {
-    if (inventory.some(value => value.kind !== 'query') ||
-        typeof moon.clientProgramInstalledManagedCapturePlanPrepare !== 'function') {
-      throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-    }
-    plan = checked(moon.clientProgramInstalledManagedCapturePlanPrepare(
-      run.prepared!, run.request, inventory.map(value => value.capacity),
-      inventory.map(value => value.transferBytes), inventory.map(value => value.executionBytes),
-      installed.admission, contracts.values, contracts.expression, contracts.ordered,
-      retainedRelationOutput, run.queryTimePreparation));
-  }
-  if (run.closed || Object.hasOwn(run, 'failure') ||
-      (originals as RequirementsOriginals).installation.computeRuns?.get(run.prepared!) !== run) {
-    throw clientOperationError('ForeignInstalledComputeRun');
-  }
-  return plan;
 }
 
 // Reuse the same checked per-graph projection for fresh and restored inputs.
@@ -10601,7 +10544,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         const funded = sourceProfile === undefined
           ? manager.adoptPreparation?.(prepared, originalRequest, request, constructInvocation)
           : manager.adoptCapturePreparation?.(prepared, originalRequest, request,
-            invocation => prepareManagedComputeCapturePlan(originals!, run, invocation), constructInvocation, captureJournal);
+            () => retainedManagedCaptureInventory(originals!, run, installedManagedRunContracts(originals!)),
+            constructInvocation, captureJournal);
         if (funded !== undefined) {
           run.original = funded.original;run.value = funded.value;run.preparationFunded = true;
           // Core now retains the same inventory through its original Plan.
