@@ -2,21 +2,118 @@ import test, {before} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
-import fs, {mkdtemp, realpath, rm} from 'node:fs/promises';
+import fs, {mkdtemp, readdir, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, sep} from 'node:path';
-import {syncBuiltinESMExports} from 'node:module';
+import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
-import {localSqliteCombinedFormat, localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+const {resultsDirectory} = localSqlitePublicationFormat.storeLocation;
 const storePath = root => join(root, stateDirectory, journalDatabaseFile);
-let open,getSubmissionInput,coherence;
+let open,getSubmissionInput,coherence,localProjectFilesystem;
 before(async()=>{
  coherence=await verifyLocalSourceRuntime(fileURLToPath(new URL('../../',import.meta.url)));
  ({open}=await import('../../packages/node/index.mjs'));
  ({getSubmissionInput}=await import('../../packages/sdk/index.mjs'));
+ ({localProjectFilesystem}=await import('../../packages/local-node/adapters/host-node/local-files-native.mjs'));
 });
+
+for (const [point, operation, refuseClose] of [
+  ['append', 'withFileRootWriter', false],
+  ['finalize', 'withPayloadFilePublication', false],
+  ['append', 'withFileRootWriter', true],
+]) {
+  test(`ordinary Local reclaims its unpublished Result after ${point} fails${refuseClose ? ' and close needs a retry' : ''}`, async t => {
+    const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-result-write-refusal-'));
+    const physical = localProjectFilesystem();
+    const addon = Object.values(createRequire(import.meta.url).cache).find(entry => entry?.exports === physical);
+    assert.ok(addon, 'the source checkout uses the cached Local Files native module');
+    let client, armed = false, failures = 0, opened = 0, selectedFile, closeRefusals = 0;
+    addon.exports = Object.freeze({
+      ...physical,
+      openPayloadAreaFile(...args) {
+        const file = physical.openPayloadAreaFile(...args);
+        if (armed) {
+          opened++;
+          selectedFile = file;
+        }
+        return file;
+      },
+      [operation](...args) {
+        if (armed && args[0] === selectedFile && failures === 0) {
+          failures++;
+          throw Object.assign(new Error(`test refused Result payload ${point}`), {code: 'EIO'});
+        }
+        return physical[operation](...args);
+      },
+      fileRootClose(file) {
+        if (refuseClose && file === selectedFile && failures === 1 && closeRefusals === 0) {
+          closeRefusals++;
+          const database = new DatabaseSync(storePath(root), {readOnly: true});
+          try {
+            assert.equal(database.prepare(`SELECT count(*) AS n FROM actql_capacity
+              WHERE namespace = 'publication_payload'`).get().n, 2);
+          } finally {database.close();}
+          return {outcome: 'pending', errno: 0};
+        }
+        return physical.fileRootClose(file);
+      },
+    });
+    t.after(async () => {
+      try {await client?.close();}
+      finally {
+        addon.exports = physical;
+        await rm(root, {recursive: true, force: true});
+      }
+    });
+    async function observePublication() {
+      const database = new DatabaseSync(storePath(root), {readOnly: true});
+      try {
+        return {
+          capacity: database.prepare(`SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
+            WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all(),
+          indexes: database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+            WHERE namespace IN ('public_index', 'committed_result') ORDER BY namespace, record_key`).all(),
+          files: (await readdir(join(root, resultsDirectory), {recursive: true})).sort(),
+        };
+      } finally {database.close();}
+    }
+
+    client = await open({stateDir: root});
+    const sibling = await client.startSource('SELECT 5 AS id |> RESULT answer', {
+      format: 'aql', submissionRef: client.newSubmission(),
+    });
+    assert.equal((await sibling.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    const before = await observePublication();
+    assert.equal(before.capacity.length, 1);
+    armed = true;
+    const run = await client.startSource('SELECT 9 AS id |> RESULT answer', {
+      format: 'aql', submissionRef: client.newSubmission(),
+    });
+    const failed = await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.result_available, false);
+    assert.equal(failed.terminal_error.code, 'ACTQL_E_UNPUBLISHED_RUN');
+    assert.deepEqual({failures, opened}, {failures: 1, opened: 1});
+    if (!refuseClose) assert.deepEqual(await observePublication(), before);
+    await client.close();
+    assert.equal(closeRefusals, Number(refuseClose));
+    assert.deepEqual(await observePublication(), before);
+    client = await open({stateDir: root});
+    const restored = await client.attach(run.ref);
+    const state = await restored.status();
+    assert.equal(state.run_id, failed.run_id);
+    assert.equal(state.status, 'failed');
+    assert.equal(state.result_available, false);
+    assert.deepEqual(await observePublication(), before);
+    const retained = await client.attach(sibling.ref);
+    assert.deepEqual(await retained.result('answer').all(), [{id: 5}]);
+    assert.deepEqual({failures, opened}, {failures: 1, opened: 1});
+    assertSourceRuntimeReceiptCurrent(coherence);
+  });
+}
 
 for (const [name, source, terminal] of [
   ['ordinary Local confirms the original physical stop after a lost COMMIT reply',
