@@ -8700,6 +8700,14 @@ pub fn client_program_salesforce_query_read_value_violation(
 }
 
 ///|
+#export_name("clientProgramRowSourceBeginPhysicalAttempt")
+pub fn client_program_row_source_begin_physical_attempt(
+  run : @client_row_source_host.RowRun,
+) -> Result[Unit, @client_row_source_host.RowHostIssue] {
+  @client_row_source_host.begin_row_run_physical_attempt(run)
+}
+
+///|
 #export_name("clientProgramRowSourceChargePage")
 pub fn client_program_row_source_charge_page(
   run : @client_row_source_host.RowRun,

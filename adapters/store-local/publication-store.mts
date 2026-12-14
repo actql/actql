@@ -49,7 +49,6 @@ import {createPublicationContractStore} from './publication-contract-store.mjs';
 import {createPublicationProgress} from './publication-progress.mjs';
 import {createDeliveryAttemptStore} from './delivery-attempt-store.mjs';
 import {createDeliveryRecordStore} from './delivery-record-store.mjs';
-import {createManifestReadGrantStore} from './manifest-read-grant-store.mjs';
 import {createRunMetadataInventory} from './run-metadata-inventory.mjs';
 import {createPublicationReferenceOwner} from './publication-reference-owner.mjs';
 import {createPublicationTrustedClock} from './publication-trusted-clock.mjs';
@@ -232,7 +231,6 @@ async function openOriginalLocalPublicationStore(
   const deliveriesDirectory = resolve(root, 'deliveries');
   const deliveryIndexPath = resolve(root, 'delivery-attempts.sqlite3');
   const deliveryCoveragePath = resolve(root, 'delivery-attempts-index.json');
-  const manifestReadsDirectory = resolve(root, 'manifest-reads');
   const indexesDirectory = resolve(root, 'indexes');
   const metadataInventoriesDirectory = resolve(root, 'metadata-inventories');
   const metadataDeletionsDirectory = resolve(root, 'metadata-deletions');
@@ -516,12 +514,6 @@ async function openOriginalLocalPublicationStore(
     },
   );
 
-  const {consumeManifestReadGrant} = createManifestReadGrantStore(
-    configuration, manifestReadsDirectory, activePhysicalRecordWriters,
-    {active, cidHex, runMetadataDeletionStarted, syncDirectory, writePhysicalHoldingRecord,
-      admitContract, parseContract, putAdmittedPublicationContract},
-  );
-
   const {readLatestDeliveryRecordContract, latestDeliveryRecordContract, latestDeliveryRecord,
     confirmDeliveryRecord, appendDeliveryRecord, appendDeliveryCompletion} =
     createDeliveryRecordStore(configuration, deliveriesDirectory, recordNamePattern, contractControl, deliveryStarts, {
@@ -579,7 +571,7 @@ async function openOriginalLocalPublicationStore(
     });
 
   const {collectRunMetadataContracts, bindMetadataContractObjects, metadataResultBindings, removeRunMetadataDirectories} =
-    createRunMetadataInventory(configuration, {attemptsDirectory, deliveriesDirectory, manifestReadsDirectory,
+    createRunMetadataInventory(configuration, {attemptsDirectory, deliveriesDirectory,
       retentionExtensionsDirectory}, recordNamePattern, deliveryStarts, contractControl, {
       currentDeliveryIndex, publicationAttemptPath, deliveryAttemptPath, contractPath, retentionExtensionDirectory,
       syncDirectory, verifyObject, admitContract, parseContract, readContract, readSemanticOriginal,
@@ -785,7 +777,6 @@ async function openOriginalLocalPublicationStore(
     latestRecordContract,
     appendRecord,
     appendInitialPublicationRecords,
-    consumeManifestReadGrant,
     createDeliveryAttempt,
     beginDeliveryAttempt,
     lookupDeliveryAttempt,

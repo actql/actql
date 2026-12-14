@@ -514,6 +514,25 @@ test('scoped credential is claimed before an authenticated HTTPS request',
     assert.equal(setup.requests(), 1);
   });
 
+test('physical Source attempt accounting runs before HTTPS and retains the final credential fence',
+  async t => {
+    const setup = await fixture(t);
+    const grantScope = scope(setup.origin);
+    const grant = control.prepare(grantScope);
+    setup.journal.acceptGrant(setup.sign(grant), control);
+    let attempts = 0;
+    await assert.rejects(call(setup, grant, grantScope, 'source-attempt', {
+      beginPhysicalAttempt() {
+        attempts++;
+        assert.equal(setup.requests(), 0);
+        setup.journal.revoke(control.identity(grant));
+      },
+    }));
+    assert.equal(attempts, 1);
+    assert.equal(setup.requests(), 0);
+    assert.equal(setup.journal.recover()[0].outcome, 'failed');
+  });
+
 test('HTTPS request-target is sent exactly as admitted before the use claim',
   async t => {
     const setup = await fixture(t);

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as moon from '../../../../_build/js/release/build/connectors/hubspot/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
+import {ownHttpRequest} from '../../../host-common/http-exchange.mjs';
+import {fixtureHttpValidation} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import {prepareHubSpotManagedSequence} from '../site/hubspot-managed-sequence.mjs';
 import {HUBSPOT_ACCOUNT_DETAILS_OPERATION} from '../site/hubspot-account-read.mjs';
 import {HUBSPOT_PROPERTIES_READ_OPERATION, HUBSPOT_OBJECT_LIST_OPERATION} from '../site/hubspot-object-read.mjs';
@@ -73,4 +75,37 @@ test('HubSpot managed protocol keeps duplicate/schema/current refusal before suc
   assert.equal(denied.operations.length,0);assert.equal(denied.sequence.retire(),true);
   const cancelled=fixture({cancel:true});await assert.rejects(cancelled.sequence.read(cancelled.context),{name:'AbortError'});
   assert.deepEqual(cancelled.operations,[HUBSPOT_ACCOUNT_DETAILS_OPERATION]);assert.equal(cancelled.sequence.retire(),true);
+});
+
+test('actual HubSpot managed caller preserves all selected properties through funded HTTP construction', async () => {
+  const names = Array.from({length:245}, (_, index) => 'field_' + String(index).padStart(3,'0') + '_long_property');
+  const originalCatalog = checked(moon.hubspotProjectProperties(bytes({results: names.map(name =>
+    ({name, type:'string', fieldType:'text'}))}), 'companies', 65536, 3000, 20, 245, 10000));
+  const observed: string[] = [];
+  const sequence = prepareHubSpotManagedSequence({moon, originalPortalId:'7', originalCatalog,
+    objectType:'companies', properties:names,
+    limits:{...limits, maxColumns:245, maxNameUnits:10000, maxRequests:4, maxPages:1, maxRows:2},
+    responseCapacity() {}});
+  await sequence.read({signal:new AbortController().signal,
+    async readChild(child) {
+      const prepared=child.prepare();
+      const request=ownHttpRequest(prepared.request, {maxQueryBytes:10000}, fixtureHttpValidation);
+      observed.push(request.target);
+      if (child.operation === HUBSPOT_OBJECT_LIST_OPERATION) {
+        assert.throws(() => ownHttpRequest(prepared.request, undefined, fixtureHttpValidation),
+          {code:'InvalidHttpRequestQuery'});
+        const params=new URL('https://example.invalid'+request.target).searchParams;
+        assert.deepEqual(params.get('properties')!.split(','),names);
+        assert.equal(params.get('limit'),'2');
+        assert.equal(params.get('archived'),'false');
+        return prepared.project({accepted:true,statusCode:200,body:bytes({results:[]})});
+      }
+      return undefined as ReturnType<typeof prepared.project>;
+    },
+    async consumeObservation() {},
+    async consumePage(rows) {assert.deepEqual(rows, []);},
+  });
+  assert.equal(observed.length,4);
+  assert(observed[2].length>4096);
+  assert.equal(sequence.retire(),true);
 });
