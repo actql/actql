@@ -422,7 +422,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     read: source => {
       let sample = match source {
         @run_host.UnixMilliseconds => @env.now().reinterpret_as_int64()
-        @run_host.MonotonicMilliseconds => local_status_watch_now_ffi()
+        @run_host.MonotonicMilliseconds => local_status_watch_now()
       }
       if sample < 0L {
         Err(

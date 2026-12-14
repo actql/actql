@@ -919,7 +919,7 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope
+          moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope src/process_host_bridge
           node scripts/build-sdk-package.mjs --prepare
           node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index
@@ -1089,6 +1089,14 @@ jobs:
         run: |
           node --test --test-name-pattern '^ordinary Local source binds its finite native delivery images to the actual build inputs$' scripts/runtime-package-inputs.test.mjs
           npm run check:local-node-source-assets
+      - name: Test installed Snowflake query progression and response ownership
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'connectors' }}
+        run: >-
+          node --test
+          adapters/connectors/snowflake/test/installed-snowflake-source.test.mjs
+          adapters/connectors/snowflake/test/snowflake-public-client.integration.test.mjs
+          adapters/connectors/snowflake/test/snowflake-sql-read.test.mjs
+          adapters/connectors/snowflake/test/snowflake-thrown-value.test.mjs
   # Share only clean-checkout tarballs and their source/digest manifest.
   # Consumers retain fresh installs and private target/native build outputs.
   client-packages:
@@ -1491,7 +1499,7 @@ jobs:
           TMPDIR: ${{ github.workspace }}/_build
         run: |
           npm run test:installed-cancellation-restart
-          node --test adapters/host-node/client-combined-control-public.test.mjs
+          node --test adapters/host-node/client-combined-control-public.test.mjs adapters/host-node/client-run-wait-since.test.mjs
       - name: Test source-backed distribution contracts
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
