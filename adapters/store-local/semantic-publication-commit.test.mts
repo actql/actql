@@ -159,6 +159,88 @@ test('current Store refuses only the selected invalid holding and preserves its 
   passed = true;
 });
 
+test('current Store startup refuses a deletion marker for a different holding', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-foreign-holding-deletion-'));
+  let store: Store | undefined;
+  let passed = false;
+  t.after(async () => {
+    await store?.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original teardown evidence retained at ${directory}`);
+  });
+
+  const body = Buffer.from('original retained payload');
+  store = await openCombinedWorkspaceContent(configuration(directory));
+  const selected = await retainContentHolding(store, 'retained', body);
+  assert.equal(await store.close(), true);
+  store = undefined;
+  const publication = join(directory, 'publication');
+  const marker = join(publication, 'physical-holding-deletions', cid('other holding').slice(7) + '.json');
+  const bytes = Buffer.from(JSON.stringify(selected));
+  await fsPromises.writeFile(marker, bytes);
+  const original = await fsPromises.lstat(marker);
+  const payload = objectPath(directory, body.toString('utf8'));
+  const payloadBefore = await fsPromises.lstat(payload);
+
+  await assert.rejects(async () => {
+    store = await openCombinedWorkspaceContent(configuration(directory));
+  }, {code: 'InvalidPublicationPhysicalHoldingStore'});
+  assert.deepEqual(await readFile(marker), bytes);
+  const saved = await fsPromises.lstat(marker);
+  assert.deepEqual([saved.dev, saved.ino], [original.dev, original.ino]);
+  assert.deepEqual(await readFile(payload), body);
+  const payloadAfter = await fsPromises.lstat(payload);
+  assert.deepEqual([payloadAfter.dev, payloadAfter.ino], [payloadBefore.dev, payloadBefore.ino]);
+
+  // Move only the injected marker away to verify that the rejected open returned its owner.
+  await fsPromises.rename(marker, join(directory, 'foreign-marker.json'));
+  store = await openCombinedWorkspaceContent(configuration(directory));
+  assert.deepEqual(await store.inspectPhysicalHolding(selected.holding_cid), selected);
+  assert.equal(store.status().objectCount, 1);
+  assert.equal(store.status().storedBytes, body.length);
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+for (const [damage, code] of [
+  ['missing', 'PublicationObjectMissing'],
+  ['corrupt', 'PublicationObjectCorrupt'],
+] as const) {
+  test(`current Store refuses a ${damage} payload without disabling a different holding`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'actql-damaged-holding-payload-'));
+    let store: Store | undefined;
+    let passed = false;
+    t.after(async () => {
+      await store?.close();
+      if (passed) await rm(directory, {recursive: true});
+      else t.diagnostic(`Original payload and holding evidence retained at ${directory}`);
+    });
+    store = await openCombinedWorkspaceContent(configuration(directory));
+    const healthy = await retainContentHolding(store, 'healthy', Buffer.from('healthy input'));
+    const damaged = await retainContentHolding(store, 'damaged', Buffer.from('damaged input'));
+    assert.equal(await store.close(), true);
+    store = undefined;
+    const payload = objectPath(directory, 'damaged input');
+    if (damage === 'missing') await fsPromises.unlink(payload);
+    else await fsPromises.writeFile(payload, 'Damaged input');
+    const held = join(directory, 'publication', 'physical-holdings', damaged.holding_cid.slice(7) + '.json');
+    const retained = await readFile(held);
+    const original = await fsPromises.lstat(held);
+    store = await openCombinedWorkspaceContent(configuration(directory));
+    const chunks: Buffer[] = [];
+    await store.consumePhysicalHolding(healthy.holding_cid, 0, chunk => { chunks.push(Buffer.from(chunk)); });
+    assert.deepEqual(Buffer.concat(chunks), Buffer.from('healthy input'));
+    await assert.rejects(store.inspectPhysicalHolding(damaged.holding_cid), {code});
+    await assert.rejects(store.consumePhysicalHolding(damaged.holding_cid, 0,
+      () => assert.fail('Refused payload must not reach the consumer')), {code});
+    assert.deepEqual(await readFile(held), retained);
+    const saved = await fsPromises.lstat(held);
+    assert.deepEqual([saved.dev, saved.ino], [original.dev, original.ino]);
+    assert.equal(await store.close(), true);
+    passed = true;
+  });
+}
+
 test('semantic metadata shares one acknowledged dirty and sealed quota lifetime across durable preparations', async t => {
   const directory=await mkdtemp(join(tmpdir(),'actql-semantic-quota-lifetime-'));
   let store: Store | undefined, header: string | undefined;
