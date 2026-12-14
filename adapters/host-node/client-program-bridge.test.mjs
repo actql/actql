@@ -460,9 +460,7 @@ test('checked acquired source and downstream task emit their input ports',
       assert.ok(captureRequestIdentity);
       captureRun = adoptCapturedPublicationFixture({moon, preparation, prepared,
         request: preparationRequest, identity: captureRequestIdentity,
-        acquisition: nativeSetup, limits: sourceOptions.transportLimits,
-        installedContracts: registry, contracts: [registryWire,
-          sourceOptions.values, sourceOptions.fragment, sourceOptions.ordered]});
+        acquisition: nativeSetup, limits: sourceOptions.transportLimits});
       assert.ok(captureRun);
       const publicationPreparation = preparation.manager.publicationPreparation(prepared);
       assert.strictEqual(publicationPreparation, captureRun.value);

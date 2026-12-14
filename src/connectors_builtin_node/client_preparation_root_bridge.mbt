@@ -1505,6 +1505,8 @@ pub suberror ClientRequestProgramModuleBridgeIssue {
   Manifests(@publication_host.ClientCompilationManifestIssue)
   Preparation(@client_local_host.ClientRequestProgramPlanIssue)
   Provider(@model.ModelProviderAdmissionIssue)
+  Capture(@client_local_host.ClientInstalledManagedRunIssue)
+  CaptureJournal(@publication_host.ClientTaskRunMaterialsIssue)
 }
 
 ///|
@@ -1901,57 +1903,6 @@ pub fn client_program_borrow_request_program_plan_input(
   @client_local_host.ClientRequestPreparationIssue,
 ] {
   @client_local_host.borrow_request_program_plan_input(parent, input)
-}
-
-///|
-/// The Host supplies the complete original capture inventory on the same
-/// Request before this constructor. These immutable bounds grant no backing,
-/// read permission or physical-child retirement acknowledgement.
-pub fn client_program_installed_managed_capture_plan_prepare(
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  captures : Array[@client_local_host.ClientInstalledCaptureCapacity],
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  contracts : @client_local_host.ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  retained_output : Bool,
-  query_time : @publication_host.ClientQueryTimePreparation?,
-) -> Result[
-  @client_local_host.ClientInstalledManagedCapturePlan,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  @client_local_host.prepare_installed_managed_capture_plan(
-    prepared,
-    request,
-    captures,
-    transport_bytes,
-    transport_execution_bytes,
-    contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    retained_output~,
-    provider_factory=installed_client_family_providers,
-    query_time~,
-    runtime_admission=true,
-  )
-}
-
-///|
-#export_name("clientProgramAdoptRequestCapturePreparation")
-pub fn client_program_adopt_request_capture_preparation(
-  parent : @client_local_host.ClientRequestPreparation[
-    ClientLocalPreparationInputOriginal,
-  ],
-  request : @publication_host.ClientRequestIdentity,
-) -> Result[
-  @client_local_host.ClientInstalledManagedRun,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  @client_local_host.begin_request_capture_managed_run(parent, request)
 }
 
 ///|
@@ -4252,40 +4203,6 @@ pub fn client_program_prepare_request_computation_check__js(
     js_arg_6,
     js_arg_7,
     js_arg_8,
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("clientProgramInstalledManagedCapturePlanPrepare")
-pub fn client_program_installed_managed_capture_plan_prepare__js(
-  js_arg_0 : @publication_host.PreparedClientProgram,
-  js_arg_1 : @publication_host.ClientRequestIdentity,
-  js_arg_2 : FixedArray[@client_local_host.ClientInstalledCaptureCapacity],
-  js_arg_3 : FixedArray[Int64],
-  js_arg_4 : FixedArray[Int64],
-  js_arg_5 : @client_local_host.ClientInstalledSequenceContracts,
-  js_arg_6 : String,
-  js_arg_7 : String?,
-  js_arg_8 : String?,
-  js_arg_9 : Bool,
-  js_arg_10 : @publication_host.ClientQueryTimePreparation?,
-) -> Result[
-  @client_local_host.ClientInstalledManagedCapturePlan,
-  @client_local_host.ClientInstalledManagedRunIssue,
-] {
-  let js_boundary_export_result = client_program_installed_managed_capture_plan_prepare(
-    js_arg_0,
-    js_arg_1,
-    Array::from_fixed_array(js_arg_2),
-    Array::from_fixed_array(js_arg_3),
-    Array::from_fixed_array(js_arg_4),
-    js_arg_5,
-    js_arg_6,
-    js_arg_7,
-    js_arg_8,
-    js_arg_9,
-    js_arg_10,
   )
   js_boundary_export_result
 }

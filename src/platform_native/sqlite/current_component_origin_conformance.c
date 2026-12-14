@@ -69,15 +69,17 @@ int main(int argc, char **argv) {
   assert(library != NULL && actql_native_sqlite_library_ready(library));
   assert(library->selected_heap_bytes == heap);
   actql_native_sqlite_database *database = actql_native_sqlite_open_database(
-    library, (moonbit_bytes_t)argv[2], (int32_t)strlen(argv[2]), 1024);
+    library, (moonbit_bytes_t)argv[2], (int32_t)strlen(argv[2]), 1024, 5000);
   assert(database != NULL && actql_native_sqlite_database_ready(database));
   assert(actql_native_sqlite_database_current_component_matches_heap(database, heap));
   puts("{\"case\":\"original-current-heap\",\"pass\":true}");
-  const int32_t insert_status = actql_native_sqlite_database_insert(database,
+  static const char insert_sql[] = "INSERT INTO actql_records(namespace, record_key, revision, body) "
+    "VALUES(?1, ?2, 0, ?3)";
+  int64_t inserted[5] = {0};
+  actql_native_sqlite_record_write(database, (moonbit_bytes_t)insert_sql, sizeof(insert_sql) - 1,
     (moonbit_bytes_t)"origin", 6, (moonbit_bytes_t)"same", 4,
-    (moonbit_bytes_t)"original", 8);
-  fprintf(stderr, "original insert status=%d\n", insert_status);
-  assert(insert_status == 0);
+    (moonbit_bytes_t)"original", 8, 3, 0, 0, false, inserted);
+  assert(inserted[0] == SQLITE_DONE && inserted[1] == SQLITE_OK && inserted[2] == 1);
   static const char query[] = "SELECT revision, body FROM actql_records "
       "WHERE namespace = ?1 AND record_key = ?2";
   assert(actql_native_sqlite_record_cursor_open(database,
