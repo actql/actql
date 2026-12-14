@@ -258,6 +258,42 @@ test "cold Model input custody never selects another Run's equal payload file" {
     client_read_node_model_captured_input(journal, first, selected) is Ok(body) &&
     body == payload,
   )
+  let model_path = node_content_path(files.root, first_file)
+  let model_inode = node_content_mark_at(model_path).inode()
+  let reference = NodeModelEvidenceFileReference::decode(referenced[0], 4096).unwrap()
+  let ciphertext = files.read(first_point, reference).unwrap()
+  // A caller-supplied file locator and a non-original revision are refused
+  // before opening data. Neither refusal removes the still-owned file.
+  let foreign_locator = @utf8.encode(
+    files.layout.file_name(sibling_point).unwrap(),
+  )
+  for (revision, body) in [(0L, foreign_locator), (1L, referenced[0])] {
+    replace_original_model_state_test_row(
+      db, model_evidence_namespace, first_point, revision, body,
+    )
+    refused.val = false
+    let unavailable = captured_input_test_file_opens(files.root, () => {
+      refused.val = client_read_node_model_captured_input(
+          journal, first, selected,
+        )
+        is Err(_)
+    })
+    assert_true(refused.val)
+    assert_true(unavailable.is_empty())
+    assert_eq(node_content_mark_at(model_path).inode(), model_inode)
+    assert_eq(files.read(first_point, reference).unwrap(), ciphertext)
+  }
+  replace_original_model_state_test_row(
+    db,
+    model_evidence_namespace,
+    first_point,
+    0L,
+    referenced[0],
+  )
+  assert_true(
+    client_read_node_model_captured_input(journal, first, selected) is Ok(body) &&
+    body == payload,
+  )
 }
 
 ///|
