@@ -100,7 +100,7 @@ export async function threadRowOwner(verifyOriginalTransport: () => boolean, fac
   const ordered = JSON.stringify(aoa.execution_contracts['REL.derive.ordered']);
   const contracts = checked(common.clientPrepareInstalledSequenceContracts(registry, values, fragment, ordered));
   const requirement = checked(common.clientProgramPrepareLocalQueryRequirement(program, 0, 0, contracts,
-    values, fragment, ordered, undefined));
+    values, fragment, ordered));
   const acquisition = checked(common.clientProgramRowSourcePrepareAcquisition(declaration, requirement, query, evidence));
   // Explicit independent component bounds, not normal Host funding.
   const ledger = checked(common.clientProgramAcquisitionLedger(1, 1, 262144n as AcquisitionSize, 100000000n as AcquisitionSize, 100000000n as AcquisitionSize, 0));
