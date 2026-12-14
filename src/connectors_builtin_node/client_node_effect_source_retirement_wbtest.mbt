@@ -248,8 +248,8 @@ test "the Effect holding entry skips published and fenced originals before loadi
         scope,
         access,
         originals,
-        effect_retirement_test_files(false),
-        effect_retirement_test_root(root),
+        effect_retirement_test_files(),
+        effect_retirement_test_root(root, false),
       )
       is Ok(_),
     )
@@ -278,8 +278,8 @@ test "the Effect holding entry skips published and fenced originals before loadi
       scope,
       access,
       originals,
-      effect_retirement_test_files(false),
-      effect_retirement_test_root(root),
+      effect_retirement_test_files(),
+      effect_retirement_test_root(root, false),
     )
     is Ok(_),
   )
@@ -402,19 +402,41 @@ fn seed_effect_source_reclamation(
 extern "js" fn create_effect_retirement_test_file(
   root : String,
   name : String,
-) -> NodeEffectRetirementFileObservation =
+) -> Unit =
   #|(root, name) => {
   #|  const fs = process.getBuiltinModule('node:fs');
   #|  const file = process.getBuiltinModule('node:path').join(root, name);
   #|  fs.writeFileSync(file, Buffer.alloc(742), {flag: 'wx'});
-  #|  const {dev: device, ino: inode, size} = fs.statSync(file, {bigint: true});
-  #|  return {status: 0, device, inode, size};
   #|}
 
 ///|
 extern "js" fn effect_retirement_test_root(
   root : String,
-) -> NodeEffectRetirementDirectory = "root => root"
+  fail_unlink : Bool,
+) -> NodeEffectRetirementDirectory =
+  #|(root, failUnlink) => {
+  #|  const fs = process.getBuiltinModule('node:fs');
+  #|  const path = process.getBuiltinModule('node:path');
+  #|  const errno = process.getBuiltinModule('node:os').constants.errno;
+  #|  return {
+  #|    stat(name) {
+  #|      try {
+  #|        const {dev: device, ino: inode, size, mode} = fs.lstatSync(path.join(root, name), {bigint: true});
+  #|        return {mode: Number(mode & 0xf000n), device, inode, size};
+  #|      } catch (error) { return errno[error.code]; }
+  #|    },
+  #|    unlink(name) {
+  #|      if (failUnlink) return errno.EIO;
+  #|      fs.unlinkSync(path.join(root, name));
+  #|      return 0;
+  #|    },
+  #|    sync() {
+  #|      const fd = fs.openSync(root, 'r');
+  #|      try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  #|      return 0;
+  #|    },
+  #|  };
+  #|}
 
 ///|
 extern "js" fn effect_retirement_test_file_present(
@@ -424,32 +446,7 @@ extern "js" fn effect_retirement_test_file_present(
   #|(root, name) => process.getBuiltinModule('node:fs').existsSync(process.getBuiltinModule('node:path').join(root, name))
 
 ///|
-extern "js" fn effect_retirement_test_files(
-  fail_unlink : Bool,
-) -> NodeEffectRetirementFiles =
-  #|failUnlink => {
-  #|  const fs = process.getBuiltinModule('node:fs');
-  #|  const path = process.getBuiltinModule('node:path');
-  #|  return {
-  #|    inspectFileGeneration(root, name) {
-  #|      try {
-  #|        const {dev: device, ino: inode, size} = fs.lstatSync(path.join(root, name), {bigint: true});
-  #|        return {status: 0, device, inode, size};
-  #|      } catch (err) { if (err.code === 'ENOENT') return {status: 1}; throw err; }
-  #|    },
-  #|    inspectFileDirectory() { return {status: 1}; },
-  #|    reclaimFileGeneration(root, name) {
-  #|      if (failUnlink) return {status: 2};
-  #|      fs.unlinkSync(path.join(root, name));
-  #|      return {status: 0};
-  #|    },
-  #|    syncFileRoot(root) {
-  #|      const fd = fs.openSync(root, 'r');
-  #|      try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  #|      return {status: 0};
-  #|    },
-  #|  };
-  #|}
+extern "js" fn effect_retirement_test_files() -> NodeEffectRetirementFiles = "() => Object.freeze({})"
 
 ///|
 extern "js" fn set_effect_retirement_test_payload(
@@ -471,8 +468,10 @@ fn seed_effect_retirement_file(
   let selected = seed_effect_source_reclamation(database)
   let request = @payload.publication_payload_record_request(selected.record)
   let name = @payload.publication_payload_object_name(request)
+  create_effect_retirement_test_file(root, name)
   let generation = observed_effect_retirement_generation(
-    create_effect_retirement_test_file(root, name),
+    effect_retirement_test_root(root, false),
+    name,
   ).unwrap()
   let reserved = @payload.prepare_observed_publication_payload_reserved(
       selected.record,
@@ -561,7 +560,6 @@ test "Effect retirement recovers the same real file after unlink failure or inte
     let (selected, name) = seed_effect_retirement_file(database, root)
     let points = bind_original_model_state_test_points(database)
     let journal = original_model_state_test_journal(database, points, "")
-    let directory = effect_retirement_test_root(root)
     let first = reclaim_node_effect_source_last_holding(
       journal,
       selected,
@@ -569,8 +567,8 @@ test "Effect retirement recovers the same real file after unlink failure or inte
       () => (),
       reclaiming => {
         remove_effect_retirement_files(
-          effect_retirement_test_files(failed_unlink),
-          directory,
+          effect_retirement_test_files(),
+          effect_retirement_test_root(root, failed_unlink),
           reclaiming.record,
           None,
         )
@@ -596,8 +594,8 @@ test "Effect retirement recovers the same real file after unlink failure or inte
       () => (),
       reclaiming => {
         remove_effect_retirement_files(
-          effect_retirement_test_files(false),
-          directory,
+          effect_retirement_test_files(),
+          effect_retirement_test_root(root, false),
           reclaiming.record,
           None,
         )
@@ -636,8 +634,8 @@ test "lost Effect retirement finish COMMIT does not return capacity twice" {
       () => (),
       reclaiming => {
         remove_effect_retirement_files(
-          effect_retirement_test_files(false),
-          effect_retirement_test_root(root),
+          effect_retirement_test_files(),
+          effect_retirement_test_root(root, false),
           reclaiming.record,
           None,
         )
@@ -704,8 +702,8 @@ test "Effect retirement preserves a foreign staging name and refuses a replaced 
       () => (),
       reclaiming => {
         remove_effect_retirement_files(
-          effect_retirement_test_files(false),
-          effect_retirement_test_root(root),
+          effect_retirement_test_files(),
+          effect_retirement_test_root(root, false),
           reclaiming.record,
           None,
         )
@@ -1008,8 +1006,10 @@ test "aborted result reclamation returns only an exact unpublished generation's 
     let request = @payload.publication_payload_record_request(seeded.record)
     let key = seeded.payload.key
     let name = @payload.publication_payload_object_name(request)
+    create_effect_retirement_test_file(root, name)
     let generation = observed_effect_retirement_generation(
-      create_effect_retirement_test_file(root, name),
+      effect_retirement_test_root(root, false),
+      name,
     ).unwrap()
     let record = seeded.record
     @payload.commit_publication_payload_transition(
@@ -1071,8 +1071,8 @@ test "aborted result reclamation returns only an exact unpublished generation's 
     let outcome = client_reclaim_node_aborted_result_payload(
       journal,
       original,
-      effect_retirement_test_files(false),
-      effect_retirement_test_root(root),
+      effect_retirement_test_files(),
+      effect_retirement_test_root(root, false),
       () => (),
     )
     if replaced {

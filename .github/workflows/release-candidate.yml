@@ -557,7 +557,7 @@ jobs:
         run: |
           output="$RUNNER_TEMP/native-release-$SELECTED_PLATFORM"
           if [ "$SELECTED_PLATFORM" = linux-x64-gnu ]; then
-            sudo apt-get install --yes --no-install-recommends gnupg gpgv
+            sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes --no-install-recommends gnupg gpgv
             selected=(--target linux-x64 --clang "$(realpath /usr/bin/clang-19)")
           else
             test "$SELECTED_PLATFORM" = darwin-arm64
@@ -955,8 +955,8 @@ jobs:
         shell: bash
         run: |
           if [ ! -x /usr/bin/strace ]; then
-            sudo apt-get update
-            sudo apt-get install --yes --no-install-recommends strace
+            sudo apt-get -c scripts/ci-ubuntu-apt.conf update
+            sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes --no-install-recommends strace
           fi
           env -u TMPDIR -u TMP -u TEMP timeout 300s node scripts/test-native-cli-mock-install.mjs \
             "$RUNNER_TEMP/native-installed/release" \

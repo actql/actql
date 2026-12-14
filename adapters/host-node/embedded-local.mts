@@ -945,7 +945,7 @@ import {createInstalledEffectSite, installedEffectRecovery, installedEffectResum
   isEffectPreSendRefusal, runRecoveredJournalEffect,
   type JournalRecoveredStage} from './installed-effect-site.mjs';
 import {bindDirectJournalEffectRowDispatch, bindRunJournalRecordedEffect, bindRunJournalEffectRecovery,
-  type RunJournalRowDispatch} from './installed-row-effect-physical-route.mjs';
+  isEffectJournalEvidenceAccessDenied, isEffectJournalResumeClaimStale, type RunJournalRowDispatch} from './installed-row-effect-physical-route.mjs';
 import {installedTableCatalogObservation} from './installed-table-effect.mjs';
 import {checkpointView} from './checkpoint-runtime.mjs';
 import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
@@ -7317,6 +7317,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         clientCloseNodeRecordedEffectUnpublished(journal: typeof local.journal.scopedFacts, opened: object,
           receipts: object, services: typeof access, clock: () => bigint): unknown;
         clientNodeRecordedEffectCanPublish(receipts: object): boolean;
+        clientReconcileRecordedEffectExecution<Recorded>(ports: Readonly<{
+          observe(): Promise<Recorded>;
+          settleUnpublished(recorded: Recorded): unknown;
+          canPublish(recorded: Recorded): boolean;
+          publish(recorded: Recorded): void;
+        }>): Promise<unknown>;
         clientPrepareNodeRecordedEffectPublication(opened: object, receipts: object, capture: object,
           preview: unknown, request: object, attempt: object, clock: bigint, limits: object,
           maxWorkspace: number, sources: readonly unknown[]): unknown;
@@ -7423,31 +7429,38 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           await apply.reconcileStoredResponses?.({members, preview, signal});
           return {preview, members};
         };
-        const facts = await projectRecordedResponse();
-        const current = journalRecovery.current();
-        const receipts = checked(runtime.clientReadNodeRecordedEffectReceipts(journal, current, facts.preview,
-          facts.members.map(member => member.claims), access)) as object;
-        const status = runtimeUnboxedReferenceOption(checked(runtime.clientCloseNodeRecordedEffectUnpublished(
-          journal, current, receipts, access, clock)));
-        if (status !== undefined || !runtime.clientNodeRecordedEffectCanPublish(receipts)) return;
-        const publicationRequest = control.issuePublicationRequest(restored.runDefinition, admitted.definitions,
-          continuation.provider.request, localContractLimits);
-        const attempt = control.issuePublicationAttempt(publicationRequest, restored.runDefinition,
-          continuation.provider.attempt, localContractLimits);
-        const draft = control.withNodeEffectRecoveryOriginals(admitted, sources.map(({source}) => source), (preview, capture, originals) =>
-          control.withNodeValuesPublisherOriginals(publicationRequest, attempt, undefined, (request, attempt) =>
-            checked(runtime.clientPrepareNodeRecordedEffectPublication(current, receipts, capture, preview, request,
-              attempt, clock(), {wire_bytes: localContractLimits.maxWireBytes, nodes: localContractLimits.maxNodes,
-                depth: localContractLimits.maxDepth}, localContractLimits.maxNodes, originals)) as object & Readonly<{then?: never}>));
-        publication.commitRecordedEffect(draft, current, receipts, retained.resultSchemas.map(value => value.wire),
-          ({binding, row, physical: original}) => {
-            const opened = prepareReader().observeGeneration({directory: {...original.directory, name: original.directory_name},
-              file: {...original.file, name: original.file_name, bytes: original.file.size}},
-            hostResultStorePolicy.maxObjectBytes, signal);
-            return {binding, point: {namespace: 'publication_payload', key: row.key}, row,
-              physical: {size: original.file.size, assertCurrent: opened.assertCurrent}};
-          }, clock, localContractLimits, {journal: access, fund_construction: fund.construction,
-            principal: local.principal, connection: local.connection});
+        await runtime.clientReconcileRecordedEffectExecution({
+          async observe() {
+            const facts = await projectRecordedResponse();
+            const current = journalRecovery.current();
+            const receipts = checked(runtime.clientReadNodeRecordedEffectReceipts(journal, current,
+              facts.preview, facts.members.map(member => member.claims), access)) as object;
+            return {current, receipts};
+          },
+          settleUnpublished: ({current, receipts}) => runtimeUnboxedReferenceOption(checked(
+            runtime.clientCloseNodeRecordedEffectUnpublished(journal, current, receipts, access, clock))),
+          canPublish: ({receipts}) => runtime.clientNodeRecordedEffectCanPublish(receipts),
+          publish({current, receipts}) {
+            const publicationRequest = control.issuePublicationRequest(restored.runDefinition, admitted.definitions,
+              continuation.provider.request, localContractLimits);
+            const attempt = control.issuePublicationAttempt(publicationRequest, restored.runDefinition,
+              continuation.provider.attempt, localContractLimits);
+            const draft = control.withNodeEffectRecoveryOriginals(admitted, sources.map(({source}) => source), (preview, capture, originals) =>
+              control.withNodeValuesPublisherOriginals(publicationRequest, attempt, undefined, (request, attempt) =>
+                checked(runtime.clientPrepareNodeRecordedEffectPublication(current, receipts, capture, preview, request,
+                  attempt, clock(), {wire_bytes: localContractLimits.maxWireBytes, nodes: localContractLimits.maxNodes,
+                    depth: localContractLimits.maxDepth}, localContractLimits.maxNodes, originals)) as object & Readonly<{then?: never}>));
+            publication.commitRecordedEffect(draft, current, receipts, retained.resultSchemas.map(value => value.wire),
+              ({binding, row, physical: original}) => {
+                const opened = prepareReader().observeGeneration({directory: {...original.directory, name: original.directory_name},
+                  file: {...original.file, name: original.file_name, bytes: original.file.size}},
+                hostResultStorePolicy.maxObjectBytes, signal);
+                return {binding, point: {namespace: 'publication_payload', key: row.key}, row,
+                  physical: {size: original.file.size, assertCurrent: opened.assertCurrent}};
+              }, clock, localContractLimits, {journal: access, fund_construction: fund.construction,
+                principal: local.principal, connection: local.connection});
+          },
+        });
       };
       try {
         if ('direct' in selection) {
@@ -7524,6 +7537,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             sources: readonly unknown[], capture: object,
             dependencies: readonly Readonly<{artifact_cid: string; physical_cid: string; byte_count: bigint}>[],
             authority: string, maxBytes: number, services: typeof access, includeSources: boolean): unknown;
+          clientRunApprovedEffectExecution<Receipts, Progress>(ports: Readonly<{
+            dispatch(): Promise<Progress>;
+            readReceipts(): Receipts;
+            settleUnpublished(receipts: Receipts): unknown;
+            publish(receipts: Receipts): Readonly<{status: 'published'}>;
+            isStaleClaim(cause: unknown): boolean;
+            isEvidenceDenied(cause: unknown): boolean;
+            observeFailure(cause: unknown): void;
+            isPreSendRefusal(cause: unknown): boolean;
+            refuseUnsent(): unknown;
+            combineFailures(primary: unknown, secondary: unknown): unknown;
+            repeatDeferral(): never;
+          }>): Promise<Readonly<{status: 'failed' | 'needs_reconciliation' | 'published'}>>;
           clientReadNodeEffectDispatchReceiptSet(journal: typeof local.journal.scopedFacts, resumeInput: object,
             preview: unknown, members: readonly unknown[], services: typeof access): unknown;
           clientCloseNodeEffectUnpublishedResume(journal: typeof local.journal.scopedFacts, resumeInput: object,
@@ -7645,13 +7671,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             return checked(runtime.clientReadNodeEffectDispatchReceiptSet(local.journal.scopedFacts, opened.input,
               original, members.map(value => value.claims), record)) as object;
           };
-          type Unpublished = Readonly<{status: 'failed' | 'needs_reconciliation'}>;
-          const settleUnpublished = (receipts: object): Unpublished | undefined => {
-            const status = runtimeUnboxedReferenceOption(checked(runtime.clientCloseNodeEffectUnpublishedResume(
-              local.journal.scopedFacts, opened.input, receipts, record, clock))) as Unpublished['status'] | undefined;
-            if (status !== undefined) return {status};
-          };
-          return await runRecoveredJournalEffect<Unpublished | Readonly<{status: 'published'}>>({
+          return await runRecoveredJournalEffect({
             facts: facts as unknown as Parameters<typeof runRecoveredJournalEffect>[0]['facts'],
             release,
             retainExecution(owner) {
@@ -7785,43 +7805,49 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               // for commit, so it does not have the stop-before-commit reply.
               return gate as unknown as Awaited<ReturnType<Parameters<typeof runRecoveredJournalEffect>[0]['authorize']>>;
             },
-            interrupted(stage, cause) {
-              projectEffectPreflightFailure(observation, ref, effectApplyPreflightFailureObservation(cause));
-              const settled = settleUnpublished(readReceipts(stage));
-              if (settled !== undefined || !isEffectPreSendRefusal(cause)) return settled;
-              const status = checked(runtime.clientRefuseUnsentNodeEffectResume(local.journal.scopedFacts,
-                opened.input, ref.runDefinitionCid, record, clock, undefined));
-              return runtimeUnboxedReferenceOption(status) === 'failed' ? {status: 'failed'} : undefined;
-            },
-            async complete(stage, progress) {
-              if ('status' in progress) return noSecondCheckpoint();
-              const receipts = readReceipts(stage);
-              const unpublished = settleUnpublished(receipts);
-              if (unpublished !== undefined) return unpublished;
-              const provider = continuation.provider;
-              const {admitted, sources} = retained;
-              const request = control.issuePublicationRequest(restored.runDefinition, admitted.definitions, provider.request, localContractLimits);
-              const attempt = control.issuePublicationAttempt(request, restored.runDefinition, provider.attempt, localContractLimits);
-              assertResumeCurrent();
-              const draft = control.withNodeEffectRecoveryOriginals(admitted, sources.map(({source}) => source), (preview, capture, originals) =>
-                control.withNodeValuesPublisherOriginals(request, attempt, undefined, (request, attempt) =>
-                  checked(runtime.clientPrepareNodeResumedEffectPublication(opened, receipts, capture, preview, request,
-                    attempt, clock(), {wire_bytes: localContractLimits.maxWireBytes, nodes: localContractLimits.maxNodes,
-                      depth: localContractLimits.maxDepth}, localContractLimits.maxNodes, originals)) as object & Readonly<{then?: never}>));
-              publication.commitResumedEffect(draft, opened, receipts, retained.resultSchemas.map(value => value.wire),
-                ({binding, row, physical: original}) => {
-                  const opened = openReader!().observeGeneration({directory: {...original.directory, name: original.directory_name},
-                    file: {...original.file, name: original.file_name, bytes: original.file.size}},
-                  hostResultStorePolicy.maxObjectBytes, signal);
-                  return {binding, point: {namespace: 'publication_payload', key: row.key}, row,
-                    physical: {size: original.file.size, assertCurrent: opened.assertCurrent}};
-                }, clock, localContractLimits, {journal: {...access, current: () => grant() &&
-                    moon.clientAuthorizeNodeLocalSubmission(local.policy.original, currentAccount(),
-                      sourceProfile?.realizationKey ?? REALIZATION_KEY) === true},
-                    fund_construction: construction, principal: local.principal,
-                    connection: local.connection});
-              return {status: 'published'};
-            },
+            execute: (stage, dispatch) => runtime.clientRunApprovedEffectExecution({
+              dispatch,
+              readReceipts: () => readReceipts(stage),
+              settleUnpublished: (receipts: object) => runtimeUnboxedReferenceOption(checked(
+                runtime.clientCloseNodeEffectUnpublishedResume(local.journal.scopedFacts,
+                  opened.input, receipts, record, clock))),
+              isStaleClaim: isEffectJournalResumeClaimStale,
+              isEvidenceDenied: isEffectJournalEvidenceAccessDenied,
+              observeFailure: (cause: unknown) => {
+                projectEffectPreflightFailure(observation, ref, effectApplyPreflightFailureObservation(cause));
+              },
+              isPreSendRefusal: isEffectPreSendRefusal,
+              refuseUnsent: () => runtimeUnboxedReferenceOption(checked(
+                runtime.clientRefuseUnsentNodeEffectResume(local.journal.scopedFacts,
+                  opened.input, ref.runDefinitionCid, record, clock, undefined))),
+              combineFailures: interruptedCompletionFailure,
+              repeatDeferral: noSecondCheckpoint,
+              publish(receipts: object) {
+                const provider = continuation.provider;
+                const {admitted, sources} = retained;
+                const request = control.issuePublicationRequest(restored.runDefinition, admitted.definitions, provider.request, localContractLimits);
+                const attempt = control.issuePublicationAttempt(request, restored.runDefinition, provider.attempt, localContractLimits);
+                assertResumeCurrent();
+                const draft = control.withNodeEffectRecoveryOriginals(admitted, sources.map(({source}) => source), (preview, capture, originals) =>
+                  control.withNodeValuesPublisherOriginals(request, attempt, undefined, (request, attempt) =>
+                    checked(runtime.clientPrepareNodeResumedEffectPublication(opened, receipts, capture, preview, request,
+                      attempt, clock(), {wire_bytes: localContractLimits.maxWireBytes, nodes: localContractLimits.maxNodes,
+                        depth: localContractLimits.maxDepth}, localContractLimits.maxNodes, originals)) as object & Readonly<{then?: never}>));
+                publication.commitResumedEffect(draft, opened, receipts, retained.resultSchemas.map(value => value.wire),
+                  ({binding, row, physical: original}) => {
+                    const opened = openReader!().observeGeneration({directory: {...original.directory, name: original.directory_name},
+                      file: {...original.file, name: original.file_name, bytes: original.file.size}},
+                    hostResultStorePolicy.maxObjectBytes, signal);
+                    return {binding, point: {namespace: 'publication_payload', key: row.key}, row,
+                      physical: {size: original.file.size, assertCurrent: opened.assertCurrent}};
+                  }, clock, localContractLimits, {journal: {...access, current: () => grant() &&
+                      moon.clientAuthorizeNodeLocalSubmission(local.policy.original, currentAccount(),
+                        sourceProfile?.realizationKey ?? REALIZATION_KEY) === true},
+                      fund_construction: construction, principal: local.principal,
+                      connection: local.connection});
+                return {status: 'published'};
+              },
+            }),
           });
         });
       } catch (cause) {

@@ -20,21 +20,25 @@ fn effect_ledger_head(
 ///|
 /// Bounded independent physical custody, not another Ledger state machine.
 /// Only formal identity strings are framed; authored values are never altered.
-fn effect_ledger_custody_body(record : NativeClientRunRecord) -> Bytes? {
+fn native_effect_witness_checkpoint(
+  record : NativeClientRunRecord,
+) -> @host.ClientCheckpointJournalRecord? {
   guard record.checkpoint is Some(checkpoint) &&
     checkpoint.effect_ledger.length() <= 128 else {
     return None
   }
-  let body = checkpoint.artifact.checkpoint_cid +
-    "\n" +
-    @publication.publication_contract_identity(record.definition) +
-    "\n" +
-    @host.client_request_scope_cid(record.request) +
-    "\n" +
-    checkpoint.effect_ledger
-    .map(entry => @effect.effect_ledger_entry_cid(entry))
-    .join("\n")
-  Some(@utf8.encode(body))
+  Some(checkpoint)
+}
+
+///|
+fn effect_ledger_custody_body(record : NativeClientRunRecord) -> Bytes? {
+  native_effect_witness_checkpoint(record).bind(checkpoint => {
+    @host.client_effect_ledger_base_witness(
+      record.request,
+      record.definition,
+      checkpoint,
+    )
+  })
 }
 
 ///|
@@ -56,19 +60,13 @@ fn confirm_effect_ledger_custody(
       Ok(_) => Err(CustodyLost)
     }
   }
-  let (body, responses) = match
+  let (body, revision) = match
     effect_ledger_custody_with_responses(database, record, reads~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   match stored {
-    Ok(saved) if saved.body == body &&
-      record.checkpoint.unwrap().effect_ledger
-      .filter(entry => @effect.effect_ledger_entry_state_code(entry) != 0)
-      .length()
-      .to_int64() +
-      responses.to_int64() ==
-      saved.revision => Ok(())
+    Ok(saved) if saved.body == body && saved.revision == revision => Ok(())
     Err(@sqlite.NotFound) => Err(CustodyLost)
     Err(issue) => Err(Physical(issue))
     _ => Err(CustodyLost)

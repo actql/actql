@@ -18,15 +18,17 @@ pub fn Store::begin_result_staging(
   _ : String,
   _ : String,
   _ : Int64,
+  _ : @run_host.PublicationOutputExport,
 ) -> Result[NativeStagedResult, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
 ///|
-pub fn NativeStagedResult::append(
+pub fn[Issue] NativeStagedResult::append_exported(
   _ : Self,
-  _ : Bytes,
-) -> Result[Unit, NativePublicationStoreIssue] {
+  _ : () -> Int32,
+  _ : (Int32) -> Result[Unit, Issue],
+) -> Result[Result[Bool, Issue], NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -34,12 +36,8 @@ pub fn NativeStagedResult::append(
 pub fn NativeStagedResult::seal(
   _ : Self,
   _ : @payload.PublicationPayloadRequest,
-  _ : String,
   _ : Int32,
-  _ : Int32,
-  observe_bytes? : (Int32) -> Result[Unit, NativePublicationStoreIssue],
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
-  ignore(observe_bytes)
   Err(UnsupportedTarget)
 }
 

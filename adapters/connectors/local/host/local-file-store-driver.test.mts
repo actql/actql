@@ -43,11 +43,14 @@ function fixture(runBounds: Record<string, number> = {}, countLimits: Partial<In
   const retainedLimits={...LOCAL_STORE_LIMITS,maxFileBytes:1024,...runBounds};
   let live=true,nativeCalls=0;
   const nativeFilesystem=Object.freeze(Object.fromEntries(['openFileRoot','openFileDirectory',
-    'openRootFileWriter','fileRootCurrent','fileRootWrite','fileRootPublish','fileRootClose']
+    'openRootFileWriter','fileRootCurrent','withFileRootWriter','withFileRootPublication','fileRootClose','withFileRootCleanup']
     .map(name=>[name,()=>{nativeCalls++;assert.fail('No native use before approved send');}])));
   const borrowed=Object.freeze({binding,current:()=>live,wire:()=>wire(content)});
   const contentOwner=Object.freeze({consumeContent(){assert.fail('No byte read before approved send');}}) as unknown as Prepare['contentOwner'];
-  const {driver,site}=createLocalFileStoreDriver({entry:{connection:'local',rootPath:installation.rootPath??'/original/root',
+  const unexpectedFileOperation=()=>assert.fail('No writer operation before approved send');
+  const moon={clientWriteNodeRootFile:unexpectedFileOperation,clientCloseNodeRootFile:unexpectedFileOperation,
+    clientPublishNodeRootFile:unexpectedFileOperation};
+  const {driver,site}=createLocalFileStoreDriver({moon,entry:{connection:'local',rootPath:installation.rootPath??'/original/root',
     limits:{maxPathBytes:1024} as Input['entry']['limits']},target:{resourceWire:wire(resource)},command,bindingCid:installation.bindingCid??cid('1'),
     principalId:'reader',authorization:{configurationCid:cid('2')},assertCurrent(){},
     resources:{assertCurrent(original: object){assert.strictEqual(original,run);},limits(original: object){
@@ -379,11 +382,11 @@ test('Local STORE approved send preserves an original undefined failure after co
   const writer={async execute(){executions++;throw undefined;},async close(){closes++;return {pending:false};},
     status:()=>({pending:false}),retry(){assert.fail('no retry');}};
   const send=Function('memberCurrent','description','own','grants','decisionCurrent','prepareLocalStoredContentWrite',
-    'nativeFilesystem','entry','randomUUID','limits','runCurrent','cid','wire','fail','writerProfile',
+    'nativeFilesystem','entry','randomUUID','limits','runCurrent','cid','wire','fail','writerProfile','moon',
     'return (async function '+source.slice(found[0].start,found[0].end)+');')(
     ()=>{},()=>observed,()=>original,new WeakMap([[proof,grant]]),()=>{},()=>writer,{},
     {rootPath:'/original'},()=> 'temporary',{maxFileBytes:1024,maxResponseBytes:65536},()=>{},
-    (value: unknown)=>cid('5'),wire,(code: string)=>{throw Object.assign(new Error(code),{code});});
+    (value: unknown)=>cid('5'),wire,(code: string)=>{throw Object.assign(new Error(code),{code});},undefined,{});
   let caught=false;try{await send({member:{},request,current:selected,authorization,runOriginal:run});}
   catch(error){caught=true;assert.strictEqual(error,undefined);}
   assert.equal(caught,true);assert.equal(executions,1);assert.equal(closes,1);
@@ -399,7 +402,7 @@ test('Local STORE keeps cleanup pending for an undefined close failure without r
     for(const value of Object.values(node)){if(Array.isArray(value))value.forEach(visit);else if(value&&typeof value==='object')visit(value);}};
   visit(tree);assert.equal(found.length,1);
   const construct=Function('memberCurrent','description','own','grants','decisionCurrent','prepareLocalStoredContentWrite',
-    'nativeFilesystem','entry','randomUUID','limits','runCurrent','cid','wire','fail','writerProfile',
+    'nativeFilesystem','entry','randomUUID','limits','runCurrent','cid','wire','fail','writerProfile','moon',
     'return (async function '+source.slice(found[0].start,found[0].end)+');');
   for(const primaryFailed of [false,true]){
     const proof={},observed={runInvocationCid:cid('1'),dispatchRequestCid:cid('2')};
@@ -410,7 +413,7 @@ test('Local STORE keeps cleanup pending for an undefined close failure without r
       async close(){closes++;throw undefined;},status:()=>({pending:true}),retry(){}};
     const send=construct(()=>{},()=>observed,()=>original,new WeakMap([[proof,grant]]),()=>{},()=>writer,{},
       {rootPath:'/original'},()=> 'temporary',{maxFileBytes:1024,maxResponseBytes:65536},()=>{},
-      (value: unknown)=>cid('5'),wire,(code: string)=>{throw Object.assign(new Error(code),{code});});
+      (value: unknown)=>cid('5'),wire,(code: string)=>{throw Object.assign(new Error(code),{code});},undefined,{});
     await assert.rejects(send({member:{},request:{},current:{},authorization:{proof,useId:'original'},runOriginal:{}}),
       error=>{
         assert.equal((error as CleanupFailure).code,'LocalStoreCleanupPending');assert.equal((error as CleanupFailure).cleanupPending,true);
