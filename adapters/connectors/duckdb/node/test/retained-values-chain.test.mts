@@ -331,7 +331,7 @@ async function openCapturedRetained(prepared: object, contracts: string[], insta
   retainPublication: (acquisition: unknown, limits: Parameters<typeof runNativeHostQuery>[2]) => void) {
   const [registry, values, fragment, ordered] = contracts;
   const planned = moon.clientProgramPrepareLocalQueryRequirement(
-    prepared, 0, 0, installedContracts, values, fragment, ordered, undefined);
+    prepared, 0, 0, installedContracts, values, fragment, ordered);
   assert.equal((planned as {$tag: number} | undefined)?.$tag, 1, `captured requirement: ${inspect(planned, {depth: 8})}`);
   const requirement = checked(planned);
   const facts = checked(moon.clientProgramQueryRequirementSourceEvidenceFacts(requirement)) as string[];

@@ -172,7 +172,7 @@ for (const mismatch of [false, true]) {
       assert.equal(await reviewBytesMatchCid(preview.bytes, preview.artifactCid), true);
       assert.notEqual(preview.artifactCid, 'sha256:' + createHash('sha256').update(preview.bytes).digest('hex'));
       const encryptedReview = heldReview(hostDirectory, checkpoint.checkpointCid);
-      assert.equal(encryptedReview.includes(preview.bytes), false);
+      assert.equal(encryptedReview.includes(Buffer.from(preview.bytes)), false);
       assert.deepEqual(displayed.displayed_scope.effects, [
         {count: 1, effect_id: 'aql_store_effect', kind: 'command', target: 'file_collection'},
       ]);
