@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub fn anthropic_messages_http_headers() -> ProviderHttpHeaders
+
 pub fn emit_anthropic_messages_request(@encode_core.Writer, String, String, String, Int64, @json.Json, Double) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_gemini_generate_content_request(@encode_core.Writer, String, String, Int64, @json.Json, Double, Double) -> Unit raise @encode_core.EncodeFailure
@@ -16,7 +18,13 @@ pub fn emit_jev_decision_request(@encode_core.Writer, String, @json.Json, Map[St
 
 pub fn emit_openai_responses_request(@encode_core.Writer, String, String, String, Int64, @json.Json, temperature? : Double, top_p? : Double) -> Unit raise @encode_core.EncodeFailure
 
+pub fn gemini_generate_content_http_headers() -> ProviderHttpHeaders
+
+pub fn jev_decision_http_headers() -> ProviderHttpHeaders
+
 pub fn observe_jev_decision_response(@decode_core.Cursor) -> (String?, ReportedTokenUsage)
+
+pub fn openai_http_headers() -> ProviderHttpHeaders
 
 pub fn project_anthropic_messages_response(@decode_core.Cursor) -> StructuredResponse
 
@@ -27,6 +35,11 @@ pub fn project_openai_responses_response(@decode_core.Cursor) -> StructuredRespo
 // Errors
 
 // Types and methods
+type ProviderHttpHeaders
+pub fn ProviderHttpHeaders::credential_name(Self) -> String
+pub fn ProviderHttpHeaders::credential_prefix(Self) -> String
+pub fn ProviderHttpHeaders::provider_header(Self) -> (String, String)?
+
 pub(all) struct ReportedTokenUsage {
   input_tokens : Int64?
   output_tokens : Int64?

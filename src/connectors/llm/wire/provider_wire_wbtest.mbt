@@ -449,3 +449,23 @@ test "Structured provider codecs preserve checked Int64 token options" {
     assert_true(result is Err(@encode.InvalidNumber))
   }
 }
+
+///|
+test "provider HTTP metadata preserves the captured SDK header layout" {
+  for
+    (headers, credential, prefix, provider_header) in [
+      (openai_http_headers(), "authorization", "Bearer ", None),
+      (
+        anthropic_messages_http_headers(),
+        "x-api-key",
+        "",
+        Some(("anthropic-version", "2023-06-01")),
+      ),
+      (gemini_generate_content_http_headers(), "x-goog-api-key", "", None),
+      (jev_decision_http_headers(), "authorization", "Bearer ", None),
+    ] {
+    assert_eq(headers.credential_name(), credential)
+    assert_eq(headers.credential_prefix(), prefix)
+    assert_eq(headers.provider_header(), provider_header)
+  }
+}
