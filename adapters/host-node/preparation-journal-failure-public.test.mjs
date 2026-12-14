@@ -1,32 +1,88 @@
 import test, {before} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {createServer} from 'node:https';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
-import fs, {mkdtemp, readdir, realpath, rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import fs, {mkdir, mkdtemp, readdir, realpath, rm} from 'node:fs/promises';
+import {tmpdir, userInfo} from 'node:os';
 import {join, sep} from 'node:path';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
+import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
 const {resultsDirectory} = localSqlitePublicationFormat.storeLocation;
 const storePath = root => join(root, stateDirectory, journalDatabaseFile);
-let open,getSubmissionInput,coherence,localProjectFilesystem;
+let open,connect,openInstalledRemoteHttpHost,getSubmissionInput,coherence,localProjectFilesystem;
 before(async()=>{
  coherence=await verifyLocalSourceRuntime(fileURLToPath(new URL('../../',import.meta.url)));
- ({open}=await import('../../packages/node/index.mjs'));
+ ({open,connect}=await import('../../packages/node/index.mjs'));
+ ({openInstalledRemoteHttpHost}=await import('../../packages/local-node/http-host.mjs'));
  ({getSubmissionInput}=await import('../../packages/sdk/index.mjs'));
  ({localProjectFilesystem}=await import('../../packages/local-node/adapters/host-node/local-files-native.mjs'));
 });
 
+async function openPublicationFaultHost(root, certificates) {
+  if (certificates === undefined) {
+    const client = await open({stateDir: root});
+    return {client, close: () => client.close()};
+  }
+  const principal = userInfo().username;
+  const host = await openInstalledRemoteHttpHost({directory: root,
+    authenticate: authorization => authorization === 'Bearer publication-test-token' ? principal : undefined,
+    authorization: {accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
+      account_id: 'publication-test', entries: [{entry_id: 'author', outcome: 'allow', principal: {all: true},
+        connection: {all: true}, resource: {all: true}, operation: {any_of: ['read', 'write']}, exclusions: []}]})},
+  });
+  const server = createServer({key: certificates.key, cert: certificates.cert}, host.handler);
+  let client;
+  async function close() {
+    try {await client?.close();}
+    finally {
+      try {
+        server.closeAllConnections();
+        if (server.listening) await new Promise(resolve => server.close(resolve));
+      } finally {await host.close();}
+    }
+  }
+  try {
+    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+    client = await connect({mode: 'remote', token: 'publication-test-token',
+      endpoint: `https://127.0.0.1:${server.address().port}/`});
+    return {client, close};
+  } catch (cause) {
+    await close();
+    throw cause;
+  }
+}
+
+for (const entrance of ['Local', 'HTTPS']) {
 for (const [point, operation, refuseClose] of [
   ['append', 'withFileRootWriter', false],
   ['finalize', 'withPayloadFilePublication', false],
   ['append', 'withFileRootWriter', true],
 ]) {
-  test(`ordinary Local reclaims its unpublished Result after ${point} fails${refuseClose ? ' and close needs a retry' : ''}`, async t => {
-    const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-result-write-refusal-'));
+  test(`ordinary ${entrance} reclaims its unpublished Result after ${point} fails${refuseClose ? ' and close needs a retry' : ''}`, async t => {
+    const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-result-write-refusal-'));
+    const root = join(scratch, 'host');
+    const trust = getCACertificates('default');
+    let session;
+    t.after(async () => {
+      try {await session?.close();}
+      finally {
+        setDefaultCACertificates(trust);
+        await rm(scratch, {recursive: true, force: true});
+      }
+    });
+    let certificates;
+    if (entrance === 'HTTPS') {
+      const tls = join(scratch, 'tls');
+      await mkdir(tls);
+      certificates = await fixtureCertificates(tls);
+      setDefaultCACertificates([...trust, certificates.ca.toString('utf8')]);
+    }
     const physical = localProjectFilesystem();
     const addon = Object.values(createRequire(import.meta.url).cache).find(entry => entry?.exports === physical);
     assert.ok(addon, 'the source checkout uses the cached Local Files native module');
@@ -61,13 +117,7 @@ for (const [point, operation, refuseClose] of [
         return physical.fileRootClose(file);
       },
     });
-    t.after(async () => {
-      try {await client?.close();}
-      finally {
-        addon.exports = physical;
-        await rm(root, {recursive: true, force: true});
-      }
-    });
+    t.after(() => {addon.exports = physical;});
     async function observePublication() {
       const database = new DatabaseSync(storePath(root), {readOnly: true});
       try {
@@ -81,7 +131,8 @@ for (const [point, operation, refuseClose] of [
       } finally {database.close();}
     }
 
-    client = await open({stateDir: root});
+    session = await openPublicationFaultHost(root, certificates);
+    client = session.client;
     const sibling = await client.startSource('SELECT 5 AS id |> RESULT answer', {
       format: 'aql', submissionRef: client.newSubmission(),
     });
@@ -98,10 +149,12 @@ for (const [point, operation, refuseClose] of [
     assert.equal(failed.terminal_error.code, 'ACTQL_E_UNPUBLISHED_RUN');
     assert.deepEqual({failures, opened}, {failures: 1, opened: 1});
     if (!refuseClose) assert.deepEqual(await observePublication(), before);
-    await client.close();
+    await session.close();
+    session = undefined;
     assert.equal(closeRefusals, Number(refuseClose));
     assert.deepEqual(await observePublication(), before);
-    client = await open({stateDir: root});
+    session = await openPublicationFaultHost(root, certificates);
+    client = session.client;
     const restored = await client.attach(run.ref);
     const state = await restored.status();
     assert.equal(state.run_id, failed.run_id);
@@ -113,6 +166,7 @@ for (const [point, operation, refuseClose] of [
     assert.deepEqual({failures, opened}, {failures: 1, opened: 1});
     assertSourceRuntimeReceiptCurrent(coherence);
   });
+}
 }
 
 for (const [name, source, terminal] of [
