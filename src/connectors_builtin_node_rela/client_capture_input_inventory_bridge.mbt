@@ -39,7 +39,7 @@ extern "js" fn ClientNodeCaptureObservation::failed(self : Self) -> Bool = "(val
 
 ///|
 extern "js" fn capture_input_capacity_valid(
-  value : ClientNodeCaptureInput?,
+  value : ClientNodeCaptureInput,
 ) -> Bool =
   #|value => value?.capacity !== undefined &&
   #|  typeof value.transferBytes === 'bigint' &&
@@ -127,12 +127,12 @@ pub fn client_program_read_capture_input_inventory(
   observe : () -> ClientNodeCaptureObservation,
   adapter_for : (String) -> ClientNodeCaptureAdapter,
   uses_native_query : (ClientNodeCaptureAdapter) -> Bool,
-  read_query : (ClientNodeCaptureAdapter, @planning.QueryRequirement) -> ClientNodeCaptureInput?,
+  read_query : (ClientNodeCaptureAdapter, @planning.QueryRequirement) -> ClientNodeCaptureInput,
   read_whole : (
     ClientNodeCaptureAdapter,
     @acquisition.SourceAcquisitionRoute,
     @client_local_host.ClientInstalledSequenceContracts,
-  ) -> ClientNodeCaptureInput?,
+  ) -> ClientNodeCaptureInput,
 ) -> FixedArray[ClientNodeCaptureInput] {
   let result = @client_local_host.collect_client_capture_inputs(
     owner,
@@ -186,7 +186,9 @@ pub fn client_program_read_capture_input_inventory(
           return Err(())
         }
         let adapter = adapter_for(source_ref)
-        let (kind, capacity) = match route {
+        // Physical JavaScript ports return the object directly, using
+        // undefined for a refused capacity.
+        let (kind, value) = match route {
           @acquisition.WholeInputRoute(_) =>
             ("whole-input", read_whole(adapter, route, contracts))
           @acquisition.QueryRoute(_) => {
@@ -212,8 +214,7 @@ pub fn client_program_read_capture_input_inventory(
             ("query", read_query(adapter, requirement))
           }
         }
-        guard capacity is Some(value) &&
-          capture_input_capacity_valid(capacity) &&
+        guard capture_input_capacity_valid(value) &&
           value.transfer_bytes() >= 0L &&
           value.execution_bytes() >= 0L &&
           (kind != "whole-input" || capture_input_whole(value)) else {
