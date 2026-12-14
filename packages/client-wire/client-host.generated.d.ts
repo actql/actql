@@ -2392,3 +2392,8 @@ export declare function ownerCursorExpiry(now: number, maxAge: number): number;
 export declare function ownerCursorTime(expiry: number, now: () => number): 'cursor_mismatch' | 'cursor_expired' | 'matched';
 export declare function acceptedCredentialHttpStatus(accepted: boolean,
   status: () => number | undefined, requestedRange: boolean): boolean;
+
+export declare function nodeStartupStateRoot(
+  hasOverride: boolean, supplied: string,
+  resolvePath: (path: string) => string, resolveHome: (relative: string) => string,
+): string | null;

@@ -24,36 +24,10 @@ fn local_product_selected_location(
   state_directory : String?,
   home : String?,
 ) -> LocalProductLocation raise ClientStop {
-  match state_directory {
-    None => {
-      let home = home.unwrap_or_else(() => stop("LocalProductHomeUnavailable"))
-      if !local_product_path(home) {
-        stop("LocalProductHomeUnavailable")
-      }
-      { parent_path: home, directory_name: ".actql-local", }
-    }
-    Some(path) => {
-      // The project loader resolves paths relative to the selected config.
-      // Keep this physical boundary explicit rather than interpreting a path
-      // relative to HOME or repairing an existing installation elsewhere.
-      if !local_product_path(path) || path.contains("\\") {
-        stop("InvalidLocalStateDirectory")
-      }
-      let parts = path.split("/").to_array()
-      let directory_name = parts[parts.length() - 1].to_owned()
-      if directory_name.length() > 128 {
-        stop("InvalidLocalStateDirectory")
-      }
-      let mut parent_path = ""
-      let parent_end = parts.length() - 1
-      for index in 1..<parent_end {
-        parent_path += "/" + parts[index].to_owned()
-      }
-      if parent_path.is_empty() {
-        parent_path = "/"
-      }
-      { parent_path, directory_name, }
-    }
+  match @startup.native_state_location(state_directory, home) {
+    Ok((parent_path, directory_name)) => { parent_path, directory_name, }
+    Err(InvalidStateDirectory) => stop("InvalidLocalStateDirectory")
+    Err(HomeUnavailable) => stop("LocalProductHomeUnavailable")
   }
 }
 
@@ -91,20 +65,7 @@ fn local_product_operation(operation : String) -> Bool {
 
 ///|
 fn local_product_path(path : String) -> Bool {
-  if !path.has_prefix("/") ||
-    path.length() < 2 ||
-    path.length() > 4096 ||
-    path.has_suffix("/") ||
-    path.contains("\u{0000}") {
-    return false
-  }
-  let parts = path.split("/").to_array()
-  for index in 1..<parts.length() {
-    if parts[index].is_empty() || parts[index] == "." || parts[index] == ".." {
-      return false
-    }
-  }
-  true
+  @startup.native_absolute_path(path)
 }
 
 ///|

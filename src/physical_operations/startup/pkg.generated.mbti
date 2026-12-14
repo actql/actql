@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/physical_operations/startup"
+
+// Values
+pub fn native_absolute_path(String) -> Bool
+
+pub fn native_state_location(String?, String?) -> Result[(String, String), StateRootIssue]
+
+pub fn node_state_location(String?, (String) -> String, (String) -> String) -> String?
+
+// Errors
+
+// Types and methods
+pub(all) enum StateRootIssue {
+  InvalidStateDirectory
+  HomeUnavailable
+}
+
+// Type aliases
+
+// Traits

@@ -832,3 +832,5 @@ export function validResourcePeek(value: unknown, expected: Readonly<{resourceCo
         ['string', 'boolean'].includes(typeof cell) ||
         typeof cell === 'number' && Number.isFinite(cell)));
 }
+
+export {nodeStartupStateRoot} from './client-host.generated.js';

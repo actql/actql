@@ -362,3 +362,5 @@ export declare function snapshotCheckRequest(value: unknown): unknown;
  * The result contains shape facts, never authentication or authorization. */
 export declare function prepareClientHostRequest(operation: ClientHostOperation,
   value: unknown, retainSnapshot?: boolean): Readonly<{body: unknown; connection: WireConnection}> | undefined;
+
+export {nodeStartupStateRoot} from './client-host.generated.js';
