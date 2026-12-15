@@ -295,3 +295,175 @@ pub fn client_node_retain_installed_model_budget(
     ),
   )
 }
+
+///|
+#external
+type NodeInstalledSourceCapacityInput
+
+///|
+extern "js" fn NodeInstalledSourceCapacityInput::views(
+  self : Self,
+) -> FixedArray[NodeInstalledCapacityValue] = "value => JSON.parse(value.wire).views"
+
+///|
+extern "js" fn NodeInstalledCapacityValue::source_ref(
+  self : Self,
+) -> NodeInstalledCapacityValue = "view => view.source_ref"
+
+///|
+extern "js" fn NodeInstalledCapacityValue::same_source_ref(
+  self : Self,
+  other : Self,
+) -> Bool = "(left, right) => left === right"
+
+///|
+extern "js" fn NodeInstalledCapacityValue::source_ref_is_string(
+  self : Self,
+) -> Bool = "value => typeof value === 'string'"
+
+///|
+extern "js" fn NodeInstalledSourceCapacityInput::declaration(
+  self : Self,
+) -> NodeInstalledCapacityValue = "value => value.declaration"
+
+///|
+extern "js" fn NodeInstalledSourceCapacityInput::csv_transport(
+  self : Self,
+  source_ref : NodeInstalledCapacityValue,
+) -> NodeInstalledCapacityValue = "(value, ref) => value.csvTransports[ref]"
+
+///|
+extern "js" fn NodeInstalledCapacityValue::transfer_bytes(
+  self : Self,
+) -> NodeInstalledCapacityValue = "value => value.transferBytes"
+
+///|
+extern "js" fn NodeInstalledCapacityValue::execution_bytes(
+  self : Self,
+) -> NodeInstalledCapacityValue = "value => value.executionBytes"
+
+///|
+extern "js" fn NodeInstalledSourceCapacityInput::page_bytes(
+  self : Self,
+) -> NodeInstalledCapacityValue = "value => BigInt(value.limits.maxPageBytes)"
+
+///|
+extern "js" fn NodeInstalledSourceCapacityInput::max_pages(
+  self : Self,
+) -> NodeInstalledCapacityValue = "value => BigInt(value.limits.maxPages)"
+
+///|
+extern "js" fn NodeInstalledCapacityValue::multiply_bytes(
+  self : Self,
+  other : Self,
+) -> NodeInstalledCapacityValue = "(left, right) => left * right"
+
+///|
+extern "js" fn installed_source_byte_value(
+  bytes : Int64,
+) -> NodeInstalledCapacityValue = "bytes => bytes"
+
+///|
+extern "js" fn installed_source_count_is_number(value : Double) -> Bool = "value => typeof value === 'number'"
+
+///|
+#external
+type NodeInstalledSourceCapacityInputs
+
+///|
+extern "js" fn installed_source_capacity_inputs(
+  declarations : FixedArray[NodeInstalledCapacityValue],
+  transfers : FixedArray[NodeInstalledCapacityValue],
+  executions : FixedArray[NodeInstalledCapacityValue],
+) -> NodeInstalledSourceCapacityInputs = "(declarations, transfers, executions) => ({declarations, transfers, executions})"
+
+///|
+extern "js" fn installed_source_preparation_mismatch() -> NodeInstalledSourceCapacityInputs =
+  #|() => { const code = "InstalledSourcePreparationMismatch"; throw Object.assign(new Error(code), {code}); }
+
+///|
+#export_name("clientNodeCollectInstalledSourceCapacityInputs")
+pub fn client_node_collect_installed_source_capacity_inputs(
+  raw_count : Double,
+  configured : Bool,
+  prepare : () -> (Int32) -> NodeInstalledCapacityValue,
+  sources : () -> FixedArray[NodeInstalledSourceCapacityInput],
+) -> NodeInstalledSourceCapacityInputs {
+  guard installed_source_count_is_number(raw_count) &&
+    raw_count >= 1.0 &&
+    raw_count <= 32.0 else {
+    return installed_source_preparation_mismatch()
+  }
+  let count = raw_count.to_int()
+  guard count.to_double() == raw_count else {
+    return installed_source_preparation_mismatch()
+  }
+  let read_source_ref = prepare()
+  let declarations : Array[NodeInstalledCapacityValue] = []
+  let transfers : Array[NodeInstalledCapacityValue] = []
+  let executions : Array[NodeInstalledCapacityValue] = []
+  for stage in 0..<count {
+    let source_ref = read_source_ref(stage)
+    // Match the checked occurrence, retaining repeated occurrences and
+    // rejecting an ambiguous installed declaration.
+    let mut selected = None
+    let mut matches = 0
+    for source in sources() {
+      for view in source.views() {
+        if source_ref.same_source_ref(view.source_ref()) {
+          matches += 1
+          selected = Some(source)
+          break
+        }
+      }
+    }
+    guard matches == 1 && selected is Some(source) else {
+      return installed_source_preparation_mismatch()
+    }
+    declarations.push(source.declaration())
+    // Mock capture reads one complete bounded document. Configured Sources
+    // retain their transport quote or the existing page envelope.
+    if configured {
+      let transport = if source_ref.source_ref_is_string() {
+        Some(source.csv_transport(source_ref))
+      } else {
+        None
+      }
+      let transfer = transport.bind(value => {
+        if value.nullish() {
+          None
+        } else {
+          Some(value.transfer_bytes())
+        }
+      })
+      transfers.push(
+        match transfer {
+          Some(bytes) if !bytes.nullish() => bytes
+          _ => source.max_pages().multiply_bytes(source.page_bytes())
+        },
+      )
+      let execution = transport.bind(value => {
+        if value.nullish() {
+          None
+        } else {
+          Some(value.execution_bytes())
+        }
+      })
+      executions.push(
+        match execution {
+          Some(bytes) if !bytes.nullish() => bytes
+          _ => source.page_bytes()
+        },
+      )
+    } else {
+      let document_bytes = installed_source_byte_value(1048576L)
+      transfers.push(document_bytes)
+      executions.push(document_bytes)
+    }
+  }
+  installed_source_capacity_inputs(
+    FixedArray::from_array(declarations),
+    FixedArray::from_array(transfers),
+    FixedArray::from_array(executions),
+  )
+}

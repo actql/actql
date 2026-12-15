@@ -270,6 +270,8 @@ pub fn client_local_signing_use_prepare(@remote_credential.LocalSigningCredentia
 
 pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUse) -> String raise NodeHostFailure
 
+pub fn client_node_collect_installed_source_capacity_inputs(Double, Bool, () -> (Int32) -> NodeInstalledCapacityValue, () -> FixedArray[NodeInstalledSourceCapacityInput]) -> NodeInstalledSourceCapacityInputs
+
 pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?, Int32?, Int32?, Int32?) -> Bool
 
 pub fn client_node_inspect_projection() -> NodeInspectProjection
@@ -5720,6 +5722,10 @@ type NodeInstalledModelBudget
 type NodeInstalledModelPhysicalRead
 
 type NodeInstalledRunCapacity
+
+type NodeInstalledSourceCapacityInput
+
+type NodeInstalledSourceCapacityInputs
 
 type NodeModelCaptureInstallationValue
 

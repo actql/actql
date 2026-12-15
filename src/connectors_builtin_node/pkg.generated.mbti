@@ -629,6 +629,8 @@ pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKey
 
 pub fn client_node_checkpoint_retry_at(Double, Double, Double) -> Double
 
+pub fn client_node_collect_installed_source_capacity_inputs(Double, Bool, () -> (Int32) -> NodeInstalledCapacityValue, () -> FixedArray[NodeInstalledSourceCapacityInput]) -> NodeInstalledSourceCapacityInputs
+
 pub fn client_node_combined_debug_boundary(String?, String?, (Int32, Int32, Int32, String?)?) -> @run_publication_host.ClientCombinedDebugBoundary
 
 pub fn client_node_combined_debug_park_fields(@run_publication_host.ClientDebugPark) -> (String, String, String?, String?, (Int32, Int32, Int32, String?)?)
@@ -10408,6 +10410,10 @@ type NodeInstalledModelBudget
 type NodeInstalledModelPhysicalRead
 
 type NodeInstalledRunCapacity
+
+type NodeInstalledSourceCapacityInput
+
+type NodeInstalledSourceCapacityInputs
 
 type NodeKeyedJournalUsage
 

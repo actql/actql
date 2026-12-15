@@ -142,6 +142,10 @@ type InstalledRunCapacity = Readonly<{
 }>;
 type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & OriginalQueryRuntime & SourceEffectRuntime & CaptureInventoryRuntime & Readonly<{
   clientNodeProjectInstalledRunCapacity(limits: unknown, current: () => void): InstalledRunCapacity;
+  clientNodeCollectInstalledSourceCapacityInputs(count: number, configured: boolean,
+    prepare: () => (stage: number) => unknown, sources: () => readonly unknown[]): Readonly<{
+      declarations: readonly unknown[]; transfers: readonly bigint[]; executions: readonly bigint[];
+    }>;
   clientNodeProjectInstalledModelCapacity(limits: unknown, current: () => void,
     retainBudget: (budget: ModelReadBudget) => void): InstalledRunCapacity;
   clientProgramDirectSourceCoordinates?(prepared: object): unknown;
@@ -1296,44 +1300,21 @@ function readSourceManagedRunRequirementsOwned(originals: HostStartupOriginals, 
   const bundle = projectSources ?? retained!.view!.originalsForRuntime(moon);
   const asset = (path: string) => readInitialControlInstallationAsset(initialControl, originals, path);
   const contracts = installedManagedRunContracts(originals);
-  // Each selected physical child reads its original complete bounded file
-  // once. Its original raw bytes remain charged alongside decoded/captured
-  // rows; this is not a byte total sampled from the successful template.
-  const documentBytes = 1048576n;
-  const declarations = [], transferBytes = [], executionBytes = [];
-  const count = moon.clientProgramAcquisitionCount(checkedPrepared);
-  if (!Number.isSafeInteger(count) || count < 1 || count > 32) {
-    throw clientOperationError('InstalledSourcePreparationMismatch');
-  }
-  const prepareRequirement = moon.clientProgramPrepareLocalQueryRequirement;
-  const registry = prepareInstalledSequenceContractOriginal(originals).admission;
-  for (let stage = 0; stage < count; stage++) {
-    // Both Mock and configured Sources follow the checked capture inventory,
-    // not installation order. Repeated views retain separate occurrence slots.
-    const requirement = checked(Reflect.apply(prepareRequirement!, moon,
-      [checkedPrepared, stage, 0, registry, contracts.values, contracts.expression, contracts.ordered]));
-    const sourceRef = moon.clientProgramQueryRequirementSourceRef(requirement);
-    const matches = bundle.sources.filter(source =>
-      JSON.parse(source.wire).views.some((view: {source_ref?: unknown}) => view.source_ref === sourceRef));
-    if (matches.length !== 1) throw clientOperationError('InstalledSourcePreparationMismatch');
-    const source = matches[0];
-    declarations.push(source.declaration);
-    const installed = projectSources === undefined ? undefined
-      : source as NonNullable<typeof projectSources>['sources'][number];
-    if (installed === undefined) {
-      transferBytes.push(documentBytes);
-      executionBytes.push(documentBytes);
-    } else {
-      const transport = typeof sourceRef === 'string' ? installed.csvTransports[sourceRef] : undefined;
-      transferBytes.push(transport?.transferBytes ?? BigInt(installed.limits.maxPages) * BigInt(installed.limits.maxPageBytes));
-      executionBytes.push(transport?.executionBytes ?? BigInt(installed.limits.maxPageBytes));
-    }
-  }
+  const {declarations, transfers, executions} = moon.clientNodeCollectInstalledSourceCapacityInputs(
+    moon.clientProgramAcquisitionCount(checkedPrepared), projectSources !== undefined,
+    () => {
+      const prepareRequirement = moon.clientProgramPrepareLocalQueryRequirement;
+      const registry = prepareInstalledSequenceContractOriginal(originals).admission;
+      return stage => moon.clientProgramQueryRequirementSourceRef(checked(Reflect.apply(prepareRequirement!, moon,
+        [checkedPrepared, stage, 0, registry, contracts.values, contracts.expression, contracts.ordered])));
+    },
+    () => bundle.sources,
+  );
   const limits = checked(Reflect.apply(requirements, moon, [
     checkedPrepared, declarations,
     asset('spec/contracts/actql-query-acquisition.json'),
     asset('spec/contracts/actql-query-process-evidence.json'),
-    transferBytes, executionBytes,
+    transfers, executions,
     prepareInstalledSequenceContractOriginal(originals).admission,
     contracts.values, contracts.expression, contracts.ordered]));
   return moon.clientNodeProjectInstalledRunCapacity(limits, () => {

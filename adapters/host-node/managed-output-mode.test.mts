@@ -3,10 +3,13 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
 
-const {clientNodeProjectInstalledRunCapacity, clientNodeProjectInstalledModelCapacity} =
+const {clientNodeProjectInstalledRunCapacity, clientNodeProjectInstalledModelCapacity,
+  clientNodeCollectInstalledSourceCapacityInputs} =
   await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
     import.meta.url).href) as {
       clientNodeProjectInstalledRunCapacity(values: unknown, current: () => void): object;
+      clientNodeCollectInstalledSourceCapacityInputs(count: unknown, configured: boolean,
+        prepare: () => (stage: number) => unknown, sources: () => readonly unknown[]): object;
       clientNodeProjectInstalledModelCapacity(values: unknown, current: () => void,
         retainBudget: (budget: object) => void): object;
     };
@@ -145,4 +148,44 @@ test('the original is rechecked before retaining the exact Model budget', () => 
   assert(Object.isFrozen(budget));
   assert.deepEqual(quote, {planningWork: 1, attempts: 2, holdings: 3, transferBytes: 4n,
     retainedBytes: 5n, executionBytes: 6n});
+});
+
+test('installed Source capacity preserves occurrence order and original transport and document amounts', () => {
+  const csv = {declaration: {}, wire: '{"views":[{"source_ref":"csv"}]}',
+    csvTransports: {csv: {transferBytes: 31n, executionBytes: 19n}}, limits: {maxPages: 2, maxPageBytes: 7}};
+  const pages = {declaration: {}, wire: '{"views":[{"source_ref":"pages"}]}',
+    csvTransports: {}, limits: {maxPages: 5, maxPageBytes: 11}};
+  const requested = ['pages', 'csv', 'pages'];
+  let prepareCalls = 0;
+  const visits: number[] = [];
+  const prepare = () => {
+    prepareCalls++;
+    return (stage: number) => {visits.push(stage); return requested[stage];};
+  };
+  const sources = () => [csv, pages];
+  const declarations = [pages.declaration, csv.declaration, pages.declaration];
+  const installed = clientNodeCollectInstalledSourceCapacityInputs(3, true, prepare, sources);
+  assert.deepEqual(installed, {declarations, transfers: [55n, 31n, 55n], executions: [11n, 19n, 11n]});
+  const mock = clientNodeCollectInstalledSourceCapacityInputs(3, false, prepare, sources);
+  assert.deepEqual(mock, {declarations, transfers: [1048576n, 1048576n, 1048576n],
+    executions: [1048576n, 1048576n, 1048576n]});
+  assert.deepEqual(visits, [0, 1, 2, 0, 1, 2]);
+  assert.equal(prepareCalls, 2);
+});
+
+test('installed Source capacity rejects bad counts before preparation and refuses ambiguous or missing Sources', () => {
+  const source = {declaration: {}, wire: '{"views":[{"source_ref":"csv"}]}'};
+  const noPrepare = () => assert.fail('Invalid count must refuse before reading the original');
+  const noSources = () => assert.fail('Invalid count must refuse before reading installed Sources');
+  for (const count of [0, 33, 1.5, 1n, '1', NaN]) {
+    assert.throws(() => clientNodeCollectInstalledSourceCapacityInputs(count, false, noPrepare, noSources),
+      {code: 'InstalledSourcePreparationMismatch'});
+  }
+  const installed = clientNodeCollectInstalledSourceCapacityInputs(32, false, () => () => 'csv', () => [source]);
+  assert.deepEqual(installed, {declarations: Array(32).fill(source.declaration),
+    transfers: Array(32).fill(1048576n), executions: Array(32).fill(1048576n)});
+  for (const sources of [[], [source, source]]) {
+    assert.throws(() => clientNodeCollectInstalledSourceCapacityInputs(1, false, () => () => 'csv', () => sources),
+      {code: 'InstalledSourcePreparationMismatch'});
+  }
 });
