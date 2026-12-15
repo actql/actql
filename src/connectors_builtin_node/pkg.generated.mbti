@@ -286,6 +286,8 @@ pub fn client_create_node_infer_original_read_cleanup(Bool) -> NodeInferOriginal
 
 pub fn client_create_node_keyed_inventory_batch() -> NodeKeyedInventoryBatch
 
+pub fn client_create_node_model_continuation_cleanup() -> NodeModelContinuationCleanup
+
 pub fn client_credential_http_admission(String, String, Bool, Double, Double, Bool, Double, String, () -> FixedArray[FixedArray[String]]) -> String
 
 pub fn client_credential_http_draft_body(String, Bool, Bool) -> String
@@ -10180,6 +10182,36 @@ type NodeLocalDebugResumeDelivery
 type NodeLocalDebugResumeDispatch
 
 type NodeLocalDebugResumeReply
+
+pub struct NodeModelContinuationCleanup {
+  // private fields
+}
+pub fn NodeModelContinuationCleanup::cleanup_node_model_continuation(Self, NodeModelContinuationCleanupPorts) -> Bool
+pub fn NodeModelContinuationCleanup::model_continuation_cleanup_pending(Self, NodeModelContinuationCleanupPorts) -> Bool
+
+pub(all) struct NodeModelContinuationCleanupPorts {
+  mark_unavailable : () -> Unit
+  owner_available : () -> Bool
+  token_available : () -> Bool
+  gate_opening : () -> Bool
+  original_save_pending : () -> Bool
+  original_dispatch_pending : () -> Bool
+  raw_originals_pending : () -> Bool
+  raw_read : () -> NodeModelRawReadCleanup
+  forget_raw_read : () -> Unit
+  notify : () -> Unit
+  gate : () -> NodeInferCleanupChild
+  operation_pending : () -> Bool
+  has_saved_cut : () -> Bool
+  has_invalidation : () -> Bool
+  has_cut_match : () -> Bool
+  has_cut_document : () -> Bool
+  retire_saved_cut : () -> Unit
+  release_originals : () -> Unit
+}
+
+#external
+pub type NodeModelRawReadCleanup
 
 type NodeOwnerObservationControl
 
