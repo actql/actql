@@ -108,8 +108,16 @@ test "native measurement retains exact selected origin and historical capture af
 }
 
 ///|
-fn native_issuer_fixture() -> NativeIssuerFixture raise {
-  let (registry, requirement, prepared) = native_candidate_fixture()
+fn native_issuer_fixture(
+  ceiling~ : Int32 = 100,
+  filter~ : String = "id > $minimum",
+  supplied~ : String = "{\"minimum\":1}",
+) -> NativeIssuerFixture raise {
+  let (registry, requirement, prepared) = native_candidate_fixture(
+    ceiling~,
+    filter~,
+    supplied~,
+  )
   let candidate = @duckdb_query.duckdb_native_candidate(
     @connector.capability_registration_at(registry, 0).unwrap(),
     prepared,
@@ -133,8 +141,8 @@ fn native_issuer_fixture() -> NativeIssuerFixture raise {
     evidence,
     query_capture_limits(),
   ).unwrap()
-  // Portable Host double only. Real Node must bind both receipts, one exact
-  // grant/port/read view and successful session settlement instead of this set.
+  // The live Node Host binds the result receipt to its exact grant and read
+  // view and confirms session settlement.
   let transport : Array[@duckdb_query.DuckDBNativeAttempt] = []
   let issuer = @duckdb_query.prepare_duckdb_native_issuer(
     contract,

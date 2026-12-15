@@ -81,7 +81,7 @@ fn sql_identifier(output : SqlText, name : String) -> Unit raise SqlFailure {
 ///|
 /// A physical table address supplied by trusted Host binding, not user SQL.
 /// Only direct InputField comparisons against an already bound scalar compile.
-/// Full-scan type/value validation and logical guards remain runtime obligations.
+/// Runtime admission checks metadata and the values returned by this query.
 pub fn compile_native_filter_select(
   owner : @lower.BoundPrepared,
   database_schema : String,

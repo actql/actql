@@ -2,12 +2,28 @@
 fn native_candidate_fixture(
   ceiling~ : Int32 = 100,
   rows~ : Int32 = 2,
+  filter~ : String = "id > $minimum",
+  supplied~ : String = "{\"minimum\":1}",
 ) -> (
   @connector.CapabilityRegistry,
   @planning.QueryRequirement,
   @duckdb_query.DuckDBQueryPreparation,
 ) raise {
-  let checked = query_checked_program_fixture()
+  let parameter = filter.contains("$minimum")
+  let declarations = if parameter {
+    ",\"params\":{\"minimum\":{\"type\":\"number\",\"nullable\":false}}"
+  } else {
+    ""
+  }
+  let program = "{\"version\":\"actql/0.1\",\"id\":\"p\"" +
+    declarations +
+    ",\"stages\":[{\"id\":\"a\",\"inputs\":{\"remote\":{\"connector\":\"crm/main\",\"resource\":\"r\"}},\"steps\":[{\"filter\":\"" +
+    filter +
+    "\",\"as\":\"filtered\"},{\"select\":[\"id\"],\"as\":\"captured\"}],\"results\":{\"r\":{\"from\":\"captured\",\"fields\":[\"id\"]}}}],\"results\":{\"out\":{\"from\":{\"stage\":\"a\",\"result\":\"r\"}}}}"
+  let checked = query_checked_program_fixture(
+    program_text=Some(program),
+    parameter_json=if parameter { supplied } else { "{}" },
+  )
   let requirement = @planning.prepare_query_requirement(
     @planning.prepare_query_material(
       query_checked_sequence(checked),
@@ -283,6 +299,64 @@ test "native and broad candidates share comparison with their respective acquisi
   assert_true(@duckdb_query.duckdb_native_work_at(2) is Some(NativeTransfer))
   assert_true(@duckdb_query.duckdb_native_work_at(5) is Some(Retention))
   assert_true(@duckdb_query.duckdb_native_work_at(7) is None)
+}
+
+///|
+test "native acquisition checks the canonical comparison operand before selection" {
+  let quantities : @connector.QueryQuantities = {
+    transfer_bytes: None,
+    retained_bytes: None,
+    money_units: None,
+  }
+  for digits in ["12345678", "123456789"] {
+    let supplied = "{\"minimum\":" + digits + "}"
+    for filter in ["id > $minimum", "id > " + digits] {
+      for ceiling in [8, 9] {
+        let (registry, requirement, prepared) = native_candidate_fixture(
+          ceiling~,
+          filter~,
+          supplied~,
+        )
+        let registration = @connector.capability_registration_at(registry, 0).unwrap()
+        let broad = @duckdb_query.duckdb_broad_candidate(
+          registration,
+          prepared,
+          [{ work_slots: [0, 1, 2, 3, 4, 5, 6, 7], milliseconds: Some(20L), }],
+          quantities,
+          100,
+        ).unwrap()
+        let native = @duckdb_query.duckdb_native_candidate(
+          registration,
+          prepared,
+          [{ work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: Some(10L), }],
+          quantities,
+          100,
+        )
+        let candidates = [@planning.prepared_acquisition_candidate(broad)]
+        if digits.length() > ceiling {
+          assert_true(native is Err(Unsupported(RootGuard(UnsupportedCeiling))))
+        } else {
+          candidates.push(
+            @planning.prepared_acquisition_candidate(native.unwrap()),
+          )
+        }
+        guard @planning.choose_acquisition_candidate(
+            registry,
+            requirement,
+            candidates,
+            None,
+            100,
+          ).unwrap()
+          is Proposed(choice) else {
+          abort("expected an eligible acquisition candidate")
+        }
+        assert_eq(
+          @planning.acquisition_choice_payload(choice, broad) is Some(_),
+          digits.length() > ceiling,
+        )
+      }
+    }
+  }
 }
 
 ///|

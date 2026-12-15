@@ -168,8 +168,7 @@ fn check_receipt_port(
     abort_native_receiving(value)
     return Err(ForeignReceipt)
   }
-  guard value.phase is Reading(result) &&
-    physical_equal(result, port.result) else {
+  guard value.phase is Reading(result) && physical_equal(result, port.result) else {
     abort_native_receiving(value)
     return Err(InvalidState)
   }
@@ -223,8 +222,7 @@ pub fn finish_native_receipt(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  if value.output_stream is Some(stream) &&
-    stream.pending is Some(_) {
+  if value.output_stream is Some(stream) && stream.pending is Some(_) {
     abort_native_receiving(value)
     return Err(InvalidState)
   }

@@ -895,9 +895,12 @@ returned rows still checks metadata and exact execution provenance. Framing,
 receipt and retention use their own measures. Exhaustion of a physical or
 selected realization budget can terminate the attempt before a later value
 error; it does not require continued evaluation to find that error. With those
-budgets sufficient, changing realization cannot hide an invalid unused source
-field or demanded expression failure. Existing expression failure ordering
-continues within its specified evaluation scope, not across physical candidates.
+budgets sufficient, receipt admission rejects invalid received source values
+even if a later Local filter or projection discards them. Values that exact
+native pushdown does not return are outside receipt admission. Demanded
+expression failures and their limits still apply within the
+specified evaluation scope. Expression failure ordering applies within that
+scope, not across physical candidates.
 
 <!-- requirement-block: query-resource-scopes.consumer -->
 Downstream consumer limits MUST remain bound to their own input and execution,

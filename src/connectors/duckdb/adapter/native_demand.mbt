@@ -184,13 +184,7 @@ fn measure_demand_scalar(
       budget.nodes,
       budget.depth,
     )
-    match value {
-      Admitted(value) => @admitted.emit_wire_value(value, writer)
-      Null => @encode.null_value(writer)
-      ScalarNumber(value) => @encode.number_value(writer, value)
-      ScalarBoolean(value) => @encode.bool_value(writer, value)
-      ScalarText(value) => @encode.string_value(writer, value)
-    }
+    emit_parameter_wire_value(value, writer)
     @encode.finish_measurement_usage(writer)
   } catch {
     issue => return Err(Measurement(issue))

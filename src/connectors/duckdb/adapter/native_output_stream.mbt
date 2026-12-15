@@ -64,8 +64,7 @@ pub fn stream_native_output(
 pub fn drain_native_output_row(
   value : NativeReceiving,
 ) -> Result[String?, NativeReceivingIssue] {
-  guard value.phase is Reading(_) &&
-    value.output_stream is Some(stream) else {
+  guard value.phase is Reading(_) && value.output_stream is Some(stream) else {
     return Err(InvalidState)
   }
   guard stream.pending is Some(batch) else { return Ok(None) }
@@ -103,17 +102,12 @@ pub fn drain_native_output_row(
     }
     if !charged {
       if value.measurement.work == 0 {
-        stream.guard_issue = Some(
-          Guard(stream.rows, -1, MeasurementWork),
-        )
+        stream.guard_issue = Some(Guard(stream.rows, -1, MeasurementWork))
       } else {
         value.measurement.work -= 1
         match measure_native_record(value.measurement, batch, row) {
           Ok(_) => ()
-          Err(issue) =>
-            stream.guard_issue = Some(
-              Guard(stream.rows, -1, issue),
-            )
+          Err(issue) => stream.guard_issue = Some(Guard(stream.rows, -1, issue))
         }
       }
     }

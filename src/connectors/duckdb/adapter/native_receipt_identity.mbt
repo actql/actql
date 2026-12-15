@@ -172,8 +172,6 @@ pub fn native_receipt_field(
 }
 
 ///|
-pub fn native_receipt_field_count(
-  receipts : NativeReceiptIdentities,
-) -> Int32 {
+pub fn native_receipt_field_count(receipts : NativeReceiptIdentities) -> Int32 {
   receipts.native.columns
 }
