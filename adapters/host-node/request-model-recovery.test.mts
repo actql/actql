@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {modelRecoveryMaterialRuntime} from './fixtures/model-recovery-material-runtime.fixture.mjs';
 import {createOrdinarySourceModelMaterials, type OrdinaryModelMaterialsState} from './ordinary-source-model-materials.mjs';
 type WireAt = (index: number) => string;
 type FixtureOptions = Readonly<{
@@ -22,6 +23,7 @@ function fixture({ reserveFailure, constructFailure }: FixtureOptions = {}) {
     const calls: Call[] = [], binding = {}, bindings: object[] = [];
     let active = true;
     const moon = {
+        ...modelRecoveryMaterialRuntime,
         clientProgramModelProviderBinding(id: string, installation: string, contract: string, configuration: string) {
             const value = bindings.length === 0 ? binding : {};
             bindings.push(value);

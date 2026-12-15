@@ -1,6 +1,7 @@
 import {checked} from '../host-common/runtime-result.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {modelRecoveryMaterialRuntime} from './fixtures/model-recovery-material-runtime.fixture.mjs';
 import {connection, fixture, input, normalizationManagerFixture, ok} from './request-preparation-parent.fixture.mjs';
 import resources from './ordinary-node-resource-runtime.cjs';
 import {openRequestPreparation, cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
@@ -2295,6 +2296,7 @@ test('physical Effect Model configures its SAME selected quantity limits before 
 // ports. This admits no Source read, Model dispatch or normal backing claim.
 async function restoredModelRecoveryFixture(options) {
   const f = await fixture(options), moon = f.context.runtime;
+  Object.assign(moon, modelRecoveryMaterialRuntime);
   const request = {}, identity = {}, nativeDefinition = {name: 'run_definition', wire: '{}'}, prepared = {},
     compiled = {}, graph = {}, selected = {}, events = [];
   moon.strategyPublicationAdmit = () => ok(nativeDefinition);
