@@ -548,6 +548,8 @@ pub fn client_node_admits_physical_holding_namespace(String) -> Bool
 
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@journal.HostOperationOutcome]
 
+pub fn client_node_bind_run_sample_producer(@run_publication.ClientRunSamplePortSelection, String, String, String) -> Bool
+
 pub fn client_node_captured_target_submission(ClientNodeEffectOpenedResume, String?) -> Result[String?, ClientNodeEffectResolutionIssue]
 
 pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKeyedRunJournalWrite, Bytes, Int64, Int64, Int64, Int64) -> NodeKeyedJournalUsage
@@ -624,6 +626,8 @@ pub fn client_node_prepare_keyed_run_journal_page(@run_publication_host.ClientKe
 
 pub fn client_node_project_debug_resume_reply(String, Double, () -> NodeLocalDebugResumeDispatch, () -> Unit, () -> NodeLocalDebugResumeReply, (NodeLocalDebugResumeReply) -> NodeLocalDebugResumeDelivery, Int32, Int32, Int32) -> NodeLocalDebugResumeDelivery
 
+pub fn client_node_project_run_sample(@run_publication.ClientRunSamplePortSelection, NodeRunSampleData) -> NodeRunSampleData
+
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
 
 pub fn client_node_read_run_plan(String, String, String, Int32, Int32, Int32, () -> @js_async.Promise[Bool], () -> Unit, () -> NodeRunPlanOriginal) -> @js_async.Promise[@journal.HostOperationOutcome]
@@ -657,6 +661,8 @@ pub fn client_node_saved_run_lookup_unknown(@journal.HostError) -> @journal.Host
 pub fn client_node_saved_run_read_error(ClientNodeSavedRunIssue) -> @journal.HostError
 
 pub fn client_node_saved_run_status_read_error(ClientNodeSavedRunIssue) -> @journal.HostError
+
+pub fn client_node_select_run_sample(String, String, Bool) -> NodeRunSampleData
 
 pub fn client_node_source_capture_ciphertext(ClientNodePreparedSourceCapture) -> Result[(SourceCaptureHolding, Bytes), @journal.HostError]
 
@@ -10064,6 +10070,9 @@ pub type NodeRootWriterLoan
 type NodeRunPlanOriginal
 
 type NodeRunPlanWires
+
+#external
+pub type NodeRunSampleData
 
 type NodeSavedDeliveryReply
 
