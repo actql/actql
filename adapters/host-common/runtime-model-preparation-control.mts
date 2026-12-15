@@ -413,7 +413,7 @@ export function createModelPreparationControls(moon: CommonModelPreparationBindi
     },
     prepareCheckedClientRequestModelDuckDBComponentCaptureModule(parent: unknown, input: unknown,
       request: unknown, compiled: unknown, definition: unknown, compilation: unknown, sourceRef: string,
-      schema: string, table: string, query: string, evidence: string, receipts: string, transport: bigint,
+      schema: string, table: string, query: string, evidence: string, transport: bigint,
       scratch: bigint, contracts: unknown, retainedOutput: boolean, queryTime: unknown,
       bindOriginal: ModelComponentConstructor) {
       const value = compiledRunTokens.get(compiled as object);
@@ -423,12 +423,12 @@ export function createModelPreparationControls(moon: CommonModelPreparationBindi
       const prepare = moon.clientProgramPrepareRequestModelDuckDBComponentCaptureModule;
       if (typeof prepare !== 'function') throw new TypeError('Request Model module constructor unavailable');
       // Same existing private originals, never the wire/identity facade.
-      return checked(Reflect.apply(prepare, moon, [parent, input, request, value, token(definition), compilation, sourceRef, schema, table, query, evidence, receipts,
+      return checked(Reflect.apply(prepare, moon, [parent, input, request, value, token(definition), compilation, sourceRef, schema, table, query, evidence,
         transport, scratch, contracts, retainedOutput, queryTime, bindOriginal] satisfies Parameters<typeof prepare>));
     },
     prepareCheckedClientRequestModelsDuckDBComponentCaptureModule(parent: unknown, input: unknown,
       request: unknown, compiled: unknown, definition: unknown, compilation: unknown, sourceRef: string,
-      schema: string, table: string, query: string, evidence: string, receipts: string, transport: bigint,
+      schema: string, table: string, query: string, evidence: string, transport: bigint,
       scratch: bigint, contracts: unknown, retainedOutput: boolean, queryTime: unknown,
       bindOriginal: ModelGroupConstructor) {
       const value = compiledRunTokens.get(compiled as object);
@@ -438,7 +438,7 @@ export function createModelPreparationControls(moon: CommonModelPreparationBindi
       const prepare = moon.clientProgramPrepareRequestModelsDuckDBComponentCaptureModule;
       if (typeof prepare !== 'function') throw new TypeError('Request Model module constructor unavailable');
       // Same existing private originals, never the wire/identity facade.
-      return checked(Reflect.apply(prepare, moon, [parent, input, request, value, token(definition), compilation, sourceRef, schema, table, query, evidence, receipts,
+      return checked(Reflect.apply(prepare, moon, [parent, input, request, value, token(definition), compilation, sourceRef, schema, table, query, evidence,
         transport, scratch, contracts, retainedOutput, queryTime, bindOriginal] satisfies Parameters<typeof prepare>));
     },
     reserveCheckedClientRequestModelRecoveryMaterials(parent: unknown, input: unknown, request: unknown,

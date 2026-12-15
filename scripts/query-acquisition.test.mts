@@ -292,7 +292,7 @@ for (const c of corpus.cases) test(c.id, () => {
   const received = receivedRows.length;
   if (received > (c.physical_rows ?? 100)) outcome = 'PhysicalBudget';
   else if (receivedRows.some(row => typeof row.id !== 'string' ||
-    ('amount' in row && (typeof row.status !== 'string' || typeof row.amount !== 'number')))) outcome = 'SourceAdmission';
+    ('amount' in row && (!('status' in row) || typeof row.status !== 'string' || typeof row.amount !== 'number')))) outcome = 'SourceAdmission';
   else if (c.mutation === 'division_by_zero' && rows.some(r => r.amount === 0)) outcome = 'ExpressionFailure';
   else if (2 > (c.logical_rows ?? 2)) outcome = 'LogicalGuard';
   else {

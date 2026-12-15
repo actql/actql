@@ -121,12 +121,12 @@ function fixture({count = 0, timed = false, refuseCapture, expire = false, missi
     },
     clientProgramPrepareRequestModelDuckDBComponentCaptureModule(...args) {
       assert.equal(this, moon);
-      assert.deepEqual(args.slice(0,17), [parent,input,request,rawCompiled,rawDefinition,compilation,
-        sourceRef,'main','records','native-query','native-evidence','native-receipts',512n,256n,
+      assert.deepEqual(args.slice(0,16), [parent,input,request,rawCompiled,rawDefinition,compilation,
+        sourceRef,'main','records','native-query','native-evidence',512n,256n,
         admission,true,timed ? q : undefined]);
-      assert.equal(args.length,18); assert.equal(model.component,undefined);
+      assert.equal(args.length,17); assert.equal(model.component,undefined);
       calls.push('backed native component module');
-      assert.strictEqual(args[17]({},inputPrefix,suffixBinder),componentProvider);
+      assert.strictEqual(args[16]({},inputPrefix,suffixBinder),componentProvider);
       assert.strictEqual(model.component.provider,componentProvider);
       return ok(module);
     },
@@ -227,7 +227,7 @@ function fixture({count = 0, timed = false, refuseCapture, expire = false, missi
     assert.equal(this, adapter); calls.push('original provider selection');
     if (expireProvider) current = false;
     return Object.freeze(native ? {nativeSource:Object.freeze({sourceRef,schema:'main',table:'records',
-      contracts:Object.freeze(['native-query','native-evidence','native-receipts']),...nativeChange}),
+      contracts:Object.freeze(['native-query','native-evidence']),...nativeChange}),
       transferBytes:512n,executionBytes:256n}
       : {declaration: declarations[0], provider: missingProvider ? undefined : provider,
         transferBytes: 512n, executionBytes: 256n});
@@ -593,7 +593,7 @@ function completeModelPlanFixture({expireMember, badOrder = false, captured = fa
   run.runtime = moon;
   const sourceProfile = {}, coordinates = Object.freeze((native ? [[4, 1, 0]] : [[4, 1, 0], [6, 2, 1]]).map(Object.freeze)),
     sourceOriginals = native ? [Object.freeze({nativeSource: Object.freeze({sourceRef: 'source:native', schema: 'main', table: 'records',
-      contracts: Object.freeze(['native-query', 'native-evidence', 'native-receipts']), ...nativeChange}),
+      contracts: Object.freeze(['native-query', 'native-evidence']), ...nativeChange}),
       transferBytes: 123n, executionBytes: 45n})]
       : [0, 1].map(() => Object.freeze({declaration: {}, provider: {}, transferBytes: 123n, executionBytes: 45n}));
   const originals = {installation: {projectRuntime: moon, initialControl, retainedRelationOutput: false,
@@ -630,12 +630,12 @@ function completeModelPlanFixture({expireMember, badOrder = false, captured = fa
     const rawCompiled = {}, rawDefinition = {};
     moon.clientProgramPrepareRequestModelsDuckDBComponentCaptureModule = function(...args) {
       assert.equal(this, moon);
-      assert.deepEqual(args.slice(0, 17), [parent, input, request, rawCompiled, rawDefinition, compilation,
-        'source:native', 'main', 'records', 'native-query', 'native-evidence', 'native-receipts', 123n, 45n,
+      assert.deepEqual(args.slice(0, 16), [parent, input, request, rawCompiled, rawDefinition, compilation,
+        'source:native', 'main', 'records', 'native-query', 'native-evidence', 123n, 45n,
         admission, true, undefined]);
       calls.push('one native complete module');
       for (let index = 0; index < 2; index++) {
-        assert.equal(args[17](index, {}, prefixes[index], () => {}), providers[index]);
+        assert.equal(args[16](index, {}, prefixes[index], () => {}), providers[index]);
       }
       return {$tag:1,_0:module};
     };
@@ -698,8 +698,9 @@ test('single native Model module retains the exact original Query protocols and 
 });
 
 test('single native Model refuses changed Source or incomplete protocols before constructing a module', () => {
-  for (const nativeChange of [{sourceRef:'source:foreign'}, {contracts:Object.freeze(['query','evidence'])},
-    {contracts:['native-query','native-evidence','native-receipts']}, {table:''}]) {
+  for (const nativeChange of [{sourceRef:'source:foreign'}, {contracts:Object.freeze(['query'])},
+    {contracts:Object.freeze(['native-query','native-evidence','retired-receipt'])},
+    {contracts:['native-query','native-evidence']}, {table:''}]) {
     const f=fixture({count:1,native:true,nativeChange});
     assert.throws(f.construct,{code:'InstalledModelSourcePreparationUnavailable'});
     assert.equal(f.run.preparedSequences,undefined);
@@ -723,7 +724,7 @@ test('native captured Model group uses one original Source and compiler for both
 
 test('native captured Model group refuses changed original Source and missing typed module before providers', () => {
   for (const options of [{nativeChange: {table: ''}}, {nativeChange: {sourceRef: 1}},
-    {nativeChange: {contracts: ['native-query', 'native-evidence', 'native-receipts']}}, {missingNativeModule: true}]) {
+    {nativeChange: {contracts: ['native-query', 'native-evidence']}}, {missingNativeModule: true}]) {
     const f = completeModelPlanFixture({native: true, ...options});
     assert.throws(f.invoke, {code: 'InstalledModelSourcePreparationUnavailable'});
     assert.equal(f.run.preparedSequences, undefined);

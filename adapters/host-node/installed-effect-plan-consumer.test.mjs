@@ -326,7 +326,8 @@ test('Effect native Source selection refuses foreign or incomplete originals wit
   assert.throws(() => selectAcquiredEffectPlanInputs(options), error => error === refusal);
   for (const change of [
     {nativeSource: Object.freeze({...native, sourceRef: 'source:foreign'})},
-    {nativeSource: Object.freeze({...native, contracts: Object.freeze(contracts.slice(0, 2))})},
+    {nativeSource: Object.freeze({...native, contracts: Object.freeze(contracts.slice(0, 1))})},
+    {nativeSource: Object.freeze({...native, contracts: Object.freeze([...contracts, 'retired-receipt'])})},
     {nativeSource: {...native}}, {declaration: {}}, {provider: {}}, {executionBytes: -1n},
   ]) {
     original = Object.freeze({nativeSource: native, transferBytes: 31n, executionBytes: 71n, ...change});
