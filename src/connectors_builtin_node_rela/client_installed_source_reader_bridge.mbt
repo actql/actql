@@ -1422,3 +1422,180 @@ fn finish_installed_decoded_page(
     }
   })
 }
+
+///|
+pub struct InstalledSourceReaderCompletion {
+  priv read_pending : () -> Bool
+  priv verify_current : () -> Unit
+  priv mut active : Bool
+  priv mut child : @js_async.Promise[JsInstalledSourceSettlementValue]?
+  priv mut failure : @node_journal.HostError?
+}
+
+///|
+extern "js" fn throw_installed_source_completion_failure(
+  cause : @node_journal.HostError,
+) -> Unit = "cause => { throw cause; }"
+
+///|
+extern "js" fn reject_installed_source_completion(
+  cause : @node_journal.HostError,
+) -> JsInstalledSourceSettlementValue = "cause => Promise.reject(cause)"
+
+///|
+extern "js" fn observe_installed_source_child(
+  child : @js_async.Promise[JsInstalledSourceSettlementValue],
+  complete : () -> Unit,
+  refused : (@node_journal.HostError) -> Unit,
+) -> Unit =
+  #|(child, complete, refused) => { Reflect.apply(Promise.prototype.then, child, [complete, refused]); }
+
+///|
+#export_name("clientInstalledSourceReaderCompletionNew")
+pub fn client_installed_source_reader_completion_new(
+  read_pending : () -> Bool,
+  verify_current : () -> Unit,
+) -> InstalledSourceReaderCompletion {
+  { read_pending, verify_current, active: true, child: None, failure: None, }
+}
+
+///|
+#export_name("clientInstalledSourceReaderCompletionPending")
+pub fn client_installed_source_reader_completion_pending(
+  completion : InstalledSourceReaderCompletion,
+  projection_callbacks : Int32,
+) -> Int32 {
+  if completion.child is Some(_) {
+    projection_callbacks + 1
+  } else {
+    projection_callbacks
+  }
+}
+
+///|
+#export_name("clientInstalledSourceReaderCompletionCurrent")
+pub fn client_installed_source_reader_completion_current(
+  completion : InstalledSourceReaderCompletion,
+  require_idle : Bool,
+) -> Unit {
+  if !completion.active || !(completion.read_pending)() {
+    throw_installed_source_completion_failure(
+      @node_journal.coded_error("InstalledSourceReadChildClosed"),
+    )
+  }
+  (completion.verify_current)()
+  if require_idle && completion.child is Some(_) {
+    throw_installed_source_completion_failure(
+      @node_journal.coded_error("InstalledSourceReadChildBusy"),
+    )
+  }
+}
+
+///|
+#export_name("clientInstalledSourceReaderCompletionStartChild")
+pub fn client_installed_source_reader_completion_start_child(
+  completion : InstalledSourceReaderCompletion,
+  start : () -> @js_async.Promise[JsInstalledSourceSettlementValue],
+) -> @js_async.Promise[JsInstalledSourceSettlementValue] {
+  client_installed_source_reader_completion_current(completion, false)
+  if completion.failure is Some(cause) {
+    throw_installed_source_completion_failure(cause)
+  }
+  if completion.child is Some(_) {
+    let cause = @node_journal.coded_error("InstalledSourceReadChildBusy")
+    completion.failure = Some(cause)
+    throw_installed_source_completion_failure(cause)
+  }
+  let original = start()
+  completion.child = Some(original)
+  observe_installed_source_child(original, () => completion.child = None, cause => {
+    if completion.failure is None {
+      completion.failure = Some(cause)
+    }
+    completion.child = None
+  })
+  original
+}
+
+///|
+async fn[Value] await_installed_source_completion(
+  action : () -> @js_async.Promise[Value],
+) -> Result[Value, @node_journal.HostError] noraise {
+  let unavailable = @node_journal.coded_error("InstalledSourceReadChildClosed")
+  @node_journal.await_value(action, cause => cause, unavailable) catch {
+    _ => Err(unavailable)
+  }
+}
+
+///|
+fn installed_source_completion_cause(
+  cause : JsSourcePageOutcome,
+) -> @node_journal.HostError = "%identity"
+
+///|
+extern "js" fn installed_source_completion_no_rows() -> JsInstalledSourceSettlementValue = "() => undefined"
+
+///|
+extern "js" fn installed_source_completion_result(
+  pages : Int32,
+  rows : Double,
+) -> JsInstalledSourceSettlementValue =
+  #|(pages, rowCount) => Object.freeze({pages, rowCount})
+
+///|
+#export_name("clientInstalledSourceReaderCompletionRun")
+pub fn client_installed_source_reader_completion_run(
+  completion : InstalledSourceReaderCompletion,
+  settlement : InstalledSourceResponseSettlement,
+  read : () -> @js_async.Promise[JsInstalledSourceSettlementValue],
+  verify : () -> @js_async.Promise[Unit],
+  consume : (JsInstalledSourceSettlementValue) -> @js_async.Promise[
+    JsInstalledSourceSettlementValue,
+  ],
+  response_count : () -> Int32,
+) -> @js_async.Promise[JsInstalledSourceSettlementValue] {
+  @js_async.Promise::from_async(() => {
+    defer {
+      completion.active = false
+      completion.failure = None
+    }
+    // A provider can wrap the original rejection of an awaited child.
+    // An unawaited child's later rejection cannot replace an earlier cause.
+    let primary = match await_installed_source_completion(read) {
+      Err(cause) => Some(completion.failure.unwrap_or(cause))
+      Ok(_) => None
+    }
+    let primary = if completion.child is Some(child) {
+      let joined = await_installed_source_completion(() => child)
+      match (primary, joined, completion.failure) {
+        (None, Err(cause), _) => Some(cause)
+        (None, Ok(_), None) =>
+          Some(@node_journal.coded_error("InstalledSourceReadChildNotJoined"))
+        _ => primary
+      }
+    } else {
+      primary
+    }
+    let failure = if primary is Some(_) { primary } else { completion.failure }
+    if failure is Some(cause) {
+      return reject_installed_source_completion(cause)
+    }
+    if settle_installed_source_response(
+        settlement,
+        PendingObservation,
+        installed_source_completion_no_rows,
+        verify,
+        consume,
+      )
+      is Err(cause) {
+      return reject_installed_source_completion(
+        installed_source_completion_cause(cause),
+      )
+    }
+    match await_installed_source_completion(verify) {
+      Ok(_) =>
+        installed_source_completion_result(response_count(), settlement.rows)
+      Err(cause) => reject_installed_source_completion(cause)
+    }
+  })
+}

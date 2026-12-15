@@ -530,6 +530,16 @@ pub fn client_installation_publication_storage_wire(@run_publication.Installatio
 
 pub fn client_installed_local_execution_context_cid(String) -> String
 
+pub fn client_installed_source_reader_completion_current(InstalledSourceReaderCompletion, Bool) -> Unit
+
+pub fn client_installed_source_reader_completion_new(() -> Bool, () -> Unit) -> InstalledSourceReaderCompletion
+
+pub fn client_installed_source_reader_completion_pending(InstalledSourceReaderCompletion, Int32) -> Int32
+
+pub fn client_installed_source_reader_completion_run(InstalledSourceReaderCompletion, InstalledSourceResponseSettlement, () -> @js_async.Promise[JsInstalledSourceSettlementValue], () -> @js_async.Promise[Unit], (JsInstalledSourceSettlementValue) -> @js_async.Promise[JsInstalledSourceSettlementValue], () -> Int32) -> @js_async.Promise[JsInstalledSourceSettlementValue]
+
+pub fn client_installed_source_reader_completion_start_child(InstalledSourceReaderCompletion, () -> @js_async.Promise[JsInstalledSourceSettlementValue]) -> @js_async.Promise[JsInstalledSourceSettlementValue]
+
 pub fn client_installed_source_response_settle(InstalledSourceResponseSettlement, String, () -> JsInstalledSourceSettlementValue, () -> @js_async.Promise[Unit], (JsInstalledSourceSettlementValue) -> @js_async.Promise[JsInstalledSourceSettlementValue]) -> @js_async.Promise[JsSourcePageOutcome]
 
 pub fn client_installed_source_response_settlement_new(JsInstalledSourceResponses, String) -> InstalledSourceResponseSettlement
@@ -10397,6 +10407,10 @@ pub(all) enum ClientStorePublicationValidationIssue {
 type ExplorerHostValue
 
 type InstalledDuckDBDispatchValue
+
+pub struct InstalledSourceReaderCompletion {
+  // private fields
+}
 
 type InstalledSourceResponseSettlement
 
