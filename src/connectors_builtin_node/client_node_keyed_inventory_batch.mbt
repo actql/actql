@@ -15,6 +15,7 @@ pub(all) struct NodeKeyedInventoryPorts {
   entry_active : Bool
   existing_count : () -> Double
   existing_units : () -> Int64
+  wire_bytes : (String) -> Double
   reserve : (Double, Int64) -> Unit
   clear_inventory : () -> Unit
   assert_not_aborted : () -> Unit
@@ -74,9 +75,6 @@ extern "js" fn NodeKeyedRecoveryInventory::verifier(
 ) -> () -> @js_async.Promise[Unit] = "value => value"
 
 ///|
-extern "js" fn keyed_reference_byte_length(value : String) -> Double = "value => Buffer.byteLength(value)"
-
-///|
 extern "js" fn no_node_keyed_inventory_batch() -> @js_async.Promise[
   NodeKeyedRecoveryConfirmation,
 ] = "() => undefined"
@@ -124,6 +122,7 @@ fn keyed_inventory_mismatch() -> NodeKeyedRecoveryFailure {
 fn read_node_keyed_inventory_entry(
   value : NodeKeyedRecoveryInventory,
   max_bytes : Double,
+  wire_bytes : (String) -> Double,
 ) -> (String, String) raise NodeKeyedRecoveryFailure {
   guard value.keys() == "captureAuthorityCid,referenceWire" else {
     raise keyed_inventory_mismatch()
@@ -131,7 +130,7 @@ fn read_node_keyed_inventory_entry(
   let wire = value.field("referenceWire")
   let authority = value.field("captureAuthorityCid")
   guard wire.is_string() &&
-    keyed_reference_byte_length(wire.text()) <= max_bytes &&
+    wire_bytes(wire.text()) <= max_bytes &&
     authority.is_string() &&
     authority.text().length().to_double() <= max_bytes else {
     raise keyed_inventory_mismatch()
@@ -185,6 +184,7 @@ fn restore_node_keyed_inventory_batch(
     let (wire, _) = read_node_keyed_inventory_entry(
       entries.entry(index),
       max_bytes,
+      ports.wire_bytes,
     )
     units += wire.length().to_int64()
   }
@@ -207,6 +207,7 @@ fn restore_node_keyed_inventory_batch(
     let (wire, authority) = read_node_keyed_inventory_entry(
       entries.entry(index),
       max_bytes,
+      ports.wire_bytes,
     )
     copied_units += wire.length().to_int64()
     guard !seen.contains(wire) && copied_units <= units else {

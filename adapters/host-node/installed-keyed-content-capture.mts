@@ -40,6 +40,7 @@ type KeyedInventoryRuntime = Readonly<{
       inventory_growing: boolean; cleaned: boolean; cleanup_active: boolean; entry_active: boolean;
       existing_count(): number;
       existing_units(): bigint;
+      wire_bytes(wire: string): number;
       reserve(count: number, wireUnits: bigint): void;
       clear_inventory(): void;
       assert_not_aborted(): void;
@@ -371,6 +372,7 @@ export function installRunKeyedContentCapture({moon, publications, control,
         entry_active: flight !== undefined,
         existing_count: () => inventory.size,
         existing_units: () => inventoryWireUnits,
+        wire_bytes: wire => Buffer.byteLength(wire),
         reserve: ensureInventoryCapacity,
         clear_inventory() { inventory.clear(); inventoryWireUnits = 0n; last = undefined; },
         assert_not_aborted: () => signal?.throwIfAborted(),
