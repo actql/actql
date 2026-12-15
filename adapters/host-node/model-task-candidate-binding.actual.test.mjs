@@ -1,3 +1,5 @@
+// Load the same linked custody module before the Host adapters capture it.
+import packageCustody from './fixtures/model-task-startup-custody.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
@@ -12,7 +14,6 @@ import {installModelProviders, prepareInstalledModelProviderDefaults,
   assertInstalledModelDefaultsPreparation} from './installed-model.mjs';
 import {providerBindingOriginals} from '../../scripts/fixtures/model-provider-binding-fixture.mjs';
 import {installConfiguredModelProviders} from './installed-model-configuration.mjs';
-import packageCustody from './initial-control-package-custody.cjs';
 import {boundConstructionActualFixture} from './fixtures/bound-construction-actual.fixture.mjs';
 import {admitFixtureUndici} from './fixtures/ordinary-undici-custody.fixture.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
