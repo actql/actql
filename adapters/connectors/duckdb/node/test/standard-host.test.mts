@@ -1091,10 +1091,14 @@ test('standard native and broad Node Hosts own verification through real capture
           assert.deepEqual(evidence.records.map(value => value.role),
             ['source_validation', 'filter', 'select']);
           assert.deepEqual(evidence.observation, observation);
+          const scope = canonical({
+            version: 'actql-query-access-scope/0.1',
+            requirement_cid: observation.requirement_cid,
+            received_fields: ['id'],
+            received_rows_cid: hash(expected),
+          });
           assert.deepEqual(evidence.observation.actual_access, {
-            scope_cid: hash({version: 'actql-query-access-scope/0.1',
-              requirement_cid: observation.requirement_cid,
-              received_fields: ['id'], received_rows_cid: hash(expected)}),
+            scope_cid: `sha256:${createHash('sha256').update(scope).digest('hex')}`,
             provider_scope_cid: null, received_fields: ['id'],
             received_rows: expected.length, received_bytes: Buffer.byteLength(canonical(expected)),
           });

@@ -128,7 +128,7 @@ test('an empty eligible inventory has no executable payload or cheapest-candidat
 
 function broadRequirement() {
   const document = JSON.parse(program);
-  document.stages[0].steps[0].filter = 'id + 1 > $minimum';
+  document.stages[0].steps[0].filter = 'id + 1 > $minimum + 1';
   return requirement(undefined, JSON.stringify(document));
 }
 
