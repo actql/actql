@@ -181,6 +181,11 @@ fn physical_column_name_key(name : String) -> String {
 }
 
 ///|
+pub fn fixed_import_table(value : FixedImport) -> String {
+  value.table
+}
+
+///|
 pub fn fixed_import_create_sql(value : FixedImport) -> String {
   value.create_sql
 }
