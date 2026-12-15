@@ -14,14 +14,11 @@ fn measured_text_capacity(utf16_units : Int32, wire_bytes : Int32) -> Int64? {
   // together <=two complete measured payloads. to_string returns that same
   // retained String, so it adds no third copy. Fixed headers are already in
   // the original Text frame's structural reservation.
-  execution_capacity_inventory_bytes([
-    { unit: ValueNodeSlots, count: 1L, copies: 1, },
-    {
-      unit: DecodedTextBytes,
-      count: measured_text_payload_bytes(utf16_units),
-      copies: measured_text_payload_copies(),
-    },
-  ])
+  checked_preparation_add_product(
+    value_storage_coefficients.text_header,
+    measured_text_payload_bytes(utf16_units),
+    measured_text_payload_copies().to_int64(),
+  )
 }
 
 ///|

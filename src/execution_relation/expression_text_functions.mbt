@@ -1278,6 +1278,7 @@ fn finish_measured_text_output(
     root.root.measurement = Some({
       wire_bytes: state.bytes,
       weight: state.weight,
+      storage_bytes: estimated_text_storage_bytes(result.length()),
     })
   }
   Ok(Text(result))

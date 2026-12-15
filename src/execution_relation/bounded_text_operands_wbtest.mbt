@@ -601,7 +601,7 @@ test "Text operands fence the original input after a funding callback changes cu
   assert_eq(fixture.control.remaining, 100000)
   assert_eq(fixture.workspace.live, 5)
   assert_eq(growth.slots, 5)
-  assert_eq(growth.slot_peak, 13)
+  assert_eq(fixture.workspace.peak, 13)
   assert_true(fixture.cursor.tree is NoRowComparison)
   close_text_operand_fixture(fixture)
   assert_eq(growth.slots, 0)

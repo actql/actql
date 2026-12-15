@@ -5,7 +5,7 @@ test "first managed scratch row has no previous admission-owned row backing" {
     live_ceiling: 1048576L,
     retained_outputs: Some(0L),
     reserve_retained: Some((_, retained) => {
-      if retained > 5111L {
+      if retained > 3528L + 320L + 3L * funded_numeric_row_bytes() - 1L {
         Err(WorkspaceBudgetUnavailable)
       } else {
         Ok(())
@@ -21,10 +21,13 @@ test "first managed scratch row has no previous admission-owned row backing" {
   assert_eq(stream.buffer.budget.row_scratch_start, Some((0, 0)))
   assert_eq(stream.buffer.budget.retention_funded, 0L)
   append_managed_output_values(stream, 1, _ => Some(cell)).unwrap()
-  assert_eq(growth.retained_outputs, Some(4376L + 528L))
-  assert_eq(stream.buffer.budget.retention_funded, 528L)
+  assert_eq(
+    growth.retained_outputs,
+    Some(3528L + 320L + funded_numeric_row_bytes() + funded_numeric_row_bytes()),
+  )
+  assert_eq(stream.buffer.budget.retention_funded, funded_numeric_row_bytes())
   assert_eq(original.buffer.rows.length(), 1)
-  assert_eq(original.buffer.budget.retention_funded, 528L)
+  assert_eq(original.buffer.budget.retention_funded, funded_numeric_row_bytes())
   // The next row can overlap the first row's retained Native array backing.
   // Its second row allowance is mandatory, and this exact quota refuses it.
   assert_true(
@@ -33,13 +36,19 @@ test "first managed scratch row has no previous admission-owned row backing" {
   )
   assert_true(growth.failed)
   assert_true(finish_managed_output_values(stream) is Err(Closed))
-  assert_eq(growth.retained_outputs, Some(4904L))
+  assert_eq(
+    growth.retained_outputs,
+    Some(3528L + 320L + 2L * funded_numeric_row_bytes()),
+  )
   request_managed_output_values_disposal(stream)
   while !advance_managed_output_values_reclamation(stream, 1) {
 
   }
   assert_true(managed_output_values_scratch_released(stream))
-  assert_eq(growth.retained_outputs, Some(4904L))
+  assert_eq(
+    growth.retained_outputs,
+    Some(3528L + 320L + 2L * funded_numeric_row_bytes()),
+  )
   assert_eq(original.buffer.rows.length(), 1)
 }
 
@@ -59,12 +68,7 @@ test "first row scratch composes the observed import prefix on the unchanged one
     slots: 1054,
     logical: 0L,
     text: 6480L,
-    text_peak: 6480L,
-    slot_peak: 1843,
-    logical_peak: 128053L,
-    value_node_peak: 128053L,
     funded: 169656320L,
-    used: 169654760L,
     retained_funded: 135856128L,
     retained_outputs: Some(135842288L),
     reserve_retained: Some((execution, retained) => {

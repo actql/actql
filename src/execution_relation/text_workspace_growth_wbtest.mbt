@@ -1,13 +1,13 @@
 ///|
 #cfg(target="js")
 fn text_test_capacity() -> (Int64, Int64, Int64) {
-  (4800256L, 352L, 256L)
+  (600056L, 68L, 56L)
 }
 
 ///|
 #cfg(not(target="js"))
 fn text_test_capacity() -> (Int64, Int64, Int64) {
-  (2400256L, 304L, 272L)
+  (300040L, 46L, 42L)
 }
 
 ///|
@@ -29,7 +29,7 @@ fn measured_text_root_fixture(
 }
 
 ///|
-test "measured Text uses one node and cached UTF16 geometry rather than wire bytes" {
+test "measured Text uses a string header and cached UTF16 geometry rather than wire bytes" {
   let (large, small, empty) = text_test_capacity()
   assert_eq(measured_text_capacity(150000, 150002), Some(large))
   assert_eq(measured_text_capacity(3, 8), Some(small))

@@ -2408,7 +2408,13 @@ fn bounded_binding_rows_step(
         }
         if !state.sort_charge_open {
           if !spend_control(state.control, 1) ||
-            !charge_node(state.output_values, 1) {
+            !charge_node(
+              state.output_values,
+              1,
+              storage=Some(
+                estimated_row_storage_bytes(state.output_names.length()),
+              ),
+            ) {
             return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
           }
           state.sort_charge_open = true
@@ -3248,7 +3254,13 @@ fn bounded_binding_rows_step(
       }
       ChargeOutputRow =>
         if !state.output_charge_open {
-          if !charge_node(state.output_values, 1) {
+          if !charge_node(
+              state.output_values,
+              1,
+              storage=Some(
+                estimated_row_storage_bytes(state.output_names.length()),
+              ),
+            ) {
             return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
           }
           state.output_charge_open = true
@@ -3335,7 +3347,15 @@ fn bounded_binding_rows_step(
               output.buffer.rows.length()
             }) >=
             output.buffer.max_rows ||
-            !charge_node(output.buffer.budget, 1) {
+            !charge_node(
+              output.buffer.budget,
+              1,
+              storage=Some(
+                estimated_row_storage_bytes(
+                  @schema.field_count(output.buffer.schema),
+                ),
+              ),
+            ) {
             return fail_bounded_binding_rows(
               Capture(CaptureLimit),
               progress,
@@ -3572,6 +3592,7 @@ fn bounded_binding_rows_step(
                 output.buffer.budget,
                 usage.nodes,
                 usage.text_bytes,
+                measured=Some(measured),
               ) ||
               !output.buffer.open {
               return fail_bounded_binding_rows(
@@ -3592,6 +3613,7 @@ fn bounded_binding_rows_step(
                 root,
                 output.buffer.budget,
                 usage,
+                sizing=Some(measured),
               )
               release_slots(state.workspace, 1)
               result
@@ -3604,6 +3626,7 @@ fn bounded_binding_rows_step(
                 root,
                 output.buffer.budget,
                 usage,
+                sizing=Some(measured),
               )
             }
             if result is Err(issue) {
@@ -3699,6 +3722,7 @@ fn bounded_binding_rows_step(
               output.buffer.budget,
               usage.nodes,
               usage.text,
+              measured=Some(usage),
             ) ||
             !output.buffer.open {
             return fail_bounded_binding_rows(

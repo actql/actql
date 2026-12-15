@@ -363,6 +363,9 @@ fn advance_split_function(
         root.root.measurement = Some({
           wire_bytes: state.bytes,
           weight: state.weight,
+          storage_bytes: estimated_admitted_value_storage_bytes(value) +
+          state.count.to_int64() * value_storage_coefficients.text_header +
+          state.units.to_int64() * value_storage_coefficients.text_unit,
         })
       }
       return Ok(Some(Captured(value)))

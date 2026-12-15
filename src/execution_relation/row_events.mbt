@@ -26,9 +26,17 @@ fn[T : RowValues] row_event_funded_output(
   input : ExpressionRootLease,
   output : ValueBudget,
   usage : ValueUsage,
+  sizing~ : ValueBudget? = None,
 ) -> Result[Unit, RowIssue] {
   let root = match
-    retain_funded_output_logical_row(scope.budget, names, row, output, usage) {
+    retain_funded_output_logical_row(
+      scope.budget,
+      names,
+      row,
+      output,
+      usage,
+      sizing~,
+    ) {
     Ok(root) => root
     Err(issue) => return Err(LogicalRows(issue))
   }

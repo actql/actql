@@ -117,6 +117,8 @@ fn advance_generate_array(
         root.root.measurement = Some({
           wire_bytes: state.bytes,
           weight: state.count.to_int64() + 1L,
+          storage_bytes: estimated_admitted_value_storage_bytes(array) +
+          state.count.to_int64() * value_storage_coefficients.integer,
         })
       }
       return Ok(Some(Captured(array)))
