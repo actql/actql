@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import source from './source-managed-phase-envelope.cjs';
 import control from './initial-control-phase-envelope.cjs';
-import {readSourceManagedOriginalInput} from './source-managed-original-input.mjs';
+import {snapshotInitialControlHostInput} from './initial-control-host-input.mjs';
 
 // Pure equation/finite-recipe checks only. Actual Root, same-Host Source
 // admission and all distinct physical external suppliers remain separate.
@@ -36,7 +36,7 @@ test('the same Source recipe includes the original submission epoch rather than 
     epochNonce:'original-epoch',authenticator:'original-proof',notBefore:1,expiresAt:2});
   const options=Object.freeze({format:'sql',parameters:null,
     submissionRef:Object.freeze({nonce:'original-nonce',epoch})});
-  const read=readSourceManagedOriginalInput('aql','SELECT 1',options,phase.inputLimits);
+  const read=snapshotInitialControlHostInput({kind:'aql',input:'SELECT 1',options},phase.inputLimits);
   assert.equal(read.usage.depth,4);
   assert.equal((read.packet.options as unknown as typeof options).submissionRef.epoch.authenticator,epoch.authenticator);
   assert.equal(read.originalReferences.length,0);
@@ -47,8 +47,8 @@ test('the same Source recipe includes the original submission epoch rather than 
 test('Source intake cannot borrow a callback graph under a zero opaque-alias recipe', () => {
   const phase=source.declareSourceManagedPhaseEnvelope(control.declareInitialControlPhaseEnvelope(4*1024**3));
   let called=0;
-  assert.throws(()=>readSourceManagedOriginalInput('aql','SELECT 1',
-    {format:'sql',callback(){called++;}},phase.inputLimits),{code:'NodeSourceManagedInputUnavailable'});
+  assert.throws(()=>snapshotInitialControlHostInput({kind:'aql',input:'SELECT 1',
+    options:{format:'sql',callback(){called++;}}},phase.inputLimits),{code:'NodeInitialControlInputUnavailable'});
   assert.equal(called,0);
 });
 
