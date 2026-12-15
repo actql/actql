@@ -320,3 +320,34 @@ test "row measurement limits decoded text including a Unicode key and escaped va
     assert_eq(measured, expected)
   }
 }
+
+///|
+test "ordered row scratch restores limits and key state after success refusal and cancellation" {
+  let scratch = ordered_row_measurer(15, 2, 1, 7)
+  let row = begin_ordered_row_measurement(scratch)
+  ordered_key(row, "é")
+  string_value(row, "😀\n")
+  assert_eq(finish_ordered_row_measurement(scratch), (15, 2, 7))
+  let partial = begin_ordered_row_measurement(scratch)
+  ordered_key(partial, "z")
+  try begin_ordered_row_measurement(scratch) catch {
+    InvalidStructure => ()
+    issue => raise issue
+  } noraise {
+    _ => assert_true(false)
+  }
+  cancel_ordered_row_measurement(scratch)
+  let refused = begin_ordered_row_measurement(scratch)
+  ordered_key(refused, "a")
+  try string_value(refused, "1234567") catch {
+    OutputLimit => ()
+    issue => raise issue
+  } noraise {
+    _ => assert_true(false)
+  }
+  cancel_ordered_row_measurement(scratch)
+  let again = begin_ordered_row_measurement(scratch)
+  ordered_key(again, "a")
+  null_value(again)
+  assert_eq(finish_ordered_row_measurement(scratch), (10, 2, 1))
+}

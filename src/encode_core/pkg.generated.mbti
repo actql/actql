@@ -18,6 +18,8 @@ pub fn begin_object(Writer) -> Unit raise EncodeFailure
 
 pub fn begin_ordered_object(Writer) -> Unit raise EncodeFailure
 
+pub fn begin_ordered_row_measurement(OrderedRowMeasurer) -> Writer raise EncodeFailure
+
 pub fn bool_value(Writer, Bool) -> Unit raise EncodeFailure
 
 pub fn buffered_hash_writer_next_construction_inventory(Writer, Int32, Int32, Int32, Int32) -> HashWriterConstructionInventory?
@@ -33,6 +35,8 @@ pub fn buffered_writer_next_construction_inventory(Writer, Int32, Int32) -> Buff
 pub fn buffered_writer_start_construction_inventory() -> BufferedWriterConstructionInventory
 
 pub fn cancel_ordered_key(OrderedKeyEmitCursor) -> Unit
+
+pub fn cancel_ordered_row_measurement(OrderedRowMeasurer) -> Unit
 
 pub fn cancel_string_value(StringEmitCursor) -> Unit
 
@@ -100,6 +104,8 @@ pub fn finish_measurement(Writer) -> Int32 raise EncodeFailure
 
 pub fn finish_measurement_usage(Writer) -> (Int32, Int32, Int32) raise EncodeFailure
 
+pub fn finish_ordered_row_measurement(OrderedRowMeasurer) -> (Int32, Int32, Int32) raise EncodeFailure
+
 pub fn finish_row_measurement_usage(Writer) -> (Int32, Int32, Int32) raise EncodeFailure
 
 pub fn finish_text_usage(Writer) -> (String, Int32, Int32, Int32) raise EncodeFailure
@@ -133,6 +139,8 @@ pub fn observed_writer_byte_refusal(Writer) -> OutputByteRefusal?
 pub fn observed_writer_usage(Writer) -> (Int32, Int32, Int32)
 
 pub fn ordered_key(Writer, String) -> Unit raise EncodeFailure
+
+pub fn ordered_row_measurer(Int32, Int32, Int32, Int32) -> OrderedRowMeasurer raise EncodeFailure
 
 pub fn quoted_string_construction_extent(String) -> (Int64, Int64)?
 
@@ -226,6 +234,8 @@ pub(all) struct MeasurementOperationConstruction {
 }
 
 type OrderedKeyEmitCursor
+
+type OrderedRowMeasurer
 
 #derive(Eq, @debug.Debug)
 pub(all) struct OutputByteRefusal {

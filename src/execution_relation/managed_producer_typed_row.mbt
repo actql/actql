@@ -3,6 +3,7 @@ priv struct ManagedProducerTypedRows {
   original : CompletedOutput
   positions : FixedArray[Int32]?
   limits : RetainedRowDecodeLimits
+  measurement : @encode.OrderedRowMeasurer
 }
 
 ///|
@@ -79,9 +80,10 @@ pub fn[T] bind_managed_producer_typed_rows(
   // One bound row operation and its synchronous measuring writer and emit
   // cursor. Each open level may hold a wire frame and a pending emit frame.
   // Keys on the row use the ordered writer lane and retain no key Map.
+  // The reusable measurement owns one wrapper and the existing outer frame.
   guard preparation_representation_cost({
-      record_headers: 12L + 4L * depth + (if ordered { 0L } else { 2L }),
-      reference_slots: 16L + 8L * depth,
+      record_headers: 13L + 4L * depth + (if ordered { 0L } else { 2L }),
+      reference_slots: 20L + 8L * depth,
       scalar_words: 20L +
       6L * depth +
       (if ordered { 0L } else { width.to_int64() }),
@@ -109,7 +111,15 @@ pub fn[T] bind_managed_producer_typed_rows(
     }
     Some(positions)
   }
-  bridge.typed_rows = Some({ original, positions, limits, })
+  let measurement = @encode.ordered_row_measurer(
+    limits.max_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    limits.max_text_bytes,
+  ) catch {
+    _ => return false
+  }
+  bridge.typed_rows = Some({ original, positions, limits, measurement, })
   true
 }
 
@@ -153,17 +163,12 @@ pub fn[T] measure_managed_producer_typed_row(
   }
   let schema = bridge.input.output.material.receipt.schema
   let width = @schema.field_count(schema)
-  let limits = plan.limits
+  let writer = @encode.begin_ordered_row_measurement(plan.measurement) catch {
+    _ => return None
+  }
   try {
-    let writer = @encode.measuring_row_writer(
-      limits.max_bytes,
-      limits.max_nodes,
-      limits.max_depth,
-      limits.max_text_bytes,
-    )
     let mut absent = 0L
     let mut absent_names = 0L
-    @encode.begin_ordered_object(writer)
     for index in 0..<width {
       let name = @schema.field_reference_name_at(schema, index).unwrap()
       let column = match plan.positions {
@@ -175,14 +180,16 @@ pub fn[T] measure_managed_producer_typed_row(
         emit_runtime_value(IndexedRows::read_cell(table, row, column), writer)
       } else {
         guard @scalar.admit_utf8_length(name, 2147483647) is Ok(bytes) else {
+          @encode.cancel_ordered_row_measurement(plan.measurement)
           return None
         }
         absent += 1L
         absent_names += bytes.to_int64()
       }
     }
-    @encode.end_object(writer)
-    let (bytes, nodes, text) = @encode.finish_row_measurement_usage(writer)
+    let (bytes, nodes, text) = @encode.finish_ordered_row_measurement(
+      plan.measurement,
+    )
     // Admission also measures two presence nodes and a name for each absent
     // field. These are not part of the transferred JSON byte debit.
     let retained_nodes = nodes.to_int64() + 2L * absent
@@ -221,7 +228,10 @@ pub fn[T] measure_managed_producer_typed_row(
     }
     Some({ bridge, row, bytes, retained_nodes, retained_text, scratch, })
   } catch {
-    _ => None
+    _ => {
+      @encode.cancel_ordered_row_measurement(plan.measurement)
+      None
+    }
   }
 }
 

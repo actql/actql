@@ -178,6 +178,79 @@ pub fn measuring_row_writer(
 }
 
 ///|
+/// Scratch for sequential ordered row measurements. A row owns no output
+/// bytes, and its writer and outer object frame can be reused after closing.
+struct OrderedRowMeasurer {
+  writer : Writer
+  root : OrderedObjectFrame
+  root_frame : Frame
+}
+
+///|
+pub fn ordered_row_measurer(
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_bytes : Int32,
+) -> OrderedRowMeasurer raise EncodeFailure {
+  let writer = measuring_row_writer(
+    max_bytes, max_nodes, max_depth, max_text_bytes,
+  )
+  writer.state = writer_closed
+  let root = { previous: "", fields: 0, expects_value: false, }
+  { writer, root, root_frame: OrderedObject(root), }
+}
+
+///|
+/// Begin one row in the already funded scratch. The returned writer is
+/// borrowed until finish or cancellation and must stay in that scope.
+pub fn begin_ordered_row_measurement(
+  scratch : OrderedRowMeasurer,
+) -> Writer raise EncodeFailure {
+  let writer = scratch.writer
+  guard writer.is_closed() &&
+    writer.frames.is_empty() &&
+    writer.output is MeasureRowOutput(limit, remaining) else {
+    raise InvalidStructure
+  }
+  writer.remaining_bytes = writer.max_bytes
+  writer.remaining_nodes = writer.max_nodes
+  writer.peak_depth = 0
+  writer.root_written = false
+  remaining.val = limit
+  writer.state = writer_open
+  errdefer cancel_ordered_row_measurement(scratch)
+  open_ordered_object(writer)
+  writer.frames.push(scratch.root_frame)
+  observe_construction_container(writer, object=true)
+  writer.peak_depth = 1
+  writer
+}
+
+///|
+pub fn finish_ordered_row_measurement(
+  scratch : OrderedRowMeasurer,
+) -> (Int32, Int32, Int32) raise EncodeFailure {
+  end_object(scratch.writer)
+  let usage = finish_row_measurement_usage(scratch.writer)
+  clear_ordered_row_measurement_root(scratch)
+  usage
+}
+
+///|
+pub fn cancel_ordered_row_measurement(scratch : OrderedRowMeasurer) -> Unit {
+  cancel_writer(scratch.writer)
+  clear_ordered_row_measurement_root(scratch)
+}
+
+///|
+fn clear_ordered_row_measurement_root(scratch : OrderedRowMeasurer) -> Unit {
+  scratch.root.previous = ""
+  scratch.root.fields = 0
+  scratch.root.expects_value = false
+}
+
+///|
 fn create_writer(
   max_bytes : Int32,
   max_nodes : Int32,
@@ -980,12 +1053,17 @@ fn push_ordered_object_frame(w : Writer) -> Unit {
 /// An object whose keys must be strictly increasing in canonical UTF-16 order.
 /// This checked lane borrows only the previous key instead of hashing whole
 /// keys. It does not permit omission of uniqueness or Unicode validation.
-pub fn begin_ordered_object(w : Writer) -> Unit raise EncodeFailure {
+fn open_ordered_object(w : Writer) -> Unit raise EncodeFailure {
   value_start(w)
   if w.frames.length() >= w.max_depth {
     fail(w, OutputLimit)
   }
   ascii(w, "{")
+}
+
+///|
+pub fn begin_ordered_object(w : Writer) -> Unit raise EncodeFailure {
+  open_ordered_object(w)
   push_ordered_object_frame(w)
   observe_construction_container(w, object=true)
   w.peak_depth = w.peak_depth.max(w.frames.length())
