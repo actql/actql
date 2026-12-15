@@ -17,6 +17,8 @@ import {
   "actql/actql/platform_native/bounded_files" @files,
   "moonbitlang/core/bench",
   "actql/actql/execution_relation" @execution,
+  "actql/actql/relation_schema" @schema,
+  "actql/actql/value_contract" @contract,
   "actql/actql/execution_query" @query,
   "actql/actql/physical_resources" @resources,
   "actql/actql/physical_strategy_host" @strategy,
@@ -31,7 +33,6 @@ import {
 
 import {
   "actql/actql/source_value" @source,
-  "actql/actql/value_contract" @contract,
   "actql/actql/value_admission" @admitted,
   "moonbitlang/core/env",
 } for "wbtest"

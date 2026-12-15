@@ -4482,6 +4482,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientNodeSubmissionWorkPorts(work: object): SubmissionWork;
       clientNodeSubmissionWorkBind(index: object, work: object, derived: object, bindSource: () => void): boolean;
       clientNodeSubmissionWorkCurrent(work: object, checkAccount: () => boolean): boolean;
+      clientNodeSubmissionWorkSelectValuesAdmission(work: object, policy: object, prepared: object,
+        intent: object, retained: boolean, observedAccount: boolean): void;
+      clientNodeSubmissionWorkValuesAdmissionCommitted(work: object): void;
+      clientNodeSubmissionWorkValuesAdmitted(work: object): boolean;
+      clientNodeSubmissionWorkPublicationAccountCurrent(work: object, checkAccount: () => boolean): boolean;
+      clientNodeSubmissionWorkPublicationRefused(work: object): boolean;
       clientNodeSubmissionWorkRetainDecision(work: object, close: () => void): void;
       clientNodeSubmissionWorkPreparationCurrent(work: object, check: () => void): void;
       clientNodeSubmissionWorkTrack(work: object, operation: Promise<unknown> | undefined): void;
@@ -4705,11 +4711,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       prepareOrdinaryAcquiredContentLedger: input => installedContent().prepareOrdinaryAcquiredLedger(
         input as Parameters<ReturnType<typeof installNodeContentRun>['prepareOrdinaryAcquiredLedger']>[0]),
       beforePublication: prepared => preparation.managedComputeReservePublication(moon, prepared as object)});
+    const observeSubmitAccount = () => moon.clientAuthorizeNodeLocalSubmission(
+      local.policy.original, currentAccount(), sourceProfile?.realizationKey ?? REALIZATION_KEY) === true;
     const currentSubmission = (request: HostConnectionInput) => {
       if (!hostConnection(request)) return false;
-      return submissionRuntime.clientNodeSubmissionWorkCurrent(requireSubmissionProgress(request), () =>
-        moon.clientAuthorizeNodeLocalSubmission(
-          local.policy.original, currentAccount(), sourceProfile?.realizationKey ?? REALIZATION_KEY) === true);
+      return submissionRuntime.clientNodeSubmissionWorkCurrent(requireSubmissionProgress(request), observeSubmitAccount);
     };
     function sourceDecisionAccess(request: HostConnectionInput, requested: unknown, occurrence: AcquisitionOccurrence,
         access: SourceAccess, sourceRef: string): SourceAccess {
@@ -5087,6 +5093,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
         const prepared = submission.preparedProgram;
         prepareSubmit.assertOwned(prepared);
+        submissionRuntime.clientNodeSubmissionWorkSelectValuesAdmission(requireSubmissionProgress(submission),
+          local.policy.original, prepared, original.intent, retained !== undefined, !originalSourceAdmission);
         const acquisitionCount = moon.clientProgramAcquisitionCount(prepared);
         const requested = moon.clientProgramRequestIdentity(prepared, scope.authorityScopeCid, submission.requestId,
           acquisitionCount === 0 ? moon.clientProgramSourceFreeInputIntentCid() : moon.clientSubmittedIntentCid(original.intent));
@@ -5259,10 +5267,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       ...(originalSourceAdmission ? {authorizeAdmission(submission) {
         if (!currentSubmission(submission)) throw clientOperationError('ACTQL_E_ACCOUNT_DENIED');
       }} : {}),
+      valuesAdmissionCommitted(submission) {
+        submissionRuntime.clientNodeSubmissionWorkValuesAdmissionCommitted(requireSubmissionProgress(submission));
+      },
       authorizeStart(submission) {return currentSubmission(submission);},
-      stopFacts(_ref, failureObserved) {
+      stopFacts(_ref, failureObserved, submission) {
         return {cancellationRequested: false, modelFenceRequired: false, modelFenced: false,
-          unresolvedModelCalls: false, unresolvedEffects: false, reconciliationRequired: false, failureObserved};
+          unresolvedModelCalls: false, unresolvedEffects: false, failureObserved,
+          reconciliationRequired: submissionRuntime.clientNodeSubmissionWorkPublicationRefused(
+            requireSubmissionProgress(submission))};
       },
       failPreDispatch(submission, {ref, dispatch: reserved}, current, policy, at = now()) {
         recordUnstartedRunRefusal(submission, ref, fund =>
@@ -5316,6 +5329,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           accepted: acceptedPublication, control, now,
           principal: local.principal, connection: local.connection,
           current: funds.current,
+          publicationAccount: {
+            check: () => submissionRuntime.clientNodeSubmissionWorkPublicationAccountCurrent(
+              requireSubmissionProgress(submission), observeSubmitAccount),
+            refusedBeforeCommit: () => submissionRuntime.clientNodeSubmissionWorkPublicationRefused(
+              requireSubmissionProgress(submission)),
+          },
           authorize: (facts: Readonly<{namespaceId: string; authorityScopeCid: string}>) =>
             facts.namespaceId === scope.namespaceId && facts.authorityScopeCid === scope.authorityScopeCid,
           retainPublisher(original: NonNullable<typeof publisher>) {publisher = original;},
@@ -5365,6 +5384,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
       if (!hostConnection(request)) return undefined;
       if (!('attemptRef' in requireSubmissionWork(request).request)) return scope;
+      if (submissionRuntime.clientNodeSubmissionWorkValuesAdmitted(requireSubmissionProgress(request))) return scope;
       const projectPreparation = checkpointProfile === 'combined-model'
         ? moon.clientProjectNodeLocalModelPreparation : moon.clientProjectNodeLocalSignedPreparation;
       const access = projectPreparation(
@@ -6217,6 +6237,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 failure_observed: settled.causes.failureObserved,
                 unresolved_model_calls: settled.causes.unresolvedModelCalls,
                 unresolved_effects: settled.causes.unresolvedEffects,
+                reconciliation_required: settled.causes.reconciliationRequired,
                 prework_cancellation: settled.preworkCancellation,
               };
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,

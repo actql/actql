@@ -5476,6 +5476,7 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_dec
 pub fn ClientEffectResolutionAttestationOriginal::prepare_journal_decision(Self, String, String, () -> Bool, @checkpoint_runtime.WireLimits, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_encode? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectResolutionJournalDecision, ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectResolutionAttestationOriginal::prepare_use(Self, ClientEffectSelectedHostSigningOriginal, Int64, () -> Bool) -> Result[ClientEffectHostAttestationUse, ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectResolutionAttestationOriginal::restore_computation(Self, @checkpoint_runtime.WireLimits, (Int32, Int32, Int32) -> Bool, (Int32) -> Bool) -> Result[ClientEffectSavedComputation, ClientCheckpointJournalIssue]
+pub fn ClientEffectResolutionAttestationOriginal::waiting_checkpoint(Self) -> @checkpoint_runtime.SealedCheckpoint?
 
 pub struct ClientEffectResolutionJournalDecision {
   before : ClientJournalPhysicalRow
@@ -7089,6 +7090,7 @@ type ClientLocalNodeValuesInstalledPolicy
 pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?
 pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::can_answer_without_account(Self, String) -> Bool
+pub fn ClientLocalNodeValuesInstalledPolicy::can_reuse_values_submission(Self) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::referenced_scope(Self, String) -> ClientNodeReferenceScope
 pub fn ClientLocalNodeValuesInstalledPolicy::require_published_result(Self) -> Self
@@ -10170,6 +10172,7 @@ type PreparedClientEffectComputation
 type PreparedClientEffectRun
 
 type PreparedClientProgram
+pub fn PreparedClientProgram::is_source_free_values_publication(Self) -> Bool
 
 type PublicationOutputExport
 pub fn PublicationOutputExport::admit_captured_snapshot(Self, Int32, Int32, Int32) -> Result[@run_publication.CapturedResultSnapshot, PublicationOutputExportIssue]

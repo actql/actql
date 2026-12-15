@@ -37,7 +37,7 @@ pub struct ClientNodeValuesPublication {
 }
 
 ///|
-struct NodeCommittedPublication {
+priv struct NodeCommittedPublication {
   scope : @publication.PublicIndexRead
   key : String
   head : Bytes
@@ -46,6 +46,66 @@ struct NodeCommittedPublication {
   payloads : FixedArray[NodePublicationSeal]
   captured_retention : @publication_host.ClientJournalPhysicalMutation?
 }
+
+///|
+struct NodeValuesPublicationCommit {
+  mut state : NodeValuesPublicationCommitState
+}
+
+///|
+priv enum NodeValuesPublicationCommitState {
+  Unentered
+  Entered
+  Uncertain(
+    NodeCommittedPublication,
+    @publication.CommittedPublicationConfirmation,
+    @publication_host.ClientJournalPhysicalWritePlan?,
+  )
+  Confirmed(NodeCommittedPublication)
+  Failed(@node_journal.HostError)
+}
+
+///|
+#export_name("clientCreateNodeValuesPublicationCommit")
+pub fn client_create_node_values_publication_commit() -> NodeValuesPublicationCommit {
+  { state: Unentered, }
+}
+
+///|
+#export_name("clientNodeValuesPublicationCommitStarted")
+pub fn client_node_values_publication_commit_started(
+  commit : NodeValuesPublicationCommit,
+) -> Bool {
+  !(commit.state is Unentered)
+}
+
+///|
+#export_name("clientBeginNodeValuesPublicationCommit")
+pub fn client_begin_node_values_publication_commit(
+  commit : NodeValuesPublicationCommit,
+  current : () -> Unit,
+) -> Unit {
+  if !(commit.state is Unentered) {
+    @node_journal.abort_write(node_publication_commit_already_attempted())
+    return
+  }
+  current()
+  commit.state = Entered
+}
+
+///|
+#export_name("clientFailNodeValuesPublicationCommit")
+pub fn client_fail_node_values_publication_commit(
+  commit : NodeValuesPublicationCommit,
+  cause : @node_journal.HostError,
+) -> Unit {
+  if !(commit.state is Uncertain(_, _, _)) {
+    commit.state = Failed(cause)
+  }
+}
+
+///|
+extern "js" fn node_publication_commit_already_attempted() -> @node_journal.HostError = "() => new TypeError('Original Node publication commit already attempted')"
 
 ///|
 priv struct NodePublicationReservation {
@@ -285,13 +345,39 @@ fn node_published_effect_inputs_match(
 }
 
 ///|
+fn node_publication_terminal_matches(
+  loan : @node_sqlite.SqliteRecordLoan,
+  run_write : @publication_host.ClientJournalPhysicalWritePlan?,
+) -> Bool {
+  guard run_write is Some(completion) else { return true }
+  let exact = (namespace_name, key, revision, body) => {
+    loan.matches(namespace_name, key, Some({ revision, body, }))
+  }
+  if completion.mutations.is_empty() && completion.exact_replacement is None {
+    !completion.guards.is_empty() &&
+    completion.guards.all(original => {
+      exact(
+        original.namespace_name,
+        original.row.key,
+        original.row.revision,
+        original.row.body,
+      )
+    })
+  } else {
+    completion.matches_successor(exact)
+  }
+}
+
+///|
 fn NodeCommittedPublication::apply(
   self : Self,
   plan : @publication.CommittedPublicationPlan,
   store : NodePublicationStore,
   current : () -> Unit,
+  publication_account_current~ : () -> Bool = () => true,
   run_write? : @publication_host.ClientJournalPhysicalWritePlan,
   effect_inputs? : NodeEffectSourcePublicationInputs,
+  observe_unknown? : () -> Unit,
 ) -> Result[
   @publication.CommittedPublicationAcknowledgement,
   ClientNodePublicationWriteIssue,
@@ -299,7 +385,8 @@ fn NodeCommittedPublication::apply(
   let staged_effect_inputs : Ref[
     FixedArray[@publication_host.ClientJournalPhysicalRow],
   ] = Ref([])
-  plan.commit(
+  let physical_unknown = Ref(false)
+  let result = plan.commit(
     node_committed_publication_issue,
     IndexConflict,
     stage => {
@@ -357,7 +444,15 @@ fn NodeCommittedPublication::apply(
           payload.require_current()
         }
         current()
+        // This is the last Account observation before the durable write.
+        // The owner rolls back the staged rows if the grant was withdrawn.
+        if !publication_account_current() {
+          @node_journal.abort_write(
+            client_node_publication_write_error(OriginalChanged),
+          )
+        }
       })
+      physical_unknown.val = written is @node_sqlite.ScopeCommitUnknown(_)
       node_publication_sqlite_outcome(written, @publication.CommitReported)
     },
     compare => {
@@ -378,37 +473,19 @@ fn NodeCommittedPublication::apply(
             }) else {
             return Err(OriginalChanged)
           }
-          match run_write {
-            None => Ok(())
-            Some(completion) => {
-              let exact = (namespace_name, key, revision, body) => {
-                loan.matches(namespace_name, key, Some({ revision, body, }))
-              }
-              let confirmed = if completion.mutations.is_empty() &&
-                completion.exact_replacement is None {
-                !completion.guards.is_empty() &&
-                completion.guards.all(original => {
-                  exact(
-                    original.namespace_name,
-                    original.row.key,
-                    original.row.revision,
-                    original.row.body,
-                  )
-                })
-              } else {
-                completion.matches_successor(exact)
-              }
-              if confirmed {
-                Ok(())
-              } else {
-                Err(OriginalChanged)
-              }
-            }
+          if node_publication_terminal_matches(loan, run_write) {
+            Ok(())
+          } else {
+            Err(OriginalChanged)
           }
         })
       })
     },
   )
+  if result is Err(_) && physical_unknown.val && observe_unknown is Some(retain) {
+    retain()
+  }
+  result
 }
 
 ///|
@@ -416,6 +493,7 @@ fn NodeCommittedPublication::apply(
 /// write and any same-attempt read-back.
 #export_name("clientWithNodeLocalPublicationCommit")
 pub fn client_with_node_local_publication_commit(
+  commit : NodeValuesPublicationCommit,
   validation : @client_local_host.ClientProgramValidation,
   publication : ClientNodeValuesPublication,
   original_store : @publication_host.ClientLocalPublicationStoreOriginal,
@@ -428,6 +506,7 @@ pub fn client_with_node_local_publication_commit(
   current : () -> Unit,
   authorize_commit : () -> Unit,
   authorize_return : () -> Unit,
+  publication_account_current : () -> Bool,
 ) -> Result[
   Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue],
   @client_local_host.ClientProgramValidationIssue,
@@ -436,8 +515,8 @@ pub fn client_with_node_local_publication_commit(
   authorize_commit()
   @client_local_host.with_program_commit_checker(validation, preparation => {
     apply_node_local_publication_commit(
-      preparation, publication, original_store, schemas, payloads, max_wire_bytes,
-      max_nodes, max_depth, store, current, authorize_return,
+      commit, preparation, publication, original_store, schemas, payloads, max_wire_bytes,
+      max_nodes, max_depth, store, current, authorize_return, publication_account_current,
     )
   })
 }
@@ -445,6 +524,7 @@ pub fn client_with_node_local_publication_commit(
 ///|
 #export_name("clientWithNodeRetainedPublicationCommit")
 pub fn client_with_node_retained_publication_commit(
+  commit : NodeValuesPublicationCommit,
   validation : ClientStorePublicationValidation,
   publication : ClientNodeValuesPublication,
   original_store : @publication_host.ClientLocalPublicationStoreOriginal,
@@ -457,6 +537,7 @@ pub fn client_with_node_retained_publication_commit(
   current : () -> Unit,
   authorize_commit : () -> Unit,
   authorize_return : () -> Unit,
+  publication_account_current : () -> Bool,
 ) -> Result[
   Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue],
   ClientStorePublicationValidationIssue,
@@ -467,13 +548,14 @@ pub fn client_with_node_retained_publication_commit(
   current()
   authorize_commit()
   apply_node_local_publication_commit(
-    preparation, publication, original_store, schemas, payloads, max_wire_bytes,
-    max_nodes, max_depth, store, current, authorize_return,
+    commit, preparation, publication, original_store, schemas, payloads, max_wire_bytes,
+    max_nodes, max_depth, store, current, authorize_return, publication_account_current,
   ).map_err(issue => Commit(issue))
 }
 
 ///|
 fn apply_node_local_publication_commit(
+  commit : NodeValuesPublicationCommit,
   preparation : @publication.PublicationCommitPreparation,
   publication : ClientNodeValuesPublication,
   original_store : @publication_host.ClientLocalPublicationStoreOriginal,
@@ -485,6 +567,7 @@ fn apply_node_local_publication_commit(
   store : NodePublicationStore,
   current : () -> Unit,
   authorize_return : () -> Unit,
+  publication_account_current : () -> Bool,
 ) -> Result[
   Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue],
   @publication.PublicationCommitIssue,
@@ -531,12 +614,28 @@ fn apply_node_local_publication_commit(
           identity: @publication.publication_contract_identity(index),
           contract: @utf8.encode(@publication.publication_contract_json(index)),
         }
+        let expected = match plan.confirmation() {
+          Ok(expected) => expected
+          Err(issue) => return Err(node_committed_publication_issue(issue))
+        }
         (publication.prepare_terminal)(preparation, view)
-        .bind(run_write => original.apply(plan, store, current, run_write?))
+        .bind(run_write => {
+          original.apply(
+            plan,
+            store,
+            current,
+            publication_account_current~,
+            run_write?,
+            observe_unknown=() => {
+              commit.state = Uncertain(original, expected, run_write)
+            },
+          )
+        })
         .bind(acknowledgement => {
           @node_journal.attempt(() => {
             current()
             authorize_return()
+            commit.state = Confirmed(original)
             let recovered = acknowledgement is @publication.CommitRecovered
             node_publication_commit_reply(original, key, recovered)
           }).map_err(cause => HostFailure(cause))
@@ -1203,14 +1302,33 @@ fn commit_node_retained_effect_publication(
 ///|
 #export_name("clientConfirmNodeLocalPublication")
 pub fn client_confirm_node_local_publication(
-  original : NodeCommittedPublication,
+  commit : NodeValuesPublicationCommit,
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
   store : NodePublicationStore,
   current : () -> Unit,
   authorize_return : () -> Unit,
-) -> Result[String, ClientNodePublicationWriteIssue] {
+  publication_account_refused : () -> Bool,
+) -> Result[NodeValuesPublicationObservation, ClientNodePublicationWriteIssue] {
+  let original = match commit.state {
+    Unentered => return Ok(node_values_publication_observation_absent())
+    Entered =>
+      return Err(
+        HostFailure(
+          node_publication_coded_error("PublicationCommitObservationPending"),
+        ),
+      )
+    Failed(cause) =>
+      if publication_account_refused() {
+        // The Account check refused before the durable write. There is no
+        // publication to observe after the staged rows have rolled back.
+        return Ok(node_values_publication_observation_absent())
+      } else {
+        return Err(HostFailure(cause))
+      }
+    Uncertain(original, _, _) | Confirmed(original) => original
+  }
   let scope = original.scope
   if namespace_id != scope.namespace_id ||
     authority_scope_cid != scope.authority_scope_cid ||
@@ -1219,6 +1337,26 @@ pub fn client_confirm_node_local_publication(
   }
   current()
   authorize_return()
+  if commit.state is Uncertain(_, expected, run_write) {
+    return original
+      .inspect(store, current, loan => {
+        expected
+        .compare(node_committed_publication_issue, (namespace_name, key, body) => {
+          exact_publication_row(loan, namespace_name, key, body)
+        })
+        .bind(_ => {
+          if node_publication_terminal_matches(loan, run_write) {
+            Ok(())
+          } else {
+            Err(OriginalChanged)
+          }
+        })
+      })
+      .map(_ => {
+        commit.state = Confirmed(original)
+        node_values_publication_observation_present(original.identity)
+      })
+  }
   original
   .inspect(store, current, loan => {
     exact_publication_row(
@@ -1235,8 +1373,20 @@ pub fn client_confirm_node_local_publication(
       )
     })
   })
-  .map(_ => original.identity)
+  .map(_ => node_values_publication_observation_present(original.identity))
 }
+
+///|
+#external
+pub type NodeValuesPublicationObservation
+
+///|
+extern "js" fn node_values_publication_observation_absent() -> NodeValuesPublicationObservation = "() => undefined"
+
+///|
+extern "js" fn node_values_publication_observation_present(
+  identity : String,
+) -> NodeValuesPublicationObservation = "(identity) => identity"
 
 ///|
 extern "js" fn NodePublicationStore::read(

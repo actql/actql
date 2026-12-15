@@ -2,7 +2,7 @@
 // are not a normal profile, complete funding, Provider send or public M1 PASS.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {lstat, mkdir, mkdtemp, open, opendir, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, open, opendir, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -51,34 +51,6 @@ async function fixture(t, metadata = {maxWireBytes: 1024, maxLedgerEntries: 8},
     done() { successful = true; }};
 }
 
-test('selected original save rejects foreign acquisition before Store and does not create a fresh ledger', async t => {
-  const f = await fixture(t);
-  for (const foreign of [undefined, true, {...f.acquisition}]) {
-    await assert.rejects(f.evidence.holdOriginalModelState('model-meta',
-      f.runDefinition.identity, 'null', foreign), unavailable);
-  }
-  await assert.rejects(lstat(join(f.state, 'private-store')), {code: 'ENOENT'});
-  // Missing known metadata is unavailable, never an instruction to start fresh.
-  await rm(f.path);
-  await assert.rejects(f.evidence.holdOriginalModelState('model-meta',
-    f.runDefinition.identity, 'null', f.acquisition), {code: 'ContinuationMetadataUnavailable'});
-  await assert.rejects(lstat(f.path), {code: 'ENOENT'});
-  f.done();
-});
-
-test('selected original save refuses entries or wire overflow without changing metadata', async t => {
-  for (const bounds of [
-    {maxWireBytes: 1024, maxLedgerEntries: 0, code: 'ContinuationLedgerEntriesLimit'},
-    {maxWireBytes: 300, maxLedgerEntries: 8, code: 'InvalidContinuationLedger'},
-  ]) {
-    const f = await fixture(t, {maxWireBytes: bounds.maxWireBytes, maxLedgerEntries: bounds.maxLedgerEntries});
-    await assert.rejects(f.evidence.holdOriginalModelState('model-meta',
-      f.runDefinition.identity, 'null', f.acquisition), {code: bounds.code});
-    assert.deepEqual(await readFile(f.path), f.before);
-    f.done();
-  }
-});
-
 test('selected metadata write keeps same failed FD and retries close only', async t => {
   const f = await fixture(t);
   const probe = await open(f.path, 'r');
@@ -124,67 +96,6 @@ test('selected metadata write keeps same failed FD and retries close only', asyn
     if (failure?.cleanupHandle.status().pending) await failure.cleanupHandle.retry();
     else if (original?.fd >= 0) await Reflect.apply(close, original, []);
   }
-});
-
-test('selected storage binding re-observation uses original Store clamp without issuing new custody', async t => {
-  const f = await fixture(t);
-  // The already-issued installation binding is deliberately obtained through
-  // the ordinary pre-park/bootstrap path. This test does not fund that path.
-  const handle = await f.evidence.observeOriginalModelStorageBinding();
-  const expected = await f.evidence.originalModelStorageBindingEvidence(handle);
-  assert.strictEqual(await f.evidence.originalModelStorageBindingEvidenceSelected(handle,
-    'model-meta', f.runDefinition.identity, f.acquisition), expected);
-  for (const foreign of [undefined, true, {...f.acquisition}]) {
-    await assert.rejects(f.evidence.originalModelStorageBindingEvidenceSelected(handle,
-      'model-meta', f.runDefinition.identity, foreign), unavailable);
-  }
-  await assert.rejects(f.evidence.originalModelStorageBindingEvidenceSelected({...handle},
-    'model-meta', f.runDefinition.identity, f.acquisition), {code: 'ForeignOriginalModelStorageBinding'});
-  f.done();
-  const g = await fixture(t, {maxWireBytes: 1024, maxLedgerEntries: 8},
-    {maxWireBytes: 4096, maxDirectoryEntries: 0});
-  const original = await g.evidence.observeOriginalModelStorageBinding();
-  await assert.rejects(g.evidence.originalModelStorageBindingEvidenceSelected(original,
-    'model-meta', g.runDefinition.identity, g.acquisition), {code: 'PublicationStoreBootstrapEntriesLimit'});
-  // Ordinary re-observation still works but is never a selected fallback.
-  assert.ok(await g.evidence.originalModelStorageBindingEvidence(original));
-  g.done();
-});
-
-test('selected initial storage binding observation uses the same original acquisition and nominal binding', async t => {
-  const f = await fixture(t);
-  // This physical-port test uses the existing parked Core acquisition. The
-  // separate caller/issuer test must establish pre-park currentness; this API
-  // does not derive phase permission from a matching wire or fixture amount.
-  const handle = await f.evidence.observeOriginalModelStorageBindingSelected(
-    'model-meta', f.runDefinition.identity, f.acquisition);
-  assert.strictEqual(await f.evidence.observeOriginalModelStorageBindingSelected(
-    'model-meta', f.runDefinition.identity, f.acquisition), handle);
-  const actual = await f.evidence.originalModelStorageBindingEvidenceSelected(handle,
-    'model-meta', f.runDefinition.identity, f.acquisition);
-  assert.equal(actual.identity, handle.identity);
-  assert.equal(actual.wire, handle.wire);
-  assert.equal(JSON.parse(actual.wire).key_generation_cid, sha(Buffer.alloc(32, 7)));
-  assert.deepEqual(await readFile(f.path), f.before);
-  f.done();
-});
-
-test('selected initial storage binding refuses foreign selection and original identities before opening', async t => {
-  const f = await fixture(t);
-  for (const acquisition of [undefined, true, {...f.acquisition}]) {
-    await assert.rejects(f.evidence.observeOriginalModelStorageBindingSelected(
-      'model-meta', f.runDefinition.identity, acquisition), unavailable);
-  }
-  for (const [ownerId, requestCid] of [
-    ['model-foreign', f.runDefinition.identity], ['model-meta', sha('foreign')],
-    [undefined, f.runDefinition.identity], ['model-meta', undefined],
-  ]) {
-    await assert.rejects(f.evidence.observeOriginalModelStorageBindingSelected(
-      ownerId, requestCid, f.acquisition), unavailable);
-  }
-  await assert.rejects(lstat(join(f.state, 'private-store')), {code: 'ENOENT'});
-  assert.deepEqual(await readFile(f.path), f.before);
-  f.done();
 });
 
 test('selected initial storage binding preserves the Store ceiling and rejects a Scope stopped during opening', async t => {

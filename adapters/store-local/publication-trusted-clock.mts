@@ -84,9 +84,6 @@ export function createPublicationTrustedClock(
     lastClockObservation = {clockContractCid, state: after, value: observation, checksummed};
     return lastClockObservation;
   };
-  const readClockObservation = async (clockContractCid: string) =>
-    (await readClockSnapshot(clockContractCid))?.value;
-
   // A confirmed directory entry needs no new directory commit when neither
   // name nor inode changes. Flush every new value on that SAME file instead.
   // Its checksum detects interrupted fixed-length writes; a torn record is
@@ -264,6 +261,6 @@ export function createPublicationTrustedClock(
       .then(observation => observation.observedAt);
   };
 
-  return {observeTrustedClock, sampleTrustedClock, readClockObservation,
+  return {observeTrustedClock, sampleTrustedClock,
     get clockObservationsPending() { return clockObservationsPending; }};
 }

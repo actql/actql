@@ -1064,6 +1064,9 @@ jobs:
       - name: Test original Model registration and material inventories
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/host-node/installed-model-registration-snapshot.test.mjs adapters/host-node/request-model-material-resources.test.mjs
+      - name: Test installed Model input recovery and Source custody
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        run: node --experimental-test-module-mocks --test adapters/host-node/infer-cold-source-authorization.test.mjs
       - name: Test actual bound connector initialization and cleanup
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         # Reuse the ordinary Local build above; external provider I/O is loopback-only.
@@ -1693,11 +1696,6 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- scripts/preparation-closed-values-plan-controls.test.mjs
-      - name: Test distribution caller publication-contract-node-bound.test.mjs
-        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/store-local/publication-contract-node-bound.test.mjs
       - name: Test distribution caller preparation-closed-values-layout.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:

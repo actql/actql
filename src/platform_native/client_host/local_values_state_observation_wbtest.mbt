@@ -110,10 +110,29 @@ test "Native Values publication retains the original output when its caller can 
 }
 
 ///|
+test "Native Values observes the admitted Account once at the publication write" {
+  observed_state_publication_case(
+    "values-publication-current-account",
+    true,
+    publication_account=Some(true),
+  )
+}
+
+///|
+test "Native Values refuses the publication write after the admitted Account changes" {
+  observed_state_publication_case(
+    "values-publication-withdrawn-account",
+    true,
+    publication_account=Some(false),
+  )
+}
+
+///|
 fn observed_state_publication_case(
   host_name : String,
   lend_write : Bool,
   retirement~ : ObservedValuesRetirement? = None,
+  publication_account~ : Bool? = None,
 ) -> Unit raise {
   let host = observed_state_host_fixture(host_name, true)
   let journal = host.journal
@@ -263,6 +282,7 @@ fn observed_state_publication_case(
     64,
   ).unwrap()
   let loan_commits = Ref(0)
+  let account_checks = Ref(0)
   let commit_reply_lost = Ref(false)
   let cancel_requested = Ref(false)
   let service = if lend_write || retirement is Some(LoseCommitReply) {
@@ -313,6 +333,13 @@ fn observed_state_publication_case(
             () => true,
             commit,
             standalone_journal_access(journal.database),
+            publication_account_current=() => {
+              if publication_account is None {
+                return true
+              }
+              account_checks.val += 1
+              host.session.check_account_source_original(None) is Ok(_)
+            },
           ) {
           Ok(Ok(result)) if retirement is Some(LoseCommitReply) &&
             result.committed &&
@@ -455,6 +482,52 @@ fn observed_state_publication_case(
         is Some(CancelAfterSeal | LoseCommitReply),
     )
     .unwrap()
+  if publication_account is Some(allowed) {
+    let source = host.session.source_root
+    let name = host.session.source_name
+    if !allowed {
+      source.reclaim_generation(name, host.session.source_generation).unwrap()
+      let writer = source
+        .create_writer(host_name + ".withdrawn.stage", 4096L)
+        .unwrap()
+      writer
+      .append(
+        @utf8.encode(
+          @utf8.decode(observed_state_account_original).replace(
+            old="\"publish\",",
+            new="",
+          ),
+        ),
+      )
+      .unwrap()
+      writer.seal(name).unwrap() |> ignore
+    }
+    if allowed {
+      assert_true(pending.commit().unwrap().committed)
+    } else {
+      assert_true(pending.commit() is Err(@native_publication.AccessDenied))
+      assert_eq(loan_commits.val, 0)
+      assert_true(
+        store
+        .with_publication_read(read => {
+          read.inspect_committed_result_manifest(
+            "local-test",
+            scope,
+            @publication.publication_contract_identity(definition),
+            { wire_bytes: 65536, nodes: 8192, depth: 64, },
+          )
+        })
+        .unwrap()
+        is None,
+      )
+      assert_true(pending.cancel().unwrap())
+    }
+    assert_eq(account_checks.val, 1)
+    assert_true(work.close())
+    assert_true(store.close().unwrap())
+    host.close().unwrap() |> ignore
+    return
+  }
   if retirement is Some(scenario) {
     let observe = () => {
       store

@@ -8,8 +8,7 @@ import {rewriteLocalNodePackageImports} from './local-node-package-imports.mjs';
 import {localNodeModelHttpCopySources, localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {assembleNodeDirectoryNative, buildNodeDirectoryNative, directoryNativeDescriptor, observeOrdinaryCompatibilityEngine}
   from './build-node-directory-native.mjs';
-import {initialControlPackage, selectedInitialControlReceiver,
-  initialControlInputReader, initialControlImageReader, linkInitialControlReceiver}
+import {initialControlPackage, initialControlPolicyModules, linkInitialControlReceiver}
   from './client-bridge-mirrors.mjs';
 import {initialControlPackageOriginal, renderInitialControlPackageOriginal}
   from './initial-control-package-images.mjs';
@@ -236,7 +235,7 @@ for (const {path, source} of sourcePaths) {
   }
   outputs.set(path, bytes);
 }
-for (const receiver of [selectedInitialControlReceiver, initialControlInputReader, initialControlImageReader]) {
+for (const receiver of initialControlPolicyModules) {
   const initialControl = outputs.get(receiver);
   if (initialControl === undefined) continue;
   const built = compiledDirectory === undefined

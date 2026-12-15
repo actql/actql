@@ -73,6 +73,11 @@ for (const [name, contents] of Object.entries(projectTemplateFiles('churn-risk-m
 }
 console.log(run(process.execPath, ['acceptance.mjs', 'initial']).trimEnd());
 console.log(run(process.execPath, ['acceptance.mjs', 'restart']).trimEnd());
+for (const fixture of ['sealed-result-replay.mjs', 'packed-sealed-result-replay.mjs']) {
+  await copyFile(join(repository, 'scripts', 'fixtures', fixture), join(root, fixture));
+}
+console.log(run(process.execPath, ['packed-sealed-result-replay.mjs', 'save']).trimEnd());
+console.log(run(process.execPath, ['packed-sealed-result-replay.mjs', 'cold']).trimEnd());
 await stageShortQueryFixtures({repository, destination: root});
 await copyFile(join(repository, 'scripts/fixtures/packed-short-queries.typecheck.mts'),
   join(root, 'short-queries.typecheck.mts'));
