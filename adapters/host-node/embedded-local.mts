@@ -9065,13 +9065,26 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       };
     }
     const answerScopedCheckpoint = installScopedCheckpointAnswer();
+    type CancellationAttempt = ReturnType<typeof cancellation.cancel>;
+    type CancellationLookup = ReturnType<typeof cancellation.lookup>;
+    type RequestCancellation = ReturnType<typeof cancellation.cancelRequest>;
+    const cancellationOperations: Readonly<{
+      clientRunNodeHostCancellation(current: () => boolean, attempt: CancellationAttempt['attemptRef'],
+        denied: () => never, write: () => CancellationAttempt,
+        observe: (accepted: Extract<CancellationAttempt, {kind: 'accepted' | 'already_satisfied'}>) => void): CancellationAttempt;
+      clientLookupNodeHostCancellation(current: () => boolean, denied: () => never,
+        read: () => CancellationLookup): CancellationLookup;
+      clientRunNodeHostRequestCancellation(current: () => boolean, denied: () => never,
+        write: () => RequestCancellation): RequestCancellation;
+      clientFinishNodeHostCancellation(closedWaitingCheckpoint: boolean, pendingEffect: EffectResumeTarget | undefined,
+        stop: () => void, retire: () => void, launch: (pending: EffectResumeTarget) => void): void;
+    }> = moon;
     function withCancellation<Value>(request: CancellationRequest, current: () => boolean,
         use: (original: Readonly<{
       target: Readonly<WireRunRef & {cancelId: string; expectedRevision: number}>;
       fund: Parameters<typeof cancellation.lookup>[1];
       current(): boolean;
     }>) => Value) {
-      if (!current()) throw clientOperationError('ClientCancellationDenied');
       const target = Object.freeze({...request.ref, cancelId: request.cancelId, expectedRevision: request.expectedRevision});
       workspace.begin(request);
       let failure: unknown;
@@ -9083,9 +9096,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     function finishCancellation(connection: WireConnection, ref: WireRunRef,
       closedWaitingCheckpoint: boolean, pendingEffect?: EffectResumeTarget) {
-      dispatch.cancel(ref);
-      if (closedWaitingCheckpoint) queueSourceCaptureRetirement(ref);
-      if (pendingEffect !== undefined) launchApprovedEffect(pendingEffect, connection);
+      cancellationOperations.clientFinishNodeHostCancellation(closedWaitingCheckpoint, pendingEffect,
+        () => dispatch.cancel(ref), () => queueSourceCaptureRetirement(ref),
+        pending => launchApprovedEffect(pending, connection));
     }
     const resultObservation = bindInstalledResultObservation(preparation, observation);
     const hostOperations = {
@@ -9099,41 +9112,41 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       lookupRequest: request => withSubmissionWork(request, submission.lookupRequest),
       cancel: request => {
         const authorized = cancellationCurrent(request);
-        if (!authorized()) return Object.freeze({kind: 'refused', attemptRef: request.attemptRef,
-          guarantee: 'attempt_uncommitted_unconsumed', reason: 'authorization'});
-        return withCancellation(request, authorized, ({target, fund, current}) => {
-          const observed = publication.withStoredPublicationObservation(request.ref, current, fund, () => true);
-          const receipt = cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
-            {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent}, now(),
-            dispatch.operation(request.ref) === undefined,
-            (closedWaitingCheckpoint, pendingEffect) =>
-              finishCancellation(request.connection, request.ref, closedWaitingCheckpoint, pendingEffect));
-          if (receipt.kind === 'accepted' || receipt.kind === 'already_satisfied') {
-            const {ref, revision} = receipt.cancellation;
-            observation?.emit('run', 'cancellation_requested', {ref, revision});
-          }
-          return receipt;
-        });
+        return cancellationOperations.clientRunNodeHostCancellation(authorized, request.attemptRef,
+          () => {throw clientOperationError('ClientCancellationDenied');},
+          () => withCancellation(request, authorized, ({target, fund, current}) => {
+            const observed = publication.withStoredPublicationObservation(request.ref, current, fund, () => true);
+            return cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
+              {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent}, now(),
+              dispatch.operation(request.ref) === undefined,
+              (closed, pending) => finishCancellation(request.connection, request.ref, closed, pending));
+          }),
+          ({cancellation: {ref, revision}}) => observation?.emit('run', 'cancellation_requested', {ref, revision}));
       },
       cancelRequest: request => {
         const authorized = cancellationCurrent(request);
-        if (!authorized()) throw clientOperationError('ClientRequestCancellationDenied');
-        workspace.begin(request);
-        let failure: unknown;
-        try {
-          const fund = {...bindNodeJournalReadFunding(workspace, request),
-            encode: (bytes: number, nodes: number, depth: number) => workspace.journalConstruction(request, bytes, nodes, depth)};
-          const retained = moon.clientBindNodeValuesRetainedRead(local.policy.original, fund.nested, fund.construction);
-          return cancellation.cancelRequest(scope, request.requestId, fund, authorized, retained,
-            (run, rows, live) => publication.observeRequestCancellationTerminal(run, rows, live, fund),
-            now(), ref => dispatch.operation(ref) === undefined,
-            (ref, closedWaitingCheckpoint, pendingEffect) =>
-              finishCancellation(request.connection, ref, closedWaitingCheckpoint, pendingEffect));
-        } catch (cause) {failure = cause; throw cause;}
-        finally {workspace.close(request, failure);}
+        return cancellationOperations.clientRunNodeHostRequestCancellation(authorized,
+          () => {throw clientOperationError('ClientRequestCancellationDenied');}, () => {
+            workspace.begin(request);
+            let failure: unknown;
+            try {
+              const fund = {...bindNodeJournalReadFunding(workspace, request),
+                encode: (bytes: number, nodes: number, depth: number) => workspace.journalConstruction(request, bytes, nodes, depth)};
+              const retained = moon.clientBindNodeValuesRetainedRead(local.policy.original, fund.nested, fund.construction);
+              return cancellation.cancelRequest(scope, request.requestId, fund, authorized, retained,
+                (run, rows, live) => publication.observeRequestCancellationTerminal(run, rows, live, fund),
+                now(), ref => dispatch.operation(ref) === undefined,
+                (ref, closed, pending) => finishCancellation(request.connection, ref, closed, pending));
+            } catch (cause) {failure = cause; throw cause;}
+            finally {workspace.close(request, failure);}
+          });
       },
-      lookupCancellation: request => withCancellation(request, cancellationCurrent(request), ({target, fund, current}) =>
-        cancellation.lookup(target, fund, current)),
+      lookupCancellation: request => {
+        const authorized = cancellationCurrent(request);
+        return cancellationOperations.clientLookupNodeHostCancellation(authorized,
+          () => {throw clientOperationError('ClientCancellationDenied');},
+          () => withCancellation(request, authorized, ({target, fund, current}) => cancellation.lookup(target, fund, current)));
+      },
       async attach(request) {
         request.signal?.throwIfAborted();
         const operation = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
