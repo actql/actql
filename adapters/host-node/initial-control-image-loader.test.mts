@@ -6,12 +6,16 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test, {type TestContext} from 'node:test';
+import {initialControlImageReader} from '../../scripts/client-bridge-mirrors.mjs';
+import {linkedStartupModule} from './fixtures/linked-startup-policy.fixture.mjs';
 
-const capture = fileURLToPath(new URL('./initial-control-image-source.cjs', import.meta.url));
+const captureSource = linkedStartupModule(initialControlImageReader);
 const loader = fileURLToPath(new URL('./initial-control-image-loader.cjs', import.meta.url));
 function fixture(t: TestContext, files: Readonly<Record<string, string>> = {'original.mjs': 'export const value = "original";\n'}, type = 'module') {
   const root = mkdtempSync(join(tmpdir(), 'actql-initial-image-loader-'));
   t.after(() => rmSync(root, {recursive: true}));
+  const capture = join(root, 'initial-control-image-source.cjs');
+  writeFileSync(capture, captureSource);
   const images = join(root, 'images'); mkdirSync(images);
   const sources = {'package.json': JSON.stringify({name: 'independent-image-fixture', type}), ...files};
   const facts: {path: string; expected: {bytes: number; sha256: string}}[] = [];

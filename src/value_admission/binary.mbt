@@ -59,7 +59,10 @@ pub fn bytes_value(bytes : Bytes, max_wire_bytes : Int32) -> Value? {
 /// Encode a checked Bytes view in standard, padded, canonical Base64.
 /// The caller owns the representation budget for the input extent.
 pub fn encode_canonical_base64(bytes : BytesView) -> String {
-  @base64.encode(bytes)
+  match encode_canonical_base64_ascii(bytes) {
+    Some(ascii) => @utf8.decode_lossy(ascii[:])
+    None => @base64.encode(bytes)
+  }
 }
 
 ///|

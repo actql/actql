@@ -4,6 +4,7 @@
 import {readFileSync} from 'node:fs';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {generateInstallations, readHostBundles} from './connector-node-bundles.mjs';
+import {initialControlPackage, selectedInitialControlReceiver} from './client-bridge-mirrors.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 
 import type {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
@@ -22,7 +23,7 @@ const hostRuntimes = [
   'platform_node/sqlite_scope',
 ];
 const hostAdapters = [
-  'adapters/host-node/infer-trusted-node-preload.cjs',
+  selectedInitialControlReceiver,
   'adapters/host-node/entry.mjs',
   'adapters/host-node/embedded-local.mjs',
   'adapters/host-node/original-model-http-transport.mjs',
@@ -104,7 +105,7 @@ export function localNodePackageInputs(root: string, {buildInputs}: {buildInputs
   const runtimePackages = unique([...hostRuntimes,
     ...installations.map(entry => entry.providerBundle).filter(Boolean) as string[]]);
   return Object.freeze({
-    runtimePackages,
+    runtimePackages: unique([...runtimePackages, initialControlPackage]),
     runtimeFiles: Object.freeze(runtimePackages.map(path =>
       `${path}/${basename(path)}.js`)),
     adapterEntries: unique([...hostAdapters, ...installations.flatMap(entry =>
@@ -138,7 +139,7 @@ function externalInputs(root: string, buildInputs: BuildInputs) {
       compiledFile: `${packageName}/${basename(name)}.js`,
       file: `${name}/${basename(name)}.js`}));
   };
-  for (const name of hostRuntimes) {
+  for (const name of [...hostRuntimes, initialControlPackage]) {
     const packageName = `${core.namespace}/${name}`;
     addRuntime(name, core, packageName, buildInputs.resolvePackage(packageName));
   }
@@ -171,7 +172,8 @@ function externalInputs(root: string, buildInputs: BuildInputs) {
     roots: Object.freeze(buildInputs.modules.map(module => module.root)),
     runtimeInputs: Object.freeze(runtimeInputs), adapterInputs, dataInputs,
     runtimePackages: Object.freeze(runtimeInputs.map(entry => entry.package)),
-    runtimeFiles: Object.freeze(runtimeInputs.map(entry => entry.file)),
+    runtimeFiles: Object.freeze(runtimeInputs.filter(entry => entry.package !== initialControlPackage)
+      .map(entry => entry.file)),
     adapterEntries: Object.freeze(adapterInputs.map(entry => entry.destination)),
     dataFiles: Object.freeze(dataInputs.map(entry => entry.destination)),
     providerBundles: Object.freeze(installations.filter(entry => entry.providerBundle !== undefined)
