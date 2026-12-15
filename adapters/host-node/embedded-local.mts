@@ -6420,82 +6420,104 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           }, true, retainedApprovals),
         async target => execute(target));
     }
-    async function observeSelectedRun(ref: WireRunRef,
+    type QueryStatusRead<Value> = Readonly<{
+      read(): Promise<Value>;
+      finish(): void;
+      pending(cause: unknown): never;
+    }>;
+    type QueryRunMetadata = Readonly<{definitionWire: string; programDefinitionCid: string; prepared: string; authorization: string;
+      hasDebugPark: boolean; logicalPlanOriginal?: Readonly<{compiledPlanWire: string; planViewWire: string}>}>;
+    const queryRuntime = moon as unknown as Readonly<{
+      clientRunNodeQueryWorkspace<Value>(ports: Readonly<{begin(): void; close(cause: unknown): void;
+        work(): Promise<Value>; refused(cause: unknown): unknown}>): Promise<Value>;
+      clientOwnNodeQueryStatus(ports: Readonly<{check_abort(): void; read_connection(): boolean; write_connection(): boolean;
+        authorize(): Promise<boolean>; authorize_current(): boolean; denied(): never}>, dispatch: boolean, signed: boolean): object;
+      clientNodeQueryStatusAuthorized(state: object): boolean;
+      clientAuthorizeNodeQueryStatus(state: object): Promise<boolean>;
+      clientConfirmNodeQueryStatus(state: object): void;
+      clientSettleNodeQueryStatus(state: object, issued: boolean): void;
+      clientBeginNodeQueryStatusObservation(state: object): void;
+      clientKeepNodeQueryReader(state: object, reader: Readonly<{close(): Promise<unknown>; pending(): boolean}>): void;
+      clientKeepNodeQueryGeneration(state: object, current: () => void): void;
+      clientCheckNodeQueryGenerations(state: object): void;
+      clientNodeQueryReaderPending(state: object): boolean;
+      clientRetryNodeQueryReaders(state: object): Promise<boolean>;
+      clientReleaseNodeQueryStatus(state: object, ports: QueryStatusRead<unknown>): Promise<void>;
+      clientReadNodeQueryStatus<Value>(state: object, ports: QueryStatusRead<Value>): Promise<Value>;
+      clientFundNodeQueryConstruction(bytes: bigint, fund: (bytes: number) => void): boolean;
+      clientSelectNodeQueryStatusEvidence(published: boolean, committed: boolean, retained?: string): 0 | 1 | 2 | 3 | 4;
+      clientOwnNodeQueryDebug(): object;
+      clientRequireNodeQueryDebugEntry<Entry>(entry: Entry | undefined): Entry;
+      clientAssertNodeQueryDebugCurrent(actor: () => boolean, current: () => boolean): true;
+      clientResumeNodeQueryDebug<Value>(owner: object, key: string, live: () => boolean,
+        resume: () => PromiseLike<Value>, reopen: () => Promise<Value>): Promise<Value>;
+      clientOpenNodeQueryDebugEntry<Prepared, Request, Value>(ports: Readonly<{
+        retain_input(): RequestInputRetention; prepare(): Promise<Prepared>; current(): void; assert_intent(prepared: Prepared): void;
+        supports_entry(prepared: Prepared): boolean; retain_request(prepared: Prepared): void; attach_request(prepared: Prepared): Request;
+        matches_request(request: Request, prepared: Prepared): boolean; bind_request(request: Request, prepared: Prepared): void;
+        open_entry(request: Request, ready: () => void): Promise<unknown>; finished(): unknown;
+        finish_input(input: RequestInputRetention): void; retain_failure(input: RequestInputRetention, cause: unknown): unknown;
+        resume_live(): PromiseLike<Value>;
+      }>): Promise<Value>;
+      clientInspectNodeQueryAcquisition<Found>(lookup: () => Promise<Found>, physicalStart: (ref: WireRunRef) => boolean,
+        observe: (ref: WireRunRef) => Promise<WireRunState>): Promise<AcquisitionInspection>;
+      clientOwnNodeQueryMetadata(): object;
+      clientAuthorizeNodeQueryRead(connected: () => boolean, allowed: () => Promise<boolean>, current: () => boolean): Promise<boolean>;
+      clientAuthorizeNodeQueryHistory(connected: () => boolean, allowed: () => boolean): boolean;
+      clientRecheckNodeQueryOriginal<Value>(matches: () => boolean, original: Value, reread: () => Value | undefined): Value | undefined;
+      clientNodeQueryDebugInspection(enabled: boolean, authorize: () => boolean, live: () => boolean, ready: () => boolean):
+        Readonly<{can_resume: boolean; live_task: boolean}>;
+      clientReadNodeQueryEffectSources<Value>(installed: boolean, read: () => readonly Value[], checkAbort: () => void,
+        refusal: () => Value): Value[];
+      clientNodeQueryMetadataCurrent(owner: object, current: () => boolean, matches: () => boolean): boolean;
+      clientReadNodeQueryMetadata(owner: object, current: () => boolean, load: () => QueryRunMetadata): QueryRunMetadata;
+      clientProjectNodeQueryMetadata(saved: object, records: () => unknown, selectPlan: boolean, sample: false): QueryRunMetadata;
+      clientProjectNodeQueryMetadata(saved: object, records: () => unknown, selectPlan: false, sample: true):
+        Readonly<{definitionWire: string; programDefinitionCid: string; compiledPlanWire?: string; planViewWire?: string}> | undefined;
+      clientNodeQueryExplanationExtent(definition: string, compiled?: string, plan?: string, facts?: string, context?: string,
+        template?: string, attempts?: string): Readonly<{storedBytes: number; contextBytes: number; invocationTemplateBytes: number}>;
+    }>;
+    function observeSelectedRun(ref: WireRunRef,
         request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true,
         waiting?: true, effectStop?: OpenedEffect['input']) {
       const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
-      // The shared status driver checks the internal dispatch receipt against
-      // the original Run. The dispatch owner consumes the write without a public reply.
-      const recordDispatchStop = (settled !== undefined || effectStop !== undefined) &&
-        (mode === 'remote' || checkpointProfile === 'combined-signed');
-      let settling = false;
-      const checkCurrent = () => {
-        if (!settling) request.signal?.throwIfAborted();
-        const connected = (settled === undefined && effectStop === undefined
-          ? readConnection : hostConnection)({...request, ref});
-        return connected && (recordDispatchStop || readAuthorization.runCurrent(facts, facts) === true);
-      };
-      let admitted = false;
-      // Status refreshes the live grant at its async and
-      // external boundaries. Work inside that synchronous loan uses its grant.
-      const authorized = () => {
-        if (!settling) request.signal?.throwIfAborted();
-        return admitted;
-      };
-      const authorize = async () => {
-        const allowed = recordDispatchStop || await readAuthorization.run(facts, facts);
-        return admitted = allowed === true && checkCurrent();
-      };
-      const construction = (peak: bigint): boolean => {
-        if (peak < 0n || peak > 2147483647n) return false;
-        workspace.construction(request, Number(peak));
-        return true;
-      };
-      const constructionWords = (low: number, high: number) =>
-        construction(journalNonnegativeI64([low, high]));
+      const state = queryRuntime.clientOwnNodeQueryStatus({
+        check_abort: () => request.signal?.throwIfAborted(),
+        read_connection: () => readConnection({...request, ref}),
+        write_connection: () => hostConnection({...request, ref}),
+        authorize: async () => await readAuthorization.run(facts, facts) === true,
+        authorize_current: () => readAuthorization.runCurrent(facts, facts) === true,
+        denied() {throw new RunObservationRefusal('denied');},
+      }, settled !== undefined || effectStop !== undefined, mode === 'remote' || checkpointProfile === 'combined-signed');
+      const authorized = () => queryRuntime.clientNodeQueryStatusAuthorized(state);
+      const construction = (peak: bigint) =>
+        queryRuntime.clientFundNodeQueryConstruction(peak, bytes => workspace.construction(request, bytes));
+      const constructionWords = (low: number, high: number) => construction(journalNonnegativeI64([low, high]));
       const fund = bindNodeJournalReadFunding(workspace, request);
-      const physicalReaders: ReturnType<typeof local.publisher.preparePayloadReader>[] = [];
-      const physicalCurrent: (() => undefined)[] = [];
-      const cleanup = Object.freeze({status: () => ({pending: physicalReaders.some(child => child.status().pending)}),
-        async retry() {
-          for (const child of physicalReaders.slice().reverse()) await child.close();
-          return cleanup.status();
-        }});
-      let releaseStarted = false;
-      let failure: unknown;
-      const release = async () => {
-        releaseStarted = true;
-        try {await cleanup.retry();}
-        finally {
-          if (cleanup.status().pending) throw Object.assign(clientOperationError('ResultReadCleanupPending', failure),
+      const cleanup = Object.freeze({
+        status: () => ({pending: queryRuntime.clientNodeQueryReaderPending(state)}),
+        async retry() {return {pending: await queryRuntime.clientRetryNodeQueryReaders(state)};},
+      });
+      const ports: QueryStatusRead<Awaited<ReturnType<typeof readRunState>>> = {
+        finish: () => workspace.metadataFinish(request),
+        pending(cause) {
+          throw Object.assign(clientOperationError('ResultReadCleanupPending', cause),
             {cleanupPending: true, cleanupHandle: cleanup});
-          physicalReaders.length = 0;
-          physicalCurrent.length = 0;
-          workspace.metadataFinish(request);
-        }
-      };
-      try {
-        return await readRunState({ref, current: authorized, fund, settled, effectStop, readOnly,
+        },
+        read: () => readRunState({ref, current: authorized, fund, settled, effectStop, readOnly,
           observeSelectedRows: settled === undefined && observation?.canMeasureRows() ? returnedRows => {
             observation.diagnostic('selected_rows_observed', {
               ref, selection: 'run-definition', rowKind: 'run',
               returnedRows, coverage: 'selected-returned',
             });
           } : undefined,
-          commonStatus: {signal: request.signal, release,
+          commonStatus: {signal: request.signal, release: () => queryRuntime.clientReleaseNodeQueryStatus(state, ports),
             fund: (_retained, working) => construction(working),
-            settle(issued) {
-              if (issued && !(admitted = checkCurrent())) throw new RunObservationRefusal('denied');
-              settling = issued;
-            }, confirm() {
-              if (!(admitted = checkCurrent())) throw new RunObservationRefusal('denied');
-            }},
-          authorize,
+            settle: issued => queryRuntime.clientSettleNodeQueryStatus(state, issued),
+            confirm: () => queryRuntime.clientConfirmNodeQueryStatus(state)},
+          authorize: () => queryRuntime.clientAuthorizeNodeQueryStatus(state),
           observe(savedOriginal, retainedState, sample, stopped) {
-            releaseStarted = false;
-            if (!(admitted = checkCurrent())) {
-              throw new RunObservationRefusal('denied');
-            }
+            queryRuntime.clientBeginNodeQueryStatusObservation(state);
             const at = settled === undefined ? new Date(Number(sample)).toISOString() : now();
             const observation = publication.withStoredPublicationObservation(ref, authorized, fund,
               (owner, view, _index, read, current, saved, store) => {
@@ -6508,7 +6530,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                       if (authorized() !== true) throw new RunObservationRefusal('denied');
                       return undefined;
                     }, settled === undefined ? true : undefined);
-                    physicalReaders.push(child);
+                    queryRuntime.clientKeepNodeQueryReader(state, {close: () => child.close(), pending: () => child.status().pending});
                     const word = (index: number) => [words[index], words[index + 1]] as const;
                     try {
                       const opened = child.observeGeneration({
@@ -6517,7 +6539,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                         file: {name, device: decodeJournalWord64(...word(4), 'u64'),
                           inode: decodeJournalWord64(...word(6), 'u64'), bytes: journalNonnegativeI64(word(8))},
                       }, hostResultStorePolicy.maxObjectBytes, request.signal);
-                      physicalCurrent.push(opened.assertCurrent);
+                      queryRuntime.clientKeepNodeQueryGeneration(state, opened.assertCurrent);
                       return true;
                     } catch (cause) {
                       if (cause instanceof RunObservationRefusal) throw cause;
@@ -6530,14 +6552,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 }
                 return Object.freeze({wire, manifest});
               }, settled === undefined ? local.publisher.authorityInScope : undefined);
-            if (observation.stored.kind !== 'found') {
-              if (settled?.publicationCommitted) throw new RunObservationRefusal('changed');
-              if (retainedState?.kind === 'retained') {
-                return Object.freeze({wire: retainedState.wire, withCurrent: observation.withCurrent});
-              }
-              if (retainedState !== undefined) {
-                return Object.freeze({issue: retainedState.kind, withCurrent: observation.withCurrent});
-              }
+            const selection = queryRuntime.clientSelectNodeQueryStatusEvidence(
+              observation.stored.kind === 'found', settled?.publicationCommitted === true, retainedState?.kind);
+            if (selection === 1) throw new RunObservationRefusal('changed');
+            if (selection === 2) return Object.freeze({
+              wire: (retainedState as Readonly<{wire: string}>).wire, withCurrent: observation.withCurrent,
+            });
+            if (selection === 3) return Object.freeze({
+              issue: retainedState!.kind as 'invalid' | 'unavailable', withCurrent: observation.withCurrent,
+            });
+            if (selection === 4) {
               if (waiting && scopeRuntime.clientNodeWaitSourceUnavailable(savedOriginal, local.policy.original,
                 sourceProfile !== undefined, dispatch.live(ref) || approvedModelResume(ref) !== undefined)) {
                 throw clientOperationError('ClientOperationUnavailable',
@@ -6557,48 +6581,44 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               if (typeof wire !== 'string') throw clientOperationError('RunStateObservationUnavailable');
               return Object.freeze({wire, withCurrent: observation.withCurrent});
             }
-            const found = observation.stored.value;
+            const found = (observation.stored as Extract<typeof observation.stored, {kind: 'found'}>).value;
             return Object.freeze({...found,
               withCurrent: <Value extends SynchronousRuntimeData>(use: () => Value) =>
                 observation.withCurrent(() => {
-                  physicalCurrent.forEach(requireCurrent => requireCurrent());
+                  queryRuntime.clientCheckNodeQueryGenerations(state);
                   return use();
                 })});
-          }});
-      } catch (cause) {failure = cause; throw cause;}
-      finally {
-        if (!releaseStarted) await release();
-      }
+          }}),
+      };
+      return queryRuntime.clientReadNodeQueryStatus(state, ports);
     }
-    async function observeRun(request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true,
+    function observeRun(request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true,
         waiting?: true, effectStop?: OpenedEffect['input']) {
-      request.signal?.throwIfAborted();
-      workspace.begin(request);
-      let failure: unknown;
-      try {
-        const result = await observeSelectedRun(request.ref, request, settled, readOnly, waiting, effectStop);
-        if (observation !== undefined && result.control !== undefined) {
-          observeInstalledRunFact(moon, observation, request.ref, {outcome: result.status,
-            revision: result.control.revision, physicalCloseConfirmed: result.control.physical_stop === 'confirmed'});
-        }
-        return result;
-      }
-      catch (cause) {
-        failure = cause;
-        if (mode === 'local' && settled === undefined && cause instanceof Error &&
-            'code' in cause && cause.code === 'RunStateAccessDenied') {
-          throw clientOperationError('ClientConnectionDenied', cause);
-        }
-        throw cause;
-      }
-      finally {workspace.close(request, failure);}
+      return queryRuntime.clientRunNodeQueryWorkspace({
+        begin() {
+          request.signal?.throwIfAborted();
+          workspace.begin(request);
+        },
+        close: cause => workspace.close(request, cause),
+        refused: cause => mode === 'local' && settled === undefined && cause instanceof Error &&
+          'code' in cause && cause.code === 'RunStateAccessDenied'
+            ? clientOperationError('ClientConnectionDenied', cause) : cause,
+        async work() {
+          const result = await observeSelectedRun(request.ref, request, settled, readOnly, waiting, effectStop);
+          if (observation !== undefined && result.control !== undefined) {
+            observeInstalledRunFact(moon, observation, request.ref, {outcome: result.status,
+              revision: result.control.revision, physicalCloseConfirmed: result.control.physical_stop === 'confirmed'});
+          }
+          return result;
+        },
+      });
     }
     const readSaved = bindJournalSavedRunRead(moon);
     const combinedHistory = {
       authorize(request) {
         const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
-        return hostConnection(request) && readAuthorization.runImmediate(facts, undefined) === true &&
-          hostConnection(request);
+        return queryRuntime.clientAuthorizeNodeQueryHistory(() => hostConnection(request),
+          () => readAuthorization.runImmediate(facts, undefined) === true);
       },
       lookupHistory(operation, request, actor) {
         if (!actor.authorize()) throw clientOperationError('RunObservationAccessDenied');
@@ -6617,54 +6637,45 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       readWorkspace: workspace,
     } satisfies ControlHistoryInstallation;
     const combinedControlHistory = installClientControlHistoryLookup(combinedHistory);
-    const reopeningCombinedDebug = new Set<string>();
+    const queryDebug = queryRuntime.clientOwnNodeQueryDebug();
     type CombinedResume = Parameters<Parameters<typeof installClientRunResume>[0]['resumeOriginal']>;
-    async function resumeCombinedDebug(ref: CombinedResume[0], actor: CombinedResume[1], wire: CombinedResume[2]) {
-      const key = ref.runDefinitionCid;
-      if (reopeningCombinedDebug.has(key)) throw clientOperationError('ClientRunDebugEntryRevisionConflict');
-      if (dispatch.live(ref)) return dispatch.resumeDebugTask(ref, actor, wire);
-      reopeningCombinedDebug.add(key);
-      try {
-        return await withSubmissionWork({
+    function resumeCombinedDebug(ref: CombinedResume[0], actor: CombinedResume[1], wire: CombinedResume[2]) {
+      const resume = async () => dispatch.resumeDebugTask(ref, actor, wire);
+      return queryRuntime.clientResumeNodeQueryDebug(queryDebug, ref.runDefinitionCid, () => dispatch.live(ref), resume,
+        () => withSubmissionWork({
           principalId: actor.principalId, connection: actor.connection, ref, signal: actor.signal,
         }, async request => {
           const work = requireSubmissionWork(request);
           const journal = bindCombinedDebugJournal(moon, local.journal, readSaved, () => work.fund);
           const cold = journal.readColdEntry(ref, actor.authorize);
-          const entryStep = cold.park.entryStep;
-          if (entryStep === undefined) throw clientOperationError('ClientRunDebugEntryOriginalUnavailable');
+          const entryStep = queryRuntime.clientRequireNodeQueryDebugEntry(cold.park.entryStep);
           const intentWire = moon.clientSubmittedIntentWire(cold.intent);
-          const metadataBytes = Buffer.byteLength(intentWire) + Buffer.byteLength(cold.referenceWire);
-          workspace.metadata(request, metadataBytes);
+          workspace.metadata(request, Buffer.byteLength(intentWire) + Buffer.byteLength(cold.referenceWire));
           type Submission = NodeValuesSourceSubmissionOriginal['request'];
           const retainedInput = JSON.parse(intentWire) as Pick<Submission, 'kind' | 'input' | 'parameters' | 'executionProfile'>;
           const base = {...retainedInput, requestId: cold.requestId, principalId: actor.principalId, connection: actor.connection,
             submissionRef: JSON.parse(cold.referenceWire) as Submission['submissionRef'],
             intentCid: moon.clientSubmittedIntentCid(cold.intent), signal: actor.signal};
-          let input: RequestInputRetention | undefined;
           const ownedCurrent = () => hostConnection({...base, ref}) &&
             readAuthorization.resumeImmediate({principalId: actor.principalId, indexKey: ref}) === true &&
             readAuthorization.runImmediate({principalId: actor.principalId, indexKey: ref, purpose: 'inspect'}) === true;
-          const assertCurrent = (): true => {
-            if (!actor.authorize() || !ownedCurrent()) throw clientOperationError('ClientRunDebugEntryDenied');
-            return true;
-          };
-          try {
-            input = preparation.retainEffectRequestInput(moon, base, cold.intent, undefined);
-            const prepared = await prepareSubmit(base);
-            assertCurrent();
-            prepareSubmit.assertSubmittedIntent(prepared, cold.intent);
-            if (!supportsDebugEntry(prepared)) {
-              throw clientOperationError('ClientRunDebugEntryOriginalUnavailable');
-            }
-            retainRestoredSourceFreeRequest(prepared, cold.requestId, cold.identity);
-            const custody = localPreparationCustody.attach(base, localPreparationCustody.adopt(prepared, base));
-            if (custody.preparedProgram !== prepared) throw clientOperationError('ClientRunDebugEntryOriginalUnavailable');
-            const owned = custody as typeof base & {preparedProgram: typeof prepared};
-            preparation.bindSourceRequest(owned, prepared);
-            bindSubmissionRequest(request, owned);
-            const reached = Promise.withResolvers<void>();
-            await submit.resumeRetainedRun({journal: local.journal, request: owned, intent: cold.intent,
+          const assertCurrent = () => queryRuntime.clientAssertNodeQueryDebugCurrent(actor.authorize, ownedCurrent);
+          type Prepared = Awaited<ReturnType<typeof prepareSubmit>>;
+          type Owned = typeof base & {preparedProgram: Prepared};
+          return queryRuntime.clientOpenNodeQueryDebugEntry<Prepared, Owned, Awaited<ReturnType<typeof resume>>>({
+            retain_input: () => preparation.retainEffectRequestInput(moon, base, cold.intent, undefined),
+            prepare: () => prepareSubmit(base),
+            current: assertCurrent,
+            assert_intent: prepared => prepareSubmit.assertSubmittedIntent(prepared, cold.intent),
+            supports_entry: supportsDebugEntry,
+            retain_request: prepared => retainRestoredSourceFreeRequest(prepared, cold.requestId, cold.identity),
+            attach_request: prepared => localPreparationCustody.attach(base, localPreparationCustody.adopt(prepared, base)) as Owned,
+            matches_request: (owned, prepared) => owned.preparedProgram === prepared,
+            bind_request(owned, prepared) {
+              preparation.bindSourceRequest(owned, prepared);
+              bindSubmissionRequest(request, owned);
+            },
+            open_entry: (owned, ready) => submit.resumeRetainedRun({journal: local.journal, request: owned, intent: cold.intent,
               namespaceId: ref.namespaceId, authorityScopeCid: ref.authorityScopeCid,
               referenceWire: cold.referenceWire, observedAt: local.journal.observeSubmissionEpoch(),
               current: ownedCurrent, fundBody: bytes => work.fund.body(journalNonnegativeI64(bytes)),
@@ -6672,24 +6683,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               retainedRead: work.retainedRead, maxRecords: local.journal.submissionLimits.maxRecords,
             }, ref, {saved: cold.saved, definitionWire: cold.definitionWire, valuesRetention: cold.valuesRetention,
               debug: {profile: sourceFreeDebugProfile, entry: {
-                park: {...cold.park, entryStep}, assertCurrent, ready: reached.resolve,
-              }}});
-            await Promise.race([reached.promise, Promise.resolve(dispatch.operation(ref)).then(() => {
-              throw clientOperationError('ClientRunDebugEntryOriginalUnavailable');
-            })]);
-            input.finish('returned');
-            input = undefined;
-            assertCurrent();
-            return dispatch.resumeDebugTask(ref, actor, wire);
-          } catch (cause) {
-            const retainedInput = input;
-            if (retainedInput === undefined) throw cause;
-            throw retainInstalledHostRuntimeFailure(cause, () => retainedInput.finish('failed'));
-          }
-        });
-      } finally {
-        reopeningCombinedDebug.delete(key);
-      }
+                park: {...cold.park, entryStep}, assertCurrent, ready,
+              }}}),
+            finished: () => dispatch.operation(ref),
+            finish_input: input => input.finish('returned'),
+            retain_failure: (input, cause) => retainInstalledHostRuntimeFailure(cause, () => input.finish('failed')),
+            resume_live: resume,
+          });
+        }));
     }
     const combinedResumeRun = combinedDebugEnabled ? installClientRunResume({
       ...combinedHistory,
@@ -6701,30 +6702,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     async function inspectAcquisition(input: HostConnectionInput & Readonly<{requestId: string}>): Promise<AcquisitionInspection> {
       if (sourceProfile === undefined || !hostConnection(input)) throw clientOperationError('AcquisitionInspectionDenied');
       const request = input as HostRequest<'lookup-request'>;
-      return withSubmissionWork(request, async owned => {
-        const found = await submission.lookupRequest(owned);
-        if (found.kind === 'not_found' || found.kind === 'held') return {state: 'not_started'};
-        if (found.kind !== 'found') throw clientOperationError('AcquisitionInspectionDenied');
-        const {ref} = found;
-        const {fund} = requireSubmissionWork(owned);
-        const checkCurrent = () => {
-          current();
-          local.publisher.authorityInScope();
-          return hostConnection({...owned, ref});
-        };
-        const started = local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
-          if (policy === undefined) throw clientOperationError('AcquisitionInspectionDenied');
-          const {original: saved} = readSaved(ref, rows, checkCurrent, fund, policy);
-          return inspectNodeSourcePhysicalStart(moon, saved, rows, words => fund.body(journalNonnegativeI64(words)),
-            fund.nested, checkCurrent);
-        }));
-        if (!started) return {state: 'not_started'};
-        const state = await observeRun({...owned, ref});
-        const availability = Object.values(state.result_availability);
-        return state.status === 'succeeded' && availability.length !== 0 && availability.every(result => result.state === 'available')
-          ? {state: 'completed_retained', ref, resultNames: Object.keys(state.result_availability)}
-          : {state: 'started_unknown', ref};
-      });
+      return withSubmissionWork(request, owned => queryRuntime.clientInspectNodeQueryAcquisition(
+        async () => submission.lookupRequest(owned), ref => {
+          const {fund} = requireSubmissionWork(owned);
+          const checkCurrent = () => {
+            current();
+            local.publisher.authorityInScope();
+            return hostConnection({...owned, ref});
+          };
+          return local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+            if (policy === undefined) throw clientOperationError('AcquisitionInspectionDenied');
+            const {original: saved} = readSaved(ref, rows, checkCurrent, fund, policy);
+            return inspectNodeSourcePhysicalStart(moon, saved, rows, words => fund.body(journalNonnegativeI64(words)),
+              fund.nested, checkCurrent);
+          }));
+        }, ref => observeRun({...owned, ref})));
     }
     const combinedRunSample = installClientRunSample({
       control, readWorkspace: workspace,
@@ -6738,14 +6730,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return () => local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
           if (policy === undefined || !current()) throw clientOperationError('ClientRelationSampleDenied');
           const {original: saved} = readSaved(request.ref, rows, current, fund, policy);
-          const original = runtimeUnboxedReferenceOption(checked(moon.clientJournalSavedRunMetadata(saved, undefined)));
-          if (original === undefined) return undefined;
-          const definitionWire = runtimeField(original, 0) as string;
-          const programDefinitionCid = runtimeField(original, 1) as string;
-          const plan = runtimeUnboxedReferenceOption(runtimeField(original, 4));
-          return {definitionWire, programDefinitionCid, ...(plan === undefined ? {} : {
-            compiledPlanWire: runtimeField(plan, 0) as string, planViewWire: runtimeField(plan, 1) as string,
-          })};
+          return queryRuntime.clientProjectNodeQueryMetadata(saved, () => undefined, false, true);
         }));
       },
       readRetained(ref, selected, custody, request) {
@@ -6777,17 +6762,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         probeOriginal(ref, request) {
           const selected = select(ref, request);
           if (selected === undefined) return undefined;
-          const {definitionWire, compiledPlanWire = '', planViewWire = '', factsWire = '', contextWire = '',
-            invocationTemplateWire = '', executionAttemptsWire = ''} = selected.original;
-          const contextBytes = Buffer.byteLength(contextWire), invocationTemplateBytes = Buffer.byteLength(invocationTemplateWire);
-          return {...selected, storedBytes: (contextBytes > 0 ? 206 : 142) + Buffer.byteLength(definitionWire) +
-            Buffer.byteLength(compiledPlanWire) + Buffer.byteLength(planViewWire) + Buffer.byteLength(factsWire) +
-            contextBytes + invocationTemplateBytes + Buffer.byteLength(executionAttemptsWire), contextBytes, invocationTemplateBytes};
+          const {definitionWire, compiledPlanWire, planViewWire, factsWire, contextWire,
+            invocationTemplateWire, executionAttemptsWire} = selected.original;
+          return {...selected, ...queryRuntime.clientNodeQueryExplanationExtent(definitionWire, compiledPlanWire,
+            planViewWire, factsWire, contextWire, invocationTemplateWire, executionAttemptsWire)};
         },
         lookupOriginal: (_ref, {original}) => original,
         recheckOriginal(ref, extent, request) {
-          const same = local.journal.scopedFacts.read(rows => moon.clientNodeJournalPointsMatch(rows.recordLoan(), extent.evidence));
-          return same ? extent.original : select(ref, request)?.original;
+          return queryRuntime.clientRecheckNodeQueryOriginal(
+            () => local.journal.scopedFacts.read(rows => moon.clientNodeJournalPointsMatch(rows.recordLoan(), extent.evidence)),
+            extent.original, () => select(ref, request)?.original);
         },
       });
     }
@@ -6797,9 +6781,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     async function withRunMetadata<Value>(request: MetadataRequest, use: (original: Readonly<{
       authorize(): Promise<boolean>;
       current(): boolean;
-      read(selection?: 'plan'): Readonly<{definitionWire: string; programDefinitionCid: string; prepared: string; authorization: string;
-        hasDebugPark: boolean;
-        logicalPlanOriginal?: Readonly<{compiledPlanWire: string; planViewWire: string}>}>;
+      read(selection?: 'plan'): QueryRunMetadata;
       inspectPark(): string | undefined;
       observe: ReturnType<typeof installClientOwnerObservations>;
     }>) => PromiseLike<Value>): Promise<Value> {
@@ -6814,47 +6796,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           return project(readSaved(ref, rows, authorizedCurrent, fund, policy, evidence),
             () => moon.clientBindNodePublicationRead(rows.recordLoan(), fund.body, evidence));
         }));
-      const load = (selection?: 'plan') => loadSaved((saved, bindRecords) => {
-        const raw = runtimeUnboxedReferenceOption(checked(moon.clientJournalSavedRunMetadata(
-          saved.original, selection === 'plan' ? bindRecords() : undefined)));
-        if (raw === undefined) throw clientOperationError('ClientOperationUnavailable');
-        const definitionWire = runtimeField(raw, 0), programDefinitionCid = runtimeField(raw, 1);
-        const prepared = runtimeField(raw, 2), authorization = runtimeField(raw, 3);
-        const hasDebugPark = runtimeField(raw, 5);
-        if (typeof definitionWire !== 'string' || typeof programDefinitionCid !== 'string' ||
-            typeof prepared !== 'string' || typeof authorization !== 'string' || typeof hasDebugPark !== 'boolean') {
-          throw clientOperationError('ClientOperationUnavailable');
-        }
-        const plan = runtimeUnboxedReferenceOption(runtimeField(raw, 4));
-        const compiledPlanWire = plan === undefined ? undefined : runtimeField(plan, 0);
-        const planViewWire = plan === undefined ? undefined : runtimeField(plan, 1);
-        if (plan !== undefined && (typeof compiledPlanWire !== 'string' || typeof planViewWire !== 'string')) {
-          throw clientOperationError('ClientOperationUnavailable');
-        }
-        return Object.freeze({definitionWire, programDefinitionCid, prepared, authorization, hasDebugPark,
-          ...(typeof compiledPlanWire === 'string' && typeof planViewWire === 'string' ? {
-            logicalPlanOriginal: Object.freeze({compiledPlanWire, planViewWire}),
-          } : {})});
-      });
+      const owner = queryRuntime.clientOwnNodeQueryMetadata();
+      const load = (selection?: 'plan') => loadSaved((saved, bindRecords) =>
+        queryRuntime.clientProjectNodeQueryMetadata(saved.original, bindRecords, selection === 'plan', false));
       function authorizedCurrent() {
         signal?.throwIfAborted();
         return readConnection(request) && readAuthorization.runCurrent(facts, facts) === true;
       }
-      function current() {
-        return authorizedCurrent() && (original === undefined || local.journal.facts.read(rows =>
-          moon.clientNodeJournalPointsMatch(rows.recordLoan(), evidence)));
-      }
-      const authorize = async () => readConnection(request) && await readAuthorization.run(facts, facts) === true && current();
-      const effectSources = (maxWireBytes: number): ReturnType<typeof savedEffectObservations> => {
-        if (installedEffect === undefined && injectedEffectRecovery === undefined) return [];
-        try {
-          return loadSaved(saved => savedEffectObservations(saved.original, maxWireBytes, authorize,
-            savedOwnerCursorCodec !== undefined));
-        } catch {
-          signal?.throwIfAborted();
-          return [{kind: 'problem', ownerKind: 'effect', problem: 'acquisition_failed', authorize}];
-        }
-      };
+      const matches = () => local.journal.facts.read(rows => moon.clientNodeJournalPointsMatch(rows.recordLoan(), evidence));
+      const current = () => queryRuntime.clientNodeQueryMetadataCurrent(owner, authorizedCurrent, matches);
+      const authorize = () => queryRuntime.clientAuthorizeNodeQueryRead(() => readConnection(request),
+        async () => await readAuthorization.run(facts, facts) === true, current);
+      const effectSources = (maxWireBytes: number): ReturnType<typeof savedEffectObservations> =>
+        queryRuntime.clientReadNodeQueryEffectSources(installedEffect !== undefined || injectedEffectRecovery !== undefined,
+          () => loadSaved(saved => savedEffectObservations(saved.original, maxWireBytes, authorize,
+            savedOwnerCursorCodec !== undefined)), () => signal?.throwIfAborted(),
+          () => ({kind: 'problem', ownerKind: 'effect', problem: 'acquisition_failed', authorize}));
       const observe = installClientOwnerObservations({control: ownerObservationControl, authorizeRun: authorize,
         codec: savedOwnerCursorCodec,
         maxEntries: 1000, maxWireBytes: 65536,
@@ -6864,20 +6821,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             const state = await observeRun(Object.freeze({principalId, connection, ref, signal}), undefined, true);
             return {value: state};
           }}, ...effectSources(maxWireBytes ?? 65536)]});
-      let original: ReturnType<typeof load> | undefined;
-      workspace.begin(request);
-      let failure: unknown;
-      try {
-        return await use({authorize, current, observe,
-          read(selection) {
-            if (!current()) throw clientOperationError('RunObservationAccessDenied');
-            return original ??= load(selection);
-          },
+      return queryRuntime.clientRunNodeQueryWorkspace({
+        begin: () => workspace.begin(request),
+        close: cause => workspace.close(request, cause),
+        refused: cause => cause,
+        work: async () => use({authorize, current, observe,
+          read: selection => queryRuntime.clientReadNodeQueryMetadata(owner, current, () => load(selection)),
           inspectPark() {
             if (!current()) throw clientOperationError('RunObservationAccessDenied');
-            const canResume = combinedDebugEnabled && authorizeCombinedDebugResume(request);
-            const liveTask = canResume && dispatch.live(ref) && dispatch.observeDebugInspect(ref,
-              {...request, authorize: authorizedCurrent}, () => authorizeCombinedDebugResume(request))?.resumeAvailable === true;
+            const {can_resume, live_task} = queryRuntime.clientNodeQueryDebugInspection(combinedDebugEnabled,
+              () => authorizeCombinedDebugResume(request), () => dispatch.live(ref),
+              () => dispatch.observeDebugInspect(ref,
+                {...request, authorize: authorizedCurrent}, () => authorizeCombinedDebugResume(request))?.resumeAvailable === true);
             return local.journal.facts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
               if (policy === undefined || !authorizedCurrent() ||
                   !moon.clientNodeJournalPointsMatch(rows.recordLoan(), evidence)) {
@@ -6888,13 +6843,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const read = moon.clientInspectNodeCombinedDebugPark(saved, local.journal.observeSubmissionEpoch,
                 () => local.journal.epoch.withOriginal(rows, words => fund.body(journalNonnegativeI64(words)),
                   clock => clock.observedAt),
-                authorizedCurrent, fund.nested, canResume, liveTask);
+                authorizedCurrent, fund.nested, can_resume, live_task);
               return runtimeUnboxedReferenceOption(checked(read)) as string | undefined;
             }));
           },
-        });
-      } catch (cause) {failure = cause; throw cause;}
-      finally {workspace.close(request, failure);}
+        }),
+      });
     }
     const effectReconciliations = runRequestRuntime.clientNodeRunRequestFlightsOpen();
     const catalogProviderInstalled = installedTableCatalogObservation(installedEffect) !== undefined ||
