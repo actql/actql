@@ -20716,6 +20716,17 @@
       }
     },
     {
+      "requirement_id": "actql.protocol.run/execution-attempt-resolve-lost-write",
+      "statement_sha256": "26d2261fec1b078335bc66370d56ed70d13902cb91174e5e17945f7e6058dee4",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "interactive-run-control",
+        "kind": "prose"
+      }
+    },
+    {
       "requirement_id": "actql.protocol.run/explanation-context-original-binding",
       "statement_sha256": "3f645ff7b675d90692f89fe0ce4175defd7fff7187d03813e916d0ce82c0b388",
       "status": "pending",

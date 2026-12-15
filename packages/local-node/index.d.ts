@@ -131,12 +131,13 @@ export declare function connect(options: Readonly<{
   mode: 'local'; owner?: 'local'; runtime?: 'embedded'; durability?: 'volatile' | 'durable';
   consentRefs?: readonly string[]; profile?: string; installation?: HostInstallation;
 }>): Promise<Client>;
-/** Configure SDK-free Chat for one protected Local Host deployment. Supply the
+/** Configure SDK-free generation for one protected Local Host deployment. Supply the
  * returned callback as installation.llm.transport. */
 export declare function createHttpChatProvider(options: HttpChatProviderOptions):
   NonNullable<HostInstallation['llm']>['transport'];
 export type HttpChatProviderOptions = Readonly<{
   providerId: string; modelSelector: string; modelId: string; endpoint: string;
+  apiMode?: 'chat-completions' | 'anthropic-messages' | 'gemini-generate-content';
   credentialEnvironment: string;
   dataHandlingContractWire: string;
   rawPolicies: Readonly<Record<'retention' | 'metadata' | 'clock' | 'data', Readonly<{wire: string; cid: string}>>>;

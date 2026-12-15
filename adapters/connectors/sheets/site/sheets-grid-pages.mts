@@ -8,11 +8,17 @@ type CodecLimits = readonly [bytes: number, nodes: number, depth: number, cells:
 type Frame = Readonly<{pageIndex: number; rowCount: number}>;
 type Response = Readonly<{accepted: boolean; statusCode: number; body: Buffer}>;
 type Projection = (method: (...args: never[]) => unknown, receiver: unknown, args: unknown[]) => unknown;
+type GridRequest = Readonly<{method: 'POST'; path: string; query: string[][]; headers: string[][];
+  responseHeaders: string[]; body: string}>;
+type TargetRequestCodec = Readonly<{
+  sheetsRangeTargetHttpRequest(spreadsheetId: string): Readonly<{method: 'GET'; path: string}>;
+}>;
 type GridCodec = Readonly<{
   sheetsGridRequestJson(schema: string, ...args: [...Coordinates, ...CodecLimits]): string;
   sheetsGridPageJson(body: Buffer, spreadsheetId: string, schema: string, ...args: [...Coordinates, ...CodecLimits]): string;
+  sheetsGridHttpRequest(spreadsheetId: string, body: string): GridRequest;
 }>;
-type TargetCodec = Readonly<{
+type TargetCodec = TargetRequestCodec & Readonly<{
   sheetsTargetJson(body: Buffer, spreadsheetId: string, schema: string, ...args: [...Coordinates, appendSheetId: number, ...CodecLimits]): string;
 }>;
 type Options = Readonly<{spreadsheetId: string; columns: readonly Column[]; range: Range; names: readonly string[]; limits: Limits}>;
@@ -22,8 +28,6 @@ const fail: (code: string) => never = code=>{throw Object.assign(new Error(code)
 const positive=(value: number)=>Number.isSafeInteger(value)&&value>0&&value<2147483647;
 const rangeFields=['sheetId','startRow','endRow','startColumn','endColumn'] as const;
 const limitFields=['maxRequestBytes','maxResponseBytes','maxNodes','maxDepth','maxCells','maxRows'] as const;
-const fields='spreadsheetId,sheets(properties(sheetId),data(startRow,startColumn,rowData(values(effectiveValue,userEnteredValue))))';
-const metadataFields='spreadsheetId,sheets(properties(sheetId,sheetType,gridProperties(rowCount,columnCount)))';
 export const SHEETS_GRID_PAGES_OPERATION='sheets:grid:read';
 export class SheetsGridPagesFailure extends Error{
   declare readonly code: 'SheetsGridPagesFailed';
@@ -51,10 +55,8 @@ function prepareSheetsPageConfiguration(spreadsheetId: string,columns: readonly 
 
 // This is also the original Effect metadata request. Keeping one constructor
 // preserves its method and exact target across both installed consumers.
-export function prepareSheetsTargetRequest(spreadsheetId: string){
-  if(typeof spreadsheetId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/u.test(spreadsheetId))fail('InvalidSheetsSpreadsheetId');
-  return Object.freeze({method:'GET',
-    path:`/v4/spreadsheets/${spreadsheetId}?fields=${encodeURIComponent(metadataFields)}`});
+export function prepareSheetsTargetRequest(moon: TargetRequestCodec,spreadsheetId: string){
+  return moon.sheetsRangeTargetHttpRequest(spreadsheetId);
 }
 
 export function prepareSheetsGridPages({moon,spreadsheetId,columns,range,names,limits}: Options & {moon: GridCodec},
@@ -63,7 +65,7 @@ export function prepareSheetsGridPages({moon,spreadsheetId,columns,range,names,l
   const {bound,schema,schemaWire,coordinates}=prepareSheetsPageConfiguration(spreadsheetId,columns,range,limits);
   const declared=schema.map(column=>column.name);
   if(names.some(name=>!declared.includes(name)))fail('InvalidSheetsGridPages');
-  const codec=Object.freeze(Object.fromEntries((['sheetsGridRequestJson','sheetsGridPageJson'] as const).map(name=>{
+  const codec=Object.freeze(Object.fromEntries((['sheetsGridRequestJson','sheetsGridPageJson','sheetsGridHttpRequest'] as const).map(name=>{
     const original=moon?.[name];if(typeof original!=='function')fail('InvalidSheetsGridPages');
     return[name,(...args: unknown[])=>applySynchronousProjection(original,moon,args)];
   }))) as unknown as GridCodec;
@@ -78,9 +80,7 @@ export function prepareSheetsGridPages({moon,spreadsheetId,columns,range,names,l
   if(typeof body!=='string'||!body.isWellFormed()||Buffer.byteLength(body)>bound.maxRequestBytes)fail('SheetsGridRequestLimit');
   const frame=(value: Frame)=>{if(!value||value.pageIndex!==0||value.rowCount!==0)fail('InvalidSheetsGridFrame');};
   return Object.freeze({
-    fetchPage(value: Frame){frame(value);return{method:'POST',
-      path:`/v4/spreadsheets/${spreadsheetId}:getByDataFilter`,query:[['fields',fields]],
-      headers:[['accept','application/json']],responseHeaders:[],body};},
+    fetchPage(value: Frame){frame(value);return codec.sheetsGridHttpRequest(spreadsheetId,body);},
     decodePage(response: Response,value: Frame){
       frame(value);
       if(!response.accepted||response.statusCode!==200)fail('SheetsReadRejected');
@@ -106,8 +106,9 @@ export function prepareSheetsRangeTargetPages({moon,spreadsheetId,columns,range,
       typeof applySynchronousProjection!=='function'||!target||typeof target!=='object')fail('InvalidSheetsRangeTargetPages');
   const {bound,schemaWire,coordinates}=prepareSheetsPageConfiguration(spreadsheetId,columns,range,limits);
   const original=moon?.sheetsTargetJson;
-  if(typeof original!=='function')fail('InvalidSheetsRangeTargetPages');
-  const request=prepareSheetsTargetRequest(spreadsheetId);
+  const prepareRequest=moon?.sheetsRangeTargetHttpRequest;
+  if(typeof original!=='function'||typeof prepareRequest!=='function')fail('InvalidSheetsRangeTargetPages');
+  const request=applySynchronousProjection(prepareRequest,moon,[spreadsheetId]) as ReturnType<TargetRequestCodec['sheetsRangeTargetHttpRequest']>;
   const frame=(value: Frame)=>{if(!value||value.pageIndex!==0||value.rowCount!==0)fail('InvalidSheetsGridFrame');};
   return Object.freeze({
     fetchPage(value: Frame){frame(value);return{...request,query:[],

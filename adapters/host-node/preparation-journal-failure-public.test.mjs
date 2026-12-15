@@ -1,22 +1,178 @@
 import test, {before} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {createServer} from 'node:https';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
-import fs, {mkdtemp, realpath, rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import fs, {mkdir, mkdtemp, readdir, realpath, rm} from 'node:fs/promises';
+import {tmpdir, userInfo} from 'node:os';
 import {join, sep} from 'node:path';
-import {syncBuiltinESMExports} from 'node:module';
+import {createRequire, syncBuiltinESMExports} from 'node:module';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
-import {localSqliteCombinedFormat, localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+const {resultsDirectory} = localSqlitePublicationFormat.storeLocation;
 const storePath = root => join(root, stateDirectory, journalDatabaseFile);
-let open,getSubmissionInput,coherence;
+let open,connect,openInstalledRemoteHttpHost,getSubmissionInput,getSubmissionAttempt,coherence,localProjectFilesystem;
 before(async()=>{
  coherence=await verifyLocalSourceRuntime(fileURLToPath(new URL('../../',import.meta.url)));
- ({open}=await import('../../packages/node/index.mjs'));
- ({getSubmissionInput}=await import('../../packages/sdk/index.mjs'));
+ ({open,connect}=await import('../../packages/node/index.mjs'));
+ ({openInstalledRemoteHttpHost}=await import('../../packages/local-node/http-host.mjs'));
+ ({getSubmissionInput,getSubmissionAttempt}=await import('../../packages/sdk/index.mjs'));
+ ({localProjectFilesystem}=await import('../../packages/local-node/adapters/host-node/local-files-native.mjs'));
 });
+
+async function openPublicationFaultHost(root, certificates) {
+  if (certificates === undefined) {
+    const client = await open({stateDir: root});
+    return {client, close: () => client.close()};
+  }
+  const principal = userInfo().username;
+  const host = await openInstalledRemoteHttpHost({directory: root,
+    authenticate: authorization => authorization === 'Bearer publication-test-token' ? principal : undefined,
+    authorization: {accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
+      account_id: 'publication-test', entries: [{entry_id: 'author', outcome: 'allow', principal: {all: true},
+        connection: {all: true}, resource: {all: true}, operation: {any_of: ['read', 'write']}, exclusions: []}]})},
+  });
+  const server = createServer({key: certificates.key, cert: certificates.cert}, host.handler);
+  let client;
+  async function close() {
+    try {await client?.close();}
+    finally {
+      try {
+        server.closeAllConnections();
+        if (server.listening) await new Promise(resolve => server.close(resolve));
+      } finally {await host.close();}
+    }
+  }
+  try {
+    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+    client = await connect({mode: 'remote', token: 'publication-test-token',
+      endpoint: `https://127.0.0.1:${server.address().port}/`});
+    return {client, close};
+  } catch (cause) {
+    await close();
+    throw cause;
+  }
+}
+
+for (const entrance of ['Local', 'HTTPS']) {
+for (const [point, operation, refuseClose] of [
+  ['stage', 'withPayloadFileStaging', false],
+  ['stage acknowledgement', 'withPayloadFileStaging', false],
+  ['append', 'withFileRootWriter', false],
+  ['finalize', 'withPayloadFilePublication', false],
+  ['append', 'withFileRootWriter', true],
+]) {
+  test(`ordinary ${entrance} reclaims its unpublished Result after ${point} fails${refuseClose ? ' and close needs a retry' : ''}`, async t => {
+    const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-result-write-refusal-'));
+    const root = join(scratch, 'host');
+    const trust = getCACertificates('default');
+    let session;
+    t.after(async () => {
+      try {await session?.close();}
+      finally {
+        setDefaultCACertificates(trust);
+        await rm(scratch, {recursive: true, force: true});
+      }
+    });
+    let certificates;
+    if (entrance === 'HTTPS') {
+      const tls = join(scratch, 'tls');
+      await mkdir(tls);
+      certificates = await fixtureCertificates(tls);
+      setDefaultCACertificates([...trust, certificates.ca.toString('utf8')]);
+    }
+    const physical = localProjectFilesystem();
+    const addon = Object.values(createRequire(import.meta.url).cache).find(entry => entry?.exports === physical);
+    assert.ok(addon, 'the source checkout uses the cached Local Files native module');
+    let client, armed = false, failures = 0, opened = 0, selectedFile, closeRefusals = 0;
+    addon.exports = Object.freeze({
+      ...physical,
+      openPayloadAreaFile(...args) {
+        const file = physical.openPayloadAreaFile(...args);
+        if (armed) {
+          opened++;
+          selectedFile = file;
+        }
+        return file;
+      },
+      [operation](...args) {
+        if (armed && args[0] === selectedFile && failures === 0) {
+          failures++;
+          if (point === 'stage acknowledgement') physical[operation](...args);
+          throw Object.assign(new Error(`test refused Result payload ${point}`), {code: 'EIO'});
+        }
+        return physical[operation](...args);
+      },
+      fileRootClose(file) {
+        if (refuseClose && file === selectedFile && failures === 1 && closeRefusals === 0) {
+          closeRefusals++;
+          const database = new DatabaseSync(storePath(root), {readOnly: true});
+          try {
+            assert.equal(database.prepare(`SELECT count(*) AS n FROM actql_capacity
+              WHERE namespace = 'publication_payload'`).get().n, 2);
+          } finally {database.close();}
+          return {outcome: 'pending', errno: 0};
+        }
+        return physical.fileRootClose(file);
+      },
+    });
+    t.after(() => {addon.exports = physical;});
+    async function observePublication() {
+      const database = new DatabaseSync(storePath(root), {readOnly: true});
+      try {
+        return {
+          capacity: database.prepare(`SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
+            WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all(),
+          indexes: database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+            WHERE namespace IN ('public_index', 'committed_result') ORDER BY namespace, record_key`).all(),
+          files: (await readdir(join(root, resultsDirectory), {recursive: true})).sort(),
+        };
+      } finally {database.close();}
+    }
+
+    session = await openPublicationFaultHost(root, certificates);
+    client = session.client;
+    const sibling = await client.startSource('SELECT 5 AS id |> RESULT answer', {
+      format: 'aql', submissionRef: client.newSubmission(),
+    });
+    assert.equal((await sibling.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    const before = await observePublication();
+    assert.equal(before.capacity.length, 1);
+    armed = true;
+    const run = await client.startSource('SELECT 9 AS id |> RESULT answer', {
+      format: 'aql', submissionRef: client.newSubmission(),
+    });
+    const failed = await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.result_available, false);
+    assert.equal(failed.terminal_error.code, 'ACTQL_E_UNPUBLISHED_RUN');
+    assert.deepEqual({failures, opened}, {failures: 1, opened: 1});
+    const afterFailure = refuseClose ? undefined : await observePublication();
+    await session.close();
+    session = undefined;
+    assert.equal(closeRefusals, Number(refuseClose));
+    const afterClose = await observePublication();
+    session = await openPublicationFaultHost(root, certificates);
+    client = session.client;
+    const restored = await client.attach(run.ref);
+    const state = await restored.status();
+    assert.equal(state.run_id, failed.run_id);
+    assert.equal(state.status, 'failed');
+    assert.equal(state.result_available, false);
+    const afterReopen = await observePublication();
+    const retained = await client.attach(sibling.ref);
+    assert.deepEqual(await retained.result('answer').all(), [{id: 5}]);
+    assert.deepEqual({failures, opened}, {failures: 1, opened: 1});
+    assert.deepEqual({afterFailure, afterClose, afterReopen},
+      {afterFailure: refuseClose ? undefined : before, afterClose: before, afterReopen: before});
+    assertSourceRuntimeReceiptCurrent(coherence);
+  });
+}
+}
 
 for (const [name, source, terminal] of [
   ['ordinary Local confirms the original physical stop after a lost COMMIT reply',
@@ -195,6 +351,8 @@ for (const applied of [false, true]) {
             WHERE namespace IN ('public_index', 'committed_result') ORDER BY namespace, record_key`).all(),
           capacity: database.prepare(`SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
             WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all(),
+          physicalClaims: database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs' " +
+            "AND json_extract(CAST(body AS TEXT), '$.physical_start_claimed') = 1").get().n,
         };
       } finally {
         database.close();
@@ -232,10 +390,10 @@ for (const applied of [false, true]) {
     });
 
     client = await open({stateDir});
-    const original = await client.startSource('WITH n AS (SELECT 9 AS id) FROM n |> RESULT answer ' +
-      '|> WHERE id > 0 |> RESULT sibling', {
-      format: 'aql', submissionRef: client.newSubmission({nonce: 'publication-reply'}),
-    });
+    const query = 'WITH n AS (SELECT 9 AS id) FROM n |> RESULT answer |> WHERE id > 0 |> RESULT sibling';
+    const submissionRef = client.newSubmission({nonce: 'publication-reply'});
+    const original = await client.startSource(query, {format: 'aql', submissionRef, attemptId: 'original-write'});
+    assert.equal(getSubmissionAttempt(original)?.kind, 'recorded');
     const completed = await original.wait({signal: AbortSignal.timeout(15000)});
     assert.equal(completed.status, applied ? 'succeeded' : 'needs_reconciliation');
     const saved = savedPublication();
@@ -249,6 +407,12 @@ for (const applied of [false, true]) {
       client = await open({stateDir});
       const retained = await client.attach(original.ref);
       assert.equal((await retained.status()).run_id, completed.run_id);
+      assert.equal(saved.physicalClaims, 1);
+      const repeated = await client.startSource(query, {format: 'aql', submissionRef, attemptId: 'cold-repeat'});
+      assert.equal(getSubmissionAttempt(repeated)?.kind, 'already_satisfied');
+      assert.deepEqual(repeated.ref, original.ref);
+      assert.equal((await repeated.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+      assert.deepEqual(savedPublication(), saved, 'the same submission reuses the publication and physical claim');
       for (const name of ['answer', 'sibling']) {
         assert.deepEqual(await retained.result(name).all(), [{id: 9}], name);
       }
@@ -695,6 +859,7 @@ test('ordinary Local advances the same Result clock in order and refuses regress
 for (const [condition, refusedBody] of [
   ['future floor', Buffer.from('2099-01-01T00:00:00.000Z')],
   ['damaged record', Buffer.of(0xff)],
+  ['malformed timestamp', Buffer.from('not-a-timestamp')],
   ['record over its read limit', Buffer.alloc(65, 0x20)],
 ]) {
   test(`ordinary Local keeps an unreadable Result clock (${condition}) without opening a delivery`, async t => {
@@ -751,6 +916,77 @@ for (const [condition, refusedBody] of [
     } finally { persisted.close(); }
     assertSourceRuntimeReceiptCurrent(coherence);
   });
+}
+
+for (const entrance of ['Local', 'HTTPS']) {
+for (const missing of [true, false]) {
+  test(`ordinary ${entrance} refuses a second Result description with a ${missing ? 'missing' : 'rolled-back'} confirmed clock`, async t => {
+    const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-lost-'));
+    const stateDir = join(scratch, 'host');
+    const trust = getCACertificates('default');
+    let session, database, certificates;
+    t.after(async () => {
+      database?.close();
+      try { await session?.close(); }
+      finally {
+        setDefaultCACertificates(trust);
+        await rm(scratch, {recursive: true, force: true});
+      }
+    });
+    if (entrance === 'HTTPS') {
+      const tls = join(scratch, 'tls');
+      await mkdir(tls);
+      certificates = await fixtureCertificates(tls);
+      setDefaultCACertificates([...trust, certificates.ca.toString('utf8')]);
+    }
+
+    session = await openPublicationFaultHost(stateDir, certificates);
+    const run = await session.client.start(program(9));
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    database = new DatabaseSync(storePath(stateDir));
+    const clocks = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock'");
+    const usage = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'manifest_read_grant_use' ORDER BY record_key");
+    assert.deepEqual(clocks.all(), []);
+    const start = Date.now();
+    t.mock.timers.enable({apis: ['Date'], now: start + 2});
+    const result = run.result('answer');
+    assert.equal((await result.describe()).resultName, 'answer');
+    const [original] = clocks.all();
+    assert.equal(original.revision, 0);
+    assert.equal(Buffer.from(original.body).toString(), new Date(start + 2).toISOString());
+    const originalUsage = usage.all();
+    assert.equal(originalUsage.length, 1);
+
+    const changed = missing
+      ? database.prepare("DELETE FROM actql_records WHERE namespace = 'trusted_clock' AND record_key = ?")
+        .run(original.record_key)
+      : database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'trusted_clock' AND record_key = ?")
+        .run(Buffer.from(new Date(start).toISOString()), original.record_key);
+    assert.equal(changed.changes, 1);
+    const changedClocks = clocks.all();
+    assert.equal(changedClocks.length, missing ? 0 : 1);
+    t.mock.timers.setTime(start + 3);
+    await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+    const status = await run.status();
+    assert.equal(status.status, 'succeeded');
+    assert.equal(status.result_availability.answer.state, 'unknown');
+    assert.equal(status.result_availability.answer.reason, 'clock_uncertain');
+    assert.deepEqual(clocks.all(), changedClocks);
+    assert.deepEqual(usage.all(), originalUsage);
+
+    await session.close();
+    session = await openPublicationFaultHost(stateDir, certificates);
+    const retained = await session.client.attach(run.ref);
+    assert.equal((await retained.result('answer').describe()).resultName, 'answer');
+    const [recovered, extra] = clocks.all();
+    assert.equal(extra, undefined);
+    assert.equal(recovered.record_key, original.record_key);
+    assert.equal(recovered.revision, missing ? 0 : original.revision + 1);
+    assert.equal(Buffer.from(recovered.body).toString(), new Date(start + 3).toISOString());
+    assert.equal(usage.all().length, 2);
+    assertSourceRuntimeReceiptCurrent(coherence);
+  });
+}
 }
 
 function loseOriginalRecordCommit(t, stateDir, namespace, applied, armed = () => true) {
@@ -844,6 +1080,59 @@ for (const applied of [false, true]) {
   });
 }
 
+test('ordinary Local keeps an uncertain clock commit fenced until the owner reopens', async t => {
+  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-unconfirmed-'));
+  let client, armed = false;
+  const observe = loseOriginalRecordCommit(t, stateDir, 'trusted_clock', false, () => armed);
+  t.after(async () => {
+    try { await client?.close(); }
+    finally { await rm(stateDir, {recursive: true, force: true}); }
+  });
+
+  function usage() {
+    const database = new DatabaseSync(storePath(stateDir), {readOnly: true});
+    try {
+      return database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('delivery_attempt', 'manifest_read_grant_use')
+        ORDER BY namespace, record_key`).all();
+    } finally { database.close(); }
+  }
+
+  client = await open({stateDir});
+  const run = await client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  const start = Date.now();
+  t.mock.timers.enable({apis: ['Date'], now: start});
+  const result = run.result('answer');
+  assert.equal((await result.describe()).resultName, 'answer');
+  const [original] = publicationClockRows(stateDir);
+  const originalUses = usage();
+  assert.deepEqual(originalUses.map(row => row.namespace), ['manifest_read_grant_use']);
+
+  armed = true;
+  for (const at of [20, 30]) {
+    t.mock.timers.setTime(start + at);
+    await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+    assert.deepEqual(observe(), {writes: 1, faults: 1});
+    assert.deepEqual(publicationClockRows(stateDir), [original]);
+    assert.deepEqual(usage(), originalUses);
+  }
+
+  await client.close();
+  client = await open({stateDir});
+  const retained = await client.attach(run.ref);
+  t.mock.timers.setTime(start + 10);
+  assert.equal((await retained.result('answer').describe()).resultName, 'answer');
+  const [confirmed, extra] = publicationClockRows(stateDir);
+  assert.equal(extra, undefined);
+  assert.equal(confirmed.record_key, original.record_key);
+  assert.equal(confirmed.revision, original.revision + 1);
+  assert.equal(Buffer.from(confirmed.body).toString(), new Date(start + 10).toISOString());
+  assert.deepEqual(observe(), {writes: 2, faults: 1});
+  assert.deepEqual(usage().map(row => row.namespace), ['manifest_read_grant_use', 'manifest_read_grant_use']);
+  assertSourceRuntimeReceiptCurrent(coherence);
+});
+
 for (const applied of [false, true]) {
   test(`ordinary Local observes manifest use when its COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-manifest-use-reply-'));
@@ -862,10 +1151,12 @@ for (const applied of [false, true]) {
     else await assert.rejects(description, {code: 'ClientHostFailure'});
     assert.deepEqual(observe(), {writes: 1, faults: 1});
 
+    let observed;
     const publication = new DatabaseSync(storePath(stateDir), {readOnly: true});
     try {
       const uses = publication.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'manifest_read_grant_use'").all();
       assert.equal(uses.length, applied ? 1 : 0);
+      observed = uses;
       if (applied) {
         const {record_key, revision, body} = uses[0];
         const wire = Buffer.from(body).toString('utf8');
@@ -878,6 +1169,16 @@ for (const applied of [false, true]) {
         assert.equal(grant?.revision, 0);
       }
     } finally { publication.close(); }
+    await client.close();
+    client = undefined;
+    client = await open({stateDir});
+    const retained = await client.attach(run.ref);
+    assert.equal((await retained.status()).status, 'succeeded');
+    const reopened = new DatabaseSync(storePath(stateDir), {readOnly: true});
+    try {
+      const uses = reopened.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'manifest_read_grant_use'").all();
+      assert.deepEqual(uses, observed, 'Cold open must neither duplicate nor undo the original use');
+    } finally { reopened.close(); }
     assertSourceRuntimeReceiptCurrent(coherence);
   });
 }
@@ -921,4 +1222,189 @@ test('funded adopted but undispatched preparations retire after journal write fa
   assertSourceRuntimeReceiptCurrent(coherence);
   if(successful) await rm(stateDir,{recursive:true,force:true});
  }
+});
+
+test('ordinary Local cold opening defers all clock reads to the selected Result', async t => {
+  const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-clock-selection-'));
+  const stateDir = join(scratch, 'host');
+  let session, database, passed = false;
+  t.after(async () => {
+    database?.close();
+    try { await session?.close(); }
+    finally {
+      if (passed) await rm(scratch, {recursive: true, force: true});
+      else t.diagnostic(`retained root: ${scratch}`);
+    }
+  });
+
+  session = await openPublicationFaultHost(stateDir);
+  const run = await session.client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  assert.equal((await run.result('answer').describe()).resultName, 'answer');
+  await session.close();
+  session = undefined;
+
+  const path = storePath(stateDir);
+  database = new DatabaseSync(path);
+  const clocks = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock' ORDER BY record_key");
+  const insert = database.prepare("INSERT INTO actql_records (namespace, record_key, revision, body) VALUES ('trusted_clock', ?, 0, ?)");
+  const [selected, unexpected] = clocks.all();
+  assert.ok(selected);
+  assert.equal(unexpected, undefined);
+  const unrelatedKeys = Array.from({length: 8}, (_, index) =>
+    'sha256:' + createHash('sha256').update('unrelated-clock-' + index).digest('hex'));
+  for (const key of unrelatedKeys) assert.equal(insert.run(key, Buffer.from('invalid clock')).changes, 1);
+  const originals = clocks.all();
+  assert.equal(originals.length, 9);
+
+  const reads = [];
+  const prepare = DatabaseSync.prototype.prepare;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+    const statement = Reflect.apply(prepare, this, [sql]);
+    if (this.location() === path && /^SELECT\b/iu.test(sql) && /\bactql_records\b/u.test(sql)) {
+      for (const method of ['get', 'all', 'iterate']) {
+        statement[method] = new Proxy(statement[method], {
+          apply(read, receiver, parameters) {
+            const [bindings, key] = parameters;
+            const namespace = typeof bindings === 'object' && bindings !== null ? bindings['?1'] : bindings;
+            const recordKey = typeof bindings === 'object' && bindings !== null ? bindings['?2'] : key;
+            if (namespace === 'trusted_clock' || /['"]trusted_clock['"]/u.test(sql)) {
+              reads.push({method, key: recordKey ?? null});
+            }
+            return Reflect.apply(read, receiver, parameters);
+          },
+        });
+      }
+    }
+    return statement;
+  });
+
+  session = await openPublicationFaultHost(stateDir);
+  const retained = await session.client.attach(run.ref);
+  assert.deepEqual(reads, [], 'cold open and attach read no clock rows');
+  assert.deepEqual(clocks.all(), originals);
+  assert.equal((await retained.result('answer').describe()).resultName, 'answer');
+  assert.ok(reads.length > 0, 'the observer sees the selected clock lookup');
+  assert.deepEqual([...new Set(reads.map(row => row.key))], [selected.record_key]);
+  assert.deepEqual(clocks.all().filter(row => unrelatedKeys.includes(row.record_key)),
+    originals.filter(row => unrelatedKeys.includes(row.record_key)));
+  t.diagnostic(`cold reads 0, selected point reads ${reads.length}, unrelated clocks ${unrelatedKeys.length}`);
+  passed = true;
+});
+
+test('ordinary Local observes a same-size valid replacement of the confirmed Result clock', async t => {
+  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-replacement-'));
+  let client;
+  t.after(async () => {
+    try { await client?.close(); }
+    finally { await rm(stateDir, {recursive: true, force: true}); }
+  });
+
+  client = await open({stateDir});
+  const run = await client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  const start = Date.now();
+  t.mock.timers.enable({apis: ['Date'], now: start});
+  const result = run.result('answer');
+  assert.equal((await result.describe()).resultName, 'answer');
+  const [original, unexpected] = publicationClockRows(stateDir);
+  assert.ok(original);
+  assert.equal(unexpected, undefined);
+
+  const publication = new DatabaseSync(storePath(stateDir));
+  const replacement = Buffer.from(new Date(start + 2).toISOString());
+  t.after(() => publication.close());
+  assert.equal(replacement.byteLength, original.body.byteLength);
+  assert.equal(publication.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'trusted_clock' AND record_key = ?")
+    .run(replacement, original.record_key).changes, 1);
+  const replaced = publicationClockRows(stateDir);
+  assert.deepEqual(replaced.map(row => [row.record_key, row.revision, Buffer.from(row.body)]),
+    [[original.record_key, original.revision, replacement]]);
+  const grantUsage = publication.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'manifest_read_grant_use' ORDER BY record_key");
+  const before = grantUsage.all();
+  assert.equal(before.length, 1);
+
+  t.mock.timers.setTime(start + 1);
+  await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+  const refused = await run.status();
+  assert.equal(refused.status, 'succeeded');
+  assert.equal(refused.result_availability.answer.state, 'unknown');
+  assert.equal(refused.result_availability.answer.reason, 'clock_uncertain');
+  assert.deepEqual(publicationClockRows(stateDir), replaced);
+  assert.deepEqual(grantUsage.all(), before);
+
+  t.mock.timers.setTime(start + 3);
+  assert.equal((await result.describe()).resultName, 'answer');
+  assert.deepEqual(publicationClockRows(stateDir).map(row => [row.record_key, row.revision, Buffer.from(row.body)]),
+    [[original.record_key, original.revision + 1, Buffer.from(new Date(start + 3).toISOString())]]);
+  assert.equal(grantUsage.all().length, 2);
+  await client.close();
+  client = undefined;
+  assertSourceRuntimeReceiptCurrent(coherence);
+});
+
+test('Local confirms an advanced clock without reading it again after its successful COMMIT', async t => {
+  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-clock-commit-selection-'));
+  let client;
+  t.after(async () => {
+    try { await client?.close(); }
+    finally { await rm(stateDir, {recursive: true, force: true}); }
+  });
+  const path = storePath(stateDir);
+  const {prepare, exec} = DatabaseSync.prototype;
+  const writes = new WeakSet();
+  const operations = [];
+  function namespaceOf(parameters) {
+    const [binding] = parameters;
+    return typeof binding === 'object' && binding !== null ? binding['?1'] : binding;
+  }
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+    const statement = Reflect.apply(prepare, this, [sql]);
+    if (this.location() !== path) return statement;
+    const observe = (method, predicate, capture) => {
+      statement[method] = new Proxy(statement[method], {
+        apply(action, receiver, parameters) {
+          const value = Reflect.apply(action, receiver, parameters);
+          if (namespaceOf(parameters) === 'trusted_clock' && predicate(value)) capture();
+          return value;
+        },
+      });
+    };
+    if (/^SELECT\b/iu.test(sql) && /\bactql_records\b/u.test(sql)) {
+      for (const method of ['get', 'all', 'iterate']) {
+        observe(method, () => true, () => operations.push('read'));
+      }
+    } else if (sql === localSqliteFormat.replaceRecord) {
+      observe('run', value => Number(value.changes) === 1, () => {
+        operations.push('write');
+        writes.add(this);
+      });
+    }
+    return statement;
+  });
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    const value = Reflect.apply(exec, this, [sql]);
+    if (sql === 'COMMIT' && writes.delete(this)) operations.push('commit');
+    return value;
+  });
+
+  client = await open({stateDir});
+  const run = await client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  const start = Date.now();
+  t.mock.timers.enable({apis: ['Date'], now: start});
+  const result = run.result('answer');
+  assert.equal((await result.describe()).resultName, 'answer');
+  const original = publicationClockRows(stateDir);
+
+  operations.length = 0;
+  t.mock.timers.setTime(start + 1);
+  assert.equal((await result.describe()).resultName, 'answer');
+  assert.ok(operations.includes('read'), 'the observer sees the original clock read');
+  assert.deepEqual(operations.filter(operation => operation !== 'read'), ['write', 'commit']);
+  assert.equal(operations.at(-1), 'commit', 'the successful write is not a second wire admission');
+  const persisted = publicationClockRows(stateDir);
+  assert.deepEqual(persisted.map(row => [row.record_key, row.revision, Buffer.from(row.body).toString()]),
+    [[original[0].record_key, original[0].revision + 1, new Date(start + 1).toISOString()]]);
+  t.diagnostic(`clock journal operations: ${operations.join(', ')}`);
 });

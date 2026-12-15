@@ -4,4 +4,6 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/connectors/calendar/catalog",
+  "actql/actql/connectors/read_sequence" @sequence,
+  "actql/actql/connectors/read_sequence/declared_list" @list,
 }

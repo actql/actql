@@ -938,17 +938,32 @@ pub fn installed_managed_serialization_run_matches(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
 ) -> Bool {
-  owner.original is Some(original) &&
-  physical_equal(owner, original) &&
-  owner.preparation
-  is Some(PreparationContentManaged(_, current) | PureManaged(_, current)) &&
-  physical_equal(prepared, current) &&
-  physical_equal(owner.request, request) &&
-  owner.content is SerializationContent(plan) &&
-  physical_equal(plan.prepared, prepared) &&
-  physical_equal(plan.request, request) &&
-  physical_equal(plan._observed_compiled, compiled) &&
-  physical_equal(plan._observed_definition, definition)
+  guard owner.original is Some(original) &&
+    physical_equal(owner, original) &&
+    owner.preparation
+    is Some(PreparationContentManaged(_, current) | PureManaged(_, current)) &&
+    physical_equal(prepared, current) &&
+    physical_equal(owner.request, request) else {
+    return false
+  }
+  match owner.content {
+    SerializationContent(plan) =>
+      physical_equal(plan.prepared, prepared) &&
+      physical_equal(plan.request, request) &&
+      physical_equal(plan._observed_compiled, compiled) &&
+      physical_equal(plan._observed_definition, definition)
+    KeyedContent(plan, Some(@publication_host.Tasks(artifact))) =>
+      owner.preparation is Some(PreparationContentManaged(_, _)) &&
+      owner.ledger is Some(_) &&
+      physical_equal(plan.prepared, prepared) &&
+      @publication_host.client_compiled_run_matches_tasks(
+        compiled, prepared, artifact,
+      ) &&
+      @publication_host.client_compiled_run_has_original_definition(
+        compiled, definition,
+      )
+    _ => false
+  }
 }
 
 ///|

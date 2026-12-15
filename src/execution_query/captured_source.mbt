@@ -7,6 +7,7 @@ struct CapturedInputSource {
   output : @execution.CompletedOutput
   live : () -> Bool
   wire_bytes : Int32
+  mut ordered_result : CapturedInputSource?
 }
 
 ///|
@@ -406,6 +407,7 @@ pub fn restrict_captured_source(
     output: source.output,
     live: fn() { available() && (source.live)() },
     wire_bytes: source.wire_bytes,
+    ordered_result: source.ordered_result,
   }
 }
 
@@ -548,6 +550,7 @@ pub fn[P] capture_verified_source(
     output,
     live,
     wire_bytes,
+    ordered_result: None,
   })
 }
 

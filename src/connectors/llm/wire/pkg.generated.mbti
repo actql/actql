@@ -1,0 +1,59 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/llm/wire"
+
+import {
+  "actql/actql/decode_core",
+  "actql/actql/encode_core",
+}
+
+// Values
+pub fn anthropic_messages_http_headers() -> ProviderHttpHeaders
+
+pub fn emit_anthropic_messages_request_with_schema(@encode_core.Writer, String, String, String, Int64, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure, Double) -> Unit raise @encode_core.EncodeFailure
+
+pub fn emit_gemini_generate_content_request_with_schema(@encode_core.Writer, String, String, Int64, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure, Double, Double) -> Unit raise @encode_core.EncodeFailure
+
+pub fn gemini_generate_content_http_headers() -> ProviderHttpHeaders
+
+pub fn openai_http_headers() -> ProviderHttpHeaders
+
+pub fn project_anthropic_messages_response(@decode_core.Cursor) -> StructuredResponse
+
+pub fn project_gemini_generate_content_response(@decode_core.Cursor) -> StructuredResponse
+
+// Errors
+
+// Types and methods
+type ProviderHttpHeaders
+pub fn ProviderHttpHeaders::credential_name(Self) -> String
+pub fn ProviderHttpHeaders::credential_prefix(Self) -> String
+pub fn ProviderHttpHeaders::provider_header(Self) -> (String, String)?
+
+pub(all) struct ReportedTokenUsage {
+  input_tokens : Int64?
+  output_tokens : Int64?
+  valid : Bool
+}
+
+pub(all) struct StructuredResponse {
+  usage : ReportedTokenUsage
+  reported_model : String?
+  reported_revision : String?
+  request_id : String?
+  reason : String?
+  result : StructuredResult
+}
+
+pub(all) enum StructuredResult {
+  Generated(String)
+  Refused
+  SafetyRejected
+  Incomplete
+  NoCandidate
+  GenerationFailed(String?)
+  InvalidResponse
+}
+
+// Type aliases
+
+// Traits

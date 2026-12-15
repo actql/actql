@@ -4,6 +4,29 @@ struct ClientPublicationClockSample {
 }
 
 ///|
+/// Remember a confirmed clock for the lifetime of its original Store owner.
+/// A newly opened owner can still observe a clock for the first time.
+struct ClientPublicationClockConfirmation {
+  confirmed : Map[String, String]
+}
+
+///|
+pub fn ClientPublicationClockConfirmation::new() -> Self {
+  { confirmed: Map([]), }
+}
+
+///|
+pub fn ClientPublicationClockConfirmation::confirm(
+  self : Self,
+  key : String,
+  observed_at : String,
+) -> Unit {
+  if @publication.trusted_clock_not_before(self.confirmed.get(key), observed_at) {
+    self.confirmed[key] = observed_at
+  }
+}
+
+///|
 pub(all) enum ClientPublicationClockChange {
   MalformedClock
   ClockRegression
@@ -22,11 +45,17 @@ priv enum ClientPublicationClockObservation {
 fn observe_client_publication_clock(
   prior : Bytes?,
   observed_at : String,
+  confirmed_floor~ : String? = None,
 ) -> ClientPublicationClockObservation {
   let earlier = match prior {
     Some(body) =>
       Some(@utf8.decode(body) catch { _ => return ClockBodyMalformed })
     None => None
+  }
+  if confirmed_floor is Some(_) &&
+    !(earlier is Some(at) &&
+    @publication.trusted_clock_not_before(confirmed_floor, at)) {
+    return ClockTimeRegressed
   }
   if @publication.trusted_clock_not_before(earlier, observed_at) {
     ClockPermitted(earlier)
@@ -36,11 +65,18 @@ fn observe_client_publication_clock(
 }
 
 ///|
-pub fn client_publication_clock_not_before(
+pub fn ClientPublicationClockConfirmation::permits_observation(
+  self : Self,
+  key : String,
   prior : Bytes?,
   observed_at : String,
 ) -> Bool {
-  observe_client_publication_clock(prior, observed_at) is ClockPermitted(_)
+  observe_client_publication_clock(
+    prior,
+    observed_at,
+    confirmed_floor=self.confirmed.get(key),
+  )
+  is ClockPermitted(_)
 }
 
 ///|
@@ -59,15 +95,20 @@ pub fn ClientPublicationClockSample::change(
   self : Self,
   key : String,
   prior : (Int64, Bytes)?,
+  clock_owner~ : ClientPublicationClockConfirmation? = None,
 ) -> ClientPublicationClockChange {
-  if prior is Some((_, body)) {
-    match observe_client_publication_clock(Some(body), self.observed_at) {
-      ClockBodyMalformed => return MalformedClock
-      ClockTimeRegressed => return ClockRegression
-      ClockPermitted(Some(earlier)) if self.observed_at == earlier =>
-        return RetainClock
-      ClockPermitted(_) => ()
-    }
+  let confirmed_floor = clock_owner.bind(owner => owner.confirmed.get(key))
+  match
+    observe_client_publication_clock(
+      prior.map(row => row.1),
+      self.observed_at,
+      confirmed_floor~,
+    ) {
+    ClockBodyMalformed => return MalformedClock
+    ClockTimeRegressed => return ClockRegression
+    ClockPermitted(Some(earlier)) if self.observed_at == earlier =>
+      return RetainClock
+    ClockPermitted(_) => ()
   }
   WriteClock({
     target: { namespace_name: "trusted_clock", key, },

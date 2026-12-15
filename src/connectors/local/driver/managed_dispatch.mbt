@@ -93,6 +93,7 @@ struct LocalManagedDispatchConfiguration[T] {
   run : @strategy.CapturedDAG
   task : Int32
   choice : @connector.ManagedFixedComputeChoice[T]
+  resource_peaks : @cost.TaskResourcePeaks
   prepared : @connector.PreparedManagedCompute[T, @execution.GeneratedSequence]
   sequence : @execution.GeneratedSequence
   provider : @local.ManagedProvider?
@@ -965,6 +966,9 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
   if provider is None {
     return Ok(None)
   }
+  let resource_peaks = estimate_local_managed_resource_peaks(
+    sequence, relation_inputs,
+  )
   let slot = local_task_slot(installed, task)
   let supplied = match relation_inputs {
     [SuppliedRelationInput(read)] => Some(read)
@@ -1131,6 +1135,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
       run: installed.run,
       task,
       choice,
+      resource_peaks,
       prepared,
       sequence,
       provider,
@@ -1617,6 +1622,12 @@ pub fn[T] start_local_managed_dispatch(
       setup.task,
       bound,
       transfer_limit?,
+      strategy_estimate?=@host.adaptive_managed_strategy_estimate(
+        setup.choice,
+        setup.installation.preparation.registry,
+        setup.installation.registration,
+        resource_peaks=setup.resource_peaks,
+      ),
     ) {
     Ok((_, value)) => value
     Err(issue) => return Err(Execution(issue))

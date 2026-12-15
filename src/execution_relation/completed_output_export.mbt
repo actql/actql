@@ -585,6 +585,7 @@ pub fn cancel_completed_output_export(value : CompletedOutputExport) -> Unit {
     if value.logical_writer is Some(writer) {
       @encode.cancel_writer(writer)
     }
+    value.logical_mirror = None
   }
 }
 

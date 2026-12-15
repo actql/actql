@@ -39,8 +39,12 @@ const knownReferenceStatusRequiresResultStore = true;
 
 type PrepareProject = (path: string) => Promise<{configuration: readonly string[]}>;
 type DependentMode = 'completed' | 'rate-limited' | 'lost-reply';
+type ModelApiMode = 'chat-completions' | 'anthropic-messages' | 'gemini-generate-content';
+type StandardProviderApiMode = Exclude<ModelApiMode, 'chat-completions'>;
+export const nativeStandardModelApiModes = ['anthropic-messages', 'gemini-generate-content'] as const;
 type ModelSelection = {
   prefix: string; taskId: string; model: string; token: string; provider: string; receivesModelOutput?: boolean;
+  apiMode: ModelApiMode;
 };
 type ModelTask = {
   task_id: string; connector_id: string; input_contract: unknown; input_schema_cid: string; output_schema_cid: string;
@@ -71,10 +75,11 @@ type ConfigureModelProject = {
   project: string; endpoints: ReadonlyMap<string, string>; certPath: string; assets: ModelAssets; runtimeSha256: string;
   selections: readonly ModelSelection[]; joined?: ReturnType<typeof nativeJoinedModelRun> | null;
   dependent?: DependentMode | null; fileEffect?: {fixture: FileModelEffect; policy: FileEffectPolicy};
-  omitUsageRead?: boolean; itemCount?: number;
+  omitUsageRead?: boolean; itemCount?: number; mismatchedProviderKind?: boolean;
 };
 type PrepareFileModelEffect = Pick<ConfigureModelTask, 'project' | 'endpoint' | 'certPath' | 'runtimeSha256'> & {
-  prepareProject: PrepareProject; assets: ModelAssets; selection: Omit<ModelSelection, 'provider'> & {provider?: string};
+  prepareProject: PrepareProject; assets: ModelAssets;
+  selection: Omit<ModelSelection, 'provider' | 'apiMode'> & {provider?: string};
   fixture?: FileModelEffect;
 };
 type ModelOriginals = Awaited<ReturnType<typeof configureModelProject>>;
@@ -86,10 +91,13 @@ type ModelInvocation<Image extends {role: string}> = {
   root: string; binary: string; modelImage: Image; prepareProject: PrepareProject;
   environment: NodeJS.ProcessEnv; runtimeSha256: string; assets: ModelAssets; records: {push(record: CommandRecord): unknown};
   joinedFile?: boolean; terminal?: ModelTerminal | null; referenceControl?: boolean;
-  dependent?: DependentMode | null; fileModelEffect?: boolean; includeReview?: boolean;
+  dependent?: DependentMode | null; fileModelEffect?: boolean; includeReview?: boolean; standardProviderPair?: boolean;
+  standardApiMode?: StandardProviderApiMode; mismatchedProviderKind?: boolean; queryEndpoint?: boolean;
 };
 type Custody = Awaited<ReturnType<typeof inspectNativeModelCustody>>;
 type ChatRequest = {model: string; messages?: readonly {role: unknown; content: unknown}[]};
+type AnthropicRequest = {model: string; messages: [{role: string; content: [{type: string; text: string}]}]};
+type GeminiRequest = {contents: [{role: string; parts: [{text: string}]}]};
 type ObservedRequest = {method: string | undefined; path: string | undefined; authorized: boolean; model: string; notesMatch: boolean};
 type Counter = {tag: number; count: number; name: string};
 type PhaseTiming = {name: string; begins: number; ends: number; active: number; unmatched_end: number};
@@ -106,7 +114,8 @@ type CommandFailure = {
   pid?: number; code?: string | number; exitCode?: number | null; signal?: string | null;
   stdout?: string; stderr?: string; killed?: boolean;
 };
-type CommandOptions = {cwd?: string; config?: readonly string[]; expectedFailure?: ExpectedFailure};
+type CommandOptions = {cwd?: string; config?: readonly string[]; expectedFailure?: ExpectedFailure;
+  connectionReports?: number};
 type ModelCommand = Phase & {stdout: string} & Omit<ReturnType<typeof splitNativeModelConfirmations>, 'timing'>;
 type ReplyReceipt = {content: string; bytes: number; status: number; eof: true};
 type Delivery = Parameters<typeof requireNativeJoinedDelivery>[0];
@@ -140,7 +149,71 @@ const selectedModels = [
   {prefix: 'confirm', taskId: 'model-task:churn-risk-confirm.v1', model: 'controlled-confirm'},
 ];
 const sharedProvider = 'models/http';
-const completionPath = '/v1/chat/completions';
+const modelProtocols = {
+  'chat-completions': {codec: 'actql/openai-chat-envelope', builder: 'actql/native-portable-chat',
+    credentialHeader: 'authorization', credentialPrefix: 'Bearer ', type: 'openai'},
+  'anthropic-messages': {codec: 'actql/anthropic-messages-envelope', builder: 'actql/native-portable-http',
+    credentialHeader: 'x-api-key', credentialPrefix: '', type: 'anthropic'},
+  'gemini-generate-content': {codec: 'actql/gemini-generate-content-envelope', builder: 'actql/native-portable-http',
+    credentialHeader: 'x-goog-api-key', credentialPrefix: '', type: 'google'},
+} as const;
+function modelRequestPath(selection: ModelSelection) {
+  switch (selection.apiMode) {
+    case 'chat-completions': return '/v1/chat/completions';
+    case 'anthropic-messages': return '/v1/messages';
+    case 'gemini-generate-content': return `/v1beta/models/${selection.model}:generateContent`;
+  }
+}
+
+function structuredModelRequestInput(body: unknown, selection: ModelSelection) {
+  if (selection.apiMode === 'anthropic-messages') {
+    const [message, ...rest] = (body as AnthropicRequest).messages;
+    assert.equal(rest.length, 0);
+    assert.equal(message.role, 'user');
+    const [part, ...extra] = message.content;
+    assert.equal(extra.length, 0);
+    assert.equal(part.type, 'text');
+    return JSON.parse(part.text);
+  }
+  if (selection.apiMode === 'gemini-generate-content') {
+    const [content, ...rest] = (body as GeminiRequest).contents;
+    assert.equal(rest.length, 0);
+    assert.equal(content.role, 'user');
+    const [part, ...extra] = content.parts;
+    assert.equal(extra.length, 0);
+    return JSON.parse(part.text);
+  }
+  const {messages} = body as ChatRequest;
+  assert(Array.isArray(messages), 'File-backed request did not contain the admitted Chat messages');
+  assert.deepEqual(messages.map(message => message?.role), ['system', 'user']);
+  const [{content: system}, {content: user}] = messages;
+  assert.equal(typeof system, 'string');
+  assert.equal(typeof user, 'string');
+  return JSON.parse(user);
+}
+
+function modelReply(selection: ModelSelection, n: number, reply: unknown, usage: Usage) {
+  const text = JSON.stringify(reply);
+  const id = `controlled-${n}`;
+  if (selection.apiMode === 'anthropic-messages') {
+    return {id, model: selection.model, type: 'message', role: 'assistant', stop_reason: 'end_turn',
+      content: [{type: 'text', text}], usage: {
+        ...(usage.input_tokens === null ? {} : {input_tokens: usage.input_tokens}),
+        ...(usage.output_tokens === null ? {} : {output_tokens: usage.output_tokens}),
+      }};
+  }
+  if (selection.apiMode === 'gemini-generate-content') {
+    return {responseId: id, modelVersion: selection.model, candidates: [{finishReason: 'STOP',
+      content: {role: 'model', parts: [{text}]}}], usageMetadata: {
+        ...(usage.input_tokens === null ? {} : {promptTokenCount: usage.input_tokens}),
+        ...(usage.output_tokens === null ? {} : {candidatesTokenCount: usage.output_tokens}),
+      }};
+  }
+  return {id, model: selection.model, object: 'chat.completion',
+    choices: [{index: 0, message: {role: 'assistant', content: text}, finish_reason: 'stop'}],
+    usage: {prompt_tokens: usage.input_tokens,
+      ...(usage.output_tokens === null ? {} : {completion_tokens: usage.output_tokens})}};
+}
 const answer = (n: number) => ({level: n === 1 ? 'low' : 'high', reason: `controlled reply ${n}`});
 const joinedUsage: [Usage, Usage] = [{input_tokens: 0, output_tokens: 8}, {input_tokens: 15, output_tokens: null}];
 const cid = (body: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(body)).digest('hex');
@@ -171,9 +244,10 @@ async function configureModelTask({
     new URL('../portability/corpus/model-response-profiles.json', import.meta.url));
   const responseProfile = responseFixture.cases[0].body;
   const artifactIdentity = 'sha256:' + runtimeSha256;
-  Object.assign(responseProfile.adapter, {builder_id: 'actql/native-portable-chat',
-    codec_id: 'actql/openai-chat-envelope', build_artifact_cid: artifactIdentity});
-  Object.assign(responseProfile.completion, {validator_id: 'actql/openai-chat-envelope',
+  const protocol = modelProtocols[selection.apiMode];
+  Object.assign(responseProfile.adapter, {builder_id: protocol.builder,
+    codec_id: protocol.codec, build_artifact_cid: artifactIdentity});
+  Object.assign(responseProfile.completion, {validator_id: protocol.codec,
     validator_artifact_cid: artifactIdentity});
   responseProfile.operation.endpoint = endpoint;
   Object.assign(responseProfile.task, {contract_cid: boundTask.contract_cid,
@@ -200,7 +274,7 @@ async function configureModelTask({
       installation_revision_cid: vendor.installationRevision.cid,
       configuration_contract_cid: vendor.configurationContract.cid,
       response_profile_cid: profile.self_cid, model_id: model, credential_ref: `file:${keyFile}`,
-      adapter_kind: 'portable-http', api_mode: 'chat-completions', model_defaults: defaults},
+      adapter_kind: 'portable-http', api_mode: selection.apiMode, model_defaults: defaults},
     [file('execution')]: {contract_cid: execution.self_cid, contract: canonicalText(execution),
       prompt: canonicalText(fixture.prompt), retry_policy: canonicalText(retry), backoff: canonicalText(backoff)},
     [file('policy')]: {ca_path: certPath, connect_timeout_ms: 1500, operation_timeout_ms: 4000,
@@ -245,7 +319,8 @@ async function configureModelTask({
 }
 
 async function configureModelProject({project, endpoints, certPath, assets, runtimeSha256, selections,
-  joined, dependent, fileEffect, omitUsageRead = false, itemCount = 1}: ConfigureModelProject) {
+  joined, dependent, fileEffect, omitUsageRead = false, itemCount = 1,
+  mismatchedProviderKind = false}: ConfigureModelProject) {
   const environmentPath = join(project, 'environment.json');
   const environment = await json<BundledEnvironment>(environmentPath);
   assert.deepEqual(environment.model_task_contracts, []);
@@ -354,7 +429,8 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
     await write(join(project, 'actql.config.json'), {version: 'actql-config/0.1',
       state_dir: './' + localSqliteFormat.storeLocation.stateDirectory, model_tasks: './model-tasks.json'});
     await write(join(project, 'model-tasks.json'), {version: 'actql-model-tasks/0.1',
-      providers: Object.fromEntries(selections.map(({provider}) => [provider, {type: 'openai'}])),
+      providers: Object.fromEntries(selections.map(({provider, apiMode}) => [provider,
+        {type: mismatchedProviderKind ? 'openai' : modelProtocols[apiMode].type}])),
       tasks: Object.fromEntries(configured.map(({task, taskFile}) => [task.task_id, './' + taskFile])),
       default_provider: selections[0].provider});
   }
@@ -370,7 +446,7 @@ export async function prepareControlledNativeFileModelEffect({
   const {configuration} = await prepareProject(project);
   assert.equal(await realpath(project), project, 'Select the physical File Effect project root');
   const policy = nativeFileModelEffectPolicy();
-  const selected = {provider: sharedProvider, ...selection};
+  const selected: ModelSelection = {provider: sharedProvider, ...selection, apiMode: 'chat-completions'};
   const endpoints = new Map([[selected.provider, endpoint]]);
   const [original] = await configureModelProject({project, endpoints, certPath, assets, runtimeSha256,
     selections: [selected], fileEffect: {fixture, policy}});
@@ -477,8 +553,11 @@ export function requireNativeModelCommandFailure(timing: string, expected: Expec
 
 export async function observeInstalledNativeModel<Image extends {role: string}>({root, binary, modelImage, prepareProject,
   environment, runtimeSha256, assets, records, joinedFile = false, terminal = null, referenceControl = false,
-  dependent = null, fileModelEffect = false, includeReview = false}: ModelInvocation<Image>) {
+  dependent = null, fileModelEffect = false, includeReview = false, standardProviderPair = false,
+  standardApiMode, mismatchedProviderKind = false, queryEndpoint = false}: ModelInvocation<Image>) {
   assert(!includeReview || joinedFile);
+  assert(!standardProviderPair || joinedFile);
+  assert(!mismatchedProviderKind || (standardApiMode && !joinedFile && !dependent));
   assert(modelImage?.role === 'model-http', 'Required Model HTTPS member is unavailable');
   assert(!fileModelEffect || !joinedFile);
   await mkdir(root, {mode: 0o700});
@@ -493,9 +572,13 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
   const certPath = join(tls, 'cert.pem');
   assert(dependent === null || ['completed', 'rate-limited', 'lost-reply'].includes(dependent));
   assert(!(dependent && joinedFile));
-  const selections = ((joinedFile || dependent) ? selectedModels : selectedModels.slice(0, 1)).map((selection, index) => ({
+  const selections: ModelSelection[] = ((joinedFile || dependent) ? selectedModels : selectedModels.slice(0, 1))
+    .map((selection, index) => ({
     ...selection, receivesModelOutput: dependent !== null && index === 1,
-    provider: dependent ? (index === 0 ? 'models/r6-producer' : 'models/r6-receiver') : sharedProvider,
+    provider: standardProviderPair ? (index === 0 ? 'models/anthropic' : 'models/gemini') :
+      dependent ? (index === 0 ? 'models/r6-producer' : 'models/r6-receiver') : sharedProvider,
+    apiMode: standardProviderPair ? (index === 0 ? 'anthropic-messages' : 'gemini-generate-content') :
+      dependent && index === 0 ? 'chat-completions' : standardApiMode ?? 'chat-completions',
     token: 'synthetic-controlled-model-' + randomUUID(),
   }));
   const taskIds = selections.map(({taskId}) => taskId);
@@ -531,31 +614,37 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       }
       const n = calls.length + 1;
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as ChatRequest;
-      const selected = selections.find(({model}) => model === body.model);
+      const selected = selections.find(selection => selection.provider === peer &&
+        (selection.apiMode === 'gemini-generate-content' ? body.model === undefined : selection.model === body.model));
+      assert(selected, 'Request reached a different Provider endpoint');
       const observedPeer = peers.get(peer);
       observedPeer!.posts++;
-      assert.equal(selected?.provider, peer, 'Request reached a different Provider endpoint');
       let notesMatch;
       if (joined || effect) {
-        assert(Array.isArray(body.messages), 'File-backed request did not contain the admitted Chat messages');
-        assert.deepEqual(body.messages.map(message => message?.role), ['system', 'user']);
-        const [{content: system}, {content: user}] = body.messages;
-        assert.equal(typeof system, 'string');
-        assert.equal(typeof user, 'string');
-        const input: unknown = JSON.parse(user);
+        const input: unknown = structuredModelRequestInput(body, selected);
         const expected = selected?.receivesModelOutput ? dependentRun!.expectedReceiverInput : joined?.expectedInput ?? effect?.input;
         assert.deepEqual(input, expected);
         if (effect) effectInput = input;
         notesMatch = true;
       } else {
-        const messages = JSON.stringify(body.messages);
+        const messages = selected.apiMode === 'chat-completions' ? JSON.stringify(body.messages) :
+          JSON.stringify(structuredModelRequestInput(body, selected));
         notesMatch = typeof messages === 'string' && messages.includes(`original input ${n}`);
       }
-      const call = {method: request.method, path: request.url,
-        authorized: request.headers.authorization === 'Bearer ' + selected.token,
-        model: body.model, notesMatch};
+      const {credentialHeader, credentialPrefix} = modelProtocols[selected.apiMode];
+      const credential = request.headersDistinct[credentialHeader] ?? [];
+      const authorized = credential.length === 1 && credential[0] === credentialPrefix + selected.token;
+      if (selected.apiMode !== 'chat-completions') {
+        for (const other of Object.values(modelProtocols)) {
+          if (other.credentialHeader !== credentialHeader)
+            assert.equal(request.headersDistinct[other.credentialHeader], undefined);
+        }
+        assert.deepEqual(request.headersDistinct['anthropic-version'], selected.apiMode === 'anthropic-messages' ?
+          ['2023-06-01'] : undefined);
+      }
+      const call = {method: request.method, path: request.url, authorized, model: selected.model, notesMatch};
       calls.push(call);
-      assert.deepEqual(call, {method: 'POST', path: completionPath, authorized: true, model: selected?.model,
+      assert.deepEqual(call, {method: 'POST', path: modelRequestPath(selected), authorized: true, model: selected.model,
         notesMatch: true});
       assert(n <= expectedSends, 'Unexpected Model resend');
       const selectedIndex = selections.indexOf(selected);
@@ -574,12 +663,9 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       }
       const reply = joined ? joined.answers[selectedIndex] : effect?.reply ?? answer(n);
       const reported = joined ? joinedUsage[selectedIndex] : {input_tokens: n === 1 ? 0 : 15, output_tokens: 8};
-      const usage = {prompt_tokens: reported.input_tokens,
-        ...(reported.output_tokens === null ? {} : {completion_tokens: reported.output_tokens})};
       const rateLimited = receiverRateLimited && selected.receivesModelOutput;
       const payload = rateLimited ? 'controlled receiver quota exhausted' :
-        terminal?.body ?? JSON.stringify({id: `controlled-${n}`, model: selected.model, object: 'chat.completion',
-          choices: [{index: 0, message: {role: 'assistant', content: JSON.stringify(reply)}, finish_reason: 'stop'}], usage});
+        terminal?.body ?? JSON.stringify(modelReply(selected, n, reply, reported));
       const status = rateLimited ? 429 : terminal?.status ?? 200;
       if (joined || terminal || effect) fixtures.set(selected.model, {
         content: 'sha256:' + createHash('sha256').update(payload).digest('hex'),
@@ -614,9 +700,12 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       server.listen({host: '127.0.0.1', port: 0});
       await listening;
       const address = server.address();
-      endpoints.set(id, `https://127.0.0.1:${(address as import('node:net').AddressInfo).port}${completionPath}`);
+      const selection = selections.find(selection => selection.provider === id);
+      assert(selection);
+      const route = modelRequestPath(selection) + (queryEndpoint ? '?mode=extra' : '');
+      endpoints.set(id, `https://127.0.0.1:${(address as import('node:net').AddressInfo).port}${route}`);
     }
-    if (dependent) {
+    if (dependent || standardProviderPair) {
       assert.equal(providers.length, 2);
       assert.equal(new Set(endpoints.values()).size, 2);
       assert.equal(new Set(selections.map(({token}) => token)).size, 2);
@@ -636,13 +725,13 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
     } else {
       ({configuration} = await prepareProject(project));
       originals = await configureModelProject({project, endpoints, certPath, assets, runtimeSha256,
-        selections, joined, dependent, itemCount: terminal?.items ?? 1});
+        selections, joined, dependent, itemCount: terminal?.items ?? 1, mismatchedProviderKind});
     }
     const tasks = originals.map(({task}) => task);
     const custodyOptions = joined || terminal || effect ?
       await modelCustodyOptions(project, originals, joined ? 2 : 1) : null;
     async function cli(phase: string, args: readonly string[],
-      {cwd = project, config = configuration, expectedFailure}: CommandOptions = {}): Promise<ModelCommand> {
+      {cwd = project, config = configuration, expectedFailure, connectionReports}: CommandOptions = {}): Promise<ModelCommand> {
       const record: CommandRecord = {phase, args, physicalRequests: calls.length};
       records.push(record);
       const confirmations = ((joined || terminal) && phase === 'run-1') || (effect && phase === 'run');
@@ -673,6 +762,13 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       const nativeTiming = expectedFailure ? requireNativeModelCommandFailure(timing, expectedFailure) : timing;
       if (expectedFailure) assert.equal(record.stdout, '');
       const groups = nativeProjectAcceptanceObservations(nativeTiming);
+      if (connectionReports !== undefined) {
+        const prefix = 'ACTQL_PROFILE ';
+        const connections = nativeTiming.split('\n').filter(line => line.startsWith(prefix))
+          .map(line => JSON.parse(line.slice(prefix.length)) as {mode: string; connection?: string})
+          .filter(row => row.mode === 'LOCAL' && row.connection !== undefined);
+        assert.equal(connections.length, connectionReports, phase);
+      }
       assert.equal(groups.length, 1);
       assert.equal(groups[0].pid, record.pid);
       const phaseRows = record.stderr.split('\n').filter(line => line.startsWith('ACTQL_NATIVE_PHASE '))
@@ -714,19 +810,36 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       phases.push(observed);
       return {stdout: record.stdout, ...observed, accounting, raw};
     }
-    assert.equal(JSON.parse((await cli('adopt', ['adopt', '--initialize-signing', '--json'])).stdout).kind,
-      'local_host_adopted');
     const runs: RunObservation[] = [];
     const requireSends = (n: number) => {
       assert.equal(calls.length, n);
       assert.deepEqual(connections, {tcp: n, tls: n});
-      if (dependent) {
+      if (dependent || standardProviderPair) {
         assert(n === 0 || n === 2);
         for (const peer of peers.values()) {
           assert.deepEqual(peer, {tcp: n / 2, tls: n / 2, posts: n / 2});
         }
       }
     };
+    if (queryEndpoint) {
+      // Adoption validates the installed HTTP configuration before a Run can start.
+      const refusal = await cli('adopt-query-endpoint', ['adopt', '--initialize-signing', '--json'],
+        {expectedFailure: 'actql-native-client: LocalHostCustodyLost', connectionReports: 0});
+      assert.deepEqual(refusal.events, []);
+      requireSends(0);
+      return {image: modelImage, fixture: 'controlled-loopback-query-endpoint-refusal', phases, calls, connections};
+    }
+    assert.equal(JSON.parse((await cli('adopt', ['adopt', '--initialize-signing', '--json'])).stdout).kind,
+      'local_host_adopted');
+    if (mismatchedProviderKind) {
+      const file = 'mismatched-provider.json';
+      await write(join(project, file), program(selections[0].taskId, 1));
+      const refusal = await cli('run-mismatched-provider', ['run', file, '--format', 'json'],
+        {expectedFailure: 'actql-native-client: LocalProjectBindingsUnavailable'});
+      assert.deepEqual(refusal.events, []);
+      requireSends(0);
+      return {image: modelImage, fixture: 'controlled-loopback-provider-kind-mismatch', phases, calls, connections};
+    }
     if (effect) {
       assert(custodyOptions && effectPolicy);
       const policy = effectPolicy;
@@ -1060,6 +1173,12 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       const n = index + 1;
       const {file} = scenario;
       await write(join(project, file), scenario.program);
+      if (standardProviderPair && n === 1) {
+        const humanCheck = await cli('check-connection-report', ['check', file, '--format', 'json'],
+          {connectionReports: 1});
+        assert.deepEqual(humanCheck.events, []);
+        requireSends(sends);
+      }
       const checked = await cli(`check-${n}`, ['check', file, '--format', 'json', '--json']);
       const check = JSON.parse(checked.stdout);
       assert.equal(check.outcome, 'completed');
@@ -1205,7 +1324,7 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
     assert.equal(new Set(phases.map(phase => phase.pid)).size, phases.length);
     return {image: modelImage, fixture: receiverRateLimited ? 'controlled-loopback-tls-dependent-rate-limit' :
       'controlled-loopback-tls', phases, runs, calls, connections,
-    ...(joined ? {protectedChecks} : {}), ...(dependent ? {peers: observePeers()} : {})};
+    ...(joined ? {protectedChecks} : {}), ...((dependent || standardProviderPair) ? {peers: observePeers()} : {})};
   } finally {
     for (const socket of sockets) socket.destroy();
     await Promise.all([...servers.values()].filter(server => server.listening)

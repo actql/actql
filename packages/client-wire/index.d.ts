@@ -267,6 +267,8 @@ export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, 
 export {ownCredentialResponseHeaderNames}
   from './client-host.generated.js';
 export {waitAfterHttpReadFollowUp, waitAfterHttpReadResponse} from './client-host.generated.js';
+export {httpsRequestBodyBudget, httpsDeclaredBodyFits, httpsExactRoute, httpsRoutePrefix, httpsExactRequestBody, httpsListenerPort,
+  httpsListenerProgress, httpsResponseProgress} from './client-host.generated.js';
 export {ownerSnapshotChecks, ownerSnapshotMatches, ownerHostKey, validOwnerPosition, validOwnerHostCursors,
   prepareOwnerSources, projectOwnerSnapshot, planOwnerHistory, projectOwnerHistory, ownerDisclosure,
   defaultOwnerWireRequest, projectObservedOwner, setUnmatchedOwnerCursors, fitOwnerProjection,
@@ -363,3 +365,5 @@ export declare function snapshotCheckRequest(value: unknown): unknown;
  * The result contains shape facts, never authentication or authorization. */
 export declare function prepareClientHostRequest(operation: ClientHostOperation,
   value: unknown, retainSnapshot?: boolean): Readonly<{body: unknown; connection: WireConnection}> | undefined;
+
+export {nodeStartupFilePlatform, nodeStartupStateRoot} from './client-host.generated.js';

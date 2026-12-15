@@ -31,13 +31,14 @@ test "installed Chat checks the selected transport and credential on the exact o
   let insecure = make("portable-http", "chat-completions", http, key)
   let sdk = make("ai-sdk", "chat_completions", https, key)
   let invalid_key = make("portable-http", "chat-completions", https, "9KEY")
-  let verifies = (
+  let selected = (
     original : (@publication.RunEvidenceValue, String),
     model,
     endpoint,
     credential,
+    mode : String,
   ) => {
-    client_program_installed_chat_configuration_matches(
+    select_installed_chat_transport(
       original.0,
       original.1,
       provider,
@@ -45,10 +46,23 @@ test "installed Chat checks the selected transport and credential on the exact o
       model,
       endpoint,
       credential,
+      mode,
     )
   }
-  assert_true(verifies(portable, "fixture", https, key))
-  assert_false(verifies(sdk, "fixture", https, key))
+  assert_true(
+    selected(portable, "fixture", https, key, "chat-completions") ==
+    Some(
+      (
+        https,
+        key,
+        "authorization",
+        "Bearer ",
+        "actql/openai-chat-envelope",
+        None,
+      ),
+    ),
+  )
+  assert_true(selected(sdk, "fixture", https, key, "chat-completions") is None)
   assert_true(
     @publication_host.client_model_registered_sdk_structured_support(
       sdk.0,
@@ -61,10 +75,56 @@ test "installed Chat checks the selected transport and credential on the exact o
     )
     is None,
   )
-  assert_false(verifies(portable, "fixture", https, "OTHER_MODEL_KEY"))
-  assert_false(verifies(invalid_key, "fixture", https, "9KEY"))
-  assert_false(verifies(portable, "fixture", https, ""))
-  assert_false(verifies(portable, "foreign", https, key))
-  assert_false(verifies(insecure, "fixture", http, key))
-  assert_false(verifies((portable.0, sdk.1), "fixture", https, key))
+  assert_true(
+    selected(portable, "fixture", https, "OTHER_MODEL_KEY", "chat-completions")
+    is None,
+  )
+  assert_true(
+    selected(invalid_key, "fixture", https, "9KEY", "chat-completions") is None,
+  )
+  assert_true(
+    selected(portable, "fixture", https, "", "chat-completions") is None,
+  )
+  assert_true(
+    selected(portable, "foreign", https, key, "chat-completions") is None,
+  )
+  assert_true(
+    selected(insecure, "fixture", http, key, "chat-completions") is None,
+  )
+  assert_true(
+    selected((portable.0, sdk.1), "fixture", https, key, "chat-completions")
+    is None,
+  )
+  for
+    (mode, header, codec, public_header) in [
+      (
+        "anthropic-messages",
+        "x-api-key",
+        "actql/anthropic-messages-envelope",
+        Some(("anthropic-version", "2023-06-01")),
+      ),
+      (
+        "gemini-generate-content",
+        "x-goog-api-key",
+        "actql/gemini-generate-content-envelope",
+        None,
+      ),
+    ] {
+    let own = make("portable-http", mode, https, key)
+    assert_eq(
+      selected(own, "fixture", https, key, mode),
+      Some((https, key, header, "", codec, public_header)),
+    )
+    assert_true(selected(portable, "fixture", https, key, mode) is None)
+    assert_true(selected(own, "fixture", https, key, "unrecognized") is None)
+    assert_eq(
+      client_program_normalize_installed_chat_mode(Some(mode)),
+      Some(mode),
+    )
+  }
+  assert_eq(
+    client_program_normalize_installed_chat_mode(None),
+    Some("chat-completions"),
+  )
+  assert_eq(client_program_normalize_installed_chat_mode(Some("")), None)
 }

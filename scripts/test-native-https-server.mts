@@ -155,6 +155,15 @@ try {
     path: '/echo',
     body: 'untrusted',
   }));
+  const atLimit = await call({
+    port,
+    certificate: 'client.crt',
+    key: 'client.key',
+    path: '/echo',
+    body: 'x'.repeat(64),
+  });
+  assert.equal(atLimit.status, 200);
+  assert.equal(JSON.parse(atLimit.body).body_bytes, 64);
   const tooLarge = await call({
     port,
     certificate: 'client.crt',

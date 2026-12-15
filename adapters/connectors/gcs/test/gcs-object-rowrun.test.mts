@@ -10,6 +10,7 @@ import test from 'node:test';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as provider from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {createInstalledRowSource, rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {readGcsObjects} from '../site/gcs-object-listing.mjs';
@@ -42,7 +43,8 @@ const expected = {resource, version: '9007199254740993', name: 'in/e\u0301%2F.cs
 
 async function fixture({pages = [{kind: 'storage#objects', nextPageToken: 'next'},
   {kind: 'storage#objects', items: [object]}], admitReference = true,
-  attempts = 1, holdings = 1} = {}) {
+  attempts = 1, holdings = 1, responseFailure}: {pages?: object[]; admitReference?: boolean;
+    attempts?: number; holdings?: number; responseFailure?: 'empty' | 'lost'} = {}) {
   const profile = {version: 'actql-installed-gcs-source/0.1', connectorId: 'storage',
     project: 'fixture-project', bucket: 'actql-fixture', prefix: 'in/',
     mediaType: 'text/csv', siteProfilePath: '/fixture/site.json', accountConfigurationWire: '{}',
@@ -71,6 +73,7 @@ async function fixture({pages = [{kind: 'storage#objects', nextPageToken: 'next'
   assert.ok(preparedProgram, inspect(moon.clientProgramPreparationIssue(outcome), {depth: 12}));
   const [registry, aoa] = await Promise.all([read('spec/dependencies/aoa-pipeline-registry.json'),
     read('spec/contracts/actql-aoa.json').then(JSON.parse)]);
+  const control = registerCredentialHttpAdmission(Object.freeze({}), moon);
   const state: State = {calls: [], grants: 0, raw: [], allowed: true, referenceReads: 0};
   const issuer = moon.clientProgramResourceReferenceIssuer((kind, wire) => {
     state.referenceReads++;
@@ -101,13 +104,18 @@ async function fixture({pages = [{kind: 'storage#objects', nextPageToken: 'next'
       target: {bucket: profile.bucket, prefix: profile.prefix},
       limits: {maxPageBytes: 8192, maxPageItems: 3, maxRequestBytes: 4096,
         maxTimeMs: 1000, maxPages: 4, maxRows: 3},
-      credential: {journal: {fixture: true}},
+      credential: {journal: {fixture: true}, control},
       resourceFor: target => {
         assert.deepEqual(target, {bucket: object.bucket, objectName: object.name});
         return resource;
       },
-      callResource: async (call: object) => {
+      callResource: async (call: {beginPhysicalAttempt?(): void}) => {
+        call.beginPhysicalAttempt?.();
         state.calls.push(call);
+        if (responseFailure === 'lost') throw new Error('LostGcsResponse');
+        if (responseFailure === 'empty') {
+          return {accepted: false, statusCode: 503, headers: [], body: Buffer.alloc(0)};
+        }
         const body = Buffer.from(JSON.stringify(pages[state.calls.length - 1]));
         state.raw.push(body);
         return {accepted: true, statusCode: 200, headers: [], body};
@@ -128,8 +136,8 @@ async function fixture({pages = [{kind: 'storage#objects', nextPageToken: 'next'
 
 test('GCS ordinary metadata reaches actual accounted Source capture with exact typed rows and original raw charges', async t => {
   // Three explicit same-Ledger lifecycle attempts: acquisition, refused
-  // unavailable restoration, then admitted restoration. Two cumulative
-  // holding identities are issued; release does not refund those counters.
+  // unavailable restoration, then admitted restoration. Each successful
+  // capture occupies one holding until its own close.
   const value = await fixture({attempts: 3, holdings: 2});
   const capture = await value.adapter.openCapture({...value.inputs, ledger: value.ledger})
     .catch(error => {
@@ -145,6 +153,8 @@ test('GCS ordinary metadata reaches actual accounted Source capture with exact t
   assert.ok(value.state.referenceReads > 0);
   assert.notEqual(capture.capture.originalRead(), undefined);
   const usage = moon.clientProgramMultiCapturedLedgerUsage(value.ledger);
+  assert.equal(ledgerUsageSnapshot(usage).attempts, 1n);
+  assert.equal(ledgerUsageSnapshot(usage).holdings, 1n);
   assert.equal(ledgerUsageSnapshot(usage).transferredBytes, BigInt(value.state.raw.reduce((sum, body) => sum + body.length, 0)));
   assert.ok(ledgerUsageSnapshot(usage).heldBytes > 0n, 'capture retains the original holding after temporary execution settles');
   const original = value.adapter.retainedCapture(value.inputs.preparedSource);
@@ -152,19 +162,23 @@ test('GCS ordinary metadata reaches actual accounted Source capture with exact t
   assert.ok('requirement' in capture && 'requirement' in original);
   const exported = checked(moon.clientProgramExportSourceCapture(capture.capturedSource,
     capture.requirement, binding));
-  const rows: readonly string[] = moon.clientProgramSourceCaptureExportRows(exported);
+  const rows = moon.clientProgramSourceCaptureExportRows(exported);
   assert.deepEqual(rows.map(wire => JSON.parse(wire)), [expected]);
   const saved = [moon.clientProgramSourceCaptureExportRequirement(exported), binding, binding,
     moon.clientProgramSourceCaptureExportDescriptor(exported), rows] as const;
   capture.close();
   assert.deepEqual(ledgerUsageFieldsFor(moon.clientProgramMultiCapturedLedgerUsage(value.ledger), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]),
     [0n, 0n, 0n, 0n]);
+  assert.equal(ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(value.ledger)).holdings, 0n);
   let custodyChecks = 0;
   assert.throws(() => checked(moon.clientProgramRestoreSourceCapture(original.requirement,
     ...saved, value.ledger, original.capacity, () => { custodyChecks++; return false; },
     value.issuer, undefined)),
   {code: 'MoonBitHostFailure'});
   assert.ok(custodyChecks > 0, 'the rejection must reach original custody, not exhaust the test Ledger');
+  const afterRefusal = ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(value.ledger));
+  assert.equal(afterRefusal.attempts, 2n);
+  assert.equal(afterRefusal.holdings, 0n);
   let restored;
   try {
     restored = checked(moon.clientProgramRestoreSourceCapture(original.requirement,
@@ -174,6 +188,7 @@ test('GCS ordinary metadata reaches actual accounted Source capture with exact t
     throw error;
   }
   t.after(() => moon.clientProgramCloseSourceCapture(restored, undefined));
+  assert.equal(ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(value.ledger)).holdings, 1n);
   const again = checked(moon.clientProgramExportSourceCapture(
     moon.clientProgramSourceCaptureSource(restored), original.requirement, binding));
   assert.deepEqual(moon.clientProgramSourceCaptureExportRows(again), rows);
@@ -182,7 +197,7 @@ test('GCS ordinary metadata reaches actual accounted Source capture with exact t
   assert.equal(moon.clientProgramSourceCaptureSource(restored), undefined);
   assert.deepEqual(captureMoon.clientProgramSourceCaptureUsage(restored), [0n, 0n, 0n]);
   assert.equal(ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(value.ledger)).attempts, 3n);
-  assert.equal(ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(value.ledger)).holdings, 2n);
+  assert.equal(ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(value.ledger)).holdings, 0n);
 });
 
 test('GCS ordinary Source refuses insufficient original Ledger capacity before any grant or physical call', async () => {
@@ -194,6 +209,23 @@ test('GCS ordinary Source refuses insufficient original Ledger capacity before a
   assert.equal(value.state.calls.length, 0);
   assert.deepEqual(moon.clientProgramMultiCapturedLedgerUsage(short), before);
 });
+
+for (const responseFailure of ['empty', 'lost'] as const) {
+  test(`GCS ordinary Source debits a sent request when the response is ${responseFailure}`, async () => {
+    const value = await fixture({responseFailure});
+    await assert.rejects(value.adapter.openCapture({...value.inputs, ledger: value.ledger}),
+      responseFailure === 'empty' ? {code: 'GcsObjectListingRejected'} : /LostGcsResponse/u);
+    assert.equal(value.state.calls.length, 1);
+    const usage = moon.clientProgramMultiCapturedLedgerUsage(value.ledger);
+    const observed = ledgerUsageSnapshot(usage);
+    assert.equal(observed.attempts, 1n);
+    assert.equal(observed.transferredBytes, 0n);
+    assert.equal(observed.holdings, 0n);
+    assert.deepEqual(ledgerUsageFieldsFor(usage,
+      ['reservedTransferBytes', 'heldBytes', 'reservedRetentionBytes', 'reservedExecutionBytes']),
+      [0n, 0n, 0n, 0n]);
+  });
+}
 
 test('GCS ordinary Resource refusal cannot turn complete provider bytes into a capture', async () => {
   const value = await fixture({pages: [{kind: 'storage#objects', items: [object]}], admitReference: false});

@@ -165,6 +165,8 @@ pub fn source_acquisition_evidence_facts(@sourceview_resolution.SourceAcquisitio
 
 pub fn source_acquisition_evidence_members(@sourceview_resolution.SourceAcquisition) -> Result[@check_environment.ConnectorSourceEvidenceMembers, @check_environment.SourceEvidenceMemberIssue]
 
+pub fn source_request_declares_query_receipt(@sourceview_resolution.PipelineRequests, Int32) -> Result[Bool, @check_environment.SourceEvidenceMemberIssue]
+
 pub fn[I, A, R] verify_query_evidence_captured(QueryEvidenceCaptured[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R) -> Result[Unit, QueryEvidenceCustodyIssue]
 
 pub fn[I, A, R] verify_query_evidence_issued(QueryEvidenceIssued[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R) -> Result[Unit, QueryEvidenceCustodyIssue]

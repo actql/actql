@@ -225,6 +225,7 @@ pub fn client_read_node_values_sdk_result_description(
     return Err(node_description_issue(DescriptionUnavailable))
   }
   let mut sampled = ""
+  let clocks = store.publication_clocks()
   let clock_stamp = match
     journal.write(
       (rows, write) => {
@@ -243,6 +244,7 @@ pub fn client_read_node_values_sdk_result_description(
             clock,
             now,
             fund_body,
+            clocks,
           ) {
           Ok(at) => sampled = at
           Err(issue) =>
@@ -253,7 +255,10 @@ pub fn client_read_node_values_sdk_result_description(
       },
       () => (),
     ) {
-    Ok(stamp) => stamp
+    Ok(stamp) => {
+      clocks.confirm(clock, sampled)
+      stamp
+    }
     Err(cause) => return Err(cause)
   }
   let at = now()

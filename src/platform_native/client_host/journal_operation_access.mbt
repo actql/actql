@@ -28,6 +28,10 @@ priv struct NativeClientJournalOperationAccess {
     @sqlite.NativeSqliteIssue,
   ]
   insert : (String, String, Bytes) -> Result[Int64, @sqlite.NativeSqliteIssue]
+  matches_row : (String, @host.ClientJournalPhysicalRow) -> Result[
+    Bool,
+    @sqlite.NativeSqliteIssue,
+  ]
   compare_exchange : (String, String, Int64, Bytes) -> Result[
     Int64,
     @sqlite.NativeSqliteIssue,
@@ -88,6 +92,14 @@ fn standalone_journal_access(
       scan: (table, key) => database.scan_after(table, key),
     },
     publication_read: @publication_store.standalone_publication_read_entry(),
+    matches_row: (table, row) => {
+      match database.read(table, row.key) {
+        Ok(current) =>
+          Ok(current.revision == row.revision && current.body == row.body)
+        Err(@sqlite.NotFound) => Ok(false)
+        Err(issue) => Err(issue)
+      }
+    },
     lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
     construction: StandaloneConstruction,
     read_evidence_usage: (wire, rows, bytes) => {

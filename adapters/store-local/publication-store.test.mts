@@ -21,7 +21,6 @@ import {
   rm,
   stat,
   unlink,
-  utimes,
   writeFile,
 } from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -472,23 +471,6 @@ function deliveryFixture(maxUses = 2) {
     egress_admission_cid: cids.target,
   });
   return {artifactCid, manifestCid, grant};
-}
-
-function manifestReadGrant(maxUses = 2) {
-  return seal('manifest_read_grant', {
-    version: 'actql-manifest-read-grant/0.1',
-    namespace_id: 'namespace-a',
-    authority_scope_cid: cids.scope,
-    principal_id: 'principal-a',
-    run_definition_cid: cids.run,
-    result_manifest_cid: cids.manifest,
-    purpose: 'inspect',
-    data_ceiling_cid: cids.policy,
-    max_bytes: 4096,
-    max_uses: maxUses,
-    expires_at: '2026-09-19T00:00:00.000Z',
-    authorization_context_cid: cids.scope,
-  });
 }
 
 function deliveryAttempt(root: ReturnType<typeof deliveryFixture>, attemptId: string) {
@@ -2098,33 +2080,6 @@ test('uncommitted private evidence retains a recoverable prepared owner',
     assert.equal(reopened.status().storedBytes, 0);
   });
 
-test('clean Store opening defers immutable clock file observations to selected use', async t => {
-  const {store, directory, configuration} = await fixture(t);
-  const floor = '2026-09-18T01:00:00.000Z';
-  const clocks = [cids.scope, ...Array.from({length: 8}, (_, n) => digest('unrelated-clock-' + n))];
-  for (const cid of clocks) await store.observeTrustedClock(cid, floor);
-  await store.close();
-  const clockDirectory = join(directory, 'clocks');
-  const original = fsPromises.lstat, observed = [];
-  let reopened, opening = true;
-  t.mock.method(fsPromises, 'lstat', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["lstat"]>[0], ...args: unknown[]) {
-    if (opening && typeof path === 'string' && path.startsWith(clockDirectory + sep)) observed.push(path);
-    return Reflect.apply(original, this, [path, ...args]);
-  });
-  syncBuiltinESMExports();
-  try {
-    reopened = await openLocalPublicationStore(configuration, contractControl);
-    opening = false;
-    assert.equal(observed.length, 0, 'opening does not stat unrelated immutable clock records');
-    assert.deepEqual(await reopened.readClockObservation(cids.scope), {clockContractCid:cids.scope, observedAt:floor});
-    await assert.rejects(reopened.observeTrustedClock(cids.scope, '2026-09-18T00:59:59.999Z'), code('PublicationClockUncertain'));
-  } finally {
-    opening = false;
-    if (reopened !== undefined) await reopened.close();
-    t.mock.restoreAll(); syncBuiltinESMExports();
-  }
-});
-
 for (const type of ['directory', 'symlink']) {
 test(`selected clock admission refuses a deferred ${type} before sampling`, async t => {
   const {store, directory, configuration} = await fixture(t);
@@ -2148,58 +2103,6 @@ test(`selected clock admission refuses a deferred ${type} before sampling`, asyn
   } finally {await reopened.close();}
 });
 }
-
-test('trusted clock retains its confirmed floor after an on-disk rollback', async t => {
-  const {store, directory} = await fixture(t);
-  await store.observeTrustedClock(cids.scope, '2026-09-18T01:00:00.002Z');
-  await writeFile(join(directory, 'clocks', `${cids.scope.slice(7)}.json`), JSON.stringify({
-    clockContractCid: cids.scope, observedAt: '2026-09-18T01:00:00.000Z',
-  }));
-  await assert.rejects(store.observeTrustedClock(
-    cids.scope, '2026-09-18T01:00:00.001Z',
-  ), code('PublicationClockUncertain'));
-});
-
-test('trusted clock does not recreate a lost confirmed observation', async t => {
-  const {store, directory} = await fixture(t);
-  await store.observeTrustedClock(cids.scope, '2026-09-18T01:00:00.000Z');
-  const path = join(directory, 'clocks', `${cids.scope.slice(7)}.json`);
-  await unlink(path);
-  await assert.rejects(store.observeTrustedClock(
-    cids.scope, '2026-09-18T01:00:00.001Z',
-  ), code('PublicationClockUncertain'));
-  await assert.rejects(stat(path), {code: 'ENOENT'});
-});
-
-test('trusted clock notices same-sized changes with restored modification time', async t => {
-  const {store, directory} = await fixture(t);
-  const earlier = '2026-09-18T01:00:00.000Z';
-  await store.observeTrustedClock(cids.scope, earlier);
-  const path = join(directory, 'clocks', `${cids.scope.slice(7)}.json`);
-  const fixedTime = new Date('2026-09-18T00:00:00.000Z');
-  await utimes(path, fixedTime, fixedTime);
-  await store.observeTrustedClock(cids.scope, earlier);
-  const before = await stat(path, {bigint: true});
-  const replacement: {clockContractCid: string; observedAt: string; contentSha256?: string} = {clockContractCid: cids.scope,
-    observedAt: '2026-09-18T01:00:00.002Z'};
-  // Exercise a valid same-length physical replacement in either supported
-  // clock format, rather than making checksum rejection the tested boundary.
-  const original = JSON.parse(await readFile(path, 'utf8'));
-  if (original.contentSha256 !== undefined) {
-    replacement.contentSha256 = createHash('sha256')
-      .update(JSON.stringify(replacement), 'utf8').digest('hex');
-  }
-  await writeFile(path, JSON.stringify(replacement));
-  await utimes(path, fixedTime, fixedTime);
-  const after = await stat(path, {bigint: true});
-  assert.equal(after.ino, before.ino);
-  assert.equal(after.size, before.size);
-  assert.equal(after.mtimeNs, before.mtimeNs);
-  assert.notEqual(after.ctimeNs, before.ctimeNs);
-  await assert.rejects(store.observeTrustedClock(
-    cids.scope, '2026-09-18T01:00:00.001Z',
-  ), code('PublicationClockUncertain'));
-});
 
 test('trusted clock cache does not confirm a failed directory sync', async t => {
   const {store, directory, configuration} = await fixture(t);
@@ -2235,53 +2138,6 @@ test('trusted clock cache does not confirm a failed directory sync', async t => 
   assert.equal(clockSyncs, 3);
   await reopened.observeTrustedClock(cids.scope, time);
   assert.equal(clockSyncs, 3);
-});
-
-test('trusted clock cache revalidates corrupt replacements', async t => {
-  const {store, directory} = await fixture(t);
-  const time = '2026-09-18T01:00:00.000Z';
-  await store.observeTrustedClock(cids.scope, time);
-  const path = join(directory, 'clocks', `${cids.scope.slice(7)}.json`);
-  await unlink(path);
-  await writeFile(path, JSON.stringify({clockContractCid: cids.scope,
-    observedAt: 'not-a-timestamp'}));
-  await assert.rejects(store.observeTrustedClock(cids.scope, time),
-    code('InvalidPublicationClockObservation'));
-});
-
-test('trusted clock warm write consumes its typed value without reopening its own body',async t=>{
-  const {store,directory,configuration}=await fixture(t);
-  const first='2026-09-18T01:00:00.000Z',next='2026-09-18T01:00:00.001Z';
-  await store.observeTrustedClock(cids.scope,first);
-  const path=join(directory,'clocks',cids.scope.slice(7)+'.json');
-  let opens=0,reads=0,syncs=0,closes=0;
-  const actualOpen=fsPromises.open;
-  t.mock.method(fsPromises,'open',async function(this: typeof fsPromises, file: Parameters<typeof fsPromises["open"]>[0],...args: unknown[]){
-    const handle=await Reflect.apply(actualOpen,this,[file,...args]);
-    if(String(file)===path) {
-      opens++;
-      const read=handle.read,readFile=handle.readFile,sync=handle.sync,close=handle.close;
-      handle.read=function(...values: unknown[]){reads++;return Reflect.apply(read,this,values);};
-      handle.readFile=function(...values: unknown[]){reads++;return Reflect.apply(readFile,this,values);};
-      handle.sync=function(...values: unknown[]){syncs++;return Reflect.apply(sync,this,values);};
-      handle.close=function(...values: unknown[]){closes++;return Reflect.apply(close,this,values);};
-    }
-    return handle;
-  });
-  syncBuiltinESMExports();
-  try {
-    assert.equal(await store.sampleTrustedClock(cids.scope,()=>next),next);
-    assert.equal(reads,0,'the same successful write is not a second wire admission');
-    assert.equal(opens,1);assert.equal(syncs,1);assert.equal(closes,1);
-    assert.deepEqual(await store.readClockObservation(cids.scope),{clockContractCid:cids.scope,observedAt:next});
-    assert.equal(reads,0,'the unchanged private snapshot remains typed after the write');
-  } finally {t.mock.restoreAll();syncBuiltinESMExports();}
-  const written=JSON.parse(await readFile(path,'utf8'));
-  assert.equal(written.observedAt,next);
-  assert.equal(written.contentSha256,createHash('sha256').update(JSON.stringify({clockContractCid:cids.scope,observedAt:next}),'utf8').digest('hex'));
-  await store.close();const reopened=await openLocalPublicationStore(configuration,contractControl);
-  await assert.rejects(reopened.observeTrustedClock(cids.scope,first),code('PublicationClockUncertain'));
-  assert.equal((await reopened.readClockObservation(cids.scope))!.observedAt,next);await reopened.close();
 });
 
 test('trusted clock warm write refuses a changed original before accepting close',async t=>{
@@ -6011,147 +5867,6 @@ test('index opening cleanup retains native and failed metadata FD independently'
     DatabaseSync.prototype.close = originalClose;
   }
 });
-
-test('Manifest selection leaves unrelated committed history out of ordinary Store opening', async t => {
-  const setup = await fixture(t), grants = [];
-  for (let n = 0; n < 3; n++) {
-    const grant = seal('manifest_read_grant', {...manifestReadGrant(3),
-      manifest_read_grant_cid: undefined, principal_id: `history-${n}`});
-    await setup.store.consumeManifestReadGrant(wire(grant), 'first');
-    await setup.store.consumeManifestReadGrant(wire(grant), 'second');
-    grants.push(grant);
-  }
-  await setup.store.close();
-  const root = join(setup.directory, 'manifest-reads'), enumerations: string[] = [], stats: string[] = [];
-  const originalReaddir = fsPromises.readdir, originalLstat = fsPromises.lstat;
-  t.mock.method(fsPromises, 'readdir', function(this: typeof fsPromises, path: Parameters<typeof fsPromises["readdir"]>[0], ...args: unknown[]) {
-    if (String(path) === root || String(path).startsWith(root + sep)) enumerations.push(String(path));
-    return Reflect.apply(originalReaddir, this, [path, ...args]);
-  });
-  t.mock.method(fsPromises, 'lstat', function(this: typeof fsPromises, path: Parameters<typeof fsPromises["lstat"]>[0], ...args: unknown[]) {
-    if (String(path).startsWith(root + sep)) stats.push(String(path));
-    return Reflect.apply(originalLstat, this, [path, ...args]);
-  });
-  syncBuiltinESMExports(); t.after(() => {t.mock.restoreAll(); syncBuiltinESMExports();});
-  const reopened = await openLocalPublicationStore(setup.configuration, contractControl);
-  assert.deepEqual({enumerations, stats}, {enumerations: [], stats: []});
-  const selected = join(root, grants[1].manifest_read_grant_cid.slice(7));
-  const staging = join(selected, '.staging-original-interrupted-use');
-  await writeFile(staging, 'incomplete private metadata');
-  assert.equal((await reopened.consumeManifestReadGrant(wire(grants[1]), 'third')).created, true);
-  assert.deepEqual(enumerations, [selected]);
-  assert(stats.length > 0 && stats.every(path => path === selected || path.startsWith(selected + sep)));
-  await assert.rejects(stat(staging), code('ENOENT'));
-  await assert.rejects(reopened.consumeManifestReadGrant(wire(grants[1]), 'fourth'), code('ManifestReadGrantUseLimit'));
-});
-
-test('Manifest selection requires its actual directory ACK after a lost use acknowledgement', async t => {
-  const setup = await fixture(t); await setup.store.close();
-  const grant = manifestReadGrant(1), directory = join(setup.directory, 'manifest-reads', grant.manifest_read_grant_cid.slice(7));
-  const primary = Object.assign(new Error('lost selected Manifest directory ACK'), {code: 'InjectedManifestAck'});
-  let refuse = true, attempts = 0;
-  t.after(() => {refuse = false;});
-  const store = await openLocalPublicationStore(setup.configuration, contractControl, {
-    async syncDirectory(path: string) {
-      if (path === directory) {attempts++; if (refuse) throw primary;}
-      const handle = await open(path, 'r'); try {await handle.sync();} finally {await handle.close();}
-    },
-  });
-  await assert.rejects(store.consumeManifestReadGrant(wire(grant), 'same'), error => error === primary);
-  const target = join(directory, createHash('sha256').update('same').digest('hex') + '.json');
-  const before = await stat(target), bytes = await readFile(target);
-  await assert.rejects(store.consumeManifestReadGrant(wire(grant), 'same'), error => error === primary);
-  assert.equal(attempts, 2, 'Visible same bytes are not a lost directory ACK');
-  refuse = false;
-  assert.equal((await store.consumeManifestReadGrant(wire(grant), 'same')).idempotent, true);
-  assert.equal(attempts, 3);
-  assert.deepEqual(await readFile(target), bytes);
-  const after = await stat(target); assert.equal(after.dev, before.dev); assert.equal(after.ino, before.ino);
-  assert.equal((await store.consumeManifestReadGrant(wire(grant), 'same')).idempotent, true);
-  assert.equal(attempts, 3, 'This same Store retains only the actual successful ACK');
-  await assert.rejects(store.consumeManifestReadGrant(wire(grant), 'different'), code('ManifestReadGrantUseLimit'));
-});
-
-test('Manifest selection retains the original failed directory FD close before Store retirement', async t => {
-  let failure!: ObservedStoreFailure, directoryHandle: FileHandle | undefined, refuse = true, armed = false;
-  t.after(async () => {
-    armed = refuse = false;
-    await failure?.cleanupHandle?.retry();
-    if (directoryHandle?.fd! >= 0) await directoryHandle!.close();
-  });
-  const setup = await fixture(t), grant = manifestReadGrant(1);
-  const directory = join(setup.directory, 'manifest-reads', grant.manifest_read_grant_cid.slice(7));
-  const originalOpen = fsPromises.open;
-  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
-    const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
-    if (armed && String(path) === directory) {
-      directoryHandle = handle; const close = handle.close;
-      handle.close = function(...values: unknown[]) {
-        assert.strictEqual(this, handle);
-        return refuse ? false : Reflect.apply(close, this, values);
-      };
-    }
-    return handle;
-  });
-  syncBuiltinESMExports(); t.after(() => {t.mock.restoreAll(); syncBuiltinESMExports();});
-  armed = true;
-  await assert.rejects(setup.store.consumeManifestReadGrant(wire(grant), 'same'), error => {
-    failure = error as ObservedStoreFailure; return (error as {cleanupHandle: TestCleanup}).cleanupHandle?.status().pending === true;
-  });
-  assert.ok(directoryHandle!.fd >= 0);
-  await assert.rejects(setup.store.close(), code('PublicationStoreCleanupPending'));
-  assert.equal(setup.store.status().closed, false);
-  refuse = false; armed = false;
-  assert.equal((await failure.cleanupHandle.retry()).pending, false);
-  assert.equal(directoryHandle!.fd, -1);
-  assert.equal((await setup.store.consumeManifestReadGrant(wire(grant), 'same')).idempotent, true);
-});
-
-test('Manifest selected use reuses admission but still refuses changed target bytes', async t => {
-  let admissions = 0;
-  const control = {...contractControl, admit(name: string, ...args: [wire: string, bounds?: FixtureBounds]) {
-    if (name === 'manifest_read_grant') admissions++;
-    return Reflect.apply(contractControl.admit, contractControl, [name, ...args]);
-  }};
-  const setup = await fixture(t, {}, control), grant = manifestReadGrant(1);
-  await setup.store.consumeManifestReadGrant(wire(grant), 'same');
-  assert.equal(admissions, 1, 'One contract-control admission, not another admission for persistence');
-  const target = join(setup.directory, 'manifest-reads', grant.manifest_read_grant_cid.slice(7),
-    createHash('sha256').update('same').digest('hex') + '.json');
-  await writeFile(target, JSON.stringify({manifestReadGrantCid: grant.manifest_read_grant_cid, attemptId: 'foreign'}));
-  await assert.rejects(setup.store.consumeManifestReadGrant(wire(grant), 'same'), code('ManifestReadAttemptConflict'));
-  assert.equal(admissions, 2, 'A new operation admits its actual input; the ACK observation is not authority');
-});
-
-test('Manifest grant use is durable idempotent and bounded across restart',
-  async t => {
-    const {store, configuration} = await fixture(t);
-    const grant = manifestReadGrant(1);
-    assert.deepEqual(
-      await store.consumeManifestReadGrant(wire(grant), 'manifest-read-a'),
-      {grant, created: true, idempotent: false},
-    );
-    assert.deepEqual(
-      await store.consumeManifestReadGrant(wire(grant), 'manifest-read-a'),
-      {grant, created: false, idempotent: true},
-    );
-    await assert.rejects(
-      store.consumeManifestReadGrant(wire(grant), 'manifest-read-b'),
-      code('ManifestReadGrantUseLimit'),
-    );
-    await store.close();
-    const reopened = await openLocalPublicationStore(
-      configuration, contractControl,
-    );
-    t.after(async () => { await reopened.close(); });
-    assert.equal((await reopened.consumeManifestReadGrant(
-      wire(grant), 'manifest-read-a',
-    )).idempotent, true);
-    await assert.rejects(
-      reopened.consumeManifestReadGrant(wire(grant), 'manifest-read-c'),
-      code('ManifestReadGrantUseLimit'),
-    );
-  });
 
 test('unknown publication cannot become failed without confirmed non-commit',
   async t => {

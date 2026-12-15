@@ -167,6 +167,7 @@ type Runtime = Readonly<{
     maxWireBytes: number, maxWork: number, generations: unknown): unknown;
   clientProgramStartOriginalInferObservationIssuance(active: unknown, capacity: unknown, maxSlots: number,
     maxWireBytes: number, maxWork: number, generations: unknown): unknown;
+  clientProgramOriginalInferObservationWorkspace(active: unknown, maxSlots: number, maxWireBytes: number, maxWork: number): unknown;
   clientProgramInferPublicationLedger(retainedBytes: bigint, planningWork: number): unknown;
   clientProgramStartInferObservationIssuance(active: unknown, ledger: unknown, maxSlots: number,
     maxWireBytes: number, maxWork: number): unknown;
@@ -1812,6 +1813,11 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
             : checked(moon.clientProgramStartCompleteOriginalInferObservationIssuance(
               owners, originalPublicationCapacity, maxSlots, maxWireBytes, maxWork, []));
         }
+        if (originalComposedRun && composedInput?.capturedBinding !== undefined) {
+          const bytes = checked(moon.clientProgramOriginalInferObservationWorkspace(
+            active, maxSlots, maxWireBytes, maxWork)) as bigint;
+          operation.growOriginalPublicationCapacity(bytes, 0n);
+        }
         return serializedInput !== undefined
           ? serializedInput.control.startCheckedClientOriginalContentInferObservation(
             [active], [serializedInput.generation], originalPublicationCapacity,
@@ -1943,7 +1949,7 @@ type ComposedProvider = (occurrence: unknown, open: (input: unknown) => unknown,
   retainCompleted: (active: unknown) => boolean, allowCleanup: (active: unknown) => boolean, inputPrefix?: unknown) => unknown;
 type ComposedComponent = Readonly<{
   provider: unknown; operation(): Operation | undefined; failure(): unknown; hasFailure(): boolean;
-  startRestored(): Operation; startSourceFreeSingleUnit?(preparedProgram: unknown): Operation;
+  startRestored(): Operation; startOriginalSingleUnit?(preparedProgram: unknown): Operation;
   bindOriginal?(context: ComposedContext): ComposedComponent;
 }>;
 type ComponentDiagnostic = Readonly<{code: string; phase: string; kind: string; task: number; unit: number; step: number}>;
@@ -2141,13 +2147,13 @@ export function openNodeComposedInferProvider({moon, selected, sources,
       if (operation === undefined) throw new Error('RestoredComposedInferOriginalUnavailable');
       return operation;
     },
-    ...(deferred ? {startSourceFreeSingleUnit(preparedProgram: unknown) {
+    ...(deferred ? {startOriginalSingleUnit(preparedProgram: unknown) {
       if (failureRecorded) throw failure;
       if (!bound || attempted || generated || restoredInput !== undefined ||
-          !deferredRead || sources !== undefined || inputPrefix === undefined ||
+          !deferredRead || inputPrefix === undefined ||
           typeof bindComputeSuffix !== 'function' || originalPreparation === undefined ||
           moon.clientProgramTaskCount(preparedProgram) !== 1 ||
-          moon.clientProgramAcquisitionCount(preparedProgram) !== 0) {
+          moon.clientProgramAcquisitionCount(preparedProgram) !== (sources === undefined ? 0 : 1)) {
         throw new TypeError('ComposedInferOriginalSingleUnitUnavailable');
       }
       // The original operation verifies the SAME compiled Program and full

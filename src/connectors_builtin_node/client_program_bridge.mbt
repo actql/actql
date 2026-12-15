@@ -1,4 +1,14 @@
 ///|
+#export_name("clientInstalledLocalExecutionContextCid")
+pub fn client_installed_local_execution_context_cid(
+  authority_scope_cid : String,
+) -> String {
+  @publication_host.client_installed_local_execution_context_cid(
+    authority_scope_cid, @node_crypto.sha256,
+  )
+}
+
+///|
 // These bodies and bounds belong to this loaded compiler module. No caller
 // can select different inputs through this private bridge; public body
 // admission remains with the original manifest reader.
@@ -8687,6 +8697,14 @@ pub fn client_program_salesforce_query_read_value_violation(
       })
     _ => None
   }
+}
+
+///|
+#export_name("clientProgramRowSourceBeginPhysicalAttempt")
+pub fn client_program_row_source_begin_physical_attempt(
+  run : @client_row_source_host.RowRun,
+) -> Result[Unit, @client_row_source_host.RowHostIssue] {
+  @client_row_source_host.begin_row_run_physical_attempt(run)
 }
 
 ///|

@@ -135,8 +135,8 @@ fn begin_installed_content_original_source_read(
     physical_equal(owner.request, request) &&
     owner.content is KeyedContent(selected, _) &&
     physical_equal(selected.prepared, prepared) &&
-    occurrence == selected.direct_stage &&
-    selected.direct_input == 0 &&
+    installed_managed_source_occurrence(owner, prepared, request, occurrence)
+    is Ok(_) &&
     selected.direct.original_input &&
     selected.direct.provider is None &&
     selected.direct.acquisition is Some(acquisition) else {

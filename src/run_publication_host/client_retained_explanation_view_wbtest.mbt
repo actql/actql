@@ -104,6 +104,80 @@ test "retained explanation reads exact compiler Facts and full original Run with
 }
 
 ///|
+test "retained explanation emits execution attempts linked to its own logical Steps" {
+  let (prepared, compiled, definition) = local_values_invocation_fixture(true)
+  let (original, view) = capture_client_structural_explanation_plan_original(
+    compiled, prepared, 1000000, 100000, 100,
+  ).unwrap()
+  let facts = seal_client_structural_explanation_facts(
+    original, compiled, prepared, 1000000, 100000, 100,
+  ).unwrap()
+  let facts_wire = @publication.run_evidence_value_json(facts)
+  let facts_value = @publication.parse_interactive_run_control_shape(
+    "explanation_facts", facts_wire, 1000000, 100000, 100,
+  ).unwrap()
+  guard @canonical.object_field(facts_value, "steps") is Some(Array(steps)) else {
+    fail("missing logical Steps")
+  }
+  let id = retained_explanation_text(
+    @canonical.array_at(steps, 0).unwrap(),
+    "step_id",
+  ).unwrap()
+  let definition_cid = @publication.publication_contract_identity(definition)
+  let attempt_wire =
+    $|{"attempt":1,"candidates":[{"registration":"local-compute","state":"selected"}],"logical_step_ids":["\{id}"],"quantities":[],"site":"local","strategy_revision":0,"task":0}
+  let attempt = decode_run_execution_decision(
+    attempt_wire, definition_cid, 1024, 128, 16,
+  ).unwrap()
+  let wrong_step = "sha256:" + "9".repeat(64)
+  let foreign = decode_run_execution_decision(
+    attempt_wire.replace_all(old=id, new=wrong_step),
+    definition_cid,
+    1024,
+    128,
+    16,
+  ).unwrap()
+  let identity = prepared_client_identity(prepared)
+  fn render(decisions) {
+    retained_client_run_explanation_view(
+      definition,
+      Some(client_compiled_run_plan(compiled)),
+      identity.program_definition_cid,
+      identity.parameter_values_cid,
+      Some(view),
+      Some(facts_wire),
+      "local-values",
+      "sha256:" + "a".repeat(64),
+      definition_cid,
+      1000000,
+      100000,
+      100,
+      execution_decisions=decisions,
+    )
+  }
+  let wire = render([attempt]).unwrap()
+  let response = @publication.parse_interactive_run_control_shape(
+    "run_explanation_view", wire, 1000000, 100000, 100,
+  ).unwrap()
+  let explanation = @canonical.object_field(response, "explanation").unwrap()
+  let attempts = @canonical.object_field(response, "execution_attempts").unwrap()
+  assert_eq(
+    @canonical.stringify_value(attempts, 1024, 128, 16),
+    "[" + attempt_wire + "]",
+  )
+  let returned_facts = @canonical.object_field(explanation, "facts").unwrap()
+  assert_eq(
+    @canonical.stringify_value(returned_facts, 1000000, 100000, 100),
+    facts_wire,
+  )
+  assert_true(render([foreign]) is Err(ForeignOriginal))
+  assert_true(render([attempt, attempt]) is Err(ForeignOriginal))
+  assert_true(
+    render([{ ..attempt, definition_cid: wrong_step, }]) is Err(ForeignOriginal),
+  )
+}
+
+///|
 test "retained explanation refuses foreign original bindings and never disguises encoding refusal as absence" {
   let (prepared, compiled, definition) = local_values_invocation_fixture(false)
   let (original, view) = capture_client_structural_explanation_plan_original(

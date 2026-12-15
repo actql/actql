@@ -123,6 +123,29 @@ fn read_filters(
 extern "js" fn ready(read : @github_read.GitHubRead) -> @node_read.Preparation = "(read) => ({kind: 'ready', read})"
 
 ///|
+priv enum DeclaredReadResource {
+  IssueRead
+  PullRequestRead
+  CommentRead
+}
+
+///|
+fn declared_read_resource(resource : String) -> DeclaredReadResource? {
+  match resource {
+    "issues" => Some(IssueRead)
+    "pull_requests" => Some(PullRequestRead)
+    "issue_comments" => Some(CommentRead)
+    _ => None
+  }
+}
+
+///|
+#export_name("githubDeclaresReadResource")
+pub fn github_declares_read_resource(resource : String) -> Bool {
+  declared_read_resource(resource) is Some(_)
+}
+
+///|
 #export_name("githubPrepareRead")
 pub fn github_prepare_read(
   resource : String,
@@ -151,6 +174,7 @@ pub fn github_prepare_read(
   guard id.to_double() == raw_id && raw_id.abs() <= 9007199254740991.0 else {
     return @node_read.refused("InvalidGitHubRead")
   }
+  let kind = declared_read_resource(resource)
   let bounds : @github_read.Limits = match
     (
       positive_int(max_requests),
@@ -160,7 +184,7 @@ pub fn github_prepare_read(
       positive_int(max_nodes),
       positive_int(max_depth),
       positive_int(max_request_bytes),
-      if resource == "issue_comments" {
+      if kind is Some(CommentRead) {
         positive_int(max_subjects)
       } else {
         Some(1)
@@ -188,18 +212,18 @@ pub fn github_prepare_read(
       }
     _ => return @node_read.refused("InvalidGitHubReadLimits")
   }
-  let selected : @github_read.Resource = match resource {
-    "issue_comments" => {
+  let selected : @github_read.Resource = match kind {
+    Some(CommentRead) => {
       if incomplete_observation {
         return @node_read.refused("GitHubObservationNotAdmitted")
       }
       Comments
     }
-    "issues" | "pull_requests" => {
+    Some(IssueRead) | Some(PullRequestRead) => {
       guard read_filters(state, labels, has_since, since) is Some(filters) else {
         return @node_read.refused("InvalidGitHubReadFilters")
       }
-      if resource == "issues" {
+      if kind is Some(IssueRead) {
         Issues(filters)
       } else {
         guard !has_since else {
@@ -208,7 +232,7 @@ pub fn github_prepare_read(
         PullRequests({ state: filters.state, labels: filters.labels, })
       }
     }
-    _ => return @node_read.refused("InvalidGitHubRead")
+    None => return @node_read.refused("InvalidGitHubRead")
   }
   ready(
     @github_read.GitHubRead::new(

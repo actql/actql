@@ -191,8 +191,15 @@ test "incremental bearer POST retains the original client until completion or ph
     .create_projected_bearer_client_with_custody(ca, 64L, 2000, 5000)
     .unwrap()
   }
-  let projected_url = @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_PROJECTED_URL").unwrap() +
-    "/incremental-complete"
+  let projected_origin = @env.get_env_var(
+    "ACTQL_TEST_NATIVE_HTTP_PROJECTED_URL",
+  ).unwrap()
+  let projected_url = projected_origin + "/incremental-complete"
+  let chat_headers = projected_json_post_headers(
+    "authorization",
+    "Bearer ",
+    None,
+  ).unwrap()
   let original = create_projected()
   let start = (client : Client, path : String) => {
     client.start_bearer_post(
@@ -209,6 +216,37 @@ test "incremental bearer POST retains the original client until completion or ph
   let credential = fixture
     .adopt_private_file_projection("credential.secret")
     .unwrap()
+  let encoded_url = @utf8.encode(projected_url)
+  for
+    (name_length, line_length) in [
+      (-1, chat_headers.credential_line.length()),
+      (chat_headers.credential_name_length, -1),
+      (
+        chat_headers.credential_name_length,
+        chat_headers.credential_name_length + 1,
+      ),
+      (
+        chat_headers.credential_name_length,
+        chat_headers.credential_line.length() + 1,
+      ),
+    ] {
+    let status = client_start_projected_json_post_ffi(
+      original,
+      encoded_url,
+      encoded_url.length(),
+      chat_headers.public_headers,
+      chat_headers.public_headers.length(),
+      chat_headers.credential_line,
+      name_length,
+      line_length,
+      b"{}",
+      2,
+      credential,
+      9223372036854775807L,
+    )
+    assert_true(bearer_request_issue(original, status) is InvalidRequest)
+    assert_true(original.poll_bearer_post() is Err(Closed))
+  }
   let write_fixture_key = (bytes : Bytes) => {
     let writer = fixture
       .create_writer("alternate.stage", bytes.length().to_int64())
@@ -237,8 +275,8 @@ test "incremental bearer POST retains the original client until completion or ph
     is Err(InvalidRequest),
   )
   assert_true(
-    refused.start_projected_bearer_post(
-      projected_url, payload, stale, 9223372036854775807L,
+    refused.start_projected_json_post(
+      projected_url, chat_headers, payload, stale, 9223372036854775807L,
     )
     is Err(CredentialUnavailable),
   )
@@ -246,13 +284,13 @@ test "incremental bearer POST retains the original client until completion or ph
   refused.close_bearer_post_in_original_scope().unwrap()
   refused.close_bearer_post_in_original_scope().unwrap()
   original
-  .start_projected_bearer_post(
-    projected_url, payload, credential, 9223372036854775807L,
+  .start_projected_json_post(
+    projected_url, chat_headers, payload, credential, 9223372036854775807L,
   )
   .unwrap()
   assert_true(
-    original.start_projected_bearer_post(
-      projected_url, payload, credential, 9223372036854775807L,
+    original.start_projected_json_post(
+      projected_url, chat_headers, payload, credential, 9223372036854775807L,
     )
     is Err(Closed),
   )
@@ -275,6 +313,59 @@ test "incremental bearer POST retains the original client until completion or ph
   assert_true(original.poll_measured_bearer_post(sizes) is Err(Closed))
   assert_eq((sizes[0], sizes[1]), (-1L, -1L))
   original.close_checked().unwrap()
+
+  for
+    (path, declared) in [
+      ("/projected-anthropic", @llm_wire.anthropic_messages_http_headers()),
+      ("/projected-gemini", @llm_wire.gemini_generate_content_http_headers()),
+    ] {
+    let client = create_projected()
+    let name = declared.credential_name()
+    let prefix = declared.credential_prefix()
+    let headers = projected_json_post_headers(
+      name,
+      prefix,
+      declared.provider_header(),
+    ).unwrap()
+    for injected in [name, "authorization"] {
+      // Inject a malformed FFI input independently of the MoonBit constructor.
+      let duplicate = {
+        ..headers,
+        public_headers: encode_headers([
+          { name: injected, value: "caller-value", },
+        ]).unwrap(),
+      }
+      assert_true(
+        client.start_projected_json_post(
+          projected_origin + "/refused-credential-header",
+          duplicate,
+          payload,
+          credential,
+          9223372036854775807L,
+        )
+        is Err(InvalidRequest),
+      )
+      assert_true(client.poll_bearer_post() is Err(Closed))
+    }
+    client
+    .start_projected_json_post(
+      projected_origin + path,
+      headers,
+      payload,
+      credential,
+      9223372036854775807L,
+    )
+    .unwrap()
+    let mut result = None
+    for _ in 0..<100 {
+      if client.poll_bearer_post(wait_milliseconds=50).unwrap() is Some(reply) {
+        result = Some(reply)
+        break
+      }
+    }
+    assert_eq(result.unwrap().status, 200)
+    client.close_checked().unwrap()
+  }
 
   let interrupted = create()
   start(interrupted, "/incremental-stop").unwrap()
@@ -386,5 +477,30 @@ fn retirement_fixture_check_dns(
   assert_true(
     client.start_bearer_post(url, [], b"{}", secret, 9223372036854775807L)
     is Err(Closed),
+  )
+}
+
+///|
+test "projected JSON POST rejects conflicting public and credential headers before FFI" {
+  for name in ["authorization", "x-api-key", "x-goog-api-key"] {
+    for conflicting in [name, "authorization", "content-type"] {
+      assert_true(
+        projected_json_post_headers(
+          name,
+          "",
+          Some((conflicting, "caller-value")),
+        )
+        is None,
+      )
+    }
+  }
+  assert_true(projected_json_post_headers("content-type", "", None) is None)
+  assert_true(
+    projected_json_post_headers(
+      "x-api-key",
+      "",
+      Some(("anthropic-version", "2023-06-01")),
+    )
+    is Some(_),
   )
 }

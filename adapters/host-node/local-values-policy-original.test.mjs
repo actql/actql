@@ -16,6 +16,8 @@ function publicationFixture(rows = 10) {
     preparedEvidence: {wire: 'prepared-original'}, authorization: {wire: 'authorization-original'}};
   const control = {
     selectLocalNodePublicationClock,
+    installedLocalExecutionContextCid: authorityScopeCid =>
+      digest({version: 'actql-installed-local-context/0.1', authority_scope_cid: authorityScopeCid}),
     prepareCheckedClientCompiledRun(actual, kind, policy) {
       assert.strictEqual(actual, prepared); assert.equal(kind, 'values'); calls.push(policy); return compiled;
     },
@@ -53,6 +55,8 @@ test('large original Values demand uses the existing policy identity across reta
   assert.equal(f.calls.length, 2);
   assert.equal(f.calls[0].hostPolicyCid,
     digest({version: 'actql-installed-local-policy/0.1', name: 'source-free-values'}));
+  assert.equal(f.calls[0].executionContextCid,
+    digest({version: 'actql-installed-local-context/0.1', authority_scope_cid: f.options.authorityScopeCid}));
   assert.deepEqual(f.calls[1], f.calls[0]);
   assert.equal(second.runDefinition.wire, first.runDefinition.wire);
   assert.equal(first.outputLimits.maxRows, 100000);

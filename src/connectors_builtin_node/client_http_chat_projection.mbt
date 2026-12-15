@@ -1,4 +1,17 @@
 ///|
+/// Normalize the public installed transport option before binding the route.
+#export_name("clientProgramNormalizeInstalledChatMode")
+pub fn client_program_normalize_installed_chat_mode(
+  supplied : String?,
+) -> String? {
+  let selected = supplied.unwrap_or("chat-completions")
+  guard @model.portable_generation_http_mode(selected) is Some(_) else {
+    return None
+  }
+  Some(selected)
+}
+
+///|
 /// Original Common codec consumer; not a public provider-installation API.
 #export_name("clientProgramProjectHTTPChatRequest")
 pub fn client_program_project_http_chat_request(
@@ -10,11 +23,23 @@ pub fn client_program_project_http_chat_request(
   max_depth : Int32,
   max_frames : Int32,
   max_work : Int32,
+  profile : @check_environment.ModelResponseProfile?,
 ) -> Result[
   (String, String, String, String, String),
   @model.OpenAIChatProjectionIssue,
 ] {
+  guard profile.bind(@model.portable_generation_http_profile_mode) is Some(mode) else {
+    return Err(@model.Unsupported)
+  }
   @model.project_http_chat_request(
-    provider, request, model_id, max_bytes, max_nodes, max_depth, max_frames, max_work,
+    provider,
+    request,
+    model_id,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    max_frames,
+    max_work,
+    mode~,
   )
 }

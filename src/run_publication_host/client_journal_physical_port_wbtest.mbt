@@ -162,3 +162,143 @@ test "Manifest use retains the original JSON and UTF-8 attempt key" {
     )
   }
 }
+
+///|
+test "Manifest use replays the exact saved grant and attempt without another mutation" {
+  let cid = "sha256:" + "9".repeat(64)
+  let plan = prepare_client_manifest_read_use(
+    "manifest_read_grant",
+    cid,
+    "{}",
+    "original",
+    1L,
+    _ => true,
+  ).unwrap()
+  let grant = plan.exact[0]
+  let usage = plan.exact[1]
+  for corrupt in [false, true] {
+    let reads : Array[ClientJournalPhysicalKey] = []
+    let comparisons : Array[FixedArray[ClientJournalPhysicalExactRow]] = []
+    let result = plan.stage(
+      target => {
+        guard target is ReadKey(key) else {
+          abort("replayed use opened a cursor")
+        }
+        reads.push(key)
+        guard key.namespace_name == usage.namespace_name &&
+          key.key == usage.row.key else {
+          abort("replayed use observed a foreign point")
+        }
+        Some({
+          key: usage.row.key,
+          revision: 0L,
+          body_bytes: usage.row.body.length().to_int64(),
+        })
+      },
+      exact => {
+        comparisons.push(exact)
+        let saved_body = if corrupt {
+          @utf8.encode(
+            "{\"manifestReadGrantCid\":\"" +
+            cid +
+            "\",\"attemptId\":\"foreign\"}",
+          )
+        } else {
+          usage.row.body
+        }
+        exact[0].row.body == grant.row.body && exact[1].row.body == saved_body
+      },
+      _ => abort("a saved use was written again"),
+    )
+    assert_eq(reads.length(), 1)
+    assert_eq(comparisons.length(), 1)
+    let exact = comparisons[0]
+    assert_eq(exact.length(), 2)
+    for i in 0..<exact.length() {
+      assert_eq(exact[i].namespace_name, plan.exact[i].namespace_name)
+      assert_eq(exact[i].row.key, plan.exact[i].row.key)
+      assert_eq(exact[i].row.revision, 0L)
+      assert_eq(exact[i].row.body, plan.exact[i].row.body)
+    }
+    if corrupt {
+      assert_true(result is Err(ManifestReadAttemptConflict))
+    } else {
+      assert_true(result is Ok(_))
+    }
+  }
+}
+
+///|
+test "Manifest use counts only the selected grant and refuses one extra use" {
+  let cid = "sha256:" + "9".repeat(64)
+  let unrelated = "sha256:" + "a".repeat(64) + "/" + "1".repeat(64)
+  let prefix = cid + "/"
+  let previous = prefix + "1".repeat(64)
+  let selected = prefix + "2".repeat(64)
+  let plan = prepare_client_manifest_read_use(
+    "manifest_read_grant",
+    cid,
+    "{}",
+    "next",
+    3L,
+    _ => true,
+  ).unwrap()
+  for exceeded in [false, true] {
+    let cursors : Array[ClientJournalPhysicalKey] = []
+    let comparisons : Array[FixedArray[ClientJournalPhysicalExactRow]] = []
+    let mutations : Array[ClientJournalPhysicalMutation] = []
+    let result = plan.stage(
+      target => {
+        match target {
+          ReadKey(key) if key.key == plan.exact[1].row.key => None
+          ReadKey(key) if key.key == cid =>
+            Some({ key: cid, revision: 0L, body_bytes: 2L, })
+          ReadAfter(key) => {
+            cursors.push(key)
+            let next = if key.key == prefix {
+              previous
+            } else if key.key == previous {
+              selected
+            } else {
+              if key.key != selected {
+                abort("read past the selected grant")
+              }
+              if exceeded {
+                prefix + "3".repeat(64)
+              } else {
+                unrelated
+              }
+            }
+            Some({ key: next, revision: 0L, body_bytes: 1L, })
+          }
+          _ => abort("read outside the selected grant")
+        }
+      },
+      exact => {
+        comparisons.push(exact)
+        true
+      },
+      write => mutations.push(write),
+    )
+    assert_eq(cursors.map(key => key.key), [prefix, previous, selected])
+    assert_true(
+      cursors.all(key => key.namespace_name == "manifest_read_grant_use"),
+    )
+    assert_eq(comparisons.length(), 1)
+    let exact = comparisons[0]
+    assert_eq(exact.length(), 1)
+    assert_eq(exact[0].namespace_name, "publication_contract")
+    assert_eq(exact[0].row.key, cid)
+    assert_eq(exact[0].row.body, b"{}")
+    if exceeded {
+      assert_true(result is Err(ManifestReadGrantUseLimit))
+      assert_eq(mutations.length(), 0)
+    } else {
+      assert_true(result is Ok(_))
+      assert_eq(mutations.length(), 1)
+      assert_eq(mutations[0].target.key, plan.exact[1].row.key)
+      assert_eq(mutations[0].expected_revision, None)
+      assert_eq(mutations[0].body, plan.exact[1].row.body)
+    }
+  }
+}

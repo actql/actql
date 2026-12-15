@@ -69,6 +69,10 @@
       "alias": "bigquery_catalog"
     },
     {
+      "path": "actql/actql/connectors/bigquery/host_node",
+      "alias": "bigquery_node"
+    },
+    {
       "path": "actql/actql/connectors/bigquery/read",
       "alias": "bigquery_read"
     },
@@ -97,8 +101,16 @@
       "alias": "schema"
     },
     {
+      "path": "actql/actql/pipeline_typing",
+      "alias": "pipeline"
+    },
+    {
       "path": "actql/actql/connectors/duckdb/adapter",
       "alias": "duckdb_input"
+    },
+    {
+      "path": "actql/actql/connectors/duckdb/acquisition",
+      "alias": "duckdb_query"
     }
   ]
 }

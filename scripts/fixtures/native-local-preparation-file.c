@@ -22,6 +22,10 @@ static actql_native_http_library *original_http_library;
 static int sends, cleanups, scenarios;
 static bool lose_response, replace_during_configuration, cancel_during_configuration;
 static char original_path[4096], replacement_path[4096];
+static const char bearer_line[] = "Authorization: Bearer ";
+static const actql_http_credential_header bearer_header = {
+  bearer_line, sizeof("Authorization") - 1, sizeof(bearer_line) - 1
+};
 
 static moonbit_bytes_t bytes(const char *text) {
   size_t length = strlen(text);
@@ -50,8 +54,10 @@ static actql_native_private_file_projection *adopt(void *root, const char *name)
 static bool read_original(actql_native_private_file_projection *original) {
   char *authorization = NULL;
   size_t length = 0;
-  bool accepted = actql_read_bearer_authorization(
-    NULL, original, 8192, true, &authorization, &length
+  actql_native_http_client client = {0};
+  atomic_init(&client.credential_close_unknown, false);
+  bool accepted = actql_read_credential_header(
+    &client, NULL, original, &bearer_header, 8192, true, &authorization, &length
   );
   if (accepted) assert(strcmp(authorization, "Authorization: Bearer fixture-token") == 0);
   actql_forget_authorization(authorization, length);
@@ -118,11 +124,14 @@ static int request_with_deadline(
   assert(actql_native_http_client_ready(client));
   moonbit_bytes_t method = bytes("GET"), url = bytes("https://example.invalid/observe");
   moonbit_bytes_t headers = bytes("accept: application/json\n"), body = bytes("");
+  moonbit_bytes_t credential_line = bytes(bearer_line);
   lose_response = unknown;
   int result = actql_native_http_client_get_local_preparation(
     client, method, 3, url, 31, NULL, 0, headers, 25, body, 0, original,
-    expires_at, NULL, 0, NULL, 0
+    expires_at, false, NULL, NULL, credential_line,
+    bearer_header.name_length, bearer_header.prefix_length
   );
+  moonbit_decref(credential_line);
   moonbit_decref(method); moonbit_decref(url);
   moonbit_decref(headers); moonbit_decref(body);
   assert(actql_native_http_client_close_checked(client) == 0);
@@ -164,8 +173,10 @@ int main(int argc, char **argv) {
   write_secret(original_path, "fixture-token\n");
   char *authorization = NULL; size_t length = 0;
   // Actual old rotation branch accepts the replacement, even with equal bytes.
-  assert(actql_read_bearer_authorization(
-    original_path, NULL, 8192, false, &authorization, &length
+  actql_native_http_client client = {0};
+  atomic_init(&client.credential_close_unknown, false);
+  assert(actql_read_credential_header(
+    &client, original_path, NULL, &bearer_header, 8192, false, &authorization, &length
   ));
   actql_forget_authorization(authorization, length);
   assert(!read_original(original));

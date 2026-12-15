@@ -5,6 +5,19 @@ pub(all) enum ClientAllowedRunEvidenceIssue {
 }
 
 ///|
+/// Node's installed Local execution context predates the canonical object
+/// encoder. Preserve its original version-first JSON preimage.
+pub fn client_installed_local_execution_context_cid(
+  authority_scope_cid : String,
+  digest : (Bytes) -> Bytes,
+) -> String {
+  let wire = "{\"version\":\"actql-installed-local-context/0.1\",\"authority_scope_cid\":" +
+    Json::string(authority_scope_cid).stringify() +
+    "}"
+  "sha256:" + @sha.hex_bytes(digest(@utf8.encode(wire)))
+}
+
+///|
 fn emit_client_prepared_invocation_body(
   template_cid : String,
   plan_cid : String,

@@ -3,6 +3,7 @@
 struct NativeSavedResultWriteAttempt {
   database : @sqlite.Database
   changes : FixedArray[@host.ClientJournalPhysicalMutation]
+  confirm_clock : (() -> Unit)?
   mut observed : Bool
 }
 
@@ -36,7 +37,7 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
   commit_cause : (NativeClientRunJournalIssue) -> Cause,
   return_cause : (Issue) -> Cause?,
   delivery_reservation~ : (String, Int64)? = None,
-  delivery_clock~ : @host.ClientJournalPhysicalWritePlan? = None,
+  delivery_clock~ : (@host.ClientJournalPhysicalWritePlan, () -> Unit)? = None,
   delivery_deletion~ : @host.LocalSDKDeliveryDeletionFence? = None,
 ) -> @host.ClientJournalCommitObservation[
   Mark,
@@ -46,23 +47,26 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
 ] {
   let original_database : Ref[@sqlite.Database?] = Ref(None)
   let commit_failure : Ref[NativeClientRunJournalIssue?] = Ref(None)
-  let write_plan = match delivery_clock {
-    Some(clock) if plan.mutations
+  let (write_plan, confirm_clock) = match delivery_clock {
+    Some((clock, confirm)) if plan.mutations
       .iter()
       .any(mutation => {
         mutation.target.namespace_name ==
         @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
       }) =>
-      @host.ClientJournalPhysicalWritePlan::{
-        guards: FixedArray::from_array(
-          plan.guards.iter().concat(clock.guards.iter()).collect(),
-        ),
-        mutations: FixedArray::from_array(
-          clock.mutations.iter().concat(plan.mutations.iter()).collect(),
-        ),
-        exact_replacement: plan.exact_replacement,
-      }
-    _ => plan
+      (
+        @host.ClientJournalPhysicalWritePlan::{
+          guards: FixedArray::from_array(
+            plan.guards.iter().concat(clock.guards.iter()).collect(),
+          ),
+          mutations: FixedArray::from_array(
+            clock.mutations.iter().concat(plan.mutations.iter()).collect(),
+          ),
+          exact_replacement: plan.exact_replacement,
+        },
+        Some(confirm),
+      )
+    _ => (plan, None)
   }
   let outcome = compare_exchange_native_journal_plan(
     write => {
@@ -86,7 +90,12 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
     delivery_deletion~,
   )
   match outcome {
-    @host.Committed(_) => Committed(None)
+    @host.Committed(_) => {
+      if confirm_clock is Some(confirm) {
+        confirm()
+      }
+      Committed(None)
+    }
     @host.Conflict(issue) => Conflict(issue)
     @host.DefinitelyNotCommitted(issue) => DefinitelyNotCommitted(issue)
     @host.Unavailable(issue) => Unavailable(issue)
@@ -100,7 +109,12 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
         DefinitelyNotCommitted(commit_issue(issue))
       } else {
         OutcomeUnknown(
-          Some({ database, changes: plan.mutations, observed: false, }),
+          Some({
+            database,
+            changes: plan.mutations,
+            confirm_clock,
+            observed: false,
+          }),
           cause,
         )
       }
@@ -135,6 +149,9 @@ pub fn[Mark, Evidence, Cause] read_native_saved_result_attempt(
   if observed is Err(_) {
     attempt.observed = false
   }
+  if observed is Ok(true) && attempt.confirm_clock is Some(confirm) {
+    confirm()
+  }
   observed.map_err(cause => SavedResultStorageFailure(storage_cause(cause)))
 }
 
@@ -155,7 +172,7 @@ struct NativeSavedResultEvidence {
   max_bytes : Int64
   request_scope : String
   maximum_scopes : Int64
-  clock : @host.ClientJournalPhysicalWritePlan?
+  clock : (String, String, @host.ClientJournalPhysicalWritePlan)?
   deletion : @host.LocalSDKDeliveryDeletionFence
 }
 
@@ -223,7 +240,10 @@ pub fn[Cause] bind_native_saved_result_ports(
           delivery_reservation=Some(
             (evidence.request_scope, evidence.maximum_scopes),
           ),
-          delivery_clock=evidence.clock,
+          delivery_clock=evidence.clock.map(clock => {
+            let (key, at, plan) = clock
+            (plan, () => store.publication_clocks().confirm(key, at))
+          }),
           delivery_deletion=Some(evidence.deletion),
         )
       },

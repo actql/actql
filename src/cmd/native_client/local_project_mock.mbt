@@ -634,7 +634,15 @@ fn local_command_project_environment(
     guard capture is Some(capture) else {
       stop("LocalProjectBindingsUnavailable")
     }
-    return model.checked_environment(original, base, capture, settings)
+    let environment = model.checked_environment(
+      original, base, capture, settings,
+    )
+    local_project_report_connection(
+      project.profile,
+      "LOCAL",
+      settings.connection,
+    )
+    return environment
   }
   guard project.mock_declarations is Some(mock) else { return base }
   let source = match mock.prepare_source_environment(base) {

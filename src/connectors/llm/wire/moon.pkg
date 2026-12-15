@@ -1,0 +1,11 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/decode_core" @decode,
+  "actql/actql/encode_core" @encode,
+}
+
+import {
+  "actql/actql/source_value" @source,
+  "moonbitlang/core/json",
+} for "wbtest"

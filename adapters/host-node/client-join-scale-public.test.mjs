@@ -44,20 +44,24 @@ for(const [count,duplicate,composed] of [[51,false,false],[1000,false,false],[10
  });
 }
 
-test('durable Local waits for and reopens a saved 100000-row captured result', async () => {
- const directory = await mkdtemp(join(tmpdir(), 'actql-public-captured-result-'));
- const installation = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory}};
+function capturedResultProgram(rightRows, fields) {
  const values = (as, name, count) => ({
   as, values: {schema: {[name]: type}, rows: Array.from({length: count}, () => ({[name]: 1}))},
  });
- const program = {version: 'actql/0.1', id: 'captured-result-read', stages: [{
+ return {version: 'actql/0.1', id: 'captured-result-read', stages: [{
   id: 'main', inputs: {}, steps: [
    values('left_rows', 'x', 100),
-   values('right_rows', 'y', 1000),
-   {as: 'joined', from: 'left_rows', cross_join: {with: 'right_rows', select: {x: 'left.x'}}},
+   values('right_rows', 'y', rightRows),
+   {as: 'joined', from: 'left_rows', cross_join: {with: 'right_rows', select: Object.fromEntries(fields.map(name => [name, 'left.x']))}},
   ],
-  results: {rows: {from: 'joined', fields: ['x']}},
+  results: {rows: {from: 'joined', fields}},
  }], results: {answer: {from: {stage: 'main', result: 'rows'}}}};
+}
+
+test('durable Local waits for and reopens a saved 100000-row captured result', async () => {
+ const directory = await mkdtemp(join(tmpdir(), 'actql-public-captured-result-'));
+ const installation = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory}};
+ const program = capturedResultProgram(1000, ['x']);
  let client;
  let completed = false;
  try {
@@ -81,5 +85,42 @@ test('durable Local waits for and reopens a saved 100000-row captured result', a
   assertCurrent(coherence);
   if (completed) await rm(directory, {recursive: true, force: true});
   else console.error(JSON.stringify({failedCapturedResultStateDir: directory}));
+ }
+});
+
+test('durable Local reports the original publication capacity refusal after reopening', async () => {
+ const directory = await mkdtemp(join(tmpdir(), 'actql-public-publication-capacity-'));
+ const retainedBytes = 96 * 1024 * 1024;
+ const installation = {mode: 'local', owner: 'local', durability: 'durable',
+  installation: {directory, requestMemory: {retainedBytes, executionBytes: 512 * 1024 * 1024}}};
+ const program = capturedResultProgram(180, Array.from({length: 15}, (_, index) => `c${index}`));
+ let client;
+ let completed = false;
+ try {
+  client = await connect(installation);
+  const run = await client.startSource(JSON.stringify(program), {format: 'json'});
+  const status = await run.wait({signal: AbortSignal.timeout(120000)});
+  assert.equal(status.status, 'failed');
+  assert.equal(status.result_available, false);
+  assert.equal(status.control.physical_stop, 'confirmed');
+  assert.equal(status.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+  const refusal = /^Publication capacity exceeded: retained_bytes limit \(requested (\d+) additional bytes, (\d+) bytes available, limit (\d+) bytes\)$/u.exec(status.terminal_error.message);
+  assert.ok(refusal, status.terminal_error.message);
+  const [, requested, available, limit] = refusal;
+  assert.ok(Number(requested) > Number(available));
+  assert.equal(Number(limit), retainedBytes);
+  const ref = run.ref;
+  await client.close();
+  client = undefined;
+  client = await connect(installation);
+  const restored = await client.attach(ref);
+  assert.deepEqual(restored.ref, ref);
+  assert.deepEqual(await restored.status(), status);
+  completed = true;
+ } finally {
+  if (client) await client.close();
+  assertCurrent(coherence);
+  if (completed) await rm(directory, {recursive: true, force: true});
+  else console.error(JSON.stringify({failedPublicationCapacityStateDir: directory}));
  }
 });

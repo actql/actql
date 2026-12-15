@@ -775,3 +775,33 @@ test "Effect Direct source coordinate bridge emits real JavaScript arrays" {
   let expected : FixedArray[FixedArray[Int32]] = [[0, 0, 0, 0], [1, 0, 1, 1]]
   assert_eq(coordinates, expected)
 }
+
+///|
+test "captured Content reserves its original bytes without consuming Model quantities" {
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 0,
+    transfer_bytes: 0L,
+    retained_bytes: 49424L,
+    execution_bytes: 53264L,
+  }).unwrap()
+  @resources.configure_quantities(ledger, {
+    tokens: 1L,
+    cost_units: 1L,
+    duration_ms: 1L,
+  }).unwrap()
+  let original = @resources.quantity_usage(ledger)
+  let reservation = client_program_reserve_captured_content_workspace(
+    ledger, 4096, 0,
+  ).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 49424L)
+  assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 53264L)
+  assert_true(@resources.quantity_usage(ledger) == original)
+  assert_true(
+    client_program_reserve_captured_content_workspace(ledger, 4096, 0)
+    is Err(@resources.AttemptLimit),
+  )
+  client_program_release_captured_content_workspace(ledger, reservation).unwrap()
+  assert_true(@resources.quantity_usage(ledger) == original)
+}

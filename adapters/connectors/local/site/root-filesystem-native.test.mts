@@ -575,15 +575,20 @@ const limits=Object.freeze({maxEntries:16,maxDepth:4,maxPathBytes:256,maxFiles:8
 const listingLimits = Object.freeze({maxExaminedBytes: 256, maxDurationMs: 30000});
 test('actual Local consumer lists original files and pins exact content version through its same Root',async()=>{
   const path=directory('consumer');mkdirSync(join(path,'inbound'));
-  const bytes=Buffer.from('\uFEFForiginal e\u0301\n');writeFileSync(join(path,'inbound','one.txt'),bytes);
+  const bytes=Buffer.from('\uFEFForiginal e\u0301\n'.repeat(5000));writeFileSync(join(path,'inbound','one.txt'),bytes);
   writeFileSync(join(path,'empty.txt'),'');
   const outside=directory('consumer-outside');writeFileSync(join(outside,'secret'),'not in root');
   symlinkSync(outside,join(path,'not-a-descendant'));
-  const filesystem=openLocalFileRoot({moon: fileRuntime, native,path,assertCurrent(){}});
+  const shortReads = {...native, fileRootRead(file: unknown, offset: number, length: number) {
+    return native.fileRootRead(file, offset, Math.min(length, 4096));
+  }};
+  const filesystem=openLocalFileRoot({moon: fileRuntime, native: shortReads,path,assertCurrent(){}});
   const listing=filesystem.openReader({limits,assertCurrent(){}}),rows: FileObservation[] = [];
   try {
     await listing.list({...listingLimits,contentVersion:true,onFile(row){rows.push(row);}});
     assert.deepEqual(rows.map(row=>row.path).sort(),['empty.txt','inbound/one.txt']);
+    assert.equal(rows.find(row=>row.path==='empty.txt')?.version,
+      'sha256:'+createHash('sha256').digest('hex'));
     const original=rows.find(row=>row.path==='inbound/one.txt')!;
     assert.equal(original.version,'sha256:'+createHash('sha256').update(bytes).digest('hex'));
     assert.equal(original.metadata.size,BigInt(bytes.length));
@@ -595,7 +600,46 @@ test('actual Local consumer lists original files and pins exact content version 
       assert.equal(content.close().pending,false);
       assert.deepEqual(observed.bytes,bytes,'copied returned data survives acknowledged physical Reader close');
     } finally {assert.equal(content.close().pending,false);}
+    const metadataListing=filesystem.openReader({limits,assertCurrent(){}}),metadataRows: FileObservation[] = [];
+    try {
+      await metadataListing.list({...listingLimits,onFile(row){metadataRows.push(row);}});
+    } finally {assert.equal(metadataListing.close().pending,false);}
+    const metadataReader=filesystem.openReader({limits,assertCurrent(){}});
+    try {
+      const observed=await metadataReader.read(original.path);
+      const {size,modifiedSeconds,modifiedNanos}=observed.metadata;
+      const metadataWire=JSON.stringify({size:String(size),modifiedSeconds:String(modifiedSeconds),
+        modifiedNanos:String(modifiedNanos)});
+      assert.equal(observed.version,'sha256:'+createHash('sha256').update(metadataWire).digest('hex'));
+      assert.equal(metadataRows.find(row=>row.path===original.path)?.version,observed.version);
+      assert.deepEqual(observed.bytes,bytes);
+    } finally {assert.equal(metadataReader.close().pending,false);}
   } finally {assert.equal(listing.close().pending,false);assert.equal(filesystem.close().pending,false);}
+});
+
+test('Local File content read rejects an empty or oversized chunk after progress', async () => {
+  const path = directory('invalid-content-chunk');
+  writeFileSync(join(path, 'input.txt'), 'abcdef');
+  const faults = {
+    empty: () => Buffer.alloc(0),
+    oversized: (length: number) => Buffer.alloc(length + 1),
+  };
+  for (const [mode, invalid] of Object.entries(faults)) {
+    const attempts: Array<[number, number]> = [];
+    const selected = {...native, fileRootRead(file: unknown, offset: number, length: number) {
+      attempts.push([offset, length]);
+      return offset === 0 ? native.fileRootRead(file, offset, 2) : invalid(length);
+    }};
+    const filesystem = openLocalFileRoot({moon: fileRuntime, native: selected, path, assertCurrent() {}});
+    const reader = filesystem.openReader({limits, assertCurrent() {}});
+    try {
+      await assert.rejects(reader.read('input.txt', {contentVersion: true}), {code: 'LocalFileChanged'}, mode);
+      assert.deepEqual(attempts, [[0, 6], [2, 4]], mode);
+    } finally {
+      assert.equal(reader.close().pending, false);
+      assert.equal(filesystem.close().pending, false);
+    }
+  }
 });
 
 test('actual Local enumeration charges examined names with no emitted file', async () => {

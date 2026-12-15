@@ -12,6 +12,7 @@ type InvocationPorts = {authorization: unknown; credential?: unknown; callResour
 type TransportRequest = Parameters<typeof ownHttpRequest>[0] & {
   operation?: unknown; responseHeaders?: unknown; maxRequestBytes?: unknown; maxResponseBytes?: unknown;
   bodyBytes?: unknown; bodyMediaType?: unknown; responseCustody?: unknown;
+  beginPhysicalAttempt?: () => void;
 };
 type ScopedOperation = TransportRequest & InvocationPorts;
 type InstalledLimits = Readonly<{maxRequestBytes: number; maxResponseBytes: number; maxTargetBytes?: number}>;
@@ -159,6 +160,7 @@ function invokeCredentialRequest({
   maxRequestBytes,
   maxResponseBytes,
   responseCustody,
+  beginPhysicalAttempt,
 }: TransportRequest, {authorization, credential, callResource, signal}: InvocationPorts,
   installedOperation?: string, installedLimits?: InstalledLimits) {
   if (installedLimits !== undefined) {
@@ -199,6 +201,7 @@ function invokeCredentialRequest({
     // Forward the SAME Source-owned holder. The physical Resource validates
     // and retains it before its late current/Journal/outcome boundaries.
     ...(responseCustody === undefined ? {} : {responseCustody}),
+    ...(beginPhysicalAttempt === undefined ? {} : {beginPhysicalAttempt}),
     returnRejectedResponse: true,
     signal,
   });

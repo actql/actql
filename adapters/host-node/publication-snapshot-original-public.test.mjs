@@ -18,9 +18,9 @@ before(async()=>{
  loader=registerHooks({load(url,context,next){
   const loaded=next(url,context);if(url!==target)return loaded;
   const original=String(loaded.source);
-  const begin='        const snapshot = checked(moon.clientProgramBeginSnapshot(publication, output));';
-  assert.equal(original.split(begin).length,2,'one exact typed snapshot issuer seam');
-  const source=original.replace(begin,`        const snapshot = checked(globalThis[Symbol.for('actql.test.snapshot-original')].begin(moon,publication,output));\n        await globalThis[Symbol.for('actql.test.snapshot-original')].afterBegin(snapshot);`);
+  const begin = /\bmoon\.clientProgramBeginSnapshot\(/gu;
+  assert.equal([...original.matchAll(begin)].length, 1, 'one typed snapshot issuer call');
+  const source = original.replace(begin, `await globalThis[Symbol.for('actql.test.snapshot-original')].begin(moon, `);
   console.log(JSON.stringify({testInstrumentation:'snapshot-original-negative',path:target,originalSha256:createHash('sha256').update(original).digest('hex'),instrumentedSha256:createHash('sha256').update(source).digest('hex')}));
   return {...loaded,source};
  }});
@@ -36,11 +36,17 @@ test('two live equal-CID outputs cannot cross original publication owners', {tim
  let db=await open({stateDir}),success=false,first,releaseFirst;
  const held=new Promise(resolve=>{releaseFirst=resolve;});let calls=0,foreignRejected=0;
  globalThis[hookKey]={
-  begin(moon,publication,output){
+  async begin(moon,publication,output){
    calls++;
    const schema=checked(moon.strategyHostOutputExportResultSchemaCid(output));
    const relation=checked(moon.strategyHostOutputExportLogicalRelationCid(output));
-   if(first===undefined){const result=moon.clientProgramBeginSnapshot(publication,output);first={publication,output,snapshot:checked(result),schema,relation};return result;}
+   if (first === undefined) {
+    const result = moon.clientProgramBeginSnapshot(publication, output);
+    checked(result);
+    first = {publication, output, schema, relation};
+    await held;
+    return result;
+   }
    assert.notEqual(publication,first.publication);assert.notEqual(output,first.output);
    assert.equal(schema,first.schema);assert.equal(relation,first.relation);
    try{
@@ -51,7 +57,6 @@ test('two live equal-CID outputs cannot cross original publication owners', {tim
     const own=moon.clientProgramBeginSnapshot(publication,output);checked(own);return own;
    }finally{releaseFirst();}
   },
-  async afterBegin(snapshot){if(snapshot===first.snapshot)await held;},
  };
  try{
   const count=1000;

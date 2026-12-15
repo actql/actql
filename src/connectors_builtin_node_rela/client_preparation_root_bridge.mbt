@@ -3477,11 +3477,25 @@ pub fn client_program_read_request_explanation(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  execution_decisions : @client_local_host.ClientRequestExplanationDecisions?,
 ) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue] {
   @client_local_host.read_request_explanation_view(
-    parent, input, definition_wire, plan_wire, plan_view_wire, facts_wire, program_cid,
-    parameters_cid, namespace_id, authority_scope_cid, definition_cid, stored_bytes,
-    max_bytes, max_nodes, max_depth,
+    parent,
+    input,
+    definition_wire,
+    plan_wire,
+    plan_view_wire,
+    facts_wire,
+    program_cid,
+    parameters_cid,
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    stored_bytes,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    execution_decisions~,
   )
 }
 

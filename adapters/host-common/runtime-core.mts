@@ -140,6 +140,7 @@ type TokenTable<Value> = WeakMap<object, Value> & {
 // Scalar arguments and returns follow the generated Common ABI. Nominal
 // Core originals and boxed tagged values stay opaque at this boundary.
 type DirectCommonBindings = Readonly<{
+  clientInstalledLocalExecutionContextCid(authorityScopeCid: string): string;
   clientProgramCaptureRunObservation(compiled: unknown, definition: unknown): unknown;
   clientProgramAcknowledgeOriginalExplanationCapture(original: unknown): unknown;
   clientProgramAcquiredEffectCatalogBodies(value: unknown, max_bytes: number, max_nodes: number,
@@ -1140,6 +1141,9 @@ function publicationControl(moon: RuntimeBindings) {
     ...contentInferenceControls,
     ...runPlanControls,
     ...inferAdmissionControls,
+    installedLocalExecutionContextCid(authorityScopeCid: string) {
+      return moon.clientInstalledLocalExecutionContextCid(authorityScopeCid);
+    },
     prepareCheckedClientCompiledRun(checkedProgram: unknown, kind: string, policy: CompilationPolicy, inferGraph?: unknown, compilationOriginal?: unknown) {
       if (!['values', 'tasks', 'infer', 'serialization'].includes(kind)) {
         throw new TypeError('Invalid Client compilation profile');
@@ -1334,10 +1338,11 @@ function publicationControl(moon: RuntimeBindings) {
     },
     withNodeCapturedTaskJournalOriginals<Value extends SynchronousRuntimeData>(
       compiled: CompiledRun, definition: unknown, use: (compiled: object, definition: object) => Value,
+      kind: 'tasks' | 'serialization' = 'tasks',
     ): Value {
       const value = compiledRunTokens.get(compiled);
       const originalDefinition = token(definition);
-      if (compiled.kind !== 'tasks' || typeof value !== 'object' || value === null ||
+      if (compiled.kind !== kind || typeof value !== 'object' || value === null ||
           typeof originalDefinition !== 'object' || originalDefinition === null) {
         throw new TypeError('Foreign Client captured Task original');
       }

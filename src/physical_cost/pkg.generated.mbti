@@ -10,6 +10,8 @@ pub fn assess_serial(Int32, Array[SerialEstimateLine], Int32) -> Result[Duration
 
 pub fn choose_serial(Array[DurationEstimate], Array[Int32]?, Int32, before? : (Int32, Int32) -> Bool) -> Result[CostChoice, CostIssue]
 
+pub fn estimate_task_resource_peaks(Array[TaskResourcePhase]) -> TaskResourcePeaks
+
 pub fn evaluate_rate_schedule(RateSchedule, Int64?, Int64?, Int64?) -> Result[Array[SerialEstimateLine], RateIssue]
 
 pub fn prepare_rate_schedule(Int32, Array[WorkRate], Int32) -> Result[RateSchedule, RateIssue]
@@ -45,6 +47,11 @@ pub(all) enum DurationEstimate {
   Unknown
 }
 
+pub(all) struct EstimatedResourceBuffer {
+  count : Int64?
+  bytes_per_item : Int64?
+}
+
 #derive(Eq, @debug.Debug)
 pub enum RateIssue {
   InvalidQuantity
@@ -58,6 +65,17 @@ type RateSchedule
 pub(all) struct SerialEstimateLine {
   work_slots : Array[Int32]
   milliseconds : Int64?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TaskResourcePeaks {
+  memory_bytes : Int64?
+  temporary_disk_bytes : Int64?
+}
+
+pub(all) struct TaskResourcePhase {
+  memory : Array[EstimatedResourceBuffer]
+  temporary_disk : Array[EstimatedResourceBuffer]
 }
 
 pub(all) struct WorkRate {

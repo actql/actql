@@ -216,7 +216,10 @@ fn advance_reconciled_raw_usage_owned(
           NativeUsage(child)
         })
       } else {
-        start_chat_envelope_decode(response.body, limits).map(child => {
+        guard portable_generation_http_profile_mode(profile) is Some(mode) else {
+          return finish_reconciled_raw_usage(call, raw, Err(RequestIdentity))
+        }
+        start_chat_envelope_decode(response.body, limits, mode~).map(child => {
           ChatUsage(child)
         })
       }

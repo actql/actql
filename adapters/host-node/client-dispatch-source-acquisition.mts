@@ -211,7 +211,7 @@ type KeyedPorts<Ref> = Pick<LookupHostInputs, 'registry' | 'values' | 'fragment'
       retainExecution(child: KeyedChild): void;
     }>): LookupInput['keyedContent'];
   }>;
-  store: object;
+  capturedContentStore(): object | PromiseLike<object>;
   step(name: 'acquisition_started' | 'acquisition_completed',
     fields: Readonly<{ref: Ref; kind: 'direct' | 'keyed'; resourceUsage: unknown}>): unknown;
   resourceUsage(ledger: unknown): unknown;
@@ -222,7 +222,7 @@ type KeyedPorts<Ref> = Pick<LookupHostInputs, 'registry' | 'values' | 'fragment'
   retainedRelationOutput: boolean;
 }>;
 
-export function createClientDispatchKeyedAcquisition<Ref>({moon, control, runContent, store,
+export function createClientDispatchKeyedAcquisition<Ref>({moon, control, runContent, capturedContentStore,
   registry, values, fragment, ordered, step, resourceUsage, now, authorityScopeCid,
   namespaceId, storeAuthorityCid, retainedRelationOutput}: KeyedPorts<Ref>) {
   async function acquireKeyedSources(entry: KeyedEntry<Ref>, preparedProgram: unknown,
@@ -288,10 +288,14 @@ export function createClientDispatchKeyedAcquisition<Ref>({moon, control, runCon
       signal: entry.abort.signal, ledger}));
     const left = checked(moon.clientProgramKeyedCaptureLeftRead(acquisition,
       captured.capture.source()));
-    const keyedContent = !capturedContent ? undefined : runContent!.captureKeyed({
+    entry.abort.signal.throwIfAborted();
+    const captureStore = capturedContent ? await capturedContentStore() : undefined;
+    entry.abort.signal.throwIfAborted();
+    const keyedContent = captureStore === undefined ? undefined : runContent!.captureKeyed({
       preparedProgram, plan: acquired, acquisition, ledger, maxBytes: capacity.maxBytes, maxWork: capacity.maxWork,
       sourceBinding: keyedAdapter.keyedRecoveryBinding!(preparedKeyed!),
-      store, principalId, signal: entry.abort.signal, retainExecution: child => children.push(child)});
+      store: captureStore, principalId, signal: entry.abort.signal,
+      retainExecution: child => children.push(child)});
     const lookup = await open('keyed', () => keyedAdapter.openKeyedLookup({preparedProgram,
       keyedAcquisition: acquisition, left, ledger, signal: entry.abort.signal,
       originalCapture: captured.capture, keyedContent,

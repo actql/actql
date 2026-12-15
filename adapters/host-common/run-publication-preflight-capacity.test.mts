@@ -154,6 +154,7 @@ test(`timed ${kind} publication reaches the existing preflight with original con
     publicationPreflightValid(admission: unknown, run: unknown) {
       assert.equal(admission, compiled.admission); assert.equal(run, definition); return true;
     },
+    installedLocalExecutionContextCid() {assert.fail('a retained invocation does not recalculate its context');},
     resultPublicationContractByteBounds: () => [10, 10, 10, 10],
   };
   const publicationOriginal = {};

@@ -240,9 +240,9 @@ fn window_sized_task_cid(count : Int32) -> String {
 fn window_sized_profile(count : Int32) -> @environment.ModelResponseProfile {
   let profile_cid = match count {
     4 =>
-      "sha256:1bd10cad38cb5dad9463cc27bd6c8b0b05a5b54573870cecafaaf118f8859681"
+      "sha256:8eb73811268baa6574bfe6e6a1c4414e83571ff86920b7e6764d200d7e2d36ed"
     5 =>
-      "sha256:7fe1f5ebd535252976de21af8e3249d94baad47ce3364fa9f017f684d9fad0ef"
+      "sha256:85a30c0a026020c22f991b637c57191c17b3462bf0c9460a1ca2dadd3158b22e"
     _ => abort("this independent fixture selects four or five items only")
   }
   async_response_profile(task_cid=window_sized_task_cid(count), profile_cid~)

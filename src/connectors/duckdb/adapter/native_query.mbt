@@ -6,6 +6,7 @@ pub(all) enum NativeQueryIssue {
   UnsupportedShape
   UnsupportedPredicate
   UnsupportedField
+  Pushdown(@environment.PushdownResidualReason)
   InvalidIdentifier
   Lowering(@lower.KernelIssue)
   Parameter(ValueIssue)
@@ -98,6 +99,7 @@ pub fn compile_native_filter_select_prefix(
   database_schema : String,
   table : String,
   limits : NativeQueryLimits,
+  pushdown~ : (@sourcequery.SourceAcquisition, @environment.SourcePushdown?)? = None,
 ) -> Result[NativeQuery, NativeQueryIssue] {
   if @lower.sequence_count(sequence) != 2 {
     return Err(UnsupportedShape)
@@ -109,6 +111,7 @@ pub fn compile_native_filter_select_prefix(
     limits,
     None,
     owned_prefix=true,
+    pushdown~,
   )
 }
 
@@ -120,6 +123,7 @@ fn compile_native_filter_select_base(
   limits : NativeQueryLimits,
   occurrence : (String, String)?,
   owned_prefix~ : Bool = false,
+  pushdown~ : (@sourcequery.SourceAcquisition, @environment.SourcePushdown?)? = None,
 ) -> Result[NativeQuery, NativeQueryIssue] {
   if limits.max_entries < 0 || limits.max_sql_bytes < 0 {
     return Err(InvalidLimits)
@@ -241,6 +245,41 @@ fn compile_native_filter_select_base(
         value: Null,
       }
     _ => return Err(UnsupportedPredicate)
+  }
+  // An explicitly empty operation list keeps the existing two-receipt Query
+  // proof for this prefix. A declared operation is admitted through the shared
+  // assessment even when the Source supports the two-receipt Query as well.
+  if pushdown is Some((source, declaration)) &&
+    !(declaration is Some(declared) &&
+    @environment.pushdown_operation_count(declared.contract) == 0) {
+    guard @lower.preparation_input_schema(preparation, 0) is Some(input_schema) else {
+      return Err(UnsupportedShape)
+    }
+    let capability = native_filter_select_capability(
+      declaration, input_schema, expression,
+    )
+    guard @planning.assess_checked_source_pushdown(
+        source,
+        owner,
+        Some(capability),
+        {
+          work: limits.expressions.max_work,
+          bindings: limits.max_entries,
+          name_bytes: limits.max_sql_bytes,
+          expression: limits.expressions,
+        },
+      )
+      is Ok(assessment) &&
+      assessment.operations.length() >= 2 else {
+      return Err(UnsupportedShape)
+    }
+    for index in 0..<2 {
+      match assessment.operations[index].decision {
+        Exact => ()
+        Residual(reason) => return Err(Pushdown(reason))
+        Prefilter => return Err(Pushdown(SemanticMismatch))
+      }
+    }
   }
   let output = { builder: StringBuilder(), remaining: limits.max_sql_bytes, }
   try {

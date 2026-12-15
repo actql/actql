@@ -1,8 +1,11 @@
 import {hostBundleInput} from './fixtures/connector-bundle-inputs.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {admitDeclaredList, checkDeclaredReadRequests} from './connector-declared-list.mjs';
 import {installStrategyContributions} from '../adapters/connectors-builtin/strategy.generated.mjs';
 import '../adapters/host-node/installation.test.mjs';
 import type {localStrategyContribution} from '../adapters/local-node/strategy-bundle.mjs';
@@ -11,6 +14,48 @@ import type {localStrategyContribution} from '../adapters/local-node/strategy-bu
 type FixtureInstaller = (moon: object, setup: unknown, checked: (value: unknown) => unknown,
   options?: unknown) => ReturnType<typeof installStrategyContributions>;
 type LocalContribution = ReturnType<typeof localStrategyContribution> & {finish?: never};
+
+test('declared lists reserve cursor parameters and accept only typed projection slots', () => {
+  const read = (path: string) => admitDeclaredList(JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')));
+  const notion = read('../src/connectors/notion/user-list-request.json');
+  const slack = read('../src/connectors/slack/conversations-list.json');
+  assert.deepEqual(notion.pagination.flag, ['has_more']);
+  assert.equal(slack.pagination.flag, undefined);
+  assert.throws(() => admitDeclaredList({
+    ...notion, read: {...notion.read, fixed: [['start_cursor', 'replacement']]},
+  }), /InvalidDeclaredListSourceDefinition/u);
+  assert.throws(() => admitDeclaredList({
+    ...slack, fields: [...slack.fields, {name: 'unsupported', type: 'string', nullable: true, derived: 'someFunction()'}],
+  }), /InvalidDeclaredListSourceDefinition/u);
+});
+
+test('declared read requests bind query parameters through checked typed slots', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-declared-reads-'));
+  const input = join(directory, 'read-requests.json');
+  const output = join(directory, 'read_requests.generated.mbt');
+  const definition = {method: 'GET', path: '/records/{id}', query: [['archived', 'false']],
+    queryInPath: false, parameters: [{name: 'limit', optional: false}, {name: 'after', optional: true}]};
+  try {
+    writeFileSync(input, JSON.stringify({records: definition}));
+    checkDeclaredReadRequests(input, output, true);
+    checkDeclaredReadRequests(input, output, false);
+    const generated = readFileSync(output, 'utf8');
+    assert.match(generated, /parameter_0 : String,/u);
+    assert.match(generated, /parameter_1 : String\?,/u);
+    for (const invalid of [
+      {...definition, parameters: [{name: 'archived', optional: false}]},
+      {...definition, parameters: [{name: 'limit', optional: 'runtimeExpression()'}]},
+      {...definition, queryInPath: true},
+      {...definition, path: '/records/{id}/../escape'},
+    ]) {
+      writeFileSync(input, JSON.stringify({records: invalid}));
+      assert.throws(() => checkDeclaredReadRequests(input, output, true), /InvalidDeclaredReadRequests/u);
+      assert.equal(readFileSync(output, 'utf8'), generated);
+    }
+  } finally {
+    rmSync(directory, {recursive: true, force: true});
+  }
+});
 
 test('Node installation touches only the configured module subset', async () => {
   const setup = {};

@@ -167,6 +167,7 @@ pub fn[I] prepare_request_keyed_content_plan(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   workspace : @execution.ExecutionCapacity?,
+  installed_captured_references~ : Bool = false,
 ) -> ClientInstalledManagedKeyedPreparation raise ClientRequestProgramPlanIssue {
   guard owner.phase == ContentPlanReserved &&
     owner.input is Some(original) &&
@@ -219,6 +220,18 @@ pub fn[I] prepare_request_keyed_content_plan(
         is Some(bytes) else {
         return Err(Preparation(Policy))
       }
+      let output_controls = if installed_captured_references {
+        request_serialization_output_execution_controls +
+        terminal_result_construction
+      } else {
+        0L
+      }
+      guard @execution.checked_preparation_add_product(
+          bytes, output_controls, 1L,
+        )
+        is Some(bytes) else {
+        return Err(Preparation(Policy))
+      }
       reserve_request_domain_graph_construction(owner, input, prepared, bytes) catch {
         issue => return Err(issue)
       }
@@ -260,7 +273,22 @@ pub fn[I] prepare_request_keyed_content_plan(
         None => return Err(Installed(Unsupported))
         Some(value) => value
       }
-      guard serialization_prefix_provider(
+      // This constructor is entered by the installed Run's original
+      // bounded capture owner. A foreign graph or unsupported shape continues
+      // with the original workspace through the same resource admission.
+      let bounded_output = if installed_captured_references {
+        client_keyed_serialization_output_demand(
+          component,
+          keyed,
+          direct,
+          client_terminal_serialization_workspace_limits(),
+          @publication_host.client_captured_content_reference_node_limit(),
+        )
+      } else {
+        None
+      }
+      let output_demand = bounded_output.map(bound => bound.0)
+      guard prepare_client_acquired_serialization_prefix(
           prepared,
           task,
           step,
@@ -268,14 +296,66 @@ pub fn[I] prepare_request_keyed_content_plan(
           contracts.original.values_body,
           contracts.original.fragment_body,
           contracts.original.ordered_body,
-          execution,
-          measurement,
-          acquired=true,
         )
-        is Some((sequence, provider, prefix_capacity)) else {
+        is Some(sequence) else {
         return Err(Installed(Unsupported))
       }
-      let capacity = match workspace {
+      let finite_prefix = match bounded_output {
+        Some((_, rows)) =>
+          client_keyed_serialization_prefix_nodes(
+            sequence,
+            keyed,
+            step,
+            rows,
+            @publication_host.client_captured_content_reference_node_limit(),
+          ).map(nodes => (rows, nodes))
+        None => None
+      }
+      let (execution, measurement) = match finite_prefix {
+        Some((rows, nodes)) =>
+          (
+            {
+              ..execution,
+              rows: {
+                ..execution.rows,
+                max_rows: Int32::min(execution.rows.max_rows, rows),
+                input_values: {
+                  ..execution.rows.input_values,
+                  max_nodes: Int32::min(
+                    execution.rows.input_values.max_nodes,
+                    nodes,
+                  ),
+                },
+                output_values: {
+                  ..execution.rows.output_values,
+                  max_nodes: Int32::min(
+                    execution.rows.output_values.max_nodes,
+                    nodes,
+                  ),
+                },
+              },
+            },
+            {
+              ..measurement,
+              max_nodes: Int32::min(measurement.max_nodes, nodes),
+            },
+          )
+        None => (execution, measurement)
+      }
+      guard @local.local_bounded_relation_provider(
+          execution, measurement, sequence,
+        )
+        is Some(provider) &&
+        @local.managed_provider_capacity(provider, sequence)
+        is Some(prefix_capacity) else {
+        return Err(Installed(Unsupported))
+      }
+      let selected_workspace = if output_demand is Some(value) {
+        Some(value.capacity)
+      } else {
+        workspace
+      }
+      let capacity = match selected_workspace {
         None => prefix_capacity
         Some(workspace) =>
           match @execution.add_execution_capacity(prefix_capacity, workspace) {
@@ -283,7 +363,14 @@ pub fn[I] prepare_request_keyed_content_plan(
             Some(value) => value
           }
       }
-      let prefix = { sequence, provider, capacity, execution, measurement, }
+      let prefix = {
+        sequence,
+        provider,
+        capacity,
+        execution,
+        measurement,
+        output_demand,
+      }
       let selected = match
         prepare_installed_managed_keyed_content_owned(
           prepared,
@@ -305,6 +392,11 @@ pub fn[I] prepare_request_keyed_content_plan(
           @execution.execution_capacity_execution_bytes(capacity),
           Some(prefix),
           Some(requirement),
+          journal_parameters=if owner.native_parameters_ready {
+            Some(owner.native_parameters)
+          } else {
+            None
+          },
         ) {
         Err(issue) => return Err(Installed(issue))
         Ok(value) => value

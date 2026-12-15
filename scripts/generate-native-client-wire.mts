@@ -4,6 +4,7 @@ import {closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync} from
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {nativeCheckReportRules} from './client-check-report-rules.mjs';
+import {amountMicroPattern} from './interactive-run-control-contract.mjs';
 
 import type {CheckReportRules} from './client-check-report-rules.mjs';
 import type {project} from './generate-client-publication-wire.mjs';
@@ -158,6 +159,9 @@ export function nativeClientWire(schemas: Schemas, rules: ResponseRules, request
       else if (schema.pattern === '^(0|[1-9][0-9]*)$(?![\\s\\S])') lines.push(
         'if text.is_empty() || (text.length() > 1 && text[0] == \'0\') { return false }',
         'for character in text { if character < \'0\' || character > \'9\' { return false } }');
+      else if (schema.pattern === amountMicroPattern) lines.push(
+        'if text.length() > 19 { return false }',
+        'guard @scalar.read_decimal_int64(text) is Ok(number) && number >= 0L else { return false }');
       else if (schema.pattern !== undefined) throw new Error(`UnsupportedNativeWirePattern:${schema.pattern}`);
     } else if (schema.type === 'boolean') {
       lines.push('if !(value is True || value is False) { return false }');

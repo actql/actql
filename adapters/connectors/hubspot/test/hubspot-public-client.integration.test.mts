@@ -1,4 +1,4 @@
-// Actual public callers over source-qualified runtime loans, not a release gate.
+// Public SDK callers over source-qualified runtime loans.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {inspect} from 'node:util';
@@ -131,10 +131,12 @@ for (const entrance of ['Local', 'HTTPS']) test(
     const cleanup = f.observations.filter(([name]) => name === 'dispatch_cleanup_completed');
     assert.equal(cleanup.length, 1);
     const usage = (cleanup[0][1] as Readonly<{resourceUsage: ResourceUsage}>).resourceUsage;
-    assert.equal(usage.holdings, '2');
-    for (const field of ['heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes',
-      'reservedExecutionBytes', 'uncertainTransferBytes']) assert.equal(usage[field], '0', field);
-    assert(BigInt(usage.transferredBytes) > 0n);
+    assert.equal(usage.holdings, '0', 'dispatch cleanup returns all live holdings');
+    for (const field of ['reservedAttempts', 'liveReservations', 'liveDelegations',
+      'heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes', 'reservedExecutionBytes',
+      'uncertainTransferBytes']) assert.equal(usage[field], '0', field);
+    assert(BigInt(usage.peakRetentionBytes) > 0n, 'the original dispatch held input or output bytes');
+    assert(BigInt(usage.transferredBytes) > 0n, 'returning holdings preserves consumed transfer');
     if (entrance === 'Local') {
       await f.closeHost();
       const restartPath = join(f.root, 'original-host-restart.json');
@@ -166,3 +168,38 @@ for (const entrance of ['Local', 'HTTPS']) test(
     t.diagnostic(JSON.stringify({entrance, providerRequests: f.state.requests.length,
       sameRunLookup: true, repeatedRead: true, usage}));
   });
+
+test('public Local HubSpot uses the declared object request on both pages', async t => {
+  const f = await fixture(t, 'Local');
+  const original = f.state.onRequest!;
+  const cursor = 'opaque /+é';
+  const secondId = '9007199254740994';
+  let pages = 0;
+  f.state.onRequest = async (request, response) => {
+    if (!request.url?.startsWith('/crm/v3/objects/companies?')) return original(request, response);
+    const first = pages++ === 0;
+    response.writeHead(200, {'content-type': 'application/json'});
+    response.end(JSON.stringify({
+      results: [{id: first ? expected.id : secondId, archived: false,
+        properties: {amount: '9007199254740993.01', tags: 'a;b'}}],
+      ...(first ? {paging: {next: {after: cursor}}} : {}),
+    }));
+    return true;
+  };
+  const run = await f.client.startSource(source, {format: 'sql'});
+  const state = await run.wait({signal: AbortSignal.timeout(20000)});
+  assert.equal(state.status, 'succeeded', inspect(state, {depth: 8}));
+  assert.deepEqual(await run.result('records').all(), [expected, {...expected, id: secondId}]);
+  const requests = f.state.requests.map(({method, path}) => {
+    const url = new URL(path!, f.scope.resourceOrigin);
+    return [method, url.pathname, [...url.searchParams]];
+  });
+  const query = [['archived', 'false'], ['limit', '1'], ['properties', 'amount,tags']];
+  assert.deepEqual(requests, [
+    ['GET', '/account-info/v3/details', []],
+    ['GET', '/crm/v3/properties/companies', []],
+    ['GET', '/crm/v3/objects/companies', query],
+    ['GET', '/crm/v3/objects/companies', [...query, ['after', cursor]]],
+    ['GET', '/crm/v3/properties/companies', []],
+  ]);
+});

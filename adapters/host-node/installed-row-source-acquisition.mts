@@ -78,6 +78,7 @@ type ReadPagesInput = Readonly<{
   authorizationFor?(index: number): Promise<Authorization>;
   authorizeReadChild?(operation: string, index: number, occurrence: unknown,
     supplied?: unknown, signal?: AbortSignal): Promise<unknown>;
+  beginPhysicalAttempt?(): void;
   chargePage(body: Uint8Array): unknown;
   consumeObservation?: (charge: unknown) => unknown;
   consumeProjectedPage(page: unknown, options?: PageCharge): unknown;
@@ -98,6 +99,7 @@ type RowRuntime = RowRunOptions['moon'] & Parameters<typeof bindClientSourceOper
   clientProgramRowSourceBeginWithPageLimits(run: unknown, maxPageBytes: number, maxNodes: number,
     maxDepth: number, maxPageRows: number, maxCaptureRows: number, issuer: unknown): unknown;
   clientProgramRowSourceListingComplete(run: unknown): boolean;
+  clientProgramRowSourceBeginPhysicalAttempt(run: unknown): unknown;
   clientProgramRowSourceChargePage(run: unknown, body: Uint8Array): unknown;
   clientProgramRowSourceConsumeObservationCharge(run: unknown, charge: unknown): unknown;
   clientProgramRowSourceAcceptChargedProjectedPage(run: unknown, charge: unknown, page: unknown): unknown;
@@ -461,6 +463,9 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
           return Object.freeze({originalAuthorization:original,
             authorization:Object.freeze({...original,useId})});
         }} : {}),
+        ...(ledger === undefined ? {} : {beginPhysicalAttempt() {
+          checked(moon.clientProgramRowSourceBeginPhysicalAttempt(run));
+        }}),
         chargePage: body => checked(moon.clientProgramRowSourceChargePage(
           run, body)),
         consumeObservation: ledger === undefined ? undefined : function consumeObservation(charge) {

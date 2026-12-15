@@ -2334,6 +2334,57 @@ test "native trusted clock remains monotonic across restart" {
 }
 
 ///|
+test "native Store refuses to recreate its confirmed clock while the owner is open" {
+  guard native_payload_fixture("trusted-clock-loss", 64L)
+    is Some((store, authority, library, root)) else {
+    return
+  }
+  let clock = native_payload_cid("trusted-clock-loss-contract")
+  let first = "2026-09-20T01:00:00.000Z"
+  let later = "2026-09-20T01:00:00.001Z"
+  assert_eq(store.observe_trusted_clock(clock, first).unwrap(), first)
+  let database = store.database
+  let original = database.read("trusted_clock", clock).unwrap()
+  database.begin_journal_write().unwrap()
+  database
+  .remove_exact("trusted_clock", clock, original.revision, original.body)
+  .unwrap()
+  database.commit_journal_write().unwrap()
+
+  assert_true(store.observe_trusted_clock(clock, later) is Err(ClockRegression))
+  assert_true(database.read("trusted_clock", clock) is Err(@sqlite.NotFound))
+  assert_true(store.close().unwrap())
+
+  let reopened = open_store(library, root, authority, 64L, 8L, 65536L).unwrap()
+  assert_eq(reopened.observe_trusted_clock(clock, later).unwrap(), later)
+  assert_true(reopened.close().unwrap())
+}
+
+///|
+test "native Store refuses a durable clock below its live confirmed floor" {
+  guard native_payload_fixture("trusted-clock-rollback", 64L)
+    is Some((store, _, _, _)) else {
+    return
+  }
+  let clock = native_payload_cid("trusted-clock-rollback-contract")
+  let first = "2026-09-20T01:00:00.000Z"
+  let later = "2026-09-20T01:00:00.001Z"
+  let earlier = b"2026-09-20T00:59:59.999Z"
+  assert_eq(store.observe_trusted_clock(clock, first).unwrap(), first)
+  let database = store.database
+  let original = database.read("trusted_clock", clock).unwrap()
+  let revision = database
+    .compare_exchange("trusted_clock", clock, original.revision, earlier)
+    .unwrap()
+
+  assert_true(store.observe_trusted_clock(clock, later) is Err(ClockRegression))
+  let replaced = database.read("trusted_clock", clock).unwrap()
+  assert_eq(replaced.revision, revision)
+  assert_eq(replaced.body, earlier)
+  assert_true(store.close().unwrap())
+}
+
+///|
 test "native formal delivery durably binds attempt receipt and success" {
   guard native_payload_fixture("formal-delivery", 256L)
     is Some((store, authority, library, root)) else {
@@ -4116,6 +4167,75 @@ test "independent staged Result writers share capacity and isolate a refused app
     database.capacity_usage("publication_payload").unwrap().reserved_bytes,
     0L,
   )
+  database.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
+test "Native staged Result releases its allocation after its staging name fails to sync" {
+  let label = "staged-result-name-sync-failure"
+  let capacity = 4096L
+  let (store, database, state, authority, fixture, library, root) = native_result_staging_test_store(
+    label, capacity,
+  )
+  let generation = native_payload_cid(label + "-generation")
+  let staged = store
+    .begin_staged_result(
+      fixture.run_definition,
+      fixture.attempt,
+      generation,
+      @sha.hex(@utf8.encode(label + "-index")),
+      capacity,
+    )
+    .unwrap()
+  let body = b"[{\"value\":1}]"
+  staged.append(body).unwrap()
+  let directory = staged.record.directory()
+  let reservation = staged.record.reservation()
+  let usage = store.capacity_usage().unwrap()
+  assert_eq(usage.reserved_bytes, body.length().to_int64())
+  let request = @payload.prepare_publication_payload_request(
+    authority,
+    @publication.publication_contract_identity(fixture.attempt),
+    generation,
+    @publication.publication_contract_identity(fixture.definitions[0]),
+    native_payload_cid(label + "-relation"),
+    native_payload_cid(label + "-schema"),
+    @publication.publication_contract_identity(fixture.orderings[0]),
+    native_payload_cid(label + "-codec"),
+    body.length().to_int64(),
+    1L,
+  ).unwrap()
+  test_fail_root_sync(store.root, 1)
+  guard staged.seal_staged_payload(request, "sha256:" + @sha.hex(body))
+    is Err(Filesystem(@filesystem.Write(message))) else {
+    abort("expected the staging name sync to fail")
+  }
+  assert_true(message.contains("sync Store root"))
+  // The combined publication caller cancels this exact staged owner on failure.
+  staged.cancel().unwrap()
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_true(
+    database.read(RESULT_STAGING_NAMESPACE, generation) is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    database.read_capacity("publication_payload", reservation)
+    is Err(@sqlite.NotFound),
+  )
+  assert_eq(store.root.inspect_directory(directory).unwrap(), None)
+  let name = @payload.publication_payload_staging_name(request)
+  assert_eq(store.root.inspect_generation(name).unwrap(), None)
+  let output_root = store.root.private_ownership().unwrap()
+  assert_true(store.close().unwrap())
+  database.close_checked().unwrap()
+
+  let (reopened, database) = reopen_native_result_staging_test_store(
+    library, root, state, output_root, authority, capacity,
+  )
+  assert_eq(reopened.capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_eq(reopened.root.inspect_directory(directory).unwrap(), None)
+  assert_eq(reopened.root.inspect_generation(name).unwrap(), None)
+  assert_true(reopened.close().unwrap())
   database.close_checked().unwrap()
   state.close().unwrap()
 }

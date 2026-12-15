@@ -546,6 +546,7 @@ pub fn issue_effect_free_unpublished_run_state_wire(
   cancelled_before_start~ : Bool = false,
   observed_terminal_outcome~ : RunOutcomeStatus? = None,
   execution_unknown~ : Bool = false,
+  failure_code~ : String? = None,
   failure_message~ : String? = None,
 ) -> Result[String, RunStateIssue] {
   issue_unpublished_computation_run_state_wire(
@@ -560,6 +561,7 @@ pub fn issue_effect_free_unpublished_run_state_wire(
     cancelled_before_start~,
     observed_terminal_outcome~,
     execution_unknown~,
+    failure_code~,
     failure_message~,
   )
 }
@@ -581,6 +583,7 @@ pub fn issue_pre_checkpoint_unpublished_run_state_wire(
   observed_terminal_outcome~ : RunOutcomeStatus? = None,
   execution_unknown~ : Bool = false,
   effect_authorization_expired~ : Bool = false,
+  publication_failure~ : (String, String)? = None,
 ) -> Result[String, RunStateIssue] {
   issue_unpublished_computation_run_state_wire(
     run_id,
@@ -597,12 +600,12 @@ pub fn issue_pre_checkpoint_unpublished_run_state_wire(
     failure_code=if effect_authorization_expired {
       Some("ACTQL_E_EFFECT_RUN_EXPIRED")
     } else {
-      None
+      publication_failure.map(failure => failure.0)
     },
     failure_message=if effect_authorization_expired {
       Some("Effect authorization expired before first dispatch")
     } else {
-      None
+      publication_failure.map(failure => failure.1)
     },
   )
 }

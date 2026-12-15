@@ -131,7 +131,36 @@ pub fn[Proof] capture_verified_ordered_source(
     output: receipt.output,
     live,
     wire_bytes: receipt.wire_bytes,
+    ordered_result: None,
   })
+}
+
+///|
+/// Attach an admitted Take to its original whole input before handing the
+/// capture to Compute. Ownership and cleanup stay with the installed reader.
+pub fn retain_captured_ordered_source_result(
+  input : CapturedInputSource,
+  result : CapturedInputSource,
+) -> Result[Unit, CapturedSourceIssue] {
+  guard input.owner is InputCapture(original) &&
+    input.ordered_result is None &&
+    physical_equal(input.program, result.program) &&
+    bind_captured_ordered_source_task(result, original.read) is Some(_) &&
+    (input.live)() &&
+    input.ordered_result is None else {
+    return Err(Unavailable)
+  }
+  input.ordered_result = Some(result)
+  Ok(())
+}
+
+///|
+/// Read the Take associated with this original capture. None means that this
+/// reader supplied only the ordinary whole input.
+pub fn captured_source_ordered_result(
+  source : CapturedInputSource,
+) -> CapturedInputSource? {
+  source.ordered_result
 }
 
 ///|
@@ -148,5 +177,9 @@ pub fn bind_captured_ordered_source_task(
     (source.live)() else {
     return None
   }
-  Some(@execution.restrict_completed_output(source.output, source.live))
+  Some(
+    @execution.restrict_completed_output(source.output, fn() {
+      @execution.supplied_relation_read_available(input) && (source.live)()
+    }),
+  )
 }

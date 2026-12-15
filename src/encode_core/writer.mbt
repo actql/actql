@@ -95,7 +95,8 @@ pub fn comparing_writer(
 // One bounded provisional batch, never a relation-sized text accumulator.
 // Draining transfers bytes, not permission to publish a completed document.
 priv struct BufferedHash {
-  hash : @sha256.Hasher
+  // A linked array mirror holds the hasher until its last drain.
+  mut hash : @sha256.Hasher?
   mut text : StringBuilder?
   limit : Int32
   mut bytes : Int32
@@ -230,7 +231,7 @@ pub fn buffered_hashing_writer(
     max_nodes,
     max_depth,
     BufferedHashOutput({
-      hash: @sha256.hasher(),
+      hash: Some(@sha256.hasher()),
       text: Some(StringBuilder()),
       limit: max_buffer_bytes,
       bytes: 0,
@@ -302,7 +303,7 @@ pub fn finish_buffered_usage(
 /// per-batch byte limits and SHA-256 state.
 pub fn keep_buffered_hash_only(w : Writer) -> Unit raise EncodeFailure {
   active(w)
-  guard w.output is BufferedHashOutput(buffer) else {
+  guard w.output is BufferedHashOutput(buffer) && buffer.hash is Some(_) else {
     fail(w, InvalidStructure)
   }
   buffer.text = None
@@ -314,9 +315,14 @@ pub fn keep_buffered_hash_only(w : Writer) -> Unit raise EncodeFailure {
 /// All pending text must be drained before finish_hash[_usage].
 pub fn drain_hash_output(w : Writer) -> String raise EncodeFailure {
   active(w)
-  guard w.output is BufferedHashOutput(buffer) else {
+  guard w.output is BufferedHashOutput(buffer) && buffer.hash is Some(_) else {
     fail(w, InvalidStructure)
   }
+  drain_buffered_hash_fragment(buffer)
+}
+
+///|
+fn drain_buffered_hash_fragment(buffer : BufferedHash) -> String {
   buffer.bytes = 0
   match buffer.text {
     Some(text) => {
@@ -484,7 +490,9 @@ fn ascii(w : Writer, text : String) -> Unit raise EncodeFailure {
     HashOutput(h) | WorkHashOutput(h, _) =>
       hash_ascii_range(w, h, text, 0, text.length())
     BufferedHashOutput(buffer) => {
-      hash_ascii_range(w, buffer.hash, text, 0, text.length())
+      if buffer.hash is Some(hash) {
+        hash_ascii_range(w, hash, text, 0, text.length())
+      }
       if buffer.text is Some(output) {
         output.write_string(text)
       }
@@ -620,7 +628,9 @@ fn quoted_contents(
             buffer.text.write_char(scalar.unsafe_to_char())
           HashOutput(h) | WorkHashOutput(h, _) => hash_scalar(w, h, scalar)
           BufferedHashOutput(buffer) => {
-            hash_scalar(w, buffer.hash, scalar)
+            if buffer.hash is Some(hash) {
+              hash_scalar(w, hash, scalar)
+            }
             if buffer.text is Some(output) {
               output.write_char(scalar.unsafe_to_char())
             }
@@ -684,7 +694,9 @@ fn ascii_span(
     HashOutput(hash) | WorkHashOutput(hash, _) =>
       hash_ascii_range(w, hash, text, start, end)
     BufferedHashOutput(buffer) => {
-      hash_ascii_range(w, buffer.hash, text, start, end)
+      if buffer.hash is Some(hash) {
+        hash_ascii_range(w, hash, text, start, end)
+      }
       if buffer.text is Some(output) {
         output.write_view(ascii_span_view(text, start, end))
       }
@@ -1377,10 +1389,10 @@ pub fn finish_hash_metrics(
       h
     }
     BufferedHashOutput(buffer) => {
-      if buffer.bytes != 0 {
+      guard buffer.bytes == 0 && buffer.hash is Some(hash) else {
         fail(w, InvalidStructure)
       }
-      buffer.hash
+      hash
     }
     TextOutput(_)
     | MeasureOutput

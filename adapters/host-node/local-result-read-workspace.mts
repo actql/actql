@@ -72,7 +72,8 @@ type Runtime = Readonly<{
   clientProgramReadRequestExplanation: ReadBinding<[
     definition: string, compiledPlan: string | undefined, planView: string | undefined, facts: string | undefined,
     program: string, parameters: string, namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
-    storedBytes: number, maxWireBytes: number, maxNodes: number, maxDepth: number
+    storedBytes: number, maxWireBytes: number, maxNodes: number, maxDepth: number,
+    executionDecisions: object | undefined
   ]>;
   clientProgramBeginRequestExplanationContextRead: ReadBinding;
   clientProgramReserveRequestExplanationContextRead:
@@ -352,7 +353,8 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
         : Reflect.apply(renderExplanation, runtime, [entry.state.parent, request,
             definition, plan?.compiledPlanWire, plan?.planViewWire, facts,
             program, parameters, selected.ref.namespaceId, selected.ref.authorityScopeCid, selected.ref.runDefinitionCid,
-            entry.explanation.storedBytes, selected.maxWireBytes, selected.maxNodes, selected.maxDepth]);
+            entry.explanation.storedBytes, selected.maxWireBytes, selected.maxNodes, selected.maxDepth,
+            own('executionDecisions', true)]);
       return checkedExplanation(result, runtime, explanationIssueCode) as string;
     },
     metadata(request: Request, bytes: number): undefined {

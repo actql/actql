@@ -2,6 +2,7 @@
 package "actql/actql/connectors/duckdb/adapter"
 
 import {
+  "actql/actql/check_environment",
   "actql/actql/connector_sdk",
   "actql/actql/decode_core",
   "actql/actql/encode_core",
@@ -9,6 +10,7 @@ import {
   "actql/actql/lowering_relation",
   "actql/actql/pipeline_typing",
   "actql/actql/relation_schema",
+  "actql/actql/sourceview_resolution",
   "actql/actql/value_admission",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
@@ -83,7 +85,9 @@ pub fn compile_fixed_query(@lowering_relation.BoundPrepared, String, String, Nat
 
 pub fn compile_native_filter_select(@lowering_relation.BoundPrepared, String, String, NativeQueryLimits) -> Result[NativeQuery, NativeQueryIssue]
 
-pub fn compile_native_filter_select_prefix(@lowering_relation.PreparedSequence, String, String, NativeQueryLimits) -> Result[NativeQuery, NativeQueryIssue]
+pub fn compile_native_filter_select_prefix(@lowering_relation.PreparedSequence, String, String, NativeQueryLimits, pushdown? : (@sourceview_resolution.SourceAcquisition, @check_environment.SourcePushdown?)?) -> Result[NativeQuery, NativeQueryIssue]
+
+pub fn compile_native_source_order(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, @check_environment.SourcePushdown?, String, String, NativeQueryLimits) -> Result[NativeSourceOrder, NativeQueryIssue]
 
 pub fn decode_physical_fields(String, TransportColumnLimits) -> Result[Array[(String, PhysicalType)], PhysicalFieldsIssue]
 
@@ -340,6 +344,8 @@ pub fn native_scan_metadata_sql(NativeScan) -> String
 pub fn native_scan_query(NativeScan) -> NativeQuery
 
 pub fn native_scan_sql(NativeScan) -> String
+
+pub fn native_source_order_matches(NativeSourceOrder, @sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared) -> Bool
 
 pub fn native_validation_retained_rows(NativeReceiving) -> Int32
 
@@ -653,6 +659,7 @@ pub(all) enum NativeQueryIssue {
   UnsupportedShape
   UnsupportedPredicate
   UnsupportedField
+  Pushdown(@check_environment.PushdownResidualReason)
   InvalidIdentifier
   Lowering(@lowering_relation.KernelIssue)
   Parameter(ValueIssue)
@@ -704,6 +711,16 @@ pub(all) enum NativeRootGuardIssue {
 }
 
 type NativeScan
+
+pub struct NativeSourceOrder {
+  validation_sql : String
+  result_sql : String
+  count : Int64
+  offset : Int64
+  take_step : Int32
+  source : @sourceview_resolution.SourceAcquisition
+  owner : @lowering_relation.BoundPrepared
+}
 
 pub(all) struct NativeValueGuards {
   max_value_bytes : Int32

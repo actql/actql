@@ -1,10 +1,11 @@
 import {ledgerUsageSnapshot} from '../../../host-common/runtime-core.mjs';
 import {ledgerUsageFieldsFor} from '../../../host-node/fixtures/ledger-usage.mjs';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {gzipSync} from 'node:zlib';
 import {AcquisitionOpenError} from '../../../host-common/acquisition-outcome.mjs';
-import {bigqueryHttpsFixture, jobBody, rowsBody, exactRows} from './bigquery-https.fixture.mjs';
+import {bigqueryHttpsFixture, jobBody, rowsBody, exactRows, largeGzipPage} from './bigquery-https.fixture.mjs';
 import type {ReadFailure} from './bigquery-https.fixture.mjs';
 import {statement} from './bigquery-read.fixture.mjs';
 
@@ -18,7 +19,20 @@ test('original TLS POST, status and gzip pages feed the exact Common Signed64 ca
     const i = f.state.requests.length - 1;
     return {body: wire[i], headers: i < 2 ? {} : {'content-encoding': 'gzip'}};
   };
-  const result = await f.read({limits: {...f.options.limits, pollDelayMs: 1}});
+  const waits: [requests: number, milliseconds: number][] = [];
+  const moon = {...f.moon, clientProgramBigQueryRunHttp(
+    ...[prepared, run, job, bounds, ports]: Parameters<typeof f.moon.clientProgramBigQueryRunHttp>
+  ) {
+    return f.moon.clientProgramBigQueryRunHttp(prepared, run, job, bounds, {
+      ...ports,
+      waitAfterRead(milliseconds) {
+        waits.push([f.state.requests.length, milliseconds]);
+        return ports.waitAfterRead(milliseconds);
+      },
+    });
+  }};
+  const result = await f.read({moon, limits: {...f.options.limits, pollDelayMs: 1}});
+  assert.deepEqual(waits, [[2, 1], [3, 1], [4, 1]]);
   const prefix = `/bigquery/v2/projects/acme-project`;
   assert.deepEqual(f.state.requests.map(r => [r.method, r.path]), [
     ['POST', `${prefix}/jobs`], ['GET', `${prefix}/jobs/${f.row.requestId}?location=EU`],
@@ -33,7 +47,9 @@ test('original TLS POST, status and gzip pages feed the exact Common Signed64 ca
   assert.equal(result!.rows, 2n); assert.equal(result!.pages, 2); assert.equal(result!.exchanges, 4);
   assert.equal(result!.wireBytes, BigInt(wire.reduce((n, b) => n + b.length, 0)));
   assert.equal(result!.decodedBytes, BigInt(bodies.reduce((n, b) => n + b.length, 0)));
-  assert.equal(ledgerUsageSnapshot(f.row.usage()).transferredBytes, result!.wireBytes);
+  const usage = ledgerUsageSnapshot(f.row.usage());
+  assert.equal(usage.attempts, 1n);
+  assert.equal(usage.transferredBytes, result!.wireBytes);
   assert.ok(ledgerUsageSnapshot(f.row.usage()).reservedRetentionBytes > 0n && ledgerUsageSnapshot(f.row.usage()).reservedExecutionBytes > 0n,
     'transport retirement does not retire the original Host holding');
   assert.deepEqual(f.journal.recover().map(r => r.outcome), Array(4).fill('succeeded'));
@@ -44,6 +60,21 @@ test('original TLS POST, status and gzip pages feed the exact Common Signed64 ca
   assert.ok(captured[1].includes('9223372036854775807'));
   assert.equal(JSON.stringify(result, (_, v) => typeof v === 'bigint' ? String(v) : v)
     .includes('bigquery-fixture-secret'), false);
+});
+
+test('a large gzipped page keeps separate hashes of the physical and decoded response', async t => {
+  const requestId = '42b9afbc-606a-4079-b0e6-f6408cc6a111';
+  const {decoded, wire} = largeGzipPage(requestId);
+  const f = await bigqueryHttpsFixture(t, {requestId, maxResponseBytes: decoded.length,
+    transferCapacity: BigInt(decoded.length * 2)});
+  f.state.onRequest = entry => entry.method === 'POST' ? {body: jobBody(requestId)}
+    : {body: wire, headers: {'content-encoding': 'gzip'}};
+
+  const result = await f.read();
+  assert.deepEqual(f.state.requests.map(request => request.method), ['POST', 'GET']);
+  assert.equal(result.rows, 2n);
+  assert.equal(result.lastExchange?.wireSha256, createHash('sha256').update(wire).digest('hex'));
+  assert.equal(result.lastExchange?.decodedSha256, createHash('sha256').update(decoded).digest('hex'));
 });
 
 test('a missing original-operation supplier refuses before credential or physical I/O', async t => {
@@ -157,6 +188,21 @@ test('Account replacement across a real reply charges original bytes without acc
   assert.equal(f.state.requests.length, 1); f.row.assertNoCapture();
 });
 
+test('bodyless HTTP refusal debits the original BigQuery POST without resend', async t => {
+  const f = await bigqueryHttpsFixture(t);
+  f.state.onRequest = () => ({status: 503, body: Buffer.alloc(0)});
+  await assert.rejects(f.read(), error => {
+    assert.equal((error as ReadFailure).observation.statusCode, 503);
+    return true;
+  });
+  await assert.rejects(f.read(), {code: 'MoonBitHostFailure'});
+  assert.deepEqual(f.state.requests.map(request => request.method), ['POST']);
+  assert.deepEqual(f.journal.recover().map(record => record.outcome), ['failed']);
+  const usage = ledgerUsageSnapshot(f.row.usage());
+  assert.equal(usage.attempts, 1n); assert.equal(usage.transferredBytes, 0n);
+  f.row.assertNoCapture();
+});
+
 test('lost original POST reply retains the same Job and Unknown without resend', async t => {
   const f = await bigqueryHttpsFixture(t);
   f.state.onRequest = (_, request) => { request.socket.destroy(); };
@@ -170,7 +216,9 @@ test('lost original POST reply retains the same Job and Unknown without resend',
   await assert.rejects(f.read(), {code: 'MoonBitHostFailure'});
   assert.equal(f.state.requests.length, 1); assert.equal(f.state.resolutions, 1);
   assert.deepEqual(f.journal.recover().map(r => r.outcome), ['unknown']);
-  assert.equal(ledgerUsageSnapshot(f.row.usage()).transferredBytes, 0n); f.row.assertNoCapture();
+  const usage = ledgerUsageSnapshot(f.row.usage());
+  assert.equal(usage.attempts, 1n); assert.equal(usage.transferredBytes, 0n);
+  f.row.assertNoCapture();
 });
 
 test('accepted RUNNING Job followed by refused GET remains Unknown and cannot resend POST', async t => {

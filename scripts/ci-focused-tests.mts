@@ -32,6 +32,8 @@ export const stableFocusedFiles = Object.freeze([
 // registered bodies; the complete helper code and remaining body fields match.
 // The 1.0.0-rc1 migration updates the reviewed fixtures' Int32 spelling,
 // default parameter labels and formatting without changing their boundaries.
+// DuckDB prefix coverage adds an in-memory Filter and Projection declaration
+// and passes the checked Source to SQL preparation without opening a database.
 // These pins are source classification, NOT
 // cached test/proof results. Unknown fixture revisions fall back to full.
 export const focusedFixtureObjects = Object.freeze({
@@ -43,7 +45,7 @@ export const focusedFixtureObjects = Object.freeze({
   'src/query_integration/moon.pkg': '43ce53ef2de07760970e63aa31c077f52da712c6',
   'src/query_integration/pinned_engine_contracts_wbtest.mbt': '27e525b45fc98f161dc47263cd1dacd7ffa73355',
   'src/query_integration/query_capture_wbtest.mbt': '4075ab85106806651f9f625575506310d1ce0586',
-  'src/query_integration/query_catalog_fixture_wbtest.mbt': '0f696e9357640fbcd03a2a6f95106c14baeac30c',
+  'src/query_integration/query_catalog_fixture_wbtest.mbt': 'fc2bcc85671af50bef2b8d226f55d6b245854e8b',
   'src/query_integration/query_evidence_bodies_wbtest.mbt': 'bbf3f36d6aec372b3df536a5233d839f08bdc81f',
   'src/query_integration/query_guards_wbtest.mbt': 'c992de9d26f2063ca889dee98fe4c856f436b7a7',
   'src/query_integration/query_issuer_wbtest.mbt': '556be0502b1643899d5bfa9839c4327f9ba1cad5',
@@ -51,7 +53,7 @@ export const focusedFixtureObjects = Object.freeze({
   'src/query_integration/query_program_catalog_wbtest.mbt': 'c7dcbdb96c858b8350aa07ecdce22ded33986c2a',
   'src/query_integration/query_program_wbtest.mbt': 'ff3dee242156c116bcbe6ed4061f0297af031ded',
   'src/query_integration/query_retention_wbtest.mbt': '928c05e1908af98b98adcdc684f6b127aa712220',
-  'src/query_integration/query_sequence_wbtest.mbt': '04baf4053015fa3ddae4835b100e667c42207db4',
+  'src/query_integration/query_sequence_wbtest.mbt': 'bb9e6e8fd10e388d50241abb467f6c2575ae1ca0',
   'src/query_integration/query_strategy_wbtest.mbt': 'd39877a0082a262cd989e86e81d938feb0fab731',
 });
 const allowedAliases = new Set(['connector', 'cost', 'duckdb', 'duckdb_compute',

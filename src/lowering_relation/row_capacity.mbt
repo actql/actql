@@ -108,6 +108,26 @@ fn node_row_count_bound_from_inputs(
 }
 
 ///|
+/// These unary operators forward existing cells and cannot produce additional
+/// rows. Keep the typed payload test beside cardinality: Derive can construct
+/// other cells, and CountGroup can produce a row from an empty input.
+pub fn node_borrows_rows_without_expansion(node : PreparedNode) -> Bool {
+  node.input_targets.length() == 1 &&
+  (match node.payload {
+    Where(_)
+    | Select(_)
+    | Limit(_)
+    | TopK(_)
+    | TopKBy(_)
+    | Distinct(_)
+    | Dedupe(_)
+    | Sort(_)
+    | AssertRows(_) => true
+    _ => false
+  })
+}
+
+///|
 /// A successful-output bound already present on the same checked node, even
 /// when an upstream input's cardinality is unknown. This neither proves that
 /// input's demand nor turns a failed output guard into successful truncation.

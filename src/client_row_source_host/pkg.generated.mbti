@@ -63,6 +63,8 @@ pub fn admit_row_source_get_definition(String, Array[(String, String)], String?,
 
 pub fn admit_row_source_get_read(Bytes, String?, RowSourceGetReadLimits) -> Result[RowSourceGetRead, RowSourceGetReadIssue]
 
+pub fn advance_completed_row_input_cleanup(RowInputCompanion) -> Result[Bool, RowHostIssue]
+
 pub fn advance_keyed_row_page(RowSourceRead, Int32) -> Result[RowKeyedPagePoll, RowSourceIssue]
 
 pub fn advance_row_capture(RowRun, Int32) -> Result[(Bool, Int64), RowHostIssue]
@@ -100,6 +102,8 @@ pub fn begin_row_run_keyed_page(RowRun, Bytes) -> Result[Unit, RowHostIssue]
 pub fn begin_row_run_listing_page(RowRun, Bytes, Int64) -> Result[Unit, RowHostIssue]
 
 pub fn begin_row_run_listing_request(RowRun, String?, Int64) -> Result[Unit, RowHostIssue]
+
+pub fn begin_row_run_physical_attempt(RowRun) -> Result[Unit, RowHostIssue]
 
 pub fn begin_row_run_response_attempt(RowRunResponseBorrow) -> Result[Unit, RowHostIssue]
 
@@ -403,6 +407,8 @@ pub fn relation_target_text_bytes(RelationTargetRow, String) -> Bytes?
 
 pub fn relation_target_version(RelationTargetRow) -> String?
 
+pub fn reserve_row_input_companion(RowRun, RowInputAcquisition, @execution_relation.ExecutionCapacity, () -> Bool) -> Result[RowInputCompanion, RowHostIssue]
+
 pub fn restore_project_mock_relation_declaration(String, @json.Json, Int32, Int32, Int32) -> Result[RowDeclaration, RowHostIssue]
 
 pub fn restore_relation_row_declaration(String, String, String, String, String?) -> Result[RowDeclaration, RowHostIssue]
@@ -541,9 +547,19 @@ pub fn row_input_acquisition_target(RowInputAcquisition) -> (String, Array[Strin
 
 pub fn row_input_acquisition_target_resource(RowInputAcquisition) -> String
 
+pub fn row_input_bound_owner(RowInputAcquisition) -> @lowering_relation.BoundPrepared
+
 pub fn row_input_capture_identity(RowInputAcquisition) -> Array[String]?
 
 pub fn row_input_capture_schema_geometry(RowInputAcquisition) -> (Int32, Int32, Int32, Int32)?
+
+pub fn row_input_companion_current(RowInputCompanion) -> Bool
+
+pub fn row_input_companion_original(RowInputCompanion, RowSourceCapture) -> @execution_relation.SuppliedRelationRead?
+
+pub fn row_input_ordered_output_context(RowInputAcquisition, Int32) -> Result[@execution_relation.CompletionPreparation, RowHostIssue]
+
+pub fn row_input_program(RowInputAcquisition) -> @pipeline_check_context.ProgramSourceIdentity
 
 pub fn row_keyed_acquisition_resource(RowKeyedAcquisition) -> String
 
@@ -937,6 +953,8 @@ pub(all) enum RowHostIssue {
 }
 
 type RowInputAcquisition
+
+type RowInputCompanion
 
 pub(all) struct RowInputLimits {
   max_rows : Int32

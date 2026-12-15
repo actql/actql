@@ -140,7 +140,7 @@ pub fn client_open_node_store_owner_lease(
       sqlite_prepare_record(
         database, "INSERT INTO store_owner VALUES (1, ?) ON CONFLICT (slot) DO NOTHING",
       ),
-      sqlite_store_owner_uuid(),
+      @crypto.random_uuid(),
     )
     let lookup = sqlite_prepare_record(
       database, "SELECT CASE WHEN length(CAST(identity AS BLOB)) = 36 THEN identity END AS identity FROM store_owner WHERE slot = 1",
@@ -149,10 +149,7 @@ pub fn client_open_node_store_owner_lease(
     if !valid_store_owner_uuid(identity) {
       return refuse_store_owner_lease(Unavailable)
     }
-    let receipt = sqlite_store_owner_receipt(
-      identity,
-      sqlite_store_owner_uuid(),
-    )
+    let receipt = sqlite_store_owner_receipt(identity, @crypto.random_uuid())
     // Exclusive locking mode retains the physical lock across COMMIT.
     ignore(sqlite_exec(database, "COMMIT"))
     if !sqlite_store_owner_root_current(root, original_root) {
@@ -291,9 +288,6 @@ extern "js" fn sqlite_owner_text(
 
 ///|
 extern "js" fn sqlite_owner_error_kind(cause : SqliteError) -> Int32 = "(cause) => cause.cause?.errcode ?? -1"
-
-///|
-extern "js" fn sqlite_store_owner_uuid() -> String = "() => process.getBuiltinModule('node:crypto').randomUUID()"
 
 ///|
 extern "js" fn sqlite_store_owner_receipt(

@@ -11,7 +11,7 @@ priv enum ModelEvidencePhase {
 // observation has been sealed. This is not a durable slot/cost/authority record.
 priv struct ModelEvidencePreparation {
   request : ModelRequest
-  response : ModelObservedResponse
+  response : ModelTaskResult
   key_cid : String
   checked : @admitted.CheckedValue
   mut response_cid : String?
@@ -23,7 +23,7 @@ priv struct ModelEvidencePreparation {
 fn start_model_evidence(
   state : ModelState,
   request : ModelRequest,
-  response : ModelObservedResponse,
+  response : ModelTaskResult,
   key_cid : String,
   checked : @admitted.CheckedValue,
 ) -> Result[ModelEvidencePreparation, ModelExecutionIssue] {
@@ -42,7 +42,7 @@ fn start_model_evidence(
       response_cid: None,
       output_cid: None,
       phase: ResponseWire(
-        @admitted.start_wire_emit(response.value, writer),
+        @admitted.start_wire_emit(response.value(), writer),
         writer,
       ),
     })
@@ -113,7 +113,7 @@ fn seal_model_invocation_evidence(
     return Err(OutputIdentity)
   }
   let request = value.request
-  let observation = value.response.observation
+  let observation = value.response.observation()
   let historical = observation.origin == @publication.HistoricalAdmitted
   // Reported observations come from an admitted original saved record or this
   // execution's retained physical response. Store custody remains separate;
@@ -296,7 +296,7 @@ fn cancel_model_evidence(value : ModelEvidencePreparation) -> Unit {
 fn accept_model_slot(
   state : ModelState,
   request : ModelRequest,
-  response : ModelObservedResponse,
+  response : ModelTaskResult,
   input_key_cid : String,
   checked : @admitted.CheckedValue,
   settlement~ : ModelRestoredCallSettlement = ObserveSettlement,
@@ -314,8 +314,8 @@ fn accept_model_slot(
       )
     }
   }
-  state.responses.push(response.value)
-  let observation = response.observation
+  state.responses.push(response.value())
+  let observation = response.observation()
   state.captures.push({
     slot: request.slot,
     slot_cid: request.slot_cid,

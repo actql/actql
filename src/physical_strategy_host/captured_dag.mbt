@@ -42,6 +42,11 @@ struct CapturedDAG {
   mut managed_host_identity : Bool
   mut managed_identity_policy_sealed : Bool
   managed_selections : Array[@connector.CapabilityRegistration?]
+  managed_strategy_revisions : Array[StrategyRevision?]
+  mut record_managed_strategy : ((CapturedDAG, Int32, StrategyRevision) -> Result[
+    Unit,
+    RunIssue,
+  ])?
   mut activation_required : Bool
   mut activation : CapturedTaskActivation
 }
@@ -221,12 +226,11 @@ pub fn open_source_input_dag(
 
 ///|
 /// Complete input captures retain their checked task/input slots. The same
-/// checked runner owns their resources and retirement; none completes a task.
+/// runner owns their retirement and accepts a verified Take from that input.
 pub fn open_source_inputs_dag(
   graph : CheckedDAG,
   sources : Array[@query.CapturedInputSource],
   ledger : @resources.Ledger,
-  ordered_result~ : @query.CapturedInputSource? = None,
 ) -> Result[CapturedDAG, RunIssue] {
   let (reads, _) = match source_inputs_original_reads(graph, sources) {
     Ok(value) => value
@@ -235,16 +239,16 @@ pub fn open_source_inputs_dag(
   if reads.length() != graph.supplied_slots_count() {
     return Err(ForeignCapture)
   }
-  let completed_sources = match ordered_result {
-    None => []
-    Some(result) => {
+  let completed_sources = []
+  for source in sources {
+    if @query.captured_source_ordered_result(source) is Some(result) {
       guard !graph_program_has_effects(graph) &&
         graph.captured_prefix_value() == 0 &&
         reads is [(task, _, read)] &&
         @query.bind_captured_ordered_source_task(result, read) is Some(output) else {
         return Err(ForeignCapture)
       }
-      [(task, output)]
+      completed_sources.push((task, output))
     }
   }
   open_checked_dag(
@@ -1217,6 +1221,8 @@ fn open_checked_dag(
     managed_host_identity: false,
     managed_identity_policy_sealed: false,
     managed_selections: Array::make(count, None),
+    managed_strategy_revisions: Array::make(count, None),
+    record_managed_strategy: None,
     activation_required: false,
     activation: Unarmed,
   }

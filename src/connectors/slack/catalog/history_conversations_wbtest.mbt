@@ -30,11 +30,7 @@ test "Slack history conversations admit original IM and MPIM fields without inve
     ),
   )
   assert_true(
-    project_slack_list(
-      channels_definition(),
-      @utf8.encode(raw),
-      conversation_limits(),
-    )
+    project_slack_list(slack_channels, @utf8.encode(raw), conversation_limits())
     is Err(InvalidCell("is_im")),
   )
 }
@@ -44,7 +40,7 @@ test "Slack conversation kinds are typed until emission and retain missing obser
   let raw =
     #|{"ok":true,"channels":[{"id":"C1","is_channel":true,"is_private":false},{"id":"C2","is_channel":true,"is_private":true},{"id":"G-old","is_group":true,"is_private":true},{"id":"D1","is_im":true,"user":"U1"},{"id":"G1","is_mpim":true},{"id":"C-unknown"}]}
   let page = project_slack_list(
-    conversations_definition(),
+    slack_conversations,
     @utf8.encode(raw),
     conversation_limits(),
   ).unwrap()
@@ -82,11 +78,7 @@ test "Slack conversation list checks its extra fields without tightening history
     ] {
     let bytes = @utf8.encode("{\"ok\":true,\"channels\":[" + row + "]}")
     assert_true(
-      project_slack_list(
-        conversations_definition(),
-        bytes,
-        conversation_limits(),
-      )
+      project_slack_list(slack_conversations, bytes, conversation_limits())
       is Err(InvalidCell(_)),
     )
     assert_true(
@@ -142,7 +134,7 @@ test "Slack history conversation budgets duplicate ids and ordinary channel byte
     ),
   )
   let ordinary = project_slack_list(
-    channels_definition(),
+    slack_channels,
     bytes,
     conversation_limits(),
   ).unwrap()
@@ -155,14 +147,14 @@ test "Slack history conversation budgets duplicate ids and ordinary channel byte
   assert_eq(
     @list.rows_wire(
       ordinary.data,
-      @list.column_names(channels_definition().spec)[:],
+      @list.column_names(slack_channels.spec)[:],
       4096,
       100,
       8,
     ).unwrap(),
     @list.rows_wire(
       history.data,
-      @list.column_names(channels_definition().spec)[:],
+      @list.column_names(slack_channels.spec)[:],
       4096,
       100,
       8,
@@ -228,7 +220,7 @@ test "Slack history conversation is an exact original history selection not a co
 ///|
 test "Slack conversation labels do not consume the observed text budget" {
   let body = b"{\"ok\":true,\"channels\":[{\"id\":\"D1\",\"is_im\":true,\"user\":\"U1\"}]}"
-  let spec = conversations_definition()
+  let spec = slack_conversations
   let limits = {
     ..conversation_limits(),
     max_value_text_bytes: 4,

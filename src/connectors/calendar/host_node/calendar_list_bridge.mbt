@@ -1,4 +1,10 @@
 ///|
+#export_name("calendarListOperation")
+pub fn calendar_list_operation() -> String {
+  @catalog.calendar_list_request().operation
+}
+
+///|
 #export_name("calendarProjectCalendarList")
 pub fn calendar_project_calendar_list(
   bytes : Bytes,
@@ -30,21 +36,6 @@ pub fn calendar_list_rows_wire(
   max_depth : Int32,
 ) -> Result[String, @catalog.CalendarListIssue] {
   @catalog.calendar_list_rows_wire(page, names, max_bytes, max_nodes, max_depth)
-}
-
-///|
-#export_name("calendarListMetadataJson")
-pub fn calendar_list_metadata_json(page : @catalog.CalendarListPage) -> String {
-  (
-    {
-      "responseSha256": Json(page.response_sha256),
-      "rowCount": Json(@catalog.calendar_list_row_count(page)),
-      "ids": Json(@catalog.calendar_list_ids(page)),
-      "nextPageToken": match page.next_page_token {
-        Some(value) => Json(value)
-        None => Json::null()
-      },
-    } : Json).stringify()
 }
 
 ///|

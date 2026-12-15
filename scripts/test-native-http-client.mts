@@ -1347,12 +1347,34 @@ verification: try {
     dnsDestination.listen(0, '127.0.0.1');
     await once(dnsDestination, 'listening');
     let projectedConnections = 0;
+    const providerRequests: string[] = [];
     const projectedPeer = createServer({
       key: await readFile(join(root, 'server.key')),
       cert: await readFile(join(root, 'server.crt')),
     }, async (request, response) => {
-      assert.equal(request.url, '/incremental-complete');
-      await observeIncremental(request, response);
+      if (request.url === '/incremental-complete') {
+        await observeIncremental(request, response);
+        return;
+      }
+      const path = request.url;
+      assert(path === '/projected-anthropic' || path === '/projected-gemini',
+        'Unexpected projected request');
+      const anthropic = path === '/projected-anthropic';
+      const credentialName = anthropic ? 'x-api-key' : 'x-goog-api-key';
+      const rawNames = request.rawHeaders.filter((_, index) => index % 2 === 0).map(name => name.toLowerCase());
+      assert.equal(rawNames.filter(name => name === credentialName).length, 1);
+      assert.equal(request.headers[credentialName], 'native-secret');
+      assert.equal(request.headers[anthropic ? 'x-goog-api-key' : 'x-api-key'], undefined);
+      assert.equal(request.headers.authorization, undefined);
+      assert.equal(request.headers['anthropic-version'], anthropic ? '2023-06-01' : undefined);
+      assert.equal(request.headers['content-type'], 'application/json');
+      assert.equal(request.method, 'POST');
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      assert.equal(body, '{"original":true}');
+      providerRequests.push(path);
+      response.writeHead(200, {'content-type': 'application/json'});
+      response.end('{}');
     });
     projectedPeer.on('secureConnection', () => { projectedConnections++; });
     projectedPeer.listen(0, nativeHttpHost);
@@ -1386,10 +1408,12 @@ verification: try {
       assert.deepEqual(pendingDnsConnections, [], 'DNS stop reached no TCP/TLS destination');
       if (incrementalRequests.length === 0) {
         assert.equal(projectedConnections, 0);
+        assert.deepEqual(providerRequests, []);
         assert.equal(dnsObservations.size, 0);
         assert.notEqual(process.env.ACTQL_TEST_NATIVE_HTTP_EXPECT_CARES, '1');
       } else {
-        assert.equal(projectedConnections, 1);
+        assert.equal(projectedConnections, 3);
+        assert.deepEqual(providerRequests, ['/projected-anthropic', '/projected-gemini']);
         assert.deepEqual(incrementalRequests, ['/incremental-complete', '/incremental-stop']);
         assert.deepEqual([...dnsObservations.keys()], ['cancel', 'timeout']);
         let timeout;
