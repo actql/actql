@@ -12,6 +12,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {withFixtureConnector} from '../host-common/connector-manifest.fixture.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
+import {clientNodeReadStaticPlan} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {installClientStaticPlan} from './client-interactive-plan.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
@@ -59,7 +60,7 @@ async function fixture(t) {
   assert.ok(environment);
   const prepare = await fundedClientPreparation(t, {moon, environment, allowEffects: true});
   let allowed = true, currentCalls = 0, corrupt = false;
-  const plan = installClientStaticPlan({
+  const plan = installClientStaticPlan({read: clientNodeReadStaticPlan,
     authorize: () => {currentCalls++; return allowed;},
     async readOriginal(request) {
       const prepared = await prepare(request);

@@ -136,6 +136,13 @@ pub fn Query::next(
 }
 
 ///|
+pub fn Query::reset_after_drain(
+  _self : Query,
+) -> Result[Unit, NativeDuckDBIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Query::close(_self : Query) -> Bool {
   false
 }

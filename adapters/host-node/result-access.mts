@@ -121,8 +121,13 @@ export function installNodeValuesDeliveryAttempt({read, authorization, now, work
   };
 }
 
-export function installNodeValuesResultDescription({read, authorization, now, limits,
+type DescribeResult = <Value>(live: () => void, authorize: () => unknown, begin: () => void,
+  read: () => string, decode: (wire: string) => Value, close: (failure: unknown) => void) =>
+  Promise<Readonly<{value: Value} | {failure: unknown}>>;
+
+export function installNodeValuesResultDescription({describe, read, authorization, now, limits,
   maximumBytes, workspace}: Readonly<{
+  describe: DescribeResult;
   read: DescriptionRead;
   authorization: Pick<ResultAuthorization, 'result'>;
   now(): string;
@@ -132,23 +137,14 @@ export function installNodeValuesResultDescription({read, authorization, now, li
 }>): (request: DescriptionRequest, signal?: AbortSignal) => ReturnType<typeof describeAuthorizedResult> {
   return async (input, signal) => {
     const request = Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})});
-    signal?.throwIfAborted();
-    let allowed: boolean;
-    try { allowed = await authorization.result(request, request); }
-    catch { return denyResultAccess(); }
-    if (!allowed) return denyResultAccess();
-    signal?.throwIfAborted();
-    workspace.begin(request);
-    let failure: unknown;
-    try {
-      const wire = read(request.indexKey, () => signal?.aborted === true, bindNodeJournalReadFunding(workspace, request),
-        request, limits, maximumBytes, now, () => signal?.reason);
-      signal?.throwIfAborted();
-      return JSON.parse(wire) as Awaited<ReturnType<typeof describeAuthorizedResult>>;
-    } catch (cause) {
-      failure = cause;
-      throw cause;
-    } finally { workspace.close(request, failure); }
+    const result = await describe<Awaited<ReturnType<typeof describeAuthorizedResult>>>(
+      () => signal?.throwIfAborted(), () => authorization.result(request, request),
+      () => workspace.begin(request),
+      () => read(request.indexKey, () => signal?.aborted === true, bindNodeJournalReadFunding(workspace, request),
+        request, limits, maximumBytes, now, () => signal?.reason),
+      JSON.parse, failure => workspace.close(request, failure));
+    if ('failure' in result) throw result.failure;
+    return result.value;
   };
 }
 

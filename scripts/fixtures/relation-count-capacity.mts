@@ -30,6 +30,36 @@ export function relationCountCapacityProgram(width: number, maxOutputRows?: numb
   };
 }
 
+// Two narrow inputs expose a large numeric sort workspace without hitting the
+// scalar text work limit. Publish only one row so the Result wire limit is
+// independent of the task that constructs the ordered relation.
+export function relationExecutionByteCapacityProgram() {
+  const inputRows = 1000;
+  const values = (as: string, field: string) => ({
+    as,
+    values: {
+      schema: {[field]: number},
+      rows: Array.from({length: inputRows}, (_, value) => ({[field]: value})),
+    },
+  });
+  return {
+    version: 'actql/0.1', id: 'relation-execution-byte-capacity',
+    stages: [{
+      id: 'main', inputs: {}, steps: [
+        values('left_rows', 'x'),
+        values('right_rows', 'y'),
+        {as: 'joined', from: 'left_rows', cross_join: {
+          with: 'right_rows', select: {c0: 'left.x', c1: 'right.y'},
+        }},
+        {as: 'ordered', from: 'joined', sort: [{c0: 'desc'}, {c1: 'desc'}]},
+        {as: 'selected', from: 'ordered', take: {offset: inputRows * inputRows - 1, count: 1}},
+      ],
+      results: {rows: {from: 'selected', fields: ['c0', 'c1']}},
+    }],
+    results: {answer: {from: {stage: 'main', result: 'rows'}}},
+  };
+}
+
 // A small authored Program whose equal-key JOIN reads the much larger
 // intermediate Result of a CROSS JOIN. Each left occurrence has one match.
 export function relationEqualityCapacityProgram(count: 10000 | 50000) {

@@ -664,6 +664,8 @@ pub fn client_node_combined_relation_sample_start_selection(@run_publication_hos
 
 pub fn client_node_decider_request(@run_publication_host.PreparedClientProgram, String, String, @run_publication_host.ClientSubmittedIntent) -> @run_publication_host.ClientRequestIdentity?
 
+pub fn client_node_describe_result(() -> Unit, () -> @js_async.Promise[ExplorerHostValue], () -> Unit, () -> String, (String) -> ExplorerHostValue, (@journal.HostError) -> Unit) -> @js_async.Promise[@journal.HostOperationOutcome]
+
 pub fn client_node_effect_capture_model_journal_original(@run_publication_host.ClientEffectCaptureOriginal, @run_publication_host.ClientCompiledRun) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
 
 pub fn client_node_effect_capture_original(ClientNodeValuesPhysicalClaim) -> @run_publication_host.ClientEffectCaptureOriginal?
@@ -753,6 +755,8 @@ pub fn client_node_query_status_authorized(NodeQueryStatus) -> Bool
 pub fn client_node_read_run_plan(String, String, String, Int32, Int32, Int32, () -> @js_async.Promise[Bool], () -> Unit, () -> NodeRunPlanOriginal) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_read_static_explanation(Double, Double, Double, () -> @js_async.Promise[StaticExplanationJsValue], () -> Unit, StaticExplanationJsValue, () -> Bool, (StaticExplanationJsValue) -> @js_async.Promise[StaticExplanationJsValue], (String) -> @js_async.Promise[StaticExplanationJsValue]) -> @js_async.Promise[@journal.HostOperationOutcome]
+
+pub fn client_node_read_static_plan(Double, () -> @js_async.Promise[ExplorerHostValue], () -> Unit, ((() -> Unit) -> Unit) -> @js_async.Promise[ExplorerHostValue], (String) -> Int32, (String) -> ExplorerHostValue, (ExplorerHostValue) -> Bool, (ExplorerHostValue) -> Bool, () -> Bool, (ExplorerHostValue, () -> Unit) -> ExplorerHostValue) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_read_stored_run_plan(NodeRunPlanWires, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> @journal.HostOperationOutcome
 
@@ -6760,7 +6764,7 @@ pub fn client_read_node_values_pending_start(@run_publication_host.ClientLocalNo
 
 pub fn client_read_node_values_sdk_delivery_attempt(@run_publication_host.ClientLocalPublicationStoreOriginal, @journal.Journal, String, String, String, String, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, () -> AuthorizationAccount, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool, () -> String) -> Result[String, @journal.HostError]
 
-pub fn client_read_node_values_sdk_result_description(@run_publication_host.ClientLocalPublicationStoreOriginal, @journal.Journal, String, String, String, String, String, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, () -> AuthorizationAccount, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool, () -> @journal.HostError, () -> String, Int64, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[String, @journal.HostError]
+pub fn client_read_node_values_sdk_result_description(@run_publication_host.ClientLocalPublicationStoreOriginal, @journal.Journal, String, String, () -> String, String, String, String, String, String, String, String, String, () -> ExplorerHostValue, () -> AuthorizationAccount, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool, () -> @journal.HostError, () -> String, Int64, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[String, @journal.HostError]
 
 pub fn client_read_node_values_submission(String, String, String, Double, Double, ((@run_publication_host.ClientSubmissionEpochCustody, Double, Double, Bytes, (String, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalNodeValuesSubmission?, String]) -> Result[@run_publication_host.ClientLocalNodeValuesSubmission?, String], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool, ClientNodeValuesRetainedRead) -> Result[@run_publication_host.ClientLocalNodeValuesSubmission?, String]
 
@@ -7088,7 +7092,31 @@ pub fn client_submitted_intent_wire(@run_publication_host.ClientSubmittedIntent)
 
 pub fn client_use_node_effect_batch_response(ClientNodeEffectBatchResponse, (FixedArray[@effect_application.EffectLedgerEntry], JsEffectSendValue) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool]
 
+pub fn client_values_can_record_unadmitted_failure(ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, () -> Bool) -> Bool
+
+pub fn client_values_check_effect_submit_admission(ExplorerHostValue, ExplorerHostValue) -> Unit
+
+pub fn client_values_classify_submit_problem(String) -> String
+
+pub fn client_values_disclose_submit_problem(ExplorerHostValue, ExplorerHostValue, () -> ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue) -> Bool, () -> @js_async.Promise[Unit], (ExplorerHostValue) -> ExplorerHostValue) -> @js_async.Promise[@journal.HostOperationOutcome]
+
 pub fn client_values_first_model_refusal_is_definite(Int32, () -> Bool, () -> Bool, () -> Bool) -> Bool
+
+pub fn client_values_observe_submission(ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], () -> @js_async.Promise[Unit], () -> ExplorerHostValue, () -> ExplorerHostValue, (ExplorerHostValue) -> ExplorerHostValue, (ExplorerHostValue, ExplorerHostValue) -> ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue]) -> @js_async.Promise[@journal.HostOperationOutcome]
+
+pub fn client_values_project_named_preparing(ExplorerHostValue) -> ExplorerHostValue
+
+pub fn client_values_project_named_submit_attempt(ExplorerHostValue, String, String, ExplorerHostValue) -> ExplorerHostValue
+
+pub fn client_values_project_preparation_problem(ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, ExplorerHostValue) -> ExplorerHostValue
+
+pub fn client_values_project_ready_submission(ExplorerHostValue, String, ExplorerHostValue, ExplorerHostValue) -> ExplorerHostValue
+
+pub fn client_values_project_submit_attempt(ExplorerHostValue, String, ExplorerHostValue) -> ExplorerHostValue
+
+pub fn client_values_project_submit_refusal(ExplorerHostValue, String) -> ExplorerHostValue
+
+pub fn client_values_submission_clock() -> NodeExplorerSubmitClock
 
 pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
 
@@ -7096,9 +7124,13 @@ pub fn client_values_submit_after_unused_flight(Bool, NodeValuesSubmitData, Stri
 
 pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> NodeValuesSubmitData
 
+pub fn client_values_submit_flight_control() -> NodeExplorerSubmitFlights
+
 pub fn client_values_submit_needs_first_preparation(Bool, Bool) -> Bool
 
 pub fn client_values_submit_observed(String, String) -> String?
+
+pub fn client_values_supports_submitted_check(ExplorerHostValue) -> Bool
 
 pub fn client_verify_node_model_recovery_policies(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, String?, (String) -> @js_async.Promise[String?]) -> @js_async.Promise[Result[@run_publication_host.ClientInferRestoredRequestPolicies?, String]]
 
@@ -10274,6 +10306,8 @@ pub(all) enum ClientStorePublicationValidationIssue {
   Commit(@run_publication.PublicationCommitIssue)
 }
 
+type ExplorerHostValue
+
 type InstalledDuckDBDispatchValue
 
 pub enum JsCapturedRunPreparationLimits {
@@ -10511,6 +10545,12 @@ pub type NodeEffectRetirementDirectory
 pub type NodeEffectRetirementFiles
 
 type NodeEffectRunCustody
+
+#external
+pub type NodeExplorerSubmitClock
+
+#external
+pub type NodeExplorerSubmitFlights
 
 #external
 pub type NodeFileEffectValue

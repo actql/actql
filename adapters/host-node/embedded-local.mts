@@ -990,7 +990,7 @@ import {ExecutionAuthorizationError, requireAuthorizedDispatch} from '../host-co
 import {checkpointRoles, installedEffectApprovalClaims, trustedReviewers, type EffectTarget} from './client-checkpoint-admission-inputs.mjs';
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installClientOwnerObservations} from './client-owner-observations.mjs';
-import {installClientStaticEffectExplanation, installClientStaticPlan} from './client-interactive-plan.mjs';
+import {installClientStaticEffectExplanation, installClientStaticPlan, type ReadStaticPlan} from './client-interactive-plan.mjs';
 import type {ReadStaticExplanation} from './client-interactive-plan.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {createClientOwnerCursorCodec} from './client-owner-cursor.mjs';
@@ -3398,6 +3398,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const configured = profile.kind === 'configured';
     const authorizeDebugEntry = configured ? profile.authorizeDebugEntry : undefined;
     const plan = installClientStaticPlan<HostRequest<'plan'>>({
+      read: moon.clientNodeReadStaticPlan as ReadStaticPlan,
       authorize: connection, authorizeDebugEntry,
       readOriginal: (request, retainEgress) => preparation.readStaticPlan({original: request, authorization: {
         connection: () => connection(request), accountMetadata: () => accountMetadata(request), retainEgress,
@@ -8913,6 +8914,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         throw outcome.failure;
       },
       describeResult: installNodeValuesResultDescription({
+        describe: moon.clientNodeDescribeResult,
         read: publication.describeResultWire, authorization: selectedAuthorization, now, limits,
         maximumBytes: localOutputLimits.maxWireBytes, workspace,
       }),
