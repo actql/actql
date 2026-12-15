@@ -208,7 +208,7 @@ pub fn admit_client_retained_task_input(@remote_site_protocol.RemoteInputBinding
 
 pub fn admit_client_retained_task_route(@remote_site_protocol.RemoteInputBinding, ClientRetainedInputEdge, @remote_site_protocol.DispatchRequest, Int32, Int32, Int32, Int64) -> Result[ClientRetainedTaskRoute, ClientRetainedTaskInputIssue]
 
-pub fn admit_client_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientValuesRunMaterialsLimits) -> Result[ClientRunMaterials, ClientRunMaterialsIssue]
+pub fn admit_client_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientValuesRunMaterialsLimits, numeric_profile_cid? : String?) -> Result[ClientRunMaterials, ClientRunMaterialsIssue]
 
 pub fn[E] admit_client_run_observation_plan_input(String, (@canonical_json.CanonicalValue, (Int32, Int32, Int32)), E) -> Result[@run_publication.PublicationContract, E]
 
@@ -2181,6 +2181,8 @@ pub fn[E] client_run_observation_plan_view_payload(String, Int32, Int32, Int32, 
 pub fn client_run_state_storage_update_plan(ClientRunStateStorageUpdate) -> ClientJournalPhysicalWritePlan
 
 pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate) -> String?
+
+pub fn client_run_uses_values_compilation(PreparedClientProgram) -> Bool
 
 pub fn client_save_cancellation_cadence(advance_limit? : Int32) -> ClientSaveCancellationCadence
 

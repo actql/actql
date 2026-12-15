@@ -21,11 +21,14 @@ pub fn finite_fixture_execution() -> @execution.SequenceExecutionLimits {
 #export_name("workersFiniteFixtureOriginal")
 pub fn finite_fixture_original(
   prepared : @publication_host.PreparedClientProgram,
-  compilation : @publication_host.ClientValuesCompilation,
+  compilation : WorkersFiniteCompilation,
 ) -> @publication_host.ClientCompiledRun {
+  guard compilation.original is Values(values) else {
+    abort("expected the single-task Values compilation")
+  }
   @publication_host.issue_client_values_compiled_run(
     prepared,
-    compilation,
+    values,
     "sha256:" + "a".repeat(64),
     "sha256:" + "b".repeat(64),
     "2099-01-01T00:00:00.000Z",
@@ -119,13 +122,16 @@ pub fn finite_fixture_output(
 #export_name("workersFiniteFixtureMaterials")
 pub fn finite_fixture_materials(
   prepared : @publication_host.PreparedClientProgram,
-  compilation : @publication_host.ClientValuesCompilation,
+  compilation : WorkersFiniteCompilation,
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   environment_wire : String,
   environment_cid : String,
   document : String,
 ) -> String {
+  guard compilation.original is Values(values) else {
+    abort("expected the single-task Values compilation")
+  }
   let environment = @publication_host.admit_client_check_environment(
     environment_wire,
     environment_cid,
@@ -134,7 +140,7 @@ pub fn finite_fixture_materials(
   ).unwrap()
   @publication_host.issue_client_values_run_materials(
     prepared,
-    compilation,
+    values,
     admission,
     definition,
     environment,

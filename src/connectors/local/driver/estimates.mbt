@@ -126,6 +126,46 @@ pub fn install_local_dispatch_estimates(
 }
 
 ///|
+/// Install the same Local rate on every Compute task of the checked Run.
+pub fn install_local_task_rates(
+  installed : LocalDispatchModule,
+  fixed_ms : Int64,
+  per_row_ms : Int64,
+  per_wire_byte_ms : Int64,
+  per_pair_ms : Int64,
+  schedule_work : Int32,
+  offer_work : Int32,
+) -> Result[Unit, LocalEstimateIssue] {
+  let slots = local_dispatch_work_slots()
+  let schedule = match
+    @cost.prepare_rate_schedule(
+      slots,
+      [
+        {
+          work_slots: Array::makei(slots, index => index),
+          fixed_ms: Some(fixed_ms),
+          per_row_ms: Some(per_row_ms),
+          per_wire_byte_ms: Some(per_wire_byte_ms),
+          per_pair_ms: Some(per_pair_ms),
+        },
+      ],
+      schedule_work,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Rate(issue))
+  }
+  let count = @strategy.graph_task_count(
+      @strategy.captured_dag_graph(installed.run),
+    ) -
+    @strategy.captured_compute_first_task(installed.run)
+  prepare_local_estimate_module(
+    installed,
+    Array::make(count, schedule),
+    offer_work,
+  ).bind(policy => install_local_dispatch_estimates(installed, policy))
+}
+
+///|
 pub fn estimate_local_installed_offers(
   installed : LocalDispatchModule,
   task : Int32,

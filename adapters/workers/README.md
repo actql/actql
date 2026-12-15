@@ -121,7 +121,8 @@ of physical retention. The package cohort/provenance and the Bundle owner still
 establish which bytes were installed and retained.
 
 `bindWorkersFiniteHost(runtime, configuration)` is an explicit trusted assembly
-for one effect-free, source-free task and one Named Result. The installation
+for effect-free, source-free Programs with one Named Result. Local prepares and
+dispatches the checked tasks through the same driver used by Node and Native. The installation
 supplies its checked environment, registry/manifests, capacity, execution/search
 bounds and a known finite duration estimate. Unknown or incompatible inputs
 refuse through the existing owners. These are installation limits, not language
