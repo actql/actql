@@ -75,8 +75,6 @@ pub fn client_acknowledge_journal_fact_rollback(@run_publication_host.ClientJour
 
 pub fn client_acknowledge_journal_fact_write(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalStampedWrite) -> Result[@run_publication_host.ClientJournalOriginalDataStamp, Unit]
 
-pub fn client_activate_node_publication(NodePublicationActivation, () -> Unit, () -> @js_async.Promise[NodePublicationActivationValue]) -> @js_async.Promise[NodePublicationActivationValue]
-
 pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecision, () -> JsEffectCommitRow, () -> JsEffectCommitRefusal) -> JsEffectCommitRow
 
 pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
@@ -1055,6 +1053,8 @@ pub fn client_open_node_effect_computation(NodeEffectRunCustody, Bool, Bool, Boo
 
 pub fn client_open_node_effect_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Int64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeEffectResumeSelection?, ClientNodeEffectResolutionIssue]
 
+pub fn client_open_node_host_publication(NodePublicationActivationValue, NodeHostPublicationSelection, () -> NodePublicationActivationValue, NodeHostPublicationPorts) -> @js_async.Promise[NodePublicationActivationValue]
+
 pub fn client_open_node_query_debug_entry(NodeQueryDebugEntryPorts) -> @js_async.Promise[NodeQueryValue]
 
 pub fn client_open_node_recorded_direct_effect(@journal.Journal, ClientNodeDirectEffectCaptureObservation, ClientNodeModelEvidenceStorage, @run_publication.EffectPreviewIdentity, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool) -> Result[ClientNodeRecordedEffectOriginal?, ClientNodeEffectResolutionIssue]
@@ -1074,8 +1074,6 @@ pub fn client_own_node_effect_run(String, () -> Unit, () -> Unit) -> NodeEffectR
 pub fn client_own_node_local_file_effect_runs() -> NodeLocalFileEffectOwner
 
 pub fn client_own_node_mock_effect_runs() -> @effect.MockEffectRunOwner
-
-pub fn client_own_node_publication_activation() -> NodePublicationActivation
 
 pub fn client_own_node_publication_evidence(NodePublicationEvidenceProviders, Bool, ((NodePublicationEvidenceValue) -> @js_async.Promise[Unit])?, () -> @js_async.Promise[NodePublicationEvidenceValue]) -> @js_async.Promise[NodePublicationEvidence]
 
@@ -1156,8 +1154,6 @@ pub fn client_prepare_node_values_ready_write(@run_publication_host.ClientLocalN
 pub fn client_prepare_node_values_result_payload(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], StrategyHostOutputExport, @run_publication.PublicationPublisherPort, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, Int32, (String, Bytes, Int32, Int32, String, String, String) -> Bool) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue]
 
 pub fn client_prepare_ordinary_node_effect(NodeEffectExecutionOwner, NodeEffectResumePrepared, Int32, NodeOrdinaryEffectPorts) -> @js_async.Promise[NodeEffectResumeReference]
-
-pub fn client_probe_node_publication_activation(() -> Bool, () -> @js_async.Promise[NodePublicationActivationValue]) -> @js_async.Promise[NodePublicationActivationValue]
 
 pub fn client_program_abort_request_preparation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal]) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
@@ -6835,8 +6831,6 @@ pub fn client_read_journal_fact_stamp(@run_publication_host.ClientJournalFactGen
 
 pub fn client_read_journal_saved_run_original(String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, ClientNodePublicationRead, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool, ((Int32) -> Unit)?) -> Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue]
 
-pub fn client_read_node_active_publication(NodePublicationActivation, (NodePublicationActivationValue) -> NodePublicationActivationValue) -> NodePublicationActivationValue
-
 pub fn client_read_node_approved_model_input(@journal.Journal, ClientNodeCheckpointResumeTarget, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage, String) -> Result[ClientNodeApprovedModelInput, ClientNodeEffectResolutionIssue]
 
 pub fn client_read_node_catalog_effect_source_generations(@journal.Journal, ClientNodeRecordedEffectOriginal, FixedArray[@run_publication.CapturedEffectSourceArtifact], String, Int32, ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeEffectSourceGeneration], ClientNodeEffectResolutionIssue]
@@ -7024,8 +7018,6 @@ pub fn client_request_scope_cid(@run_publication_host.ClientRequestIdentity) -> 
 pub fn client_require_effect_batch_response(JsEffectSendValue) -> JsEffectSendValue
 
 pub fn client_require_node_mock_effect_profile(Int32, Bool) -> Unit
-
-pub fn client_require_node_publication_answer(NodePublicationActivationValue) -> NodePublicationActivationValue
 
 pub fn client_require_node_published_result(@run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> @run_publication_host.ClientLocalNodeValuesInstalledPolicy
 
@@ -7224,8 +7216,6 @@ pub fn client_start_node_original_model_retirement() -> ClientNodeOriginalModelR
 pub fn client_start_node_publication_activation_recovery(Bool, Bool, NodePublicationActivationRecovery) -> @js_async.Promise[NodePublicationActivationValue]
 
 pub fn client_stop_node_payload_file(NodePayloadFileLoan) -> String
-
-pub fn client_stop_node_publication_activation(NodePublicationActivation, () -> Unit, (NodePublicationActivationValue) -> @js_async.Promise[NodePublicationActivationValue]) -> @js_async.Promise[NodePublicationActivationValue]
 
 pub fn client_store_advance_original_validation(ClientStorePublicationValidation, Int32) -> Result[(Bool, Int32), ClientStorePublicationValidationIssue]
 
@@ -10801,6 +10791,23 @@ pub(all) struct NodeHostOperationTables {
   ingress : NodeRunRequestValue
 }
 
+pub(all) struct NodeHostPublicationPorts {
+  initialize : () -> @js_async.Promise[NodePublicationActivationValue]
+  current : () -> Unit
+  probe_retirement : () -> Bool
+  bind_eager_local : (NodePublicationActivationValue, NodePublicationActivationValue) -> NodePublicationActivationValue
+  bind_deferred_local : ((NodePublicationActivationValue, (NodePublicationActivationValue) -> @js_async.Promise[NodePublicationActivationValue]) -> @js_async.Promise[NodePublicationActivationValue], () -> NodePublicationActivationValue, NodePublicationActivationValue) -> NodePublicationActivationValue
+  stop_model : () -> Unit
+}
+
+pub(all) struct NodeHostPublicationSelection {
+  deferred : Bool
+  remote : Bool
+  read_only : Bool
+  configured_source_only : Bool
+  checkpoint_signer : Bool
+}
+
 pub struct NodeInferCleanup {
   // private fields
 }
@@ -11140,11 +11147,6 @@ pub type NodePreparedSourceMember
 
 #external
 pub type NodePreparedSourceOriginals
-
-pub struct NodePublicationActivation {
-  mut flight : @js_async.Promise[NodePublicationActivationValue]?
-  mut active : NodePublicationActivationValue?
-}
 
 pub(all) struct NodePublicationActivationRecovery {
   start_retirement : () -> @js_async.Promise[NodePublicationActivationValue]

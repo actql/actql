@@ -4295,16 +4295,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       !retainedHttpsCheckpoints && !retainedHttpsReadOnly, readEffectRetirementPage, readEffectCaptureRetirementPage,
       (cause: unknown) => diagnostic('effect_capture_retirement_failed', {cause}));
     const publicationActivationRuntime = moon as unknown as Readonly<{
-      clientOwnNodePublicationActivation(): object;
-      clientActivateNodePublication<Value>(owner: object, current: () => void, initialize: () => Promise<Value>): Promise<Value>;
-      clientProbeNodePublicationActivation<Value>(probe: () => boolean, activate: () => Promise<Value>): Promise<Value | undefined>;
-      clientReadNodeActivePublication<Value, Result>(owner: object, read: (active: Value) => Result): Result | undefined;
-      clientStopNodePublicationActivation<Value>(owner: object, stopModel: () => void, close: (active: Value) => Promise<unknown>): Promise<void>;
+      clientOpenNodeHostPublication(host: object, selection: Readonly<{
+        deferred: boolean; remote: boolean; read_only: boolean; configured_source_only: boolean; checkpoint_signer: boolean;
+      }>, metadata: () => object, ports: Readonly<{
+        initialize(): Promise<object>; current(): void; probe_retirement(): boolean;
+        bind_eager_local(ingress: Parameters<typeof createNodeInProcessClientHost>[0],
+          answer: LocalCheckpointAnswer | undefined): BootstrapPort;
+        bind_deferred_local(start: NonNullable<Parameters<typeof createNodeInProcessClientHost>[1]>,
+          read: NonNullable<Parameters<typeof createNodeInProcessClientHost>[2]>,
+          answer: LocalCheckpointAnswer | undefined): BootstrapPort;
+        stop_model(): void;
+      }>): Promise<InstalledLocalHost | ActivatedEmbeddedHost>;
       clientStartNodePublicationActivationRecovery(retainedCheckpoints: boolean, readOnly: boolean, ports: Readonly<{
         start_retirement(): Promise<unknown>; recover_approved(): void; recover_models(): void;
         start_clock(): void;
       }>): Promise<void>;
-      clientRequireNodePublicationAnswer<Answer>(answer: Answer | undefined): Answer;
     }>;
     async function initializeCanonicalPublication() {
     const local = {...installation, publisher: publisher ?? await openCanonicalPublisher()};
@@ -8888,42 +8893,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       });
     return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition, ingress};
     }
-    if (!deferPublication) {
-      const {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition, ingress} = await initializeCanonicalPublication();
-      if (mode === 'remote') return Object.assign(host, lifespan, {
-        hostOperations,
-        inspectAcquisition: configuredSourceOnly ? inspectAcquisition : async () => {
-          throw new Error('AcquisitionInspectionDenied');
-        },
-      });
-      const port = bindInstalledLocalPort(requestPreparation, [ingress],
-        {answerCheckpoint: retainedHttpsReadOnly ? undefined : answerScopedCheckpoint, withOperation});
-      return Object.assign(host, lifespan, {port});
-    }
-    type ActivePublication = Awaited<ReturnType<typeof initializeCanonicalPublication>>;
-    const activation = publicationActivationRuntime.clientOwnNodePublicationActivation();
-    const activatePublication = () =>
-      publicationActivationRuntime.clientActivateNodePublication(activation, current, initializeCanonicalPublication);
-    await publicationActivationRuntime.clientProbeNodePublicationActivation(
-      () => effectRetirementRuntime.clientProbeNodeEffectRetirement(effectRetirement), activatePublication);
-    const readActivePublication = <Value,>(read: (active: ActivePublication) => Value) =>
-      publicationActivationRuntime.clientReadNodeActivePublication(activation, read);
-    const port = bindInstalledLocalPort(requestPreparation, [localConnectionPorts,
-      async (_, perform) => perform((await activatePublication()).ingress), () => readActivePublication(active => active.ingress)], {
-      withOperation,
-      answerCheckpoint: checkpointSigning === undefined ? undefined : async (...args) => {
-        const answer = publicationActivationRuntime.clientRequireNodePublicationAnswer(
-          (await activatePublication()).answerScopedCheckpoint);
-        return answer(...args);
-      },
-    });
-    return Object.assign(host, {port, sourceProfile, installedEffect, observation,
+    return await publicationActivationRuntime.clientOpenNodeHostPublication(host, {
+      deferred: deferPublication, remote: mode === 'remote', read_only: retainedHttpsReadOnly,
+      configured_source_only: configuredSourceOnly, checkpoint_signer: checkpointSigning !== undefined,
+    }, () => ({sourceProfile, installedEffect, observation,
       initialControl: preparation.initialControl, retireModelRuntime,
-      prepareShutdown: () => publicationActivationRuntime.clientStopNodePublicationActivation<ActivePublication>(
-        activation, () => {modelRuntimeClosing = true;}, async active => active.lifespan.prepareShutdown()),
-      closeRequestJournal: closeValuesJournal,
-      closePublicationStore: () => readActivePublication(active => active.lifespan.closePublicationStore()),
-      diagnostic,
+      closeRequestJournal: closeValuesJournal, diagnostic,
+    }), {
+      initialize: initializeCanonicalPublication, current,
+      probe_retirement: () => effectRetirementRuntime.clientProbeNodeEffectRetirement(effectRetirement),
+      bind_eager_local: (ingress, answerCheckpoint) =>
+        bindInstalledLocalPort(requestPreparation, [ingress], {answerCheckpoint, withOperation}),
+      bind_deferred_local: (start, read, answerCheckpoint) =>
+        bindInstalledLocalPort(requestPreparation, [localConnectionPorts, start, read], {answerCheckpoint, withOperation}),
+      stop_model: () => {modelRuntimeClosing = true;},
     });
   }
   throw clientOperationError('ClientExecutionProfileUnsupported');

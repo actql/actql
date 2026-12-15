@@ -101,6 +101,94 @@ test('approved recovery releases the exact page scope before propagating its ori
   assert.deepEqual(events, ['physical', 'sample', 'begin', 'funding', 'current', 'read', 'close waiting', 'finish']);
 });
 
+test('eager publication exposes the selected Local and HTTPS operations', async () => {
+  const selection = {deferred: false, remote: false, read_only: false, configured_source_only: false,
+    checkpoint_signer: true};
+  const ingress = {}, hostOperations = {}, port = {};
+  const answerScopedCheckpoint = async () => {};
+  const inspectAcquisition = async () => {};
+  const lifespan = {closeRequestJournal() {}};
+  const metadata = () => assert.fail('Eager publication has no deferred metadata');
+  const ports = {
+    initialize: async () => ({ingress, hostOperations, answerScopedCheckpoint, inspectAcquisition, lifespan}),
+    current: () => assert.fail('Eager publication does not enter deferred activation'),
+    probe_retirement: () => assert.fail('Eager publication does not probe deferred retirement'),
+    bind_eager_local(actual: unknown, answer: unknown) {
+      assert.equal(actual, ingress);
+      assert.equal(answer, answerScopedCheckpoint);
+      return port;
+    },
+    bind_deferred_local: () => assert.fail('Eager publication cannot bind deferred handlers'),
+    stop_model: () => assert.fail('The returned lifespan owns shutdown'),
+  };
+  const local = {};
+  const opened = await moon.clientOpenNodeHostPublication(local, selection, metadata, ports);
+  assert.equal(opened.port, port);
+  assert.equal(opened.closeRequestJournal, lifespan.closeRequestJournal);
+  assert.equal(opened, local);
+  await moon.clientOpenNodeHostPublication({}, {...selection, read_only: true}, metadata, {...ports,
+    bind_eager_local(actual: unknown, answer: unknown) { assert.equal(actual, ingress); assert.equal(answer, undefined); return port; },
+  });
+  const configuredRemote = await moon.clientOpenNodeHostPublication({}, {...selection,
+    remote: true, configured_source_only: true}, metadata, ports);
+  assert.equal(configuredRemote.hostOperations, hostOperations);
+  assert.equal(configuredRemote.inspectAcquisition, inspectAcquisition);
+  const remote = await moon.clientOpenNodeHostPublication({}, {...selection, remote: true}, metadata, ports);
+  assert.equal(remote.hostOperations, hostOperations);
+  await assert.rejects(remote.inspectAcquisition(), {message: 'AcquisitionInspectionDenied'});
+});
+
+test('deferred Local publishes after the first authorized operation and closes the original Store', async () => {
+  const events: string[] = [];
+  const ingress = {}, closeRequestJournal = () => {}, host = {};
+  const selection = {deferred: true, remote: false, read_only: false, configured_source_only: false, checkpoint_signer: true};
+  const active = {ingress,
+    answerScopedCheckpoint: async (...args: unknown[]) => { events.push('answer'); return args; },
+    lifespan: {
+      async prepareShutdown() { events.push('shutdown'); },
+      closePublicationStore() { events.push('store'); return true; },
+    },
+  };
+  const ports = {
+    initialize: async () => { events.push('initialize'); return active; },
+    probe_retirement: () => { events.push('probe'); return false; },
+    current: () => { events.push('current'); },
+    bind_eager_local: () => assert.fail('Deferred Local cannot bind eager handlers'),
+    bind_deferred_local(
+      start: (operation: object, perform: (handlers: unknown) => Promise<unknown>) => Promise<unknown>,
+      read: () => unknown,
+      answer: ((...args: unknown[]) => Promise<unknown>) | undefined,
+    ) { events.push('bind'); return {start, read, answer}; },
+    stop_model: () => { events.push('stop'); },
+  };
+  const metadata = () => { events.push('metadata'); return {closeRequestJournal}; };
+  const opened = await moon.clientOpenNodeHostPublication(host, selection, metadata, ports);
+  assert.equal(opened.port.read(), undefined);
+  assert.equal(opened.closePublicationStore(), undefined);
+  assert.deepEqual(events, ['probe', 'bind', 'metadata']);
+  const argumentsToAnswer = [{}, {}];
+  const [performed, answered] = await Promise.all([
+    opened.port.start({}, async (actual: unknown) => { events.push('perform'); return actual; }),
+    opened.port.answer(...argumentsToAnswer),
+  ]);
+  assert.equal(performed, ingress);
+  assert.deepEqual(answered, argumentsToAnswer);
+  assert.equal(opened.port.read(), ingress);
+  assert.equal(opened.closeRequestJournal, closeRequestJournal);
+  await opened.prepareShutdown();
+  assert.equal(opened.closePublicationStore(), true);
+  assert.equal(opened, host);
+  assert.deepEqual(events, ['probe', 'bind', 'metadata', 'current', 'initialize', 'current',
+    'perform', 'answer', 'stop', 'shutdown', 'store']);
+
+  events.length = 0;
+  const unsigned = await moon.clientOpenNodeHostPublication({}, {...selection, checkpoint_signer: false},
+    metadata, {...ports, probe_retirement: () => true});
+  assert.equal(unsigned.port.answer, undefined);
+  assert.equal(unsigned.port.read(), ingress);
+  assert.deepEqual(events, ['current', 'initialize', 'bind', 'metadata']);
+});
+
 type CloseStatus = {pending: boolean};
 type JournalView = {assertCurrent(): void; close(): CloseStatus};
 type FixtureInput = {
