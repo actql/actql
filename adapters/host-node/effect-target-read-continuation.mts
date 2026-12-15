@@ -5,7 +5,7 @@ import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.
 import {recordCheckpointApproval} from '../host-common/checkpoint-approval.mjs';
 import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
-import {EFFECT_TARGET_CONTINUATION, effectTargetReadInventory} from './effect-target-read-inventory.mjs';
+import {EFFECT_TARGET_CONTINUATION} from './effect-target-read-inventory.mjs';
 
 import type {EffectTarget as InstalledTarget} from './client-checkpoint-admission-inputs.mjs';
 import type {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
@@ -113,7 +113,6 @@ export async function effectTargetReadContinuation(options: Options): Promise<Ta
   const runtime = await loadCheckpointRuntime();
   return runtime.openEffectTargetReadContinuation(options, {
     encode: (value: unknown) => canonicalValueJson(value, {dataKeys: true}),
-    bindInventory: effectTargetReadInventory,
     continuationVersion: EFFECT_TARGET_CONTINUATION,
     refusal: targetReadRefusal,
     isRefusal: isEffectTargetReadRefusal,
