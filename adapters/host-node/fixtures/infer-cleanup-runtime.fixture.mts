@@ -1,5 +1,8 @@
 // Supply the real cleanup owner to fixtures with separate physical fault ports.
-import {
+import * as runtime from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import type {installNodeInferRun} from '../installed-infer-run.mjs';
+
+const {
   clientAbandonNodeInferOriginalReadScope,
   clientCloseNodeInferCleanup,
   clientCreateNodeInferOriginalReadCleanup,
@@ -10,7 +13,7 @@ import {
   clientRetireNodeInferOriginalRead,
   clientCreateNodeInferCleanup,
   clientNodeInferCleanupPending,
-} from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+} = runtime as unknown as Parameters<typeof installNodeInferRun>[0]['moon'];
 
 export const inferCleanupRuntime = Object.freeze({
   clientAbandonNodeInferOriginalReadScope,
@@ -24,3 +27,9 @@ export const inferCleanupRuntime = Object.freeze({
   clientCreateNodeInferCleanup,
   clientNodeInferCleanupPending,
 });
+
+// The tooling-only module declarations intentionally omit these internal
+// exports. Require the functions on the compiled runtime before any test runs.
+for (const [name, value] of Object.entries(inferCleanupRuntime)) {
+  if (typeof value !== 'function') throw new TypeError(`Missing INFER cleanup export: ${name}`);
+}
