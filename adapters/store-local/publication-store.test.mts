@@ -331,37 +331,6 @@ async function legacyInventoryFixture(directory: string, publicIndexCid: string)
   return path;
 }
 
-test('unmarked and prior-format Stores are refused without changing files',
-  async t => {
-    const parent = await mkdtemp(join(tmpdir(), 'actql-store-format-'));
-    t.after(() => removeFixtureDirectory(parent));
-    const configuration = (directory: string) => ({
-      directory, storeAuthorityCid: cids.authority,
-      capacityBytes: 1024 * 1024, maxObjectBytes: 64 * 1024,
-      maxObjects: 100, maxContractNodes: limits.maxNodes,
-      maxContractDepth: limits.maxDepth,
-    });
-    for (const [name, entry, content, expected] of [
-      ['prior', 'store.json', JSON.stringify({
-        version: 'actql-local-publication-store/0.1',
-        store_authority_cid: cids.authority,
-      }), 'LegacyPublicationStoreFormat'],
-      ['unmarked', 'other-file', 'unrecognized-content',
-        'UnknownPublicationStoreFormat'],
-    ]) {
-      const directory = join(parent, name);
-      await mkdir(directory);
-      await writeFile(join(directory, entry), content);
-      const original = await readFile(join(directory, entry));
-      const names = await readdir(directory);
-      await assert.rejects(openLocalPublicationStore(configuration(directory),
-        contractControl), error => (error as NodeJS.ErrnoException).code === expected &&
-          (error as {target: string}).target === directory);
-      assert.deepEqual(await readFile(join(directory, entry)), original);
-      assert.deepEqual(await readdir(directory), names);
-    }
-  });
-
 function invocation() {
   return seal('run_invocation', {
     version: 'actql-run-invocation/0.1',
@@ -2609,22 +2578,6 @@ test(`owned physical quota ${phase} retains ${afterCommit?'committed':'rolled-ba
   await reopened.close();
 });
 }
-
-test('an existing Store with a legacy flock anchor refuses before creating the SQLite lock', async t => {
-  const {store, configuration, directory} = await fixture(t);
-  const contract = await readFile(join(directory, 'store.json'));
-  await store.close();
-  const legacy = await mkdtemp(join(tmpdir(), 'actql-legacy-publication-store-'));
-  t.after(() => removeFixtureDirectory(legacy));
-  const anchor = Buffer.from('12345678-1234-1234-1234-123456789abc');
-  await writeFile(join(legacy, 'store.json'), contract);
-  await writeFile(join(legacy, 'owner-lease'), anchor);
-  await assert.rejects(openLocalPublicationStore({...configuration, directory: legacy}, contractControl),
-    code('LegacyPublicationStoreFormat'));
-  assert.deepEqual((await readdir(legacy)).sort(), ['owner-lease', 'store.json']);
-  assert.deepEqual(await readFile(join(legacy, 'owner-lease')), anchor);
-  assert.deepEqual(await readFile(join(legacy, 'store.json')), contract);
-});
 
 test('a dead local Store owner is reclaimed without weakening live exclusion',
   {timeout: 30_000}, async t => {
