@@ -391,6 +391,30 @@ test "resident joins two checked captures of one installed Source" {
     configuration.source.source_ref,
   ])
   assert_eq(owner.usage().attempts, 2)
+  let authority = "sha256:" + "a".repeat(64)
+  let at = "2026-10-05T00:00:01.000Z"
+  let limits = resident_compute_limits()
+  let first = owner
+    .source_publication_observation(authority, at, limits, task=0)
+    .unwrap()
+  let second = owner
+    .source_publication_observation(authority, at, limits, task=1)
+    .unwrap()
+  let first = @resident.resident_source_publication_observation_values(first)
+  let second = @resident.resident_source_publication_observation_values(second)
+  assert_eq(first.2, second.2)
+  assert_not_eq(
+    @publication.run_evidence_value_identity(first.1),
+    @publication.run_evidence_value_identity(second.1),
+  )
+  assert_true(
+    owner.source_publication_observation(authority, at, limits)
+    is Err(Unavailable),
+  )
+  assert_true(
+    owner.source_publication_observation(authority, at, limits, task=2)
+    is Err(Unavailable),
+  )
   resident_compute_reclaim(root, name)
   for task in 2..<@strategy.graph_task_count(graph) {
     assert_eq(owner.execute_task(task).unwrap().task, task)

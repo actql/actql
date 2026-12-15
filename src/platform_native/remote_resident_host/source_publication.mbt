@@ -46,13 +46,23 @@ pub fn ResidentSourceCompute::source_publication_observation(
   authority_scope_cid : String,
   captured_at : String,
   limits : @host.PublicationOutputExportLimits,
+  task? : Int32,
 ) -> Result[
   ResidentSourcePublicationObservation,
   ResidentSourcePublicationObservationIssue,
 ] {
+  let original = match task {
+    Some(index) =>
+      self.acquired_sources.get(index).filter(value => value.task == index)
+    None =>
+      match self.acquired_sources {
+        [value] => Some(value)
+        _ => None
+      }
+  }
   guard !self.stopping &&
     !self.source_closed.val &&
-    self.acquired_sources is [original] &&
+    original is Some(original) &&
     @planning.query_requirement_source_evidence_facts(original.requirement)
     is Some(facts) else {
     return Err(Unavailable)
@@ -82,6 +92,7 @@ pub fn ResidentSourceCompute::source_publication_observation(
       captured,
       identity,
       original.requirement,
+      task=original.task,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Logical(issue))
