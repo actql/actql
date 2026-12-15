@@ -10314,222 +10314,32 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     },
     retireManagedComputeRun(prepared: object) {
       if (moon === undefined) return;
-      type RetirementOriginal = Readonly<{
-        model: boolean; content: boolean; mock_source: boolean; effect: boolean;
-        model_original: LocalModelPlan | undefined;
-        effect_value: EmbeddedComputeRun['value'];
-        effect_request: EmbeddedComputeRun['request'];
-        effect_original: EmbeddedComputeRun['original'];
-        effect_plan: EmbeddedComputeRun['operationPlan'];
+      const runtime = moon as BootstrapRuntime & Readonly<{
+        clientNodeManagedPreparationRetirementContinuation: Parameters<typeof managedPreparationRetirementContinuation>[2];
+        clientNodeRetireManagedComputePlan(record: EmbeddedPreparationRecord, runtime: BootstrapRuntime,
+          prepared: object, ports: Readonly<{
+            return_capture(run: EmbeddedComputeRun): void;
+            finish_model_scope(model: LocalModelPlan, compiled: LocalModelPlan['compiled'],
+              definition: LocalModelPlan['runDefinition'], graph: LocalModelPlan['graph'],
+              scope: LocalModelPlan['scope']): unknown;
+            finish_model_group(model: LocalModelPlan): unknown;
+            finish_effect_scope(run: EmbeddedComputeRun): void;
+            retire_value(run: EmbeddedComputeRun, value: EmbeddedComputeRun['value']): void;
+            cleanup_admission(run: EmbeddedComputeRun, admission: EmbeddedComputeRun['admission']): void;
+            continuation(run: EmbeddedComputeRun): () => void;
+          }>): (() => void) | undefined;
       }>;
-      const compute = moon as BootstrapRuntime & Readonly<{
-        clientNodeRetireManagedComputeWithInventory(record: EmbeddedPreparationRecord, runtime: BootstrapRuntime,
-          prepared: object, retire: (run: EmbeddedComputeRun, runs: NonNullable<EmbeddedPreparationRecord['computeRuns']>,
-            liveRuns: EmbeddedPreparationRecord['computeLiveRuns'], original: RetirementOriginal) =>
-              (() => void) | undefined): (() => void) | undefined;
-        clientNodeRetireUnfundedManagedCompute(record: EmbeddedPreparationRecord, prepared: object,
-          run: EmbeddedComputeRun, ports: Readonly<{
-            finish_scope: () => void;
-            retire_value: (value: EmbeddedComputeRun['value']) => void;
-            cleanup_admission: (admission: EmbeddedComputeRun['admission']) => void;
-            retire_original: (original: object) => void;
-          }>): void;
-        clientNodeCleanupManagedComputePreparation(run: EmbeddedComputeRun, ports: Readonly<{
-          retire_explanation: () => void;
-          cleanup_serialization: (value: EmbeddedComputeRun['value'], serialization: EmbeddedComputeRun['serialization']) =>
-            unknown;
-        }>): void;
-      }>;
-      // The complete dispatch retirement predicate owns entry into this
-      // operation. Keep its original Run throughout physical child cleanup.
-      return compute.clientNodeRetireManagedComputeWithInventory(record, moon, prepared, retire);
-      function retire(run: EmbeddedComputeRun, runs: NonNullable<EmbeddedPreparationRecord['computeRuns']>,
-          liveRuns: EmbeddedPreparationRecord['computeLiveRuns'], {
-            content: contentRetirement, model: modelRetirement, mock_source: mockSourceRetirement, effect: effectRetirement,
-            model_original: modelOriginal, effect_value: effectValue, effect_request: effectRequest,
-            effect_original: effectOriginal, effect_plan: effectPlan,
-          }: RetirementOriginal) {
-        if (run.selecting) throw clientOperationError('InstalledEffectPlanSelectionPending');
-        returnManagedCaptureInventory(run);
-        if (['serialization-plan', 'keyed-content-plan'].includes(run.preparationKind!) && run.value === undefined) {
-          // No prefix start can precede an adopted Run. The original Request
-          // still owns its partial constructor and aborts it on existing cleanup.
-          record.computeRuns!.delete(prepared); record.computeLiveRuns!.delete(run);
-          for (const key of Object.keys(run)) (run as Record<string, unknown>)[key] = undefined;
-          run.closed = true; return;
-        }
-        if (run.preparationKind === 'model-plan' && run.value === undefined) {
-          // Construction unwound; a Scope can predate a refused completion.
-          // This failed preparation has entered neither dispatch nor a read.
-          const model = modelOriginal;
-          if (model === undefined) throw clientOperationError('ForeignInstalledModelPreparation');
-          const scope = model.scope, compiled = model.compiled,
-            definition = model.runDefinition, graph = model.graph;
-          const releaseAliases = run.releaseModelAliases, releaseSelection = run.releaseModelSelection;
-          if (model.taken || model.read !== undefined || model.components?.some(member => member.taken || member.read !== undefined)) {
-            throw clientOperationError('InstalledMockModelCleanupPending');
-          }
-          if (scope !== undefined && model.scopeFinished !== true) {
-            const finished = model.components === undefined
-              ? model.control.finishCheckedClientInferOriginalReadScope(compiled, definition, graph, scope, true)
-              : finishNodeInferOriginalReadScopes(model as unknown as OriginalReadGroup);
-            if (finished !== true) {
-              throw clientOperationError('InstalledMockModelCleanupPending');
-            }
-            if (model.scope !== scope || model.compiled !== compiled ||
-                model.runDefinition !== definition || model.graph !== graph) {
-              throw clientOperationError('ForeignInstalledModelPreparation');
-            }
-            model.scopeFinished = true;
-          }
-          // Scope finish crosses its original reservation/current callback.
-          // A successful old Scope finish cannot retire a replaced Host bag,
-          // Model carrier, request or cleanup method from that callback.
-          if (record.computeRuns !== runs || record.computeLiveRuns !== liveRuns ||
-              runs!.get(prepared) !== run || liveRuns?.has(run) !== true ||
-              run.prepared !== prepared || run.runtime !== moon || run.closed ||
-              run.model !== model || run.preparationKind !== 'model-plan' ||
-              run.value !== effectValue || run.request !== effectRequest || run.original !== effectOriginal ||
-              run.releaseModelAliases !== releaseAliases || run.releaseModelSelection !== releaseSelection) {
-            throw clientOperationError('ForeignInstalledModelPreparation');
-          }
-          Reflect.apply(releaseAliases!, model, []);
-          Reflect.apply(releaseSelection!, run, [prepared]);
-          runs!.delete(prepared); liveRuns!.delete(run);
-          for (const key of Object.keys(run)) (run as Record<string, unknown>)[key] = undefined;
-          run.closed = true;
-          return;
-        }
-        if (modelRetirement && modelOriginal?.selection !== undefined &&
-            !modelOriginal.taken && modelOriginal.read === undefined &&
-            modelOriginal.scope !== undefined && modelOriginal.scopeFinished !== true) {
-          const finished = modelOriginal.components === undefined
-            ? modelOriginal.control.finishCheckedClientInferOriginalReadScope(modelOriginal.compiled,
-              modelOriginal.runDefinition, modelOriginal.graph, modelOriginal.scope, true)
-            : finishNodeInferOriginalReadScopes(modelOriginal as unknown as OriginalReadGroup);
-          if (finished !== true) {
-            throw clientOperationError('InstalledModelCleanupPending');
-          }
-          modelOriginal.scopeFinished = true;
-          if (record.computeRuns!.get(prepared) !== run || !record.computeLiveRuns!.has(run) ||
-              run.prepared !== prepared || run.runtime !== moon || run.closed || run.model !== modelOriginal ||
-              run.preparationKind !== 'model-plan' || run.value !== effectValue ||
-              run.request !== effectRequest || run.original !== effectOriginal) {
-            throw clientOperationError('ForeignInstalledModelPreparation');
-          }
-        }
-        if (run.contentCleanup?.cleanupPending()) throw clientOperationError('InstalledContentPhysicalCleanupPending');
-        finishInstalledEffectModelScope(run, true, checked);
-        if (effectRetirement && (record.computeRuns!.get(prepared) !== run || !record.computeLiveRuns!.has(run) ||
-            run.prepared !== prepared || run.runtime !== moon || run.closed ||
-            run.preparationKind !== 'effect-plan' || run.value !== effectValue || run.request !== effectRequest ||
-            run.original !== effectOriginal || run.operationPlan !== effectPlan)) {
-          throw clientOperationError('ForeignInstalledEffectManagedRun');
-        }
-        if (run.preparationKind === 'effect-plan' && run.controlConstruction !== undefined) {
-          if (typeof run.retireControlConstruction !== 'function' ||
-              Reflect.apply(run.retireControlConstruction, run.controlConstruction, []) !== true) {
-            throw clientOperationError('InstalledEffectControlConstructionCleanupPending');
-          }
-        }
-        if (effectRetirement && (record.computeRuns!.get(prepared) !== run || !record.computeLiveRuns!.has(run) ||
-            run.prepared !== prepared || run.runtime !== moon || run.closed ||
-            run.preparationKind !== 'effect-plan' || run.value !== effectValue || run.request !== effectRequest ||
-            run.original !== effectOriginal || run.operationPlan !== effectPlan)) {
-          throw clientOperationError('ForeignInstalledEffectManagedRun');
-        }
-        if (run.preparationFunded) {
-          compute.clientNodeCleanupManagedComputePreparation(run, {
-            retire_explanation: () => {run.manager.retireOriginalExplanation?.(prepared, run.original);},
-            cleanup_serialization: (value, serialization) =>
-              Reflect.apply(run.cleanupSerialization!, run.content, [value, serialization]),
-          });
-          const sameValue = run.value, sameRequest = run.request, sameOriginal = run.original;
-          const sameSourceReads = run.mockSourceReads, releaseSourceAliases = run.releaseMockSourceAliases;
-          try {checked(Reflect.apply(run.retire!,run.runtime,[run.value]));}
-          catch (cause) {
-            const severed = effectRetirement
-              ? compute.clientProgramInstalledPreparationPayloadSevered(effectValue,effectRequest)
-              : run.runtime.clientProgramInstalledPreparationPayloadSevered(run.value,run.request);
-            if (severed!==true) throw cause;
-          }
-          // Both the original retire and its one existing fallback observation
-          // can call current. Neither may replace the same Effect record before
-          // its aliases are cut and its original Request borrower is consumed.
-          if (effectRetirement && (record.computeRuns!.get(prepared) !== run || !record.computeLiveRuns!.has(run) ||
-              run.prepared !== prepared || run.runtime !== moon || run.closed ||
-              run.preparationKind !== 'effect-plan' || run.value !== effectValue || run.request !== effectRequest ||
-              run.original !== effectOriginal || run.operationPlan !== effectPlan)) {
-            throw clientOperationError('ForeignInstalledEffectManagedRun');
-          }
-          if (modelRetirement && (record.computeRuns!.get(prepared) !== run ||
-              !record.computeLiveRuns!.has(run) || run.prepared !== prepared || run.runtime !== moon ||
-              run.closed || run.model !== modelOriginal || run.preparationKind !== 'model-plan' ||
-              run.value !== sameValue || run.request !== sameRequest || run.original !== sameOriginal)) {
-            throw clientOperationError('ForeignInstalledModelPreparation');
-          }
-          if (mockSourceRetirement) {
-            // Native retirement and physical close are separate duties. Cut
-            // only this installation's SAME acknowledged read records before
-            // returning the parent borrower, including a consumed-return error.
-            if (record.computeRuns!.get(prepared) !== run || run.prepared !== prepared || run.closed ||
-                run.runtime !== moon || run.value !== sameValue || run.request !== sameRequest ||
-                run.original !== sameOriginal || run.mockSourceReads !== sameSourceReads ||
-                run.releaseMockSourceAliases !== releaseSourceAliases || typeof releaseSourceAliases !== 'function') {
-              throw clientOperationError('InstalledSourcePreparationMismatch');
-            }
-            Reflect.apply(releaseSourceAliases, run, [prepared, sameRequest]);
-          }
-          // Content's alias release also removes the shared selection. Release
-          // the Model's aliases while that selection can still prove its owner.
-          if (run.preparationKind === 'model-plan' && !run.modelAliasesReleased) {
-            Reflect.apply(run.releaseModelAliases!, modelOriginal, []);
-            run.releaseModelSelection!(prepared);
-            run.modelAliasesReleased = true;
-          }
-          if (contentRetirement) {
-            if (record.computeRuns!.get(prepared) !== run || run.prepared !== prepared || run.closed ||
-                run.value !== sameValue || run.request !== sameRequest || run.original !== sameOriginal) {
-              throw clientOperationError('ForeignInstalledContentRun');
-            }
-            if (!run.contentAliasesReleased) {
-              if (run.contentPreparation?.managed !== run || typeof run.releaseContentAliases !== 'function') {
-                throw clientOperationError('ForeignInstalledContentRun');
-              }
-              Reflect.apply(run.releaseContentAliases, run.contentPreparation, [run]);
-              run.contentAliasesReleased = true;
-              run.releaseContentAliases = run.contentPreparation = undefined;
-            }
-          }
-          if (run.modelMembers !== undefined) for (const member of run.modelMembers) {
-            member.model = member.modelSelection = member.modelDemand = member.modelScope = undefined;
-            member.modelComponent = member.modelPreparation = member.modelRead = member.modelRuntimeView = undefined;
-          }
-          run.modelScopes=run.modelMembers=run.modelScope=run.model=run.modelDemand=run.definitionOriginal=run.operationPlan=undefined;
-          run.contentOriginal=run.contentCleanup=undefined;
-          run.modelSelection=run.modelComponent=run.modelComponents=run.sourceInputs=undefined;
-          run.publicationControl=run.modelRunDefinition=run.modelPreparation=run.modelRead=undefined;
-          run.mockSourceReads=undefined;
-          run.requestInput=run.selection=run.selectionResult=run.selectionFailure=undefined;
-          run.contentGraph = run.contentRecipe = run.selectedKeyed = run.contentCompilation = undefined;
-          run.contentPlan = run.contentLimits = run.contentWorkspace = run.serialization = undefined;
-          // Retire all immutable invocation aliases before consuming the
-          // original input borrower, whose parent settlement can still fail.
-          run.queryInvocation=run.queryTimePreparation=undefined;
-          run.manager.severPreparation!(prepared,run.original);
-          (run as ComputeRunRetention).prepared=undefined;run.closed=true;
-          // Keep a weak-key tombstone but no Prepared in this continuation.
-          // Returning registry/handler holders may now complete the same debit.
-          run.finishRetirement = managedPreparationRetirementContinuation(run,record);
-          return run.finishRetirement;
-        }
-        compute.clientNodeRetireUnfundedManagedCompute(record, prepared, run, {
-          finish_scope: () => {finishInstalledEffectModelScope(run, true, checked);},
-          retire_value: value => {checked(Reflect.apply(run.retire!, run.runtime, [value]));},
-          cleanup_admission: admission => {checked(Reflect.apply(run.cleanup!, run.runtime, [admission]));},
-          retire_original: original => {run.manager.retireRun!(prepared, original);},
-        });
-      }
+      return runtime.clientNodeRetireManagedComputePlan(record, moon, prepared, {
+        return_capture: returnManagedCaptureInventory,
+        finish_model_scope: (model, compiled, definition, graph, scope) =>
+          model.control.finishCheckedClientInferOriginalReadScope(compiled, definition, graph, scope, true),
+        finish_model_group: model => finishNodeInferOriginalReadScopes(model as unknown as OriginalReadGroup),
+        finish_effect_scope: run => {finishInstalledEffectModelScope(run, true, checked);},
+        retire_value: (run, value) => {checked(Reflect.apply(run.retire!, run.runtime, [value]));},
+        cleanup_admission: (run, admission) => {checked(Reflect.apply(run.cleanup!, run.runtime, [admission]));},
+        continuation: run => managedPreparationRetirementContinuation(
+          run, record, runtime.clientNodeManagedPreparationRetirementContinuation),
+      });
     },
     assertUnadmittedSourceRequest(runtime: PreparationRuntime, prepared: object, request: object) {
       if (runtime !== moon || request === undefined || record.computeRuns?.has(prepared)) {

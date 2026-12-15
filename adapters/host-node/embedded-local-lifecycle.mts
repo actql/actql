@@ -634,46 +634,15 @@ export function createEmbeddedHostRegistry(sameInstallation: (original: unknown,
   }});
 }
 
-// The same Host bag owns these observations. They retain no authority or new
-// Resource owner, and retirement publishes only inert final Ledger scalars.
-// Separate lexical scope: this continuation retains only the same run, record
-// and two scalar-state slots; it cannot capture a retiring method's Request.
+type ManagedRetirementRecord = Readonly<{computeLiveRuns?: Pick<Set<ManagedRun>, 'delete'>}>;
+type ManagedRetirementOwner = (run: ManagedRun, record: ManagedRetirementRecord, fieldCount: number,
+  read: (run: ManagedRun) => unknown, retire: (run: ManagedRun) => void) => () => void;
+
 export function managedPreparationRetirementContinuation(run: ManagedRun,
-    record: Readonly<{computeLiveRuns?: Pick<Set<ManagedRun>, 'delete'>}>) {
-  let retired = false, finalAccounting: readonly bigint[] | undefined;
-  return () => {
-    if (!retired) {
-      let observed: readonly bigint[] | undefined;
-      // The original input/control children have returned before this final
-      // cut. Core drops its Ledger on success; late Result observation keeps
-      // only these exact immutable scalars, never a live/current witness.
-      if (typeof run.usage === 'function') {
-        try {
-          const values = checked(Reflect.apply(run.usage, run.runtime, [run.value]));
-          const length = ledgerLimitsFields.length + ledgerUsageFields.length;
-          if (Array.isArray(values) && values.length === length &&
-              Reflect.ownKeys(values).length === length + 1) {
-            let numeric = true;
-            for (let index = 0; index < length; index++) {
-              const field = Object.getOwnPropertyDescriptor(values, String(index));
-              if (!field || !Object.hasOwn(field, 'value') || typeof field.value !== 'bigint') {
-                numeric = false; break;
-              }
-            }
-            if (numeric) observed = Object.freeze(values as bigint[]);
-          }
-        } catch { /* Optional metadata cannot replace original cleanup. */ }
-      }
-      checked(Reflect.apply(run.retire!,run.runtime,[run.value]));
-      finalAccounting = observed;
-      retired = true;
-    }
-    run.manager!.retireSeveredPreparation!(run.original as object);
-    record.computeLiveRuns!.delete(run);
-    for(const key of Object.keys(run)) (run as Record<string, unknown>)[key]=undefined;
-    run.closed=true;
-    if (finalAccounting !== undefined) run.finalAccounting = finalAccounting;
-  };
+    record: ManagedRetirementRecord, continueRetirement: ManagedRetirementOwner) {
+  return continueRetirement(run, record, ledgerLimitsFields.length + ledgerUsageFields.length,
+    original => checked(Reflect.apply(original.usage as (value: unknown) => unknown, original.runtime, [original.value])),
+    original => {checked(Reflect.apply(original.retire!, original.runtime, [original.value]));});
 }
 
 export function bindManagedComputeRunObservation(record: ComputeRegistry, prepared: object, ref: RunReference, clientOperationError: (code: string) => unknown) {
