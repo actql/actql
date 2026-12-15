@@ -409,7 +409,21 @@ type MockModelSourceAdapter = Readonly<{
   admitsSource(ref: string): boolean;
   managedEffectPlanSelection?(selection?: object, sourceRef?: string): MockModelSourceSelection | undefined;
 }>;
-type MockModelPlanRuntime = ManagedRequirementsRuntime &
+type RetainedModelCapacityRuntime = Readonly<{
+  clientProgramPreparedComposedInferBounds(occurrence: unknown, graph: unknown): unknown;
+  clientProgramComposedInferRetainedLimits(bounds: unknown): unknown;
+  clientNodeRetainInstalledModelBudget(count: number, ports: Readonly<{
+    selected_bounds(): unknown;
+    prepare_bounds(): unknown;
+    retain_bounds(bounds: unknown): void;
+    retained_limits(): unknown;
+    read_installation(): ModelReadInstallation | undefined;
+    capture_plan_available(): boolean;
+    source_free_plan_available(): boolean;
+    retain_budget(budget: ModelReadBudget): void;
+  }>): void;
+}>;
+type MockModelPlanRuntime = ManagedRequirementsRuntime & RetainedModelCapacityRuntime &
   Parameters<typeof openNodeComposedInferProvider>[0]['moon'] & Readonly<{
   clientProgramRequestModelDirectSourceCoordinates?(parent: unknown, input: unknown): unknown;
   clientNodeValidateInstalledModelCaptureSource(original: unknown, sourceRef: unknown, nativeAllowed: boolean,
@@ -1417,36 +1431,17 @@ export function returnManagedCaptureInventory(run: EmbeddedComputeRun) {
 
 // Reuse the same checked per-graph projection for fresh and restored inputs.
 // These quantities do not issue a reservation, current authority or a Run.
-function retainRequestModelBoundsAndBudget(moon: Readonly<{
-  clientProgramPreparedComposedInferBounds(occurrence: unknown, graph: unknown): unknown;
-  clientProgramComposedInferRetainedLimits(bounds: unknown): unknown;
-}>, count: number, model: LocalModelPlan) {
-  // Retain the actual selected opaque Limits before the module/Plan frame.
-  // The nine fixed DATA fields are the existing consumer suffix, not the
-  // Model Ledger totals and not a repeat of the old fifteen-number quote.
-  model.selectedBounds = model.selection?.selectedBounds ??
-    checked(moon.clientProgramPreparedComposedInferBounds(model.occurrence, model.graph));
-  const limits = moon.clientProgramComposedInferRetainedLimits(model.selectedBounds);
-  if (!Array.isArray(limits) || limits.length !== 9 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n || value > 9223372036854775807n) ||
-      limits.slice(6).some(value => value > 2147483647n)) throw clientOperationError('InvalidHostRuntimeResult');
-  const physical = model.originalReadInstallation;
-  if (physical !== undefined && (count === 2 ||
-      typeof model.control[count === 1 ? 'prepareCheckedClientRequestNodeModelCapturePlan'
-        : 'prepareCheckedClientRequestNodeModelSourceFreePlan'] !== 'function')) {
-    throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-  }
-  // The installed Node read's declared complete envelope stays beside its
-  // actual Graph/Request originals. Native Plan validation preserves the
-  // checked non-byte dimensions and refuses insufficient physical extents.
-  model.budget = Object.freeze({bootstrapRetainedBytes: limits[0], bootstrapExecutionBytes: limits[1],
-    readRetainedBytes: physical === undefined ? limits[2] : physical.nodeInstallation.layout.retained_bytes,
-    readExecutionBytes: physical === undefined ? limits[3] : physical.nodeInstallation.layout.execution_bytes,
-    modelRetainedBytes: physical === undefined ? limits[4] : physical.modelRetainedBytes,
-    modelExecutionBytes: physical === undefined ? limits[5] : physical.modelExecutionBytes,
-    maxReservations: physical === undefined ? Number(limits[6]) : Math.max(Number(limits[6]), physical.bootstrap.maxReservations),
-    maxHoldings: physical === undefined ? Number(limits[7]) : Math.max(Number(limits[7]), physical.bootstrap.maxHoldings),
-    maxDelegations: physical === undefined ? Number(limits[8]) : Math.max(Number(limits[8]), physical.bootstrap.maxDelegations)});
+function retainRequestModelBoundsAndBudget(moon: RetainedModelCapacityRuntime, count: number, model: LocalModelPlan) {
+  moon.clientNodeRetainInstalledModelBudget(count, {
+    selected_bounds: () => model.selection?.selectedBounds,
+    prepare_bounds: () => checked(moon.clientProgramPreparedComposedInferBounds(model.occurrence, model.graph)),
+    retain_bounds: bounds => {model.selectedBounds = bounds;},
+    retained_limits: () => moon.clientProgramComposedInferRetainedLimits(model.selectedBounds),
+    read_installation: () => model.originalReadInstallation,
+    capture_plan_available: () => typeof model.control.prepareCheckedClientRequestNodeModelCapturePlan === 'function',
+    source_free_plan_available: () => typeof model.control.prepareCheckedClientRequestNodeModelSourceFreePlan === 'function',
+    retain_budget: budget => {model.budget = budget;},
+  });
 }
 
 // The same Request invokes this while its Model construction input is live.

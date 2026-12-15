@@ -149,3 +149,149 @@ pub fn client_node_project_installed_model_capacity(
   )
   project_installed_run_capacity(values)
 }
+
+///|
+extern "js" fn NodeInstalledCapacityValue::nullish(self : Self) -> Bool = "value => value == null"
+
+///|
+extern "js" fn NodeInstalledCapacityValue::fits_retained_limit(
+  self : Self,
+) -> Bool = "value => typeof value === 'bigint' && value >= 0n && value <= 9223372036854775807n"
+
+///|
+fn installed_retained_limits(
+  raw : NodeInstalledCapacityValue,
+) -> FixedArray[NodeInstalledCapacityValue] {
+  guard raw.is_array() else { return invalid_installed_capacity_quote() }
+  let values = raw.items()
+  guard values.length() == 9 else { return invalid_installed_capacity_quote() }
+  for slot in 0..<9 {
+    if raw.has_slot(slot) && !values[slot].fits_retained_limit() {
+      return invalid_installed_capacity_quote()
+    }
+  }
+  for slot in 6..<9 {
+    if raw.has_slot(slot) && values[slot].above_count_max(2147483647) {
+      return invalid_installed_capacity_quote()
+    }
+  }
+  values
+}
+
+///|
+#external
+type NodeInstalledModelPhysicalRead
+
+///|
+extern "js" fn NodeInstalledModelPhysicalRead::absent(self : Self) -> Bool = "value => value === undefined"
+
+///|
+extern "js" fn NodeInstalledModelPhysicalRead::read_retained(
+  self : Self,
+) -> NodeInstalledCapacityValue = "value => value.nodeInstallation.layout.retained_bytes"
+
+///|
+extern "js" fn NodeInstalledModelPhysicalRead::read_execution(
+  self : Self,
+) -> NodeInstalledCapacityValue = "value => value.nodeInstallation.layout.execution_bytes"
+
+///|
+extern "js" fn NodeInstalledModelPhysicalRead::model_retained(
+  self : Self,
+) -> NodeInstalledCapacityValue = "value => value.modelRetainedBytes"
+
+///|
+extern "js" fn NodeInstalledModelPhysicalRead::model_execution(
+  self : Self,
+) -> NodeInstalledCapacityValue = "value => value.modelExecutionBytes"
+
+///|
+extern "js" fn NodeInstalledModelPhysicalRead::max_reservations(
+  self : Self,
+  count : Double,
+) -> Double = "(value, count) => Math.max(count, value.bootstrap.maxReservations)"
+
+///|
+extern "js" fn NodeInstalledModelPhysicalRead::max_holdings(
+  self : Self,
+  count : Double,
+) -> Double = "(value, count) => Math.max(count, value.bootstrap.maxHoldings)"
+
+///|
+extern "js" fn NodeInstalledModelPhysicalRead::max_delegations(
+  self : Self,
+  count : Double,
+) -> Double = "(value, count) => Math.max(count, value.bootstrap.maxDelegations)"
+
+///|
+extern "js" fn unavailable_installed_model_plan() -> Unit =
+  #|() => { const code = "NodeManagedRunRuntimeUnavailable"; throw Object.assign(new Error(code), {code}); }
+
+///|
+pub(all) struct NodeRetainedModelCapacityPorts {
+  selected_bounds : () -> NodeInstalledCapacityValue
+  prepare_bounds : () -> NodeInstalledCapacityValue
+  retain_bounds : (NodeInstalledCapacityValue) -> Unit
+  retained_limits : () -> NodeInstalledCapacityValue
+  read_installation : () -> NodeInstalledModelPhysicalRead
+  capture_plan_available : () -> Bool
+  source_free_plan_available : () -> Bool
+  retain_budget : (NodeInstalledModelBudget) -> Unit
+}
+
+///|
+#export_name("clientNodeRetainInstalledModelBudget")
+pub fn client_node_retain_installed_model_budget(
+  source_count : Int32,
+  ports : NodeRetainedModelCapacityPorts,
+) -> Unit {
+  let selected = (ports.selected_bounds)()
+  (ports.retain_bounds)(
+    if selected.nullish() {
+      (ports.prepare_bounds)()
+    } else {
+      selected
+    },
+  )
+  let limits = installed_retained_limits((ports.retained_limits)())
+  let physical = (ports.read_installation)()
+  if physical.absent() {
+    (ports.retain_budget)(
+      installed_model_budget(
+        limits[0],
+        limits[1],
+        limits[2],
+        limits[3],
+        limits[4],
+        limits[5],
+        limits[6].count(),
+        limits[7].count(),
+        limits[8].count(),
+      ),
+    )
+    return
+  }
+  guard source_count != 2 &&
+    (if source_count == 1 {
+      (ports.capture_plan_available)()
+    } else {
+      (ports.source_free_plan_available)()
+    }) else {
+    return unavailable_installed_model_plan()
+  }
+  // The installed Node layout supplies the read and Model byte envelopes.
+  // Each count must cover both the bootstrap census and the checked census.
+  (ports.retain_budget)(
+    installed_model_budget(
+      limits[0],
+      limits[1],
+      physical.read_retained(),
+      physical.read_execution(),
+      physical.model_retained(),
+      physical.model_execution(),
+      physical.max_reservations(limits[6].count()),
+      physical.max_holdings(limits[7].count()),
+      physical.max_delegations(limits[8].count()),
+    ),
+  )
+}

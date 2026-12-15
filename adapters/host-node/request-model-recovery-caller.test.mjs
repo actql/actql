@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {parse} from 'acorn';
+import {clientNodeRetainInstalledModelBudget}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 // Actual Host assembly with explicit compiler/Request-manager ports. These
 // cases issue no operational Ledger, Source read, Model send or cleanup ACK.
@@ -38,6 +40,7 @@ function fixture({plural = false, failAt, cause} = {}) {
       const index = occurrences.indexOf(occurrence); assert.ok(index >= 0);
       assert.strictEqual(graph, graphs[index]); calls.push('original bounds'); return {$tag: 1, _0: bounds[index]};
     },
+    clientNodeRetainInstalledModelBudget,
     clientProgramComposedInferRetainedLimits(value) {
       assert.ok(bounds.includes(value));
       if (failAt === 'bounds') throw cause;

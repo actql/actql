@@ -737,6 +737,8 @@ pub fn client_node_result_payload_generation() -> String
 
 pub fn client_node_resumed_model_journal_original(ClientNodeValuesPublication, @run_publication_host.ClientLocalNodeValuesPublicationBinding) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
 
+pub fn client_node_retain_installed_model_budget(Int32, NodeRetainedModelCapacityPorts) -> Unit
+
 pub fn client_node_retained_source_approval_current(@sqlite_scope.SqliteRecordLoan, ClientNodeRetainedSourceApproval, () -> Bool, () -> Int64) -> Bool
 
 pub fn client_node_retained_submission_attempt_action(Bool, () -> Bool) -> String
@@ -10403,6 +10405,8 @@ type NodeInstalledCapacityValue
 
 type NodeInstalledModelBudget
 
+type NodeInstalledModelPhysicalRead
+
 type NodeInstalledRunCapacity
 
 type NodeKeyedJournalUsage
@@ -10550,6 +10554,17 @@ pub type NodeResultPayloadReader
 
 #external
 pub type NodeResultPayloadWriter
+
+pub(all) struct NodeRetainedModelCapacityPorts {
+  selected_bounds : () -> NodeInstalledCapacityValue
+  prepare_bounds : () -> NodeInstalledCapacityValue
+  retain_bounds : (NodeInstalledCapacityValue) -> Unit
+  retained_limits : () -> NodeInstalledCapacityValue
+  read_installation : () -> NodeInstalledModelPhysicalRead
+  capture_plan_available : () -> Bool
+  source_free_plan_available : () -> Bool
+  retain_budget : (NodeInstalledModelBudget) -> Unit
+}
 
 #external
 pub type NodeRootCleanupLoan
