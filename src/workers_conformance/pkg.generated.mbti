@@ -3444,6 +3444,8 @@ pub fn workers_control_operation_lookup(String, String, String, Int32) -> String
 
 pub fn workers_finite_admit_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, String?) -> (@run_publication_host.PreparedClientProgram, WorkersFiniteCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) raise WorkersFiniteFailure
 
+pub fn workers_finite_check_usage(WorkersFiniteRunOwner, WorkersFiniteJsValue) -> Unit
+
 pub fn workers_finite_compile(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32) -> WorkersFiniteCompilation raise WorkersFiniteFailure
 
 pub fn workers_finite_compiled_plan(WorkersFiniteCompilation) -> @run_publication.PublicationContract
@@ -3460,7 +3462,15 @@ pub fn workers_finite_manifests(String, String) -> @run_publication_host.ClientC
 
 pub fn workers_finite_open(@run_publication_host.PreparedClientProgram, WorkersFiniteCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @execution_relation.RegisteredRelationContracts, @lowering_relation.SequenceLimits, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @connector_sdk.FixedComputeCapacity, @physical_resources.Ledger, @physical_strategy_host.SearchLimits, Int64, Int32, Int32, @execution_relation.FragmentContract?, @execution_relation.RegisteredOrderedContract?, @execution_relation.SequenceFragmentLimits?) -> @connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise WorkersFiniteFailure
 
+pub fn workers_finite_open_owned_run(WorkersFiniteRunOwner, WorkersFiniteJsValue, WorkersFiniteJsValue, WorkersFiniteJsValue, () -> String, () -> WorkersFiniteJsValue) -> WorkersFiniteJsValue
+
 pub fn workers_finite_prepare(String, @program_check.CheckEnvironment) -> @run_publication_host.PreparedClientProgram raise WorkersFiniteFailure
+
+pub fn workers_finite_remember_preparation(WorkersFiniteRunOwner, WorkersFiniteJsValue) -> Unit
+
+pub fn workers_finite_run_owner() -> WorkersFiniteRunOwner
+
+pub fn workers_finite_start_owned_run(WorkersFiniteRunOwner, WorkersFiniteJsValue, WorkersFiniteJsValue, WorkersFiniteJsValue) -> Unit
 
 pub fn workers_finite_template(WorkersFiniteCompilation) -> @run_publication.RunEvidenceValue
 
@@ -3581,6 +3591,13 @@ type StrategyHostReleasableProducerIds
 type StrategyHostResultTransformation
 
 type WorkersFiniteCompilation
+
+#external
+pub type WorkersFiniteJsValue
+
+pub struct WorkersFiniteRunOwner {
+  // private fields
+}
 
 // Type aliases
 pub type AsyncStrategyHostPublicationInputArray = (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]
