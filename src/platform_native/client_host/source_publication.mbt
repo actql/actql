@@ -14,6 +14,84 @@ pub(all) enum NativeClientSourcePublicationIssue {
 }
 
 ///|
+/// The original checked publication facts for the captured Source inputs.
+/// These facts do not confer publication authority or transfer Source custody.
+pub struct NativeClientSourcePublicationOriginal {
+  source_evidence : Array[@publication.RunEvidenceValue]
+  input_relation_cids : Array[String]
+  data_policy_cid : String
+  observation : @publication.RunEvidenceValue
+  invocation : @publication.PublicationContract
+}
+
+///|
+pub fn NativeClientSourceWork::publication_original(
+  self : NativeClientSourceWork,
+  limits : @host.PublicationOutputExportLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[NativeClientSourcePublicationOriginal, NativeClientSourceWorkIssue] {
+  if self.require_current() is Err(issue) {
+    return Err(issue)
+  }
+  self.read_publication_original(limits, max_wire_bytes, max_nodes, max_depth)
+}
+
+///|
+/// Observe already authorized Work. The closing check covers the same Run
+/// after reading its retained Source data.
+fn NativeClientSourceWork::read_publication_original(
+  self : NativeClientSourceWork,
+  limits : @host.PublicationOutputExportLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[NativeClientSourcePublicationOriginal, NativeClientSourceWorkIssue] {
+  let authority = @host.client_request_authority_scope_cid(self.request)
+  let observations = match
+    self.owner.source_publication_observations(
+      authority,
+      self.capture_completed_at,
+      limits,
+    ) {
+    Err(issue) => return Err(Observation(issue))
+    Ok(value) => value
+  }
+  let (
+    source_evidence,
+    input_relation_cids,
+    data_policy_cid,
+    observation,
+    invocation,
+  ) = match
+    @resident.issue_resident_source_publication_invocation(
+      self.compiled,
+      self.definition,
+      observations,
+      authority,
+      self.capture_started_at,
+      self.capture_completed_at,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Invocation(issue))
+  }
+  if self.require_current() is Err(issue) {
+    return Err(issue)
+  }
+  Ok({
+    source_evidence,
+    input_relation_cids,
+    data_policy_cid,
+    observation,
+    invocation,
+  })
+}
+
+///|
 /// Publish the installed Local profile using its retained original audit.
 /// Neither arbitrary journal bytes nor a journal from another preparation can
 /// enter this boundary. Opening the profile already checked the audit before
@@ -140,40 +218,16 @@ pub fn NativeClientSourceWork::prepare_publication(
   }) else {
     return Err(SourceBindingMismatch)
   }
-  let authority = @host.client_request_authority_scope_cid(self.request)
-  let observations = match
-    self.owner.source_publication_observations(
-      authority,
-      self.capture_completed_at,
-      limits,
-    ) {
-    Err(issue) => return Err(Work(Observation(issue)))
+  let original = match
+    self.publication_original(limits, max_wire_bytes, max_nodes, max_depth) {
     Ok(value) => value
-  }
-  let (sources, input_relation_cids, policy_cid, observation, invocation) = match
-    @resident.issue_resident_source_publication_invocation(
-      self.compiled,
-      self.definition,
-      observations,
-      authority,
-      self.capture_started_at,
-      self.capture_completed_at,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Work(Invocation(issue)))
+    Err(issue) => return Err(Work(issue))
   }
   guard results.all(result => {
-    result.input_relation_cids == input_relation_cids &&
-    result.effective_data_policy_cid == policy_cid
+    result.input_relation_cids == original.input_relation_cids &&
+    result.effective_data_policy_cid == original.data_policy_cid
   }) else {
     return Err(SourceBindingMismatch)
-  }
-  match self.require_current() {
-    Ok(_) => ()
-    Err(issue) => return Err(Work(issue))
   }
   self.owner
   .prepare_result_publication(
@@ -181,12 +235,12 @@ pub fn NativeClientSourceWork::prepare_publication(
     {
       admission: @host.client_compiled_run_admission(self.compiled),
       run_definition: self.definition,
-      invocation,
-      observation,
+      invocation: original.invocation,
+      observation: original.observation,
       normalization_journal: normalization,
       binding_names: [],
       binding_digests: [],
-      source_evidence: sources,
+      source_evidence: original.source_evidence,
       model_evidence: [],
       barrier_attempt_receipt_cids: [],
       source_advances: [],

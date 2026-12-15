@@ -332,6 +332,10 @@ test "resident captured Source reaches its exact second Compute and Named Result
 }
 
 ///|
+let resident_source_join_document : String =
+  #|{"version":"actql/0.1","id":"resident-source-occurrences","results":{"answer":{"from":{"stage":"join_sources","result":"rows"}},"before_join":{"from":{"stage":"left","result":"rows"}}},"stages":[{"id":"left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"captured"}]},{"id":"right","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"captured"}]},{"id":"join_sources","inputs":{"left_rows":{"result":{"stage":"left","result":"rows"}},"right_rows":{"result":{"stage":"right","result":"rows"}}},"results":{"rows":{"fields":["id"],"from":"ordered"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"asc"}]}]}]}
+
+///|
 test "resident joins two checked captures of one installed Source" {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     return
@@ -341,9 +345,7 @@ test "resident joins two checked captures of one installed Source" {
   let path = root_path + "/" + name
   let root = @filesystem.open_root(root_path).unwrap()
   resident_compute_database(library, path)
-  let document =
-    #|{"version":"actql/0.1","id":"resident-source-occurrences","results":{"answer":{"from":{"stage":"join_sources","result":"rows"}},"before_join":{"from":{"stage":"left","result":"rows"}}},"stages":[{"id":"left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"captured"}]},{"id":"right","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"captured"}]},{"id":"join_sources","inputs":{"left_rows":{"result":{"stage":"left","result":"rows"}},"right_rows":{"result":{"stage":"right","result":"rows"}}},"results":{"rows":{"fields":["id"],"from":"ordered"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"asc"}]}]}]}
-  let prepared = resident_compute_prepared(document~)
+  let prepared = resident_compute_prepared(document=resident_source_join_document)
   let graph = @host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_captured_prefix(graph), 2)
   let configuration = resident_compute_configuration(library, path)

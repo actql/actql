@@ -10,6 +10,7 @@ fn local_client_source_publication_case(
   original_normalization~ : Bool = false,
   source_completion~ : Bool = false,
   multiple_results~ : Bool = false,
+  multiple_sources~ : Bool = false,
 ) -> Unit raise {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     abort("Native Client Source acceptance requires its actual DuckDB fixture")
@@ -64,7 +65,14 @@ fn local_client_source_publication_case(
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
-  let document = if multiple_results {
+  let selected_result_count = if multiple_results { 3 } else { 1 }
+  let acquisition_count = if multiple_sources { 2 } else { 1 }
+  let document = if multiple_sources {
+    resident_source_join_document.replace(
+      old="\"before_join\":{\"from\":{\"stage\":\"left\",\"result\":\"rows\"}}",
+      new="\"earlier\":{\"from\":{\"stage\":\"left\",\"result\":\"rows\"}},\"earlier_alias\":{\"from\":{\"stage\":\"left\",\"result\":\"rows\"}}",
+    ).replace(old="\"filter\":\"id > 1\"", new="\"filter\":\"id > 2\"")
+  } else if multiple_results {
     resident_compute_document.replace(
       old="\"answer\":{\"from\":{\"result\":\"r\",\"stage\":\"compute\"}}",
       new="\"answer\":{\"from\":{\"result\":\"r\",\"stage\":\"compute\"}},\"earlier\":{\"from\":{\"result\":\"r\",\"stage\":\"acquire\"}},\"earlier_alias\":{\"from\":{\"result\":\"r\",\"stage\":\"acquire\"}}",
@@ -276,7 +284,19 @@ fn local_client_source_publication_case(
     true
   }
   let acquired_sources = []
-  let work = if original_normalization || source_completion {
+  let work = if multiple_sources {
+    let inputs = @resident.prepare_resident_source_inputs(
+      prepared, configuration, [configuration.source],
+    ).unwrap()
+    @client.open_native_client_source_work(
+      journal, request, prepared, compiled, definition, configuration, name,
+      current_time, current_authorization, observe~, inputs~,
+      authorize_source=source_ref => {
+        acquired_sources.push(source_ref)
+        permitted && source_ref == configuration.source.source_ref
+      },
+    ).unwrap()
+  } else if original_normalization || source_completion {
     let inputs = @resident.prepare_resident_source_inputs(
       prepared,
       configuration,
@@ -313,8 +333,8 @@ fn local_client_source_publication_case(
       observe~,
     ).unwrap()
   }
-  if original_normalization || source_completion {
-    assert_eq(acquired_sources, [configuration.source.source_ref])
+  if multiple_sources || original_normalization || source_completion {
+    assert_eq(acquired_sources, Array::make(acquisition_count, configuration.source.source_ref))
   }
   if source_completion {
     let normalization = @host.prepared_client_local_normalization_original(
@@ -335,6 +355,7 @@ fn local_client_source_publication_case(
       "sha256:ab38441a7255bbf31e4b031ae9281ccf792ac10f673ca3b90d2dea76fa161887",
     )
   }
+  if !multiple_sources {
   let original = work
     .publication_invocation(resident_compute_limits(), 1000000, 100000, 100)
     .unwrap()
@@ -364,13 +385,14 @@ fn local_client_source_publication_case(
     )
     is Ok(_),
   )
+  }
   permitted = false
   assert_true(
-    work.publication_invocation(resident_compute_limits(), 1000000, 100000, 100)
+    work.publication_original(resident_compute_limits(), 1000000, 100000, 100)
     is Err(@client.AuthorizationDenied),
   )
   permitted = true
-  work.execute_task(1).unwrap()
+  work.execute_task(acquisition_count).unwrap()
   let output = work.prepare_result_export(resident_compute_limits()).unwrap()
   let body = StringBuilder()
   while output.next().unwrap() is Some(chunk) {
@@ -385,12 +407,17 @@ fn local_client_source_publication_case(
     output.result_schema_wire().unwrap(),
     "{\"id\":{\"nullable\":false,\"type\":\"number\"}}",
   )
+  let original = work.publication_original(
+    resident_compute_limits(), 1000000, 100000, 100,
+  ).unwrap()
+  assert_eq(original.source_evidence.length(), acquisition_count)
+  assert_eq(original.input_relation_cids.length(), acquisition_count)
   let store = local_client_publication_context(
     work,
     compiled,
     definition,
     request,
-    original.1,
+    original,
     sqlite,
     store_root,
     value => permitted = value,
@@ -398,7 +425,7 @@ fn local_client_source_publication_case(
     race,
     original_normalization=original_normalization || source_completion,
     source_completion~,
-    multiple_results~,
+    selected_result_count~,
   )
   if !race {
     local_client_read_committed_result(
@@ -431,7 +458,7 @@ fn local_client_source_publication_case(
     )
   }
   assert_true(work.close())
-  assert_eq(acquisitions, 1)
+  assert_eq(acquisitions, acquisition_count)
   assert_eq(consumers, 1)
   assert_eq(cleanups, 1)
   let usage = work.usage()
@@ -520,7 +547,7 @@ fn local_client_source_publication_case(
     local_client_read_result_sink(
       journal, authority, restored_reference, store, definition, request, "native-cli-sink-after-reopen",
     )
-    assert_eq(acquisitions, 1)
+    assert_eq(acquisitions, acquisition_count)
     assert_eq(consumers, 1)
     assert_eq(cleanups, 1)
   }
@@ -571,7 +598,7 @@ fn local_client_source_publication_case(
     )
     is Err(@client.NeedsOriginalReconciliation),
   )
-  assert_eq(acquisitions, 1)
+  assert_eq(acquisitions, acquisition_count)
   assert_eq(consumers, 1)
   assert_eq(cleanups, 1)
   if delivery_handoff {
@@ -718,4 +745,9 @@ test "Native Local original sole-view completion retains its journal through Sou
 ///|
 test "Native Source publishes early and aliased Named Results in one original Run" {
   local_client_source_publication_case(false, multiple_results=true)
+}
+
+///|
+test "Native Local Source Work commits a join and its original input Results together" {
+  local_client_source_publication_case(false, multiple_results=true, multiple_sources=true)
 }

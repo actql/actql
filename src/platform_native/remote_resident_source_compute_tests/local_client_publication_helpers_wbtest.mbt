@@ -9,7 +9,7 @@ fn local_client_publication_context(
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   request : @host.ClientRequestIdentity,
-  logical : @publication.RunEvidenceValue,
+  original : @client.NativeClientSourcePublicationOriginal,
   library : @sqlite.Library,
   store_root : String,
   change_source_authorization : (Bool) -> Unit,
@@ -17,13 +17,13 @@ fn local_client_publication_context(
   race : Bool,
   original_normalization~ : Bool = false,
   source_completion~ : Bool = false,
-  multiple_results~ : Bool = false,
+  selected_result_count~ : Int32 = 1,
 ) -> @store.Store raise {
   let authority = local_client_publication_cid("native-client-original-store")
   let store = @store.open_store(
     library, store_root, authority, 128L, 8L, 1000000L,
   ).unwrap()
-  let policy = "sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf"
+  let policy = original.data_policy_cid
   let retention = @publication.seal_publication_contract(
     "result_retention_policy",
     "{\"version\":\"actql-result-retention-policy/0.1\",\"retention_contract_cid\":\"" +
@@ -39,17 +39,12 @@ fn local_client_publication_context(
     100000,
     100,
   ).unwrap()
-  let logical_body = @json.parse(@publication.run_evidence_value_json(logical))
-  guard logical_body is Object(logical_fields) &&
-    logical_fields.get("logical_relation_cid") is Some(String(input)) else {
-    fail("original source logical identity is missing")
-  }
   let result : @native_publication.NativeCapturedResultPublicationContext = {
     retention,
     computation_contract_cid: @publication.publication_contract_identity(
       @host.client_compiled_run_plan(compiled),
     ),
-    input_relation_cids: [input],
+    input_relation_cids: original.input_relation_cids,
     scope_cid: @publication.publication_contract_identity(definition),
     effective_data_policy_cid: policy,
     store_authority_cid: authority,
@@ -148,7 +143,7 @@ fn local_client_publication_context(
       )
     }
   }
-  let results = if multiple_results {
+  let results = if selected_result_count == 3 {
     [
       result,
       {
@@ -225,7 +220,7 @@ fn local_client_publication_context(
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
   revoke_during_authorization.val = false
   change_source_authorization(true)
-  if multiple_results {
+  if selected_result_count == 3 {
     // Exhaust the second Result's payload budget after selecting the first.
     // The common owner must roll back the whole unpublished batch.
     let rejected = [
