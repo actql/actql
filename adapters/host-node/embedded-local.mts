@@ -17,7 +17,6 @@ import {runtimeField, runtimeIsBoxedSome, runtimeIsError, runtimeIsOk, runtimeIs
 // Private selected-namespace DATA reader. Exporting this pure operation does
 // not expose the startup issuer or authenticate a caller-created packet.
 export {snapshotInitialControlHostInput} from './initial-control-host-input.mjs';
-export {readSourceManagedOriginalInput} from './source-managed-original-input.mjs';
 export {snapshotInitialControlHostInput as readInitialControlHostInput}
   from './initial-control-host-input.mjs';
 import {installClientControlHistoryLookup, installClientRunPlan, installClientRunResume,
