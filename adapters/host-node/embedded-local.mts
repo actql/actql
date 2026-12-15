@@ -804,14 +804,6 @@ type EffectResourceOriginal = Readonly<{
 type EffectResourceInput = EffectResourceOriginal & Readonly<{
   recovered?: EffectResourceOriginal; managedEffect?: EffectPlanRun;
 }>;
-type MockEffectRun = EffectResourceOriginal & {
-  original: object; checkedRun: unknown; limits?: ReturnType<MockEffectObservation['limits']>;
-  failure?: unknown; readmittedAllowed?: unknown; readmittedDefinition?: unknown;
-};
-type LocalFileEffectRun = Readonly<{
-  prepared: unknown; requestId: string; definitionWire: string; original: object;
-  limits: Readonly<Record<string, number>>;
-}> & {checkedRun: unknown};
 type BootstrapPort = ReturnType<typeof createNodeInProcessClientHost> &
   Readonly<{answerCheckpoint?: LocalCheckpointAnswer}>;
 type InProcessInstall = Parameters<typeof createNodeInProcessClientHost>[0];
@@ -2358,13 +2350,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let retireLocalCheckpointAnswer: (() => void) | undefined;
   let projectCanonicalHost: Awaited<ReturnType<OpenCanonicalValuesInstallation>> | undefined;
   let projectCanonicalPublisher: Awaited<ReturnType<NonNullable<typeof projectCanonicalHost>['openPublisher']>> | undefined;
-  let mockEffectObservation: MockEffectObservation | undefined;
-  let mockEffectObservationMethods: Pick<MockEffectObservation, 'limits' | 'statusFor' | 'closeFor'> | undefined;
   let localFileEffectInstallation: Awaited<ReturnType<EmbeddedHostPreparation['installProjectEffects']>> | undefined;
-  const mockEffectRuns = new Map<unknown, MockEffectRun>();
-  let mockEffectOriginals = new WeakMap<object, MockEffectRun>();
-  const localFileEffectRuns = new Map<unknown, LocalFileEffectRun>();
-  let localFileEffectOriginals = new WeakMap<object, LocalFileEffectRun>();
+  let retireEffectResourceOriginals: (() => void) | undefined;
   // Nominal association in this SAME Host, not a capacity pool or Run Owner.
   // A key is an actual Common-issued Scope; its value is retired only after
   // that Scope's original Common cleanup succeeds.
@@ -2441,17 +2428,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     projectProfile = undefined;
     projectRuntime = undefined;
     project = undefined;
-    // Actual FileTarget children close through installedEffect before this
-    // final Host boundary. These remaining Run/limit links are copied managed
-    // references, not another physical ACK or a Source/Model capacity credit.
-    mockEffectRuns.clear();
-    mockEffectOriginals = new WeakMap();
-    // The installed Effect has already closed its actual read/write children.
-    // These remaining original Run associations are managed references only.
-    localFileEffectRuns.clear();
-    localFileEffectOriginals = new WeakMap();
+    // The physical children have already returned through the Effect installer.
+    retireEffectResourceOriginals?.();
+    retireEffectResourceOriginals = undefined;
     localFileEffectInstallation = undefined;
-    mockEffectObservation = mockEffectObservationMethods = undefined;
     retireLocalCheckpointAnswer?.();
     retireLocalCheckpointAnswer = undefined;
     mockAccount = undefined;
@@ -2825,179 +2805,76 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let environmentWire: string, effectiveHostCapacityPolicyCid: string | undefined;
   let environmentBody, environmentEvidenceCid, composedEnvironment, finalEnvironmentOriginal;
   let updateTargetOriginals: ReturnType<typeof installUpdateTargetOriginals>;
-  function assertMockEffectRunOriginal(original: object) {
-    assertProjectRuntime();
-    preparation.assertResultPublicationCurrent();
-    const retained = mockEffectOriginals.get(original);
-    if (retained === undefined || retained.original !== original ||
-        mockEffectRuns.get(retained.prepared) !== retained) {
-      throw clientOperationError('ForeignInstalledMockEffectRun');
-    }
-    if (retained.failure !== undefined) throw retained.failure;
-    // A retired Source/Compute Scope does not retire this business Run's file
-    // requests. Its authorization/claims remain the existing Effect owners'.
-    return retained;
-  }
-  function retainMockEffectRunOriginal(facts: EffectResourceOriginal) {
-    assertProjectRuntime();
-    if (mockEffectObservationMethods === undefined || facts.prepared === undefined ||
-        facts.compilation === undefined || facts.allowed === undefined ||
-        facts.definition === undefined || facts.identity === undefined) {
-      throw clientOperationError('InstalledMockEffectResourcesUnavailable');
-    }
-    let retained = mockEffectRuns.get(facts.prepared);
-    if (retained !== undefined) {
-      assertMockEffectRunOriginal(retained.original);
-      if (retained.compilation !== facts.compilation || retained.allowed !== facts.allowed ||
-          retained.definition !== facts.definition || retained.identity !== facts.identity) {
-        throw clientOperationError('ForeignInstalledMockEffectRun');
-      }
-      return retained.original;
-    }
-    if (mockEffectRuns.size === 4096) throw clientOperationError('InstalledMockEffectRunLimit');
-    retained = {prepared: facts.prepared, compilation: facts.compilation, allowed: facts.allowed,
-      definition: facts.definition, identity: facts.identity, original: Object.freeze({}),
-      checkedRun: undefined, limits: undefined, failure: undefined,
-      readmittedAllowed: undefined, readmittedDefinition: undefined};
-    mockEffectRuns.set(facts.prepared, retained);
-    mockEffectOriginals.set(retained.original, retained);
-    try {
-      // Validate the same actual Common prepared/allowed/definition original.
-      // This creates no Run, Ledger, Allow, physical reservation or replacement.
-      retained.checkedRun = checked(moon.clientProgramBindCompiledEffectRun(
-        facts.prepared, facts.allowed, facts.definition));
-      retained.limits = Reflect.apply(mockEffectObservationMethods.limits,
-        mockEffectObservation, [retained.original]);
-      assertMockEffectRunOriginal(retained.original);
-      return retained.original;
-    } catch (cause) {retained.failure = cause; throw cause;}
-  }
+  type BindEffectOriginal = (prepared: unknown, allowed: unknown, definition: unknown) => unknown;
+  type EffectResourceCurrent = () => void;
+  const effectResourceRuntime = moon as unknown as Readonly<{
+    clientOwnNodeMockEffectRuns(): object;
+    clientInstallNodeMockEffectObservation(owner: object, observation: MockEffectObservation): void;
+    clientRetireNodeMockEffectRuns(owner: object): void;
+    clientRetainNodeMockEffectRun(owner: object, facts: EffectResourceOriginal,
+      project: EffectResourceCurrent, publication: EffectResourceCurrent, bind: BindEffectOriginal): void;
+    clientBindNodeMockEffectRun(owner: object, facts: EffectResourceInput,
+      project: EffectResourceCurrent, publication: EffectResourceCurrent, bind: BindEffectOriginal): object;
+    clientCheckNodeMockEffectRun(owner: object, original: object, project: EffectResourceCurrent, publication: EffectResourceCurrent): void;
+    clientNodeMockEffectRunLimits(owner: object, original: object, project: EffectResourceCurrent, publication: EffectResourceCurrent): unknown;
+    clientNodeMockEffectWriteReference(owner: object, original: unknown, namespace: string, scope: string,
+      identity: (definition: unknown) => string): WireRunRef | Readonly<Record<never, never>>;
+    clientRequireNodeMockEffectProfile(selectedProfiles: number, injected: boolean): void;
+    clientNodeMockPublicationDeferred(local: boolean, installedMock: boolean): boolean;
+    clientOwnNodeLocalFileEffectRuns(): object;
+    clientRetireNodeLocalFileEffectRuns(owner: object): void;
+    clientKeepNodeLocalFileEffectJournalRun(owner: object, installed: boolean, original: EffectResourceOriginal,
+      current: EffectResourceCurrent): void;
+    clientCheckNodeLocalFileEffectRun(owner: object, original: object, project: EffectResourceCurrent,
+      publication: EffectResourceCurrent): void;
+    clientNodeLocalFileEffectRunLimits(owner: object, original: object, project: EffectResourceCurrent,
+      publication: EffectResourceCurrent): Readonly<Record<string, number>>;
+    clientBindNodeLocalFileEffectRun(owner: object, facts: EffectResourceInput, runtime: object, scope: string, ports: Readonly<{
+      project_current: EffectResourceCurrent; publication_current: EffectResourceCurrent;
+      request_id(identity: unknown): string; definition_wire(definition: unknown): string; authority_scope(identity: unknown): string;
+      bind: BindEffectOriginal; base_limits(): Readonly<Record<string, number>>;
+      plan_shape_available(): boolean; read_shape(managed: EffectPlanRun): unknown;
+    }>): object;
+  }>;
+  const mockEffectRunOwner = effectResourceRuntime.clientOwnNodeMockEffectRuns();
+  const localFileEffectRunOwner = effectResourceRuntime.clientOwnNodeLocalFileEffectRuns();
+  retireEffectResourceOriginals = () => {
+    effectResourceRuntime.clientRetireNodeMockEffectRuns(mockEffectRunOwner);
+    effectResourceRuntime.clientRetireNodeLocalFileEffectRuns(localFileEffectRunOwner);
+  };
+  const effectPublicationCurrent = () => preparation.assertResultPublicationCurrent();
+  const bindEffectOriginal: BindEffectOriginal = (prepared, allowed, definition) =>
+    checked(moon.clientProgramBindCompiledEffectRun(prepared, allowed, definition));
   const mockEffectResources = Object.freeze({
-    bindRunOriginal(facts: EffectResourceInput) {
-      const recovered = facts.recovered;
-      if (recovered !== undefined) {
-        // The scoped resume already admitted the original Run and bound its
-        // restored compilation to the retained physical owner.
-        return retainMockEffectRunOriginal({...recovered, identity: recovered.identity ?? recovered.requestIdentity});
-      }
-      const retained = mockEffectRuns.get(facts.prepared);
-      if (retained === undefined || retained.compilation !== facts.compilation ||
-          retained.identity !== facts.identity) {
-        throw clientOperationError('ForeignInstalledMockEffectRun');
-      }
-      assertMockEffectRunOriginal(retained.original);
-      // A cold readmission can own another typed handle for this complete
-      // request. It still must authenticate the winning saved definition and
-      // evidence below; it never replaces the physical owner's original.
-      const initial = retained.identity === facts.identity &&
-        retained.definition === facts.definition &&
-        (facts.allowed === undefined || retained.allowed === facts.allowed);
-      const readmitted = retained.identity === facts.identity &&
-        retained.readmittedDefinition !== undefined &&
-        retained.readmittedDefinition === facts.definition &&
-        retained.readmittedAllowed === facts.allowed;
-      if (!initial && !readmitted) {
-        // Rehearsal: refusal preserves the original-handle requirement.
-        // This caller still needs a combined readmission proof.
-        throw clientOperationError('ForeignInstalledMockEffectRun', new Error('combined Mock effect readmission proof'));
-      }
-      return retained.original;
-    },
-    assertCurrent(original: object) {assertMockEffectRunOriginal(original);},
-    limits(original: object) {
-      const retained = assertMockEffectRunOriginal(original);
-      if (retained.limits === undefined) throw clientOperationError('InstalledMockEffectResourcesUnavailable');
-      return retained.limits;
-    },
+    bindRunOriginal: (facts: EffectResourceInput) => effectResourceRuntime.clientBindNodeMockEffectRun(
+      mockEffectRunOwner, facts, assertProjectRuntime, effectPublicationCurrent, bindEffectOriginal),
+    assertCurrent: (original: object) => effectResourceRuntime.clientCheckNodeMockEffectRun(
+      mockEffectRunOwner, original, assertProjectRuntime, effectPublicationCurrent),
+    limits: (original: object) => effectResourceRuntime.clientNodeMockEffectRunLimits(
+      mockEffectRunOwner, original, assertProjectRuntime, effectPublicationCurrent),
   });
-  function assertLocalFileEffectRunOriginal(original: object) {
-    assertProjectRuntime();
-    preparation.assertResultPublicationCurrent();
-    const retained = localFileEffectOriginals.get(original);
-    if (retained === undefined || localFileEffectRuns.get(retained.prepared) !== retained) {
-      throw clientOperationError('ForeignInstalledLocalFileEffectRun');
-    }
-    return retained;
-  }
-  const projectEffectJournalRuns = new WeakMap<object,
-    Readonly<{original: EffectResourceOriginal; assertCurrent(): undefined}>>();
   function retainProjectEffectJournalRun(original: EffectResourceOriginal, assertCurrent: () => undefined) {
-    if (localFileEffectInstallation === undefined) return;
-    const {prepared} = original;
-    if (typeof prepared !== 'object' || prepared === null) {
-      throw clientOperationError('ForeignInstalledLocalFileEffectRun');
-    }
-    projectEffectJournalRuns.set(prepared, {original, assertCurrent});
+    effectResourceRuntime.clientKeepNodeLocalFileEffectJournalRun(
+      localFileEffectRunOwner, localFileEffectInstallation !== undefined, original, assertCurrent);
   }
   const localFileEffectResources = Object.freeze({
-    bindRunOriginal(facts: EffectResourceInput) {
-      assertProjectRuntime();
-      preparation.assertResultPublicationCurrent();
-      const actual = facts.recovered ?? facts;
-      const prepared = actual.prepared, allowed = actual.allowed, definition = actual.definition;
-      // restoreOriginal already authenticated this physical owner's Request
-      // against the independently readmitted Journal Request. Preserve that
-      // original; equal admitted handles are not interchangeable pointers.
-      const identity = actual.identity ?? actual.requestIdentity;
-      if (prepared === undefined || allowed === undefined || definition === undefined || identity === undefined) {
-        throw clientOperationError('InstalledLocalFileEffectResourcesUnavailable');
-      }
-      const requestId = moon.clientRequestCallerId(identity);
-      const definitionWire = moon.strategyPublicationContractJson(definition);
-      if (moon.clientRequestAuthorityScopeCid(identity) !== authorityScopeCid) {
-        throw clientOperationError('ForeignInstalledLocalFileEffectRun');
-      }
-      const retainedOriginal = projectEffectJournalRuns.get(prepared as object);
-      if (retainedOriginal === undefined || retainedOriginal.original.identity !== identity ||
-          retainedOriginal.original.allowed !== allowed || retainedOriginal.original.definition !== definition) {
-        throw clientOperationError('ForeignInstalledLocalFileEffectRun');
-      }
-      retainedOriginal.assertCurrent();
-      // A validated saved Run may have new local handles after reopen. Common
-      // checks their nominal prepared/allowed/definition relationship; matching
-      // strings alone cannot bind a copied handle or issue another Run/Ledger.
-      const checkedRun = checked(moon.clientProgramBindCompiledEffectRun(prepared, allowed, definition));
-      const baseLimits = preparation.localFilesEffectLimits(moon);
-      const managed = facts.managedEffect;
-      let limits: LocalFileEffectRun['limits'] = baseLimits;
-      if (managed !== undefined) {
-        if (managed.runtime !== moon || managed.prepared !== prepared || managed.request !== identity ||
-            managed.closed || typeof managed.controlConstruction !== 'function' ||
-            typeof moon.clientProgramInstalledEffectManagedPlanShape !== 'function') {
-          throw clientOperationError('ForeignInstalledLocalFileEffectRun');
-        }
-        // The exact adopted Plan supplies only a refusal ceiling. Capture and
-        // recovery still fund actual rows on this Run's existing controls.
-        const shape = managed.controlConstruction(moon,
-          moon.clientProgramInstalledEffectManagedPlanShape, [managed.operationPlan]);
-        const rows = runtimeField(shape, 0) as number | undefined, members = runtimeField(shape, 1) as number;
-        if ((rows !== undefined && (!Number.isSafeInteger(rows) || rows < 0 || rows > 2147483647)) ||
-            !Number.isSafeInteger(members) || members < 1 || members > 2147483647) {
-          throw clientOperationError('InstalledLocalFileEffectResourcesUnavailable');
-        }
-        limits = Object.freeze({...baseLimits, maxRows: rows === undefined ? 2147483647 : Math.min(2147483647, rows * members),
-          maxEffects: members});
-      }
-      let retained = localFileEffectRuns.get(prepared);
-      if (retained === undefined) {
-        if (localFileEffectRuns.size === 4096) throw clientOperationError('InstalledLocalFileEffectRunLimit');
-        retained = {prepared, checkedRun, requestId, definitionWire,
-          original: Object.freeze({}), limits};
-        localFileEffectRuns.set(prepared, retained);
-        localFileEffectOriginals.set(retained.original, retained);
-      } else if (retained.requestId !== requestId || retained.definitionWire !== definitionWire) {
-        throw clientOperationError('ForeignInstalledLocalFileEffectRun');
-      } else {
-        if (Object.keys(limits).some(key => limits[key] !== retained!.limits[key])) {
-          throw clientOperationError('ForeignInstalledLocalFileEffectRun');
-        }
-        retained.checkedRun = checkedRun;
-      }
-      assertLocalFileEffectRunOriginal(retained.original);
-      return retained.original;
-    },
-    assertCurrent(original: object) {assertLocalFileEffectRunOriginal(original);},
-    limits(original: object) {return assertLocalFileEffectRunOriginal(original).limits;},
+    bindRunOriginal: (facts: EffectResourceInput) => effectResourceRuntime.clientBindNodeLocalFileEffectRun(
+      localFileEffectRunOwner, facts, moon, authorityScopeCid, {
+        project_current: assertProjectRuntime,
+        publication_current: effectPublicationCurrent,
+        request_id: identity => moon.clientRequestCallerId(identity),
+        definition_wire: definition => moon.strategyPublicationContractJson(definition),
+        authority_scope: identity => moon.clientRequestAuthorityScopeCid(identity),
+        bind: bindEffectOriginal,
+        base_limits: () => preparation.localFilesEffectLimits(moon),
+        plan_shape_available: () => typeof moon.clientProgramInstalledEffectManagedPlanShape === 'function',
+        read_shape: managed => managed.controlConstruction!(moon,
+          moon.clientProgramInstalledEffectManagedPlanShape, [managed.operationPlan]),
+      }),
+    assertCurrent: (original: object) => effectResourceRuntime.clientCheckNodeLocalFileEffectRun(
+      localFileEffectRunOwner, original, assertProjectRuntime, effectPublicationCurrent),
+    limits: (original: object) => effectResourceRuntime.clientNodeLocalFileEffectRunLimits(
+      localFileEffectRunOwner, original, assertProjectRuntime, effectPublicationCurrent),
   });
   function selectedInstalledEffect({prepared, compilation, updateTargetSelections}:
     Partial<Pick<EffectExecutionFacts, 'compilation' | 'updateTargetSelections'>> & Readonly<{prepared?: unknown}>) {
@@ -3158,19 +3035,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
       }
     } else if (mockSourceInstallation) {
-      if (selectedEffectPaths.length !== 0 || effectInstallation !== undefined) {
-        throw clientOperationError('InstalledMockEffectProfileConflict');
-      }
+      effectResourceRuntime.clientRequireNodeMockEffectProfile(selectedEffectPaths.length, effectInstallation !== undefined);
       const observeMockEffectWrite = (original: unknown) => {
-          const retained = mockEffectOriginals.get(original as object);
-          let ref;
-          if (retained?.original === original) try {
-            ref = {namespaceId, authorityScopeCid,
-              runDefinitionCid: moon.strategyPublicationContractIdentity(retained!.definition)};
-          } catch { /* The returned write stays observable but unbound. */ }
-          // An unreadable physical original must not borrow an ambient
-          // caller's Run correlation as a substitute identity.
-          diagnostic?.('effect_write_observed', {ref: ref ?? {}});
+        const ref = effectResourceRuntime.clientNodeMockEffectWriteReference(mockEffectRunOwner,
+          original, namespaceId, authorityScopeCid, definition => moon.strategyPublicationContractIdentity(definition));
+        diagnostic?.('effect_write_observed', {ref});
       };
       installedEffect = await preparation.installMockEffects(moon, baseEnvironmentWire,
         () => createLocalAuthorizationGate({...authorization, principal: principalId, accountConstruction}) as ReturnType<MockEffectInstallation['authorizationFor']>,
@@ -3179,12 +3048,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (installedEffect !== undefined) {
         // Retain the actual factory result before a fallible observation/current
         // read, so the existing initialization carrier still owns its file child.
-        mockEffectObservation = observeInstalledMockEffectResources(installedEffect);
-        mockEffectObservationMethods = Object.freeze({limits: mockEffectObservation.limits,
-          statusFor: mockEffectObservation.statusFor, closeFor: mockEffectObservation.closeFor});
-        if (!Object.values(mockEffectObservationMethods).every(value => typeof value === 'function')) {
-          throw clientOperationError('InstalledMockEffectResourcesUnavailable');
-        }
+        effectResourceRuntime.clientInstallNodeMockEffectObservation(
+          mockEffectRunOwner, observeInstalledMockEffectResources(installedEffect));
       }
       assertProjectRuntime();
     }
@@ -4381,7 +4246,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const original = preparation.prepareManagedEffectPlanRun(moon, facts as EffectPlanOptions['facts'], selected,
       {registry, values, fragment, ordered, sourceProfile},
       inferSelections.get(facts.prepared as object) as EffectPlanOptions['modelSelection'], prepareContent);
-    if (mockEffectObservation !== undefined) retainMockEffectRunOriginal(facts);
+    effectResourceRuntime.clientRetainNodeMockEffectRun(
+      mockEffectRunOwner, facts, assertProjectRuntime, effectPublicationCurrent, bindEffectOriginal);
     return {original, publicationCapacity};
   }
   const ownerObservationControl = moon.clientNodeOwnerObservationControl();
@@ -4560,7 +4426,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
       return projectCanonicalPublisher = opened;
     }
-    const deferPublication = mode === 'local' && mockSourceInstallation;
+    const deferPublication = effectResourceRuntime.clientNodeMockPublicationDeferred(mode === 'local', mockSourceInstallation);
     const publisher = deferPublication ? undefined : await openCanonicalPublisher();
     if (originalSourcePreparation === undefined) await preparation.prepareManagedCompute();
     const localAuthorization = accountConstruction === undefined ? installation.currentAuthorization
@@ -4692,6 +4558,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const effectRetirement = effectRetirementRuntime.clientNewNodeEffectRetirement(
       !retainedHttpsCheckpoints && !retainedHttpsReadOnly, readEffectRetirementPage, readEffectCaptureRetirementPage,
       (cause: unknown) => diagnostic('effect_capture_retirement_failed', {cause}));
+    const publicationActivationRuntime = moon as unknown as Readonly<{
+      clientOwnNodePublicationActivation(): object;
+      clientActivateNodePublication<Value>(owner: object, current: () => void, initialize: () => Promise<Value>): Promise<Value>;
+      clientProbeNodePublicationActivation<Value>(probe: () => boolean, activate: () => Promise<Value>): Promise<Value | undefined>;
+      clientReadNodeActivePublication<Value, Result>(owner: object, read: (active: Value) => Result): Result | undefined;
+      clientStopNodePublicationActivation<Value>(owner: object, stopModel: () => void, close: (active: Value) => Promise<unknown>): Promise<void>;
+      clientStartNodePublicationActivationRecovery(retainedCheckpoints: boolean, readOnly: boolean, ports: Readonly<{
+        start_retirement(): Promise<unknown>; recover_approved(): void; recover_models(): void;
+        start_clock(): void;
+      }>): Promise<void>;
+      clientRequireNodePublicationAnswer<Answer>(answer: Answer | undefined): Answer;
+    }>;
     async function initializeCanonicalPublication() {
     const local = {...installation, publisher: publisher ?? await openCanonicalPublisher()};
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
@@ -9237,12 +9115,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closeRequestJournal: closeValuesJournal,
       closePublicationStore: local.publisher.view.close,
     };
-    if (!retainedHttpsCheckpoints && !retainedHttpsReadOnly) {
-      await effectRetirementRuntime.clientStartNodeEffectRetirement(effectRetirement, effectRetirementPorts);
-      recoverApprovedContinuations(true);
-      recoverDirectModels();
-      clockRuntime.clientStartNodeCheckpointClock(checkpointClock);
-    }
+    await publicationActivationRuntime.clientStartNodePublicationActivationRecovery(
+      retainedHttpsCheckpoints, retainedHttpsReadOnly, {
+        start_retirement: () => effectRetirementRuntime.clientStartNodeEffectRetirement(effectRetirement, effectRetirementPorts),
+        recover_approved: () => recoverApprovedContinuations(true),
+        recover_models: recoverDirectModels,
+        start_clock: () => clockRuntime.clientStartNodeCheckpointClock(checkpointClock),
+      });
     return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition,
       ingress: {...localConnectionPorts, ...hostOperations, ...resultObservation}};
     }
@@ -9258,37 +9137,29 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         {answerCheckpoint: retainedHttpsReadOnly ? undefined : answerScopedCheckpoint, withOperation});
       return Object.assign(host, lifespan, {port});
     }
-    let publicationFlight: ReturnType<typeof initializeCanonicalPublication> | undefined;
-    let active: Awaited<ReturnType<typeof initializeCanonicalPublication>> | undefined;
-    function activatePublication() {
-      current();
-      return publicationFlight ??= initializeCanonicalPublication().then(result => {
-        active = result;
-        return result;
-      });
-    }
-    if (effectRetirementRuntime.clientProbeNodeEffectRetirement(effectRetirement)) await activatePublication();
+    type ActivePublication = Awaited<ReturnType<typeof initializeCanonicalPublication>>;
+    const activation = publicationActivationRuntime.clientOwnNodePublicationActivation();
+    const activatePublication = () =>
+      publicationActivationRuntime.clientActivateNodePublication(activation, current, initializeCanonicalPublication);
+    await publicationActivationRuntime.clientProbeNodePublicationActivation(
+      () => effectRetirementRuntime.clientProbeNodeEffectRetirement(effectRetirement), activatePublication);
+    const readActivePublication = <Value,>(read: (active: ActivePublication) => Value) =>
+      publicationActivationRuntime.clientReadNodeActivePublication(activation, read);
     const port = bindInstalledLocalPort(requestPreparation, [localConnectionPorts,
-      async (_, perform) => perform((await activatePublication()).ingress), () => active?.ingress], {
+      async (_, perform) => perform((await activatePublication()).ingress), () => readActivePublication(active => active.ingress)], {
       withOperation,
       answerCheckpoint: checkpointSigning === undefined ? undefined : async (...args) => {
-        const answer = (await activatePublication()).answerScopedCheckpoint;
-        if (answer === undefined) throw clientOperationError('CheckpointSignerUnavailable');
+        const answer = publicationActivationRuntime.clientRequireNodePublicationAnswer(
+          (await activatePublication()).answerScopedCheckpoint);
         return answer(...args);
       },
     });
     return Object.assign(host, {port, sourceProfile, installedEffect, observation,
       initialControl: preparation.initialControl, retireModelRuntime,
-      async prepareShutdown() {
-        modelRuntimeClosing = true;
-        if (publicationFlight !== undefined) {
-          // Activation returns its rejection to the requester. Shutdown waits for custody transfer, then the original Journal closes any Publisher already opened.
-          await Promise.allSettled([publicationFlight]);
-        }
-        await active?.lifespan.prepareShutdown();
-      },
+      prepareShutdown: () => publicationActivationRuntime.clientStopNodePublicationActivation<ActivePublication>(
+        activation, () => {modelRuntimeClosing = true;}, async active => active.lifespan.prepareShutdown()),
       closeRequestJournal: closeValuesJournal,
-      closePublicationStore: () => active?.lifespan.closePublicationStore(),
+      closePublicationStore: () => readActivePublication(active => active.lifespan.closePublicationStore()),
       diagnostic,
     });
   }

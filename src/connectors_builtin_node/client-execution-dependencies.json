@@ -23,6 +23,10 @@
     {
       "path": "actql/actql/sha256",
       "alias": "sha"
+    },
+    {
+      "path": "actql/actql/connectors/mock/effect",
+      "alias": "mock_effect"
     }
   ]
 }
