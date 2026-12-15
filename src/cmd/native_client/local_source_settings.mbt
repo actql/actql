@@ -387,32 +387,38 @@ fn local_declared_file_source_path(path : String) -> Bool {
 }
 
 ///|
-fn local_prepare_source_installation(
-  body : String,
-) -> (
-  @run_host.ClientProjectConnections,
-  @run_host.ClientProjectCatalog,
-  String,
-)? raise ClientStop {
-  let source = local_source_installation_cursor(body)
-  let declared = local_declared_file_source_installation(source)
-  if declared is None {
-    validate_local_resident_source_installation(source)
-  }
-  declared
+priv enum LocalCommandSourceInstallation {
+  DeclaredFile(
+    (@run_host.ClientProjectConnections, @run_host.ClientProjectCatalog, String),
+  )
+  Resident(String, String)
 }
 
 ///|
-fn validate_local_resident_source_installation(
+fn local_prepare_source_installation(
+  body : String,
+) -> LocalCommandSourceInstallation raise ClientStop {
+  let source = local_source_installation_cursor(body)
+  if local_declared_file_source_installation(source) is Some(declared) {
+    return DeclaredFile(declared)
+  }
+  let (source_ref, contract) = local_resident_source_installation_identity(
+    source,
+  )
+  Resident(source_ref, contract)
+}
+
+///|
+fn local_resident_source_installation_identity(
   source : @decode.Cursor,
-) -> Unit raise ClientStop {
+) -> (String, String) raise ClientStop {
   let source = @decode.closed_object(source, [
     "source_ref", "source_contract_cid", "duckdb_library", "database_file", "memory_bytes",
     "schema", "table", "contracts", "ledger", "dispatch", "estimates", "search",
     "imports", "transfer_bytes", "execution_bytes",
   ]).unwrap_or_else(() => stop("InvalidLocalSourceInstallation"))
-  let _ = source_text(source, "source_ref")
-  let _ = source_cid(source, "source_contract_cid")
+  let source_ref = source_text(source, "source_ref")
+  let contract = source_cid(source, "source_contract_cid")
   let _ = source_text(source, "duckdb_library")
   let database_file = source_text(source, "database_file")
   if database_file.length() > 128 ||
@@ -498,4 +504,5 @@ fn validate_local_resident_source_installation(
     None,
   ).unwrap_or_else(() => stop("InvalidLocalSourceInstalledContracts"))
   |> ignore
+  (source_ref, contract)
 }

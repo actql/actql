@@ -754,6 +754,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         ),
       },
       operation == "adopt" || self.initial_product_selected,
+      resident_source=configuration.resident_source,
       initialization=@local_host.WithOperationCustody,
       model_configurations=settings.model_http_installations.map(models => {
         models.map(selected => {

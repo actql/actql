@@ -79,7 +79,13 @@ test "Native configured inventory admits thirty-three selected Source estimates 
   source["estimates"] = Json::array(Array::make(33, profile))
   let wire = value.stringify()
   assert_true(wire.length() < 65536)
-  assert_true(local_prepare_source_installation(wire) is None)
+  guard local_prepare_source_installation(wire) is Resident(reference, contract) else {
+    fail("expected the selected Resident Source")
+  }
+  assert_eq(reference, "connector://crm/main/r#v")
+  assert_eq(
+    contract, "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
+  )
 }
 
 ///|
@@ -103,10 +109,13 @@ test "Native adopts protected File declarations without opening the payload" {
   }
   let wire = declared_file_source_fixture(source)
   let body = @utf8.encode(wire)
+  guard local_prepare_source_installation(wire) is DeclaredFile(material) else {
+    fail("expected the selected File declaration")
+  }
   let original : LocalCommandDeclaredFileSourceOriginal = {
     name: "source.json",
     body,
-    material: local_prepare_source_installation(wire).unwrap(),
+    material,
   }
   let (admitted_connections, admitted_catalog, admitted_path) = original
     .select("source.json", @utf8.encode(wire))
@@ -237,4 +246,30 @@ test "Native Model installation inventory accepts distinct providers with distin
     }
     assert_eq(refused, "InvalidLocalModelHttpInstallation")
   }
+}
+
+///|
+test "Native Local keeps the original packaged Runtime refusal in its public diagnostic" {
+  assert_eq(
+    local_host_issue(Journal(RuntimeBinding(EnvironmentMismatch))),
+    "PackagedLocalRuntimeEnvironmentMismatch",
+  )
+  assert_eq(
+    local_host_issue(Journal(RuntimeBinding(SourceOriginalChanged))),
+    "PackagedLocalRuntimeSourceChanged",
+  )
+  assert_eq(
+    local_host_issue(Journal(RuntimeBinding(InstalledAssetsMismatch))),
+    "PackagedLocalRuntimeAssetsMismatch",
+  )
+  assert_eq(
+    local_host_issue(
+      InstallationReadTransactionFailure(
+        Journal(RuntimeBinding(EnvironmentMismatch)),
+        CustodyLost,
+      ),
+    ),
+    "PackagedLocalRuntimeEnvironmentMismatch",
+  )
+  assert_eq(local_host_issue(Journal(ForeignRun)), "LocalHostAdoptionRefused")
 }

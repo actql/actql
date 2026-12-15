@@ -52,7 +52,7 @@ struct NativeClientRelationFileWorkEntry {
 ///|
 // Same original Read/cache/Host correspondence for both fixed File purposes.
 // Primitive observations only; no callback, allocation, recheck or grant.
-fn NativeLocalHostConnection::relation_file_original_read_matches(
+fn NativeLocalHostConnection::source_work_original_read_matches(
   self : NativeLocalHostConnection,
   operation : NativeLocalStoreOperation,
   request : @host.ClientRequestIdentity,
@@ -119,7 +119,7 @@ pub fn NativeLocalHostConnection::prepare_original_relation_file_work_entry(
   NativeClientRelationFileWorkEntry,
   NativeClientRelationFileWorkFailure,
 ]? {
-  if !self.relation_file_original_read_matches(
+  if !self.source_work_original_read_matches(
       operation, request, prepared, compiled, definition,
     ) {
     return None
@@ -232,7 +232,7 @@ pub fn NativeLocalHostConnection::prepare_original_whole_relation_file_work_entr
   NativeClientRelationFileWorkEntry,
   NativeClientRelationFileWorkFailure,
 ]? {
-  if !self.relation_file_original_read_matches(
+  if !self.source_work_original_read_matches(
       operation, request, prepared, compiled, definition,
     ) {
     return None

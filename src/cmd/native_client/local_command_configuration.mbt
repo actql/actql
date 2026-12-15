@@ -11,6 +11,7 @@ priv struct LocalCommandConfiguration {
   environment : @checked.CheckEnvironment?
   run_original : LocalCommandRunInstallationOriginal?
   declared_file_source : LocalCommandDeclaredFileSourceOriginal?
+  resident_source : @local_host.NativeLocalRuntimeSourceOriginal?
 }
 
 ///|

@@ -4,6 +4,7 @@
 // a scope exchange does not free those aliases or acknowledge their domains.
 priv enum NativeLocalWorkSourceOriginal {
   SourceFree
+  ResidentSourceRefs(Array[String])
   ManagedRelationFiles(
     @local.ClientInstalledManagedRun,
     Array[NativeRelationFileQuerySource],
@@ -179,7 +180,8 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
           _ => Ok(())
         }
       })
-    RelationFile(_, _, _)
+    ResidentSourceRefs(_)
+    | RelationFile(_, _, _)
     | WholeRelationFile(_, _, _, _, _, _)
     | ManagedRelationFiles(_, _)
     | ManagedWholeRelationFiles(_, _) =>
@@ -575,6 +577,17 @@ fn NativeLocalValuesOriginalAccess::source_allowed_in_original_read(
 ) -> Bool {
   match source {
     SourceFree => true
+    ResidentSourceRefs(sources) =>
+      !sources.is_empty() &&
+      sources.all(source_ref => {
+        captured.operation_account(host, material, {
+          principal: self.principal,
+          connection: self.connection,
+          resource: source_ref,
+          operation: "read",
+        })
+        is Ok(@authorization.Allow(_))
+      })
     ManagedRelationFiles(_, sources) => {
       for source in sources {
         let requirement = @rows.row_acquisition_requirement(source.acquisition)
