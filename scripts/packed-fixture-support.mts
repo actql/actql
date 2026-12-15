@@ -13,9 +13,14 @@ type FixtureRewrite = Pick<FixturePaths, 'repository'> & {
 };
 
 export function packedFixtureSupport(root: string, entries: readonly string[],
-  {productEntries = localNodePackageInputs(root).adapterEntries}: {productEntries?: readonly string[]} = {}) {
+  {productEntries}: {productEntries?: readonly string[]} = {}) {
   root = realpathSync(root);
-  const product = localModuleGraphInputs(root, productEntries);
+  const {adapterEntries, runtimeFiles} = productEntries === undefined
+    ? localNodePackageInputs(root) : {adapterEntries: productEntries, runtimeFiles: []};
+  // The installed Host owns these compiled inputs. Discover its adapter
+  // sources without requiring the checkout to have built those binaries.
+  const runtime = runtimeFiles.map(file => resolve(root, '_build/js/release/build', file));
+  const product = localModuleGraphInputs(root, adapterEntries, {external: runtime});
   const modules = localModuleGraphInputs(root, entries.filter(path => path.endsWith('.mjs')), {
     external: [...product.map(path => resolve(root, path)),
       join(root, 'packages/*'), join(root, '_build/*')],
