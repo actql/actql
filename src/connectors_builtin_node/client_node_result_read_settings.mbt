@@ -23,23 +23,20 @@ extern "js" fn node_result_read_settings(
 /// readers. The original Read Request still funds their actual constructors.
 #export_name("clientNodeResultReadSettings")
 pub fn client_node_result_read_settings(
-  read_wire_bytes : Int32,
+  read_wire_bytes : Double,
   row_wire_bytes : Int32,
   contract_depth : Int32,
   object_bytes : Double,
   physical_read_window : Int32,
 ) -> NodeResultReadSettings {
+  let max_wire_bytes = read_wire_bytes.min(2147483647.0).to_int()
   node_result_read_settings(
-    read_wire_bytes,
+    max_wire_bytes,
     row_wire_bytes,
     contract_depth,
     64,
     1024 * 1024,
     object_bytes,
-    if physical_read_window <= read_wire_bytes {
-      physical_read_window
-    } else {
-      read_wire_bytes
-    },
+    physical_read_window.min(max_wire_bytes),
   )
 }
