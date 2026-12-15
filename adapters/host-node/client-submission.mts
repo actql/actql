@@ -111,15 +111,6 @@ type ValuesSubmissionService = Readonly<{
 
 export const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
 
-export function projectModelReplayRejection(value: AttemptRequest,
-    issue: NonNullable<ReturnType<typeof originalModelPlanReplayRefusal>>): RejectedAttempt {
-  const attemptRef = {operation: 'submit' as const, attemptId: value.attemptRef.attemptId};
-  const input = {attemptRef, submissionRef: value.submissionRef, intentCid: value.intentCid};
-  return issue === 'model_provider_selection'
-    ? {...input, kind: 'conflict', reason: issue}
-    : {...input, kind: 'refused', reason: issue, guarantee: 'attempt_uncommitted_unconsumed'};
-}
-
 export const classification = (code?: string): ProblemOutcome['problem']['classification'] => ({
   ClientProgramInvalidInput: 'invalid_input', ClientParametersInvalid: 'invalid_input',
   ClientProgramNeedsInputs: 'requirements', ClientProgramUnsupported: 'implementation_limit',
@@ -290,17 +281,33 @@ export function installNodeClientSubmission(options: ValuesInstallation): Values
   return installValuesSubmission(options);
 }
 
+type RetainedObservationPort = Readonly<{
+  clientValuesSubmissionClock(): Readonly<{
+    retain(reference: string, time: string): () => void;
+    observe(reference: string): string | undefined;
+  }>;
+  clientValuesProjectReadySubmission(request: LookupRequest, intentCid: string,
+    admission: unknown, history?: WireSubmissionRestart): Ready;
+  clientValuesObserveSubmission(request: LookupRequest, scope: Scope, retained: ValuesRetained,
+    authorize: (ref: WireRunRef) => MaybePromise<boolean>, assertScope: () => Promise<void>,
+    read: () => ValuesRetained | undefined, unresolved: () => WireSubmissionLookup,
+    ready: (current: ValuesRetained & {admissionWire: string}) => Ready,
+    publish: (definitionCid: string, revision: bigint) => Ready,
+    disclose: (outcome: ProblemOutcome) => MaybePromise<WireSubmissionLookup>):
+    Promise<{value: WireSubmissionLookup} | {failure: unknown}>;
+}>;
+
 function installValuesSubmissionObservation({values, moon, authorizedScope, authorizeRetainedRun,
   authorizeReferencedScope, preparationCustody, bindOwnedRequest, checkSubmissionInput}: ValuesLookupInstallation) {
-  const {clientProjectSubmissionLookupMiss: unresolved} = moon as SubmissionLookupPort;
+  const observationRuntime = moon as SubmissionLookupPort & RetainedObservationPort;
+  const {clientProjectSubmissionLookupMiss: unresolved} = observationRuntime;
   const submission = installNodeValuesSubmission(moon, values.journal);
-  const pendingRequestTimes = new Map<string, string>();
+  const submissionClock = observationRuntime.clientValuesSubmissionClock();
   const referenceKey = (reference: WireSubmissionRef) => canonicalJson(reference, {dataKeys: true});
   const retainRequestTime = (reference: WireSubmissionRef) => {
     const key = referenceKey(reference);
     const observedAt = new Date().toISOString();
-    pendingRequestTimes.set(key, observedAt);
-    return {observedAt, release: () => {pendingRequestTimes.delete(key);}};
+    return {observedAt, release: submissionClock.retain(key, observedAt)};
   };
   const reauthorize = async (value: Actor, scope: Scope) =>
     nodeSubmissionScopeCurrent(scope, await authorizedScope(value));
@@ -322,61 +329,40 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
     if (selected === null) fail('ClientConnectionDenied');
     return selected === undefined ? undefined : {...scopeFields(selected), retainedReference: true};
   }
-  const sameRun = (left: WireRunRef, right: WireRunRef) =>
-    left.namespaceId === right.namespaceId && left.authorityScopeCid === right.authorityScopeCid &&
-    left.runDefinitionCid === right.runDefinitionCid;
   const ready = (value: LookupRequest, intentCid: string, wire: string, unresolvedHistory?: WireSubmissionRestart): Ready => {
-    const outcome = immutable({kind: 'ready' as const, submissionRef: value.submissionRef,
-      intentCid, admission: JSON.parse(wire) as Ready['admission'],
-      ...(unresolvedHistory === undefined ? {} : {unresolvedHistory})});
+    const outcome = immutable(observationRuntime.clientValuesProjectReadySubmission(value, intentCid,
+      JSON.parse(wire), unresolvedHistory));
     if (!validSubmissionOutcome(outcome, value.connection, value.submissionRef, intentCid)) {
       fail('InvalidClientHostSubmissionOutcome');
     }
     return outcome;
   };
   async function observeOutcome(value: LookupRequest, scope: Scope, retained: ValuesRetained,
-      checkObservation?: WireCheckOutcome | null):
-      Promise<WireSubmissionLookup> {
-    if (retained.phase === 'not_accepted' || retained.phase === 'preparation_failed') {
-      const outcome = {kind: retained.phase, submissionRef: value.submissionRef,
-        intentCid: retained.intentCid, problem: retained.problem,
-        ...(retained.unresolvedHistory === undefined ? {} : {unresolvedHistory: retained.unresolvedHistory})};
+      checkObservation?: WireCheckOutcome | null): Promise<WireSubmissionLookup> {
+    const read = () => submission.observe(observation(value, scope));
+    const projectReady = (current: ValuesRetained & {admissionWire: string}) =>
+      ready(value, current.intentCid, current.admissionWire, current.unresolvedHistory);
+    const publish = (definitionCid: string, admissionRevision: bigint) => {
+      const requestObservedAt = submissionClock.observe(referenceKey(value.submissionRef));
+      const completed = submission.ready({...observation(value, scope), expectedPreparing: retained.snapshot,
+        intentCid: retained.intentCid, definitionCid, admissionRevision, requestObservedAt});
+      return ready(value, retained.intentCid, completed.admissionWire, retained.unresolvedHistory);
+    };
+    const disclose = async (outcome: ProblemOutcome) => {
       if (!validSubmissionOutcome(outcome, value.connection, value.submissionRef, retained.intentCid)) {
         fail('InvalidClientHostSubmissionOutcome');
       }
-      if (checkSubmissionInput === undefined) return immutable(outcome);
+      if (checkSubmissionInput === undefined) return outcome;
       const {intentWire} = retained;
       if (intentWire === undefined) fail('InvalidClientNodeValuesSubmissionOriginal');
       const disclosed = await discloseOutcome(value, outcome, scope, {intentWire}, checkObservation);
-      return checkObservation == null ? disclosed : immutable({...disclosed, checkObservation});
-    }
-    const original = retained.internallyAccepted;
-    if (retained.phase === 'preparing' && original === undefined) {
-      return immutable({kind: 'preparing', submissionRef: value.submissionRef, intentCid: retained.intentCid,
-        ...(retained.unresolvedHistory === undefined ? {} : {unresolvedHistory: retained.unresolvedHistory})});
-    }
-    if (original === undefined) return unresolved(value.submissionRef);
-    const ref = Object.freeze({namespaceId: scope.namespaceId, authorityScopeCid: scope.authorityScopeCid,
-      runDefinitionCid: original.definitionCid});
-    if (await authorizeRetainedRun({principalId: value.principalId, connection: value.connection, ref}) !== true) {
-      return unresolved(value.submissionRef);
-    }
-    await assertScope(value, scope);
-    const current = submission.observe(observation(value, scope));
-    if (current === undefined || current.intentCid !== retained.intentCid ||
-        current.internallyAccepted?.definitionCid !== ref.runDefinitionCid) return unresolved(value.submissionRef);
-    if (current.admissionWire !== undefined) {
-      const outcome = ready(value, current.intentCid, current.admissionWire, current.unresolvedHistory);
-      return sameRun(outcome.admission.ref, ref) ? outcome : unresolved(value.submissionRef);
-    }
-    if (current.phase !== 'preparing' || retained.phase !== 'preparing') return unresolved(value.submissionRef);
-    // A live attempt retains its acceptance clock through an overlapping
-    // lookup or response loss. Cold recovery has no sample to transfer.
-    const requestObservedAt = pendingRequestTimes.get(referenceKey(value.submissionRef));
-    const completed = submission.ready({...observation(value, scope), expectedPreparing: retained.snapshot,
-      intentCid: retained.intentCid, definitionCid: ref.runDefinitionCid, admissionRevision: original.revision,
-      requestObservedAt});
-    return ready(value, retained.intentCid, completed.admissionWire, retained.unresolvedHistory);
+      return checkObservation == null ? disclosed : {...disclosed, checkObservation};
+    };
+    const result = await observationRuntime.clientValuesObserveSubmission(value, scope, retained,
+      ref => authorizeRetainedRun({principalId: value.principalId, connection: value.connection, ref}),
+      () => assertScope(value, scope), read, () => unresolved(value.submissionRef), projectReady, publish, disclose);
+    if ('failure' in result) throw result.failure;
+    return immutable(result.value);
   }
   function observeRetainedReady(value: LookupRequest, scope: Scope): Ready | undefined {
     const retained = submission.observeRetainedReplay(observation(value, scope));
@@ -408,7 +394,21 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
 type ValuesSubmitObservationPort = Readonly<{
   clientNodeRetainedSubmissionAttemptAction(observed: boolean, matches: () => boolean):
     'denied' | 'conflict' | 'already_satisfied';
-  clientValuesSubmitAfterUnusedFlight(retained: boolean, outcome: WireSubmissionAttempt, requested: string): boolean;
+  clientValuesSubmitFlightControl(): Readonly<{
+    run(requestId: string, retained: boolean, intent: string, authorize: () => Promise<unknown>,
+      check: () => unknown, observe: (retained: ValuesRetained) => Promise<WireSubmissionAttempt>,
+      capacity: () => RejectedAttempt, start: () => Promise<WireSubmissionAttempt>,
+      release: () => void): Promise<{value: WireSubmissionAttempt} | {failure: unknown}>;
+  }>;
+  clientValuesProjectSubmitAttempt(request: AttemptRequest, kind: 'recorded' | 'already_satisfied',
+    outcome: Disclosed): WireSubmissionAttempt;
+  clientValuesProjectSubmitRefusal(request: AttemptRequest, reason: RejectedAttempt['reason']): RejectedAttempt;
+  clientValuesProjectNamedSubmitAttempt(request: NamedRequest, kind: 'observed' | 'conflict' | 'refused',
+    reason: string, outcome?: WireSubmissionLookup): unknown;
+  clientValuesProjectNamedPreparing(request: NamedRequest): WireSubmissionLookup;
+  clientValuesCanRecordUnadmittedFailure(current: ValuesRetained, expected: ValuesRetained,
+    unadmitted: Readonly<{error: unknown}> | undefined, cause: unknown, recognized: () => boolean): boolean;
+  clientValuesCheckEffectSubmitAdmission(recorded: Ready['admission'], reply: Extract<WireSubmitReply, {ref: WireRunRef}>): void;
   clientValuesSubmitObserved(point: 'joined' | 'dispatch', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied';
   clientValuesSubmitObserved(point: 'retained' | 'lost_reply', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied' | undefined;
   clientValuesSubmitNeedsFirstPreparation(retained: boolean, refused: boolean): boolean;
@@ -435,18 +435,16 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     installValuesSubmissionObservation({values, moon, authorizedScope, authorizeRetainedRun, preparationCustody,
       authorizeReferencedScope, bindOwnedRequest, checkSubmissionInput});
   const decisions = moon;
-  const flights = new Map<string, Promise<WireSubmissionAttempt>>();
+  const flights = decisions.clientValuesSubmitFlightControl();
   const projectAttempt = (value: AttemptRequest, kind: 'recorded' | 'already_satisfied', outcome: Disclosed) => {
-    const result = immutable({kind, attemptRef: value.attemptRef, outcome});
+    const result = immutable(decisions.clientValuesProjectSubmitAttempt(value, kind, outcome));
     if (!validSubmissionAttempt(result, value.connection, value.submissionRef, value.intentCid, value.attemptRef, value.unresolvedHistory)) {
       fail('InvalidClientHostSubmissionOutcome');
     }
     return result;
   };
-  const capacityRefusal = (value: AttemptRequest) => immutable({kind: 'refused' as const,
-    reason: 'admission_capacity' as const, guarantee: 'attempt_uncommitted_unconsumed' as const,
-    attemptRef: {operation: 'submit' as const, attemptId: value.attemptRef.attemptId},
-    submissionRef: value.submissionRef, intentCid: value.intentCid});
+  const capacityRefusal = (value: AttemptRequest) =>
+    immutable(decisions.clientValuesProjectSubmitRefusal(value, 'admission_capacity'));
   type Prepared = Readonly<{kind: 'prepared'; value: object}> | Readonly<{kind: 'failed'; error: unknown}>;
   const prepareOriginal = async (value: AttemptRequest, scope: Scope, requestId: string,
     intent: unknown, fresh: boolean): Promise<Prepared | undefined> => {
@@ -491,7 +489,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         const issue = originalModelPlanReplayRefusal(error, ref);
         if (issue === undefined) throw error;
         await assertScope(value, scope);
-        return immutable(projectModelReplayRejection(value, issue));
+        return immutable(decisions.clientValuesProjectSubmitRefusal(value, issue));
       }
     }
     return projectAttempt(value, kind, outcome);
@@ -504,8 +502,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     }
     const referenced = await referencedScope(value);
     const authorized = referenced ?? await authorizedScope(value);
-    if (authorized === undefined) return immutable({kind: 'refused', reason: 'authorization',
-      attemptRef: {operation: 'submit', attemptId: value.attemptRef.attemptId}, guarantee: 'attempt_uncommitted_unconsumed'});
+    if (authorized === undefined) return immutable(decisions.clientValuesProjectSubmitRefusal(value, 'authorization'));
     const intent = submittedIntentOriginal(value);
     if (typeof intent !== 'object' || intent === null || Reflect.has(intent, 'then') ||
         moon.clientSubmittedIntentCid(intent) !== value.intentCid) fail('InvalidClientSubmittedIntent');
@@ -518,9 +515,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       switch (action) {
         case 'denied': fail('ClientConnectionDenied');
         case 'conflict':
-          return immutable({kind: 'conflict', reason: 'intent',
-            attemptRef: {operation: 'submit', attemptId: value.attemptRef.attemptId},
-            submissionRef: value.submissionRef, intentCid: value.intentCid});
+          return immutable(decisions.clientValuesProjectSubmitRefusal(value, 'intent'));
         case 'already_satisfied': return projectAttempt(value, action, outcome!);
       }
     }
@@ -533,22 +528,13 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     const selected = check();
     if (selected.kind !== 'checked') return selected;
     const {requestId, retained} = selected;
-    for (let active = flights.get(requestId); active !== undefined; active = flights.get(requestId)) {
-      const outcome = await active;
-      await assertScope(value, scope);
-      const current = check();
-      if (current.kind !== 'checked') return current;
-      if (current.retained !== undefined) {
-        const original = await observeOutcome(value, scope, current.retained);
-        return projectRetained(value, scope, requestId, originalIntent,
-          decisions.clientValuesSubmitObserved('joined', original.kind), original);
-      }
-      if (decisions.clientValuesSubmitAfterUnusedFlight(retained !== undefined, outcome, value.intentCid)) return capacityRefusal(value);
-      // The preceding flight left the reference unused. This caller can enter
-      // its first admission once any flight installed in the meantime settles.
-    }
     let releaseRequestTime: (() => void) | undefined;
-    const flight = Promise.resolve().then(async () => {
+    const joined = async (retained: ValuesRetained) => {
+      const original = await observeOutcome(value, scope, retained);
+      return projectRetained(value, scope, requestId, originalIntent,
+        decisions.clientValuesSubmitObserved('joined', original.kind), original);
+    };
+    const start = () => Promise.resolve().then(async () => {
       if (retained !== undefined) {
         if (retained.problem !== undefined) await assertScope(value, scope);
         const observed = await observeOutcome(value, scope, retained);
@@ -688,11 +674,8 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
             // Only a refusal from the original preparation before the first Run
             // write is conclusive. A storage exception still requires lookup.
             const code = requestProgramPreparationRefusalCode(primary) ?? (primary as Failure)?.code;
-            if (current.phase === 'preparing' && current.internallyAccepted === undefined &&
-                current.outerRevision === expected.outerRevision && current.intentCid === expected.intentCid &&
-                unadmittedFailure !== undefined && Object.is(unadmittedFailure.error, primary) &&
-                isClientSubmitRejection(code) && (primary as Failure)?.cleanupPending !== true &&
-                (primary as Failure)?.cleanupHandle === undefined) {
+            if (decisions.clientValuesCanRecordUnadmittedFailure(current, expected, unadmittedFailure,
+              primary, () => isClientSubmitRejection(code))) {
               submission.preparationFailed({...observation(value, scope), intent: originalIntent},
                 expected.outerRevision, submissionPreparationProblem(primary, value, null));
               const failed = submission.observe(observation(value, scope));
@@ -706,8 +689,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       const admission = decisions.clientValuesSubmitAdmission(reply, scope.namespaceId, scope.authorityScopeCid);
       if (effectAdmission !== undefined) {
         const outcome = ready(value, expected.intentCid, effectAdmission, expected.unresolvedHistory);
-        if (outcome.admission.ref.runDefinitionCid !== admission.ref.runDefinitionCid ||
-            outcome.admission.revision !== admission.revision) fail('InvalidClientHostSubmissionOutcome');
+        decisions.clientValuesCheckEffectSubmitAdmission(outcome.admission, admission);
         return projectAttempt(value, 'recorded', outcome);
       }
       const completed = submission.ready({...observation(value, scope), expectedPreparing: expected.snapshot,
@@ -715,12 +697,11 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         admissionRevision: BigInt(admission.revision), requestObservedAt: clock.observedAt});
       return projectAttempt(value, 'recorded', ready(value, expected.intentCid, completed.admissionWire, expected.unresolvedHistory));
     });
-    flights.set(requestId, flight);
-    try {return await flight;}
-    finally {
-      releaseRequestTime?.();
-      if (flights.get(requestId) === flight) flights.delete(requestId);
-    }
+    const result = await flights.run(requestId, retained !== undefined, value.intentCid,
+      () => assertScope(value, scope), check, joined, () => capacityRefusal(value), start,
+      () => releaseRequestTime?.());
+    if ('failure' in result) throw result.failure;
+    return result.value;
   };
   const submitAttempt = async (request: AttemptRequest): Promise<WireSubmissionAttempt> => {
     const value = captureSnapshot(request);
@@ -730,15 +711,15 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
   const submitNamedAttempt = async (request: NamedRequest): Promise<WireNamedSubmissionAttempt> => {
     const value = captureSnapshot(request);
     const {attemptRef, requestName, intentCid, submissionRef, principalId, connection} = value;
-    const original = {attemptRef, requestName, intentCid};
-    const project = (answer: unknown) => {
+    const project = (kind: 'observed' | 'conflict' | 'refused', reason = '', outcome?: WireSubmissionLookup) => {
+      const answer = decisions.clientValuesProjectNamedSubmitAttempt(value, kind, reason, outcome);
       if (!validNamedSubmissionAttempt(answer, connection, requestName, submissionRef, intentCid, attemptRef)) {
         fail('InvalidClientHostSubmissionOutcome');
       }
       return immutable(answer as WireNamedSubmissionAttempt);
     };
     const refuse = (reason: Extract<WireNamedSubmissionAttempt, {kind: 'refused'}>['reason']) =>
-      project({...original, kind: 'refused', reason, guarantee: 'attempt_uncommitted_unconsumed'});
+      project('refused', reason);
     try {
       if (!validSubmissionName(requestName) || !validSubmissionRef(submissionRef) ||
           !validOperationAttemptRef(attemptRef) || attemptRef.operation !== 'submit') {
@@ -758,9 +739,9 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (current.kind === 'retained') {
         const outcome = await lookupSubmission(own(value, {principalId, connection, submissionRef: current.reference}));
         await assertScope(value, scope);
-        return project({...original, kind: 'observed', outcome});
+        return project('observed', '', outcome);
       }
-      if (current.kind === 'conflict') return project({...original, kind: 'conflict', reason: 'intent'});
+      if (current.kind === 'conflict') return project('conflict', 'intent');
       if (current.kind === 'full') return refuse('admission_capacity');
       if (current.kind !== 'missing') fail('ClientSubmissionNameUnresolvable');
       const checked = submission.checkAttempt(physical, attemptRef, intentCid);
@@ -771,7 +752,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (prepared.kind === 'failed') await assertScope(value, scope);
       const accepted = await record.recordNamedAttempt(physical, attemptRef, intentCid, name);
       if (accepted.kind === 'conflict') {
-        return project({...original, kind: accepted.kind, reason: accepted.reason});
+        return project(accepted.kind, accepted.reason);
       }
       if (accepted.kind === 'refused') return refuse(accepted.reason);
       const selected = accepted.preparation;
@@ -792,12 +773,12 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       } else if (selected.kind === 'observed') {
         // A fresh exact Read recovered Preparing after a missing return.
         // The recovery path has no permission to start an execution.
-        outcome = {kind: 'preparing', intentCid, submissionRef};
+        outcome = decisions.clientValuesProjectNamedPreparing(value);
       } else {
         fail('ClientSubmissionNameCustodyLost');
       }
       await assertScope(value, scope);
-      return project({...original, kind: 'observed', outcome});
+      return project('observed', '', outcome);
     } finally {preparationCustody?.finishHandler(value);}
   };
   return Object.freeze({
