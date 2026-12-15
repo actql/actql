@@ -23,15 +23,14 @@ fn native_expired_effect_review_marker(
 }
 
 ///|
-/// Use the same adopted Store and original Journal that own cold private
-/// Result recovery. The Checkpoint index is a locator; every expiry must
-/// rejoin the exact retained Run and its original bound Store.
-pub fn NativeLocalJournalCapture::recover_expired_effect_reviews_in_original_read(
+/// Rejoin the selected Checkpoint to its exact retained Run and adopted Store
+/// before retiring its Review in the original Journal.
+pub fn NativeLocalJournalCapture::recover_expired_effect_review_in_original_read(
   self : NativeLocalJournalCapture,
   store : @publication_store.Store,
   namespace_id : String,
   now_ms : Int64,
-  selected~ : NativeLocalCheckpointSelection? = None,
+  selected : NativeLocalCheckpointSelection,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard @values.epoch_milliseconds_timestamp(now_ms) is Some(at) else {
     return Err(Encoding)
@@ -51,58 +50,20 @@ pub fn NativeLocalJournalCapture::recover_expired_effect_reviews_in_original_rea
           Ok(value) => value
           Err(issue) => return Err(Journal(issue))
         }
-        if selected is Some(checkpoint) {
-          return host
-            .expire_original_effect_review(
-              self,
-              store,
-              binding,
-              authority,
-              checkpoint.request,
-              checkpoint.checkpoint_id,
-              checkpoint.checkpoint_cid,
-              at,
-              operations,
-              borrowed.rows,
-            )
-            .map_err(issue => Journal(issue))
-        }
-        let mut cursor = ""
-        while true {
-          let locator = match
-            (operations.reads.scan)("client_checkpoint_id_index", cursor) {
-            Ok(value) => value
-            Err(@sqlite.NotFound) => break
-            Err(issue) => return Err(Journal(Physical(issue)))
-          }
-          cursor = locator.key
-          let (request, checkpoint_id, checkpoint_cid) = match
-            read_checkpoint_id_index(locator.body) {
-            Ok(value) => value
-            Err(issue) => return Err(Journal(issue))
-          }
-          let scope = @host.client_request_authority_scope_cid(request)
-          if locator.key != checkpoint_id_index_key(scope, checkpoint_id) {
-            return Err(Journal(CustodyLost))
-          }
-          match
-            host.expire_original_effect_review(
-              self,
-              store,
-              binding,
-              authority,
-              request,
-              checkpoint_id,
-              checkpoint_cid,
-              at,
-              operations,
-              borrowed.rows,
-            ) {
-            Ok(_) => ()
-            Err(issue) => return Err(Journal(issue))
-          }
-        }
-        Ok(())
+        host
+        .expire_original_effect_review(
+          self,
+          store,
+          binding,
+          authority,
+          selected.request,
+          selected.checkpoint_id,
+          selected.checkpoint_cid,
+          at,
+          operations,
+          borrowed.rows,
+        )
+        .map_err(issue => Journal(issue))
       },
     )
   })
