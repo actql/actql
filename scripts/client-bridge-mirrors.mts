@@ -9,6 +9,7 @@ import {generateUpdateTargetDataCodec} from './generate-update-target-data-codec
 // synchronous CommonJS receivers before constructing the larger Host runtime.
 export const initialControlPackage = 'initial_control_bootstrap';
 export const selectedInitialControlReceiver = 'adapters/host-node/infer-trusted-node-preload.cjs';
+export const initialControlInputReader = 'adapters/host-node/initial-control-host-input.mjs';
 
 export function linkInitialControlReceiver(receiver: Buffer, compiledPolicy: string): Buffer {
   const {exports} = compileSynchronousFunctionRuntime(compiledPolicy, {minify: true});

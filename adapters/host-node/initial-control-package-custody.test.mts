@@ -5,7 +5,7 @@ import {cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {initialControlPackage, linkInitialControlReceiver, selectedInitialControlReceiver}
+import {initialControlPackage, linkInitialControlReceiver, selectedInitialControlReceiver, initialControlInputReader}
   from '../../scripts/client-bridge-mirrors.mjs';
 import test, {type TestContext} from 'node:test';
 import {admitFixtureUndici} from './fixtures/ordinary-undici-custody.fixture.mjs';
@@ -202,8 +202,11 @@ for (const route of ['local-node', 'node']) test('the actual eager '+route+' pre
     'ordinary-node-resource-runtime.cjs']) {
     sources['adapters/host-node/'+name] = actual(name);
   }
-  sources[selectedInitialControlReceiver] = linkInitialControlReceiver(sources[selectedInitialControlReceiver],
-    fileURLToPath(new URL(`../../_build/js/release/build/${initialControlPackage}/${initialControlPackage}.js`, import.meta.url)));
+  const compiledPolicy = fileURLToPath(new URL(
+    `../../_build/js/release/build/${initialControlPackage}/${initialControlPackage}.js`, import.meta.url));
+  for (const receiver of [selectedInitialControlReceiver, initialControlInputReader]) {
+    sources[receiver] = linkInitialControlReceiver(sources[receiver], compiledPolicy);
+  }
   const inventory = {...f.inventory, engine: {node: process.versions.node, v8: process.versions.v8,
     openssl: process.versions.openssl, platform: process.platform, arch: process.arch,
     eager: true, libraries: {...process.versions}},

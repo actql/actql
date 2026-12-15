@@ -10,7 +10,15 @@ pub fn admit_selected_local_input(Int32, (String) -> Bool, (String, String) -> B
 
 pub fn admit_selected_local_installation(Int32, (String) -> Bool, () -> Int32) -> Bool
 
+pub fn create_host_input_cursor(Double) -> HostInputCursor
+
+pub fn create_host_input_snapshot((String) -> Double, () -> Unit) -> HostInputSnapshot
+
 pub fn create_node_startup() -> NodeStartup
+
+pub fn is_host_input_root(Bool, () -> Bool, () -> Bool, () -> Bool) -> Bool
+
+pub fn select_host_input_value(String, Bool, () -> Bool, Double, (Int32, String) -> Bool, () -> Bool, () -> Bool, () -> Bool) -> String
 
 pub fn select_local_host_input((String) -> Bool, () -> Bool) -> Bool
 
@@ -22,6 +30,18 @@ pub(all) enum CanonicalRootEntry {
   File(String)
   Other
 }
+
+type HostInputCursor
+pub fn HostInputCursor::next_key(Self) -> Double
+
+type HostInputSnapshot
+pub fn HostInputSnapshot::charge_alias(Self, Double) -> Bool
+pub fn HostInputSnapshot::charge_array(Self, Double) -> Bool
+pub fn HostInputSnapshot::charge_child(Self, Double, Double) -> Bool
+pub fn HostInputSnapshot::charge_properties(Self, Double) -> Bool
+pub fn HostInputSnapshot::charge_text(Self, Double) -> Bool
+pub fn HostInputSnapshot::read_usage(Self, (Double, Double, Double, Double, Double, Double, Double) -> Unit) -> Unit
+pub fn HostInputSnapshot::visit(Self, Double) -> Bool
 
 type NodeStartup
 pub fn NodeStartup::admit_host_input(Self) -> Bool
