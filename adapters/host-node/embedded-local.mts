@@ -9200,6 +9200,9 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       projectProfile?.retire(moon);
       if (project !== undefined) retireInstalledProjectConfiguration(project, moon);
     }
+    // The original control can still be pending. Its next close must have no
+    // initialization flights to inspect after releasing the runtime.
+    initializationFlights = undefined;
     mockPreparation = projectSourcePreparation = projectProfile = project = moon = referenceRetirement = undefined;
     for (const key of Object.keys(record)) (record as Record<string, unknown>)[key] = undefined;
     // This private installation bag holds backreferences, not canonical DATA.
