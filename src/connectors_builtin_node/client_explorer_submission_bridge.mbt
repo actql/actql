@@ -476,3 +476,248 @@ pub fn client_values_submission_clock() -> NodeExplorerSubmitClock {
     key => times.get(key),
   )
 }
+
+///|
+priv enum SubmitProblemEvidence {
+  NoneRequired
+  InvalidInput
+  AnalysisBudget
+  ImplementationLimit
+}
+
+///|
+fn submit_problem_evidence(code : String) -> SubmitProblemEvidence {
+  match code {
+    "ClientProgramInvalidInput"
+    | "ClientProgramParameterUndeclared"
+    | "ClientProgramTimestampPatternInvalid"
+    | "ClientProgramAggregateOrderRequired"
+    | "ClientProgramOrderUnresolved"
+    | "ClientSuppliedParameterUndeclared" => InvalidInput
+    "ClientProgramAnalysisLimit" => AnalysisBudget
+    "ClientProgramImplementationLimit" => ImplementationLimit
+    _ => NoneRequired
+  }
+}
+
+///|
+extern "js" fn explorer_submit_report(
+  value : ExplorerHostValue,
+) -> ExplorerHostValue = "value => value?.report ?? value?.partial_report"
+
+///|
+extern "js" fn explorer_submit_array_length(value : ExplorerHostValue) -> Int32 = "value => value?.length ?? 0"
+
+///|
+extern "js" fn explorer_submit_mask_problem(
+  outcome : ExplorerHostValue,
+) -> ExplorerHostValue =
+  #|outcome => ({...outcome, problem:{code:"ClientProgramRejected", classification:"operation_failed"}})
+
+///|
+#export_name("clientValuesSupportsSubmittedCheck")
+pub fn client_values_supports_submitted_check(
+  intent : ExplorerHostValue,
+) -> Bool {
+  let kind = explorer_text(explorer_field(intent, "kind"))
+  kind == "program" ||
+  (
+    kind == "aql" &&
+    (match
+      explorer_text(explorer_field(explorer_field(intent, "input"), "format")) {
+      "sql" | "aql" | "aql-text" => true
+      _ => false
+    })
+  )
+}
+
+///|
+fn explorer_submit_report_disclosable(
+  intent : ExplorerHostValue,
+  evidence : SubmitProblemEvidence,
+  report : ExplorerHostValue,
+  observed : ExplorerHostValue,
+  valid_report : (ExplorerHostValue) -> Bool,
+) -> Bool {
+  guard !(evidence is NoneRequired) else { return true }
+  guard valid_report(report) &&
+    explorer_is(
+      explorer_submit_note(explorer_submit_note(observed, "scope"), "kind"),
+      "bound_input",
+    ) else {
+    return false
+  }
+  let coverage = explorer_field(observed, "coverage")
+  if explorer_is(explorer_field(intent, "kind"), "program") &&
+    explorer_submit_array_length(explorer_field(coverage, "unresolved")) > 0 {
+    return false
+  }
+  match evidence {
+    InvalidInput => explorer_is(explorer_field(observed, "verdict"), "invalid")
+    AnalysisBudget | ImplementationLimit => {
+      let expected = if evidence is AnalysisBudget {
+        "analysis_budget_exhausted"
+      } else {
+        "implementation_limit"
+      }
+      owner_array(explorer_field(coverage, "limits"))
+      .iter()
+      .any(limit => explorer_is(explorer_field(limit, "code"), expected))
+    }
+    NoneRequired => true
+  }
+}
+
+///|
+async fn drive_submit_problem_disclosure(
+  outcome : ExplorerHostValue,
+  original : ExplorerHostValue,
+  read_intent : () -> ExplorerHostValue,
+  check : (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue],
+  valid_report : (ExplorerHostValue) -> Bool,
+  assert_scope : () -> @js_async.Promise[Unit],
+  freeze : (ExplorerHostValue) -> ExplorerHostValue,
+) -> ExplorerHostValue raise ExplorerOperationFailure {
+  let kind = explorer_text(explorer_field(outcome, "kind"))
+  guard kind == "not_accepted" || kind == "preparation_failed" else {
+    return outcome
+  }
+  let evidence = submit_problem_evidence(
+    explorer_text(explorer_field(explorer_field(outcome, "problem"), "code")),
+  )
+  let has_original = !explorer_missing(original)
+  if evidence is NoneRequired && !has_original {
+    return outcome
+  }
+  let intent = explorer_require(@node_journal.attempt(read_intent))
+  if !client_values_supports_submitted_check(intent) {
+    if has_original {
+      explorer_require(
+        explorer_await(assert_scope, "ClientRequestLookupDenied"),
+      )
+    }
+    return outcome
+  }
+  // A transient original (including null) never permits a new check.
+  // A retained lookup can use the current audience's check-only port.
+  let report = if has_original {
+    Ok(original)
+  } else {
+    explorer_await(() => check(intent), "ClientRequestLookupDenied")
+  }
+  let disclosable = match report {
+    Ok(report) =>
+      @node_journal.attempt(() => {
+        explorer_submit_report_disclosable(
+          intent,
+          evidence,
+          report,
+          explorer_submit_report(report),
+          valid_report,
+        )
+      }).unwrap_or(evidence is NoneRequired)
+    Err(_) => evidence is NoneRequired
+  }
+  explorer_require(explorer_await(assert_scope, "ClientRequestLookupDenied"))
+  explorer_require(
+    @node_journal.attempt(() => {
+      freeze(
+        if disclosable {
+          outcome
+        } else {
+          explorer_submit_mask_problem(outcome)
+        },
+      )
+    }),
+  )
+}
+
+///|
+#export_name("clientValuesDiscloseSubmitProblem")
+pub fn client_values_disclose_submit_problem(
+  outcome : ExplorerHostValue,
+  original : ExplorerHostValue,
+  read_intent : () -> ExplorerHostValue,
+  check : (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue],
+  valid_report : (ExplorerHostValue) -> Bool,
+  assert_scope : () -> @js_async.Promise[Unit],
+  freeze : (ExplorerHostValue) -> ExplorerHostValue,
+) -> @js_async.Promise[@node_journal.HostOperationOutcome] {
+  @js_async.Promise::from_async(() => {
+    explorer_host_success(
+      drive_submit_problem_disclosure(
+        outcome, original, read_intent, check, valid_report, assert_scope, freeze,
+      ),
+    ) catch {
+      ExplorerOperationFailure(cause) => @node_journal.operation_failure(cause)
+    }
+  })
+}
+
+///|
+#export_name("clientValuesClassifySubmitProblem")
+pub fn client_values_classify_submit_problem(code : String) -> String {
+  match code {
+    "ClientProgramInvalidInput" | "ClientParametersInvalid" => "invalid_input"
+    "ClientProgramNeedsInputs" => "requirements"
+    "ClientProgramUnsupported"
+    | "ClientParametersTooLarge"
+    | "ClientProgramAnalysisLimit"
+    | "ClientProgramImplementationLimit" => "implementation_limit"
+    _ => "operation_failed"
+  }
+}
+
+///|
+extern "js" fn explorer_submit_problem(
+  code : ExplorerHostValue,
+  classification : String,
+) -> ExplorerHostValue = "(code, classification) => ({code, classification})"
+
+///|
+#export_name("clientValuesProjectPreparationProblem")
+pub fn client_values_project_preparation_problem(
+  original_code : ExplorerHostValue,
+  original_refusal : ExplorerHostValue,
+  request : ExplorerHostValue,
+  check : ExplorerHostValue,
+) -> ExplorerHostValue {
+  let selected = original_refusal
+  let normalized = if explorer_is(selected, "ClientProgramRejected") &&
+    explorer_is(explorer_field(request, "kind"), "aql") &&
+    explorer_is(explorer_submit_note(check, "outcome"), "completed") &&
+    explorer_is(
+      explorer_field(
+        explorer_field(explorer_field(check, "report"), "scope"),
+        "kind",
+      ),
+      "bound_input",
+    ) &&
+    explorer_is(
+      explorer_field(explorer_field(check, "report"), "verdict"),
+      "invalid",
+    ) {
+    "ClientProgramInvalidInput"
+  } else {
+    explorer_text(selected)
+  }
+  let has_original = !explorer_missing(original_code)
+  let classification = client_values_classify_submit_problem(
+    if has_original {
+      explorer_text(original_refusal)
+    } else {
+      normalized
+    },
+  )
+  let code = if has_original {
+    original_code
+  } else if normalized == "ClientProgramInvalidInput" {
+    explorer_submit_value(normalized)
+  } else {
+    selected
+  }
+  explorer_submit_problem(code, classification)
+}
+
+///|
+extern "js" fn explorer_submit_value(text : String) -> ExplorerHostValue = "text => text"
