@@ -145,7 +145,7 @@ test('named Results commit their own publication originals and share the same sc
   }
 });
 
-test('ordinary Local publication refuses a reservation one byte larger than its sealed Result', async t => {
+test('ordinary actual Host verifies combined Result bytes against their original reservation before publication', async t => {
   const directory = await mkdtemp(join(await fs.realpath(tmpdir()), 'actql-publication-payload-size-'));
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const path = join(directory, stateDirectory, journalDatabaseFile);
