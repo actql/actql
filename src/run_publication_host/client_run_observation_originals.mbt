@@ -642,14 +642,28 @@ fn portable_run_observation_codec(
 }
 
 ///|
+const CLIENT_RUN_OBSERVATION_PORTABLE_BYTES = 131072
+
+///|
+fn[E] write_portable_client_run_observation_originals(
+  original : ClientRunObservationOriginals,
+  encoding : E,
+  capacity : E,
+) -> Result[String, E] {
+  write_run_observation_originals(
+    original,
+    (_, _) => Ok(CLIENT_RUN_OBSERVATION_PORTABLE_BYTES),
+    encoding,
+    capacity,
+  )
+}
+
+///|
 /// Both the first admission and the retained reader use this exact shape.
 pub fn ClientRunObservationOriginals::wire(
   self : ClientRunObservationOriginals,
 ) -> Result[String, ClientRunObservationOriginalsIssue] {
-  write_client_run_observation_originals(
-    self,
-    portable_run_observation_codec(131072, 8192, 64),
-  )
+  write_portable_client_run_observation_originals(self, Encoding, Encoding)
 }
 
 ///|
@@ -661,7 +675,10 @@ pub fn restore_client_run_observation_originals_wire(
   max_depth : Int32,
   program~ : String? = None,
 ) -> Result[ClientRunObservationOriginals, ClientRunObservationOriginalsIssue] {
-  if max_bytes < 1 || max_bytes > 131072 || max_nodes < 1 || max_depth < 1 {
+  if max_bytes < 1 ||
+    max_bytes > CLIENT_RUN_OBSERVATION_PORTABLE_BYTES ||
+    max_nodes < 1 ||
+    max_depth < 1 {
     return Err(Encoding)
   }
   read_client_run_observation_originals(
