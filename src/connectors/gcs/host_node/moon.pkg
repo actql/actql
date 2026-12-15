@@ -7,4 +7,8 @@ import {
   "actql/actql/connectors/gcs/original_reference" @original,
   "actql/actql/check_environment" @environment,
   "actql/actql/value_admission" @admitted,
+  "actql/actql/connector_io" @http,
+  "actql/actql/decode_scalar" @scalar,
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/encoding/utf8",
 }

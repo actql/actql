@@ -27,7 +27,7 @@ function fixture(updated: string, provider: ListingOptions['moon'] = moon) {
     generation: '9007199254740993', updated};
   const raw = Buffer.from(JSON.stringify({kind: 'storage#objects', items: [metadata]}));
   const state: ListingState = {sends: 0, charges: [], resources: [], pages: [], tickets: []};
-  const options: FixtureOptions = {moon: provider, target: {bucket: metadata.bucket, prefix: 'in/'},
+  const options: FixtureOptions = {driver: moon, moon: provider, target: {bucket: metadata.bucket, prefix: 'in/'},
     limits: {maxPageBytes: 8192, maxPageItems: 3, maxRequestBytes: 4096, maxTimeMs: 1000},
     credential: {control: fixtureHttpControl, journal: {fixture: true}},
     authorizationFor: async () => ({grant: {}, useId: 'original-list', scope: {

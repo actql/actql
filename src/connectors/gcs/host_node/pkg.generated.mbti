@@ -6,6 +6,7 @@ import {
   "actql/actql/connectors/gcs/catalog",
   "actql/actql/connectors/gcs/original_reference",
   "actql/actql/value_admission",
+  "moonbitlang/core/async/js_async",
 }
 
 // Values
@@ -111,6 +112,8 @@ pub fn gcs_object_target_observation__js(@catalog.ObjectMutationBinding, String,
 
 pub fn gcs_object_timestamp(String) -> String?
 
+pub fn gcs_run_file_listing(String, String, JsGcsListingValue, Bool, GcsFileListingPorts) -> @js_async.Promise[JsGcsListingValue]
+
 pub fn gcs_upload_binding(@catalog.ObjectCollectionBinding, String, Array[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ObjectUploadBinding, @catalog.ObjectUploadIssue]
 
 pub fn gcs_upload_binding__js(@catalog.ObjectCollectionBinding, String, FixedArray[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ObjectUploadBinding, @catalog.ObjectUploadIssue]
@@ -147,6 +150,8 @@ pub fn gcs_upload_target_observation(@catalog.ObjectUploadBinding, String, Int32
 
 pub fn gcs_upload_target_observation__js(@catalog.ObjectUploadBinding, String, Int32, Bytes, FixedArray[(String, String)]) -> Result[@catalog.ObjectUploadObservation, @catalog.ObjectUploadIssue]
 
+pub fn gcs_validate_file_listing(JsGcsListingValue, JsGcsListingValue, JsGcsListingValue, Bool, JsGcsListingValue, FixedArray[JsGcsListingValue]) -> Unit
+
 // Errors
 
 // Types and methods
@@ -155,6 +160,21 @@ pub enum GcsFailure {
   Request(@catalog.ObjectRequestIssue)
   TargetRead(@catalog.ObjectTargetReadIssue)
 }
+
+pub(all) struct GcsFileListingPorts {
+  abort : () -> Unit
+  begin : (String?) -> @js_async.Promise[JsGcsListingValue]
+  authorize : (Int32) -> @js_async.Promise[JsGcsListingValue]
+  bindings_match : (JsGcsListingValue, JsGcsListingValue) -> Bool
+  send : (JsGcsListingValue, String, FixedArray[JsGcsListingValue]) -> @js_async.Promise[JsGcsListingValue]
+  charge : (Bytes) -> @js_async.Promise[JsGcsListingValue]
+  resource : (String, String) -> JsGcsListingValue
+  yield_turn : () -> @js_async.Promise[JsGcsListingValue]
+  consume : (Bytes, JsGcsListingValue) -> @js_async.Promise[JsGcsListingValue]
+}
+
+#external
+pub type JsGcsListingValue
 
 // Type aliases
 

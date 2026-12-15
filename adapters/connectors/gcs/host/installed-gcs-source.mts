@@ -21,7 +21,7 @@ type FilePage = Parameters<typeof readGcsFileListing>[0];
 type ObjectPage = Parameters<typeof readGcsObjects>[0];
 type ContentPage = Parameters<typeof readGcsKeyedContent>[0];
 type Provider = Parameters<typeof prepareGcsCollectionTarget>[0] & Parameters<typeof gcsUploadCatalogDeclaration>[0] &
-  ObjectPage['moon'] & NonNullable<FilePage['moon']> & NonNullable<ContentPage['moon']>;
+  ObjectPage['moon'] & FilePage['driver'] & NonNullable<FilePage['moon']> & NonNullable<ContentPage['moon']>;
 type Moon = Readonly<{
   clientProgramGcsSourceFactsConstructionCapacity(viewCount: number, scopeCid: string, versionCid: string,
     listingSchemaCid: string, contentSchemaCid: string, limits: bigint[]): unknown;
@@ -284,7 +284,7 @@ export async function loadInstalledGcsSource(profile: unknown, {root, principalI
             maxRequestBytes: limits.maxRequestBytes, maxTimeMs: limits.maxDurationMs,
             maxPages: limits.maxPages, maxRows: limits.maxListingItems},
           credential: site.credential, callResource: site.callResource, resourceFor});
-        if (options.resource === 'files') return readGcsFileListing({moon: providerMoon,
+        if (options.resource === 'files') return readGcsFileListing({driver: providerMoon!, moon: providerMoon,
           target: {bucket: installed.bucket, prefix: installed.prefix},
           limits: {maxPageBytes: limits.maxPageBytes, maxPageItems: limits.maxPageItems,
             maxRequestBytes: limits.maxRequestBytes, maxTimeMs: limits.maxDurationMs},

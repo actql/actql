@@ -6,6 +6,7 @@ import test from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {readGcsFileListing, GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
+import * as driver from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 
 const root = new URL('../../../../', import.meta.url);
 const commonArtifact = 'js/release/build/connectors_builtin_node/connectors_builtin_node.js';
@@ -61,7 +62,7 @@ function fixture(pages: readonly unknown[] = [
 ]) {
   const state = {calls: [] as Call[], charges: [] as Ticket[], envelopes: [] as ListingEnvelope[],
     tokens: [] as (string | undefined)[], events: [] as string[]};
-  const options: Options = {target: {bucket: 'actql-fixture', prefix: 'test/'},
+  const options: Options = {driver, target: {bucket: 'actql-fixture', prefix: 'test/'},
     limits: {maxPageBytes: 4096, maxPageItems: 3, maxRequestBytes: 4096, maxTimeMs: 1000},
     credential: {control: fixtureHttpControl, journal: {fixture: true}},
     listing: {

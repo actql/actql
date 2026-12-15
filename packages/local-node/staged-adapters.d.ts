@@ -489,6 +489,8 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
   export const gcsContentMetadataFailureCode: Installation['gcsContentMetadataFailureCode'];
   export const gcsContentMetadataJson: Installation['gcsContentMetadataJson'];
   export const gcsObjectTimestamp: Installation['gcsObjectTimestamp'];
+  export const gcsValidateFileListing: Installation['gcsValidateFileListing'];
+  export const gcsRunFileListing: Installation['gcsRunFileListing'];
   export const gcsObjectRecheck: ObjectMutation['gcsObjectRecheck'];
   export const gcsObjectRequestChanges: ObjectMutation['gcsObjectRequestChanges'];
   export const gcsObjectDeleteEffectTarget: ObjectMutation['gcsObjectDeleteEffectTarget'];

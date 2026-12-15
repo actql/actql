@@ -166,7 +166,7 @@ async function fixture(t: TestContext, {gzip = false, objectName = name} = {}) {
       state.operations.push([resource,operation]);return {grant:{},scope:scope(operation)};
     }} as unknown as SourceInput['site'],limits:{maxPages:4,maxPageBytes:8192,maxPageRows:3,maxCaptureRows:3},
     readPages:((options: ListingDriverInput | KeyedDriverInput)=>options.resource==='files'
-      ? readGcsFileListing({target:{bucket:profile.bucket,prefix:profile.prefix},
+      ? readGcsFileListing({driver: provider, target:{bucket:profile.bucket,prefix:profile.prefix},
         limits:{maxPageBytes:8192,maxPageItems:3,maxRequestBytes:4096,maxTimeMs:5000},
         listing:options.listing,authorizationFor:options.authorizationFor,chargePage:options.chargePage,
         signal:options.signal,credential,callResource,resourceFor:target=>{
