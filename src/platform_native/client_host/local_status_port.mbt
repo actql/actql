@@ -79,7 +79,8 @@ pub fn native_status_journal_issue(
     | CancellationIdentity(_)
     | CancellationOperation(_)
     | PublicationObservation(_)
-    | RunIdIndexIncomplete =>
+    | RunIdIndexIncomplete
+    | RuntimeBinding(_) =>
       @host.StatusJournalFailure(StatusSavedState(Journal(issue)))
   }
 }

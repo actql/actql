@@ -54,7 +54,15 @@ struct NativeClientRunJournal {
 }
 
 ///|
+pub(all) enum NativeLocalRuntimeBindingIssue {
+  EnvironmentMismatch
+  SourceOriginalChanged
+  InstalledAssetsMismatch
+}
+
+///|
 pub(all) enum NativeClientRunJournalIssue {
+  RuntimeBinding(NativeLocalRuntimeBindingIssue)
   CustodyLost
   CapacityExceeded
   AuthorizationDenied

@@ -1422,6 +1422,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
     @local_host.NativeLocalModelConfigurationSelection,
   ]? = None,
   retained_sdk_read~ : Bool = false,
+  resident_source~ : @local_host.NativeLocalRuntimeSourceOriginal? = None,
   initialization~ : @local_host.NativeLocalJournalInitialization,
 ) -> Result[
   @local_host.NativeLocalAdoptionSession,
@@ -1476,6 +1477,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         operator_host~,
         construction~,
         canonical_journal=true,
+        resident_source~,
         retained_sdk_read~,
         retained_product=self.retained_product,
         initialization~,
