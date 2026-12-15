@@ -784,7 +784,7 @@ pub fn node_prefers_fused_without_relation_consumer(PreparedNode) -> Bool
 
 pub fn node_relation_schema(PreparedNode) -> @relation_schema.Schema?
 
-pub fn node_row_count_bound(PreparedNode, Array[Int32]) -> Int32?
+pub fn node_row_count_bound(PreparedNode, Array[Int32], meter_unbounded_inner_join? : Bool) -> Int32?
 
 pub fn node_supports_bounded_managed_prefix(PreparedNode, PreparedNode) -> Bool
 
@@ -931,6 +931,8 @@ pub fn prepared_closed_row_bound(Prepared, Int32, target_step? : Int32?) -> (Int
 pub fn prepared_frame_end(PreparedRowsFrame) -> PreparedFrameBoundary
 
 pub fn prepared_frame_start(PreparedRowsFrame) -> PreparedFrameBoundary
+
+pub fn prepared_local_row_inventory(Prepared, Int32) -> (Int32, Bool, Int32, Array[Int32?])?
 
 pub fn prepared_sequence_preparation_demand(Prepared, Int32) -> Result[SequencePreparationDemand, SequencePreparationDemandIssue]
 

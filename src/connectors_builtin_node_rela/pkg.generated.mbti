@@ -3072,6 +3072,8 @@ pub fn client_program_result_count(@run_publication_host.PreparedClientProgram) 
 
 pub fn client_program_result_name(@run_publication_host.PreparedClientProgram, Int32) -> String?
 
+pub fn client_program_result_payload_quote(@run_publication_host.PreparedClientProgram?, String, Bool, Double) -> Double
+
 pub fn client_program_result_plan_cid(@run_publication_host.ClientResultPlanIdentity) -> String
 
 pub fn client_program_result_plan_name(@run_publication_host.ClientResultPlanIdentity) -> String

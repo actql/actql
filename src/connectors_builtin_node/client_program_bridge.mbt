@@ -249,6 +249,19 @@ pub fn client_program_values_max_rows(
 }
 
 ///|
+#export_name("clientProgramResultPayloadQuote")
+pub fn client_program_result_payload_quote(
+  prepared : @publication_host.PreparedClientProgram?,
+  result_name : String,
+  exact_writer : Bool,
+  max_bytes : Double,
+) -> Double {
+  @publication_host.prepared_client_result_payload_quote(
+    prepared, result_name, exact_writer, max_bytes,
+  )
+}
+
+///|
 #export_name("clientProgramPreparationReady")
 pub fn client_program_preparation_ready(
   outcome : ClientProgramBridgeOutcome,

@@ -3750,6 +3750,8 @@ pub fn prepared_client_local_normalization_original(PreparedClientProgram) -> Cl
 
 pub fn prepared_client_local_normalization_retirement_matches(PreparedClientProgram) -> Bool
 
+pub fn prepared_client_meters_inner_join(PreparedClientProgram) -> Bool
+
 pub fn prepared_client_model_measurement_storage(PreparedClientProgram, Array[ClientInferPlanGraph], ClientPureCompilationLimits) -> Result[@execution_relation.PreparationRepresentationUnits, ClientValuesExecutablePlanIssue]
 
 pub fn prepared_client_normalization_audit_data(PreparedClientProgram) -> (@lowering_relation.SequencePreparationDemand, Int64, Int32)
@@ -3771,6 +3773,8 @@ pub fn prepared_client_requires_task_compilation(PreparedClientProgram) -> Bool
 pub fn prepared_client_result_count(PreparedClientProgram) -> Int32
 
 pub fn prepared_client_result_name(PreparedClientProgram, Int32) -> String?
+
+pub fn prepared_client_result_payload_quote(PreparedClientProgram?, String, Bool, Double) -> Double
 
 pub fn prepared_client_serialization_measurement_storage(PreparedClientProgram, ClientSerializationPlanGraph, ClientPureCompilationLimits) -> Result[@execution_relation.PreparationRepresentationUnits, ClientValuesExecutablePlanIssue]
 
