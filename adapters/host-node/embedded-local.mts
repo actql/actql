@@ -498,6 +498,13 @@ type HttpHost = Readonly<{
   observation?: ReturnType<typeof installHostObservation>;
   inspectAcquisition: unknown; diagnostic: DiagnosticDelivery;
 }>;
+type HostOperationTableRuntime = Readonly<{
+  clientNodeHostOperationTables<Connection extends object, Local extends object, Result extends object,
+    Operations extends object>(connections: Connection, local: Local, results: Result, operations: Operations):
+      Readonly<{host_operations: Connection & Operations; ingress: Local & Connection & Operations & Result}>;
+  clientNodeHostRecoveryConnection(mode: 'local' | 'remote', workspace: unknown):
+    Extract<WireConnection, {mode: 'local' | 'remote'}>;
+}>;
 type ActivatedEmbeddedHost = HttpHost & Parameters<typeof installedHostShutdown>[0] & Readonly<{
   answerCheckpoint?: LocalCheckpointAnswer;
 }>;
@@ -7863,8 +7870,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       });
       resumeOperations.retain(approvedResumeRuntime.clientLaunchNodeApprovedEffect(dispatch.operation(ref), begin));
     }
-    const recoveryConnection = {mode, owner: mode, consentRefs: [], runners: [], workspaceId} as
-      Extract<WireConnection, {mode: 'local' | 'remote'}>;
+    const operationTableRuntime: HostOperationTableRuntime = moon;
+    const recoveryConnection = operationTableRuntime.clientNodeHostRecoveryConnection(mode, workspaceId);
     function recoverDirectModels() {
       const models = modelController;
       const execute = runModel;
@@ -8418,14 +8425,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type CheckpointRecoveryPage = Readonly<{next: string; effects: readonly CheckpointRecoveryCandidate[];
       targets: readonly CheckpointRecoveryCandidate[]; models: readonly CheckpointRecoveryCandidate[];
       waiting_reviews: readonly CheckpointRecoveryCandidate[]}>;
-    type CheckpointInstant = Readonly<{utc: string; wall_ms: number}>;
-    const sampleCheckpointWall = (): CheckpointInstant => {
-      const instant = new Date();
-      return {utc: instant.toISOString(), wall_ms: instant.getTime()};
-    };
     const clockRuntime = moon as Readonly<{
       clientNewNodeCheckpointClock(ports: Readonly<{
-        sample_wall: () => CheckpointInstant; monotonic_ms: () => number; timer: EffectRetirementPorts['timer'];
+        sample_wall: () => number; monotonic_ms: () => number; timer: EffectRetirementPorts['timer'];
         retire_models: (utc: string) => number; recover_sources: () => void;
         recover_models: () => void; model_lease_ms: () => number; report_model_failure: (cause: unknown) => void;
       }>): object;
@@ -8433,23 +8435,33 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientScheduleNodeRunRecovery(clock: object, runDefinitionCid: string, at: number, resume: RecoveryWake): void;
       clientScheduleNodeModelRecovery(clock: object, at: number): void;
       clientNodeCheckpointRetryAt(at: number, leaseMs: number, leaseExpiresAt: number): number;
-      clientRecoverNodeApprovedContinuations(clock: object, observedAt: number, recoverEffects: boolean, ports: Readonly<{
-        read_page(after: string, waiting: (candidates: readonly CheckpointRecoveryCandidate[],
-          close: (target: ModelResumeTarget) => void) => void): CheckpointRecoveryPage;
+      clientRecoverNodeHostApprovedContinuations(clock: object, hasAuthorization: boolean, hasSigning: boolean,
+        recoverEffects: boolean, principal: string, connection: WireConnection, scope: object, ports: Readonly<{
+        observe_physical: () => ReturnType<typeof observeOriginalLocalPublisherDatabase>;
+        begin_page: (work: HostRequest<'checkpoints'>) => void;
+        funding: (work: HostRequest<'checkpoints'>) => ReturnType<typeof bindNodeJournalReadFunding>;
+        current: () => void;
+        read_page(physical: ReturnType<typeof observeOriginalLocalPublisherDatabase>, after: string,
+          access: object): CheckpointRecoveryPage;
+        close_waiting: (target: ModelResumeTarget, at: string, stopped: boolean, access: object) => unknown;
+        dispatch_operation: (ref: WireRunRef) => unknown;
+        retire_source: (ref: WireRunRef) => void;
+        finish_page: (work: HostRequest<'checkpoints'>) => void;
         schedule_model: (at: number) => void;
         launch_model: (target: ModelResumeTarget) => void;
         launch_effect: (target: ModelResumeTarget) => void;
         launch_target_read: (target: ModelResumeTarget) => void;
       }>): void;
-      clientPrepareNodePublicationShutdown(clock: object, sources: object, ports: Readonly<{
+      clientNodeHostPublicationLifespan<Metadata extends object, CloseJournal, CloseStore>(clock: object,
+        sources: object, metadata: Metadata, closeJournal: CloseJournal, closeStore: CloseStore, ports: Readonly<{
         stop_decisions: () => void; stop_effect_retirement: () => void;
         drain_dispatch: () => Promise<void>; drain_resumes: () => Promise<void>;
         drain_effect_retirement: () => Promise<void>; stop_model_runtime: () => void;
         authorization_cleanup_pending: () => boolean; close_reads_pending: () => Promise<boolean>;
-      }>): Promise<void>;
+      }>): Metadata & {prepareShutdown(): Promise<void>; closeRequestJournal: CloseJournal; closePublicationStore: CloseStore};
     }>;
     const checkpointClock = clockRuntime.clientNewNodeCheckpointClock({
-      sample_wall: sampleCheckpointWall,
+      sample_wall: () => new Date().getTime(),
       monotonic_ms: () => performance.now(),
       timer: effectRetirementPorts.timer,
       retire_models: retireModelOriginalsPage,
@@ -8468,8 +8480,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clockRuntime.clientScheduleNodeModelRecovery(checkpointClock, at);
     }
     function recoverApprovedContinuations(recoverEffects: boolean) {
-      if (authorization == null || checkpointSigning === undefined) return;
-      const physical = observeOriginalLocalPublisherDatabase(local.publisher.view);
       const connection = recoveryConnection;
       const runtime = moon as typeof moon & Readonly<{
         clientCloseNodeWaitingCheckpoint(journal: typeof local.journal.scopedFacts, target: ModelResumeTarget,
@@ -8478,26 +8488,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint, after: string,
           includeModel: boolean, access: object): unknown;
       }>;
-      const {utc: at, wall_ms: observedAt} = sampleCheckpointWall();
-      clockRuntime.clientRecoverNodeApprovedContinuations(checkpointClock, observedAt, recoverEffects, {
-        read_page(after, waiting) {
-          const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
-          workspace.begin(work);
-          try {
-            const {body, run, nested, construction, submission} = bindNodeJournalReadFunding(workspace, work);
-            const access = {current() {current(); return true;}, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction, fund_submission: submission};
-            const page = checked(runtime.clientReadNodeCheckpointResumePage(local.journal.scopedFacts, scope.namespaceId,
-              scope.authorityScopeCid, physical.authorityCid, physical.device, physical.inode, after, modelController !== undefined,
-              access)) as CheckpointRecoveryPage;
-            waiting(page.waiting_reviews, target => {
-              const ref = {...scope, runDefinitionCid: target.run_definition_cid};
-              const exit = checked(runtime.clientCloseNodeWaitingCheckpoint(local.journal.scopedFacts, target, at,
-                dispatch.operation(ref) === undefined, access));
-              if (runtimeField(exit, 1) === true) queueSourceCaptureRetirement(ref);
-            });
-            return page;
-          } finally {workspace.close(work, undefined);}
-        },
+      clockRuntime.clientRecoverNodeHostApprovedContinuations(checkpointClock, authorization != null,
+        checkpointSigning !== undefined, recoverEffects, local.principal, connection, scope, {
+        observe_physical: () => observeOriginalLocalPublisherDatabase(local.publisher.view),
+        begin_page: work => {workspace.begin(work);},
+        funding: work => bindNodeJournalReadFunding(workspace, work),
+        current: () => {current();},
+        read_page: (physical, after, access) => checked(runtime.clientReadNodeCheckpointResumePage(
+          local.journal.scopedFacts, scope.namespaceId, scope.authorityScopeCid, physical.authorityCid,
+          physical.device, physical.inode, after, modelController !== undefined, access)) as CheckpointRecoveryPage,
+        close_waiting: (target, at, stopped, access) =>
+          checked(runtime.clientCloseNodeWaitingCheckpoint(local.journal.scopedFacts, target, at, stopped, access)),
+        dispatch_operation: ref => dispatch.operation(ref),
+        retire_source: queueSourceCaptureRetirement,
+        finish_page: work => {workspace.close(work, undefined);},
         schedule_model: scheduleModelRecovery,
         launch_model: target => {launchApprovedModel(target, connection);},
         launch_effect: target => {launchApprovedEffect(target, connection, resumeApprovedEffect);},
@@ -8733,8 +8737,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const resultObservation = publicationRuntime.clientBindNodeResultObservation(observation,
       ref => preparation.managedComputeUsageReader(ref),
       (ref, readUsage) => captureManagedRunObservation(observation, ref, readUsage));
-    const hostOperations = {
-      ...connectionPorts,
+    const bindings = {
       captureResultObservation: resultObservation.captureResultObservation,
       check: combinedCheck, plan, staticEffectExplanation,
       discovery: sourceProfile?.discovery,
@@ -8807,7 +8810,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       runExplanation: valuesExplanation(false),
       runExplanationContext: valuesExplanation(true),
       lookupControlOperation: combinedControlHistory,
-      ...(combinedResumeRun === undefined ? {} : {resumeRun: combinedResumeRun, runSample: combinedRunSample}),
+      resumeRun: combinedResumeRun,
+      runSample: combinedRunSample,
       runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,
         authorize: owner.authorize, lookupOriginal() {
           const evidence = owner.read('plan');
@@ -8854,30 +8858,27 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         payloadLimits,
       }),
       observe: diagnostic,
-    } satisfies HttpHost['hostOperations'];
-    const lifespan = {
+    } satisfies Omit<HttpHost['hostOperations'], keyof typeof connectionPorts>;
+    const {host_operations: hostOperations, ingress} = operationTableRuntime.clientNodeHostOperationTables(
+      connectionPorts, localConnectionPorts, resultObservation, bindings);
+    const lifespan = clockRuntime.clientNodeHostPublicationLifespan(checkpointClock, sourceCaptureRetirements, {
       diagnostic, observation,
       sourceProfile, installedEffect,
       initialControl: preparation.initialControl, retireModelRuntime,
-      prepareShutdown() {
-        return clockRuntime.clientPrepareNodePublicationShutdown(checkpointClock, sourceCaptureRetirements, {
-          stop_decisions: () => {installedDecider?.decisionBudget.close();},
-          stop_effect_retirement: () => effectRetirementRuntime.clientStopNodeEffectRetirement(effectRetirement),
-          drain_dispatch: () => dispatch.drain(observation?.waitForDeliveries),
-          drain_resumes: () => resumeOperations.drain(approvedModelResumeCompletions()),
-          drain_effect_retirement: () => effectRetirementRuntime.clientDrainNodeEffectRetirement(
-            effectRetirement, effectRetirementPorts, () => {
-              const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
-              return {token: owner.token, anchor_identity: owner.identity};
-            }),
-          stop_model_runtime: () => {modelRuntimeClosing = true;},
-          authorization_cleanup_pending: () => installedDecider?.decisionBudget.cleanupPending() ?? false,
-          close_reads_pending: async () => (await workspace.closeAll()).pending,
-        });
-      },
-      closeRequestJournal: closeValuesJournal,
-      closePublicationStore: local.publisher.view.close,
-    };
+    }, closeValuesJournal, local.publisher.view.close, {
+      stop_decisions: () => {installedDecider?.decisionBudget.close();},
+      stop_effect_retirement: () => effectRetirementRuntime.clientStopNodeEffectRetirement(effectRetirement),
+      drain_dispatch: () => dispatch.drain(observation?.waitForDeliveries),
+      drain_resumes: () => resumeOperations.drain(approvedModelResumeCompletions()),
+      drain_effect_retirement: () => effectRetirementRuntime.clientDrainNodeEffectRetirement(
+        effectRetirement, effectRetirementPorts, () => {
+          const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
+          return {token: owner.token, anchor_identity: owner.identity};
+        }),
+      stop_model_runtime: () => {modelRuntimeClosing = true;},
+      authorization_cleanup_pending: () => installedDecider?.decisionBudget.cleanupPending() ?? false,
+      close_reads_pending: async () => (await workspace.closeAll()).pending,
+    });
     await publicationActivationRuntime.clientStartNodePublicationActivationRecovery(
       retainedHttpsCheckpoints, retainedHttpsReadOnly, {
         start_retirement: () => effectRetirementRuntime.clientStartNodeEffectRetirement(effectRetirement, effectRetirementPorts),
@@ -8885,8 +8886,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         recover_models: recoverDirectModels,
         start_clock: () => clockRuntime.clientStartNodeCheckpointClock(checkpointClock),
       });
-    return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition,
-      ingress: {...localConnectionPorts, ...hostOperations, ...resultObservation}};
+    return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition, ingress};
     }
     if (!deferPublication) {
       const {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition, ingress} = await initializeCanonicalPublication();

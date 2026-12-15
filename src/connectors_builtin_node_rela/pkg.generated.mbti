@@ -326,6 +326,10 @@ pub fn client_node_host_journal_original(ClientNodeHostInitializationFlights, No
 
 pub fn client_node_host_journal_publication_ownership(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestValue
 
+pub fn client_node_host_operation_tables(NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue) -> NodeHostOperationTables
+
+pub fn client_node_host_recovery_connection(String, NodeRunRequestValue) -> NodeRunRequestValue
+
 pub fn client_node_initialize_host_compute(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub fn client_node_initialize_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
@@ -5949,6 +5953,11 @@ pub type NodeExplorerSubmitClock
 
 #external
 pub type NodeExplorerSubmitFlights
+
+pub(all) struct NodeHostOperationTables {
+  host_operations : NodeRunRequestValue
+  ingress : NodeRunRequestValue
+}
 
 type NodeInspectProjection
 

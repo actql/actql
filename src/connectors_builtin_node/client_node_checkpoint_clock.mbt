@@ -12,14 +12,47 @@ priv struct NodeCheckpointRecovery {
 }
 
 ///|
-pub(all) struct ClientNodeCheckpointInstant {
-  utc : String
-  wall_ms : Double
+extern "js" fn invalid_node_checkpoint_instant() -> Int64 =
+  #|() => { throw new RangeError("Invalid time value"); }
+
+///|
+/// Keep Date's millisecond and expanded-year spelling at the Node boundary.
+/// Every Gregorian calendar cycle has the same month/day and leap days.
+fn node_checkpoint_utc(milliseconds : Int64) -> String {
+  if @admitted.epoch_milliseconds_timestamp(milliseconds) is Some(utc) {
+    return utc
+  }
+  let cycle_ms = 12622780800000L
+  let since_2000 = milliseconds - 946684800000L
+  let mut cycles = since_2000 / cycle_ms
+  if since_2000 % cycle_ms < 0L {
+    cycles -= 1L
+  }
+  let normalized = @admitted.epoch_milliseconds_timestamp(
+    milliseconds - cycles * cycle_ms,
+  ).unwrap()
+  let base_year = @string.parse_int64(normalized[:4].to_owned()) catch {
+    _ => abort("Invalid canonical checkpoint year")
+  }
+  let year = base_year + cycles * 400L
+  let digits = year.abs().to_string()
+  (if year < 0L { "-" } else { "+" }) +
+  "0".repeat(6 - digits.length()) +
+  digits +
+  normalized[4:].to_owned()
+}
+
+///|
+fn node_checkpoint_epoch(wall_ms : Double) -> Int64 {
+  if !wall_ms.is_finite() || wall_ms.abs() > 8640000000000000.0 {
+    return invalid_node_checkpoint_instant()
+  }
+  wall_ms.to_int64()
 }
 
 ///|
 pub(all) struct ClientNodeCheckpointClockPorts {
-  sample_wall : () -> ClientNodeCheckpointInstant
+  sample_wall : () -> Double
   monotonic_ms : () -> Double
   timer : (Double, () -> Unit) -> () -> Unit
   retire_models : (String) -> Double
@@ -61,10 +94,15 @@ fn ClientNodeCheckpointClock::cancel_current_timer(self : Self) -> Unit {
 }
 
 ///|
+fn ClientNodeCheckpointClock::sample_wall(self : Self) -> Int64 {
+  node_checkpoint_epoch((self.ports.sample_wall)())
+}
+
+///|
 fn ClientNodeCheckpointClock::arm(self : Self) -> Unit {
   self.cancel_current_timer()
   guard !self.stopped else { return }
-  let wall = (self.ports.sample_wall)().wall_ms
+  let wall = self.sample_wall().to_double()
   let mut delay = self.maintenance_at - (self.ports.monotonic_ms)()
   for _, recovery in self.scheduled {
     let until = recovery.at - wall
@@ -82,8 +120,8 @@ fn ClientNodeCheckpointClock::arm(self : Self) -> Unit {
 ///|
 fn ClientNodeCheckpointClock::tick(self : Self) -> Unit {
   self.cancel_timer = None
-  let instant = (self.ports.sample_wall)()
-  let observed_at = instant.wall_ms
+  let instant = self.sample_wall()
+  let observed_at = instant.to_double()
   // Resuming can register another deadline. Only visit the entries already
   // present when this tick began, in registration order.
   let scheduled = self.scheduled.iter().to_array()
@@ -97,7 +135,7 @@ fn ClientNodeCheckpointClock::tick(self : Self) -> Unit {
   let maintenance_at = (self.ports.monotonic_ms)()
   if self.maintenance_at <= maintenance_at {
     self.maintenance_at = maintenance_at +
-      (self.ports.retire_models)(instant.utc)
+      (self.ports.retire_models)(node_checkpoint_utc(instant))
     (self.ports.recover_sources)()
   }
   self.arm()
