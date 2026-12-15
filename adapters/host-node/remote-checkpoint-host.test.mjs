@@ -1898,6 +1898,34 @@ for (const account of ['inline Delegate', 'a live Account file', 'an Account fil
   });
 }
 
+for (const transport of ['Local', 'HTTPS']) {
+  for (const [kind, path, bytes] of [
+    ['a standalone Store marker', 'publication/store.json',
+      canonicalJson({version: 'actql-local-publication-store/0.1', isolation: 'execution-namespace',
+        store_authority_cid: 'sha256:' + '0'.repeat(64)})],
+    ['an unrecognized file', 'unknown.bin', Buffer.from([0, 1, 255])],
+  ]) {
+    test(`public ${transport} refuses ${kind} without changing the Host root`, async t => {
+      const root = await mkdtemp(join(scratch, 'refused-host-root-'));
+      t.after(() => rm(root, {recursive: true, force: true}));
+      const original = join(root, path);
+      await mkdir(dirname(original), {recursive: true});
+      await writeFile(original, bytes);
+      const snapshot = async () => ({
+        entries: (await readdir(root, {recursive: true})).sort(), bytes: await readFile(original),
+      });
+      const before = await snapshot();
+      const authorization = {accountConfiguration: runAcceptanceConfiguration('allow')};
+      const open = () => transport === 'Local'
+        ? connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root, authorization}})
+        : openInstalledRemoteHttpHost({directory: root, authorization, authenticate: () => owner});
+      await assert.rejects(open(), error =>
+        (error.primaryFailure ?? error.cause ?? error).code === 'LocalAccountJournalOriginalUnavailable');
+      assert.deepEqual(await snapshot(), before);
+    });
+  }
+}
+
 test('signed HTTPS refuses a root with both existing Journal layouts', async t => {
   const legacy = await mkdtemp(join(scratch, 'mixed-legacy-'));
   const combined = await mkdtemp(join(scratch, 'mixed-combined-'));

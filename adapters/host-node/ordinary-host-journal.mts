@@ -12,7 +12,7 @@ import {localProjectFilesystem} from './local-files-native.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import recipeModule from './host-journal-service-recipe.cjs';
 import {observeInstalledAccountBinding} from './local-account-config.mjs';
-import {admitFreshCanonicalHostRoot, noAccountOriginal,
+import {admitFreshCanonicalHostRoot, inspectFreshCanonicalHostRoot, loadCanonicalRootAdmission, noAccountOriginal,
   type CanonicalRootRoster} from './canonical-host-root.mjs';
 import {selectNodeRetainedHttpsCheckpointSubject, selectNodeValuesAccountSubject,
   type NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
@@ -325,7 +325,12 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
       const {stateDirectory} = localSqliteFormat.storeLocation;
       const directory = join(root, stateDirectory);
       await rejectLegacyHostControlRoot(root);
+      const admission = await loadCanonicalRootAdmission();
       current();
+      const before = lstatSync(directory, {throwIfNoEntry: false});
+      if (before === undefined || !before.isDirectory() || emptyDirectory(directory)) {
+        inspectFreshCanonicalHostRoot(root, stateDirectory, before !== undefined, roster, admission);
+      }
       await retainOwnership();
       current();
       await rejectLegacyHostControlRoot(root);
@@ -333,8 +338,8 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals, asse
       const selected = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
       if (selected !== undefined && !selected.isDirectory()) noAccountOriginal();
       if (selected === undefined || emptyDirectory(directory)) {
-        admitFreshCanonicalHostRoot(root, selected === undefined ? undefined : stateDirectory,
-          roster, ownership!, current);
+        admitFreshCanonicalHostRoot(root, stateDirectory, selected !== undefined,
+          roster, ownership!, admission, current);
         current();
         if (selected !== undefined) emptyState = {device: selected.dev, inode: selected.ino};
         return 'fresh';

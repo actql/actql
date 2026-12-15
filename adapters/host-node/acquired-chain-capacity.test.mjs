@@ -387,6 +387,46 @@ test('installed DuckDB emits the declared projection and filter through the publ
     }
   });
 
+test('a Query-only installed Source reads every row when SQL omits WHERE',
+  {timeout: 60_000}, async t => {
+    const rows = [{id: 2, amount: 20}, {id: 0, amount: 99}, {id: 1, amount: 10}];
+    const f = await fixture(t, 'local', {name: 'query-only-whole-read', rows,
+      pushdownOperations: [], ordinaryReceipt: false}, false);
+    for (const {where, expected} of [
+      {where: ' WHERE id > 0', expected: [rows[2], rows[0]]},
+      {where: '', expected: [rows[1], rows[2], rows[0]]},
+    ]) {
+      const before = f.sourceCommands().length;
+      const run = await f.client.startSource(`SELECT * FROM records${where} ORDER BY id`, {format: 'sql',
+        submissionRef: f.client.newSubmission({nonce: where ? 'filtered-source' : 'whole-source'})});
+      const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
+      const output = await run.result('main').all();
+      assert.equal(output.length, expected.length);
+      assert.deepEqual(output, expected);
+      const commands = f.sourceCommands().slice(before);
+      assert.equal(commands[0], 'SELECT "amount", "id" FROM "main"."records"');
+      if (where === '') assert.ok(commands.every(sql => !/\b(LIMIT|OFFSET)\b/u.test(sql)));
+    }
+
+    // Run the checked Query boundary generated for a whole Source read. Its
+    // two receipts use the same read session and must contain all three rows.
+    const captured = JSON.parse(installedQueryCapacityProgram);
+    captured.stages[0].steps[0].filter = {literal: true};
+    const before = f.sourceCommands().length;
+    const sessions = f.counts().sessions;
+    const run = await f.client.startSource(JSON.stringify(captured), {format: 'json',
+      submissionRef: f.client.newSubmission({nonce: 'whole-source-query-receipt'})});
+    const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.deepEqual(await run.result('answer').all(), [{id: 0}, {id: 1}, {id: 2}]);
+    assert.deepEqual(f.sourceCommands().slice(before), [
+      'SELECT "amount", "id" FROM "main"."records"',
+      'SELECT "id" AS "id" FROM "main"."records" WHERE ?',
+    ]);
+    assert.equal(f.counts().sessions, sessions + 1);
+  });
+
 test('installed DuckDB publishes an ordered Take from the same authorized read as the full input',
   {timeout: 60_000}, async t => {
     const rows = [{id: 7, amount: 9}, {id: 5, amount: 8}, {id: 4, amount: null}, {id: 2, amount: 9}];

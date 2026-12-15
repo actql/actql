@@ -40,6 +40,7 @@ fn source_free_subquery_retained_fixture(
       inputs: [],
       input_schemas: [],
       source_catalog: None,
+      query_only_source: _ => false,
       model_tasks: None,
       calendar_profile: None,
     },
