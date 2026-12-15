@@ -3680,7 +3680,7 @@ pub fn node_model_has_durable_preparation(Bool, Bool) -> Bool
 
 pub fn node_model_keep_selection(NodeModelPreparationValue, Bool, (NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue
 
-pub fn node_model_observe_egress(NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+pub fn node_model_observe_egress(NodeModelPreparationValue, Bool, NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
 pub fn node_model_physical_original_current(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> Bool
 

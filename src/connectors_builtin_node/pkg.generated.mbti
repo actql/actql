@@ -17,6 +17,7 @@ import {
   "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/local",
+  "actql/actql/connectors/mock/effect",
   "actql/actql/connectors/mock/model",
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
@@ -71,6 +72,8 @@ pub fn client_acknowledge_journal_fact_rollback(@run_publication_host.ClientJour
 
 pub fn client_acknowledge_journal_fact_write(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalStampedWrite) -> Result[@run_publication_host.ClientJournalOriginalDataStamp, Unit]
 
+pub fn client_activate_node_publication(NodePublicationActivation, () -> Unit, () -> @js_async.Promise[NodePublicationActivationValue]) -> @js_async.Promise[NodePublicationActivationValue]
+
 pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecision, () -> JsEffectCommitRow, () -> JsEffectCommitRefusal) -> JsEffectCommitRow
 
 pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
@@ -124,6 +127,10 @@ pub fn client_bind_node_effect_signing_records(@journal.Journal, ClientNodeEffec
 pub fn client_bind_node_generated_content_store(@journal.Journal, String, String, () -> ClientNodePublicationCapacity, Int64, () -> Unit) -> ClientNodeGeneratedContentStore
 
 pub fn client_bind_node_journal_read_funding((Bool, String, Int32, Int64, Int32, Int32) -> Bool, (Double) -> Unit, (Int32, Int32, Int32) -> Bool, (Double) -> Unit) -> @run_publication_js.JsJournalReadFunding
+
+pub fn client_bind_node_local_file_effect_run(NodeLocalFileEffectOwner, NodeFileEffectValue, NodeFileEffectValue, String, NodeLocalFileEffectPorts) -> NodeFileEffectValue
+
+pub fn client_bind_node_mock_effect_run(@effect.MockEffectRunOwner, @effect.MockEffectValue, () -> Unit, () -> Unit, (@effect.MockEffectValue, @effect.MockEffectValue, @effect.MockEffectValue) -> @effect.MockEffectValue) -> @effect.MockEffectValue
 
 pub fn client_bind_node_model_effect_capture(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, ClientNodeApprovedModelInput, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, ClientNodeEffectJournalAccess, () -> Int64) -> Result[(@run_publication_host.ClientEffectCaptureOriginal, ClientNodeModelEffectReplacement), ClientNodeEffectResolutionIssue]
 
@@ -210,6 +217,10 @@ pub fn client_captured_content_generation_count(@run_publication.PublicationCont
 pub fn client_captured_content_generation_storage(@run_publication.PublicationContract, @run_publication.PublicationContract, String, Int32) -> Result[(String, String, String, Int64, FixedArray[(String, String, String, String)]), String]
 
 pub fn client_check_node_effect_submission_journal_capacity(@run_publication_host.PreparedClientEffectComputation, String, @run_publication_host.ClientSubmittedIntent, Bool) -> String?
+
+pub fn client_check_node_local_file_effect_run(NodeLocalFileEffectOwner, NodeFileEffectValue, () -> Unit, () -> Unit) -> Unit
+
+pub fn client_check_node_mock_effect_run(@effect.MockEffectRunOwner, @effect.MockEffectValue, () -> Unit, () -> Unit) -> Unit
 
 pub fn client_check_node_model_replay_providers(ClientNodeModelReplayOriginal, FixedArray[@run_publication_host.ClientModelProviderSelection], () -> Unit, () -> Unit) -> Unit
 
@@ -427,6 +438,8 @@ pub fn client_install_node_effect_capture_publisher(@run_publication_host.Client
 
 pub fn client_install_node_execution_decision_recorder(@physical_strategy_host.CapturedDAG, @journal.Journal, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit, Int32, Int32, Int32) -> Bool
 
+pub fn client_install_node_mock_effect_observation(@effect.MockEffectRunOwner, @effect.MockEffectValue) -> Unit
+
 pub fn client_install_node_values_publisher(ClientNodeValuesPublication, @run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> AuthorizationAccount, () -> Bool, (String, String, String, String, String, String?) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 
 pub fn client_installation_preparation_grant_admit(@remote_credential.InstallationPreparationSubject, String, String) -> @remote_credential.InstallationPreparationCredentialGrant raise NodeHostFailure
@@ -526,6 +539,8 @@ pub fn client_keep_node_effect_receipt_heads(NodeEffectReceiptHeads, FixedArray[
 pub fn client_keep_node_effect_result_capture(NodeEffectRunCustody, NodeEffectResumeReference) -> Unit
 
 pub fn client_keep_node_effect_waiting_capture(NodeEffectRunCustody, NodeEffectResumeReference, NodeEffectResumeReference, Int32) -> Unit
+
+pub fn client_keep_node_local_file_effect_journal_run(NodeLocalFileEffectOwner, Bool, NodeFileEffectValue, () -> Unit) -> Unit
 
 pub fn client_keep_node_query_generation(NodeQueryStatus, () -> Unit) -> Unit
 
@@ -675,9 +690,17 @@ pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_pub
 
 pub fn client_node_local_debug_evidence_limits() -> (Int32, Int32, Int32)
 
+pub fn client_node_local_file_effect_run_limits(NodeLocalFileEffectOwner, NodeFileEffectValue, () -> Unit, () -> Unit) -> NodeFileEffectValue
+
 pub fn client_node_local_publication_store_matches_run(@run_publication_host.ClientLocalPublicationStoreOriginal, ClientNodeLocalJournalInstallation, @run_publication.PublicationContract, String, String, String, FixedArray[Double]) -> Bool
 
 pub fn client_node_lookup_control_operation(String, () -> Bool, NodeControlHistoryRead, (Int32) -> Unit, (Int64) -> Unit, Int32, Int32, Int32, Int32) -> Result[String, String]
+
+pub fn client_node_mock_effect_run_limits(@effect.MockEffectRunOwner, @effect.MockEffectValue, () -> Unit, () -> Unit) -> @effect.MockEffectValue
+
+pub fn client_node_mock_effect_write_reference(@effect.MockEffectRunOwner, @effect.MockEffectValue, String, String, (@effect.MockEffectValue) -> String) -> @effect.MockEffectValue
+
+pub fn client_node_mock_publication_deferred(Bool, Bool) -> Bool
 
 pub fn client_node_model_evidence_wire_limit(Int32) -> Int32
 
@@ -873,6 +896,12 @@ pub fn client_own_node_effect_review() -> NodeEffectHeldReview
 
 pub fn client_own_node_effect_run(String, () -> Unit, () -> Unit) -> NodeEffectRunCustody
 
+pub fn client_own_node_local_file_effect_runs() -> NodeLocalFileEffectOwner
+
+pub fn client_own_node_mock_effect_runs() -> @effect.MockEffectRunOwner
+
+pub fn client_own_node_publication_activation() -> NodePublicationActivation
+
 pub fn client_own_node_query_debug() -> NodeQueryDebugOwner
 
 pub fn client_own_node_query_metadata() -> NodeQueryMetadata
@@ -944,6 +973,8 @@ pub fn client_prepare_node_values_ready_write(@run_publication_host.ClientLocalN
 pub fn client_prepare_node_values_result_payload(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], StrategyHostOutputExport, @run_publication.PublicationPublisherPort, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, Int32, (String, Bytes, Int32, Int32, String, String, String) -> Bool) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue]
 
 pub fn client_prepare_ordinary_node_effect(NodeEffectExecutionOwner, NodeEffectResumePrepared, Int32, NodeOrdinaryEffectPorts) -> @js_async.Promise[NodeEffectResumeReference]
+
+pub fn client_probe_node_publication_activation(() -> Bool, () -> @js_async.Promise[NodePublicationActivationValue]) -> @js_async.Promise[NodePublicationActivationValue]
 
 pub fn client_program_abort_request_preparation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal]) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
@@ -6621,6 +6652,8 @@ pub fn client_read_journal_fact_stamp(@run_publication_host.ClientJournalFactGen
 
 pub fn client_read_journal_saved_run_original(String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, ClientNodePublicationRead, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool, ((Int32) -> Unit)?) -> Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue]
 
+pub fn client_read_node_active_publication(NodePublicationActivation, (NodePublicationActivationValue) -> NodePublicationActivationValue) -> NodePublicationActivationValue
+
 pub fn client_read_node_approved_model_input(@journal.Journal, ClientNodeCheckpointResumeTarget, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage, String) -> Result[ClientNodeApprovedModelInput, ClientNodeEffectResolutionIssue]
 
 pub fn client_read_node_catalog_effect_source_generations(@journal.Journal, ClientNodeRecordedEffectOriginal, FixedArray[@run_publication.CapturedEffectSourceArtifact], String, Int32, ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeEffectSourceGeneration], ClientNodeEffectResolutionIssue]
@@ -6799,6 +6832,10 @@ pub fn client_request_scope_cid(@run_publication_host.ClientRequestIdentity) -> 
 
 pub fn client_require_effect_batch_response(JsEffectSendValue) -> JsEffectSendValue
 
+pub fn client_require_node_mock_effect_profile(Int32, Bool) -> Unit
+
+pub fn client_require_node_publication_answer(NodePublicationActivationValue) -> NodePublicationActivationValue
+
 pub fn client_require_node_published_result(@run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> @run_publication_host.ClientLocalNodeValuesInstalledPolicy
 
 pub fn client_require_node_query_debug_entry(NodeQueryValue) -> NodeQueryValue
@@ -6837,6 +6874,8 @@ pub fn client_retain_node_effect_source_payload(NodeEffectRunCustody, NodeEffect
 
 pub fn client_retain_node_local_file_effect_run(Bool, NodeEffectResumePrepared, () -> Unit) -> Unit
 
+pub fn client_retain_node_mock_effect_run(@effect.MockEffectRunOwner, @effect.MockEffectValue, () -> Unit, () -> Unit, (@effect.MockEffectValue, @effect.MockEffectValue, @effect.MockEffectValue) -> @effect.MockEffectValue) -> Unit
+
 pub fn client_retain_node_model_captured_input(@journal.Journal, @run_publication_host.ClientLocalNodeModelJournalOriginal, @model_execution.ModelPreparedCallSet, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, String, String, String) -> Result[@run_publication_host.ClientModelCapturedInputReceipt, @journal.HostError]
 
 pub fn client_retain_node_model_completion_evidence(@journal.Journal, @run_publication_host.ClientLocalNodeModelJournalOriginal, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Result[Unit, @journal.HostError]
@@ -6850,6 +6889,10 @@ pub fn client_retain_node_stopped_unknown_model_evidence(@journal.Journal, Clien
 pub fn client_retire_node_effect_preparation(NodeEffectPreparationRetirement?, (NodeEffectResumePrepared) -> () -> Unit) -> Unit
 
 pub fn client_retire_node_effect_source_holding(@journal.Journal, String, ClientNodeEffectSourceRetirementScope, ClientNodeEffectJournalAccess, ClientNodeEffectSourceRetirementOriginals, NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Result[Unit, @journal.HostError]
+
+pub fn client_retire_node_local_file_effect_runs(NodeLocalFileEffectOwner) -> Unit
+
+pub fn client_retire_node_mock_effect_runs(@effect.MockEffectRunOwner) -> Unit
 
 pub fn client_retire_node_model_cut_match(ClientNodeModelCutMatch) -> Unit
 
@@ -6971,7 +7014,11 @@ pub fn client_start_node_model_cut_match(@client_infer_host.Execution, @run_publ
 
 pub fn client_start_node_original_model_retirement() -> ClientNodeOriginalModelRetirementSweep
 
+pub fn client_start_node_publication_activation_recovery(Bool, Bool, NodePublicationActivationRecovery) -> @js_async.Promise[NodePublicationActivationValue]
+
 pub fn client_stop_node_payload_file(NodePayloadFileLoan) -> String
+
+pub fn client_stop_node_publication_activation(NodePublicationActivation, () -> Unit, (NodePublicationActivationValue) -> @js_async.Promise[NodePublicationActivationValue]) -> @js_async.Promise[NodePublicationActivationValue]
 
 pub fn client_store_advance_original_validation(ClientStorePublicationValidation, Int32) -> Result[(Bool, Int32), ClientStorePublicationValidationIssue]
 
@@ -7182,6 +7229,66 @@ pub fn local_next_carrier_path(@connectors_builtin.ConfiguredComputeHost[@physic
 pub fn local_predecessor_is_carrier(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> Bool
 
 pub fn local_registration(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @connector_sdk.CapabilityRegistration
+
+pub fn node_model_bind_prepared_read(NodeModelPreparationValue, NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> Bool, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_check_authority(Bool, () -> String) -> Unit
+
+pub fn node_model_compile(NodeModelPreparationValue, Bool, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_has_durable_preparation(Bool, Bool) -> Bool
+
+pub fn node_model_keep_selection(NodeModelPreparationValue, Bool, (NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue
+
+pub fn node_model_observe_egress(NodeModelPreparationValue, Bool, NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_physical_original_current(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> Bool
+
+pub fn node_model_prepare_durable_binding(Bool, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_live(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Int32, Bool, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit, (Bool, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_mock(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Int32, Bool, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_mock_dependency(Bool, () -> NodeModelPreparationValue, () -> Bool) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_mock_inputs(NodeModelPreparationValue, (NodeModelPreparationValue) -> @js_async.Promise[Unit], (NodeModelPreparationValue) -> Unit) -> @js_async.Promise[Unit]
+
+pub fn node_model_prepare_original_mock(NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_recovery(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> Unit, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit, (Bool, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue, () -> Int32, (Int32, NodeModelPreparationValue) -> Unit, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_retained_source(NodeModelPreparationValue, () -> String, () -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_reuses_selection(NodeModelPreparationValue, NodeModelPreparationValue, Bool, NodeModelPreparationValue) -> Bool
+
+pub fn node_model_route_occurrences(FixedArray[NodeModelPreparationValue], (NodeModelPreparationValue) -> Unit, (FixedArray[NodeModelPreparationValue]) -> Unit) -> Unit
+
+pub fn node_model_select_compute_route(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, Bool, Bool, NodeModelPreparationValue, NodeModelPreparationValue, () -> Bool, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> Int32, () -> Int32, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_execution(NodeModelPreparationValue, NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_group(NodeModelPreparationValue, FixedArray[NodeModelPreparationValue], NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_mock_route(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, Bool, Bool, () -> Bool, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, (NodeModelPreparationValue, Int32) -> NodeModelPreparationValue, (NodeModelPreparationValue, Int32) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_original_compilation(NodeModelPreparationValue, NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, Bool, (NodeModelPreparationValue, Int32) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_physical_original(NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_plan_graph(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_provider_admission(Bool, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> Unit) -> NodeModelPreparationValue
+
+pub fn node_model_select_structured_preflight(NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_task_reference(NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_trace_preparation(((String) -> Unit) -> NodeModelPreparationValue, (String, NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_unavailable_restored_provider(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue) -> Bool
+
+pub fn node_model_with_step(NodeModelPreparationValue, (Int32) -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
 pub fn physical_manifest_admit(String, String, String, String, Int32, Array[String], Array[Int64], Array[Int32], Int32, Int32, Int64) -> Array[String]
 
@@ -10385,6 +10492,9 @@ pub type NodeEffectRetirementFiles
 
 type NodeEffectRunCustody
 
+#external
+pub type NodeFileEffectValue
+
 type NodeInspectOriginal
 
 type NodeInspectProjection
@@ -10400,6 +10510,24 @@ type NodeLocalDebugResumeDelivery
 type NodeLocalDebugResumeDispatch
 
 type NodeLocalDebugResumeReply
+
+pub struct NodeLocalFileEffectOwner {
+  // private fields
+}
+
+pub(all) struct NodeLocalFileEffectPorts {
+  project_current : () -> Unit
+  publication_current : () -> Unit
+  request_id : (NodeFileEffectValue) -> String
+  definition_wire : (NodeFileEffectValue) -> String
+  authority_scope : (NodeFileEffectValue) -> String
+  bind : (NodeFileEffectValue, NodeFileEffectValue, NodeFileEffectValue) -> NodeFileEffectValue
+  base_limits : () -> NodeFileEffectValue
+  plan_shape_available : () -> Bool
+  read_shape : (NodeFileEffectValue) -> NodeFileEffectValue
+}
+
+type NodeModelPreparationValue
 
 pub(all) struct NodeOrdinaryEffectPorts {
   compiler_available : Bool
@@ -10425,6 +10553,21 @@ type NodeOwnerObservationControl
 
 #external
 pub type NodePayloadFileLoan
+
+pub struct NodePublicationActivation {
+  mut flight : @js_async.Promise[NodePublicationActivationValue]?
+  mut active : NodePublicationActivationValue?
+}
+
+pub(all) struct NodePublicationActivationRecovery {
+  start_retirement : () -> @js_async.Promise[NodePublicationActivationValue]
+  recover_approved : () -> Unit
+  recover_models : () -> Unit
+  start_clock : () -> Unit
+}
+
+#external
+pub type NodePublicationActivationValue
 
 #external
 pub type NodePublicationCommitReply
