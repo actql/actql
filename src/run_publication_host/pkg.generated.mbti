@@ -2616,7 +2616,7 @@ pub fn decode_client_cancellation_journal_row(ClientJournalPhysicalRow) -> Resul
 
 pub fn[E] decode_client_checkpoint_journal_companion_row(String, @run_publication.PublicationContract, E, (String, String) -> Result[@effect_application.EffectLedgerEntry, E]) -> Result[ClientCheckpointJournalRecord, E]
 
-pub fn decode_client_checkpoint_journal_row(String, @run_publication.PublicationContract, @checkpoint_runtime.WireLimits) -> Result[ClientCheckpointJournalRecord, ClientCheckpointJournalIssue]
+pub fn decode_client_checkpoint_journal_row(String, @run_publication.PublicationContract, @checkpoint_runtime.WireLimits, expired_review_marker? : ((@checkpoint_runtime.SealedCheckpoint) -> Bool)?) -> Result[ClientCheckpointJournalRecord, ClientCheckpointJournalIssue]
 
 pub fn decode_client_checkpoint_locator(ClientJournalPhysicalRow) -> Result[ClientCheckpointLocator, ClientCheckpointJournalIssue]
 

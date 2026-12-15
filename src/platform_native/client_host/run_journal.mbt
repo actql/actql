@@ -353,11 +353,18 @@ fn read_run_record_in_mode(
         Err(issue) => return Err(issue)
       }
     }
-    Some(wire) =>
-      match read_checkpoint_record(wire, definition) {
+    Some(wire) => {
+      let expired_review_marker = companion_read.map(owner => {
+        artifact => {
+          native_expired_effect_review_marker(owner.0, owner.1, artifact)
+          is Ok(true)
+        }
+      })
+      match read_checkpoint_record(wire, definition, expired_review_marker~) {
         Ok(value) => Some(value)
         Err(_) => return Err(CustodyLost)
       }
+    }
   }
   let observation_original = match run_observation_originals {
     None => None

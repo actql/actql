@@ -33,6 +33,7 @@ import {runReleaseProjectSequences, projectTargetSnapshot, requiredProjectReplac
 import {runNativeFileCurrentnessScenarios, runNativeSaveBeforeAllocationCancellationScenario,
   runNativeSaveCancellationScenario, runNativeSaveAfterSealCancellationScenario,
   runNativeAtomicPublicationCrashScenario} from './native-save-cancellation-scenario.mjs';
+import {runNativeEffectReviewExpiryScenario} from './native-effect-review-expiry-scenario.mjs';
 import {runOriginalMockRegressions} from './native-cli-mock-regressions.mjs';
 import type {NativeMockHarnessRecord} from './native-approval-performance.mjs';
 
@@ -412,6 +413,9 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
         environment: nativeEnvironment, run: runScenarioCommand});
       return {locked, live, afterSeal, reopened, beforeAllocation, headerRace, fileCurrentness};
     });
+    const reviewExpiry = sharedFileMock ? undefined : await observe('effect-review-expiry', () =>
+      runNativeEffectReviewExpiryScenario({root, binary: installedNative, environment: nativeEnvironment, run: runScenarioCommand}));
+    if (reviewExpiry) console.log('Native released CLI reclaims an expired Effect Review:', reviewExpiry);
     async function observeWaiting(cwd: string, runId: string) {
       const malformed = await runScenarioCommand(['status', '--unknown-status-option', '--json'], cwd);
       assert.equal(malformed.code, 2, malformed.stderr);

@@ -177,6 +177,7 @@ fn local_publisher_journal_issue_code(
     MissingEffectMaterialOriginal => "MissingEffectMaterialOriginal"
     ChangedEffectMaterialOriginal => "ChangedEffectMaterialOriginal"
     PublicationPolicy(_) => "PublicationPolicy"
+    Checkpoint(Expired) => "CheckpointExpired"
     Checkpoint(_) => "Checkpoint"
     CancellationIdentity(_) => "CancellationIdentity"
     CancellationOperation(_) => "CancellationOperation"

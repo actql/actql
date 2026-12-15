@@ -151,6 +151,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
         preview_identity, store_authority, max_bytes, max_nodes, max_depth,
       ).map_err(issue => Review(Binding(issue))),
     )
+    let review_projection_cid = "sha256:" + @sha.hex(@utf8.encode(review_wire))
     let measure = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
     @mock_review.emit_effect_review_reference(
       measure,
@@ -167,7 +168,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       manifest,
       receipt,
       captured,
-      review_wire,
+      review_projection_cid,
       authoring_cid,
     )
     let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
@@ -205,7 +206,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       manifest,
       receipt,
       captured,
-      review_wire,
+      review_projection_cid,
       authoring_cid,
     )
     let continuation = @encode.finish(writer)
@@ -240,7 +241,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
           required_artifact_cid: @publication.effect_preview_semantic_identity(
             preview_identity,
           ),
-          review_projection_cid: "sha256:" + @sha.hex(@utf8.encode(review_wire)),
+          review_projection_cid,
           requirements: [@checkpoint.EffectScopeApproved],
           reason_code: "effect_review",
           human_summary: "Approve the complete Effect Set",

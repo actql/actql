@@ -7,18 +7,38 @@ pub fn effect_preview_private_holding_cid(
   preview : EffectPreviewIdentity,
   store_authority_cid : String,
 ) -> String? {
-  if !valid_contract_cid(store_authority_cid) {
+  effect_preview_private_holding_cid_from_original(
+    preview.authoring_context_cid,
+    preview.semantic_cid,
+    preview.run_identity_cid,
+    store_authority_cid,
+  )
+}
+
+///|
+/// Derive the same holding from the identities in the authenticated original.
+/// A storage key does not by itself authorize a Preview read.
+pub fn effect_preview_private_holding_cid_from_original(
+  authoring_context_cid : String,
+  effect_preview_cid : String,
+  run_identity_cid : String,
+  store_authority_cid : String,
+) -> String? {
+  if !valid_contract_cid(authoring_context_cid) ||
+    !valid_contract_cid(effect_preview_cid) ||
+    !valid_contract_cid(run_identity_cid) ||
+    !valid_contract_cid(store_authority_cid) {
     return None
   }
   let writer = @encode.hashing_writer(1024, 32, 2) catch { _ => return None }
   try {
     @encode.begin_object(writer)
     @encode.key(writer, "authoring_context_cid")
-    @encode.string_value(writer, preview.authoring_context_cid)
+    @encode.string_value(writer, authoring_context_cid)
     @encode.key(writer, "effect_preview_cid")
-    @encode.string_value(writer, preview.semantic_cid)
+    @encode.string_value(writer, effect_preview_cid)
     @encode.key(writer, "run_identity_cid")
-    @encode.string_value(writer, preview.run_identity_cid)
+    @encode.string_value(writer, run_identity_cid)
     @encode.key(writer, "store_authority_cid")
     @encode.string_value(writer, store_authority_cid)
     @encode.key(writer, "version")
