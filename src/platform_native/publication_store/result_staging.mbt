@@ -290,9 +290,7 @@ fn NativeStagedResult::seal_staged_payload(
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   let record = self.record
   let bytes = @payload.publication_payload_request_max_bytes(request)
-  guard @payload.publication_payload_material_identity(request) ==
-    record.generation &&
-    @payload.publication_payload_request_attempt(request) == record.attempt &&
+  guard record.matches_payload(request) &&
     allocation_name(request, 1L) == record.directory() &&
     @payload.PayloadDigest::admit(digest) is Some(_) &&
     bytes == self.writer.written() &&
@@ -548,10 +546,9 @@ fn Store::recover_result_staging_row(
       guard row.revision == 0L else { return Err(StateCollision) }
       let cleanup = match load_record(read, record.generation) {
         Ok(payload) => {
-          guard @payload.publication_payload_request_attempt(
-              @payload.publication_payload_record_request(payload),
-            ) ==
-            record.attempt else {
+          guard record.matches_payload(
+            @payload.publication_payload_record_request(payload),
+          ) else {
             return Err(StateCollision)
           }
           reclaim_record(write, self, payload).map(_ => None)

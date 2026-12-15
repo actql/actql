@@ -42,6 +42,16 @@ pub fn PublicationResultStagingRecord::reservation(self : Self) -> String {
 }
 
 ///|
+pub fn PublicationResultStagingRecord::matches_payload(
+  self : Self,
+  request : PublicationPayloadRequest,
+) -> Bool {
+  self.generation == publication_payload_material_identity(request) &&
+  self.attempt == publication_payload_request_attempt(request) &&
+  publication_payload_request_max_bytes(request) <= self.max_bytes
+}
+
+///|
 fn PublicationResultStagingRecord::pending_wire(self : Self) -> String {
   self.run +
   "|" +

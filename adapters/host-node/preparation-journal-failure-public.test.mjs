@@ -1,9 +1,10 @@
 import test, {before} from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:https';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
-import fs, {mkdir, mkdtemp, readdir, realpath, rm} from 'node:fs/promises';
+import fs, {mkdir, mkdtemp, readdir, realpath, rm, stat} from 'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
 import {join, sep} from 'node:path';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
@@ -11,13 +12,23 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
+import {nodeTestArguments} from '../../scripts/test-execution.mjs';
+import {assertPartialEffectSeedExit} from './fixtures/effect-crash-evidence.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
 const {resultsDirectory} = localSqlitePublicationFormat.storeLocation;
 const storePath = root => join(root, stateDirectory, journalDatabaseFile);
 let open,connect,openInstalledRemoteHttpHost,getSubmissionInput,getSubmissionAttempt,coherence,localProjectFilesystem;
 before(async()=>{
- coherence=await verifyLocalSourceRuntime(fileURLToPath(new URL('../../',import.meta.url)));
+ const root = await realpath(fileURLToPath(new URL('../../', import.meta.url)));
+ const parentReceipt = process.env.ACTQL_TEST_RESULT_STAGING_RECEIPT;
+ if (parentReceipt === undefined) {
+   coherence = await verifyLocalSourceRuntime(root);
+ } else {
+   coherence = JSON.parse(await fs.readFile(parentReceipt, 'utf8'));
+   assert.equal(coherence.root, root);
+   assertSourceRuntimeReceiptCurrent(coherence);
+ }
  ({open,connect}=await import('../../packages/node/index.mjs'));
  ({openInstalledRemoteHttpHost}=await import('../../packages/local-node/http-host.mjs'));
  ({getSubmissionInput,getSubmissionAttempt}=await import('../../packages/sdk/index.mjs'));
@@ -56,6 +67,112 @@ async function openPublicationFaultHost(root, certificates) {
     await close();
     throw cause;
   }
+}
+
+function resultStagingSnapshot(root) {
+  const database = new DatabaseSync(storePath(root), {readOnly: true});
+  try {
+    return {
+      records: database.prepare(`SELECT namespace, record_key AS key, revision, hex(body) AS body FROM actql_records
+        WHERE namespace IN ('public_index', 'publication_payload', 'publication_payload_allocation',
+          'publication_result_staging') ORDER BY namespace, record_key`).all(),
+      reservations: database.prepare(`SELECT reservation_key AS key, reserved_bytes, reserved_objects FROM actql_capacity
+        WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all(),
+    };
+  } finally {database.close();}
+}
+
+for (const boundary of ['writing', 'sealed', 'published', 'foreign']) {
+  const title = `ordinary Local recovers only the original staged Result after stopping at ${boundary}`;
+  test(title, async t => {
+    const childRoot = process.env.ACTQL_TEST_RESULT_STAGING_CHILD;
+    if (childRoot !== undefined) {
+      const baseline = resultStagingSnapshot(childRoot);
+      const payloads = new Set(baseline.reservations.map(row => row.key));
+      const stopAt = boundary === 'foreign' ? 'sealed' : boundary;
+      const exec = DatabaseSync.prototype.exec;
+      t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+        const result = exec.call(this, sql);
+        if (sql !== 'COMMIT' || this.location('main') !== storePath(childRoot)) return result;
+        if (stopAt === 'published') {
+          const next = this.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'public_index'").get();
+          if (next.n === 2) process.exit(77);
+        } else {
+          const rows = this.prepare(`SELECT record_key AS key, revision, CAST(body AS TEXT) AS body FROM actql_records
+            WHERE namespace = 'publication_payload' AND revision >= 3`).all();
+          if (rows.some(row => !payloads.has(row.key) && JSON.parse(row.body).state === stopAt)) process.exit(77);
+        }
+        return result;
+      });
+      const {client, close} = await openPublicationFaultHost(childRoot);
+      try {
+        const run = await client.startSource('SELECT 17 AS id |> RESULT other', {format: 'aql'});
+        await run.wait({signal: AbortSignal.timeout(15000)});
+        assert.fail('The selected publication COMMIT did not stop the process');
+      } finally {await close();}
+    }
+
+    const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-cold-result-staging-'));
+    const root = join(scratch, 'host');
+    const receipt = join(scratch, 'source-runtime.json');
+    await fs.writeFile(receipt, JSON.stringify(coherence), {flag: 'wx', mode: 0o600});
+    let verified = false;
+    t.after(async () => {
+      if (verified) await rm(scratch, {recursive: true, force: true});
+      else t.diagnostic(`Result staging fixture retained at ${scratch}`);
+    });
+    const first = await openPublicationFaultHost(root);
+    let sibling;
+    try {
+      sibling = await first.client.startSource('SELECT 17 AS id |> RESULT answer', {format: 'aql'});
+      assert.equal((await sibling.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    } finally {await first.close();}
+    const baseline = resultStagingSnapshot(root);
+    assert.equal(baseline.reservations.length, 1);
+    const [{key: siblingKey}] = baseline.reservations;
+    const directory = join(root, resultsDirectory);
+    const siblingFile = join(directory, 'payload-' + siblingKey.slice(7));
+    const siblingInode = (await stat(siblingFile, {bigint: true})).ino;
+    const beforeFiles = (await readdir(directory, {recursive: true})).sort();
+
+    const {NODE_TEST_CONTEXT: _outerContext, ...env} = process.env;
+    const file = fileURLToPath(import.meta.url);
+    const child = spawnSync(process.execPath, nodeTestArguments(['--test-name-pattern', '^' + title + '$', file]), {
+      env: {...env, ACTQL_TEST_RESULT_STAGING_CHILD: root, ACTQL_TEST_RESULT_STAGING_RECEIPT: receipt},
+      encoding: 'utf8', timeout: 30000,
+    });
+    assertPartialEffectSeedExit(child, file);
+    if (boundary === 'foreign') {
+      const database = new DatabaseSync(storePath(root));
+      try {
+        const before = database.prepare(`SELECT record_key AS key, CAST(body AS TEXT) AS body FROM actql_records
+          WHERE namespace = 'publication_result_staging'`).get();
+        assert.ok(before);
+        const [, ...facts] = before.body.split('|');
+        const replaced = Buffer.from([sibling.ref.runDefinitionCid, ...facts].join('|'));
+        assert.equal(database.prepare(`UPDATE actql_records SET body = ?
+          WHERE namespace = 'publication_result_staging' AND record_key = ?`).run(replaced, before.key).changes, 1);
+      } finally {database.close();}
+    }
+    const interrupted = resultStagingSnapshot(root);
+    assert.equal(interrupted.reservations.length, 2);
+    const interruptedFiles = (await readdir(directory, {recursive: true})).sort();
+    assert(interruptedFiles.some(name => !beforeFiles.includes(name)));
+    assert.equal(interrupted.records.filter(row => row.namespace === 'publication_result_staging').length,
+      boundary === 'published' ? 0 : 1);
+    const reclaimed = boundary === 'writing' || boundary === 'sealed';
+    const expected = reclaimed ? baseline : interrupted;
+    const second = await openPublicationFaultHost(root);
+    try {
+      const original = await second.client.attach(sibling.ref);
+      assert.deepEqual(await original.result('answer').all(), [{id: 17}]);
+    } finally {await second.close();}
+    assert.deepEqual(resultStagingSnapshot(root), expected);
+    assert.equal((await stat(siblingFile, {bigint: true})).ino, siblingInode);
+    assert.deepEqual((await readdir(directory, {recursive: true})).sort(),
+      reclaimed ? beforeFiles : interruptedFiles);
+    verified = true;
+  });
 }
 
 for (const entrance of ['Local', 'HTTPS']) {

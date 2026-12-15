@@ -101,6 +101,32 @@ fn NodeCommittedPublication::verify_payloads(
 }
 
 ///|
+fn NodeCommittedPublication::retire_result_staging(
+  self : Self,
+  write : @node_sqlite.SqliteRecordWriteLoan,
+) -> Bool {
+  self.payloads
+  .iter()
+  .all(payload => {
+    payload.with_staging((namespace_name, key, revision, body) => {
+      guard namespace_name == @payload.PUBLICATION_RESULT_STAGING_NAMESPACE &&
+        revision == 0L &&
+        @payload.PublicationResultStagingRecord::decode(key, revision, body)
+        is Ok(staging) &&
+        staging.run == self.scope.run_definition_cid &&
+        staging.attempt == self.scope.publication_attempt_cid &&
+        staging.index_key == self.key &&
+        payload.with_point((_, material, _, _, size) => {
+          material == key && size == staging.max_bytes
+        }) else {
+        return false
+      }
+      write.remove_exact(namespace_name, key, { revision, body, })
+    })
+  })
+}
+
+///|
 fn NodeCommittedPublication::inspect(
   self : Self,
   store : NodePublicationStore,
@@ -321,6 +347,12 @@ fn NodeCommittedPublication::apply(
           )
           return
         }
+        if !self.retire_result_staging(write) {
+          @node_journal.abort_write(
+            client_node_publication_write_error(OriginalChanged),
+          )
+          return
+        }
         for payload in self.payloads {
           payload.require_current()
         }
@@ -334,9 +366,16 @@ fn NodeCommittedPublication::apply(
           exact_publication_row(loan, namespace_name, key, body)
         }).bind(_ => {
           guard node_published_effect_inputs_match(
-            loan,
-            staged_effect_inputs.val,
-          ) else {
+              loan,
+              staged_effect_inputs.val,
+            ) &&
+            self.payloads
+            .iter()
+            .all(payload => {
+              payload.with_staging((namespace_name, key, _, _) => {
+                loan.matches(namespace_name, key, None)
+              })
+            }) else {
             return Err(OriginalChanged)
           }
           match run_write {
@@ -1225,6 +1264,16 @@ extern "js" fn NodePublicationSeal::with_point(
   self : Self,
   observe : (String, String, Int64, Bytes, Int64) -> Bool,
 ) -> Bool = "(payload, observe) => observe(payload.point.namespace, payload.point.key, payload.row.revision, payload.row.body, payload.physical.size)"
+
+///|
+extern "js" fn NodePublicationSeal::with_staging(
+  self : Self,
+  observe : (String, String, Int64, Bytes) -> Bool,
+) -> Bool =
+  #|(payload, observe) => {
+  #|  const row = payload.staging;
+  #|  return row === undefined || observe(row.key.namespace, row.key.key, row.revision, row.body);
+  #|}
 
 ///|
 extern "js" fn NodePublicationSeal::require_current(self : Self) -> Unit = "(payload) => { payload.physical.assertCurrent(); }"

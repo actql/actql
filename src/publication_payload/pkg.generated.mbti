@@ -279,6 +279,7 @@ pub fn PublicationResultStagingRecord::decode(String, Int64, Bytes) -> Result[Se
 pub fn PublicationResultStagingRecord::directory(Self) -> String
 pub fn PublicationResultStagingRecord::encode(Self) -> Bytes
 pub fn PublicationResultStagingRecord::encode_committed(Self, String, String, Int64, String) -> Bytes
+pub fn PublicationResultStagingRecord::matches_payload(Self, PublicationPayloadRequest) -> Bool
 pub fn PublicationResultStagingRecord::prepare(String, String, String, String, Int64) -> Result[Self, PublicationPayloadIssue]
 pub fn PublicationResultStagingRecord::reservation(Self) -> String
 

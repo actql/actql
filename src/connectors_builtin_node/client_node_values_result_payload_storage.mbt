@@ -218,6 +218,7 @@ pub fn client_visit_node_values_payload_reservation(
   absent : Bool,
   words : FixedArray[Double],
   visit : (String, String, FixedArray[Double]) -> Bool,
+  stage_result : (String, String, Bytes) -> Bool,
 ) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
   guard absent &&
     @payload.publication_payload_record_state(value.record) is Intent &&
@@ -261,15 +262,24 @@ pub fn client_visit_node_values_payload_reservation(
   set_node_values_payload_capacity_word(successor, 4, next_objects)
   set_node_values_payload_capacity_word(successor, 6, next_count)
   set_node_values_payload_capacity_word(successor, 8, store_count + 1L)
-  if visit(
-      @payload.PUBLICATION_PAYLOAD_NAMESPACE,
-      @payload.publication_payload_material_identity(value.request),
-      successor,
-    ) {
-    Ok(())
-  } else {
-    Err(ForeignOriginal)
+  guard visit(
+    @payload.PUBLICATION_PAYLOAD_NAMESPACE,
+    @payload.publication_payload_material_identity(value.request),
+    successor,
+  ) else {
+    return Err(ForeignOriginal)
   }
+  if value.result_staging is Some(staging) {
+    guard staging.matches_payload(value.request) &&
+      stage_result(
+        @payload.PUBLICATION_RESULT_STAGING_NAMESPACE,
+        staging.generation,
+        staging.encode(),
+      ) else {
+      return Err(ForeignOriginal)
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -374,6 +384,11 @@ pub fn client_reclaim_node_aborted_result_payload(
   let material = @payload.publication_payload_material_identity(value.request)
   let namespace_name = @payload.PUBLICATION_PAYLOAD_NAMESPACE
   let allocation_namespace = @payload.publication_payload_allocation_namespace()
+  let stage_point : @publication_host.ClientJournalPhysicalExactRow? = value.result_staging.map(staging => {
+      namespace_name: @payload.PUBLICATION_RESULT_STAGING_NAMESPACE,
+      row: { key: material, revision: 0L, body: staging.encode(), },
+    },
+  )
   let (allocation, allocation_point) = match value.allocation_record {
     Some((revision, body)) => {
       guard node_values_observed_payload_allocation(value, revision, body)
@@ -416,6 +431,18 @@ pub fn client_reclaim_node_aborted_result_payload(
       return Err(pending)
     }
   }
+  fn staging_current(reader : @node_sqlite.SqliteRecordLoan) -> Bool {
+    match value.result_staging {
+      None => true
+      Some(staging) =>
+        reader.matches(
+          @payload.PUBLICATION_RESULT_STAGING_NAMESPACE,
+          material,
+          Some({ revision: 0L, body: staging.encode(), }),
+        ) &&
+        node_result_stage_head_absent(reader, staging.index_key)
+    }
+  }
   fn persist(
     transition : @payload.PublicationPayloadTransition,
     release : Bool,
@@ -430,9 +457,9 @@ pub fn client_reclaim_node_aborted_result_payload(
     let revision = @payload.publication_payload_record_revision(value.record).to_int64()
     let outcome = journal.commit_run_write(
       rows => {
-        guard node_content_write_as_read(rows)
-          .record_reader()
-          .matches(allocation_namespace, material, allocation_point) else {
+        let reader = rows.record_reader()
+        guard reader.matches(allocation_namespace, material, allocation_point) &&
+          staging_current(reader) else {
           @node_journal.abort_write(pending)
           return None
         }
@@ -461,6 +488,7 @@ pub fn client_reclaim_node_aborted_result_payload(
         })
       },
       current,
+      retire=if release { stage_point } else { None },
     )
     require_node_effect_journal_commit(
       outcome, "PublicationStoreCleanupPending",
@@ -498,7 +526,8 @@ pub fn client_reclaim_node_aborted_result_payload(
             material,
             Some({ revision, body: @utf8.encode(body), }),
           ) &&
-          loan.matches(allocation_namespace, material, allocation_point)
+          loan.matches(allocation_namespace, material, allocation_point) &&
+          staging_current(loan)
         })
         guard unchanged is Ok(true) else {
           @node_journal.abort_write(pending)
