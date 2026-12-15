@@ -10,8 +10,8 @@ pub(all) enum NativeDemandIssue {
 }
 
 ///|
-/// Exact measurements for the compiled single eager comparison. RHS bytes are
-/// per occurrence (repeated rows times); no RHS is demanded for an empty scan.
+/// Exact measurements for a compiled predicate. A comparison's RHS bytes are
+/// per occurrence. A whole read has no operands.
 pub(all) struct NativeDemandUsage {
   rows : Int32
   field_bytes : Int64
@@ -254,6 +254,15 @@ fn measure_native_demand_impl(
     if stream.demand_issue is Some(issue) {
       return Err(issue)
     }
+    if receiving.scan.predicate_column is None {
+      return finish_whole_read_demand(
+        receiving,
+        validation.rows,
+        native.rows,
+        stream.demand_budget,
+        physical,
+      )
+    }
     if stream.demand.rows != validation.rows {
       return Err(InvalidLayout)
     }
@@ -265,18 +274,26 @@ fn measure_native_demand_impl(
     ).map(usage => NativeDemandMeasurement::{ owner: receiving, usage, })
   }
   let query = receiving.scan.query
-  let column = receiving.scan.predicate_column
-  let rhs = match query.parameter.value {
-    Admitted(value) => Admitted(value)
-    Null => Null
-    _ => return Err(InvalidLayout)
-  }
   let budget : NativeValueBudget = {
     guards: receiving.measurement.guards,
     work: physical.max_work,
     bytes: physical.max_bytes,
     nodes: physical.max_nodes,
     depth: physical.max_depth,
+  }
+  guard receiving.scan.predicate_column is Some(column) else {
+    return finish_whole_read_demand(
+      receiving,
+      validation.rows,
+      native.rows,
+      budget,
+      physical,
+    )
+  }
+  let rhs = match query.parameter.value {
+    Admitted(value) => Admitted(value)
+    Null => Null
+    _ => return Err(InvalidLayout)
   }
   let state : ComparisonDemand = {
     rows: 0,
@@ -303,6 +320,25 @@ fn measure_native_demand_impl(
     owner: receiving,
     usage,
   })
+}
+
+///|
+fn finish_whole_read_demand(
+  receiving : NativeReceiving,
+  validation_rows : Int32,
+  result_rows : Int32,
+  budget : NativeValueBudget,
+  physical : @execution.FixedInputGuardMeasureLimits,
+) -> Result[NativeDemandMeasurement, NativeDemandIssue] {
+  if result_rows != validation_rows {
+    return Err(InvalidResultCount)
+  }
+  finish_comparison_demand(
+    { rows: validation_rows, field_bytes: 0L, rhs_bytes: None, null_rows: 0, },
+    result_rows,
+    budget,
+    physical,
+  ).map(usage => NativeDemandMeasurement::{ owner: receiving, usage, })
 }
 
 ///|

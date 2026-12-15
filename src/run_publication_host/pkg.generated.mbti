@@ -1716,9 +1716,9 @@ pub fn client_logical_task_boundary_step_id(ClientLogicalTaskBoundary, ClientCom
 
 pub fn client_managed_execution_attempt_step_inventory(Int32, Int32) -> Int64?
 
-pub fn client_managed_execution_attempt_steps(@physical_strategy.CheckedDAG, @canonical_json.CanonicalValue?, (Int32, Int32) -> Bool) -> Result[Array[Array[String]], ClientRunExecutionDecisionIssue]
+pub fn client_managed_execution_attempt_steps(@physical_strategy.CheckedDAG, @canonical_json.CanonicalValue?, (Int32, Int32) -> Bool) -> Result[Array[Array[ClientAttemptOriginalStep]], ClientRunExecutionDecisionIssue]
 
-pub fn client_managed_execution_attempt_wire(Int32, Int32, @physical_strategy_host.StrategyRevision, ArrayView[String], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientRunExecutionDecisionIssue]
+pub fn client_managed_execution_attempt_wire(Int32, Int32, @physical_strategy_host.CapturedExecutionDecision, ArrayView[ClientAttemptOriginalStep], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientRunExecutionDecisionIssue]
 
 pub fn client_manifest_attempt_json(String) -> String
 
@@ -2309,6 +2309,10 @@ pub fn client_standard_values_sequence_limits() -> @lowering_relation.SequenceLi
 pub fn client_static_effect_explanation_logical_map(ClientStaticEffectExplanationOriginal, PreparedClientEffectComputation, ClientEffectCompilation) -> @run_publication.RunEvidenceValue?
 
 pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.CollectionConstructionExtent?
+
+pub fn client_static_source_pushdown(Int32, ArrayView[@check_environment.SourcePushdownStepDecision]) -> ClientStaticSourcePushdown
+
+pub fn client_static_source_pushdown_wire(ClientStaticPureExplanationOriginal, ClientStaticSourcePushdown, Int32, Int32, Int32, Int32) -> Result[String, ClientStaticExplanationSourceIssue]
 
 pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose[Mark], ClientSavedStatusOriginal, Mark, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, (Mark, Mark) -> Bool, read_only? : Bool, project_control? : Bool, confirm_unclaimed_start? : Bool, observe_current_time? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]] noraise
 
@@ -4335,6 +4339,11 @@ pub(all) struct ClientAttachRequest {
 pub(all) struct ClientAttachScope {
   namespace_id : String
   authority_scope_cid : String
+}
+
+pub struct ClientAttemptOriginalStep {
+  ordinal : Int32
+  id : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -9367,6 +9376,7 @@ pub(all) struct ClientStaticExplanationFacets {
   plan : String?
   facts : String?
   context : String?
+  source_pushdown : String?
 }
 
 pub(all) enum ClientStaticExplanationIssue[Cause] {
@@ -9436,6 +9446,8 @@ pub(all) struct ClientStaticPlanViewConstruction {
 }
 
 type ClientStaticPureExplanationOriginal
+
+type ClientStaticSourcePushdown
 
 pub(all) struct ClientStatusClock[Cause] {
   read : (ClientJournalPhysicalClock) -> Result[Int64, ClientStatusIssue[Cause]]

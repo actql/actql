@@ -31,6 +31,7 @@ fn registered_test_context() -> @query.Context raise {
   {
     ..test_context(),
     source_catalog: Some(@check.source_catalog_contracts(prepared)),
+    query_only_source: _ => false,
   }
 }
 

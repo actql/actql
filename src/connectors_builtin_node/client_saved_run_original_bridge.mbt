@@ -36,7 +36,10 @@ pub fn client_install_node_execution_decision_recorder(
   max_depth : Int32,
 ) -> Bool {
   let original : Ref[
-    (@publication_host.ClientRetainedRunJournalRow, Array[Array[String]])?,
+    (
+      @publication_host.ClientRetainedRunJournalRow,
+      Array[Array[@publication_host.ClientAttemptOriginalStep]],
+    )?,
   ] = Ref(None)
   @strategy.install_managed_strategy_recorder(run, (run, task, decision) => {
     let outcome = journal.commit_run_write(

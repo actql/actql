@@ -52,6 +52,7 @@ pub fn bind_published_query_parts_with_catalog(
   environment : @program_check.CheckEnvironment,
   publication : String,
   declarations : String?,
+  query_receipt_boundary~ : Bool = false,
 ) -> Result[
   (
     @query_program.Context,
@@ -64,7 +65,11 @@ pub fn bind_published_query_parts_with_catalog(
   PublicationIssue,
 ] {
   bind_published_query_parts_with_reader(
-    environment, publication, declarations, source_publication_cursor,
+    environment,
+    publication,
+    declarations,
+    source_publication_cursor,
+    query_receipt_boundary~,
   )
 }
 
@@ -77,6 +82,7 @@ fn bind_published_query_parts_with_reader(
   declarations : String?,
   read : (String) -> @decode.Cursor raise PublicationStop,
   admission~ : PublicationEnvironmentAdmission? = None,
+  query_receipt_boundary~ : Bool = false,
 ) -> Result[
   (
     @query_program.Context,
@@ -112,6 +118,7 @@ fn bind_published_query_parts_with_reader(
       root,
       declarations,
       admission~,
+      query_receipt_boundary~,
     )
     let table = table_write_publication_from_root(environment, root, admission~)
     let update = match
@@ -258,6 +265,7 @@ fn client_source_context_from_root(
   root : @decode.Cursor,
   declarations : String?,
   admission~ : PublicationEnvironmentAdmission? = None,
+  query_receipt_boundary~ : Bool = false,
 ) -> (@query_program.Context, @program_check.PreparedSourceCatalog) raise PublicationStop {
   let environment_cid = @program_check.checking_environment_cid(environment)
   if source_publication_text(root, "environmentCid") != environment_cid {
@@ -299,6 +307,10 @@ fn client_source_context_from_root(
   }
 
   let input_schemas = []
+  let evidence_selectors : Map[
+    String,
+    @check_environment.ConnectorSourceEvidenceSelector,
+  ] = Map([])
   let mut schema_work = 1000000
   for index, entry in aliases {
     @decode.closed_object(entry, [
@@ -339,6 +351,21 @@ fn client_source_context_from_root(
     if source_publication_text(policy, "source_ref") != source_ref {
       raise PublicationStop(Publication)
     }
+    let input_name = "source_\{index}"
+    if query_receipt_boundary {
+      let view_cid = source_publication_text(view, "contract_cid")
+      evidence_selectors[input_name] = {
+        source_ref,
+        source_contract_cid: view_cid,
+        source_view_contract_cid: view_cid,
+        carrier_schema_contract_cid: source_publication_text(schema_ref, "cid"),
+        source_data_policy_cid: source_publication_text(
+          source_publication_field(output, "data_policy"),
+          "cid",
+        ),
+        data_classification: source_publication_text(policy, "classification"),
+      }
+    }
     let fields = @decode.object_field_names(
       source_publication_field(schema, "fields"),
     ).unwrap_or_else(() => raise PublicationStop(Publication))
@@ -354,7 +381,7 @@ fn client_source_context_from_root(
       schema_work,
     ).unwrap_or_else(() => raise PublicationStop(Publication))
     schema_work -= used_work
-    input_schemas.push(("source_\{index}", checked_schema))
+    input_schemas.push((input_name, checked_schema))
     let connector = source_publication_text(view, "connector_id")
     let view_id = source_publication_text(view, "view_id")
     let prefix = "connector://" + connector + "/"
@@ -374,7 +401,7 @@ fn client_source_context_from_root(
       environment_cid,
       input: @source_frontend.Relation({
         relation: name,
-        name: "source_\{index}",
+        name: input_name,
         source: @query_program.Captured(input),
         visible_fields: fields,
         graph_bindings: [],
@@ -382,12 +409,22 @@ fn client_source_context_from_root(
     })
   }
   let parameter_declarations = client_source_declarations(declarations)
+  let query_only_source = fn(name) {
+    guard evidence_selectors.get(name) is Some(selector) else { return false }
+    @check_environment.connector_source_declares_evidence(
+      wire,
+      selector,
+      @query_planning.query_evidence_contract_identity(),
+    )
+    is Ok(false)
+  }
   match
     @source_frontend.bind_query_context(
       published,
       environment_cid,
       parameter_declarations~,
       input_schemas~,
+      query_only_source~,
       source_catalog=Some(
         @program_check.source_catalog_contracts(prepared_catalog),
       ),

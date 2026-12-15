@@ -24,7 +24,7 @@ pub fn bind_published_query_context(@program_check.CheckEnvironment, String, Str
 
 pub fn bind_published_query_parts(@program_check.CheckEnvironment, String, String?) -> Result[(@query_program.Context, Array[@query_program.TableWriteBinding], @query_program.UpdateTargetPublication?, @query_program.StoreTargetPublication?, @query_program.CommandTargetPublication?), PublicationIssue]
 
-pub fn bind_published_query_parts_with_catalog(@program_check.CheckEnvironment, String, String?) -> Result[(@query_program.Context, Array[@query_program.TableWriteBinding], @query_program.UpdateTargetPublication?, @query_program.StoreTargetPublication?, @query_program.CommandTargetPublication?, @program_check.PreparedSourceCatalog), PublicationIssue]
+pub fn bind_published_query_parts_with_catalog(@program_check.CheckEnvironment, String, String?, query_receipt_boundary? : Bool) -> Result[(@query_program.Context, Array[@query_program.TableWriteBinding], @query_program.UpdateTargetPublication?, @query_program.StoreTargetPublication?, @query_program.CommandTargetPublication?, @program_check.PreparedSourceCatalog), PublicationIssue]
 
 pub fn[T] enter_installation_preparation_read(InstallationPreparationRead[T], T) -> Result[Unit, @physical_resources.OriginalReadIssue]
 
@@ -32,7 +32,7 @@ pub fn[T] installation_preparation_read_current(InstallationPreparationRead[T], 
 
 pub fn lower_prepared_published_parsed_query(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment, @query_syntax.Query, String?, public_primary? : Bool, calls_out? : @ref.Ref[Int64]?, limits? : @query_program.Limits?) -> Result[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source), PreparedPublicationIssue]
 
-pub fn lower_prepared_published_query(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment, String, @source_frontend.Format, String?, public_primary? : Bool) -> Result[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog), PreparedPublicationIssue]
+pub fn lower_prepared_published_query(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment, String, @source_frontend.Format, String?, public_primary? : Bool, query_receipt_boundary? : Bool) -> Result[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog), PreparedPublicationIssue]
 
 pub fn lower_prepared_query_with_declarations(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment, @query_syntax.Query, @parameter_binding.Declarations?, public_primary? : Bool, calls_out? : @ref.Ref[Int64]?, limits? : @query_program.Limits?) -> Result[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source), PreparedPublicationIssue]
 

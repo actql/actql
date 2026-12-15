@@ -2040,6 +2040,12 @@ pub struct SourcePushdown {
   contract : PushdownContract
 }
 
+pub(all) struct SourcePushdownStepDecision {
+  step : Int32
+  operation : PushdownOperation
+  decision : PushdownDecision
+}
+
 type SourceReadMode
 
 pub(all) struct SourceReadModeIssue {

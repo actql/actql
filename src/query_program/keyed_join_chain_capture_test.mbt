@@ -104,6 +104,7 @@ fn chain_right_context(
       None
     },
     source_catalog: Some(chain_right_catalog()),
+    query_only_source: _ => false,
     captured_stage: if captured {
       Some("capture")
     } else {

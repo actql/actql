@@ -11,8 +11,9 @@ const integer = {type: 'integer', minimum: 0, maximum: 2147483647} satisfies Sch
 const choice = (...values: string[]): Schema => ({type: 'string', enum: values});
 const list = (items: Schema): Schema => ({type: 'array', items, minItems: 0});
 const ref = (name: string) => ({$ref: `#/schemas/${name}`});
-const object = <Fields extends Record<string, Schema>>(properties: Fields) => ({type: 'object' as const, additionalProperties: false,
-  required: Object.keys(properties), properties});
+const object = <Fields extends Record<string, Schema>>(properties: Fields,
+  optional: readonly string[] = []) => ({type: 'object' as const, additionalProperties: false,
+  required: Object.keys(properties).filter(name => !optional.includes(name)), properties});
 
 // This finite first projection is not the language's supported-expression set.
 // Other checked forms remain explicitly unprojected, not language refusals.
@@ -90,13 +91,24 @@ export function explanationFactSchemas({logicalOperators, effectDeclaration, res
     object({registration: text, state: {const: 'excluded'},
       reason: choice('not_installed', 'unsupported', 'fixed_registration', 'site_not_allowed')}),
   ]};
+  const pushdownStep = {step_id: cid, operation: choice('projection', 'filter', 'order_by', 'limit')};
+  schemas.source_pushdown_step = {oneOf: [
+    object({...pushdownStep, decision: {const: 'exact'}}),
+    object({...pushdownStep, decision: {const: 'prefilter'}, reason: {const: 'host_rechecks'}}),
+    object({...pushdownStep, decision: {const: 'residual'}, reason: choice(
+      'operation_undeclared', 'implementation_unavailable', 'column_capability_unknown',
+      'column_capability_unsupported', 'operator_capability_unknown', 'operator_capability_unsupported',
+      'semantic_mismatch', 'earlier_residual')}),
+  ]};
+  const pushdown = list(ref('source_pushdown_step'));
   schemas.run_execution_attempt = object({
     task: integer, attempt: {...integer, minimum: 1}, strategy_revision: integer,
     logical_step_ids: list(cid),
     site: {const: 'local'},
     candidates: list(ref('run_execution_candidate')),
     quantities: list(ref('run_execution_quantity')),
-  });
+    source_pushdown: pushdown,
+  }, ['source_pushdown']);
   const view = object({version: {const: 'actql-run-explanation-view/0.1'},
     run_ref: {$ref: 'actql-client-host.json#/schemas/run_ref'},
     explanation: {oneOf: [
@@ -168,10 +180,12 @@ export function explanationFactSchemas({logicalOperators, effectDeclaration, res
   // references share the Plan and Map binding; the reader checks that binding.
   const explanationView = (plan: Schema) => object({version: {const: 'actql-static-explanation/0.1'},
     plan, facts: ref('explanation_facts'), context: ref('explanation_context')});
+  const staticView = explanationView({oneOf: [ref('plan_view'), ref('effectful_static_plan_view')]});
   schemas.static_explanation_view = {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://smooth.dev/schemas/actql-static-explanation-0.1.json',
-    ...explanationView({oneOf: [ref('plan_view'), ref('effectful_static_plan_view')]}),
+    ...staticView,
+    properties: {...staticView.properties, source_pushdown: pushdown},
   };
   schemas.run_explanation_context_view = {
     $schema: 'https://json-schema.org/draft/2020-12/schema',

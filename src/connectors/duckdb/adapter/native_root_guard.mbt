@@ -32,7 +32,7 @@ pub fn prepare_native_root_guard(
     Null | Admitted(@admitted.Null) => true
     _ => false
   }
-  let bound = if null_rhs { 4 } else { 5 }
+  let bound = if query.predicate_field is None || null_rhs { 4 } else { 5 }
   if max_value_bytes < bound {
     return Err(UnsupportedCeiling)
   }

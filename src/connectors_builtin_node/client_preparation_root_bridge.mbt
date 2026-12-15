@@ -3182,6 +3182,7 @@ pub fn client_program_read_request_checked_static_effect_explanation(
   max_work : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
   debug_entry_installed : Bool,
+  source_pushdown~ : ((@publication_host.PreparedClientProgram, Int32) -> @publication_host.ClientStaticSourcePushdown?)? = None,
 ) -> ClientNodeReply[
   @client_local_host.ClientRequestStaticEffectExplanation,
   ClientRequestStaticExplanationBridgeIssue,
@@ -3200,6 +3201,7 @@ pub fn client_program_read_request_checked_static_effect_explanation(
     max_work,
     infers,
     debug_entry_installed~,
+    source_pushdown~,
   ).map_err(issue => {
     ClientRequestStaticExplanationBridgeIssue::Projection(issue)
   })
@@ -3228,6 +3230,14 @@ pub fn client_program_static_effect_explanation_context_wire(
   original : @client_local_host.ClientRequestStaticEffectExplanation,
 ) -> String {
   original.context
+}
+
+///|
+#export_name("clientProgramStaticSourcePushdownWire")
+pub fn client_program_static_source_pushdown_wire(
+  original : @client_local_host.ClientRequestStaticEffectExplanation,
+) -> String? {
+  original.source_pushdown
 }
 
 ///|
@@ -4650,10 +4660,36 @@ pub fn client_program_read_request_checked_static_effect_explanation__js(
   js_arg_5 : Int32,
   js_arg_6 : FixedArray[@publication_host.ClientInferPlanGraph],
   js_arg_7 : Bool,
+  select_source : StaticSourcePushdownPort,
 ) -> ClientNodeReply[
   @client_local_host.ClientRequestStaticEffectExplanation,
   ClientRequestStaticExplanationBridgeIssue,
 ] {
+  let source_pushdown = if is_static_source_pushdown_port(select_source) {
+    Some((prepared, work) => {
+      guard client_duckdb_order_shape(prepared) &&
+        @client_local_host.select_checked_installed_source_input(
+          prepared, 0, 0, work,
+        )
+        is Ok(@acquisition.WholeInputRoute(original)) &&
+        @planning.source_acquisition_evidence_facts(original) is Some(facts) else {
+        return None
+      }
+      let remaining = work - @acquisition.source_acquisition_work(original)
+      if remaining <= 0 {
+        return None
+      }
+      call_static_source_pushdown(
+        select_source,
+        facts.source_ref,
+        prepared,
+        @acquisition.WholeInputRoute(original),
+        remaining,
+      )
+    })
+  } else {
+    None
+  }
   let js_boundary_export_result = client_program_read_request_checked_static_effect_explanation(
     js_arg_0,
     js_arg_1,
@@ -4663,9 +4699,28 @@ pub fn client_program_read_request_checked_static_effect_explanation__js(
     js_arg_5,
     Array::from_fixed_array(js_arg_6),
     js_arg_7,
+    source_pushdown~,
   )
   js_boundary_export_result
 }
+
+///|
+#external
+type StaticSourcePushdownPort
+
+///|
+extern "js" fn is_static_source_pushdown_port(
+  value : StaticSourcePushdownPort,
+) -> Bool = "(value) => typeof value === 'function'"
+
+///|
+extern "js" fn call_static_source_pushdown(
+  select_source : StaticSourcePushdownPort,
+  source_ref : String,
+  prepared : @publication_host.PreparedClientProgram,
+  source : @acquisition.SourceAcquisitionRoute,
+  work : Int32,
+) -> @publication_host.ClientStaticSourcePushdown? = "(select, ref, prepared, source, work) => select(ref, prepared, source, work)"
 
 ///|
 #export_name("clientProgramEffectRunExplanationWires")
