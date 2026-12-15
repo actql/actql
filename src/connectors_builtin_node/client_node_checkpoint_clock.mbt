@@ -164,7 +164,8 @@ pub fn ClientNodeCheckpointClock::client_stop_node_checkpoint_clock(
 }
 
 ///|
-fn ClientNodeCheckpointClock::is_stopped(
+#export_name("clientNodeCheckpointClockStopped")
+pub fn ClientNodeCheckpointClock::is_stopped(
   self : ClientNodeCheckpointClock,
 ) -> Bool {
   self.stopped
