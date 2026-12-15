@@ -88,15 +88,14 @@ fn node_expired_checkpoint_review_id(
 }
 
 ///|
-fn node_checkpoint_review_was_expired(
+fn node_expired_checkpoint_review_is_unavailable(
   chosen : @publication_host.ClientCheckpointReviewOriginal,
   cid : String,
 ) -> Bool {
   let checkpoint = match chosen {
-    EffectReview(ClosedEffect(closed))
-    | TargetReadReview(ClosedEffect(closed))
-    | SourceReadReview(ClosedEffect(closed)) => closed.checkpoint
+    EffectReview(ClosedEffect(closed)) => closed.checkpoint
     ClosedModelReview(closed) => closed.checkpoint
+    // A closed, unanswered ReadAccess Checkpoint denies Review disclosure.
     _ => return false
   }
   checkpoint.artifact.checkpoint_cid == cid &&

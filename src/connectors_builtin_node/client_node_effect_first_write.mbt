@@ -1402,7 +1402,9 @@ pub fn client_read_node_checkpoint_review(
         if node_expired_checkpoint_review_id(markers, checkpoint_cid)
           is Some(checkpoint_id) &&
           selected_review(checkpoint_id) is Some(original) &&
-          node_checkpoint_review_was_expired(original, checkpoint_cid) {
+          node_expired_checkpoint_review_is_unavailable(
+            original, checkpoint_cid,
+          ) {
           return Err(unavailable)
         }
         return Err(denied)
