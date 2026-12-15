@@ -466,12 +466,13 @@ pub fn NativeClientSourceWork::execute_task(
 pub fn NativeClientSourceWork::prepare_result_export(
   self : NativeClientSourceWork,
   limits : @host.PublicationOutputExportLimits,
+  result~ : Int32 = 0,
 ) -> Result[@host.PublicationOutputExport, NativeClientSourceWorkIssue] {
   match self.require_current() {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  self.owner.prepare_result_export(limits).map_err(issue => Work(issue))
+  self.owner.prepare_result_export(limits, result~).map_err(issue => Work(issue))
 }
 
 ///|

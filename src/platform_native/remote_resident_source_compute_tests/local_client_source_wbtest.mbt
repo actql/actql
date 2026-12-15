@@ -9,6 +9,7 @@ fn local_client_source_publication_case(
   delivery_handoff~ : Bool = false,
   original_normalization~ : Bool = false,
   source_completion~ : Bool = false,
+  multiple_results~ : Bool = false,
 ) -> Unit raise {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     abort("Native Client Source acceptance requires its actual DuckDB fixture")
@@ -63,7 +64,12 @@ fn local_client_source_publication_case(
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
-  let document = if original_normalization {
+  let document = if multiple_results {
+    resident_compute_document.replace(
+      old="\"answer\":{\"from\":{\"result\":\"r\",\"stage\":\"compute\"}}",
+      new="\"answer\":{\"from\":{\"result\":\"r\",\"stage\":\"compute\"}},\"earlier\":{\"from\":{\"result\":\"r\",\"stage\":\"acquire\"}},\"earlier_alias\":{\"from\":{\"result\":\"r\",\"stage\":\"acquire\"}}",
+    )
+  } else if original_normalization {
     resident_compute_document.replace(
       old="\"resource\":\"r\"",
       new="\"resource\":\"r\",\"view\":\"v\"",
@@ -378,6 +384,7 @@ fn local_client_source_publication_case(
     race,
     original_normalization=original_normalization || source_completion,
     source_completion~,
+    multiple_results~,
   )
   if !race {
     local_client_read_committed_result(
@@ -426,6 +433,9 @@ fn local_client_source_publication_case(
     assert_true(store.capacity_usage().unwrap().reserved_bytes > 0L)
   }
   assert_true(store.close().unwrap())
+  if multiple_results {
+    resident_compute_reclaim(root, name)
+  }
   let store = @store.open_store(
     sqlite,
     store_root,
@@ -438,6 +448,24 @@ fn local_client_source_publication_case(
     local_client_read_committed_result(
       store, definition, request, "new-read-after-reopen",
     )
+    if multiple_results {
+      local_client_read_committed_result(
+        store,
+        definition,
+        request,
+        "earlier-after-reopen",
+        name="earlier",
+        expected="{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n",
+      )
+      local_client_read_committed_result(
+        store,
+        definition,
+        request,
+        "earlier-alias-after-reopen",
+        name="earlier_alias",
+        expected="{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n",
+      )
+    }
   }
   if !race {
     guard journal.lookup(request, true)
@@ -643,7 +671,9 @@ fn local_client_source_publication_case(
     assert_true(retained_store.close().unwrap())
   }
   database.close_checked().unwrap()
-  resident_compute_reclaim(root, name)
+  if !multiple_results {
+    resident_compute_reclaim(root, name)
+  }
 }
 
 ///|
@@ -669,4 +699,9 @@ test "Native Local original explicit-view audit reaches the same Source Result a
 ///|
 test "Native Local original sole-view completion retains its journal through Source Result and cleanup" {
   local_client_source_publication_case(false, source_completion=true)
+}
+
+///|
+test "Native Source publishes early and aliased Named Results in one original Run" {
+  local_client_source_publication_case(false, multiple_results=true)
 }

@@ -17,6 +17,7 @@ fn local_client_publication_context(
   race : Bool,
   original_normalization~ : Bool = false,
   source_completion~ : Bool = false,
+  multiple_results~ : Bool = false,
 ) -> @store.Store raise {
   let authority = local_client_publication_cid("native-client-original-store")
   let store = @store.open_store(
@@ -118,12 +119,12 @@ fn local_client_publication_context(
     )
     .unwrap()
   let prepare = (
-    context : @native_publication.NativeCapturedResultPublicationContext,
+    contexts : Array[@native_publication.NativeCapturedResultPublicationContext],
   ) => {
     if original_normalization {
       work.prepare_local_publication(
         service,
-        context,
+        contexts,
         authoring,
         intent,
         occurrence,
@@ -135,7 +136,7 @@ fn local_client_publication_context(
     } else {
       work.prepare_publication(
         service,
-        context,
+        contexts,
         normalization.unwrap(),
         authoring,
         intent,
@@ -147,11 +148,30 @@ fn local_client_publication_context(
       )
     }
   }
+  let results = if multiple_results {
+    [
+      result,
+      {
+        ..result,
+        material_generation_cid: local_client_publication_cid(
+          "earlier-generation",
+        ),
+      },
+      {
+        ..result,
+        material_generation_cid: local_client_publication_cid(
+          "alias-generation",
+        ),
+      },
+    ]
+  } else {
+    [result]
+  }
   if !original_normalization {
     assert_true(
       work.prepare_local_publication(
         service,
-        result,
+        results,
         authoring,
         intent,
         occurrence,
@@ -185,13 +205,13 @@ fn local_client_publication_context(
       },
       { ..result, scope_cid: local_client_publication_cid("replacement-run"), },
     ] {
-    assert_true(prepare(changed) is Err(@client.SourceBindingMismatch))
+    assert_true(prepare([changed]) is Err(@client.SourceBindingMismatch))
   }
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
   assert_eq(store.capacity_usage().unwrap().reserved_objects, 0L)
   revoke_during_authorization.val = true
   assert_true(
-    prepare(result)
+    prepare(results)
     is Err(
       @client.Publication(
         @resident.Publication(
@@ -205,7 +225,55 @@ fn local_client_publication_context(
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
   revoke_during_authorization.val = false
   change_source_authorization(true)
-  let pending = prepare(result).unwrap()
+  if multiple_results {
+    // Exhaust the second Result's payload budget after selecting the first.
+    // The common owner must roll back the whole unpublished batch.
+    let rejected = [
+      {
+        ..results[0],
+        material_generation_cid: local_client_publication_cid(
+          "uncommitted-first-generation",
+        ),
+      },
+      {
+        ..results[1],
+        material_generation_cid: local_client_publication_cid(
+          "uncommitted-second-generation",
+        ),
+        max_payload_bytes: 1L,
+      },
+      results[2],
+    ]
+    assert_true(
+      prepare(rejected)
+      is Err(
+        @client.Publication(
+          @resident.Publication(
+            @native_publication.Prepare(@native_publication.Output(1, _)),
+          ),
+        ),
+      ),
+    )
+    assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+    assert_eq(store.capacity_usage().unwrap().reserved_objects, 0L)
+    assert_true(
+      store
+      .with_publication_read(fn(read) {
+        read.resolve_committed_result(
+          intent.namespace_id,
+          intent.authority_scope_cid,
+          result.scope_cid,
+          "answer",
+          1000000,
+          100000,
+          100,
+        )
+      })
+      .unwrap()
+      is None,
+    )
+  }
+  let pending = prepare(results).unwrap()
   assert_true(
     store
     .with_publication_read(fn(read) {
@@ -396,6 +464,8 @@ fn local_client_read_committed_result(
   definition : @publication.PublicationContract,
   request : @host.ClientRequestIdentity,
   attempt : String,
+  name~ : String = "answer",
+  expected~ : String = "{\"id\":3}\n",
 ) -> Unit raise {
   let resolved = store
     .with_publication_read(fn(read) {
@@ -403,7 +473,7 @@ fn local_client_read_committed_result(
         "native-client-fixture",
         @host.client_request_authority_scope_cid(request),
         @publication.publication_contract_identity(definition),
-        "answer",
+        name,
         1000000,
         100000,
         100,
@@ -416,7 +486,7 @@ fn local_client_read_committed_result(
   let grant = @publication.issue_result_read_grant(
     resolved.public_index_entry,
     resolved.result_manifest,
-    ["answer"],
+    [name],
     ["jsonl"],
     "fixture-principal",
     "inspect",
@@ -443,7 +513,7 @@ fn local_client_read_committed_result(
       resolved.retention,
       resolved.binding,
       binding.material_generation_cid,
-      "answer",
+      name,
       "jsonl",
       attempt,
       "2026-10-10T00:00:05.000Z",
@@ -485,9 +555,12 @@ fn local_client_read_committed_result(
   let complete = delivery
     .confirm_sink_finished("2026-10-10T00:00:07.000Z")
     .unwrap()
-  assert_eq(@utf8.decode(Bytes::from_array(bytes)), "{\"id\":3}\n")
-  assert_eq(complete.confirmed_bytes, 9L)
-  assert_eq(complete.delivered_sha256, @sha.text_hex("{\"id\":3}\n").unwrap())
+  assert_eq(@utf8.decode(Bytes::from_array(bytes)), expected)
+  assert_eq(
+    complete.confirmed_bytes,
+    @utf8.encode(expected).length().to_int64(),
+  )
+  assert_eq(complete.delivered_sha256, @sha.text_hex(expected).unwrap())
   // The physical lookup key is the original caller attempt ID. The formal
   // attempt CID is its contract identity, not a replacement lookup operation.
   assert_true(

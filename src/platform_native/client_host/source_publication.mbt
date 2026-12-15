@@ -21,7 +21,7 @@ pub(all) enum NativeClientSourcePublicationIssue {
 pub fn NativeClientSourceWork::prepare_local_publication(
   self : NativeClientSourceWork,
   service : @native_publication.NativeRunPublicationService,
-  result : @native_publication.NativeCapturedResultPublicationContext,
+  results : Array[@native_publication.NativeCapturedResultPublicationContext],
   authoring : @publication.RunEvidenceValue,
   intent : @native_publication.NativeRunPublicationIntent,
   occurrence : @native_publication.NativeRunPublicationOccurrence,
@@ -49,7 +49,7 @@ pub fn NativeClientSourceWork::prepare_local_publication(
     Ok(value) => value
   }
   self.prepare_publication(
-    service, result, evidence, authoring, intent, occurrence, limits, max_wire_bytes,
+    service, results, evidence, authoring, intent, occurrence, limits, max_wire_bytes,
     max_nodes, max_depth,
   )
 }
@@ -98,7 +98,7 @@ pub fn NativeClientSourceWork::install_publication_service(
 }
 
 ///|
-/// Prepare the actual retained Named Result through the existing publication
+/// Prepare the retained Named Results together through the existing publication
 /// owner. The supplied Host retention/storage occurrence cannot replace the
 /// original Run, checked plan, observed input or Source Policy. Normalization
 /// and authoring facts remain explicit Host-issued evidence, not invented here.
@@ -107,7 +107,7 @@ pub fn NativeClientSourceWork::install_publication_service(
 pub fn NativeClientSourceWork::prepare_publication(
   self : NativeClientSourceWork,
   service : @native_publication.NativeRunPublicationService,
-  result : @native_publication.NativeCapturedResultPublicationContext,
+  results : Array[@native_publication.NativeCapturedResultPublicationContext],
   normalization : @publication.RunEvidenceValue,
   authoring : @publication.RunEvidenceValue,
   intent : @native_publication.NativeRunPublicationIntent,
@@ -128,13 +128,17 @@ pub fn NativeClientSourceWork::prepare_publication(
     return Err(ModelEvidenceRequired)
   }
   if intent.authority_scope_cid !=
-    @host.client_request_authority_scope_cid(self.request) ||
-    result.scope_cid !=
-    @publication.publication_contract_identity(self.definition) ||
-    result.computation_contract_cid !=
-    @publication.publication_contract_identity(
-      @host.client_compiled_run_plan(self.compiled),
-    ) {
+    @host.client_request_authority_scope_cid(self.request) {
+    return Err(SourceBindingMismatch)
+  }
+  let scope = @publication.publication_contract_identity(self.definition)
+  let computation = @publication.publication_contract_identity(
+    @host.client_compiled_run_plan(self.compiled),
+  )
+  guard results.all(result => {
+      result.scope_cid == scope &&
+      result.computation_contract_cid == computation
+    }) else {
     return Err(SourceBindingMismatch)
   }
   let (source_evidence, logical, observation, invocation) = match
@@ -152,9 +156,14 @@ pub fn NativeClientSourceWork::prepare_publication(
     source_publication_text(
       observation, "data_policy_cid", max_wire_bytes, max_nodes, max_depth,
     )
-    is Some(policy_cid) &&
-    result.input_relation_cids == [input_cid] &&
-    result.effective_data_policy_cid == policy_cid else {
+    is Some(policy_cid) else {
+    return Err(SourceBindingMismatch)
+  }
+  let input_relation_cids = [input_cid]
+  guard results.all(result => {
+      result.input_relation_cids == input_relation_cids &&
+      result.effective_data_policy_cid == policy_cid
+    }) else {
     return Err(SourceBindingMismatch)
   }
   match self.require_current() {
@@ -178,7 +187,7 @@ pub fn NativeClientSourceWork::prepare_publication(
       source_advances: [],
       authoring,
     },
-    [result],
+    results,
     intent,
     occurrence,
     limits,
