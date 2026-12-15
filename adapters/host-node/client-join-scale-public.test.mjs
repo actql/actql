@@ -117,7 +117,11 @@ for (const {retainedBytes, succeeds} of [
   const installation = {mode: 'local', owner: 'local', durability: 'durable',
    installation: {directory, requestMemory: {retainedBytes, executionBytes: 512 * 1024 * 1024}}};
   const fields = Array.from({length: 15}, (_, index) => `c${index}`);
-  const program = capturedResultProgram(180, fields);
+  // Hold the wide intermediate before publishing a small, reopenable Result.
+  const program = capturedResultProgram(900, fields);
+  const stage = program.stages[0];
+  stage.steps.push({as: 'counted', from: 'joined', group: {by: [], aggregates: {n: {fn: 'count'}}}});
+  stage.results.rows = {from: 'counted', fields: ['n']};
   let client;
   let completed = false;
   let siblingRef;
@@ -144,13 +148,7 @@ for (const {retainedBytes, succeeds} of [
    const restored = await client.attach(ref);
    assert.deepEqual(restored.ref, ref);
    if (succeeds) {
-    const expected = Object.fromEntries(fields.map(name => [name, 1]));
-    let count = 0;
-    for await (const row of restored.result('answer').rows()) {
-     assert.deepEqual(row, expected);
-     count++;
-    }
-    assert.equal(count, 18000);
+    assert.deepEqual(await restored.result('answer').all(), [{n: 90000}]);
    } else {
     assert.equal(status.control.physical_stop, 'confirmed');
     assert.equal(status.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');

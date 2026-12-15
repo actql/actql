@@ -1,4 +1,4 @@
-import {bindNodeResultAccess, bindNodeResultDelivery} from './result-access.mjs';
+import {bindNodeResultAccess, bindNodeResultDelivery} from './fixtures/portable-result-access.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import './deferred-ingress-original-snapshot.test.mjs';

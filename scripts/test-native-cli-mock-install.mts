@@ -33,6 +33,8 @@ import {runReleaseProjectSequences, projectTargetSnapshot, requiredProjectReplac
 import {runNativeFileCurrentnessScenarios, runNativeSaveBeforeAllocationCancellationScenario,
   runNativeSaveCancellationScenario, runNativeSaveAfterSealCancellationScenario,
   runNativeAtomicPublicationCrashScenario} from './native-save-cancellation-scenario.mjs';
+import {runNativeEffectReviewExpiryScenario, runNativeUnselectedEffectReviewExpiryScenario}
+  from './native-effect-review-expiry-scenario.mjs';
 import {runOriginalMockRegressions} from './native-cli-mock-regressions.mjs';
 import type {NativeMockHarnessRecord} from './native-approval-performance.mjs';
 
@@ -412,6 +414,16 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
         environment: nativeEnvironment, run: runScenarioCommand});
       return {locked, live, afterSeal, reopened, beforeAllocation, headerRace, fileCurrentness};
     });
+    if (!sharedFileMock) {
+      await observe('effect-review-expiry', async () => {
+        const options = {root, binary: installedNative, environment: nativeEnvironment, run: runScenarioCommand};
+        const selected = await runNativeEffectReviewExpiryScenario(options);
+        console.log('Native released CLI reclaims an expired Effect Review:', selected);
+        const recovery = await runNativeUnselectedEffectReviewExpiryScenario(options);
+        console.log('Native released CLI resumes bounded recovery of expired Effect Reviews:', recovery);
+        return {selected, recovery};
+      });
+    }
     async function observeWaiting(cwd: string, runId: string) {
       const malformed = await runScenarioCommand(['status', '--unknown-status-option', '--json'], cwd);
       assert.equal(malformed.code, 2, malformed.stderr);

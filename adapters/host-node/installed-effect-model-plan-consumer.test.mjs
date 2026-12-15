@@ -1,3 +1,5 @@
+import {clientNodeRetireManagedComputePlan}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -335,7 +337,7 @@ function effectRetirementFixture() {
   const prepared = {}, request = {}, value = {}, original = {}, plan = {};
   const record = {computeRuns: new WeakMap(), computeLiveRuns: new Set()};
   const counts = {retire: 0, observations: 0, returns: 0, finish: 0};
-  const moon = {clientProgramInstalledPreparationPayloadSevered(v, r) {
+  const moon = {clientNodeRetireManagedComputePlan, clientProgramInstalledPreparationPayloadSevered(v, r) {
     assert.equal(v, value); assert.equal(r, request); counts.observations++;
     return observe();
   }};

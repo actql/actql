@@ -57,5 +57,7 @@ options(
   targets: {
     "text_workspace_growth_js.mbt": [ "js" ],
     "text_workspace_growth_nonjs.mbt": [ "not", "js" ],
+    "value_storage_capacity_js.mbt": [ "js" ],
+    "value_storage_capacity_nonjs.mbt": [ "not", "js" ],
   },
 )

@@ -736,36 +736,10 @@ fn bind_client_local_configuration(
     Ok(value) => value
     Err(_) => return reject_client_local_run(run)
   }
-  let slots = @local_driver.local_dispatch_work_slots()
-  let schedule = match
-    @cost.prepare_rate_schedule(
-      slots,
-      [
-        {
-          work_slots: Array::makei(slots, index => index),
-          fixed_ms: Some(fixed_ms),
-          per_row_ms: Some(per_row_ms),
-          per_wire_byte_ms: Some(per_wire_byte_ms),
-          per_pair_ms: Some(per_pair_ms),
-        },
-      ],
-      100,
+  match
+    @local_driver.install_local_task_rates(
+      installed, fixed_ms, per_row_ms, per_wire_byte_ms, per_pair_ms, 100, offer_work,
     ) {
-    Ok(value) => value
-    Err(_) => return reject_client_local_run(run)
-  }
-  let schedules = Array::make(
-    @strategy.graph_task_count(graph) - first_compute,
-    schedule,
-  )
-  let estimate = match
-    @local_driver.prepare_local_estimate_module(
-      installed, schedules, offer_work,
-    ) {
-    Ok(value) => value
-    Err(_) => return reject_client_local_run(run)
-  }
-  match @local_driver.install_local_dispatch_estimates(installed, estimate) {
     Ok(_) => ()
     Err(_) => return reject_client_local_run(run)
   }

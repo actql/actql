@@ -55,6 +55,20 @@ const originalCertificates = getCACertificates('default');
 setDefaultCACertificates([...originalCertificates, cert.toString('utf8')]);
 after(async () => {setDefaultCACertificates(originalCertificates); await rm(tls, {recursive: true, force: true});});
 
+test('installed Result read settings cap the wire limit before narrowing to Int32', () => {
+  const int32Max = 2147483647;
+  for (const [requested, expected] of [
+    [1024, 1024],
+    [int32Max, int32Max],
+    [int32Max + 1, int32Max],
+    [Number.MAX_SAFE_INTEGER, int32Max],
+  ]) {
+    const {limits, payloadLimits} = moon.clientNodeResultReadSettings(requested, 1024, 64, 1048576, 4096);
+    assert.equal(limits.maxWireBytes, expected, `wire limit for ${requested}`);
+    assert.equal(payloadLimits.windowBytes, Math.min(expected, 4096));
+  }
+});
+
 const invalidPolicies = () => [null, [], {}, {...policy, version: 'future'},
   {...policy, unknown_capacity: 1}, {...policy, max_effect_items: undefined},
   ...[0, -1, -0, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, new Number(1)]

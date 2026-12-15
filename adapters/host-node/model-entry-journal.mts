@@ -198,19 +198,21 @@ type SourceCaptureRuntime = Readonly<{
 type SourceCaptureFiles = ReturnType<typeof openSourceCaptureFiles>;
 type SourceCaptureRetirement = NonNullable<Awaited<ReturnType<SourceCaptureFiles['readRetirement']>>>;
 type SourceCaptureExecutionOwner = Readonly<{token: string; anchor_identity: string}>;
+type SourceCaptureRetirementFilePorts = Readonly<{
+  key_id(): Promise<string>;
+  read: SourceCaptureFiles['readRetirement'];
+  discard(original: SourceCaptureRetirement, holdingCid: string, current: () => void): Promise<void>;
+  retire(original: SourceCaptureRetirement, validate: Parameters<SourceCaptureFiles['retire']>[1],
+    current: () => void): ReturnType<SourceCaptureFiles['retire']>;
+  with_key(validate: (keyId: string, key: Uint8Array) => undefined): Promise<undefined>;
+  finish(runId: string, original: SourceCaptureRetirement | undefined, current: () => void): Promise<void>;
+  private_store: string;
+}>;
 type SourceCaptureRetirementRuntime = Readonly<{
-  clientSelectNodeSourceCaptureCleanup(journal: Journal['scopedFacts'], saved: object,
-    fund: Run['fundBody'], current: () => boolean, stopped: (token: string, identity: string) => boolean,
-    drained: SourceCaptureExecutionOwner | undefined): unknown;
-  clientInspectNodeSourceCaptureCleanup(cleanup: object, logical: SourceCaptureRetirement['logical'],
-    held: SourceCaptureRetirement['held'], fund: Run['fundBody']): unknown;
-  clientBeginNodeSourceCaptureRetirement(cleanup: object, namespaceId: string, cold: boolean,
-    prunedSuffix: boolean, logical: SourceCaptureRetirement['logical'], held: SourceCaptureRetirement['held'], fund: Run['fundBody']): unknown;
-  clientCheckNodeSourceCaptureRetirementObject(selected: object, holding: SourceCaptureFileHolding,
-    directory: string, key: Uint8Array, deletionRecorded: boolean, fund: Run['fundBody']): unknown;
-  clientFinishNodeSourceCaptureRetirement(selected: object, removed: SourceCaptureRetirement['logical']): unknown;
-  clientCompleteNodeSourceCaptureRetirement(selected: object): unknown;
-  clientReleaseNodeEmptySourceCapture(cleanup: object): unknown;
+  clientRetireNodeSourceCaptureFiles(journal: Journal['scopedFacts'], saved: object,
+    fund: Run['fundBody'], current: () => boolean, namespaceId: string, cold: boolean,
+    stopped: (token: string, identity: string) => boolean, drained: SourceCaptureExecutionOwner | undefined,
+    files: SourceCaptureRetirementFilePorts): Promise<void>;
 }>;
 
 function sourceCaptureUnavailable() {
@@ -276,58 +278,20 @@ export function bindNodeSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal
   });
 }
 
-export async function retireNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
+export function retireNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
   saved: object, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
   fund: Run['fundBody'], current: () => boolean, namespaceId: string, cold: boolean,
   stopped: (token: string, identity: string) => boolean, drained?: SourceCaptureExecutionOwner) {
   const runtime = moon as SourceCaptureRetirementRuntime;
-  function requireCurrent() {
-    if (!current()) throw sourceCaptureUnavailable();
-  }
-  const admitted = runtimeUnboxedReferenceOption(receive(runtime.clientSelectNodeSourceCaptureCleanup(
-    scopedFacts, saved, fund, current, stopped, drained)));
-  if (admitted === undefined) return;
-  const cleanup = runtimeField(admitted, 0) as object;
-  const runId = runtimeField(admitted, 1) as string;
-  const definitionCid = runtimeField(admitted, 2) as string;
-  const keyId = await withKey(({key}) => files.keyId(key));
-  let original = await files.readRetirement(runId, keyId, definitionCid, requireCurrent);
-  const decision = receive<object>(runtime.clientInspectNodeSourceCaptureCleanup(
-    cleanup, original?.logical ?? [], original?.held ?? [], fund));
-  const suffix = runtimeUnboxedReferenceOption(runtimeField(decision, 0)) as string | undefined;
-  if (suffix !== undefined) {
-    if (original === undefined) throw sourceCaptureUnavailable();
-    await files.discardUnchargedHolding(original.ledger, suffix, requireCurrent);
-  }
-  if (runtimeField(decision, 1) === true) {
-    receive(runtime.clientReleaseNodeEmptySourceCapture(cleanup));
-    return;
-  }
-  if (suffix !== undefined) original = await files.readRetirement(runId, keyId, definitionCid, requireCurrent);
-  const retirement = runtimeUnboxedReferenceOption(receive(runtime.clientBeginNodeSourceCaptureRetirement(cleanup,
-    namespaceId, cold, suffix !== undefined, original?.logical ?? [], original?.held ?? [], fund))) as object | undefined;
-  if (retirement === undefined) return;
-  let selected = runtimeField(retirement, 0) as object;
-  try {
-    const capacityReturned = runtimeField(retirement, 1);
-    if (typeof capacityReturned !== 'boolean') throw sourceCaptureUnavailable();
-    if (!capacityReturned) {
-      if (original === undefined) throw sourceCaptureUnavailable();
-      const removed = await files.retire(original.ledger, async (entry, recorded) => {
-        await withKey(({key}) => {
-          if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
-          receive(runtime.clientCheckNodeSourceCaptureRetirementObject(selected, entry, files.privateStore, key, recorded, fund));
-        });
-      }, requireCurrent);
-      selected = receive<object>(runtime.clientFinishNodeSourceCaptureRetirement(selected, removed));
-    }
-    await files.finishRetirement(runId, original?.ledger, requireCurrent);
-    receive(runtime.clientCompleteNodeSourceCaptureRetirement(selected));
-  } catch (cause) {
-    // Only selected physical retirement transfers cleanup to Host close.
-    throw Object.assign(new Error('PublicationStoreCleanupPending', {cause}),
-      {code: 'PublicationStoreCleanupPending'});
-  }
+  return runtime.clientRetireNodeSourceCaptureFiles(scopedFacts, saved, fund, current, namespaceId, cold, stopped, drained, {
+    key_id: () => withKey(({key}) => files.keyId(key)),
+    read: files.readRetirement,
+    discard: (original, holdingCid, requireCurrent) => files.discardUnchargedHolding(original.ledger, holdingCid, requireCurrent),
+    retire: (original, validate, requireCurrent) => files.retire(original.ledger, validate, requireCurrent),
+    with_key: validate => withKey(({key}) => validate(files.keyId(key), key)),
+    finish: (runId, original, requireCurrent) => files.finishRetirement(runId, original?.ledger, requireCurrent),
+    private_store: files.privateStore,
+  });
 }
 
 function modelInputOriginal(run: CapturedInputRun): CapturedInputOriginal {

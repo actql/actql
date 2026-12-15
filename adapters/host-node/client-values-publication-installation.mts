@@ -87,7 +87,10 @@ type PublisherContext = Readonly<{
   current(): boolean;
   authorize(facts: PublisherFacts): boolean;
 }>;
-type PublisherOperation = PublisherContext & Readonly<{accepted: object}>;
+type PublisherOperation = PublisherContext & Readonly<{
+  accepted: object;
+  publicationAccount?: Readonly<{check(): boolean; refusedBeforeCommit(): boolean}>;
+}>;
 type ResumedEffectPublicationAccess = Readonly<{
   journal: Readonly<{current(): boolean; fund_body: SavedFunding['body']; fund_run: SavedFunding['run']; fund_nested: SavedFunding['nested']}>;
   fund_construction: SavedFunding['construction'];
@@ -625,7 +628,7 @@ export function bindNodeValuesPublicationInstallation(
       }
       let commitIndex: object | undefined;
       const same = bindNodeValuesPublicationCommit(moon, database, accepted, original, assertCurrent,
-        stage => check(stage, commitIndex));
+        stage => check(stage, commitIndex), operation.publicationAccount);
       return Object.freeze({
         check,
         sealResult: sealResultPayload(operation, port, assertCurrent, same.started),

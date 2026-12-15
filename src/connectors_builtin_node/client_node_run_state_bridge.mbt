@@ -162,6 +162,7 @@ pub(all) struct ClientNodeUnpublishedStopFacts {
   failure_observed : Bool
   unresolved_model_calls : Bool
   unresolved_effects : Bool
+  reconciliation_required : Bool
   prework_cancellation : Bool
 }
 
@@ -265,12 +266,17 @@ fn issue_node_unpublished_run_state(
       !physical_start_claimed ||
       facts.failure_observed ||
       facts.unresolved_model_calls ||
-      facts.unresolved_effects
+      facts.unresolved_effects ||
+      facts.reconciliation_required
     ) {
     return Err(2)
   }
   let unresolved = stop
-    .map(facts => facts.unresolved_model_calls || facts.unresolved_effects)
+    .map(facts => {
+      facts.unresolved_model_calls ||
+      facts.unresolved_effects ||
+      facts.reconciliation_required
+    })
     .unwrap_or(false)
   // Stopping the local worker cannot resolve an entered Model or Effect response.
   let outcome = match stop {

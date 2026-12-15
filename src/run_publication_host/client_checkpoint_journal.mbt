@@ -489,9 +489,13 @@ pub fn decode_client_checkpoint_journal_row(
   wire : String,
   definition : @publication.PublicationContract,
   ledger_limits : @checkpoint.WireLimits,
+  expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
 ) -> Result[ClientCheckpointJournalRecord, ClientCheckpointJournalIssue] {
   decode_client_checkpoint_journal_row_and_approval(
-    wire, definition, ledger_limits,
+    wire,
+    definition,
+    ledger_limits,
+    expired_review_marker~,
   ).map(decoded => decoded.0)
 }
 
@@ -500,6 +504,7 @@ fn decode_client_checkpoint_journal_row_and_approval(
   wire : String,
   definition : @publication.PublicationContract,
   ledger_limits : @checkpoint.WireLimits,
+  expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
 ) -> Result[
   (ClientCheckpointJournalRecord, @checkpoint.ResumedApproval?),
   ClientCheckpointJournalIssue,
@@ -510,6 +515,7 @@ fn decode_client_checkpoint_journal_row_and_approval(
     ledger_limits,
     InvalidMaterial,
     None,
+    expired_review_marker~,
   )
 }
 
@@ -569,6 +575,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   ledger_limits : @checkpoint.WireLimits,
   invalid : E,
   load_entry : ((String, String) -> Result[@effect.EffectLedgerEntry, E])?,
+  expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
 ) -> Result[(ClientCheckpointJournalRecord, @checkpoint.ResumedApproval?), E] {
   let companion = load_entry is Some(_)
   let maximum = if companion {
@@ -749,6 +756,19 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     (None, None) if resume_intent_id is None &&
       effect_authorization is Some(_) &&
       @checkpoint.checkpoint_expired_at(artifact, updated_at) == Ok(true) =>
+      @checkpoint.issue_waiting_exit_run_state(
+        run_id, updated_at, declared_results, unknown_effects, limits,
+      )
+    (None, None) if resume_intent_id is None &&
+      effect_authorization is None &&
+      !companion &&
+      !settlement_only &&
+      ledger_wires.is_empty() &&
+      artifact.checkpoint.kind == @checkpoint.EffectSet &&
+      (state.status == Cancelled || state.status == NeedsReconciliation) &&
+      @checkpoint.checkpoint_expired_at(artifact, updated_at) == Ok(true) &&
+      expired_review_marker is Some(original_marker) &&
+      original_marker(artifact) =>
       @checkpoint.issue_waiting_exit_run_state(
         run_id, updated_at, declared_results, unknown_effects, limits,
       )

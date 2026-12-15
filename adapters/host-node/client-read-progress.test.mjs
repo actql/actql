@@ -1,4 +1,4 @@
-import {bindNodeResultAccess} from './result-access.mjs';
+import {bindNodeResultAccess} from './fixtures/portable-result-access.fixture.mjs';
 import assert from 'node:assert/strict';
 import test, {after} from 'node:test';
 import {execFileSync} from 'node:child_process';

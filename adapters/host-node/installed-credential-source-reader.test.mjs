@@ -504,7 +504,7 @@ test('retired original Reader observer stays usable while Core capture cleanup r
 function nativeReaderFixture({foreign = false, typed = false, replacement = false,
   pendingConsume, failConsume = false, admittedCount, asyncOriginal, getter = false,
   preparationHandoff = false, invocationHandoff = false, wrappedTransportFailure = false,
-  asyncPreparation, preparationGetter = false, plainSequence = false} = {}) {
+  asyncPreparation, preparationGetter = false, plainSequence = false, beforeChildJoin} = {}) {
   const root = Object.freeze({grant: {}, scope: Object.freeze({operation: 'query'})});
   const metadata = Object.freeze({grant: {}, scope: Object.freeze({operation: 'describe'})});
   const original = foreign ? Object.freeze({...metadata}) : metadata;
@@ -558,8 +558,11 @@ function nativeReaderFixture({foreign = false, typed = false, replacement = fals
           if (wrappedTransportFailure) throw new Error('Provider converted its original child failure');
           throw cause;
         }
-        if (typed) await context.consumeValues(names, cells);
-        else await context.consumeObservation();
+        if (typed) {
+          const consumed = context.consumeValues(names, cells);
+          if (beforeChildJoin === undefined) await consumed;
+          else beforeChildJoin();
+        } else await context.consumeObservation();
       }, retire() {retired++;return true;}});
     },
   });
@@ -600,6 +603,38 @@ test('shared native sequence retains the earlier original transport failure thro
   try {await f.reader.read();} catch (cause) {caught = true;assert.equal(cause, undefined);}
   assert.equal(caught, true);f.reader.requestStop();
   assert.equal(f.reader.observe().cleanupConfirmed, true);assert.equal(f.factory.retire(), true);
+});
+
+test('shared reader joins an unawaited child before reporting incomplete consumption', async () => {
+  const gate = deferred();
+  const f = nativeReaderFixture({typed: true, pendingConsume: gate.promise, beforeChildJoin() {}});
+  const outcome = assert.rejects(f.reader.read(), {code: 'InstalledSourceReadChildNotJoined'});
+  await f.consuming;
+  assert.equal(f.reader.observe().pendingCallbacks, 1);
+  assert.equal(f.reader.observe().readPending, true);
+  assert.equal(f.reader.observe().cleanupConfirmed, false);
+  gate.resolve();
+  await outcome;
+  assert.equal(f.reader.observe().pendingCallbacks, 0);
+  f.reader.requestStop();
+  assert.equal(f.reader.observe().cleanupConfirmed, true);
+  assert.equal(f.factory.retire(), true);
+});
+
+test('shared reader keeps the provider failure when an unawaited child rejects later', async () => {
+  let rejectChild;
+  const child = new Promise((_resolve, reject) => {rejectChild = reject;});
+  const primary = new Error('provider ended before joining its child');
+  const f = nativeReaderFixture({typed: true, pendingConsume: child, beforeChildJoin() {throw primary;}});
+  const outcome = assert.rejects(f.reader.read(), cause => cause === primary);
+  await f.consuming;
+  assert.equal(f.reader.observe().pendingCallbacks, 1);
+  rejectChild(undefined);
+  await outcome;
+  assert.equal(f.reader.observe().pendingCallbacks, 0);
+  f.reader.requestStop();
+  assert.equal(f.reader.observe().cleanupConfirmed, true);
+  assert.equal(f.factory.retire(), true);
 });
 
 test('shared native sequence keeps the existing single-argument protocol without a prepared input', async () => {

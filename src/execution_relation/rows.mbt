@@ -136,8 +136,11 @@ fn table_from_capture_bounded(
 fn measure_result(v : Value, b : ValueBudget) -> Bool {
   match v {
     Captured(value) => measure(value, 2, b)
-    Text(s) => charge_node(b, 2) && charge_text(b, s)
-    Null | Boolean(_) | Number(_) => charge_node(b, 2)
+    Text(s) =>
+      charge_node(b, 2, storage=Some(estimated_text_storage_bytes(s.length()))) &&
+      charge_text(b, s, accounted=true)
+    Null | Boolean(_) | Number(_) =>
+      charge_node(b, 2, storage=Some(estimated_runtime_value_storage_bytes(v)))
   }
 }
 
@@ -147,11 +150,15 @@ fn[T : RowValues] retain_row(
   names : Array[String],
   output : ValueBudget,
 ) -> Bool {
-  if !charge_node(output, 1) {
+  if !charge_node(
+      output,
+      1,
+      storage=Some(estimated_row_storage_bytes(names.length())),
+    ) {
     return false
   }
   for i = 0; i < names.length(); i = i + 1 {
-    if !charge_text(output, names[i]) {
+    if !charge_text(output, names[i], accounted=true) {
       return false
     }
     let measured = if row.value_present(i) {

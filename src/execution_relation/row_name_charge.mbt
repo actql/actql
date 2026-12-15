@@ -60,6 +60,7 @@ fn advance_row_name_charge(
   }
   if value is Some(budget) {
     budget.text += cursor.bytes
+    budget.storage_text += cursor.bytes
     budget.work += cursor.bytes
   }
   close_row_name_charge(cursor)
@@ -114,7 +115,7 @@ fn advance_binding_name_value(
   budget : ValueBudget,
 ) -> Result[Bool, RowNameIssue] {
   if name.length() <= 64 {
-    return if charge_text(budget, name) {
+    return if charge_text(budget, name, accounted=true) {
       Ok(true)
     } else {
       Err(NameValueLimit)

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
 import {parse} from 'acorn';
+import * as hostRuntime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 type AstNode = Readonly<{
   type: string; start: number; end: number; method?: boolean;
@@ -169,19 +170,19 @@ test('actual initial close keeps original Store open until capture cleanup, then
     resources:{async close() {events.push('capture'); return !pending;}}};
   const run = {preparationKind:'effect-plan', preparationFunded:true, prepared:{}, closed:false};
   const record = {computeLiveRuns:new Set([run,capture])};
-  const ports = {record, clientOperationError:error,
-    preparation:{retireManagedComputeRun(actual: unknown) {assert.equal(actual, run.prepared); events.push('parent'); return () => events.push('finish');}},
+  const ports = {record, clientOperationError:error, moon:{...hostRuntime,
+    async clientNodeCloseHostJournalValues() {events.push('store');}},
+    retirement:{retireManagedComputeRun(actual: unknown) {assert.equal(actual, run.prepared); events.push('parent'); return () => events.push('finish');}},
     retirePreparationReferences() {events.push('aliases');},
     finishInstalledEffectModelScope() {assert.fail('No legacy retirement');}, checked:assert.fail,
     profiles:{retirePreparation() {events.push('registry');}}, host:{}, originalInstallation:{}};
   const body = `let observedClose, sourceManaged, sourceManagedClose, computeManaged, computeManagedClose,
-    computeManagedFlight, resultReadWorkspace, valuesPublication, hostJournal, hostJournalClose,
-    hostJournalOpen, hostJournalOwnership, hostJournalAdmitRootFormat, hostJournalFlight,
-    valuesInstallationFlight, hostInitialization, sourceInitializationServices,
+    resultReadWorkspace, hostInitialization, sourceInitializationServices,
     sourceInitializationSelection, duty, originals;
     let control = {}, controlClose = async () => {events.push('control'); return {pending:false};};
     const adopted = false;
-    let closeSelectedValuesJournal = async () => {events.push('store'); return {pending:false};};
+    const initializationFlights = moon.clientNodeHostInitializationFlightsOpen();
+    const preparation = {...retirement,${method(embedded, embeddedAst, 'closeManagedRunInventory')}};
     return ({${embedded.slice(close.start, close.end)}}).close;`;
   const closeActual = construct<() => Promise<void>>(body, {...ports, events});
   await assert.rejects(closeActual(), {code:'EffectCaptureResourceCleanupPending'});

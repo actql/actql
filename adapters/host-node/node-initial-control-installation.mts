@@ -1,8 +1,8 @@
 import {createRequire} from 'node:module';
-import {beginOrdinaryHostControl, isOrdinaryHostControl, assertOrdinaryHostControlCurrent,
+import {beginOrdinaryHostControlWithAssets, isOrdinaryHostControl, assertOrdinaryHostControlCurrent,
   ordinaryHostControlInput, ordinaryHostControlModelSdk, readOrdinaryHostAsset} from './ordinary-host-control.mjs';
 
-type OrdinaryOriginals = Parameters<typeof beginOrdinaryHostControl>[0];
+type OrdinaryOriginals = Parameters<typeof beginOrdinaryHostControlWithAssets>[0];
 type SelectedObservation = Readonly<{
   pending: boolean;
   closing: boolean;
@@ -80,7 +80,7 @@ const readInput = inputDescriptor !== undefined && hasOwn(inputDescriptor, 'valu
 // callers await begin and check fixed nominal current before covered work. Its
 // original initialization failure/cleanupHandle is not replaced by this port.
 export function beginInitialControlInstallation(originals: unknown, rawInput?: unknown) {
-  if (!explicitStartup) return beginOrdinaryHostControl(originals as OrdinaryOriginals, rawInput);
+  if (!explicitStartup) return beginOrdinaryHostControlWithAssets(originals as OrdinaryOriginals, rawInput);
   if (begin === undefined) {
     const error = new NativeError('NodeInitialControlAdmissionUnavailable') as Error & {code: string};
     error.code = 'NodeInitialControlAdmissionUnavailable';

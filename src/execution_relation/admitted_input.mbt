@@ -211,7 +211,7 @@ fn append_admitted_buffer_values(
   }
   let budget = input.budget
   if input.rows.length() >= input.max_rows ||
-    !charge_node(budget, 1) ||
+    !charge_node(budget, 1, storage=Some(estimated_row_storage_bytes(width))) ||
     width > budget.limits.max_nodes - budget.nodes {
     return Err(CaptureLimit)
   }
@@ -219,7 +219,7 @@ fn append_admitted_buffer_values(
   for column in 0..<width {
     let field = @schema.field_at(input.schema, column).unwrap()
     let value = values[column]
-    if !charge_text(budget, @schema.reference_name(field.name)) ||
+    if !charge_text(budget, @schema.reference_name(field.name), accounted=true) ||
       !measure(value, 2, budget) {
       return Err(CaptureLimit)
     }
@@ -247,7 +247,7 @@ fn append_admitted_row(
   }
   let budget = input.budget
   if input.rows.length() >= input.max_rows ||
-    !charge_node(budget, 1) ||
+    !charge_node(budget, 1, storage=Some(estimated_row_storage_bytes(width))) ||
     width > budget.limits.max_nodes - budget.nodes {
     return Err(CaptureLimit)
   }
@@ -263,7 +263,7 @@ fn append_admitted_row(
     if !physical_equal(field.contract, checked.contract) {
       return Err(ForeignCheckedValue(input.rows.length(), column))
     }
-    if !charge_text(budget, @schema.reference_name(field.name)) ||
+    if !charge_text(budget, @schema.reference_name(field.name), accounted=true) ||
       !measure(checked.value, 2, budget) {
       return Err(CaptureLimit)
     }

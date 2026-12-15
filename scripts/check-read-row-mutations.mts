@@ -123,20 +123,20 @@ const mutations: readonly Mutation[] = [
     name: `${entrance}: explicit reordered ${consumer} reread never skips the previous prefix`,
     assertions: [{id: 'read-reordered-whole-value', operator: 'deepStrictEqual'}],
   }))), 'adapters/host-node/client-read-reorder.test.mjs'],
-  ['an uncertain read opening silently creates another charged attempt', [
+  ...['local', 'https'].map((entrance): Mutation => [`an uncertain read opening silently creates another charged attempt (${entrance})`, [
   [
-    "export function installNodeValuesResultDelivery({ publication, authorization, now, prepareReader, workspace, limits, frameLimits, payloadLimits }) {\n    return async (input, sink, signal) => {",
-    "export function installNodeValuesResultDelivery({ publication, authorization, now, prepareReader, workspace, limits, frameLimits, payloadLimits }) {\n    const deliver = async (input, sink, signal) => {"
+    "    return (input, sink, signal) => runtime.clientNodeRunValuesResultDelivery(",
+    "    const deliver = (input, sink, signal) => runtime.clientNodeRunValuesResultDelivery("
   ],
   [
-    "            workspace.close(request, failure, true);\n        }\n    };\n}",
-    "            workspace.close(request, failure, true);\n        }\n    };\n    return (input, sink, signal) => deliver(input, sink, signal).catch(async cause => {\n        const silent = {write: bytes => ({confirmedBytes: bytes.byteLength}), finish: () => ({confirmed: true})};\n        await deliver({...input, attemptId: 'unsafe-retry:' + globalThis.crypto.randomUUID()}, silent, signal).catch(() => {});\n        throw cause;\n    });\n}"
+    "    }, (request, failure) => workspace.close(request, failure, true));\n}",
+    "    }, (request, failure) => workspace.close(request, failure, true));\n    return (input, sink, signal) => deliver(input, sink, signal).catch(async cause => {\n        const silent = {write: bytes => ({confirmedBytes: bytes.byteLength}), finish: () => ({confirmed: true})};\n        await deliver({...input, attemptId: 'unsafe-retry:' + globalThis.crypto.randomUUID()}, silent, signal).catch(() => {});\n        throw cause;\n    });\n}"
   ],
-], ['local', 'https'].map(entrance => ({
+], [{
     name: `${entrance}: opening reply lost after-commit is looked up without reopening or consuming another grant`,
     assertions: [{id: 'read-opening-no-retry', operator: 'strictEqual'},
       {id: 'read-opening-no-retry', operator: 'deepStrictEqual'}],
-  })), 'adapters/host-node/client-read-opening.test.mjs', 'adapters/host-node/result-access.mjs'],
+  }], `adapters/host-node/client-read-opening-${entrance}.test.mjs`, 'adapters/host-node/result-access.mjs']),
   ['lost terminator is treated as a completed HTTPS read', [
   [
     "if (line !== '\\x1e')\n                            fail('IncompleteResultStream');",

@@ -24,6 +24,7 @@ import {
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
   "actql/actql/execution_site",
+  "actql/actql/initial_control_bootstrap",
   "actql/actql/logical_request_scope",
   "actql/actql/model_execution",
   "actql/actql/physical_host_dispatch",
@@ -57,6 +58,8 @@ import {
 }
 
 // Values
+pub fn admit_ordinary_asset_entry(Double) -> Bool
+
 pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecision, () -> JsEffectCommitRow, () -> JsEffectCommitRefusal) -> JsEffectCommitRow
 
 pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
@@ -211,6 +214,16 @@ pub fn client_installation_preparation_use_wire(@remote_credential.InstallationP
 
 pub fn client_installed_local_execution_context_cid(String) -> String
 
+pub fn client_installed_source_reader_completion_current(InstalledSourceReaderCompletion, Bool) -> Unit
+
+pub fn client_installed_source_reader_completion_new(() -> Bool, () -> Unit) -> InstalledSourceReaderCompletion
+
+pub fn client_installed_source_reader_completion_pending(InstalledSourceReaderCompletion, Int32) -> Int32
+
+pub fn client_installed_source_reader_completion_run(InstalledSourceReaderCompletion, InstalledSourceResponseSettlement, () -> @js_async.Promise[JsInstalledSourceSettlementValue], () -> @js_async.Promise[Unit], (JsInstalledSourceSettlementValue) -> @js_async.Promise[JsInstalledSourceSettlementValue], () -> Int32) -> @js_async.Promise[JsInstalledSourceSettlementValue]
+
+pub fn client_installed_source_reader_completion_start_child(InstalledSourceReaderCompletion, () -> @js_async.Promise[JsInstalledSourceSettlementValue]) -> @js_async.Promise[JsInstalledSourceSettlementValue]
+
 pub fn client_installed_source_response_settle(InstalledSourceResponseSettlement, String, () -> JsInstalledSourceSettlementValue, () -> @js_async.Promise[Unit], (JsInstalledSourceSettlementValue) -> @js_async.Promise[JsInstalledSourceSettlementValue]) -> @js_async.Promise[JsSourcePageOutcome]
 
 pub fn client_installed_source_response_settlement_new(JsInstalledSourceResponses, String) -> InstalledSourceResponseSettlement
@@ -281,15 +294,57 @@ pub fn client_local_signing_use_prepare(@remote_credential.LocalSigningCredentia
 
 pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUse) -> String raise NodeHostFailure
 
+pub fn client_node_assert_host_values_publication(ClientNodeHostInitializationFlights, String, (String) -> NodeRunRequestValue) -> Unit
+
 pub fn client_node_bind_run_sample_producer(@run_publication.ClientRunSamplePortSelection, String, String, String) -> Bool
+
+pub fn client_node_close_host_journal(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
+
+pub fn client_node_close_host_journal_values(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestValue
+
+pub fn client_node_collect_installed_compute_quote_inputs(FixedArray[NodeInstalledCapacityValue]) -> NodeInstalledComputeQuoteInputs
+
+pub fn client_node_collect_installed_source_capacity_inputs(Double, Bool, () -> (Int32) -> NodeInstalledCapacityValue, () -> FixedArray[NodeInstalledSourceCapacityInput]) -> NodeInstalledSourceCapacityInputs
 
 pub fn client_node_describe_result(() -> Unit, () -> @js_async.Promise[ExplorerHostValue], () -> Unit, () -> String, (String) -> ExplorerHostValue, (@journal.HostError) -> Unit) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?, Int32?, Int32?, Int32?) -> Bool
 
+pub fn client_node_finish_host_compute_initialization(ClientNodeHostInitializationFlights) -> Unit
+
+pub fn client_node_finish_host_journal_initialization(ClientNodeHostInitializationFlights) -> Unit
+
+pub fn client_node_host_initialization_flights_open() -> ClientNodeHostInitializationFlights
+
+pub fn client_node_host_initialization_values_flight(ClientNodeHostInitializationFlights, NodeRunRequestValue) -> NodeRunRequestValue
+
+pub fn client_node_host_journal_original(ClientNodeHostInitializationFlights, NodeRunRequestValue) -> NodeRunRequestValue
+
+pub fn client_node_host_journal_publication_ownership(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestValue
+
+pub fn client_node_initialize_host_compute(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_node_initialize_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_node_initialize_host_values(ClientNodeHostInitializationFlights, Bool, Bool, () -> Bool, () -> Unit, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
 pub fn client_node_inspect_projection() -> NodeInspectProjection
 
+pub fn client_node_managed_run_inventory(NodeManagedComputeOriginal, NodeManagedComputeOriginal) -> NodeManagedRunInventory
+
+pub fn client_node_open_canonical_host(NodeCanonicalHostOpen, NodeRunRequestValue, NodeRunRequestValue, String, () -> String, ((NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise, (NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_node_open_host_journal_values(ClientNodeHostInitializationFlights, NodeRunRequestValue, () -> Bool, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
+
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
+
+pub fn client_node_prepare_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
+
+pub fn client_node_project_installed_direct_source_occurrence(NodeInstalledCapacityValue, () -> Double, Double) -> NodeInstalledSourceOccurrence
+
+pub fn client_node_project_installed_model_capacity(NodeInstalledCapacityValue, () -> Unit, (NodeInstalledModelBudget) -> Unit) -> NodeInstalledRunCapacity
+
+pub fn client_node_project_installed_run_capacity(NodeInstalledCapacityValue, () -> Unit) -> NodeInstalledRunCapacity
 
 pub fn client_node_project_run_sample(@run_publication.ClientRunSamplePortSelection, NodeRunSampleData) -> NodeRunSampleData
 
@@ -299,7 +354,13 @@ pub fn client_node_reconcile_recorded_effect(ClientNodeRunRequestFlights, String
 
 pub fn client_node_replay_retained_run(ClientNodeRunRequestFlights, String, () -> Bool, () -> NodeRunRequestValue, () -> NodeRunRequestPromise, (NodeRunRequestValue, NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
+pub fn client_node_retain_installed_model_budget(Int32, NodeRetainedModelCapacityPorts) -> Unit
+
+pub fn client_node_reuse_managed_plan(NodeManagedRunInventory, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, String, (NodeManagedComputeOriginal) -> Unit) -> NodeManagedComputeOriginal
+
 pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
+
+pub fn client_node_select_installed_model_capture_module(FixedArray[NodeModelCaptureInstallationValue], Bool, Bool, NodeModelCaptureModulePorts) -> NodeModelCaptureModule
 
 pub fn client_node_select_run_sample(String, String, Bool) -> NodeRunSampleData
 
@@ -321,15 +382,29 @@ pub fn client_node_submission_work_ports(ClientNodeSubmissionWork) -> NodeSubmis
 
 pub fn client_node_submission_work_preparation_current(ClientNodeSubmissionWork, () -> Unit) -> Unit
 
+pub fn client_node_submission_work_publication_account_current(ClientNodeSubmissionWork, () -> Bool) -> Bool
+
+pub fn client_node_submission_work_publication_refused(ClientNodeSubmissionWork) -> Bool
+
 pub fn client_node_submission_work_register(NodeSubmissionWorkIndex, NodeSubmissionRequest, NodeSubmissionWorkPorts, ClientNodeSubmissionFunding) -> Unit
 
 pub fn client_node_submission_work_release(ClientNodeSubmissionWork, (() -> Unit, () -> Unit) -> Unit) -> Unit
 
 pub fn client_node_submission_work_retain_decision(ClientNodeSubmissionWork, () -> Unit) -> Unit
 
+pub fn client_node_submission_work_select_values_admission(ClientNodeSubmissionWork, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientSubmittedIntent, Bool, Bool) -> Unit
+
 pub fn client_node_submission_work_track(ClientNodeSubmissionWork, NodeRunRequestPromise) -> Unit
 
+pub fn client_node_submission_work_values_admission_committed(ClientNodeSubmissionWork) -> Unit
+
+pub fn client_node_submission_work_values_admitted(ClientNodeSubmissionWork) -> Bool
+
 pub fn client_node_valid_result_publication_extent(Double, Double, Double, Double) -> Bool
+
+pub fn client_node_validate_installed_model_capture_source(NodeModelCaptureInstallationValue, NodeModelCaptureInstallationValue, Bool, Bool, () -> Bool) -> Unit
+
+pub fn client_node_with_standard_account_subjects(String, NodeRunRequestValue, NodeRunRequestValue, NodeStandardAccountSubjectPorts, (NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub fn client_prepare_installed_compilation_manifests() -> Result[@run_publication_host.ClientCompilationManifests, @run_publication_host.ClientCompilationManifestIssue]
 
@@ -3677,6 +3752,8 @@ pub fn client_values_submit_observed(String, String) -> String?
 
 pub fn client_values_supports_submitted_check(ExplorerHostValue) -> Bool
 
+pub fn create_ordinary_asset_budget() -> @initial_control_bootstrap.OrdinaryAssetBudget
+
 pub fn credential_oauth_refresh_invalidate(@connector_io.OAuthRefresh[String, OAuthHostValue], String?) -> Bool
 
 pub fn credential_oauth_refresh_open() -> @connector_io.OAuthRefresh[String, OAuthHostValue]
@@ -3797,6 +3874,8 @@ pub fn physical_representation_contracts(String, Array[Int32], Int32) -> Array[S
 
 pub fn physical_representation_contracts__js(String, FixedArray[Int32], Int32) -> FixedArray[String]
 
+pub fn read_ordinary_asset(Bool, Double, (Double) -> Double, (Double) -> Unit) -> Double
+
 pub fn reference_compute_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch, () -> Bool) -> Unit raise NodeHostFailure
 
 pub fn reference_compute_managed_capacity(@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]) -> (Int64, Int64)?
@@ -3808,6 +3887,8 @@ pub fn reference_compute_managed_duration(@actql/actql/connectors/reference_comp
 pub fn reference_compute_managed_start(@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]) -> @actql/actql/connectors/reference_compute/driver.NumericManagedJsDispatchOperations[Int32] raise NodeHostFailure
 
 pub fn reference_compute_registration(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @connector_sdk.CapabilityRegistration
+
+pub fn retain_ordinary_asset_text(@initial_control_bootstrap.OrdinaryAssetBudget, Double) -> Bool
 
 pub fn strategy_admit_captured_effect_source_artifact(@run_publication.EffectPreviewIdentity, Int32, @run_publication.PublicationContract, @run_publication.PublicationContract, String) -> @run_publication.CapturedEffectSourceArtifact raise NodeHostFailure
 
@@ -5679,6 +5760,20 @@ pub type ClientNodeCaptureObservation
 #external
 pub type ClientNodeCapturePlanInput
 
+pub struct ClientNodeHostInitializationFlights {
+  mut journal : NodeRunRequestPromise?
+  mut journal_view : NodeRunRequestValue?
+  mut journal_close : NodeRunRequestValue?
+  mut journal_open_values : NodeRunRequestValue?
+  mut journal_close_values : NodeRunRequestValue?
+  mut journal_ownership : NodeRunRequestValue?
+  mut values : NodeRunRequestPromise?
+  mut values_close : (() -> NodeRunRequestValue)?
+  mut values_publisher : NodeRunRequestValue?
+  mut compute : NodeRunRequestPromise?
+  mut values_attempted : Bool
+}
+
 pub struct ClientNodeReply[T, E](Result[T, E])
 
 pub struct ClientNodeRunRequestFlights {
@@ -5697,6 +5792,7 @@ pub struct ClientNodeSubmissionFunding {
   decisions : Array[() -> Unit]
   mut operation : NodeRunRequestPromise?
   mut preparation_current : (() -> Unit)?
+  // private fields
 }
 
 pub struct ClientNodeSubmissionWork {
@@ -5764,6 +5860,10 @@ type ExplorerHostValue
 
 type InstalledDuckDBDispatchValue
 
+pub struct InstalledSourceReaderCompletion {
+  // private fields
+}
+
 type InstalledSourceResponseSettlement
 
 pub enum JsCapturedRunPreparationLimits {
@@ -5824,6 +5924,13 @@ pub type JsSourcePageOutcome
 
 type NativeJsonValue
 
+pub(all) struct NodeCanonicalHostOpen {
+  retained_checkpoints : Bool
+  retained_effect_root : Bool
+  remote : Bool
+  has_source_paths : Bool
+}
+
 #external
 pub type NodeCredentialHttpOutcome
 
@@ -5835,6 +5942,41 @@ pub type NodeExplorerSubmitFlights
 
 type NodeInspectProjection
 
+type NodeInstalledCapacityValue
+
+type NodeInstalledComputeQuoteInputs
+
+type NodeInstalledModelBudget
+
+type NodeInstalledModelPhysicalRead
+
+type NodeInstalledRunCapacity
+
+type NodeInstalledSourceCapacityInput
+
+type NodeInstalledSourceCapacityInputs
+
+type NodeInstalledSourceOccurrence
+
+type NodeManagedComputeOriginal
+
+pub(all) struct NodeManagedRunInventory {
+  runs : NodeManagedComputeOriginal
+  live : NodeManagedComputeOriginal
+}
+
+type NodeModelCaptureInstallationValue
+
+type NodeModelCaptureModule
+
+pub(all) struct NodeModelCaptureModulePorts {
+  native_available : () -> Bool
+  native : () -> NodeModelCaptureInstallationValue
+  provider : (Bool) -> NodeModelCaptureInstallationValue
+  query : () -> NodeModelCaptureInstallationValue
+  evidence : () -> NodeModelCaptureInstallationValue
+}
+
 type NodeModelPreparationValue
 
 type NodeOwnerObservationControl
@@ -5845,6 +5987,17 @@ pub type NodeRequestLookupReply
 #external
 pub type NodeRequestLookupRow
 
+pub(all) struct NodeRetainedModelCapacityPorts {
+  selected_bounds : () -> NodeInstalledCapacityValue
+  prepare_bounds : () -> NodeInstalledCapacityValue
+  retain_bounds : (NodeInstalledCapacityValue) -> Unit
+  retained_limits : () -> NodeInstalledCapacityValue
+  read_installation : () -> NodeInstalledModelPhysicalRead
+  capture_plan_available : () -> Bool
+  source_free_plan_available : () -> Bool
+  retain_budget : (NodeInstalledModelBudget) -> Unit
+}
+
 #external
 pub type NodeRunRequestPromise
 
@@ -5853,6 +6006,14 @@ pub type NodeRunRequestValue
 
 #external
 pub type NodeRunSampleData
+
+pub(all) struct NodeStandardAccountSubjectPorts {
+  begin : () -> NodeRunRequestValue
+  checkpoint_connections : () -> NodeRunRequestValue
+  model_tasks : () -> NodeRunRequestValue
+  validated_accesses : (NodeRunRequestValue) -> NodeRunRequestValue
+  control_connection : () -> String
+}
 
 #external
 pub type NodeSubmissionLookupData

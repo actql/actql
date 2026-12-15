@@ -122,6 +122,7 @@ test "query metadata checks the selected generation before reusing the same obje
     client_node_query_metadata_current(owner, () => true, generation),
   )
   assert_eq(checks.val, 1)
+  let measured : Array[String] = []
   let extent = client_node_query_explanation_extent(
     "aé",
     Some("日"),
@@ -130,7 +131,16 @@ test "query metadata checks the selected generation before reusing the same obje
     Some("x"),
     None,
     None,
+    wire => {
+      measured.push(wire)
+      match wire {
+        "x" => 1.0
+        "aé" | "日" => 3.0
+        _ => panic()
+      }
+    },
   )
+  assert_eq(measured, ["x", "aé", "日"])
   assert_eq(extent.contextBytes, 1.0)
   assert_eq(extent.storedBytes, 213.0)
 }

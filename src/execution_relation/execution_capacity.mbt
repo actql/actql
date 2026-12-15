@@ -1,6 +1,6 @@
 ///|
-/// Logical retained/workspace allowance per value-node slot, not measured RSS.
-/// The row-policy necessary bound and actual capacity calculator share this unit.
+/// A conservative allowance for an unclassified node or structural frame.
+/// Measured value backing is priced by its kind and owned extent instead.
 pub fn execution_capacity_node_bytes() -> Int64 {
   256L
 }

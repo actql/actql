@@ -37,7 +37,8 @@ import {nativeModelTerminalCases, nativeStandardModelApiModes,
 import {assertRelationEqualityRows, groupedCountCapacityProgram, groupedCountCapacityRows,
   relationCountCapacityProgram, relationEqualityCapacityProgram, relationExecutionByteCapacityProgram}
   from './fixtures/relation-count-capacity.mjs';
-import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows} from './fixtures/native-workerd-cross-join.mjs';
+import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows,
+  groupedJoinDocument, groupedJoinLogicalResultCid, groupedJoinRows} from './fixtures/native-workerd-relations.mjs';
 
 type WorkCounter = {tag: number; count: number};
 type SourceFreeInput = 'query-text' | 'program';
@@ -407,11 +408,12 @@ export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) 
   }
 }
 
-export async function observeNativeWorkerdCrossJoin({root, cli}: RootCli) {
-  const project = join(root, 'native-workerd-cross-join');
+async function observeNativeWorkerdRelation({root, cli}: RootCli, name: string,
+  document: string, expectedRows: readonly object[], logicalResultCid: string) {
+  const project = join(root, `native-workerd-${name}`);
   await cli(['init', project], root);
-  const input = 'cross-join.json';
-  await writeFile(join(project, input), crossJoinDocument, {flag: 'wx', mode: 0o600});
+  const input = 'program.json';
+  await writeFile(join(project, input), document, {flag: 'wx', mode: 0o600});
   const report = JSON.parse((await cli(['run', input, '--format', 'json', '--json',
     '--deliver', 'answer=jsonl:answer.jsonl', '--receipt', 'receipt.json'], project)).stdout) as NativeNamedFileReport;
   assert.equal(report.run.status, 'succeeded');
@@ -420,9 +422,9 @@ export async function observeNativeWorkerdCrossJoin({root, cli}: RootCli) {
   const receipt = JSON.parse(await readFile(join(project, 'receipt.json'), 'utf8'));
   assert.equal(receipt.version, 'actql-run-receipt/0.1');
   assert.equal(receipt.result_artifacts.answer.result_artifact_cid, report.deliveries[0]!.request.result_cid);
-  assert.equal(receipt.result_artifacts.answer.logical_result_cid, crossJoinLogicalResultCid);
+  assert.equal(receipt.result_artifacts.answer.logical_result_cid, logicalResultCid);
   const jsonl = await readFile(join(project, 'answer.jsonl'), 'utf8');
-  assert.deepEqual(jsonl.trimEnd().split('\n').map(line => JSON.parse(line) as unknown), crossJoinRows);
+  assert.deepEqual(jsonl.trimEnd().split('\n').map(line => JSON.parse(line) as unknown), expectedRows);
 }
 
 // Independent scalar, aggregate and window expectations under the ordinary
@@ -1803,7 +1805,10 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       runId: namedResults.runId, results: namedResults.results,
     }));
     await phase('run-and-query-files', () => observeNativeRunAndQueryFileOutputs({root, cli}));
-    await phase('Native and workerd multi-task CROSS JOIN parity', () => observeNativeWorkerdCrossJoin({root, cli}));
+    await phase('Native and workerd multi-task CROSS JOIN parity', () =>
+      observeNativeWorkerdRelation({root, cli}, 'cross-join', crossJoinDocument, crossJoinRows, crossJoinLogicalResultCid));
+    await phase('Native and workerd filtered, grouped equijoin parity', () =>
+      observeNativeWorkerdRelation({root, cli}, 'grouped-join', groupedJoinDocument, groupedJoinRows, groupedJoinLogicalResultCid));
     const defaultNumeric = await phase('default-numeric', () => observeNativeDefaultNumericQueries({project, cli: sourceFreeCli}));
     await phase('Native byte refusal finishes cleanup before returning the original error', async () => {
       const file = 'capacity-cleanup.json';

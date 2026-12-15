@@ -4,12 +4,15 @@ import {ledgerUsageFieldsFor} from './fixtures/ledger-usage.mjs';
 // Actual declaration/Checker, installed Source and public Client boundaries.
 // Envelope-only cases are labelled separately from real Store-backed capture.
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {appendFileSync, writeFileSync} from 'node:fs';
 import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {join} from 'node:path';
 import {userInfo} from 'node:os';
 import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {fileURLToPath} from 'node:url';
 import {inspect} from 'node:util';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
@@ -29,6 +32,7 @@ import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-conten
 import {issueStoredCapturedContent} from './generated-content-holding.mjs';
 import {retainCapturedContent} from './captured-content-holding.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
+import {stopAfterCommittedModelSettlement} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 import {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import {createClientDispatchKeyedAcquisition} from './client-dispatch-source-acquisition.mjs';
 import {installNodeContentRun} from './installed-content-run.mjs';
@@ -415,7 +419,7 @@ async function capturedListingForOriginalKeyedProgram({empty = false,
   sourceFormat = 'json', captureContent, runCaptureContent = false, contentValidator, serialize = false,
   readOperation = 'read', issueReadGrant = () => ({}), modelTask, hostCapacityPolicy, classification,
   publicUnknownSource = false, hostConstructed = publicUnknownSource,
-  sourceAccountConfiguration, onReadFailure = () => {}} = {}) {
+  sourceAccountConfiguration, onReadFailure = () => {}, onListing = () => {}} = {}) {
   // The user Program itself contains the capture filter/projection and JOIN.
   // It is prepared once; no alternate Direct Program or fake completion exists.
   const value = listingContentProgram({capturePrefix: true, emptySelector: empty,
@@ -476,6 +480,7 @@ async function capturedListingForOriginalKeyedProgram({empty = false,
         }
         assert.equal(target, 'files');
         requests++;
+        onListing();
         assert.deepEqual(JSON.parse(requestWire), {glob: null, paths: allFiles ? null : ['invoice.pdf']});
         if (publicUnknownSource) {
           assert.equal(listing, undefined, 'ordinary Source cannot borrow a LIST_FILES ceiling');
@@ -1512,13 +1517,47 @@ test('keyed Model recovery refuses a saved input without a Request policy bindin
 for (const entrance of ['Local', 'HTTPS']) {
 for (const [scenario, description] of [
   ['immediate', 'uses the original Model root and Store bytes'],
+  ['direct-restart', 'publishes the same direct Allow Run after a committed settlement and restart'],
   ['cold-approval', 'resumes the same Run after cold approval without re-reading Source'],
   ['changed-policy', 'refuses a changed Request policy at cold approval before Model send'],
   ['unattested', 'refuses unattested Request values before Source or Model I/O'],
 ]) {
-test(`public ${entrance} keyed captured INFER ${description}`, async t => {
-  const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
-    prefix: 'keyed-infer-public-', label: 'original keyed Content Model root'});
+const title = `public ${entrance} keyed captured INFER ${description}`;
+test(title, async t => {
+  const directRestart = scenario === 'direct-restart';
+  const processCase = directRestart && process.env.ACTQL_KEYED_MODEL_RECOVERY_CASE !== undefined
+    ? JSON.parse(process.env.ACTQL_KEYED_MODEL_RECOVERY_CASE) : undefined;
+  const scratch = processCase === undefined
+    ? await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
+      prefix: 'keyed-infer-public-', label: 'original keyed Content Model root'})
+    : {path: processCase.root, passed() {}};
+  const callsPath = join(scratch.path, 'physical-calls.jsonl');
+  if (directRestart && processCase === undefined) {
+    for (const phase of ['start', 'resume', 'reopen']) {
+      const env = {...process.env, ACTQL_KEYED_MODEL_RECOVERY_CASE: JSON.stringify({root: scratch.path, phase})};
+      delete env.NODE_TEST_CONTEXT;
+      const child = spawnSync(process.execPath, ['--experimental-test-isolation=none', '--test',
+        `--test-name-pattern=^${title}$`, fileURLToPath(import.meta.url)], {
+        env, encoding: 'utf8', timeout: 45_000, maxBuffer: 4 * 1024 * 1024,
+      });
+      assert.equal(child.error, undefined);
+      assert.equal(child.status, phase === 'start' ? 77 : 0, child.stdout + child.stderr);
+      assert.deepEqual((await readFile(callsPath, 'utf8')).trim().split('\n'), ['list', 'keyed', 'model']);
+    }
+    const saved = JSON.parse(await readFile(join(scratch.path, 'committed-settlement.json'), 'utf8'));
+    assert.equal(saved.boundary, 'infer_model_settlement_committed');
+    assert.equal(typeof saved.attemptCid, 'string');
+    const resumed = JSON.parse(await readFile(join(scratch.path, 'resume.json'), 'utf8'));
+    const reopened = JSON.parse(await readFile(join(scratch.path, 'reopen.json'), 'utf8'));
+    assert.equal(resumed.runId, saved.runId);
+    assert.deepEqual(resumed.ref, JSON.parse(await readFile(join(scratch.path, 'run-ref.json'), 'utf8')));
+    assert.deepEqual(reopened, resumed);
+    scratch.passed();
+    return;
+  }
+  const recordCall = name => {
+    if (directRestart) appendFileSync(callsPath, name + '\n');
+  };
   const payload = Buffer.from('%PDF-1.7\nversion-fixed fixture\n');
   const {task, installation: modelInstallation, hostCapacityPolicy} = await mediaInstallation({
     requestBytes: 4096, contentBytes: payload.length, mediaType: 'application/pdf'});
@@ -1536,11 +1575,13 @@ test(`public ${entrance} keyed captured INFER ${description}`, async t => {
   const events = [];
   const value = await capturedListingForOriginalKeyedProgram({deferCapture: true,
     hostConstructed: true, sourceAccountConfiguration: account,
+    onListing: () => recordCall('list'),
     onReadFailure: error => { physicalIssue = error; },
     modelTask: task, hostCapacityPolicy, classification: 'internal', runCaptureContent: true,
     captureFilter: 'name IS NOT NULL',
     readKeyed: async ({requestWire, consumePage, captureContent, chargePage}) => {
       gets++;
+      recordCall('keyed');
       const charge = chargePage(payload);
       const content = await captureContent({bytes: payload, mediaType: 'application/pdf',
         contentCid: `sha256:${createHash('sha256').update(payload).digest('hex')}`});
@@ -1569,11 +1610,11 @@ test(`public ${entrance} keyed captured INFER ${description}`, async t => {
     hostLookupExecutionPolicy: JSON.parse(value.environmentWire).host_policy_profile.lookup_execution,
     modelInstallation: scopedModelInstallation, hostCapacityPolicy,
     llm: {transport: generatedContentModelProviders({root: scratch.path, task, expected: payload,
-      onSend: () => calls++, onFailure: error => { physicalIssue = error; }})},
+      onSend() { calls++; recordCall('model'); }, onFailure: error => { physicalIssue = error; }})},
     authorization: {accountConfiguration: account,
-      reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
+      ...(directRestart ? {} : {reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
         publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-      hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
+      hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}}),
       ...(coldApproval ? {reviewReaders: [userInfo().username]} : {}),
       observe: (event, detail) => events.push({event, detail})}};
   if (scenario !== 'unattested') {
@@ -1633,8 +1674,27 @@ test(`public ${entrance} keyed captured INFER ${description}`, async t => {
       if (previousCertificates !== undefined) setDefaultCACertificates(previousCertificates);
     }
   });
+  if (processCase?.phase === 'start') stopAfterCommittedModelSettlement({
+    stop(boundary, detail, runId) {
+      writeFileSync(join(scratch.path, 'committed-settlement.json'), JSON.stringify({boundary, ...detail, runId}));
+      process.exit(77);
+    },
+  });
   try { await openHost(); }
   catch (error) { assert.fail(inspect(error, {depth: 10, maxStringLength: 2000})); }
+  if (processCase !== undefined && processCase.phase !== 'start') {
+    const ref = JSON.parse(await readFile(join(scratch.path, 'run-ref.json'), 'utf8'));
+    const run = await client.attach(ref);
+    const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)}).catch(error =>
+      assert.fail(inspect({error, events, physicalIssue}, {depth: 8, maxArrayLength: 30})));
+    assert.equal(state.status, 'succeeded', inspect({state, events, physicalIssue}, {depth: 8}));
+    assert.deepEqual(run.ref, ref);
+    const rows = await run.result('r').all();
+    assert.deepEqual(rows, [{name: 'invoice.pdf', outcome: 'ok', value: {reason: null, risk: 'high'}}]);
+    assert.deepEqual([value.listingRequests(), gets, calls], [0, 0, 0]);
+    await writeFile(join(scratch.path, `${processCase.phase}.json`), JSON.stringify({ref: run.ref, runId: state.run_id, rows}));
+    return;
+  }
   const submissionRef = client.newSubmission({nonce: 'original-keyed-model'});
   const submission = client.startSource(JSON.stringify(value.program), {format: 'json', submissionRef});
   if (scenario === 'unattested') {
@@ -1663,6 +1723,11 @@ test(`public ${entrance} keyed captured INFER ${description}`, async t => {
       contentRequests: gets, modelCalls: calls, physicalIssue},
     {depth: 10, maxStringLength: 2000})));
   const originalRef = run.ref;
+  if (processCase?.phase === 'start') {
+    writeFileSync(join(scratch.path, 'run-ref.json'), JSON.stringify(originalRef));
+    await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)});
+    assert.fail('The original Model settlement must stop the test process before publication');
+  }
   let originalRunId;
   if (coldApproval) {
     let checkpoint;

@@ -12,6 +12,10 @@ type RuntimeFixture = {
   clientProgramInstalledManagedRunUsage?: () => readonly bigint[];
 };
 
+const {clientNodeManagedPreparationRetirementContinuation} = await import(new URL(
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as
+  Readonly<{clientNodeManagedPreparationRetirementContinuation: Parameters<typeof managedPreparationRetirementContinuation>[2]}>;
+
 const ok = (value: unknown) => ({$tag: 1, _0: value});
 
 // Actual Host observation/retirement consumers with explicit Core ports. No
@@ -72,7 +76,8 @@ function finalAccountingFixture() {
     }}};
   f.record.computeRuns = new Map([[prepared, run]]);
   f.record.computeLiveRuns = new Set([run]);
-  const continueRetirement = managedPreparationRetirementContinuation(run, f.record);
+  const continueRetirement = managedPreparationRetirementContinuation(
+    run, f.record, clientNodeManagedPreparationRetirementContinuation);
   return {...f, run, first, retiredRead,
     finish() {run.closed = true; return continueRetirement();},
     readCore: () => checked(Reflect.apply(runtime.clientProgramInstalledManagedRunAccounting!, runtime, [value])),

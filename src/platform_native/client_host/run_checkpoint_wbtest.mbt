@@ -117,11 +117,16 @@ fn checkpoint_test_resolve(
   mode : String,
   current : () -> Bool,
   now : () -> String,
+  retire_expired~ : ((
+    NativeClientRunRecord,
+    NativeClientCheckpointRecord,
+    String,
+  ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue])? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   let prefix = "ACTQL_TEST_CLIENT_" + mode + "_"
   let resolution_wire = @env.get_env_var(prefix + "RESOLUTION_WIRE").unwrap()
   let verified_wire = @env.get_env_var(prefix + "VERIFIED_WIRE").unwrap()
-  journal.resolve_effect_checkpoint(
+  journal.resolve_effect_checkpoint_with_operations(
     request,
     epoch_test_crypto(),
     verified_wire,
@@ -145,7 +150,100 @@ fn checkpoint_test_resolve(
     ],
     current,
     now,
+    standalone_journal_access(journal.database),
+    retire_expired~,
   )
+}
+
+///|
+test "Native expired signed answer commits retirement before returning Expired" {
+  let name = "client-checkpoint-expiry-commit"
+  let database = epoch_test_database(name)
+  let (journal, request, waiting) = checkpoint_test_waiting(database, [])
+  let artifact = waiting.checkpoint.unwrap().artifact
+  let marker_namespace = @checkpoint.EXPIRED_CHECKPOINT_REVIEW_NAMESPACE
+  let now = () => "2026-10-11T00:00:00.000Z"
+  let operations = standalone_journal_access(database)
+  let writes = Ref(0)
+  for refuse in [true, false] {
+    let attempted = checkpoint_test_resolve(
+      journal,
+      request,
+      "APPROVE",
+      () => true,
+      now,
+      retire_expired=Some((original, checkpoint, at) => {
+        guard journal.transaction_active &&
+          original.revision == waiting.revision &&
+          checkpoint.artifact == artifact else {
+          return Err(ForeignRun)
+        }
+        writes.val += 1
+        ignore(
+          (operations.insert)(
+            marker_namespace,
+            artifact.checkpoint_cid,
+            @checkpoint.expired_checkpoint_review_marker(artifact),
+          ).unwrap(),
+        )
+        if refuse {
+          return Err(CustodyLost)
+        }
+        let limits = native_checkpoint_limits()
+        let state = @checkpoint.issue_waiting_exit_run_state(
+            checkpoint.state.run_id,
+            at,
+            checkpoint.declared_results,
+            checkpoint.unknown_effects,
+            limits,
+          )
+          .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+          .unwrap()
+        journal.save_with_operations(
+          {
+            ..original,
+            checkpoint: Some({ ..checkpoint, state, updated_at: at, }),
+          },
+          operations~,
+        )
+      }),
+    )
+    if refuse {
+      assert_true(attempted is Err(CustodyLost))
+      assert_true(
+        database.read(marker_namespace, artifact.checkpoint_cid)
+        is Err(@sqlite.NotFound),
+      )
+    } else {
+      assert_true(attempted is Err(Checkpoint(Expired)))
+    }
+  }
+  assert_eq(writes.val, 2)
+  database.close_checked().unwrap()
+  let reopened = epoch_test_database(name)
+  let journal = open_native_client_run_journal(reopened, 8).unwrap()
+  guard journal.lookup(request, true) is Ok(Retained(original)) else {
+    fail("original Run missing after expiry")
+  }
+  assert_eq(original.revision, waiting.revision + 1L)
+  assert_eq(original.checkpoint.unwrap().state.status, @publication.Cancelled)
+  assert_eq(original.checkpoint.unwrap().resume_intent_id, None)
+  assert_eq(
+    reopened.read(marker_namespace, artifact.checkpoint_cid).unwrap().body,
+    @checkpoint.expired_checkpoint_review_marker(artifact),
+  )
+  reopened.begin_immediate().unwrap()
+  reopened
+  .remove_exact(
+    marker_namespace,
+    artifact.checkpoint_cid,
+    0L,
+    @checkpoint.expired_checkpoint_review_marker(artifact),
+  )
+  .unwrap()
+  reopened.commit().unwrap()
+  assert_true(journal.lookup(request, true) is Err(CustodyLost))
+  reopened.close_checked().unwrap()
 }
 
 ///|

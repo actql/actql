@@ -1,4 +1,4 @@
-import {bindNodeResultDelivery} from './result-access.mjs';
+import {bindNodeResultDelivery} from './fixtures/portable-result-access.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mkdtemp, writeFile, rm} from 'node:fs/promises';

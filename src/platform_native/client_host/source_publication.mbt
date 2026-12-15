@@ -262,6 +262,7 @@ fn NativeClientRunJournal::fence_publication_outcome(
   ],
   operations : NativeClientJournalOperationAccess,
   atomic_publication~ : Bool = false,
+  publication_account_current~ : () -> Bool = () => true,
   save_terminal~ : ((NativeClientRunRecord) -> Result[
     Unit,
     NativeClientRunJournalIssue,
@@ -306,6 +307,10 @@ fn NativeClientRunJournal::fence_publication_outcome(
         }
         return Err(CustodyLost)
       }
+      if !atomic_publication && !publication_account_current() {
+        refused = Some(AccessDenied)
+        return Err(ChangedIntent)
+      }
       if atomic_publication {
         self.operation_record = Some(run)
       }
@@ -337,6 +342,12 @@ fn NativeClientRunJournal::fence_publication_outcome(
               return Err(issue)
             }
           Ok(_) => ()
+        }
+        // The combined owner has only staged these rows. Check the current
+        // Account before returning to its outer COMMIT.
+        if !publication_account_current() {
+          refused = Some(AccessDenied)
+          return Err(ChangedIntent)
         }
       }
       Ok(outcome)

@@ -4,11 +4,12 @@ import {
   clientNodeKeepModelSelection,
   clientNodePrepareRecoveredModel,
   clientNodeReuseModelSelection,
+  clientNodeRetainInstalledModelBudget,
 } from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 // Exercise the actual preparation owner through explicit physical ports.
 // These cases issue no operational Ledger, Source read, Model send, or cleanup ACK.
-function fixture({plural = false, failAt, cause} = {}) {
+function fixture({plural = false, failAt, cause, reservationCounts = [17, 17]} = {}) {
   const prepared = {}, request = {}, compiled = {}, definition = {}, scope = {}, calls = [];
   const graphs = [{}, {}], occurrences = [{}, {}], bounds = [{}, {}];
   const restored = {compiled, runDefinition: definition, graph: plural ? Object.freeze(graphs) : graphs[0]};
@@ -27,9 +28,10 @@ function fixture({plural = false, failAt, cause} = {}) {
       assert.strictEqual(graph, graphs[index]); calls.push('original bounds'); return {$tag: 1, _0: bounds[index]};
     },
     clientProgramComposedInferRetainedLimits(value) {
-      assert.ok(bounds.includes(value));
+      const index = bounds.indexOf(value);
+      assert.ok(index >= 0);
       if (failAt === 'bounds') throw cause;
-      return [11n, 12n, 13n, 14n, 15n, 16n, 17n, 18n, 19n];
+      return [11n, 12n, 13n, 14n, 15n, 16n, BigInt(reservationCounts[index]), 18n, 19n];
     },
   };
   let originalModel;
@@ -44,7 +46,8 @@ function fixture({plural = false, failAt, cause} = {}) {
       assert.strictEqual(model.compiled, compiled); assert.strictEqual(model.runDefinition, definition);
       originalModel = model;
       if (plural) {
-        assert.deepEqual(model.budget, {maxReservations: 34, maxHoldings: 36, maxDelegations: 38});
+        assert.deepEqual(model.budget, {maxReservations: reservationCounts[0] + reservationCounts[1],
+          maxHoldings: 36, maxDelegations: 38});
         model.components.forEach((member, index) => {
           assert.strictEqual(member.group, model); assert.strictEqual(member.graph, graphs[index]);
           assert.strictEqual(member.selection, selection.components[index]);
@@ -74,13 +77,20 @@ function fixture({plural = false, failAt, cause} = {}) {
         return model;
       },
       () => moon.clientProgramAcquisitionCount(owner),
-      (count, model) => {
-        assert.equal(count, 1);
-        const projected = moon.clientProgramPreparedComposedInferBounds(model.occurrence, model.graph);
-        const limits = moon.clientProgramComposedInferRetainedLimits(projected._0);
-        model.budget = {readRetainedBytes: limits[2],
-          maxReservations: Number(limits[6]), maxHoldings: Number(limits[7]), maxDelegations: Number(limits[8])};
-      },
+      (count, model) => clientNodeRetainInstalledModelBudget(count, {
+        selected_bounds: () => model.selection.selectedBounds,
+        prepare_bounds: () => {
+          const selection = moon.clientProgramPreparedComposedInferBounds(model.occurrence, model.graph);
+          assert.equal(selection.$tag, 1);
+          return selection._0;
+        },
+        retain_bounds: selected => {model.selectedBounds = selected;},
+        retained_limits: () => moon.clientProgramComposedInferRetainedLimits(model.selectedBounds),
+        read_installation: () => model.originalReadInstallation,
+        capture_plan_available: () => assert.fail('No installed capture plan for this fixture'),
+        source_free_plan_available: () => assert.fail('No installed source-free plan for this fixture'),
+        retain_budget: budget => {model.budget = budget;},
+      }),
       model => preparation.prepareManagedModelRecoveryPlan(moon, owner, request, actualPlan, actualSelection, model),
       value => value.assertRuntimeCurrent());
   }
@@ -122,6 +132,20 @@ test('failed restored budget projection is retained before Scope entry and canno
   for (let attempt = 0; attempt < 2; attempt++) assert.throws(f.open, error => error === cause);
   assert.ok(f.model()); assert.equal(f.calls.filter(value => value === 'same Request Scope').length, 0);
   assert.equal(f.calls.filter(value => value === 'original bounds').length, 1);
+});
+
+test('restored Model group validates its complete original census before issuing a Scope', () => {
+  const max = 2147483647, limit = fixture({plural: true, reservationCounts: [max - 1, 1]});
+  assert.strictEqual(limit.open(), limit.view);
+  assert.equal(limit.model().budget.maxReservations, max);
+  assert(Object.isFrozen(limit.model().budget));
+  const over = fixture({plural: true, reservationCounts: [max, 1]});
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.throws(over.open, {code: 'InstalledModelRecoveryCapacityUnavailable'});
+  }
+  assert.equal(over.calls.filter(call => call === 'original bounds').length, 2);
+  assert.equal(over.calls.filter(call => call === 'same Request Scope').length, 0);
+  assert.deepEqual(over.model().components.map(member => member.budget.maxReservations), [max, 1]);
 });
 
 test('single Model selection retains its exact checked Source coordinates before capture', () => {

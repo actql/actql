@@ -421,7 +421,11 @@ fn bounded_join_step(
               !reserve_slots(state.workspace, 2) {
               return bounded_join_failure(Rows(RowLimit), progress, used + 1)
             }
-            if !charge_node(output.buffer.budget, 1) {
+            if !charge_node(
+                output.buffer.budget,
+                1,
+                storage=Some(estimated_row_storage_bytes(state.names.length())),
+              ) {
               return bounded_join_failure(
                 Capture(CaptureLimit),
                 progress,

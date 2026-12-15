@@ -574,17 +574,6 @@ pub fn client_project_node_query_metadata(
 }
 
 ///|
-extern "js" fn node_query_measure_wire(wire : String) -> Double = "wire => Buffer.byteLength(wire)"
-
-///|
-fn node_query_wire_bytes(wire : String?) -> Double {
-  match wire {
-    None => 0.0
-    Some(wire) => node_query_measure_wire(wire)
-  }
-}
-
-///|
 pub(all) struct NodeQueryExplanationExtent {
   storedBytes : Double
   contextBytes : Double
@@ -601,18 +590,25 @@ pub fn client_node_query_explanation_extent(
   context : String?,
   template : String?,
   attempts : String?,
+  measure_wire : (String) -> Double,
 ) -> NodeQueryExplanationExtent {
-  let context_bytes = node_query_wire_bytes(context)
-  let template_bytes = node_query_wire_bytes(template)
+  fn wire_bytes(wire : String?) -> Double {
+    match wire {
+      None => 0.0
+      Some(wire) => measure_wire(wire)
+    }
+  }
+  let context_bytes = wire_bytes(context)
+  let template_bytes = wire_bytes(template)
   let header = if context_bytes > 0.0 { 206.0 } else { 142.0 }
   let stored = header +
-    node_query_wire_bytes(Some(definition)) +
-    node_query_wire_bytes(compiled) +
-    node_query_wire_bytes(plan) +
-    node_query_wire_bytes(facts) +
+    wire_bytes(Some(definition)) +
+    wire_bytes(compiled) +
+    wire_bytes(plan) +
+    wire_bytes(facts) +
     context_bytes +
     template_bytes +
-    node_query_wire_bytes(attempts)
+    wire_bytes(attempts)
   {
     storedBytes: stored,
     contextBytes: context_bytes,

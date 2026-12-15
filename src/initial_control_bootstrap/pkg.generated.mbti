@@ -6,6 +6,8 @@ pub fn admit_fresh_canonical_publication(() -> CanonicalRootEntry?, (String) -> 
 
 pub fn admit_fresh_canonical_root(() -> CanonicalRootEntry?, String, Bool, Bool, String, Bool, FixedArray[String]) -> Bool
 
+pub fn admit_ordinary_asset_entry(Double) -> Bool
+
 pub fn admit_selected_local_input(Int32, (String) -> Bool, (String, String) -> Bool, () -> Bool) -> Bool
 
 pub fn admit_selected_local_installation(Int32, (String) -> Bool, () -> Int32) -> Bool
@@ -22,6 +24,8 @@ pub fn create_host_input_snapshot((String) -> Double, () -> Unit) -> HostInputSn
 
 pub fn create_node_startup() -> NodeStartup
 
+pub fn create_ordinary_asset_budget() -> OrdinaryAssetBudget
+
 pub fn create_startup_inventory_budget(Double, Double, Double, Double, Double) -> StartupInventoryBudget
 
 pub fn declare_startup_envelope(Double, Bool, (String) -> Double, (Double, Double, Double, Double, Double, Double) -> Unit) -> Bool
@@ -33,6 +37,8 @@ pub fn is_host_input_root(Bool, () -> Bool, () -> Bool, () -> Bool) -> Bool
 pub fn match_ordinary_startup_declaration((String, String) -> Bool, () -> Bool) -> Bool
 
 pub fn match_startup_environment((String) -> Bool, ((Double, Double, (Double) -> Bool) -> Bool) -> Bool) -> Bool
+
+pub fn read_ordinary_asset(Bool, Double, (Double) -> Double, (Double) -> Unit) -> Double
 
 pub fn read_startup_image_extent(Double, (Double, Double) -> Double, (Double, Double) -> Unit) -> Bool
 
@@ -86,6 +92,9 @@ pub fn NodeStartup::retire_journal(Self) -> Unit
 pub fn NodeStartup::retire_mock_model(Self) -> Unit
 pub fn NodeStartup::retire_selected_host(Self) -> Unit
 pub fn NodeStartup::selected_host_current(Self, () -> Bool) -> Bool
+
+type OrdinaryAssetBudget
+pub fn OrdinaryAssetBudget::retain_text(Self, Double) -> Bool
 
 type StartupInventoryBudget
 pub fn StartupInventoryBudget::charge_dependencies(Self, Double) -> Bool

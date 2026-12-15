@@ -29,6 +29,7 @@ import {
   "actql/actql/effect_application" @effect,
   "actql/actql/remote_transfer" @transfer,
   "moonbitlang/core/encoding/utf8",
+  "actql/actql/initial_control_bootstrap" @startup,
   "actql/actql/model_execution" @model,
   "actql/actql/client_local_host",
   "actql/actql/canonical_json" @identity,
