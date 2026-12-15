@@ -3818,6 +3818,8 @@ pub fn node_model_observe_egress(NodeModelPreparationValue, Bool, NodeModelPrepa
 
 pub fn node_model_physical_original_current(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> Bool
 
+pub fn node_model_prepare_combined_selection(FixedArray[NodeModelPreparationValue], Int32, () -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit, (FixedArray[NodeModelPreparationValue], NodeModelPreparationValue) -> Unit, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
 pub fn node_model_prepare_durable_binding(Bool, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
 pub fn node_model_prepare_live(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Int32, Bool, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit, (Bool, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue
