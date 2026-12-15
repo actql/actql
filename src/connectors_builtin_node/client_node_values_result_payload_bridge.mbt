@@ -215,25 +215,30 @@ fn prepare_node_values_result_payload(
     Err(issue) => return Err(Request(issue))
   }
   guard output.content_cid() is Ok(digest) else { return Err(ForeignOriginal) }
-  let limits = node_committed_result_limits()
-  guard @publication.publication_index_scope_storage_key(
-      context.namespace_id,
-      context.authority_scope_cid,
-      context.run_definition_cid,
-      limits.wire_bytes,
-      limits.nodes,
-      limits.depth,
-    )
-    is Ok(index_key) &&
-    @payload.PublicationResultStagingRecord::prepare(
-      context.run_definition_cid,
-      @payload.publication_payload_request_attempt(request),
-      material,
-      index_key,
-      @payload.publication_payload_request_max_bytes(request),
-    )
-    is Ok(staging) else {
-    return Err(ForeignOriginal)
+  let staging = if publisher.reclaims_unpublished_results() {
+    let limits = node_committed_result_limits()
+    guard @publication.publication_index_scope_storage_key(
+        context.namespace_id,
+        context.authority_scope_cid,
+        context.run_definition_cid,
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      )
+      is Ok(index_key) &&
+      @payload.PublicationResultStagingRecord::prepare(
+        context.run_definition_cid,
+        @payload.publication_payload_request_attempt(request),
+        material,
+        index_key,
+        @payload.publication_payload_request_max_bytes(request),
+      )
+      is Ok(staging) else {
+      return Err(ForeignOriginal)
+    }
+    Some(staging)
+  } else {
+    None
   }
   prepare_node_publication_payload(
     request,
@@ -252,7 +257,7 @@ fn prepare_node_values_result_payload(
       .map_err(issue => Request(issue))
     }),
     accept,
-    result_staging=Some(staging),
+    result_staging=staging,
   )
 }
 

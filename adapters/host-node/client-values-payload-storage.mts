@@ -480,7 +480,6 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
     return Object.freeze({
       async writeResult(limits: WireLimits, signal?: AbortSignal) {
         const staging = reserveCapacity();
-        if (staging === undefined) return fail();
         let area: Area | undefined;
         try {
           startWriting();
