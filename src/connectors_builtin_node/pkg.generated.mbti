@@ -6794,7 +6794,7 @@ pub fn client_record_node_values_debug_boundary(ClientNodeValuesPhysicalClaim, @
 
 pub fn client_record_stopped_node_target_read_resume(@journal.Journal, ClientNodeTargetReadResume, ((ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]) -> Result[Unit, ClientNodeEffectResolutionIssue], () -> Int64, Bool, Bool) -> Result[Bool, ClientNodeEffectResolutionIssue]
 
-pub fn client_recover_node_approved_continuations(ClientNodeCheckpointClock, String, Bool, ClientNodeApprovedRecoveryPorts) -> Unit
+pub fn client_recover_node_approved_continuations(ClientNodeCheckpointClock, Double, Bool, ClientNodeApprovedRecoveryPorts) -> Unit
 
 pub fn client_recover_node_effect_progress(ClientNodeEffectOpenedResume, @run_publication.EffectPreviewIdentity, String, String, FixedArray[FixedArray[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[ClientNodeRecoveredEffectProgress, @effect_application.EffectRecoveredClaimIssue]
 
@@ -9284,7 +9284,7 @@ pub fn ClientNodeCheckpointClock::client_stop_node_checkpoint_clock(Self) -> Uni
 pub fn ClientNodeCheckpointClock::is_stopped(Self) -> Bool
 
 pub(all) struct ClientNodeCheckpointClockPorts {
-  utc_now : () -> String
+  sample_wall : () -> ClientNodeCheckpointInstant
   monotonic_ms : () -> Double
   timer : (Double, () -> Unit) -> () -> Unit
   retire_models : (String) -> Double
@@ -9292,6 +9292,11 @@ pub(all) struct ClientNodeCheckpointClockPorts {
   recover_models : () -> Unit
   model_lease_ms : () -> Double
   report_model_failure : (@journal.HostError) -> Unit
+}
+
+pub(all) struct ClientNodeCheckpointInstant {
+  utc : String
+  wall_ms : Double
 }
 
 pub(all) struct ClientNodeCheckpointReplacementInput {

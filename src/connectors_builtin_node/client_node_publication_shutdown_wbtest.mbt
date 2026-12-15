@@ -6,7 +6,7 @@ extern "js" fn reject_checkpoint_cleanup_test(
 ///|
 fn new_checkpoint_lifecycle_test_clock() -> ClientNodeCheckpointClock {
   client_new_node_checkpoint_clock({
-    utc_now: () => "1970-01-01T00:00:00.000Z",
+    sample_wall: () => { utc: "1970-01-01T00:00:00.000Z", wall_ms: 0.0, },
     monotonic_ms: () => 0.0,
     timer: (_, _) => () => (),
     retire_models: _ => 1.0,

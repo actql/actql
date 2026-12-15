@@ -8410,9 +8410,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type CheckpointRecoveryPage = Readonly<{next: string; effects: readonly CheckpointRecoveryCandidate[];
       targets: readonly CheckpointRecoveryCandidate[]; models: readonly CheckpointRecoveryCandidate[];
       waiting_reviews: readonly CheckpointRecoveryCandidate[]}>;
+    type CheckpointInstant = Readonly<{utc: string; wall_ms: number}>;
+    const sampleCheckpointWall = (): CheckpointInstant => {
+      const instant = new Date();
+      return {utc: instant.toISOString(), wall_ms: instant.getTime()};
+    };
     const clockRuntime = moon as Readonly<{
       clientNewNodeCheckpointClock(ports: Readonly<{
-        utc_now: () => string; monotonic_ms: () => number; timer: EffectRetirementPorts['timer'];
+        sample_wall: () => CheckpointInstant; monotonic_ms: () => number; timer: EffectRetirementPorts['timer'];
         retire_models: (utc: string) => number; recover_sources: () => void;
         recover_models: () => void; model_lease_ms: () => number; report_model_failure: (cause: unknown) => void;
       }>): object;
@@ -8420,7 +8425,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientScheduleNodeRunRecovery(clock: object, runDefinitionCid: string, at: number, resume: RecoveryWake): void;
       clientScheduleNodeModelRecovery(clock: object, at: number): void;
       clientNodeCheckpointRetryAt(at: number, leaseMs: number, leaseExpiresAt: number): number;
-      clientRecoverNodeApprovedContinuations(clock: object, utc: string, recoverEffects: boolean, ports: Readonly<{
+      clientRecoverNodeApprovedContinuations(clock: object, observedAt: number, recoverEffects: boolean, ports: Readonly<{
         read_page(after: string, waiting: (candidates: readonly CheckpointRecoveryCandidate[],
           close: (target: ModelResumeTarget) => void) => void): CheckpointRecoveryPage;
         schedule_model: (at: number) => void;
@@ -8436,7 +8441,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }>): Promise<void>;
     }>;
     const checkpointClock = clockRuntime.clientNewNodeCheckpointClock({
-      utc_now: now,
+      sample_wall: sampleCheckpointWall,
       monotonic_ms: () => performance.now(),
       timer: effectRetirementPorts.timer,
       retire_models: retireModelOriginalsPage,
@@ -8465,8 +8470,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint, after: string,
           includeModel: boolean, access: object): unknown;
       }>;
-      const at = now();
-      clockRuntime.clientRecoverNodeApprovedContinuations(checkpointClock, at, recoverEffects, {
+      const {utc: at, wall_ms: observedAt} = sampleCheckpointWall();
+      clockRuntime.clientRecoverNodeApprovedContinuations(checkpointClock, observedAt, recoverEffects, {
         read_page(after, waiting) {
           const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
           workspace.begin(work);
