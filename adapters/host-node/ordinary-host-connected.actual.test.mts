@@ -145,6 +145,76 @@ test('named Results commit their own publication originals and share the same sc
   }
 });
 
+test('ordinary Local publication refuses a reservation one byte larger than its sealed Result', async t => {
+  const directory = await mkdtemp(join(await fs.realpath(tmpdir()), 'actql-publication-payload-size-'));
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(directory, stateDirectory, journalDatabaseFile);
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
+  function snapshot() {
+    using database = new DatabaseSync(path, {readOnly: true});
+    return {
+      results: database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('public_index', 'committed_result') ORDER BY namespace, record_key`).all(),
+      reservations: database.prepare(`SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
+        WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all(),
+    };
+  }
+  const prepare = DatabaseSync.prototype.prepare;
+  let armed = false, refused = 0, verified = false;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    const statement = prepare.call(this, sql);
+    if (sql !== localSqliteFormat.readReservation || this.location('main') !== path) return statement;
+    const database = this;
+    const get = statement.get;
+    t.mock.method(statement, 'get', function(this: StatementSync, ...args: Parameters<StatementSync['get']>) {
+      const row = Reflect.apply(get, this, args);
+      const [parameters] = args;
+      if (!armed || refused !== 0 || row === undefined || parameters === null ||
+          typeof parameters !== 'object' || !('?1' in parameters) || parameters['?1'] !== 'publication_payload' ||
+          !('?2' in parameters) || typeof parameters['?2'] !== 'string') return row;
+      const staged = prepare.call(database, `SELECT 1 AS staged FROM actql_records AS payload
+        WHERE payload.namespace = 'publication_payload' AND payload.record_key = ?
+          AND json_extract(CAST(payload.body AS TEXT), '$.state') = 'sealed'
+          AND EXISTS (SELECT 1 FROM actql_records AS staging
+            WHERE staging.namespace = 'publication_result_staging' AND staging.record_key = payload.record_key)`)
+        .get(parameters['?2']);
+      if (staged === undefined) return row;
+      const bytes = row.reserved_bytes;
+      assert(typeof bytes === 'bigint' || typeof bytes === 'number');
+      refused++;
+      return {...row, reserved_bytes: typeof bytes === 'bigint' ? bytes + 1n : bytes + 1};
+    });
+    return statement;
+  });
+  let client: Awaited<ReturnType<typeof open>> | undefined;
+  t.after(async () => {
+    try {await client?.close();}
+    finally {
+      if (verified) await rm(directory, {recursive: true});
+      else t.diagnostic(`Result reservation fixture retained at ${directory}`);
+    }
+  });
+  client = await open();
+  const sibling = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+  assert.equal((await sibling.wait()).status, 'succeeded');
+  const original = snapshot();
+  assert.equal(original.reservations.length, 1);
+  armed = true;
+  const rejected = await client.startSource('SELECT 23 AS id |> RESULT other;', {format: 'aql'});
+  const failure = await rejected.wait({signal: AbortSignal.timeout(15000)});
+  assert.equal(refused, 1);
+  assert.equal(failure.result_available, false);
+  assert.deepEqual(snapshot().results, original.results);
+  assert.equal(failure.status, 'failed');
+  await client.close();
+  client = await open();
+  const restored = await client.attach(sibling.ref);
+  assert.deepEqual(await restored.result('answer').all(), [{id: 19}]);
+  await assert.rejects((await client.attach(rejected.ref)).result('other').all(), {code: 'ResultUnavailable'});
+  assert.deepEqual(snapshot(), original);
+  verified = true;
+});
+
 test('a cold Local delivery lookup refuses an attempt from another Run', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-delivery-attempt-run-'));
   t.after(() => rm(directory, {recursive: true, force: true}));

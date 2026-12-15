@@ -61,6 +61,7 @@ priv enum NodeValuesPublicationCommitState {
     @publication.CommittedPublicationConfirmation,
     @publication_host.ClientJournalPhysicalWritePlan?,
   )
+  Refused(NodeCommittedPublication, ClientNodePublicationWriteIssue)
   Confirmed(NodeCommittedPublication)
   Failed(@node_journal.HostError)
 }
@@ -99,8 +100,9 @@ pub fn client_fail_node_values_publication_commit(
   commit : NodeValuesPublicationCommit,
   cause : @node_journal.HostError,
 ) -> Unit {
-  if !(commit.state is Uncertain(_, _, _)) {
-    commit.state = Failed(cause)
+  match commit.state {
+    Uncertain(_, _, _) | Refused(_, _) => ()
+    _ => commit.state = Failed(cause)
   }
 }
 
@@ -378,6 +380,7 @@ fn NodeCommittedPublication::apply(
   run_write? : @publication_host.ClientJournalPhysicalWritePlan,
   effect_inputs? : NodeEffectSourcePublicationInputs,
   observe_unknown? : () -> Unit,
+  observe_refused? : (ClientNodePublicationWriteIssue) -> Unit,
 ) -> Result[
   @publication.CommittedPublicationAcknowledgement,
   ClientNodePublicationWriteIssue,
@@ -385,7 +388,7 @@ fn NodeCommittedPublication::apply(
   let staged_effect_inputs : Ref[
     FixedArray[@publication_host.ClientJournalPhysicalRow],
   ] = Ref([])
-  let physical_unknown = Ref(false)
+  let physical_outcome : Ref[@node_sqlite.NodeSqliteWriteOutcome?] = Ref(None)
   let result = plan.commit(
     node_committed_publication_issue,
     IndexConflict,
@@ -452,7 +455,7 @@ fn NodeCommittedPublication::apply(
           )
         }
       })
-      physical_unknown.val = written is @node_sqlite.ScopeCommitUnknown(_)
+      physical_outcome.val = Some(written)
       node_publication_sqlite_outcome(written, @publication.CommitReported)
     },
     compare => {
@@ -482,8 +485,14 @@ fn NodeCommittedPublication::apply(
       })
     },
   )
-  if result is Err(_) && physical_unknown.val && observe_unknown is Some(retain) {
-    retain()
+  if result is Err(issue) {
+    match physical_outcome.val {
+      Some(@node_sqlite.ScopeCommitUnknown(_)) if observe_unknown
+        is Some(retain) => retain()
+      Some(@node_sqlite.ScopeWriteRefused(_)) if observe_refused is Some(retain) =>
+        retain(issue)
+      _ => ()
+    }
   }
   result
 }
@@ -629,6 +638,7 @@ fn apply_node_local_publication_commit(
             observe_unknown=() => {
               commit.state = Uncertain(original, expected, run_write)
             },
+            observe_refused=issue => commit.state = Refused(original, issue),
           )
         })
         .bind(acknowledgement => {
@@ -1319,6 +1329,8 @@ pub fn client_confirm_node_local_publication(
           node_publication_coded_error("PublicationCommitObservationPending"),
         ),
       )
+    Refused(_, _) if publication_account_refused() =>
+      return Ok(node_values_publication_observation_absent())
     Failed(cause) =>
       if publication_account_refused() {
         // The Account check refused before the durable write. There is no
@@ -1327,7 +1339,8 @@ pub fn client_confirm_node_local_publication(
       } else {
         return Err(HostFailure(cause))
       }
-    Uncertain(original, _, _) | Confirmed(original) => original
+    Refused(original, _) | Uncertain(original, _, _) | Confirmed(original) =>
+      original
   }
   let scope = original.scope
   if namespace_id != scope.namespace_id ||
@@ -1337,6 +1350,30 @@ pub fn client_confirm_node_local_publication(
   }
   current()
   authorize_return()
+  if commit.state is Refused(_, failure) {
+    // Even a refused Write can have found another publication at this key.
+    // Release the unpublished original only after a current Read proves absence.
+    return original
+      .inspect(store, current, loan => {
+        if loan.matches(
+            @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+            original.key,
+            None,
+          ) &&
+          original.payloads
+          .iter()
+          .all(payload => {
+            payload.with_staging((namespace_name, key, revision, body) => {
+              loan.matches(namespace_name, key, Some({ revision, body, }))
+            })
+          }) {
+          Ok(())
+        } else {
+          Err(failure)
+        }
+      })
+      .map(_ => node_values_publication_observation_absent())
+  }
   if commit.state is Uncertain(_, expected, run_write) {
     return original
       .inspect(store, current, loan => {
