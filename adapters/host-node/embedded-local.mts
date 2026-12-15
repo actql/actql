@@ -136,7 +136,14 @@ type ManagedRunContracts = Readonly<{
 type InstalledContractArgs = [admission: unknown, values: string, fragment: string | undefined, ordered: string | undefined];
 type OriginalQueryRuntime = Parameters<typeof import('./original-query-preparation.mjs').prepareOriginalSourceQuery>[0]['moon'];
 type InstalledSequenceAdmission = Parameters<NonNullable<OriginalQueryRuntime['clientProgramPrepareLocalQueryRequirement']>>[3];
+type InstalledRunCapacity = Readonly<{
+  planningWork: number; attempts: number; holdings: number;
+  transferBytes: bigint; retainedBytes: bigint; executionBytes: bigint;
+}>;
 type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & OriginalQueryRuntime & SourceEffectRuntime & CaptureInventoryRuntime & Readonly<{
+  clientNodeProjectInstalledRunCapacity(limits: unknown, current: () => void): InstalledRunCapacity;
+  clientNodeProjectInstalledModelCapacity(limits: unknown, current: () => void,
+    retainBudget: (budget: ModelReadBudget) => void): InstalledRunCapacity;
   clientProgramDirectSourceCoordinates?(prepared: object): unknown;
   clientProgramInstalledEffectManagedPlanRequirements?(plan: unknown): unknown;
   clientProgramInstalledManagedRunRequirements?(prepared: object, declarations: readonly unknown[],
@@ -1244,16 +1251,13 @@ export function readSourceManagedEffectRunRequirements(originals: HostStartupOri
     throw clientOperationError('NodeManagedRunAdmissionUnavailable');
   }
   const limits = moon.clientProgramInstalledEffectManagedPlanRequirements(operationPlan);
-  if (!Array.isArray(limits) || limits.length !== 6 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n) ||
-      limits.slice(0, 3).some(value => value > 2147483647n)) throw clientOperationError('InvalidHostRuntimeResult');
-  assertSourceManagedHostPreparation(originals);
-  originalSourceManagedHostRequest(originals, checkedPrepared);
-  if (installation.computeRuns?.get(checkedPrepared) !== run || run.closed || run.operationPlan !== operationPlan) {
-    throw clientOperationError('ForeignInstalledEffectManagedRun');
-  }
-  return Object.freeze({planningWork: Number(limits[0]), attempts: Number(limits[1]),
-    holdings: Number(limits[2]), transferBytes: limits[3], retainedBytes: limits[4], executionBytes: limits[5]});
+  return moon.clientNodeProjectInstalledRunCapacity(limits, () => {
+    assertSourceManagedHostPreparation(originals);
+    originalSourceManagedHostRequest(originals, checkedPrepared);
+    if (installation.computeRuns?.get(checkedPrepared) !== run || run.closed || run.operationPlan !== operationPlan) {
+      throw clientOperationError('ForeignInstalledEffectManagedRun');
+    }
+  });
 }
 
 function readSourceManagedRunRequirementsOwned(originals: HostStartupOriginals, checkedPrepared: object) {
@@ -1318,20 +1322,14 @@ function readSourceManagedRunRequirementsOwned(originals: HostStartupOriginals, 
     transferBytes, executionBytes,
     prepareInstalledSequenceContractOriginal(originals).admission,
     contracts.values, contracts.expression, contracts.ordered]));
-  if (!Array.isArray(limits) || limits.length !== 6 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n) ||
-      limits.slice(0, 3).some(value => value > 2147483647n)) {
-    throw clientOperationError('InvalidHostRuntimeResult');
-  }
-  assertSourceManagedHostPreparation(originals);
-  originalSourceManagedHostRequest(originals, checkedPrepared);
-  if (projectSources === undefined) retained!.view!.originalsForRuntime(moon);
-  else if (readInstalledProjectSourcePreparation(originals) !== projectSources) {
-    throw clientOperationError('ForeignInstalledProjectSourcePreparation');
-  }
-  return Object.freeze({planningWork: Number(limits[0]), attempts: Number(limits[1]),
-    holdings: Number(limits[2]), transferBytes: limits[3],
-    retainedBytes: limits[4], executionBytes: limits[5]});
+  return moon.clientNodeProjectInstalledRunCapacity(limits, () => {
+    assertSourceManagedHostPreparation(originals);
+    originalSourceManagedHostRequest(originals, checkedPrepared);
+    if (projectSources === undefined) retained!.view!.originalsForRuntime(moon);
+    else if (readInstalledProjectSourcePreparation(originals) !== projectSources) {
+      throw clientOperationError('ForeignInstalledProjectSourcePreparation');
+    }
+  });
 }
 
 // Original immutable installed context for the funded ordinary preparation
@@ -1873,16 +1871,10 @@ export function readManagedComputeRunRequirements(originals: HostStartupOriginal
     prepareInstalledSequenceContractOriginal(originals).admission,
     contracts.values, contracts.expression, contracts.ordered));
   }
-  if (!Array.isArray(limits) || limits.length !== 6 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n) ||
-      limits.slice(0, 3).some(value => value > 2147483647n)) {
-    throw clientOperationError('InvalidHostRuntimeResult');
-  }
-  assertSourceManagedHostPreparation(originals);
-  originalSourceManagedHostRequest(originals, checkedPrepared);
-  return Object.freeze({planningWork: Number(limits[0]), attempts: Number(limits[1]),
-    holdings: Number(limits[2]), transferBytes: limits[3],
-    retainedBytes: limits[4], executionBytes: limits[5]});
+  return moon.clientNodeProjectInstalledRunCapacity(limits, () => {
+    assertSourceManagedHostPreparation(originals);
+    originalSourceManagedHostRequest(originals, checkedPrepared);
+  });
 }
 
 // Only the same Host's nominal checked Content preparation can project these
@@ -1897,15 +1889,10 @@ export function readLocalContentRunRequirements(originals: HostStartupOriginals,
   }
   checked(moon.clientProgramInstalledManagedKeyedContentCheckPreparation(selected, prepared));
   const limits = moon.clientProgramInstalledManagedKeyedContentRequirements(selected);
-  if (!Array.isArray(limits) || limits.length !== 6 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n) ||
-      limits.slice(0, 3).some(value => value > 2147483647n)) {
-    throw clientOperationError('InvalidHostRuntimeResult');
-  }
-  assertSourceManagedHostPreparation(originals);
-  originalSourceManagedHostRequest(originals, prepared);
-  return Object.freeze({planningWork: Number(limits[0]), attempts: Number(limits[1]),
-    holdings: Number(limits[2]), transferBytes: limits[3], retainedBytes: limits[4], executionBytes: limits[5]});
+  return moon.clientNodeProjectInstalledRunCapacity(limits, () => {
+    assertSourceManagedHostPreparation(originals);
+    originalSourceManagedHostRequest(originals, prepared);
+  });
 }
 
 // Mock preparation remains a distinct operational purpose on the same Host.
@@ -1929,21 +1916,10 @@ export function readLocalMockModelRunRequirements(originals: HostStartupOriginal
     asset('spec/contracts/actql-query-process-evidence.json'), documentBytes, documentBytes,
     prepareInstalledSequenceContractOriginal(originals).admission,
     contracts.values, contracts.expression, contracts.ordered);
-  if (!Array.isArray(limits) || limits.length !== 15 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n) ||
-      [...limits.slice(0, 3), ...limits.slice(12)].some(value => value > 2147483647n)) {
-    throw clientOperationError('InvalidHostRuntimeResult');
-  }
-  assertSourceManagedHostPreparation(originals);
-  originalSourceManagedHostRequest(originals, prepared);
-  // The same retained record is populated before the Resource original is
-  // issued; a second quote cannot substitute another compiled preparation.
-  model.budget = Object.freeze({bootstrapRetainedBytes: limits[6], bootstrapExecutionBytes: limits[7],
-    readRetainedBytes: limits[8], readExecutionBytes: limits[9],
-    modelRetainedBytes: limits[10], modelExecutionBytes: limits[11],
-    maxReservations: Number(limits[12]), maxHoldings: Number(limits[13]), maxDelegations: Number(limits[14])});
-  return Object.freeze({planningWork: Number(limits[0]), attempts: Number(limits[1]),
-    holdings: Number(limits[2]), transferBytes: limits[3], retainedBytes: limits[4], executionBytes: limits[5]});
+  return moon.clientNodeProjectInstalledModelCapacity(limits, () => {
+    assertSourceManagedHostPreparation(originals);
+    originalSourceManagedHostRequest(originals, prepared);
+  }, budget => {model.budget = budget;});
 }
 
 // Called only by the selected Source Root's captured namespace operation,

@@ -705,6 +705,10 @@ pub fn client_node_prepare_keyed_run_journal_page(@run_publication_host.ClientKe
 
 pub fn client_node_project_debug_resume_reply(String, Double, () -> NodeLocalDebugResumeDispatch, () -> Unit, () -> NodeLocalDebugResumeReply, (NodeLocalDebugResumeReply) -> NodeLocalDebugResumeDelivery, Int32, Int32, Int32) -> NodeLocalDebugResumeDelivery
 
+pub fn client_node_project_installed_model_capacity(NodeInstalledCapacityValue, () -> Unit, (NodeInstalledModelBudget) -> Unit) -> NodeInstalledRunCapacity
+
+pub fn client_node_project_installed_run_capacity(NodeInstalledCapacityValue, () -> Unit) -> NodeInstalledRunCapacity
+
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
 
 pub fn client_node_query_debug_inspection(Bool, () -> Bool, () -> Bool, () -> Bool) -> NodeQueryDebugInspection
@@ -10394,6 +10398,12 @@ type NodeInspectOriginal
 type NodeInspectProjection
 
 type NodeInspectValue
+
+type NodeInstalledCapacityValue
+
+type NodeInstalledModelBudget
+
+type NodeInstalledRunCapacity
 
 type NodeKeyedJournalUsage
 

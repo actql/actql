@@ -3,6 +3,14 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
 
+const {clientNodeProjectInstalledRunCapacity, clientNodeProjectInstalledModelCapacity} =
+  await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+    import.meta.url).href) as {
+      clientNodeProjectInstalledRunCapacity(values: unknown, current: () => void): object;
+      clientNodeProjectInstalledModelCapacity(values: unknown, current: () => void,
+        retainBudget: (budget: object) => void): object;
+    };
+
 const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
 const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
 type LocatedNode = {start: number; end: number};
@@ -48,6 +56,7 @@ function requirements(mode: unknown) {
   const run: {prepared: object; runtime: object | undefined; closed: boolean; preparedSequences?: object} =
     {prepared, runtime: undefined, closed: false};
   const moon = {
+    clientNodeProjectInstalledRunCapacity,
     clientProgramInstalledManagedRunRequirements() {assert.fail('No raw fallback');},
     clientProgramInstalledManagedRunIssueIsUnsupported: () => false,
     clientProgramPrepareInstalledManagedSourceFreeWithContracts(...args: unknown[]) {
@@ -99,4 +108,41 @@ test('source-free quote refuses a missing or non-Boolean original mode before co
     assert.deepEqual(f.calls, []);
     assert.equal(f.run.preparedSequences, undefined);
   }
+});
+
+test('installed capacity projection preserves count bounds and arbitrary original byte values', () => {
+  const byteCount = 9223372036854775808n;
+  const values = [2147483647n, 2n, 3n, byteCount, 5n, 6n];
+  let checks = 0;
+  const quote = clientNodeProjectInstalledRunCapacity(values, () => {checks++;});
+  assert.deepEqual(quote, {planningWork: 2147483647, attempts: 2, holdings: 3,
+    transferBytes: byteCount, retainedBytes: 5n, executionBytes: 6n});
+  assert(Object.isFrozen(quote));
+  assert.equal(checks, 1);
+
+  for (const invalid of [[2147483648n, ...values.slice(1)], [1, ...values.slice(1)], values.slice(1)]) {
+    assert.throws(() => clientNodeProjectInstalledRunCapacity(invalid, () => {checks++;}),
+      {code: 'InvalidHostRuntimeResult'});
+  }
+  assert.equal(checks, 1);
+});
+
+test('the original is rechecked before retaining the exact Model budget', () => {
+  const values = [1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n, 9n, 10n, 11n, 12n, 13n, 14n, 2147483647n];
+  const cause = new Error('original closed');
+  let budget: object | undefined;
+  const retain = (original: object) => {budget = original;};
+  assert.throws(() => clientNodeProjectInstalledModelCapacity(values, () => {throw cause;}, retain),
+    error => error === cause);
+  assert.equal(budget, undefined);
+  const invalid = [...values.slice(0, 14), 2147483648n];
+  assert.throws(() => clientNodeProjectInstalledModelCapacity(invalid, () => {throw cause;}, retain),
+    {code: 'InvalidHostRuntimeResult'});
+  const quote = clientNodeProjectInstalledModelCapacity(values, () => assert.equal(budget, undefined), retain);
+  assert.deepEqual(budget, {bootstrapRetainedBytes: 7n, bootstrapExecutionBytes: 8n,
+    readRetainedBytes: 9n, readExecutionBytes: 10n, modelRetainedBytes: 11n, modelExecutionBytes: 12n,
+    maxReservations: 13, maxHoldings: 14, maxDelegations: 2147483647});
+  assert(Object.isFrozen(budget));
+  assert.deepEqual(quote, {planningWork: 1, attempts: 2, holdings: 3, transferBytes: 4n,
+    retainedBytes: 5n, executionBytes: 6n});
 });
