@@ -4,7 +4,9 @@ import test from 'node:test';
 import {parse} from 'acorn';
 import {createModelPreparationControls} from '../host-common/runtime-model-preparation-control.mjs';
 import {openNodeComposedInferProvider} from './infer-operation.mjs';
-import {clientNodePrepareLiveModel, clientNodeSelectModelGroup} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {clientNodePrepareLiveModel, clientNodeSelectModelGroup,
+  clientNodeValidateInstalledModelCaptureSource, clientNodeSelectInstalledModelCaptureModule}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 // Actual Host constructor with explicit Core/current/installation ports.
 // This does not issue Common originals or prove physical constructor backing.
@@ -36,7 +38,7 @@ const budgetNode = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).
 assert(budgetNode);
 const budgetSource = source.slice(budgetNode.start, budgetNode.end);
 function fixture({count = 0, timed = false, refuseCapture, expire = false, missingModule = false,
-  serialized = false, expirePrefix = false, missingPrefix = false, physical = false, missingPhysical = false, missingProvider = false, expireProvider = false, expireComponent = false, missingComponent = false, facadeBindings = false, missingSelectorPort, absentSourceRef = false, throwSelector = false, selectorCause, native = false, nativeChange, missingNativeModule = false, sourceKinds = ['query', 'query']} = {}) {
+  serialized = false, expirePrefix = false, missingPrefix = false, physical = false, missingPhysical = false, missingProvider = false, expireProvider = false, expireComponent = false, missingComponent = false, facadeBindings = false, missingSelectorPort, absentSourceRef = false, throwSelector = false, selectorCause, native = false, nativeChange, missingNativeModule = false, sourceAmounts, sourceKinds = ['query', 'query']} = {}) {
   const parent = {}, input = {}, prepared = {}, request = {}, compilation = {}, module = {}, plan = {};
   const graph = {}, occurrence = {}, bounds = {}, q = {}, admission = {}, initialControl = {};
   const declarations = [{}, {}], provider = {}, sourceRef = 'fixture/transfers', selectedSource = {};
@@ -114,6 +116,7 @@ function fixture({count = 0, timed = false, refuseCapture, expire = false, missi
   if (count === 1 && !serialized) model.selection = Object.freeze({graph, occurrence, provider: {}});
   model.control = control;
   const moon = {
+    clientNodeValidateInstalledModelCaptureSource, clientNodeSelectInstalledModelCaptureModule,
     clientProgramComposedInferLocalProvider(actualOccurrence, _open, _issue, _retain, _cleanup, actualPrefix) {
       assert.strictEqual(actualOccurrence, occurrence); assert.strictEqual(actualPrefix, inputPrefix);
       calls.push('component provider');
@@ -229,7 +232,7 @@ function fixture({count = 0, timed = false, refuseCapture, expire = false, missi
     if (expireProvider) current = false;
     return Object.freeze(native ? {nativeSource:Object.freeze({sourceRef,schema:'main',table:'records',
       contracts:Object.freeze(['native-query','native-evidence','native-receipts']),...nativeChange}),
-      transferBytes:512n,executionBytes:256n}
+      transferBytes:512n,executionBytes:256n,...sourceAmounts}
       : {declaration: declarations[0], provider: missingProvider ? undefined : provider,
         transferBytes: 512n, executionBytes: 256n});
   }};
@@ -549,7 +552,7 @@ for (const [method, port, plural] of [
 });
 
 
-function completeModelPlanFixture({expireMember, badOrder = false, captured = false, native = false, nativeChange, missingNativeModule = false, sourceKinds = ['query', 'query']} = {}) {
+function completeModelPlanFixture({expireMember, badOrder = false, captured = false, native = false, nativeChange, missingNativeModule = false, sourceAmounts, sourceKinds = ['query', 'query']} = {}) {
   const parent = {}, input = {}, prepared = {}, request = {}, compilation = {}, module = {}, plan = {},
     compiled = native ? Object.freeze({kind: 'infer'}) : {}, definition = {}, admission = {}, initialControl = {}, calls = [], prefixes = [{}, {}], providers = [{}, {}];
   const selected = Object.freeze([0, 1].map(() => Object.freeze({graph: {}, occurrence: {}, selectedBounds: {}})));
@@ -562,6 +565,7 @@ function completeModelPlanFixture({expireMember, badOrder = false, captured = fa
   let live = true;
   const current = () => {if (!live) throw primary;};
   const moon = {
+    clientNodeValidateInstalledModelCaptureSource, clientNodeSelectInstalledModelCaptureModule,
     clientProgramAcquisitionCount(p) {assert.equal(p, prepared); return native ? 1 : captured ? 2 : 0;},
     clientProgramPreparedComposedInferBounds() {assert.fail('Reuse each retained selected Limits');},
     clientProgramComposedInferRetainedLimits(bounds) {
@@ -595,7 +599,7 @@ function completeModelPlanFixture({expireMember, badOrder = false, captured = fa
   const sourceProfile = {}, coordinates = Object.freeze((native ? [[4, 1, 0]] : [[4, 1, 0], [6, 2, 1]]).map(Object.freeze)),
     sourceOriginals = native ? [Object.freeze({nativeSource: Object.freeze({sourceRef: 'source:native', schema: 'main', table: 'records',
       contracts: Object.freeze(['native-query', 'native-evidence', 'native-receipts']), ...nativeChange}),
-      transferBytes: 123n, executionBytes: 45n})]
+      transferBytes: 123n, executionBytes: 45n, ...sourceAmounts})]
       : [0, 1].map(() => Object.freeze({declaration: {}, provider: {}, transferBytes: 123n, executionBytes: 45n}));
   const originals = {installation: {projectRuntime: moon, initialControl, retainedRelationOutput: false,
     managedSourceProfile: sourceProfile, computeRuns: new WeakMap([[prepared, run]])}};
@@ -729,6 +733,20 @@ test('native captured Model group refuses changed original Source and missing ty
     assert.throws(f.invoke, {code: 'InstalledModelSourcePreparationUnavailable'});
     assert.equal(f.run.preparedSequences, undefined);
     assert(f.model.components.every(member => member.component === undefined));
+  }
+});
+
+test('native Model capture refuses invalid byte capacities before retaining either installation', () => {
+  for (const sourceAmounts of [{transferBytes: -1n}, {executionBytes: 256}]) {
+    const single = fixture({count: 1, native: true, sourceAmounts});
+    assert.throws(single.construct, {code: 'InstalledModelSourcePreparationUnavailable'});
+    assert.equal(single.run.modelSourceSelection, undefined);
+    assert.deepEqual(single.calls, ['bounds', 'original provider selection']);
+
+    const group = completeModelPlanFixture({native: true, sourceAmounts});
+    assert.throws(group.invoke, {code: 'InstalledModelSourcePreparationUnavailable'});
+    assert.equal(group.run.modelSourceSelections, undefined);
+    assert.deepEqual(group.calls, ['bounds0', 'bounds1', 'Direct4:1']);
   }
 });
 

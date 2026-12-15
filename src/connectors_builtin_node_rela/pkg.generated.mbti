@@ -282,6 +282,8 @@ pub fn client_node_replay_retained_run(ClientNodeRunRequestFlights, String, () -
 
 pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
 
+pub fn client_node_select_installed_model_capture_module(FixedArray[NodeModelCaptureInstallationValue], Bool, Bool, NodeModelCaptureModulePorts) -> NodeModelCaptureModule
+
 pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
 
 pub fn client_node_submission_funding_open(() -> Unit) -> ClientNodeSubmissionFunding
@@ -307,6 +309,8 @@ pub fn client_node_submission_work_release(ClientNodeSubmissionWork, (() -> Unit
 pub fn client_node_submission_work_retain_decision(ClientNodeSubmissionWork, () -> Unit) -> Unit
 
 pub fn client_node_submission_work_track(ClientNodeSubmissionWork, NodeRunRequestPromise) -> Unit
+
+pub fn client_node_validate_installed_model_capture_source(NodeModelCaptureInstallationValue, NodeModelCaptureInstallationValue, Bool, Bool, () -> Bool) -> Unit
 
 pub fn client_prepare_installed_compilation_manifests() -> Result[@run_publication_host.ClientCompilationManifests, @run_publication_host.ClientCompilationManifestIssue]
 
@@ -5762,6 +5766,18 @@ type NativeJsonValue
 pub type NodeCredentialHttpOutcome
 
 type NodeInspectProjection
+
+type NodeModelCaptureInstallationValue
+
+type NodeModelCaptureModule
+
+pub(all) struct NodeModelCaptureModulePorts {
+  native_available : () -> Bool
+  native : () -> NodeModelCaptureInstallationValue
+  provider : (Bool) -> NodeModelCaptureInstallationValue
+  query : () -> NodeModelCaptureInstallationValue
+  evidence : () -> NodeModelCaptureInstallationValue
+}
 
 type NodeModelPreparationValue
 
