@@ -3137,7 +3137,7 @@ fn collection_request_publication_case(
     component_compute_quantum=256,
     on_relation_commit~,
     sample_tasks~,
-    component_before_execute=component_before_execute,
+    component_before_execute~,
     component_after_commit=Some((operations, task) => {
       if sample_profile is None {
         let visits = Ref(0)

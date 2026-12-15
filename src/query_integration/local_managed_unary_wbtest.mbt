@@ -930,7 +930,13 @@ fn keyed_count_chain_row_bytes(columns : Int64) -> Int64 {
 }
 
 ///|
-#cfg(not(target="js"))
+#cfg(target="native")
+fn keyed_count_chain_row_bytes(columns : Int64) -> Int64 {
+  64L + (columns + 1L) * 16L + columns * 16L
+}
+
+///|
+#cfg(target="wasm")
 fn keyed_count_chain_row_bytes(columns : Int64) -> Int64 {
   64L + (columns + 1L) * 16L + columns * 16L
 }
