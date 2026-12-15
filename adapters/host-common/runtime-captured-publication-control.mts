@@ -52,16 +52,13 @@ function buildCaptureArray(build: CaptureInputArray, values: readonly unknown[],
 
 type CommonCaptureBindings = Readonly<{
   clientProgramAdvanceCapture(capture: unknown, quantum: number): unknown;
-  clientProgramAdvanceSnapshot(snapshot: unknown, quantum: number): unknown;
-  clientProgramBeginSnapshot(publication: unknown, output: unknown): unknown;
+  clientProgramRegisterReplayedSnapshot(publication: unknown, output: unknown, artifact: unknown): unknown;
   clientProgramSnapshotCapacityFailure?(result: unknown): unknown;
   clientProgramCancelCapture(capture: unknown): undefined;
-  clientProgramCancelSnapshot(snapshot: unknown): undefined;
   clientProgramCaptureLimits(capture: unknown): unknown;
   clientProgramFinishCapture(capture: unknown): unknown;
   clientProgramFinishInstalledEffectDependencyCapture(owner: unknown, prepared: unknown,
     request: unknown, plan: unknown, issuer: unknown): unknown;
-  clientProgramFinishSnapshot(snapshot: unknown): unknown;
   clientProgramInstalledEffectDependencyCaptureAdvance(owner: unknown, prepared: unknown,
     request: unknown, plan: unknown, issuer: unknown, quantum: number): unknown;
   clientProgramInstalledEffectDependencyCaptureBegin(owner: unknown, prepared: unknown, request: unknown,
@@ -173,42 +170,6 @@ export function createCapturedPublicationControls(moon: CommonCaptureBindings, {
       if (!finished) moon.strategyCapturedRunCancel(preparation);
     }
   };
-  const finishProgramSnapshot = async (publication: unknown, output: unknown, signal?: CaptureSignal) => {
-    signal?.throwIfAborted();
-    const started = moon.clientProgramBeginSnapshot(publication, output);
-    let snapshot: unknown;
-    try {
-      snapshot = checked(started);
-    } catch (error) {
-      if (runtimeIsError(started)) {
-        rememberOriginalPublicationCapacityFailure(error, moon.clientProgramSnapshotCapacityFailure?.(started));
-      }
-      throw error;
-    }
-    let finished = false;
-    try {
-      const quantum = moon.strategyPublicationWorkQuantum();
-      while (true) {
-        signal?.throwIfAborted();
-        const progress = tuplePair(checked(
-          moon.clientProgramAdvanceSnapshot(snapshot, quantum)));
-        if (!Array.isArray(progress) || progress.length !== 2 ||
-            typeof progress[0] !== 'boolean' ||
-            !Number.isSafeInteger(progress[1]) || progress[1] < 0) {
-          throw new TypeError('Invalid original snapshot progress');
-        }
-        if (progress[0]) break;
-        await new Promise(resolve => typeof setImmediate === 'function'
-          ? setImmediate(resolve) : setTimeout(resolve, 0));
-      }
-      signal?.throwIfAborted();
-      const captured = inspectSnapshot(checked(moon.clientProgramFinishSnapshot(snapshot)));
-      finished = true;
-      return captured;
-    } finally {
-      if (!finished) moon.clientProgramCancelSnapshot(snapshot);
-    }
-  };
   const programCaptureLimits = (capture: unknown) => {
     const extent = checked(moon.clientProgramCaptureLimits(capture));
     // The original extent check below proves all three scalar slots.
@@ -259,9 +220,19 @@ export function createCapturedPublicationControls(moon: CommonCaptureBindings, {
   };
   const snapshotControls = {
     async admitCompletedResultSnapshot(exportHandle: unknown, outputLimits: SnapshotLimits,
-      signal?: CaptureSignal, publicationResource?: unknown) {
+      signal?: CaptureSignal, publicationResource?: unknown, artifact?: unknown) {
       if (publicationResource !== undefined) {
-        return finishProgramSnapshot(publicationResource, exportHandle, signal);
+        signal?.throwIfAborted();
+        const selected = moon.clientProgramRegisterReplayedSnapshot(
+          publicationResource, exportHandle, token(artifact));
+        try {
+          return inspectSnapshot(checked(selected));
+        } catch (error) {
+          if (runtimeIsError(selected)) {
+            rememberOriginalPublicationCapacityFailure(error, moon.clientProgramSnapshotCapacityFailure?.(selected));
+          }
+          throw error;
+        }
       }
       // Bare row emission and captured admission share this bound; the latter
       // includes the canonical relation wrapper. Borrow the existing checked

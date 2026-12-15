@@ -5,7 +5,6 @@ pub type TargetReadHostValue
 ///|
 pub(all) struct TargetReadHostPorts {
   encode : (TargetReadHostValue) -> String
-  bindInventory : (TargetReadHostValue) -> TargetReadHostValue
   continuationVersion : String
   refusal : (String) -> TargetReadHostValue
   isRefusal : (TargetReadHostValue) -> Bool

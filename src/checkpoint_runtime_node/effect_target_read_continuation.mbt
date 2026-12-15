@@ -555,10 +555,11 @@ async fn open_target_read_continuation(
   let submission = target_read_attempt(() => {
     target_read_parse((ports.encode)(options.field("submission")))
   })
-  let bound = target_read_attempt(() => {
-    (ports.bindInventory)(options.field("inventory"))
-  })
-  let targets = bound.field("targets")
+  let bound = bind_target_read_inventory(
+    options.field("inventory"),
+    ports.encode,
+  )
+  let targets = bound.targets
   let slots = []
   for target in targets.values() {
     slots.push({
@@ -576,7 +577,7 @@ async fn open_target_read_continuation(
     run_definition_cid: options.field("runDefinitionCid").text(),
     unit_id: options.field("unitId").text(),
     principal_id: options.field("principalId").text(),
-    inventory_cid: bound.field("inventoryCid").text(),
+    inventory_cid: bound.cid,
     targets,
     submission,
     slots,

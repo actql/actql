@@ -166,6 +166,7 @@ fn advance_bounded_output_row_charge(
           frames: [],
           workspace: cursor.workspace,
           workspace_failed: false,
+          reference_unavailable: false,
         }
         if !push_stepped_measure(measure, SteppedTextNext(name, 0)) {
           return Err(OutputWorkspace)

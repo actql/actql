@@ -1,5 +1,7 @@
 'use strict';
 
+declare function loadInitialControlPolicy(): StartupPhasePolicy;
+
 // Selected-recipe accounting DATA, never an operational issuer. The actual
 // early preload owns the runtime/module original and adopts this finite
 // disposition before image capture. Importing this file supplies no scope.
@@ -54,23 +56,41 @@ const own = (value: unknown, name: PropertyKey): unknown => {
   return field.value;
 };
 
-function declareInitialControlPhaseEnvelope(heapCeilingBytes: unknown) {
-  if (!integer(heapCeilingBytes) || heapCeilingBytes <= 0 ||
-      heapCeilingBytes > limits.heapCeilingBytes) unavailable();
+type PhaseLimit = Exclude<keyof typeof limits, 'mockAnswerReadLimits'>;
+type StartupInventoryBudget = object;
+type StartupPhasePolicy = Readonly<{
+  declare_startup_envelope(heapBytes: number, ordinary: boolean, limit: (name: PhaseLimit) => number,
+    emit: (compilerBytes: number, moduleNativeBytes: number, sourceBackingBytes: number, nativeBytes: number,
+      journalExternalBytes: number, total: number) => void): boolean;
+  match_ordinary_startup_declaration(sameText: (name: 'recipe' | 'compilation', expected: string) => boolean,
+    isEagerDisabled: () => boolean): boolean;
+  match_startup_environment(sameField: (name: string) => boolean,
+    inspectLibraries: (compare: (currentCount: number, declaredCount: number,
+      sameLibrary: (index: number) => boolean) => boolean) => boolean): boolean;
+  select_startup_environment(ordinary: boolean, hasInventory: boolean, profileCount: () => number,
+    matchesDefault: (name: string) => boolean, matchesProfile: (index: number) => boolean): boolean;
+  create_startup_inventory_budget(imageFileLimit: number, imageByteLimit: number, sourceByteLimit: number,
+    pathLimit: number, dependencyLimit: number): StartupInventoryBudget;
+  admit_startup_inventory_packages(packages: number, external: number, limit: number): boolean;
+  charge_startup_inventory_images(budget: StartupInventoryBudget, count: number): boolean;
+  charge_startup_inventory_image(budget: StartupInventoryBudget, originalBytes: number,
+    releaseBytes: (manifestName: string) => number, pathUnits: () => number): boolean;
+  charge_startup_inventory_dependencies(budget: StartupInventoryBudget, count: number): boolean;
+  read_startup_inventory_usage(budget: StartupInventoryBudget,
+    emit: (images: number, dependencyEdges: number, sourceBytes: number) => void): void;
+}>;
+let phasePolicy: StartupPhasePolicy | undefined;
+const observedInteger = (value: unknown) => integer(value) ? value : NaN;
+
+function declarePhaseEnvelope(heapCeilingBytes: unknown, ordinary: boolean) {
   // Declare the WHOLE supported recipe before reading its generated inventory.
   // Smaller actual source facts do not retroactively issue capacity or create
   // free credit. Buffer slabs are conservatively retained per image through
   // process end, including a separate small backing and lookahead allocation.
-  const compilerBytes = limits.sourceBytes * limits.compilerBytesPerSourceByte;
-  const moduleNativeBytes = limits.imageFiles * limits.moduleNativeBytes;
-  const sourceBackingBytes = limits.sourceBytes + limits.imageFiles * 16384;
-  const nativeBytes = limits.fixedNativeBytes + compilerBytes + moduleNativeBytes;
-  const journalExternalBytes = limits.journalCopyReadBufferBytes + limits.journalMarkerBackingBytes;
-  const bytes = heapCeilingBytes + nativeBytes + sourceBackingBytes +
-    limits.preparationExternalBytes + journalExternalBytes;
-  if (!integer(bytes)) unavailable();
-  return freeze({limits, heapCeilingBytes, compilerBytes, moduleNativeBytes, sourceBackingBytes,
-    nativeBytes, preparationExternalBytes: limits.preparationExternalBytes,
+  const heapBytes = observedInteger(heapCeilingBytes);
+  const buildDeclaration = (compilerBytes: number, moduleNativeBytes: number, sourceBackingBytes: number,
+    nativeBytes: number, journalExternalBytes: number, bytes: number) => freeze({limits, heapCeilingBytes: heapBytes,
+    compilerBytes, moduleNativeBytes, sourceBackingBytes, nativeBytes, preparationExternalBytes: limits.preparationExternalBytes,
     mockAnswerPreparation:freeze({documents:limits.mockAnswerDocuments,
       taskRereads:limits.mockAnswerTaskRereads,readLimits:mockAnswerReadLimits,
       additionalExternalBytes:256*65536*48,
@@ -83,19 +103,25 @@ function declareInitialControlPhaseEnvelope(heapCeilingBytes: unknown) {
       names: limits.journalInspectionEntries, sequential: true,
       lifetime: 'same-original-physical-child-until-its-close-acknowledgement'}),
     lifetime: 'original-process-and-escaped-module-lifetime'});
+  let declaration: ReturnType<typeof buildDeclaration> | undefined;
+  const policy = phasePolicy ??= loadInitialControlPolicy();
+  if (!policy.declare_startup_envelope(heapBytes, ordinary, name => limits[name],
+    (compilerBytes, moduleNativeBytes, sourceBackingBytes, nativeBytes, journalExternalBytes, bytes) => {
+      declaration = buildDeclaration(compilerBytes, moduleNativeBytes, sourceBackingBytes, nativeBytes, journalExternalBytes, bytes);
+    })) unavailable();
+  return declaration!;
+}
+
+function declareInitialControlPhaseEnvelope(heapCeilingBytes: unknown) {
+  return declarePhaseEnvelope(heapCeilingBytes, false);
 }
 
 function declareOrdinaryInitialControlPhaseEnvelope(heapCeilingBytes: unknown) {
-  const base = declareInitialControlPhaseEnvelope(heapCeilingBytes);
   // Ordinary import has no eager-bytecode original. Retain a separate finite
   // lazy compilation/tiering/cache disposition for the selected package code
   // and all escaped functions through process end. This is the selected
   // runtime premise, not a measured free-credit or universal V8/RSS claim.
-  const lazyCompilerBytes = limits.sourceBytes * 64;
-  const bytes = base.bytes - base.compilerBytes + lazyCompilerBytes;
-  if (!integer(bytes)) unavailable();
-  return freeze({...base, compilerBytes:lazyCompilerBytes,
-    nativeBytes:base.nativeBytes-base.compilerBytes+lazyCompilerBytes,bytes,
+  return freeze({...declarePhaseEnvelope(heapCeilingBytes, true),
     recipe:'ordinary-installed-public-prefix',compilation:'ordinary-lazy',eager:false});
 }
 
@@ -113,44 +139,32 @@ function inspectInitialControlPhaseEnvelope<Declaration extends PhaseDeclaration
 
 function inspectOrdinaryInitialControlPhaseEnvelope<Declaration extends OrdinaryPhaseDeclaration, Runtime>(
   inventory: unknown, declaration: Declaration, runtimeOriginal: Runtime, externalPackages: readonly unknown[] = []) {
-  if (declaration?.recipe !== 'ordinary-installed-public-prefix' || declaration.eager !== false ||
-      declaration.compilation !== 'ordinary-lazy') unavailable();
+  const policy = phasePolicy ??= loadInitialControlPolicy();
+  if (!policy.match_ordinary_startup_declaration((name, expected) => declaration?.[name] === expected,
+    () => declaration.eager === false)) unavailable();
   return inspectPhaseEnvelope(inventory, declaration, runtimeOriginal, true, externalPackages);
 }
 
-function matchesEngine(engine: unknown, runtimeOriginal: unknown) {
-  for (const name of ['node', 'v8', 'openssl', 'platform', 'arch', 'eager']) {
-    if (own(engine, name) !== own(runtimeOriginal, name)) return false;
+function requireEngine(policy: StartupPhasePolicy, inventory: unknown, runtimeOriginal: unknown, ordinary: boolean) {
+  function matchesEngine(engine: unknown) {
+    return policy.match_startup_environment(name => own(engine, name) === own(runtimeOriginal, name), compare => {
+      const libraries = own(engine, 'libraries'), originalLibraries = own(runtimeOriginal, 'libraries');
+      if (libraries === null || typeof libraries !== 'object' || array(libraries)) unavailable();
+      const names = ownKeys(originalLibraries as object), declaredNames = ownKeys(libraries);
+      return compare(names.length, declaredNames.length, index => {
+        const name = names[index];
+        return typeof name === 'string' && declaredNames[index] === name &&
+          own(libraries, name) === own(originalLibraries, name);
+      });
+    });
   }
-  const libraries = own(engine, 'libraries'), originalLibraries = own(runtimeOriginal, 'libraries');
-  if (libraries === null || typeof libraries !== 'object' || array(libraries)) unavailable();
-  const names = ownKeys(originalLibraries as object), declaredNames = ownKeys(libraries);
-  if (names.length > 64 || declaredNames.length !== names.length) return false;
-  for (let index = 0; index < names.length; index++) {
-    const name = names[index];
-    if (typeof name !== 'string' || declaredNames[index] !== name ||
-        own(libraries, name) !== own(originalLibraries, name)) return false;
-  }
-  return true;
-}
-
-function requireEngine(inventory: unknown, runtimeOriginal: unknown, ordinary: boolean) {
-  if (inventory === null || typeof inventory !== 'object') unavailable();
-  if (!ordinary || descriptor(inventory, 'engineProfiles') === undefined) {
-    if (!matchesEngine(own(inventory, ordinary ? 'ordinaryEngine' : 'engine'), runtimeOriginal)) unavailable();
-    return;
-  }
-  // A combined artifact must attest the actual ordinary process. Its legacy
-  // top-level record represents only one producer and does not fill a gap.
-  const profiles = own(inventory, 'engineProfiles');
-  if (!array(profiles) || profiles.length === 0 || profiles.length > 4) unavailable();
-  let matched = false;
-  for (let index = 0; index < profiles.length; index++) {
-    if (!matchesEngine(own(own(profiles, index), 'ordinaryEngine'), runtimeOriginal)) continue;
-    if (matched) unavailable();
-    matched = true;
-  }
-  if (!matched) unavailable();
+  let profiles: unknown;
+  if (!policy.select_startup_environment(ordinary, inventory !== null && typeof inventory === 'object', () => {
+    if (descriptor(inventory as object, 'engineProfiles') === undefined) return -1;
+    profiles = own(inventory, 'engineProfiles');
+    return array(profiles) ? profiles.length : NaN;
+  }, name => matchesEngine(own(inventory, name)), index =>
+    matchesEngine(own(own(profiles, index), 'ordinaryEngine')))) unavailable();
 }
 
 function inspectPhaseEnvelope<Declaration extends PhaseDeclaration, Runtime>(
@@ -160,33 +174,27 @@ function inspectPhaseEnvelope<Declaration extends PhaseDeclaration, Runtime>(
   // Engine facts describe the actual selected backend before image capture.
   // The operational lifetime and image checks still belong to the original
   // loader. This comparison does not authenticate a caller factory.
-  requireEngine(inventory, runtimeOriginal, ordinary);
+  const policy = phasePolicy ??= loadInitialControlPolicy();
+  requireEngine(policy, inventory, runtimeOriginal, ordinary);
   const packages = own(inventory, 'packages');
-  if (!array(packages) || packages.length + externalPackages.length > limits.packages) unavailable();
-  let files = 0, sourceBytes = 0, edges = 0;
+  if (!array(packages) || !policy.admit_startup_inventory_packages(packages.length, externalPackages.length,
+    limits.packages)) unavailable();
+  const budget = policy.create_startup_inventory_budget(limits.imageFiles, limits.imageBytes, limits.sourceBytes,
+    limits.pathCodeUnits, limits.dependencyEdges);
   function images(values: unknown) {
-    if (!array(values) || values.length > limits.imageFiles - files) unavailable();
-    files += values.length;
+    if (!array(values) || !policy.charge_startup_inventory_images(budget, values.length)) unavailable();
     for (let index = 0; index < values.length; index++) {
       const value = values[index], originalBytes = own(value, 'bytes'), path = own(value, 'path');
-      if (!integer(originalBytes) || originalBytes < 0) unavailable();
-      const releaseProperty = descriptor(value, 'npmRelease');
-      let bytes = originalBytes;
-      if (releaseProperty !== undefined) {
-        if (!hasOwn(releaseProperty, 'value') || path !== 'package.json') unavailable();
-        const releaseBytes = own(releaseProperty.value, 'bytes');
-        if (!integer(releaseBytes) || releaseBytes < 0) unavailable();
-        bytes = bytes > releaseBytes ? bytes : releaseBytes;
-      }
-      if (!integer(bytes) || bytes < 0 || bytes > limits.imageBytes ||
-          bytes > limits.sourceBytes - sourceBytes ||
-          typeof path !== 'string' || path.length > limits.pathCodeUnits) unavailable();
-      sourceBytes += bytes;
+      if (!policy.charge_startup_inventory_image(budget, observedInteger(originalBytes), manifestName => {
+        const alternative = descriptor(value, 'npmRelease');
+        if (alternative === undefined) return Infinity;
+        if (!hasOwn(alternative, 'value') || path !== manifestName) return NaN;
+        return observedInteger(own(alternative.value, 'bytes'));
+      }, () => typeof path === 'string' ? path.length : NaN)) unavailable();
     }
   }
   function dependencies(values: unknown) {
-    if (!array(values) || values.length > limits.dependencyEdges - edges) unavailable();
-    edges += values.length;
+    if (!array(values) || !policy.charge_startup_inventory_dependencies(budget, values.length)) unavailable();
   }
   images(own(inventory, 'images'));
   dependencies(own(inventory, 'dependencies'));
@@ -205,8 +213,14 @@ function inspectPhaseEnvelope<Declaration extends PhaseDeclaration, Runtime>(
   }
   // The actual facts select only a member of the already declared finite
   // runtime/control recipe. They authenticate no operational admission.
-  return freeze({limits, images: files, packages: packages.length + externalPackages.length, dependencyEdges: edges,
-    sourceBytes, declaration, runtimeOriginal});
+  const buildInspection = (images: number, dependencyEdges: number, sourceBytes: number) =>
+    freeze({limits, images, packages: packages.length + externalPackages.length, dependencyEdges,
+      sourceBytes, declaration, runtimeOriginal});
+  let inspection: ReturnType<typeof buildInspection> | undefined;
+  policy.read_startup_inventory_usage(budget, (images, dependencyEdges, sourceBytes) => {
+    inspection = buildInspection(images, dependencyEdges, sourceBytes);
+  });
+  return inspection!;
 }
 
 const exported = module.exports = {declareInitialControlPhaseEnvelope, inspectInitialControlPhaseEnvelope,

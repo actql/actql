@@ -11,6 +11,9 @@ export const initialControlPackage = 'initial_control_bootstrap';
 export const selectedInitialControlReceiver = 'adapters/host-node/infer-trusted-node-preload.cjs';
 export const initialControlInputReader = 'adapters/host-node/initial-control-host-input.mjs';
 export const initialControlImageReader = 'adapters/host-node/initial-control-image-source.cjs';
+export const initialControlPhaseEnvelope = 'adapters/host-node/initial-control-phase-envelope.cjs';
+export const initialControlPolicyModules = [selectedInitialControlReceiver,
+  initialControlInputReader, initialControlImageReader, initialControlPhaseEnvelope] as const;
 
 export function linkInitialControlReceiver(receiver: Buffer, compiledPolicy: string): Buffer {
   const {exports} = compileSynchronousFunctionRuntime(compiledPolicy, {minify: true});
@@ -69,6 +72,7 @@ export function checkRelaClientBridges(root: string, write = false) {
     'client_node_run_request_flights.mbt',
     'client_node_run_sample_view.mbt',
     'client_node_submission_work.mbt',
+    'client_node_model_preparation.mbt',
     'client_local_policy_clock_bridge.mbt',
     'client_native_snapshot_reader.mbt',
     'client_hubspot_effect_construction_bridge.mbt',

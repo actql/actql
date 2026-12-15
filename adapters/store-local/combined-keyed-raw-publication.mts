@@ -122,7 +122,8 @@ export function bindCombinedKeyedRawPublication(
     physicalContentReadWindowBytes, {contractPath, objectPath});
   const evidencePorts = {
     active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, ...holdingReaders, ...holding,
-    materialRetentionCurrent, retainMaterialOperation, ...prepared, exactUtf8WireMatches,
+    initializeRawConfirmation: initialize, materialRetentionCurrent, retainMaterialOperation,
+    ...prepared, exactUtf8WireMatches,
   };
   const {preparePrivateEvidence, confirmPrivateEvidence, readPrivateEvidence,
     prepareLookupRawEvidence, confirmLookupRawEvidence, prepareModelRawEvidence,
@@ -186,10 +187,7 @@ export function bindCombinedKeyedRawPublication(
       await initialize();
       return prepareModelRawEvidence(...args);
     },
-    async confirmModelRawEvidence(...args: Parameters<typeof confirmModelRawEvidence>) {
-      await initialize();
-      return confirmModelRawEvidence(...args);
-    },
+    confirmModelRawEvidence,
     readModelRawResponseDescriptor: readModelRawDescriptor,
     async confirmModelRawCaptureOriginals(originals: unknown, authority: string | undefined) {
       await initialize();
@@ -202,10 +200,7 @@ export function bindCombinedKeyedRawPublication(
       await initialize();
       return prepareLookupRawEvidence(...args);
     },
-    async confirmLookupRawEvidence(...args: Parameters<typeof confirmLookupRawEvidence>) {
-      await initialize();
-      return confirmLookupRawEvidence(...args);
-    },
+    confirmLookupRawEvidence,
     async commitPhysicalHolding(...args: Parameters<typeof holding.commitPhysicalHolding>) {
       await initialize();
       return holding.commitPhysicalHolding(...args);

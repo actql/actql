@@ -1,5 +1,6 @@
 // Adapter fault injection uses explicit Core/Store ports. The real dispatch
 // supervisor must retain the actual returned Infer owner, not replay opening.
+import {inferCleanupRuntime} from './fixtures/infer-cleanup-runtime.fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as cancellationMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
@@ -35,7 +36,7 @@ for (const boundary of ['preparation', 'holding-confirmation']) {
       capturedContentBinding() { return undefined; },
       release(actual) { assert.equal(actual, token); if (token.available) { token.available = false; released++; } },
     };
-    const runInfer = installNodeInferRun({moon: {clientProgramInferPlanBoundary: () => ({_0: 0}),
+    const runInfer = installNodeInferRun({moon: {...inferCleanupRuntime, clientProgramInferPlanBoundary: () => ({_0: 0}),
       clientProgramTaskCount: () => 1, clientProgramAcquisitionCount: () => 0},
       core: {publicationControl: control}, selections: new Map([[preparedProgram, selection]]), modelController,
       prepareModelRecoveryPlan: () => restored,
@@ -97,6 +98,7 @@ for (const [boundary, immediateCleanup] of [
       return name === boundary ? {$tag: 0, _0: cause} : {$tag: 1, _0: undefined};
     };
     const moon = {
+    ...inferCleanupRuntime,
       clientProgramInferPlanBoundary: () => ({_0: 0}),
       clientProgramStartRestoredInferInput() { started++; return {$tag: 1, _0: active}; },
       clientProgramRequireInferCallEntry: () => bind('call-entry'),

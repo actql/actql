@@ -98,6 +98,35 @@ test "stored capture preflight ignores quoted punctuation and handles sibling wi
 }
 
 ///|
+test "stored capture preflight bounds wide input by UTF-8 bytes and preserves narrower limits" {
+  let wire = "{\"values\":[" + "1,".repeat(10000) + "1],\"label\":\"数値\"}"
+  let bytes = @utf8.encode(wire).length()
+  assert_true(bytes > wire.length())
+  let (shape, width) = preflight_stored_capture(wire, bytes, bytes, 64).unwrap()
+  assert_true(shape.node_upper > 10000)
+  assert_eq(width, Some(2))
+  assert_true(stored_capture_capacity(shape, width, bytes) is Some(_))
+  assert_true(preflight_stored_capture(wire, bytes - 1, bytes, 64) is None)
+  assert_true(preflight_stored_capture(wire, bytes, 10000, 64) is None)
+  assert_true(preflight_stored_capture(wire, bytes, bytes, 1) is None)
+
+  let malformed = wire.replace(old=",\"label\":", new=",\"label\"")
+  let malformed_bytes = @utf8.encode(malformed).length()
+  // Preflight budgets the parser. Only admission validates the JSON grammar.
+  assert_true(
+    admit_stored_publication_contract(
+      "captured_run",
+      "sha256:" + "0".repeat(64),
+      malformed,
+      malformed_bytes,
+      bytes,
+      64,
+    )
+    is Err(InvalidWire),
+  )
+}
+
+///|
 // Count the parsed nodes and direct Field collections independently of the
 // lexical observation. Quoted tokens are decoded keys plus string leaves.
 fn parsed_capture_shape(

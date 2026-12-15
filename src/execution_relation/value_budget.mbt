@@ -297,6 +297,7 @@ priv struct SteppedValueMeasure {
   frames : Array[SteppedMeasureFrame]
   workspace : RowWorkspace
   mut workspace_failed : Bool
+  mut reference_unavailable : Bool
 }
 
 ///|
@@ -334,7 +335,12 @@ fn start_stepped_measure_result(
     Null | Boolean(_) | Number(_) =>
       SteppedScalar(estimated_runtime_value_storage_bytes(value))
   }
-  Some({ frames: [frame], workspace, workspace_failed: false, })
+  Some({
+    frames: [frame],
+    workspace,
+    workspace_failed: false,
+    reference_unavailable: false,
+  })
 }
 
 ///|
@@ -351,6 +357,7 @@ fn restart_completed_stepped_measure(
     cursor.workspace_failed = true
     return false
   }
+  cursor.reference_unavailable = false
   cursor.frames.push(
     match value {
       Captured(value) => SteppedRead(value, 2)
@@ -548,12 +555,16 @@ fn advance_stepped_measure_result(
           }
         }
         @admitted.Reference(reference) =>
-          @admitted.reference_available(reference) &&
-          step_stepped_measure_text_start(
-            cursor,
-            @admitted.reference_wire(reference),
-            budget,
-          )
+          if @admitted.reference_available(reference) {
+            step_stepped_measure_text_start(
+              cursor,
+              @admitted.reference_wire(reference),
+              budget,
+            )
+          } else {
+            cursor.reference_unavailable = true
+            false
+          }
       }
     }
     SteppedArrayNext(items, index, depth) =>
