@@ -424,8 +424,7 @@ pub(all) enum ClientNodeOriginalModelRetirementFileLoan {
 /// Publisher owner. The Provider still has to admit its own Store bootstrap.
 #export_name("clientBorrowNodeOriginalModelRetirementFiles")
 pub fn client_borrow_node_original_model_retirement_files(
-  journal : @node_journal.Journal,
-  checkpoints : String,
+  files : ClientNodeModelEvidenceFiles,
   fund : (Int64) -> Bool,
   current : () -> Unit,
   existing : ClientNodeModelEvidenceFiles?,
@@ -433,15 +432,16 @@ pub fn client_borrow_node_original_model_retirement_files(
 ) -> Result[ClientNodeOriginalModelRetirementFileLoan, @node_journal.HostError] {
   @node_journal.attempt(() => {
     current()
-    if existing is Some(files) {
+    if !(files.layout is OriginalModelStateFiles) {
+      @node_journal.abort_write(node_model_evidence_file_failure())
+    }
+    files.require_recovery_directory_closed()
+    if existing is Some(original) {
+      if !physical_equal(original, files) {
+        @node_journal.abort_write(node_model_evidence_file_failure())
+      }
       return OriginalModelFiles(files)
     }
-    let files = model_evidence_files(
-      journal,
-      checkpoints,
-      original_model_state_capacity,
-      OriginalModelStateFiles,
-    )
     if !model_evidence_directory_exists(files.root) {
       return NoOriginalModelFiles
     }
@@ -467,7 +467,7 @@ pub fn client_borrow_node_original_model_retirement_files(
 pub fn client_check_node_original_model_retirement_files(
   files : ClientNodeModelEvidenceFiles,
 ) -> Result[Unit, @node_journal.HostError] {
-  if files.state is EvidenceFilesReady {
+  if files.state is EvidenceFilesReady && files.recovery_directory is None {
     Ok(())
   } else {
     Err(node_model_evidence_file_failure())
