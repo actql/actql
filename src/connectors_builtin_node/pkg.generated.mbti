@@ -5879,6 +5879,8 @@ pub fn client_program_result_count(@run_publication_host.PreparedClientProgram) 
 
 pub fn client_program_result_name(@run_publication_host.PreparedClientProgram, Int32) -> String?
 
+pub fn client_program_result_payload_quote(@run_publication_host.PreparedClientProgram?, String, Bool, Double) -> Double
+
 pub fn client_program_result_plan_cid(@run_publication_host.ClientResultPlanIdentity) -> String
 
 pub fn client_program_result_plan_name(@run_publication_host.ClientResultPlanIdentity) -> String
@@ -7013,6 +7015,8 @@ pub fn client_reserve_node_direct_resumed_effect_capture(@journal.Journal, Clien
 
 pub fn client_reserve_node_effect_waiting_capture(@journal.Journal, ClientNodeValuesPhysicalClaim?, String, @checkpoint_runtime.ResumeBinding, String, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, (Int32, Int32, Int32, Int32) -> Bool, () -> Unit, String, String, ClientNodeModelEvidenceStorage, ClientNodeEffectCheckpointCapture, ClientNodeEffectCaptureLocator, ClientNodeTargetCheckpointReplacement?, ClientNodeEffectJournalAccess?, (() -> Int64)?) -> ClientNodeEffectAwaitingCapture
 
+pub fn client_reserve_node_model_recovery_materials(NodeModelRecoveryReservation, NodeModelRecoveryMaterialFence) -> Unit
+
 pub fn client_resolve_node_checkpoint(@journal.Journal, String, String, String, UInt64, UInt64, @checkpoint_runtime.ResumeBinding?, ClientNodeEffectAnswerInput, ClientNodeEffectResolutionServices, ClientNodeModelEvidenceStorage?, @run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> ClientNodeEffectAnswer
 
 pub fn client_resolve_node_checkpoint_without_original(ClientNodeEffectAnswerInput, String, () -> Bool, (Int32, Int32, Int32) -> Bool, (String) -> @run_publication_host.ClientEffectResolutionReviewer?) -> String
@@ -7030,6 +7034,8 @@ pub fn client_restore_node_approved_effect(@run_publication_host.ClientEffectRes
 pub fn client_restore_node_keyed_inventory_batch(NodeKeyedInventoryBatch, NodeKeyedRecoveryInventory, NodeKeyedRecoveryInventory, String, Double, NodeKeyedInventoryPorts) -> @js_async.Promise[NodeKeyedRecoveryConfirmation]
 
 pub fn client_restore_node_model_call(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Int32, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue?) -> Result[ClientNodeRestoredModelCall?, @journal.HostError]
+
+pub fn client_restore_node_model_materials_original(NodeModelRecoveryRestoration, NodeModelRecoveryMaterialFence) -> NodeRestoredModelMaterialOriginal
 
 pub fn client_restore_node_values_start(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientSourceAcquisitionOriginals?, @run_publication.PublicationContract?, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (Int32, Int32, Int32) -> Bool, () -> Bool, Bool) -> Result[((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), ClientNodeValuesPublication), String]
 
@@ -7450,6 +7456,8 @@ pub fn node_model_keep_selection(NodeModelPreparationValue, Bool, (NodeModelPrep
 pub fn node_model_observe_egress(NodeModelPreparationValue, Bool, NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
 pub fn node_model_physical_original_current(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> Bool
+
+pub fn node_model_prepare_combined_selection(FixedArray[NodeModelPreparationValue], Int32, () -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit, (FixedArray[NodeModelPreparationValue], NodeModelPreparationValue) -> Unit, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
 pub fn node_model_prepare_durable_binding(Bool, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
@@ -11017,6 +11025,42 @@ type NodeModelPreparationValue
 #external
 pub type NodeModelRawReadCleanup
 
+pub(all) struct NodeModelRecoveryMaterialFence {
+  host_current : () -> Unit
+  producer_current : () -> Bool
+  original_current : () -> Unit
+  refuse : (String) -> Unit
+  remember_failure : (@journal.HostError) -> Unit
+}
+
+pub(all) struct NodeModelRecoveryReservation {
+  has_original : () -> Bool
+  producer_finished : () -> Bool
+  preparing : () -> Bool
+  adopting : () -> Bool
+  has_wire : Bool
+  select_reservation : () -> Bool
+  reserve : () -> Unit
+}
+
+pub(all) struct NodeModelRecoveryRestoration {
+  prior_failure : () -> Unit
+  original_available : () -> Bool
+  restored : () -> Bool
+  same_request : () -> Bool
+  same_definition : () -> Bool
+  has_constructor : Bool
+  reserve_original : (Int32, (Int32) -> String, Int32) -> Unit
+  material_wire : () -> String
+  policy_wire : () -> String
+  definition_wire : () -> String
+  retain_original : () -> Unit
+  set_preparing : (Bool) -> Unit
+  construct : () -> NodeRestoredModelMaterialOriginal
+  restored_definition_matches : (NodeRestoredModelMaterialOriginal) -> Bool
+  retain_restored : (NodeRestoredModelMaterialOriginal) -> Unit
+}
+
 pub(all) struct NodeOrdinaryEffectPorts {
   compiler_available : Bool
   current : () -> Bool
@@ -11160,6 +11204,9 @@ pub type NodeRequestLookupReply
 
 #external
 pub type NodeRequestLookupRow
+
+#external
+pub type NodeRestoredModelMaterialOriginal
 
 #external
 pub type NodeResultPayloadReader

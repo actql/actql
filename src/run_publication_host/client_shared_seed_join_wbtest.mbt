@@ -128,3 +128,157 @@ test "shared seed JOIN owns ten exact tasks and both operation ports" {
   assert_eq(usage.reserved_retention_bytes, 0L)
   assert_eq(usage.reserved_execution_bytes, 0L)
 }
+
+///|
+test "a metered JOIN defers only its Result quote and both payloads keep the exact write bound" {
+  let document =
+    #|{"version":"actql/0.1","id":"result-quotes","stages":[{"id":"main","inputs":{},"steps":[{"as":"l","values":{"schema":{"k":{"type":"number","nullable":false}},"rows":[{"k":1},{"k":2}]}},{"as":"r","values":{"schema":{"k":{"type":"number","nullable":false}},"rows":[{"k":1},{"k":2}]}},{"as":"joined","from":"l","join":{"kind":"inner","with":"r","on":[{"left":"k","right":"k"}],"select":{"k":"left.k"}}},{"as":"separate","values":{"schema":{"k":{"type":"number","nullable":false}},"rows":[{"k":4},{"k":5}]}}],"results":{"joined":{"from":"joined","fields":["k"]},"separate":{"from":"separate","fields":["k"]}}}],"results":{"joined":{"from":{"stage":"main","result":"joined"}},"separate":{"from":{"stage":"main","result":"separate"}}}}
+  let prepared = input_result_prepared(document)
+  let graph = prepared_client_graph(prepared)
+  assert_eq(@strategy.graph_result_count(graph), 2)
+  assert_true(prepared_client_meters_inner_join(prepared))
+  assert_eq(
+    prepared_client_result_payload_quote(Some(prepared), "joined", true, 16.0),
+    0.0,
+  )
+  assert_eq(
+    prepared_client_result_payload_quote(Some(prepared), "separate", true, 16.0),
+    16.0,
+  )
+  assert_eq(
+    prepared_client_result_payload_quote(Some(prepared), "joined", false, 16.0),
+    16.0,
+  )
+
+  let owner = @strategy.graph_task_owner(graph, 0).unwrap()
+  let sequence = @lower.prepare_sequence(owner, run_materials_limits().sequence).unwrap()
+  let contracts = @execution.admit_relation_registry(
+    parse_plan_identity_value(
+      compiler_registered_body_wire(),
+      1000000,
+      100000,
+      100,
+    ).unwrap(),
+    parse_plan_identity_value(
+      compiler_registered_values_wire(),
+      1000000,
+      100000,
+      100,
+    ).unwrap(),
+    { max_body_bytes: 1000000, max_body_nodes: 100000, max_body_depth: 100, },
+  ).unwrap()
+  let retained = Array::makei(2, index => {
+    let occurrence = @strategy.graph_result_occurrence(graph, index).unwrap()
+    let port = @execution.managed_result_occurrence_port(occurrence)
+    guard @results.port_target(port) is @pipeline.Step(step) else {
+      abort("expected a Result produced by a step")
+    }
+    @lower.node_id(
+      @lower.node_at(@lower.bound_preparation(owner), step).unwrap(),
+    )
+  })
+  let generated = @execution.prepare_generated_sequence(
+    contracts,
+    sequence,
+    [],
+    retained,
+    100000,
+    10000,
+  ).unwrap()
+  let bounds = string_try_number_execution_limits()
+  let completed = @execution.execute_generated_sequence(generated, [], bounds).unwrap()
+  let wire : @execution.RowWireLimits = {
+    max_columns: 10,
+    max_order_work: 10000,
+    max_bytes: 100000,
+    max_nodes: 10000,
+    max_depth: 100,
+  }
+  let limits : PublicationOutputExportLimits = {
+    max_result_fields: 10,
+    max_result_mapping_work: 10000,
+    max_result_order_work: 10000,
+    max_result_workspace_entries: 100,
+    max_rows: 100,
+    values: bounds.rows.output_values,
+    payload_wire: wire,
+    logical_wire: wire,
+    schema: {
+      max_fields: 10,
+      max_bytes: 10000,
+      max_nodes: 1000,
+      max_depth: 10,
+    },
+    max_batch_bytes: 10000,
+  }
+  let (run, invocation, retention) = storage_binding_context()
+  let cid = fn(ch : String) { "sha256:" + ch.repeat(64) }
+  for result in 0..<2 {
+    let selection = prepare_client_result_transformation(
+      prepared, result, 100000, 10000, 100,
+    ).unwrap()
+    let target = @results.port_target(
+      @execution.managed_result_occurrence_port(selection.occurrence),
+    )
+    let output = @execution.completed_output(completed, target).unwrap()
+    let transform = start_client_result_transformation(
+      selection, output, limits,
+    ).unwrap()
+    while !transform.advance(64).unwrap().0 {
+      ()
+    }
+    let exported = transform.finish().unwrap()
+    while exported.next().unwrap() is Some(_) {
+      ()
+    }
+    exported.finish().unwrap() |> ignore
+    let (name, expected) = if result == 0 {
+      ("joined", "[{\"k\":1},{\"k\":2}]")
+    } else {
+      ("separate", "[{\"k\":4},{\"k\":5}]")
+    }
+    assert_eq(@strategy.graph_result_name(graph, result), Some(name))
+    // A Result's sealed publication request always uses actual bytes, even
+    // when the preflight quote is zero. One byte below its extent is refused.
+    exported
+    .issue_result_evidence(
+      cid("1"),
+      [cid("2")],
+      @publication.publication_contract_identity(run),
+      cid("4"),
+      cid("5"),
+      100000,
+      10000,
+      100,
+    )
+    .unwrap()
+    exported.issue_artifact(invocation, retention, 100000, 10000, 100).unwrap()
+    |> ignore
+    assert_eq(exported.content_identity().unwrap().1, expected.length())
+    assert_true(
+      exported.prepare_payload_request(
+        cid("a"),
+        cid("b"),
+        cid("c"),
+        expected.length().to_int64() - 1L,
+      )
+      is Err(PayloadLimit),
+    )
+    let request = exported
+      .prepare_payload_request(
+        cid("a"),
+        cid("b"),
+        cid("c"),
+        expected.length().to_int64(),
+      )
+      .unwrap()
+    let replay = exported.replay_payload_request(request).unwrap()
+    let actual = StringBuilder()
+    while replay.next().unwrap() is Some(chunk) {
+      actual.write_string(chunk)
+    }
+    actual.write_string(replay.finish().unwrap())
+    assert_eq(actual.to_string(), expected)
+    exported.cancel()
+  }
+}
