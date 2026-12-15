@@ -6596,6 +6596,8 @@ pub fn client_recover_node_effect_progress(ClientNodeEffectOpenedResume, @run_pu
 
 pub fn client_recover_node_generated_content(@journal.Journal, String) -> Result[Unit, @journal.HostError]
 
+pub fn client_recover_node_keyed_content(NodeKeyedContentRecoveryPorts) -> @js_async.Promise[NodeKeyedRecoveryFrame]
+
 pub fn client_recover_node_recorded_effect_progress(ClientNodeRecordedEffectOriginal, @run_publication.EffectPreviewIdentity, String, String, FixedArray[FixedArray[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[ClientNodeRecoveredEffectProgress, @effect_application.EffectRecoveredClaimIssue]
 
 pub fn client_recover_node_values_cancellation(ClientNodeValuesCancellationWrite, (String, String, Double, Double, Bytes) -> Bool, (String, String) -> Bool, () -> Bool, () -> Unit) -> Bool
@@ -10048,9 +10050,33 @@ type NodeInspectProjection
 
 type NodeInspectValue
 
+pub(all) struct NodeKeyedContentRecoveryPorts {
+  read_inventory : () -> NodeKeyedRecoveryInventory
+  can_verify_source : () -> Bool
+  read_binding : () -> NodeKeyedRecoveryBinding
+  current_binding : () -> NodeKeyedRecoveryBinding
+  encode_binding : (NodeKeyedRecoveryBinding) -> String
+  assert_not_aborted : () -> Unit
+  verify_source : () -> @js_async.Promise[Unit]
+  receive : (NodeKeyedRecoveryBinding, () -> Bool, () -> NodeKeyedRecoveryFrame, () -> @js_async.Promise[Unit]) -> NodeKeyedRecoveryFrame
+  restore_inventory : (NodeKeyedRecoveryFrame, NodeKeyedRecoveryInventory, () -> @js_async.Promise[NodeKeyedRecoveryConfirmation]) -> @js_async.Promise[Unit]
+}
+
 type NodeKeyedJournalUsage
 
 type NodeKeyedJournalWrite
+
+#external
+pub type NodeKeyedRecoveryBinding
+
+#external
+pub type NodeKeyedRecoveryConfirmation
+
+#external
+pub type NodeKeyedRecoveryFrame
+
+#external
+pub type NodeKeyedRecoveryInventory
 
 type NodeLocalDebugResumeDelivery
 

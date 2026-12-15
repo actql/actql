@@ -13,7 +13,24 @@ type Adapter = Required<Pick<Source, 'verifyKeyedRead' | 'keyedRecoveryBinding'>
   keyedLedgerCapacity(acquisition: unknown): Readonly<{maxBytes: number; maxWork: number}>;
 }>;
 type VerifyRead = Parameters<Adapter['verifyKeyedRead']>[0];
+type Binding = CaptureSetup['sourceBinding'];
+type VerifySource = () => Promise<void>;
+export type KeyedContentRecoveryMoon = Readonly<{
+  clientRecoverNodeKeyedContent(ports: Readonly<{
+    read_inventory(): unknown;
+    can_verify_source(): boolean;
+    read_binding(): Binding;
+    current_binding(): Binding;
+    encode_binding(binding: Binding): string;
+    assert_not_aborted(): void;
+    verify_source: VerifySource;
+    receive(binding: Binding, inputAvailable: () => boolean,
+      recoveryFrame: () => CaptureFrame | undefined, retryRecovery: VerifySource): CaptureFrame;
+    restore_inventory(frame: CaptureFrame, inventory: unknown, verifyRead: VerifySource): Promise<void>;
+  }>): Promise<CaptureFrame>;
+}>;
 type RecoveryPorts = Readonly<{
+  moon: KeyedContentRecoveryMoon;
   publications: Pick<CaptureSetup['publications'], 'checkClientCompiledRunOwner'>;
   run: Readonly<{captureKeyed(options: CaptureOptions): CaptureFrame}>;
 }>;
@@ -40,54 +57,29 @@ type RecoveryInputs = Pick<CaptureSetup, 'preparedProgram' | 'plan' | 'store' | 
 // before allocation. Authentication supplies metadata only; the original
 // Source gate and physical Store must independently confirm current access
 // and every holding. This never opens a Source request or a payload writer.
-export function createKeyedContentRunRecovery({publications, run}: RecoveryPorts) {
+export function createKeyedContentRunRecovery({moon, publications, run}: RecoveryPorts) {
   return async ({preparedProgram, plan, store, principalId, signal, ledger,
     modelController, inputToken, keyedSource, retainExecution}: RecoveryInputs) => {
     publications.checkClientCompiledRunOwner(plan.compiled, preparedProgram);
-    const original = modelController.capturedContent(inputToken, plan.runDefinition.identity);
-    if (original === undefined || typeof keyedSource?.adapter?.verifyKeyedRead !== 'function') {
-      throw new TypeError('InstalledCapturedContentRecoveryUnavailable');
-    }
-    const originalBinding = modelController.capturedContentBinding(inputToken, plan.runDefinition.identity);
-    const currentBinding = () => keyedSource.adapter.keyedRecoveryBinding(keyedSource.prepared);
-    const recheckBinding = () => {
-      if (originalBinding === undefined ||
-          canonicalValueJson(originalBinding) !== canonicalValueJson(currentBinding())) {
-        throw new TypeError('InstalledCapturedContentBindingMismatch');
-      }
-    };
-    recheckBinding();
-    const inputAvailable = () => {
-      try { return modelController.capturedContent(inputToken, plan.runDefinition.identity) === original; }
-      catch { return false; }
-    };
-    const verifyRead = async () => {
-      signal?.throwIfAborted();
-      recheckBinding();
-      if (!inputAvailable()) throw new Error('InstalledContentAuthorityUnavailable');
-      await keyedSource.adapter.verifyKeyedRead({preparedProgram,
+    return moon.clientRecoverNodeKeyedContent({
+      read_inventory: () => modelController.capturedContent(inputToken, plan.runDefinition.identity),
+      can_verify_source: () => typeof keyedSource?.adapter?.verifyKeyedRead === 'function',
+      read_binding: () => modelController.capturedContentBinding(inputToken, plan.runDefinition.identity),
+      current_binding: () => keyedSource.adapter.keyedRecoveryBinding(keyedSource.prepared),
+      encode_binding: canonicalValueJson,
+      assert_not_aborted: () => signal?.throwIfAborted(),
+      verify_source: async () => { await keyedSource.adapter.verifyKeyedRead({preparedProgram,
         keyedAcquisition: keyedSource.acquisition, preparedKeyed: keyedSource.prepared,
-        sourceAccess: keyedSource.sourceAccess, signal});
-      signal?.throwIfAborted();
-      recheckBinding();
-      if (!inputAvailable()) throw new Error('InstalledContentAuthorityUnavailable');
-    };
-    // The caller supplies its declared shared Run Ledger. No parallel Ledger
-    // or sampled-row capacity is introduced for restoring captured references.
-    const capacity = keyedSource.adapter.keyedLedgerCapacity(keyedSource.acquisition);
-    let frame: CaptureFrame | undefined;
-    frame = run.captureKeyed({preparedProgram, plan, acquisition: keyedSource.acquisition,
-      ledger, maxBytes: capacity.maxBytes, maxWork: capacity.maxWork, store, principalId,
-      signal, inputAvailable, sourceBinding: originalBinding,
-      retainExecution: child => retainExecution(Object.freeze({...child,
-        // Allocation/confirmation can fail after the owner is retained. Keep
-        // the exact receiver with that same cleanup responsibility for retry.
-        get recoveryFrame() { return frame; },
-        retryRecovery: () => frame!.recoverInventory({keyedAcquisition: keyedSource.acquisition,
-          inventory: original, verifyRead}),
-      }))});
-    await frame.recoverInventory({keyedAcquisition: keyedSource.acquisition,
-      inventory: original, verifyRead});
-    return frame;
+        sourceAccess: keyedSource.sourceAccess, signal}); },
+      receive(sourceBinding, inputAvailable, recoveryFrame, retryRecovery) {
+        const {maxBytes, maxWork} = keyedSource.adapter.keyedLedgerCapacity(keyedSource.acquisition);
+        return run.captureKeyed({preparedProgram, plan, acquisition: keyedSource.acquisition,
+          ledger, maxBytes, maxWork, store, principalId, signal, inputAvailable, sourceBinding,
+          retainExecution: child => retainExecution(Object.freeze({...child,
+            get recoveryFrame() { return recoveryFrame(); }, retryRecovery}))});
+      },
+      restore_inventory: (frame, inventory, verifyRead) => frame.recoverInventory({
+        keyedAcquisition: keyedSource.acquisition, inventory, verifyRead}),
+    });
   };
 }
