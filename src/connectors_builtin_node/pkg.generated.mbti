@@ -4375,8 +4375,6 @@ pub fn client_program_mark_installed_source_io_transfer_uncertain(@physical_reso
 
 pub fn client_program_matches_request_identity(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Bool
 
-pub fn client_program_meters_inner_join(@run_publication_host.PreparedClientProgram) -> Bool
-
 pub fn client_program_mock_answer_at(@model.ModelMockAnswers, @check_environment.PublicModelTaskDeclaration, Int32) -> Result[(String, @value_admission.CheckedValue)?, @model.ModelMockAnswerIssue]
 
 pub fn client_program_mock_answer_count(@model.ModelMockAnswers, @check_environment.PublicModelTaskDeclaration) -> Result[Int32, @model.ModelMockAnswerIssue]
@@ -5710,6 +5708,8 @@ pub fn client_program_restrict_infer_send_slots__js(@client_infer_host.Execution
 pub fn client_program_result_count(@run_publication_host.PreparedClientProgram) -> Int32
 
 pub fn client_program_result_name(@run_publication_host.PreparedClientProgram, Int32) -> String?
+
+pub fn client_program_result_payload_quote(@run_publication_host.PreparedClientProgram?, String, Bool, Double) -> Double
 
 pub fn client_program_result_plan_cid(@run_publication_host.ClientResultPlanIdentity) -> String
 

@@ -24,7 +24,7 @@ export type PublicationFrontierBounds = Readonly<{
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
 export function completedPublicationCapacity(plan: CapacityPlan, definitions: readonly ContractWire[],
   request: ContractWire, attempt: ContractWire, resultBounds?: readonly (readonly number[])[],
-  frontier?: PublicationFrontierBounds, quoteResultPayloadBytes = true) {
+  frontier?: PublicationFrontierBounds, payloadBytes?: readonly number[]) {
   const ceiling = plan.contractLimits.maxWireBytes;
   let requiredBytes = 0, objectCount = 0, maxObjectBytes = 0;
   const add = (size: number) => {
@@ -50,10 +50,13 @@ export function completedPublicationCapacity(plan: CapacityPlan, definitions: re
       resultBounds.length !== plan.results.length)) {
     throw new TypeError('InvalidPublicationContractByteBounds');
   }
+  if (payloadBytes !== undefined && payloadBytes.length !== plan.results.length) {
+    throw new TypeError('InvalidPublicationPayloadByteBounds');
+  }
   for (let index = 0; index < plan.results.length; index++) {
     // The exact writer still admits the measured payload against the Store.
     // An unquoted payload still occupies one durable object.
-    add(quoteResultPayloadBytes ? plan.outputLimits.maxWireBytes : 0);
+    add(payloadBytes?.[index] ?? plan.outputLimits.maxWireBytes);
     const schema = plan.outputLimits.maxSchemaBytes ?? ceiling;
     add(schema);
     const bounds = resultBounds === undefined

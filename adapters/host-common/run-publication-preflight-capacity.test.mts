@@ -11,7 +11,7 @@ function optionsFor<Inputs>(inputs: Inputs) {
  const context={inputRelationCids:inputs};
  const plan={admission:{},runDefinition:c('run'),invocation:c('invocation'),observation:{},normalizationJournal:{},authoringContext:{},
   results:[{retention:c('retention'),evidenceContext:context}],receiptEvidence:{bindings:[] as ReceiptBinding[],sourceEvidence:[] as unknown[],modelEvidence:[] as unknown[],barrierAttemptReceiptCids:[]},captureEvidence:{pendingSourceStateAdvances:[] as unknown[],modelEvidence:[] as unknown[]},request:{},attempt:{},outputLimits:Object.fromEntries(resultOutputLimitFields.map(k=>[k,1000])),contractLimits:{maxWireBytes:1000,maxNodes:1000,maxDepth:100},now:()=>''};
- return {store:{publicationCapacitySupports:()=>true},control:{issuePublicationRequest:()=>c('request'),issuePublicationAttempt:()=>c('attempt'),publicationPreflightValid:()=>true,resultPublicationContractByteBounds:(ids: readonly unknown[])=>[10,ids.length*74,10,10]},publicationInventory:{occurrences:[{definitionContract:c('definition')}],programDefinitionCid:'program'},plan};
+ return {store:{publicationCapacitySupports:()=>true},control:{issuePublicationRequest:()=>c('request'),issuePublicationAttempt:()=>c('attempt'),publicationPreflightValid:()=>true,resultPublicationContractByteBounds:(ids: readonly unknown[])=>[10,ids.length*74,10,10]},publicationInventory:{occurrences:[{name:'answer',definitionContract:c('definition')}],programDefinitionCid:'program'},plan};
 }
 test('preflight owns the input-CID inventory used by its narrowed derivation quote',()=>{
  const inputs=['input0'],options=optionsFor(inputs),context=options.plan.results[0].evidenceContext;
@@ -25,16 +25,22 @@ test('preflight owns the input-CID inventory used by its narrowed derivation quo
  assert.throws(()=>(originalQuoted as unknown[]).push('mutation'),TypeError);
 });
 
-test('a measured payload defers only its byte quote while keeping publication metadata and object limits', () => {
+test('mixed payload quotes keep the independent Result bytes and both object reservations', () => {
  const options = optionsFor(['input0']);
+ options.plan.results.push(options.plan.results[0]);
+ options.publicationInventory.occurrences = [
+  {name:'separate', definitionContract: options.publicationInventory.occurrences[0].definitionContract},
+  {name:'joined', definitionContract: options.publicationInventory.occurrences[0].definitionContract},
+ ];
  const full = prepareCompletedEffectFreeRunPublication(options).capacity;
- const measured = prepareCompletedEffectFreeRunPublication(options, false).capacity;
- assert.equal(full.requiredBytes - measured.requiredBytes, options.plan.outputLimits.maxWireBytes);
- assert.equal(measured.objectCount, full.objectCount);
- assert.equal(measured.maxObjectBytes, options.plan.contractLimits.maxWireBytes);
- const store = {publicationCapacitySupports: (quote: typeof measured) =>
-  quote.requiredBytes <= measured.requiredBytes && quote.objectCount < measured.objectCount};
- assert.throws(() => prepareCompletedEffectFreeRunPublication({...options, store}, false),
+ const quote = (name: string, maxBytes: number) => name === 'joined' ? 0 : maxBytes;
+ const mixed = prepareCompletedEffectFreeRunPublication(options, quote).capacity;
+ assert.equal(full.requiredBytes - mixed.requiredBytes, options.plan.outputLimits.maxWireBytes);
+ assert.equal(mixed.objectCount, full.objectCount);
+ assert.equal(mixed.maxObjectBytes, options.plan.contractLimits.maxWireBytes);
+ const store = {publicationCapacitySupports: (capacity: typeof mixed) =>
+  capacity.requiredBytes < mixed.requiredBytes};
+ assert.throws(() => prepareCompletedEffectFreeRunPublication({...options, store}, quote),
   {code: 'RunPublicationCapacityUnsupported'});
 });
 

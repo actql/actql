@@ -198,11 +198,13 @@ pub fn prepared_closed_row_bound(
 ///|
 /// Known upstream geometry is still useful when an unguarded INNER JOIN has
 /// no static output estimate. Return the largest proven extent, whether the
-/// JOIN's output is metered, and the work spent visiting the original owner.
+/// JOIN's output is metered, the work spent visiting the original owner, and
+/// the bounds of its individual steps. A missing step bound here is caused by
+/// an admitted metered JOIN or an operation that depends on it.
 pub fn prepared_local_row_inventory(
   prepared : Prepared,
   max_work : Int32,
-) -> (Int32, Bool, Int32)? {
+) -> (Int32, Bool, Int32, Array[Int32?])? {
   prepared_row_inventory(prepared, max_work, None, true)
 }
 
@@ -212,7 +214,7 @@ fn prepared_row_inventory(
   max_work : Int32,
   target_step : Int32?,
   meter_unbounded_inner_join : Bool,
-) -> (Int32, Bool, Int32)? {
+) -> (Int32, Bool, Int32, Array[Int32?])? {
   if target_step is Some(step) && (step < 0 || step >= node_count(prepared)) {
     return None
   }
@@ -252,7 +254,7 @@ fn prepared_row_inventory(
     if bound is Some(rows) {
       maximum = Int32::max(maximum, rows)
       if target_step == Some(index) {
-        return Some((rows, false, max_work - remaining))
+        return Some((rows, false, max_work - remaining, bounds))
       }
     } else if meter_unbounded_inner_join &&
       (node_meters_inner_join_output(node) || inputs.length() < ports) {
@@ -262,7 +264,7 @@ fn prepared_row_inventory(
     }
     bounds.push(bound)
   }
-  Some((maximum, deferred, max_work - remaining))
+  Some((maximum, deferred, max_work - remaining, bounds))
 }
 
 ///|

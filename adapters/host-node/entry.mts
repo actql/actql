@@ -41,7 +41,8 @@ type NodeRuntime = Awaited<ReturnType<RecoveryLoader>> & EffectOptions['apply'][
   strategyHostConfigureManagedIdentity(setup: object, publishCheckedResults: boolean,
     publication: boolean, consumer: boolean, hostPolicy: boolean): boolean;
   clientProgramLocalEffectHostRuntime?(owner: unknown): object | undefined;
-  clientProgramMetersInnerJoin?(prepared: object): boolean;
+  clientProgramResultPayloadQuote(prepared: unknown, resultName: string,
+    exactWriter: boolean, maxBytes: number): number;
 }>;
 type StandardRuntime = NodeRuntime & Parameters<typeof installStrategyContributions>[0];
 type InstallCheck = Parameters<typeof installStrategyContributions>[2];
@@ -85,7 +86,7 @@ async function runCapturedStrategyTarget<Runtime extends NodeRuntime>({
   options,
   composition: {loadRuntime, install},
   control: {signal, observer, taskObservation, relationSample, taskControl} = {},
-  results: {publishCheckedResults, publication, exactResultPayloadWriter} = {},
+  results: {publishCheckedResults, publication, exactResultPayloadWriter = false} = {},
   cleanup: {retainPreflightCleanup, preparationHolder} = {},
 }: CapturedStrategyTarget<Runtime>) {
   signal?.throwIfAborted();
@@ -123,8 +124,6 @@ async function runCapturedStrategyTarget<Runtime extends NodeRuntime>({
   const installed = await install(moon, setup, checked as InstallCheck, configurations, signal);
   const originalPlan = publication === undefined ? undefined : sourceFreePlanOriginal(publication.plan as object);
   const owner = publication === undefined ? undefined : sourceFreePlanExecutionOwner(publication.plan as object);
-  const quoteResultPayloadBytes = exactResultPayloadWriter !== true || typeof owner?.program !== 'object' ||
-    owner.program === null || moon.clientProgramMetersInnerJoin?.(owner.program) !== true;
   const observeFailure = core.publicationControl.originalClientDispatchFailureAvailable(originalPlan)
     ? (host: object) => core.publicationControl.observeOriginalClientDispatchFailure(originalPlan, host)
     : undefined;
@@ -143,7 +142,9 @@ async function runCapturedStrategyTarget<Runtime extends NodeRuntime>({
           control: facts.publicationControl,
           publicationInventory: facts.publicationInventory,
           plan: publication.plan,
-        }, quoteResultPayloadBytes),
+        }, (name, maxBytes) => moon.clientProgramResultPayloadQuote(
+          owner?.program, name, exactResultPayloadWriter, maxBytes,
+        )),
     },
     cleanup: {retainPreflightCleanup, preparationHolder},
   });

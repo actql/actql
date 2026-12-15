@@ -38,6 +38,7 @@ struct PreparedClientProgram {
   source : @syntax.Program
   local_values_max_rows : Int32
   local_meters_inner_join : Bool
+  local_metered_result_names : Set[String]?
   sequence_preparation_demand : @lower.SequencePreparationDemand
   mut local_normalization : ClientLocalNormalizationState
   full_sequences : Array[ClientFullSequence]
@@ -61,6 +62,7 @@ pub fn with_prepared_client_values_row_limit(
     ..value,
     local_values_max_rows: max_rows,
     local_meters_inner_join: false,
+    local_metered_result_names: None,
     full_sequences: [],
     task_pipeline_inputs: [],
   })
@@ -219,6 +221,25 @@ pub fn prepared_client_values_max_rows(value : PreparedClientProgram) -> Int32 {
 /// Only the ordinary closed Local route may select a metered output envelope.
 pub fn prepared_client_meters_inner_join(value : PreparedClientProgram) -> Bool {
   value.local_meters_inner_join
+}
+
+///|
+/// Quote every Result independently. The exact writer must enforce the same
+/// byte ceiling at write time for both quoted and deferred payloads.
+pub fn prepared_client_result_payload_quote(
+  prepared : PreparedClientProgram?,
+  result_name : String,
+  exact_writer : Bool,
+  max_bytes : Double,
+) -> Double {
+  if exact_writer &&
+    prepared is Some(owner) &&
+    owner.local_metered_result_names is Some(names) &&
+    names.contains(result_name) {
+    0.0
+  } else {
+    max_bytes
+  }
 }
 
 ///|
@@ -2475,7 +2496,7 @@ fn compile_effect_free_checked_client_program(
     return Err(ValuesProfileUnsupported)
   }
   let row_inventory = if values_max_rows is None {
-    client_closed_owner_rows(owners, max_graph_work)
+    client_closed_owner_rows(owners, graph, max_graph_work)
   } else {
     None
   }
@@ -2503,7 +2524,8 @@ fn compile_effect_free_checked_client_program(
           .unwrap_or(client_standard_values_sequence_limits().max_rows),
         )
     },
-    local_meters_inner_join: row_inventory is Some((_, true)),
+    local_meters_inner_join: row_inventory is Some((_, true, _)),
+    local_metered_result_names: row_inventory.bind(value => value.2),
   })
 }
 

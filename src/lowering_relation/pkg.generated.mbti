@@ -932,7 +932,7 @@ pub fn prepared_frame_end(PreparedRowsFrame) -> PreparedFrameBoundary
 
 pub fn prepared_frame_start(PreparedRowsFrame) -> PreparedFrameBoundary
 
-pub fn prepared_local_row_inventory(Prepared, Int32) -> (Int32, Bool, Int32)?
+pub fn prepared_local_row_inventory(Prepared, Int32) -> (Int32, Bool, Int32, Array[Int32?])?
 
 pub fn prepared_sequence_preparation_demand(Prepared, Int32) -> Result[SequencePreparationDemand, SequencePreparationDemandIssue]
 

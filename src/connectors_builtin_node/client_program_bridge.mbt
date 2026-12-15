@@ -249,11 +249,16 @@ pub fn client_program_values_max_rows(
 }
 
 ///|
-#export_name("clientProgramMetersInnerJoin")
-pub fn client_program_meters_inner_join(
-  prepared : @publication_host.PreparedClientProgram,
-) -> Bool {
-  @publication_host.prepared_client_meters_inner_join(prepared)
+#export_name("clientProgramResultPayloadQuote")
+pub fn client_program_result_payload_quote(
+  prepared : @publication_host.PreparedClientProgram?,
+  result_name : String,
+  exact_writer : Bool,
+  max_bytes : Double,
+) -> Double {
+  @publication_host.prepared_client_result_payload_quote(
+    prepared, result_name, exact_writer, max_bytes,
+  )
 }
 
 ///|
