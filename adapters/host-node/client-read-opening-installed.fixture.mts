@@ -770,7 +770,7 @@ try {
       if (endpoint !== undefined) {
         const lookup = new URL('actql/client/0.1/delivery-attempt', endpoint);
         for (const selected of [attemptId, missing]) {
-          const response = await fetch(lookup, {
+          const response: Response = await fetch(lookup, {
             method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer foreign-principal-token'},
             body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', consentRefs: [], runners: []},
               ref, resultName: 'answer', attemptId: selected}),

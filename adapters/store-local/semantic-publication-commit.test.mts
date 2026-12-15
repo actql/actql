@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {DatabaseSync, type SQLInputValue, type StatementSync} from 'node:sqlite';
+import {DatabaseSync, type SQLInputValue, type StatementResultingChanges, type StatementSync} from 'node:sqlite';
 import {
   interceptPublicationDirectorySync,
   openCombinedWorkspaceContent,
@@ -1605,7 +1605,8 @@ for (const afterCommit of [false, true]) {
     let settling: DatabaseSync | undefined, committed = 0, interrupted = false, removals = 0;
     const prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
     t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
-      const owner = this, statement = prepare.call(this, sql), run = statement.run;
+      const owner = this, statement = prepare.call(this, sql);
+      const run: (this: StatementSync, ...args: SQLInputValue[]) => StatementResultingChanges = statement.run;
       if (sql === 'DELETE FROM physical_object_preparations WHERE cid=? AND device=? AND inode=?') {
         t.mock.method(statement, 'run', function(this: StatementSync, ...args: SQLInputValue[]) {
           const result = run.apply(this, args);

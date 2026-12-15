@@ -1122,7 +1122,7 @@ test('ordinary actual Host rejects a changed committed Result index without rebu
       const foreign = publicationRows();
       publicationReads.length = 0;
       client = await open();
-      assert.deepEqual(publicationReads, []);
+      assert.equal(publicationReads.length, 0);
       const mismatched = await client.attach(selected.ref);
       await assert.rejects(mismatched.result('answer').describe(), {code: 'ClientHostFailure'});
       assert.ok(publicationReads.some(read => read.namespace === 'committed_result' && read.key === selectedResultKey));
