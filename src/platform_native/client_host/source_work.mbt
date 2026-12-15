@@ -67,6 +67,8 @@ pub fn open_native_client_local_source_work(
   current_time : () -> String,
   current_authorization : () -> Bool,
   observe? : (@resident.ResidentSourceComputeEvent) -> Bool,
+  inputs? : @resident.ResidentPreparedSourceInputs,
+  authorize_source? : (String) -> Bool,
 ) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
   if !current_authorization() {
     return Err(AuthorizationDenied)
@@ -94,6 +96,8 @@ pub fn open_native_client_local_source_work(
     current_time,
     current_authorization,
     observe?,
+    inputs?,
+    authorize_source?,
   ).map(work => {
     // This projection retains the same physical owner and original Run. No
     // acquisition, task, reservation or cleanup handle is duplicated.
@@ -272,6 +276,8 @@ pub fn open_native_client_source_work(
   current_time : () -> String,
   current_authorization : () -> Bool,
   observe? : (@resident.ResidentSourceComputeEvent) -> Bool,
+  inputs? : @resident.ResidentPreparedSourceInputs,
+  authorize_source? : (String) -> Bool,
 ) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
   if !current_authorization() {
     return Err(AuthorizationDenied)
@@ -298,6 +304,8 @@ pub fn open_native_client_source_work(
       configuration,
       occurrence,
       observe=guarded_observe,
+      inputs?,
+      authorize_source?,
     ) {
     Ok(owner) =>
       Ok({

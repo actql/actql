@@ -65,7 +65,9 @@ pub fn keyed_source_evidence_facts(
 }
 
 ///|
-fn selected_source_evidence_facts(
+/// Borrow logical Source identity from an already checked Source view.
+/// The Host still supplies current authority and the physical registration.
+pub fn selected_source_evidence_facts(
   selected : @acquisition.ResolvedInput,
 ) -> QuerySourceEvidenceFacts? {
   let catalog = @acquisition.catalog_owner(selected)
