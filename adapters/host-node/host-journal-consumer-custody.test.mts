@@ -4,6 +4,10 @@ import test from 'node:test';
 import {compileFunction} from 'node:vm';
 import {parse} from 'acorn';
 import type {AnyNode, CallExpression, FunctionDeclaration, Identifier, Property, VariableDeclarator} from 'acorn';
+import * as compiledMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import type {HostInitializationFlightsRuntime} from './embedded-local.mjs';
+
+const moon = compiledMoon as typeof compiledMoon & HostInitializationFlightsRuntime;
 
 type CloseStatus = {pending: boolean};
 type JournalView = {assertCurrent(): void; close(): CloseStatus};
@@ -14,6 +18,7 @@ type FixtureInput = {
   retire?: () => void;
   controlClose?: () => CloseStatus;
   closeSelectedValuesJournal?: () => Promise<CloseStatus>;
+  closeCapture?: () => Promise<boolean>;
 };
 
 const source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');
@@ -28,30 +33,43 @@ function collect(node: unknown){
 }
 collect(ast);
 const methods=nodes.filter((node): node is Property=>node.type==='Property'&&node.method&&
-  (node.key as Identifier).name==='prepareHostJournal');
+  ['prepareHostJournal','closeManagedRunInventory'].includes((node.key as Identifier).name));
 const controls=nodes.filter((node): node is VariableDeclarator & {init: CallExpression}=>node.type==='VariableDeclarator'&&
   (node.id as Identifier).name==='initialControl'&&node.init?.type==='CallExpression'&&
   source.slice(node.start,node.end).includes('hostJournal'));
-assert.equal(methods.length,1);assert.equal(controls.length,1);
+assert.equal(methods.length,2);assert.equal(controls.length,1);
+const owner = nodes.find((node): node is FunctionDeclaration=>node.type==='FunctionDeclaration'&&
+  node.id?.name==='initializationOwner')!;
+const retireReferences = nodes.find((node): node is FunctionDeclaration=>node.type==='FunctionDeclaration'&&
+  node.id?.name==='retirePreparationReferences')!;
 const make=compileFunction(`
-  let hostJournal,hostJournalClose,hostJournalOwnership,hostJournalFlight,observedClose;
-  let hostJournalOpenValues,hostJournalCloseValues,valuesInstallationFlight,valuesPublication;
+  let hostJournal,hostJournalClose,hostJournalOwnership,initializationFlights,observedClose;
+  let hostJournalOpenValues,hostJournalCloseValues,valuesPublication;
+  let moon=input.moon;
   let closeSelectedValuesJournal=input.closeSelectedValuesJournal;
   let sourceManaged=input.source,sourceManagedClose=input.source?.close;
-  let computeManaged,computeManagedClose,computeManagedFlight,sourceInitializationServices;
+  let computeManaged,computeManagedClose,sourceInitializationServices;
   let resultReadWorkspace;
   let hostInitialization,sourceInitializationSelection;
   let control={},controlClose=input.controlClose,originals=input.originals;
   let originalInstallation={},duty;
   const record={},adopted=true,host={};
-  const profiles={retirePreparation(){throw Error('AlreadyAdoptedFixture');}};
-  const retirePreparationReferences=input.retire;
+  let referencesRetired=false,referenceRetirement=input.retire;
+  let mockPreparation,projectSourcePreparation,project,projectProfile;
+  let mockAnswers,mockModelProfile,mockModelProfileRetire,mockModelFlight;
+  if (input.closeCapture !== undefined) record.computeLiveRuns = new Set([{
+    preparationKind: 'effect-capture-recovery', resources: {close: input.closeCapture},
+  }]);
+  const profiles={retainedMockPreparation(){},retirePreparation(){throw Error('AlreadyAdoptedFixture');}};
+  ${source.slice(retireReferences.start,retireReferences.end)}
+  ${source.slice(owner.start,owner.end)}
   const initialControl=${source.slice(controls[0].init.start,controls[0].init.end)};
-  const preparation={${source.slice(methods[0].start,methods[0].end)}};
+  const preparation={${methods.map(method => source.slice(method.start,method.end)).join(',')}};
   return {preparation,initialControl,held:()=>record.hostJournal};`,
   ['input','prepareHostJournalInstallation','assertInitialControlHostPreparation',
     'clientOperationError']) as
-  (input: Omit<FixtureInput,'view'|'prepare'> & {originals: object; retire: () => void; controlClose: () => CloseStatus},
+  (input: Omit<FixtureInput,'view'|'prepare'> & {originals: object; retire: () => void; controlClose: () => CloseStatus;
+    moon: typeof moon | undefined},
     prepare: (original: object) => JournalView, assertCurrent: (original: object) => void,
     error: (code: string) => Error) => {
       preparation: {prepareHostJournal(): Promise<JournalView>};
@@ -62,14 +80,63 @@ const make=compileFunction(`
 // Exact actual Host consumer/lifecycle statements, with explicit stopping
 // supplier/child ports. These tests issue no SQLite facility or resource grant.
 function fixture({view,source:child,prepare,retire=()=>{},controlClose=()=>({pending:false}),
-    closeSelectedValuesJournal}: FixtureInput){
-  const originals=Object.freeze({}),input={source:child,originals,retire,controlClose,closeSelectedValuesJournal};
+    closeSelectedValuesJournal, closeCapture}: FixtureInput, runtime: typeof moon | null = moon){
+  const originals=Object.freeze({}),input={source:child,originals,retire,controlClose,closeSelectedValuesJournal,
+    closeCapture,moon: runtime ?? undefined};
   let prepares=0;
   const f=make(input,held=>{assert.strictEqual(held,originals);prepares++;
     return prepare===undefined?view:prepare();},held=>assert.strictEqual(held,originals),
     code=>Object.assign(new Error(code),{code}));
   return {...f,prepares:()=>prepares};
 }
+
+test('initial shutdown before runtime loading releases the original control', async () => {
+  let closes = 0;
+  const f = fixture({view: {assertCurrent() {}, close() {assert.fail('Journal was never opened');}},
+    controlClose() {closes++; return {pending: false};}}, null);
+  assert.deepEqual(await f.initialControl.close(), {pending: false});
+  assert.equal(closes, 1);
+  assert.equal(f.prepares(), 0);
+});
+
+test('a Values constructor claims its cleanup before running and cannot open a second time', async () => {
+  const owner = moon.clientNodeHostInitializationFlightsOpen();
+  const events: string[] = [];
+  const failure = Error('Values did not open');
+  const refuse = () => {throw Error('Values constructor unavailable');};
+  const matches = () => {events.push('match'); return true;};
+  const retain = (): undefined => {events.push('retain cleanup');};
+  const prepare = async () => {events.push('prepare'); throw failure;};
+  assert.throws(() => moon.clientNodeInitializeHostValues(owner, false, true, matches, retain, prepare, refuse),
+    /Values constructor unavailable/);
+  assert.deepEqual(events, []);
+  const first = moon.clientNodeInitializeHostValues(owner, true, true, matches, retain, prepare, refuse);
+  assert.deepEqual(events, ['match', 'retain cleanup']);
+  assert.strictEqual(moon.clientNodeHostInitializationValuesFlight(owner, undefined), first);
+  await assert.rejects(first, error => error === failure);
+  moon.clientNodeFinishHostJournalInitialization(owner);
+  assert.equal(moon.clientNodeHostInitializationValuesFlight(owner, undefined), undefined);
+  assert.throws(() => moon.clientNodeInitializeHostValues(owner, true, true, matches, retain, prepare, refuse),
+    /Values constructor unavailable/);
+  assert.deepEqual(events, ['match', 'retain cleanup', 'prepare']);
+});
+
+test('Compute callers share the rejection and can initialize again after the observed close', async () => {
+  const owner = moon.clientNodeHostInitializationFlightsOpen();
+  const failure = Error('Compute was refused');
+  let attempts = 0;
+  const prepare = async () => {attempts++; throw failure;};
+  const first = moon.clientNodeInitializeHostCompute(owner, prepare);
+  assert.strictEqual(moon.clientNodeInitializeHostCompute(owner, prepare), first);
+  await assert.rejects(first, error => error === failure);
+  assert.strictEqual(moon.clientNodeInitializeHostCompute(owner, prepare), first);
+  assert.equal(attempts, 1);
+  moon.clientNodeFinishHostComputeInitialization(owner);
+  const second = moon.clientNodeInitializeHostCompute(owner, prepare);
+  assert.notStrictEqual(first, second);
+  await assert.rejects(second, error => error === failure);
+  assert.equal(attempts, 2);
+});
 
 test('initial shutdown waits for the same combined Journal before releasing its parent',async()=>{
   const called: string[]=[];
@@ -87,6 +154,39 @@ test('initial shutdown waits for the same combined Journal before releasing its 
   assert.deepEqual(called,['journal-child']);
   assert.deepEqual(await f.initialControl.close(),{pending:false});
   assert.deepEqual(called,['journal-child','journal-child','journal-parent','control']);
+});
+
+test('initial shutdown retains the Source and Journal until Effect capture acknowledges cleanup', async () => {
+  const events: string[] = [];
+  let allowClose = false;
+  const f = fixture({
+    view: {assertCurrent() {}, close() {events.push('journal'); return {pending: false};}},
+    source: {close() {events.push('source'); return {pending: false};}},
+    async closeCapture() {events.push('effect capture'); return allowClose;},
+    controlClose() {events.push('control'); return {pending: false};},
+  });
+  await f.preparation.prepareHostJournal();
+  await assert.rejects(f.initialControl.close(), {code: 'EffectCaptureResourceCleanupPending'});
+  assert.deepEqual(events, ['effect capture']);
+  allowClose = true;
+  assert.deepEqual(await f.initialControl.close(), {pending: false});
+  assert.deepEqual(events, ['effect capture', 'effect capture', 'source', 'journal', 'control']);
+});
+
+test('initial shutdown can retry the original control after releasing the runtime', async () => {
+  const events: string[] = [];
+  const pending = {pending: true}, acknowledged = {pending: false};
+  let controls = 0;
+  const f = fixture({
+    view: {assertCurrent() {}, close() {events.push('journal'); return acknowledged;}},
+    retire() {events.push('retire references');},
+    controlClose() {events.push('control'); return controls++ === 0 ? pending : acknowledged;},
+  });
+  await f.preparation.prepareHostJournal();
+  assert.strictEqual(await f.initialControl.close(), pending);
+  assert.strictEqual(await f.initialControl.close(), acknowledged);
+  assert.strictEqual(await f.initialControl.close(), acknowledged);
+  assert.deepEqual(events, ['journal', 'retire references', 'control', 'control']);
 });
 
 test('actual Host awaits the Journal facility after subject retention and before first root-format I/O',()=>{

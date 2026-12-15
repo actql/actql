@@ -3664,3 +3664,53 @@ test "nullable Text DISTINCT funds original output before transfer and preserves
     assert_true(producer_read_available(input))
   }
 }
+
+///|
+test "stepped output funds the same retained backing as projection admission" {
+  let payload = String::make(256, 'g')
+  let (_, execution, _) = bounded_binding_rows_fixture(
+    "[{\"id\":2,\"tag\":\"" + payload + "\"}]",
+    compare_text=true,
+    constrain=Some(generated => {
+      bind_generated_workspace_growth(
+        generated,
+        compute_test_limits(),
+        536870912L,
+        _ => Ok(()),
+        meter_retained_outputs=true,
+      ).unwrap()
+    }),
+  )
+  let expected = estimated_row_storage_bytes(2) +
+    value_storage_coefficients.integer +
+    estimated_text_storage_bytes(payload.length())
+  let mut checked = false
+  for _ in 0..<10000 {
+    match advance_bounded_binding_rows(execution, 1).unwrap() {
+      BoundedBindingRowsContinue(..) =>
+        if !checked &&
+          execution.state.capture_charge_open &&
+          execution.state.capture_charge_column == 0 &&
+          execution.state.output is Some(output) {
+          assert_true(output.buffer.rows.is_empty())
+          assert_eq(
+            output.buffer.budget.storage_bytes,
+            estimated_row_storage_bytes(2),
+          )
+          checked = true
+        }
+      BoundedBindingRowsComplete(output, ..) => {
+        let growth = execution.state.workspace.growth.unwrap()
+        assert_eq(growth.retained_outputs, Some(expected))
+        assert_eq(completed_row_count(output), 1)
+        assert_true(
+          completed_cell(output, 0, 1) is Some(Text(value)) && value == payload,
+        )
+        break
+      }
+      _ => fail("stepped output did not transfer")
+    }
+  }
+  assert_true(checked)
+  assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+}

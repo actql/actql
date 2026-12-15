@@ -77,6 +77,7 @@ fn advance_normalization_function(
     root.root.measurement = Some({
       wire_bytes: state.bytes,
       weight: state.weight,
+      storage_bytes: estimated_text_storage_bytes(result.length()),
     })
   }
   Ok(Some(Text(result)))

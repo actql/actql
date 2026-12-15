@@ -17,7 +17,7 @@ pub fn emit_effect_review_reference(
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   captured : @publication.PublicationContract,
-  review_wire : String,
+  review_projection_cid : String,
   authoring_cid : String,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
@@ -39,7 +39,7 @@ pub fn emit_effect_review_reference(
         @publication.publication_contract_json(receipt),
       ),
       ("captured_run_cid", @publication.publication_contract_identity(captured)),
-      ("review_wire", review_wire),
+      ("review_projection_cid", review_projection_cid),
       ("authoring_context_cid", authoring_cid),
     ] {
     @encode.key(writer, key)

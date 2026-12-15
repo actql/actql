@@ -52,11 +52,13 @@ fn checkpoint_record_body(
 fn read_checkpoint_record(
   wire : String,
   definition : @publication.PublicationContract,
+  expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
 ) -> Result[NativeClientCheckpointRecord, NativeClientCheckpointIssue] {
   @host.decode_client_checkpoint_journal_row(
     wire,
     definition,
     native_client_effect_ledger_limits(),
+    expired_review_marker~,
   ).map_err(_ => InvalidMaterial)
 }
 
@@ -346,6 +348,11 @@ fn NativeClientRunJournal::resolve_effect_checkpoint_with_operations(
   current : () -> Bool,
   now : () -> String,
   operations : NativeClientJournalOperationAccess,
+  retire_expired~ : ((
+    NativeClientRunRecord,
+    NativeClientCheckpointRecord,
+    String,
+  ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue])? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
@@ -380,7 +387,8 @@ fn NativeClientRunJournal::resolve_effect_checkpoint_with_operations(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  self.transaction_with_reads(
+  self
+  .transaction_with_reads(
     () => {
       let record = match self.retained(request, reads~) {
         Ok(Some(value)) => value
@@ -401,15 +409,22 @@ fn NativeClientRunJournal::resolve_effect_checkpoint_with_operations(
           check_commit_deadline=true,
           cancellation_requested=record.cancellation_requested(),
         ) {
-        Ok(RetainCheckpointAnswer) => Ok(record)
+        Ok(RetainCheckpointAnswer) => Ok(Some(record))
         Ok(WriteCheckpointAnswer(next)) =>
-          self.save_with_operations(
+          self
+          .save_with_operations(
             { ..record, checkpoint: Some(next), },
             operations~,
           )
+          .map(value => Some(value))
         Err(ConflictingCheckpointAnswer) =>
           Err(Checkpoint(ConflictingResolution))
-        Err(ExpiredCheckpointAnswer) => Err(Checkpoint(Expired))
+        Err(ExpiredCheckpointAnswer) =>
+          match retire_expired {
+            Some(retire) =>
+              retire(record, checkpoint, updated_at).map(_ => None)
+            None => Err(Checkpoint(Expired))
+          }
         Err(CancelledCheckpointApproval) =>
           Err(Checkpoint(NeedsOriginalContinuation))
         Err(InvalidCheckpointAnswerTransition) =>
@@ -419,4 +434,10 @@ fn NativeClientRunJournal::resolve_effect_checkpoint_with_operations(
     },
     reads~,
   )
+  .bind(record => {
+    match record {
+      Some(value) => Ok(value)
+      None => Err(Checkpoint(Expired))
+    }
+  })
 }

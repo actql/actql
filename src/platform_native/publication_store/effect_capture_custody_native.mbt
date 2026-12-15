@@ -184,6 +184,7 @@ fn Store::read_private_evidence_wire_at_extent(
   crypto : @signature.Library,
   key : Bytes,
   store_read : @sqlite.NativeStoreRead,
+  projection_cid~ : String? = None,
 ) -> Result[String, NativePublicationStoreIssue] {
   self.inspect_private_evidence_wire_at_extent(
     table,
@@ -195,6 +196,7 @@ fn Store::read_private_evidence_wire_at_extent(
     key,
     wire => Ok(wire),
     store_read,
+    projection_cid~,
   )
 }
 
@@ -210,6 +212,7 @@ fn[T] Store::inspect_private_evidence_wire_at_extent(
   key : Bytes,
   consume : (String) -> Result[T, NativePublicationStoreIssue],
   store_read : @sqlite.NativeStoreRead,
+  projection_cid~ : String? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
@@ -223,6 +226,9 @@ fn[T] Store::inspect_private_evidence_wire_at_extent(
     crypto.open_private_evidence(key, kind, semantic_cid, row.body) {
     Ok(value) => value
     Err(issue) => return Err(PrivateEvidence(issue))
+  }
+  if projection_cid is Some(expected) && "sha256:" + @sha.hex(plain) != expected {
+    return Err(StateCollision)
   }
   let wire = @utf8.decode(plain) catch { _ => return Err(StateCollision) }
   consume(wire)
@@ -445,6 +451,116 @@ pub fn EffectCaptureCustody::same_binding(
 struct EffectPreviewCustody {
   private_custody : PrivateEffectEvidenceCustody
   identity : @publication.EffectPreviewIdentity
+}
+
+///|
+struct EffectPreviewReadExtent {
+  store : Store
+  holding : String
+  semantic_cid : String
+  projection_cid : String
+  header : @sqlite.NativeJournalHeader
+}
+
+///|
+/// Observe the selected Preview's extent before the caller funds decryption.
+/// The Checkpoint and its original authoring context select exactly one holding.
+pub fn Store::effect_preview_restore_construction(
+  self : Store,
+  checkpoint : @checkpoint.PersistedCheckpoint,
+  authoring_cid : String,
+) -> Result[
+  (EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
+  self.with_publication_read(read => {
+    read.effect_preview_restore_construction(checkpoint, authoring_cid)
+  })
+}
+
+///|
+pub fn NativePublicationRead::effect_preview_restore_construction(
+  read : NativePublicationRead,
+  checkpoint : @checkpoint.PersistedCheckpoint,
+  authoring_cid : String,
+) -> Result[
+  (EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
+  guard read.live else { return Err(InvalidConfiguration) }
+  let self = read.store
+  let original = checkpoint.artifact.checkpoint
+  guard original.kind == @checkpoint.EffectSet &&
+    original.run_definition_cid() is Some(run_definition_cid) &&
+    @publication.effect_preview_private_holding_cid_from_original(
+      authoring_cid,
+      original.required_artifact_cid,
+      run_definition_cid,
+      self.authority_cid,
+    )
+    is Some(holding) else {
+    return Err(InvalidConfiguration)
+  }
+  let header = match
+    read.rows.observe_body_extent("effect_preview_custody", holding) {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
+  guard header.revision == 0L &&
+    header.body_bytes <= self.max_record_bytes.to_int64() &&
+    private_evidence_envelope_construction(header.body_bytes) is Some(layout) else {
+    return Err(RecoveryRequired)
+  }
+  let retained = {
+    ..layout.retained,
+    owned_utf16_units: layout.retained.owned_utf16_units + header.body_bytes,
+  }
+  Ok(
+    (
+      {
+        store: self,
+        holding,
+        semantic_cid: original.required_artifact_cid,
+        projection_cid: original.review_projection_cid,
+        header,
+      },
+      { ..layout, retained, },
+    ),
+  )
+}
+
+///|
+pub fn EffectPreviewReadExtent::read_original_wire(
+  self : EffectPreviewReadExtent,
+  crypto : @signature.Library,
+  key : Bytes,
+) -> Result[String, NativePublicationStoreIssue] {
+  self.store.with_publication_read(read => {
+    read.read_effect_preview_original_wire(self, crypto, key)
+  })
+}
+
+///|
+pub fn NativePublicationRead::read_effect_preview_original_wire(
+  read : NativePublicationRead,
+  extent : EffectPreviewReadExtent,
+  crypto : @signature.Library,
+  key : Bytes,
+) -> Result[String, NativePublicationStoreIssue] {
+  guard read.live && physical_equal(read.store, extent.store) else {
+    return Err(InvalidConfiguration)
+  }
+  read.store.read_private_evidence_wire_at_extent(
+    "effect_preview_custody",
+    extent.holding,
+    extent.header,
+    "effect_preview",
+    extent.semantic_cid,
+    crypto,
+    key,
+    read.rows,
+    projection_cid=Some(extent.projection_cid),
+  )
 }
 
 ///|
@@ -1323,6 +1439,7 @@ pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(
   crypto : @signature.Library,
   fund : (PrivateEvidenceCustodyConstruction) -> Result[(Bytes, Plan), Issue],
   entry : NativePublicationReadEntry,
+  journal_write~ : @sqlite.NativeStoreWrite? = None,
 ) -> Result[
   Result[(NativeRestoredEffectCheckpoint, Plan), Issue],
   NativePublicationStoreIssue,
@@ -1331,9 +1448,22 @@ pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(
   if canonical && self.operation_original is None {
     return Err(InvalidConfiguration)
   }
-  let observed : Result[Result[ObservedEffectCheckpoint[Plan], Issue], _] = entry.with_read(
+  let read_entry = match journal_write {
+    None => entry
+    Some(write) =>
+      journal_publication_read_entry(self.database, write.read_access())
+  }
+  let observed : Result[Result[ObservedEffectCheckpoint[Plan], Issue], _] = read_entry.with_read(
     self,
     read => {
+      if journal_write is Some(_) {
+        match self.database.transaction_state() {
+          Ok(@sqlite.ActiveSqliteTransaction) => ()
+          Ok(@sqlite.NoActiveSqliteTransaction) =>
+            return Err(InvalidConfiguration)
+          Err(issue) => return Err(Database(issue))
+        }
+      }
       let (extent, layout) = match
         read.effect_checkpoint_restore_construction(checkpoint) {
         Ok(value) => value
@@ -1369,11 +1499,22 @@ pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(
       if !canonical {
         return restore(None, false)
       }
-      self.with_canonical_publication_snapshot(() => {
+      let restore_canonical = () => {
         self
         .observe_publication_read_stamp(read.rows)
         .bind(stamp => restore(stamp, true))
-      })
+      }
+      if journal_write is Some(_) {
+        // The caller owns the active Write and its transaction boundary.
+        self
+        .require_original_publication_database_file()
+        .bind(_ => restore_canonical())
+        .bind(value => {
+          self.require_original_publication_database_file().map(_ => value)
+        })
+      } else {
+        self.with_canonical_publication_snapshot(restore_canonical)
+      }
     },
   )
   match observed {

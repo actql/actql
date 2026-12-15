@@ -9,10 +9,7 @@ import {
   "actql/actql/source_value" @source,
   "moonbitlang/core/json" @core_json,
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
 }
 
 formatter(ignore: [ "signature_vectors.generated_test.mbt" ])
-
-import {
-  "moonbitlang/core/encoding/utf8",
-} for "wbtest"

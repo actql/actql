@@ -4,6 +4,8 @@ import {compileFunction} from 'node:vm';
 import test from 'node:test';
 import {parse} from 'acorn';
 import {returnManagedCaptureInventory} from './embedded-local.mjs';
+import {clientNodeCleanupManagedComputePreparation, clientNodeRetireManagedComputeWithInventory}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const source=readFileSync(new URL('../local-node/installed-project-mock.mjs',import.meta.url),'utf8');
 const ast=parse(source,{ecmaVersion:'latest',sourceType:'module'}),nodes=[];
@@ -148,7 +150,8 @@ function effectReadRetirementFixture(count = 1, effectful = true) {
   let nativePending = false, physicalPending = false, severFailure, onNative, payloadSevered = false, observations = 0;
   const pending = Object.assign(new Error('OriginalNativePending'), {code: 'OriginalNativePending'});
   const raws = [];
-  const moon = {clientProgramEffectAcquisitionCount: () => count, clientProgramAcquisitionCount: () => count,
+  const moon = {clientNodeCleanupManagedComputePreparation, clientNodeRetireManagedComputeWithInventory,
+    clientProgramEffectAcquisitionCount: () => count, clientProgramAcquisitionCount: () => count,
     clientProgramInstalledPreparationPayloadSevered() {observations++; return payloadSevered;}};
   run.runtime = moon;
   run.retire = function(value) {

@@ -117,6 +117,172 @@ fn counted_standalone_publication_read(
 }
 
 ///|
+test "Native Review expiry atomically returns only the selected ciphertext and capacity" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY") is Some(path) else {
+    fail("Native Review expiry requires the physical Crypto test library")
+  }
+  let crypto = @signature.load_library(path).unwrap()
+  let key = Bytes::makei(32, i => i.to_byte())
+  let authoring = "sha256:" + "a".repeat(64)
+  let other_authoring = "sha256:" + "c".repeat(64)
+  let preview = "{\"review\":\"original\"}"
+  let limits : @checkpoint.WireLimits = {
+    max_wire_bytes: 4096,
+    max_nodes: 100,
+    max_depth: 16,
+  }
+  for inline in [false, true] {
+    guard native_payload_fixture("expired-review-" + inline.to_string(), 65536L)
+      is Some((store, authority, library, root)) else {
+      fail("Native Review expiry requires physical SQLite")
+    }
+    let continuation = if inline {
+      preview
+    } else {
+      "{\"authoring\":\"original\"}"
+    }
+    let fixture = original_continuation_test_checkpoint(
+      @utf8.encode(continuation),
+    )
+    let artifact = @checkpoint.seal_checkpoint(
+      {
+        ..fixture.checkpoint,
+        review_projection_cid: "sha256:" + @sha.hex(@utf8.encode(preview)),
+      },
+      limits,
+    ).unwrap()
+    let persisted = store
+      .with_write(write => {
+        store.save_effect_checkpoint_in_journal_write(
+          write,
+          artifact,
+          continuation,
+          authority,
+          crypto,
+          key,
+          _ => (),
+        )
+      })
+      .unwrap()
+    let waiting = @checkpoint.issue_waiting_run_state(
+        persisted,
+        "2026-10-11T00:15:00.000Z",
+        [],
+        limits,
+      )
+      .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+      .unwrap()
+    let original : @run_host.ClientCheckpointJournalRecord = {
+      artifact,
+      declared_results: [],
+      unknown_effects: [],
+      updated_at: "2026-10-11T00:15:00.000Z",
+      state: waiting,
+      resolution_cid: None,
+      verified_wire: None,
+      resume_intent_id: None,
+      resume_intent: None,
+      source_read_entered_generation: None,
+      settlement_only: false,
+      effect_ledger: [],
+      binding: {
+        authorization_context_cid: authoring,
+        environment_binding_cid: other_authoring,
+      },
+      effect_authorization: None,
+    }
+    let semantic = artifact.checkpoint.required_artifact_cid
+    let run = artifact.checkpoint.run_definition_cid().unwrap()
+    let keys = [authoring, other_authoring].map(context => {
+      @publication.effect_preview_private_holding_cid_from_original(
+        context, semantic, run, authority,
+      ).unwrap()
+    })
+    for holding in keys {
+      let custody = prepare_private_effect_custody(
+        store, holding, "effect_preview", semantic, preview, "effect_preview_custody",
+        "effect-preview", "retired", crypto, key,
+      ).unwrap()
+      store.with_write(write => custody.persist(write)).unwrap()
+    }
+    let sibling = store.database
+      .read("effect_preview_custody", keys[1])
+      .unwrap().body
+    let selected = store.database
+      .read("effect_preview_custody", keys[0])
+      .unwrap().body
+    let retained_continuation = store.database
+      .read("effect_continuation_custody", artifact.checkpoint_cid)
+      .unwrap().body
+    let before = store.capacity_usage().unwrap()
+    let at = "2026-10-11T01:00:00.000Z"
+    let retire = () => {
+      store.with_write(write => {
+        store.retire_expired_effect_preview(
+          write, original, authoring, at, crypto, key, inline,
+        )
+      })
+    }
+    store.database.begin_immediate().unwrap()
+    retire().unwrap()
+    store.database.rollback().unwrap()
+    assert_eq(
+      store.database.read("effect_preview_custody", keys[0]).unwrap().body,
+      selected,
+    )
+    let marker = @checkpoint.EXPIRED_CHECKPOINT_REVIEW_NAMESPACE
+    assert_true(
+      store.database.read(marker, artifact.checkpoint_cid)
+      is Err(@sqlite.NotFound),
+    )
+    assert_eq(
+      store.capacity_usage().unwrap().reserved_bytes,
+      before.reserved_bytes,
+    )
+    store.database.begin_immediate().unwrap()
+    retire().unwrap()
+    store.database.commit().unwrap()
+    store.close().unwrap() |> ignore
+    let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
+    assert_eq(
+      reopened.database.read(marker, artifact.checkpoint_cid).unwrap().body,
+      b"expired\noriginal-review",
+    )
+    assert_true(
+      reopened.database.read("effect_preview_custody", keys[0])
+      is Err(@sqlite.NotFound),
+    )
+    assert_eq(
+      reopened.database.read("effect_preview_custody", keys[1]).unwrap().body,
+      sibling,
+    )
+    assert_true(
+      reopened.database.read(
+        "effect_checkpoint_custody",
+        artifact.checkpoint_cid,
+      )
+      is Ok(_),
+    )
+    let original_continuation = reopened.database.read(
+      "effect_continuation_custody",
+      artifact.checkpoint_cid,
+    )
+    if inline {
+      assert_true(original_continuation is Err(@sqlite.NotFound))
+    } else {
+      assert_eq(original_continuation.unwrap().body, retained_continuation)
+    }
+    let expired_bytes = selected.length() +
+      (if inline { retained_continuation.length() } else { 0 })
+    assert_eq(
+      reopened.capacity_usage().unwrap().reserved_bytes,
+      before.reserved_bytes - expired_bytes.to_int64(),
+    )
+    assert_true(reopened.close().unwrap())
+  }
+}
+
+///|
 test "Native cold Checkpoint restoration funds and confirms the exact encrypted pair in one Store Read" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY") is Some(path) &&
     native_payload_fixture("checkpoint-cold-pair", 65536L)

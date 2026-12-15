@@ -101,25 +101,25 @@ test "actual Task output growth refusal preserves Source and returns only failed
 }
 
 ///|
+#cfg(target="js")
+fn managed_funding_id_row_bytes() -> Int64 {
+  // Array header, cell and row-index slots, and a checked small integer.
+  136L + 2L * 16L + 32L
+}
+
+///|
+#cfg(not(target="js"))
+fn managed_funding_id_row_bytes() -> Int64 {
+  64L + 2L * 16L + 16L
+}
+
+///|
 test "actual Task accepts exact output backing when a spare page cannot fit" {
-  // The original first compute task has two rows in each of its filter and
-  // projection buffers: four row roots, four numbers and four id names.
-  let output = @execution.execution_capacity_inventory_bytes([
-    { unit: ValueNodeSlots, count: 8L, copies: 1, },
-    { unit: DecodedTextBytes, count: 8L, copies: 1, },
-  ]).unwrap()
-  // The predicate visits 3,1,2. Its scalar operands peak at two canonical
-  // bytes, then release before the Boolean result. The false result is the
-  // five-byte peak; the same working owner retains that peak after release
-  // while all four output rows accumulate. These units are canonical extent,
-  // not one generic slot per Boolean. A spare 16KiB page still cannot fit.
-  let predicate = @execution.execution_capacity_inventory_bytes([
-    { unit: ValueNodeSlots, count: 5L, copies: 1, },
-    { unit: CanonicalWireBytes, count: 5L, copies: 1, },
-  ]).unwrap()
-  assert_eq(output, 2112L)
-  assert_eq(predicate, 1320L)
-  let exact = output + predicate
+  // Filter and projection each retain two one-column rows. Field names are
+  // shared by the schema. The predicate's temporary operands are released
+  // before the four retained rows coexist, so that scratch does not add to
+  // the high-water mark. A spare 16 KiB page still cannot fit.
+  let exact = 4L * managed_funding_id_row_bytes()
   for short in [false, true] {
     let value = captured_tasks_fixture()
     let before = @resources.ledger_usage(value.ledger)
@@ -185,7 +185,7 @@ test "small actual output completes on tight original retention despite large de
   let (startup, _) = @local_driver.local_managed_dispatch_site_capacity(
     dispatch,
   ).unwrap()
-  // Two earlier output buffers and the final two-row scratch use 3168 bytes.
+  // Two earlier two-row buffers and the final two-row scratch coexist.
   // The existing reference-free finalizer also retains 3528 metadata bytes:
   // twelve growing arrays plus its column/finish/row/receipt controls (width1).
   // Full-copy occurrence tuples and publication-bridge aliases add the same
@@ -200,7 +200,8 @@ test "small actual output completes on tight original retention despite large de
       owned_wire_bytes: 0L,
     },
   ).unwrap()
-  let actual = 3168L + 3528L + original_projection_controls
+  let output = 2L * managed_funding_id_row_bytes()
+  let actual = 3L * output + 3528L + original_projection_controls
   assert_true(
     startup + actual < value.requirements.maximum_limits().retained_bytes,
   )
@@ -246,11 +247,11 @@ test "small actual output completes on tight original retention despite large de
   task.completed = Some(completed)
   assert_eq(
     @execution.managed_completed_output_storage_bytes(completed),
-    Some(startup + 1056L),
+    Some(startup + output),
   )
   assert_eq(
     @resources.ledger_usage(value.ledger).held_bytes - before.held_bytes,
-    startup + 1056L,
+    startup + output,
   )
   assert_true(@strategy.captured_task_completed(run, 1))
   // The fixture Host drops its actual retained payload after the last use.
@@ -287,7 +288,7 @@ test "real retention exhaustion refuses output before atomic capacity mutation" 
     before.held_bytes -
     before.reserved_retention_bytes -
     startup -
-    528L,
+    (2L * managed_funding_id_row_bytes() - 1L),
     0L,
   ).unwrap()
   let operations = @local_driver.start_local_managed_dispatch_node(dispatch).unwrap()
@@ -310,9 +311,10 @@ test "real retention exhaustion refuses output before atomic capacity mutation" 
           policy,
         ),
       ) => {
-        assert_true(
-          needed > available && available >= 0L && policy >= available,
-        )
+        let row = managed_funding_id_row_bytes()
+        assert_eq(needed, row)
+        assert_eq(available, row - 1L)
+        assert_true(policy >= available)
         let after_step = @resources.ledger_usage(value.ledger)
         // Earlier successful predicate funding remains live. This exact
         // failed grow atomically leaves BOTH reservation dimensions and

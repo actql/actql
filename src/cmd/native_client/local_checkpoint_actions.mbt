@@ -196,6 +196,15 @@ fn LocalCommandPreparationOriginal::restore_checkpoint_review(
     .borrow_local_host_sqlite(pair)
     .unwrap_or_else(() => stop("LocalCheckpointReadUnavailable"))
   let store = self.open_run_observation_store(sqlite, managed, installation)
+  local_host_result(
+    capture.recover_expired_effect_review_in_original_read(
+      store,
+      installation.namespace_id,
+      @env.now().reinterpret_as_int64(),
+      selected,
+    ),
+  )
+  |> ignore
   let reader = local_host_result(
     capture.prepare_saved_effect_review(
       store,
@@ -243,18 +252,18 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
   let sequence = @run_host.client_standard_values_sequence_limits()
   local_host_result(review.observe_checkpoint_before_approval_read(journal))
   |> ignore
-  command_preparation_result(
+  let approval_rows = command_preparation_result(
     journal
     .begin_captured_journal_read()
     .map_err(issue => CommandStoreOperation(issue)),
   )
-  |> ignore
   let wire_limits : @checkpoint.WireLimits = {
     max_wire_bytes: native_mock_effect_record_bytes(installation),
     max_nodes: policy.effects.max_admission_nodes,
     max_depth: policy.effects.max_admission_depth,
   }
   let capacity = review.prepare_approval_restoration_in_original_read(
+    approval_rows.read_access(),
     @env.now().to_double(),
     wire_limits,
   )

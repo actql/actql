@@ -78,6 +78,7 @@ pub(all) struct NodeOrdinaryEffectPorts {
   prepare_model : (NodeEffectResumePrepared) -> Unit
   request_identity : (NodeEffectResumePrepared) -> NodeEffectResumeReference
   clock : () -> Double
+  format_timestamp : (Double) -> String
   issue : (NodeEffectResumePrepared, NodeEffectResumeReference, String, String) -> NodeEffectResumeReference
   has_model : (NodeEffectResumePrepared) -> Bool
   adopt_model : (NodeEffectResumeReference) -> NodeEffectResumeReference
@@ -103,9 +104,6 @@ extern "js" fn effect_prepared_present(
 extern "js" fn effect_issued_objects_present(
   issued : NodeEffectResumeReference,
 ) -> Bool = "({definition, compilation}) => typeof definition === 'object' && definition !== null && typeof compilation === 'object' && compilation !== null"
-
-///|
-extern "js" fn effect_timestamp(time : Double) -> String = "time => new Date(time).toISOString()"
 
 ///|
 extern "js" fn no_node_effect_value() -> NodeEffectResumeReference = "() => undefined"
@@ -178,8 +176,8 @@ pub fn client_prepare_ordinary_node_effect(
         (ports.issue)(
           prepared,
           identity,
-          effect_timestamp(start),
-          effect_timestamp(start + 86400000.0),
+          (ports.format_timestamp)(start),
+          (ports.format_timestamp)(start + 86400000.0),
         )
       })
       guard effect_issued_objects_present(issued) else {

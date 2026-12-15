@@ -374,6 +374,7 @@ fn NodeCommittedPublication::apply(
   plan : @publication.CommittedPublicationPlan,
   store : NodePublicationStore,
   current : () -> Unit,
+  publication_account_current~ : () -> Bool = () => true,
   run_write? : @publication_host.ClientJournalPhysicalWritePlan,
   effect_inputs? : NodeEffectSourcePublicationInputs,
   observe_unknown? : () -> Unit,
@@ -443,6 +444,13 @@ fn NodeCommittedPublication::apply(
           payload.require_current()
         }
         current()
+        // This is the last Account observation before the durable write.
+        // The owner rolls back the staged rows if the grant was withdrawn.
+        if !publication_account_current() {
+          @node_journal.abort_write(
+            client_node_publication_write_error(OriginalChanged),
+          )
+        }
       })
       physical_unknown.val = written is @node_sqlite.ScopeCommitUnknown(_)
       node_publication_sqlite_outcome(written, @publication.CommitReported)
@@ -498,6 +506,7 @@ pub fn client_with_node_local_publication_commit(
   current : () -> Unit,
   authorize_commit : () -> Unit,
   authorize_return : () -> Unit,
+  publication_account_current : () -> Bool,
 ) -> Result[
   Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue],
   @client_local_host.ClientProgramValidationIssue,
@@ -507,7 +516,7 @@ pub fn client_with_node_local_publication_commit(
   @client_local_host.with_program_commit_checker(validation, preparation => {
     apply_node_local_publication_commit(
       commit, preparation, publication, original_store, schemas, payloads, max_wire_bytes,
-      max_nodes, max_depth, store, current, authorize_return,
+      max_nodes, max_depth, store, current, authorize_return, publication_account_current,
     )
   })
 }
@@ -528,6 +537,7 @@ pub fn client_with_node_retained_publication_commit(
   current : () -> Unit,
   authorize_commit : () -> Unit,
   authorize_return : () -> Unit,
+  publication_account_current : () -> Bool,
 ) -> Result[
   Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue],
   ClientStorePublicationValidationIssue,
@@ -539,7 +549,7 @@ pub fn client_with_node_retained_publication_commit(
   authorize_commit()
   apply_node_local_publication_commit(
     commit, preparation, publication, original_store, schemas, payloads, max_wire_bytes,
-    max_nodes, max_depth, store, current, authorize_return,
+    max_nodes, max_depth, store, current, authorize_return, publication_account_current,
   ).map_err(issue => Commit(issue))
 }
 
@@ -557,6 +567,7 @@ fn apply_node_local_publication_commit(
   store : NodePublicationStore,
   current : () -> Unit,
   authorize_return : () -> Unit,
+  publication_account_current : () -> Bool,
 ) -> Result[
   Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue],
   @publication.PublicationCommitIssue,
@@ -609,9 +620,16 @@ fn apply_node_local_publication_commit(
         }
         (publication.prepare_terminal)(preparation, view)
         .bind(run_write => {
-          original.apply(plan, store, current, run_write?, observe_unknown=() => {
-            commit.state = Uncertain(original, expected, run_write)
-          })
+          original.apply(
+            plan,
+            store,
+            current,
+            publication_account_current~,
+            run_write?,
+            observe_unknown=() => {
+              commit.state = Uncertain(original, expected, run_write)
+            },
+          )
         })
         .bind(acknowledgement => {
           @node_journal.attempt(() => {
@@ -1291,6 +1309,7 @@ pub fn client_confirm_node_local_publication(
   store : NodePublicationStore,
   current : () -> Unit,
   authorize_return : () -> Unit,
+  publication_account_refused : () -> Bool,
 ) -> Result[NodeValuesPublicationObservation, ClientNodePublicationWriteIssue] {
   let original = match commit.state {
     Unentered => return Ok(node_values_publication_observation_absent())
@@ -1300,7 +1319,14 @@ pub fn client_confirm_node_local_publication(
           node_publication_coded_error("PublicationCommitObservationPending"),
         ),
       )
-    Failed(cause) => return Err(HostFailure(cause))
+    Failed(cause) =>
+      if publication_account_refused() {
+        // The Account check refused before the durable write. There is no
+        // publication to observe after the staged rows have rolled back.
+        return Ok(node_values_publication_observation_absent())
+      } else {
+        return Err(HostFailure(cause))
+      }
     Uncertain(original, _, _) | Confirmed(original) => original
   }
   let scope = original.scope

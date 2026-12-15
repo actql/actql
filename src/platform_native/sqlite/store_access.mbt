@@ -176,6 +176,17 @@ pub fn NativeStoreWrite::compare_exchange(
 }
 
 ///|
+pub fn NativeStoreWrite::remove_exact(
+  self : NativeStoreWrite,
+  scope : String,
+  key : String,
+  expected_revision : Int64,
+  body : Bytes,
+) -> Result[Unit, NativeSqliteIssue] {
+  self.0.remove_exact(scope, key, expected_revision, body)
+}
+
+///|
 pub fn NativeStoreWrite::reserve_capacity(
   self : NativeStoreWrite,
   scope : String,
@@ -214,6 +225,19 @@ pub fn NativeStoreWrite::release_capacity(
   reserved_objects : Int64,
 ) -> Result[Bool, NativeSqliteIssue] {
   self.0.release_capacity(scope, key, reserved_bytes, reserved_objects)
+}
+
+///|
+pub fn NativeStoreWrite::release_capacity_in_transaction(
+  self : NativeStoreWrite,
+  scope : String,
+  key : String,
+  reserved_bytes : Int64,
+  reserved_objects : Int64,
+) -> Result[Bool, NativeSqliteIssue] {
+  self.0.release_capacity_in_transaction(
+    scope, key, reserved_bytes, reserved_objects,
+  )
 }
 
 ///|

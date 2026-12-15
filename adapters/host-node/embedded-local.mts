@@ -136,8 +136,24 @@ type ManagedRunContracts = Readonly<{
 type InstalledContractArgs = [admission: unknown, values: string, fragment: string | undefined, ordered: string | undefined];
 type OriginalQueryRuntime = Parameters<typeof import('./original-query-preparation.mjs').prepareOriginalSourceQuery>[0]['moon'];
 type InstalledSequenceAdmission = Parameters<NonNullable<OriginalQueryRuntime['clientProgramPrepareLocalQueryRequirement']>>[3];
+type InstalledRunCapacity = Readonly<{
+  planningWork: number; attempts: number; holdings: number;
+  transferBytes: bigint; retainedBytes: bigint; executionBytes: bigint;
+}>;
 type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & OriginalQueryRuntime & SourceEffectRuntime & CaptureInventoryRuntime & Readonly<{
+  clientNodeProjectInstalledRunCapacity(limits: unknown, current: () => void): InstalledRunCapacity;
+  clientNodeCollectInstalledComputeQuoteInputs(inputs: readonly CaptureCapacity[]): Readonly<{
+    capacities: readonly unknown[]; transfers: readonly bigint[]; executions: readonly bigint[];
+  }>;
+  clientNodeCollectInstalledSourceCapacityInputs(count: number, configured: boolean,
+    prepare: () => (stage: number) => unknown, sources: () => readonly unknown[]): Readonly<{
+      declarations: readonly unknown[]; transfers: readonly bigint[]; executions: readonly bigint[];
+    }>;
+  clientNodeProjectInstalledModelCapacity(limits: unknown, current: () => void,
+    retainBudget: (budget: ModelReadBudget) => void): InstalledRunCapacity;
   clientProgramDirectSourceCoordinates?(prepared: object): unknown;
+  clientNodeProjectInstalledDirectSourceOccurrence(coordinates: unknown, count: () => number,
+    index: number): AcquisitionOccurrence;
   clientProgramInstalledEffectManagedPlanRequirements?(plan: unknown): unknown;
   clientProgramInstalledManagedRunRequirements?(prepared: object, declarations: readonly unknown[],
     queryContract: string, evidenceContract: string, transfers: readonly bigint[], executions: readonly bigint[],
@@ -176,7 +192,6 @@ type CaptureAdapter = SourceEffectInstallation & Readonly<{
   managedWholeSourceCapacity?(facts: Readonly<{preparedProgram: object; sourceSelection: unknown;
     installedContracts: unknown; serialization?: unknown}>): SourceCapacity | undefined;
 }>;
-type DirectSourceCoordinates = readonly [stage: number, input: number, task: number, computeTask: number];
 type JournalPreparationOriginal = Readonly<{
   root: string; principalId: string; journalDirectory: string; assertCurrent(): void;
 }>;
@@ -400,9 +415,33 @@ type MockModelSourceAdapter = Readonly<{
   admitsSource(ref: string): boolean;
   managedEffectPlanSelection?(selection?: object, sourceRef?: string): MockModelSourceSelection | undefined;
 }>;
-type MockModelPlanRuntime = ManagedRequirementsRuntime &
+type RetainedModelCapacityRuntime = Readonly<{
+  clientProgramPreparedComposedInferBounds(occurrence: unknown, graph: unknown): unknown;
+  clientProgramComposedInferRetainedLimits(bounds: unknown): unknown;
+  clientNodeRetainInstalledModelBudget(count: number, ports: Readonly<{
+    selected_bounds(): unknown;
+    prepare_bounds(): unknown;
+    retain_bounds(bounds: unknown): void;
+    retained_limits(): unknown;
+    read_installation(): ModelReadInstallation | undefined;
+    capture_plan_available(): boolean;
+    source_free_plan_available(): boolean;
+    retain_budget(budget: ModelReadBudget): void;
+  }>): void;
+}>;
+type MockModelPlanRuntime = ManagedRequirementsRuntime & RetainedModelCapacityRuntime &
   Parameters<typeof openNodeComposedInferProvider>[0]['moon'] & Readonly<{
   clientProgramRequestModelDirectSourceCoordinates?(parent: unknown, input: unknown): unknown;
+  clientNodeValidateInstalledModelCaptureSource(original: unknown, sourceRef: unknown, nativeAllowed: boolean,
+    providerRequired: boolean, nativeAvailable: () => boolean): void;
+  clientNodeSelectInstalledModelCaptureModule(originals: readonly MockModelSourceSelection[], grouped: boolean,
+    component: boolean, ports: Readonly<{
+      native_available(): boolean;
+      native(): unknown;
+      provider(component: boolean): unknown;
+      query(): string;
+      evidence(): string;
+    }>): Readonly<{construct: Function; args: readonly unknown[]}>;
   clientProgramSelectInstalledSourceInput(prepared: object, request: unknown, stage: number, input: number): unknown;
   clientProgramSelectedSourceInputKind(input: unknown): unknown;
   clientProgramSelectedSourceInputRef(input: unknown): string;
@@ -525,6 +564,17 @@ type EmbeddedInstallation = Partial<HostStartupInstallation> & {
   borrowSourceInitializationMaterial?: () => ReturnType<typeof borrowInstalledSourceInitialization>;
 };
 type HostInitialization = Parameters<typeof openHostInitializationPreparation>[0];
+export type HostInitializationFlightsRuntime = Readonly<{
+  clientNodeHostInitializationFlightsOpen(): object;
+  clientNodeInitializeHostJournal<T>(owner: object, prepare: () => Promise<T>): Promise<T>;
+  clientNodeInitializeHostValues<T>(owner: object, canOpen: boolean, canClose: boolean,
+    matchesRuntime: () => boolean, retainClose: () => undefined, prepare: () => Promise<T>, refuse: () => never): Promise<T>;
+  clientNodeInitializeHostCompute<T>(owner: object, prepare: () => Promise<T>): Promise<T>;
+  clientNodeHostInitializationValuesFlight(owner: object, missing: undefined):
+    ReturnType<OpenCanonicalValuesInstallation> | undefined;
+  clientNodeFinishHostJournalInitialization(owner: object): void;
+  clientNodeFinishHostComputeInitialization(owner: object): void;
+}>;
 type BootstrapRuntime = ManagedRequirementsRuntime & ClosedValuesPreparationContext['runtime'] &
   ProjectSourceInstallation['moon'] & ProjectEffectInstallation['moon'] &
   MockSourceInstallation['moon'] & MockEffectInstallation['moon'] &
@@ -536,7 +586,7 @@ type BootstrapRuntime = ManagedRequirementsRuntime & ClosedValuesPreparationCont
   MockAccountOptions['moon'] & Parameters<typeof loadInstalledProjectMockAnswers>[0] &
   NonNullable<Parameters<typeof selectInstalledProjectProfile>[0]> &
   NonNullable<Parameters<typeof prepareInstalledProjectLocalFiles>[0]> &
-  Parameters<typeof createDeclaredFileInstallationInventory>[0]['moon'] & Readonly<{
+  Parameters<typeof createDeclaredFileInstallationInventory>[0]['moon'] & HostInitializationFlightsRuntime & Readonly<{
     clientNodeValidResultPublicationExtent(resultCount: number, maxRows: number,
       maxContractBytes: number, minimumResults: number): boolean;
     clientNodeInstalledHostProfile(remote: boolean, scopeRef: string, workspace: string, debugOperations: boolean): string;
@@ -684,6 +734,7 @@ type EmbeddedHostPreparation = Readonly<{
     contentPreparation: ContentPreparation) => EmbeddedComputeRun;
   prepareManagedModelRun: (runtime: PreparationRuntime, prepared: object, request: object, model: LocalModelPlan) => EmbeddedComputeRun;
   canRetireManagedPreparation: () => boolean;
+  closeManagedRunInventory(): Promise<void>;
   retireManagedComputeRun: (prepared: object) => (() => void) | undefined;
   assertUnadmittedSourceRequest: (runtime: PreparationRuntime, prepared: object, request: object) => void;
   managedComputePublicationPreparation: (runtime: PreparationRuntime, prepared: object) => {} | null | undefined;
@@ -1226,16 +1277,13 @@ export function readSourceManagedEffectRunRequirements(originals: HostStartupOri
     throw clientOperationError('NodeManagedRunAdmissionUnavailable');
   }
   const limits = moon.clientProgramInstalledEffectManagedPlanRequirements(operationPlan);
-  if (!Array.isArray(limits) || limits.length !== 6 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n) ||
-      limits.slice(0, 3).some(value => value > 2147483647n)) throw clientOperationError('InvalidHostRuntimeResult');
-  assertSourceManagedHostPreparation(originals);
-  originalSourceManagedHostRequest(originals, checkedPrepared);
-  if (installation.computeRuns?.get(checkedPrepared) !== run || run.closed || run.operationPlan !== operationPlan) {
-    throw clientOperationError('ForeignInstalledEffectManagedRun');
-  }
-  return Object.freeze({planningWork: Number(limits[0]), attempts: Number(limits[1]),
-    holdings: Number(limits[2]), transferBytes: limits[3], retainedBytes: limits[4], executionBytes: limits[5]});
+  return moon.clientNodeProjectInstalledRunCapacity(limits, () => {
+    assertSourceManagedHostPreparation(originals);
+    originalSourceManagedHostRequest(originals, checkedPrepared);
+    if (installation.computeRuns?.get(checkedPrepared) !== run || run.closed || run.operationPlan !== operationPlan) {
+      throw clientOperationError('ForeignInstalledEffectManagedRun');
+    }
+  });
 }
 
 function readSourceManagedRunRequirementsOwned(originals: HostStartupOriginals, checkedPrepared: object) {
@@ -1260,60 +1308,31 @@ function readSourceManagedRunRequirementsOwned(originals: HostStartupOriginals, 
   const bundle = projectSources ?? retained!.view!.originalsForRuntime(moon);
   const asset = (path: string) => readInitialControlInstallationAsset(initialControl, originals, path);
   const contracts = installedManagedRunContracts(originals);
-  // Each selected physical child reads its original complete bounded file
-  // once. Its original raw bytes remain charged alongside decoded/captured
-  // rows; this is not a byte total sampled from the successful template.
-  const documentBytes = 1048576n;
-  const declarations = [], transferBytes = [], executionBytes = [];
-  const count = moon.clientProgramAcquisitionCount(checkedPrepared);
-  if (!Number.isSafeInteger(count) || count < 1 || count > 32) {
-    throw clientOperationError('InstalledSourcePreparationMismatch');
-  }
-  const prepareRequirement = moon.clientProgramPrepareLocalQueryRequirement;
-  const registry = prepareInstalledSequenceContractOriginal(originals).admission;
-  for (let stage = 0; stage < count; stage++) {
-    // Both Mock and configured Sources follow the checked capture inventory,
-    // not installation order. Repeated views retain separate occurrence slots.
-    const requirement = checked(Reflect.apply(prepareRequirement!, moon,
-      [checkedPrepared, stage, 0, registry, contracts.values, contracts.expression, contracts.ordered]));
-    const sourceRef = moon.clientProgramQueryRequirementSourceRef(requirement);
-    const matches = bundle.sources.filter(source =>
-      JSON.parse(source.wire).views.some((view: {source_ref?: unknown}) => view.source_ref === sourceRef));
-    if (matches.length !== 1) throw clientOperationError('InstalledSourcePreparationMismatch');
-    const source = matches[0];
-    declarations.push(source.declaration);
-    const installed = projectSources === undefined ? undefined
-      : source as NonNullable<typeof projectSources>['sources'][number];
-    if (installed === undefined) {
-      transferBytes.push(documentBytes);
-      executionBytes.push(documentBytes);
-    } else {
-      const transport = typeof sourceRef === 'string' ? installed.csvTransports[sourceRef] : undefined;
-      transferBytes.push(transport?.transferBytes ?? BigInt(installed.limits.maxPages) * BigInt(installed.limits.maxPageBytes));
-      executionBytes.push(transport?.executionBytes ?? BigInt(installed.limits.maxPageBytes));
-    }
-  }
+  const {declarations, transfers, executions} = moon.clientNodeCollectInstalledSourceCapacityInputs(
+    moon.clientProgramAcquisitionCount(checkedPrepared), projectSources !== undefined,
+    () => {
+      const prepareRequirement = moon.clientProgramPrepareLocalQueryRequirement;
+      const registry = prepareInstalledSequenceContractOriginal(originals).admission;
+      return stage => moon.clientProgramQueryRequirementSourceRef(checked(Reflect.apply(prepareRequirement!, moon,
+        [checkedPrepared, stage, 0, registry, contracts.values, contracts.expression, contracts.ordered])));
+    },
+    () => bundle.sources,
+  );
   const limits = checked(Reflect.apply(requirements, moon, [
     checkedPrepared, declarations,
     asset('spec/contracts/actql-query-acquisition.json'),
     asset('spec/contracts/actql-query-process-evidence.json'),
-    transferBytes, executionBytes,
+    transfers, executions,
     prepareInstalledSequenceContractOriginal(originals).admission,
     contracts.values, contracts.expression, contracts.ordered]));
-  if (!Array.isArray(limits) || limits.length !== 6 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n) ||
-      limits.slice(0, 3).some(value => value > 2147483647n)) {
-    throw clientOperationError('InvalidHostRuntimeResult');
-  }
-  assertSourceManagedHostPreparation(originals);
-  originalSourceManagedHostRequest(originals, checkedPrepared);
-  if (projectSources === undefined) retained!.view!.originalsForRuntime(moon);
-  else if (readInstalledProjectSourcePreparation(originals) !== projectSources) {
-    throw clientOperationError('ForeignInstalledProjectSourcePreparation');
-  }
-  return Object.freeze({planningWork: Number(limits[0]), attempts: Number(limits[1]),
-    holdings: Number(limits[2]), transferBytes: limits[3],
-    retainedBytes: limits[4], executionBytes: limits[5]});
+  return moon.clientNodeProjectInstalledRunCapacity(limits, () => {
+    assertSourceManagedHostPreparation(originals);
+    originalSourceManagedHostRequest(originals, checkedPrepared);
+    if (projectSources === undefined) retained!.view!.originalsForRuntime(moon);
+    else if (readInstalledProjectSourcePreparation(originals) !== projectSources) {
+      throw clientOperationError('ForeignInstalledProjectSourcePreparation');
+    }
+  });
 }
 
 // Original immutable installed context for the funded ordinary preparation
@@ -1356,22 +1375,6 @@ export function readLocalPreparationContext(originals: HostStartupOriginals) {
   return context;
 }
 
-// Checked Source-slot coordinates are DATA from the original Core inventory.
-// A slot indexes Source custody; its Compute task remains a separate field.
-function installedDirectSourceCoordinates(moon: Pick<ManagedRequirementsRuntime,
-    'clientProgramDirectSourceCoordinates' | 'clientProgramAcquisitionCount'>, prepared: object) {
-  if (typeof moon.clientProgramDirectSourceCoordinates !== 'function') {
-    throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-  }
-  const coordinates = checked(moon.clientProgramDirectSourceCoordinates(prepared));
-  if (!Array.isArray(coordinates) || coordinates.length !== moon.clientProgramAcquisitionCount(prepared) ||
-      coordinates.some((value, slot) => !Array.isArray(value) || value.length !== 4 || value[2] !== slot ||
-        value.some(item => !Number.isSafeInteger(item) || item < 0))) {
-    throw clientOperationError('InstalledSourcePreparationMismatch');
-  }
-  return coordinates as readonly DirectSourceCoordinates[];
-}
-
 // Same original Source inventory serves its retained Plan and legacy purpose
 // quote. A Source capacity is immutable DATA; it grants neither a read nor a
 // second Resource Run. Actual source readers retain their existing authority.
@@ -1401,36 +1404,17 @@ export function returnManagedCaptureInventory(run: EmbeddedComputeRun) {
 
 // Reuse the same checked per-graph projection for fresh and restored inputs.
 // These quantities do not issue a reservation, current authority or a Run.
-function retainRequestModelBoundsAndBudget(moon: Readonly<{
-  clientProgramPreparedComposedInferBounds(occurrence: unknown, graph: unknown): unknown;
-  clientProgramComposedInferRetainedLimits(bounds: unknown): unknown;
-}>, count: number, model: LocalModelPlan) {
-  // Retain the actual selected opaque Limits before the module/Plan frame.
-  // The nine fixed DATA fields are the existing consumer suffix, not the
-  // Model Ledger totals and not a repeat of the old fifteen-number quote.
-  model.selectedBounds = model.selection?.selectedBounds ??
-    checked(moon.clientProgramPreparedComposedInferBounds(model.occurrence, model.graph));
-  const limits = moon.clientProgramComposedInferRetainedLimits(model.selectedBounds);
-  if (!Array.isArray(limits) || limits.length !== 9 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n || value > 9223372036854775807n) ||
-      limits.slice(6).some(value => value > 2147483647n)) throw clientOperationError('InvalidHostRuntimeResult');
-  const physical = model.originalReadInstallation;
-  if (physical !== undefined && (count === 2 ||
-      typeof model.control[count === 1 ? 'prepareCheckedClientRequestNodeModelCapturePlan'
-        : 'prepareCheckedClientRequestNodeModelSourceFreePlan'] !== 'function')) {
-    throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-  }
-  // The installed Node read's declared complete envelope stays beside its
-  // actual Graph/Request originals. Native Plan validation preserves the
-  // checked non-byte dimensions and refuses insufficient physical extents.
-  model.budget = Object.freeze({bootstrapRetainedBytes: limits[0], bootstrapExecutionBytes: limits[1],
-    readRetainedBytes: physical === undefined ? limits[2] : physical.nodeInstallation.layout.retained_bytes,
-    readExecutionBytes: physical === undefined ? limits[3] : physical.nodeInstallation.layout.execution_bytes,
-    modelRetainedBytes: physical === undefined ? limits[4] : physical.modelRetainedBytes,
-    modelExecutionBytes: physical === undefined ? limits[5] : physical.modelExecutionBytes,
-    maxReservations: physical === undefined ? Number(limits[6]) : Math.max(Number(limits[6]), physical.bootstrap.maxReservations),
-    maxHoldings: physical === undefined ? Number(limits[7]) : Math.max(Number(limits[7]), physical.bootstrap.maxHoldings),
-    maxDelegations: physical === undefined ? Number(limits[8]) : Math.max(Number(limits[8]), physical.bootstrap.maxDelegations)});
+function retainRequestModelBoundsAndBudget(moon: RetainedModelCapacityRuntime, count: number, model: LocalModelPlan) {
+  moon.clientNodeRetainInstalledModelBudget(count, {
+    selected_bounds: () => model.selection?.selectedBounds,
+    prepare_bounds: () => checked(moon.clientProgramPreparedComposedInferBounds(model.occurrence, model.graph)),
+    retain_bounds: bounds => {model.selectedBounds = bounds;},
+    retained_limits: () => moon.clientProgramComposedInferRetainedLimits(model.selectedBounds),
+    read_installation: () => model.originalReadInstallation,
+    capture_plan_available: () => typeof model.control.prepareCheckedClientRequestNodeModelCapturePlan === 'function',
+    source_free_plan_available: () => typeof model.control.prepareCheckedClientRequestNodeModelSourceFreePlan === 'function',
+    retain_budget: budget => {model.budget = budget;},
+  });
 }
 
 // The same Request invokes this while its Model construction input is live.
@@ -1461,17 +1445,13 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
   if (count !== 0 && count !== 1 && count !== 2) throw clientOperationError('InstalledMockModelOperationalAdmissionUnavailable');
   if (model.components !== undefined) {
     const members = model.components, selected = model.selection?.components;
-    let moduleName: 'prepareCheckedClientRequestModelsSourceFreeComponentModule' |
-      'prepareCheckedClientRequestModelsProviderComponentCaptureModule' |
-      'prepareCheckedClientRequestModelsDuckDBComponentCaptureModule' = count === 0 ? 'prepareCheckedClientRequestModelsSourceFreeComponentModule'
-      : 'prepareCheckedClientRequestModelsProviderComponentCaptureModule';
     if (!Array.isArray(members) || !Object.isFrozen(members) || members.length < 2 ||
         !Array.isArray(selected) || selected.length !== members.length || !Array.isArray(model.graph) ||
         model.graph.length !== members.length || members.some((member, index) =>
           member.group !== model || member.selection !== selected[index] || member.graph !== (model.graph as readonly unknown[])[index] ||
           member.occurrence !== selected[index].occurrence || member.serializationGraph !== undefined ||
           member.originalReadInstallation !== selected[index].originalReadInstallation || member.component !== undefined) ||
-        count === 0 && typeof model.control[moduleName] !== 'function') {
+        count === 0 && typeof model.control.prepareCheckedClientRequestModelsSourceFreeComponentModule !== 'function') {
       throw clientOperationError('InstalledModelGroupPreparationUnavailable');
     }
     const nodePhysicalGroup = members.some(member => member.originalReadInstallation !== undefined);
@@ -1486,7 +1466,7 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
     }
     for (const member of members) retainRequestModelBoundsAndBudget(moon, count, member);
     current();
-    let sourceArguments: unknown[] = [];
+    let capture: ReturnType<MockModelPlanRuntime['clientNodeSelectInstalledModelCaptureModule']> | undefined;
     if (count > 0) {
       if (run.sourceProfile !== (originals!.installation as EmbeddedInstallation).managedSourceProfile ||
           typeof moon.clientProgramRequestModelDirectSourceCoordinates !== 'function') {
@@ -1502,43 +1482,23 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
         const adapter = installedSourceFor(run.sourceProfile as Parameters<typeof installedSourceFor<MockModelSourceAdapter>>[0], sourceRef!);
         if (typeof adapter?.managedEffectPlanSelection !== 'function') throw clientOperationError('InstalledModelSourcePreparationUnavailable');
         const source = adapter.managedEffectPlanSelection(undefined, sourceRef); current();
-        const native = source?.nativeSource;
-        if ((source?.declaration === undefined) === (native === undefined) ||
-            native === undefined && source!.provider === undefined ||
-            typeof source!.transferBytes !== 'bigint' || source!.transferBytes < 0n ||
-            typeof source!.executionBytes !== 'bigint' || source!.executionBytes < 0n ||
-            native !== undefined && (count !== 1 || native === null || !Object.isFrozen(native) ||
-              native.sourceRef !== sourceRef || source!.provider !== undefined ||
-              ![native.sourceRef, native.schema, native.table].every(value => typeof value === 'string' && value.length > 0) ||
-              !Array.isArray(native.contracts) || !Object.isFrozen(native.contracts) || native.contracts.length !== 2 ||
-              native.contracts.some(value => typeof value !== 'string' || value.length === 0))) {
-          throw clientOperationError('InstalledModelSourcePreparationUnavailable');
-        }
+        moon.clientNodeValidateInstalledModelCaptureSource(source, sourceRef, count === 1, true, () => true);
         sources.push(source!);
       }
-      const native = sources[0].nativeSource;
-      if (native !== undefined) {
-        moduleName = 'prepareCheckedClientRequestModelsDuckDBComponentCaptureModule';
-        if (typeof moon.clientProgramPrepareRequestModelsDuckDBComponentCaptureModule !== 'function' ||
-            typeof model.control[moduleName] !== 'function') {
-          throw clientOperationError('InstalledModelSourcePreparationUnavailable');
-        }
-        sourceArguments = [native.sourceRef, native.schema, native.table, ...native.contracts,
-          sources[0].transferBytes, sources[0].executionBytes];
-      } else {
-        if (typeof model.control[moduleName] !== 'function') {
-          throw clientOperationError('InstalledModelGroupPreparationUnavailable');
-        }
-        sourceArguments = [sources.map(source => source.declaration), sources.map(source => source.provider),
-          readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-acquisition.json'),
-          readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-process-evidence.json'),
-          sources.map(source => source!.transferBytes), sources.map(source => source!.executionBytes)];
-      }
+      capture = moon.clientNodeSelectInstalledModelCaptureModule(sources, true, true, {
+        native_available: () => typeof moon.clientProgramPrepareRequestModelsDuckDBComponentCaptureModule === 'function' &&
+          typeof model.control.prepareCheckedClientRequestModelsDuckDBComponentCaptureModule === 'function',
+        native: () => model.control.prepareCheckedClientRequestModelsDuckDBComponentCaptureModule,
+        provider: () => model.control.prepareCheckedClientRequestModelsProviderComponentCaptureModule,
+        query: () => readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-acquisition.json'),
+        evidence: () => readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-process-evidence.json'),
+      });
       run.modelSourceSelections = Object.freeze(sources);
     }
-    run.preparedSequences = Reflect.apply(model.control[moduleName], model.control, [
+    const construct = capture?.construct ?? model.control.prepareCheckedClientRequestModelsSourceFreeComponentModule;
+    run.preparedSequences = Reflect.apply(construct, model.control, [
       parent, input, run.request, model.compiled, model.runDefinition, compilation,
-      ...sourceArguments, installed.admission, true, run.queryTimePreparation, (index: Parameters<ModelGroupConstructor>[0], _capacity: Parameters<ModelGroupConstructor>[1],
+      ...(capture?.args ?? []), installed.admission, true, run.queryTimePreparation, (index: Parameters<ModelGroupConstructor>[0], _capacity: Parameters<ModelGroupConstructor>[1],
           prefix: Parameters<ModelGroupConstructor>[2], bindSuffix: Parameters<ModelGroupConstructor>[3]) => {
         current();
         const member = members[index];
@@ -1617,20 +1577,9 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
     // to a bag retired by its current callback; retain only the live original.
     const original = adapter.managedEffectPlanSelection(undefined, sourceRef);
     current();
-    const native = original?.nativeSource;
-    if ((original?.declaration === undefined) === (native === undefined) ||
-        !plain && native === undefined && original!.provider === undefined ||
-        typeof original!.transferBytes !== 'bigint' || original!.transferBytes < 0n ||
-        typeof original!.executionBytes !== 'bigint' || original!.executionBytes < 0n ||
-        native !== undefined && (!plain || native === null || !Object.isFrozen(native) ||
-          native.sourceRef !== sourceRef || original!.provider !== undefined ||
-          ![native.sourceRef, native.schema, native.table].every(value => typeof value === 'string' && value.length > 0) ||
-          !Array.isArray(native.contracts) || !Object.isFrozen(native.contracts) || native.contracts.length !== 2 ||
-          native.contracts.some(value => typeof value !== 'string' || value.length === 0) ||
-          typeof moon.clientProgramPrepareRequestModelDuckDBComponentCaptureModule !== 'function' ||
-          typeof model.control.prepareCheckedClientRequestModelDuckDBComponentCaptureModule !== 'function')) {
-      throw clientOperationError('InstalledModelSourcePreparationUnavailable');
-    }
+    moon.clientNodeValidateInstalledModelCaptureSource(original, sourceRef, plain, !plain,
+      () => typeof moon.clientProgramPrepareRequestModelDuckDBComponentCaptureModule === 'function' &&
+        typeof model.control.prepareCheckedClientRequestModelDuckDBComponentCaptureModule === 'function');
     run.modelSourceSelection = original;
   }
   if (count === 0 && (typeof moon.clientProgramPrepareRequestModelSourceFreeModule !== 'function' ||
@@ -1698,21 +1647,18 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
         run.preparedSequences, run.request, model.compiled, model.runDefinition,
         model.occurrence, model.graph, model.selectedBounds, physical);
   } else if (count === 1) {
-    const original = run.modelSourceSelection!;
-    const native = original.nativeSource;
-    const query = native === undefined ? readInitialControlInstallationAsset(initialControl, originals,
-      'spec/contracts/actql-query-acquisition.json') : native.contracts[0];
-    const evidence = native === undefined ? readInitialControlInstallationAsset(initialControl, originals,
-      'spec/contracts/actql-query-process-evidence.json') : native.contracts[1];
     const plain = model.serializationGraph === undefined;
-    const construct = native !== undefined ? model.control.prepareCheckedClientRequestModelDuckDBComponentCaptureModule
-      : plain ? model.control.prepareCheckedClientRequestModelProviderComponentCaptureModule
-        : model.control.prepareCheckedClientRequestModelProviderCaptureModule;
+    const {construct, args: captureArguments} = moon.clientNodeSelectInstalledModelCaptureModule(
+      [run.modelSourceSelection!], false, plain, {
+        native_available: () => true,
+        native: () => model.control.prepareCheckedClientRequestModelDuckDBComponentCaptureModule,
+        provider: component => component ? model.control.prepareCheckedClientRequestModelProviderComponentCaptureModule
+          : model.control.prepareCheckedClientRequestModelProviderCaptureModule,
+        query: () => readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-acquisition.json'),
+        evidence: () => readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-process-evidence.json'),
+      });
     const args = [parent, input, run.request, model.compiled, model.runDefinition, compilation,
-      ...(native === undefined ? [original.declaration, original.provider, query, evidence]
-        : [native.sourceRef, native.schema, native.table, query, evidence]),
-      original.transferBytes, original.executionBytes, installed.admission,
-      retainedRelationOutput, run.queryTimePreparation];
+      ...captureArguments, installed.admission, retainedRelationOutput, run.queryTimePreparation];
     if (plain) args.push((_capacity: Parameters<ModelComponentConstructor>[0], prefix: Parameters<ModelComponentConstructor>[1],
           bindSuffix: Parameters<ModelComponentConstructor>[2]) => {
       current();
@@ -1839,15 +1785,9 @@ export function readManagedComputeRunRequirements(originals: HostStartupOriginal
       throw clientOperationError('NodeManagedRunRuntimeUnavailable');
     }
     const inputs = retainedManagedCaptureInventory(originals, run);
-    if (inputs.some(value => value.kind !== 'query')) {
-      // Whole input must complete the original Request Plan constructor. The
-      // legacy independent quote cannot cast its capacity into Query arrays.
-      throw clientOperationError('InstalledWholeSourceRequestPreparationRequired');
-    }
+    const {capacities, transfers, executions} = moon.clientNodeCollectInstalledComputeQuoteInputs(inputs);
     limits = checked(moon.clientProgramInstalledManagedCaptureRunRequirements(
-      checkedPrepared, inputs.map(value => value.capacity),
-      inputs.map(value => value.transferBytes),
-      inputs.map(value => value.executionBytes),
+      checkedPrepared, capacities, transfers, executions,
       prepareInstalledSequenceContractOriginal(originals).admission,
       contracts.values, contracts.expression, contracts.ordered));
   } else if (run !== undefined) {
@@ -1893,16 +1833,10 @@ export function readManagedComputeRunRequirements(originals: HostStartupOriginal
     prepareInstalledSequenceContractOriginal(originals).admission,
     contracts.values, contracts.expression, contracts.ordered));
   }
-  if (!Array.isArray(limits) || limits.length !== 6 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n) ||
-      limits.slice(0, 3).some(value => value > 2147483647n)) {
-    throw clientOperationError('InvalidHostRuntimeResult');
-  }
-  assertSourceManagedHostPreparation(originals);
-  originalSourceManagedHostRequest(originals, checkedPrepared);
-  return Object.freeze({planningWork: Number(limits[0]), attempts: Number(limits[1]),
-    holdings: Number(limits[2]), transferBytes: limits[3],
-    retainedBytes: limits[4], executionBytes: limits[5]});
+  return moon.clientNodeProjectInstalledRunCapacity(limits, () => {
+    assertSourceManagedHostPreparation(originals);
+    originalSourceManagedHostRequest(originals, checkedPrepared);
+  });
 }
 
 // Only the same Host's nominal checked Content preparation can project these
@@ -1917,15 +1851,10 @@ export function readLocalContentRunRequirements(originals: HostStartupOriginals,
   }
   checked(moon.clientProgramInstalledManagedKeyedContentCheckPreparation(selected, prepared));
   const limits = moon.clientProgramInstalledManagedKeyedContentRequirements(selected);
-  if (!Array.isArray(limits) || limits.length !== 6 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n) ||
-      limits.slice(0, 3).some(value => value > 2147483647n)) {
-    throw clientOperationError('InvalidHostRuntimeResult');
-  }
-  assertSourceManagedHostPreparation(originals);
-  originalSourceManagedHostRequest(originals, prepared);
-  return Object.freeze({planningWork: Number(limits[0]), attempts: Number(limits[1]),
-    holdings: Number(limits[2]), transferBytes: limits[3], retainedBytes: limits[4], executionBytes: limits[5]});
+  return moon.clientNodeProjectInstalledRunCapacity(limits, () => {
+    assertSourceManagedHostPreparation(originals);
+    originalSourceManagedHostRequest(originals, prepared);
+  });
 }
 
 // Mock preparation remains a distinct operational purpose on the same Host.
@@ -1949,21 +1878,10 @@ export function readLocalMockModelRunRequirements(originals: HostStartupOriginal
     asset('spec/contracts/actql-query-process-evidence.json'), documentBytes, documentBytes,
     prepareInstalledSequenceContractOriginal(originals).admission,
     contracts.values, contracts.expression, contracts.ordered);
-  if (!Array.isArray(limits) || limits.length !== 15 ||
-      limits.some(value => typeof value !== 'bigint' || value < 0n) ||
-      [...limits.slice(0, 3), ...limits.slice(12)].some(value => value > 2147483647n)) {
-    throw clientOperationError('InvalidHostRuntimeResult');
-  }
-  assertSourceManagedHostPreparation(originals);
-  originalSourceManagedHostRequest(originals, prepared);
-  // The same retained record is populated before the Resource original is
-  // issued; a second quote cannot substitute another compiled preparation.
-  model.budget = Object.freeze({bootstrapRetainedBytes: limits[6], bootstrapExecutionBytes: limits[7],
-    readRetainedBytes: limits[8], readExecutionBytes: limits[9],
-    modelRetainedBytes: limits[10], modelExecutionBytes: limits[11],
-    maxReservations: Number(limits[12]), maxHoldings: Number(limits[13]), maxDelegations: Number(limits[14])});
-  return Object.freeze({planningWork: Number(limits[0]), attempts: Number(limits[1]),
-    holdings: Number(limits[2]), transferBytes: limits[3], retainedBytes: limits[4], executionBytes: limits[5]});
+  return moon.clientNodeProjectInstalledModelCapacity(limits, () => {
+    assertSourceManagedHostPreparation(originals);
+    originalSourceManagedHostRequest(originals, prepared);
+  }, budget => {model.budget = budget;});
 }
 
 // Called only by the selected Source Root's captured namespace operation,
@@ -3458,10 +3376,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     return {resultReadLimits, limits, frameLimits};
   }
   function directSourceOccurrence(prepared: object, index: number): AcquisitionOccurrence {
-    const value = installedDirectSourceCoordinates(moon, prepared)[index];
-    if (value === undefined) throw clientOperationError('InstalledSourcePreparationMismatch');
-    const [stage, input, task, computeTask] = value;
-    return Object.freeze({stage, input, task, ...(computeTask === task ? {} : {computeTask})});
+    if (typeof moon.clientProgramDirectSourceCoordinates !== 'function') {
+      throw clientOperationError('NodeManagedRunRuntimeUnavailable');
+    }
+    return moon.clientNodeProjectInstalledDirectSourceOccurrence(
+      checked(moon.clientProgramDirectSourceCoordinates(prepared)),
+      () => moon.clientProgramAcquisitionCount(prepared), index);
   }
   async function prepareInstalledAcquisition(input: Pick<DispatchInstallation, 'registry' | 'values' | 'fragment' | 'ordered'> &
       Readonly<{preparedProgram: unknown; requestIdentity: unknown; occurrence: AcquisitionOccurrence;
@@ -4560,6 +4480,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientNodeSubmissionWorkPorts(work: object): SubmissionWork;
       clientNodeSubmissionWorkBind(index: object, work: object, derived: object, bindSource: () => void): boolean;
       clientNodeSubmissionWorkCurrent(work: object, checkAccount: () => boolean): boolean;
+      clientNodeSubmissionWorkSelectValuesAdmission(work: object, policy: object, prepared: object,
+        intent: object, retained: boolean, observedAccount: boolean): void;
+      clientNodeSubmissionWorkValuesAdmissionCommitted(work: object): void;
+      clientNodeSubmissionWorkValuesAdmitted(work: object): boolean;
+      clientNodeSubmissionWorkPublicationAccountCurrent(work: object, checkAccount: () => boolean): boolean;
+      clientNodeSubmissionWorkPublicationRefused(work: object): boolean;
       clientNodeSubmissionWorkRetainDecision(work: object, close: () => void): void;
       clientNodeSubmissionWorkPreparationCurrent(work: object, check: () => void): void;
       clientNodeSubmissionWorkTrack(work: object, operation: Promise<unknown> | undefined): void;
@@ -4783,11 +4709,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       prepareOrdinaryAcquiredContentLedger: input => installedContent().prepareOrdinaryAcquiredLedger(
         input as Parameters<ReturnType<typeof installNodeContentRun>['prepareOrdinaryAcquiredLedger']>[0]),
       beforePublication: prepared => preparation.managedComputeReservePublication(moon, prepared as object)});
+    const observeSubmitAccount = () => moon.clientAuthorizeNodeLocalSubmission(
+      local.policy.original, currentAccount(), sourceProfile?.realizationKey ?? REALIZATION_KEY) === true;
     const currentSubmission = (request: HostConnectionInput) => {
       if (!hostConnection(request)) return false;
-      return submissionRuntime.clientNodeSubmissionWorkCurrent(requireSubmissionProgress(request), () =>
-        moon.clientAuthorizeNodeLocalSubmission(
-          local.policy.original, currentAccount(), sourceProfile?.realizationKey ?? REALIZATION_KEY) === true);
+      return submissionRuntime.clientNodeSubmissionWorkCurrent(requireSubmissionProgress(request), observeSubmitAccount);
     };
     function sourceDecisionAccess(request: HostConnectionInput, requested: unknown, occurrence: AcquisitionOccurrence,
         access: SourceAccess, sourceRef: string): SourceAccess {
@@ -4848,6 +4774,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       compiler_available: boolean; current(): boolean; compatible(prepared: object): boolean;
       assert_owned(prepared: object): void; prepare_model(prepared: object): void;
       request_identity(prepared: object): unknown; clock(): number;
+      format_timestamp(time: number): string;
       issue(prepared: object, identity: object, createdAt: string, expiresAt: string): unknown;
       has_model(prepared: object): boolean; adopt_model(issued: IssuedEffect): PreparedEffectFacts['modelCompiled'];
       issue_materials(facts: PreparedEffectFacts): PreparedOrdinaryEffect['firstWrite']['materials'];
@@ -5057,6 +4984,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         request_identity: prepared => moon.clientProgramEffectRequestIdentity(prepared,
           scope.authorityScopeCid, submission.requestId, moon.clientProgramSourceFreeInputIntentCid()),
         clock: Date.now,
+        format_timestamp: time => new Date(time).toISOString(),
         issue: (prepared, identity, createdAt, expiresAt) => effectCompiler!.issue(prepared, scope.namespaceId, identity, {
           createdAt, expiresAt, executionContextCid: authorizationContextCid, hostPolicyCid: authorizationContextCid,
         }, effectCompiler!.queryTimeRequired(prepared), () => effectCompiler!.compile(prepared)),
@@ -5163,6 +5091,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
         const prepared = submission.preparedProgram;
         prepareSubmit.assertOwned(prepared);
+        submissionRuntime.clientNodeSubmissionWorkSelectValuesAdmission(requireSubmissionProgress(submission),
+          local.policy.original, prepared, original.intent, retained !== undefined, !originalSourceAdmission);
         const acquisitionCount = moon.clientProgramAcquisitionCount(prepared);
         const requested = moon.clientProgramRequestIdentity(prepared, scope.authorityScopeCid, submission.requestId,
           acquisitionCount === 0 ? moon.clientProgramSourceFreeInputIntentCid() : moon.clientSubmittedIntentCid(original.intent));
@@ -5335,10 +5265,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       ...(originalSourceAdmission ? {authorizeAdmission(submission) {
         if (!currentSubmission(submission)) throw clientOperationError('ACTQL_E_ACCOUNT_DENIED');
       }} : {}),
+      valuesAdmissionCommitted(submission) {
+        submissionRuntime.clientNodeSubmissionWorkValuesAdmissionCommitted(requireSubmissionProgress(submission));
+      },
       authorizeStart(submission) {return currentSubmission(submission);},
-      stopFacts(_ref, failureObserved) {
+      stopFacts(_ref, failureObserved, submission) {
         return {cancellationRequested: false, modelFenceRequired: false, modelFenced: false,
-          unresolvedModelCalls: false, unresolvedEffects: false, reconciliationRequired: false, failureObserved};
+          unresolvedModelCalls: false, unresolvedEffects: false, failureObserved,
+          reconciliationRequired: submissionRuntime.clientNodeSubmissionWorkPublicationRefused(
+            requireSubmissionProgress(submission))};
       },
       failPreDispatch(submission, {ref, dispatch: reserved}, current, policy, at = now()) {
         recordUnstartedRunRefusal(submission, ref, fund =>
@@ -5392,6 +5327,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           accepted: acceptedPublication, control, now,
           principal: local.principal, connection: local.connection,
           current: funds.current,
+          publicationAccount: {
+            check: () => submissionRuntime.clientNodeSubmissionWorkPublicationAccountCurrent(
+              requireSubmissionProgress(submission), observeSubmitAccount),
+            refusedBeforeCommit: () => submissionRuntime.clientNodeSubmissionWorkPublicationRefused(
+              requireSubmissionProgress(submission)),
+          },
           authorize: (facts: Readonly<{namespaceId: string; authorityScopeCid: string}>) =>
             facts.namespaceId === scope.namespaceId && facts.authorityScopeCid === scope.authorityScopeCid,
           retainPublisher(original: NonNullable<typeof publisher>) {publisher = original;},
@@ -5441,6 +5382,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
       if (!hostConnection(request)) return undefined;
       if (!('attemptRef' in requireSubmissionWork(request).request)) return scope;
+      if (submissionRuntime.clientNodeSubmissionWorkValuesAdmitted(requireSubmissionProgress(request))) return scope;
       const projectPreparation = checkpointProfile === 'combined-model'
         ? moon.clientProjectNodeLocalModelPreparation : moon.clientProjectNodeLocalSignedPreparation;
       const access = projectPreparation(
@@ -6195,8 +6137,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientProjectNodeQueryMetadata(saved: object, records: () => unknown, selectPlan: boolean, sample: false): QueryRunMetadata;
       clientProjectNodeQueryMetadata(saved: object, records: () => unknown, selectPlan: false, sample: true):
         Readonly<{definitionWire: string; programDefinitionCid: string; compiledPlanWire?: string; planViewWire?: string}> | undefined;
-      clientNodeQueryExplanationExtent(definition: string, compiled?: string, plan?: string, facts?: string, context?: string,
-        template?: string, attempts?: string): Readonly<{storedBytes: number; contextBytes: number; invocationTemplateBytes: number}>;
+      clientNodeQueryExplanationExtent(definition: string, compiled: string | undefined, plan: string | undefined,
+        facts: string | undefined, context: string | undefined, template: string | undefined, attempts: string | undefined,
+        measureWire: (wire: string) => number): Readonly<{storedBytes: number; contextBytes: number; invocationTemplateBytes: number}>;
     }>;
     function observeSelectedRun(ref: WireRunRef,
         request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true,
@@ -6292,6 +6235,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 failure_observed: settled.causes.failureObserved,
                 unresolved_model_calls: settled.causes.unresolvedModelCalls,
                 unresolved_effects: settled.causes.unresolvedEffects,
+                reconciliation_required: settled.causes.reconciliationRequired,
                 prework_cancellation: settled.preworkCancellation,
               };
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,
@@ -6486,7 +6430,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const {definitionWire, compiledPlanWire, planViewWire, factsWire, contextWire,
             invocationTemplateWire, executionAttemptsWire} = selected.original;
           return {...selected, ...queryRuntime.clientNodeQueryExplanationExtent(definitionWire, compiledPlanWire,
-            planViewWire, factsWire, contextWire, invocationTemplateWire, executionAttemptsWire)};
+            planViewWire, factsWire, contextWire, invocationTemplateWire, executionAttemptsWire,
+            wire => Buffer.byteLength(wire, 'utf8'))};
         },
         lookupOriginal: (_ref, {original}) => original,
         recheckOriginal(ref, extent, request) {
@@ -8498,9 +8443,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type CheckpointRecoveryPage = Readonly<{next: string; effects: readonly CheckpointRecoveryCandidate[];
       targets: readonly CheckpointRecoveryCandidate[]; models: readonly CheckpointRecoveryCandidate[];
       waiting_reviews: readonly CheckpointRecoveryCandidate[]}>;
+    type CheckpointInstant = Readonly<{utc: string; wall_ms: number}>;
+    const sampleCheckpointWall = (): CheckpointInstant => {
+      const instant = new Date();
+      return {utc: instant.toISOString(), wall_ms: instant.getTime()};
+    };
     const clockRuntime = moon as Readonly<{
       clientNewNodeCheckpointClock(ports: Readonly<{
-        utc_now: () => string; monotonic_ms: () => number; timer: EffectRetirementPorts['timer'];
+        sample_wall: () => CheckpointInstant; monotonic_ms: () => number; timer: EffectRetirementPorts['timer'];
         retire_models: (utc: string) => number; recover_sources: () => void;
         recover_models: () => void; model_lease_ms: () => number; report_model_failure: (cause: unknown) => void;
       }>): object;
@@ -8508,7 +8458,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientScheduleNodeRunRecovery(clock: object, runDefinitionCid: string, at: number, resume: RecoveryWake): void;
       clientScheduleNodeModelRecovery(clock: object, at: number): void;
       clientNodeCheckpointRetryAt(at: number, leaseMs: number, leaseExpiresAt: number): number;
-      clientRecoverNodeApprovedContinuations(clock: object, utc: string, recoverEffects: boolean, ports: Readonly<{
+      clientRecoverNodeApprovedContinuations(clock: object, observedAt: number, recoverEffects: boolean, ports: Readonly<{
         read_page(after: string, waiting: (candidates: readonly CheckpointRecoveryCandidate[],
           close: (target: ModelResumeTarget) => void) => void): CheckpointRecoveryPage;
         schedule_model: (at: number) => void;
@@ -8524,7 +8474,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }>): Promise<void>;
     }>;
     const checkpointClock = clockRuntime.clientNewNodeCheckpointClock({
-      utc_now: now,
+      sample_wall: sampleCheckpointWall,
       monotonic_ms: () => performance.now(),
       timer: effectRetirementPorts.timer,
       retire_models: retireModelOriginalsPage,
@@ -8553,8 +8503,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint, after: string,
           includeModel: boolean, access: object): unknown;
       }>;
-      const at = now();
-      clockRuntime.clientRecoverNodeApprovedContinuations(checkpointClock, at, recoverEffects, {
+      const {utc: at, wall_ms: observedAt} = sampleCheckpointWall();
+      clockRuntime.clientRecoverNodeApprovedContinuations(checkpointClock, observedAt, recoverEffects, {
         read_page(after, waiting) {
           const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
           workspace.begin(work);
@@ -9216,18 +9166,15 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   let sourceManagedClose: ManagedSourceInstallation['close'] | undefined;
   let computeManaged: ManagedComputeInstallation | undefined;
   let computeManagedClose: ManagedComputeInstallation['close'] | undefined;
-  let computeManagedFlight: Promise<ManagedComputeInstallation> | undefined;
+  let initializationFlights: object | undefined;
   let resultReadWorkspace: ReturnType<typeof createLocalResultReadWorkspace> | undefined;
   let hostJournal: SelectedHostJournal | undefined;
   let hostJournalClose: SelectedHostJournal['close'] | undefined;
   let hostJournalOpenValues: SelectedHostJournal['openCanonicalValuesInstallation'] | undefined;
-  let valuesInstallationFlight: ReturnType<OpenCanonicalValuesInstallation> | undefined;
   let valuesPublication: Awaited<ReturnType<Awaited<ReturnType<OpenCanonicalValuesInstallation>>['openPublisher']>> | undefined;
   let hostJournalCloseValues: SelectedHostJournal['closeValuesJournal'] | undefined;
   let closeSelectedValuesJournal: (() => Promise<Readonly<{pending: boolean}>>) | undefined;
   let hostJournalOwnership: SelectedHostJournal['publicationOwnership'] | undefined;
-  let hostJournalFlight: Promise<SelectedHostJournal> | undefined;
-  let hostJournalOpenAttempted = false;
   let mockAnswers: InstalledMockAnswers | undefined;
   let mockModelProfile: unknown;
   let mockModelProfileRetire: BootstrapRuntime['clientProgramRetireMockProfile'];
@@ -9277,6 +9224,9 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       projectProfile?.retire(moon);
       if (project !== undefined) retireInstalledProjectConfiguration(project, moon);
     }
+    // The original control can still be pending. Its next close must have no
+    // initialization flights to inspect after releasing the runtime.
+    initializationFlights = undefined;
     mockPreparation = projectSourcePreparation = projectProfile = project = moon = referenceRetirement = undefined;
     for (const key of Object.keys(record)) (record as Record<string, unknown>)[key] = undefined;
     // This private installation bag holds backreferences, not canonical DATA.
@@ -9285,45 +9235,20 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     duty?.releaseReferences(record);
     referencesRetired = true;
   }
+  function initializationOwner() {
+    return initializationFlights ??= moon!.clientNodeHostInitializationFlightsOpen();
+  }
   const initialControl = Object.freeze({async close() {
     if (observedClose !== undefined) return observedClose;
-    if (valuesInstallationFlight !== undefined) {try {await valuesInstallationFlight;} catch {}}
+    const valuesFlight = initializationFlights === undefined ? undefined :
+      moon!.clientNodeHostInitializationValuesFlight(initializationFlights, undefined);
+    if (valuesFlight !== undefined) {try {await valuesFlight;} catch {}}
     record.retireUndispatched?.();
     // Dispatch has stopped its actual computation/Effect children. Capture
     // decode custody still needs the original Store open for failed schemas
     // and retained result owners, and SAME live Run capacity before its parent
     // can retire. Never close Store/Journal first to manufacture their ACK.
-    for (const run of record.computeLiveRuns ?? []) {
-      if (run.preparationKind !== 'effect-capture-recovery' || run.closed) continue;
-      if (run.selecting || run.resources === undefined || await run.resources.close() !== true) {
-        throw clientOperationError('EffectCaptureResourceCleanupPending');
-      }
-    }
-    for (const run of record.computeLiveRuns ?? []) {
-      if (run.preparationKind === 'effect-capture-recovery') continue;
-      if (run.contentCleanup !== undefined) {
-        if (await run.contentCleanup.close() !== true || run.contentCleanup.cleanupPending()) {
-          throw clientOperationError('InstalledContentPhysicalCleanupPending');
-        }
-      }
-      if (run.finishRetirement !== undefined) {run.finishRetirement(); continue;}
-      if (run.closed) continue;
-      if (run.preparationKind === 'model-plan' || run.preparationKind === 'serialization-plan' ||
-          run.preparationKind === 'keyed-content-plan' ||
-          run.preparationKind === 'effect-plan' && (run.preparationFunded || run.requestInput !== undefined)) {
-        const finish = preparation.retireManagedComputeRun(run.prepared!);
-        finish?.();
-        continue;
-      }
-      // Dispatch has closed its actual children before this initial duty.
-      // Source-free Runs on either joint Source/Compute or Compute-only
-      // installations retire before their same parent service can close.
-      finishInstalledEffectModelScope(run, true, checked);
-      if (run.value !== undefined) checked(Reflect.apply(run.retire!, run.runtime, [run.value]));
-      else if (run.admission !== undefined) checked(Reflect.apply(run.cleanup!, run.runtime, [run.admission]));
-      run.closed = true;
-      run.preAdmissionRefusal = undefined;
-    }
+    if (moon !== undefined) await preparation.closeManagedRunInventory();
     if (sourceManaged !== undefined) {
       const observation = await Reflect.apply(sourceManagedClose!, sourceManaged, []);
       const pending = observation !== null && typeof observation === 'object'
@@ -9347,7 +9272,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       if (pending === undefined || !Object.hasOwn(pending, 'value') || pending.value !== false) {
         throw clientOperationError('InstalledComputePreparationCleanupPending');
       }
-      computeManaged = computeManagedClose = computeManagedFlight = undefined;
+      computeManaged = computeManagedClose = undefined;
+      moon!.clientNodeFinishHostComputeInitialization(initializationFlights!);
       record.computeManaged = undefined;
     }
     if (sourceInitializationServices !== undefined &&
@@ -9383,8 +9309,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       }
       hostJournal = hostJournalClose = hostJournalOwnership = undefined;
       hostJournalOpenValues = hostJournalCloseValues = undefined;
-      valuesInstallationFlight = undefined;
-      hostJournalFlight = undefined;
+      moon!.clientNodeFinishHostJournalInitialization(initializationFlights!);
       record.hostJournal = undefined;
     }
     // Unconstructed declaration/Mapping contexts still belong to this SAME
@@ -9564,11 +9489,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     },
     prepareHostJournal() {
       assertInitialControlHostPreparation(originals);
-      if (hostJournalFlight !== undefined) return hostJournalFlight;
-      // Install the single flight before invoking the fallible supplier. A
-      // partial failure remains the same owned carrier, never a replacement
-      // facility or another initialization attempt.
-      hostJournalFlight = Promise.resolve().then(async () => {
+      return moon!.clientNodeInitializeHostJournal(initializationOwner(), async () => {
         const original = await prepareHostJournalInstallation(originals!);
         if (original === undefined || original === null) {
           throw clientOperationError('HostJournalInstallationUnavailable');
@@ -9590,30 +9511,22 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         assertInitialControlHostPreparation(originals);
         return original;
       });
-      return hostJournalFlight;
     },
     openCanonicalValuesInstallation(...args: Parameters<OpenCanonicalValuesInstallation>) {
       assertInitialControlHostPreparation(originals);
       const owner = hostJournal, open = hostJournalOpenValues, close = hostJournalCloseValues;
-      if (owner === undefined || typeof open !== 'function' || hostJournalOpenAttempted ||
-          typeof close !== 'function' || !Object.is(args[1].moon, moon)) {
-        throw clientOperationError('HostResultPublicationUnavailable');
-      }
-      // Claim both canonical children before a constructor or Account
-      // adoption can yield. Cleanup retains the same original receiver.
-      hostJournalOpenAttempted = true;
-      closeSelectedValuesJournal = () => Reflect.apply(close, owner, []);
-      valuesInstallationFlight = Promise.resolve().then(async () => {
-        assertInitialControlHostPreparation(originals);
-        const original = await Reflect.apply(open, owner, args);
-        assertInitialControlHostPreparation(originals);
-        return Object.freeze({...original, async openPublisher() {
+      return moon!.clientNodeInitializeHostValues(initializationOwner(), owner !== undefined && typeof open === 'function',
+        typeof close === 'function', () => Object.is(args[1].moon, moon),
+        () => {closeSelectedValuesJournal = () => Reflect.apply(close!, owner, []);}, async () => {
           assertInitialControlHostPreparation(originals);
-          valuesPublication = await original.openPublisher();
-          return valuesPublication;
-        }});
-      });
-      return valuesInstallationFlight;
+          const original = await Reflect.apply(open!, owner, args);
+          assertInitialControlHostPreparation(originals);
+          return Object.freeze({...original, async openPublisher() {
+            assertInitialControlHostPreparation(originals);
+            valuesPublication = await original.openPublisher();
+            return valuesPublication;
+          }});
+        }, () => {throw clientOperationError('HostResultPublicationUnavailable');});
     },
     publicationOwnership() {
       assertInitialControlHostPreparation(originals);
@@ -9672,10 +9585,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       if (mockPreparation !== undefined || projectSourcePreparation !== undefined) {
         throw clientOperationError('ForeignInstalledComputePreparation');
       }
-      if (computeManagedFlight !== undefined) return computeManagedFlight;
-      // A failed factory or partial carrier stays on the same flight. Static
-      // HTTPS preparation can use the managed owner before a Run Journal exists.
-      computeManagedFlight = Promise.resolve().then(async () => {
+      return moon!.clientNodeInitializeHostCompute(initializationOwner(), async () => {
         const original = await prepareManagedComputeInstallation(originals);
         if (original === undefined || original === null) {
           throw clientOperationError('NodeManagedRunAdmissionUnavailable');
@@ -9690,7 +9600,6 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         assertInitialControlHostPreparation(originals);
         return original;
       });
-      return computeManagedFlight;
     },
     requestPreparation() {
       // Reuse the one private SDK lineage protocol, not Source authority.
@@ -10288,134 +10197,153 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     },
     prepareManagedComputeRun(runtime: PreparationRuntime, prepared: object, request: object,
         sourceProfile?: ManagedProfile, prepareInvocation?: ManagedRunInvocation, captureJournal?: CapturedTaskJournalVisit) {
-      const manager = sourceManaged ?? computeManaged;
-      if (runtime !== moon || manager === undefined) {
-        throw clientOperationError('ForeignInstalledComputePreparation');
-      }
+      const manager = (sourceManaged ?? computeManaged)!;
       const assertCurrent = sourceManaged === undefined
         ? assertManagedComputeInstallationCurrent : assertSourceManagedInstallationCurrent;
-      assertCurrent(manager, originals);
-      const runs = record.computeRuns ??= new WeakMap();
-      // Exact Prepared lookup is not a second strong payload owner. The live
-      // record inventory, including uncertain setup, owns actual cleanup.
-      const liveRuns = record.computeLiveRuns ??= new Set();
-      // Same existing Run inventory, shared only with this installation's
-      // fixed requirements reader. Retirement cuts the bag's backreference.
-      originalInstallation!.computeRuns = runs;
-      let run = runs.get(prepared);
-      if (run !== undefined) {
-        if (Object.hasOwn(run, 'failure')) throw run.failure;
-        if (run.closed || run.runtime !== runtime || run.prepared !== prepared ||
-            run.request !== request || run.manager !== manager || run.sourceProfile !== sourceProfile) {
-          throw clientOperationError('ForeignInstalledComputeRun');
-        }
-        const value = run.value;
-        checked(Reflect.apply(run.check!, runtime, [value, prepared, request]));
-        if (Object.hasOwn(run, 'failure')) throw run.failure;
-        assertCurrent(manager, originals);
-        if (Object.hasOwn(run, 'failure')) throw run.failure;
-        if (record.computeRuns !== runs || runs.get(prepared) !== run ||
-            record.computeLiveRuns !== liveRuns || !liveRuns.has(run) ||
-            run.closed || run.runtime !== runtime || run.prepared !== prepared ||
-            run.request !== request || run.manager !== manager ||
-            run.sourceProfile !== sourceProfile || run.value !== value) {
-          throw clientOperationError('ForeignInstalledComputeRun');
-        }
-        return value;
-      }
-      run = {runtime, prepared, request, manager, sourceProfile, original: undefined, admission: undefined,
-        value: undefined, closed: false};
-      if (liveRuns.size === 4096) throw clientOperationError('InstalledComputeRunLimit');
-      runs.set(prepared, run);
-      liveRuns.add(run);
-      try {
-        // Capture cleanup before acquiring the original. Failure after start
-        // cannot be repaired by issuing another admission or a zero report.
-        run.retire = runtime.clientProgramInstalledManagedRunRetire;
-        run.cleanup = runtime.clientProgramNodeManagedRunCleanup;
-        run.check = runtime.clientProgramInstalledManagedRunCheck;
-        if (![run.retire, run.check].every(value => typeof value === 'function')) {
-          throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-        }
-        const originalRequest = originalSourceManagedHostRequest(originals, prepared);
-        const constructInvocation = typeof prepareInvocation !== 'function' ? undefined : (artifact: unknown) => {
-          if (run.queryInvocation !== undefined) throw clientOperationError('ForeignInstalledComputeRun');
-          // The same Request backed this complete invocation group before the
-          // callback. Retain partial originals on the existing Host record,
-          // before the next issuer/current/Module step can fail.
-          const retainedInvocation: RetainedQueryInvocation = {preparedProgram: prepared, requestIdentity: request,
-            compiled: undefined, runDefinition: undefined, createdAt: undefined,
-            validUntil: undefined, queryTimePreparation: undefined, queryTime: undefined};
-          run.queryInvocation = retainedInvocation;
-          const invocation = Reflect.apply(prepareInvocation, undefined,
-            [prepared, request, artifact, retainedInvocation]);
-          if (invocation.retained !== retainedInvocation) throw clientOperationError('ForeignInstalledComputeRun');
-          // Only the necessary immutable view survives ModuleBody. Its
-          // temporary opaque Option carrier is not another retained root.
-          run.queryInvocation = invocation.retained;
-          run.queryTimePreparation = invocation.retained.queryTimePreparation;
-          return invocation.original;
-        };
-        const funded = sourceProfile === undefined
-          ? manager.adoptPreparation?.(prepared, originalRequest, request, constructInvocation)
-          : manager.adoptCapturePreparation?.(prepared, originalRequest, request,
-            () => retainedManagedCaptureInventory(originals!, run),
-            constructInvocation, captureJournal);
-        if (funded !== undefined) {
-          run.original = funded.original;run.value = funded.value;run.preparationFunded = true;
-          // Core now retains the same inventory through its original Plan.
-          // Do not leave a second strong preparation graph on the Host record.
-          returnManagedCaptureInventory(run);
-        } else {
-          // An explicitly separate, not Request-owned purpose keeps its
-          // original admission. A failed Request constructor never lands here.
-          run.prepare = runtime.clientProgramNodeManagedRunPrepare;
-          run.begin = sourceProfile === undefined ? runtime.clientProgramInstalledManagedSourceFreeBegin
-            : runtime.clientProgramInstalledManagedRunBegin;
-          if (![run.cleanup, run.prepare, run.begin].every(value => typeof value === 'function')) {
-            throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-          }
-          run.original = manager.prepareRun!(prepared);
-          assertCurrent(manager, originals);
-          run.admission = checked(Reflect.apply(run.prepare, runtime, [run.original, prepared]));
-          run.value = checked(Reflect.apply(run.begin, runtime,
-            [run.admission, prepared, request, run.preparedSequences]));
-        }
-        run.preparedSequences = undefined;
-        assertCurrent(manager, originals);
-        checked(Reflect.apply(run.check!, runtime, [run.value, prepared, request]));
-        return run.value;
-      } catch (error) {run.failure = error; throw error;}
+      const current = () => assertCurrent(manager, originals);
+      const compute = moon as typeof moon & Readonly<{
+        clientNodePrepareManagedComputeWithInventory(record: EmbeddedPreparationRecord, installation: object,
+          installedRuntime: unknown, runtime: PreparationRuntime, prepared: object, request: object,
+          manager: unknown, sourceProfile: ManagedProfile | undefined, ports: Readonly<{
+            assert_current(): void;
+            check(run: EmbeddedComputeRun, value: unknown): void;
+            prepare(run: EmbeddedComputeRun): unknown;
+          }>): unknown;
+      }>;
+      return compute.clientNodePrepareManagedComputeWithInventory(record, originalInstallation!, moon, runtime,
+        prepared, request, manager, sourceProfile, {
+          assert_current: current,
+          check(run: EmbeddedComputeRun, value: unknown) {
+            checked(Reflect.apply(run.check!, runtime, [value, prepared, request]));
+          },
+          prepare(run: EmbeddedComputeRun) {
+            // Capture cleanup before acquiring the original. Failure after start
+            // cannot be repaired by issuing another admission or a zero report.
+            run.retire = runtime.clientProgramInstalledManagedRunRetire;
+            run.cleanup = runtime.clientProgramNodeManagedRunCleanup;
+            run.check = runtime.clientProgramInstalledManagedRunCheck;
+            if (![run.retire, run.check].every(value => typeof value === 'function')) {
+              throw clientOperationError('NodeManagedRunRuntimeUnavailable');
+            }
+            const originalRequest = originalSourceManagedHostRequest(originals, prepared);
+            const constructInvocation = typeof prepareInvocation !== 'function' ? undefined : (artifact: unknown) => {
+              if (run.queryInvocation !== undefined) throw clientOperationError('ForeignInstalledComputeRun');
+              // The same Request backed this complete invocation group before the
+              // callback. Retain partial originals on the existing Host record,
+              // before the next issuer/current/Module step can fail.
+              const retainedInvocation: RetainedQueryInvocation = {preparedProgram: prepared, requestIdentity: request,
+                compiled: undefined, runDefinition: undefined, createdAt: undefined,
+                validUntil: undefined, queryTimePreparation: undefined, queryTime: undefined};
+              run.queryInvocation = retainedInvocation;
+              const invocation = Reflect.apply(prepareInvocation, undefined,
+                [prepared, request, artifact, retainedInvocation]);
+              if (invocation.retained !== retainedInvocation) throw clientOperationError('ForeignInstalledComputeRun');
+              // Only the necessary immutable view survives ModuleBody. Its
+              // temporary opaque Option carrier is not another retained root.
+              run.queryInvocation = invocation.retained;
+              run.queryTimePreparation = invocation.retained.queryTimePreparation;
+              return invocation.original;
+            };
+            const funded = sourceProfile === undefined
+              ? manager.adoptPreparation?.(prepared, originalRequest, request, constructInvocation)
+              : manager.adoptCapturePreparation?.(prepared, originalRequest, request,
+                () => retainedManagedCaptureInventory(originals!, run),
+                constructInvocation, captureJournal);
+            if (funded !== undefined) {
+              run.original = funded.original;run.value = funded.value;run.preparationFunded = true;
+              // Core now retains the same inventory through its original Plan.
+              // Do not leave a second strong preparation graph on the Host record.
+              returnManagedCaptureInventory(run);
+            } else {
+              // An explicitly separate, not Request-owned purpose keeps its
+              // original admission. A failed Request constructor never lands here.
+              run.prepare = runtime.clientProgramNodeManagedRunPrepare;
+              run.begin = sourceProfile === undefined ? runtime.clientProgramInstalledManagedSourceFreeBegin
+                : runtime.clientProgramInstalledManagedRunBegin;
+              if (![run.cleanup, run.prepare, run.begin].every(value => typeof value === 'function')) {
+                throw clientOperationError('NodeManagedRunRuntimeUnavailable');
+              }
+              run.original = manager.prepareRun!(prepared);
+              current();
+              run.admission = checked(Reflect.apply(run.prepare, runtime, [run.original, prepared]));
+              run.value = checked(Reflect.apply(run.begin, runtime,
+                [run.admission, prepared, request, run.preparedSequences]));
+            }
+            run.preparedSequences = undefined;
+            current();
+            checked(Reflect.apply(run.check!, runtime, [run.value, prepared, request]));
+            return run.value;
+          },
+        });
     },
     canRetireManagedPreparation() {
       return typeof (sourceManaged ?? computeManaged)?.retireRun === 'function';
     },
+    closeManagedRunInventory() {
+      // Startup can fail before a runtime can register any live child.
+      if (moon === undefined) return Promise.resolve();
+      type ContentCleanup = NonNullable<EmbeddedComputeRun['contentCleanup']>;
+      type CaptureResources = NonNullable<EffectCaptureFrame['resources']>;
+      const runtime = moon as BootstrapRuntime & Readonly<{
+        clientNodeCloseManagedRunInventory(record: EmbeddedPreparationRecord, ports: Readonly<{
+          close_capture(resources: CaptureResources): Promise<unknown>;
+          close_content(cleanup: ContentCleanup): Promise<unknown>;
+          content_pending(cleanup: ContentCleanup): boolean;
+          finish_retirement(run: EmbeddedComputeRun): void;
+          retire_plan(prepared: object): void;
+          finish_scope(run: EmbeddedComputeRun): void;
+          retire_value(run: EmbeddedComputeRun, value: unknown): void;
+          cleanup_admission(run: EmbeddedComputeRun, admission: unknown): void;
+        }>): Promise<void>;
+      }>;
+      return runtime.clientNodeCloseManagedRunInventory(record, {
+        close_capture: resources => resources.close(),
+        close_content: cleanup => cleanup.close(),
+        content_pending: cleanup => cleanup.cleanupPending(),
+        finish_retirement: run => {run.finishRetirement!();},
+        retire_plan: prepared => {preparation.retireManagedComputeRun(prepared)?.();},
+        finish_scope: run => {finishInstalledEffectModelScope(run, true, checked);},
+        retire_value: (run, value) => {checked(Reflect.apply(run.retire!, run.runtime, [value]));},
+        cleanup_admission: (run, admission) => {checked(Reflect.apply(run.cleanup!, run.runtime, [admission]));},
+      });
+    },
     retireManagedComputeRun(prepared: object) {
-      const runs = record.computeRuns, liveRuns = record.computeLiveRuns;
-      const run = runs?.get(prepared);
-      if (run === undefined) return;
-      if (run.prepared !== prepared || run.runtime !== moon) {
-        throw clientOperationError('ForeignInstalledComputeRun');
-      }
-      // This private operation is called by the complete dispatch retirement
-      // predicate, not by a terminal result projection or handler completion.
-      const contentRetirement = run.preparationKind === 'serialization-plan' || run.preparationKind === 'keyed-content-plan' ||
-        run.preparationKind === 'model-plan' && run.contentPreparation !== undefined;
-      const modelRetirement = run.preparationKind === 'model-plan';
-      const modelOriginal = run.model as LocalModelPlan | undefined;
-      const mockSourceRetirement = run.mockSourceReads !== undefined;
-      const effectRetirement = run.preparationKind === 'effect-plan';
-      const effectValue = run.value, effectRequest = run.request, effectOriginal = run.original,
-        effectPlan = run.operationPlan;
-      if (modelRetirement && run.retiringModel) throw clientOperationError('InstalledModelCleanupPending');
-      if (contentRetirement && run.retiringContent) throw clientOperationError('InstalledContentRunCleanupPending');
-      if (mockSourceRetirement && run.retiringMockSources) throw clientOperationError('InstalledMockSourceCleanupPending');
-      if (effectRetirement && run.retiringEffect) throw clientOperationError('InstalledEffectRunCleanupPending');
-      if (modelRetirement) run.retiringModel = true;
-      if (contentRetirement) run.retiringContent = true;
-      if (mockSourceRetirement) run.retiringMockSources = true;
-      if (effectRetirement) run.retiringEffect = true;
-      try {
+      if (moon === undefined) return;
+      type RetirementOriginal = Readonly<{
+        model: boolean; content: boolean; mock_source: boolean; effect: boolean;
+        model_original: LocalModelPlan | undefined;
+        effect_value: EmbeddedComputeRun['value'];
+        effect_request: EmbeddedComputeRun['request'];
+        effect_original: EmbeddedComputeRun['original'];
+        effect_plan: EmbeddedComputeRun['operationPlan'];
+      }>;
+      const compute = moon as BootstrapRuntime & Readonly<{
+        clientNodeRetireManagedComputeWithInventory(record: EmbeddedPreparationRecord, runtime: BootstrapRuntime,
+          prepared: object, retire: (run: EmbeddedComputeRun, runs: NonNullable<EmbeddedPreparationRecord['computeRuns']>,
+            liveRuns: EmbeddedPreparationRecord['computeLiveRuns'], original: RetirementOriginal) =>
+              (() => void) | undefined): (() => void) | undefined;
+        clientNodeRetireUnfundedManagedCompute(record: EmbeddedPreparationRecord, prepared: object,
+          run: EmbeddedComputeRun, ports: Readonly<{
+            finish_scope: () => void;
+            retire_value: (value: EmbeddedComputeRun['value']) => void;
+            cleanup_admission: (admission: EmbeddedComputeRun['admission']) => void;
+            retire_original: (original: object) => void;
+          }>): void;
+        clientNodeCleanupManagedComputePreparation(run: EmbeddedComputeRun, ports: Readonly<{
+          retire_explanation: () => void;
+          cleanup_serialization: (value: EmbeddedComputeRun['value'], serialization: EmbeddedComputeRun['serialization']) =>
+            unknown;
+        }>): void;
+      }>;
+      // The complete dispatch retirement predicate owns entry into this
+      // operation. Keep its original Run throughout physical child cleanup.
+      return compute.clientNodeRetireManagedComputeWithInventory(record, moon, prepared, retire);
+      function retire(run: EmbeddedComputeRun, runs: NonNullable<EmbeddedPreparationRecord['computeRuns']>,
+          liveRuns: EmbeddedPreparationRecord['computeLiveRuns'], {
+            content: contentRetirement, model: modelRetirement, mock_source: mockSourceRetirement, effect: effectRetirement,
+            model_original: modelOriginal, effect_value: effectValue, effect_request: effectRequest,
+            effect_original: effectOriginal, effect_plan: effectPlan,
+          }: RetirementOriginal) {
         if (run.selecting) throw clientOperationError('InstalledEffectPlanSelectionPending');
         returnManagedCaptureInventory(run);
         if (['serialization-plan', 'keyed-content-plan'].includes(run.preparationKind!) && run.value === undefined) {
@@ -10506,25 +10434,17 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           throw clientOperationError('ForeignInstalledEffectManagedRun');
         }
         if (run.preparationFunded) {
-          // Metadata owns its actual first-admission loan, independently of
-          // semantic handler completion. Unknown COMMIT keeps that loan until
-          // the same native Journal closes; normal ACK has already returned it.
-          run.manager.retireOriginalExplanation?.(prepared, run.original);
-          if ((run.preparationKind === 'serialization-plan' || run.preparationKind === 'model-plan' &&
-              run.serialization !== undefined) && !run.serializationCleaned) {
-            if (Reflect.apply(run.cleanupSerialization!, run.content, [run.value, run.serialization]) !== true) {
-              throw clientOperationError('InstalledContentRunCleanupPending');
-            }
-            // Spend only this original prefix's ACK before parent retirement
-            // can sever its payload or a consumed borrow return can throw.
-            run.serializationCleaned = true;
-          }
+          compute.clientNodeCleanupManagedComputePreparation(run, {
+            retire_explanation: () => {run.manager.retireOriginalExplanation?.(prepared, run.original);},
+            cleanup_serialization: (value, serialization) =>
+              Reflect.apply(run.cleanupSerialization!, run.content, [value, serialization]),
+          });
           const sameValue = run.value, sameRequest = run.request, sameOriginal = run.original;
           const sameSourceReads = run.mockSourceReads, releaseSourceAliases = run.releaseMockSourceAliases;
           try {checked(Reflect.apply(run.retire!,run.runtime,[run.value]));}
           catch (cause) {
             const severed = effectRetirement
-              ? moon.clientProgramInstalledPreparationPayloadSevered(effectValue,effectRequest)
+              ? compute.clientProgramInstalledPreparationPayloadSevered(effectValue,effectRequest)
               : run.runtime.clientProgramInstalledPreparationPayloadSevered(run.value,run.request);
             if (severed!==true) throw cause;
           }
@@ -10598,22 +10518,12 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           run.finishRetirement = managedPreparationRetirementContinuation(run,record);
           return run.finishRetirement;
         }
-        finishInstalledEffectModelScope(run, true, checked);
-        if (run.value !== undefined) checked(Reflect.apply(run.retire!, run.runtime, [run.value]));
-        else if (run.admission !== undefined) checked(Reflect.apply(run.cleanup!, run.runtime, [run.admission]));
-        // A failed same-Request Model constructor has no adopted manager Run.
-        // Its existing producer/input cleanup owns that original initial parent.
-        if (run.original !== undefined && !(run.preparationKind === 'effect-plan' &&
-            run.requestInput !== undefined && run.value === undefined)) run.manager.retireRun!(prepared, run.original as object);
-        run.closed = true;
-        record.computeRuns!.delete(prepared);
-        record.computeLiveRuns!.delete(run);
-        for (const key of Object.keys(run)) (run as Record<string, unknown>)[key] = undefined;
-      } finally {
-        if (modelRetirement) run.retiringModel = false;
-        if (contentRetirement) run.retiringContent = false;
-        if (mockSourceRetirement) run.retiringMockSources = false;
-        if (effectRetirement) run.retiringEffect = false;
+        compute.clientNodeRetireUnfundedManagedCompute(record, prepared, run, {
+          finish_scope: () => {finishInstalledEffectModelScope(run, true, checked);},
+          retire_value: value => {checked(Reflect.apply(run.retire!, run.runtime, [value]));},
+          cleanup_admission: admission => {checked(Reflect.apply(run.cleanup!, run.runtime, [admission]));},
+          retire_original: original => {run.manager.retireRun!(prepared, original);},
+        });
       }
     },
     assertUnadmittedSourceRequest(runtime: PreparationRuntime, prepared: object, request: object) {

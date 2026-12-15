@@ -1,4 +1,17 @@
 ///|
+fn current_workspace_requirement(growth : WorkspaceGrowth) -> Int64 {
+  workspace_required_bytes(
+    growth,
+    growth.slots,
+    growth.logical,
+    growth.value_nodes,
+    growth.text,
+    growth.measured,
+    growth.retained_outputs.unwrap_or(0L),
+  ).unwrap()
+}
+
+///|
 fn working_growth_fixture(
   reserve : (Int64) -> Result[Unit, WorkspaceGrowthIssue],
 ) -> WorkspaceGrowth {
@@ -13,12 +26,8 @@ fn working_growth_fixture(
     logical: 0L,
     value_nodes: 0L,
     text: 0L,
-    text_peak: 0L,
-    slot_peak: 0,
-    logical_peak: 0L,
-    value_node_peak: 0L,
+    measured: 0L,
     funded: 0L,
-    used: 0L,
     retained_funded: 0L,
     retained_outputs: None,
     busy: false,
@@ -133,29 +142,41 @@ test "unchanged workspace quote preserves live roots and cumulative output fundi
   let budget = logical_budget(limits, 100, 100, 10, growth=Some(growth)).unwrap()
   assert_true(reserve_slots(workspace, 7))
   let first = reserve_logical_bytes(budget, 10L).unwrap()
+  let workspace_quote = current_workspace_requirement(growth)
+  let row_bytes = estimated_row_storage_bytes(1) +
+    value_storage_coefficients.integer
   let output = funded_row_output(growth)
   append_admitted_output(output, [funded_row_number(output, 1.0)]).unwrap()
-  assert_eq(growth.used, 1824L)
+  assert_eq(current_workspace_requirement(growth), workspace_quote + row_bytes)
   release_logical_root(budget, first).unwrap()
   release_slots(workspace, 7)
-  // This second output uses the same already-funded page, without going
-  // through grow_workspace. Its retained charge must survive peak reuse.
+  // Released transient storage no longer overlaps the next retained row.
+  // Existing funding still covers the new total without another callback.
   append_admitted_output(output, [funded_row_number(output, 2.0)]).unwrap()
-  assert_eq(growth.used, 2352L)
+  assert_eq(current_workspace_requirement(growth), 2L * row_bytes)
   assert_true(reserve_slots(workspace, 7))
   let second = reserve_logical_bytes(budget, 10L).unwrap()
   assert_eq((growth.slots, growth.logical, growth.text), (7, 10L, 0L))
-  assert_eq((growth.used, growth.retained_outputs), (2352L, Some(1056L)))
+  assert_eq(
+    (current_workspace_requirement(growth), growth.retained_outputs),
+    (workspace_quote + 2L * row_bytes, Some(2L * row_bytes)),
+  )
   assert_eq(requests, [16384L])
   // A larger workspace still recomposes the complete simultaneous demand.
   assert_true(reserve_slots(workspace, 1))
-  assert_eq(growth.used, 2608L)
+  assert_eq(
+    current_workspace_requirement(growth),
+    workspace_quote + 2L * row_bytes + execution_capacity_node_bytes(),
+  )
   release_slots(workspace, 8)
   release_logical_root(budget, second).unwrap()
   assert_true(cancel_admitted_output(output))
   assert_eq((workspace.live, budget.live), (0, 0L))
   assert_eq((growth.slots, growth.logical), (0, 0L))
-  assert_eq((growth.used, growth.retained_outputs), (2608L, Some(1056L)))
+  assert_eq(
+    (current_workspace_requirement(growth), growth.retained_outputs),
+    (2L * row_bytes, Some(2L * row_bytes)),
+  )
 }
 
 ///|
@@ -175,17 +196,23 @@ test "unmetered workspace keeps explicit retained quotes separate from output me
       retained=Some(100L),
     ),
   )
-  assert_eq((growth.used, growth.retained_outputs), (904L, None))
+  assert_eq((growth.funded, growth.retained_outputs), (904L, None))
   assert_true(grow_workspace(growth, 5, 10L, retained=Some(200L)))
-  assert_eq(growth.used, 1004L)
+  assert_eq(growth.funded, 1004L)
   assert_true(grow_workspace(growth, 5, 10L))
-  assert_eq((growth.used, growth.funded), (804L, 1004L))
+  assert_eq(
+    (current_workspace_requirement(growth), growth.funded),
+    (804L, 1004L),
+  )
   assert_eq(requests, [904L, 1004L])
   assert_false(
     grow_workspace(growth, 5, 10L, retained=Some(9223372036854775807L)),
   )
   assert_true(growth.failed)
-  assert_eq((growth.used, growth.funded), (804L, 1004L))
+  assert_eq(
+    (current_workspace_requirement(growth), growth.funded),
+    (804L, 1004L),
+  )
   assert_false(grow_workspace(growth, 5, 10L))
 }
 
@@ -226,7 +253,10 @@ test "unchanged workspace quote retains invalid busy failed and retained decreas
       ),
     )
     assert_true(growth.failed)
-    assert_eq((growth.used, growth.funded), (904L, 1000L))
+    assert_eq(
+      (current_workspace_requirement(growth), growth.funded),
+      (904L, 1000L),
+    )
     assert_eq((growth.slots, growth.logical, growth.text), (5, 10L, 20L))
     assert_eq(growth.retained_outputs, Some(100L))
     growth.busy = false
@@ -427,4 +457,60 @@ test "metered output origins distinguish separate attachments of the same sequen
     )
     is Err(InvalidLimits),
   )
+}
+
+///|
+test "workspace reserves the maximum of simultaneous measured and Text backing" {
+  let requests : Array[Int64] = []
+  let growth = {
+    ..working_growth_fixture(bytes => {
+      requests.push(bytes)
+      Ok(())
+    }),
+    initial_slots: 0,
+    initial_live: 0L,
+  }
+  assert_true(grow_workspace(growth, 0, 0L, text=Some(100L)))
+  assert_true(grow_workspace(growth, 0, 0L, text=Some(0L), measured=Some(200L)))
+  assert_eq(requests, [100L, 200L])
+  assert_eq(growth.funded, 200L)
+  assert_true(grow_workspace(growth, 0, 0L, text=Some(100L)))
+  assert_eq(requests, [100L, 200L, 300L])
+}
+
+///|
+test "workspace roots share prepayment without charging the same backing twice" {
+  let growth = working_growth_fixture(_ => Ok(()))
+  let budget = { ..test_logical_budget(100L, 100L), growth: Some(growth), }
+  let incremental = reserve_logical_bytes(budget, 10L, nodes=Some(2L)).unwrap()
+  assert_eq(
+    (growth.logical, growth.value_nodes, growth.measured),
+    (10L, 2L, 0L),
+  )
+  assert_eq(current_workspace_requirement(growth), 16L)
+  let owned = reserve_logical_root(
+    budget,
+    19L,
+    None,
+    estimated_storage=Some(1600L),
+  ).unwrap()
+  let borrowed = reserve_borrowed_input_logical_bytes(budget, 12L).unwrap()
+  // Two wire bytes require new backing. Six unused node slots pay part of
+  // the owned storage, even though the wire prepayment is already exhausted.
+  assert_eq(
+    (growth.logical, growth.value_nodes, growth.measured),
+    (10L, 2L, 1600L),
+  )
+  assert_eq(current_workspace_requirement(growth), 80L)
+  assert_eq(budget.live, 41L)
+  release_logical_root(budget, borrowed).unwrap()
+  assert_eq(current_workspace_requirement(growth), 80L)
+  release_logical_root(budget, owned).unwrap()
+  assert_eq(
+    (growth.logical, growth.value_nodes, growth.measured),
+    (10L, 2L, 0L),
+  )
+  assert_eq(current_workspace_requirement(growth), 16L)
+  release_logical_root(budget, incremental).unwrap()
+  assert_eq((budget.live, current_workspace_requirement(growth)), (0L, 0L))
 }
