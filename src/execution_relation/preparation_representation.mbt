@@ -53,42 +53,30 @@ pub fn preparation_representation_cost(
 ) -> Int64? {
   let policy = preparation_representation_cost_policy
   let mut total = 0L
-  guard checked_preparation_add_product(
-      total,
-      units.record_headers,
-      policy.record_header_bytes,
-    )
-    is Some(next) else {
-    return None
-  }
-  total = next
-  guard checked_preparation_add_product(
-      total,
-      units.reference_slots,
-      policy.reference_slot_bytes,
-    )
-    is Some(next) else {
-    return None
-  }
-  total = next
-  guard checked_preparation_add_product(
-      total,
-      units.scalar_words,
-      policy.scalar_word_bytes,
-    )
-    is Some(next) else {
-    return None
-  }
-  total = next
-  guard checked_preparation_add_product(
-      total,
-      units.owned_utf16_units,
-      policy.utf16_unit_bytes,
-    )
-    is Some(next) else {
-    return None
-  }
-  total = next
+  total = @preparation_counts.checked_nonnegative_add_product_value(
+    total,
+    units.record_headers,
+    policy.record_header_bytes,
+  )
+  guard total >= 0L else { return None }
+  total = @preparation_counts.checked_nonnegative_add_product_value(
+    total,
+    units.reference_slots,
+    policy.reference_slot_bytes,
+  )
+  guard total >= 0L else { return None }
+  total = @preparation_counts.checked_nonnegative_add_product_value(
+    total,
+    units.scalar_words,
+    policy.scalar_word_bytes,
+  )
+  guard total >= 0L else { return None }
+  total = @preparation_counts.checked_nonnegative_add_product_value(
+    total,
+    units.owned_utf16_units,
+    policy.utf16_unit_bytes,
+  )
+  guard total >= 0L else { return None }
   checked_preparation_add_product(
     total,
     units.owned_wire_bytes,
