@@ -48,6 +48,9 @@ type PersistenceOptions = Parameters<typeof createNodeInferEntryPersistence>[0];
 type PhysicalObservation = Parameters<typeof createInferPhysicalObservation>[0]['observation'] &
   Readonly<{canMeasure(owner: 'infer'): boolean}>;
 type Runtime = CustodyPorts['moon'] & PreparedEvidence['moon'] & RawTransport['moon'] & PersistenceOptions['moon'] & Readonly<{
+  clientCreateNodeModelContinuationCleanup(): object;
+  clientCleanupNodeModelContinuation(owner: object, ports: ModelContinuationCleanupPorts): boolean;
+  clientNodeModelContinuationCleanupPending(owner: object, ports: ModelContinuationCleanupPorts): boolean;
   clientProgramOriginalMockProvider?(installation: unknown): unknown;
   executionAuthorizationEvaluate(account: unknown, principal: string, provider: string, resource: string, operation: 'infer'): unknown;
   executionAuthorizationEvaluationJson(evaluation: unknown): string;
@@ -215,8 +218,28 @@ type RawBinding = {
   persistence?: ReturnType<typeof createModelRawTransportPersistenceFactory>;
   holdings: Parameters<RawTransport['retainHolding']>[0][] | undefined;
   originalsFlight?: Promise<void>; originalsPending: boolean;
-  readCleanup?: CleanupHandle; readCleanupFlight?: Promise<unknown>;
+  readCleanup?: CleanupHandle;
 };
+type ModelContinuationCleanupPorts = Readonly<{
+  mark_unavailable(): void;
+  owner_available(): boolean;
+  token_available(): boolean;
+  gate_opening(): boolean;
+  original_save_pending(): boolean;
+  original_dispatch_pending(): boolean;
+  raw_originals_pending(): boolean;
+  raw_read(): CleanupHandle | undefined;
+  forget_raw_read(): void;
+  notify(): void;
+  gate(): ModelGate | undefined;
+  operation_pending(): boolean;
+  has_saved_cut(): boolean;
+  has_invalidation(): boolean;
+  has_cut_match(): boolean;
+  has_cut_document(): boolean;
+  retire_saved_cut(): void;
+  release_originals(): void;
+}>;
 type UnreconciledEntry = Readonly<{entry: Entry; historical: ReturnType<ModelCallJournal['readModelAttemptOriginals']>}>;
 type StoredSettlement = Parameters<NonNullable<Parameters<Custody['readSettled']>[1]>>[0];
 type EvidenceRole = keyof StoredSettlement['bodies'];
@@ -264,7 +287,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     const rawBinding: RawBinding | undefined = rawSelection === undefined ? undefined :
       {attempted: false, complete: false, issue: undefined,
         persistence: undefined, holdings: [], originalsFlight: undefined,
-        originalsPending: false, readCleanup: undefined, readCleanupFlight: undefined};
+        originalsPending: false, readCleanup: undefined};
     // Reject a known missing installation before Approval/Entry, not after
     // consuming an attempt. Method checks are availability only: the actual
     // Store remains this controller's selected original, never caller data.
@@ -719,7 +742,6 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     }
     const reviewWire = selectedReviewWire ?? originals.reviewWire ?? admitReview(originalSlots).wire;
     let gate: ModelGate | undefined, gateOpening: Promise<void> | undefined;
-    let gateCloseAttempted = false, gateReleased = false;
     function rawOriginalsCurrent() {
       assertActivationCurrent();
       if (!owner.available || !token.available || !owner.currentProvider() ||
@@ -755,67 +777,55 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       })();
       return rawBinding.originalsFlight;
     }
-    const cleanup = () => {
-      owner.available = false;
-      if (gateOpening !== undefined || originalSave?.pending === true || originalDispatchCut?.pending === true ||
-          rawBinding?.originalsPending === true || rawBinding?.readCleanupFlight !== undefined) return false;
-      if (rawBinding?.readCleanup !== undefined) {
-        if (rawBinding.readCleanup.status().pending === true) {
-          const handle = rawBinding.readCleanup;
-          rawBinding.readCleanupFlight = Promise.resolve().then(() => handle.retry())
-            .catch(() => { /* Retain the same original FD for cleanup retry. */ })
-            .finally(() => {
-              rawBinding.readCleanupFlight = undefined;
-              try { operation.ioNotification!.notify(); } catch { /* Wake is not cleanup proof. */ }
-            });
-          return false;
+    const cleanupOwner = moon.clientCreateNodeModelContinuationCleanup();
+    const cleanupPorts: ModelContinuationCleanupPorts = {
+      mark_unavailable: () => { owner.available = false; },
+      owner_available: () => owner.available,
+      token_available: () => token.available,
+      gate_opening: () => gateOpening !== undefined,
+      original_save_pending: () => originalSave?.pending === true,
+      original_dispatch_pending: () => originalDispatchCut?.pending === true,
+      raw_originals_pending: () => rawBinding?.originalsPending === true,
+      raw_read: () => rawBinding?.readCleanup,
+      forget_raw_read: () => { rawBinding!.readCleanup = undefined; },
+      notify: () => operation.ioNotification!.notify(),
+      gate: () => gate,
+      operation_pending: () => operation.cleanupPending(),
+      has_saved_cut: () => originalCut?.saved !== undefined,
+      has_invalidation: () => originalInvalidation !== undefined,
+      has_cut_match: () => originalCut?.matched !== undefined,
+      has_cut_document: () => originalCut?.document !== undefined,
+      retire_saved_cut: () => {
+        // The caller awaits this cleanup before settling the original READ.
+        originalCheckpoint().retireOriginalModelStateSavedObservation(originalCut!.saved!);
+        originalCut!.saved = undefined;
+      },
+      release_originals: () => {
+        if (live.get(preparedCallSet) === owner) live.delete(preparedCallSet);
+        if (originalCut !== undefined) {
+          originalResourceCuts.delete(originalCut.park as object);
+          if (originalCut.matched !== undefined) operation.retireOriginalCurrentStateMatch(originalCut.matched);
+          if (originalCut.document !== undefined) operation.retireOriginalCurrentStateDocument(originalCut.document);
+          originalCut = undefined;
         }
-        rawBinding.readCleanup = undefined;
-      }
-      if (gate !== undefined && !gateReleased) {
-        const recover = gateCloseAttempted;
-        gateCloseAttempted = true;
-        const result = recover ? gate.cleanup() : gate.close();
-        gateReleased = result !== false && gate.cleanupPending() === false;
-      }
-      if (gate !== undefined && !gateReleased || operation.cleanupPending()) return false;
-      if (originalCut?.saved !== undefined) {
-        // Child cleanup alone cannot retire unresolved cut users. Successful
-        // original invalidation already retires these two Common borrows.
-        if (originalInvalidation !== undefined || originalCut.matched !== undefined ||
-            originalCut.document !== undefined) return false;
-        // installed-infer-run awaits THIS cleanup before settling the original
-        // READ. Failure keeps the same observation/token for cleanup retry.
-        originalCheckpoint().retireOriginalModelStateSavedObservation(originalCut.saved);
-        originalCut.saved = undefined;
-      }
-      if (live.get(preparedCallSet) === owner) live.delete(preparedCallSet);
-      if (originalCut !== undefined) {
-        originalResourceCuts.delete(originalCut.park as object);
-        if (originalCut.matched !== undefined) operation.retireOriginalCurrentStateMatch(originalCut.matched);
-        if (originalCut.document !== undefined) operation.retireOriginalCurrentStateDocument(originalCut.document);
-        originalCut = undefined;
-      }
-      rawSelection = undefined;
-      if (rawBinding !== undefined) {
-        // Common's physical cleanup has already confirmed every original port's
-        // Store/SDK retirement. Drop local aliases, not durable raw custody or
-        // escaped saved receipts. A failed cleanup above retains both fields.
-        rawBinding.persistence = undefined;
-        rawBinding.holdings = undefined;
-        rawBinding.originalsFlight = undefined;
-      }
-      installedJournalPort = undefined;
-      originalInvalidation = undefined;
-      originalSave = undefined;
-      originalDispatchCut = undefined;
-      resourceOrigin = undefined;
-      originalPreparation = undefined;
-      release(token);
-      return true;
+        rawSelection = undefined;
+        if (rawBinding !== undefined) {
+          // Only the local aliases are cleared after the physical release.
+          rawBinding.persistence = undefined;
+          rawBinding.holdings = undefined;
+          rawBinding.originalsFlight = undefined;
+        }
+        installedJournalPort = undefined;
+        originalInvalidation = undefined;
+        originalSave = undefined;
+        originalDispatchCut = undefined;
+        resourceOrigin = undefined;
+        originalPreparation = undefined;
+        release(token);
+      },
     };
-    const cleanupPending = () => owner.available || gateOpening !== undefined ||
-      gate !== undefined && !gateReleased || token.available;
+    const cleanup = () => moon.clientCleanupNodeModelContinuation(cleanupOwner, cleanupPorts);
+    const cleanupPending = () => moon.clientNodeModelContinuationCleanupPending(cleanupOwner, cleanupPorts);
     const gateOptions: GateOptions = {runId: run.run_id,
       runDefinitionCid: plan.runDefinition.identity, unitId: facts.unitId, scopeCid: scope.identity,
       tuple: {connection: facts.providerId, resource: facts.modelTaskCid, operation: 'infer'},

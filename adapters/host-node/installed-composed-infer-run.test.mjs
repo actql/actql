@@ -404,6 +404,7 @@ function publishedModelReadCaller({acquired = false, grouped = false} = {}) {
   const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     import {registerHooks} from 'node:module';
+    import {inferCleanupRuntime} from './adapters/host-node/fixtures/infer-cleanup-runtime.fixture.mjs';
     const acquired = ${acquired}, grouped = ${grouped};
     const prepared = {}, compiled = {}, definition = {}, scope = {}, read = {}, holder = {}, ledger = {};
     const control = {prepareCheckedClientInferOriginalRead(c, d, g, s, budget) {
@@ -442,7 +443,7 @@ function publishedModelReadCaller({acquired = false, grouped = false} = {}) {
     const selections = graphs.map(graph => ({graph, occurrence: {}}));
     const selected = grouped ? {graph: graphs, components: selections} : selections[0];
     const plan = {compiled, runDefinition: definition, inferGraph: selected.graph};
-    const moon = {clientProgramAcquisitionCount: () => acquired ? 1 : 0, clientProgramTaskCount: () => 2};
+    const moon = {...inferCleanupRuntime, clientProgramAcquisitionCount: () => acquired ? 1 : 0, clientProgramTaskCount: () => 2};
     const managed = {runtime: moon, prepared, value: {}, request: {}};
     const models = selections.map(selection => ({prepared, selection, graph: selection.graph,
       control, compiled, runDefinition: definition, managed, scope: {},

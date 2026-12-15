@@ -4,6 +4,7 @@ import test from 'node:test';
 import {parse} from 'acorn';
 import {createModelPreparationControls} from '../host-common/runtime-model-preparation-control.mjs';
 import {openNodeComposedInferProvider} from './infer-operation.mjs';
+import {clientNodePrepareLiveModel, clientNodeSelectModelGroup} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 // Actual Host constructor with explicit Core/current/installation ports.
 // This does not issue Common originals or prove physical constructor backing.
@@ -740,35 +741,19 @@ test('native captured Model group keeps both original children when later curren
   assert.equal(f.run.modelPlan, undefined);
 });
 
-// Exercise the actual request-selection branch twice, as funded preparation
-// and submit do for the same original Program. No Core/physical grant is made.
 test('multiple Model request selection reuses its original ordered components after adoption', () => {
-  let branch;
-  const visit = node => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'prepareComposedInferSelection') {
-      assert.equal(branch, undefined); branch = node;
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value && typeof value === 'object') visit(value);
-    }
-  };
-  visit(parse(source, {ecmaVersion: 'latest', sourceType: 'module'})); assert(branch);
-  const preparedProgram = {}, occurrences = Object.freeze([{}, {}]), quantityCapacity = {};
-  const inferSelections = new WeakMap(), sourceCoordinates = Object.freeze([[0, 0, 0]]);
+  const occurrences = Object.freeze([{}, {}]), quantityCapacity = {};
+  const sourceCoordinates = Object.freeze([[0, 0, 0]]);
   let calls = 0, adopted = false;
-  const prepareInferSelection = (prepared, occurrence, retain) => {
-    assert.equal(prepared, preparedProgram); assert.equal(retain, false);
+  const select = previous => clientNodeSelectModelGroup(previous, occurrences, sourceCoordinates, occurrence => {
     assert.equal(adopted, false, 'adopted input cannot construct another Model graph');
-    calls++; return Object.freeze({occurrence, quantityCapacity, graph: {}});
-  };
-  const select = Function('inferSelections', 'prepareInferSelection', 'prepareSubmit',
-    'return (' + source.slice(branch.start, branch.end) + ');')(inferSelections, prepareInferSelection,
-    {originalInferRun: () => undefined});
-  const run = () => select(preparedProgram, occurrences, sourceCoordinates);
-  run(); const original = inferSelections.get(preparedProgram); adopted = true; run();
-  assert.equal(inferSelections.get(preparedProgram), original); assert.equal(calls, 2);
+    calls++;
+    return Object.freeze({occurrence, quantityCapacity, graph: {}});
+  }, () => undefined);
+  const original = select(undefined);
+  adopted = true;
+  assert.equal(select(original), undefined);
+  assert.equal(calls, 2);
   assert.equal(original.sourceCoordinates, sourceCoordinates);
   assert.equal(original.quantityCapacity, quantityCapacity);
   original.components.forEach((component, index) => {
@@ -776,6 +761,48 @@ test('multiple Model request selection reuses its original ordered components af
   });
 });
 
+
+
+test('live Model preparation retains its original before reentry and releases only after Scope completion', () => {
+  const prepared = {}, requested = {}, graph = {}, scope = {}, compiled = {}, runDefinition = {};
+  const selection = {occurrence: {}, graph}, plan = {compiled, runDefinition};
+  const managed = {};
+  let early, checks = 0, constructions = 0, compiledCount = 0;
+  function select(identity = requested) {
+    return clientNodePrepareLiveModel(prepared, 'same-request', identity, selection, selection, 0, true,
+      () => early, original => {early = original;},
+      (group, release) => {
+        assert.equal(group, false);
+        constructions++;
+        const model = {graph, scope, releaseAliases() {release(model, this);}};
+        return model;
+      },
+      original => {
+        compiledCount++;
+        assert.strictEqual(early, original);
+        assert.ok(early.model);
+        assert.throws(() => select(), {code: 'InstalledModelPlanSelectionPending'});
+        return plan;
+      },
+      model => {assert.strictEqual(model, early.model); checks++; return managed;},
+      () => assert.fail('No serialization'));
+  }
+  const model = select();
+  assert.strictEqual(model.compiled, compiled);
+  assert.strictEqual(model.runDefinition, runDefinition);
+  assert.strictEqual(model.managed, managed);
+  assert.strictEqual(select(), model);
+  assert.throws(() => select({}), {code: 'ForeignInstalledModelPreparation'});
+  assert.deepEqual([constructions, compiledCount, checks], [1, 1, 2]);
+  assert.throws(() => model.releaseAliases(), {code: 'InstalledModelCleanupPending'});
+  model.scopeFinished = true;
+  const release = model.releaseAliases.bind(model);
+  release();
+  release();
+  assert.equal(model.closed, true);
+  assert.equal(model.graph, undefined);
+  assert.equal(early.plan, undefined);
+});
 
 test('Request two-Source Whole keeps only its same checked capacities and original module', () => {
   const f = fixture({count:2,sourceKinds:['whole-input','whole-input'],facadeBindings:true});

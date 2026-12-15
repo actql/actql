@@ -310,3 +310,92 @@ test "native DuckDB rejects physical results before crossing hard bounds" {
   assert_true(closing.close())
   assert_true(database.stream_query("SELECT 1", 1, 1L, 1, 64) is Err(Closed))
 }
+
+///|
+fn create_appender_test_table(database : Database, sql : String) -> Unit raise {
+  let query = database.stream_query(sql, 1, 1L, 1, 4096).unwrap()
+  while query.next().unwrap() is Some(_) {
+    ()
+  }
+  assert_true(query.close())
+}
+
+///|
+test "numeric appender carries NULL across validity words and resets its tail" {
+  guard @env.get_env_var("ACTQL_TEST_DUCKDB_LIBRARY") is Some(path) else {
+    return
+  }
+  let database = load_library(path)
+    .unwrap()
+    .open_database(restricted_open_limits(134217728L))
+    .unwrap()
+  create_appender_test_table(
+    database, "CREATE TEMP TABLE append_data (a DOUBLE, b DOUBLE)",
+  )
+  database.begin_transaction().unwrap()
+  let appender = database.open_numeric_appender("append_data", 2).unwrap()
+  let values = FixedArray::makei(130, i => i.to_double())
+  let mask : FixedArray[UInt64] = [
+    18446744073709551615UL, 0UL, 18446744073709551614UL, 1UL,
+  ]
+  appender.append_columns(values, mask, 65, 65).unwrap()
+  let all : FixedArray[UInt64] = FixedArray::make(4, 18446744073709551615UL)
+  appender.append_columns(values, all, 65, 1).unwrap()
+  appender.close().unwrap()
+  assert_true(appender.append_columns(values, all, 65, 1) is Err(Closed))
+  database.commit_transaction().unwrap()
+  assert_eq(
+    database.query_i64("SELECT COUNT(*) FROM append_data").unwrap(),
+    66L,
+  )
+  assert_eq(
+    database
+    .query_i64("SELECT COUNT(*) FROM append_data WHERE a IS NULL AND b = 129")
+    .unwrap(),
+    1L,
+  )
+  assert_eq(
+    database
+    .query_i64("SELECT COUNT(*) FROM append_data WHERE b IS NULL AND a = 0")
+    .unwrap(),
+    1L,
+  )
+  assert_eq(
+    database
+    .query_i64("SELECT COUNT(*) FROM append_data WHERE a = 0 AND b = 65")
+    .unwrap(),
+    1L,
+  )
+  database.close()
+}
+
+///|
+test "numeric appender failure closes both handles before rollback" {
+  guard @env.get_env_var("ACTQL_TEST_DUCKDB_LIBRARY") is Some(path) else {
+    return
+  }
+  let database = load_library(path)
+    .unwrap()
+    .open_database(restricted_open_limits(134217728L))
+    .unwrap()
+  create_appender_test_table(
+    database, "CREATE TEMP TABLE append_fail (a DOUBLE UNIQUE)",
+  )
+  |> ignore
+  database.begin_transaction().unwrap()
+  let appender = database.open_numeric_appender("append_fail", 1).unwrap()
+  let value : FixedArray[Double] = [1.0, 1.0]
+  let mask : FixedArray[UInt64] = [3UL]
+  match appender.append_columns(value, mask, 2, 2) {
+    Ok(_) => assert_true(appender.close() is Err(Query(_)))
+    Err(Query(_)) => assert_true(appender.close() is Err(Query(_)))
+    _ => fail("the original DuckDB constraint failure must survive")
+  }
+  database.rollback_transaction().unwrap()
+  assert_eq(database.query_i64("SELECT COUNT(*) FROM append_fail").unwrap(), 0L)
+  database.begin_transaction().unwrap()
+  let cancelled = database.open_numeric_appender("append_fail", 1).unwrap()
+  database.close()
+  assert_true(cancelled.append_columns(value, mask, 2, 1) is Err(Closed))
+  assert_true(cancelled.close() is Err(Closed))
+}

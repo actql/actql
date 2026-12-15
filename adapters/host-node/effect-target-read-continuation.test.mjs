@@ -6,7 +6,6 @@ import {parse} from 'acorn';
 import {prepareOriginalEffectReadRequest, runWithEffectReadInput} from './installed-model-originals.mjs';
 import {originalModelRunWire} from './installed-model-originals.mjs';
 import {assertEffectTargetReadBinding, effectTargetReadContinuation, isEffectTargetReadRefusal} from './effect-target-read-continuation.mjs';
-import {effectTargetReadInventory} from './effect-target-read-inventory.mjs';
 import {checkpointApprovalFacts} from '../host-common/checkpoint-approval.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
@@ -248,16 +247,38 @@ test('an archived Target approval cannot authorize an expired or different read 
   assert.equal(f.entered(), 0);
 });
 
-test('target inventory is immutable, bounded, and does not coalesce distinct bindings', () => {
+async function openInventory(inventory) {
+  const {options} = fixture();
+  const targets = [];
+  const owner = await effectTargetReadContinuation({...options, inventory,
+    firstTargetAuthorization(input) {
+      targets.push(input.target);
+      return options.checkpoints.effectTargetAuthorization(input);
+    }});
+  try {
+    return {targets, inventoryCid: owner.inventoryCid};
+  } finally {
+    owner.close();
+  }
+}
+
+test('target inventory is immutable, bounded, and does not coalesce distinct bindings', async () => {
   const original = inventory();
-  const bound = effectTargetReadInventory(original);
+  const bound = await openInventory(original);
+  assert.deepEqual(bound.targets.map(target => [target.index, target.readTuple.resource,
+    target.physicalBindings.map(binding => binding.member)]), [[0, 'Account', [0, 2]], [1, 'Contact', [1]]]);
   original[0].physicalBinding.mapping = cid('e');
   assert.equal(bound.targets[0].physicalBindings[0].mapping, cid('1'));
   assert.ok(Object.isFrozen(bound.targets[0].physicalBindings));
-  assert.notEqual(effectTargetReadInventory(original).inventoryCid, bound.inventoryCid);
-  assert.throws(() => effectTargetReadInventory([]), {code: 'InvalidEffectTargetReadInventory'});
-  assert.throws(() => effectTargetReadInventory([{readTuple: {...tuple('Account'), operation: 'effect'},
+  assert.notEqual((await openInventory(original)).inventoryCid, bound.inventoryCid);
+  await assert.rejects(openInventory([]), {code: 'InvalidEffectTargetReadInventory'});
+  await assert.rejects(openInventory([{readTuple: {...tuple('Account'), operation: 'effect'},
     physicalBinding: {version: 'fixture/0.1'}}]), {code: 'InvalidEffectTargetReadInventory'});
+  await assert.rejects(openInventory([{readTuple: {...tuple('Account'), extra: true},
+    physicalBinding: {version: 'fixture/0.1'}}]), {code: 'InvalidEffectTargetReadInventory'});
+  await assert.rejects(openInventory([{readTuple: tuple('Account'),
+    physicalBinding: {version: 'fixture/0.1', text: 'é'.repeat(128 * 1024)}}]),
+  {code: 'InvalidEffectTargetReadInventory'});
 });
 
 
@@ -268,8 +289,8 @@ const exactSubmission = () => ({requestId: 'original-request',
 const exactInventory = () => [{readTuple: tuple('Account'), physicalBinding: {
   version: 'fixture-target/0.1', nested: {text: originalText}}}];
 
-test('target inventory retains opaque data and hashes its exact retained preimage', () => {
-  const bound = effectTargetReadInventory(exactInventory());
+test('target inventory retains opaque data and hashes its exact retained preimage', async () => {
+  const bound = await openInventory(exactInventory());
   assert.equal(bound.targets[0].physicalBindings[0].nested.text, originalText);
   // Independently ordered envelope, not the product's encoder or CID helper.
   const preimage = JSON.stringify({targets: [{index: 0,
@@ -280,7 +301,7 @@ test('target inventory retains opaque data and hashes its exact retained preimag
     `sha256:${createHash('sha256').update(preimage).digest('hex')}`);
   for (const changed of [originalText.normalize('NFC'), originalText.replace(/\r\n?/gu, '\n')]) {
     const other = exactInventory(); other[0].physicalBinding.nested.text = changed;
-    assert.notEqual(effectTargetReadInventory(other).inventoryCid, bound.inventoryCid);
+    assert.notEqual((await openInventory(other)).inventoryCid, bound.inventoryCid);
   }
 });
 
@@ -378,16 +399,14 @@ for (const member of ['submission', 'binding']) {
   });
 }
 
-test('opaque binding identity distinguishes exact keys and ignores insertion order', () => {
+test('opaque binding identity distinguishes exact keys and ignores insertion order', async () => {
   const first = exactInventory(); first[0].physicalBinding.json = exactKeys();
   const reversed = structuredClone(first);
   reversed[0].physicalBinding.json = Object.fromEntries(Object.entries(exactKeys()).reverse());
-  assert.equal(effectTargetReadInventory(first).inventoryCid,
-    effectTargetReadInventory(reversed).inventoryCid);
+  assert.equal((await openInventory(first)).inventoryCid, (await openInventory(reversed)).inventoryCid);
   const changed = exactInventory(); changed[0].physicalBinding.json = {'é': 'decomposed'};
   const original = exactInventory(); original[0].physicalBinding.json = {'e\u0301': 'decomposed'};
-  assert.notEqual(effectTargetReadInventory(changed).inventoryCid,
-    effectTargetReadInventory(original).inventoryCid);
+  assert.notEqual((await openInventory(changed)).inventoryCid, (await openInventory(original)).inventoryCid);
 });
 
 

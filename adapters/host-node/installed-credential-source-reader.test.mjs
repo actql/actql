@@ -76,6 +76,23 @@ test('shared reader typed page rejects mixed representations before schema consu
   assert.equal(f.reader.observe().cleanupConfirmed, true);assert.equal(f.factory.retire(), true);
 });
 
+test('shared reader reads each projected page field once before consuming the original', async () => {
+  const fields = [];
+  const f = projectedReaderFixture({page: {
+    get done() { fields.push('done'); return true; },
+    get projectedPage() { fields.push('projectedPage'); return f.projectedPage; },
+    get rowCount() { fields.push('rowCount'); return 2; },
+  }});
+  try {
+    assert.deepEqual(await f.reader.read(), {pages: 1, rowCount: 2});
+    assert.deepEqual(fields, ['done', 'projectedPage', 'rowCount']);
+    assert.equal(f.counts().consumes, 1);
+  } finally {
+    f.reader.requestStop();
+    assert.equal(f.factory.retire(), true);
+  }
+});
+
 test('standard reader refuses an invalid response header declaration before calling the Site', async () => {
   for (const responseHeaders of [['authorization'], ['Link'], ['link', 'link'], [8]]) {
     const f = projectedReaderFixture({responseHeaders});

@@ -22,6 +22,7 @@ This document owns capture, admission, run-identity-model, checkpoint-invariants
 - [Initial Local Mock authorization](#initial-local-mock-authorization)
 - [Managed retained execution profile](#managed-retained-execution)
 - [Capture, execution, and replay](#capture-and-replay)
+- [Verified sealed Artifact inputs](#verified-sealed-artifact-inputs)
 - [Program and stage execution](#stage-execution)
 - [Numeric observation capture](#numeric-observation)
 - [Run admission and identity](#run-admission)
@@ -363,6 +364,10 @@ delegation; arbitrary remote workers, cross-Run evidence reuse and restart
 restoration are outside this profile. No new authored Program syntax selects
 an issuer or asserts successful verification.
 
+The separate [sealed Artifact input](#verified-sealed-artifact-inputs) admission
+uses verified content from a durable Store, with current acquisition evidence
+owned by the receiving Run.
+
 <!-- requirement-block: managed-retained.completion -->
 Managed completion MUST establish the exact producer, attempt, input bindings,
 output port, immutable material generation and logical view, together with
@@ -575,6 +580,9 @@ captured before its downstream consumers execute. Intermediate unit outputs
 do not imply that the complete Invocation has already been established.
 Once established, its ObservationSet MUST NOT change. A fresh acquisition
 creates a new Invocation rather than changing the inputs of a replay.
+
+A fresh acquisition from the same [sealed Artifact](#verified-sealed-artifact-inputs)
+also establishes a new observation and Invocation for the receiving Run.
 
 <!-- requirement-block: capture-and-replay.effect-preview-must-use-that-artifact-as-its-source-of -->
 The Captured Run records the computation's Run Receipt, Result Manifest, exact
@@ -807,6 +815,9 @@ evidence contract; a proposal, boolean claim or
 valid self-hash alone is insufficient. A weak prefilter leaves the checked filter
 as residual work before capture.
 
+The [sealed Artifact input rules](#verified-sealed-artifact-inputs) specify
+when the current acquisition can refer to earlier content verification.
+
 The completed-observation preimage is its entire schema-conforming object, also
 without a self-CID. Its CID is the capture identity for this process-retention
 profile. `output.rows_cid` hashes the ordered array of typed wire row objects;
@@ -819,6 +830,10 @@ actual access, coverage and snapshot evidence remain in the completed preimage.
 This is not a new Invocation preimage; existing Invocation rules retain the exact
 completed observations rather than substituting result CIDs.
 
+An ordered rows CID and a logical Relation CID each identify content in their
+own canonical domain. Reads of one sealed Artifact can have equal content
+identities and distinct current access, coverage and snapshot observations.
+
 <!-- requirement-block: query-acquisition.retention -->
 A process-retained observation MUST be complete and immutable before a fixed-input
 consumer receives it; bind that consumer to the retained output of the exact
@@ -827,6 +842,43 @@ and never claim that process retention satisfies durable Run, recovery, checkpoi
 or numeric-observation capture requirements.
 Losing the process loses this retention guarantee. Runtime evidence verification
 and backend execution support are separate from static derivation and registration.
+
+<a id="verified-sealed-artifact-inputs"></a>
+
+### Verified sealed Artifact inputs
+
+<!-- requirement-block: query-acquisition.sealed-artifact-current-hold query-acquisition.sealed-artifact-verification-binding query-acquisition.sealed-artifact-content-domains -->
+A Host MAY reuse an ActQL-issued content verification when a Run explicitly
+acquires an exact immutable Artifact generation under an admitted Artifact
+acquisition contract. The existing Store MUST authenticate the original verified
+seal and hold that generation for the current use. The verified seal MUST bind
+the Store authority, immutable generation, physical Manifest and its referenced
+objects, the ordered logical Relation CID, the logical schema CID, the verified
+order and actual row count, and the contract under which ActQL verified those
+facts. It MUST include each distinct content CID required by the receiving
+contract in that CID's own canonical domain. The physical Manifest continues to
+describe the physical representation and its interpretation contracts.
+
+<!-- requirement-block: query-acquisition.sealed-artifact-admission query-acquisition.sealed-artifact-fresh-observation -->
+Before opening Artifact content and before admitting the current observation,
+the Host MUST verify the principal's current authority, the exact requested
+generation, custody and retention, and the verification contract's compatibility
+with this requirement. Its admitted observation also covers this acquisition's
+actual request, snapshot, coverage and bounds. The Host MUST
+bind a fresh access observation, process evidence and Invocation to the current
+Run and attempt. Current authorization and any required approval remain part of
+that Run. The original content verification discharges only covered checks of
+the exact sealed content. Filters, projections, parameter-dependent checks and
+other obligations of this acquisition still apply.
+
+<!-- requirement-block: query-acquisition.sealed-artifact-refusal -->
+The Host MUST refuse reuse when a required fact is unavailable, the generation
+differs, its hold is gone, or the verification is inapplicable. An authorized
+Host MAY independently verify the exact required generation when available.
+A physical digest alone carries no claim of ActQL content verification.
+Acquisition from a mutable source selector follows the current source and
+snapshot admission rules. Replay of an existing observation continues to
+require the originally captured input.
 
 <a id="query-resource-scopes"></a>
 

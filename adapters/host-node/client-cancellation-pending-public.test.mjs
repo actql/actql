@@ -68,7 +68,7 @@ for (const entrance of ['local', 'https']) {
         }
         const restoredOutput = join(directory, 'restored.json');
         await invoke(directory, {directory, entrance, output: restoredOutput, phase: 'restored',
-          boundary: 'physical-start', cancelRef: initial.cancelRef,
+          boundary: 'physical-start', inspectPublication: true, cancelRef: initial.cancelRef,
           submissionRef: initial.submissionRef}, 'restored');
         const restored = JSON.parse(await readFile(restoredOutput, 'utf8'));
         assert.deepEqual(restored.lookup, expected);
@@ -76,6 +76,8 @@ for (const entrance of ['local', 'https']) {
         assert.deepEqual(restored.snapshot, initial.snapshot);
         assert.equal(restored.computes, 0);
         assert.equal(restored.status.status, initial.stopped.status);
+        assert.deepEqual(restored.indexAfterReopen, initial.indexAfterStop);
+        assert.deepEqual(restored.rows, committed ? [] : [{id: 1}, {id: 2}]);
         assert.equal(restored.copiedExplanationAbsent, true);
         const view = committed ? {
           observation: 'accepted', revision: initial.cancelRef.expectedRevision + 1,

@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {DatabaseSync, type SQLInputValue, type StatementSync} from 'node:sqlite';
+import {DatabaseSync, type SQLInputValue, type StatementResultingChanges, type StatementSync} from 'node:sqlite';
 import {
   interceptPublicationDirectorySync,
   openCombinedWorkspaceContent,
@@ -82,6 +82,11 @@ test('current Store reopens without walking immutable holdings and reads only th
   assert.equal(await store.close(), true);
   store = undefined;
 
+  const acknowledgements: string[] = [];
+  interceptPublicationDirectorySync(t, directory, async (path, sync) => {
+    acknowledgements.push(path);
+    await sync();
+  });
   const originals = {readdir: fsPromises.readdir, lstat: fsPromises.lstat, open: fsPromises.open};
   const enumerations: string[] = [], stats: string[] = [], reads: string[] = [], payloadStats: string[] = [];
   t.mock.method(fsPromises, 'readdir', (path: PathLike, ...args: unknown[]) => {
@@ -115,6 +120,7 @@ test('current Store reopens without walking immutable holdings and reads only th
     await store.consumePhysicalHolding(selected.holding_cid, 0, chunk => { chunks.push(Buffer.from(chunk)); });
     assert.deepEqual(Buffer.concat(chunks), body);
     assert.equal(store.status().objectCount, 12);
+    assert.deepEqual(acknowledgements, [], 'unchanged publication directories need no acknowledgement');
   } finally {
     t.mock.restoreAll();
     syncBuiltinESMExports();
@@ -215,6 +221,64 @@ test('current Store startup refuses a deletion marker for a different holding', 
   assert.deepEqual(await store.inspectPhysicalHolding(selected.holding_cid), selected);
   assert.equal(store.status().objectCount, 1);
   assert.equal(store.status().storedBytes, body.length);
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('current Store resumes the original holding deletion after a failed startup acknowledgement', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-reopen-pending-holding-deletion-'));
+  const selected = configuration(directory);
+  let store = await openCombinedWorkspaceContent(selected);
+  let passed = false, refuse = true;
+  t.after(async () => {
+    refuse = false;
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original deletion evidence retained at ${directory}`);
+  });
+  const payload = 'pending selected deletion';
+  const siblingPayload = 'unrelated retained bytes';
+  const original = await retainContentHolding(store, 'pending deletion', Buffer.from(payload));
+  const sibling = await retainContentHolding(store, 'sibling', Buffer.from(siblingPayload));
+  const siblingPath = objectPath(directory, siblingPayload);
+  const siblingBefore = await fsPromises.lstat(siblingPath);
+  const before = store.status();
+  assert.equal(await store.close(), true);
+
+  const deletions = join(directory, 'publication', 'physical-holding-deletions');
+  const marker = join(deletions, original.holding_cid.slice(7) + '.json');
+  await fsPromises.writeFile(marker, JSON.stringify(original));
+  let acknowledgements = 0;
+  const failure = Object.assign(new Error('original holding deletion acknowledgement unavailable'), {code: 'EIO'});
+  interceptPublicationDirectorySync(t, directory, async (path, sync) => {
+    if (path === deletions) {
+      acknowledgements++;
+      if (refuse) throw failure;
+    }
+    await sync();
+  });
+  store = await openCombinedWorkspaceContent(selected);
+  assert.ok(acknowledgements > 0);
+  assert.equal(await store.inspectPhysicalHolding(original.holding_cid), undefined);
+  const pending = await store.retirePhysicalHolding(original.holding_cid);
+  assert.equal(pending.deleted, false);
+  assert.equal(pending.cleanup?.status().pending, true);
+  assert.strictEqual((await store.retirePhysicalHolding(original.holding_cid)).cleanup, pending.cleanup);
+  assert.deepEqual(store.status(), before);
+  assert.deepEqual(await readFile(objectPath(directory, payload)), Buffer.from(payload));
+  assert.deepEqual(await store.inspectPhysicalHolding(sibling.holding_cid), sibling);
+  await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
+
+  refuse = false;
+  const refused = acknowledgements;
+  assert.equal((await pending.cleanup!.retry()).pending, false);
+  assert.ok(acknowledgements > refused);
+  assert.deepEqual(await readdir(deletions), []);
+  await assert.rejects(readFile(objectPath(directory, payload)), {code: 'ENOENT'});
+  assert.deepEqual(store.status(), {closed: false, storedBytes: Buffer.byteLength(siblingPayload), objectCount: 1});
+  const siblingAfter = await fsPromises.lstat(siblingPath);
+  assert.deepEqual([siblingAfter.dev, siblingAfter.ino], [siblingBefore.dev, siblingBefore.ino]);
+  assert.deepEqual(await readFile(siblingPath), Buffer.from(siblingPayload));
   assert.equal(await store.close(), true);
   passed = true;
 });
@@ -433,7 +497,7 @@ test('current Store keeps an absent live allocation charged until its original i
   passed = true;
 });
 
-test('current Store seals bounded streamed bytes and reads the same digest after reopen', async t => {
+test('current Store verifies bounded content against its original digest after reopen', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-bounded-content-writer-'));
   const selected = configuration(directory);
   let store = await openCombinedWorkspaceContent(selected);
@@ -471,6 +535,16 @@ test('current Store seals bounded streamed bytes and reads the same digest after
   store = await openCombinedWorkspaceContent(selected);
   assert.deepEqual(await store.inspectPhysicalHolding(record.holding_cid), record);
   await read();
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 6, objectCount: 1});
+  assert.equal(await store.close(), true);
+
+  const path = objectPath(directory, 'abcdef');
+  const changed = Buffer.from('abcdeg');
+  await fsPromises.writeFile(path, changed);
+  store = await openCombinedWorkspaceContent(selected);
+  await assert.rejects(store.consumePhysicalHolding(record.holding_cid, 0,
+    () => assert.fail('changed content reached the consumer')), {code: 'PublicationObjectCorrupt'});
+  assert.deepEqual(await readFile(path), changed);
   assert.deepEqual(store.status(), {closed: false, storedBytes: 6, objectCount: 1});
   assert.equal(await store.close(), true);
   passed = true;
@@ -702,7 +776,16 @@ test('current Store recovers a reappeared staging alias without recharging its h
   assert.equal((await fsPromises.lstat(path)).nlink, 2);
   assert.equal(await store.close(), true);
 
+  let stagingAcknowledgements = 0;
+  interceptPublicationDirectorySync(t, directory, async (current, sync) => {
+    if (current === staging) {
+      await assert.rejects(fsPromises.lstat(alias), {code: 'ENOENT'});
+      stagingAcknowledgements++;
+    }
+    await sync();
+  });
   store = await openCombinedWorkspaceContent(selected);
+  assert.equal(stagingAcknowledgements, 1);
   assert.deepEqual(await readdir(staging), []);
   assert.deepEqual(await store.inspectPhysicalHolding(record.holding_cid), record);
   const chunks: Buffer[] = [];
@@ -711,6 +794,43 @@ test('current Store recovers a reappeared staging alias without recharging its h
   const recovered = await fsPromises.lstat(path);
   assert.deepEqual([recovered.dev, recovered.ino, recovered.nlink], [original.dev, original.ino, 1]);
   assert.deepEqual(store.status(), {closed: false, storedBytes: bytes.length, objectCount: 1});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('current Store refuses startup when staging cleanup loses its directory acknowledgement', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-staging-ack-reopen-'));
+  const selected = configuration(directory);
+  let store = await openCombinedWorkspaceContent(selected);
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original staging acknowledgement evidence retained at ${directory}`);
+  });
+  const staging = join(directory, 'publication', 'staging');
+  const temporary = join(staging, 'object-00000000-0000-0000-0000-000000000001');
+  assert.equal(await store.close(), true);
+  await fsPromises.writeFile(temporary, 'interrupted private preparation');
+
+  let acknowledgements = 0;
+  const failure = Object.assign(new Error('lost staging directory acknowledgement'), {code: 'EIO'});
+  interceptPublicationDirectorySync(t, directory, async (current, sync) => {
+    await sync();
+    if (current === staging) {
+      await assert.rejects(fsPromises.lstat(temporary), {code: 'ENOENT'});
+      acknowledgements++;
+      throw failure;
+    }
+  });
+  await assert.rejects(async () => { store = await openCombinedWorkspaceContent(selected); },
+    error => error === failure);
+  assert.equal(acknowledgements, 1);
+
+  store = await openCombinedWorkspaceContent(selected);
+  assert.deepEqual(await readdir(staging), []);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(acknowledgements, 1);
   assert.equal(await store.close(), true);
   passed = true;
 });
@@ -849,6 +969,109 @@ test('current Store charges shared Transfer bytes once and releases each holding
   assert.equal(Buffer.concat(chunks).toString('utf8'), 'shared');
   assert.equal((await store.retirePhysicalHolding(secondRecord.holding_cid)).deleted, true);
   assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('current Store borrows physical bytes only from an exact live holding', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-borrowed-content-holding-'));
+  const selected = configuration(directory);
+  let store = await openCombinedWorkspaceContent(selected);
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original borrowed holding retained at ${directory}`);
+  });
+  const shared = await prepareTransferObject(store, 'shared rows');
+  const unique = await prepareTransferObject(store, 'private output');
+  const source = transferHolding('source custody', cid('source manifest'), [shared]);
+  const capture = {...transferHolding('content custody', cid('content manifest'), [shared, unique]),
+    namespace: 'content'};
+  await store.commitPhysicalHolding(source, [shared.prepared]);
+  assert.equal(shared.prepared.status().pending, false);
+  await assert.rejects(store.commitPhysicalHolding(capture, [shared.prepared, unique.prepared]),
+    {code: 'InvalidPublicationPhysicalHoldingOwner'});
+  assert.equal(await store.inspectPhysicalHolding(capture.holding_cid), undefined);
+  assert.equal(unique.prepared.status().pending, true);
+  await store.commitPhysicalHolding(capture, [shared.prepared, unique.prepared], [source.holding_cid]);
+  assert.equal(unique.prepared.status().pending, false);
+
+  assert.equal((await store.retirePhysicalHolding(source.holding_cid)).deleted, true);
+  const retained = {closed: false, storedBytes: shared.bytes + unique.bytes, objectCount: 2};
+  assert.deepEqual(store.status(), retained);
+  const foreign = {...capture, holding_cid: cid('foreign custody'), manifest_cid: cid('foreign manifest'),
+    objects: source.objects};
+  await assert.rejects(store.commitPhysicalHolding(foreign, [], [source.holding_cid]),
+    {code: 'PublicationPhysicalHoldingUnavailable'});
+  assert.equal(await store.inspectPhysicalHolding(foreign.holding_cid), undefined);
+  assert.deepEqual(store.status(), retained);
+
+  assert.equal(await store.close(), true);
+  store = await openCombinedWorkspaceContent(selected);
+  assert.deepEqual(await store.inspectPhysicalHolding(capture.holding_cid), capture);
+  const recovered: string[] = [];
+  for (const index of capture.objects.keys()) {
+    const chunks: Buffer[] = [];
+    await store.consumePhysicalHolding(capture.holding_cid, index, chunk => { chunks.push(Buffer.from(chunk)); });
+    recovered.push(Buffer.concat(chunks).toString('utf8'));
+  }
+  assert.deepEqual(recovered, ['shared rows', 'private output']);
+  assert.equal((await store.retirePhysicalHolding(capture.holding_cid)).deleted, true);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('current Store reopens a holding without acknowledging a new borrowed owner', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-borrowed-holding-ack-'));
+  const selected = configuration(directory);
+  let store = await openCombinedWorkspaceContent(selected);
+  let passed = false, refuse = false;
+  t.after(async () => {
+    refuse = false;
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original borrowing evidence retained at ${directory}`);
+  });
+  const payload = 'one retained object';
+  const original = await retainContentHolding(store, 'original', Buffer.from(payload));
+  const object = objectPath(directory, payload);
+  const before = await fsPromises.lstat(object);
+  const usage = store.status();
+  assert.equal(await store.close(), true);
+
+  const holdings = join(directory, 'publication', 'physical-holdings');
+  const failure = Object.assign(new Error('borrowed holding acknowledgement unavailable'), {code: 'EIO'});
+  let acknowledgements = 0;
+  interceptPublicationDirectorySync(t, directory, async (path, sync) => {
+    if (path === holdings) {
+      acknowledgements++;
+      if (refuse) throw failure;
+    }
+    await sync();
+  });
+  store = await openCombinedWorkspaceContent(selected);
+  assert.deepEqual(await store.inspectPhysicalHolding(original.holding_cid), original);
+  assert.equal(acknowledgements, 0);
+
+  const borrowed = {...original, holding_cid: cid('new borrowed owner')};
+  refuse = true;
+  await assert.rejects(store.commitPhysicalHolding(borrowed, [], [original.holding_cid]), {code: 'EIO'});
+  assert.equal(acknowledgements, 1);
+  assert.equal(await store.inspectPhysicalHolding(borrowed.holding_cid), undefined);
+  assert.deepEqual(store.status(), usage);
+
+  refuse = false;
+  const committed = await store.commitPhysicalHolding(borrowed, [], [original.holding_cid]);
+  assert.deepEqual(committed, {record: borrowed, created: true});
+  assert.ok(acknowledgements > 1);
+  assert.deepEqual(await store.inspectPhysicalHolding(original.holding_cid), original);
+  assert.deepEqual(await store.inspectPhysicalHolding(borrowed.holding_cid), borrowed);
+  const after = await fsPromises.lstat(object);
+  assert.deepEqual([after.dev, after.ino], [before.dev, before.ino]);
+  assert.deepEqual(await readFile(object), Buffer.from(payload));
+  assert.deepEqual(store.status(), usage);
   assert.equal(await store.close(), true);
   passed = true;
 });
@@ -1053,6 +1276,21 @@ test('semantic metadata commits its payload and final names without intermediate
     assert.deepEqual(await readFile(alias), Buffer.from(contract.wire));
     await store.close();
     assert.equal(physicalObjects(directory), 1, 'close seals exactly the one acknowledged physical allocation');
+
+    synced.length = 0;
+    store = await openCombinedWorkspaceContent(configuration(directory));
+    assert.deepEqual(await readdir(join(directory, 'publication', 'prepared-custody')), []);
+    assert.deepEqual(await readFile(alias), Buffer.from(contract.wire));
+    assert.deepEqual(synced, [], 'empty recovery acknowledges neither payload nor contract directories');
+
+    const next = control.seal('run_invocation', JSON.stringify({
+      version: 'actql-run-invocation/0.1', invocation_template_cid: cid('next template'),
+      observation_set_cid: cid('observations'),
+    }));
+    assert.equal((await store.putSemantic(next.wire, next.identity)).created, true);
+    assert.deepEqual(synced, [join(directory, 'publication', 'objects'), join(directory, 'publication', 'contracts')]);
+    assert.deepEqual(await readFile(aliasPath(directory, next.identity)), Buffer.from(next.wire));
+    assert.deepEqual(await readFile(alias), Buffer.from(contract.wire));
   } finally {
     fsPromises.open = originalOpen;
     syncBuiltinESMExports();
@@ -1250,6 +1488,210 @@ test('a lost original object-link reply retires only its same generation after a
   }
 });
 
+test('combined semantic cleanup keeps the original charge while an extra link remains', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-borrowed-link-'));
+  const store = await openCombinedWorkspaceContent({...configuration(directory), maxObjects: 1});
+  const physical = objectPath(directory, contract.wire);
+  const alias = aliasPath(directory, contract.identity);
+  const borrowed = join(directory, 'borrowed-original');
+  const link = fsPromises.link;
+  const primary = Object.assign(new Error('semantic alias refused with an extra link'), {code: 'EIO'});
+  let failure: PendingPublication | undefined;
+  let passed = false;
+  t.after(async () => {
+    await rm(borrowed, {force: true});
+    if (failure?.cleanupHandle.status().pending) await failure.cleanupHandle.retry();
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original semantic cleanup evidence retained at ${directory}`);
+  });
+  fsPromises.link = async function(from, to) {
+    if (to !== alias) return link(from, to);
+    await link(from, borrowed);
+    throw primary;
+  };
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(store.putSemantic(contract.wire, contract.identity), error => {
+      assert.equal((error as Error).cause, primary);
+      failure = error as PendingPublication;
+      return failure.cleanupPending === true;
+    });
+  } finally {
+    fsPromises.link = link;
+    syncBuiltinESMExports();
+  }
+  assert(failure);
+  const original = await fsPromises.lstat(physical);
+  const retained = await fsPromises.lstat(borrowed);
+  assert.deepEqual([retained.dev, retained.ino, retained.nlink], [original.dev, original.ino, 2]);
+  assert.deepEqual(await readFile(borrowed), Buffer.from(contract.wire));
+  await assert.rejects(readFile(alias), {code: 'ENOENT'});
+  assert.equal(failure.cleanupHandle.status().pending, true);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: Buffer.byteLength(contract.wire), objectCount: 1});
+  await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
+
+  await fsPromises.unlink(borrowed);
+  assert.equal((await failure.cleanupHandle.retry()).pending, false);
+  await assert.rejects(readFile(physical), {code: 'ENOENT'});
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(physicalObjects(directory), 0);
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('a failed semantic alias cannot reclaim separately adopted combined Store bytes', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-adopted-object-'));
+  const selected = configuration(directory);
+  let store = await openCombinedWorkspaceContent(selected);
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original adopted payload evidence retained at ${directory}`);
+  });
+  const physical = objectPath(directory, contract.wire);
+  const alias = aliasPath(directory, contract.identity);
+  const bytes = Buffer.from(contract.wire);
+  const primary = Object.assign(new Error('semantic alias refused after independent adoption'), {code: 'EIO'});
+  const adopted = await retainContentHolding(store, 'independent custody', bytes);
+  const original = await fsPromises.lstat(physical);
+  const other = {...adopted, holding_cid: cid('other custody during alias creation')};
+  const link = fsPromises.link;
+  fsPromises.link = async (from, to) => {
+    if (to !== alias) return link(from, to);
+    await assert.rejects(store.commitPhysicalHolding(other, [], [adopted.holding_cid]),
+      {code: 'PublicationStoreCleanupPending'});
+    throw primary;
+  };
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(store.putSemantic(contract.wire, contract.identity), error => error === primary);
+  } finally {
+    fsPromises.link = link;
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual(await store.inspectPhysicalHolding(adopted.holding_cid), adopted);
+  assert.equal(await store.inspectPhysicalHolding(other.holding_cid), undefined);
+  await assert.rejects(readFile(alias), {code: 'ENOENT'});
+  assert.deepEqual(await readdir(join(directory, 'publication', 'prepared-custody')), []);
+  assert.deepEqual(await readdir(join(directory, 'publication', 'staging')), []);
+  assert.equal(await store.close(), true);
+
+  store = await openCombinedWorkspaceContent(selected);
+  const cold = await fsPromises.lstat(physical);
+  assert.deepEqual([cold.dev, cold.ino], [original.dev, original.ino]);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: bytes.length, objectCount: 1});
+  const chunks: Buffer[] = [];
+  await store.consumePhysicalHolding(adopted.holding_cid, 0, chunk => { chunks.push(Buffer.from(chunk)); });
+  assert.deepEqual(Buffer.concat(chunks), bytes);
+  assert.deepEqual(await store.commitPhysicalHolding(other, [], [adopted.holding_cid]),
+    {record: other, created: true});
+  assert.deepEqual(store.status(), {closed: false, storedBytes: bytes.length, objectCount: 1});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+for (const afterCommit of [false, true]) {
+  test(`combined semantic cleanup settles its original after a ${afterCommit ? 'lost' : 'refused'} COMMIT`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-settlement-'));
+    const selected = {...configuration(directory), maxObjects: 2};
+    const physicalCid = cid(contract.wire);
+    const physical = objectPath(directory, contract.wire);
+    const alias = aliasPath(directory, contract.identity);
+    const primary = Object.assign(new Error('original semantic alias refused'), {code: 'EIO'});
+    const interruption = Object.assign(new Error('original settlement COMMIT unavailable'), {code: 'EIO'});
+    const preparations: SQLInputValue[][] = [];
+    let settling: DatabaseSync | undefined, committed = 0, interrupted = false, removals = 0;
+    const prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
+    t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+      const owner = this, statement = prepare.call(this, sql);
+      const run: (this: StatementSync, ...args: SQLInputValue[]) => StatementResultingChanges = statement.run;
+      if (sql === 'DELETE FROM physical_object_preparations WHERE cid=? AND device=? AND inode=?') {
+        t.mock.method(statement, 'run', function(this: StatementSync, ...args: SQLInputValue[]) {
+          const result = run.apply(this, args);
+          if (args[0] === physicalCid && result.changes === 1) {
+            settling = owner;
+            preparations.push(args);
+          }
+          return result;
+        });
+      }
+      return statement;
+    });
+    t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      if (sql !== 'COMMIT' || settling !== this) return exec.call(this, sql);
+      settling = undefined;
+      if (interrupted || afterCommit) {
+        exec.call(this, sql);
+        committed++;
+      }
+      if (!interrupted) {
+        interrupted = true;
+        throw interruption;
+      }
+    });
+    let store = await openCombinedWorkspaceContent(selected), failure: PendingPublication | undefined;
+    let passed = false;
+    t.after(async () => {
+      if (failure?.cleanupHandle.status().pending) await failure.cleanupHandle.retry();
+      await store.close();
+      if (passed) await rm(directory, {recursive: true});
+      else t.diagnostic(`Original settlement evidence retained at ${directory}`);
+    });
+    const siblingPayload = 'independent retained payload';
+    const sibling = await retainContentHolding(store, 'settlement sibling', Buffer.from(siblingPayload));
+    const siblingPath = objectPath(directory, siblingPayload);
+    const siblingBefore = await fsPromises.lstat(siblingPath);
+    const originalUsage = store.status();
+    const link = fsPromises.link, unlink = fsPromises.unlink;
+    fsPromises.link = async (from, to) => {
+      if (to === alias) throw primary;
+      return link(from, to);
+    };
+    fsPromises.unlink = async path => {
+      if (path === physical) removals++;
+      return unlink(path);
+    };
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(store.putSemantic(contract.wire, contract.identity), error => {
+        assert.equal((error as Error).cause, primary);
+        failure = error as PendingPublication;
+        return failure.cleanupPending === true;
+      });
+      assert(interrupted && failure);
+      assert.equal(removals, 1);
+      assert.equal(committed, afterCommit ? 1 : 0);
+      const first = failure.cleanupHandle.retry();
+      assert.strictEqual(failure.cleanupHandle.retry(), first);
+      assert.equal((await first).pending, false);
+      assert.equal(committed, 1);
+      assert.equal(removals, 1);
+      assert.deepEqual(preparations, afterCommit ? [preparations[0]] : [preparations[0], preparations[0]]);
+    } finally {
+      fsPromises.link = link;
+      fsPromises.unlink = unlink;
+      syncBuiltinESMExports();
+    }
+    await assert.rejects(readFile(physical), {code: 'ENOENT'});
+    await assert.rejects(readFile(alias), {code: 'ENOENT'});
+    assert.deepEqual(store.status(), originalUsage);
+    assert.equal(await store.close(), true);
+    store = await openCombinedWorkspaceContent(selected);
+    assert.deepEqual(store.status(), originalUsage);
+    assert.deepEqual(await store.inspectPhysicalHolding(sibling.holding_cid), sibling);
+    const siblingAfter = await fsPromises.lstat(siblingPath);
+    assert.deepEqual([siblingAfter.dev, siblingAfter.ino], [siblingBefore.dev, siblingBefore.ino]);
+    assert.deepEqual(await readFile(siblingPath), Buffer.from(siblingPayload));
+    assert.equal(physicalObjects(directory), 1);
+    using persisted = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+    assert.equal(persisted.prepare('SELECT cid FROM physical_object_preparations WHERE cid=?').get(physicalCid), undefined);
+    assert.equal(await store.close(), true);
+    passed = true;
+  });
+}
+
 test('cold recovery reclaims only the acknowledged unpublished original before new admission', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-cold-'));
   let store: Store | undefined;
@@ -1331,4 +1773,89 @@ test('cold recovery reclaims only the acknowledged unpublished original before n
   const retainedState = await fsPromises.lstat(completedObject);
   assert.deepEqual([retainedState.dev, retainedState.ino], [completedState.dev, completedState.ino]);
   assert.deepEqual(await readdir(join(directory, 'publication', 'staging')), []);
+});
+
+test('cold recovery retains the original semantic alias after its directory acknowledgement', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-alias-cold-'));
+  const selected = {...configuration(directory), maxObjects: 1};
+  let store: Store | undefined;
+  let passed = false;
+  t.after(async () => {
+    await store?.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original acknowledged semantic alias retained at ${directory}`);
+  });
+  const child = spawnSync(process.execPath, [recovery, JSON.stringify({
+    cut: 'after-alias-sync', selection: selected, identity: contract.identity, wire: contract.wire,
+  })], {encoding: 'utf8', timeout: 10000, maxBuffer: 65536});
+  assert.equal(child.status, 0, child.stderr);
+  assert.equal(child.signal, null);
+  assert.equal(child.stdout, 'ORIGINAL_ALIAS_DURABLE');
+
+  const physical = objectPath(directory, contract.wire);
+  const alias = aliasPath(directory, contract.identity);
+  const before = await fsPromises.stat(physical, {bigint: true});
+  const originalAlias = await fsPromises.stat(alias, {bigint: true});
+  assert.deepEqual([originalAlias.dev, originalAlias.ino], [before.dev, before.ino]);
+
+  store = await openCombinedWorkspaceContent(selected);
+  assert.deepEqual(await readFile(alias), Buffer.from(contract.wire));
+  assert.deepEqual(await readFile(physical), Buffer.from(contract.wire));
+  assert.deepEqual(store.status(), {closed: false, storedBytes: Buffer.byteLength(contract.wire), objectCount: 1});
+  const observed = await store.putSemantic(contract.wire, contract.identity);
+  assert.equal(observed.created, false);
+  assert.equal(store.status().objectCount, 1);
+  for (const path of [physical, alias]) {
+    const after = await fsPromises.stat(path, {bigint: true});
+    assert.deepEqual([after.dev, after.ino], [before.dev, before.ino]);
+  }
+  assert.deepEqual(await readdir(join(directory, 'publication', 'prepared-custody')), []);
+  assert.deepEqual(await readdir(join(directory, 'publication', 'staging')), []);
+  assert.equal(await store.close(), true);
+  assert.equal(physicalObjects(directory), 1);
+  passed = true;
+});
+
+test('cold recovery returns the capacity of an abandoned sealed preparation', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-abandoned-prepared-payload-'));
+  const payload = 'abandoned prepared payload';
+  const siblingPayload = 'retained independent payload';
+  const selected = {...configuration(directory), maxObjects: 2,
+    capacityBytes: Buffer.byteLength(payload) + Buffer.byteLength(siblingPayload)};
+  let store = await openCombinedWorkspaceContent(selected);
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original abandoned payload evidence retained at ${directory}`);
+  });
+  const sibling = await retainContentHolding(store, 'retained sibling', Buffer.from(siblingPayload));
+  const siblingPath = objectPath(directory, siblingPayload);
+  const before = await fsPromises.lstat(siblingPath);
+  assert.equal(await store.close(), true);
+  const child = spawnSync(process.execPath, [recovery, JSON.stringify({
+    cut: 'sealed-preparation', selection: selected, payload,
+  })], {encoding: 'utf8', timeout: 10000, maxBuffer: 65536});
+  assert.equal(child.status, 0, child.stderr);
+  assert.equal(child.signal, null);
+  assert.equal(child.stdout, cid(payload));
+  const abandoned = objectPath(directory, payload);
+  const custody = join(directory, 'publication', 'prepared-custody');
+  assert.deepEqual(await readFile(abandoned), Buffer.from(payload));
+  assert.equal((await readdir(custody)).length, 1);
+
+  store = await openCombinedWorkspaceContent(selected);
+  await assert.rejects(readFile(abandoned), {code: 'ENOENT'});
+  assert.deepEqual(await readdir(custody), []);
+  assert.deepEqual(await readdir(join(directory, 'publication', 'staging')), []);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: Buffer.byteLength(siblingPayload), objectCount: 1});
+  assert.deepEqual(await store.inspectPhysicalHolding(sibling.holding_cid), sibling);
+  const after = await fsPromises.lstat(siblingPath);
+  assert.deepEqual([after.dev, after.ino], [before.dev, before.ino]);
+  assert.deepEqual(await readFile(siblingPath), Buffer.from(siblingPayload));
+
+  await retainContentHolding(store, 'replacement custody for the same bytes', Buffer.from(payload));
+  assert.deepEqual(store.status(), {closed: false, storedBytes: selected.capacityBytes, objectCount: 2});
+  assert.equal(await store.close(), true);
+  passed = true;
 });

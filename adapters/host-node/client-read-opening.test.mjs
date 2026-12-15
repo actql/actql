@@ -106,7 +106,7 @@ test('HTTPS cold delivery reuses the same attempt and refuses a different format
     scratch.close();
   });
 
-function readStoredInvocation(directory, ref) {
+function readStoredPublicationOriginals(directory, ref) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const database = new DatabaseSync(join(directory, 'host', stateDirectory, journalDatabaseFile),
     {readOnly: true, allowExtension: false});
@@ -136,7 +136,19 @@ function readStoredInvocation(directory, ref) {
     const manifest = JSON.parse(storedManifest.wire);
     assert.equal(manifest.run_definition_cid, ref.runDefinitionCid);
     assert.equal(manifest.invocation_cid, identity);
-    return invocation;
+    const resultDefinitionCid = manifest.results.answer.result_definition_cid;
+    const definition = original.get(resultDefinitionCid);
+    assert.ok(definition);
+    assert.equal(definition.revision, 0);
+    const result = JSON.parse(definition.wire);
+    const {result_definition_cid: resultIdentity, ...resultBody} = result;
+    assert.equal(resultBody.version, 'actql-result-definition/0.1');
+    assert.equal(resultBody.result_name, 'answer');
+    assert.equal(definition.wire, canonicalJson(result));
+    assert.equal(resultIdentity, resultDefinitionCid);
+    assert.equal(resultIdentity,
+      `sha256:${createHash('sha256').update(canonicalJson(resultBody)).digest('hex')}`);
+    return {invocation, definition};
   } finally {database.close();}
 }
 
@@ -150,12 +162,20 @@ for (const entrance of ['local', 'https']) {
       const original = await observeInstalledRead(directory, {entrance, failedReadCommitLoss: true}, 'original.json');
       assert.deepEqual(original.counters, {lost: 1, readers: 1, physicalStarts: 1});
       const restored = await observeInstalledRead(directory,
-        {entrance, ref: original.ref, attemptId: original.attemptId}, 'restart.json');
+        {entrance, ref: original.ref, attemptId: original.attemptId, failedReadCommitLoss: true,
+          ...(entrance === 'https' ? {replayFormats: true} : {})}, 'restart.json');
       assert.deepEqual(restored.ref, original.ref);
       assert.equal(restored.status, 'succeeded');
       assert.deepEqual(restored.first, original.observed);
       assert.deepEqual(restored.second, original.observed);
       assert.deepEqual(restored.admissions, original.admissions);
+      assert.deepEqual(restored.records, original.records);
+      if (entrance === 'https') {
+        assert.deepEqual(restored.replays, [
+          {format: 'jsonl', status: 500, body: {code: 'ClientHostFailure'}},
+          {format: 'csv', status: 500, body: {code: 'ClientHostFailure'}},
+        ]);
+      }
       assert.deepEqual(restored.counters, {lost: 0, readers: 0, physicalStarts: 0});
       scratch.passed();
       scratch.close();
@@ -169,7 +189,7 @@ for (const entrance of ['local', 'https']) {
         const scratch = await createInstalledReadScratch('actql-read-completion-', `${entrance} ${completion}`);
         const directory = scratch.path;
         const original = await observeInstalledRead(directory, {entrance, completion}, 'original.json');
-        const invocation = completion === 'commit' ? readStoredInvocation(directory, original.ref) : undefined;
+        const publication = completion === 'commit' ? readStoredPublicationOriginals(directory, original.ref) : undefined;
         assert.deepEqual(original.counters, {lost: completion === 'lost-reply' ? 1 : 0,
           readers: 1, physicalStarts: 1});
         const restored = await observeInstalledRead(directory,
@@ -179,7 +199,7 @@ for (const entrance of ['local', 'https']) {
         assert.deepEqual(restored.second, restored.first);
         assert.deepEqual(restored.admissions, original.admissions);
         assert.deepEqual(restored.counters, {lost: 0, readers: 0, physicalStarts: 0});
-        if (invocation !== undefined) assert.deepEqual(readStoredInvocation(directory, restored.ref), invocation);
+        if (publication !== undefined) assert.deepEqual(readStoredPublicationOriginals(directory, restored.ref), publication);
         if (original.expectCloseRetry) {
           assert.deepEqual(restored.first.attempt, original.observed.attempt);
           assert.equal(restored.first.record.state, 'succeeded');
@@ -200,7 +220,8 @@ for (const entrance of ['local', 'https']) {
 for (const entrance of ['local', 'https']) {
   for (const {part, remove = false} of [
     {part: 'record'}, {part: 'receipt'}, {part: 'grant'}, {part: 'initial record'}, {part: 'unrelated record'},
-    {part: 'initial record', remove: true}, {part: 'receipt', remove: true},
+    {part: 'attempt pointer'},
+    {part: 'initial record', remove: true}, {part: 'receipt', remove: true}, {part: 'grant', remove: true},
   ]) {
     const damage = remove ? 'missing' : 'foreign';
     test(`${entrance}: a ${damage} saved delivery ${part} does not affect a sibling attempt`,
@@ -221,8 +242,11 @@ for (const entrance of ['local', 'https']) {
         assert.equal(admissions.rows.length, 2);
         assert.notEqual(original.attempt.attempt_id, sibling.attempt.attempt_id);
         assert.equal(original.attempt.run_definition_cid, sibling.attempt.run_definition_cid);
-        const namespace = part === 'record' || retainStreaming ? 'delivery_record_head' : 'publication_contract';
+        const pointer = part === 'attempt pointer';
+        const namespace = pointer ? 'delivery_attempt'
+          : part === 'record' || retainStreaming ? 'delivery_record_head' : 'publication_contract';
         const key = attempt => {
+          if (pointer) return createHash('sha256').update(attempt.attempt.attempt_id).digest('hex');
           if (namespace === 'delivery_record_head') return attempt.attempt.delivery_attempt_cid;
           if (part === 'receipt') return attempt.hostReleaseReceipt.result_delivery_receipt_cid;
           if (part === 'grant') return attempt.attempt.result_read_grant_cid;
@@ -239,6 +263,10 @@ for (const entrance of ['local', 'https']) {
           const foreign = select(database).get(namespace, key(sibling));
           assert.ok(saved && foreign);
           assert.notDeepEqual(saved.body, foreign.body);
+          if (pointer) {
+            assert.equal(Buffer.from(saved.body).toString('utf8'), original.attempt.delivery_attempt_cid);
+            assert.equal(Buffer.from(foreign.body).toString('utf8'), sibling.attempt.delivery_attempt_cid);
+          }
           if (initial) {
             initialHead = select(database).get('delivery_record_head', original.attempt.delivery_attempt_cid);
             assert.equal(initialHead?.revision, 0);
@@ -257,17 +285,26 @@ for (const entrance of ['local', 'https']) {
         } finally {database.close();}
 
         const reopened = await observeInstalledRead(scratch.path, {entrance, ref,
-          attemptId: sibling.attempt.attempt_id, damagedAttemptId: original.attempt.attempt_id}, 'restart.json');
+          attemptId: sibling.attempt.attempt_id, damagedAttemptId: original.attempt.attempt_id,
+          ...(part === 'grant' && remove ? {missingGrant: true} : {})}, 'restart.json');
         assert.deepEqual(reopened.ref, ref);
         assert.equal(reopened.status, 'succeeded');
         assert.equal(reopened.refused, 'ClientHostFailure');
         assert.deepEqual(reopened.first, sibling);
         assert.deepEqual(reopened.second, sibling);
-        const expectedAdmissions = part === 'grant' ? {...admissions,
-          rows: admissions.rows.map(row => row.attempt.delivery_attempt_cid === original.attempt.delivery_attempt_cid
-            ? {...row, grant: JSON.parse(Buffer.from(edited.body).toString('utf8'))}
-            : row),
-        } : admissions;
+        let expectedAdmissions = admissions;
+        if (part === 'grant') {
+          expectedAdmissions = {...admissions,
+            rows: admissions.rows.map(row => row.attempt.delivery_attempt_cid === original.attempt.delivery_attempt_cid
+              ? {...row, grant: remove ? null : JSON.parse(Buffer.from(edited.body).toString('utf8'))}
+              : row),
+          };
+        } else if (pointer) {
+          const siblingAdmission = admissions.rows.find(row =>
+            row.attempt.delivery_attempt_cid === sibling.attempt.delivery_attempt_cid);
+          assert.ok(siblingAdmission);
+          expectedAdmissions = {...admissions, rows: [siblingAdmission, siblingAdmission]};
+        }
         assert.deepEqual(reopened.admissions, expectedAdmissions);
         assert.deepEqual(reopened.counters, {lost: 0, readers: 0, physicalStarts: 0});
         const readback = new DatabaseSync(path, {readOnly: true, allowExtension: false});

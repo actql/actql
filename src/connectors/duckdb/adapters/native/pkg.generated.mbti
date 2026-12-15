@@ -23,6 +23,8 @@ type Database
 pub fn Database::begin_transaction(Self) -> Result[Unit, NativeDuckDBIssue]
 pub fn Database::close(Self) -> Unit
 pub fn Database::commit_transaction(Self) -> Result[Unit, NativeDuckDBIssue]
+pub fn Database::numeric_vector_size(Self) -> Int32
+pub fn Database::open_numeric_appender(Self, String, Int32) -> Result[NumericAppender, NativeDuckDBIssue]
 pub fn Database::prepare_stream_query(Self, String, Int32, Int64, Int32, Int32) -> Result[Query, NativeDuckDBIssue]
 pub fn Database::query_i64(Self, String) -> Result[Int64, NativeDuckDBIssue]
 pub fn Database::rollback_transaction(Self) -> Result[Unit, NativeDuckDBIssue]
@@ -67,6 +69,10 @@ pub(all) enum NativeDuckDBParameter {
   DateValue(Int32)
   TimestampValue(Int64)
 }
+
+type NumericAppender
+pub fn NumericAppender::append_columns(Self, FixedArray[Double], FixedArray[UInt64], Int32, Int32) -> Result[Unit, NativeDuckDBIssue]
+pub fn NumericAppender::close(Self) -> Result[Unit, NativeDuckDBIssue]
 
 type Query
 pub fn Query::bind_parameter(Self, Int32, NativeDuckDBParameter) -> Result[Unit, NativeDuckDBIssue]

@@ -817,6 +817,72 @@
       }
     },
     {
+      "requirement_id": "actql.execution/query-acquisition.sealed-artifact-current-hold",
+      "statement_sha256": "e571620b2b9492bd1ceb15c38a38cb4eb612222c28264671cc4dbe3cce95fa06",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "verified-sealed-artifact-inputs",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.execution/query-acquisition.sealed-artifact-verification-binding",
+      "statement_sha256": "343270eb94064891355db2a92bf972f7ef178cf388e31230ffe074b0afd06b4f",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "verified-sealed-artifact-inputs",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.execution/query-acquisition.sealed-artifact-content-domains",
+      "statement_sha256": "df6f48255c930348648d335549d7be56063c6f75c2f933b3711085b3f5aa58c5",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "verified-sealed-artifact-inputs",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.execution/query-acquisition.sealed-artifact-admission",
+      "statement_sha256": "fa09c6890280fd275c8900940516fb2333033b8cdfb6eb3b650fa3ef38c2460c",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "verified-sealed-artifact-inputs",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.execution/query-acquisition.sealed-artifact-fresh-observation",
+      "statement_sha256": "6cc32d1ec51d50fbc421f1dc8cdfd9ad1df458906b95b2aa3aa14e4f0c68441b",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "verified-sealed-artifact-inputs",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.execution/query-acquisition.sealed-artifact-refusal",
+      "statement_sha256": "8c3dbf4951660b50538d8836311b16993028caa6b5182ba14d0e307dde17dcbd",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "verified-sealed-artifact-inputs",
+        "kind": "prose"
+      }
+    },
+    {
       "requirement_id": "actql.execution/query-resource-scopes.selection",
       "statement_sha256": "1e0bd5349b9e642d5f3fbe50e73e2f09e548affd5dea17de30dce2b6b903cd0d",
       "status": "pending",

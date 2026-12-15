@@ -1,5 +1,15 @@
 import {checked} from './runtime-result.mjs';
 
+export function compileHostModelOriginal<Common extends object, Selection, Original, Admission, Result>(
+    compile: (selection: Selection, retain: boolean, admit: (graph: unknown) => Admission,
+      capture: (admitted: Admission) => unknown) => Result,
+    common: Common, selection: Selection, retain: boolean, compilationOriginal: Original,
+    admit: (facts: Common & {compilationOriginal: Original; inferGraph: unknown}) => Admission,
+    capture: (admitted: Admission) => unknown): Result {
+  return compile(selection, retain, inferGraph => admit({...common, compilationOriginal, inferGraph}), capture);
+}
+
+
 type CompiledRunView = Readonly<{kind?: unknown}>;
 type SerializationLimits = Readonly<{
   maxRows: number;

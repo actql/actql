@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {setImmediate as turn} from 'node:timers/promises';
-import {open, readdir} from 'node:fs/promises';
+import {open, readFile, readdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {createOpenAI} from '@ai-sdk/openai';
 import {readReportedResponse, readReportedUsage, sdkProvider, verifyRequest} from
@@ -20,6 +21,7 @@ import {createModelRawCaptureStorePort, createModelRawTransportPersistence,
   from './infer-raw-capture.mjs';
 import {rawCaptureStoreFixture} from './infer-raw-capture.fixture.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 import {createInferIoNotification, claimInferIoNotification} from './infer-io-notification.mjs';
 
 const wire = '{"id":"original-response","model":"reported-model","choices":' +
@@ -342,6 +344,8 @@ test('joined commit reply loss reconfirms one durable cell with one stable Promi
   const failure = f.port.rawFailure();
   assert.equal(failure, lostReply);
   assert.equal(failure.rawCustodyRetained, true);
+  assert.equal(failure.cleanupHandle, f.retained[0].holding);
+  assert.equal(f.retained[0].holding.status().committed, false);
   const original = f.port.reconcileRaw(f.call);
   assert.equal(f.port.reconcileRaw(f.call), original);
   const saved = await original;
@@ -355,6 +359,7 @@ test('joined commit reply loss reconfirms one durable cell with one stable Promi
   assert.equal(f.state.writes, 1);
   assert.equal(f.state.commits, 1);
   assert.equal(f.retained.length, 1);
+  assert.equal(f.retained[0].holding.status().committed, true);
   assert.deepEqual(f.counters(), {physicalStarts: 1, observes: 1});
   await f.wait(() => f.port.preflight.cleanup(), Boolean);
   assert.equal(f.serverState.requests, 1);
@@ -382,6 +387,10 @@ test('joined raw cleanup retries the same failed writer without another SDK requ
 });
 
 test('joined invalid UTF8 retains the exact confirmed Raw without exposing a decoded answer', async t => {
+  let reopened;
+  t.after(async () => {
+    if (reopened !== undefined) assert.equal(await reopened.close(), true);
+  });
   const bytes = Uint8Array.of(0x7b, 0xc3, 0x28, 0x7d);
   const f = await joinedFixture(t, {bytes});
   await f.wait(() => f.call.poll(), value => value.kind === 'unknown');
@@ -391,11 +400,118 @@ test('joined invalid UTF8 retains the exact confirmed Raw without exposing a dec
   const saved = await f.store.confirmModelRawEvidence(f.binding);
   assert.deepEqual(saved.bytes, Buffer.from(bytes));
   assert.equal(f.state.writes, 1);
+  assert.equal(f.state.commits, 1);
+  const holding = await f.store.inspectPhysicalHolding(f.binding.holdingCid);
+  assert.equal(holding.objects.length, 2);
+  for (const object of holding.objects) {
+    const ciphertext = await readFile(join(f.objects, object.cid.slice(7)));
+    assert.equal(ciphertext.includes(Buffer.from(bytes)), false);
+  }
   await f.wait(() => f.port.preflight.cleanup(), Boolean);
+  assert.equal(await f.store.close(), true);
+  reopened = await f.openStore();
+  assert.deepEqual((await reopened.confirmModelRawEvidence(f.binding))?.bytes, Buffer.from(bytes));
+  for (const changes of [
+    {semanticCid: 'sha256:' + '2'.repeat(64)},
+    {wire: '{"independent":"changed"}'},
+    {contentCid: 'sha256:' + '3'.repeat(64)},
+    {byteCount: bytes.byteLength - 1},
+  ]) {
+    await assert.rejects(reopened.confirmModelRawEvidence({...f.binding, ...changes}));
+  }
+  assert.deepEqual(await reopened.inspectPhysicalHolding(f.binding.holdingCid), holding);
+  const restored = preparePrivatePublicationHolding(reopened,
+    {name: 'model_raw_response', ...f.binding}, bytes);
+  assert.deepEqual(await restored.commit(), holding);
+  assert.equal(await restored.abort(), false);
   assert.equal(f.serverState.requests, 1);
   assert.deepEqual(f.counters(), {physicalStarts: 1, observes: 1});
-  await f.store.retirePhysicalHolding(f.binding.holdingCid);
+  assert.equal((await reopened.retirePhysicalHolding(f.binding.holdingCid)).deleted, true);
 });
+
+test('combined Model Raw requires the exact set of available policy originals', async t => {
+  const {store} = await rawCaptureStoreFixture(t);
+  const authority = store.storeAuthorityCid;
+  const originals = ['retention_contract', 'metadata_retention_policy', 'clock_contract', 'data_policy']
+    .map(kind => {
+      const wire = JSON.stringify({kind, text: 'e\u0301\r\n'});
+      return {kind, wire, cid: 'sha256:' + createHash('sha256').update(wire).digest('hex')};
+    });
+  await assert.rejects(store.confirmModelRawCaptureOriginals(originals, authority),
+    {code: 'PublicationContractMissing'});
+  for (const {wire, cid} of originals) await store.putSemantic(wire, cid);
+  assert.equal(await store.confirmModelRawCaptureOriginals(originals, authority), true);
+  for (const selected of originals) {
+    const changed = originals.map(original => original === selected
+      ? {...original, wire: original.wire.replace('e\u0301', '\u00e9')} : original);
+    await assert.rejects(store.confirmModelRawCaptureOriginals(changed, authority),
+      {code: 'PublicationModelRawOriginalMismatch'});
+  }
+  for (const changed of [
+    originals.slice(0, 3),
+    [...originals, originals[0]],
+    [...originals].reverse(),
+    originals.map(original => ({...original, extra: true})),
+  ]) {
+    await assert.rejects(store.confirmModelRawCaptureOriginals(changed, authority),
+      {code: 'InvalidPublicationModelRawOriginals'});
+  }
+  await assert.rejects(store.confirmModelRawCaptureOriginals(originals, 'sha256:' + '4'.repeat(64)),
+    {code: 'InvalidPublicationModelRawOriginals'});
+});
+
+for (const action of ['retry', 'abort']) {
+  test(`combined Model Raw ${action} keeps partial cleanup after finding the committed holding`, async t => {
+    const f = await rawCaptureStoreFixture(t);
+    const {store} = f;
+    const binding = {name: 'model_raw_response', ...f.binding};
+    const [descriptor, orphan] = await store.prepareModelRawEvidence(f.binding, f.bytes);
+    await descriptor.prepared.release();
+    assert.equal(descriptor.prepared.status().pending, false);
+    assert.equal(store.status().storedBytes, f.originalObjectBytes + orphan.bytes);
+
+    let releases = 0;
+    let preparations = 0;
+    const cleanupFailure = new Error('PartialRawCleanupUnavailable');
+    const constructionFailure = Object.assign(new Error('PartialRawConstructionFailed'), {
+      cleanupPending: true,
+      cleanupHandle: {
+        status: () => orphan.prepared.status(),
+        async release() {
+          if (++releases === 1) throw cleanupFailure;
+          return orphan.prepared.release();
+        },
+      },
+    });
+    const owner = preparePrivatePublicationHolding({...store, async prepareModelRawEvidence() {
+      preparations++;
+      throw constructionFailure;
+    }}, binding, f.bytes);
+    await assert.rejects(owner.commit(), error => error === constructionFailure);
+    assert.equal(owner.status().preparedPending, true);
+
+    const committed = await preparePrivatePublicationHolding(store, binding, f.bytes).commit();
+    const stored = store.status().storedBytes;
+    await assert.rejects(owner[action](), error => error === cleanupFailure);
+    assert.equal(owner.status().preparedPending, true);
+    assert.equal(owner.status().committed, false);
+    assert.equal(orphan.prepared.status().pending, true);
+    assert.equal(store.status().storedBytes, stored);
+
+    const result = await owner[action]();
+    assert.deepEqual(result, action === 'abort' ? false : committed);
+    assert.equal(owner.status().committed, true);
+    assert.equal(owner.status().preparedPending, false);
+    assert.equal(orphan.prepared.status().pending, false);
+    assert.equal(preparations, 1);
+    assert.equal(releases, 2);
+    assert.equal(store.status().storedBytes, stored - orphan.bytes);
+    assert.deepEqual(await store.inspectPhysicalHolding(f.binding.holdingCid), committed);
+    assert.deepEqual((await store.confirmModelRawEvidence(f.binding))?.bytes, Buffer.from(f.bytes));
+    assert.equal((await store.retirePhysicalHolding(f.binding.holdingCid)).deleted, true);
+    assert.equal(store.status().storedBytes, f.originalObjectBytes);
+  });
+}
 
 test('deferred original-operation binding joins admitted SDK preparation and actual Store without another send',async t=>{
   const f=await joinedFixture(t,{deferredRaw:true});

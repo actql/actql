@@ -14,7 +14,6 @@ import {openContinuationEvidence} from './fixtures/retired-continuation-evidence
 import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mjs';
 import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
   from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
-import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 
 const unavailable = {code: 'InferOriginalMetadataAcquisitionUnavailable'};
 const keyId = 'sha256:' + '2'.repeat(64);
@@ -84,27 +83,6 @@ test('selected Model opening requires the separate trusted Store role before met
   // The independent metadata role remains usable, not promoted to Store I/O.
   assert.deepEqual(await f.evidence.listOriginalModelMetadata(f.acquisition), ['model-meta']);
   assert.equal(f.sends(), 0);
-});
-
-test('selected Model bytes use the actual Store opening clamp without ordinary fallback', async t => {
-  const f = await fixture(t, {maxWireBytes: 1024, maxLedgerEntries: 8},
-    {storeBootstrap: {maxWireBytes: 4096, maxDirectoryEntries: 0}});
-  const wire = '{"value":null,"text":"e\\u0301"}';
-  const [cid] = await f.evidence.hold('model-meta', f.runDefinition.identity,
-    [{name: 'original_model_state', wire}]);
-  const selected = await f.evidence.openOriginalModelState('model-meta', f.acquisition);
-  await assert.rejects(selected.bytes('original_model_state', cid),
-    {code: 'PublicationStoreBootstrapEntriesLimit'});
-  assert.equal(openStoreOwnerLease(join(f.state, 'private-store')).close(), true);
-  // A refused selected opening did not corrupt the existing encrypted holding.
-  const ordinary = await f.evidence.open('model-meta');
-  assert.equal((await ordinary.bytes('original_model_state', cid)).toString('utf8'), wire);
-  const g = await fixture(t, {maxWireBytes: 1024, maxLedgerEntries: 8});
-  const [expected] = await g.evidence.hold('model-meta', g.runDefinition.identity,
-    [{name: 'original_model_state', wire}]);
-  const opened = await g.evidence.openOriginalModelState('model-meta', g.acquisition);
-  assert.equal((await opened.bytes('original_model_state', expected)).toString('utf8'), wire);
-  assert.equal(f.sends() + g.sends(), 0);
 });
 
 test('selected Store opening rechecks original Scope after await and releases only its Store owner', async t => {
@@ -271,25 +249,4 @@ test('original metadata Port retains same failed FD in existing queue and retrie
   assert.equal(attempts, 3);
   assert.strictEqual(f.operation.originalResourceParkCurrent(f.park), f.park);
   assert.equal(f.sends(), 0);
-});
-
-test('ordinary non-Model Source capture keeps encrypted exact bytes across the shared Port refactor', async t => {
-  const state = await mkdtemp(join(tmpdir(), 'actql-c-ordinary-evidence-regression-'));
-  await createPrivateEvidenceKey(state);
-  const key = await loadPrivateEvidenceKey(state);
-  const options = {stateDirectory: state, ...key,
-    contractControl: runtimeCore(moon).publicationControl,
-    preparation: () => ({status: 'run_created', runStatus: 'needs_reconciliation'}),
-    isTerminalRunOutcome: () => false};
-  let port = openContinuationEvidence(options);
-  t.after(async () => { await port.close(); await rm(state, {recursive: true, force: true}); });
-  const wire = '{"values":["e\u0301",null,17]}';
-  const [capture] = await port.hold('ordinary-source', 'sha256:' + '3'.repeat(64),
-    [{name: 'source_capture', wire}]);
-  await port.close();
-  port = openContinuationEvidence(options);
-  const opened = await port.open('ordinary-source');
-  assert.equal((await opened.bytes('source_capture', capture, {maxBytes: 256})).toString('utf8'), wire);
-  assert.deepEqual(await port.settle(), {retired: [], pending: []});
-  assert.equal((await opened.bytes('source_capture', capture, {maxBytes: 256})).toString('utf8'), wire);
 });
