@@ -36,29 +36,30 @@ import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mj
 import {checkStoredResultRetentionVariants} from '../../scripts/fixtures/saved-result-retention-variants.mjs';
 import {assertRetiredEffectInputCapacity, observeEffectInputRetirement} from '../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import {multipleTargetMockProjectFiles} from './fixtures/mock-multiple-targets.fixture.mjs';
+import {isDeepStrictEqual} from 'node:util';
 
-test('a named Result commits its publication originals once without duplicate files', async t => {
+test('named Results commit their own publication originals and share the same schema once', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-metadata-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const root = join(directory, 'local');
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const path = join(root, stateDirectory, journalDatabaseFile);
-  const publicationRows = (db: DatabaseSync) => db.prepare(`SELECT namespace, record_key,
+  const publicationRows = (db: DatabaseSync) => db.prepare(`SELECT namespace, record_key, revision,
     CAST(body AS TEXT) AS wire FROM actql_records
-    WHERE namespace IN ('publication_contract', 'public_index', 'committed_result')
+    WHERE namespace IN ('publication_contract', 'public_index', 'committed_result', 'result_schema')
     ORDER BY namespace, record_key`).all();
   const commits: ReturnType<typeof publicationRows>[] = [];
-  const seen = new Set<string>();
-  const key = (row: (typeof commits)[number][number]) => `${row.namespace}/${row.record_key}`;
+  let previous: ReturnType<typeof publicationRows> = [];
   const exec = DatabaseSync.prototype.exec;
-  let publishing = false;
+  let observing = false;
   t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = exec.call(this, sql);
-    if (publishing && sql === 'COMMIT' && this.location('main')?.endsWith(join('local', stateDirectory, journalDatabaseFile))) {
+    if (observing && sql === 'COMMIT' && this.location('main')?.endsWith(join('local', stateDirectory, journalDatabaseFile))) {
       const rows = publicationRows(this);
-      const added = rows.filter(row => !seen.has(key(row)));
-      for (const row of rows) seen.add(key(row));
-      if (added.length > 0) commits.push(added);
+      if (!isDeepStrictEqual(rows, previous)) {
+        commits.push(rows);
+        previous = rows;
+      }
     }
     return result;
   });
@@ -67,34 +68,308 @@ test('a named Result commits its publication originals once without duplicate fi
   try {
     process.chdir(directory);
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
-    publishing = true;
-    const run = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+    observing = true;
+    const source = 'SELECT 17 AS id |> RESULT answer;';
+    const submissionRef = client.newSubmission({nonce: 'publication-metadata'});
+    const run = await client.startSource(source, {format: 'aql', submissionRef});
     assert.equal((await run.wait()).status, 'succeeded');
-    publishing = false;
-    await client.close();
-    client = undefined;
-
     assert.equal(commits.length, 1);
     const [original] = commits;
     assert.equal(original.filter(row => row.namespace === 'public_index').length, 1);
     assert.equal(original.filter(row => row.namespace === 'committed_result').length, 1);
+    const originalSchemas = original.filter(row => row.namespace === 'result_schema');
+    assert.equal(originalSchemas.length, 1);
     const bodies = original.filter(row => row.namespace === 'publication_contract');
     assert.ok(bodies.find(row => row.record_key === run.ref.runDefinitionCid));
     assert.ok(bodies.some(row => JSON.parse(String(row.wire)).version === 'actql-run-invocation/0.1'));
     assert.ok(bodies.some(row => JSON.parse(String(row.wire)).version === 'actql-durable-result-binding/0.1'));
+    const publicEntry = bodies.map(row => JSON.parse(String(row.wire)))
+      .find(body => body.version === 'actql-public-index-entry/0.1');
+    assert.ok(publicEntry);
+    assert.equal(publicEntry.run_definition_cid, run.ref.runDefinitionCid);
+    const attemptRow = bodies.find(row => row.record_key === publicEntry.publication_attempt_cid);
+    assert.ok(attemptRow);
+    assert.equal(attemptRow.revision, 0);
+    const attempt = JSON.parse(String(attemptRow.wire));
+    assert.equal(attempt.version, 'actql-publication-attempt/0.1');
+    assert.equal(attempt.run_definition_cid, run.ref.runDefinitionCid);
+    const requestRow = bodies.find(row => row.record_key === attempt.publication_request_cid);
+    assert.ok(requestRow);
+    assert.equal(requestRow.revision, 0);
+    const request = JSON.parse(String(requestRow.wire));
+    assert.equal(request.version, 'actql-publication-request/0.1');
+    assert.equal(request.run_definition_cid, run.ref.runDefinitionCid);
+
+    const sibling = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await sibling.wait()).status, 'succeeded');
+    assert.equal(commits.length, 2);
+    const both = commits[1];
+    assert.equal(both.filter(row => row.namespace === 'public_index').length, 2);
+    assert.equal(both.filter(row => row.namespace === 'committed_result').length, 2);
+    assert.deepEqual(both.filter(row => row.namespace === 'result_schema'), originalSchemas);
+    const bothBodies = both.filter(row => row.namespace === 'publication_contract');
+    assert.deepEqual(bothBodies.filter(row => bodies.some(body => body.record_key === row.record_key)), bodies);
+    assert.ok(bothBodies.find(row => row.record_key === sibling.ref.runDefinitionCid));
+    const artifacts = bothBodies.map(row => JSON.parse(String(row.wire)))
+      .filter(body => body.version === 'actql-result-artifact/0.1');
+    assert.deepEqual(artifacts.map(artifact => artifact.result_schema_cid),
+      [originalSchemas[0].record_key, originalSchemas[0].record_key]);
+
+    await client.close();
+    await assert.rejects(run.result('answer').describe(), {code: 'ClientClosed'});
+    client = undefined;
     for (const name of await readdir(root, {recursive: true})) {
-      assert.ok(!bodies.some(row => name.includes(String(row.record_key).slice(7))),
+      assert.ok(![...bothBodies, ...originalSchemas].some(row => name.includes(String(row.record_key).slice(7))),
         'publication contract bodies are retained in SQLite without individual files');
     }
 
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
     const db = new DatabaseSync(path, {readOnly: true});
-    try {assert.deepEqual(publicationRows(db), original);}
+    try {assert.deepEqual(publicationRows(db), both);}
     finally {db.close();}
+    const missing = {...run.ref, runDefinitionCid: 'sha256:' + 'f'.repeat(64)};
+    await assert.rejects(client.attach(missing), {code: 'ClientRunAttachDenied'});
     const attached = await client.attach(run.ref);
+    assert.deepEqual(attached.ref, run.ref);
+    const repeated = await client.startSource(source, {format: 'aql', submissionRef});
+    assert.equal(getSubmissionAttempt(repeated)?.kind, 'already_satisfied');
+    assert.deepEqual(repeated.ref, run.ref);
+    assert.equal(commits.length, 2, 'reopening and resubmitting never acknowledge either publication again');
+    observing = false;
     assert.deepEqual(await attached.result('answer').all(), [{id: 17}]);
+    assert.deepEqual(await (await client.attach(sibling.ref)).result('answer').all(), [{id: 19}]);
   } finally {
-    publishing = false;
+    observing = false;
+    try {await client?.close();}
+    finally {process.chdir(cwd);}
+  }
+});
+
+test('a cold Local delivery lookup refuses an attempt from another Run', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-delivery-attempt-run-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const root = join(directory, 'local');
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(root, stateDirectory, journalDatabaseFile);
+  function storedRows() {
+    const db = new DatabaseSync(path, {readOnly: true, allowExtension: false});
+    try {
+      return db.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('delivery_attempt', 'delivery_record_head', 'result_read_grant_usage',
+          'client_local_read_evidence', 'publication_contract')
+        ORDER BY namespace, record_key`).all();
+    } finally {db.close();}
+  }
+
+  const cwd = process.cwd();
+  let client;
+  try {
+    process.chdir(directory);
+    client = await open();
+    const first = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+    const second = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await first.wait()).status, 'succeeded');
+    assert.equal((await second.wait()).status, 'succeeded');
+    const reader = first.result('answer').rows();
+    assert.deepEqual(await Array.fromAsync(reader), [{id: 17}]);
+    const original = await first.result('answer').deliveryAttempt(reader.attemptId);
+    assert(original.kind === 'found');
+    assert.equal(original.record?.state, 'succeeded');
+    assert.ok(original.hostReleaseReceipt);
+
+    await client.close();
+    client = undefined;
+    client = await open();
+    const ownResult = (await client.attach(first.ref)).result('answer');
+    const otherResult = (await client.attach(second.ref)).result('answer');
+    const before = storedRows();
+    assert.deepEqual(await ownResult.deliveryAttempt(reader.attemptId), original);
+    await assert.rejects(otherResult.deliveryAttempt(reader.attemptId), {code: 'ClientHostFailure'});
+    assert.deepEqual(await ownResult.deliveryAttempt(reader.attemptId), original);
+    assert.deepEqual(storedRows(), before);
+  } finally {
+    try {await client?.close();}
+    finally {process.chdir(cwd);}
+  }
+});
+
+test('cold Local startup refuses a missing adopted journal without recreating delivery history', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-delivery-missing-journal-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const root = join(directory, 'local');
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(root, stateDirectory, journalDatabaseFile);
+  const saved = join(directory, 'original.sqlite3');
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+  const cwd = process.cwd();
+  let client;
+  try {
+    process.chdir(directory);
+    client = await open();
+    const run = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    const result = run.result('answer');
+    const reader = result.rows();
+    assert.deepEqual(await Array.fromAsync(reader), [{id: 17}]);
+    const receipt = await result.deliveryAttempt(reader.attemptId);
+    assert.equal(receipt.kind, 'found');
+    assert.ok(receipt.hostReleaseReceipt);
+    await client.close();
+    client = undefined;
+
+    const original = await readFile(path);
+    await rename(path, saved);
+    for (const attempt of [1, 2]) {
+      await assert.rejects(async () => {
+        const unexpected = await open();
+        await unexpected.close();
+      }, (error: Failure) => {
+        assert.equal(error.code, 'InstalledHostInitializationFailed');
+        assert.equal(error.primaryFailure?.code, 'LocalAccountJournalOriginalChanged');
+        return true;
+      }, `cold open ${attempt}`);
+      await assert.rejects(stat(path), {code: 'ENOENT'});
+      assert.deepEqual(await readFile(saved), original);
+    }
+
+    await rename(saved, path);
+    client = await open();
+    const restored = await client.attach(run.ref);
+    assert.deepEqual(await restored.result('answer').deliveryAttempt(reader.attemptId), receipt);
+  } finally {
+    try {await client?.close();}
+    finally {process.chdir(cwd);}
+  }
+});
+
+test('cold Local reads only the selected Result and delivery records', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-delivery-no-history-scan-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const root = join(directory, 'local');
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(root, stateDirectory, journalDatabaseFile);
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+  const probe = new DatabaseSync(':memory:');
+  const statement = Object.getPrototypeOf(probe.prepare('SELECT 1'));
+  probe.close();
+  const reads: {sql: string; args: unknown[]}[] = [];
+  let observing = false;
+  for (const method of ['get', 'all', 'iterate'] as const) {
+    const execute = statement[method];
+    t.mock.method(statement, method, function(this: {sourceSQL: string}, ...args: unknown[]) {
+      if (observing && /\bactql_records\b/iu.test(this.sourceSQL)) {
+        // Node's numbered placeholders are bound through an operand object on this Store.
+        const first = args[0];
+        const bound = first !== null && typeof first === 'object' && '?1' in first ? Object.values(first) : args;
+        reads.push({sql: this.sourceSQL, args: bound});
+      }
+      return execute.apply(this, args);
+    });
+  }
+
+  const cwd = process.cwd();
+  let client;
+  try {
+    process.chdir(directory);
+    client = await open();
+    const source = 'SELECT 17 AS id |> RESULT answer;';
+    const submissionRef = client.newSubmission({nonce: 'delivery-history'});
+    const run = await client.startSource(source, {format: 'aql', submissionRef});
+    assert.equal((await run.wait()).status, 'succeeded');
+    const createDelivery = async (result: ReturnType<typeof run.result>) => {
+      const reader = result.rows();
+      assert.deepEqual(await Array.fromAsync(reader), [{id: 17}]);
+      const saved = await result.deliveryAttempt(reader.attemptId);
+      assert(saved.kind === 'found' && saved.record && saved.hostReleaseReceipt);
+      return {id: reader.attemptId, saved, keys: [
+        createHash('sha256').update(reader.attemptId).digest('hex'), saved.attempt.delivery_attempt_cid,
+        saved.attempt.result_read_grant_cid, saved.record.delivery_record_cid,
+        saved.hostReleaseReceipt.result_delivery_receipt_cid,
+      ]};
+    };
+    const history = [];
+    for (let index = 0; index < 12; index++) history.push(await createDelivery(run.result('answer')));
+    await client.close();
+    client = undefined;
+
+    const deliveryNamespaces = ['delivery_attempt', 'delivery_record_head', 'result_read_grant_usage'];
+    const assertNoHistory = (ignored: ReadonlySet<string>, phase: string) => {
+      assert.ok(reads.length > 0, phase + ' reads the real journal');
+      for (const {sql, args} of reads) {
+        assert.ok(!args.some(arg => typeof arg === 'string' && ignored.has(arg)), phase + ' ignores unrelated originals');
+        const deliveryRead = deliveryNamespaces.some(namespace => args[0] === namespace || sql.includes("'" + namespace + "'"));
+        if (deliveryRead) assert.match(sql, /record_key = \?2/u, phase + ' addresses a single key');
+      }
+    };
+    const allKeys = new Set(history.flatMap(delivery => delivery.keys));
+    observing = true;
+    client = await open();
+    assertNoHistory(allKeys, 'cold open');
+    reads.length = 0;
+    const repeated = await client.startSource(source, {format: 'aql', submissionRef});
+    assert.equal(getSubmissionAttempt(repeated)?.kind, 'already_satisfied');
+    assert.deepEqual(repeated.ref, run.ref);
+    assertNoHistory(allKeys, 'same Run publication');
+
+    const result = (await client.attach(run.ref)).result('answer');
+    reads.length = 0;
+    const description = await result.describe();
+    assertNoHistory(allKeys, 'Result description');
+    assert.equal(description.ref.runDefinitionCid, run.ref.runDefinitionCid);
+    assert.deepEqual(description.columns.map(column => column.name), ['id']);
+    assert.deepEqual(reads.filter(({args}) => args[0] === 'delivery_attempt'), []);
+
+    const selected = history[7]!;
+    const unrelated = new Set([...allKeys].filter(key => !selected.keys.includes(key)));
+    reads.length = 0;
+    assert.deepEqual(await result.deliveryAttempt(selected.id), selected.saved);
+    assertNoHistory(unrelated, 'existing delivery lookup');
+    assert.deepEqual(new Set(reads.filter(({args}) => args[0] === 'delivery_attempt').map(({args}) => args[1])),
+      new Set([selected.keys[0]]));
+
+    reads.length = 0;
+    const fresh = await createDelivery(result);
+    assertNoHistory(allKeys, 'new delivery');
+    assert.deepEqual(new Set(reads.filter(({args}) => args[0] === 'delivery_attempt').map(({args}) => args[1])),
+      new Set([fresh.keys[0]]));
+
+    await client.close();
+    client = undefined;
+    observing = false;
+    const database = new DatabaseSync(path, {allowExtension: false});
+    let originalSchema;
+    try {
+      const schemas = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'result_schema'").all();
+      originalSchema = schemas[0];
+      assert.deepEqual(schemas.map(row => row.record_key), [description.resultSchemaCid]);
+      assert.equal(database.prepare("DELETE FROM actql_records WHERE namespace = 'result_schema' AND record_key = ?")
+        .run(description.resultSchemaCid).changes, 1);
+    } finally {database.close();}
+    client = await open();
+    const missingSchema = (await client.attach(run.ref)).result('answer');
+    reads.length = 0;
+    observing = true;
+    await assert.rejects(missingSchema.describe(), {code: 'ClientHostFailure'});
+    assertNoHistory(new Set([...allKeys, ...fresh.keys]), 'missing Result schema');
+    assert.deepEqual(reads.filter(({args}) => args[0] === 'delivery_attempt'), []);
+    observing = false;
+    await client.close();
+    client = undefined;
+
+    assert.ok(originalSchema);
+    const restore = new DatabaseSync(path, {allowExtension: false});
+    try {
+      assert.equal(restore.prepare("SELECT 1 FROM actql_records WHERE namespace = 'result_schema'").get(), undefined);
+      restore.prepare("INSERT INTO actql_records (namespace, record_key, revision, body) VALUES ('result_schema', ?, ?, ?)")
+        .run(description.resultSchemaCid, originalSchema.revision!, originalSchema.body!);
+    } finally {restore.close();}
+    client = await open();
+    const restored = (await client.attach(run.ref)).result('answer');
+    assert.deepEqual(await restored.describe(), description);
+    assert.deepEqual(await restored.deliveryAttempt(selected.id), selected.saved);
+  } finally {
+    observing = false;
     try {await client?.close();}
     finally {process.chdir(cwd);}
   }
@@ -220,6 +495,7 @@ type Failure = {
   message?: unknown;
   cause?: Failure;
   primary?: Failure;
+  primaryFailure?: Failure;
   errors?: (Failure | undefined)[];
 };
 
@@ -444,13 +720,23 @@ test('ordinary actual Host verifies combined Result bytes before delivery', asyn
       {format: 'aql'},
     );
     assert.equal((await original.wait()).status, 'succeeded');
-    await client.close();
-    client = undefined;
     const results = join(root, 'results');
     const payloads = (await readdir(results)).filter(name => name.startsWith('payload-'));
     assert.equal(payloads.length, 1);
     const filename = join(results, payloads[0]);
     const payload = await readFile(filename);
+    const sibling = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await sibling.wait()).status, 'succeeded');
+    await client.close();
+    client = undefined;
+    const siblingPayloads = (await readdir(results)).filter(name => name.startsWith('payload-') && name !== payloads[0]);
+    assert.equal(siblingPayloads.length, 1);
+    const siblingFilename = join(results, siblingPayloads[0]);
+    const damagedSibling = Buffer.from(await readFile(siblingFilename));
+    const digit = damagedSibling.indexOf('19');
+    assert.ok(digit >= 0);
+    damagedSibling[digit] = '2'.charCodeAt(0);
+    await writeFile(siblingFilename, damagedSibling);
     const payloadSha = sha256(payload);
     const outputSha = sha256(expected);
     assert.notEqual(payloadSha, outputSha, 'the fixture distinguishes storage and delivery digests');
@@ -464,10 +750,12 @@ test('ordinary actual Host verifies combined Result bytes before delivery', asyn
     const addon = Object.values(createRequire(import.meta.url).cache).find(entry => entry?.exports === files);
     assert.ok(addon, 'the source checkout loads Local Files through the Node module cache');
     const descriptors = new WeakSet<object>();
+    const openedResults: string[] = [];
     let bytesRead = 0, hashes = 0;
     addon.exports = Object.freeze({
       ...files,
       openRootFile(parent: unknown, name: string) {
+        if (name === payloads[0] || name === siblingPayloads[0]) openedResults.push(name);
         const file = files.openRootFile(parent, name);
         if (name === payloads[0]) descriptors.add(file);
         return file;
@@ -480,6 +768,7 @@ test('ordinary actual Host verifies combined Result bytes before delivery', asyn
     });
     t.after(() => {addon.exports = files;});
     client = await open();
+    assert.equal(openedResults.length, 0, 'cold open leaves published payloads untouched');
     const run = await client.attach(original.ref);
     const result = run.result('answer');
     bytesRead = 0;
@@ -496,6 +785,8 @@ test('ordinary actual Host verifies combined Result bytes before delivery', asyn
       assert.equal(state.result_availability.answer.state, 'available');
       assert.deepEqual({bytesRead, hashes}, {bytesRead: 0, hashes: 0});
     }
+    assert.ok(!openedResults.includes(siblingPayloads[0]), 'observation leaves the unrelated payload untouched');
+    openedResults.length = 0;
 
     // This is the Local SDK's delivery sink. Capture offered bytes even if
     // decoding subsequently fails or the reader stops consuming.
@@ -526,6 +817,7 @@ test('ordinary actual Host verifies combined Result bytes before delivery', asyn
     assert.equal(completed.record?.state, 'succeeded');
     assert.equal(completed.record?.confirmed_byte_count, expected.length);
     assert.equal(completed.record?.delivered_sha256, outputSha);
+    assert.deepEqual([...new Set(openedResults)], [payloads[0]], 'delivery opens only the requested Result payload');
     const receiptCid = completed.record?.result_delivery_receipt_cid;
     assert.ok(receiptCid);
     const originalStore = new DatabaseSync(join(root, 'state', 'client.sqlite3'), {readOnly: true});
@@ -537,6 +829,19 @@ test('ordinary actual Host verifies combined Result bytes before delivery', asyn
       assert.equal(receipt.delivered_byte_count, expected.length);
       assert.equal(receipt.delivered_sha256, outputSha);
     } finally {originalStore.close();}
+
+    delivered.length = 0;
+    const siblingResult = (await client.attach(sibling.ref)).result('answer');
+    const damagedReader = siblingResult.rows();
+    await assert.rejects(readRows(damagedReader), {attemptId: damagedReader.attemptId});
+    assert.ok(openedResults.includes(siblingPayloads[0]));
+    assert.equal(delivered.length, 0);
+    const damagedAttempt = await siblingResult.deliveryAttempt(damagedReader.attemptId);
+    assert.equal(damagedAttempt.kind, 'found');
+    assert.equal(damagedAttempt.record?.state, 'failed');
+    assert.equal(damagedAttempt.record?.confirmed_byte_count, 0);
+    assert.equal(damagedAttempt.record?.result_delivery_receipt_cid, undefined);
+    assert.deepEqual(await readFile(siblingFilename), damagedSibling);
 
     delivered.length = 0;
     const corrupt = Buffer.from(payload);
@@ -791,7 +1096,7 @@ test('ordinary actual Host rejects a changed committed Result after admitting th
 });
 
 test('ordinary actual Host rejects a changed committed Result index without rebuilding it', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-selected-publication-index-'));
+  const directory = await fs.realpath(await mkdtemp(join(tmpdir(), 'actql-selected-publication-index-')));
   const root = join(directory, 'host');
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const path = join(root, stateDirectory, journalDatabaseFile);
@@ -822,11 +1127,11 @@ test('ordinary actual Host rejects a changed committed Result index without rebu
           ORDER BY namespace, record_key`).all();
       } finally {database.close();}
     }
-    function setIndexBody(cid: string, bytes: Uint8Array) {
+    function setPublicationBody(namespace: string, key: string, bytes: Uint8Array) {
       const database = new DatabaseSync(path);
       try {
-        const statement = database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'publication_contract' AND record_key = ?");
-        assert.equal(statement.run(bytes, cid).changes, 1);
+        const statement = database.prepare('UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ?');
+        assert.equal(statement.run(bytes, namespace, key).changes, 1);
       } finally {database.close();}
     }
     function indexCid(runDefinitionCid: string) {
@@ -846,7 +1151,7 @@ test('ordinary actual Host rejects a changed committed Result index without rebu
     assert.ok(original?.body instanceof Uint8Array);
     const publicationPaths = async () => (await readdir(join(root, 'publication'), {recursive: true})).sort();
     const namesBefore = await publicationPaths();
-    setIndexBody(selectedCid, Buffer.from('{}'));
+    setPublicationBody('publication_contract', selectedCid, Buffer.from('{}'));
     const beforeOpen = publicationRows();
 
     const publicationReads: {namespace: string; key: unknown}[] = [];
@@ -900,10 +1205,50 @@ test('ordinary actual Host rejects a changed committed Result index without rebu
     await client.close();
     client = undefined;
 
-    setIndexBody(selectedCid, original.body);
+    setPublicationBody('publication_contract', selectedCid, original.body);
+    const committedResultKey = (index: string) => createHash('sha256')
+      .update(JSON.stringify([index, 'answer'])).digest('hex');
+    const selectedResultKey = committedResultKey(selectedCid);
+    const siblingResultKey = committedResultKey(siblingCid);
+    const savedResults = publicationRows().filter(row => row.namespace === 'committed_result');
+    const selectedResult = savedResults.find(row => row.record_key === selectedResultKey);
+    const siblingResult = savedResults.find(row => row.record_key === siblingResultKey);
+    assert.ok(selectedResult?.body instanceof Uint8Array);
+    assert.ok(siblingResult?.body instanceof Uint8Array);
+    assert.notDeepEqual(selectedResult.body, siblingResult.body);
+
+    const [version, rootTuple, ...resultFields] = JSON.parse(Buffer.from(selectedResult.body).toString('utf8'));
+    assert.deepEqual(rootTuple.slice(0, 4), [selected.ref.namespaceId, selected.ref.authorityScopeCid,
+      selected.ref.runDefinitionCid, selectedCid]);
+    const withRoot = (replacement: readonly string[]) =>
+      Buffer.from(JSON.stringify([version, replacement, ...resultFields]));
+    for (const replacement of [
+      siblingResult.body,
+      withRoot(['foreign-namespace', ...rootTuple.slice(1)]),
+      withRoot([rootTuple[0], 'sha256:' + 'f'.repeat(64), ...rootTuple.slice(2)]),
+      withRoot([...rootTuple.slice(0, 2), sibling.ref.runDefinitionCid, ...rootTuple.slice(3)]),
+    ]) {
+      setPublicationBody('committed_result', selectedResultKey, replacement);
+      const foreign = publicationRows();
+      publicationReads.length = 0;
+      client = await open();
+      assert.equal(publicationReads.length, 0);
+      const mismatched = await client.attach(selected.ref);
+      await assert.rejects(mismatched.result('answer').describe(), {code: 'ClientHostFailure'});
+      assert.ok(publicationReads.some(read => read.namespace === 'committed_result' && read.key === selectedResultKey));
+      assert.ok(!publicationReads.some(read => read.namespace === 'committed_result' && read.key === siblingResultKey));
+      assert.deepEqual(publicationRows(), foreign);
+      assert.deepEqual(await publicationPaths(), namesBefore);
+      await client.close();
+      client = undefined;
+    }
+
+    setPublicationBody('committed_result', selectedResultKey, selectedResult.body);
     client = await open();
     const restored = await client.attach(selected.ref);
     assert.deepEqual(await restored.result('answer').all(), [{id: 17}]);
+    const unaffected = await client.attach(sibling.ref);
+    assert.deepEqual(await unaffected.result('answer').all(), [{id: 19}]);
     await client.close();
     client = undefined;
     passed = true;

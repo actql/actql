@@ -35,6 +35,7 @@ import {
 
 #cfg(target="native")
 import {
+  "actql/actql/client_local_run" @delivery,
   "moonbitlang/core/async",
   "moonbitlang/core/async/process",
 } for "wbtest"

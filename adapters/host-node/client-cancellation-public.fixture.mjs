@@ -13,7 +13,8 @@ import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-loca
 import {canonicalJson} from './local-account-config.mjs';
 
 const {directory, entrance, phase, loss, output, cancelRef: originalRef,
-  submissionRef: originalSubmission, additionalCancelRef, cancelByRequest = false, boundary = 'publication'} = JSON.parse(process.argv[2]);
+  submissionRef: originalSubmission, additionalCancelRef, cancelByRequest = false,
+  inspectPublication = false, boundary = 'publication'} = JSON.parse(process.argv[2]);
 const requestId = 'original-cancel-successful-run';
 const cancelId = phase === 'typed-initial' ? 'cancel-é' : 'original-cancel-operation';
 const keys = generateKeyPairSync('ed25519');
@@ -78,6 +79,9 @@ const snapshot = () => ({
   issued: database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
     WHERE namespace = 'client_cancel_custody' AND record_key = 'issued'`).get(),
 });
+const publicationIndex = () => database.prepare(`SELECT record_key AS key, revision,
+    CAST(body AS TEXT) AS body FROM actql_records
+    WHERE namespace = 'public_index' ORDER BY record_key`).all();
 function combinedRunClaim(ref) {
   const runs = database.prepare(`SELECT CAST(body AS TEXT) AS body
     FROM actql_records WHERE namespace = 'client_runs'`).all();
@@ -277,6 +281,8 @@ try {
     const rows = boundary === 'physical-start' ? [] : await run.result('answer').all();
     console.log('INSTALLED_CANCEL_PHASE', 'read', rows.length);
     assert.deepEqual(rows, boundary === 'physical-start' ? [] : [{id: 1}, {id: 2}]);
+    const indexBeforeCancellation = publicationIndex();
+    assert.equal(indexBeforeCancellation.length, boundary === 'physical-start' ? 0 : 1);
     const cancelRef = {...run.ref, cancelId, expectedRevision: status.control.revision};
     await writeFile(join(directory, 'cancel-ref.json'), JSON.stringify(cancelRef),
       {flag: 'wx', mode: 0o600});
@@ -330,13 +336,16 @@ try {
     const cancellationCommitted = boundary === 'physical-start' && loss === 'after-commit';
     assert.equal(stopped.status, cancellationCommitted ? 'cancelled' : 'succeeded');
     assert.equal(stopped.control.cancellation_requested, cancellationCommitted);
+    const indexAfterStop = publicationIndex();
+    assert.equal(indexAfterStop.length, cancellationCommitted ? 0 : 1);
+    if (boundary !== 'physical-start') assert.deepEqual(indexAfterStop, indexBeforeCancellation);
     assert.deepEqual(await run.lookupCancellation(cancelRef), originalLookup,
       'later physical-stop observation cannot rewrite the original cancel outcome');
     assertCombinedCancellationCustody(run.ref, stopped,
       originalLookup.kind === 'found' ? [originalLookup.cancellation] : []);
     await writeFile(output, JSON.stringify({ref: run.ref, submissionRef, cancelRef, status, rows,
       publishedBeforeStop, afterCancellationBeforeStop, stopped, originalLookup,
-      failure, explanation, faults, computes, boundary, snapshot: snapshot()}));
+      failure, explanation, faults, computes, boundary, snapshot: snapshot(), indexAfterStop}));
   } else if (phase === 'skipped-request-restored') {
     const request = await client.lookupSubmission(originalSubmission);
     assert.equal(request.kind, 'ready');
@@ -366,13 +375,17 @@ try {
     assert.deepEqual(repeated, lookup);
     assert.deepEqual(snapshot(), before);
     const status = await run.status();
+    const publication = inspectPublication ? {
+      indexAfterReopen: publicationIndex(),
+      rows: status.status === 'succeeded' ? await run.result('answer').all() : [],
+    } : {};
     const explanation = explainCancellation(lookup);
     const formats = Object.fromEntries(['text', 'html', 'json'].map(format =>
       [format, formatCancellation(lookup, {format})]));
     await writeFile(output, JSON.stringify({ref: run.ref, request, lookup, repeated,
       explanation, repeatedExplanation: explainCancellation(repeated), additional, formats,
       copiedExplanationAbsent: explainCancellation({...lookup}) === undefined,
-      status, computes, snapshot: snapshot()}));
+      status, computes, snapshot: snapshot(), ...publication}));
   }
 } finally {
   releasePublication();

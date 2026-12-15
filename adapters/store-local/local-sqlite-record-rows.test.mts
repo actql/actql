@@ -94,6 +94,49 @@ test('exact copy uses the current next key and keeps a signed 64-bit generation'
   assert.equal(database.isOpen, false);
 });
 
+test('publication metadata selection is bound to the original connection and row generation', t => {
+  const original = fixture(t);
+  const foreign = fixture(t);
+  const selected = key('publication_contract', 'selected');
+  const sibling = key('publication_contract', 'sibling');
+  const point = {kind: 'key', key: selected} as const;
+  const otherPoint = {kind: 'key', key: sibling} as const;
+  const old = bytes('original'), other = bytes('foreign!'), next = bytes('changed!');
+  original.write(() => {
+    original.rows.insert(selected, old);
+    original.rows.insert(sibling, other);
+  });
+  foreign.write(() => { foreign.rows.insert(selected, other); });
+
+  let earlier: ReturnType<typeof original.rows.observe>;
+  original.read(() => {
+    const header = original.rows.observe(point)!;
+    earlier = header;
+    foreign.read(() => {
+      const otherHeader = foreign.rows.observe(point)!;
+      assert.deepEqual(otherHeader, header, 'different Stores may have equal key, revision and byte length');
+      assert.throws(() => original.rows.copyExact(point, otherHeader), /LocalSqliteRecordChanged/);
+      assert.throws(() => foreign.rows.copyExact(point, header), /LocalSqliteRecordChanged/);
+      assert.deepEqual(foreign.rows.copyExact(point, otherHeader), other);
+    });
+    assert.throws(() => original.rows.copyExact(point, {...header}), /LocalSqliteRecordChanged/);
+    assert.throws(() => original.rows.copyExact(otherPoint, header), /LocalSqliteRecordChanged/);
+    assert.deepEqual(original.rows.copyExact(point, header), old);
+  });
+
+  original.write(() => { original.rows.compareExchange(selected, 0n, next); });
+  original.read(() => {
+    assert(earlier);
+    assert.throws(() => original.rows.copyExact(point, earlier!), /LocalSqliteRecordChanged/);
+    const current = original.rows.observe(point)!;
+    assert.equal(current.revision, 1n);
+    assert.deepEqual(original.rows.copyExact(point, current), next);
+    assert.deepEqual(original.rows.copyExact(otherPoint, original.rows.observe(otherPoint)!), other);
+  });
+  original.database.close();
+  assert.throws(() => original.rows.copyExact(point, earlier!), /Test scope unavailable/);
+});
+
 test('an unapplied group member rolls back the whole group and preserves original bytes', t => {
   const physical = fixture(t);
   const original = {key: key('physical_test', 'head'), revision: 0n, body: bytes('before')};
