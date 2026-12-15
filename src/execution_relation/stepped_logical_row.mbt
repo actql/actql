@@ -8,8 +8,8 @@ priv struct SteppedLogicalRow[T] {
   row : T
   workspace : RowWorkspace
   writer : @encode.Writer
-  mut nodes : Int64
   mut column : Int32
+  mut storage_bytes : Int64
   mut key_position : Int32
   mut phase : Int32
   mut measure : LogicalMeasureCursor?
@@ -89,8 +89,8 @@ fn[T : RowValues] start_stepped_logical_row(
     row,
     workspace,
     writer,
-    nodes: 1L,
     column: 0,
+    storage_bytes: estimated_row_storage_bytes(names.length()),
     key_position: 0,
     phase: 0,
     measure: None,
@@ -183,8 +183,10 @@ fn[T : RowValues] advance_stepped_logical_row_impl(
       Err(Logical(issue)) => return Err(LogicalRows(issue))
       Ok((measured, reserved)) => {
         cursor.measure_reserved = reserved
-        if measured is Some(_) {
-          cursor.nodes += measure.nodes.to_int64()
+        if measured is Some(value) {
+          if !borrowed_input {
+            cursor.storage_bytes += value.storage_bytes
+          }
           cursor.measure = None
           cursor.phase = 2
         }
@@ -225,7 +227,12 @@ fn[T : RowValues] advance_stepped_logical_row_impl(
     let reserved = if borrowed_input {
       reserve_borrowed_input_logical_bytes(budget, bytes.to_int64())
     } else {
-      reserve_logical_bytes(budget, bytes.to_int64(), nodes=Some(cursor.nodes))
+      reserve_logical_root(
+        budget,
+        bytes.to_int64(),
+        None,
+        estimated_storage=Some(cursor.storage_bytes),
+      )
     }
     return match reserved {
       Ok(root) => Ok(Some(root))

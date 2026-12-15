@@ -361,6 +361,97 @@ test('a failed second publication write rolls back the first record and its capa
   } finally {reopened.close();}
 });
 
+for (const afterCommit of [false, true]) {
+  test(`a 65-record publication observes the same records and capacity after a ${afterCommit ? 'lost COMMIT reply' : 'refused COMMIT'}`, t => {
+    const {database, path, sameFile} = fixture(t);
+    const namespace = 'publication_contract';
+    const retained = {key: {namespace, key: 'retained'}, revision: 0n, body: Buffer.from('{"x":0}')};
+    const selected = Array.from({length: 65}, (_, index) => ({
+      key: {namespace, key: `member-${index}`}, revision: 0n, body: Buffer.from('{}'),
+    }));
+    const initial = {reservations: 0n, records: 1n, payloadBytes: BigInt(retained.body.length)};
+    const charged = {...initial, records: initial.records + BigInt(selected.length),
+      payloadBytes: initial.payloadBytes + selected.reduce((bytes, row) => bytes + BigInt(row.body.length), 0n)};
+    const retainedProfile = {...profile, retained: {maxRecords: charged.records, maxPayloadBytes: charged.payloadBytes}};
+    const current = () => { assert(sameFile()); return undefined; };
+    const store = bindLocalSqliteStore(database, current, {kind: 'fresh', role: 'combined', profile: retainedProfile,
+      seed(rows) {
+        rows.insert(retained.key, retained.body);
+        rows.insertStoreUsage(1n, initial);
+      }});
+
+    const exec = database.exec;
+    const failure = Object.assign(new Error('Original publication COMMIT reply unavailable'), {code: 'EIO'});
+    let inject = true, writing = false, attempts = 0, commits = 0, writes = 0;
+    t.mock.method(database, 'exec', function(this: DatabaseSync, sql: string) {
+      if (sql !== 'COMMIT' || !writing) return exec.call(this, sql);
+      attempts++;
+      if (inject && !afterCommit) {
+        inject = false;
+        throw failure;
+      }
+      exec.call(this, sql);
+      commits++;
+      if (inject) {
+        inject = false;
+        throw failure;
+      }
+    });
+    function write() {
+      writing = true;
+      try {
+        return store.writeObserved(rows => {
+          writes++;
+          for (const row of selected) rows.insert(row.key, row.body);
+          rows.replaceStoreUsage(1n, initial, charged);
+        });
+      } finally { writing = false; }
+    }
+    const outcome = write();
+    assert.equal(inject, false);
+    assert.equal(database.isTransaction, false);
+    const originalUnknown = (cause: unknown) => {
+      assert(cause instanceof Error);
+      assert.equal(cause.cause, failure);
+      assert.equal((cause as {code?: string}).code, 'LocalSqliteStoreCommitOutcomeUnknown');
+      return true;
+    };
+    const observe = (owner: typeof store, confirmed = selected) => () => owner.read(rows => {
+      assert.equal(rows.matchExact([retained, ...confirmed]), true);
+      assert.deepEqual(rows.storeUsage(1n), charged);
+      return undefined;
+    });
+
+    const last = selected[64];
+    for (const foreign of [
+      {...last, body: Buffer.from('[]')},
+      {...last, revision: 1n},
+      {...last, key: {...last.key, key: 'other-member'}},
+    ]) {
+      assert.throws(() => store.confirmWrite(outcome, observe(store, [...selected.slice(0, 64), foreign])),
+        originalUnknown);
+    }
+    if (afterCommit) {
+      store.confirmWrite(outcome, observe(store));
+    } else {
+      assert.throws(() => store.confirmWrite(outcome, observe(store)), originalUnknown);
+      store.read(rows => {
+        assert.equal(rows.matchExact([retained]), true);
+        assert.deepEqual(rows.storeUsage(1n), initial);
+        for (const row of selected) assert.equal(rows.observe({kind: 'key', key: row.key}), undefined);
+      });
+      store.confirmWrite(write(), () => assert.fail('An acknowledged retry needs no confirmation read'));
+    }
+    assert.deepEqual({attempts, commits, writes},
+      {attempts: afterCommit ? 1 : 2, commits: 1, writes: afterCommit ? 1 : 2});
+
+    database.close();
+    using reopened = new DatabaseSync(path);
+    const cold = bindLocalSqliteStore(reopened, current, {kind: 'existing', role: 'combined', profile: retainedProfile});
+    observe(cold, [...selected].reverse())();
+  });
+}
+
 test('the combined Store checks persisted Model cut originals before every COMMIT', async t => {
   const {path, database, sameFile} = fixture(t);
   const {dev, ino} = lstatSync(path, {bigint: true});
@@ -732,10 +823,12 @@ test('the actual journal groups exact guards within the original operand envelop
   using probe = new DatabaseSync(':memory:');
   const statementPrototype = Object.getPrototypeOf(probe.prepare('SELECT 1')) as StatementSync;
   const get = statementPrototype.get;
-  const selects: string[] = [];
+  const selects: string[][] = [];
   t.mock.method(statementPrototype, 'get', function(this: StatementSync, ...values: Parameters<StatementSync['get']>) {
     if (this.sourceSQL === format.matchExactRecord || this.sourceSQL.startsWith('SELECT 1 WHERE NOT EXISTS (WITH guards')) {
-      selects.push(this.sourceSQL);
+      const operands = values.flatMap(value => value !== null && typeof value === 'object' && !ArrayBuffer.isView(value)
+        ? Object.values(value) : [value]);
+      selects.push(operands.filter((value): value is string => typeof value === 'string' && value !== 'data'));
     }
     return Reflect.apply(get, this, values);
   });
@@ -756,6 +849,7 @@ test('the actual journal groups exact guards within the original operand envelop
       database.exec('PRAGMA synchronous = FULL');
       const store = bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile, seed(rows) {
         for (const {key, body} of original) rows.insert(key, body);
+        rows.insert({namespace: 'data', key: 'skip'}, new Uint8Array(48));
         seedUsage(rows);
         return undefined;
       }});
@@ -765,9 +859,11 @@ test('the actual journal groups exact guards within the original operand envelop
         assert.equal(selects.length, 0);
         assert.equal(rows.matchExact(original), true);
         assert.equal(selects.length, expectedSelects);
+        assert.deepEqual(selects.flat(), ['blob', 'next']);
         selects.length = 0;
         assert.equal(rows.matchExact([{...original[0]!, body: new Uint8Array(48)}, original[1]!]), false);
         assert.equal(selects.length, 1);
+        assert.deepEqual(selects.flat(), expectedSelects === 1 ? ['blob', 'next'] : ['blob']);
       });
     } finally { primary.close(); }
   }

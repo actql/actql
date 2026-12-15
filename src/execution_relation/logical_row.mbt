@@ -33,6 +33,7 @@ fn[T : RowValues] charge_logical_row(
     return Err(WorkLimit)
   }
   remaining -= 1L
+  let mut storage_bytes = estimated_row_storage_bytes(names.length())
   let cap = Int64::min(b.limits.max_value_bytes, b.host_bytes.to_int64()).to_int()
   let bytes = try {
     let writer = @encode.measuring_writer(cap, b.host_nodes, b.host_depth)
@@ -71,6 +72,7 @@ fn[T : RowValues] charge_logical_row(
         }
       }
       remaining -= m.weight
+      storage_bytes += m.storage_bytes
       @encode.key(writer, names[i])
       emit_runtime_value(row.value_at(i), writer)
     }
@@ -84,7 +86,7 @@ fn[T : RowValues] charge_logical_row(
   }
   let weight = b.limits.max_work - b.work - remaining
   b.work += weight
-  Ok({ wire_bytes: bytes, weight, })
+  Ok({ wire_bytes: bytes, weight, storage_bytes, })
 }
 
 ///|
@@ -97,7 +99,12 @@ fn[T : RowValues] retain_logical_row(
     Ok(m) => m
     Err(e) => return Err(e)
   }
-  reserve_logical_bytes(b, m.wire_bytes.to_int64())
+  reserve_logical_root(
+    b,
+    m.wire_bytes.to_int64(),
+    None,
+    estimated_storage=Some(m.storage_bytes),
+  )
 }
 
 ///|
@@ -136,6 +143,7 @@ fn[T : RowValues] retain_funded_output_logical_row(
   row : T,
   output : ValueBudget,
   usage : ValueUsage,
+  sizing~ : ValueBudget? = None,
 ) -> Result[LogicalRoot, LogicalBudgetIssue] {
   let measured = match charge_logical_row(budget, names, row) {
     Ok(value) => value
@@ -145,7 +153,11 @@ fn[T : RowValues] retain_funded_output_logical_row(
     output.retention is Some(funded) &&
     physical_equal(original, funded) &&
     funded.retained_outputs is Some(_) &&
-    output_retention_required_bytes(usage.nodes, usage.text_bytes)
+    measured_output_retention_bytes(
+      sizing.unwrap_or(output),
+      usage.nodes,
+      usage.text_bytes,
+    )
     is Some(required) &&
     required <= output.retention_funded {
     Some(0L)

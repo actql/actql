@@ -2252,3 +2252,35 @@ if (process.env.ACTQL_TEST_EFFECT_CONSTRUCTOR_FAILURE === '1') {
     } finally { database.close(); }
   });
 }
+
+test('HTTPS reopens the original Table Review and refuses its artifact and byte CIDs', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: Date.now()});
+  const directory = await mkdtemp(join(scratch, 'table-review-reopen-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const fixture = await tableCatalogFixture(directory, owner, 'succeeded');
+  await withTableCatalogHost(t, directory, {...fixture, installTable: false}, false,
+    as => as('owner-token'));
+  const {checkpoint, review, bytesCid} = await withTableCatalogHost(t, directory, fixture, false, async as => {
+    const submitter = await as('owner-token');
+    const run = await submitter.startSource(fixture.document, {format: 'json',
+      submissionRef: submitter.newSubmission({nonce: 'table-review-reopen'})});
+    await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+    const reviewer = await as('reviewer-token');
+    const [checkpoint] = (await reviewer.checkpoints()).items;
+    assert.equal(checkpoint.kind, 'effect_set');
+    const review = await reviewer.reviewCheckpoint(checkpoint);
+    const bytesCid = 'sha256:' + createHash('sha256').update(review.bytes).digest('hex');
+    assert.equal(review.checkpointCid, checkpoint.checkpointCid);
+    assert.equal(review.artifactCid, checkpoint.reviewProjectionCid);
+    assert.notEqual(bytesCid, review.artifactCid);
+    return {checkpoint, review, bytesCid};
+  });
+  await withTableCatalogHost(t, directory, fixture, false, async as => {
+    const reviewer = await as('reviewer-token');
+    assert.deepEqual(await reviewer.reviewCheckpoint(checkpoint, {maxBytes: review.bytes.length}), review);
+    for (const cid of [bytesCid, review.artifactCid]) {
+      await assert.rejects(reviewer.reviewCheckpoint(cid), {code: 'CheckpointReviewDenied'});
+    }
+  });
+  await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
+});

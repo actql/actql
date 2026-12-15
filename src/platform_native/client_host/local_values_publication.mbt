@@ -169,6 +169,7 @@ pub fn NativeClientValuesWork::install_publication_service(
           borrowed,
           atomic_publication=store.uses_combined_publication(),
           terminal~,
+          recheck_values_account=self.prepared.is_source_free_values_publication(),
         )
       })
   }

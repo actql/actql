@@ -75,17 +75,27 @@ function resultStagingSnapshot(root) {
     return {
       records: database.prepare(`SELECT namespace, record_key AS key, revision, hex(body) AS body FROM actql_records
         WHERE namespace IN ('public_index', 'publication_payload', 'publication_payload_allocation',
-          'publication_result_staging') ORDER BY namespace, record_key`).all(),
+          'publication_result_staging', 'committed_result', 'result_schema') ORDER BY namespace, record_key`).all(),
       reservations: database.prepare(`SELECT reservation_key AS key, reserved_bytes, reserved_objects FROM actql_capacity
         WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all(),
     };
   } finally {database.close();}
 }
 
-for (const boundary of ['directory-before-ownership', 'file-before-ownership', 'writing', 'sealed', 'published', 'foreign']) {
+function countClaimedRuns(root) {
+  const database = new DatabaseSync(storePath(root), {readOnly: true});
+  try {
+    return database.prepare(`SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs'
+      AND json_extract(CAST(body AS TEXT), '$.physical_start_claimed') = 1`).get().count;
+  } finally {database.close();}
+}
+
+for (const boundary of ['directory-before-ownership', 'file-before-ownership', 'writing', 'sealed', 'published',
+  'foreign', 'schema-write-refused']) {
   const title = `ordinary Local recovers only the original staged Result after stopping at ${boundary}`;
   test(title, async t => {
     const childRoot = process.env.ACTQL_TEST_RESULT_STAGING_CHILD;
+    const schemaRefused = boundary === 'schema-write-refused';
     if (childRoot !== undefined) {
       const interruptedOperation = {
         'directory-before-ownership': 'createPayloadArea',
@@ -109,9 +119,35 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       const baseline = resultStagingSnapshot(childRoot);
       const payloads = new Set(baseline.reservations.map(row => row.key));
       const stopAt = boundary === 'foreign' ? 'sealed' : boundary;
+      let schemaWrites = 0;
+      const schemaTransactions = new WeakSet();
+      const schemaResolution = [];
+      if (schemaRefused) {
+        const selectedStatements = new WeakMap();
+        const prepare = DatabaseSync.prototype.prepare;
+        t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+          const statement = prepare.call(this, sql);
+          if ((sql === localSqliteFormat.insertRecord || sql === localSqliteFormat.insertRecordIfAbsent) &&
+              this.location('main') === storePath(childRoot)) selectedStatements.set(statement, this);
+          return statement;
+        });
+        const run = StatementSync.prototype.run;
+        t.mock.method(StatementSync.prototype, 'run', function (...args) {
+          const saved = run.apply(this, args);
+          const database = selectedStatements.get(this);
+          if (database && (args[0]?.['?1'] ?? args[0]) === 'result_schema' && schemaWrites === 0) {
+            assert.equal(Number(saved.changes), 1);
+            schemaWrites++;
+            schemaTransactions.add(database);
+            throw Object.assign(new Error('test refused schema after SQLite insertion'), {code: 'EIO'});
+          }
+          return saved;
+        });
+      }
       const exec = DatabaseSync.prototype.exec;
       t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
         const result = exec.call(this, sql);
+        if ((sql === 'COMMIT' || sql === 'ROLLBACK') && schemaTransactions.delete(this)) schemaResolution.push(sql);
         if (sql !== 'COMMIT' || this.location('main') !== storePath(childRoot)) return result;
         if (stopAt === 'published') {
           const next = this.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'public_index'").get();
@@ -125,10 +161,25 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       });
       const {client, close} = await openPublicationFaultHost(childRoot);
       try {
-        const run = await client.startSource('SELECT 17 AS id |> RESULT other', {format: 'aql'});
-        await run.wait({signal: AbortSignal.timeout(15000)});
+        const query = schemaRefused
+          ? 'WITH n AS (SELECT 9 AS amount) FROM n |> RESULT other |> WHERE amount > 0 |> RESULT filtered'
+          : 'SELECT 17 AS id |> RESULT other';
+        const run = await client.startSource(query, {format: 'aql'});
+        const status = await run.wait({signal: AbortSignal.timeout(15000)});
+        if (schemaRefused) {
+          assert.equal(schemaWrites, 1);
+          assert.deepEqual(schemaResolution, ['ROLLBACK']);
+          assert.equal(status.result_available, false);
+          await fs.writeFile(join(childRoot, '..', 'refused-run.json'),
+            JSON.stringify({ref: run.ref, runId: status.run_id}), {flag: 'wx'});
+          process.exit(77);
+        }
         assert.fail('The selected publication boundary did not stop the process');
-      } finally {await close();}
+      } catch (error) {
+        if (schemaRefused) await close().catch(closeError => t.diagnostic(String(closeError)));
+        else await close();
+        throw error;
+      }
     }
 
     const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-cold-result-staging-'));
@@ -174,7 +225,12 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       } finally {database.close();}
     }
     const interrupted = resultStagingSnapshot(root);
-    assert.equal(interrupted.reservations.length, 2);
+    const claimedBeforeReopen = schemaRefused ? countClaimedRuns(root) : undefined;
+    assert.equal(interrupted.reservations.length, schemaRefused ? 3 : 2);
+    if (schemaRefused) {
+      const visible = rows => rows.filter(row => ['public_index', 'committed_result', 'result_schema'].includes(row.namespace));
+      assert.deepEqual(visible(interrupted.records), visible(baseline.records));
+    }
     const interruptedFiles = (await readdir(directory, {recursive: true})).sort();
     assert(interruptedFiles.some(name => !beforeFiles.includes(name)));
     const beforeOwnership = boundary.endsWith('-before-ownership');
@@ -201,8 +257,8 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       assert.equal(body.ownership_inode, '');
     }
     assert.equal(interrupted.records.filter(row => row.namespace === 'publication_result_staging').length,
-      boundary === 'published' ? 0 : 1);
-    const reclaimed = boundary === 'writing' || boundary === 'sealed';
+      boundary === 'published' ? 0 : schemaRefused ? 2 : 1);
+    const reclaimed = boundary === 'writing' || boundary === 'sealed' || schemaRefused;
     const expected = reclaimed ? baseline : interrupted;
     const reopenCount = beforeOwnership ? 2 : 1;
     for (let reopen = 0; reopen < reopenCount; reopen++) {
@@ -210,11 +266,20 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       try {
         const original = await second.client.attach(sibling.ref);
         assert.deepEqual(await original.result('answer').all(), [{id: 17}]);
+        if (schemaRefused) {
+          const {ref, runId} = JSON.parse(await fs.readFile(join(scratch, 'refused-run.json'), 'utf8'));
+          const refused = await second.client.attach(ref);
+          assert.equal((await refused.status()).run_id, runId);
+          for (const result of ['other', 'filtered']) {
+            await assert.rejects(refused.result(result).all(), {code: 'ResultUnavailable'});
+          }
+        }
       } finally {await second.close();}
       assert.deepEqual(resultStagingSnapshot(root), expected);
       assert.equal((await stat(siblingFile, {bigint: true})).ino, siblingInode);
       assert.deepEqual((await readdir(directory, {recursive: true})).sort(),
         reclaimed ? beforeFiles : interruptedFiles);
+      if (schemaRefused) assert.equal(countClaimedRuns(root), claimedBeforeReopen);
       if (beforeOwnership) assert.deepEqual(await observedUnownedFiles(), unowned);
     }
     verified = true;
@@ -972,6 +1037,66 @@ for (const loss of ['before-publication', 'after-publication']) {
   });
 }
 
+test('ordinary Local refuses changed terminal bytes after a lost COMMIT reply', async t => {
+  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-delivery-changed-terminal-'));
+  const path = storePath(stateDir);
+  let client, changed, terminalKey, injected = 0, terminalWrites = 0;
+  let reading = false;
+  t.after(async () => {
+    try { await client?.close(); }
+    finally { await rm(stateDir, {recursive: true, force: true}); }
+  });
+  function terminal(database) {
+    return database.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS wire FROM actql_records
+      WHERE namespace = 'delivery_record_head' AND revision = 1`).get();
+  }
+  function retainedTerminal() {
+    const database = new DatabaseSync(path, {readOnly: true});
+    try {return {...terminal(database)};}
+    finally {database.close();}
+  }
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    if (!reading || sql !== 'COMMIT' || this.location() !== path) return Reflect.apply(exec, this, [sql]);
+    const head = terminal(this);
+    if (head === undefined || head.wire === changed) return Reflect.apply(exec, this, [sql]);
+    terminalWrites++;
+    const result = Reflect.apply(exec, this, [sql]);
+    if (injected !== 0) return result;
+    const record = JSON.parse(head.wire);
+    assert.equal(record.state, 'succeeded');
+    assert.equal(record.confirmed_byte_count, 8);
+    changed = JSON.stringify({...record, confirmed_byte_count: 9});
+    terminalKey = head.record_key;
+    assert.equal(Buffer.byteLength(changed), Buffer.byteLength(head.wire));
+    assert.equal(this.prepare(`UPDATE actql_records SET body = ?
+      WHERE namespace = 'delivery_record_head' AND record_key = ? AND revision = ? AND body = ?`)
+      .run(Buffer.from(changed), terminalKey, head.revision, Buffer.from(head.wire)).changes, 1);
+    injected++;
+    throw new Error('test lost the terminal COMMIT reply after the stored body changed');
+  });
+
+  client = await open({stateDir});
+  const run = await client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  const reader = run.result('answer').rows();
+  const rows = [];
+  reading = true;
+  await assert.rejects(async () => {for await (const row of reader) rows.push(row);},
+    {attemptId: reader.attemptId, rowsYielded: 1});
+  reading = false;
+  assert.deepEqual(rows, [{x: 9}]);
+  assert.equal(reader.state(), 'prefix');
+  assert.deepEqual({injected, terminalWrites}, {injected: 1, terminalWrites: 1});
+  assert.deepEqual(retainedTerminal(), {record_key: terminalKey, revision: 1, wire: changed});
+  await client.close();
+  client = await open({stateDir});
+  const cold = (await client.attach(run.ref)).result('answer');
+  await assert.rejects(cold.deliveryAttempt(reader.attemptId), {code: 'ClientHostFailure'});
+  assert.deepEqual(retainedTerminal(), {record_key: terminalKey, revision: 1, wire: changed});
+  assertSourceRuntimeReceiptCurrent(coherence);
+});
+
 function publicationClockRows(stateDir) {
   const database = new DatabaseSync(storePath(stateDir), {readOnly: true});
   try {
@@ -1439,8 +1564,15 @@ test('ordinary Local cold opening defers all clock reads to the selected Result'
   for (const key of unrelatedKeys) assert.equal(insert.run(key, Buffer.from('invalid clock')).changes, 1);
   const originals = clocks.all();
   assert.equal(originals.length, 9);
+  const grantUses = database.prepare(`SELECT record_key, revision, body FROM actql_records
+    WHERE namespace = 'manifest_read_grant_use' ORDER BY record_key`);
+  const originalUses = grantUses.all();
+  assert.equal(originalUses.length, 1);
+  const deliveryAttempts = database.prepare(`SELECT count(*) AS count FROM actql_records
+    WHERE namespace = 'delivery_attempt'`);
 
   const reads = [];
+  let refuseSelectedRead = false;
   const prepare = DatabaseSync.prototype.prepare;
   t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
     const statement = Reflect.apply(prepare, this, [sql]);
@@ -1453,6 +1585,9 @@ test('ordinary Local cold opening defers all clock reads to the selected Result'
             const recordKey = typeof bindings === 'object' && bindings !== null ? bindings['?2'] : key;
             if (namespace === 'trusted_clock' || /['"]trusted_clock['"]/u.test(sql)) {
               reads.push({method, key: recordKey ?? null});
+              if (refuseSelectedRead && recordKey === selected.record_key) {
+                throw Object.assign(new Error('selected clock point read failed'), {code: 'SQLITE_IOERR'});
+              }
             }
             return Reflect.apply(read, receiver, parameters);
           },
@@ -1466,11 +1601,24 @@ test('ordinary Local cold opening defers all clock reads to the selected Result'
   const retained = await session.client.attach(run.ref);
   assert.deepEqual(reads, [], 'cold open and attach read no clock rows');
   assert.deepEqual(clocks.all(), originals);
+  refuseSelectedRead = true;
+  await assert.rejects(retained.result('answer').describe(), {code: 'ClientHostFailure'});
+  refuseSelectedRead = false;
+  assert.ok(reads.length > 0, 'the refusal comes from the selected clock lookup');
+  assert.deepEqual([...new Set(reads.map(row => row.key))], [selected.record_key]);
+  assert.deepEqual(clocks.all(), originals);
+  assert.deepEqual(grantUses.all(), originalUses);
+  assert.equal(deliveryAttempts.get().count, 0);
+  reads.length = 0;
   assert.equal((await retained.result('answer').describe()).resultName, 'answer');
   assert.ok(reads.length > 0, 'the observer sees the selected clock lookup');
   assert.deepEqual([...new Set(reads.map(row => row.key))], [selected.record_key]);
   assert.deepEqual(clocks.all().filter(row => unrelatedKeys.includes(row.record_key)),
     originals.filter(row => unrelatedKeys.includes(row.record_key)));
+  const recoveredUses = grantUses.all();
+  assert.equal(recoveredUses.length, 2);
+  assert.deepEqual(recoveredUses.filter(row => row.record_key === originalUses[0].record_key), originalUses);
+  assert.equal(deliveryAttempts.get().count, 0);
   t.diagnostic(`cold reads 0, selected point reads ${reads.length}, unrelated clocks ${unrelatedKeys.length}`);
   passed = true;
 });

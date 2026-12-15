@@ -13,12 +13,8 @@ priv struct WorkspaceGrowth {
   mut logical : Int64
   mut value_nodes : Int64
   mut text : Int64
-  mut text_peak : Int64
-  mut slot_peak : Int32
-  mut logical_peak : Int64
-  mut value_node_peak : Int64
+  mut measured : Int64
   mut funded : Int64
-  mut used : Int64
   mut retained_funded : Int64
   // None preserves the full prepaid output recipe. Some meters cumulative
   // retained output DATA on this same task, without returning prior charges.
@@ -36,16 +32,79 @@ pub(all) enum WorkspaceGrowthIssue {
 }
 
 ///|
+fn workspace_required_bytes(
+  growth : WorkspaceGrowth,
+  slots : Int32,
+  logical : Int64,
+  value_nodes : Int64,
+  text : Int64,
+  measured : Int64,
+  retained : Int64,
+) -> Int64? {
+  // The generic initial recipe already owns slots and wire for its prepaid
+  // live values. Observed backing can use the unused part of that same quote.
+  // Measured Text constructors retain their separate backing reservation.
+  let unused_nodes = Int64::max(0L, growth.initial_live - value_nodes)
+  let unused_wire = Int64::max(0L, growth.initial_live - logical)
+  guard execution_capacity_inventory_add(0L, ValueNodeSlots, unused_nodes, 1)
+    is Some(prepaid_nodes) &&
+    execution_capacity_inventory_add(
+      prepaid_nodes,
+      CanonicalWireBytes,
+      unused_wire,
+      1,
+    )
+    is Some(unused_prepaid) &&
+    execution_capacity_inventory_add(
+      0L,
+      CursorRootSlots,
+      Int32::max(0, slots - growth.initial_slots).to_int64(),
+      1,
+    )
+    is Some(slots_bytes) &&
+    execution_capacity_inventory_add(
+      slots_bytes,
+      ValueNodeSlots,
+      Int64::max(0L, value_nodes - growth.initial_live),
+      1,
+    )
+    is Some(values_bytes) &&
+    execution_capacity_inventory_add(
+      values_bytes,
+      CanonicalWireBytes,
+      Int64::max(0L, logical - growth.initial_live),
+      1,
+    )
+    is Some(generic) &&
+    execution_capacity_inventory_add(
+      generic,
+      QuotedBytes,
+      Int64::max(0L, measured - unused_prepaid),
+      1,
+    )
+    is Some(working) &&
+    execution_capacity_inventory_add(working, QuotedBytes, text, 1)
+    is Some(transient) &&
+    execution_capacity_inventory_add(transient, QuotedBytes, retained, 1)
+    is Some(extra) else {
+    return None
+  }
+  Some(extra)
+}
+
+///|
 fn grow_workspace(
   growth : WorkspaceGrowth,
   slots : Int32,
   logical : Int64,
   value_nodes~ : Int64? = None,
   text~ : Int64? = None,
+  measured~ : Int64? = None,
   retained~ : Int64? = None,
 ) -> Bool {
   let value_nodes = value_nodes.unwrap_or(growth.value_nodes)
   let text = text.unwrap_or(growth.text)
+  let measured = measured.unwrap_or(growth.measured)
   let retained = retained.unwrap_or(growth.retained_outputs.unwrap_or(0L))
   if growth.failed ||
     growth.busy ||
@@ -53,58 +112,14 @@ fn grow_workspace(
     logical < 0L ||
     value_nodes < 0L ||
     text < 0L ||
+    measured < 0L ||
     retained < growth.retained_outputs.unwrap_or(0L) {
     growth.failed = true
     return false
   }
-  let slot_peak = Int32::max(growth.slot_peak, slots)
-  let logical_peak = Int64::max(growth.logical_peak, logical)
-  let value_node_peak = Int64::max(growth.value_node_peak, value_nodes)
-  let text_peak = Int64::max(growth.text_peak, text)
-  if slot_peak == growth.slot_peak &&
-    logical_peak == growth.logical_peak &&
-    value_node_peak == growth.value_node_peak &&
-    text_peak == growth.text_peak &&
-    growth.retained_outputs is Some(original_retained) &&
-    original_retained == retained &&
-    growth.used <= growth.funded &&
-    (growth.reserve_retained is None || retained <= growth.retained_funded) {
-    // The same metered output total and workspace peaks already own this exact
-    // quote, including direct output charges within its funded page. Releases
-    // change live extents, never that quote. Unmetered callers may supply an
-    // explicit retained amount, so None always keeps the full checked recipe.
-    growth.slots = slots
-    growth.logical = logical
-    growth.value_nodes = value_nodes
-    growth.text = text
-    return true
-  }
-  guard execution_capacity_inventory_add(
-      0L,
-      CursorRootSlots,
-      Int32::max(0, slot_peak - growth.initial_slots).to_int64(),
-      1,
+  guard workspace_required_bytes(
+      growth, slots, logical, value_nodes, text, measured, retained,
     )
-    is Some(slots_bytes) &&
-    execution_capacity_inventory_add(
-      slots_bytes,
-      ValueNodeSlots,
-      // The existing fragment prepayment used its live-byte ceiling for
-      // both node slots and wire bytes. Each dimension uses its own balance.
-      Int64::max(0L, value_node_peak - growth.initial_live),
-      1,
-    )
-    is Some(values_bytes) &&
-    execution_capacity_inventory_add(
-      values_bytes,
-      CanonicalWireBytes,
-      Int64::max(0L, logical_peak - growth.initial_live),
-      1,
-    )
-    is Some(generic) &&
-    execution_capacity_inventory_add(generic, QuotedBytes, text_peak, 1)
-    is Some(transient) &&
-    execution_capacity_inventory_add(transient, QuotedBytes, retained, 1)
     is Some(extra) else {
     growth.failed = true
     return false
@@ -158,7 +173,8 @@ fn grow_workspace(
     growth.funded = funded
     growth.retained_funded = retained_funded
   }
-  growth.used = extra
+  // Fund only the largest simultaneous extent. Keep the funded reservation
+  // through task cleanup even when the current extent subsequently shrinks.
   if growth.retained_outputs is Some(_) {
     growth.retained_outputs = Some(retained)
   }
@@ -166,10 +182,7 @@ fn grow_workspace(
   growth.logical = logical
   growth.value_nodes = value_nodes
   growth.text = text
-  growth.text_peak = text_peak
-  growth.slot_peak = slot_peak
-  growth.logical_peak = logical_peak
-  growth.value_node_peak = value_node_peak
+  growth.measured = measured
   true
 }
 
@@ -238,12 +251,8 @@ pub fn bind_generated_workspace_growth(
       logical: 0L,
       value_nodes: 0L,
       text: 0L,
-      text_peak: 0L,
-      slot_peak: 0,
-      logical_peak: 0L,
-      value_node_peak: 0L,
+      measured: 0L,
       funded: 0L,
-      used: 0L,
       retained_funded: 0L,
       retained_outputs: if meter_retained_outputs {
         Some(0L)
@@ -358,36 +367,65 @@ fn output_retention_required_bytes(nodes : Int32, text : Int32) -> Int64? {
 }
 
 ///|
+/// Price observed occurrences and conservatively price opaque premeasured
+/// occurrences whose representation is not carried by the existing input.
+fn measured_output_retention_bytes(
+  budget : ValueBudget,
+  nodes : Int32,
+  text : Int32,
+) -> Int64? {
+  if budget.storage_nodes > nodes || budget.storage_text > text {
+    // Some transient scanners reuse the logical counters for a smaller
+    // scope. A sample from a different scope cannot reduce that quote.
+    return output_retention_required_bytes(nodes, text)
+  }
+  output_retention_required_bytes(
+    nodes - budget.storage_nodes,
+    text - budget.storage_text,
+  ).bind(bytes => {
+    checked_preparation_add_product(bytes, budget.storage_bytes, 1L)
+  })
+}
+
+///|
+fn mark_output_scratch_start(budget : ValueBudget) -> Unit {
+  budget.row_scratch_start = Some((budget.nodes, budget.text))
+  budget.row_scratch_storage = measured_output_retention_bytes(
+    budget,
+    budget.nodes,
+    budget.text,
+  ).unwrap_or(9223372036854775807L)
+}
+
+///|
 fn fund_output_retention(
   budget : ValueBudget,
   nodes : Int32,
   text : Int32,
+  measured~ : ValueBudget? = None,
 ) -> Bool {
   guard budget.retention is Some(growth) &&
     growth.retained_outputs is Some(total) else {
     return true
   }
-  let (nodes, text, copies) = match budget.row_scratch_start {
-    None => (nodes, text, 1L)
-    Some((start_nodes, start_text)) =>
-      (
-        nodes - start_nodes,
-        text - start_text,
-        if start_nodes == 0 && start_text == 0 {
-          1L
-        } else {
-          2L
-        },
-      )
+  let sizing = measured.unwrap_or(budget)
+  let copies = if budget.row_scratch_start is Some((start_nodes, start_text)) &&
+    (start_nodes != 0 || start_text != 0) {
+    2L
+  } else {
+    1L
+  }
+  guard measured_output_retention_bytes(sizing, nodes, text)
+    is Some(total_bytes) &&
+    total_bytes >= budget.row_scratch_storage else {
+    growth.failed = true
+    return false
   }
   // The first row has no previous admission-owned backing. After that,
   // Array.clear may retain the previous Native row: keep TWO largest rows,
   // including a large first row followed by a smaller one. Original producer
   // and import charges stay separate; no funded peak is returned or reset.
-  guard output_retention_required_bytes(nodes, text) is Some(row_bytes) else {
-    growth.failed = true
-    return false
-  }
+  let row_bytes = total_bytes - budget.row_scratch_storage
   let peak = if budget.row_scratch_start is Some(_) {
     Int64::max(row_bytes, budget.row_scratch_peak)
   } else {
@@ -409,20 +447,7 @@ fn fund_output_retention(
     growth.failed = true
     return false
   }
-  let delta = required - budget.retention_funded
-  let next = total + delta
-  if growth.used <= growth.funded &&
-    delta <= growth.funded - growth.used &&
-    (growth.reserve_retained is None || next <= growth.retained_funded) {
-    // Already funded: no reservation callback, inventory allocation, provider
-    // call or current observer for each row. The buffer still checks liveness
-    // immediately before its original commit.
-    growth.used += delta
-    growth.retained_outputs = Some(next)
-    budget.retention_funded = required
-    budget.row_scratch_peak = peak
-    return true
-  }
+  let next = total + (required - budget.retention_funded)
   if !grow_workspace(growth, growth.slots, growth.logical, retained=Some(next)) {
     return false
   }

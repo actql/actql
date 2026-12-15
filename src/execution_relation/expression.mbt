@@ -3011,9 +3011,11 @@ fn advance_expression_frame_impl(
             frame.measurement_slots = reserved
             if measured is Some(measured) {
               let root = match
-                reserve_logical_bytes(
+                reserve_logical_root(
                   scope.budget,
                   measured.wire_bytes.to_int64(),
+                  None,
+                  estimated_storage=Some(measured.storage_bytes),
                 ) {
                 Ok(root) => root
                 Err(issue) =>
