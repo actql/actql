@@ -105,3 +105,48 @@ pub fn client_bind_node_values_journal_close(
     })
   }
 }
+
+///|
+#export_name("clientSelectNodeEffectResultPolicy")
+pub fn client_select_node_effect_result_policy(
+  prepared : @publication_host.PreparedClientEffectComputation,
+  model_selected : () -> Bool,
+  policy : NodeInstalledPublicationValue,
+) -> NodeInstalledPublicationValue {
+  if client_program_effect_acquisition_count(prepared) != 0 ||
+    (
+      !model_selected() &&
+      client_program_effect_serialization_occurrences(prepared).is_empty()
+    ) {
+    return no_node_installed_publication_value()
+  }
+  if node_installed_publication_missing(policy) {
+    @node_journal.abort_write(
+      @node_journal.type_error("MissingHostResultDataPolicyOriginal"),
+    )
+  }
+  policy
+}
+
+///|
+extern "js" fn node_effect_publication_preparation(
+  original : NodeInstalledPublicationValue,
+  capacity : NodeInstalledPublicationValue,
+) -> NodeInstalledPublicationValue = "(original, publicationCapacity) => ({original, publicationCapacity})"
+
+///|
+#export_name("clientPrepareNodeEffectPublication")
+pub fn client_prepare_node_effect_publication(
+  reserve : () -> NodeInstalledPublicationValue,
+  select : () -> NodeInstalledPublicationValue,
+  assert_prepared : (NodeInstalledPublicationValue) -> Unit,
+  prepare : (NodeInstalledPublicationValue) -> NodeInstalledPublicationValue,
+  retain : () -> Unit,
+) -> NodeInstalledPublicationValue {
+  let capacity = reserve()
+  let selected = select()
+  assert_prepared(selected)
+  let original = prepare(selected)
+  retain()
+  node_effect_publication_preparation(original, capacity)
+}

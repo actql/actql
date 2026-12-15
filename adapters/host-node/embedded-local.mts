@@ -3353,6 +3353,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
   const publicationRuntime = moon as unknown as Readonly<{
     clientNodeInspectValuesDeliveryAttempt: Parameters<typeof installNodeValuesDeliveryAttempt>[0]['inspect'];
+    clientSelectNodeEffectResultPolicy(prepared: unknown, modelSelected: () => boolean,
+      policy: ReturnType<EffectResultPolicy>): ReturnType<EffectResultPolicy>;
+    clientPrepareNodeEffectPublication<Selected, Original, Capacity>(reserve: () => Capacity, select: () => Selected,
+      assertPrepared: (selected: Selected) => void, prepare: (selected: Selected) => Original, retain: () => void):
+        {original: Original; publicationCapacity: Capacity};
     clientBindNodeResultObservation(observation: InstalledObservation,
       readUsage: EmbeddedHostPreparation['managedComputeUsageReader'],
       capture: (ref: WireRunRef, readUsage: NonNullable<ReturnType<EmbeddedHostPreparation['managedComputeUsageReader']>>)
@@ -3978,26 +3983,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       occurrence => {prepareInferSelection(prepared, occurrence);},
       originals => prepareComposedInferSelection(prepared, originals));
   };
-  const needsEffectResultPolicy = (prepared: unknown) =>
-    moon.clientProgramEffectAcquisitionCount(prepared) === 0 &&
-    (inferSelections.has(prepared as object) ||
-      moon.clientProgramEffectSerializationOccurrences(prepared).length !== 0);
-  const effectResultPolicy: EffectResultPolicy = prepared => {
-    if (!needsEffectResultPolicy(prepared)) return undefined;
-    if (installedResultDataPolicy === undefined) throw new TypeError('MissingHostResultDataPolicyOriginal');
-    return installedResultDataPolicy;
-  };
+  const effectResultPolicy: EffectResultPolicy = prepared => publicationRuntime.clientSelectNodeEffectResultPolicy(
+    prepared, () => inferSelections.has(prepared as object), installedResultDataPolicy);
   function prepareManagedEffectDefinition(facts: Parameters<EffectDefinitionPreparation>[0],
       prepareContent?: EffectPlanOptions['prepareContent']) {
-    const publicationCapacity = preparation.admitEffectResultPublicationRun(facts.prepared as object);
-    const selected = selectedInstalledEffect(facts);
-    selected.assertPrepared?.({moon, prepared: facts.prepared, compilation: facts.compilation});
-    const original = preparation.prepareManagedEffectPlanRun(moon, facts as EffectPlanOptions['facts'], selected,
-      {registry, values, fragment, ordered, sourceProfile},
-      inferSelections.get(facts.prepared as object) as EffectPlanOptions['modelSelection'], prepareContent);
-    effectResourceRuntime.clientRetainNodeMockEffectRun(
-      mockEffectRunOwner, facts, assertProjectRuntime, effectPublicationCurrent, bindEffectOriginal);
-    return {original, publicationCapacity};
+    return publicationRuntime.clientPrepareNodeEffectPublication(
+      () => preparation.admitEffectResultPublicationRun(facts.prepared as object),
+      () => selectedInstalledEffect(facts),
+      selected => selected.assertPrepared?.({moon, prepared: facts.prepared, compilation: facts.compilation}),
+      selected => preparation.prepareManagedEffectPlanRun(moon, facts as EffectPlanOptions['facts'], selected,
+        {registry, values, fragment, ordered, sourceProfile},
+        inferSelections.get(facts.prepared as object) as EffectPlanOptions['modelSelection'], prepareContent),
+      () => effectResourceRuntime.clientRetainNodeMockEffectRun(
+        mockEffectRunOwner, facts, assertProjectRuntime, effectPublicationCurrent, bindEffectOriginal));
   }
   const ownerObservationControl = moon.clientNodeOwnerObservationControl();
   const selectOwnerCursorCodec = () => authorization?.hostKey === undefined ? undefined :
