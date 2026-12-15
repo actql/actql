@@ -1344,6 +1344,7 @@ pub fn client_read_node_checkpoint_review(
 ) -> (String, String, Int32) {
   let unavailable = node_effect_journal_error("CheckpointReviewUnavailable")
   let too_large = node_effect_journal_error("CheckpointReviewTooLarge")
+  let denied = node_effect_journal_error("CheckpointReviewDenied")
   let result = journal.read_snapshot(rows => {
     guard (access.current)() &&
       @publication_host.client_publication_store_binding_body(
@@ -1352,7 +1353,35 @@ pub fn client_read_node_checkpoint_review(
       is Ok(store_binding) &&
       @publication.private_evidence_aad("review_projection", checkpoint_cid)
       is Some(aad) else {
-      return Err(node_effect_journal_error("CheckpointReviewDenied"))
+      return Err(denied)
+    }
+    let reader = rows.record_reader()
+    let read = node_checkpoint_reader(reader, access)
+    fn selected_review(checkpoint_id : String) {
+      let key = @publication_host.client_checkpoint_locator_key(
+        authority_scope_cid, checkpoint_id,
+      )
+      guard read("client_checkpoint_id_index", key) is Ok(Some(locator)) else {
+        return None
+      }
+      match
+        @publication_host.read_client_checkpoint_review_original(
+          namespace_id,
+          authority_scope_cid,
+          store_binding,
+          locator,
+          read,
+          row => decode_node_effect_waiting_run(access, row),
+          Changed,
+          (bytes, nodes, depth) => {
+            access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
+          },
+          peak => access.fund_saved_task(peak),
+          before_submission=access.submission_decoder(),
+        ) {
+        Ok(original) => original
+        Err(_) => None
+      }
     }
     let plaintext = match
       read_node_private_evidence_bytes(
@@ -1364,8 +1393,20 @@ pub fn client_read_node_checkpoint_review(
         storage.fund,
       ) {
       Ok(Some(plaintext)) => plaintext
-      Ok(None) =>
-        return Err(node_effect_journal_error("CheckpointReviewDenied"))
+      Ok(None) => {
+        let markers = client_bind_node_publication_read(
+          reader,
+          access.fund_body,
+          None,
+        )
+        if node_expired_checkpoint_review_id(markers, checkpoint_cid)
+          is Some(checkpoint_id) &&
+          selected_review(checkpoint_id) is Some(original) &&
+          node_checkpoint_review_was_expired(original, checkpoint_cid) {
+          return Err(unavailable)
+        }
+        return Err(denied)
+      }
       Err(_) => return Err(unavailable)
     }
     guard node_checkpoint_review_parts(plaintext)
@@ -1375,27 +1416,7 @@ pub fn client_read_node_checkpoint_review(
     if bytes.length() > limits.max_wire_bytes {
       return Err(too_large)
     }
-    let read = node_checkpoint_reader(rows.record_reader(), access)
-    let key = @publication_host.client_checkpoint_locator_key(
-      authority_scope_cid, checkpoint_id,
-    )
-    let denied = node_effect_journal_error("CheckpointReviewDenied")
-    guard read("client_checkpoint_id_index", key) is Ok(Some(locator)) &&
-      @publication_host.read_client_checkpoint_review_original(
-        namespace_id,
-        authority_scope_cid,
-        store_binding,
-        locator,
-        read,
-        row => decode_node_effect_waiting_run(access, row),
-        Changed,
-        (bytes, nodes, depth) => {
-          access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
-        },
-        peak => access.fund_saved_task(peak),
-        before_submission=access.submission_decoder(),
-      )
-      is Ok(Some(original)) else {
+    guard selected_review(checkpoint_id) is Some(original) else {
       return Err(denied)
     }
     let artifact = match original {
@@ -1679,7 +1700,7 @@ fn client_commit_node_effect_resolution(
   let { hostKeyId, signature, } = attest(preimage)
   let mut decided = None
   let outcome = journal.commit_run_write(
-    _ => {
+    rows => {
       match
         original.prepare_configured_journal_decision(
           hostKeyId,
@@ -1691,7 +1712,16 @@ fn client_commit_node_effect_resolution(
         ) {
         Ok((answer, plan)) => {
           decided = Some(answer)
-          Some(plan)
+          if answer is @publication_host.CloseExpiredCheckpoint &&
+            original.waiting_checkpoint() is Some(checkpoint) {
+            Some(
+              retire_expired_node_checkpoint_review(
+                rows, checkpoint, plan, access,
+              ),
+            )
+          } else {
+            Some(plan)
+          }
         }
         Err(_) => {
           @node_journal.abort_write(
