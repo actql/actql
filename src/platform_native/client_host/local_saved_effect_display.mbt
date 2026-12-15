@@ -4,18 +4,19 @@ fn NativeLocalSavedEffectReview::read_saved_effect_preview(
   persisted : @checkpoint.PersistedCheckpoint,
   fields : @decode.ObjectView,
   host : NativeLocalHostConnection,
-  operations : NativeClientJournalOperationAccess,
+  reads : NativeClientJournalReadAccess,
+  publication_read : @publication_store.NativePublicationReadEntry,
 ) -> Result[String, NativeLocalAdoptionIssue] {
   guard epoch_text(fields, "review_projection_cid") ==
     Some(persisted.artifact.checkpoint.review_projection_cid) &&
     epoch_text(fields, "authoring_context_cid") is Some(authoring) else {
     return Err(Journal(CustodyLost))
   }
-  let key = match native_content_evidence_key(host, operations.reads) {
+  let key = match native_content_evidence_key(host, reads) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let original = operations.publication_read.with_read(self.store, read => {
+  let original = publication_read.with_read(self.store, read => {
     let (extent, layout) = match
       read.effect_preview_restore_construction(persisted, authoring) {
       Ok(value) => value
@@ -61,7 +62,13 @@ fn NativeLocalSavedEffectReview::saved_effect_display_preview(
     return Err(Journal(CustodyLost))
   }
   let wire = match
-    self.read_saved_effect_preview(persisted, fields, host, operations) {
+    self.read_saved_effect_preview(
+      persisted,
+      fields,
+      host,
+      operations.reads,
+      operations.publication_read,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

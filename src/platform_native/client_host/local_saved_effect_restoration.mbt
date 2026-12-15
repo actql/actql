@@ -52,6 +52,7 @@ let native_saved_restoration_control_bytes : Int64 = @execution.preparation_repr
 /// ceilings are not substituted for these actual retained wire lengths.
 pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
   self : NativeLocalSavedEffectReview,
+  approval_rows : @sqlite.NativeStoreRead,
   now : Double,
   wire_limits : @checkpoint.WireLimits,
 ) -> Result[@execution.ExecutionCapacity, NativeLocalAdoptionIssue] {
@@ -100,7 +101,19 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
       self
       .require_saved_capture_current(host, material, operations, now)
       .bind(_ => {
-        self.read_saved_effect_preview(persisted, fields, host, operations)
+        // Approval has already entered its original Journal Read. Lend that
+        // Read to the Preview instead of entering the Store a second time.
+        let publication_read = @publication_store.journal_publication_read_entry(
+          host.database,
+          approval_rows,
+        )
+        self.read_saved_effect_preview(
+          persisted,
+          fields,
+          host,
+          operations.reads,
+          publication_read,
+        )
       })
     }) {
     Ok(value) => value
