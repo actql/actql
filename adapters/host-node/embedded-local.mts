@@ -8253,7 +8253,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         policy_wire: string; policy_cid: string;
         locations: readonly Readonly<{scope_cid: string; input_cid: string}>[];
       }>;
-      const runtime = moon as typeof moon & Readonly<{
+      const runtime = moon as Readonly<{
         clientListNodeDirectModelRecovery(journal: Scoped, namespaceId: string, authorityScopeCid: string,
           after: string, limit: number): unknown;
         clientDriveNodeDirectModelRecovery(clock: object, limit: number,
@@ -8526,7 +8526,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return workspace.withCaptureScratch(work, reserve => action(
         bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
     }
-    const sourceRetirementRuntime = moon as typeof moon & Readonly<{
+    const sourceRetirementRuntime = moon as Readonly<{
       clientNewNodeSourceCaptureRetirements(enabled: boolean): object;
       clientRetireNodeSourceCapture(owner: object, key: string, release: () => Promise<void>,
         report: (cause: unknown) => void): Promise<void>;
@@ -8602,7 +8602,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       try {diagnostic('effect_capture_retirement_failed', {cause});}
       catch { /* Diagnostic delivery cannot prevent reclamation or closing the Store. */ }
     }
-    const retirementPageRuntime = moon as typeof moon & Readonly<{
+    const retirementPageRuntime = moon as Readonly<{
       clientDriveNodeEffectRetirementHoldings(holdings: readonly string[], validateSource: boolean,
         retire: (holding: string) => Promise<void>, report: (cause: unknown) => void): Promise<void>;
     }>;
@@ -8792,7 +8792,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type CheckpointRecoveryPage = Readonly<{next: string; effects: readonly CheckpointRecoveryCandidate[];
       targets: readonly CheckpointRecoveryCandidate[]; models: readonly CheckpointRecoveryCandidate[];
       waiting_reviews: readonly CheckpointRecoveryCandidate[]}>;
-    const clockRuntime = moon as typeof moon & Readonly<{
+    const clockRuntime = moon as Readonly<{
       clientNewNodeCheckpointClock(ports: Readonly<{
         utc_now: () => string; monotonic_ms: () => number; timer: EffectRetirementPorts['timer'];
         retire_models: (utc: string) => number; recover_sources: () => void;
