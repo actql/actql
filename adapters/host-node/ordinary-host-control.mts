@@ -1,5 +1,4 @@
 import {openSync, fstatSync, readSync, closeSync} from 'node:fs';
-import {createRequire} from 'node:module';
 import {resolve, relative, isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import packageCustody from './initial-control-package-custody.cjs';
@@ -14,7 +13,6 @@ type HostAssetPolicy = Readonly<{
     retainPrefix: (count: number) => void): number;
   retain_ordinary_asset_text(budget: AssetBudget, codeUnits: number): boolean;
 }>;
-let assetPolicy: HostAssetPolicy | undefined;
 
 type Configuration = Readonly<Record<PropertyKey, unknown>>;
 type Originals = Readonly<Record<typeof names[number], unknown>>;
@@ -40,6 +38,7 @@ type HostState = {
   modelSdk?: unknown;
   children: Map<object, Preparation>;
   assets: Map<string, string>;
+  assetPolicy?: HostAssetPolicy;
   assetBudget?: AssetBudget;
   closing: boolean;
   closed: boolean;
@@ -57,8 +56,8 @@ type HostControl = Readonly<{
 // sandbox, a startup provenance issuer, a numerical pool or business authority.
 const scopes = new WeakMap<object, HostState>();
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
-// Borrow the same compiled runtime as the ordinary Host in both layouts.
-const require = createRequire(import.meta.url);
+const assetRuntime = new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+  import.meta.url);
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
 const names = ['host', 'installation', 'generation', 'supplier', 'moduleLifetime'] as const;
 
@@ -142,6 +141,7 @@ async function close(state: HostState): Promise<CloseObservation> {
       if (!child.released || !child.acknowledged) return observation(state);
     }
     state.children.clear(); state.assets.clear(); state.input = state.modelSdk = undefined;
+    state.assetPolicy = undefined;
     state.closed = true; state.originals = undefined;
     return observation(state);
   });
@@ -190,6 +190,17 @@ export function beginOrdinaryHostControl(originals: Originals, input?: unknown):
   return scope;
 }
 
+export function beginOrdinaryHostControlWithAssets(originals: Originals, input?: unknown): Promise<HostControl> {
+  const scope = beginOrdinaryHostControl(originals, input);
+  const state = scopes.get(scope)!;
+  // Capture the caller input before linking the Host runtime. The module
+  // itself remains synchronous, as do asset reads after initialization.
+  return import(assetRuntime.href).then((policy: HostAssetPolicy) => {
+    state.assetPolicy = policy;
+    return scope;
+  });
+}
+
 export function isOrdinaryHostControl(scope: unknown): scope is HostControl {return scopes.has(scope as object);}
 export function assertOrdinaryHostControlCurrent(scope: object, originals: Originals) {stateFor(scope, originals);}
 export function ordinaryHostControlInput(scope: object, originals: Originals) {return stateFor(scope, originals).input!;}
@@ -204,8 +215,7 @@ export function readOrdinaryHostAsset(scope: object, originals: Originals, path:
     fail('InstalledHostAssetUnavailable');
   }
   if (state.assets.has(path)) return state.assets.get(path)!;
-  const policy = assetPolicy ??= require(
-    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js') as HostAssetPolicy;
+  const policy = state.assetPolicy ?? fail('InstalledHostAssetUnavailable');
   if (!policy.admit_ordinary_asset_entry(state.assets.size)) fail('InstalledHostAssetLimit');
   const fd = openSync(resolve(packageRoot, path), 'r');
   let primary: unknown, failed = false, output: string | undefined;
