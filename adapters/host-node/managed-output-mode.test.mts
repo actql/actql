@@ -4,10 +4,13 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
 
 const {clientNodeProjectInstalledRunCapacity, clientNodeProjectInstalledModelCapacity,
-  clientNodeCollectInstalledSourceCapacityInputs, clientNodeCollectInstalledComputeQuoteInputs} =
+  clientNodeCollectInstalledSourceCapacityInputs, clientNodeCollectInstalledComputeQuoteInputs,
+  clientNodeProjectInstalledDirectSourceOccurrence} =
   await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
     import.meta.url).href) as {
       clientNodeProjectInstalledRunCapacity(values: unknown, current: () => void): object;
+      clientNodeProjectInstalledDirectSourceOccurrence(coordinates: unknown, count: () => number,
+        index: number): object;
       clientNodeCollectInstalledComputeQuoteInputs(inputs: readonly object[]): object;
       clientNodeCollectInstalledSourceCapacityInputs(count: unknown, configured: boolean,
         prepare: () => (stage: number) => unknown, sources: () => readonly unknown[]): object;
@@ -217,4 +220,24 @@ test('installed Compute quote keeps capture order and requests the original Quer
     get capacity() {return assert.fail('The independent quote cannot borrow the Whole input capacity');}}]);
   assert.throws(whole.read, {code: 'InstalledWholeSourceRequestPreparationRequired'});
   assert.deepEqual(whole.calls, []);
+});
+
+test('installed Source occurrence validates the complete inventory before returning its selected coordinate', () => {
+  const project = clientNodeProjectInstalledDirectSourceOccurrence;
+  const positions = [[4, 2, 0, 6], [7, 3, 1, 1]];
+  let countReads = 0;
+  const count = () => {countReads++; return 2;};
+  const first = project(positions, count, 0), second = project(positions, count, 1);
+  assert.deepEqual(first, {stage: 4, input: 2, task: 0, computeTask: 6});
+  assert.deepEqual(second, {stage: 7, input: 3, task: 1});
+  assert(Object.isFrozen(first));
+  assert(Object.isFrozen(second));
+  assert.equal(countReads, 2);
+  assert.throws(() => project(undefined, () => assert.fail('Invalid inventory before count'), 0),
+    {code: 'InstalledSourcePreparationMismatch'});
+  for (const invalid of [positions.slice(0, 1), [positions[0], [7, 3, 0, 1]],
+    [positions[0], [-7, 3, 1, 1]], [positions[0], [7, 3, 1, 1.5]]]) {
+    assert.throws(() => project(invalid, count, 0), {code: 'InstalledSourcePreparationMismatch'});
+  }
+  assert.throws(() => project(positions, count, 2), {code: 'InstalledSourcePreparationMismatch'});
 });

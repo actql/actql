@@ -512,3 +512,95 @@ pub fn client_node_collect_installed_compute_quote_inputs(
     FixedArray::makei(count, i => inputs[i].execution_bytes()),
   )
 }
+
+///|
+#external
+type NodeInstalledSourceOccurrence
+
+///|
+extern "js" fn NodeInstalledCapacityValue::nonnegative_safe_integer(
+  self : Self,
+) -> Bool = "value => Number.isSafeInteger(value) && value >= 0"
+
+///|
+extern "js" fn NodeInstalledCapacityValue::is_slot(
+  self : Self,
+  slot : Int32,
+) -> Bool = "(value, slot) => value === slot"
+
+///|
+extern "js" fn NodeInstalledCapacityValue::coordinate_at(
+  self : Self,
+  slot : Double,
+) -> Self = "(value, slot) => value[slot]"
+
+///|
+extern "js" fn NodeInstalledCapacityValue::coordinate_missing(
+  self : Self,
+) -> Bool = "value => value === undefined"
+
+///|
+extern "js" fn installed_source_occurrence(
+  stage : NodeInstalledCapacityValue,
+  input : NodeInstalledCapacityValue,
+  task : NodeInstalledCapacityValue,
+) -> NodeInstalledSourceOccurrence = "(stage, input, task) => Object.freeze({stage, input, task})"
+
+///|
+extern "js" fn installed_source_occurrence_with_compute(
+  stage : NodeInstalledCapacityValue,
+  input : NodeInstalledCapacityValue,
+  task : NodeInstalledCapacityValue,
+  compute_task : NodeInstalledCapacityValue,
+) -> NodeInstalledSourceOccurrence = "(stage, input, task, computeTask) => Object.freeze({stage, input, task, computeTask})"
+
+///|
+extern "js" fn installed_source_occurrence_mismatch() -> NodeInstalledSourceOccurrence =
+  #|() => { const code = "InstalledSourcePreparationMismatch"; throw Object.assign(new Error(code), {code}); }
+
+///|
+#export_name("clientNodeProjectInstalledDirectSourceOccurrence")
+pub fn client_node_project_installed_direct_source_occurrence(
+  raw : NodeInstalledCapacityValue,
+  count : () -> Double,
+  slot : Double,
+) -> NodeInstalledSourceOccurrence {
+  guard raw.is_array() else { return installed_source_occurrence_mismatch() }
+  let coordinates = raw.items()
+  guard coordinates.length().to_double() == count() else {
+    return installed_source_occurrence_mismatch()
+  }
+  for index in 0..<coordinates.length() {
+    if !raw.has_slot(index) {
+      continue
+    }
+    let coordinate = coordinates[index]
+    guard coordinate.is_array() else {
+      return installed_source_occurrence_mismatch()
+    }
+    let values = coordinate.items()
+    guard values.length() == 4 && values[2].is_slot(index) else {
+      return installed_source_occurrence_mismatch()
+    }
+    for item in 0..<4 {
+      if coordinate.has_slot(item) && !values[item].nonnegative_safe_integer() {
+        return installed_source_occurrence_mismatch()
+      }
+    }
+  }
+  let coordinate = raw.coordinate_at(slot)
+  guard !coordinate.coordinate_missing() else {
+    return installed_source_occurrence_mismatch()
+  }
+  let values = coordinate.items()
+  if values[2].same_source_ref(values[3]) {
+    installed_source_occurrence(values[0], values[1], values[2])
+  } else {
+    installed_source_occurrence_with_compute(
+      values[0],
+      values[1],
+      values[2],
+      values[3],
+    )
+  }
+}

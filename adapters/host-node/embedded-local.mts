@@ -153,6 +153,8 @@ type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & Orig
   clientNodeProjectInstalledModelCapacity(limits: unknown, current: () => void,
     retainBudget: (budget: ModelReadBudget) => void): InstalledRunCapacity;
   clientProgramDirectSourceCoordinates?(prepared: object): unknown;
+  clientNodeProjectInstalledDirectSourceOccurrence(coordinates: unknown, count: () => number,
+    index: number): AcquisitionOccurrence;
   clientProgramInstalledEffectManagedPlanRequirements?(plan: unknown): unknown;
   clientProgramInstalledManagedRunRequirements?(prepared: object, declarations: readonly unknown[],
     queryContract: string, evidenceContract: string, transfers: readonly bigint[], executions: readonly bigint[],
@@ -191,7 +193,6 @@ type CaptureAdapter = SourceEffectInstallation & Readonly<{
   managedWholeSourceCapacity?(facts: Readonly<{preparedProgram: object; sourceSelection: unknown;
     installedContracts: unknown; serialization?: unknown}>): SourceCapacity | undefined;
 }>;
-type DirectSourceCoordinates = readonly [stage: number, input: number, task: number, computeTask: number];
 type JournalPreparationOriginal = Readonly<{
   root: string; principalId: string; journalDirectory: string; assertCurrent(): void;
 }>;
@@ -1361,22 +1362,6 @@ export function readLocalPreparationContext(originals: HostStartupOriginals) {
     throw clientOperationError('NodeLocalPreparationAdmissionUnavailable');
   }
   return context;
-}
-
-// Checked Source-slot coordinates are DATA from the original Core inventory.
-// A slot indexes Source custody; its Compute task remains a separate field.
-function installedDirectSourceCoordinates(moon: Pick<ManagedRequirementsRuntime,
-    'clientProgramDirectSourceCoordinates' | 'clientProgramAcquisitionCount'>, prepared: object) {
-  if (typeof moon.clientProgramDirectSourceCoordinates !== 'function') {
-    throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-  }
-  const coordinates = checked(moon.clientProgramDirectSourceCoordinates(prepared));
-  if (!Array.isArray(coordinates) || coordinates.length !== moon.clientProgramAcquisitionCount(prepared) ||
-      coordinates.some((value, slot) => !Array.isArray(value) || value.length !== 4 || value[2] !== slot ||
-        value.some(item => !Number.isSafeInteger(item) || item < 0))) {
-    throw clientOperationError('InstalledSourcePreparationMismatch');
-  }
-  return coordinates as readonly DirectSourceCoordinates[];
 }
 
 // Same original Source inventory serves its retained Plan and legacy purpose
@@ -3379,10 +3364,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     return {resultReadLimits, limits, frameLimits};
   }
   function directSourceOccurrence(prepared: object, index: number): AcquisitionOccurrence {
-    const value = installedDirectSourceCoordinates(moon, prepared)[index];
-    if (value === undefined) throw clientOperationError('InstalledSourcePreparationMismatch');
-    const [stage, input, task, computeTask] = value;
-    return Object.freeze({stage, input, task, ...(computeTask === task ? {} : {computeTask})});
+    if (typeof moon.clientProgramDirectSourceCoordinates !== 'function') {
+      throw clientOperationError('NodeManagedRunRuntimeUnavailable');
+    }
+    return moon.clientNodeProjectInstalledDirectSourceOccurrence(
+      checked(moon.clientProgramDirectSourceCoordinates(prepared)),
+      () => moon.clientProgramAcquisitionCount(prepared), index);
   }
   async function prepareInstalledAcquisition(input: Pick<DispatchInstallation, 'registry' | 'values' | 'fragment' | 'ordered'> &
       Readonly<{preparedProgram: unknown; requestIdentity: unknown; occurrence: AcquisitionOccurrence;

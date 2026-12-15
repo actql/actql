@@ -280,6 +280,8 @@ pub fn client_node_inspect_projection() -> NodeInspectProjection
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
+pub fn client_node_project_installed_direct_source_occurrence(NodeInstalledCapacityValue, () -> Double, Double) -> NodeInstalledSourceOccurrence
+
 pub fn client_node_project_installed_model_capacity(NodeInstalledCapacityValue, () -> Unit, (NodeInstalledModelBudget) -> Unit) -> NodeInstalledRunCapacity
 
 pub fn client_node_project_installed_run_capacity(NodeInstalledCapacityValue, () -> Unit) -> NodeInstalledRunCapacity
@@ -5790,6 +5792,8 @@ type NodeInstalledRunCapacity
 type NodeInstalledSourceCapacityInput
 
 type NodeInstalledSourceCapacityInputs
+
+type NodeInstalledSourceOccurrence
 
 type NodeModelCaptureInstallationValue
 

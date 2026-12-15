@@ -732,6 +732,8 @@ pub fn client_node_prepare_keyed_run_journal_page(@run_publication_host.ClientKe
 
 pub fn client_node_project_debug_resume_reply(String, Double, () -> NodeLocalDebugResumeDispatch, () -> Unit, () -> NodeLocalDebugResumeReply, (NodeLocalDebugResumeReply) -> NodeLocalDebugResumeDelivery, Int32, Int32, Int32) -> NodeLocalDebugResumeDelivery
 
+pub fn client_node_project_installed_direct_source_occurrence(NodeInstalledCapacityValue, () -> Double, Double) -> NodeInstalledSourceOccurrence
+
 pub fn client_node_project_installed_model_capacity(NodeInstalledCapacityValue, () -> Unit, (NodeInstalledModelBudget) -> Unit) -> NodeInstalledRunCapacity
 
 pub fn client_node_project_installed_run_capacity(NodeInstalledCapacityValue, () -> Unit) -> NodeInstalledRunCapacity
@@ -10528,6 +10530,8 @@ type NodeInstalledRunCapacity
 type NodeInstalledSourceCapacityInput
 
 type NodeInstalledSourceCapacityInputs
+
+type NodeInstalledSourceOccurrence
 
 type NodeKeyedJournalUsage
 
