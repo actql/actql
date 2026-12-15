@@ -9,6 +9,7 @@ priv struct SteppedLogicalRow[T] {
   workspace : RowWorkspace
   writer : @encode.Writer
   mut column : Int32
+  mut storage_bytes : Int64
   mut key_position : Int32
   mut phase : Int32
   mut measure : LogicalMeasureCursor?
@@ -89,6 +90,7 @@ fn[T : RowValues] start_stepped_logical_row(
     workspace,
     writer,
     column: 0,
+    storage_bytes: estimated_row_storage_bytes(names.length()),
     key_position: 0,
     phase: 0,
     measure: None,
@@ -163,7 +165,8 @@ fn[T : RowValues] advance_stepped_logical_row_impl(
       Err(Logical(issue)) => return Err(LogicalRows(issue))
       Ok((measured, reserved)) => {
         cursor.measure_reserved = reserved
-        if measured is Some(_) {
+        if measured is Some(value) {
+          cursor.storage_bytes += value.storage_bytes
           cursor.measure = None
           cursor.phase = 2
         }
@@ -201,7 +204,13 @@ fn[T : RowValues] advance_stepped_logical_row_impl(
         return Err(LogicalRows(ValueMeasure(WireMeasureFailure)))
       }
     }
-    return match reserve_logical_bytes(budget, bytes.to_int64()) {
+    return match
+      reserve_logical_root(
+        budget,
+        bytes.to_int64(),
+        None,
+        estimated_storage=Some(cursor.storage_bytes),
+      ) {
       Ok(root) => Ok(Some(root))
       Err(issue) => Err(LogicalRows(issue))
     }

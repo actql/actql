@@ -65,7 +65,13 @@ fn track_expression_root(
         return Err(ValueMeasure(e))
       }
     }
-    match reserve_logical_bytes(b, m.wire_bytes.to_int64()) {
+    match
+      reserve_logical_root(
+        b,
+        m.wire_bytes.to_int64(),
+        None,
+        estimated_storage=Some(m.storage_bytes),
+      ) {
       Ok(root) => {
         root.measurement = Some(m)
         root

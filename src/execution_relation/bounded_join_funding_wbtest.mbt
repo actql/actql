@@ -1,8 +1,9 @@
 ///|
 test "bounded Join requires exact output funding before committing a complete row" {
-  // One row root, three Number cells and three UTF-16 name units:
-  // 4 * 256 + 3 * 8 = 1048 independently charged bytes.
-  for ceiling in [1048L, 1047L] {
+  // One row container and three numeric cells; the schema owns the names.
+  let bytes = estimated_row_storage_bytes(3) +
+    3L * value_storage_coefficients.integer
+  for ceiling in [bytes, bytes - 1L] {
     let requests : Array[Int64] = []
     let (_, active, parents) = bounded_join_fixture(
       reserve=Some(bytes => {
@@ -17,7 +18,7 @@ test "bounded Join requires exact output funding before committing a complete ro
     let buffer = active.state.output.unwrap().buffer
     match finish_bounded_join_test(active) {
       Ok(output) => {
-        assert_eq(ceiling, 1048L)
+        assert_eq(ceiling, bytes)
         assert_eq(completed_row_count(output), 1)
         assert_true(completed_cell(output, 0, 0) is Some(Number(1.0)))
         assert_true(completed_cell(output, 0, 1) is Some(Number(10.0)))
@@ -26,14 +27,14 @@ test "bounded Join requires exact output funding before committing a complete ro
         assert_eq(completed_row_count(output), 1)
       }
       Err(Capture(CaptureLimit)) => {
-        assert_eq(ceiling, 1047L)
+        assert_eq(ceiling, bytes - 1L)
         assert_true(buffer.rows.is_empty())
         assert_eq(buffer.budget.retention_funded, 0L)
         assert_true(cleanup_bounded_join(active).unwrap())
       }
       _ => fail("actual before-commit Join funding must decide the row")
     }
-    assert_eq(requests[requests.length() - 1], 1048L)
+    assert_eq(requests[requests.length() - 1], bytes)
     assert_false(bounded_join_cleanup_pending(active))
     assert_true(parents.all(producer_read_available))
   }
@@ -57,7 +58,10 @@ test "bounded Join cancellation reclaims funded unpublished rows without releasi
     }
   }
   assert_true(reached)
-  assert_eq(buffer.budget.retention_funded, 1048L)
+  assert_eq(
+    buffer.budget.retention_funded,
+    estimated_row_storage_bytes(3) + 3L * value_storage_coefficients.integer,
+  )
   assert_true(@bounded.request_cancel(control))
   assert_true(
     advance_bounded_join(active, 1).unwrap() is BoundedJoinStopped(_, ..),

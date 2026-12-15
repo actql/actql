@@ -75,20 +75,24 @@ test "borrowed input root preserves live byte work and lifetime refusal" {
 }
 
 ///|
-test "general row and recursive value roots retain their original physical recipe" {
+test "owned rows and recursive values retain calibrated backing until release" {
   let (row, names) = borrowed_input_root_row()
   let growth = borrowed_input_root_growth()
   let budget = { ..test_logical_budget(100L, 100L), growth: Some(growth), }
   let root = retain_logical_row(budget, names, row).unwrap()
-  assert_eq((root.bytes, root.workspace_bytes, growth.logical), (19L, 19L, 19L))
-  assert_eq(growth.funded, 19L * (256L + 8L))
+  let row_bytes = estimated_row_storage_bytes(2) +
+    value_storage_coefficients.integer +
+    estimated_text_storage_bytes(1)
+  assert_eq((root.bytes, growth.logical, growth.measured), (19L, 0L, row_bytes))
+  assert_eq(growth.funded, row_bytes)
   release_logical_root(budget, root).unwrap()
   assert_eq(growth.logical, 0L)
   let recursive = retain_logical_value(budget, logical_literal("{\"x\":[1,2]}")).unwrap()
-  assert_true(recursive.workspace_bytes > 0L)
-  assert_eq(recursive.workspace_bytes, recursive.bytes)
+  assert_eq(recursive.workspace_bytes, 0L)
+  assert_true(recursive.estimated_storage > recursive.bytes)
+  assert_eq(growth.measured, recursive.estimated_storage)
   release_logical_root(budget, recursive).unwrap()
-  assert_eq((budget.live, growth.logical), (0L, 0L))
+  assert_eq((budget.live, growth.measured), (0L, 0L))
 }
 
 ///|

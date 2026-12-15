@@ -22,8 +22,14 @@ test "funded output root retains full semantic debit without a second body reser
   let growth = { ..borrowed_input_root_growth(), retained_outputs: Some(0L), }
   let output = funded_output_root_fixture(growth, row, names)
   assert_true(fund_output_retention(output, output.nodes, output.text))
-  // Three complete logical nodes and seven original UTF-8 text bytes.
-  assert_eq(output.retention_funded, 3L * 256L + 7L * 8L)
+  // One row container, one numeric box, and the two-code-unit Text.
+  // The schema's column names retain their logical debit only.
+  assert_eq(
+    output.retention_funded,
+    estimated_row_storage_bytes(2) +
+    value_storage_coefficients.integer +
+    estimated_text_storage_bytes(1),
+  )
   let paid = growth.funded
   let budget = { ..test_logical_budget(100L, 100L), growth: Some(growth), }
   let root = retain_funded_output_logical_row(

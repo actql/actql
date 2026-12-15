@@ -53,10 +53,14 @@ priv struct ValueBudget {
   mut external_work : Int32
   mut retention : WorkspaceGrowth?
   mut retention_funded : Int64
+  mut storage_nodes : Int32
+  mut storage_text : Int32
+  mut storage_bytes : Int64
   // Only a schema-proved reference-free managed receipt discards each payload
   // row. Semantic counters remain cumulative; this marks its physical scratch.
   mut row_scratch_start : (Int32, Int32)?
   mut row_scratch_peak : Int64
+  mut row_scratch_storage : Int64
 }
 
 ///|
@@ -75,8 +79,12 @@ fn value_budget(limits : ValueLimits) -> Result[ValueBudget, CaptureIssue] {
       external_work: 0,
       retention: None,
       retention_funded: 0L,
+      storage_nodes: 0,
+      storage_text: 0,
+      storage_bytes: 0L,
       row_scratch_start: None,
       row_scratch_peak: 0L,
+      row_scratch_storage: 0L,
     })
   }
 }
@@ -96,7 +104,11 @@ fn charge_external_value_work(b : ValueBudget, units : Int32) -> Bool {
 }
 
 ///|
-fn charge_node(b : ValueBudget, depth : Int32) -> Bool {
+fn charge_node(
+  b : ValueBudget,
+  depth : Int32,
+  storage~ : Int64? = None,
+) -> Bool {
   if depth > b.limits.max_depth ||
     b.nodes >= b.limits.max_nodes ||
     remaining_value_work(b) < 1 {
@@ -104,19 +116,31 @@ fn charge_node(b : ValueBudget, depth : Int32) -> Bool {
   }
   b.nodes += 1
   b.work += 1
+  if storage is Some(bytes) {
+    b.storage_nodes += 1
+    b.storage_bytes += bytes
+  }
   true
 }
 
 ///|
-fn charge_text(b : ValueBudget, text : String) -> Bool {
-  charge_text_issue(b, text) is None
+fn charge_text(
+  b : ValueBudget,
+  text : String,
+  accounted~ : Bool = false,
+) -> Bool {
+  charge_text_issue(b, text, accounted~) is None
 }
 
 ///|
 /// Preserve the original single UTF-8 admission and successful debit. A work
 /// diagnosis is available only when that original LimitExceeded selected the
 /// strictly smaller work allowance. Ties, malformed input and text stay generic.
-fn charge_text_issue(b : ValueBudget, text : String) -> CaptureIssue? {
+fn charge_text_issue(
+  b : ValueBudget,
+  text : String,
+  accounted~ : Bool = false,
+) -> CaptureIssue? {
   let text_remaining = b.limits.max_text_bytes - b.text
   let work_remaining = remaining_value_work(b)
   let available = Int32::min(text_remaining, work_remaining)
@@ -124,6 +148,10 @@ fn charge_text_issue(b : ValueBudget, text : String) -> CaptureIssue? {
     Ok(size) => {
       b.text += size
       b.work += size
+      b.storage_text += size
+      if !accounted {
+        b.storage_bytes += estimated_text_storage_bytes(text.length())
+      }
       None
     }
     Err(@scalar.LimitExceeded) if work_remaining < text_remaining =>
@@ -148,14 +176,22 @@ fn measure(value : @admitted.Value, depth : Int32, b : ValueBudget) -> Bool {
     @admitted.Null
     | @admitted.Boolean(_)
     | @admitted.Number(_)
-    | @admitted.Signed64(_) => return charge_node(b, depth)
+    | @admitted.Signed64(_) =>
+      return charge_node(
+        b,
+        depth,
+        storage=Some(estimated_admitted_value_storage_bytes(value)),
+      )
     _ => ()
   }
   let stack = [Read(value, depth)]
   while stack.pop() is Some(frame) {
     match frame {
       Read(value, depth) => {
-        if !(value is @admitted.JsonData(_)) && !charge_node(b, depth) {
+        let storage = estimated_admitted_value_storage_bytes(value)
+        if value is @admitted.JsonData(_) {
+          b.storage_bytes += storage
+        } else if !charge_node(b, depth, storage=Some(storage)) {
           return false
         }
         match value {
@@ -165,15 +201,15 @@ fn measure(value : @admitted.Value, depth : Int32, b : ValueBudget) -> Bool {
           | @admitted.Number(_)
           | @admitted.Signed64(_) => ()
           @admitted.Text(s) | @admitted.Date(s) | @admitted.Timestamp(s) =>
-            if !charge_text(b, s) {
+            if !charge_text(b, s, accounted=true) {
               return false
             }
           @admitted.Binary(bytes) =>
-            if !charge_text(b, @admitted.bytes_wire_text(bytes)) {
+            if !charge_text(b, @admitted.bytes_wire_text(bytes), accounted=true) {
               return false
             }
           @admitted.Decimal(d) =>
-            if !charge_text(b, d.coefficient) {
+            if !charge_text(b, d.coefficient, accounted=true) {
               return false
             }
           @admitted.Array(items) => {
@@ -206,11 +242,16 @@ fn measure(value : @admitted.Value, depth : Int32, b : ValueBudget) -> Bool {
               return false
             }
             b.nodes += count
+            b.storage_nodes += count
             b.work += count
           }
           @admitted.Reference(reference) =>
             if !@admitted.reference_available(reference) ||
-              !charge_text(b, @admitted.reference_wire(reference)) {
+              !charge_text(
+                b,
+                @admitted.reference_wire(reference),
+                accounted=true,
+              ) {
               return false
             }
         }
@@ -240,7 +281,7 @@ fn measure(value : @admitted.Value, depth : Int32, b : ValueBudget) -> Bool {
 ///|
 priv enum SteppedMeasureFrame {
   SteppedRead(@admitted.Value, Int32)
-  SteppedScalar
+  SteppedScalar(Int64)
   SteppedText(String)
   SteppedTextNext(String, Int32)
   SteppedArrayNext(@admitted.FrozenArray[@admitted.Value], Int32, Int32)
@@ -290,7 +331,8 @@ fn start_stepped_measure_result(
   let frame = match value {
     Captured(value) => SteppedRead(value, 2)
     Text(text) => SteppedText(text)
-    Null | Boolean(_) | Number(_) => SteppedScalar
+    Null | Boolean(_) | Number(_) =>
+      SteppedScalar(estimated_runtime_value_storage_bytes(value))
   }
   Some({ frames: [frame], workspace, workspace_failed: false, })
 }
@@ -313,7 +355,8 @@ fn restart_completed_stepped_measure(
     match value {
       Captured(value) => SteppedRead(value, 2)
       Text(text) => SteppedText(text)
-      Null | Boolean(_) | Number(_) => SteppedScalar
+      Null | Boolean(_) | Number(_) =>
+        SteppedScalar(estimated_runtime_value_storage_bytes(value))
     },
   )
   true
@@ -377,6 +420,7 @@ fn charge_stepped_measure_text(
     } else {
       budget.text += width
       budget.work += width
+      budget.storage_text += width
       true
     }
   })
@@ -410,7 +454,7 @@ fn step_stepped_measure_text_start(
     return false
   }
   if text.length() <= 64 {
-    charge_text(budget, text)
+    charge_text(budget, text, accounted=true)
   } else {
     push_stepped_measure(cursor, SteppedTextNext(text, 0))
   }
@@ -426,14 +470,21 @@ fn advance_stepped_measure_result(
   }
   release_slots(cursor.workspace, 1)
   let valid = match frame {
-    SteppedScalar => charge_node(budget, 2)
+    SteppedScalar(storage) => charge_node(budget, 2, storage=Some(storage))
     SteppedText(text) =>
-      charge_node(budget, 2) &&
+      charge_node(
+        budget,
+        2,
+        storage=Some(estimated_text_storage_bytes(text.length())),
+      ) &&
       step_stepped_measure_text_start(cursor, text, budget)
     SteppedTextNext(text, index) =>
       step_stepped_measure_text(cursor, text, index, budget)
     SteppedRead(value, depth) => {
-      if !(value is @admitted.JsonData(_)) && !charge_node(budget, depth) {
+      let storage = estimated_admitted_value_storage_bytes(value)
+      if value is @admitted.JsonData(_) {
+        budget.storage_bytes += storage
+      } else if !charge_node(budget, depth, storage=Some(storage)) {
         return SteppedMeasureLimit
       }
       match value {
@@ -491,6 +542,7 @@ fn advance_stepped_measure_result(
             false
           } else {
             budget.nodes += count
+            budget.storage_nodes += count
             budget.work += count
             true
           }
@@ -519,6 +571,7 @@ fn advance_stepped_measure_result(
       }
     SteppedObjectNext(items, index, depth) =>
       if @admitted.element_at(items, index) is Some((name, child)) {
+        budget.storage_bytes += estimated_text_storage_bytes(name.length())
         (
           index + 1 >= @admitted.element_count(items) ||
           push_stepped_measure(

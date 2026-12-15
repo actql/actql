@@ -2,6 +2,7 @@
 priv struct LogicalValueMeasure {
   wire_bytes : Int32
   weight : Int64
+  storage_bytes : Int64
 }
 
 ///|
@@ -26,6 +27,7 @@ priv struct LogicalMeasureCursor {
   max_nodes : Int32
   max_depth : Int32
   mut remaining : Int64
+  mut storage_bytes : Int64
   stack : Array[MeasureFrame]
   mut text : (String, Int32)?
   mut nodes : Int32
@@ -84,6 +86,7 @@ fn start_logical_measure(
     max_nodes,
     max_depth,
     remaining: max_work,
+    storage_bytes: estimated_runtime_value_storage_bytes(value),
     stack: [],
     text: None,
     nodes: 0,
@@ -154,6 +157,7 @@ fn advance_logical_measure_impl(
   if cursor.stack.pop() is Some(frame) {
     match frame {
       Read(v, depth) => {
+        cursor.storage_bytes += estimated_admitted_value_storage_bytes(v)
         // JsonData is a domain marker; logical work counts its payload once.
         // The separate wire cursor still charges the physical envelope.
         if !(v is @admitted.JsonData(_)) {
@@ -241,6 +245,7 @@ fn advance_logical_measure_impl(
         }
       ObjectNext(items, i, depth) =>
         if @admitted.element_at(items, i) is Some((key, child)) {
+          cursor.storage_bytes += estimated_text_storage_bytes(key.length())
           if !logical_measure_text(cursor, key) {
             return Err(LogicalWorkLimit)
           }
@@ -291,7 +296,13 @@ fn advance_logical_measure_impl(
   let bytes = @encode.finish_measurement(writer) catch {
     _ => return Err(WireMeasureFailure)
   }
-  Ok(Some({ wire_bytes: bytes, weight: cursor.max_work - cursor.remaining, }))
+  Ok(
+    Some({
+      wire_bytes: bytes,
+      weight: cursor.max_work - cursor.remaining,
+      storage_bytes: cursor.storage_bytes,
+    }),
+  )
 }
 
 ///|

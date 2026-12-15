@@ -23,6 +23,7 @@ priv struct LogicalRoot {
   owner : LogicalBudget
   mut bytes : Int64
   mut workspace_bytes : Int64
+  estimated_storage : Int64
   mut measurement : LogicalValueMeasure?
   mut text_capacity : Int64?
   mut released : Bool
@@ -163,7 +164,13 @@ fn retain_logical_value(
     Err(e) => return Err(e)
   }
   let bytes = m.wire_bytes.to_int64()
-  match reserve_logical_bytes(b, bytes) {
+  match
+    reserve_logical_root(
+      b,
+      bytes,
+      None,
+      estimated_storage=Some(m.storage_bytes),
+    ) {
     Ok(root) => {
       root.measurement = Some(m)
       Ok(root)
@@ -205,6 +212,7 @@ fn reserve_logical_root(
   bytes : Int64,
   text_capacity : Int64?,
   workspace_bytes~ : Int64? = None,
+  estimated_storage~ : Int64? = None,
 ) -> Result[LogicalRoot, LogicalBudgetIssue] {
   if b.failed {
     return Err(FailedLogicalBudget)
@@ -214,7 +222,7 @@ fn reserve_logical_root(
     return Err(LiveValueLimit)
   }
   let physical_bytes = workspace_bytes.unwrap_or(
-    if text_capacity is None {
+    if text_capacity is None && estimated_storage is None {
       bytes
     } else {
       0L
@@ -224,7 +232,20 @@ fn reserve_logical_root(
     b.failed = true
     return Err(InvalidRootLifetime)
   }
-  let funded = if text_capacity is Some(_) {
+  let funded = if estimated_storage is Some(storage) {
+    match b.growth {
+      Some(growth) =>
+        storage >= 0L &&
+        storage <= 9223372036854775807L - growth.measured &&
+        grow_workspace(
+          growth,
+          growth.slots,
+          growth.logical,
+          measured=Some(growth.measured + storage),
+        )
+      None => true
+    }
+  } else if text_capacity is Some(_) {
     true
   } else if workspace_bytes == Some(0L) {
     // Borrowing does not construct a generic body, but cannot revive a failed
@@ -252,6 +273,7 @@ fn reserve_logical_root(
     owner: b,
     bytes,
     workspace_bytes: physical_bytes,
+    estimated_storage: estimated_storage.unwrap_or(0L),
     released: false,
     measurement: None,
     text_capacity,
@@ -271,6 +293,7 @@ fn release_logical_root(
   root.released = true
   b.live -= root.bytes
   if b.growth is Some(growth) {
+    growth.measured -= root.estimated_storage
     match root.text_capacity {
       Some(bytes) => growth.text -= bytes
       None => growth.logical -= root.workspace_bytes

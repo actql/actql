@@ -97,7 +97,11 @@ fn start_bounded_buffer_row_charge(
     work: buffer.budget.work,
   }
   if count >= buffer.max_rows ||
-    !charge_node(buffer.budget, 1) ||
+    !charge_node(
+      buffer.budget,
+      1,
+      storage=Some(estimated_row_storage_bytes(width)),
+    ) ||
     width > buffer.budget.limits.max_nodes - buffer.budget.nodes {
     return Err(OutputCapture(CaptureLimit))
   }
@@ -153,7 +157,7 @@ fn advance_bounded_output_row_charge(
       }
       let name = @schema.reference_name(field.name)
       if name.length() <= 64 {
-        if charge_text_issue(buffer.budget, name) is Some(issue) {
+        if charge_text_issue(buffer.budget, name, accounted=true) is Some(issue) {
           return Err(OutputCapture(issue))
         }
         cursor.phase = Value
