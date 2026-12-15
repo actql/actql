@@ -186,7 +186,7 @@ function snapshotPlan(plan: DataRecord) {
   });
 }
 
-export function prepareCompletedEffectFreeRunPublication(options: unknown) {
+export function prepareCompletedEffectFreeRunPublication(options: unknown, quoteResultPayloadBytes = true) {
   options = ownedDataRecord(options);
   if (!exactKeys(options, [
     'store', 'control', 'publicationInventory', 'plan',
@@ -266,7 +266,7 @@ export function prepareCompletedEffectFreeRunPublication(options: unknown) {
       frontier = Object.freeze({...frontier,
         receipt: control.ordinaryPublicationReceiptByteBound(plan, request, plan.contractLimits)});
     }
-    capacity = completedPublicationCapacity(plan, definitions, request, attempt, bounds, frontier);
+    capacity = completedPublicationCapacity(plan, definitions, request, attempt, bounds, frontier, quoteResultPayloadBytes);
   } catch (error) {
     fail(error instanceof RangeError ? 'RunPublicationPreflightCapacityOverflow' :
       'InvalidRunPublicationPreflight', error);

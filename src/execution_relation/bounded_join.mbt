@@ -51,6 +51,7 @@ priv struct BoundedJoinState {
   mut output_recheck : @admitted.RecheckCursor?
   mut measure : SteppedValueMeasure?
   mut key_left_column : Int32
+  mut reclamation_steps : Int64
 }
 
 ///|
@@ -123,7 +124,12 @@ fn cleanup_bounded_join_state(state : BoundedJoinState) -> Bool {
   }
   state.pending = None
   if state.output is Some(output) {
-    if !reclaim_bounded_admitted_output(output, state.accepted.val) {
+    let (released, removed) = reclaim_bounded_admitted_output_counted(
+      output,
+      state.accepted.val,
+    )
+    state.reclamation_steps += removed.to_int64()
+    if !released {
       return false
     }
     state.output = None
@@ -859,6 +865,7 @@ pub fn start_bounded_join(
     output_recheck: None,
     measure: None,
     key_left_column: 0,
+    reclamation_steps: 0L,
   }
   let (session, token) = @bounded.start(
     engine,
@@ -921,6 +928,24 @@ pub fn confirm_bounded_join_stop(value : BoundedJoinExecution) -> Bool {
 /// Observe outstanding custody independently from cleanup's change result.
 pub fn bounded_join_cleanup_pending(value : BoundedJoinExecution) -> Bool {
   @bounded.cleanup_pending(value.session)
+}
+
+///|
+/// Count only removed private references while the original stopped JOIN
+/// still owns an unpublished buffer with finite cleanup ready to continue.
+pub fn bounded_join_cleanup_continuation(value : BoundedJoinExecution) -> Int64 {
+  if !@bounded.session_stopped(value.session) ||
+    value.accepted.val ||
+    !@bounded.cleanup_pending(value.session) {
+    return -1L
+  }
+  guard value.state.output is Some(output) &&
+    !output.buffer.open &&
+    output.buffer.reclaiming &&
+    !output.buffer.reading else {
+    return -1L
+  }
+  value.state.reclamation_steps
 }
 
 ///|

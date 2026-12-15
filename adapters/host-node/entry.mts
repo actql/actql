@@ -1,7 +1,7 @@
 // Standard composition entry. Callers cannot replace the runtime, installed
 // implementation factories, verification or SQL through execution options.
 import {runInstalledStrategy} from '../host-common/strategy.mjs';
-import {sourceFreePlanOriginal} from './local-values-plan.mjs';
+import {sourceFreePlanExecutionOwner, sourceFreePlanOriginal} from './local-values-plan.mjs';
 import {installStrategyContributions} from '../connectors-builtin/strategy.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
@@ -41,6 +41,7 @@ type NodeRuntime = Awaited<ReturnType<RecoveryLoader>> & EffectOptions['apply'][
   strategyHostConfigureManagedIdentity(setup: object, publishCheckedResults: boolean,
     publication: boolean, consumer: boolean, hostPolicy: boolean): boolean;
   clientProgramLocalEffectHostRuntime?(owner: unknown): object | undefined;
+  clientProgramMetersInnerJoin?(prepared: object): boolean;
 }>;
 type StandardRuntime = NodeRuntime & Parameters<typeof installStrategyContributions>[0];
 type InstallCheck = Parameters<typeof installStrategyContributions>[2];
@@ -59,7 +60,8 @@ type CapturedStrategyTarget<Runtime extends NodeRuntime> = Readonly<{
   options: unknown;
   composition: Composition<Runtime>;
   control?: EntryControl;
-  results?: Readonly<{publishCheckedResults?: boolean; publication?: Publication}>;
+  results?: Readonly<{publishCheckedResults?: boolean; publication?: Publication;
+    exactResultPayloadWriter?: boolean}>;
   cleanup?: StrategyCleanup;
 }>;
 type PublishedStrategyTarget<Runtime extends NodeRuntime> = Readonly<{
@@ -83,7 +85,7 @@ async function runCapturedStrategyTarget<Runtime extends NodeRuntime>({
   options,
   composition: {loadRuntime, install},
   control: {signal, observer, taskObservation, relationSample, taskControl} = {},
-  results: {publishCheckedResults, publication} = {},
+  results: {publishCheckedResults, publication, exactResultPayloadWriter} = {},
   cleanup: {retainPreflightCleanup, preparationHolder} = {},
 }: CapturedStrategyTarget<Runtime>) {
   signal?.throwIfAborted();
@@ -120,6 +122,9 @@ async function runCapturedStrategyTarget<Runtime extends NodeRuntime>({
   // same decoder. The installed Host validates the returned registrations.
   const installed = await install(moon, setup, checked as InstallCheck, configurations, signal);
   const originalPlan = publication === undefined ? undefined : sourceFreePlanOriginal(publication.plan as object);
+  const owner = publication === undefined ? undefined : sourceFreePlanExecutionOwner(publication.plan as object);
+  const quoteResultPayloadBytes = exactResultPayloadWriter !== true || typeof owner?.program !== 'object' ||
+    owner.program === null || moon.clientProgramMetersInnerJoin?.(owner.program) !== true;
   const observeFailure = core.publicationControl.originalClientDispatchFailureAvailable(originalPlan)
     ? (host: object) => core.publicationControl.observeOriginalClientDispatchFailure(originalPlan, host)
     : undefined;
@@ -138,7 +143,7 @@ async function runCapturedStrategyTarget<Runtime extends NodeRuntime>({
           control: facts.publicationControl,
           publicationInventory: facts.publicationInventory,
           plan: publication.plan,
-        }),
+        }, quoteResultPayloadBytes),
     },
     cleanup: {retainPreflightCleanup, preparationHolder},
   });
@@ -197,7 +202,7 @@ async function runPublishedCapturedStrategyTarget<Runtime extends NodeRuntime>({
     options,
     composition,
     control: {signal, observer, taskObservation, relationSample, taskControl},
-    results: {publishCheckedResults: true, publication},
+    results: {publishCheckedResults: true, publication, exactResultPayloadWriter: completePublication !== undefined},
     // Reuse the installed custody receiver for a setup cleanup owner only.
     // Preflight failure never constructs a Compute or publication result.
     cleanup: {retainPreflightCleanup: retainExecution, preparationHolder},

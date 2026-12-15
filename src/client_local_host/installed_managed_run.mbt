@@ -454,6 +454,8 @@ fn source_free_installed_managed_preparation_owned(
     Effect(_) =>
       @publication_host.client_standard_values_sequence_limits().max_rows
   }
+  let meter_unbounded_inner_join = owner is Pure(prepared) &&
+    @publication_host.prepared_client_meters_inner_join(prepared)
   let capacity_plan = client_local_capacity_plan(
     sequences,
     max_rows,
@@ -462,6 +464,7 @@ fn source_free_installed_managed_preparation_owned(
     // original owner; an unproved nested schema still takes the old fallback.
     scalar_values=true,
     graph=Some(graph),
+    meter_unbounded_inner_join~,
     content~,
     source_free_max_work~,
   )

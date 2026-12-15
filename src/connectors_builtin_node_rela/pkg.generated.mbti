@@ -2198,6 +2198,8 @@ pub fn client_program_logical_observation_record_state(@client_local_host.Client
 
 pub fn client_program_lower_request_published_query(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @client_source_publication.PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment, String?, Bool) -> ClientNodeReply[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source), @client_local_host.ClientRequestQueryLoweringIssue]
 
+pub fn client_program_meters_inner_join(@run_publication_host.PreparedClientProgram) -> Bool
+
 pub fn client_program_mock_seed_revision_bytes() -> Int32
 
 pub fn client_program_mock_seed_revision_for_snapshot(Bytes, Bytes?, Int32) -> Result[Bytes?, String]

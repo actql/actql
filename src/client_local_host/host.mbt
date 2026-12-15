@@ -599,8 +599,9 @@ fn prepare_client_local_configuration(
   // These two existing boundary profiles are projections of the same plan,
   // not caller-supplied alternative execution or serialization limits.
   let max_rows = match boundary_profile {
-    AdmittedRows => capacity_plan.admitted_rows
-    ExecutionRows => capacity_plan.execution.rows.max_rows
+    AdmittedRows if !capacity_plan.meters_inner_join =>
+      capacity_plan.admitted_rows
+    AdmittedRows | ExecutionRows => capacity_plan.execution.rows.max_rows
   }
   let capacity : @connector.FixedComputeCapacity = {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",

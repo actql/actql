@@ -25,6 +25,19 @@ test('preflight owns the input-CID inventory used by its narrowed derivation quo
  assert.throws(()=>(originalQuoted as unknown[]).push('mutation'),TypeError);
 });
 
+test('a measured payload defers only its byte quote while keeping publication metadata and object limits', () => {
+ const options = optionsFor(['input0']);
+ const full = prepareCompletedEffectFreeRunPublication(options).capacity;
+ const measured = prepareCompletedEffectFreeRunPublication(options, false).capacity;
+ assert.equal(full.requiredBytes - measured.requiredBytes, options.plan.outputLimits.maxWireBytes);
+ assert.equal(measured.objectCount, full.objectCount);
+ assert.equal(measured.maxObjectBytes, options.plan.contractLimits.maxWireBytes);
+ const store = {publicationCapacitySupports: (quote: typeof measured) =>
+  quote.requiredBytes <= measured.requiredBytes && quote.objectCount < measured.objectCount};
+ assert.throws(() => prepareCompletedEffectFreeRunPublication({...options, store}, false),
+  {code: 'RunPublicationCapacityUnsupported'});
+});
+
 test('malformed CID containers fail with coded preflight error; empty arrays remain valid',()=>{
  for(const value of [undefined,null,'sha256:not-an-array',{},42]){
   assert.throws(()=>prepareCompletedEffectFreeRunPublication(optionsFor(value)),{code:'InvalidRunPublicationPreflight'});

@@ -37,6 +37,7 @@ struct PreparedClientProgram {
   check_environment_cid : String
   source : @syntax.Program
   local_values_max_rows : Int32
+  local_meters_inner_join : Bool
   sequence_preparation_demand : @lower.SequencePreparationDemand
   mut local_normalization : ClientLocalNormalizationState
   full_sequences : Array[ClientFullSequence]
@@ -59,6 +60,7 @@ pub fn with_prepared_client_values_row_limit(
   Some({
     ..value,
     local_values_max_rows: max_rows,
+    local_meters_inner_join: false,
     full_sequences: [],
     task_pipeline_inputs: [],
   })
@@ -211,6 +213,12 @@ fn client_full_sequence_limits_match(
 ///|
 pub fn prepared_client_values_max_rows(value : PreparedClientProgram) -> Int32 {
   value.local_values_max_rows
+}
+
+///|
+/// Only the ordinary closed Local route may select a metered output envelope.
+pub fn prepared_client_meters_inner_join(value : PreparedClientProgram) -> Bool {
+  value.local_meters_inner_join
 }
 
 ///|
@@ -2466,6 +2474,11 @@ fn compile_effect_free_checked_client_program(
     !client_values_row_limit_supported(graph, max_rows) {
     return Err(ValuesProfileUnsupported)
   }
+  let row_inventory = if values_max_rows is None {
+    client_closed_owner_rows(owners, max_graph_work)
+  } else {
+    None
+  }
   Ok({
     graph,
     sequence_preparation_demand,
@@ -2485,11 +2498,12 @@ fn compile_effect_free_checked_client_program(
       None =>
         Int32::max(
           sequence_preparation_demand.authored_literal_rows,
-          client_closed_owner_rows(owners, max_graph_work).unwrap_or(
-            client_standard_values_sequence_limits().max_rows,
-          ),
+          row_inventory
+          .map(value => value.0)
+          .unwrap_or(client_standard_values_sequence_limits().max_rows),
         )
     },
+    local_meters_inner_join: row_inventory is Some((_, true)),
   })
 }
 

@@ -124,3 +124,107 @@ test('durable Local reports the original publication capacity refusal after reop
   else console.error(JSON.stringify({failedPublicationCapacityStateDir: directory}));
  }
 });
+
+function equalityJoinProgram({count, width, cardinality, duplicate = false, last = false, leftKeys = 100}) {
+ const keys = (as, size) => ({
+  as, values: {schema: {a: type}, rows: Array.from({length: size}, (_, a) => ({a: duplicate ? 0 : a}))},
+ });
+ const dimensions = [
+  keys('keys', leftKeys),
+  ...(leftKeys === 100 ? [] : [keys('right_keys', 100)]),
+  {as: 'numbers', values: {schema: {b: type}, rows: Array.from({length: count / 100}, (_, b) => ({b: duplicate ? 0 : b}))}},
+ ];
+ const extras = Array.from({length: width - 2}, (_, index) => `v${index}`);
+ const fields = ['a', 'b', ...extras];
+ const expand = (as, from) => ({as, from, cross_join: {
+  with: 'numbers',
+  select: {a: 'left.a', b: 'right.b', ...Object.fromEntries(extras.map(key => [key, 'right.b']))},
+ }});
+ const steps = [...dimensions, expand('l', 'keys'), expand('r', leftKeys === 100 ? 'keys' : 'right_keys'),
+  {as: 'matched', from: 'l', join: {
+  with: 'r', kind: 'inner', on: [{left: 'a', right: 'a'}, {left: 'b', right: 'b'}],
+  ...(cardinality ? {cardinality} : {}),
+  select: Object.fromEntries(fields.map(key => [key, `left.${key}`])),
+ }}];
+ if (last) steps.push({as: 'last', from: 'matched', take: {offset: count / 100 * leftKeys - 1, count: 1}});
+ return {version: 'actql/0.1', id: 'equality-join-capacity', stages: [{
+  id: 'main', inputs: {}, steps, results: {rows: {from: last ? 'last' : 'matched', fields}},
+ }], results: {answer: {from: {stage: 'main', result: 'rows'}}}};
+}
+
+async function withEqualityJoin(t, options, inspect, installation) {
+ const stateDir = await mkdtemp(join(tmpdir(), 'actql-equality-join-capacity-'));
+ let client;
+ let complete = false;
+ t.after(async () => {
+  if (!complete) t.diagnostic(JSON.stringify({failedEqualityJoinStateDir: stateDir, ...options}));
+  try {
+   if (client) await client.close();
+  } finally {
+   assertCurrent(coherence);
+  }
+  if (complete) await rm(stateDir, {recursive: true, force: true});
+ });
+ client = await open({stateDir, installation: {...installation, authorization: {observe(name, detail) {
+  if (name === 'dispatch_failed') t.diagnostic(JSON.stringify({name, detail}));
+ }}}});
+ const run = await client.start(equalityJoinProgram(options));
+ const state = await run.wait({signal: AbortSignal.timeout(120000)});
+ await inspect(run, state);
+ complete = true;
+}
+
+for (const [count, width, cardinality, last, leftKeys = 100] of [
+ [10000, 2, 'one_to_one', false],
+ [10000, 15, 'one_to_one', false],
+ [10000, 15, undefined, false],
+ [50000, 2, 'one_to_one', true],
+ // The prior Cartesian quote for these two known inputs exceeds Int32.
+ [100000, 2, 'one_to_one', true, 30],
+]) {
+ const inputs = leftKeys === 100 ? `${count} rows` : `${count / 100 * leftKeys} and ${count} input rows`;
+ test(`Local equality JOIN admits ${inputs} of width ${width} (${cardinality ?? 'no uniqueness assertion'})`, async t => {
+  await withEqualityJoin(t, {count, width, cardinality, last, leftKeys}, async (run, state) => {
+   assert.equal(state.status, 'succeeded', JSON.stringify(state));
+   if (last) {
+    assert.deepEqual(await run.result('answer').all(), [{a: leftKeys - 1, b: count / 100 - 1}]);
+    return;
+   }
+   const seen = new Set();
+   for await (const row of run.result('answer').rows()) {
+    const {a, b, ...values} = row;
+    assert.ok(Number.isInteger(a) && a >= 0 && a < 100);
+    assert.ok(Number.isInteger(b) && b >= 0 && b < count / 100);
+    assert.equal(Object.keys(values).length, width - 2);
+    assert.ok(Object.values(values).every(value => value === b));
+    assert.equal(seen.has(a * (count / 100) + b), false);
+    seen.add(a * (count / 100) + b);
+   }
+   assert.equal(seen.size, count);
+  });
+ });
+}
+
+test('Local equality JOIN still rejects duplicate keys under a one-to-one assertion', async t => {
+ await withEqualityJoin(t, {count: 100, width: 2, cardinality: 'one_to_one', duplicate: true}, async (run, state) => {
+  assert.equal(state.status, 'failed');
+  assert.equal(state.result_available, false);
+  assert.match(JSON.stringify(state.terminal_error), /duplicate|unique/iu);
+  await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+ });
+});
+
+test('Local equality JOIN refuses excessive many-to-many output during execution', async t => {
+ const retainedBytes = 96 * 1024 * 1024;
+ await withEqualityJoin(t, {count: 1000, width: 2, duplicate: true}, async (run, state) => {
+  assert.equal(state.status, 'failed', JSON.stringify(state));
+  assert.equal(state.result_available, false);
+  assert.equal(state.control.physical_stop, 'confirmed');
+  assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+  const budget = /^Budget exceeded: phase=local_managed_advance; dimension=retained_bytes; requested_delta=(\d+); remaining=(\d+); policy=(\d+); unit=logical_bytes;/u.exec(state.terminal_error.message);
+  assert.ok(budget, state.terminal_error.message);
+  assert.ok(Number(budget[1]) > Number(budget[2]));
+  assert.equal(Number(budget[3]), retainedBytes);
+  await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+ }, {requestMemory: {retainedBytes, executionBytes: 512 * 1024 * 1024}});
+});

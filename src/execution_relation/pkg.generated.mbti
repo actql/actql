@@ -311,6 +311,8 @@ pub fn bounded_interval_join_cleanup_pending(BoundedIntervalJoinExecution) -> Bo
 
 pub fn bounded_join_borrows_input(@lowering_relation.PreparedJoinKernel) -> Bool
 
+pub fn bounded_join_cleanup_continuation(BoundedJoinExecution) -> Int64
+
 pub fn bounded_join_cleanup_pending(BoundedJoinExecution) -> Bool
 
 pub fn bounded_literal_string_group_chain(GeneratedSequence) -> Bool
