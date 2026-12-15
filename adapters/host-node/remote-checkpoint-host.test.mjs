@@ -704,7 +704,7 @@ async function withTableCatalogHost(t, directory, fixture, resumeAfterAnswer, ac
   }
 }
 
-test('HTTPS expiry retires a Table capture after reopen without dispatch', async t => {
+test('HTTPS reopens the original Table Review and retires its capture after expiry without dispatch', async t => {
   t.mock.timers.enable({apis: ['Date'], now: Date.now()});
   const directory = await mkdtemp(join(scratch, 'table-expiry-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
@@ -713,23 +713,38 @@ test('HTTPS expiry retires a Table capture after reopen without dispatch', async
     checkpointTtlMs: 1000};
   await withTableCatalogHost(t, directory, {...fixture, installTable: false}, false,
     as => as('owner-token'));
-  const {ref, checkpoint} = await withTableCatalogHost(t, directory, fixture, false, async as => {
+  const {ref, checkpoint, review, bytesCid} = await withTableCatalogHost(t, directory, fixture, false, async as => {
     const submitter = await as('owner-token');
     const run = await submitter.startSource(fixture.document, {format: 'json',
       submissionRef: submitter.newSubmission({nonce: 'table-capture-expiry'})});
     await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
-    const [checkpoint] = (await (await as('reviewer-token')).checkpoints()).items;
+    const reviewer = await as('reviewer-token');
+    const [checkpoint] = (await reviewer.checkpoints()).items;
     assert.equal(checkpoint.kind, 'effect_set');
-    return {ref: run.ref, checkpoint};
+    const review = await reviewer.reviewCheckpoint(checkpoint);
+    const bytesCid = 'sha256:' + createHash('sha256').update(review.bytes).digest('hex');
+    assert.equal(review.checkpointCid, checkpoint.checkpointCid);
+    assert.equal(review.artifactCid, checkpoint.reviewProjectionCid);
+    assert.notEqual(bytesCid, review.artifactCid);
+    return {ref: run.ref, checkpoint, review, bytesCid};
   });
   const holdings = join(directory, 'state', 'publication', 'physical-holdings');
   assert.ok((await readdir(holdings)).length > 0);
   await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
+  await withTableCatalogHost(t, directory, fixture, false, async as => {
+    const reviewer = await as('reviewer-token');
+    assert.deepEqual(await reviewer.reviewCheckpoint(checkpoint, {maxBytes: review.bytes.length}), review);
+    for (const cid of [bytesCid, review.artifactCid]) {
+      await assert.rejects(reviewer.reviewCheckpoint(cid), {code: 'CheckpointReviewDenied'});
+    }
+  });
   t.mock.timers.setTime(Date.parse(checkpoint.expiresAt));
   await withTableCatalogHost(t, directory, fixture, true, async as => {
     const run = await (await as('owner-token')).attach(ref);
     assert.deepEqual(run.ref, ref);
     await waitFor(async () => ['failed', 'cancelled'].includes((await run.status()).status));
+    const reviewer = await as('reviewer-token');
+    await assert.rejects(reviewer.reviewCheckpoint(checkpoint), {code: 'CheckpointReviewUnavailable'});
   });
   assert.deepEqual(await readdir(holdings), []);
   await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});

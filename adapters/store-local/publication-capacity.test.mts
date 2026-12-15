@@ -30,6 +30,8 @@ test('per-kind publication quote accepts exact and rejects one-byte-short Store 
   const before = store.status();
   assert.equal(store.publicationCapacitySupports(quote), true);
   assert.equal(store.publicationCapacitySupports({...quote,requiredBytes: quote.requiredBytes + 1}), false);
+  assert.equal(store.publicationCapacitySupports({...quote, objectCount: quote.objectCount + 1}), false);
+  assert.equal(store.publicationCapacitySupports({...quote, maxObjectBytes: quote.maxObjectBytes + 1}), false);
   assert.deepEqual(store.status(), before, 'preflight does not issue or consume reservation');
   const retainedCid = `sha256:${createHash('sha256').update('x').digest('hex')}`;
   await store.putSemantic('x', retainedCid);

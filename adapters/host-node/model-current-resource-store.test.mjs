@@ -71,8 +71,12 @@ test('original Model origin and Resource comparison use the selected document an
     assert.throws(() => selectOriginalInferResourceCodecAcquisition(foreign, originalOwner, definitionCid),
       {code: 'InferOriginalMetadataAcquisitionUnavailable'});
   }
-  assert.throws(() => selectOriginalInferStoreBootstrapAcquisition(acquisition, 'model-other', definitionCid),
-    {code: 'InferOriginalMetadataAcquisitionUnavailable'});
+  for (const [ownerId, referencedDefinition] of [
+    ['model-other', definitionCid], [originalOwner, cid('9')],
+  ]) {
+    assert.throws(() => selectOriginalInferStoreBootstrapAcquisition(acquisition, ownerId, referencedDefinition),
+      {code: 'InferOriginalMetadataAcquisitionUnavailable'});
+  }
   assert.throws(() => selectOriginalInferResourceCodecAcquisition(acquisition, originalOwner, cid('9')),
     {code: 'InferOriginalMetadataAcquisitionUnavailable'});
   assert.equal(f.operation.originalParkedReadCapacityAvailable(park, 7000n, 3000n), true);

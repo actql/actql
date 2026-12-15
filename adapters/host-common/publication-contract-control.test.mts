@@ -2,13 +2,12 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import test from 'node:test';
-import type {TestContext} from 'node:test';
 import type {AddressInfo} from 'node:net';
 import type {completedPublicationCapacity} from './publication-capacity.mjs';
 import type {ManagedFailure} from './managed-failure.mjs';
 import fs from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
-import {link, mkdir, mkdtemp, readdir, readFile, rm} from 'node:fs/promises';
+import {mkdtemp, readdir, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parse} from 'acorn';
@@ -298,33 +297,6 @@ test('native publication bodies retain byte capacity and cold actual-wire admiss
   await assert.rejects(store.readPublicationContract(contracts[0].identity,contracts[0].name),
     {code:'InvalidDeliveryAttemptIndex'});
   assert.equal(admissions,5,'a mismatched selected original does not inherit another body\'s identity');
-});
-
-test('native publication metadata is not duplicated by a mixed legacy group', async t => {
-  const control = runtimeCore(moon).publicationControl;
-  const invocation = control.seal('run_invocation',JSON.stringify({version:'actql-run-invocation/0.1',
-    invocation_template_cid:cid('1'),observation_set_cid:cid('2')}),limits);
-  const record = control.seal('publication_record',JSON.stringify({version:'actql-publication-record/0.1',
-    publication_attempt_cid:cid('3'),sequence:0,state:'preparing',cleanup_owner_cids:[],
-    observed_at:'2026-09-18T00:00:00.000Z'}),limits);
-  const directory = await mkdtemp(join(tmpdir(),'actql-publication-native-mixed-'));
-  let store: Store | undefined;
-  t.after(async () => { if (store !== undefined) await store.close(); await rm(directory,{recursive:true}); });
-  store = await openLocalPublicationStore({directory,storeAuthorityCid:cid('5'),capacityBytes:1048576,
-    maxObjectBytes:65536,maxObjects:3,maxContractNodes:4096,maxContractDepth:64},control);
-  await store.putOriginalPublicationContracts([invocation]);
-  // Construct a real legacy file original; an all-native group stays native.
-  await store.putSemantic(record.wire, record.identity);
-  await store.putPublicationContracts([invocation,record].map(({name,wire}) => ({name,wire})));
-  assert.equal(store.status().objectCount,2,'a mixed file/native group retains each original representation once');
-  const stored = await store.putOriginalPublicationContracts([invocation,record]);
-  assert.deepEqual(stored.map(value=>value.semanticCid),[invocation.identity,record.identity]);
-  assert.equal(store.status().objectCount,2);
-  assert.equal((await readdir(join(directory,'contracts'))).length,1);
-  assert.equal((await readdir(join(directory,'objects'))).length,1);
-  for (const contract of [invocation,record]) {
-    assert.equal((await store.readPublicationContract(contract.identity,contract.name)).wire,contract.wire);
-  }
 });
 
 test('publication originals preserve owner identity and captured issuance bounds', () => {
@@ -745,105 +717,6 @@ function publicationStartOptions(control: Control, store: PublicationOptions['st
     signal,
   };
 }
-
-async function logicalDeliveryStore(t: TestContext, control: Control) {
-  const scratch = new URL('../../_build/local-delivery-tests/', import.meta.url);
-  await mkdir(scratch, {recursive: true});
-  const directory = await mkdtemp(new URL('store-', scratch).pathname);
-  const configuration = {directory, storeAuthorityCid: cid('a'),
-    capacityBytes: 1024 * 1024, maxObjectBytes: limits.maxWireBytes,
-    maxObjects: 100, maxContractNodes: limits.maxNodes,
-    maxContractDepth: limits.maxDepth};
-  const stores: Store[] = [];
-  const reopen = async () => {
-    const store = await openLocalPublicationStore(configuration, control);
-    stores.push(store);
-    return store;
-  };
-  t.after(async () => {
-    for (const store of stores) await store.close();
-    await rm(directory, {recursive: true, force: true});
-  });
-  return {directory, reopen, store: await reopen()};
-}
-
-function logicalDeliveryRequest(control: Control, maxUses = 1) {
-  const root = deliveryRoot(control);
-  const policy = {resultNames: ['answer'], formats: ['json', 'jsonl'],
-    principalId: 'principal', purpose: 'download', dataCeilingCid: cid('1'),
-    maxBytes: 4096, maxUses, expiresAt: '2026-09-19T00:00:00.000Z',
-    authorizationContextCid: cid('2'), egressAdmissionCid: cid('3')};
-  const grant = control.issueResultReadGrant(root.index, root.manifest, policy, limits);
-  const attempt = (seconds: number) =>
-    control.issueDeliveryAttempt(root.index, root.manifest, grant, {
-      resultName: 'answer', format: 'json', attemptId: 'logical-attempt',
-      requestedAt: `2026-09-18T01:00:0${seconds}.000Z`,
-    }, limits);
-  return {...root, policy, grant, attempt};
-}
-
-test('Local delivery logical keys keep scope Run principal purpose and Result independent',
-  async t => {
-    const control = runtimeCore(moon).publicationControl;
-    const request = logicalDeliveryRequest(control);
-    const {store} = await logicalDeliveryStore(t, control);
-    const change = (contract: Contract, fields: object) => {
-      const body = {...JSON.parse(contract.wire), ...fields};
-      delete body[contract.identityField];
-      return control.seal(contract.name, JSON.stringify(body), limits);
-    };
-    const original = request.attempt(0);
-    await store.createDeliveryAttempt(original.wire, request.grant.wire);
-    for (const field of ['namespace', 'scope', 'run', 'principal', 'purpose', 'result']) {
-      const resultName = field === 'result' ? 'other' : 'answer';
-      const runCid = field === 'run' ? cid('e') : cid('9');
-      const manifest = change(request.manifest, {run_definition_cid: runCid,
-        results: {[resultName]: JSON.parse(request.artifact.wire)}});
-      const index = change(request.index, {run_definition_cid: runCid,
-        result_manifest_cid: manifest.identity,
-        namespace_id: field === 'namespace' ? 'other' : 'namespace',
-        authority_scope_cid: field === 'scope' ? cid('e') : cid('a')});
-      const grant = control.issueResultReadGrant(index, manifest, {...request.policy,
-        resultNames: [resultName], principalId: field === 'principal' ? 'other' : 'principal',
-        purpose: field === 'purpose' ? 'other' : 'download'}, limits);
-      const issue = (seconds: number) => control.issueDeliveryAttempt(index, manifest, grant,
-        {resultName, format: 'json', attemptId: 'logical-attempt',
-          requestedAt: `2026-09-18T01:00:0${seconds}.000Z`}, limits);
-      const first = issue(0);
-      assert.equal((await store.createDeliveryAttempt(first.wire, grant.wire)).created,
-        true, field);
-      const repeat = await store.createDeliveryAttempt(issue(1).wire, grant.wire);
-      assert.equal(repeat.created, false, field);
-      assert.deepEqual(repeat.attempt, JSON.parse(first.wire), field);
-    }
-  });
-
-test('Local delivery refuses preexisting ambiguous logical attempts without rewriting them',
-  async t => {
-    const control = runtimeCore(moon).publicationControl;
-    const request = logicalDeliveryRequest(control, 2);
-    const {store, directory, reopen} = await logicalDeliveryStore(t, control);
-    // Reproduce the previous writer's two valid CID-keyed entries. Do not invent
-    // a migration rule that guesses which record/exposure owns this request.
-    await store.putPublicationContract('result_read_grant', request.grant.wire);
-    const paths = [];
-    for (const seconds of [0, 1]) {
-      const attempt = request.attempt(seconds);
-      await store.putPublicationContract('delivery_attempt', attempt.wire);
-      const target = join(directory, 'deliveries', attempt.identity.slice(7));
-      await mkdir(target);
-      const path = join(target, 'attempt.json');
-      await link(join(directory, 'contracts', `${attempt.identity.slice(7)}.json`), path);
-      paths.push([path, await readFile(path)]);
-    }
-    await store.close();
-    // Dedicated pre-index layout, not mutation behind a live complete index.
-    await rm(join(directory, 'delivery-attempts.sqlite3'));
-    await rm(join(directory, 'delivery-attempts-index.json'));
-    await assert.rejects(reopen(), {code: 'AmbiguousDeliveryAttemptLookup'});
-    assert.equal((await readdir(join(directory, 'deliveries'))).length, 2);
-    for (const [path, bytes] of paths) assert.deepEqual(await readFile(path), bytes);
-  });
 
 test('installed publication control uses the portable contract owner', () => {
   const control = runtimeCore(moon).publicationControl;

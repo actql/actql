@@ -19,7 +19,7 @@ import type {createLocalReadAuthorizations} from './local-result-authorization.m
 import type {createClientHttpHandler} from './client-http.mjs';
 import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 
-const {directory, entrance, phase, exitAfterStartCommit, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, damagedAttemptId, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, exitAfterStartCommit, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, damagedAttemptId, missingGrant, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
   exitAfterStartCommit?: true;
   completion?: 'commit' | 'fail' | 'lost-reply'; failedReadCommitLoss?: true; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
@@ -30,6 +30,7 @@ const {directory, entrance, phase, exitAfterStartCommit, completion, failedReadC
   missingRunRecord?: true;
   unsupportedWrite?: string;
   replayFormats?: true;
+  missingGrant?: true;
   invalidOperationInput?: {name: string; program: Parameters<Awaited<ReturnType<typeof connect>>['start']>[0]; parameters: Record<string, unknown>; validParameters?: Record<string, unknown>};
   output: string; ref?: WireRunRef; attemptId?: string; damagedAttemptId?: string; submissionRef?: WireSubmissionRef;
 };
@@ -282,16 +283,19 @@ function admissions() {
         CAST(usage_row.body AS TEXT) AS usage
       FROM actql_records AS member JOIN actql_records AS attempt
         ON attempt.namespace = 'publication_contract' AND attempt.record_key = CAST(member.body AS TEXT)
-      JOIN actql_records AS grant_row ON grant_row.namespace = 'publication_contract'
+      LEFT JOIN actql_records AS grant_row ON grant_row.namespace = 'publication_contract'
         AND grant_row.record_key = json_extract(CAST(attempt.body AS TEXT), '$.result_read_grant_cid')
       JOIN actql_records AS usage_row ON usage_row.namespace = 'result_read_grant_usage'
-        AND usage_row.record_key = grant_row.record_key
+        AND usage_row.record_key = json_extract(CAST(attempt.body AS TEXT), '$.result_read_grant_cid')
       WHERE member.namespace = 'delivery_attempt' ORDER BY member.record_key`).all();
     const count = database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'delivery_attempt'").get()?.n;
     assert.equal(rows.length, count);
     const definitions = database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get()?.n;
-    return {rows: rows.map(row => ({attempt: JSON.parse(String(row.attempt)), grant: JSON.parse(String(row.grant)),
-      usage: JSON.parse(String(row.usage))})), definitions};
+    const saved = rows.map(row => ({attempt: JSON.parse(String(row.attempt)),
+      grant: row.grant === null ? null : JSON.parse(String(row.grant)), usage: JSON.parse(String(row.usage))}));
+    assert.deepEqual(saved.filter(row => row.grant === null).map(row => row.attempt.attempt_id),
+      missingGrant ? [damagedAttemptId] : []);
+    return {rows: saved, definitions};
   } finally {database.close();}
 }
 
@@ -366,7 +370,8 @@ try {
   else {
     const [key, cert] = await Promise.all(['host.key', 'host.crt'].map(name => readFile(join(directory, name))));
     setDefaultCACertificates([...trust, cert.toString('utf8')]);
-    host = await openInstalledRemoteHttpHost({...installation, authenticate: () => principalId});
+    host = await openInstalledRemoteHttpHost({...installation,
+      authenticate: token => token === 'Bearer foreign-principal-token' ? `${principalId}-foreign` : principalId});
     server = createServer({key, cert}, (request, response) => {
       operations++;
       if (dropStatus && request.url?.endsWith('/status')) {
@@ -759,6 +764,23 @@ try {
       });
     }
     const second = await result.deliveryAttempt(attemptId);
+    if (failedReadCommitLoss) {
+      const missing = 'unopened-delivery-attempt';
+      assert.deepEqual(await result.deliveryAttempt(missing), {kind: 'not_found'});
+      if (endpoint !== undefined) {
+        const lookup = new URL('actql/client/0.1/delivery-attempt', endpoint);
+        for (const selected of [attemptId, missing]) {
+          const response = await fetch(lookup, {
+            method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer foreign-principal-token'},
+            body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', consentRefs: [], runners: []},
+              ref, resultName: 'answer', attemptId: selected}),
+            signal: AbortSignal.timeout(10000),
+          });
+          assert.deepEqual({status: response.status, body: await response.json()},
+            {status: 403, body: {code: 'ClientConnectionDenied'}});
+        }
+      }
+    }
     const status = (await run.status()).status;
     assert.deepEqual(admissions(), before);
     const records = deliveryRecords();
@@ -915,8 +937,16 @@ try {
       assert.equal(saved.rows[0].usage.use_count, 1);
       assert.deepEqual(saved.rows[0].usage.delivery_attempt_cids, [observed.attempt.delivery_attempt_cid]);
       assert.equal((await run.status()).status, 'succeeded');
+      const records = deliveryRecords();
+      const prior = records.get(JSON.stringify(['publication_contract', observed.record.prior_record_cid]));
+      assert(typeof prior?.body === 'string');
+      const streamed = JSON.parse(Buffer.from(prior.body, 'hex').toString('utf8'));
+      assert.equal(prior.revision, 0);
+      assert.equal(streamed.state, 'streaming');
+      assert.equal(streamed.sequence, 0);
+      assert.equal(streamed.delivery_attempt_cid, observed.attempt.delivery_attempt_cid);
       await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId, observed,
-        admissions: saved, counters: {lost, readers, physicalStarts}}));
+        admissions: saved, records: [...records.values()], counters: {lost, readers, physicalStarts}}));
     } else if (completion !== undefined) {
       const reader = result.rows();
       completionAttempt = reader.attemptId;

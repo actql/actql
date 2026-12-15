@@ -3819,6 +3819,289 @@ fn reopen_native_result_staging_test_store(
 }
 
 ///|
+test "combined Journal refuses a changed publication contract and rolls back neighbouring rows" {
+  let capacity = 4096L
+  let (store, database, state, authority, fixture, library, root) = native_result_staging_test_store(
+    "combined-contract-collision", capacity,
+  )
+  let output_root = store.root.private_ownership().unwrap()
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 4096,
+    depth: 32,
+  }
+  let preparation = native_completed_publication_fixture(fixture, limits)
+  let view = preparation.finish_view().unwrap()
+  let request = @publication.project_publication_request_context(
+    fixture.request,
+  ).unwrap()
+  let plan = preparation
+    .prepare_store_commit_rows(
+      view,
+      [fixture.schema_wire],
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    .unwrap()
+    .prepare_committed_publication(
+      request,
+      native_payload_cid("combined-contract-collision"),
+      limits,
+    )
+    .unwrap()
+  let (head_key, head_body) = plan.head_row()
+  let contract_namespace = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  let contracts : Array[(String, Bytes)] = []
+  plan
+  .visit_store_rows(issue => issue, (namespace_name, key, body) => {
+    if namespace_name == contract_namespace {
+      contracts.push((key, body))
+    }
+    Ok(())
+  })
+  .unwrap()
+  assert_true(contracts.length() > 2)
+  let (first_key, _) = contracts[0]
+  let (reused_key, reused_body) = contracts[1]
+  let (selected_key, selected_body) = contracts[contracts.length() - 1]
+  assert_true(first_key != selected_key && reused_key != selected_key)
+  let unrelated_key = native_payload_cid("unselected-contract")
+  let unrelated_body = @utf8.encode("not a publication contract")
+  let changed_body = Bytes::make(selected_body.length(), b'!')
+  database.begin_journal_write().unwrap()
+  database.insert(contract_namespace, selected_key, changed_body).unwrap()
+  |> ignore
+  database.insert(contract_namespace, reused_key, reused_body).unwrap()
+  |> ignore
+  database.insert(contract_namespace, unrelated_key, unrelated_body).unwrap()
+  |> ignore
+  database.commit_journal_write().unwrap()
+  database.begin_journal_write().unwrap()
+  assert_true(
+    store.with_write(write => {
+      store.apply_committed_publication_rows(write, plan)
+    })
+    is Err(StateCollision),
+  )
+  assert_true(database.read(contract_namespace, first_key) is Ok(_))
+  database.rollback_journal_write().unwrap()
+  assert_true(
+    database.read(contract_namespace, first_key) is Err(@sqlite.NotFound),
+  )
+  assert_eq(
+    database.read(contract_namespace, selected_key).unwrap().body,
+    changed_body,
+  )
+  assert_true(
+    database.read(@publication.PUBLICATION_STORE_INDEX_NAMESPACE, head_key)
+    is Err(@sqlite.NotFound),
+  )
+  assert_eq(
+    database.read(contract_namespace, unrelated_key).unwrap().body,
+    unrelated_body,
+  )
+  database.begin_journal_write().unwrap()
+  database
+  .remove_exact(contract_namespace, selected_key, 0L, changed_body)
+  .unwrap()
+  database.insert(contract_namespace, selected_key, selected_body).unwrap()
+  |> ignore
+  database.commit_journal_write().unwrap()
+  database.begin_journal_write().unwrap()
+  assert_true(
+    store.with_write(write => {
+      store.apply_committed_publication_rows(write, plan)
+    })
+    is Ok(true),
+  )
+  database.commit_journal_write().unwrap()
+  preparation.release_view(view).unwrap()
+  assert_true(store.close().unwrap())
+  database.close_checked().unwrap()
+  let (reopened, cold) = reopen_native_result_staging_test_store(
+    library, root, state, output_root, authority, capacity,
+  )
+  assert_eq(
+    cold.read(@publication.PUBLICATION_STORE_INDEX_NAMESPACE, head_key).unwrap().body,
+    head_body,
+  )
+  for contract in contracts {
+    let (key, body) = contract
+    let row = cold.read(contract_namespace, key).unwrap()
+    assert_eq((row.revision, row.body), (0L, body))
+  }
+  let unrelated = cold.read(contract_namespace, unrelated_key).unwrap()
+  assert_eq((unrelated.revision, unrelated.body), (0L, unrelated_body))
+  assert_true(reopened.close().unwrap())
+  cold.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
+test "combined Journal admits only one attempt for a single-use delivery grant" {
+  let label = "combined-delivery-grant"
+  let capacity = 4096L
+  let (store, database, state, authority, fixture, library, root) = native_result_staging_test_store(
+    label, capacity,
+  )
+  let output_root = store.root.private_ownership().unwrap()
+  let request = private_result_test_request(fixture, label)
+  let body = @run_host.encode_client_local_read_evidence_body(
+    @run_host.client_request_identity_record_wire(request).unwrap(),
+    "{}",
+    "{}",
+    "{}",
+  ).unwrap()
+  let evidence_cid = native_payload_cid("{}")
+  let identity = @publication.publication_contract_identity
+  let grant = @publication.issue_result_read_grant(
+    fixture.index,
+    fixture.manifest,
+    ["answer"],
+    ["jsonl"],
+    "principal",
+    "download",
+    evidence_cid,
+    64,
+    1,
+    "2026-09-21T00:00:00.000Z",
+    evidence_cid,
+    evidence_cid,
+    65536,
+    512,
+    16,
+  ).unwrap()
+  let at = "2026-09-20T01:00:00.000Z"
+  let issue = id => {
+    let attempt = @publication.issue_delivery_attempt(
+      fixture.index,
+      fixture.manifest,
+      grant,
+      "answer",
+      "jsonl",
+      id,
+      at,
+      65536,
+      512,
+      16,
+    ).unwrap()
+    let streaming = @publication.issue_delivery_start_record(
+      attempt, at, 65536, 512, 16,
+    ).unwrap()
+    (attempt, streaming)
+  }
+  let first_id = label + "-first"
+  let contender_id = label + "-contender"
+  let (first, first_streaming) = issue(first_id)
+  let (contender, contender_streaming) = issue(contender_id)
+  let usage_namespace = @publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE
+  let grant_cid = identity(grant)
+  let claim = (db : @sqlite.Database, attempt) => {
+    let previous = match db.read(usage_namespace, grant_cid) {
+      Ok(row) => Some((row.revision, row.body))
+      Err(@sqlite.NotFound) => None
+      Err(_) => abort("could not read delivery grant")
+    }
+    @publication.prepare_first_delivery_grant_use(
+      grant, attempt, previous, 65536, 512, 16,
+    )
+  }
+  let stage = (db : @sqlite.Database, id, attempt, streaming, planned_usage) => {
+    db.begin_journal_write().unwrap()
+    let write = db.enter_store_operation(None).unwrap()
+    let result = @publication.stage_publication_store_first_delivery(
+      (@publication.delivery_attempt_storage_key(id), body),
+      grant,
+      attempt,
+      streaming,
+      planned_usage,
+      (table, key, previous, wire) => {
+        match previous {
+          None => write.insert(table, key, wire)
+          Some(revision) => write.compare_exchange(table, key, revision, wire)
+        }
+      },
+      @sqlite.Collision,
+    )
+    match result {
+      Ok(_) => db.commit_journal_write().unwrap()
+      Err(_) => db.rollback_journal_write().unwrap()
+    }
+    result
+  }
+  let first_claim = claim(database, first).unwrap()
+  let stale_claim = claim(database, contender).unwrap()
+  assert_eq(first_claim.0, None)
+  assert_eq(stale_claim.0, None)
+  stage(database, first_id, first, first_streaming, first_claim).unwrap()
+  let usage = database.read(usage_namespace, grant_cid).unwrap()
+  assert_eq(usage.revision, 0L)
+  assert_eq(
+    usage.body,
+    @utf8.encode(@publication.delivery_grant_usage_claim_wire(first_claim.1)),
+  )
+  let contender_key = @publication.delivery_attempt_storage_key(contender_id)
+  let check_contender = (db : @sqlite.Database) => {
+    for
+      (namespace_name, key) in [
+        (@publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE, contender_key),
+        (
+          @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
+          contender_key,
+        ),
+        (@publication.PUBLICATION_STORE_CONTRACT_NAMESPACE, identity(contender)),
+        (
+          @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+          identity(contender),
+        ),
+      ] {
+      assert_true(db.read(namespace_name, key) is Err(@sqlite.NotFound))
+    }
+    let current = db.read(usage_namespace, grant_cid).unwrap()
+    assert_eq(current.revision, usage.revision)
+    assert_eq(current.body, usage.body)
+  }
+  assert_true(
+    stage(database, contender_id, contender, contender_streaming, stale_claim)
+    is Err(@sqlite.Collision),
+  )
+  assert_true(
+    claim(database, contender)
+    is Err(@publication.GrantUseRefused(DeliveryGrantUsageExhausted)),
+  )
+  assert_true(
+    claim(database, first) is Err(@publication.PreviouslyClaimedGrantUse),
+  )
+  check_contender(database)
+  assert_true(store.close().unwrap())
+  database.close_checked().unwrap()
+
+  let (reopened, database) = reopen_native_result_staging_test_store(
+    library, root, state, output_root, authority, capacity,
+  )
+  assert_true(
+    claim(database, contender)
+    is Err(@publication.GrantUseRefused(DeliveryGrantUsageExhausted)),
+  )
+  check_contender(database)
+  let stored = database
+    .read(
+      @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+      identity(first),
+    )
+    .unwrap()
+  assert_eq(stored.revision, 0L)
+  assert_eq(
+    stored.body,
+    @utf8.encode(@publication.publication_contract_json(first_streaming)),
+  )
+  assert_true(reopened.close().unwrap())
+  database.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
 #borrow(path)
 extern "C" fn open_published_test_payload(path : Bytes, flags : Int32) -> Int32 = "open"
 
@@ -4333,4 +4616,194 @@ test "sealed Result verification during recovery stops at a later cancellation w
   assert_true(store.close().unwrap())
   database.close_checked().unwrap()
   state.close().unwrap()
+}
+
+///|
+fn assert_native_publication_deletion_marker_close(fault : Bool?) -> Unit raise {
+  let label = match fault {
+    Some(false) => "refused"
+    Some(true) => "lost-reply"
+    None => "normal"
+  }
+  let (store, authority, library, root) = native_payload_fixture(
+    "original-publication-deletion-fence-" + label,
+    128L,
+  ).unwrap()
+  let run = native_payload_cid("expiring-publication")
+  let sibling = native_payload_cid("unrelated-publication")
+  let selected = @run_host.local_sdk_delivery_deletion_fence_coordinates(
+    "local", authority, run,
+  ).unwrap()
+  let other = @run_host.local_sdk_delivery_deletion_fence_coordinates(
+    "local", authority, sibling,
+  ).unwrap()
+  let key = selected.target()
+  let pending = selected.body(false)
+  let retired = selected.body(true)
+  let point : (@sqlite.Database, @run_host.ClientJournalPhysicalKey, Int32) -> Result[
+    @run_host.ClientJournalPhysicalRow?,
+    @sqlite.NativeSqliteIssue,
+  ] = (db, target, limit) => {
+    match
+      db.read_with_body_limit(
+        target.namespace_name,
+        target.key,
+        limit.to_int64(),
+      ) {
+      Ok(row) =>
+        Ok(Some({ key: target.key, revision: row.revision, body: row.body, }))
+      Err(@sqlite.NotFound) => Ok(None)
+      Err(issue) => Err(issue)
+    }
+  }
+  let current = () => Ok(())
+  let prepare = (
+    db : @sqlite.Database,
+    selected_key : String,
+    step : @delivery.LocalSDKDeliveryDeletionWrite,
+  ) => {
+    @delivery.prepare_local_sdk_delivery_deletion_write(
+      "local",
+      authority,
+      run,
+      selected_key,
+      step,
+      (target, limit) => point(db, target, limit),
+      current,
+    )
+  }
+  let available = (
+    original : @run_host.LocalSDKDeliveryDeletionFence,
+    db : @sqlite.Database,
+  ) => {
+    original.require_available(
+      (target, limit) => point(db, target, limit),
+      current,
+      @sqlite.Busy,
+      @sqlite.Collision,
+    )
+  }
+
+  let unrelated = other.target()
+  let assert_unrelated = fn(db : @sqlite.Database) raise {
+    if fault is None {
+      assert_true(available(other, db) is Ok(_))
+      return
+    }
+    let sibling = db.read(unrelated.namespace_name, unrelated.key).unwrap()
+    assert_eq(sibling.revision, 0L)
+    assert_eq(sibling.body, other.body(false))
+  }
+  assert_true(available(selected, store.database) is Ok(_))
+  assert_true(
+    prepare(store.database, other.target().key, @delivery.BeginDeletion)
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    prepare(store.database, key.key, @delivery.FinishDeletion)
+    is Err(ChangedOriginal),
+  )
+  store.database.begin_journal_write().unwrap()
+  if fault is Some(_) {
+    store.database
+    .insert(unrelated.namespace_name, unrelated.key, other.body(false))
+    .unwrap()
+    |> ignore
+  }
+  let start = prepare(store.database, key.key, @delivery.BeginDeletion)
+    .unwrap()
+    .unwrap()
+  assert_eq(start.counts(), (0, 1))
+  let begin = start.mutation_at(0).unwrap()
+  assert_eq(begin.target.namespace_name, key.namespace_name)
+  assert_eq(begin.target.key, key.key)
+  assert_eq(begin.expected_revision, None)
+  assert_eq(begin.body, pending)
+  store.database
+  .insert(begin.target.namespace_name, begin.target.key, begin.body)
+  .unwrap()
+  |> ignore
+  store.database.commit_journal_write().unwrap()
+  assert_true(store.close().unwrap())
+
+  let cold = open_store(library, root, authority, 128L, 8L, 65536L).unwrap()
+  let original = cold.database.read(key.namespace_name, key.key).unwrap()
+  assert_eq(original.revision, 0L)
+  assert_eq(original.body, pending)
+  assert_true(
+    prepare(cold.database, key.key, @delivery.BeginDeletion) is Ok(None),
+  )
+  assert_true(available(selected, cold.database) is Err(@sqlite.Busy))
+  assert_unrelated(cold.database)
+  cold.database.begin_journal_write().unwrap()
+  let finish = prepare(cold.database, key.key, @delivery.FinishDeletion)
+    .unwrap()
+    .unwrap()
+  assert_eq(finish.counts(), (1, 1))
+  let guard_row = finish.guard_at(0).unwrap()
+  assert_eq(guard_row.namespace_name, key.namespace_name)
+  assert_eq(guard_row.row.key, key.key)
+  assert_eq(guard_row.row.revision, original.revision)
+  assert_eq(guard_row.row.body, original.body)
+  let completion = finish.mutation_at(0).unwrap()
+  assert_eq(completion.target.key, key.key)
+  assert_eq(completion.expected_revision, Some(original.revision))
+  assert_eq(completion.body, retired)
+  cold.database
+  .compare_exchange(key.namespace_name, key.key, original.revision, retired)
+  .unwrap()
+  |> ignore
+  match fault {
+    None => cold.database.commit_journal_write().unwrap()
+    Some(applied) => {
+      terminal_test_fail_commit(cold.database, 0, applied)
+      let refusal = cold.database.commit_journal_write().unwrap_err()
+      if applied {
+        assert_true(refusal.outcome is @sqlite.CommitUnknown)
+      } else {
+        assert_true(refusal.outcome is @sqlite.CommitNotApplied)
+        match cold.database.transaction_state().unwrap() {
+          @sqlite.ActiveSqliteTransaction =>
+            cold.database.rollback_journal_write().unwrap()
+          @sqlite.NoActiveSqliteTransaction => ()
+        }
+      }
+    }
+  }
+  assert_true(cold.close().unwrap())
+
+  let reopened = open_store(library, root, authority, 128L, 8L, 65536L).unwrap()
+  let original = reopened.database.read(key.namespace_name, key.key).unwrap()
+  if fault is Some(false) {
+    assert_eq(original.revision, 0L)
+    assert_eq(original.body, pending)
+    let retry = prepare(reopened.database, key.key, @delivery.FinishDeletion)
+      .unwrap()
+      .unwrap()
+    assert_eq(retry.guard_at(0).unwrap().row.body, pending)
+    assert_eq(retry.mutation_at(0).unwrap().expected_revision, Some(0L))
+    assert_true(available(selected, reopened.database) is Err(@sqlite.Busy))
+    assert_unrelated(reopened.database)
+    assert_true(reopened.close().unwrap())
+    return
+  }
+  assert_eq(original.revision, 1L)
+  assert_eq(original.body, retired)
+  assert_true(available(selected, reopened.database) is Err(@sqlite.Busy))
+  assert_unrelated(reopened.database)
+  assert_true(
+    prepare(reopened.database, key.key, @delivery.FinishDeletion) is Ok(None),
+  )
+  assert_true(reopened.close().unwrap())
+}
+
+///|
+test "native publication deletion marker keeps its own generation across Store close" {
+  assert_native_publication_deletion_marker_close(None)
+}
+
+///|
+test "native publication deletion marker observes both sides of a Finish COMMIT fault" {
+  assert_native_publication_deletion_marker_close(Some(false))
+  assert_native_publication_deletion_marker_close(Some(true))
 }

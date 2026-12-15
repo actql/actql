@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import {before,test} from 'node:test';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 const root=resolve(process.env.ACTQL_CORE??fileURLToPath(new URL('../../',import.meta.url)));
 let open,connect,coherence,assertCurrent;
 before(async()=>{
@@ -96,8 +98,27 @@ test('durable Local reports the original publication capacity refusal after reop
  const program = capturedResultProgram(180, Array.from({length: 15}, (_, index) => `c${index}`));
  let client;
  let completed = false;
+ function publication() {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+   return {
+    records: journal.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+      WHERE namespace IN ('public_index', 'committed_result', 'publication_payload',
+        'publication_payload_allocation', 'publication_contract', 'result_schema')
+      ORDER BY namespace, record_key`).all(),
+    reservations: journal.prepare(`SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
+      WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all(),
+   };
+  } finally {journal.close();}
+ }
  try {
   client = await connect(installation);
+  const sibling = await client.startSource("SELECT 'retained' AS label |> RESULT answer", {format: 'aql'});
+  assert.equal((await sibling.wait({signal: AbortSignal.timeout(120000)})).status, 'succeeded');
+  const original = publication();
+  assert.equal(original.records.filter(row => row.namespace === 'public_index').length, 1);
+  assert.equal(original.reservations.length, 1);
   const run = await client.startSource(JSON.stringify(program), {format: 'json'});
   const status = await run.wait({signal: AbortSignal.timeout(120000)});
   assert.equal(status.status, 'failed');
@@ -109,6 +130,7 @@ test('durable Local reports the original publication capacity refusal after reop
   const [, requested, available, limit] = refusal;
   assert.ok(Number(requested) > Number(available));
   assert.equal(Number(limit), retainedBytes);
+  assert.deepEqual(publication(), original);
   const ref = run.ref;
   await client.close();
   client = undefined;
@@ -116,6 +138,10 @@ test('durable Local reports the original publication capacity refusal after reop
   const restored = await client.attach(ref);
   assert.deepEqual(restored.ref, ref);
   assert.deepEqual(await restored.status(), status);
+  assert.deepEqual(publication(), original);
+  await assert.rejects(restored.result('answer').all(), {code: 'ResultUnavailable'});
+  const preserved = await client.attach(sibling.ref);
+  assert.deepEqual(await preserved.result('answer').all(), [{label: 'retained'}]);
   completed = true;
  } finally {
   if (client) await client.close();
