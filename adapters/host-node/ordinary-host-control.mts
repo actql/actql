@@ -5,6 +5,18 @@ import packageCustody from './initial-control-package-custody.cjs';
 import {snapshotHostCapacityPolicy, snapshotHostLookupExecutionPolicy, snapshotRequestMemory}
   from './installed-host-policy.mjs';
 
+declare function loadInitialControlPolicy(): HostAssetPolicy;
+
+type AssetBudget = object;
+type HostAssetPolicy = Readonly<{
+  create_ordinary_asset_budget(): AssetBudget;
+  admit_ordinary_asset_entry(retainedEntries: number): boolean;
+  read_ordinary_asset(regularFile: boolean, observedSize: number, readOnce: (requested: number) => number,
+    retainPrefix: (count: number) => void): number;
+  retain_ordinary_asset_text(budget: AssetBudget, codeUnits: number): boolean;
+}>;
+let assetPolicy: HostAssetPolicy | undefined;
+
 type Configuration = Readonly<Record<PropertyKey, unknown>>;
 type Originals = Readonly<Record<typeof names[number], unknown>>;
 type CloseObservation = Readonly<{
@@ -29,7 +41,7 @@ type HostState = {
   modelSdk?: unknown;
   children: Map<object, Preparation>;
   assets: Map<string, string>;
-  assetCodeUnits: number;
+  assetBudget?: AssetBudget;
   closing: boolean;
   closed: boolean;
   flight?: Promise<CloseObservation>;
@@ -144,7 +156,7 @@ export function beginOrdinaryHostControl(originals: Originals, input?: unknown):
   const packet = snapshot(input);
   const state: HostState = {originals: held, input: packet, modelSdk: packageCustody.ordinaryModelSdkInstallation((packet.installation as Configuration | undefined)?.modelSdkRegistrations),
     children: new Map(), assets: new Map(),
-    assetCodeUnits: 0, closing: false, closed: false, flight: undefined, fileCloseUnknown: false};
+    closing: false, closed: false, flight: undefined, fileCloseUnknown: false};
   const scope: HostControl = Object.freeze({
     retainPreparation(record: object, cleanupHandle?: ChildCleanup) {
       stateFor(scope, held);
@@ -191,22 +203,24 @@ export function readOrdinaryHostAsset(scope: object, originals: Originals, path:
     fail('InstalledHostAssetUnavailable');
   }
   if (state.assets.has(path)) return state.assets.get(path)!;
-  if (state.assets.size === 64) fail('InstalledHostAssetLimit');
-  const limit = 8 * 1024 * 1024;
+  const policy = assetPolicy ??= loadInitialControlPolicy();
+  if (!policy.admit_ordinary_asset_entry(state.assets.size)) fail('InstalledHostAssetLimit');
   const fd = openSync(resolve(packageRoot, path), 'r');
   let primary: unknown, failed = false, output: string | undefined;
   try {
     const info = fstatSync(fd);
-    if (!info.isFile() || info.size > limit) fail('InstalledHostAssetUnavailable');
-    const chunks: Buffer[] = []; let bytes = 0;
-    for (;;) {
-      const buffer = Buffer.allocUnsafe(Math.min(65536, limit - bytes + 1));
+    const chunks: Buffer[] = [];
+    let backing: Buffer | undefined;
+    const bytes = policy.read_ordinary_asset(info.isFile(), info.size, requested => {
+      const buffer = Buffer.allocUnsafe(requested);
       const count = readSync(fd, buffer, 0, buffer.length, null);
-      if (count === 0) break;
-      bytes += count;
-      if (bytes > limit) fail('InstalledHostAssetUnavailable');
-      chunks.push(buffer.subarray(0, count));
-    }
+      if (count !== 0) backing = buffer;
+      return count;
+    }, count => {
+      chunks.push(backing!.subarray(0, count));
+      backing = undefined;
+    });
+    if (bytes < 0) fail('InstalledHostAssetUnavailable');
     output = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(Buffer.concat(chunks, bytes));
   } catch (cause) {primary = cause; failed = true;}
   // A numeric close is attempted once. Unknown may retain the Host duty,
@@ -219,8 +233,8 @@ export function readOrdinaryHostAsset(scope: object, originals: Originals, path:
     throw error;
   }
   if (failed) throw primary;
-  if (output!.length > 32 * 1024 * 1024 - state.assetCodeUnits) fail('InstalledHostAssetLimit');
-  state.assetCodeUnits += output!.length;
+  const budget = state.assetBudget ??= policy.create_ordinary_asset_budget();
+  if (!policy.retain_ordinary_asset_text(budget, output!.length)) fail('InstalledHostAssetLimit');
   stateFor(scope, originals); state.assets.set(path, output!);
   return output!;
 }

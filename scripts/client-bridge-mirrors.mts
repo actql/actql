@@ -12,8 +12,9 @@ export const selectedInitialControlReceiver = 'adapters/host-node/infer-trusted-
 export const initialControlInputReader = 'adapters/host-node/initial-control-host-input.mjs';
 export const initialControlImageReader = 'adapters/host-node/initial-control-image-source.cjs';
 export const initialControlPhaseEnvelope = 'adapters/host-node/initial-control-phase-envelope.cjs';
+export const ordinaryHostControlModule = 'adapters/host-node/ordinary-host-control.mjs';
 export const initialControlPolicyModules = [selectedInitialControlReceiver,
-  initialControlInputReader, initialControlImageReader, initialControlPhaseEnvelope] as const;
+  initialControlInputReader, initialControlImageReader, initialControlPhaseEnvelope, ordinaryHostControlModule] as const;
 
 export function linkInitialControlReceiver(receiver: Buffer, compiledPolicy: string): Buffer {
   const {exports} = compileSynchronousFunctionRuntime(compiledPolicy, {minify: true});
