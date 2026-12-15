@@ -947,7 +947,7 @@ test('standard native and broad Node Hosts own verification through real capture
   await mkdir(base, { recursive: true });
   const directory = await mkdtemp(join(base, 'standard-host-'));
   try {
-    for (const kind of ['valid', 'empty', 'invalid-unused', 'invalid-result']) {
+    for (const kind of ['valid', 'empty', 'invalid-unused', 'invalid-result', 'invalid-filtered']) {
       const path = join(directory, `${kind}.duckdb`);
       const db = await DuckDBInstance.create(path);
       const connection = await db.connect();
@@ -957,6 +957,8 @@ test('standard native and broad Node Hosts own verification through real capture
           await connection.run("INSERT INTO records VALUES (3,30),(1,'Infinity'::DOUBLE)");
         } else if (kind === 'invalid-result') {
           await connection.run("INSERT INTO records VALUES (3,30),('Infinity'::DOUBLE,30)");
+        } else if (kind === 'invalid-filtered') {
+          await connection.run("INSERT INTO records VALUES (3,30),('Infinity'::DOUBLE,0)");
         } else if (kind === 'valid') {
           await connection.run('INSERT INTO records VALUES (3,30),(1,NULL),(2,20),(3,30)');
         }
@@ -980,6 +982,19 @@ test('standard native and broad Node Hosts own verification through real capture
         const prepared = create(100);
         const setup = configure(prepared);
         close(prepared); // unused test issuer is not the product issuer
+        if (kind === 'invalid-filtered') {
+          if (native) {
+            const captured = await runNativeHostQuery(grant, setup, limits);
+            try {
+              const {output} = JSON.parse(captured.document());
+              assert.equal(output.row_count, 1);
+              assert.equal(output.rows_cid, hash([{id: 3}]));
+            } finally { captured.close(); }
+          } else {
+            await assert.rejects(runBroadHostQuery(grant, setup, limits), {code: 'MoonBitHostFailure'});
+          }
+          continue;
+        }
         if (native) {
           const retention = { parentDirectory: directory, maxFrameBytes: 4096,
             wire: { max_bytes: 100000, max_nodes: 10000, max_depth: 100, max_columns: 10, max_order_work: 10000 } };
