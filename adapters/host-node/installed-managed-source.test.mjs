@@ -756,7 +756,8 @@ test('DuckDB readonly metadata and explicit retained capture keep original bindi
     clientProgramQueryRequirementSourceRef(value) {assert.equal(value, requirement); return profile.sourceRef;},
     clientProgramPrepareDuckDBCaptureCapacity(value, schema, table, ...contracts) {
       assert.equal(value, requirement); assert.deepEqual([schema, table], [profile.schema, profile.table]);
-      assert.equal(contracts.length, 3); assert(contracts.every(value => typeof value === 'string'));
+      assert.deepEqual(contracts.map(body => JSON.parse(body).version),
+        ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
       capacities++; return {$tag: 1, _0: pendingCapture};
     },
     clientProgramInstalledPendingDuckDBCaptureCapacity(value) {
