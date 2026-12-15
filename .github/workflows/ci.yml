@@ -187,6 +187,9 @@ jobs:
       - run: npm ci
       - name: Check tracked JavaScript source exceptions
         run: npm run check:javascript-sources
+      - name: Check scheduled Client mutation anchors
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-client-mutation-anchors.mjs
       - name: Reject inconsistent operation support and acceptance evidence before fan-out
         run: node --test scripts/pure-operation-inventory.test.mjs
       - name: Check Native diagnostic counter assignments before fan-out

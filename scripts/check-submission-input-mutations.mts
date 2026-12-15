@@ -531,10 +531,11 @@ const accepted = (phase: string, assertion?: string) => {
   return mutationAcceptance(result, tests, file);
 };
 const args = process.argv.slice(2);
-if (args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
-  throw new Error('Usage: check-submission-input-mutations.mjs [--match name-substring]');
+const checkAnchors = args.length === 1 && args[0] === '--check-anchors';
+if (!checkAnchors && args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
+  throw new Error('Usage: check-submission-input-mutations.mjs [--check-anchors | --match name-substring]');
 }
-const selected = mutations.filter(([name]) => args.length === 0 || name.includes(args[1]));
+const selected = mutations.filter(([name]) => checkAnchors || !args.length || name.includes(args[1]));
 if (!selected.length) throw new Error('No SDK mutations selected');
 // Split SDK owners are explicit recipe metadata, never guessed from a path.
 const mutationPath = (phase: string, sourceFile?: string) => sourceFile ?? (phase.startsWith('operation-input-')
@@ -545,6 +546,40 @@ const mutationPath = (phase: string, sourceFile?: string) => sourceFile ?? (phas
   : phase === 'check-locale-fallback' ? 'packages/sdk/check-presentation.mjs' : path);
 const originals = new Map(selected.map(([, , , phase, , , sourceFile]) => mutationPath(phase, sourceFile))
   .map(file => [file, readFileSync(file, 'utf8')]));
+const prepareMutation = ([name, from, to, phase, assertion, additional = [], sourceFile]: Mutation) => {
+  const file = mutationPath(phase, sourceFile);
+  const original = originals.get(file)!;
+  if (original.split(from).length !== 2) throw new Error(`Mutation anchor not unique: ${name} (${file})`);
+  let altered = original.replace(from, to);
+  // Some faults must bypass a second current defense to reach the same named assertion.
+  for (const [anchor, replacement] of additional) {
+    if (altered.split(anchor).length !== 2) throw new Error(`Additional fault anchor not unique: ${name}`);
+    altered = altered.replace(anchor, replacement);
+  }
+  if (phase === 'unresolvable-restart') {
+    for (const [anchor, replacement] of [
+      ['  const submitIntent = (kind, input, options, sourceProducer, requestName) => {',
+        '  let unsafeRestartInput;\n  const submitIntent = (kind, input, options, sourceProducer, requestName) => {'],
+      ['    submissionInputs.set(pending, snapshot);',
+        '    unsafeRestartInput = snapshot;\n    submissionInputs.set(pending, snapshot);'],
+    ]) {
+      if (altered.split(anchor).length !== 2) throw new Error(`Restart fault anchor not unique: ${name}`);
+      altered = altered.replace(anchor, replacement);
+    }
+  }
+  if (phase === 'operation-input-range') {
+    const capacity = '                | InvalidBoundMilliseconds(_)\n' +
+      '                | InvalidSeriesCount(ReversedRange),\n';
+    if (altered.split(capacity).length !== 2) throw new Error(`Capacity fault anchor not unique: ${name}`);
+    altered = altered.replace(capacity, '                | InvalidBoundMilliseconds(_),\n');
+  }
+  return {name, file, original, altered, phase, assertion};
+};
+if (checkAnchors) {
+  for (const item of selected) prepareMutation(item);
+  console.log(`Verified submission-input mutation anchors for ${selected.length} cases.`);
+  process.exit(0);
+}
 // A parent local gate already owns the worktree lock. Keep this bounded
 // compiler child in its process group rather than acquiring a nested gate.
 const buildOperationInputRuntime = () => execFileSync('moon',
@@ -557,33 +592,8 @@ const baselines = [...groups.values()].map(({phase, assertion}) =>
 if (baselines.some(result => !result.accepted)) throw new Error('Mutation baseline refused');
 const results = [];
 try {
-  for (const [name, from, to, phase, assertion, additional = [], sourceFile] of selected) {
-    const file = mutationPath(phase, sourceFile);
-    const original = originals.get(file)!;
-    if (original.split(from).length !== 2) throw new Error(`Mutation anchor not unique: ${name}`);
-    let altered = original.replace(from, to);
-    // Some faults must bypass a second current defense to reach the same named assertion.
-    for (const [anchor, replacement] of additional) {
-      if (altered.split(anchor).length !== 2) throw new Error(`Additional fault anchor not unique: ${name}`);
-      altered = altered.replace(anchor, replacement);
-    }
-    if (phase === 'unresolvable-restart') {
-      for (const [anchor, replacement] of [
-        ['  const submitIntent = (kind, input, options, sourceProducer, requestName) => {',
-          '  let unsafeRestartInput;\n  const submitIntent = (kind, input, options, sourceProducer, requestName) => {'],
-        ['    submissionInputs.set(pending, snapshot);',
-          '    unsafeRestartInput = snapshot;\n    submissionInputs.set(pending, snapshot);'],
-      ]) {
-        if (altered.split(anchor).length !== 2) throw new Error(`Restart fault anchor not unique: ${name}`);
-        altered = altered.replace(anchor, replacement);
-      }
-    }
-    if (phase === 'operation-input-range') {
-      const capacity = '                | InvalidBoundMilliseconds(_)\n' +
-        '                | InvalidSeriesCount(ReversedRange),\n';
-      if (altered.split(capacity).length !== 2) throw new Error(`Capacity fault anchor not unique: ${name}`);
-      altered = altered.replace(capacity, '                | InvalidBoundMilliseconds(_),\n');
-    }
+  for (const item of selected) {
+    const {name, file, original, altered, phase, assertion} = prepareMutation(item);
     writeFileSync(file, altered);
     if (phase.startsWith('operation-input-')) buildOperationInputRuntime();
     results.push({name, phase, rejected: !accepted(phase, assertion)});

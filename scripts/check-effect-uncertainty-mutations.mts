@@ -103,15 +103,20 @@ const originals = new Map(mutations.map(([, , , , , , mutationPath = path]) =>
   [mutationPath, readFileSync(mutationPath, 'utf8')]));
 const results = [];
 const args = process.argv.slice(2);
-if (args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
-  throw new Error('Usage: check-effect-uncertainty-mutations.mjs [--match name-substring]');
+const checkAnchors = args.length === 1 && args[0] === '--check-anchors';
+if (!checkAnchors && args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
+  throw new Error('Usage: check-effect-uncertainty-mutations.mjs [--check-anchors | --match name-substring]');
 }
-const selected = mutations.filter(([name]) => !args.length || name.includes(args[1]));
+const selected = mutations.filter(([name]) => checkAnchors || !args.length || name.includes(args[1]));
 if (!selected.length) throw new Error('No operation observation mutations selected');
 // Refuse stale anchors before starting any actual acceptance processes.
 for (const [name, from, , , , , mutationPath = path] of mutations) {
   const original = originals.get(mutationPath)!;
   if (original.split(from).length !== 2) throw new Error(`Mutation anchor not unique: ${name}`);
+}
+if (checkAnchors) {
+  console.log(`Verified effect-uncertainty mutation anchors for ${mutations.length} cases.`);
+  process.exit(0);
 }
 const groups = new Map(selected.map(([, , , file, expected]) =>
   [JSON.stringify([file, expected]), {file, expected}]));
