@@ -956,7 +956,7 @@ test('standard native and broad Node Hosts own verification through real capture
           await connection.run("INSERT INTO records VALUES (3,30),(1,'Infinity'::DOUBLE)");
         } else if (kind === 'invalid-result') {
           await connection.run("INSERT INTO records VALUES (3,30),('Infinity'::DOUBLE,30)");
-        } else if (kind === 'invalid-filtered' || kind === 'invalid-unused') {
+        } else if (kind === 'invalid-filtered') {
           await connection.run("INSERT INTO records VALUES (3,30),('-Infinity'::DOUBLE,0)");
         } else if (kind === 'valid') {
           await connection.run('INSERT INTO records VALUES (3,30),(1,NULL),(2,20),(3,30)');
