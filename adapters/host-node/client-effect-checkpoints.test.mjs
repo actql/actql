@@ -68,7 +68,7 @@ test('Host first close joins the original pre-dispatch Effect resume Store reade
   assert(originalFd.fd >= 0, 'the same original semantic read really owns an open FD');
   let storeCloses = 0, fdAtStoreClose;
   const shutdown = installedHostShutdown({
-    prepareShutdown: () => lifecycle.drain(flights), journal: {close() {}},
+    prepareShutdown: () => lifecycle.drain(flights.values()), journal: {close() {}},
     store: {close() {storeCloses++; fdAtStoreClose = originalFd.fd; return store.close();}},
   });
   closing = shutdown.close();

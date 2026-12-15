@@ -282,9 +282,39 @@ pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
 pub fn client_node_project_run_sample(@run_publication.ClientRunSamplePortSelection, NodeRunSampleData) -> NodeRunSampleData
 
+pub fn client_node_reconcile_recorded_effect(ClientNodeRunRequestFlights, String, () -> NodeRunRequestPromise, (NodeRunRequestPromise) -> Unit) -> NodeRunRequestPromise
+
+pub fn client_node_replay_retained_run(ClientNodeRunRequestFlights, String, () -> Bool, () -> NodeRunRequestValue, () -> NodeRunRequestPromise, (NodeRunRequestValue, NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
+
 pub fn client_node_select_run_sample(String, String, Bool) -> NodeRunSampleData
 
 pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
+
+pub fn client_node_submission_funding_open(() -> Unit) -> ClientNodeSubmissionFunding
+
+pub fn client_node_submission_funding_return(ClientNodeSubmissionFunding, (() -> Unit, () -> Unit) -> Unit) -> Unit
+
+pub fn client_node_submission_work_bind(NodeSubmissionWorkIndex, ClientNodeSubmissionWork, NodeSubmissionRequest, () -> Unit) -> Bool
+
+pub fn client_node_submission_work_current(ClientNodeSubmissionWork, () -> Bool) -> Bool
+
+pub fn client_node_submission_work_index_open() -> NodeSubmissionWorkIndex
+
+pub fn client_node_submission_work_lookup(NodeSubmissionWorkIndex, NodeSubmissionRequest) -> ClientNodeSubmissionWork?
+
+pub fn client_node_submission_work_ports(ClientNodeSubmissionWork) -> NodeSubmissionWorkPorts
+
+pub fn client_node_submission_work_preparation_current(ClientNodeSubmissionWork, () -> Unit) -> Unit
+
+pub fn client_node_submission_work_register(NodeSubmissionWorkIndex, NodeSubmissionRequest, NodeSubmissionWorkPorts, ClientNodeSubmissionFunding) -> Unit
+
+pub fn client_node_submission_work_release(ClientNodeSubmissionWork, (() -> Unit, () -> Unit) -> Unit) -> Unit
+
+pub fn client_node_submission_work_retain_decision(ClientNodeSubmissionWork, () -> Unit) -> Unit
+
+pub fn client_node_submission_work_track(ClientNodeSubmissionWork, NodeRunRequestPromise) -> Unit
 
 pub fn client_prepare_installed_compilation_manifests() -> Result[@run_publication_host.ClientCompilationManifests, @run_publication_host.ClientCompilationManifestIssue]
 
@@ -5546,11 +5576,29 @@ pub type ClientNodeCapturePlanInput
 
 pub struct ClientNodeReply[T, E](Result[T, E])
 
+pub struct ClientNodeRunRequestFlights {
+  flights : Map[String, NodeRunRequestPromise]
+}
+
 #external
 pub type ClientNodeSalesforceMockInput
 
 #external
 pub type ClientNodeSalesforceMockQueryAlias
+
+pub struct ClientNodeSubmissionFunding {
+  close : () -> Unit
+  mut open : Bool
+  decisions : Array[() -> Unit]
+  mut operation : NodeRunRequestPromise?
+  mut preparation_current : (() -> Unit)?
+}
+
+pub struct ClientNodeSubmissionWork {
+  request : NodeSubmissionRequest
+  ports : NodeSubmissionWorkPorts
+  funding : ClientNodeSubmissionFunding
+}
 
 pub(all) enum ClientProgramBridgeIssue {
   InvalidFormat
@@ -5678,10 +5726,25 @@ pub type NodeRequestLookupReply
 pub type NodeRequestLookupRow
 
 #external
+pub type NodeRunRequestPromise
+
+#external
+pub type NodeRunRequestValue
+
+#external
 pub type NodeRunSampleData
 
 #external
 pub type NodeSubmissionLookupData
+
+#external
+pub type NodeSubmissionRequest
+
+#external
+pub type NodeSubmissionWorkIndex
+
+#external
+pub type NodeSubmissionWorkPorts
 
 #external
 pub type NodeValuesSubmitData
