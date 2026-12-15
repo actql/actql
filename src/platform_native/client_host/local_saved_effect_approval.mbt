@@ -36,7 +36,7 @@ fn saved_effect_review_fields_from_cursor(
   let names = [
     "version", "provider", "request_scope_cid", "authority_scope_cid", "request_id",
     "run_definition_wire", "invocation_wire", "result_manifest_wire", "computation_receipt_wire",
-    "review_wire", "authoring_context_cid", "captured_run_wire", "captured_run_cid",
+    "review_projection_cid", "authoring_context_cid", "captured_run_wire", "captured_run_cid",
     "result_definition_wires", "result_artifact_wires", "result_derivation_wires",
     "result_ordering_wires", "result_retention_wires", "result_schema_wires", "result_codec_cids",
   ]
@@ -282,6 +282,7 @@ fn saved_effect_approval_original_from_fields(
   materials : @host.ClientEffectRunMaterials,
   request : @host.ClientRequestIdentity,
   persisted : @checkpoint.PersistedCheckpoint,
+  preview_wire : String,
   wire_limits : @checkpoint.WireLimits,
   effect_limits : @host.ClientEffectComputationLimits,
   publication_present : Bool,
@@ -402,9 +403,6 @@ fn saved_effect_approval_original_from_fields(
   let captured = match captured_result {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
-  }
-  guard epoch_text(fields, "review_wire") is Some(preview_wire) else {
-    return Err(Journal(CustodyLost))
   }
   let (preview, preview_original) = match
     @host.admit_client_effect_review_checkpoint_preview_with_original(

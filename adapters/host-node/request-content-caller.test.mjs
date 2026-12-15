@@ -1,3 +1,5 @@
+import {clientNodeRetireManagedComputePlan}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {configuredPreparationOwner} from './test-configured-preparation-owner.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -149,7 +151,7 @@ function hostFixture({constructFailure}={}) {
   },cleanupRequestPrefix(v,s){assert.equal(this,content);assert.deepEqual([v,s],[value,selected]);
     calls.push('prefix-cleanup');if(cleanup instanceof Error)throw cleanup;return cleanup;}};
   contentPreparation.contentControl=content;
-  const moon={clientProgramAcquisitionCount:()=>0, clientProgramInstalledManagedRunCheck(v,p,r){assert.equal(this,moon);assert.deepEqual([v,p,r],[value,prepared,request]);},
+  const moon={clientNodeRetireManagedComputePlan, clientProgramAcquisitionCount:()=>0, clientProgramInstalledManagedRunCheck(v,p,r){assert.equal(this,moon);assert.deepEqual([v,p,r],[value,prepared,request]);},
     clientProgramInstalledManagedRunRetire(v){assert.equal(this,moon);assert.equal(v,value);calls.push('parent-retire');},
     clientProgramInstalledPreparationPayloadSevered:()=>true};
   const manager={prepareSerializationRun(p,r,identity,construct){
@@ -369,7 +371,7 @@ function modelContentFixture({constructorFailure} = {}) {
       calls.push('model alias cut');
     }};
   let retired = false, returns = 0, retained;
-  const moon = {clientProgramAcquisitionCount: () => 0,
+  const moon = {clientNodeRetireManagedComputePlan, clientProgramAcquisitionCount: () => 0,
     clientProgramPreparationBorrowRead: actual => {assert.equal(actual, holder); return prepared;},
     clientProgramPreparationBorrowRetirementStarted: actual => {assert.equal(actual, holder); return retired;},
     clientProgramPreparationBorrowReturn: actual => {assert.equal(actual, holder); returns++; return {$tag: 1, _0: true};},

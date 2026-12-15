@@ -1,3 +1,5 @@
+import {clientNodeRetireManagedComputePlan}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
@@ -148,7 +150,7 @@ function effectReadRetirementFixture(count = 1, effectful = true) {
   let nativePending = false, physicalPending = false, severFailure, onNative, payloadSevered = false, observations = 0;
   const pending = Object.assign(new Error('OriginalNativePending'), {code: 'OriginalNativePending'});
   const raws = [];
-  const moon = {clientProgramEffectAcquisitionCount: () => count, clientProgramAcquisitionCount: () => count,
+  const moon = {clientNodeRetireManagedComputePlan, clientProgramEffectAcquisitionCount: () => count, clientProgramAcquisitionCount: () => count,
     clientProgramInstalledPreparationPayloadSevered() {observations++; return payloadSevered;}};
   run.runtime = moon;
   run.retire = function(value) {

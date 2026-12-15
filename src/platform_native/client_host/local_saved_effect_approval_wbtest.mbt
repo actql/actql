@@ -30,7 +30,7 @@ fn saved_effect_review_codec_fixture() -> String {
   (
     // Codec DATA only: these deliberately are not admitted computation bodies,
     // a persisted Checkpoint, a current approval scope or a signing authority.
-    #|{"version":"actql-native-local-effect-review/0.1","provider":"native-local-project-mock","request_scope_cid":"request-scope","authority_scope_cid":"authority","request_id":"request","run_definition_wire":"run original","invocation_wire":"invocation original","result_manifest_wire":"manifest original","computation_receipt_wire":"receipt original","captured_run_wire":"capture original","review_wire":"preview original","authoring_context_cid":"authoring original","result_definition_wires":["definition one","definition two"],"result_artifact_wires":["artifact one","artifact two"]}
+    #|{"version":"actql-native-local-effect-review/0.1","provider":"native-local-project-mock","request_scope_cid":"request-scope","authority_scope_cid":"authority","request_id":"request","run_definition_wire":"run original","invocation_wire":"invocation original","result_manifest_wire":"manifest original","computation_receipt_wire":"receipt original","captured_run_wire":"capture original","review_projection_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","authoring_context_cid":"authoring original","result_definition_wires":["definition one","definition two"],"result_artifact_wires":["artifact one","artifact two"]}
   )
 }
 
@@ -44,7 +44,10 @@ test "Native saved review wire retains the authored ordered original DATA" {
   let original = saved_effect_review_codec_fixture()
   let fields = saved_effect_review_fields(original, limits).unwrap()
   assert_eq(epoch_text(fields, "run_definition_wire"), Some("run original"))
-  assert_eq(epoch_text(fields, "review_wire"), Some("preview original"))
+  assert_eq(
+    epoch_text(fields, "review_projection_cid"),
+    Some("sha256:" + "a".repeat(64)),
+  )
   let array = @decode.lookup(fields, "result_definition_wires").unwrap()
   let elements = @decode.elements(array).unwrap()
   assert_eq(elements.length(), 2)
@@ -169,7 +172,10 @@ test "Native saved review closed codec accepts same one-use observed cursor" {
   defer @source.cancel_json_source_preflight(preflight)
   let cursor = saved_effect_admit_preflight(preflight, limits).unwrap()
   let fields = saved_effect_review_fields_from_cursor(cursor).unwrap()
-  assert_eq(epoch_text(fields, "review_wire"), Some("preview original"))
+  assert_eq(
+    epoch_text(fields, "review_projection_cid"),
+    Some("sha256:" + "a".repeat(64)),
+  )
   assert_eq(
     saved_effect_review_texts(fields, "result_definition_wires").unwrap(),
     ["definition one", "definition two"],
@@ -202,7 +208,10 @@ test "Native saved review admits exactly one version-bound original Capture" {
   let new_fields = saved_effect_review_fields(current, limits).unwrap()
   assert_eq(epoch_text(new_fields, "captured_run_cid"), Some(cid))
   assert_true(@decode.lookup(new_fields, "captured_run_wire") is None)
-  assert_eq(epoch_text(new_fields, "review_wire"), Some("preview original"))
+  assert_eq(
+    epoch_text(new_fields, "review_projection_cid"),
+    Some("sha256:" + "a".repeat(64)),
+  )
   for
     wire in [
       legacy.replace_all(old=inline, new=reference),
@@ -243,6 +252,7 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
     "run_definition", second_wire, 100000, 10000, 100,
   ).unwrap()
   let review = "Preview \"雪\" \\\n"
+  let projection_cid = "sha256:" + @sha.hex(@utf8.encode(review))
   let authoring = "sha256:" + "c".repeat(64)
   let emit = writer => {
     @mock_review.emit_effect_review_reference(
@@ -260,7 +270,7 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
       first,
       second,
       first,
-      review,
+      projection_cid,
       authoring,
     )
   }
@@ -271,11 +281,11 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
   emit(writer)
   let wire = @encode.finish(writer)
   assert_eq(@utf8.encode(wire).length(), bytes)
-  // Recorded with the original Native emitter before moving the codec.
-  assert_eq((bytes, nodes, depth), (10825, 34, 2))
+  // The saved reference measures the digest field instead of the Review body.
+  assert_eq((bytes, nodes, depth), (10886, 34, 2))
   assert_eq(
     @sha.hex(@utf8.encode(wire)),
-    "e2e31e0687d82518b827e207d560f187006f7243b39b485d46af3e0d92f4f5f1",
+    "4a0995a300d9b92c768094623b93955bf6cc95a224af3df0e403273232de46b5",
   )
   let fields = saved_effect_review_fields(wire, {
     max_wire_bytes: bytes,
@@ -287,7 +297,8 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
     epoch_text(fields, "captured_run_cid"),
     Some(@publication.publication_contract_identity(first)),
   )
-  assert_eq(epoch_text(fields, "review_wire"), Some(review))
+  assert_eq(epoch_text(fields, "review_projection_cid"), Some(projection_cid))
+  assert_false(wire.contains("review_wire"))
   assert_eq(saved_effect_review_texts(fields, "result_schema_wires").unwrap(), [
     "schema 雪", "schema two",
   ])

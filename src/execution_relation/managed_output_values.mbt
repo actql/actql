@@ -45,6 +45,7 @@ struct ManagedOutputValueReceipt {
   schema : @schema.Schema
   rows : Int32
   usage : ValueUsage
+  storage_bytes : Int64?
   measured : (Int32, Int32, Int32)
   fixed_measurement : (Ref[Bool], (Int32, Int32, Int32))?
   managed_measurement : (Ref[Bool], (Int32, Int32, Int32))?
@@ -716,7 +717,7 @@ fn finish_managed_output_row_active(
     // This changes only the next row's physical extent origin. All semantic
     // counters and the funded peak remain live; a later row also funds the
     // previous row backing under the two-largest-rows allowance.
-    budget.row_scratch_start = Some((budget.nodes, budget.text))
+    mark_output_scratch_start(budget)
   }
   Ok(())
 }
@@ -809,6 +810,11 @@ fn issue_managed_output_value_receipt(
     schema: stream.buffer.schema,
     rows: stream.rows,
     usage: { nodes: budget.nodes, text_bytes: budget.text, work: budget.work, },
+    storage_bytes: measured_output_retention_bytes(
+      budget,
+      budget.nodes,
+      budget.text,
+    ),
     measured: (
       stream.initial.max_work - stream.measurement.work,
       stream.initial.max_bytes - stream.measurement.bytes,
@@ -976,6 +982,14 @@ pub fn managed_output_value_schema(
   receipt : ManagedOutputValueReceipt,
 ) -> @schema.Schema {
   receipt.schema
+}
+
+///|
+/// Return the same output backing estimate used during original retention.
+pub fn managed_output_value_storage_bytes(
+  receipt : ManagedOutputValueReceipt,
+) -> Int64? {
+  receipt.storage_bytes
 }
 
 ///|

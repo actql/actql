@@ -345,6 +345,7 @@ fn local_host_issue(issue : @local_host.NativeLocalAdoptionIssue) -> String {
     SourceChanged => "LocalConfigurationChanged"
     CustodyLost => "LocalHostCustodyLost"
     ContentEvidenceKeyUnavailable => "ContentEvidenceKeyUnavailable"
+    Journal(Checkpoint(Expired)) => "CheckpointExpired"
     AmbiguousInitialization | TransactionUnknown => "LocalAdoptionUnknown"
     issue if issue.requires_transaction_reconciliation() =>
       "LocalAdoptionUnknown"

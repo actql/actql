@@ -178,6 +178,24 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
     if record.publication_binding != Some(binding) || self.retired {
       return Err(Journal(CustodyLost))
     }
+    if checkpoint.state.status != @publication.WaitingCheckpoint &&
+      checkpoint.resolution_cid is None &&
+      @checkpoint.checkpoint_expired_at(
+        checkpoint.artifact,
+        checkpoint.updated_at,
+      ) ==
+      Ok(true) {
+      match
+        native_expired_effect_review_marker(
+          host.database,
+          Some(operations.reads),
+          checkpoint.artifact,
+        ) {
+        Ok(true) => return Err(Journal(Checkpoint(Expired)))
+        Ok(false) => ()
+        Err(issue) => return Err(Journal(issue))
+      }
+    }
     let current = () => {
       !self.retired &&
       capture.operation_scope(host, material, self.principal, self.connection)

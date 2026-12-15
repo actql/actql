@@ -1,7 +1,4 @@
 ///|
-let node_expired_checkpoint_reviews = "expired_checkpoint_review"
-
-///|
 /// Retire only the Review selected by the original Checkpoint exit. The marker
 /// is part of the same plan, so the existing COMMIT confirmation observes it
 /// together with the exit. A rejected plan rolls back the capacity return.
@@ -54,9 +51,12 @@ fn retire_expired_node_checkpoint_review(
   }
   release_node_content_reservation(rows, reservation_key, reservation.bytes)
   let marker : @publication_host.ClientJournalPhysicalMutation = {
-    target: { namespace_name: node_expired_checkpoint_reviews, key: cid, },
+    target: {
+      namespace_name: @checkpoint.EXPIRED_CHECKPOINT_REVIEW_NAMESPACE,
+      key: cid,
+    },
     expected_revision: None,
-    body: @utf8.encode("expired\n" + checkpoint.checkpoint.checkpoint_id),
+    body: @checkpoint.expired_checkpoint_review_marker(checkpoint),
   }
   {
     ..plan,
@@ -71,7 +71,7 @@ fn node_expired_checkpoint_review_id(
   read : ClientNodePublicationRead,
   cid : String,
 ) -> String? {
-  guard read.point(node_expired_checkpoint_reviews, cid, 520L)
+  guard read.point(@checkpoint.EXPIRED_CHECKPOINT_REVIEW_NAMESPACE, cid, 520L)
     is Ok(Some(marker)) &&
     marker.revision == 0L else {
     return None

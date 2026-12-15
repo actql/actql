@@ -1,3 +1,5 @@
+import {clientNodeRetireManagedComputePlan}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
@@ -40,7 +42,7 @@ async function fixture({failurePhase,failure,failKeyedRead,hostRetirement=false,
   let profile,localOptions,currentFailure;
   const state={parent,prepared,holder,compilationFamily:'content',context:undefined,original};
   const producer={receipt:input,preparation:state,liveRuns:0};
-  const moon={
+  const moon={clientNodeRetireManagedComputePlan,
     clientProgramPreparationBorrowRead:h=>{assert.equal(h,holder);return prepared;},
     clientProgramPreparationBorrowRetirementStarted:h=>{assert.equal(h,holder);return true;},
     clientProgramCompleteRequestContentPreparation(p,i,r,s){assert.deepEqual([p,i,r,s],[parent,input,request,selected]);

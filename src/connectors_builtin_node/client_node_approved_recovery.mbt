@@ -39,11 +39,10 @@ fn ClientNodeCheckpointClock::recover_effect_candidates(
 #export_name("clientRecoverNodeApprovedContinuations")
 pub fn client_recover_node_approved_continuations(
   clock : ClientNodeCheckpointClock,
-  utc : String,
+  observed_at : Double,
   recover_effects : Bool,
   ports : ClientNodeApprovedRecoveryPorts,
 ) -> Unit {
-  let observed_at = checkpoint_wall_ms(utc)
   for after = "" {
     let page = (ports.read_page)(after, (waiting, close) => {
       for candidate in waiting {

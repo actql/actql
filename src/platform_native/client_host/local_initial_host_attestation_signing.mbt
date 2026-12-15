@@ -644,6 +644,13 @@ fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_in_same_c
         operations => {
           self.admit_verified_resolution_with_operations(wire, operations~)
         },
+        write_work=Some((operations, write) => {
+          self.admit_verified_resolution_with_operations(
+            wire,
+            operations~,
+            write=Some(write),
+          )
+        }),
       )
     }
   }
@@ -654,6 +661,7 @@ fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_with_oper
   self : NativeLocalInitialHostAttestationSigning,
   wire : String,
   operations~ : NativeClientJournalOperationAccess,
+  write~ : @sqlite.NativeStoreWrite? = None,
 ) -> Result[NativeClientRunRecord, NativeLocalInitialHostAttestationIssue] {
   let reads = Some(operations.reads)
   let preparation = self.preparation
@@ -727,7 +735,7 @@ fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_with_oper
   }
   self
   .commit_verified_resolution_with_operations(
-    wire, authentication, current, now, operations,
+    wire, authentication, current, now, operations, write,
   )
   .map_err(issue => HostAttestationJournal(issue))
 }
@@ -740,12 +748,44 @@ fn NativeLocalInitialHostAttestationSigning::commit_verified_resolution_with_ope
   current : () -> Bool,
   now : () -> String,
   operations : NativeClientJournalOperationAccess,
+  write : @sqlite.NativeStoreWrite?,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   let preparation = self.preparation
   let authenticated = preparation.authenticated
   let binding = authenticated.binding
   let host = binding.host
   let original = preparation.account.original
+  let retire_expired = match (binding.approval_scope, write) {
+    (SavedApproval(saved), Some(rows)) =>
+      Some((
+        record : NativeClientRunRecord,
+        checkpoint : NativeClientCheckpointRecord,
+        at : String,
+      ) => {
+        guard saved._retained_store_location is Some((authority, device, inode)) &&
+          installed_publication_binding(
+            saved.namespace_id,
+            authority,
+            device,
+            inode,
+          )
+          is Ok(original_binding) &&
+          record.publication_binding == Some(original_binding) else {
+          return Err(NativeClientRunJournalIssue::CustodyLost)
+        }
+        host.close_expired_effect_review_in_transaction(
+          saved.capture,
+          saved.store,
+          authority,
+          record,
+          checkpoint,
+          at,
+          operations,
+          rows,
+        )
+      })
+    _ => None
+  }
   match
     host.journal.resolve_effect_checkpoint_with_operations(
       binding.request,
@@ -767,6 +807,7 @@ fn NativeLocalInitialHostAttestationSigning::commit_verified_resolution_with_ope
       current,
       now,
       operations,
+      retire_expired~,
     ) {
     Ok(record) => {
       // Preserve the SAME actual acknowledged commit before the enclosing
@@ -786,20 +827,23 @@ fn[T] NativeLocalJournalCapture::with_initial_host_signing_operations(
     T,
     NativeLocalInitialHostAttestationIssue,
   ],
+  write_work~ : ((NativeClientJournalOperationAccess, @sqlite.NativeStoreWrite) -> Result[
+    T,
+    NativeLocalInitialHostAttestationIssue,
+  ])? = None,
 ) -> Result[T, NativeLocalInitialHostAttestationIssue] {
   let outcome : Ref[Result[T, NativeLocalInitialHostAttestationIssue]?] = Ref(
     None,
   )
-  let routed = self.with_current_adoption_material_in_original_read((
-    host,
-    _material,
-    operations,
-  ) => {
+  let run = (host, operations : NativeClientJournalOperationAccess, write) => {
     guard physical_equal(host, expected) &&
       physical_equal(host.database, operations.reads.database) else {
-      return Err(CustodyLost)
+      return Err(NativeLocalAdoptionIssue::CustodyLost)
     }
-    let result = work(operations)
+    let result = match (write_work, write) {
+      (Some(run), Some(rows)) => run(operations, rows)
+      _ => work(operations)
+    }
     outcome.val = Some(result)
     match result {
       Ok(_) => Ok(())
@@ -809,7 +853,19 @@ fn[T] NativeLocalJournalCapture::with_initial_host_signing_operations(
         Err(Journal(issue))
       Err(_) => Err(Journal(CustodyLost))
     }
-  })
+  }
+  let routed = self.with_original_journal_entries(
+    (host, queries) => {
+      self
+      .current_original_adoption_material(host, queries)
+      .bind(_ => run(host, queries.operation_access(), None))
+    },
+    (host, queries, write) => {
+      self
+      .current_original_adoption_material(host, queries)
+      .bind(_ => run(host, queries.operation_access(), Some(write.rows)))
+    },
+  )
   finish_initial_host_signing_read(outcome.val, routed)
 }
 

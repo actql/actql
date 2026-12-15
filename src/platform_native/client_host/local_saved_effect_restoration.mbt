@@ -6,6 +6,7 @@ priv struct NativeLocalSavedEffectRestoration {
   retained_submission_input : @host.ClientEffectRetainedSubmissionInput?
   mut capacity : @execution.ExecutionCapacity
   fields : @decode.ObjectView
+  preview_wire : String
   mut capture_reference_key : Bytes?
   mut capture_wire : String?
   schema_cursors : Array[@decode.Cursor]
@@ -51,6 +52,7 @@ let native_saved_restoration_control_bytes : Int64 = @execution.preparation_repr
 /// ceilings are not substituted for these actual retained wire lengths.
 pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
   self : NativeLocalSavedEffectReview,
+  approval_rows : @sqlite.NativeStoreRead,
   now : Double,
   wire_limits : @checkpoint.WireLimits,
 ) -> Result[@execution.ExecutionCapacity, NativeLocalAdoptionIssue] {
@@ -61,7 +63,7 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
     self.capture.read_operation.may_reuse() &&
     self._retained_continuation is Some(wire) &&
     self._retained_original is Some(_) &&
-    self.retained_persisted is Some(_) &&
+    self.retained_persisted is Some(persisted) &&
     self.saved_effect_store_lifetime() is Ok(_) &&
     self.take_checkpoint_approval_read(false) else {
     return Err(Journal(CustodyLost))
@@ -90,6 +92,33 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
+  let preview_wire = match
+    self.capture.with_current_adoption_material_in_original_read((
+      host,
+      material,
+      operations,
+    ) => {
+      self
+      .require_saved_capture_current(host, material, operations, now)
+      .bind(_ => {
+        // Approval has already entered its original Journal Read. Lend that
+        // Read to the Preview instead of entering the Store a second time.
+        let publication_read = @publication_store.journal_publication_read_entry(
+          host.database,
+          approval_rows,
+        )
+        self.read_saved_effect_preview(
+          persisted,
+          fields,
+          host,
+          operations.reads,
+          publication_read,
+        )
+      })
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let geometry = @decode.observe_subtree_construction_geometry(cursor)
   guard saved_effect_restoration_capacity(
       packet.materials_wire,
@@ -100,11 +129,26 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
     is Some(capacity) else {
     return Err(ConfigurationLimit)
   }
+  let preview_geometry = match
+    saved_effect_capture_geometry(preview_wire, wire_limits) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @local.installed_json_effect_response_construction_capacity(
+      capacity,
+      preview_geometry.input_bytes,
+      preview_geometry.node_upper,
+      preview_geometry.depth_upper,
+    )
+    is Some(capacity) else {
+    return Err(ConfigurationLimit)
+  }
   let restoration : NativeLocalSavedEffectRestoration = {
     packet,
     retained_submission_input,
     capacity,
     fields,
+    preview_wire,
     capture_reference_key: None,
     capture_wire: None,
     schema_cursors: [],
@@ -737,6 +781,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
       materials,
       request,
       persisted,
+      restoration.preview_wire,
       wire_limits,
       effect_limits,
       publication_present,

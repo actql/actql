@@ -924,6 +924,24 @@ fn captured_keyed_count_chain_work() -> Int32 {
 }
 
 ///|
+#cfg(target="js")
+fn keyed_count_chain_row_bytes(columns : Int64) -> Int64 {
+  136L + (columns + 1L) * 16L + columns * 32L
+}
+
+///|
+#cfg(target="native")
+fn keyed_count_chain_row_bytes(columns : Int64) -> Int64 {
+  64L + (columns + 1L) * 16L + columns * 16L
+}
+
+///|
+#cfg(target="wasm")
+fn keyed_count_chain_row_bytes(columns : Int64) -> Int64 {
+  64L + (columns + 1L) * 16L + columns * 16L
+}
+
+///|
 fn assert_captured_keyed_count_chain_budget(
   max_work : Int32,
   expected : String,
@@ -980,54 +998,13 @@ fn assert_captured_keyed_count_chain_budget(
   })
   if expected == "workspace" || expected == "workspace_exact" {
     // COUNT and Filter each retain two {id,n} rows; Select retains two {id}
-    // rows. Each row has one object and one scalar per column, plus the exact
-    // UTF-8 field names. All three buffers coexist on this SAME task; cleanup
-    // of a child does not refund its accepted persistent output.
-    let nodes = 2L * (1L + 2L + (1L + 2L) + (1L + 1L))
-    let text = 2L * (2L + 1L + (2L + 1L) + 2L)
-    let persistent = @execution.execution_capacity_inventory_add(
-        0L,
-        @execution.ValueNodeSlots,
-        nodes,
-        1,
-      )
-      .bind(bytes => {
-        @execution.execution_capacity_inventory_add(
-          bytes,
-          @execution.DecodedTextBytes,
-          text,
-          1,
-        )
-      })
-      .unwrap()
-    // The fourteen cursor-root slots are already prepaid by the admitted
-    // explicit workspace limit. Physical headroom cannot enlarge that limit.
+    // rows. The row array, relation slot and checked numbers are paid once
+    // per row. Names remain charged to logical work but share the schema.
+    let required = 4L * keyed_count_chain_row_bytes(2L) +
+      2L * keyed_count_chain_row_bytes(1L)
+    // The fourteen cursor-root slots are already prepaid. The predicate's
+    // temporary operands peak earlier while fewer output rows coexist.
     assert_eq(max_entries, 14)
-    // This all-bounded chain no longer prepays the generic live-value region.
-    // The n > 0 predicate coholds the one-byte numeric operands, then
-    // releases both before retaining the four-byte true result (both n=1).
-    // Logical working extent counts canonical bytes, not just root handles:
-    // max(1+1,4)=4. It is separate from cursor slots and accepted output DATA.
-    // Exact and one-byte-short runs below enforce this independent peak.
-    let logical_peak = Int64::max(1L + 1L, 4L)
-    let logical = @execution.execution_capacity_inventory_add(
-        0L,
-        @execution.ValueNodeSlots,
-        logical_peak,
-        1,
-      )
-      .bind(bytes => {
-        @execution.execution_capacity_inventory_add(
-          bytes,
-          @execution.CanonicalWireBytes,
-          logical_peak,
-          1,
-        )
-      })
-      .unwrap()
-    let required = @execution.checked_preparation_add_product(
-      persistent, logical, 1L,
-    ).unwrap()
     let headroom = required - (if expected == "workspace" { 1L } else { 0L })
     let available = @resources.ledger_limits(ledger).execution_bytes -
       @resources.ledger_usage(ledger).reserved_execution_bytes

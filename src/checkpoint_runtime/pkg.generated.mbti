@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub const EXPIRED_CHECKPOINT_REVIEW_NAMESPACE : String = "expired_checkpoint_review"
+
 pub const RESUME_REVALIDATION_FAILED_CODE : String = "ACTQL_E_RESUME_REVALIDATION_FAILED"
 
 pub fn admit_attested_effect_resolution(SealedCheckpoint, String, HostAuthentication, Array[ReviewerAuthority], WireLimits) -> Result[AttestedEffectResolution, ResolutionIssue]
@@ -59,6 +61,8 @@ pub fn effect_settlement_completion_allowed(@run_publication.RunOutcomeStatus) -
 pub fn effect_source_read_checkpoint_id(String, String) -> String?
 
 pub fn effect_target_read_checkpoint_id(String, Int32) -> String
+
+pub fn expired_checkpoint_review_marker(SealedCheckpoint) -> Bytes
 
 pub fn inspect_stored_checkpoint_decision(String, WireLimits) -> Result[StoredCheckpointDecision, ResolutionIssue]
 

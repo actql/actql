@@ -3,8 +3,7 @@ import test from 'node:test';
 import Module from 'node:module';
 import {readFile} from 'node:fs/promises';
 import {beginInitialControlInstallation, assertInitialControlInstallationCurrent,
-  readInitialControlInstallationInput, readInitialControlInstallationAsset}
-  from './node-initial-control-installation.mjs';
+  readInitialControlInstallationInput, readInitialControlInstallationAsset} from './node-initial-control-installation.mjs';
 
 const originals = () => Object.freeze({host: {}, installation: {}, generation: {},
   supplier() {}, moduleLifetime: import.meta});

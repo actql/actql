@@ -636,6 +636,55 @@ export async function runNativeFileNamedResults<Command extends CommandRecord>(
       });
     } finally { retentionStore.close(); }
     assert.equal((await read('selected', 'file-results-original-retention')).stdout, live.get('selected'));
+
+    await writeFile(programPath, program, {flag: 'wx', mode: 0o600});
+    const unrelated = runState(await invoke('file-results-unrelated-run',
+      ['run', 'two-results.aql', '--format', 'aql', '--json']), 'succeeded');
+    assert.notEqual(unrelated.run_id, runId);
+    const inspect = async (phase: string) => {
+      const record = await invoke(phase, ['--mode', 'local', 'delivery-attempt', ...selection('saved-file-wide')]);
+      const prefix = 'ACTQL_NATIVE_COUNTER ';
+      const {native} = nativeLauncherEnvelope(record.stderr, launcherTimings);
+      const counters = native.split('\n').filter(line => line.startsWith(prefix))
+        .map(line => JSON.parse(line.slice(prefix.length)) as {tag: number; count: number})
+        .filter(counter => counter.tag === 2); // ACTQL_NATIVE_COUNT_SQL_STEP
+      assert.equal(counters.length, 1);
+      assert(Number.isSafeInteger(counters[0]!.count) && counters[0]!.count > 0);
+      return {output: JSON.parse(record.stdout), sqliteSteps: counters[0]!.count};
+    };
+    const baseline = await inspect('file-results-no-unrelated-checkpoint-history');
+    const journalPath = join(stateDirectory, 'state/client.sqlite3');
+    const history = new DatabaseSync(journalPath);
+    try {
+      const rows = history.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'").all();
+      const originals = rows.map(row => {
+        assert(row.body instanceof Uint8Array);
+        return {key: row.record_key, body: row.body, run: JSON.parse(Buffer.from(row.body).toString('utf8'))};
+      });
+      const other = originals.find(row => JSON.parse(row.run.run_definition).run_id === unrelated.run_id);
+      assert(other && typeof other.key === 'string' && typeof other.run.request === 'string');
+      const insert = history.prepare("INSERT INTO actql_records VALUES ('client_checkpoint_id_index', ?, 0, ?)");
+      const replace = history.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'client_runs' AND record_key = ?");
+      const keys: string[] = [];
+      try {
+        for (let index = 0; index < 64; index++) {
+          const id = `fixture-unrelated-checkpoint-${index}`;
+          const key = createHash('sha256').update(`${original.ref.authorityScopeCid}\0${id}`).digest('hex');
+          const body = {checkpoint_cid: `sha256:${key}`, checkpoint_id: id, request: other.run.request};
+          insert.run(key, Buffer.from(JSON.stringify(body)));
+          keys.push(key);
+        }
+        const withHistory = await inspect('file-results-unrelated-checkpoint-history');
+        replace.run(Buffer.from(JSON.stringify({...other.run, version: 'fixture-invalid-run-version'})), other.key);
+        const withUnrelatedFailure = await inspect('file-results-unrelated-run-read-refused');
+        assert.deepEqual(withHistory, baseline);
+        assert.deepEqual(withUnrelatedFailure, baseline);
+      } finally {
+        replace.run(other.body, other.key);
+        const remove = history.prepare("DELETE FROM actql_records WHERE namespace = 'client_checkpoint_id_index' AND record_key = ?");
+        for (const key of keys) remove.run(key);
+      }
+    } finally { history.close(); }
   }
   const after = await targetSnapshot(file);
   assert.deepEqual(after, before, 'Read and cold Saved must retain the original physical file');
