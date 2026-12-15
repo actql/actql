@@ -1363,7 +1363,7 @@ fn main {
                     @adapter.NotBaseTable => abort("acquisition not base table")
                     @adapter.InvalidMetadata => abort("acquisition metadata")
                     @adapter.Values(_) => abort("acquisition values")
-                    @adapter.Guard(_, _, _, _) => abort("acquisition guard")
+                    @adapter.Guard(_, _, _) => abort("acquisition guard")
                     @adapter.Stream(_) => abort("acquisition stream")
                   }
               }

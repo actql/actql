@@ -200,12 +200,15 @@ const captured = await physical.openCapturedDuckDBSource({
   sourceAccess: {authorization, connection: 'local-database',
     resource: databasePath, sourceRef: 'connector://crm/main/r#v'},
   schema: 'main', table: 'records',
+  acquisitionPlanning: {policy: 'priority',
+    priority: ['nativeQuery', 'broadQuery']},
   transportLimits: {maxRows: 100, maxCells: 1000,
     maxTransportBytes: 100000, maxSqlBytes: 10000,
     maxParameters: 10, maxColumns: 10,
     memoryBytes: 128 * 1024 * 1024, threads: 1},
 });
 try {
+  assert.equal(captured.acquisition.selection.selectedCandidate, 'nativeQuery');
   assert.equal(captured.checkedSource.sourceRef,
     'connector://crm/main/r#v');
   assert.equal(captured.checkedSource.sourceContractCid,
