@@ -20,7 +20,7 @@ test "managed scratch keeps the first large row funded across smaller and larger
     assert_eq(budget.row_scratch_peak, peak)
     assert_eq(budget.retention_funded, copies * peak)
     assert_eq(growth.retained_outputs, Some(1000L + copies * peak))
-    budget.row_scratch_start = Some((budget.nodes, budget.text))
+    mark_output_scratch_start(budget)
   }
   assert_eq((budget.nodes, budget.text), (8, 302))
 }

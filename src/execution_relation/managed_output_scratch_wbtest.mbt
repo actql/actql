@@ -34,16 +34,27 @@ test "managed row scratch preserves original payload and cumulative work without
   let original = funded_row_output(growth)
   let cell = funded_row_number(original, 1.0)
   append_admitted_output(original, [cell]).unwrap()
-  assert_eq(growth.retained_outputs, Some(528L))
+  assert_eq(growth.retained_outputs, Some(funded_numeric_row_bytes()))
   let stream = metered_managed_scratch_stream(original, growth, 1000)
   // Existing representation tariffs: fixed column/finish/row controls3528
   // plus original-projection/bridge controls320,
-  // schema traversal192 execution bytes, TWO largest rows2*528 retained.
-  assert_eq(growth.retained_outputs, Some(528L + 3528L + 320L))
+  // schema traversal192 execution bytes, and the two largest live rows.
+  assert_eq(
+    growth.retained_outputs,
+    Some(funded_numeric_row_bytes() + 3528L + 320L),
+  )
   for _ in 0..<1000 {
     append_managed_output_values(stream, 1, _ => Some(cell)).unwrap()
   }
-  assert_eq(growth.retained_outputs, Some(528L + 3528L + 320L + 1056L))
+  assert_eq(
+    growth.retained_outputs,
+    Some(
+      funded_numeric_row_bytes() +
+      3528L +
+      320L +
+      2L * funded_numeric_row_bytes(),
+    ),
+  )
   assert_eq(stream.buffer.budget.nodes, 2000)
   assert_eq(stream.buffer.budget.text, 2000)
   assert_eq(stream.buffer.budget.work, 4000)
@@ -72,7 +83,7 @@ test "managed row scratch funds packed facts and refuses a truly occupied origin
       live_ceiling: 1048576L,
       retained_outputs: Some(0L),
       reserve_retained: Some((_, retained) => {
-        if occupied && retained > 5111L {
+        if occupied && retained > 3528L + 320L + 2L * funded_numeric_row_bytes() {
           Err(WorkspaceBudgetUnavailable)
         } else {
           Ok(())
@@ -90,16 +101,33 @@ test "managed row scratch funds packed facts and refuses a truly occupied origin
         is Err(Admission(CaptureLimit)),
       )
       assert_true(finish_managed_output_values(stream) is Err(Closed))
-      assert_eq(growth.retained_outputs, Some(4056L + 320L + 528L))
+      assert_eq(
+        growth.retained_outputs,
+        Some(
+          3528L + funded_numeric_row_bytes() + 320L + funded_numeric_row_bytes(),
+        ),
+      )
       assert_eq(original.buffer.rows.length(), 1)
     } else {
       enable_managed_row_measurements(stream, 2).unwrap()
-      assert_eq(growth.retained_outputs, Some(4056L + 320L + 530L))
+      assert_eq(
+        growth.retained_outputs,
+        Some(3528L + funded_numeric_row_bytes() + 320L + 530L),
+      )
       append_managed_output_values(stream, 1, _ => Some(cell)).unwrap()
       append_managed_output_values(stream, 1, _ => Some(cell)).unwrap()
       let receipt = finish_managed_output_values(stream).unwrap()
       assert_eq(managed_output_measurement_index_cells(receipt), Some(2))
-      assert_eq(growth.retained_outputs, Some(4056L + 320L + 530L + 1056L))
+      assert_eq(
+        growth.retained_outputs,
+        Some(
+          3528L +
+          funded_numeric_row_bytes() +
+          320L +
+          530L +
+          2L * funded_numeric_row_bytes(),
+        ),
+      )
     }
     request_managed_output_values_disposal(stream)
     while !advance_managed_output_values_reclamation(stream, 1) {
@@ -131,7 +159,10 @@ test "managed packed scratch facts refuse capacity before allocation and retain 
     is Err(Admission(CaptureLimit)),
   )
   assert_true(stream.row_measurements is None)
-  assert_eq(growth.retained_outputs, Some(4056L + 320L))
+  assert_eq(
+    growth.retained_outputs,
+    Some(3528L + funded_numeric_row_bytes() + 320L),
+  )
   assert_eq(original.buffer.rows.length(), 1)
   request_managed_output_values_disposal(stream)
   while !advance_managed_output_values_reclamation(stream, 1) {

@@ -55,6 +55,15 @@ pub struct ClientNodeSubmissionFunding {
   decisions : Array[() -> Unit]
   mut operation : NodeRunRequestPromise?
   mut preparation_current : (() -> Unit)?
+  priv mut values_admission : NodeValuesSubmissionAdmission
+}
+
+///|
+priv enum NodeValuesSubmissionAdmission {
+  LiveAccount
+  ReuseWhenAdmitted
+  AdmittedValues
+  ValuesPublicationRefused
 }
 
 ///|
@@ -81,6 +90,7 @@ pub fn client_node_submission_funding_open(
     decisions: [],
     operation: None,
     preparation_current: None,
+    values_admission: LiveAccount,
   }
 }
 
@@ -149,8 +159,95 @@ pub fn client_node_submission_work_current(
       check()
       true
     }
-    None => !node_submission_has_attempt(work.request) || check_account()
+    None =>
+      match work.funding.values_admission {
+        AdmittedValues | ValuesPublicationRefused => true
+        ReuseWhenAdmitted => {
+          if !check_account() {
+            return false
+          }
+          work.funding.values_admission = AdmittedValues
+          true
+        }
+        LiveAccount =>
+          !node_submission_has_attempt(work.request) || check_account()
+      }
   }
+}
+
+///|
+#export_name("clientNodeSubmissionWorkSelectValuesAdmission")
+pub fn client_node_submission_work_select_values_admission(
+  work : ClientNodeSubmissionWork,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  prepared : @publication_host.PreparedClientProgram,
+  intent : @publication_host.ClientSubmittedIntent,
+  retained : Bool,
+  observed_account : Bool,
+) -> Unit {
+  if work.funding.values_admission is LiveAccount &&
+    work.funding.preparation_current is None &&
+    !retained &&
+    node_submission_has_attempt(work.request) &&
+    policy.can_reuse_values_submission() &&
+    @publication_host.client_submitted_intent_execution_profile(intent)
+    is Normal &&
+    !@publication_host.client_submitted_intent_requests_read_only(intent) &&
+    prepared.is_source_free_values_publication() {
+    work.funding.values_admission = if observed_account {
+      AdmittedValues
+    } else {
+      ReuseWhenAdmitted
+    }
+  }
+}
+
+///|
+#export_name("clientNodeSubmissionWorkValuesAdmissionCommitted")
+pub fn client_node_submission_work_values_admission_committed(
+  work : ClientNodeSubmissionWork,
+) -> Unit {
+  // A grant observed before the admission Write cannot authorize its return
+  // or the physical start. The next currentness check must read the Account.
+  if work.funding.values_admission is AdmittedValues {
+    work.funding.values_admission = ReuseWhenAdmitted
+  }
+}
+
+///|
+#export_name("clientNodeSubmissionWorkValuesAdmitted")
+pub fn client_node_submission_work_values_admitted(
+  work : ClientNodeSubmissionWork,
+) -> Bool {
+  work.funding.preparation_current is None &&
+  work.funding.values_admission is (AdmittedValues | ValuesPublicationRefused)
+}
+
+///|
+#export_name("clientNodeSubmissionWorkPublicationAccountCurrent")
+pub fn client_node_submission_work_publication_account_current(
+  work : ClientNodeSubmissionWork,
+  check_account : () -> Bool,
+) -> Bool {
+  if !client_node_submission_work_values_admitted(work) {
+    return true
+  }
+  if client_node_submission_work_publication_refused(work) {
+    return false
+  }
+  if check_account() {
+    return true
+  }
+  work.funding.values_admission = ValuesPublicationRefused
+  false
+}
+
+///|
+#export_name("clientNodeSubmissionWorkPublicationRefused")
+pub fn client_node_submission_work_publication_refused(
+  work : ClientNodeSubmissionWork,
+) -> Bool {
+  work.funding.values_admission is ValuesPublicationRefused
 }
 
 ///|

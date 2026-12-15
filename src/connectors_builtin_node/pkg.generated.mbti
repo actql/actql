@@ -298,7 +298,7 @@ pub fn client_confirm_node_content_evidence_store(Bool, Bytes, Bytes?, Bool) -> 
 
 pub fn client_confirm_node_effect_source_payload(ClientNodeValuesResultPayload, Bytes, Int32, FixedArray[Double], Int32, String) -> Result[Unit, ClientNodeValuesResultPayloadIssue]
 
-pub fn client_confirm_node_local_publication(NodeValuesPublicationCommit, String, String, String, NodePublicationStore, () -> Unit, () -> Unit) -> Result[NodeValuesPublicationObservation, ClientNodePublicationWriteIssue]
+pub fn client_confirm_node_local_publication(NodeValuesPublicationCommit, String, String, String, NodePublicationStore, () -> Unit, () -> Unit, () -> Bool) -> Result[NodeValuesPublicationObservation, ClientNodePublicationWriteIssue]
 
 pub fn client_confirm_node_query_status(NodeQueryStatus) -> Unit
 
@@ -838,13 +838,23 @@ pub fn client_node_submission_work_ports(ClientNodeSubmissionWork) -> NodeSubmis
 
 pub fn client_node_submission_work_preparation_current(ClientNodeSubmissionWork, () -> Unit) -> Unit
 
+pub fn client_node_submission_work_publication_account_current(ClientNodeSubmissionWork, () -> Bool) -> Bool
+
+pub fn client_node_submission_work_publication_refused(ClientNodeSubmissionWork) -> Bool
+
 pub fn client_node_submission_work_register(NodeSubmissionWorkIndex, NodeSubmissionRequest, NodeSubmissionWorkPorts, ClientNodeSubmissionFunding) -> Unit
 
 pub fn client_node_submission_work_release(ClientNodeSubmissionWork, (() -> Unit, () -> Unit) -> Unit) -> Unit
 
 pub fn client_node_submission_work_retain_decision(ClientNodeSubmissionWork, () -> Unit) -> Unit
 
+pub fn client_node_submission_work_select_values_admission(ClientNodeSubmissionWork, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientSubmittedIntent, Bool, Bool) -> Unit
+
 pub fn client_node_submission_work_track(ClientNodeSubmissionWork, NodeRunRequestPromise) -> Unit
+
+pub fn client_node_submission_work_values_admission_committed(ClientNodeSubmissionWork) -> Unit
+
+pub fn client_node_submission_work_values_admitted(ClientNodeSubmissionWork) -> Bool
 
 pub fn client_node_target_approval_current(@journal.Journal, ClientNodeTargetReadApproval, String, () -> Bool) -> @journal.HostError?
 
@@ -7188,9 +7198,9 @@ pub fn client_visit_sdk_delivery_storage_plan(@client_local_run.LocalSDKDelivery
 
 pub fn client_visit_submission_epoch_custody(Bytes, ((@run_publication_host.ClientSubmissionEpochCustody, Bytes, Double, Double) -> Bool)?) -> Bool
 
-pub fn client_with_node_local_publication_commit(NodeValuesPublicationCommit, @client_local_host.ClientProgramValidation, ClientNodeValuesPublication, @run_publication_host.ClientLocalPublicationStoreOriginal, FixedArray[String], FixedArray[NodePublicationSeal], Int32, Int32, Int32, NodePublicationStore, () -> Unit, () -> Unit, () -> Unit) -> Result[Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue], @client_local_host.ClientProgramValidationIssue]
+pub fn client_with_node_local_publication_commit(NodeValuesPublicationCommit, @client_local_host.ClientProgramValidation, ClientNodeValuesPublication, @run_publication_host.ClientLocalPublicationStoreOriginal, FixedArray[String], FixedArray[NodePublicationSeal], Int32, Int32, Int32, NodePublicationStore, () -> Unit, () -> Unit, () -> Unit, () -> Bool) -> Result[Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue], @client_local_host.ClientProgramValidationIssue]
 
-pub fn client_with_node_retained_publication_commit(NodeValuesPublicationCommit, ClientStorePublicationValidation, ClientNodeValuesPublication, @run_publication_host.ClientLocalPublicationStoreOriginal, FixedArray[String], FixedArray[NodePublicationSeal], Int32, Int32, Int32, NodePublicationStore, () -> Unit, () -> Unit, () -> Unit) -> Result[Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue], ClientStorePublicationValidationIssue]
+pub fn client_with_node_retained_publication_commit(NodeValuesPublicationCommit, ClientStorePublicationValidation, ClientNodeValuesPublication, @run_publication_host.ClientLocalPublicationStoreOriginal, FixedArray[String], FixedArray[NodePublicationSeal], Int32, Int32, Int32, NodePublicationStore, () -> Unit, () -> Unit, () -> Unit, () -> Bool) -> Result[Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue], ClientStorePublicationValidationIssue]
 
 pub fn client_with_node_stored_publication_current(ClientNodeStoredPublicationObservation, ((@sqlite_scope.SqliteRecordLoan, (() -> Unit) -> Unit) -> Unit) -> Unit) -> Result[Unit, @journal.HostError]
 
@@ -10149,6 +10159,7 @@ pub struct ClientNodeSubmissionFunding {
   decisions : Array[() -> Unit]
   mut operation : NodeRunRequestPromise?
   mut preparation_current : (() -> Unit)?
+  // private fields
 }
 
 type ClientNodeSubmissionNameAppend
@@ -10195,6 +10206,7 @@ pub(all) struct ClientNodeUnpublishedStopFacts {
   failure_observed : Bool
   unresolved_model_calls : Bool
   unresolved_effects : Bool
+  reconciliation_required : Bool
   prework_cancellation : Bool
 }
 

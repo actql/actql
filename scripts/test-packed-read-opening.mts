@@ -70,7 +70,8 @@ await writeFile(custodyInputs, JSON.stringify({scratch: root, runtime: {
   client: '@actql/node', sdk: '@actql/sdk', httpHost: '@actql/local-node/http-host'}}));
 environment.ACTQL_SUBMISSION_CUSTODY_ACCEPTANCE_INPUTS = custodyInputs;
 const groups = [
-  {name: 'opening-and-receipt', file: 'client-read-opening.test.mjs'},
+  {name: 'opening-and-receipt-local', file: 'client-read-opening-local.test.mjs'},
+  {name: 'opening-and-receipt-https', file: 'client-read-opening-https.test.mjs'},
   {name: 'interrupted-121-run', file: 'client-read-run-capacity.test.mjs'},
   {name: 'lost-terminator', file: 'client-read-terminator.test.mjs'},
   {name: 'explicit-reordered-read', file: 'client-read-reorder.test.mjs'},

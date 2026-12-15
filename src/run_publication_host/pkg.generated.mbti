@@ -208,7 +208,7 @@ pub fn admit_client_retained_task_input(@remote_site_protocol.RemoteInputBinding
 
 pub fn admit_client_retained_task_route(@remote_site_protocol.RemoteInputBinding, ClientRetainedInputEdge, @remote_site_protocol.DispatchRequest, Int32, Int32, Int32, Int64) -> Result[ClientRetainedTaskRoute, ClientRetainedTaskInputIssue]
 
-pub fn admit_client_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientValuesRunMaterialsLimits) -> Result[ClientRunMaterials, ClientRunMaterialsIssue]
+pub fn admit_client_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientValuesRunMaterialsLimits, numeric_profile_cid? : String?) -> Result[ClientRunMaterials, ClientRunMaterialsIssue]
 
 pub fn[E] admit_client_run_observation_plan_input(String, (@canonical_json.CanonicalValue, (Int32, Int32, Int32)), E) -> Result[@run_publication.PublicationContract, E]
 
@@ -2182,6 +2182,8 @@ pub fn client_run_state_storage_update_plan(ClientRunStateStorageUpdate) -> Clie
 
 pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate) -> String?
 
+pub fn client_run_uses_values_compilation(PreparedClientProgram) -> Bool
+
 pub fn client_save_cancellation_cadence(advance_limit? : Int32) -> ClientSaveCancellationCadence
 
 pub fn client_saved_run_id_locator_matches_candidate(ClientSavedRunIdLocatorPlan, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Bool
@@ -3603,6 +3605,8 @@ pub fn prepare_client_submitted_name_key(String, String, String, String) -> Resu
 pub fn prepare_client_task_dispatch(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientRequestIdentity, Int32, Int32, String, ClientValuesSiteSelection, source? : ClientSourcePreparation?) -> Result[@remote_site_protocol.DispatchRequest, ClientTaskDispatchIssue]
 
 pub fn prepare_client_task_input_binding(PreparedClientProgram, Int32) -> Result[@remote_site_protocol.RemoteInputBinding, ClientTaskDispatchIssue]
+
+pub fn prepare_client_task_runtime_sequences(PreparedClientProgram, @execution_relation.RegisteredRelationContracts, @execution_relation.FragmentContract?, @execution_relation.RegisteredOrderedContract?, ClientTaskRuntimeSequenceLimits) -> Result[Array[@execution_relation.GeneratedSequence], ClientTaskRuntimeSequenceIssue]
 
 pub fn prepare_client_task_sequence(PreparedClientProgram, Int32, @execution_relation.RegisteredRelationContracts, Array[@execution_relation.FragmentRuntimeContext], @lowering_relation.SequenceLimits, Int32, Int32, prepared_sequence? : @lowering_relation.PreparedSequence?) -> Result[@execution_relation.GeneratedSequence, ClientTaskSequenceIssue]
 
@@ -7090,6 +7094,7 @@ type ClientLocalNodeValuesInstalledPolicy
 pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?
 pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::can_answer_without_account(Self, String) -> Bool
+pub fn ClientLocalNodeValuesInstalledPolicy::can_reuse_values_submission(Self) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::referenced_scope(Self, String) -> ClientNodeReferenceScope
 pub fn ClientLocalNodeValuesInstalledPolicy::require_published_result(Self) -> Self
@@ -9863,6 +9868,21 @@ pub struct ClientTaskRunMaterialsRetainedInput {
   parameters_wire : String?
 }
 
+pub(all) enum ClientTaskRuntimeSequenceIssue {
+  Task(ClientTaskSequenceIssue)
+  Fragments(@execution_relation.SequenceFragmentIssue)
+  InvalidCapacity
+}
+
+pub(all) struct ClientTaskRuntimeSequenceLimits {
+  sequence : @lowering_relation.SequenceLimits
+  execution : @execution_relation.SequenceExecutionLimits
+  measurement : @execution_relation.FixedInputGuardMeasureLimits
+  fragments : @execution_relation.SequenceFragmentLimits?
+  max_work : Int32
+  max_entries : Int32
+}
+
 pub(all) enum ClientTaskSequenceIssue {
   MissingTask
   EmptyTask
@@ -10171,6 +10191,7 @@ type PreparedClientEffectComputation
 type PreparedClientEffectRun
 
 type PreparedClientProgram
+pub fn PreparedClientProgram::is_source_free_values_publication(Self) -> Bool
 
 type PublicationOutputExport
 pub fn PublicationOutputExport::admit_captured_snapshot(Self, Int32, Int32, Int32) -> Result[@run_publication.CapturedResultSnapshot, PublicationOutputExportIssue]

@@ -491,6 +491,15 @@ pub fn client_local_node_values_allows_submission(
 }
 
 ///|
+pub fn ClientLocalNodeValuesInstalledPolicy::can_reuse_values_submission(
+  self : Self,
+) -> Bool {
+  self.account is ConfiguredAccount(_) &&
+  !self.accountless_checkpoints &&
+  !self.retained_https_read_only
+}
+
+///|
 pub fn client_local_node_values_submission_decision(
   selected : ClientLocalNodeValuesInstalledPolicy,
   current_account : @authorization.AdmittedAccountConfiguration,
