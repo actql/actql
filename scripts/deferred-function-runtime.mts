@@ -9,7 +9,7 @@ import {buildSync, transformSync} from 'esbuild';
 // this guard is not a compile-time proof of a safe initializer.
 // In particular, the pinned runtime's random hash seed still uses its actual
 // entropy source; it is not replaced with a constant or a Host-side hash.
-export function deferredFunctionRuntime(source: string, {minify = false}: {minify?: boolean} = {}) {
+export function compileSynchronousFunctionRuntime(source: string, {minify = false}: {minify?: boolean} = {}) {
   const built = buildSync({entryPoints: [source], bundle: true, minify,
     write: false, metafile: true, format: 'esm', platform: 'neutral',
     target: 'es2022'});
@@ -20,9 +20,13 @@ export function deferredFunctionRuntime(source: string, {minify = false}: {minif
         name === 'default')) {
     throw new TypeError('Expected a closed synchronous function ABI');
   }
-  const body = transformSync(built.outputFiles[0].text, {format: 'iife',
-    globalName: '__actqlCompiledRuntime', minify, target: 'es2022'}).code;
-  const exports = [...outputs[0].exports].sort();
+  return {text: built.outputFiles[0].text, exports: [...outputs[0].exports].sort()};
+}
+
+export function deferredFunctionRuntime(source: string, options?: {minify?: boolean}) {
+  const {text, exports} = compileSynchronousFunctionRuntime(source, options);
+  const body = transformSync(text, {format: 'iife',
+    globalName: '__actqlCompiledRuntime', minify: options?.minify, target: 'es2022'}).code;
   const wrappers = exports.map(name => `export function ${name}(...args) {
   return runtime().${name}(...args);
 }`).join('\n');
