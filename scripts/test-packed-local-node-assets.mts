@@ -11,7 +11,8 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {packedClientPackage, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
-import {initialControlPackage, selectedInitialControlReceiver, initialControlInputReader, linkInitialControlReceiver}
+import {initialControlPackage, selectedInitialControlReceiver,
+  initialControlInputReader, initialControlImageReader, linkInitialControlReceiver}
   from './client-bridge-mirrors.mjs';
 import {runFocusedTests} from './test-execution.mjs';
 
@@ -52,7 +53,7 @@ const moduleRoot = join(root, 'node_modules/@actql/local-node');
 // The hosted consumer may have the packed artifact without its producer's build tree.
 run('moon', ['build', '--target', 'js', '--release', '--frozen', 'src/' + initialControlPackage], repository);
 const startupSource = join(build, 'js/release/build', initialControlPackage, initialControlPackage + '.js');
-for (const receiver of [selectedInitialControlReceiver, initialControlInputReader]) {
+for (const receiver of [selectedInitialControlReceiver, initialControlInputReader, initialControlImageReader]) {
   assert.deepEqual(await readFile(join(moduleRoot, receiver)),
     linkInitialControlReceiver(readFileSync(join(repository, receiver)), startupSource),
     `the installed receiver ${receiver} contains the exact linked MoonBit policy`);

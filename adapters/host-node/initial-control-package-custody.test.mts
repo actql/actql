@@ -5,10 +5,12 @@ import {cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {initialControlPackage, linkInitialControlReceiver, selectedInitialControlReceiver, initialControlInputReader}
+import {initialControlPackage, linkInitialControlReceiver, selectedInitialControlReceiver, initialControlInputReader,
+  initialControlImageReader}
   from '../../scripts/client-bridge-mirrors.mjs';
 import test, {type TestContext} from 'node:test';
 import {admitFixtureUndici} from './fixtures/ordinary-undici-custody.fixture.mjs';
+import {linkedStartupModule} from './fixtures/linked-startup-policy.fixture.mjs';
 
 type ImageFact = ReturnType<typeof fact> & {npmRelease?: ReturnType<typeof releaseFact>};
 type Dependency = {name: string; package?: number; local?: boolean};
@@ -27,8 +29,8 @@ type FixtureInventory = {
   localReleaseVersion?: string;
 };
 
-const custody = fileURLToPath(new URL('./initial-control-package-custody.cjs', import.meta.url));
 const actual = (name: string) => readFileSync(new URL(name, import.meta.url));
+const linkedImageReader = linkedStartupModule(initialControlImageReader);
 const fact = (path: string, bytes: Uint8Array) => ({path, bytes: bytes.length,
   sha256: createHash('sha256').update(bytes).digest('hex')});
 const releaseFact = (version: string, bytes: Uint8Array) => {
@@ -38,6 +40,12 @@ const releaseFact = (version: string, bytes: Uint8Array) => {
 function fixture(t: TestContext, host = 'globalThis.actualHostImageValue="original";export function assertInitialControlHostPreparation(){};') {
   const directory = mkdtempSync(join(tmpdir(), 'actql-package-image-custody-'));
   t.after(() => rmSync(directory, {recursive: true}));
+  const custody = join(directory, 'initial-control-package-custody.cjs');
+  for (const name of ['initial-control-package-custody.cjs', 'initial-control-image-loader.cjs',
+    'initial-control-phase-envelope.cjs']) {
+    writeFileSync(join(directory, name), actual(name));
+  }
+  writeFileSync(join(directory, 'initial-control-image-source.cjs'), linkedImageReader);
   const root = join(directory, 'local');
   const sources = {'package.json': Buffer.from(JSON.stringify({name: '@actql/local-node', type: 'module', exports: './index.mjs'})),
     'index.mjs': Buffer.from('globalThis.localPublicInitializations=(globalThis.localPublicInitializations??0)+1;export const originalLocal="original-local-public";'),
@@ -70,7 +78,7 @@ function fixture(t: TestContext, host = 'globalThis.actualHostImageValue="origin
       cwd: directory, env: {PATH: process.env.PATH}, encoding: 'utf8', timeout: 30000});
     assert.equal(result.error, undefined); return result;
   }
-  return {directory, root, inventory, sources, run};
+  return {directory, root, inventory, sources, run, custody};
 }
 
 function addPublicNode(f: ReturnType<typeof fixture>, source = 'import{originalLocal}from"@actql/local-node";globalThis.nodePublicInitializations=(globalThis.nodePublicInitializations??0)+1;export const originalNode=originalLocal+"/node";') {
@@ -163,7 +171,7 @@ test('application-time package capture refuses before observing a caller invento
   const f = fixture(t), result = f.run([
     'import assert from "node:assert/strict";',
     'import{createRequire}from"node:module";',
-    'const{captureInitialControlPackageCustody}=createRequire(import.meta.url)('+JSON.stringify(custody)+');',
+    'const{captureInitialControlPackageCustody}=createRequire(import.meta.url)('+JSON.stringify(f.custody)+');',
     'let reads=0;const packet=new Proxy({},{getOwnPropertyDescriptor(){reads++;throw new Error("CallerRead");}});',
     'assert.throws(()=>captureInitialControlPackageCustody(packet,"unused"),{code:"InitialControlPackageCustodyUnavailable"});',
     'assert.equal(reads,0);',
@@ -207,6 +215,7 @@ for (const route of ['local-node', 'node']) test('the actual eager '+route+' pre
   for (const receiver of [selectedInitialControlReceiver, initialControlInputReader]) {
     sources[receiver] = linkInitialControlReceiver(sources[receiver], compiledPolicy);
   }
+  sources[initialControlImageReader] = linkedImageReader;
   const inventory = {...f.inventory, engine: {node: process.versions.node, v8: process.versions.v8,
     openssl: process.versions.openssl, platform: process.platform, arch: process.arch,
     eager: true, libraries: {...process.versions}},
@@ -450,7 +459,7 @@ test('ordinary external adapters share only the exact installed dependency under
   writeFileSync(entry, [
     'import assert from "node:assert/strict";',
     'import {createRequire} from "node:module";',
-    'const custody=createRequire(import.meta.url)(' + JSON.stringify(custody) + ');',
+    'const custody=createRequire(import.meta.url)(' + JSON.stringify(f.custody) + ');',
     'function freeze(value){if(value !== null && typeof value === "object"){for(const member of Object.values(value))freeze(member);Object.freeze(value);}return value;}',
     'const inventory=freeze(' + JSON.stringify(f.inventory) + ');',
     'const registrations=freeze(' + JSON.stringify(selected) + ');',
