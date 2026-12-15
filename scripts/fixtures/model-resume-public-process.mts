@@ -1045,6 +1045,20 @@ const execute = async () => { try {
     output({ref, before: before.status, after: after.status, attempts});
     return;
   }
+  if (phase === 'probe-expired-review') {
+    const saved = await client!.attach(read<RunReference>('run.json'));
+    const summary = read<CheckpointSummary>('model_invocation-summary.json');
+    const state = await until(async () => {
+      const observed = await saved.status();
+      return observed.status === 'cancelled' ? observed : undefined;
+    });
+    const refusal = (code: string, httpStatus: number) => transport === 'https' ? {code, status: httpStatus} : {code};
+    await assert.rejects(client!.reviewCheckpoint(summary), refusal('CheckpointReviewUnavailable', 410));
+    await assert.rejects(client!.reviewCheckpoint('sha256:' + 'f'.repeat(64)), refusal('CheckpointReviewDenied', 403));
+    await assertSeparateReviewDisclosure(summary);
+    output({runId: state.run_id, status: state.status});
+    return;
+  }
   if (phase === 'probe-expired-source-model-approval') {
     const saved = await client!.attach(read<RunReference>('run.json'));
     const resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('expired-model-signed.json'));
