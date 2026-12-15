@@ -524,6 +524,7 @@ fn generate_owned_static_declaration(
       // Read side: one SourceView of the exactly typed fields.
       let fields : Array[(String, Json)] = []
       let field_names = []
+      let mut supports_integer_filter = false
       for field in resource.fields {
         let components = compound_read_components(field, resource.fields).unwrap_or([],
         )
@@ -531,6 +532,11 @@ fn generate_owned_static_declaration(
           Some(contract) => {
             fields.push((field.name, contract))
             field_names.push(field.name)
+            if field.nullability_confirmed &&
+              !field.nullable &&
+              integer_comparison_capability(field).enabled() {
+              supports_integer_filter = true
+            }
           }
           None =>
             exclusions.push({
@@ -579,10 +585,10 @@ fn generate_owned_static_declaration(
             ("classification", Json("unknown")),
           ]),
         )
-        // Projection is always pushed; only an exact `int` comparison is
-        // pushed as a prefilter and the checked filter stays residual. No
-        // limit or order is pushed.
-        let operations = if implementation.exact_int_prefilter {
+        // The selected implementation can only filter over a described,
+        // nonnullable, filterable integer field.
+        let operations = if implementation.exact_int_prefilter &&
+          supports_integer_filter {
           ["filter", "projection"]
         } else {
           ["projection"]

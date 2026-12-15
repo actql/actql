@@ -89,8 +89,8 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
       const observed = runtime.clientObserveNodeValuesCancellation(saved,
         target.namespaceId, target.cancelId, target.expectedRevision, maxRecords, ...reads, fund.run, current);
       if (runtimeIsError(observed)) throw runtimeField(observed, 0);
-      const wire = runtimeUnboxedReferenceOption(checked(observed));
-      if (wire !== undefined && typeof wire !== 'string') throw unavailable();
+      const wire = checked(observed);
+      if (typeof wire !== 'string') throw unavailable();
       return wire;
     });
   }
@@ -208,7 +208,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
     },
     lookup(target: Lookup, fund: Funding, current: () => boolean): WireCancellationLookup {
       const wire = journal.facts.read(rows => observe(rows, target, fund, current));
-      return wire === undefined ? Object.freeze({kind: 'unknown', cancelRef: target}) : JSON.parse(wire) as WireCancellationLookup;
+      return JSON.parse(wire) as WireCancellationLookup;
     },
   });
 }

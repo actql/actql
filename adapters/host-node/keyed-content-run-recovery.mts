@@ -9,7 +9,9 @@ type CaptureOptions = Pick<CaptureSetup, 'preparedProgram' | 'plan' | 'acquisiti
 type CaptureFrame = ReturnType<typeof installRunKeyedContentCapture>;
 type Execution = Parameters<CaptureSetup['retainExecution']>[0];
 type Source = Awaited<ReturnType<typeof createInstalledRowSource>>;
-type Adapter = Required<Pick<Source, 'verifyKeyedRead' | 'keyedRecoveryBinding' | 'keyedLedgerCapacity'>>;
+type Adapter = Required<Pick<Source, 'verifyKeyedRead' | 'keyedRecoveryBinding'>> & Readonly<{
+  keyedLedgerCapacity(acquisition: unknown): Readonly<{maxBytes: number; maxWork: number}>;
+}>;
 type VerifyRead = Parameters<Adapter['verifyKeyedRead']>[0];
 type RecoveryPorts = Readonly<{
   publications: Pick<CaptureSetup['publications'], 'checkClientCompiledRunOwner'>;

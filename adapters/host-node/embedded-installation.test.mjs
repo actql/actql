@@ -511,8 +511,10 @@ for (const field of ['database', 'schema', 'table']) {
 }
 
 test('approval and pre-acquisition checks preserve the same exact physical target', async () => {
+  const runtime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
   const ok = value => ({$tag: 1, _0: value});
   const moon = {
+    duckdbNodeCapacityQuote: runtime.duckdbNodeCapacityQuote,
     clientProgramPrepareQueryAcquisition: () => ok({}),
     clientProgramPrepareLocalQueryRequirement: () => ok({}),
     clientProgramQueryRequirementSourceEvidenceFacts: () => ok([

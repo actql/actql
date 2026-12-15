@@ -34,6 +34,33 @@ extern "C" fn command_initial_control_keep_alive(
 ) -> Unit = "actql_native_client_keep_initial_command_control"
 
 ///|
+// argparse treats a separate leading-hyphen token as an option. Attach
+// signed decimals to this integer option, leaving actual option tokens alone.
+fn native_client_parse_arguments(
+  arguments : ArrayView[String],
+) -> ArrayView[String] {
+  for index, argument in arguments {
+    if argument == "--" {
+      break
+    }
+    if argument == "--expected-revision" && index + 1 < arguments.length() {
+      let value = arguments[index + 1]
+      if value.length() > 1 &&
+        value.has_prefix("-") &&
+        value[1:].iter().all(ch => ch >= '0' && ch <= '9') {
+        let normalized = arguments[:index].to_owned()
+        normalized.push("--expected-revision=" + value)
+        for tail in arguments[index + 2:] {
+          normalized.push(tail)
+        }
+        return normalized[:]
+      }
+    }
+  }
+  arguments
+}
+
+///|
 fn parse_native_initial_arguments(
   arguments : Array[String],
   selected : Bool,
@@ -45,7 +72,9 @@ fn parse_native_initial_arguments(
   command_diagnostic_json.val = local_command_argument_diagnostic_json(
     arguments,
   )
-  let matches = definition.parse(argv=arguments[start:]) catch {
+  let matches = definition.parse(
+    argv=native_client_parse_arguments(arguments[start:]),
+  ) catch {
     error => raise NativeCommandArgumentStop(error.to_string())
   }
   command_diagnostic_json.val = local_command_json_selected(matches)

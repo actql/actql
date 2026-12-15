@@ -145,7 +145,8 @@ test "declaration types each field by an existing exact contract or excludes it"
   let body = declaration.view_bodies[0]
   assert_true(body.contains("\"view_id\":\"records\""))
   assert_true(body.contains("\"resource_kind\":\"sobject\""))
-  assert_true(body.contains("\"operations\":[\"filter\",\"projection\"]"))
+  // The only filterable integer is nullable, so this SourceView offers projection.
+  assert_true(body.contains("\"operations\":[\"projection\"]"))
   assert_false(body.contains("\"limit\""))
   assert_true(body.contains("\"provider_id_field\":\"Id\""))
   let catalog = declaration.catalog

@@ -158,7 +158,7 @@ pub fn hubspot_run_http_description(() -> @js_async.Promise[JsHubSpotHttpValue],
 
 pub fn hubspot_run_http_targets(Int32, (Int32) -> @js_async.Promise[JsHubSpotHttpValue], (Int32) -> @js_async.Promise[JsHubSpotHttpValue], (Int32, JsHubSpotHttpValue) -> @js_async.Promise[JsHubSpotHttpValue], (Int32) -> @js_async.Promise[JsHubSpotHttpValue]) -> @js_async.Promise[JsHubSpotHttpValue]
 
-pub fn hubspot_run_managed_http_read(HubSpotManagedHttpRead, (String, Bool, Int32, Int32, JsHubSpotHttpValue) -> @js_async.Promise[JsHubSpotHttpValue], () -> @js_async.Promise[JsHubSpotHttpValue], (String) -> @js_async.Promise[JsHubSpotHttpValue], () -> @js_async.Promise[JsHubSpotHttpValue]) -> @js_async.Promise[JsHubSpotHttpValue]
+pub fn hubspot_run_managed_http_read(HubSpotManagedHttpRead, (String, Bool, Int32, Int32, JsHubSpotHttpValue) -> @js_async.Promise[JsHubSpotHttpValue], () -> @js_async.Promise[JsHubSpotHttpValue], (String, Int32) -> @js_async.Promise[JsHubSpotHttpValue], () -> @js_async.Promise[JsHubSpotHttpValue]) -> @js_async.Promise[JsHubSpotHttpValue]
 
 pub fn hubspot_targeted_record_write_input(@catalog.WriteBody, @catalog.RecordTarget, String) -> @catalog.RecordWriteInput
 

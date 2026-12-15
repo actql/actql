@@ -216,6 +216,7 @@ type InstalledHostSourceMember = SourceInventoryMember & Omit<DispatchSourceAdap
     prepareKeyed?(input: Omit<Parameters<NonNullable<DispatchSourceAdapter['prepareKeyed']>>[0], 'sourceAccess'> &
       Partial<Pick<Parameters<NonNullable<DispatchSourceAdapter['prepareKeyed']>>[0], 'sourceAccess'>>):
       ReturnType<NonNullable<DispatchSourceAdapter['prepareKeyed']>>;
+    verifyKeyedRead?: ContentKeyedSource['adapter']['verifyKeyedRead'];
     retainedCapture: NonNullable<EffectComputationInput['sourceSelection']>[number]['adapter']['retainedCapture'];
     managedCaptureCapacity?: CaptureAdapter['managedCaptureCapacity'];
     prepare(inputs: object): PreparedAcquisition | PromiseLike<PreparedAcquisition>;
@@ -244,14 +245,6 @@ type PreparedAcquisitionMember = Readonly<{
   adapter: BoundAcquisitionAdapter; sourceAccess?: SourceAccess;
 }>;
 type ContentKeyedSource = Parameters<ReturnType<typeof installNodeContentRun>['recoverKeyed']>[0]['keyedSource'];
-type InferKeyedLedger = Parameters<ReturnType<typeof installNodeInferRun>['prepareKeyedLedger']>[0];
-type PreparedKeyedSource = ContentKeyedSource & Readonly<{
-  directOccurrence: AcquisitionOccurrence; occurrence: AcquisitionOccurrence;
-  directAdapter: BoundAcquisitionAdapter & Readonly<{ledgerCapacity(prepared: PreparedAcquisition): InferKeyedLedger['direct']}>;
-  adapter: BoundAcquisitionAdapter & ContentKeyedSource['adapter'];
-  prepared: PreparedAcquisition; sourceAccess?: SourceAccess;
-  requestIdentity: unknown; acquisition: unknown;
-}>;
 type SourceRefusal = Readonly<{code?: unknown; cause?: unknown; selection?: Readonly<{status?: string}>}>;
 type EffectSelectionRefusal = Readonly<{
   error: unknown;
@@ -627,6 +620,8 @@ type EmbeddedHostPreparation = Readonly<{
   restoreManagedModelOriginal: (runtime: PreparationRuntime, request: object, original: InstalledModelRestoreArgs[1],
     definition: InstalledModelRestoreArgs[2], identity: InstalledModelRestoreArgs[3],
     construct: InstalledModelRestoreArgs[4]) => ReturnType<OrdinarySourceInstallation['restoreModelOriginal']>;
+  verifyManagedModelRecoveryPolicies: (runtime: PreparationRuntime, prepared: object, request: object,
+    binding: string | undefined, verify: OrdinaryFundedArgs[2], signal: AbortSignal | undefined) => Promise<unknown>;
   prepareManagedModelRecoveryPlan: (runtime: PreparationRuntime,
     prepared: object,
     request: object, plan: InstalledModelRecoveryArgs[2], selected: InstalledModelRecoveryArgs[3], model: InstalledModelRecoveryArgs[4]) => InstalledModelRecoveryView;
@@ -3677,7 +3672,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
   }
   function prepareInferSelection(preparedProgram: object, occurrence?: unknown, retain = true,
-      sourceCoordinates?: ModelSourceCoordinates): EmbeddedInferMember | undefined {
+      sourceCoordinates?: ModelSourceCoordinates, restoredPolicies?: unknown): EmbeddedInferMember | undefined {
     // The Effect compiler retains this exact graph for the saved admission.
     // Current account/egress callbacks are checked again by physical dispatch.
     if (retain && occurrence !== undefined && inferSelections.has(preparedProgram)) {
@@ -3940,7 +3935,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         let egressAdmission;
         let egressFailure;
         try {
-          egressAdmission = checked(occurrence === undefined
+          const recoveryRuntime = moon as typeof moon & Readonly<{
+            clientProgramAdmitRestoredComposedInferEgress(occurrence: unknown, execution: unknown,
+              observe: InstalledModelProvider['observeEgress'], policies: unknown): unknown;
+          }>;
+          egressAdmission = checked(restoredPolicies !== undefined
+            ? recoveryRuntime.clientProgramAdmitRestoredComposedInferEgress(occurrence, execution,
+              physical.observeEgress, restoredPolicies)
+            : occurrence === undefined
             ? moon.clientProgramAdmitInferEgress(preparedProgram, step, execution,
               physical.observeEgress)
             : moon.clientProgramAdmitComposedInferEgress(occurrence, execution,
@@ -4111,10 +4113,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   // Both entry families retain the same complete ordered Model inventory.
   // The existing selection map owns it; quantities alone grant no execution.
   function prepareComposedInferSelection(preparedProgram: object, occurrences: readonly unknown[],
-      modelCoordinates?: ModelSourceCoordinates) {
+      modelCoordinates?: ModelSourceCoordinates, restoredPolicies?: unknown) {
     if (inferSelections.has(preparedProgram)) return;
     const components = Object.freeze(occurrences.map(occurrence =>
-      prepareInferSelection(preparedProgram, occurrence, false)!)) as readonly EmbeddedInferGroupMember[];
+      prepareInferSelection(preparedProgram, occurrence, false, undefined, restoredPolicies)!)) as readonly EmbeddedInferGroupMember[];
     // Retain only one SAME installed declaration. Equal amounts from
     // different registrations do not establish one original quantity scope.
     let quantityCapacity = components[0].quantityCapacity;
@@ -5126,22 +5128,25 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         task_index: BigInt(binding.task), provider_cid: binding.providerBindingCid,
       })) ?? [];
     }
-    function selectModelReplayProgram(prepared: object) {
+    function selectModelReplayProgram(prepared: object, restoredPolicies?: unknown) {
       const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
       const coordinates = moon.clientProgramAcquisitionCount(prepared) === 0 ? undefined
         : preparation.managedModelSourceCoordinates(moon, prepared);
-      if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0], true, coordinates);
-      else if (occurrences.length > 1) prepareComposedInferSelection(prepared, occurrences, coordinates);
+      if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0], true, coordinates, restoredPolicies);
+      else if (occurrences.length > 1) prepareComposedInferSelection(prepared, occurrences, coordinates, restoredPolicies);
     }
-    function restoreModelPlan(submission: Pick<ModelRunSubmission, 'requestId'>, original: ModelResumePreparation,
-        definition: RestoreInferArguments[1]) {
+    async function restoreModelPlan(submission: Pick<ModelRunSubmission, 'requestId'>, original: ModelResumePreparation,
+        definition: RestoreInferArguments[1], requestValuePolicyBinding: string | undefined, signal?: AbortSignal) {
       const materials = {materialsWire: original.materials_wire,
         resultPolicyOriginal: {kind: 'data_policy', cid: original.policy_cid, wire: original.policy_wire}};
       const evidence = {prepared: original.prepared_wire, authorization: original.authorization_wire};
       const prepared = prepareSubmit.restoreInferOriginal(materials, definition, original.request, evidence, submission);
       const requested = retainRestoredSourceFreeRequest(prepared, submission.requestId, original.request);
       preparation.bindSourceRequest(submission, prepared);
-      try {selectModelReplayProgram(prepared);}
+      const restoredPolicies = await preparation.verifyManagedModelRecoveryPolicies(
+        moon, prepared, submission, requestValuePolicyBinding,
+        verifyRequestValuePolicy as OrdinaryFundedArgs[2], signal);
+      try {selectModelReplayProgram(prepared, restoredPolicies);}
       catch (cause) {
         if (unavailableRestoredModelProviders.has(cause as object)) return {kind: 'provider_unavailable'} as const;
         throw cause;
@@ -8047,7 +8052,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               approved.request as ModelRecoveryInputArgs[1], definition, assertCurrent, () => false));
             const effect = effectOriginal === undefined ? undefined
               : await restoreApprovedEffect(effectOriginal, assertCurrent, undefined, 'fixed-model-input');
-            const restored = effect === undefined ? restoreModelPlan(submission, metadata, definition)
+            const restored = effect === undefined ? await restoreModelPlan(submission, metadata, definition, material.input.snapshot!.request_value_policy_binding_sha256)
               : {kind: 'ready', prepared: effect.prepared, plan: undefined} as const;
             // Restoring the immutable Program has no send authority. The
             // same claim revalidates the approved original even if its
@@ -8208,6 +8213,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   principalId: local.principal, signal: physical.signal, retainExecution: physical.retainExecution,
                   beginPhysicalWork: physical.beginPhysicalWork, submission, existingModel: fixed,
                   modelClaim: {...resume.claim, runId: receipt.run_id}, selectModelJournal, sourceCaptures,
+                  async prepareKeyedRecovery() {
+                    const acquisition = checked(moon.clientProgramSelectSingleKeyedAcquisition(prepared));
+                    if (acquisition === undefined) throw clientOperationError('InstalledCapturedContentRecoveryUnavailable');
+                    const facts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(acquisition)) as readonly [string];
+                    const adapter = installedSourceFor(sourceProfile, facts[0]);
+                    const {sourceAccess} = adapter;
+                    if (adapter.prepareKeyed === undefined || adapter.verifyKeyedRead === undefined ||
+                        adapter.keyedRecoveryBinding === undefined || adapter.keyedLedgerCapacity === undefined) {
+                      throw clientOperationError('InstalledCapturedContentRecoveryUnavailable');
+                    }
+                    const {prepared: lookup} = await adapter.prepareKeyed({preparedProgram: prepared,
+                      keyedAcquisition: acquisition, requestIdentity: plan!.requestIdentity, sourceAccess});
+                    return {adapter: adapter as ContentKeyedSource['adapter'], acquisition, prepared: lookup as
+                      ContentKeyedSource['prepared'], sourceAccess};
+                  },
                   confirmSerializedSource: confirmSerializedModelSource(ref, prepared, plan!.requestIdentity, currentRun, directFund),
                   acceptedRetention: {dataPolicyCid, forPublication: () => retention}, completeModelPublication, assertCurrent});
                 unresolved = result?.status === 'needs_reconciliation';
@@ -8362,7 +8382,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const definition = control.describeNodeAdmittedRunDefinition(recovery.definition);
               retain(preparation.retainModelRecoveryInput(moon, submission,
                 recovery.request as ModelRecoveryInputArgs[1], definition, assertCurrent, () => false));
-              const restored = restoreModelPlan(submission, recovery, definition);
+              const restored = await restoreModelPlan(submission, recovery, definition,
+                first.restored.input.snapshot!.request_value_policy_binding_sha256, signal);
               if (restored.kind !== 'ready') throw clientOperationError('ClientModelProviderSelectionUnavailable');
               const {prepared, plan} = restored;
               const binding = publisherBinding(recovery.definition);
@@ -8496,7 +8517,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
       async function scan() {
         let after = '';
-        for (let remaining = localSqliteFormat.ordinaryReservationLimit; remaining > 0 && !modelRecoveryStopped;) {
+        for (let remaining = localSqliteFormat.ordinaryReservationLimit; remaining > 0 && !checkpointClockStopped();) {
           const pageSize = Math.min(16, remaining);
           const page = checked(runtime.clientListNodeDirectModelRecovery(local.journal.scopedFacts,
             scope.namespaceId, scope.authorityScopeCid, after, pageSize)) as Readonly<{definitions: readonly string[]; next?: string}>;
@@ -8607,14 +8628,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let sourceCaptureRecoveryAfter: string | undefined = captureFiles === undefined ? undefined : '';
     let sourceCaptureRecoveryInFlight = false;
     function recoverSourceCapturePage() {
-      if (sourceCaptureRecoveryAfter === undefined || sourceCaptureRecoveryInFlight || modelRecoveryStopped) return;
+      if (sourceCaptureRecoveryAfter === undefined || sourceCaptureRecoveryInFlight || checkpointClockStopped()) return;
       const after = sourceCaptureRecoveryAfter;
       sourceCaptureRecoveryInFlight = true;
       const recover = async () => {
         const page = checked(modelRetirementRuntime.clientListNodeSourceCaptureRecovery(
           local.journal.scopedFacts, after)) as Readonly<{run_ids: readonly string[]; next: unknown}>;
         for (const runId of page.run_ids) {
-          if (modelRecoveryStopped) return;
+          if (checkpointClockStopped()) return;
           try {
             const definition = withModelRetirementWork('', work => {
               const {body, submission} = bindNodeJournalReadFunding(workspace, work);
@@ -8817,11 +8838,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         (definition: string | undefined, cause: unknown) => diagnostic('model_original_retirement_failed',
           definition === undefined ? {cause} : {ref: {...scope, runDefinitionCid: definition}, cause}));
     }
-    let checkpointRecoveryTimer: ReturnType<typeof setTimeout> | undefined;
-    const scheduledCheckpointRecovery = new Map<string | symbol, {at: number; resume(observedAt: number): void}>();
-    const modelRecovery = Symbol('Model recovery');
-    let modelRetirementAt = Infinity;
-    let modelRecoveryStopped = false;
     const effectRetirementPorts: EffectRetirementPorts = {
       current: effectRetirementCurrent,
       retire_source: retireEffectSourcePage,
@@ -8832,46 +8848,53 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return () => clearTimeout(timer);
       },
     };
-    function armCheckpointRecoveryTimer() {
-      clearTimeout(checkpointRecoveryTimer);
-      const nowMs = Date.parse(now());
-      let delay = modelRetirementAt - performance.now();
-      for (const {at} of scheduledCheckpointRecovery.values()) delay = Math.min(delay, at - nowMs);
-      if (modelRecoveryStopped || !Number.isFinite(delay)) return;
-      checkpointRecoveryTimer = setTimeout(() => {
-        checkpointRecoveryTimer = undefined;
-        const clock = now();
-        const observedAt = Date.parse(clock);
-        for (const [key, recovery] of [...scheduledCheckpointRecovery]) {
-          if (recovery.at > observedAt) continue;
-          scheduledCheckpointRecovery.delete(key);
-          recovery.resume(observedAt);
-        }
-        const maintenanceAt = performance.now();
-        if (modelRetirementAt <= maintenanceAt) {
-          modelRetirementAt = maintenanceAt + retireModelOriginalsPage(clock);
-          recoverSourceCapturePage();
-        }
-        armCheckpointRecoveryTimer();
-      }, Math.max(1, Math.min(0x7fff_ffff, delay)));
-      checkpointRecoveryTimer.unref();
+    type RecoveryWake = (observedAt: number) => void;
+    type CheckpointRecoveryCandidate = Readonly<{target: ModelResumeTarget; ready_at_ms: bigint}>;
+    type CheckpointRecoveryPage = Readonly<{next: string; effects: readonly CheckpointRecoveryCandidate[];
+      targets: readonly CheckpointRecoveryCandidate[]; models: readonly CheckpointRecoveryCandidate[];
+      waiting_reviews: readonly CheckpointRecoveryCandidate[]}>;
+    const clockRuntime = moon as Readonly<{
+      clientNewNodeCheckpointClock(ports: Readonly<{
+        utc_now: () => string; monotonic_ms: () => number; timer: EffectRetirementPorts['timer'];
+        retire_models: (utc: string) => number; recover_sources: () => void;
+        recover_models: () => void; model_lease_ms: () => number; report_model_failure: (cause: unknown) => void;
+      }>): object;
+      clientStartNodeCheckpointClock(clock: object): void;
+      clientStopNodeCheckpointClock(clock: object): void;
+      clientNodeCheckpointClockStopped(clock: object): boolean;
+      clientScheduleNodeRunRecovery(clock: object, runDefinitionCid: string, at: number, resume: RecoveryWake): void;
+      clientScheduleNodeModelRecovery(clock: object, at: number): void;
+      clientNodeCheckpointRetryAt(at: number, leaseMs: number, leaseExpiresAt: number): number;
+      clientRecoverNodeApprovedContinuations(clock: object, utc: string, recoverEffects: boolean, ports: Readonly<{
+        read_page(after: string, waiting: (candidates: readonly CheckpointRecoveryCandidate[],
+          close: (target: ModelResumeTarget) => void) => void): CheckpointRecoveryPage;
+        schedule_model: (at: number) => void;
+        launch_model: (target: ModelResumeTarget) => void;
+        launch_effect: (target: ModelResumeTarget) => void;
+        launch_target_read: (target: ModelResumeTarget) => void;
+      }>): void;
+    }>;
+    const checkpointClock = clockRuntime.clientNewNodeCheckpointClock({
+      utc_now: now,
+      monotonic_ms: () => performance.now(),
+      timer: effectRetirementPorts.timer,
+      retire_models: retireModelOriginalsPage,
+      recover_sources: recoverSourceCapturePage,
+      recover_models: () => recoverApprovedContinuations(false),
+      model_lease_ms: () => checkpointLimits!.leaseMs,
+      report_model_failure: cause => {diagnostic('model_recovery_failed', {cause});},
+    });
+    function checkpointClockStopped() {
+      return clockRuntime.clientNodeCheckpointClockStopped(checkpointClock);
     }
-    function scheduleCheckpointRecovery(key: string | symbol, at: number, resume: (observedAt: number) => void) {
-      if (modelRecoveryStopped || at >= (scheduledCheckpointRecovery.get(key)?.at ?? Infinity)) return;
-      scheduledCheckpointRecovery.set(key, {at, resume});
-      armCheckpointRecoveryTimer();
+    function scheduleCheckpointRecovery(key: string, at: number, resume: RecoveryWake) {
+      clockRuntime.clientScheduleNodeRunRecovery(checkpointClock, key, at, resume);
     }
     function checkpointRecoveryRetryAt(at: number, leaseExpiresAt = at) {
-      return Math.max(at + checkpointLimits!.leaseMs, leaseExpiresAt) + 100;
+      return clockRuntime.clientNodeCheckpointRetryAt(at, checkpointLimits!.leaseMs, leaseExpiresAt);
     }
     function scheduleModelRecovery(at: number) {
-      scheduleCheckpointRecovery(modelRecovery, at, observedAt => {
-        try {recoverApprovedContinuations(false);}
-        catch (cause) {
-          diagnostic('model_recovery_failed', {cause});
-          scheduleModelRecovery(checkpointRecoveryRetryAt(observedAt));
-        }
-      });
+      clockRuntime.clientScheduleNodeModelRecovery(checkpointClock, at);
     }
     function recoverApprovedContinuations(recoverEffects: boolean) {
       if (authorization == null || checkpointSigning === undefined) return;
@@ -8885,50 +8908,30 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           includeModel: boolean, access: object): unknown;
       }>;
       const at = now();
-      const observedAt = Date.parse(at);
-      type Candidate = Readonly<{target: ModelResumeTarget; ready_at_ms: bigint}>;
-      let after = '';
-      do {
-        const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
-        workspace.begin(work);
-        let page: Readonly<{next: string; effects: readonly Candidate[]; targets: readonly Candidate[];
-          models: readonly Candidate[]; waiting_reviews: readonly Candidate[]}>;
-        try {
-          const {body, run, nested, construction, submission} = bindNodeJournalReadFunding(workspace, work);
-          const access = {current() {current(); return true;}, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction, fund_submission: submission};
-          page = checked(runtime.clientReadNodeCheckpointResumePage(local.journal.scopedFacts, scope.namespaceId,
-            scope.authorityScopeCid, physical.authorityCid, physical.device, physical.inode, after, modelController !== undefined,
-            access)) as typeof page;
-          for (const {target, ready_at_ms} of page.waiting_reviews) {
-            const expiry = Number(ready_at_ms);
-            if (expiry > observedAt) scheduleModelRecovery(expiry);
-            else {
+      clockRuntime.clientRecoverNodeApprovedContinuations(checkpointClock, at, recoverEffects, {
+        read_page(after, waiting) {
+          const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
+          workspace.begin(work);
+          try {
+            const {body, run, nested, construction, submission} = bindNodeJournalReadFunding(workspace, work);
+            const access = {current() {current(); return true;}, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction, fund_submission: submission};
+            const page = checked(runtime.clientReadNodeCheckpointResumePage(local.journal.scopedFacts, scope.namespaceId,
+              scope.authorityScopeCid, physical.authorityCid, physical.device, physical.inode, after, modelController !== undefined,
+              access)) as CheckpointRecoveryPage;
+            waiting(page.waiting_reviews, target => {
               const ref = {...scope, runDefinitionCid: target.run_definition_cid};
               const exit = checked(runtime.clientCloseNodeWaitingCheckpoint(local.journal.scopedFacts, target, at,
                 dispatch.operation(ref) === undefined, access));
               if (runtimeField(exit, 1) === true) queueSourceCaptureRetirement(ref);
-            }
-          }
-        } finally {workspace.close(work, undefined);}
-        if (recoverEffects) {
-          const recover = ({target, ready_at_ms}: Candidate,
-              resume: typeof resumeApprovedEffect | typeof resumeApprovedTargetRead) => {
-            const readyAt = Number(ready_at_ms);
-            const launch = () => launchApprovedEffect(target, connection, resume);
-            if (readyAt <= observedAt) launch();
-            else scheduleCheckpointRecovery(target.run_definition_cid, readyAt, launch);
-          };
-          for (const candidate of page.effects) recover(candidate, resumeApprovedEffect);
-          for (const candidate of page.targets) recover(candidate, resumeApprovedTargetRead);
-        }
-        // The answer setting only controls launch by the request that resolves the Checkpoint.
-        for (const {target, ready_at_ms} of page.models) {
-          const leaseEnd = Number(ready_at_ms);
-          if (leaseEnd <= observedAt) launchApprovedModel(target, connection);
-          else scheduleModelRecovery(leaseEnd);
-        }
-        after = page.next;
-      } while (after !== '');
+            });
+            return page;
+          } finally {workspace.close(work, undefined);}
+        },
+        schedule_model: scheduleModelRecovery,
+        launch_model: target => {launchApprovedModel(target, connection);},
+        launch_effect: target => {launchApprovedEffect(target, connection, resumeApprovedEffect);},
+        launch_target_read: target => {launchApprovedEffect(target, connection, resumeApprovedTargetRead);},
+      });
     }
     async function resolveCheckpoints(request: HostRequest<'resolve'>) {
       const config = authorization;
@@ -9235,9 +9238,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       initialControl: preparation.initialControl, retireModelRuntime,
       async prepareShutdown() {
         installedDecider?.decisionBudget.close();
-        modelRecoveryStopped = true;
-        clearTimeout(checkpointRecoveryTimer);
-        scheduledCheckpointRecovery.clear();
+        clockRuntime.clientStopNodeCheckpointClock(checkpointClock);
         effectRetirementRuntime.clientStopNodeEffectRetirement(effectRetirement);
         await dispatch.drain(observation?.waitForDeliveries);
         await resumeOperations.drain(pendingModelResumes);
@@ -9267,8 +9268,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       await effectRetirementRuntime.clientStartNodeEffectRetirement(effectRetirement, effectRetirementPorts);
       recoverApprovedContinuations(true);
       recoverDirectModels();
-      modelRetirementAt = performance.now();
-      armCheckpointRecoveryTimer();
+      clockRuntime.clientStartNodeCheckpointClock(checkpointClock);
     }
     return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition,
       ingress: {...localConnectionPorts, ...hostOperations, ...resultObservation}};
@@ -10060,6 +10060,17 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         : assertSourceManagedInstallationCurrent)(manager, originals);
       return manager.restoreModelOriginal(originalSourceManagedHostRequest(originals, request),
         original, definition, identity, construct);
+    },
+    verifyManagedModelRecoveryPolicies(runtime: PreparationRuntime, prepared: object, request: object,
+        binding: string | undefined, verify: OrdinaryFundedArgs[2], signal: AbortSignal | undefined) {
+      const manager = sourceManaged ?? computeManaged;
+      if (runtime !== moon || manager === undefined || typeof manager.verifyModelRecoveryPolicies !== 'function') {
+        throw clientOperationError('InstalledModelRecoveryPreparationUnavailable');
+      }
+      (sourceManaged === undefined ? assertManagedComputeInstallationCurrent
+        : assertSourceManagedInstallationCurrent)(manager, originals);
+      return manager.verifyModelRecoveryPolicies(prepared, originalSourceManagedHostRequest(originals, request),
+        binding, verify, signal);
     },
     prepareManagedModelRecoveryPlan(runtime: PreparationRuntime, prepared: object, request: object,
         plan: OrdinarySourceArgs<'prepareModelRecoveryPlan'>[2], selected: OrdinarySourceArgs<'prepareModelRecoveryPlan'>[3],

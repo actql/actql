@@ -5,7 +5,7 @@
 import {createLocalRetainedStore} from '../../../store-local/files.mjs';
 import {registerManagedInput, withManagedInputFiles} from
   '../../../store-local/managed-representations.mjs';
-import {computePhysicalCapacity} from './physical-capacity.mjs';
+import {type DuckDBCapacityRuntime, computePhysicalCapacity} from './physical-capacity.mjs';
 import {withComputeDatabase, DuckDBTransportError, validateLimits} from './session.mjs';
 import {checked} from './runtime-result.mjs';
 import {finishManagedOutputReceipt} from './managed-output-finish.mjs';
@@ -25,7 +25,7 @@ type RetainedBody = Awaited<ReturnType<RetainedWriter['sealPhysical']>>;
 type Limits = Parameters<typeof validateLimits>[0];
 type OutputStorage = Readonly<{parentDirectory: string; maxFrameBytes: number}>;
 
-type ManagedComputeRuntime = Parameters<typeof settleFailedManagedDuckDB>[0] &
+type ManagedComputeRuntime = DuckDBCapacityRuntime & Parameters<typeof settleFailedManagedDuckDB>[0] &
   Parameters<typeof managedPhysicalRepresentation>[5] & Readonly<{
     managedStrategyRetentionCapacity(setup: unknown): unknown;
     managedStrategyScratchCapacity(setup: unknown): unknown;
@@ -126,7 +126,7 @@ export async function runManagedColumnStrategyHostCompute(
     throw new DuckDBTransportError('InvalidManagedStorageConfiguration');
   }
   const moon = await loadRuntime();
-  const capacity = computePhysicalCapacity(limits);
+  const capacity = computePhysicalCapacity(limits, moon);
   let store: LocalRetainedStore | undefined, writer: RetainedWriter | undefined,
     body: RetainedBody | undefined, output: unknown, completed: unknown, run: unknown;
   let inputPhysicalBytes = 0, inputNativeScanBytes = 0;

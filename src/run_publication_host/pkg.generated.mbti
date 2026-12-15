@@ -198,6 +198,8 @@ pub fn admit_client_request_identity_record(String, String, String, String, Stri
 
 pub fn admit_client_request_identity_record_wire(String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
+pub fn admit_client_restored_infer_occurrence_egress(ClientInferOccurrence, @check_environment.ModelExecutionContract, () -> ClientInferEgressObservation?, ClientInferRestoredRequestPolicies) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue]
+
 pub fn admit_client_result_delivery_receipts(String) -> Result[ClientResultDeliveryReceipts, ClientResultDeliveryReceiptIssue]
 
 pub fn admit_client_retained_run_state_original(@run_publication.PublicationContract, String, Int64, String) -> Result[ClientRetainedRunStateOriginal, ClientJournalDecodingIssue]
@@ -582,9 +584,13 @@ pub fn client_cancellation_journal_row_body(ClientCancellationJournalEncoding) -
 
 pub fn client_cancellation_lookup_wire(ClientCancellationJournalEncoding) -> String?
 
+pub fn client_cancellation_observation_fields(@json.Json, @json.Json, String, ClientCancellationJournalEncoding?) -> Map[String, @json.Json]
+
 pub fn client_cancellation_pending_effect_target(ClientLocalSavedRunOriginal, ClientRunCancellationAction) -> (String, String, String, String)?
 
 pub fn[E] client_cancellation_rejection_wire(ClientCancellationIdentity, String, ClientCancellationJournalOperationIssue[E]) -> String?
+
+pub fn client_cancellation_unknown_lookup_wire(String, String, String, String, Int32) -> String
 
 pub fn client_captured_content_candidate(ClientCapturedContent) -> @run_publication.CapturedContentReference
 
@@ -1307,6 +1313,10 @@ pub fn client_infer_plan_parameters_cid(ClientInferPlanGraph) -> String
 pub fn client_infer_plan_program_cid(ClientInferPlanGraph) -> String
 
 pub fn client_infer_prefix_owner(PreparedClientProgram, Int32, Int32) -> @lowering_relation.BoundPrepared?
+
+pub fn client_infer_request_value_policy_binding_sha256(PreparedClientProgram) -> String?
+
+pub fn client_infer_restore_request_policies(PreparedClientProgram, Array[@program_check.HostRequestValuePolicyEvidence], String, @program_check.CompileLimits) -> ClientInferRestoredRequestPolicies?
 
 pub fn client_infer_result_artifact_input_binding(ClientInferResultArtifactInput, ClientInferOccurrence, @execution_relation.CompletedOutput) -> Result[(String, String), ClientInferCallScopeIssue]
 
@@ -6326,6 +6336,10 @@ pub(all) enum ClientInferPlanGraphIssue {
   Encoding
   ItemLimit(ClientInferItemLimitIssue)
   Serialization(ClientSerializationEffectPlanIssue)
+}
+
+pub struct ClientInferRestoredRequestPolicies {
+  // private fields
 }
 
 type ClientInferResultArtifactInput

@@ -8,13 +8,29 @@ pub fn checked_nonnegative_add_product(
   count : Int64,
   coefficient : Int64,
 ) -> Int64? {
+  let result = checked_nonnegative_add_product_value(total, count, coefficient)
+  if result < 0L {
+    None
+  } else {
+    Some(result)
+  }
+}
+
+///|
+/// Perform the same checked operation, returning -1 on failure. Successful
+/// counts cannot be negative; callers composing a quote can keep them unboxed.
+pub fn checked_nonnegative_add_product_value(
+  total : Int64,
+  count : Int64,
+  coefficient : Int64,
+) -> Int64 {
   if total < 0L ||
     count < 0L ||
     coefficient <= 0L ||
     count > (9223372036854775807L - total) / coefficient {
-    None
+    -1L
   } else {
-    Some(total + count * coefficient)
+    total + count * coefficient
   }
 }
 
@@ -31,11 +47,13 @@ pub fn preparation_array_slots(
   let headers = if growing { 3L } else { 2L }
   let backing = if growing { 13L } else { 9L }
   let entries = if growing { 3L } else { 2L }
-  guard checked_nonnegative_add_product(0L, count, headers) is Some(h) &&
-    checked_nonnegative_add_product(0L, count, backing) is Some(r) &&
-    checked_nonnegative_add_product(r, items, entries) is Some(r) &&
-    checked_nonnegative_add_product(0L, count, 2L) is Some(w) else {
-    return None
-  }
+  let h = checked_nonnegative_add_product_value(0L, count, headers)
+  guard h >= 0L else { return None }
+  let backing_slots = checked_nonnegative_add_product_value(0L, count, backing)
+  guard backing_slots >= 0L else { return None }
+  let r = checked_nonnegative_add_product_value(backing_slots, items, entries)
+  guard r >= 0L else { return None }
+  let w = checked_nonnegative_add_product_value(0L, count, 2L)
+  guard w >= 0L else { return None }
   Some((h, r, w))
 }

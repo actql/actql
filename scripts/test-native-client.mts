@@ -519,6 +519,18 @@ try {
     assert.match(foreign.stderr, /ForeignHostAdmission/);
   }
   attachReplyRef = ref;
+  const beforeInvalidRevision = requests.length;
+  for (const invalidRevision of ['-1', '2147483648', 'invalid']) {
+    const invalid = await run('lookup-cancellation', '--ref-file', 'ref.json', '--cancel-id', 'original-cancel',
+      '--expected-revision', invalidRevision);
+    assert.notEqual(invalid.code, 0);
+    assert.match(invalid.stderr, /invalid integer option --expected-revision/u);
+  }
+  const missingRevision = await run('lookup-cancellation', '--ref-file', 'ref.json', '--cancel-id', 'original-cancel',
+    '--expected-revision', '--submission-ref-file', 'submission-ref.json');
+  assert.notEqual(missingRevision.code, 0);
+  assert.match(missingRevision.stderr, /a value is required for '--expected-revision' but none was supplied/u);
+  assert.equal(requests.length, beforeInvalidRevision);
   const cancelArgs = ['--ref-file', 'ref.json', '--cancel-id', 'original-cancel',
     '--expected-revision', '6'];
   const invocationArgs = ['--operation-attempt-id', 'native-invocation'];

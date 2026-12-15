@@ -217,6 +217,8 @@ pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsI
 
 pub fn client_installed_source_responses_new(Bool) -> JsInstalledSourceResponses
 
+pub fn client_installed_source_responses_release(JsInstalledSourceResponses) -> Unit
+
 pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
 pub fn client_journal_submit_check_epoch(String) -> Unit
@@ -271,6 +273,8 @@ pub fn client_local_signing_use_prepare(@remote_credential.LocalSigningCredentia
 
 pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUse) -> String raise NodeHostFailure
 
+pub fn client_node_bind_run_sample_producer(@run_publication.ClientRunSamplePortSelection, String, String, String) -> Bool
+
 pub fn client_node_describe_result(() -> Unit, () -> @js_async.Promise[ExplorerHostValue], () -> Unit, () -> String, (String) -> ExplorerHostValue, (@journal.HostError) -> Unit) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?, Int32?, Int32?, Int32?) -> Bool
@@ -279,7 +283,11 @@ pub fn client_node_inspect_projection() -> NodeInspectProjection
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
+pub fn client_node_project_run_sample(@run_publication.ClientRunSamplePortSelection, NodeRunSampleData) -> NodeRunSampleData
+
 pub fn client_node_read_static_plan(Double, () -> @js_async.Promise[ExplorerHostValue], () -> Unit, ((() -> Unit) -> Unit) -> @js_async.Promise[ExplorerHostValue], (String) -> Int32, (String) -> ExplorerHostValue, (ExplorerHostValue) -> Bool, (ExplorerHostValue) -> Bool, () -> Bool, (ExplorerHostValue, () -> Unit) -> ExplorerHostValue) -> @js_async.Promise[@journal.HostOperationOutcome]
+
+pub fn client_node_select_run_sample(String, String, Bool) -> NodeRunSampleData
 
 pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
 
@@ -3639,6 +3647,8 @@ pub fn duckdb_managed_dispatch__js(@connectors_builtin.ConfiguredComputeHost[@ph
 
 pub fn duckdb_managed_duration(@actql/actql/connectors/duckdb/driver.ManagedStrategyComputeHostConfiguration[Int32]) -> Int64?
 
+pub fn duckdb_node_capacity_quote(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> FixedArray[Int64]
+
 pub fn duckdb_registration(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @connector_sdk.CapabilityRegistration
 
 pub fn local_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/local/driver.LocalDispatchJsOperations raise NodeHostFailure
@@ -5703,6 +5713,9 @@ pub type NodeRequestLookupReply
 
 #external
 pub type NodeRequestLookupRow
+
+#external
+pub type NodeRunSampleData
 
 #external
 pub type NodeSubmissionLookupData

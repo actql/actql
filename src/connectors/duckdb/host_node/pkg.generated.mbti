@@ -205,6 +205,8 @@ pub fn compute_strategy_retention_capacity(@driver.StrategyComputeHostConfigurat
 
 pub fn compute_strategy_scratch_capacity(@driver.StrategyComputeHostConfiguration, Bool) -> Int64 raise NodeHostFailure
 
+pub fn duckdb_node_capacity_quote(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> FixedArray[Int64]
+
 pub fn duckdb_operation_append_batch(Double, Double) -> DuckDBOperationPolicy
 
 pub fn duckdb_operation_append_policy() -> DuckDBOperationPolicy

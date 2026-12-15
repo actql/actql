@@ -149,7 +149,8 @@ type OpenOptions = Readonly<{
   existing?: SourceInventory; inputToken?: Token; claim?: Claim; parentResume?: ImmediateInput['parentResume'];
   journalPort?: ModelContinuationJournalPort;
   selectModelJournal?: SelectNodeModelJournal;
-  sourceContinuation?: Snapshot['sourceContinuation']; retainEvidenceCopy?: PreparedEvidence['retainCopy'];
+  sourceContinuation?: Snapshot['sourceContinuation']; requestValuePolicyBinding?: string;
+  retainEvidenceCopy?: PreparedEvidence['retainCopy'];
   retainSourceContinuation?: () => Promise<NonNullable<Snapshot['sourceContinuation']>>;
   originalPreparation?: OriginalPreparation; preserveEvidenceInputs?: boolean;
 }>;
@@ -251,7 +252,8 @@ export async function installNodeModelContinuation({moon, control, store, storeA
 
   async function openOwned({operation, preparedCallSet, plan, selected, principalId,
     declaredResults, submission, signal, existing, inputToken, claim, parentResume, journalPort, selectModelJournal,
-    sourceContinuation, retainSourceContinuation, retainEvidenceCopy, originalPreparation, preserveEvidenceInputs = true}: OpenOptions, ownership: OpenCustody) {
+    sourceContinuation, requestValuePolicyBinding, retainSourceContinuation, retainEvidenceCopy,
+    originalPreparation, preserveEvidenceInputs = true}: OpenOptions, ownership: OpenCustody) {
     if (selectModelJournal !== undefined && journalPort !== undefined) {
       fail('InstalledModelJournalSelectionConflict');
     }
@@ -413,6 +415,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         callScopeSnapshotWire: facts.callScopeSnapshotWire,
         providerOriginals: binding.originals, submission,
         ...(sourceContinuation === undefined ? {} : {sourceContinuation}),
+        ...(requestValuePolicyBinding === undefined ? {} : {request_value_policy_binding_sha256: requestValuePolicyBinding}),
         ...(contentGeneration === undefined ? {} : {contentGeneration}),
         ...(capturedContent === undefined ? {} : {capturedContent, capturedContentBinding})};
       if (selectModelJournal !== undefined) {

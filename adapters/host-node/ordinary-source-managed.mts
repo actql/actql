@@ -298,6 +298,16 @@ function immutablePolicySubject<Value>(value: Value) {
   return value;
 }
 
+async function verifyOriginalPolicySubject(verify: VerifyOriginalPolicy, wire: string,
+    signal: AbortSignal | undefined) {
+  const policyCid = await verify(immutablePolicySubject(JSON.parse(wire)), {signal});
+  if (policyCid !== undefined &&
+      (typeof policyCid !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(policyCid))) {
+    fail('ClientProgramPreparationFailure');
+  }
+  return policyCid as string | undefined;
+}
+
 export function assertOrdinarySourcePreparationCurrent(view: unknown, originals: unknown, source: boolean) {
   const state = installations.get(view as object);
   if (state === undefined || state.originals !== originals || state.source !== source) {
@@ -982,13 +992,8 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
                 if (typeof wire !== 'string' || (wireBytes += Buffer.byteLength(wire)) > 1048576) {
                   fail('ClientProgramPreparationFailure');
                 }
-                const subject = immutablePolicySubject(JSON.parse(wire));
-                const policyCid = await originalVerifier(subject, {signal});
+                const policyCid = await verifyOriginalPolicySubject(originalVerifier, wire, signal);
                 assertPreparingOriginal();
-                if (policyCid !== undefined &&
-                    (typeof policyCid !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(policyCid))) {
-                  fail('ClientProgramPreparationFailure');
-                }
                 // Core rechecks the original current capacity after the Host
                 // await. An explicit decline still consumes this SAME index.
                 checkedRequestProgramPreparation(moon, Reflect.apply(bindSubject!, moon,
@@ -1389,6 +1394,11 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
       });
     },
     ...modelMaterials,
+    verifyModelRecoveryPolicies(prepared: object, request: object, binding: string | undefined,
+        verify: VerifyOriginalPolicy | undefined, signal: AbortSignal | undefined) {
+      return modelMaterials.verifyModelRecoveryPolicies(prepared, request, binding,
+        async wire => verify === undefined ? undefined : verifyOriginalPolicySubject(verify, wire, signal));
+    },
     prepareEffectKeyedPlan(prepared: object, request: object, keyed: unknown, declarations?: readonly unknown[]) {
       current();
       const producer = producerForRequest(request), state = producer?.preparation;

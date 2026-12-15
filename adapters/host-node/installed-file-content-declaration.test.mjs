@@ -5,7 +5,7 @@ import {ledgerUsageFieldsFor} from './fixtures/ledger-usage.mjs';
 // Envelope-only cases are labelled separately from real Store-backed capture.
 import assert from 'node:assert/strict';
 import {readFile, readdir, writeFile} from 'node:fs/promises';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {join} from 'node:path';
 import {userInfo} from 'node:os';
 import {createServer} from 'node:https';
@@ -1501,21 +1501,38 @@ test('installed dispatch owns original keyed acquisition through committed Store
   scratch.passed();
 });
 
+test('keyed Model recovery refuses a saved input without a Request policy binding before invoking the verifier', async () => {
+  const {preparedProgram} = listingContentProgram({capturePrefix: true});
+  const outcome = await moon.clientVerifyNodeModelRecoveryPolicies(undefined, undefined, undefined,
+    undefined, preparedProgram, undefined, async () => assert.fail('missing binding must stop before verification'));
+  assert.equal(runtimeTag(outcome), 0);
+  assert.equal(runtimeField(outcome, 0), 'InstalledModelRequestValuePolicyBindingMissing');
+});
+
 for (const entrance of ['Local', 'HTTPS']) {
-for (const verifyUnattestedRefusal of [false, true]) {
-test(verifyUnattestedRefusal
-  ? `public ${entrance} keyed captured INFER refuses unattested Request values before Source or Model I/O`
-  : `public ${entrance} keyed captured INFER uses the original Model root and Store bytes`, async t => {
+for (const [scenario, description] of [
+  ['immediate', 'uses the original Model root and Store bytes'],
+  ['cold-approval', 'resumes the same Run after cold approval without re-reading Source'],
+  ['changed-policy', 'refuses a changed Request policy at cold approval before Model send'],
+  ['unattested', 'refuses unattested Request values before Source or Model I/O'],
+]) {
+test(`public ${entrance} keyed captured INFER ${description}`, async t => {
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: 'keyed-infer-public-', label: 'original keyed Content Model root'});
   const payload = Buffer.from('%PDF-1.7\nversion-fixed fixture\n');
   const {task, installation: modelInstallation, hostCapacityPolicy} = await mediaInstallation({
     requestBytes: 4096, contentBytes: payload.length, mediaType: 'application/pdf'});
+  const coldApproval = scenario === 'cold-approval' || scenario === 'changed-policy';
+  const entry = (entry_id, outcome, operation) => ({entry_id, outcome,
+    principal: {all: true}, connection: {all: true}, resource: {all: true}, operation, exclusions: []});
   const account = canonical({version: 'actql-execution-account-config/0.1',
-    account_id: 'keyed-model-public', entries: [{entry_id: 'fixture-allow', outcome: 'allow',
-      principal: {all: true}, connection: {all: true}, resource: {all: true},
-      operation: {all: true}, exclusions: []}]});
-  let gets = 0, calls = 0, physicalIssue, client, host, server, previousCertificates;
+    account_id: 'keyed-model-public', entries: coldApproval
+      ? [entry('fixture-allow', 'allow', {any_of: ['read', 'write']}),
+        entry('model-review', 'delegate', {any_of: ['infer']})]
+      : [entry('fixture-allow', 'allow', {all: true})]});
+  let gets = 0, calls = 0, physicalIssue, client, host, server, credentials, previousCertificates;
+  let opens = 0;
+  const verifications = [];
   const events = [];
   const value = await capturedListingForOriginalKeyedProgram({deferCapture: true,
     hostConstructed: true, sourceAccountConfiguration: account,
@@ -1557,12 +1574,15 @@ test(verifyUnattestedRefusal
       reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
         publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
       hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
+      ...(coldApproval ? {reviewReaders: [userInfo().username]} : {}),
       observe: (event, detail) => events.push({event, detail})}};
-  if (!verifyUnattestedRefusal) {
+  if (scenario !== 'unattested') {
     const files = value.declared.views.find(view => view.resource === 'files');
-    const declaredView = JSON.parse(value.environmentWire).source_views.find(
-      view => view.contract_cid === files.view_cid);
+    const sourceViews = JSON.parse(value.environmentWire).source_views;
+    const declaredView = sourceViews.find(view => view.contract_cid === files.view_cid);
+    const otherPolicy = sourceViews.map(view => view.output.data_policy.cid).find(policy => policy !== declaredView?.output.data_policy.cid);
     assert.ok(declaredView);
+    assert.ok(otherPolicy);
     installation.verifyRequestValuePolicy = async subject => {
       // Trusted fixture policy for this exact synthetic selector, not a
       // classification inferred from arbitrary values or the response policy.
@@ -1571,38 +1591,53 @@ test(verifyUnattestedRefusal
       assert.deepEqual(subject.request, {glob: null, paths: ['invoice.pdf']});
       assert.deepEqual(subject.origins, {glob: 'literal', paths: 'literal'});
       assert.ok(Object.isFrozen(subject.request.paths));
+      verifications.push({open: opens, subject});
+      if (scenario === 'changed-policy' && opens === 2) return otherPolicy;
       return declaredView.output.data_policy.cid;
     };
   }
-  t.after(async () => {
+  async function closeHost() {
     await client?.close();
+    client = undefined;
     if (server !== undefined) {
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
+      server = undefined;
     }
     await host?.close();
-    if (previousCertificates !== undefined) setDefaultCACertificates(previousCertificates);
-  });
-  try {
-  if (entrance === 'Local') {
-    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation});
-  } else {
-    const {key, cert, ca} = await fixtureCertificates(scratch.path);
-    previousCertificates = getCACertificates('default');
-    setDefaultCACertificates([...previousCertificates, ca.toString('utf8')]);
+    host = undefined;
+  }
+  async function openHost() {
+    opens++;
+    if (entrance === 'Local') {
+      client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation});
+      return;
+    }
+    if (credentials === undefined) {
+      credentials = await fixtureCertificates(scratch.path);
+      previousCertificates = getCACertificates('default');
+      setDefaultCACertificates([...previousCertificates, credentials.ca.toString('utf8')]);
+    }
     host = await openInstalledRemoteHttpHost({...installation,
       authenticate: header => header === 'Bearer keyed-model' ? userInfo().username : undefined});
-    server = createServer({key, cert}, host.handler);
+    server = createServer({key: credentials.key, cert: credentials.cert}, host.handler);
     await new Promise((resolve, reject) => {
       server.once('error', reject); server.listen(0, '127.0.0.1', resolve);
     });
     client = await connectRemote({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`,
       token: 'keyed-model', durability: 'durable'});
   }
-  } catch (error) { assert.fail(inspect(error, {depth: 10, maxStringLength: 2000})); }
+  t.after(async () => {
+    try { await closeHost(); }
+    finally {
+      if (previousCertificates !== undefined) setDefaultCACertificates(previousCertificates);
+    }
+  });
+  try { await openHost(); }
+  catch (error) { assert.fail(inspect(error, {depth: 10, maxStringLength: 2000})); }
   const submissionRef = client.newSubmission({nonce: 'original-keyed-model'});
   const submission = client.startSource(JSON.stringify(value.program), {format: 'json', submissionRef});
-  if (verifyUnattestedRefusal) {
+  if (scenario === 'unattested') {
     // The submission and the retained public outcome must carry the same refusal.
     // The Core egress test covers UnknownClassification directly.
     let refusal;
@@ -1623,11 +1658,61 @@ test(verifyUnattestedRefusal
     scratch.passed();
     return;
   }
-  const run = await submission.catch(error =>
+  let run = await submission.catch(error =>
     assert.fail(inspect({error, events, listingRequests: value.listingRequests(),
       contentRequests: gets, modelCalls: calls, physicalIssue},
     {depth: 10, maxStringLength: 2000})));
-  const state = await run.wait({signal: AbortSignal.timeout(15000)}).catch(error =>
+  const originalRef = run.ref;
+  let originalRunId;
+  if (coldApproval) {
+    let checkpoint;
+    const deadline = Date.now() + 15000;
+    while (checkpoint === undefined && Date.now() < deadline) {
+      const state = await run.status();
+      assert.notEqual(state.status, 'failed', inspect({state, events, physicalIssue}, {depth: 10}));
+      checkpoint = (await client.checkpoints()).items.find(item => item.kind === 'model_invocation');
+      if (checkpoint === undefined) await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.ok(checkpoint, inspect({events, physicalIssue}, {depth: 10}));
+    const waiting = await run.status();
+    originalRunId = waiting.run_id;
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    assert.equal(checkpoint.subject.runId, originalRunId);
+    assert.equal(checkpoint.subject.runDefinitionCid, originalRef.runDefinitionCid);
+    const assertCalls = expected => assert.deepEqual([value.listingRequests(), gets, calls], [1, 1, expected]);
+    assertCalls(0);
+    assert.deepEqual(verifications.map(check => check.open), [1]);
+    await closeHost();
+    await openHost();
+    run = await client.attach(originalRef);
+    assert.deepEqual(run.ref, originalRef);
+    const reopened = await run.status();
+    assert.equal(reopened.run_id, originalRunId);
+    assert.equal(reopened.status, 'waiting_checkpoint');
+    assertCalls(0);
+    assert.deepEqual(verifications.map(check => check.open), [1]);
+    const answer = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer: {
+      keyId: 'reviewer', reviewerId: 'reviewer', sign: bytes => sign(null, bytes, keys.privateKey),
+    }});
+    assert.equal(answer.results[0].status, 'committed');
+    if (scenario === 'changed-policy') {
+      const deadline = Date.now() + 15000;
+      let refusal;
+      while (refusal === undefined && Date.now() < deadline) {
+        refusal = events.find(({event, detail}) => event === 'model_resume_failed' && detail.cause !== undefined);
+        if (refusal === undefined) await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.ok(refusal, inspect({events, physicalIssue}, {depth: 10}));
+      assert.equal((refusal.detail.cause.primaryFailure ?? refusal.detail.cause).code,
+        'InstalledModelRequestValuePolicyChanged');
+      assert.deepEqual(verifications.map(check => check.open), [1, 2]);
+      assert.deepEqual(verifications[1].subject, verifications[0].subject);
+      assertCalls(0);
+      scratch.passed();
+      return;
+    }
+  }
+  const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)}).catch(error =>
     assert.fail(inspect({error, events, listingRequests: value.listingRequests(),
       contentRequests: gets, modelCalls: calls, physicalIssue},
     {depth: 8, maxArrayLength: 30, maxStringLength: 1000})));
@@ -1635,6 +1720,22 @@ test(verifyUnattestedRefusal
   const expected = [{name: 'invoice.pdf', outcome: 'ok', value: {reason: null, risk: 'high'}}];
   assert.deepEqual(await run.result('r').all(), expected);
   assert.deepEqual(await (await client.attach(run.ref)).result('r').all(), expected);
+  if (coldApproval) {
+    assert.equal(state.run_id, originalRunId);
+    assert.deepEqual(run.ref, originalRef);
+    assert.deepEqual([value.listingRequests(), gets, calls], [1, 1, 1]);
+    assert.deepEqual(verifications.map(check => check.open), [1, 2]);
+    assert.deepEqual(verifications[1].subject, verifications[0].subject);
+    await closeHost();
+    await openHost();
+    const reopenedRun = await client.attach(originalRef);
+    assert.deepEqual(reopenedRun.ref, originalRef);
+    const reopened = await reopenedRun.status();
+    assert.equal(reopened.run_id, originalRunId);
+    assert.equal(reopened.status, 'succeeded');
+    assert.deepEqual(await reopenedRun.result('r').all(), expected);
+    assert.deepEqual(verifications.map(check => check.open), [1, 2]);
+  }
   assert.equal(value.listingRequests(), 1);
   assert.equal(gets, 1);
   assert.equal(calls, 1);

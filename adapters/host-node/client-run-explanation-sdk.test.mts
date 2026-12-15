@@ -168,7 +168,8 @@ test('Execution.sample uses the original producer port and repeats current egres
   const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
     '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
     import.meta.url).href);
-  const {sameStoredRunPlanOriginal} = runtimeCore(moon).publicationControl;
+  const {sameStoredRunPlanOriginal, selectRunSample, bindRunSampleProducer, projectRunSample} =
+    runtimeCore(moon).publicationControl;
   const runSample = installClientRunSample({
     authorize: () => authorized,
     probeOriginal(run) {probes++; assert.deepEqual(run, ref); return {storedBytes: 1400};},
@@ -184,7 +185,7 @@ test('Execution.sample uses the original producer port and repeats current egres
         return {identity: ref.runDefinitionCid};
       },
       readStoredRunPlanOriginal(value) {assert.deepEqual(value, saved); return planWire;},
-      sameStoredRunPlanOriginal,
+      sameStoredRunPlanOriginal, selectRunSample, bindRunSampleProducer, projectRunSample,
     },
     readRetained(run, output, {current, reserve}) {
       assert.deepEqual(run, ref);

@@ -8,6 +8,7 @@ import {
   "actql/actql/physical_host_dispatch" @host,
   "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/execution_relation" @execution,
+  "actql/actql/capacity_arithmetic" @preparation_counts,
   "actql/actql/lowering_relation" @lower,
   "actql/actql/pipeline_typing" @pipeline,
   "actql/actql/relation_schema" @schema,

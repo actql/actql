@@ -4,7 +4,7 @@ import {createLocalRetainedStore} from '../../../store-local/files.mjs';
 import {createProcessStoreLease} from '../../../store-local/process-client.mjs';
 import {registerRetainedInput} from '../../../store-local/representations.mjs';
 import {runNativeQuery} from './native-acquisition.mjs';
-import {computePhysicalCapacity, sourceTransportLimits} from './physical-capacity.mjs';
+import {type DuckDBCapacityRuntime, computePhysicalCapacity, sourceTransportLimits} from './physical-capacity.mjs';
 import {retainedProcessStore} from './retained-configuration.mjs';
 import {checked} from './runtime-result.mjs';
 import {DuckDBTransportError} from './session.mjs';
@@ -32,7 +32,7 @@ export type HeldRetainedComputation = Readonly<{
   configuration: RetainedConfiguration;
 }>;
 
-export type NativeHostRuntime = Readonly<{
+export type NativeHostRuntime = DuckDBCapacityRuntime & Readonly<{
   nativeHostAbort(run: unknown): void;
   nativeHostAccept(run: unknown, rows: number, data: string): unknown;
   nativeHostAttempt(run: unknown): unknown;
@@ -99,7 +99,7 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
       jsMaterializedCells: 0,
     };
     const capacity = ledger === undefined ? undefined : Object.freeze({
-      ...computePhysicalCapacity(limits),
+      ...computePhysicalCapacity(limits, moon),
       retentionBytes: (checked((retained ? moon.nativeRetainedHostCapacity : moon.nativeHostCapacity)(setup, true)) as bigint) + BigInt(retained?.wire.max_bytes ?? 0),
       receiverScratchBytes: checked((retained ? moon.nativeRetainedHostCapacity : moon.nativeHostCapacity)(setup, false)) as bigint,
     });
