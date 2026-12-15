@@ -13,25 +13,46 @@ import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keye
 import type {CheckpointRuntime} from './checkpoint-runtime.mjs';
 import type {openNodeInferOperation} from './infer-operation.mjs';
 import type {Deferral} from './client-checkpoints.mjs';
-import type {createModelResumeState} from './model-resume-state.mjs';
-import type {ModelCallReceipt} from './infer-entry-persistence.mjs';
+import type {ModelCheckpointCallSet} from '../host-common/authorization-gate.mjs';
+import type {ModelCallEntryJournal, ModelCallReceipt} from './infer-entry-persistence.mjs';
 
-type Verifier = NonNullable<Parameters<typeof createModelResumeState>[1]['verifier']>;
-type Originals = Parameters<NonNullable<Verifier['admitCallSet']>>[0];
-type Inventory = ReturnType<NonNullable<Verifier['admitCallSet']>>;
-type CallSetFacts = Omit<Inventory, 'fixedInputCustody' | 'retryBinding'>;
-type RunIdentity = ReturnType<NonNullable<Verifier['admitOriginalRun']>>;
-type AttemptIdentity = ReturnType<NonNullable<Verifier['admitAttempt']>>;
-type JournalIdentity = ReturnType<NonNullable<Verifier['projectOriginalJournalIdentity']>>;
-type CurrentCut = ReturnType<NonNullable<Verifier['projectOriginalCurrentCut']>>;
-type Settlement = NonNullable<Awaited<ReturnType<NonNullable<Verifier['verifySettlement']>>>>;
-type SavedCallFacts = Readonly<{attemptCid: string; slotCid: string; captureCid: string; state: Settlement['state']}>;
-type SettlementInput = Parameters<NonNullable<Verifier['verifySettlement']>>[0];
+type Originals = ModelCheckpointCallSet;
+type Scope = Pick<ModelCallReceipt, typeof scopeKeys[number]>;
+type ScopeReference = Scope & Readonly<{checkpointCid?: string}>;
+type Slot = Pick<ModelCallReceipt, 'ordinal' | 'slotCid'> &
+  Readonly<{modelTaskCid: string; fixedRequestCid: string}>;
+type CallSetFacts = ScopeReference & Readonly<{slots: readonly Slot[]; runValidUntil?: string}>;
+type Inventory = Omit<CallSetFacts, 'slots'> & Readonly<{
+  fixedInputCustody: Readonly<Record<string, unknown>>;
+  retryBinding: Readonly<{owner: 'single_attempt_model_execution'; maxAttempts: 1}>;
+  slots: readonly (Slot & Readonly<{maxAttempts: 1}>)[];
+}>;
+type RunIdentity = Pick<Scope, 'runId' | 'runDefinitionCid' | 'preparedInvocationCid'>;
+type AttemptIdentity = Pick<ModelCallReceipt, 'attemptCid' | 'attemptIndex'>;
+type CurrentCut = Readonly<{
+  scope_cid: string; input_artifact_cid: string; fixed_input_receipt_cid: string;
+  run_version: number; slots: readonly unknown[];
+}>;
+type EntryReference = Parameters<ModelCallEntryJournal['readModelAttemptOriginals']>[0];
 type Entry = Omit<ModelCallReceipt, 'state'>;
-type ParkFacts = ReturnType<NonNullable<Verifier['originalResourceCut']>['inspect']>;
-type SavedFacts = ReturnType<NonNullable<Verifier['originalStateSaved']>['inspect']>;
-type ModelOperations = ReturnType<typeof createModelResumeState>['public'];
-type Journal = ModelOperations & Required<Pick<Deferral['journal'], 'admitResume'>> & Readonly<{
+type Settlement = Readonly<{entry: EntryReference; state: 'SavedSuccess' | 'SavedFailure';
+  durable: true; evidence: Readonly<Record<string, unknown>>; retryAllowed: false}>;
+type SavedCallFacts = Readonly<{attemptCid: string; slotCid: string; captureCid: string; state: Settlement['state']}>;
+type ParkFacts = Readonly<{identity: Scope; phase: 'parked' | 'stopping'; cut: CurrentCut}>;
+type SavedFacts = ParkFacts & Readonly<{
+  documentCid: string; holdingCid: string; storageBindingCid: string; resourceStateCid: string; documentWire: string;
+}>;
+type JournalObservationFacts = Readonly<{identity: Scope}>;
+type Claim = Parameters<ModelCallEntryJournal['enterResumedCall']>[0];
+export type ModelCallView = Readonly<{checkpointCid: string | null; slots: readonly Readonly<{
+  ordinal: number; slotCid: string; state: CallObservation['state'];
+  attempts: readonly (Entry & Readonly<{
+    settlement?: Readonly<{evidence?: Readonly<{model_capture_bundle?: Readonly<{cid: string}>}>}> | null;
+  }>)[];
+}>[]}>;
+type Journal = ModelCallEntryJournal & ModelCallObservationJournal &
+  Required<Pick<Deferral['journal'], 'admitResume'>> & Readonly<{
+  readModelCalls(identity: ScopeReference): ModelCallView;
   getRunState(runId: string): Readonly<{status: string}> | undefined;
   isTerminalRunOutcome(status: unknown): boolean;
   hasUnresolvedModelCalls(runId: string): boolean;
@@ -41,8 +62,20 @@ type Journal = ModelOperations & Required<Pick<Deferral['journal'], 'admitResume
   }>[];
   registerImmediateModelCallSet(input: Readonly<{
     modelCallSet: Originals; declaredResults: unknown;
-    parentResume?: Readonly<{claim: Parameters<ModelOperations['enterResumedCall']>[0]; checkpointCid: string}>;
-  }>): ReturnType<ModelOperations['readModelCalls']>;
+    parentResume?: Readonly<{claim: Claim; checkpointCid: string}>;
+  }>): ModelCallView;
+  observeOriginalModelJournal(identity: ScopeReference): object;
+  originalModelJournalObservationFacts(observation: object): JournalObservationFacts;
+  installOriginalModelJournalPort(observation: object): object;
+  originalModelJournalPortCurrent(port: object): unknown;
+  originalModelJournalPortInvalidationCurrent(port: object, receipt: object, reference: object,
+    park: unknown, request: unknown): unknown;
+  reconfirmOriginalModelJournal(observation: object): unknown;
+  prepareOriginalModelCurrentCut(observation: object, receipts: Readonly<{parkReceipt: unknown; savedReceipt: unknown}>): object;
+  commitOriginalModelCurrentCut(reference: object, claim?: Claim): unknown;
+  originalModelCurrentCutObservation(reference: object): object | undefined;
+  originalModelCurrentCutOperationStatus(reference: object): Readonly<{state: string}>;
+  invalidateOriginalModelCurrentCut(reference: object, request: unknown): object;
 }>;
 export type ModelCallObservationJournal = Readonly<{
   observeImmediateModelCall(entry: Entry): AwaitableObservation;
@@ -208,7 +241,7 @@ export function createInstalledModelContinuationCustody<Installation extends Che
       slots: facts.slots.map(slot => ({...slot, maxAttempts: 1}))})) as Inventory;
   }
   async function readSettled({originals, entry, attemptWire, authorityWire}:
-    Pick<SettlementInput, 'originals' | 'attemptWire' | 'authorityWire'> & Readonly<{entry: Entry}>,
+    Readonly<{originals: Originals; entry: Entry; attemptWire: string; authorityWire: string}>,
     retainRecord?: (record: SettledRecord) => void, beforeRead?: (bytes: number) => void): Promise<Settlement | null> {
     if (store === undefined) fail('ModelSavedCustodyUnavailable');
     const definition = control.admit('run_definition',
@@ -292,33 +325,40 @@ export function createInstalledModelContinuationCustody<Installation extends Che
       return {entry: entryIdentity(entry), state: facts.state, durable: true, evidence, retryAllowed: false};
     } finally { moon.clientProgramReleaseInferCaptureBundle(bundle); }
   }
-  const verifier = Object.freeze<Required<Verifier>>({
-    admitOriginalRun: ({originalRunWire}) => parseCore<RunIdentity>(runtime.modelOriginalRunAdmit(originalRunWire)),
-    admitCallSet: originals => admittedInventory(originals, false),
-    admitImmediateCallSet: originals => admittedInventory(originals, true),
-    admitAttempt: ({originals, slot, attemptWire, authorityWire, attemptIndex}) =>
+  const verifier = Object.freeze({
+    admitOriginalRun: ({originalRunWire}: Pick<Originals, 'originalRunWire'>) =>
+      parseCore<RunIdentity>(runtime.modelOriginalRunAdmit(originalRunWire)),
+    admitCallSet: (originals: Originals) => admittedInventory(originals, false),
+    admitImmediateCallSet: (originals: Originals) => admittedInventory(originals, true),
+    admitAttempt: ({originals, slot, attemptWire, authorityWire, attemptIndex}: Readonly<{
+      originals: Originals; slot: Slot; attemptWire: string; authorityWire: string; attemptIndex: number;
+    }>) =>
       parseCore<AttemptIdentity>(runtime.modelImmediateCallAttemptAdmit(canonicalJson(originals), slot.ordinal,
         attemptWire, authorityWire, attemptIndex)),
     // JSON serialization preserves journal data strings verbatim. The bounded
     // Common issuer supplies canonical data identities, not current grants.
-    projectOriginalJournalIdentity: ({originals, row}) =>
-      parseCore<JournalIdentity>(runtime.modelOriginalJournalIdentity(JSON.stringify(originals), JSON.stringify(row))),
-    projectOriginalCurrentCut: ({facts}) =>
+    projectOriginalJournalIdentity: ({originals, row}: Readonly<{originals: Originals; row: object}>) =>
+      parseCore<Readonly<Record<string, unknown>>>(
+        runtime.modelOriginalJournalIdentity(JSON.stringify(originals), JSON.stringify(row))),
+    projectOriginalCurrentCut: ({facts}: Readonly<{facts: JournalObservationFacts}>) =>
       parseCore<{cut: CurrentCut}>(runtime.modelOriginalJournalCutData(JSON.stringify(facts))).cut,
-    originalStateSaved: Object.freeze<NonNullable<Verifier['originalStateSaved']>>({
-      inspect: observation => checkpoints().originalModelStateSavedFacts(observation),
-      current: observation => checkpoints().originalModelStateSavedObservationCurrent(observation),
+    originalStateSaved: Object.freeze({
+      inspect: (observation: unknown) => checkpoints().originalModelStateSavedFacts(observation),
+      current: (observation: unknown) => checkpoints().originalModelStateSavedObservationCurrent(observation),
     }),
-    originalResourceCut: Object.freeze<Required<NonNullable<Verifier['originalResourceCut']>>>({
-      inspect: park => originalResourceCut(park).facts,
-      current: park => {
+    originalResourceCut: Object.freeze({
+      inspect: (park: unknown) => originalResourceCut(park).facts,
+      current: (park: unknown) => {
         const original = originalResourceCuts.get(park as object)?.deref();
         return original?.facts !== undefined && original.current() ? park : undefined;
       },
-      invalidationCurrent: (request, park) => originalResourceCut(park).invalidationCurrent(request),
+      invalidationCurrent: (request: unknown, park: unknown) => originalResourceCut(park).invalidationCurrent(request),
     }),
     admitImmediateEntry({decision, preparedCallSet, inventory, originals, slot, attemptIndex,
-      attemptCid, attemptWire, authorityWire, at}) {
+      attemptCid, attemptWire, authorityWire, at}: Readonly<{
+        decision: unknown; preparedCallSet: unknown; inventory: Inventory; originals: Originals; slot: Slot;
+        attemptIndex: number; attemptCid: string; attemptWire: string; authorityWire: string; at: string;
+      }>) {
       const owner = live.get(preparedCallSet as object);
       const facts = authorizationDispatchFacts(decision);
       const pending = owner?.pending;

@@ -1,8 +1,7 @@
-import type {createModelResumeState} from './model-resume-state.mjs';
+import type {ModelCheckpointCallSet} from '../host-common/authorization-gate.mjs';
 import type {createGeneratedContentRunRecovery} from './generated-content-run-recovery.mjs';
 
-type Verifier = NonNullable<Parameters<typeof createModelResumeState>[1]['verifier']>;
-type Originals = Omit<Parameters<NonNullable<Verifier['admitCallSet']>>[0], 'fixedInputReceiptWire'> &
+type Originals = Omit<ModelCheckpointCallSet, 'fixedInputReceiptWire'> &
   Readonly<{inputArtifactWire: string; expectedBoundary: Readonly<Record<string, unknown>>}>;
 type RestoredContent = NonNullable<Parameters<ReturnType<typeof createGeneratedContentRunRecovery>>[0]['restoredInput']>;
 type Receipt = Readonly<{ownerId: string; cid: string; runId: string; runDefinitionCid: string}>;
