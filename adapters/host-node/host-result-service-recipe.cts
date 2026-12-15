@@ -78,17 +78,6 @@ function selectHostResultStoreArguments(options: unknown, directory: string) {
   return record(selected as StoreArguments);
 }
 
-// Representation validation for DATA already projected by the fixed callback
-// from the same checked Program/current request. This does not admit a Run,
-// allocate rows or replace provider/Store capacity. Collection/read support is
-// separate: maxCollectedRows bounds all(), not publication or rows().
-function validOriginalResultPublicationExtent(resultCount: number, maxRows: number,
-  maxContractBytes: number, minimumResults: number) {
-  return Number.isSafeInteger(resultCount) && resultCount >= minimumResults &&
-    Number.isSafeInteger(maxRows) && maxRows >= 0 && maxRows <= 2147483647 &&
-    Number.isSafeInteger(maxContractBytes) && maxContractBytes >= 1 && maxContractBytes <= 2147483647;
-}
-
 function declareHostResultServiceRecipe<Control, Journal, SourceCompute, SourceFreeCompute>(
   control: Control, journal: Journal, sourceCompute: SourceCompute, sourceFreeCompute: SourceFreeCompute,
 ) {
@@ -111,7 +100,7 @@ const facilityFields = record({
   buffer: freeze(['alloc', 'allocUnsafe', 'allocUnsafeSlow', 'byteLength', 'concat', 'from', 'isBuffer']),
 });
 // Preserve the direct assignment for Node's CommonJS named-export detection.
-const recipe = module.exports = {declareHostResultServiceRecipe, facilityFields, validOriginalResultPublicationExtent,
+const recipe = module.exports = {declareHostResultServiceRecipe, facilityFields,
   hostResultStorePolicy: store, hostResultReadPolicy: result} as const;
 freeze(module.exports);
 export = recipe;
