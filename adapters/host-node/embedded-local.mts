@@ -567,6 +567,17 @@ type EmbeddedInstallation = Partial<HostStartupInstallation> & {
   borrowSourceInitializationMaterial?: () => ReturnType<typeof borrowInstalledSourceInitialization>;
 };
 type HostInitialization = Parameters<typeof openHostInitializationPreparation>[0];
+export type HostInitializationFlightsRuntime = Readonly<{
+  clientNodeHostInitializationFlightsOpen(): object;
+  clientNodeInitializeHostJournal<T>(owner: object, prepare: () => Promise<T>): Promise<T>;
+  clientNodeInitializeHostValues<T>(owner: object, canOpen: boolean, canClose: boolean,
+    matchesRuntime: () => boolean, retainClose: () => undefined, prepare: () => Promise<T>, refuse: () => never): Promise<T>;
+  clientNodeInitializeHostCompute<T>(owner: object, prepare: () => Promise<T>): Promise<T>;
+  clientNodeHostInitializationValuesFlight(owner: object, missing: undefined):
+    ReturnType<OpenCanonicalValuesInstallation> | undefined;
+  clientNodeFinishHostJournalInitialization(owner: object): void;
+  clientNodeFinishHostComputeInitialization(owner: object): void;
+}>;
 type BootstrapRuntime = ManagedRequirementsRuntime & ClosedValuesPreparationContext['runtime'] &
   ProjectSourceInstallation['moon'] & ProjectEffectInstallation['moon'] &
   MockSourceInstallation['moon'] & MockEffectInstallation['moon'] &
@@ -578,16 +589,7 @@ type BootstrapRuntime = ManagedRequirementsRuntime & ClosedValuesPreparationCont
   MockAccountOptions['moon'] & Parameters<typeof loadInstalledProjectMockAnswers>[0] &
   NonNullable<Parameters<typeof selectInstalledProjectProfile>[0]> &
   NonNullable<Parameters<typeof prepareInstalledProjectLocalFiles>[0]> &
-  Parameters<typeof createDeclaredFileInstallationInventory>[0]['moon'] & Readonly<{
-    clientNodeHostInitializationFlightsOpen(): object;
-    clientNodeInitializeHostJournal<T>(owner: object, prepare: () => Promise<T>): Promise<T>;
-    clientNodeInitializeHostValues<T>(owner: object, canOpen: boolean, canClose: boolean,
-      matchesRuntime: () => boolean, retainClose: () => undefined, prepare: () => Promise<T>, refuse: () => never): Promise<T>;
-    clientNodeInitializeHostCompute<T>(owner: object, prepare: () => Promise<T>): Promise<T>;
-    clientNodeHostInitializationValuesFlight(owner: object, missing: undefined):
-      ReturnType<OpenCanonicalValuesInstallation> | undefined;
-    clientNodeFinishHostJournalInitialization(owner: object): void;
-    clientNodeFinishHostComputeInitialization(owner: object): void;
+  Parameters<typeof createDeclaredFileInstallationInventory>[0]['moon'] & HostInitializationFlightsRuntime & Readonly<{
     clientNodeInstalledHostProfile(remote: boolean, scopeRef: string, workspace: string, debugOperations: boolean): string;
     clientNodeHostConnectionMatches(principal: string, mode: string, namespace: string, authorityScope: string,
       actor: string, connectionMode: string, connectionOwner: string, hasReference: boolean,

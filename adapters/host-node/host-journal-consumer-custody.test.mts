@@ -4,7 +4,10 @@ import test from 'node:test';
 import {compileFunction} from 'node:vm';
 import {parse} from 'acorn';
 import type {AnyNode, CallExpression, FunctionDeclaration, Identifier, Property, VariableDeclarator} from 'acorn';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as compiledMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import type {HostInitializationFlightsRuntime} from './embedded-local.mjs';
+
+const moon = compiledMoon as typeof compiledMoon & HostInitializationFlightsRuntime;
 
 type CloseStatus = {pending: boolean};
 type JournalView = {assertCurrent(): void; close(): CloseStatus};
