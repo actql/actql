@@ -1214,8 +1214,6 @@ pub fn client_program_advance_relation_sample_debug_entry(@client_local_host.Cli
 
 pub fn client_program_advance_relation_sample_start_control(@client_local_host.ClientCheckedRelationSampleProfile, @client_local_host.ClientInstalledManagedRun, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], AuthorizationAccount, String, String, Bool) -> Result[Unit, @client_local_host.InstalledRelationSampleStartIssue]
 
-pub fn client_program_advance_snapshot(@client_local_host.ClientProgramSnapshot, Int32) -> Result[(Bool, Int32), @client_local_host.ClientClosedValuesPreparationIssue]
-
 pub fn client_program_advance_validation(@client_local_host.ClientProgramValidation, Int32) -> Result[(Bool, Int32), @client_local_host.ClientProgramValidationIssue]
 
 pub fn client_program_allowed_effect_run_admission(@run_publication_host.ClientEffectAllowedRun) -> @run_publication.RunPublicationAdmission
@@ -1273,8 +1271,6 @@ pub fn client_program_begin_request_explanation_read(@client_local_host.ClientRe
 pub fn client_program_begin_request_preparation(@physical_resources.NodePreparationAdmission[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @client_local_host.ClientLocalResourcePolicy) -> Result[@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_begin_request_result_read_wire(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int64, Int64) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
-
-pub fn client_program_begin_snapshot(@client_local_host.ClientProgramPublication, StrategyHostOutputExport) -> Result[@client_local_host.ClientProgramSnapshot, @client_local_host.ClientClosedValuesPreparationIssue]
 
 pub fn client_program_begin_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64, Bool, (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Unit, @client_row_source_host.RowSourceStreamIssue]
 
@@ -1449,8 +1445,6 @@ pub fn client_program_cancel_infer_original_current_state_writer(@client_infer_h
 pub fn client_program_cancel_model_execution(@model_execution.ModelExecution) -> Bool
 
 pub fn client_program_cancel_model_output(@model_execution.ModelOutputPreparation) -> Bool
-
-pub fn client_program_cancel_snapshot(@client_local_host.ClientProgramSnapshot) -> Unit
 
 pub fn client_program_cancel_validation(@client_local_host.ClientProgramValidation) -> Unit
 
@@ -2401,8 +2395,6 @@ pub fn client_program_finish_request_policy_subjects(@client_local_host.ClientRe
 pub fn client_program_finish_request_result_metadata(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_finish_request_submitted_intent(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
-
-pub fn client_program_finish_snapshot(@client_local_host.ClientProgramSnapshot) -> Result[@run_publication.CapturedResultSnapshot, @client_local_host.ClientClosedValuesPreparationIssue]
 
 pub fn client_program_finish_validation(@client_local_host.ClientProgramValidation) -> Result[Unit, @client_local_host.ClientProgramValidationIssue]
 
@@ -5482,6 +5474,8 @@ pub fn client_program_refresh_acquired_effect_cleanup(ClientLocalEffectHost) -> 
 
 pub fn client_program_register_infer_raw_capture(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferDispatchAdmission, @run_publication.BoundModelInvocationScope, @run_publication.BoundModelRawCapturePolicy, @check_environment.ModelResponseProfile, @check_environment.ModelResponseProfileInstallation, @check_environment.DecisionProbabilityProfile?, AuthorizationAccount, String, String, () -> Bool, () -> AuthorizationAccount, () -> String, AuthorizationDecision?) -> Result[@run_publication_host.ClientModelRawCaptureRegistration, @run_publication_host.ClientModelRawCaptureIssue]
 
+pub fn client_program_register_replayed_snapshot(@client_local_host.ClientProgramPublication, StrategyHostOutputExport, @run_publication.PublicationContract) -> Result[@run_publication.CapturedResultSnapshot, @client_local_host.ClientClosedValuesPreparationIssue]
+
 pub fn client_program_relation_accept_charged_document(@client_row_source_host.RowRun, @client_row_source_host.RowPageCharge, @client_row_source_host.RowAcquisition, @client_row_source_host.RelationTargetDocument, Int32) -> Result[Int32, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_relation_accept_charged_input_document(@client_row_source_host.RowRun, @client_row_source_host.RowPageCharge, @client_row_source_host.RowInputAcquisition, @client_row_source_host.RelationTargetDocument, Int32) -> Result[Int32, @client_row_source_host.RowHostIssue]
@@ -6230,7 +6224,7 @@ pub fn client_program_settle_infer_node_read_state(@run_publication_host.ClientN
 
 pub fn client_program_settle_infer_original_read_preparation(@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, Bool) -> Result[Unit, @run_publication_host.ClientModelReadPreparationIssue]
 
-pub fn client_program_snapshot_capacity_failure(Result[@client_local_host.ClientProgramSnapshot, @client_local_host.ClientClosedValuesPreparationIssue]) -> @physical_resources.PublicationByteRefusal?
+pub fn client_program_snapshot_capacity_failure(Result[@run_publication.CapturedResultSnapshot, @client_local_host.ClientClosedValuesPreparationIssue]) -> @physical_resources.PublicationByteRefusal?
 
 pub fn client_program_snowflake_adopt_managed_read(@description.TableDescription, @client_row_source_host.RowRunResponseBorrow, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32) -> Result[@actql/actql/connectors/snowflake/read.Read, @actql/actql/connectors/snowflake/read.ReadIssue]
 
