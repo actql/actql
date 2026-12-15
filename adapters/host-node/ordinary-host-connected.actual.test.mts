@@ -38,8 +38,8 @@ import {assertRetiredEffectInputCapacity, observeEffectInputRetirement} from '..
 import {multipleTargetMockProjectFiles} from './fixtures/mock-multiple-targets.fixture.mjs';
 import {isDeepStrictEqual} from 'node:util';
 
-test('named Results commit their own publication originals and share the same schema once', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-publication-metadata-'));
+test('ordinary actual Host verifies combined Result bytes and commits their shared schema once', async t => {
+  const directory = await mkdtemp(join(await fs.realpath(tmpdir()), 'actql-publication-metadata-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const root = join(directory, 'local');
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
@@ -48,20 +48,55 @@ test('named Results commit their own publication originals and share the same sc
     CAST(body AS TEXT) AS wire FROM actql_records
     WHERE namespace IN ('publication_contract', 'public_index', 'committed_result', 'result_schema')
     ORDER BY namespace, record_key`).all();
+  const payloadReservations = (db: DatabaseSync) => db.prepare(`
+    SELECT capacity.reservation_key, capacity.reserved_bytes, capacity.reserved_objects,
+      CAST(json_extract(CAST(payload.body AS TEXT), '$.actual_bytes') AS INTEGER) AS sealed_bytes
+    FROM actql_capacity AS capacity
+    LEFT JOIN actql_records AS payload ON payload.namespace = capacity.namespace
+      AND payload.record_key = capacity.reservation_key
+    WHERE capacity.namespace = 'publication_payload'
+    ORDER BY capacity.reservation_key`).all();
   const commits: ReturnType<typeof publicationRows>[] = [];
+  const schemaWrites: {key: unknown; changes: number}[] = [];
   let previous: ReturnType<typeof publicationRows> = [];
-  const exec = DatabaseSync.prototype.exec;
+  const {exec, prepare} = DatabaseSync.prototype;
   let observing = false;
+  let refuseHead: ((database: DatabaseSync) => void) | undefined;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    const statement = prepare.call(this, sql);
+    if (this.location('main') !== path ||
+        !/^(?:INSERT INTO|UPDATE|DELETE FROM) main\.actql_records\b/u.test(sql)) return statement;
+    const run = statement.run;
+    t.mock.method(statement, 'run', (...args: Parameters<typeof run>) => {
+      const [bindings] = args;
+      const named = bindings && typeof bindings === 'object' && '?1' in bindings ? bindings : undefined;
+      const namespace = named?.['?1'] ?? bindings;
+      if (refuseHead && sql === localSqliteFormat.insertRecordIfAbsent && namespace === 'public_index') {
+        refuseHead(this);
+        return {changes: 0, lastInsertRowid: 0};
+      }
+      const result = run.apply(statement, args);
+      if (namespace === 'result_schema') {
+        schemaWrites.push({key: named?.['?2'] ?? args[1], changes: Number(result.changes)});
+      }
+      return result;
+    });
+    return statement;
+  });
   t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
-    const result = exec.call(this, sql);
     if (observing && sql === 'COMMIT' && this.location('main')?.endsWith(join('local', stateDirectory, journalDatabaseFile))) {
       const rows = publicationRows(this);
       if (!isDeepStrictEqual(rows, previous)) {
+        using observer = new DatabaseSync(path, {readOnly: true});
+        assert.deepEqual(publicationRows(observer), previous, 'an independent connection sees only committed publications');
+        const result = exec.call(this, sql);
+        assert.deepEqual(publicationRows(observer), rows, 'the whole publication becomes visible at commit');
         commits.push(rows);
         previous = rows;
+        return result;
       }
     }
-    return result;
+    return exec.call(this, sql);
   });
   const cwd = process.cwd();
   let client;
@@ -79,6 +114,13 @@ test('named Results commit their own publication originals and share the same sc
     assert.equal(original.filter(row => row.namespace === 'committed_result').length, 1);
     const originalSchemas = original.filter(row => row.namespace === 'result_schema');
     assert.equal(originalSchemas.length, 1);
+    const schemaKey = originalSchemas[0].record_key;
+    const assertOriginalSchemaWrite = () => {
+      assert.deepEqual(schemaWrites.filter(({changes}) => changes !== 0), [{key: schemaKey, changes: 1}],
+        'only the first publication changes a schema row');
+      assert.ok(schemaWrites.every(({key}) => key === schemaKey), 'publication only addresses the selected schema');
+    };
+    assertOriginalSchemaWrite();
     const bodies = original.filter(row => row.namespace === 'publication_contract');
     assert.ok(bodies.find(row => row.record_key === run.ref.runDefinitionCid));
     assert.ok(bodies.some(row => JSON.parse(String(row.wire)).version === 'actql-run-invocation/0.1'));
@@ -107,6 +149,7 @@ test('named Results commit their own publication originals and share the same sc
     assert.equal(both.filter(row => row.namespace === 'public_index').length, 2);
     assert.equal(both.filter(row => row.namespace === 'committed_result').length, 2);
     assert.deepEqual(both.filter(row => row.namespace === 'result_schema'), originalSchemas);
+    assertOriginalSchemaWrite();
     const bothBodies = both.filter(row => row.namespace === 'publication_contract');
     assert.deepEqual(bothBodies.filter(row => bodies.some(body => body.record_key === row.record_key)), bodies);
     assert.ok(bothBodies.find(row => row.record_key === sibling.ref.runDefinitionCid));
@@ -114,6 +157,37 @@ test('named Results commit their own publication originals and share the same sc
       .filter(body => body.version === 'actql-result-artifact/0.1');
     assert.deepEqual(artifacts.map(artifact => artifact.result_schema_cid),
       [originalSchemas[0].record_key, originalSchemas[0].record_key]);
+    let retainedPayloads;
+    {
+      using observer = new DatabaseSync(path, {readOnly: true});
+      retainedPayloads = payloadReservations(observer);
+    }
+    assert.equal(retainedPayloads.length, 2);
+    for (const item of retainedPayloads) {
+      assert.equal(item.reserved_objects, 1);
+      assert.equal(typeof item.sealed_bytes, 'number');
+      assert.equal(item.reserved_bytes, item.sealed_bytes);
+    }
+
+    const installed = client;
+    await t.test('refusing the new head preserves the shared schema and both published Results', async () => {
+      let refused = 0;
+      refuseHead = database => {
+        const staged = publicationRows(database);
+        assert.deepEqual(staged.filter(row => row.namespace === 'result_schema'), originalSchemas);
+        assert.equal(staged.filter(row => row.namespace === 'committed_result').length, 3);
+        refused++;
+      };
+      try {
+        const rejected = await installed.startSource('SELECT 23 AS id |> RESULT answer;', {format: 'aql'});
+        const state = await rejected.wait({signal: AbortSignal.timeout(15000)});
+        assert.equal(refused, 1);
+        assert.equal(state.status, 'failed');
+        assert.equal(state.result_available, false);
+        assert.equal(commits.length, 2);
+        assertOriginalSchemaWrite();
+      } finally {refuseHead = undefined;}
+    });
 
     await client.close();
     await assert.rejects(run.result('answer').describe(), {code: 'ClientClosed'});
@@ -131,17 +205,136 @@ test('named Results commit their own publication originals and share the same sc
     await assert.rejects(client.attach(missing), {code: 'ClientRunAttachDenied'});
     const attached = await client.attach(run.ref);
     assert.deepEqual(attached.ref, run.ref);
-    const repeated = await client.startSource(source, {format: 'aql', submissionRef});
+    await assert.rejects(client.startSource('SELECT 17 AS id |> RESULT other;',
+      {format: 'aql', submissionRef, attemptId: 'cold-changed-result'}), {code: 'SubmissionConflict'});
+    const repeated = await client.startSource(source, {format: 'aql', submissionRef, attemptId: 'cold-exact-intent'});
     assert.equal(getSubmissionAttempt(repeated)?.kind, 'already_satisfied');
     assert.deepEqual(repeated.ref, run.ref);
     assert.equal(commits.length, 2, 'reopening and resubmitting never acknowledge either publication again');
+    using afterSubmissions = new DatabaseSync(path, {readOnly: true});
+    assert.deepEqual(publicationRows(afterSubmissions), both);
+    assert.deepEqual(payloadReservations(afterSubmissions), retainedPayloads);
     observing = false;
-    assert.deepEqual(await attached.result('answer').all(), [{id: 17}]);
-    assert.deepEqual(await (await client.attach(sibling.ref)).result('answer').all(), [{id: 19}]);
+    const attachedSibling = await client.attach(sibling.ref);
+    for (const [restored, id] of [[attached, 17], [attachedSibling, 19]] as const) {
+      const result = restored.result('answer');
+      assert.equal((await result.describe()).resultSchemaCid, originalSchemas[0].record_key);
+      assert.deepEqual(await result.all(), [{id}]);
+    }
+
+    await t.test('a later delivery refuses another Result body at the original payload name', async () => {
+      const bindings = bothBodies.map(row => JSON.parse(String(row.wire)))
+        .filter(body => body.version === 'actql-durable-result-binding/0.1');
+      const payloadFile = (runDefinitionCid: string) => {
+        const binding = bindings.find(b => b.run_definition_cid === runDefinitionCid);
+        assert.ok(binding);
+        return join(root, localSqlitePublicationFormat.storeLocation.resultsDirectory,
+          'payload-' + binding.material_generation_cid.slice(7));
+      };
+      const selected = payloadFile(run.ref.runDefinitionCid);
+      const other = payloadFile(sibling.ref.runDefinitionCid);
+      const original = await readFile(selected);
+      const replacement = await readFile(other);
+      assert.equal(replacement.length, original.length);
+      assert.notDeepEqual(replacement, original);
+      const before = await stat(selected, {bigint: true});
+      const otherBefore = await stat(other, {bigint: true});
+      const read = attached.result('answer');
+      await writeFile(selected, replacement);
+      try {
+        const after = await stat(selected, {bigint: true});
+        assert.deepEqual([after.dev, after.ino, after.size], [before.dev, before.ino, before.size]);
+        const reader = read.rows();
+        await assert.rejects(Array.fromAsync(reader), {code: 'ClientHostFailure'});
+        const observed = await read.deliveryAttempt(reader.attemptId);
+        assert.equal(observed.kind, 'found');
+        assert.equal(observed.hostReleaseReceipt, null);
+        assert.deepEqual(await readFile(selected), replacement);
+        assert.deepEqual(await attachedSibling.result('answer').all(), [{id: 19}]);
+        assert.deepEqual(await readFile(other), replacement);
+        assert.equal((await stat(other, {bigint: true})).ino, otherBefore.ino);
+        assert.deepEqual(payloadReservations(afterSubmissions), retainedPayloads);
+      } finally {await writeFile(selected, original);}
+      assert.deepEqual(await read.all(), [{id: 17}]);
+    });
   } finally {
     observing = false;
     try {await client?.close();}
     finally {process.chdir(cwd);}
+  }
+});
+
+test('ordinary actual Host verifies combined Result bytes against the retained schema before reuse', async t => {
+  const directory = await mkdtemp(join(await fs.realpath(tmpdir()), 'actql-publication-schema-reuse-'));
+  let verified = false;
+  t.after(() => {
+    if (verified) return rm(directory, {recursive: true, force: true});
+    t.diagnostic(`Result schema fixture retained at ${directory}`);
+  });
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(directory, stateDirectory, journalDatabaseFile);
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
+  const readSchema = (cid: string) => {
+    using db = new DatabaseSync(path, {readOnly: true});
+    const row = db.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'result_schema' AND record_key = ?").get(cid);
+    assert.ok(row?.body instanceof Uint8Array);
+    return {revision: row.revision, body: row.body};
+  };
+  const replaceSchema = (cid: string, body: Uint8Array) => {
+    using db = new DatabaseSync(path);
+    assert.equal(db.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'result_schema' AND record_key = ?")
+      .run(body, cid).changes, 1);
+  };
+  const snapshot = () => {
+    using db = new DatabaseSync(path, {readOnly: true});
+    return {
+      results: db.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('public_index', 'committed_result') ORDER BY namespace, record_key`).all(),
+      reservations: db.prepare(`SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
+        WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all(),
+    };
+  };
+  let client = await open();
+  try {
+    const submit = async (statement: string) => {
+      const run = await client.startSource(statement, {format: 'aql'});
+      assert.equal((await run.wait()).status, 'succeeded');
+      return run;
+    };
+    const first = await submit('SELECT 19 AS id |> RESULT answer;');
+    const sibling = await submit('SELECT 21 AS xx |> RESULT answer;');
+    const originalCid = (await first.result('answer').describe()).resultSchemaCid;
+    const siblingCid = (await sibling.result('answer').describe()).resultSchemaCid;
+    const original = readSchema(originalCid);
+    const foreign = readSchema(siblingCid);
+    assert.notEqual(siblingCid, originalCid);
+    assert.equal(foreign.body.byteLength, original.body.byteLength);
+    await client.close();
+    const before = snapshot();
+    assert.equal(before.reservations.length, 2);
+    replaceSchema(originalCid, foreign.body);
+    const substituted = readSchema(originalCid);
+    try {
+      client = await open();
+      const rejected = await client.startSource('SELECT 23 AS id |> RESULT other;', {format: 'aql'});
+      const state = await rejected.wait({signal: AbortSignal.timeout(15000)});
+      assert.equal(state.status, 'failed');
+      assert.equal(state.result_available, false);
+      assert.deepEqual(snapshot().results, before.results);
+      assert.deepEqual(readSchema(originalCid), substituted);
+      assert.deepEqual(readSchema(siblingCid), foreign);
+      assert.deepEqual(await (await client.attach(sibling.ref)).result('answer').all(), [{xx: 21}]);
+      await client.close();
+    } finally {
+      replaceSchema(originalCid, original.body);
+    }
+    client = await open();
+    assert.deepEqual(await (await client.attach(first.ref)).result('answer').all(), [{id: 19}]);
+    assert.deepEqual(snapshot(), before);
+    assert.deepEqual(readSchema(originalCid), original);
+    verified = true;
+  } finally {
+    await client.close();
   }
 });
 
@@ -313,7 +506,7 @@ test('cold Local startup refuses a missing adopted journal without recreating de
   }
 });
 
-test('cold Local reads only the selected Result and delivery records', async t => {
+test('ordinary actual Host verifies combined Result bytes using only the selected cold records', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-delivery-no-history-scan-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const root = join(directory, 'local');
@@ -324,7 +517,13 @@ test('cold Local reads only the selected Result and delivery records', async t =
   const statement = Object.getPrototypeOf(probe.prepare('SELECT 1'));
   probe.close();
   const reads: {sql: string; args: unknown[]}[] = [];
-  let observing = false;
+  let observing = false, commits = 0;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if (observing && sql === 'COMMIT' && this.location() === path) commits++;
+    return result;
+  });
   for (const method of ['get', 'all', 'iterate'] as const) {
     const execute = statement[method];
     t.mock.method(statement, method, function(this: {sourceSQL: string}, ...args: unknown[]) {
@@ -373,6 +572,21 @@ test('cold Local reads only the selected Result and delivery records', async t =
       }
     };
     const allKeys = new Set(history.flatMap(delivery => delivery.keys));
+    const selectedContracts: {key: string; body: Uint8Array}[] = [];
+    {
+      using database = new DatabaseSync(path, {readOnly: true});
+      const original = database.prepare(`SELECT record_key, body FROM actql_records
+        WHERE namespace = 'publication_contract' AND json_extract(CAST(body AS TEXT), '$.version') = ?`);
+      for (const version of ['actql-public-index-entry/0.1', 'actql-durable-result-binding/0.1',
+        'actql-result-definition/0.1']) {
+        const rows = original.all(version);
+        assert.equal(rows.length, 1);
+        const {record_key: key, body} = rows[0];
+        assert.equal(typeof key, 'string');
+        assert.ok(body instanceof Uint8Array);
+        selectedContracts.push({key: String(key), body});
+      }
+    }
     observing = true;
     client = await open();
     assertNoHistory(allKeys, 'cold open');
@@ -389,14 +603,91 @@ test('cold Local reads only the selected Result and delivery records', async t =
     assert.equal(description.ref.runDefinitionCid, run.ref.runDefinitionCid);
     assert.deepEqual(description.columns.map(column => column.name), ['id']);
     assert.deepEqual(reads.filter(({args}) => args[0] === 'delivery_attempt'), []);
+    const assertSelectedDescriptionReads = () => {
+      const expected = [['result_schema', description.resultSchemaCid],
+        ...selectedContracts.map(({key}) => ['publication_contract', key])];
+      for (const [namespace, key] of expected) {
+        const selected = reads.filter(({args}) => args[0] === namespace && args[1] === key);
+        assert.deepEqual(selected.map(({sql}) => sql),
+          [localSqliteFormat.observeRecord, localSqliteFormat.copyExactRecord], namespace + ' ' + key);
+      }
+      assert.ok(reads.filter(({sql, args}) => args[0] === 'result_schema' || sql.includes("'result_schema'"))
+        .every(({args}) => args[0] === 'result_schema' && args[1] === description.resultSchemaCid));
+    };
+    assertSelectedDescriptionReads();
+    reads.length = 0;
+    assert.deepEqual(await result.describe(), description);
+    assertNoHistory(allKeys, 'repeated Result description');
+    assertSelectedDescriptionReads();
+
+    const [index] = selectedContracts;
+    const replaceIndexBody = (body: Uint8Array) => {
+      using database = new DatabaseSync(path);
+      const replaced = database.prepare(`UPDATE actql_records SET body = ?
+        WHERE namespace = 'publication_contract' AND record_key = ?`).run(body, index.key);
+      assert.equal(replaced.changes, 1);
+    };
+    observing = false;
+    replaceIndexBody(Buffer.from('{}'));
+    try {
+      reads.length = 0;
+      observing = true;
+      await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+      assert.ok(reads.some(({args, sql}) => args[0] === 'publication_contract' && args[1] === index.key
+        && sql === localSqliteFormat.copyExactRecord), 'a later description reacquires the altered publication');
+      assert.deepEqual(reads.filter(({args}) => args[0] === 'result_schema'), []);
+    } finally {
+      observing = false;
+      replaceIndexBody(index.body);
+      observing = true;
+    }
 
     const selected = history[7]!;
     const unrelated = new Set([...allKeys].filter(key => !selected.keys.includes(key)));
+    const receiptId = selected.saved.hostReleaseReceipt!.result_delivery_receipt_cid;
+    const commitsBeforeLookup = commits;
+    for (let lookup = 0; lookup < 3; lookup++) {
+      reads.length = 0;
+      assert.deepEqual(await result.deliveryAttempt(selected.id), selected.saved);
+      assertNoHistory(unrelated, 'existing delivery lookup');
+      assert.deepEqual(new Set(reads.filter(({args}) => args[0] === 'delivery_attempt').map(({args}) => args[1])),
+        new Set([selected.keys[0]]));
+      assert.ok(reads.some(({args}) => args[0] === 'publication_contract' && args[1] === receiptId),
+        'each lookup borrows and reads the saved receipt under its own original Read');
+    }
+    assert.equal(commits, commitsBeforeLookup, 'observing an already-durable receipt makes no Write');
+
+    const otherReceiptId = history[3]!.saved.hostReleaseReceipt!.result_delivery_receipt_cid;
+    const receiptBody = (key: string) => {
+      using database = new DatabaseSync(path, {readOnly: true});
+      const row = database.prepare("SELECT body FROM actql_records WHERE namespace = 'publication_contract' AND record_key = ?").get(key);
+      assert.ok(row?.body instanceof Uint8Array);
+      return row.body;
+    };
+    const replaceReceipt = (body: Uint8Array) => {
+      using database = new DatabaseSync(path);
+      assert.equal(database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'publication_contract' AND record_key = ?")
+        .run(body, receiptId).changes, 1);
+    };
+    observing = false;
+    const originalReceipt = receiptBody(receiptId);
+    replaceReceipt(receiptBody(otherReceiptId));
+    try {
+      reads.length = 0;
+      observing = true;
+      await assert.rejects(result.deliveryAttempt(selected.id), {code: 'ClientHostFailure'});
+      assertNoHistory(unrelated, 'a selected receipt with foreign bytes');
+      assert.equal(commits, commitsBeforeLookup);
+    } finally {
+      observing = false;
+      replaceReceipt(originalReceipt);
+    }
     reads.length = 0;
+    observing = true;
     assert.deepEqual(await result.deliveryAttempt(selected.id), selected.saved);
-    assertNoHistory(unrelated, 'existing delivery lookup');
-    assert.deepEqual(new Set(reads.filter(({args}) => args[0] === 'delivery_attempt').map(({args}) => args[1])),
-      new Set([selected.keys[0]]));
+    assertNoHistory(unrelated, 'the restored original receipt');
+    assert.equal(commits, commitsBeforeLookup);
+    t.diagnostic('Repeated receipt lookup: three fresh selected Reads, foreign bytes refused, 0 COMMITs');
 
     reads.length = 0;
     const fresh = await createDelivery(result);
