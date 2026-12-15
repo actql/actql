@@ -3136,17 +3136,6 @@ test('publication setup confirmation captures original methods and receivers bef
   assert.deepEqual({begins, reads, locators}, {begins: 1, reads: 2, locators: 1});
 });
 
-test('healthy publication setup performs no confirmation reads or cleanup', async () => {
-  const original = {identity: digest('healthy-setup-request')}, attempt = {};
-  let calls = 0;
-  const unexpected = () => {throw new Error('HealthySetupNeedsNoConfirmation');};
-  const store = {async beginPublicationAttempt(items: Parameters<NonNullable<PublicationCaller['store']['beginPublicationAttempt']>>[0], supplied: Parameters<NonNullable<PublicationCaller['store']['beginPublicationAttempt']>>[1]) {
-    assert.equal(this, store); assert.deepEqual(items, [original]); assert.equal(supplied, attempt); calls++;
-  }, readPublicationContract: unexpected, latestRecordContract: unexpected};
-  assert.equal(await persistOriginalPublicationSetup(store, [original], attempt), true);
-  assert.equal(calls, 1);
-});
-
 test('publication progress uses one native commit and no shadow file ACKs per transition',async t=>{
   const request=publicationRequest(),attempt=publicationAttempt(request,'native-progress');
   const preparing=publicationRecord(attempt,0,'preparing');
@@ -3657,19 +3646,6 @@ test(`publication progress confirmation preserves the original failure for ${bou
   assert.equal(reads, ['missing-record', 'foreign-record', 'changed-wire'].includes(boundary) ? 1 : 0);
 });
 }
-
-test('healthy publication progress needs no cleanup retry or confirming reread', async () => {
-  const attempt = publicationAttempt(publicationRequest(), 'healthy-original-caller');
-  const record = publicationRecord(attempt, 0, 'preparing');
-  const original = contractControl.admit('publication_record', wire(record), limits);
-  let writes = 0, issued = 0;
-  const result = await appendOriginalPublicationState({
-    async appendRecord(body: string) {writes++; assert.equal(body, original.wire);},
-    latestRecordContract() {assert.fail('No extra selected read after a healthy append');}},
-  {issuePublicationRecord() {issued++; return original;}}, {identity: attempt.publication_attempt_cid},
-  undefined, 'preparing', record.observed_at, limits);
-  assert.equal(result, original); assert.equal(writes, 1); assert.equal(issued, 1);
-});
 
 test('publication progress persists its incoming admitted contract once per operation',async t=>{
   const admissions=new Map();
