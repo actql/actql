@@ -722,8 +722,8 @@ test('HTTPS expiry returns the original Review capacity and preserves HTTP 410 a
     assert.equal(checkpoint.kind, 'effect_set');
     return {ref: run.ref, checkpoint};
   });
-  const custody = () => readTableJournal(directory, database => {
-    const review = database.prepare(`SELECT length(body) AS bytes FROM actql_records
+  const readCustody = database => {
+    const review = database.prepare(`SELECT length(body) AS bytes, hex(body) AS ciphertext FROM actql_records
       WHERE namespace = 'effect_review_custody' AND record_key = ?`).get(checkpoint.checkpointCid);
     const reservation = database.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects
       FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key = ?`)
@@ -731,7 +731,8 @@ test('HTTPS expiry returns the original Review capacity and preserves HTTP 410 a
     const marker = database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
       WHERE namespace = 'expired_checkpoint_review' AND record_key = ?`).get(checkpoint.checkpointCid);
     return {review, reservation, marker};
-  });
+  };
+  const custody = () => readTableJournal(directory, readCustody);
   const before = custody();
   assert.ok(before.review.bytes > 0);
   assert.deepEqual({...before.reservation}, {bytes: before.review.bytes, objects: 1});
@@ -739,7 +740,32 @@ test('HTTPS expiry returns the original Review capacity and preserves HTTP 410 a
   const holdings = join(directory, 'state', 'publication', 'physical-holdings');
   assert.ok((await readdir(holdings)).length > 0);
   await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
+
+  const exec = DatabaseSync.prototype.exec;
+  let refused, restored;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+    if (this.location('main') !== tableJournalPath(directory)) return exec.call(this, sql);
+    if (sql === 'COMMIT' && refused === undefined) {
+      const pending = readCustody(this);
+      if (pending.marker !== undefined) {
+        assert.equal(pending.review, undefined);
+        assert.equal(pending.reservation, undefined);
+        refused = this;
+        throw Object.assign(new Error('test rejected expiry COMMIT'), {code: 'EIO'});
+      }
+    }
+    const result = exec.call(this, sql);
+    if (this === refused && sql === 'ROLLBACK' && restored === undefined) restored = custody();
+    return result;
+  });
   t.mock.timers.setTime(Date.parse(checkpoint.expiresAt));
+  await assert.rejects(withTableCatalogHost(t, directory, fixture, true,
+    () => assert.fail('the refused expiry COMMIT must stop this Host from opening')),
+    {code: 'InstalledHostInitializationFailed'});
+  assert.ok(refused, 'the fault must be at the expiry marker COMMIT');
+  assert.deepEqual(restored, before, 'a refused Write preserves the exact Review, charge and absent marker');
+  assert.deepEqual(custody(), before);
+
   const observeExpiredReview = async (as, responses) => {
     const submitter = await as('owner-token');
     const run = await submitter.attach(ref);
