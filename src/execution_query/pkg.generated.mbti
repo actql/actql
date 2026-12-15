@@ -2,6 +2,7 @@
 package "actql/actql/execution_query"
 
 import {
+  "actql/actql/check_environment",
   "actql/actql/decode_core",
   "actql/actql/encode_core",
   "actql/actql/execution_relation",
@@ -41,6 +42,8 @@ pub fn[Proof] capture_verified_ordered_source(OrderedSourceCapturePort[Proof], P
 pub fn[P] capture_verified_source(TrustedCapturePort[P], P) -> Result[CapturedInputSource, CapturedSourceIssue]
 
 pub fn[P] capture_verified_source_input(SourceInputCapturePort[P], P) -> Result[CapturedInputSource, CapturedSourceIssue]
+
+pub fn captured_ordered_source_pushdown(CapturedInputSource) -> CapturedSourcePushdown?
 
 pub fn captured_source_available(CapturedInputSource) -> Bool
 
@@ -120,7 +123,7 @@ pub fn prepare_query_sequence(@sourceview_resolution.QueryAcquisition, @executio
 
 pub fn[P] prepare_trusted_capture_port(QuerySequence, @pipeline_check_context.ProgramSourceIdentity, (P) -> (@execution_relation.CompletedOutput, Int32)?) -> Result[TrustedCapturePort[P], CapturedSourceIssue]
 
-pub fn[Proof] prepare_trusted_ordered_source_capture(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.PreparedSequence, @lowering_relation.PreparedKernel, Int32, (Proof) -> VerifiedOrderedSourceOutput?) -> Result[OrderedSourceCapturePort[Proof], CapturedSourceIssue]
+pub fn[Proof] prepare_trusted_ordered_source_capture(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.PreparedSequence, @lowering_relation.PreparedKernel, Int32, (Proof) -> VerifiedOrderedSourceOutput?, pushdown? : CapturedSourcePushdown?) -> Result[OrderedSourceCapturePort[Proof], CapturedSourceIssue]
 
 pub fn[P] prepare_trusted_source_input_capture_port(@execution_relation.RegisteredRelationContracts, @lowering_relation.PreparedSequence, @sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, Int32, Int32, (P) -> (@execution_relation.SuppliedRelationRead, Int32)?) -> Result[SourceInputCapturePort[P], CapturedSourceIssue]
 
@@ -193,6 +196,11 @@ pub(all) enum CapturedSourceIssue {
   Storage(@execution_relation.ProducerReadIssue)
   Export(@execution_relation.CompletedExportIssue)
   DependencyBodyLimit
+}
+
+pub(all) struct CapturedSourcePushdown {
+  registration : String
+  steps : ArrayView[@check_environment.SourcePushdownStepDecision]
 }
 
 pub struct CapturedSourceRelationDependencyUsage {

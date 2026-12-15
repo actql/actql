@@ -1882,6 +1882,21 @@ export type WireRunPlanView = Readonly<{
             "state": "unavailable";
             "reason": "not_disclosed";
         }>)[];
+        "source_pushdown"?: readonly (Readonly<{
+            "step_id": string;
+            "operation": "projection" | "filter" | "order_by" | "limit";
+            "decision": "exact";
+        }> | Readonly<{
+            "step_id": string;
+            "operation": "projection" | "filter" | "order_by" | "limit";
+            "decision": "prefilter";
+            "reason": "host_rechecks";
+        }> | Readonly<{
+            "step_id": string;
+            "operation": "projection" | "filter" | "order_by" | "limit";
+            "decision": "residual";
+            "reason": "operation_undeclared" | "implementation_unavailable" | "column_capability_unknown" | "column_capability_unsupported" | "operator_capability_unknown" | "operator_capability_unsupported" | "semantic_mismatch" | "earlier_residual";
+        }>)[];
     }>)[];
 }>;
 export type WireEffectfulStaticPlanView = Readonly<{
@@ -2473,6 +2488,21 @@ export type WireRunExecutionCandidate = Readonly<{
     "state": "excluded";
     "reason": "not_installed" | "unsupported" | "fixed_registration" | "site_not_allowed";
 }>;
+export type WireSourcePushdownStep = Readonly<{
+    "step_id": string;
+    "operation": "projection" | "filter" | "order_by" | "limit";
+    "decision": "exact";
+}> | Readonly<{
+    "step_id": string;
+    "operation": "projection" | "filter" | "order_by" | "limit";
+    "decision": "prefilter";
+    "reason": "host_rechecks";
+}> | Readonly<{
+    "step_id": string;
+    "operation": "projection" | "filter" | "order_by" | "limit";
+    "decision": "residual";
+    "reason": "operation_undeclared" | "implementation_unavailable" | "column_capability_unknown" | "column_capability_unsupported" | "operator_capability_unknown" | "operator_capability_unsupported" | "semantic_mismatch" | "earlier_residual";
+}>;
 export type WireRunExecutionAttempt = Readonly<{
     "task": number;
     "attempt": number;
@@ -2506,6 +2536,21 @@ export type WireRunExecutionAttempt = Readonly<{
         "unit": "bytes";
         "state": "unavailable";
         "reason": "not_disclosed";
+    }>)[];
+    "source_pushdown"?: readonly (Readonly<{
+        "step_id": string;
+        "operation": "projection" | "filter" | "order_by" | "limit";
+        "decision": "exact";
+    }> | Readonly<{
+        "step_id": string;
+        "operation": "projection" | "filter" | "order_by" | "limit";
+        "decision": "prefilter";
+        "reason": "host_rechecks";
+    }> | Readonly<{
+        "step_id": string;
+        "operation": "projection" | "filter" | "order_by" | "limit";
+        "decision": "residual";
+        "reason": "operation_undeclared" | "implementation_unavailable" | "column_capability_unknown" | "column_capability_unsupported" | "operator_capability_unknown" | "operator_capability_unsupported" | "semantic_mismatch" | "earlier_residual";
     }>)[];
 }>;
 export type WireRunExplanationView = Readonly<{
@@ -2668,6 +2713,21 @@ export type WireRunExplanationView = Readonly<{
             "unit": "bytes";
             "state": "unavailable";
             "reason": "not_disclosed";
+        }>)[];
+        "source_pushdown"?: readonly (Readonly<{
+            "step_id": string;
+            "operation": "projection" | "filter" | "order_by" | "limit";
+            "decision": "exact";
+        }> | Readonly<{
+            "step_id": string;
+            "operation": "projection" | "filter" | "order_by" | "limit";
+            "decision": "prefilter";
+            "reason": "host_rechecks";
+        }> | Readonly<{
+            "step_id": string;
+            "operation": "projection" | "filter" | "order_by" | "limit";
+            "decision": "residual";
+            "reason": "operation_undeclared" | "implementation_unavailable" | "column_capability_unknown" | "column_capability_unsupported" | "operator_capability_unknown" | "operator_capability_unsupported" | "semantic_mismatch" | "earlier_residual";
         }>)[];
     }>)[];
 }>;
@@ -3287,6 +3347,21 @@ export type WireStaticExplanationView = Readonly<{
             "result_projection": boolean;
         }>)[];
     }>;
+    "source_pushdown"?: readonly (Readonly<{
+        "step_id": string;
+        "operation": "projection" | "filter" | "order_by" | "limit";
+        "decision": "exact";
+    }> | Readonly<{
+        "step_id": string;
+        "operation": "projection" | "filter" | "order_by" | "limit";
+        "decision": "prefilter";
+        "reason": "host_rechecks";
+    }> | Readonly<{
+        "step_id": string;
+        "operation": "projection" | "filter" | "order_by" | "limit";
+        "decision": "residual";
+        "reason": "operation_undeclared" | "implementation_unavailable" | "column_capability_unknown" | "column_capability_unsupported" | "operator_capability_unknown" | "operator_capability_unsupported" | "semantic_mismatch" | "earlier_residual";
+    }>)[];
 }>;
 export type WireRunExplanationContextView = Readonly<{
     "version": "actql-run-explanation-context-view/0.1";
@@ -3678,6 +3753,7 @@ export declare function validWireExplanationStepShape(value: unknown): value is 
 export declare function validWireExplanationFactsShape(value: unknown): value is WireExplanationFacts;
 export declare function validWireRunExecutionQuantityShape(value: unknown): value is WireRunExecutionQuantity;
 export declare function validWireRunExecutionCandidateShape(value: unknown): value is WireRunExecutionCandidate;
+export declare function validWireSourcePushdownStepShape(value: unknown): value is WireSourcePushdownStep;
 export declare function validWireRunExecutionAttemptShape(value: unknown): value is WireRunExecutionAttempt;
 export declare function validWireRunExplanationViewShape(value: unknown): value is WireRunExplanationView;
 export declare function validWireExplanationContextShape(value: unknown): value is WireExplanationContext;

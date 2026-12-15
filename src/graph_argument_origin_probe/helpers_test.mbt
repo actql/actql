@@ -46,6 +46,7 @@ fn context() -> @query.Context {
     stage_result: "rows",
     input_schemas: [],
     source_catalog: None,
+    query_only_source: _ => false,
     model_tasks: None,
     calendar_profile: None,
     result_name: "answer",

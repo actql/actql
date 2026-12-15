@@ -78,6 +78,10 @@ pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecisi
 
 pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
 
+pub fn client_admit_fresh_canonical_node_publication(() -> NodeCanonicalRootEntry, (String) -> Bool) -> Bool
+
+pub fn client_admit_fresh_canonical_node_root(() -> NodeCanonicalRootEntry, String, Bool, Bool, String, Bool, FixedArray[String]) -> Bool
+
 pub fn client_admit_installed_effect_recipe(@effect_recipe.JsEffectRecipeValue, @effect_recipe.JsEffectRecipeValue, Double, Double, @effect_recipe.JsEffectRecipeHost) -> @effect_recipe.JsEffectRecipeValue
 
 pub fn client_admit_node_checkpoint_approval(Bool, Bool, Bool, () -> Bool, Bool, Bool, Bool) -> ClientNodeCheckpointApproval?
@@ -1807,6 +1811,8 @@ pub fn client_program_duckdb_capture_capacity_values__js(@client_local_host.Clie
 pub fn client_program_duckdb_native_candidate_unavailable(Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]) -> Bool
 
 pub fn client_program_duckdb_ordered_statement(ClientDuckDBOrderedRead) -> String
+
+pub fn client_program_duckdb_static_source_order(@client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32) -> @run_publication_host.ClientStaticSourcePushdown?
 
 pub fn client_program_duckdb_whole_source_accept_page(@client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Int32, @client_row_source_host.RowHostIssue]
 
@@ -5338,9 +5344,9 @@ pub fn client_program_read_public_model_task(String, String, Int32, Int32, Int32
 
 pub fn client_program_read_reconciled_infer_raw_usage(@model_execution.ModelPhysicalCall, @model_execution.ModelPhysicalChatResponse, Int32) -> Result[(Bool, Int64), @model_execution.ModelExecutionIssue]
 
-pub fn client_program_read_request_checked_static_effect_explanation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, Int32, Int32, Int32, Array[@run_publication_host.ClientInferPlanGraph], Bool) -> ClientNodeReply[@client_local_host.ClientRequestStaticEffectExplanation, ClientRequestStaticExplanationBridgeIssue]
+pub fn client_program_read_request_checked_static_effect_explanation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, Int32, Int32, Int32, Array[@run_publication_host.ClientInferPlanGraph], Bool, source_pushdown? : ((@run_publication_host.PreparedClientProgram, Int32) -> @run_publication_host.ClientStaticSourcePushdown?)?) -> ClientNodeReply[@client_local_host.ClientRequestStaticEffectExplanation, ClientRequestStaticExplanationBridgeIssue]
 
-pub fn client_program_read_request_checked_static_effect_explanation__js(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, Int32, Int32, Int32, FixedArray[@run_publication_host.ClientInferPlanGraph], Bool) -> ClientNodeReply[@client_local_host.ClientRequestStaticEffectExplanation, ClientRequestStaticExplanationBridgeIssue]
+pub fn client_program_read_request_checked_static_effect_explanation__js(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, Int32, Int32, Int32, FixedArray[@run_publication_host.ClientInferPlanGraph], Bool, StaticSourcePushdownPort) -> ClientNodeReply[@client_local_host.ClientRequestStaticEffectExplanation, ClientRequestStaticExplanationBridgeIssue]
 
 pub fn client_program_read_request_checked_static_plan(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, Int32, Int32, Array[@run_publication_host.ClientInferPlanGraph], Bool) -> ClientNodeReply[String, ClientRequestStaticPlanBridgeIssue]
 
@@ -6415,6 +6421,8 @@ pub fn client_program_static_effect_explanation_context_wire(@client_local_host.
 pub fn client_program_static_effect_explanation_facts_wire(@client_local_host.ClientRequestStaticEffectExplanation) -> String
 
 pub fn client_program_static_effect_explanation_plan_wire(@client_local_host.ClientRequestStaticEffectExplanation) -> String
+
+pub fn client_program_static_source_pushdown_wire(@client_local_host.ClientRequestStaticEffectExplanation) -> String?
 
 pub fn client_program_stop_infer_node_read_state(@run_publication_host.ClientNodeModelStateWriter, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph) -> Result[Unit, @run_publication_host.ClientModelReadPreparationIssue]
 
@@ -10383,6 +10391,8 @@ type NodeAttachScope
 
 type NodeCancellationData
 
+type NodeCanonicalRootEntry
+
 type NodeCommittedPublication
 
 type NodeContentEvidenceStartupPlan
@@ -10809,6 +10819,8 @@ pub(all) struct SourceCaptureLogicalHolding {
 }
 
 type StaticExplanationJsValue
+
+type StaticSourcePushdownPort
 
 type StrategyHostManagedResultImport
 

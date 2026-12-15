@@ -718,6 +718,7 @@ pub struct NativeSourceOrder {
   count : Int64
   offset : Int64
   take_step : Int32
+  pushdown_steps : ArrayView[@check_environment.SourcePushdownStepDecision]
   source : @sourceview_resolution.SourceAcquisition
   owner : @lowering_relation.BoundPrepared
 }

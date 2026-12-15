@@ -235,6 +235,7 @@ fn bigquery_read_preparation(
       ],
       input_schemas: [],
       source_catalog: Some(catalog),
+      query_only_source: _ => false,
       model_tasks: None,
       calendar_profile: None,
     },
