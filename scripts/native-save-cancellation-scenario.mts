@@ -33,6 +33,31 @@ function stoppedNative(command: string, arguments_: readonly string[], project: 
   return {child, completed, stderrText: () => Buffer.concat(stderr).toString()};
 }
 
+export async function stopNativePublicationAtCommit(
+  command: string, arguments_: readonly string[], cwd: string, env: NodeJS.ProcessEnv,
+  timeout: number, observeCommit: () => void,
+) {
+  const owner = stoppedNative(command, arguments_, cwd, {
+    ...env, ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: 'publication-commit-race',
+  }, true);
+  const marker = 'ACTQL_NATIVE_PUBLICATION_COMMITTED\n';
+  try {
+    const deadline = Date.now() + timeout;
+    while (!owner.stderrText().includes(marker) && owner.child.exitCode === null &&
+        owner.child.signalCode === null && Date.now() < deadline) await pause(2);
+    assert(owner.stderrText().includes(marker), owner.stderrText());
+    observeCommit();
+    assert(owner.child.kill('SIGKILL'));
+    const stopped = await owner.completed;
+    assert.equal(stopped.signal, 'SIGKILL');
+    assert.equal(stopped.stdout, '');
+    return {...stopped, pid: owner.child.pid};
+  } finally {
+    if (owner.child.exitCode === null && owner.child.signalCode === null) owner.child.kill('SIGKILL');
+    await owner.completed;
+  }
+}
+
 type Payload = {state: string};
 
 const resultMaterialKeys = "SELECT record_key FROM actql_records WHERE namespace IN ('publication_payload', 'publication_result_staging')";

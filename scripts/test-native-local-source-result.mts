@@ -14,6 +14,7 @@ import {checkoutState} from './packed-client-packages.mjs';
 import {platformKey} from '../packages/native-cli/bin/actql.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
 import {inspectNativeLocalJournal, assertNativeLocalJournalUnchanged} from './native-local-journal-observation.mjs';
+import {stopNativePublicationAtCommit} from './native-save-cancellation-scenario.mjs';
 
 import type {DuckDBInstance as DuckDbConstructor} from '@duckdb/node-api';
 import type {WireDeliveryAttempt, WireDeliveryRecord, WireHostReleaseReceipt} from '../packages/client-wire/publication.generated.js';
@@ -134,6 +135,21 @@ function inspectResultMetadata(path: string) {
   } finally { database.close(); }
 }
 
+function inspectCommittedSourceRun(path: string) {
+  const database = new DatabaseSync(path, {readOnly: true});
+  try {
+    const heads = database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get();
+    assert.equal(heads?.count, 1, 'All results belong to the same committed publication');
+    const intents = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_submitted_intents'").all();
+    assert.equal(intents.length, 1);
+    const original = JSON.parse(Buffer.from(intents[0]!.body as Uint8Array).toString('utf8')).run_state_original;
+    assert.equal(typeof original, 'string');
+    const terminal = JSON.parse(original);
+    assert.equal(JSON.parse(terminal.state).status, 'succeeded');
+    return original as string;
+  } finally { database.close(); }
+}
+
 export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
   duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary, multipleResults = false}: ArtifactInputs) {
   assert.equal(process.env.ACTQL_TEST_PRESERVE_SCRATCH, '1',
@@ -166,9 +182,10 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
   const snapshot = () => inspectNativeLocalJournal(hostJournal);
   const resultDirectory = join(managed, 'results');
   const resultNames = selected.expectedResults.map(expected => expected.resultName);
+  const localArgs = (args: readonly string[]) =>
+    ['--mode', 'local', '--config-root', root, '--config-file', 'actql.config.json', ...args];
   const invoke = (args: readonly string[]): Result => {
-    const command = [executable, '--mode', 'local', '--config-root', root,
-      '--config-file', 'actql.config.json', ...args];
+    const command = [executable, ...localArgs(args)];
     const result = spawnSync(command[0], command.slice(1), {cwd: root,
       env: {...process.env, PATH: ''}, encoding: 'utf8', timeout: 15000, maxBuffer: 1048576});
     const observation = {command, pid: result.pid ?? null, status: result.status, signal: result.signal,
@@ -235,18 +252,33 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     assert.equal(connected.adoptionCid, adoption.adoptionCid);
     const submission = success<JsonObject>(invoke(['new-submission', '--request-id', 'original-source-result']));
     await writeFile(join(root, 'original-submission.json'), JSON.stringify(submission));
-    const first = invoke(['start', '--program-file', selected.programName, '--submission-ref-file',
-      'original-submission.json', '--operation-attempt-id', 'first-start']);
-    assert.equal(first.status, 0, first.stderr);
-    // Deliberately do not use the start reply to construct recovery references.
-    // Discarded stdout models caller response loss after the producer exited.
+    const startArgs = ['start', '--program-file', selected.programName, '--submission-ref-file',
+      'original-submission.json', '--operation-attempt-id', 'first-start'];
+    let committedTerminal: string | undefined;
+    let published: {kind: string; ref: JsonObject; resultNames: string[]} | undefined;
+    if (multipleResults) {
+      const stopped = await stopNativePublicationAtCommit(executable, localArgs(startArgs), root, {
+        ...process.env, PATH: '',
+      }, 15000, () => { committedTerminal = inspectCommittedSourceRun(hostJournal); });
+      assert(stopped.pid !== undefined && stopped.pid > 0);
+      assert.throws(() => process.kill(stopped.pid!, 0), {code: 'ESRCH'});
+      commands.push({command: [executable, ...localArgs(startArgs)], pid: stopped.pid,
+        status: null, signal: 'SIGKILL', stdout: stopped.stdout, stderr: stopped.stderr,
+        error: null, exitObservedAbsent: true});
+      checks.push('The producer stops after the shared Write reports success and before acknowledgement');
+    } else {
+      const first = invoke(startArgs);
+      assert.equal(first.status, 0, first.stderr);
+      published = JSON.parse(first.stdout) as NonNullable<typeof published>;
+      assert.equal(published.kind, 'local_run_published');
+      assert.deepEqual([...published.resultNames].sort(), [...resultNames].sort());
+    }
+    // Look up the actual Run with its original Submission reference alone.
     await rename(join(managed, 'records.duckdb'), join(managed, 'source-retained-for-diagnosis.duckdb'));
     await unlink(join(root, selected.programName));
     const original = lookup();
-    const published = JSON.parse(first.stdout);
-    assert.equal(published.kind, 'local_run_published');
-    assert.deepEqual([...published.resultNames].sort(), [...resultNames].sort());
-    assert.deepEqual(original.ref, published.ref);
+    if (published) assert.deepEqual(original.ref, published.ref);
+    if (committedTerminal !== undefined) assert.equal(inspectCommittedSourceRun(hostJournal), committedTerminal);
     assert.deepEqual(original.submissionRef, submission);
     assert.equal(original.history, 'retained');
     await writeFile(join(root, 'original-run.json'), JSON.stringify(original.ref));
@@ -293,6 +325,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     }
     assert.equal(new Set(delivered.map(read => read.attempt.result_read_grant_cid)).size, readCases.length);
     const completedReads = snapshot();
+    if (committedTerminal !== undefined) assert.equal(inspectCommittedSourceRun(hostJournal), committedTerminal);
     const evidence = completedReads.records.filter(row => row.namespace === 'client_local_read_evidence');
     assert.equal(evidence.length, readCases.length, 'Only explicitly requested attempts have originals');
     const {usage, contracts} = inspectResultMetadata(hostJournal);

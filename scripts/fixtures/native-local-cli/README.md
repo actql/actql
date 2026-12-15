@@ -37,8 +37,9 @@ This Source/Result selection is separate from the older adoption/ingress cases.
 
 Pass `--multiple-results` before the artifact directory to capture the configured
 DuckDB source twice with different filters, then publish a joined result and two
-names for the earlier input. The original host journal supplies every named
-result and its delivery grant after the producer and database are unavailable.
+names for the earlier input. The harness stops the producer after the publication
+commit and before acknowledgement. The original host journal supplies every
+named result and its delivery grant after the producer and database are unavailable.
 The result directory must contain no standalone publication database.
 
 The fixture loader only seeds the database. Every operation executes in the
