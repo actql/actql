@@ -16,10 +16,16 @@ test('whole Source capacity facade captures the original method and receiver wit
 
 type InstalledComputeRun = {value?: unknown; prepared: object; failure?: unknown};
 const {clientNodePrepareManagedComputeWithInventory, clientNodeCloseManagedRunInventory,
-  clientNodeRetireManagedComputeWithInventory} = await import(new URL(
+  clientNodeRetireManagedComputeWithInventory, clientNodeRetireUnfundedManagedCompute} = await import(new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as {
   clientNodeRetireManagedComputeWithInventory(record: object, runtime: object, prepared: object,
     retire: (run: object, runs: object, live: object, original: {model: boolean; content: boolean}) => unknown): unknown;
+  clientNodeRetireUnfundedManagedCompute(record: object, prepared: object, run: object, ports: Readonly<{
+    finish_scope(): void;
+    retire_value(value: object): void;
+    cleanup_admission(admission: object): void;
+    retire_original(original: object): void;
+  }>): void;
   clientNodeCloseManagedRunInventory(record: object, ports: Readonly<{
     close_capture(resource: Readonly<{name: string}>): Promise<unknown>;
     close_content(resource: Readonly<{name: string}>): Promise<unknown>;
@@ -168,6 +174,37 @@ test('Compute shutdown preserves the original refusal and does not start later c
     ...ports, close_capture: async () => false,
   }), {code: 'EffectCaptureResourceCleanupPending'});
   assert.equal(live.size, 2);
+});
+
+test('Unfunded retirement leaves a failed same-Request Effect parent with its producer', () => {
+  const prepared = {}, original = {}, admission = {}, value = {};
+  const marker = new Error('physical cleanup pending');
+  const run: {preparationKind: string; original: object; admission: object; requestInput: object; value?: object} = {
+    preparationKind: 'effect-plan', original, admission, requestInput: {},
+  };
+  const record = {computeRuns: new WeakMap([[prepared, run]]), computeLiveRuns: new Set([run])};
+  const events: string[] = [];
+  const ports = {
+    finish_scope() {events.push('scope');},
+    retire_value(retired: object) {assert.strictEqual(retired, value); events.push('value');},
+    cleanup_admission(returned: object) {assert.strictEqual(returned, admission); events.push('admission');},
+    retire_original(retired: object) {assert.strictEqual(retired, original); events.push('original');},
+  };
+  assert.throws(() => clientNodeRetireUnfundedManagedCompute(record, prepared, run, {
+    ...ports, cleanup_admission() {throw marker;},
+  }), error => error === marker);
+  assert.strictEqual(record.computeRuns.get(prepared), run);
+  assert.ok(record.computeLiveRuns.has(run));
+  assert.strictEqual(run.original, original);
+  clientNodeRetireUnfundedManagedCompute(record, prepared, run, ports);
+  assert.deepEqual(events.splice(0), ['scope', 'scope', 'admission']);
+  assert.ok(!record.computeRuns.has(prepared) && !record.computeLiveRuns.has(run));
+
+  Object.assign(run, {preparationKind: 'effect-plan', original, admission, value, requestInput: {}});
+  record.computeRuns.set(prepared, run); record.computeLiveRuns.add(run);
+  clientNodeRetireUnfundedManagedCompute(record, prepared, run, ports);
+  assert.deepEqual(events, ['scope', 'value', 'original']);
+  assert.ok(!record.computeRuns.has(prepared) && !record.computeLiveRuns.has(run));
 });
 
 test('Compute retirement checks all guards before marking and releases the original markers after refusal', () => {

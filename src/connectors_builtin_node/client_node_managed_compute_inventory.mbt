@@ -491,3 +491,54 @@ pub fn client_node_retire_managed_compute_with_inventory(
 
 ///|
 extern "js" fn managed_compute_undefined() -> NodeManagedComputeOriginal = "() => undefined"
+
+///|
+extern "js" fn NodeManagedComputeOriginal::drop(
+  self : Self,
+  key : Self,
+) -> Unit = "(index, key) => { index.delete(key); }"
+
+///|
+extern "js" fn NodeManagedComputeOriginal::clear_fields(self : Self) -> Unit =
+  #|record => { for (const key of Object.keys(record)) record[key] = undefined; }
+
+///|
+pub(all) struct NodeUnfundedManagedComputeRetirementPorts {
+  finish_scope : () -> Unit
+  retire_value : (NodeManagedComputeOriginal) -> Unit
+  cleanup_admission : (NodeManagedComputeOriginal) -> Unit
+  retire_original : (NodeManagedComputeOriginal) -> Unit
+}
+
+///|
+#export_name("clientNodeRetireUnfundedManagedCompute")
+pub fn client_node_retire_unfunded_managed_compute(
+  record : NodeManagedComputeOriginal,
+  prepared : NodeManagedComputeOriginal,
+  run : NodeManagedComputeOriginal,
+  ports : NodeUnfundedManagedComputeRetirementPorts,
+) -> Unit {
+  (ports.finish_scope)()
+  let value = run.field("value")
+  if !value.missing() {
+    (ports.retire_value)(value)
+  } else {
+    let admission = run.field("admission")
+    if !admission.missing() {
+      (ports.cleanup_admission)(admission)
+    }
+  }
+  // A failed same-Request constructor still has an initial parent owned by
+  // the original producer/input cleanup, independent of this unadopted Run.
+  let original = run.field("original")
+  if !original.missing() &&
+    !(run.kind() == "effect-plan" &&
+    !run.field("requestInput").missing() &&
+    run.field("value").missing()) {
+    (ports.retire_original)(original)
+  }
+  run.write_flag("closed", true)
+  record.field("computeRuns").drop(prepared)
+  record.field("computeLiveRuns").drop(run)
+  run.clear_fields()
+}

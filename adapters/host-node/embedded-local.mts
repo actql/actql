@@ -10330,6 +10330,13 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           prepared: object, retire: (run: EmbeddedComputeRun, runs: NonNullable<EmbeddedPreparationRecord['computeRuns']>,
             liveRuns: EmbeddedPreparationRecord['computeLiveRuns'], original: RetirementOriginal) =>
               (() => void) | undefined): (() => void) | undefined;
+        clientNodeRetireUnfundedManagedCompute(record: EmbeddedPreparationRecord, prepared: object,
+          run: EmbeddedComputeRun, ports: Readonly<{
+            finish_scope: () => void;
+            retire_value: (value: EmbeddedComputeRun['value']) => void;
+            cleanup_admission: (admission: EmbeddedComputeRun['admission']) => void;
+            retire_original: (original: object) => void;
+          }>): void;
       }>;
       // The complete dispatch retirement predicate owns entry into this
       // operation. Keep its original Run throughout physical child cleanup.
@@ -10522,17 +10529,12 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           run.finishRetirement = managedPreparationRetirementContinuation(run,record);
           return run.finishRetirement;
         }
-        finishInstalledEffectModelScope(run, true, checked);
-        if (run.value !== undefined) checked(Reflect.apply(run.retire!, run.runtime, [run.value]));
-        else if (run.admission !== undefined) checked(Reflect.apply(run.cleanup!, run.runtime, [run.admission]));
-        // A failed same-Request Model constructor has no adopted manager Run.
-        // Its existing producer/input cleanup owns that original initial parent.
-        if (run.original !== undefined && !(run.preparationKind === 'effect-plan' &&
-            run.requestInput !== undefined && run.value === undefined)) run.manager.retireRun!(prepared, run.original as object);
-        run.closed = true;
-        record.computeRuns!.delete(prepared);
-        record.computeLiveRuns!.delete(run);
-        for (const key of Object.keys(run)) (run as Record<string, unknown>)[key] = undefined;
+        compute.clientNodeRetireUnfundedManagedCompute(record, prepared, run, {
+          finish_scope: () => {finishInstalledEffectModelScope(run, true, checked);},
+          retire_value: value => {checked(Reflect.apply(run.retire!, run.runtime, [value]));},
+          cleanup_admission: admission => {checked(Reflect.apply(run.cleanup!, run.runtime, [admission]));},
+          retire_original: original => {run.manager.retireRun!(prepared, original);},
+        });
       }
     },
     assertUnadmittedSourceRequest(runtime: PreparationRuntime, prepared: object, request: object) {

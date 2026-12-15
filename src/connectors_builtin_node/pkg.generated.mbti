@@ -778,6 +778,8 @@ pub fn client_node_retained_submission_attempt_action(Bool, () -> Bool) -> Strin
 
 pub fn client_node_retire_managed_compute_with_inventory(NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, (NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeRetirementOriginal) -> NodeManagedComputeOriginal) -> NodeManagedComputeOriginal
 
+pub fn client_node_retire_unfunded_managed_compute(NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeUnfundedManagedComputeRetirementPorts) -> Unit
+
 pub fn client_node_root_file_metadata_version(Int64, Int64, Int64) -> String
 
 pub fn client_node_run_decider_subject(@run_publication_host.ClientRequestIdentity, String, String, String) -> String raise @encode_core.EncodeFailure
@@ -10847,6 +10849,13 @@ pub type NodeSubmissionWorkIndex
 
 #external
 pub type NodeSubmissionWorkPorts
+
+pub(all) struct NodeUnfundedManagedComputeRetirementPorts {
+  finish_scope : () -> Unit
+  retire_value : (NodeManagedComputeOriginal) -> Unit
+  cleanup_admission : (NodeManagedComputeOriginal) -> Unit
+  retire_original : (NodeManagedComputeOriginal) -> Unit
+}
 
 #external
 pub type NodeValuesSubmitData
