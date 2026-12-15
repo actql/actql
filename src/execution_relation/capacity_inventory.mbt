@@ -57,10 +57,10 @@ pub fn execution_capacity_inventory_add(
     return Some(total)
   }
   let bytes = execution_capacity_unit_bytes(unit)
-  guard @preparation_counts.checked_nonnegative_add_product(0L, count, bytes)
-    is Some(amount) else {
-    return None
-  }
+  let amount = @preparation_counts.checked_nonnegative_add_product_value(
+    0L, count, bytes,
+  )
+  guard amount >= 0L else { return None }
   @preparation_counts.checked_nonnegative_add_product(
     total,
     amount,

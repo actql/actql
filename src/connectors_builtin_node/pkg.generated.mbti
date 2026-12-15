@@ -505,6 +505,8 @@ pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsI
 
 pub fn client_installed_source_responses_new(Bool) -> JsInstalledSourceResponses
 
+pub fn client_installed_source_responses_release(JsInstalledSourceResponses) -> Unit
+
 pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
 pub fn client_invalidate_journal_facts(@run_publication_host.ClientJournalFactGeneration) -> Unit
@@ -7098,6 +7100,8 @@ pub fn duckdb_managed_dispatch(@connectors_builtin.ConfiguredComputeHost[@physic
 pub fn duckdb_managed_dispatch__js(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], FixedArray[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @actql/actql/connectors/duckdb/driver.ManagedStrategyComputeHostConfiguration[Int32]? raise NodeHostFailure
 
 pub fn duckdb_managed_duration(@actql/actql/connectors/duckdb/driver.ManagedStrategyComputeHostConfiguration[Int32]) -> Int64?
+
+pub fn duckdb_node_capacity_quote(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> FixedArray[Int64]
 
 pub fn duckdb_registration(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @connector_sdk.CapabilityRegistration
 

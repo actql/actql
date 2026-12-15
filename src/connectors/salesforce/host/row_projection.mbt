@@ -16,23 +16,18 @@ struct SalesforceReadPreparation {
 }
 
 ///|
-/// Derive an exact integer prefilter from the bound checked filter.
-fn exact_int_prefilter(
-  owner : @lower.BoundPrepared,
-  filter_index : Int32,
+/// An integer comparison over a nonnullable admitted Number has no local
+/// scalar failure. A provider can omit the comparison if its Catalog does
+/// not prove filter support and the original predicate still runs locally.
+fn integer_comparison(
+  expression : @lower.Expression,
 ) -> (String, @catalog.ExactIntComparison, Int32)? {
-  guard @lower.lower_expression(owner, filter_index, 0, {
-      max_nodes: 3,
-      max_work: 16,
-      max_depth: 3,
-      max_literal_nodes: 1,
-      max_literal_text_bytes: 16,
-    })
-    is Ok(expression) &&
-    @lower.expression_body(expression) is @lower.Binary(operator, left, right) &&
+  guard @lower.expression_body(expression)
+    is @lower.Binary(operator, left, right) &&
     @lower.expression_body(left)
     is @lower.Field(_, @relation.InputField(@schema.Unqualified(name))) &&
     @lower.expression_contract(left).shape is @contract.Number &&
+    !@lower.expression_contract(left).nullable &&
     @lower.expression_body(right) is @lower.Literal(value) &&
     value.value is @admitted.Number(number) else {
     return None
@@ -53,21 +48,65 @@ fn exact_int_prefilter(
 }
 
 ///|
+fn checked_integer_comparisons(
+  expression : @lower.Expression,
+) -> Result[
+  Array[(String, @catalog.ExactIntComparison, Int32)],
+  @environment.PushdownResidualReason,
+] {
+  let comparisons = []
+  let pending = [expression]
+  while pending.pop() is Some(term) {
+    if @lower.expression_body(term) is @lower.Many(And, terms) {
+      for index = terms.length() - 1; index >= 0; index = index - 1 {
+        pending.push(terms[index])
+      }
+    } else if integer_comparison(term) is Some(comparison) {
+      comparisons.push(comparison)
+    } else {
+      // A false prefilter may otherwise hide an error in a later operand.
+      return Err(SemanticMismatch)
+    }
+  }
+  Ok(comparisons)
+}
+
+///|
 /// Without a declared filter, the Site receives the broad plan and the
 /// original checked predicate stays with Local execution.
 fn salesforce_provider_projection(
   plan : @catalog.ReadProjection,
   declaration : @environment.SourcePushdown?,
-  prefilter : (String, @catalog.ExactIntComparison, Int32)?,
+  expression : @lower.Expression,
 ) -> @catalog.ReadProjection {
-  guard prefilter is Some((name, comparison, threshold)) &&
-    @environment.assess_pushdown_candidate(declaration, Filter, [], _ => None)
-    is IncludeCandidate else {
-    return plan
+  let candidate = if @environment.source_declares_pushdown(declaration, Filter) {
+    checked_integer_comparisons(expression).bind(comparisons => {
+      @catalog.with_int_comparison_prefilter(plan, comparisons[:])
+    })
+  } else {
+    Err(@environment.OperationUndeclared)
   }
-  @catalog.with_exact_int_comparison(plan, name, comparison, threshold).unwrap_or(
-    plan,
+  let capability : @planning.SourcePushdownCapability = {
+    declaration,
+    assess: requirement => {
+      match requirement {
+        FilterExpression(original) if physical_equal(original, expression) =>
+          match candidate {
+            Ok((_, decision)) => decision
+            Err(reason) => Residual(reason)
+          }
+        _ => Residual(ImplementationUnavailable)
+      }
+    },
+  }
+  let decisions = @planning.assess_source_pushdown(
+    Some(capability),
+    [@planning.FilterExpression(expression)][:],
   )
+  match (decisions.get(0), candidate) {
+    (Some(Exact | Prefilter), Ok((projection, _))) => projection
+    _ => plan
+  }
 }
 
 ///|
@@ -130,14 +169,20 @@ pub fn prepare_salesforce_row_projection(
     @planning.query_requirement_program(requirement),
     @sourcequery.selected_contract(selected),
   )
-  let prefilter = exact_int_prefilter(
-    owner,
-    @sourcequery.query_acquisition_filter_index(query),
-  )
-  Ok({
-    requirement,
-    plan: salesforce_provider_projection(bound, pushdown, prefilter),
-  })
+  let generated = @query.query_generated_sequence(sequence)
+  let filter = @sourcequery.query_acquisition_filter_index(query)
+  let provider_plan = if @execution.generated_sequence_step_index_at(
+      generated, 0,
+    ) ==
+    Some(filter) &&
+    @execution.generated_sequence_step_at(generated, 0)
+    is Some(@lower.RowStep(kernel)) &&
+    @lower.kernel_body(kernel) is @lower.Filter(expression) {
+    salesforce_provider_projection(bound, pushdown, expression)
+  } else {
+    bound
+  }
+  Ok({ requirement, plan: provider_plan, })
 }
 
 ///|

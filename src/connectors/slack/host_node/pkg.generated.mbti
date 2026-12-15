@@ -29,6 +29,8 @@ pub fn slack_list_column_names(String) -> Result[FixedArray[String], @declared_l
 
 pub fn slack_list_declarations() -> FixedArray[FixedArray[String]]
 
+pub fn slack_list_page_row_count(@catalog.SlackListPage) -> Int32
+
 pub fn slack_list_relation_facts_wire(String) -> Result[String, @declared_list.ListIssue]
 
 pub fn slack_list_rows_wire(@catalog.SlackListPage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @declared_list.ListIssue]

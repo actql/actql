@@ -65,7 +65,7 @@ type CaptureRuntime = {
 type FixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
 type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObjects' | 'queryFailureStatus' |
   'queryFailureOnRequest' | 'storedRecords' | 'recordsByResource' | 'queryPageSize' | 'queryResponse' |
-  'temporalFields' | 'numberFields' | 'numberNativeType' | 'multiPicklistFields' | 'geolocationFields' |
+  'temporalFields' | 'numberFields' | 'numberNativeType' | 'integerFilters' | 'multiPicklistFields' | 'geolocationFields' |
   'addressFields' | 'addressCodes' | 'addressCustom'> &
   {readable?: string[]; sourceResources?: string[]; retainedRelationOutput?: boolean; secondInstallation?: boolean};
 type OpenOptions = Pick<Parameters<typeof openInstalledRemoteHttpHost>[0], 'authenticate' | 'authorization'>;
@@ -203,7 +203,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'],
   writableObjects = [],
   queryFailureStatus, queryFailureOnRequest, storedRecords, recordsByResource,
   queryPageSize, queryResponse, temporalFields = false,
-  numberFields = false, numberNativeType = 'double', multiPicklistFields = false,
+  numberFields = false, numberNativeType = 'double', integerFilters, multiPicklistFields = false,
   geolocationFields = false, addressFields = false, addressCodes = false, addressCustom = false,
   retainedRelationOutput = false,
   secondInstallation = false}: InstallationOptions = {}) {
@@ -213,7 +213,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'],
     recordsByResource, queryPageSize, queryResponse, extraObjects,
     writableObjects,
     temporalFields,
-    numberFields, numberNativeType, multiPicklistFields, geolocationFields,
+    numberFields, numberNativeType, integerFilters, multiPicklistFields, geolocationFields,
     addressFields, addressCodes, addressCustom,
     optionalText: storedRecords !== undefined});
   const root = await mkdtemp(join(scratch, 'host-'));
@@ -399,7 +399,9 @@ test('public Client reads a published Salesforce source to a Named Result',
       return true;
     });
     assert.equal(setup.org.seen.length, start);
-    await setup.publish();
+    const declaration = await setup.publish();
+    assert.deepEqual(JSON.parse(declaration.declared.catalog).source_views[0].pushdown.operations,
+      ['projection']);
     const published = setup.org.seen.length;
     const {client} = await setup.open();
     // The Host start restored the publication without provider I/O.
@@ -431,6 +433,44 @@ test('public Client reads a published Salesforce source to a Named Result',
     ]);
     assert.equal(paths.includes('/services/data/v62.0/sobjects/'), false);
   });
+
+test('public Salesforce integer filters send only proven comparisons and keep scalar failures local', async t => {
+  const setup = await installation(t, {
+    integerFilters: {Score__c: true, Gate__c: false},
+    storedRecords: [
+      {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1', Score__c: 1, Gate__c: 0},
+      {Id: 'a00000000000002', Name: 'record-2', External_Key__c: 'key-2', Score__c: 4, Gate__c: 2},
+      {Id: 'a00000000000003', Name: 'record-3', External_Key__c: 'key-3', Score__c: 8, Gate__c: 5},
+    ],
+  });
+  const declaration = await setup.publish();
+  assert.deepEqual(JSON.parse(declaration.declared.catalog).source_views[0].pushdown.operations,
+    ['filter', 'projection']);
+  const {client} = await setup.open();
+  const cases = [
+    {filter: 'Score__c >= 4 AND Score__c < 8', clause: ' WHERE Score__c >= 4 AND Score__c < 8',
+      keys: ['key-2']},
+    {filter: 'Score__c >= 4 AND Gate__c < 5', clause: ' WHERE Score__c >= 4',
+      keys: ['key-2']},
+    {filter: 'Score__c >= 4 AND 1 / Gate__c > 0', clause: '', keys: undefined},
+  ];
+  for (const [index, {filter, clause, keys}] of cases.entries()) {
+    const document = JSON.parse(program);
+    document.stages[0].steps[0].filter = filter;
+    const before = setup.queries().length;
+    const run = await client.startSource(JSON.stringify(document), {format: 'json',
+      submissionRef: client.newSubmission({nonce: `salesforce-integer-${index}`})});
+    const outcome = await run.wait();
+    assert.equal(outcome.status, keys === undefined ? 'failed' : 'succeeded', JSON.stringify(outcome));
+    const [request] = setup.queries().slice(before);
+    assert.equal(setup.queries().length, before + 1);
+    const sent = new URL(request!.path!, setup.org.origin).searchParams.get('q');
+    assert.equal(sent?.slice(sent.indexOf(' FROM ')), ` FROM Test_Record__c${clause}`);
+    if (keys !== undefined) {
+      assert.deepEqual((await run.result('records').all()).map(row => row.External_Key__c), keys);
+    }
+  }
+});
 
 test('public HTTPS first Salesforce Source submission retains its original in the combined Journal', async t => {
   const setup = await installation(t);

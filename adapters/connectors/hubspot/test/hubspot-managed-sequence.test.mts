@@ -20,7 +20,7 @@ const row = (id: string) => ({id,archived:false,properties:{name:'Original '+id}
 function fixture({duplicate=false, drift=false, denied=false, cancel=false}={}) {
   const catalog = checked(moon.hubspotProjectProperties(bytes(schema),'companies',4096,1000,20,10,100));
   const controller=new AbortController(),operations: string[]=[],metadata: {operation: MetadataRequest[0]; index: number}[]=[],
-    events: string[]=[],rows: Parameters<Context['consumePage']>[0][number][]=[];
+    events: string[]=[],rows: {id: string}[]=[];
   let total=0n,count=0,page=0,properties=0;
   const sequence=prepareHubSpotManagedSequence({moon,originalPortalId:'7',originalCatalog:catalog,
     objectType:'companies',properties:['name'],limits,
@@ -50,7 +50,10 @@ function fixture({duplicate=false, drift=false, denied=false, cancel=false}={}) 
       return prepared.project({accepted:true,statusCode:200,body});
     },
     async consumeObservation(){events.push('observation');if(cancel)controller.abort();},
-    async consumePage(values){rows.push(...values);},
+    async consumePageWire(wire,count){
+      const values=JSON.parse(wire) as {id: string}[];
+      assert.equal(count,values.length);rows.push(...values);
+    },
   } satisfies Context);
   return {sequence,context,operations,metadata,events,rows};
 }
@@ -103,7 +106,7 @@ test('actual HubSpot managed caller preserves all selected properties through fu
       return undefined as ReturnType<typeof prepared.project>;
     },
     async consumeObservation() {},
-    async consumePage(rows) {assert.deepEqual(rows, []);},
+    async consumePageWire(wire,count) {assert.deepEqual(JSON.parse(wire), []);assert.equal(count,0);},
   });
   assert.equal(observed.length,4);
   assert(observed[2].length>4096);

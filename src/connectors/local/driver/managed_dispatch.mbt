@@ -1817,34 +1817,37 @@ pub fn[T] start_local_managed_dispatch(
     }
     let mut total = setup.capacity.scratch_bytes
     for extra in [working_extra.val, metadata_extra.val, transport, imported] {
-      guard @execution.checked_preparation_add_product(total, extra, 1L)
-        is Some(value) else {
-        return Err(Configuration(InvalidLimits))
-      }
-      total = value
+      total = @preparation_counts.checked_nonnegative_add_product_value(
+        total, extra, 1L,
+      )
+      guard total >= 0L else { return Err(Configuration(InvalidLimits)) }
     }
-    guard @execution.checked_preparation_add_product(
-        setup.capacity.scratch_bytes,
-        working_extra.val,
-        1L,
-      )
-      is Some(base) &&
-      @execution.checked_preparation_add_product(base, metadata_extra.val, 1L)
-      is Some(metadata) &&
-      @execution.checked_preparation_add_product(
-        metadata,
-        transport_extra.val,
-        1L,
-      )
-      is Some(transport_before) &&
-      @execution.checked_preparation_add_product(
-        transport_before,
-        import_extra.val,
-        1L,
-      )
-      is Some(previous) else {
+    let base = @preparation_counts.checked_nonnegative_add_product_value(
+      setup.capacity.scratch_bytes,
+      working_extra.val,
+      1L,
+    )
+    guard base >= 0L else { return Err(Configuration(InvalidLimits)) }
+    let metadata = @preparation_counts.checked_nonnegative_add_product_value(
+      base,
+      metadata_extra.val,
+      1L,
+    )
+    guard metadata >= 0L else { return Err(Configuration(InvalidLimits)) }
+    let transport_before = @preparation_counts.checked_nonnegative_add_product_value(
+      metadata,
+      transport_extra.val,
+      1L,
+    )
+    guard transport_before >= 0L else {
       return Err(Configuration(InvalidLimits))
     }
+    let previous = @preparation_counts.checked_nonnegative_add_product_value(
+      transport_before,
+      import_extra.val,
+      1L,
+    )
+    guard previous >= 0L else { return Err(Configuration(InvalidLimits)) }
     if total < previous {
       return Err(Configuration(InvalidLimits))
     }
