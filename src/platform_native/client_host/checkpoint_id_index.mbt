@@ -1,4 +1,7 @@
 ///|
+const CHECKPOINT_ID_INDEX_BODY_BYTES : Int32 = 262144
+
+///|
 // Subordinate locator in the same Journal. Neither this key nor its DATA body
 // authenticates an epoch, grants RunRead or supplies approval/continuation.
 fn checkpoint_id_index_key(scope : String, id : String) -> String {
@@ -15,7 +18,7 @@ fn checkpoint_id_index_body(
     Err(_) => return Err(Encoding)
   }
   try {
-    let writer = @encode.writer(262144, 16, 4)
+    let writer = @encode.writer(CHECKPOINT_ID_INDEX_BODY_BYTES, 16, 4)
     @encode.begin_object(writer)
     @encode.key(writer, "checkpoint_cid")
     @encode.string_value(writer, checkpoint.checkpoint_cid)
