@@ -689,6 +689,8 @@ pub fn client_node_checkpoint_retry_at(Double, Double, Double) -> Double
 
 pub fn client_node_cleanup_managed_compute_preparation(NodeManagedComputeOriginal, NodeManagedComputePreparationCleanupPorts) -> Unit
 
+pub fn client_node_close_host_journal(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
+
 pub fn client_node_close_managed_run_inventory(NodeManagedComputeOriginal, NodeManagedComputeShutdownPorts) -> @js_async.Promise[Unit]
 
 pub fn client_node_collect_installed_compute_quote_inputs(FixedArray[NodeInstalledCapacityValue]) -> NodeInstalledComputeQuoteInputs
@@ -741,6 +743,10 @@ pub fn client_node_host_initialization_flights_open() -> ClientNodeHostInitializ
 
 pub fn client_node_host_initialization_values_flight(ClientNodeHostInitializationFlights, NodeRunRequestValue) -> NodeRunRequestValue
 
+pub fn client_node_host_journal_original(ClientNodeHostInitializationFlights, NodeRunRequestValue) -> NodeRunRequestValue
+
+pub fn client_node_host_journal_publication_ownership(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestValue
+
 pub fn client_node_initialize_host_compute(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub fn client_node_initialize_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
@@ -785,11 +791,17 @@ pub fn client_node_observation_request_id(String, String) -> String?
 
 pub fn client_node_observation_run_id(String, String, String) -> String?
 
+pub fn client_node_open_canonical_host(NodeCanonicalHostOpen, NodeRunRequestValue, NodeRunRequestValue, String, () -> String, ((NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise, (NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_node_open_host_journal_values(ClientNodeHostInitializationFlights, NodeRunRequestValue, () -> Bool, (() -> NodeRunRequestPromise) -> Unit, (() -> NodeRunRequestPromise) -> NodeRunRequestPromise, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
+
 pub fn client_node_original_model_state_origin_wire(ClientNodeOriginalModelStateOrigin, Int32, Int32, Int32) -> Result[String, @journal.HostError]
 
 pub fn client_node_original_model_state_saved_body(ClientNodeOriginalModelStateSaved) -> Bytes
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
+
+pub fn client_node_prepare_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
 
 pub fn client_node_prepare_keyed_run_journal_activation(@run_publication_host.ClientKeyedNativeActivation, @run_publication_host.ClientCompiledRun, Int32) -> Result[NodeKeyedJournalWrite, @run_publication_host.ClientKeyedRequestIssue]
 
@@ -9814,6 +9826,11 @@ type ClientNodeHostCancelledEffect
 
 pub struct ClientNodeHostInitializationFlights {
   mut journal : NodeRunRequestPromise?
+  mut journal_view : NodeRunRequestValue?
+  mut journal_close : NodeRunRequestValue?
+  mut journal_open_values : NodeRunRequestValue?
+  mut journal_close_values : NodeRunRequestValue?
+  mut journal_ownership : NodeRunRequestValue?
   mut values : NodeRunRequestPromise?
   mut compute : NodeRunRequestPromise?
   mut values_attempted : Bool
@@ -10544,6 +10561,13 @@ type NodeAttachOriginal
 type NodeAttachScope
 
 type NodeCancellationData
+
+pub(all) struct NodeCanonicalHostOpen {
+  retained_checkpoints : Bool
+  retained_effect_root : Bool
+  remote : Bool
+  has_source_paths : Bool
+}
 
 type NodeCanonicalRootEntry
 

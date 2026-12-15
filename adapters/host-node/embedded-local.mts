@@ -281,6 +281,7 @@ type DiagnosticCheckOutcome = Readonly<{report?: Readonly<{verdict?: string}>}>;
 type HostInitialControl = Awaited<ReturnType<typeof beginInitialControlInstallation>>;
 type SelectedHostJournal = Awaited<ReturnType<typeof prepareHostJournalInstallation>>;
 type OpenCanonicalValuesInstallation = ReturnType<typeof ordinaryHostJournalInstallation>['openCanonicalValuesInstallation'];
+type HostValuesInstallation = Awaited<ReturnType<OpenCanonicalValuesInstallation>>;
 type OrdinarySourceInstallation = Awaited<ReturnType<typeof prepareProjectSourceManagedInstallation>>;
 type PreloadedSourceInstallation = Exclude<Awaited<ReturnType<typeof prepareSourceManagedInstallation>>,
   OrdinarySourceInstallation>;
@@ -576,6 +577,20 @@ export type HostInitializationFlightsRuntime = Readonly<{
     ReturnType<OpenCanonicalValuesInstallation> | undefined;
   clientNodeFinishHostJournalInitialization(owner: object): void;
   clientNodeFinishHostComputeInitialization(owner: object): void;
+  clientNodePrepareHostJournal(owner: object, prepare: () => Promise<SelectedHostJournal>,
+    current: () => void, refuse: (code: string) => never): Promise<SelectedHostJournal>;
+  clientNodeHostJournalOriginal(owner: object, missing: undefined): SelectedHostJournal | undefined;
+  clientNodeHostJournalPublicationOwnership(owner: object, refuse: (code: string) => never): object;
+  clientNodeOpenHostJournalValues(owner: object, args: Parameters<OpenCanonicalValuesInstallation>,
+    matchesRuntime: () => boolean, retainClose: (close: () => Promise<Readonly<{pending: boolean}>>) => void,
+    prepare: (open: () => Promise<HostValuesInstallation>) => Promise<HostValuesInstallation>,
+    refuse: (code: string) => never): Promise<HostValuesInstallation>;
+  clientNodeCloseHostJournal(owner: object, refuse: (code: string) => never): Promise<void>;
+  clientNodeOpenCanonicalHost<T>(input: Readonly<{retained_checkpoints: boolean; retained_effect_root: boolean;
+    remote: boolean; has_source_paths: boolean}>, source: unknown, account: unknown, scope: string,
+    connection: () => string,
+    withSubjects: (open: (subjects: Parameters<typeof prepareCanonicalStandardAccount>[2]) => Promise<T>) => Promise<T>,
+    open: (source: Parameters<OpenCanonicalValuesInstallation>[1]) => Promise<T>): Promise<T>;
 }>;
 type BootstrapRuntime = ManagedRequirementsRuntime & ClosedValuesPreparationContext['runtime'] &
   ProjectSourceInstallation['moon'] & ProjectEffectInstallation['moon'] &
@@ -874,7 +889,6 @@ type EmbeddedPreparationRecord = {
   mockAnswers?: InstalledMockAnswers; mockModelProfile?: unknown; mockModels?: InstalledMockModels;
   projectSourcePreparation?: ProjectSourceOriginal;
   sourceManaged?: ManagedSourceInstallation; computeManaged?: ManagedComputeInstallation;
-  hostJournal?: SelectedHostJournal;
   hostInitialization?: HostInitialization;
   sourceInitializationServices?: ReturnType<typeof createInstalledHostServices>;
   mockAccount?: MockAccountBinding;
@@ -2605,20 +2619,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           ...(typeof account?.accountConfig === 'string' ? [account.accountConfig] : [])]}})};
     const epoch = {submissionEpochNow: authorization?.faultInjection?.submissionEpochNow,
       submissionEpochTtlMs: authorization?.faultInjection?.submissionEpochTtlMs};
-    if (retainedHttpsCheckpoints) {
-      return preparation.openCanonicalValuesInstallation(options, {...source, profile: 'retained-checkpoints',
-        connection: authorization?.siteKey ?? 'actql-remote-host', httpsScope: configuredScope}, epoch, accountConstruction);
-    }
-    return account === undefined
-      ? withStandardAccountSubjects(standardRealization, projectSources, subjects =>
-        preparation.openCanonicalValuesInstallation(options, {...source, profile: 'standard', subjects},
-          epoch, accountConstruction))
-      : preparation.openCanonicalValuesInstallation(options, {...source, profile: 'configured',
-        httpsScope: mode === 'remote' ? configuredScope : undefined,
-        ...(retainedEffectRoot ? {retainedOtherTransportScope: configuredScope} : {}),
-        ...(mode === 'local' && retainedEffectRoot && selectedSourcePaths.length !== 0
-          ? {retainedSourceAdoption: {authorityScopeCid: configuredScope}} : {}),
-        currentAuthorization: {...account, siteKey: account.siteKey ?? 'actql-remote-host'}}, epoch, accountConstruction);
+    const runtime: HostInitializationFlightsRuntime = moon;
+    return runtime.clientNodeOpenCanonicalHost<HostValuesInstallation>({
+      retained_checkpoints: retainedHttpsCheckpoints, retained_effect_root: retainedEffectRoot,
+      remote: mode === 'remote', has_source_paths: selectedSourcePaths.length !== 0,
+    }, source, account, configuredScope, () => authorization?.siteKey ?? 'actql-remote-host',
+      open => withStandardAccountSubjects(standardRealization, projectSources, open),
+      selected => preparation.openCanonicalValuesInstallation(options, selected, epoch, accountConstruction));
   }
   const installedResultDataPolicy = resultDataPolicy === undefined ? undefined :
     control.admitSourceFreeResultPolicy(resultDataPolicy, localContractLimits);
@@ -9173,13 +9180,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   let computeManagedClose: ManagedComputeInstallation['close'] | undefined;
   let initializationFlights: object | undefined;
   let resultReadWorkspace: ReturnType<typeof createLocalResultReadWorkspace> | undefined;
-  let hostJournal: SelectedHostJournal | undefined;
-  let hostJournalClose: SelectedHostJournal['close'] | undefined;
-  let hostJournalOpenValues: SelectedHostJournal['openCanonicalValuesInstallation'] | undefined;
-  let valuesPublication: Awaited<ReturnType<Awaited<ReturnType<OpenCanonicalValuesInstallation>>['openPublisher']>> | undefined;
-  let hostJournalCloseValues: SelectedHostJournal['closeValuesJournal'] | undefined;
+  let valuesPublication: Awaited<ReturnType<HostValuesInstallation['openPublisher']>> | undefined;
   let closeSelectedValuesJournal: (() => Promise<Readonly<{pending: boolean}>>) | undefined;
-  let hostJournalOwnership: SelectedHostJournal['publicationOwnership'] | undefined;
   let mockAnswers: InstalledMockAnswers | undefined;
   let mockModelProfile: unknown;
   let mockModelProfileRetire: BootstrapRuntime['clientProgramRetireMockProfile'];
@@ -9298,24 +9300,9 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       closeSelectedValuesJournal = undefined;
       valuesPublication = undefined;
     }
-    if (hostJournal !== undefined) {
-      // Capture a successfully observed callback/receiver once, before the
-      // first invocation. An unobserved getter failure retains the original
-      // holding and may be observed again by this same cleanup duty.
-      hostJournalClose ??= hostJournal.close;
-      if (typeof hostJournalClose !== 'function') {
-        throw clientOperationError('HostJournalInstallationCleanupPending');
-      }
-      const observation = await Reflect.apply(hostJournalClose, hostJournal, []);
-      const pending = observation !== null && typeof observation === 'object'
-        ? Object.getOwnPropertyDescriptor(observation, 'pending') : undefined;
-      if (pending === undefined || !Object.hasOwn(pending, 'value') || pending.value !== false) {
-        throw clientOperationError('HostJournalInstallationCleanupPending');
-      }
-      hostJournal = hostJournalClose = hostJournalOwnership = undefined;
-      hostJournalOpenValues = hostJournalCloseValues = undefined;
-      moon!.clientNodeFinishHostJournalInitialization(initializationFlights!);
-      record.hostJournal = undefined;
+    if (initializationFlights !== undefined &&
+        moon!.clientNodeHostJournalOriginal(initializationFlights, undefined) !== undefined) {
+      await moon!.clientNodeCloseHostJournal(initializationFlights, code => {throw clientOperationError(code);});
     }
     // Unconstructed declaration/Mapping contexts still belong to this SAME
     // initial Source material. Failure retirement ends their constructor duty,
@@ -9494,51 +9481,27 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     },
     prepareHostJournal() {
       assertInitialControlHostPreparation(originals);
-      return moon!.clientNodeInitializeHostJournal(initializationOwner(), async () => {
-        const original = await prepareHostJournalInstallation(originals!);
-        if (original === undefined || original === null) {
-          throw clientOperationError('HostJournalInstallationUnavailable');
-        }
-        hostJournal = original;
-        record.hostJournal = original;
-        hostJournalClose = original.close;
-        if (typeof hostJournalClose !== 'function') {
-          throw clientOperationError('HostJournalInstallationCleanupPending');
-        }
-        hostJournalOpenValues = original.openCanonicalValuesInstallation;
-        hostJournalCloseValues = original.closeValuesJournal;
-        hostJournalOwnership = original.publicationOwnership;
-        const current = original.assertCurrent;
-        if (typeof current !== 'function') {
-          throw clientOperationError('HostJournalPreparationUnavailable');
-        }
-        Reflect.apply(current, original, []);
-        assertInitialControlHostPreparation(originals);
-        return original;
-      });
+      return moon!.clientNodePrepareHostJournal(initializationOwner(), () => prepareHostJournalInstallation(originals!),
+        () => assertInitialControlHostPreparation(originals), code => {throw clientOperationError(code);});
     },
     openCanonicalValuesInstallation(...args: Parameters<OpenCanonicalValuesInstallation>) {
       assertInitialControlHostPreparation(originals);
-      const owner = hostJournal, open = hostJournalOpenValues, close = hostJournalCloseValues;
-      return moon!.clientNodeInitializeHostValues(initializationOwner(), owner !== undefined && typeof open === 'function',
-        typeof close === 'function', () => Object.is(args[1].moon, moon),
-        () => {closeSelectedValuesJournal = () => Reflect.apply(close!, owner, []);}, async () => {
+      return moon!.clientNodeOpenHostJournalValues(initializationOwner(), args, () => Object.is(args[1].moon, moon),
+        close => {closeSelectedValuesJournal = close;}, async open => {
           assertInitialControlHostPreparation(originals);
-          const original = await Reflect.apply(open!, owner, args);
+          const original = await open();
           assertInitialControlHostPreparation(originals);
           return Object.freeze({...original, async openPublisher() {
             assertInitialControlHostPreparation(originals);
             valuesPublication = await original.openPublisher();
             return valuesPublication;
           }});
-        }, () => {throw clientOperationError('HostResultPublicationUnavailable');});
+        }, code => {throw clientOperationError(code);});
     },
     publicationOwnership() {
       assertInitialControlHostPreparation(originals);
-      if (hostJournal === undefined || typeof hostJournalOwnership !== 'function') {
-        throw clientOperationError('HostJournalPreparationUnavailable');
-      }
-      return Reflect.apply(hostJournalOwnership, hostJournal, []);
+      return moon!.clientNodeHostJournalPublicationOwnership(initializationOwner(),
+        code => {throw clientOperationError(code);});
     },
     resultReadWorkspace(runtime: BootstrapRuntime) {
       assertInitialControlHostPreparation(originals);
