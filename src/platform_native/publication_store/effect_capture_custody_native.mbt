@@ -1439,6 +1439,7 @@ pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(
   crypto : @signature.Library,
   fund : (PrivateEvidenceCustodyConstruction) -> Result[(Bytes, Plan), Issue],
   entry : NativePublicationReadEntry,
+  journal_write~ : @sqlite.NativeStoreWrite? = None,
 ) -> Result[
   Result[(NativeRestoredEffectCheckpoint, Plan), Issue],
   NativePublicationStoreIssue,
@@ -1447,9 +1448,22 @@ pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(
   if canonical && self.operation_original is None {
     return Err(InvalidConfiguration)
   }
-  let observed : Result[Result[ObservedEffectCheckpoint[Plan], Issue], _] = entry.with_read(
+  let read_entry = match journal_write {
+    None => entry
+    Some(write) =>
+      journal_publication_read_entry(self.database, write.read_access())
+  }
+  let observed : Result[Result[ObservedEffectCheckpoint[Plan], Issue], _] = read_entry.with_read(
     self,
     read => {
+      if journal_write is Some(_) {
+        match self.database.transaction_state() {
+          Ok(@sqlite.ActiveSqliteTransaction) => ()
+          Ok(@sqlite.NoActiveSqliteTransaction) =>
+            return Err(InvalidConfiguration)
+          Err(issue) => return Err(Database(issue))
+        }
+      }
       let (extent, layout) = match
         read.effect_checkpoint_restore_construction(checkpoint) {
         Ok(value) => value
@@ -1485,11 +1499,22 @@ pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(
       if !canonical {
         return restore(None, false)
       }
-      self.with_canonical_publication_snapshot(() => {
+      let restore_canonical = () => {
         self
         .observe_publication_read_stamp(read.rows)
         .bind(stamp => restore(stamp, true))
-      })
+      }
+      if journal_write is Some(_) {
+        // The caller owns the active Write and its transaction boundary.
+        self
+        .require_original_publication_database_file()
+        .bind(_ => restore_canonical())
+        .bind(value => {
+          self.require_original_publication_database_file().map(_ => value)
+        })
+      } else {
+        self.with_canonical_publication_snapshot(restore_canonical)
+      }
     },
   )
   match observed {

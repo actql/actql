@@ -271,10 +271,12 @@ pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(
   _crypto : @signature.Library,
   _fund : (PrivateEvidenceCustodyConstruction) -> Result[(Bytes, Plan), Issue],
   _entry : NativePublicationReadEntry,
+  journal_write~ : @sqlite.NativeStoreWrite? = None,
 ) -> Result[
   Result[(NativeRestoredEffectCheckpoint, Plan), Issue],
   NativePublicationStoreIssue,
 ] {
+  ignore(journal_write)
   Err(UnsupportedTarget)
 }
 

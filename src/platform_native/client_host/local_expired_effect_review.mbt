@@ -189,6 +189,7 @@ fn NativeLocalHostConnection::close_expired_effect_review_in_transaction(
       .map(retained => (key, retained))
     },
     operations.publication_read,
+    journal_write=Some(write),
   )
   let (persisted, continuation, retained_bytes) = match retained {
     Ok(Ok(((_, persisted, continuation), bytes))) =>
