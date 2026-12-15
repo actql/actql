@@ -465,6 +465,61 @@ test "ordinary FILTER entry demand uses checked scalar structures and finite ove
 }
 
 ///|
+test "ordinary FILTER entry demand covers a stepped output and preserves narrow rows" {
+  let assets = @publication_host.client_local_product_assets()
+  let contracts = prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  for (width, expected) in [(8, 50073), (15, 50132)] {
+    let fields = Array::makei(width, column => "a.n AS c" + column.to_string())
+    let prepared = collection_capacity_selected_prepared(
+      "SELECT * FROM (SELECT " +
+      fields.join(", ") +
+      " FROM (SELECT 0 AS n UNION ALL SELECT 1 AS n) a) WHERE c0 >= 1",
+      50000,
+    )
+    let sequences = prepare_client_local_sequences_owned(
+      Pure(prepared),
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+    ).unwrap()
+    let mut filters = 0
+    for sequence in sequences {
+      for index in 0..<@execution.generated_sequence_step_count(sequence) {
+        guard @execution.generated_sequence_step_at(sequence, index)
+          is Some(@lower.RowStep(kernel)) &&
+          @lower.kernel_body(kernel) is @lower.Filter(_) else {
+          continue
+        }
+        assert_eq(
+          @schema.field_count(@lower.kernel_input_schema(kernel)),
+          width,
+        )
+        assert_eq(
+          @schema.field_count(@lower.kernel_output_schema(kernel)),
+          width,
+        )
+        let selected = @execution.select_generated_sequence_step(
+          sequence,
+          @lower.kernel_step(kernel),
+        ).unwrap()
+        assert_eq(
+          client_local_request_operation_entries([selected], 50000, 10000, 100),
+          expected,
+        )
+        filters += 1
+      }
+    }
+    assert_eq(filters, 1)
+  }
+}
+
+///|
 test "ordinary Append entry demand funds row roots and preserves unknown-shape fallback" {
   let assets = @publication_host.client_local_product_assets()
   let contracts = prepare_installed_sequence_contracts(
