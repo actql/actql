@@ -30,6 +30,7 @@ import {
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
   "actql/actql/execution_site",
+  "actql/actql/initial_control_bootstrap",
   "actql/actql/logical_request_scope",
   "actql/actql/lowering_relation",
   "actql/actql/managed_carrier_runtime",
@@ -68,6 +69,8 @@ import {
 }
 
 // Values
+pub fn admit_ordinary_asset_entry(Double) -> Bool
+
 pub fn client_acknowledge_journal_fact_rollback(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalStampedWrite) -> Unit
 
 pub fn client_acknowledge_journal_fact_write(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalStampedWrite) -> Result[@run_publication_host.ClientJournalOriginalDataStamp, Unit]
@@ -7262,6 +7265,8 @@ pub fn client_write_node_root_file(Bytes, Int32, (Int32) -> Unit, (Int32, Int32,
 
 pub fn client_write_node_serialization_input(@run_publication_host.ClientSerializationInput, Int32, (Int32) -> Bool, () -> Bool, (Bytes, Int32, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[(String, String, String, Int32, Int32), @journal.HostError]]
 
+pub fn create_ordinary_asset_budget() -> @initial_control_bootstrap.OrdinaryAssetBudget
+
 pub fn credential_oauth_refresh_invalidate(@connector_io.OAuthRefresh[String, OAuthHostValue], String?) -> Bool
 
 pub fn credential_oauth_refresh_open() -> @connector_io.OAuthRefresh[String, OAuthHostValue]
@@ -7432,6 +7437,8 @@ pub fn physical_representation_contracts(String, Array[Int32], Int32) -> Array[S
 
 pub fn physical_representation_contracts__js(String, FixedArray[Int32], Int32) -> FixedArray[String]
 
+pub fn read_ordinary_asset(Bool, Double, (Double) -> Double, (Double) -> Unit) -> Double
+
 pub fn reference_compute_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch, () -> Bool) -> Unit raise NodeHostFailure
 
 pub fn reference_compute_managed_capacity(@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]) -> (Int64, Int64)?
@@ -7443,6 +7450,8 @@ pub fn reference_compute_managed_duration(@actql/actql/connectors/reference_comp
 pub fn reference_compute_managed_start(@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]) -> @actql/actql/connectors/reference_compute/driver.NumericManagedJsDispatchOperations[Int32] raise NodeHostFailure
 
 pub fn reference_compute_registration(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @connector_sdk.CapabilityRegistration
+
+pub fn retain_ordinary_asset_text(@initial_control_bootstrap.OrdinaryAssetBudget, Double) -> Bool
 
 pub fn strategy_admit_captured_effect_source_artifact(@run_publication.EffectPreviewIdentity, Int32, @run_publication.PublicationContract, @run_publication.PublicationContract, String) -> @run_publication.CapturedEffectSourceArtifact raise NodeHostFailure
 

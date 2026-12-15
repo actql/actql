@@ -64,6 +64,7 @@ export function checkRelaClientBridges(root: string, write = false) {
     throw new Error(`RelA Node bridge is stale: ${outputPath}`);
   }
   for (const file of ['client_duckdb_node_capacity_bridge.mbt', 'client_preparation_root_bridge.mbt',
+    'client_node_ordinary_asset_bridge.mbt',
     'local_managed_failure_bridge.mbt',
     'client_installed_source_reader_bridge.mbt',
     'client_credential_oauth_refresh.mbt',
