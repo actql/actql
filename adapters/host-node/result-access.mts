@@ -86,39 +86,22 @@ export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
   return workspace.journalFunding(request, reserveBody);
 }
 
-export function installNodeValuesDeliveryAttempt({read, authorization, now, workspace}: Readonly<{
+type InspectSavedAttempt = (request: AttemptRequest,
+  authorize: (facts: Parameters<ResultAuthorization['result']>[0]) => Promise<boolean>,
+  begin: () => void, read: (operation: Parameters<AttemptReader>[3], cancelled: () => boolean) => string,
+  measure: (bytes: number) => void, close: (failure: unknown) => void) => Promise<unknown>;
+
+export function installNodeValuesDeliveryAttempt({inspect, read, authorization, now, workspace}: Readonly<{
+  inspect: InspectSavedAttempt;
   read: AttemptReader;
   authorization: Pick<ResultAuthorization, 'result'>;
   now(): string;
   workspace: ResultReadWorkspace;
 }>): Handler<'delivery-attempt'> {
-  if (typeof read !== 'function') {
-    throw new TypeError('InvalidNodeResultAccessService');
-  }
-  return async request => {
-    request.signal?.throwIfAborted();
-    const facts = Object.freeze({indexKey: request.ref, principalId: request.principalId,
-      resultName: request.resultName, purpose: 'download', attemptId: request.attemptId});
-    let allowed: boolean;
-    try { allowed = await authorization.result(facts, facts); }
-    catch { return denyResultAccess(); }
-    if (!allowed) return denyResultAccess();
-    request.signal?.throwIfAborted();
-    workspace.begin(request);
-    let failure;
-    try {
-      const wire = read(request.ref, () => request.signal?.aborted === true, bindNodeJournalReadFunding(workspace, request), {
-        principal: facts.principalId, purpose: facts.purpose,
-        resultName: facts.resultName, attemptId: facts.attemptId,
-      }, now);
-      request.signal?.throwIfAborted();
-      workspace.metadata(request, Buffer.byteLength(wire));
-      return JSON.parse(wire) as unknown;
-    } catch (cause) {
-      failure = cause;
-      throw cause;
-    } finally { workspace.close(request, failure); }
-  };
+  return request => inspect(request, facts => authorization.result(facts, facts),
+    () => workspace.begin(request),
+    (operation, cancelled) => read(request.ref, cancelled, bindNodeJournalReadFunding(workspace, request), operation, now),
+    bytes => workspace.metadata(request, bytes), failure => workspace.close(request, failure));
 }
 
 type DescribeResult = <Value>(live: () => void, authorize: () => unknown, begin: () => void,

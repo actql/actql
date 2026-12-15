@@ -757,6 +757,8 @@ pub fn client_node_inspect_projection() -> NodeInspectProjection
 
 pub fn client_node_inspect_run(String, String, () -> @js_async.Promise[NodeInspectValue], () -> Unit, () -> NodeInspectOriginal, () -> @js_async.Promise[NodeInspectValue]) -> @js_async.Promise[@journal.HostOperationOutcome]
 
+pub fn client_node_inspect_values_delivery_attempt(ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], () -> Unit, (ExplorerHostValue, () -> Bool) -> String, (Int32) -> Unit, (@journal.HostError) -> Unit) -> @js_async.Promise[ExplorerHostValue]
+
 pub fn client_node_installed_host_profile(Bool, String, String, Bool) -> String
 
 pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_publication_host.ClientJournalPointSelection) -> Bool

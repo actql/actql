@@ -3352,6 +3352,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     return owner;
   }
   const publicationRuntime = moon as unknown as Readonly<{
+    clientNodeInspectValuesDeliveryAttempt: Parameters<typeof installNodeValuesDeliveryAttempt>[0]['inspect'];
     clientBindNodeResultObservation(observation: InstalledObservation,
       readUsage: EmbeddedHostPreparation['managedComputeUsageReader'],
       capture: (ref: WireRunRef, readUsage: NonNullable<ReturnType<EmbeddedHostPreparation['managedComputeUsageReader']>>)
@@ -8870,6 +8871,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         maximumBytes: localOutputLimits.maxWireBytes, workspace,
       }),
       deliveryAttempt: installNodeValuesDeliveryAttempt({
+        inspect: publicationRuntime.clientNodeInspectValuesDeliveryAttempt,
         read: publication.readDeliveryAttemptWire, authorization: selectedAuthorization, now, workspace,
       }),
       deliverResult: installNodeValuesResultDelivery({
