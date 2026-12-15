@@ -302,30 +302,12 @@ fn local_cancellation_record_fields(
   kind : String,
   observed : @local_host.NativeClientCancellationRecord?,
 ) -> Map[String, Json] {
-  let fields : Map[String, Json] = Map([
-    ("kind", Json::string(kind)),
-    ("ref", selection.reference),
-    ("cancelRef", selection.cancel_ref),
-  ])
-  match observed {
-    None => fields["history"] = Json::string("unresolved")
-    Some(record) => {
-      fields["history"] = Json::string("retained")
-      fields["action"] = Json::string(
-        match @local_host.native_client_cancellation_action(record) {
-          AcceptCancellation => "accepted"
-          AlreadyRequested => "already_requested"
-          AlreadyTerminal => "already_terminal"
-        },
-      )
-      // The immutable original observation is not a newly sampled Run control
-      // revision or an atomic multi-Owner snapshot.
-      fields["recordedControlRevision"] = Json::string(
-        @local_host.native_client_cancellation_revision(record).to_string(),
-      )
-    }
-  }
-  fields
+  @run_host.client_cancellation_observation_fields(
+    selection.reference,
+    selection.cancel_ref,
+    kind,
+    observed,
+  )
 }
 
 ///|

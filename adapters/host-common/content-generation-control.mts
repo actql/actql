@@ -161,6 +161,7 @@ type CommonContentGenerationBindings = {
   ): unknown;
   clientProgramPrepareSerialization(owner: unknown, task: number, step: number, maxWork: number): unknown;
   clientProgramPreparedInstalledKeyedPrefixRequirements(selected: unknown): unknown;
+  clientProgramInstalledKeyedSerializationOutputDemand?(selected: unknown): unknown;
   clientProgramPreparedInstalledSerializationPrefixRequirements(selected: unknown): unknown;
   clientProgramRowReferenceIssuer(
     validateResource: ValidateResource, validateContent: ValidateContent,
@@ -278,6 +279,23 @@ export function contentGenerationControl(
     }
     return [limits.maxBytes, limits.maxNodes, limits.maxDepth, limits.maxTextUnits];
   };
+  function bindOutputDemand(selected: unknown, generation: GenerationLimits,
+      output: Record<(typeof resultOutputLimitFields)[number], number>) {
+    const capacity = runtimeField(selected, 0);
+    const quantities = Array.from({length: 8}, (_, index) => runtimeField(selected, index + 1));
+    if (!quantities.every(value => quantity(value))) throw new TypeError('Invalid Content output demand');
+    const [generationRows, generationBytes, outputRows, valueNodes, wireNodes, logicalNodes, columns, slots] = quantities;
+    const bytes = moon.clientProgramSerializationCapacityBytes(capacity);
+    const workspace = Object.freeze({retainedBytes: runtimeField(bytes, 0) as bigint, executionBytes: runtimeField(bytes, 1) as bigint});
+    workspaces.set(workspace, capacity as CommonObject);
+    return Object.freeze({
+      generationLimits: Object.freeze({...generation, maxRows: generationRows, maxBytes: generationBytes}),
+      outputLimits: Object.freeze({...output, maxRows: outputRows, maxValueNodes: valueNodes,
+        maxWireNodes: wireNodes, maxLogicalWireNodes: logicalNodes, maxColumns: columns}),
+      identitySlots: slots, workspace,
+    });
+  }
+
   return Object.freeze({
     effectFamily(
       program: unknown, graph: Coordinates, bodies: BoundedBodies,
@@ -412,19 +430,12 @@ export function contentGenerationControl(
       // The template is fixed DATA; no Graph wire, parser or Host formula runs.
       const selected = publications.prepareRequestSerializationOutputDemand(
         parent, input, compiled, selection, fields, output);
-      const capacity = runtimeField(selected, 0);
-      const quantities = Array.from({length: 8}, (_, index) => runtimeField(selected, index + 1));
-      if (!quantities.every(value => quantity(value))) throw new TypeError('Invalid Content output demand');
-      const [generationRows, generationBytes, outputRows, valueNodes, wireNodes, logicalNodes, columns, slots] = quantities;
-      const bytes = moon.clientProgramSerializationCapacityBytes(capacity);
-      const workspace = Object.freeze({retainedBytes: runtimeField(bytes, 0) as bigint, executionBytes: runtimeField(bytes, 1) as bigint});
-      workspaces.set(workspace, capacity as CommonObject);
-      return Object.freeze({
-        generationLimits: Object.freeze({...generation, maxRows: generationRows, maxBytes: generationBytes}),
-        outputLimits: Object.freeze({...output, maxRows: outputRows, maxValueNodes: valueNodes,
-          maxWireNodes: wireNodes, maxLogicalWireNodes: logicalNodes, maxColumns: columns}),
-        identitySlots: slots, workspace,
-      });
+      return bindOutputDemand(selected, generation, output);
+    },
+    installedKeyedOutputDemand(original: unknown, generation: GenerationLimits, output: unknown) {
+      if (!validResultOutputLimits(output)) throw new TypeError('Invalid Content output demand');
+      const projected = moon.clientProgramInstalledKeyedSerializationOutputDemand?.(original);
+      return projected === undefined ? undefined : bindOutputDemand(projected, generation, output);
     },
     prepareRequestPrefix(
       parent: unknown, input: unknown, request: unknown, compiled: unknown, definition: unknown,

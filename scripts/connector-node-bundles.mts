@@ -12,7 +12,7 @@ import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {readHostBundles, generateInstallations, generateInstallationTypes, moduleSpecifier} from './connector-host-bundles.mjs';
 import {projectCoreLedger} from './generate-ledger-transport-contract.mjs';
 import {generateNotionUserListReadWire} from './notion-user-list-read-wire.mjs';
-import {checkDeclaredList} from './connector-declared-list.mjs';
+import {checkDeclaredList, checkDeclaredReadRequests} from './connector-declared-list.mjs';
 export {checkHostBundle, readHostBundles, generateInstallations, generateInstallationTypes} from './connector-host-bundles.mjs';
 
 import type {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
@@ -83,6 +83,7 @@ const strategyTypesOutput = loading === 'selected'
 const installationOutput = join(root, 'adapters', adapter, 'installations.generated.mjs');
 const installationTypesOutput = join(root, 'adapters', adapter, 'installations.generated.d.mts');
 const declaredLists = [
+  {connector: 'calendar', input: 'calendars-list.json', name: 'declared_calendar_list', file: 'calendars_list'},
   {connector: 'notion', input: 'user-list-request.json', name: 'notion_users_list', file: 'users_list'},
   {connector: 'slack', input: 'users-list.json', name: 'slack_users_list', file: 'users_list'},
   {connector: 'slack', input: 'channels-list.json', name: 'slack_channels_list', file: 'channels_list'},
@@ -101,8 +102,18 @@ const portableSources = !withInstallations ? [] : (selection ?? []).flatMap(entr
   }
   return [{name: entry.name, output: join(directory, 'acquisition.generated.mbt')}];
 });
+const installations = withInstallations
+  ? readHostBundles(root, {selection, buildInputs}) : [];
+const declaredReads = buildInputs === undefined ? installations.flatMap(entry => {
+  const input = `src/connectors/${entry.name}/read-requests.json`;
+  if (!entry.assets.includes(input)) return [];
+  if (entry.providerBundle === undefined) throw new Error(`Missing provider package: ${input}`);
+  return [{input: join(root, input),
+    output: join(sourceRoot, entry.providerBundle, 'read_requests.generated.mbt')}];
+}) : [];
 const outputs = [output, ...portableSources.map(entry => entry.output),
   ...declaredLists.map(list => list.output),
+  ...declaredReads.map(entry => entry.output),
   ...(strategyTypesOutput === undefined ? [] : [strategyTypesOutput]),
   ...(withInstallations ? [installationOutput, installationTypesOutput] : []),
   join(sourceRoot, assembly, 'moon.pkg'),
@@ -132,11 +143,10 @@ for (let index = 0; index < outputs.length; index++) {
     }
   }
 }
-const installations = withInstallations
-  ? readHostBundles(root, {selection, buildInputs}) : [];
 for (const {input, output, name} of declaredLists) {
   checkDeclaredList(input, output, name, write);
 }
+for (const entry of declaredReads) checkDeclaredReadRequests(entry.input, entry.output, write);
 if (buildInputs === undefined && installations.some(entry =>
     entry.assets.includes('src/connectors/notion/user-list-request.json'))) {
   generateNotionUserListReadWire(root, write);
@@ -403,6 +413,9 @@ if (existsSync(join(sourceRoot, bridgePackage, 'client_infer_bridge.mbt'))) {
   dependencies.set('actql/actql/client_infer_host', 'infer_host');
   dependencies.set('actql/actql/value_admission', 'admitted');
 }
+if (existsSync(join(sourceRoot, bridgePackage, 'client_node_canonical_root.mbt'))) {
+  dependencies.set('actql/actql/initial_control_bootstrap', 'startup');
+}
 if (existsSync(join(sourceRoot, bridgePackage, 'client_model_mock_answers_bridge.mbt'))) {
   dependencies.set('actql/actql/connectors/mock/model', 'mock_model');
 }
@@ -521,7 +534,7 @@ if (hasClientProgramBridge) {
 }
 // Keep numbered connector aliases stable when adding a shared bridge import.
 dependencies.set('actql/actql/run_publication_js', 'publication_js');
-if (existsSync(join(sourceRoot, bridgePackage, 'client_node_result_payload_read.mbt'))) {
+if (hasClientProgramBridge || existsSync(join(sourceRoot, bridgePackage, 'client_node_result_payload_read.mbt'))) {
   dependencies.set('actql/actql/platform_node/unkeyed_crypto', 'node_crypto');
 }
 if (credentialHttp) dependencies.set('actql/actql/connector_io', 'credential_io');

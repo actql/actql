@@ -2785,6 +2785,7 @@ function normalizationPublicationFixture(failure) {
     wire: 'original checked retention'});
   let invocationDataPolicy;
   const control = {
+    installedLocalExecutionContextCid: () => cid('b'),
     selectLocalNodePublicationClock(observedAt, retainUntil) {
       assert.equal(observedAt, '2026-11-18T00:00:00.000Z');
       assert.equal(retainUntil, undefined);

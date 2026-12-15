@@ -1,0 +1,205 @@
+///|
+/// Output verified by the installed Source reader. Complete input admission,
+/// key validation, the match count and the ordered slice belong to the same
+/// authorized read view. The verifier must remain current for both statements.
+pub(all) struct VerifiedOrderedSourceOutput {
+  input : @execution.SuppliedRelationRead
+  output : @execution.CompletedOutput
+  matching_rows : Int64
+  wire_bytes : Int32
+}
+
+///|
+pub(all) struct CapturedSourcePushdown {
+  registration : String
+  steps : ArrayView[@environment.SourcePushdownStepDecision]
+}
+
+///|
+struct OrderedSourceCapturePort[Proof] {
+  program : @context.ProgramSourceIdentity
+  owner : @lower.BoundPrepared
+  input : Int32
+  target : @pipeline.Target
+  count : Int64
+  offset : Int64
+  verify : (Proof) -> VerifiedOrderedSourceOutput?
+  pushdown : CapturedSourcePushdown?
+}
+
+///|
+/// Install the receiving port for a direct Source -> Sort -> Take prefix.
+/// The installed verifier owns physical read and completion admission. The
+/// existing ordered Take position is the receiving port for the slice, so its
+/// consumers do not bind the slice as an unfiltered Source input.
+pub fn[Proof] prepare_trusted_ordered_source_capture(
+  source : @acquisition.SourceAcquisition,
+  program : @context.ProgramSourceIdentity,
+  sequence : @lower.PreparedSequence,
+  take : @lower.PreparedKernel,
+  max_work : Int32,
+  verify : (Proof) -> VerifiedOrderedSourceOutput?,
+  pushdown~ : CapturedSourcePushdown? = None,
+) -> Result[OrderedSourceCapturePort[Proof], CapturedSourceIssue] {
+  let owner = @lower.sequence_owner(sequence)
+  let pipeline = @acquisition.source_acquisition_pipeline(source)
+  guard source_input_capture_preparation_matches(sequence, source, program) &&
+    @acquisition.source_acquisition_input(source) is @pipeline.Input(input) &&
+    physical_equal(owner, @lower.kernel_owner(take)) &&
+    @lower.kernel_take(take) is Some((count, offset)) &&
+    @acquisition.source_acquisition_unary_steps(source, max_work) is Ok(prefix) &&
+    prefix.get(0) is Some(sort_step) &&
+    prefix.get(1) is Some(take_step) &&
+    @lower.kernel_step(take) == take_step &&
+    @lower.preparation_output_target(@lower.bound_preparation(owner)) ==
+    Some(@pipeline.Step(take_step)) &&
+    @pipeline.sort_order(pipeline, sort_step) is Some(_) &&
+    @pipeline.take_order(pipeline, take_step) is Some(order) &&
+    @pipeline.order_predecessor(order) == Some(@pipeline.Step(sort_step)) else {
+    return Err(Unavailable)
+  }
+  Ok({
+    program,
+    owner,
+    input,
+    target: @pipeline.Step(take_step),
+    count,
+    offset,
+    verify,
+    pushdown,
+  })
+}
+
+///|
+fn ordered_source_count_matches(
+  full : Int64,
+  matching : Int64,
+  count : Int64,
+  offset : Int64,
+  returned : Int64,
+) -> Bool {
+  // The first supported prefix has no Filter, so all admitted rows match.
+  full >= 0L &&
+  matching == full &&
+  count > 0L &&
+  offset >= 0L &&
+  returned == Int64::min(count, matching - Int64::min(offset, matching))
+}
+
+///|
+/// Receive only the exact retained output of this Take. In particular, an
+/// empty slice with a nonempty, independently verified input is valid.
+pub fn[Proof] capture_verified_ordered_source(
+  port : OrderedSourceCapturePort[Proof],
+  proof : Proof,
+) -> Result[CapturedInputSource, CapturedSourceIssue] {
+  guard (port.verify)(proof) is Some(receipt) &&
+    receipt.wire_bytes >= 0 &&
+    @execution.supplied_relation_read_available(receipt.input) &&
+    @execution.supplied_relation_read_matches_input(
+      receipt.input,
+      port.owner,
+      port.input,
+    ) &&
+    @execution.completed_output_matches_port(
+      receipt.output,
+      port.owner,
+      port.target,
+    ) &&
+    ordered_source_count_matches(
+      @execution.supplied_relation_read_row_count(receipt.input).to_int64(),
+      receipt.matching_rows,
+      port.count,
+      port.offset,
+      @execution.completed_row_count(receipt.output).to_int64(),
+    ) else {
+    return Err(Unavailable)
+  }
+  let live = fn() {
+    match (port.verify)(proof) {
+      Some(current) =>
+        physical_equal(current.output, receipt.output) &&
+        physical_equal(current.input, receipt.input) &&
+        @execution.supplied_relation_read_available(current.input) &&
+        current.matching_rows == receipt.matching_rows &&
+        current.wire_bytes == receipt.wire_bytes &&
+        @execution.completed_output_matches_port(
+          current.output,
+          port.owner,
+          port.target,
+        )
+      None => false
+    }
+  }
+  if !live() {
+    return Err(Unavailable)
+  }
+  Ok({
+    program: port.program,
+    owner: OrderedSourceCapture(port.owner, receipt.input, port.pushdown),
+    output: receipt.output,
+    live,
+    wire_bytes: receipt.wire_bytes,
+    ordered_result: None,
+  })
+}
+
+///|
+/// Attach an admitted Take to its original whole input before handing the
+/// capture to Compute. Ownership and cleanup stay with the installed reader.
+pub fn retain_captured_ordered_source_result(
+  input : CapturedInputSource,
+  result : CapturedInputSource,
+) -> Result[Unit, CapturedSourceIssue] {
+  guard input.owner is InputCapture(original) &&
+    input.ordered_result is None &&
+    physical_equal(input.program, result.program) &&
+    bind_captured_ordered_source_task(result, original.read) is Some(_) &&
+    (input.live)() &&
+    input.ordered_result is None else {
+    return Err(Unavailable)
+  }
+  input.ordered_result = Some(result)
+  Ok(())
+}
+
+///|
+/// Read the Take associated with this original capture. None means that this
+/// reader supplied only the ordinary whole input.
+pub fn captured_source_ordered_result(
+  source : CapturedInputSource,
+) -> CapturedInputSource? {
+  source.ordered_result
+}
+
+///|
+/// Borrow the selected decision with the same custody as the original Take.
+pub fn captured_ordered_source_pushdown(
+  source : CapturedInputSource,
+) -> CapturedSourcePushdown? {
+  guard source.owner is OrderedSourceCapture(_, _, pushdown) && (source.live)() else {
+    return None
+  }
+  pushdown
+}
+
+///|
+/// Provide the completed Take to the existing retained-task path while its
+/// original whole Source input is live. The ordered output alone cannot
+/// replace that input or attest another read with equal rows.
+pub fn bind_captured_ordered_source_task(
+  source : CapturedInputSource,
+  input : @execution.SuppliedRelationRead,
+) -> @execution.CompletedOutput? {
+  guard source.owner is OrderedSourceCapture(_, original, _) &&
+    @execution.supplied_relation_read_same_binding(original, input) &&
+    @execution.supplied_relation_read_available(input) &&
+    (source.live)() else {
+    return None
+  }
+  Some(
+    @execution.restrict_completed_output(source.output, fn() {
+      @execution.supplied_relation_read_available(input) && (source.live)()
+    }),
+  )
+}

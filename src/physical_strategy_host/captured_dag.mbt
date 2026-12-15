@@ -43,7 +43,8 @@ struct CapturedDAG {
   mut managed_identity_policy_sealed : Bool
   managed_selections : Array[@connector.CapabilityRegistration?]
   managed_strategy_revisions : Array[StrategyRevision?]
-  mut record_managed_strategy : ((CapturedDAG, Int32, StrategyRevision) -> Result[
+  mut ordered_source_attempt : (Int32, @query.CapturedInputSource)?
+  mut record_managed_strategy : ((CapturedDAG, Int32, CapturedExecutionDecision) -> Result[
     Unit,
     RunIssue,
   ])?
@@ -226,7 +227,7 @@ pub fn open_source_input_dag(
 
 ///|
 /// Complete input captures retain their checked task/input slots. The same
-/// checked runner owns their resources and retirement; none completes a task.
+/// runner owns their retirement and accepts a verified Take from that input.
 pub fn open_source_inputs_dag(
   graph : CheckedDAG,
   sources : Array[@query.CapturedInputSource],
@@ -239,7 +240,31 @@ pub fn open_source_inputs_dag(
   if reads.length() != graph.supplied_slots_count() {
     return Err(ForeignCapture)
   }
-  open_checked_dag(graph, [], ledger, [], supplied_reads=reads)
+  let completed_sources = []
+  let mut ordered_source = None
+  for source in sources {
+    if @query.captured_source_ordered_result(source) is Some(result) {
+      guard !graph_program_has_effects(graph) &&
+        graph.captured_prefix_value() == 0 &&
+        reads is [(task, _, read)] &&
+        @query.bind_captured_ordered_source_task(result, read) is Some(output) else {
+        return Err(ForeignCapture)
+      }
+      completed_sources.push((task, output))
+      ordered_source = Some((task, result))
+    }
+  }
+  open_checked_dag(
+    graph,
+    [],
+    ledger,
+    [],
+    supplied_reads=reads,
+    retained_source_tasks=completed_sources,
+  ).map(run => {
+    run.ordered_source_attempt = ordered_source
+    run
+  })
 }
 
 ///|
@@ -1203,6 +1228,7 @@ fn open_checked_dag(
     managed_identity_policy_sealed: false,
     managed_selections: Array::make(count, None),
     managed_strategy_revisions: Array::make(count, None),
+    ordered_source_attempt: None,
     record_managed_strategy: None,
     activation_required: false,
     activation: Unarmed,

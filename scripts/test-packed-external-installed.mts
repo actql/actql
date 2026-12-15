@@ -64,8 +64,8 @@ export async function buildExternalInstalledFixture({coreRoot, hostRoot, provide
     assembly: 'compute', bridge: 'runtime'});
   const payload = localNodePackageInputs(hostRoot, {buildInputs: inputs}) as ExternalLocalNodePackageInputs;
   const destination = join(hostRoot, 'distribution');
-  await buildExternalLocalNodeRuntime({inputs: payload, destination,
-    compiledDirectory: join(hostRoot, '_build/external-compiled')});
+  const compiledDirectory = join(hostRoot, '_build/external-compiled');
+  await buildExternalLocalNodeRuntime({inputs: payload, destination, compiledDirectory});
   await buildLocalNodeAdapters({root: hostRoot, inputs: payload, destination});
   await buildLocalNodeAdapters({root: hostRoot, inputs: payload, destination, check: true});
   buildConnectorAuthoring(coreRoot, destination);

@@ -6,6 +6,7 @@ pub(all) enum NativeQueryIssue {
   UnsupportedShape
   UnsupportedPredicate
   UnsupportedField
+  Pushdown(@environment.PushdownResidualReason)
   InvalidIdentifier
   Lowering(@lower.KernelIssue)
   Parameter(ValueIssue)
@@ -25,7 +26,7 @@ struct NativeQuery {
   owner : @lower.BoundPrepared
   sql : String
   parameter : PhysicalParameter
-  predicate_field : String
+  predicate_field : String?
   database_schema : String
   table : String
 }
@@ -98,6 +99,7 @@ pub fn compile_native_filter_select_prefix(
   database_schema : String,
   table : String,
   limits : NativeQueryLimits,
+  pushdown~ : (@sourcequery.SourceAcquisition, @environment.SourcePushdown?)? = None,
 ) -> Result[NativeQuery, NativeQueryIssue] {
   if @lower.sequence_count(sequence) != 2 {
     return Err(UnsupportedShape)
@@ -109,6 +111,7 @@ pub fn compile_native_filter_select_prefix(
     limits,
     None,
     owned_prefix=true,
+    pushdown~,
   )
 }
 
@@ -120,6 +123,7 @@ fn compile_native_filter_select_base(
   limits : NativeQueryLimits,
   occurrence : (String, String)?,
   owned_prefix~ : Bool = false,
+  pushdown~ : (@sourcequery.SourceAcquisition, @environment.SourcePushdown?)? = None,
 ) -> Result[NativeQuery, NativeQueryIssue] {
   if limits.max_entries < 0 || limits.max_sql_bytes < 0 {
     return Err(InvalidLimits)
@@ -183,6 +187,130 @@ fn compile_native_filter_select_base(
     Some(@lower.kernel_input(filter)) != @lower.input_id(preparation, 0) {
     return Err(UnsupportedShape)
   }
+  let (comparison, parameter) = match @lower.expression_body(expression) {
+    Literal(value) if owned_prefix &&
+      pushdown is None &&
+      value.value is @admitted.Boolean(true) =>
+      match prepare_physical_parameter(value) {
+        Ok(parameter) => (None, parameter)
+        Err(issue) => return Err(Parameter(issue))
+      }
+    _ =>
+      match native_query_comparison(expression) {
+        Ok((name, number, symbol, parameter)) =>
+          (Some((name, number, symbol)), parameter)
+        Err(issue) => return Err(issue)
+      }
+  }
+  // An explicitly empty operation list keeps the existing two-receipt Query
+  // proof for this prefix. A declared operation is admitted through the shared
+  // assessment even when the Source supports the two-receipt Query as well.
+  if pushdown is Some((source, declaration)) &&
+    !(declaration is Some(declared) &&
+    @environment.pushdown_operation_count(declared.contract) == 0) {
+    guard @lower.preparation_input_schema(preparation, 0) is Some(input_schema) else {
+      return Err(UnsupportedShape)
+    }
+    let capability = native_filter_select_capability(
+      declaration, input_schema, expression,
+    )
+    guard @planning.assess_checked_source_pushdown(
+        source,
+        owner,
+        Some(capability),
+        {
+          work: limits.expressions.max_work,
+          bindings: limits.max_entries,
+          name_bytes: limits.max_sql_bytes,
+          expression: limits.expressions,
+        },
+      )
+      is Ok(assessment) &&
+      assessment.operations.length() >= 2 else {
+      return Err(UnsupportedShape)
+    }
+    for index in 0..<2 {
+      match assessment.operations[index].decision {
+        Exact => ()
+        Residual(reason) => return Err(Pushdown(reason))
+        Prefilter => return Err(Pushdown(SemanticMismatch))
+      }
+    }
+  }
+  let output = { builder: StringBuilder(), remaining: limits.max_sql_bytes, }
+  try {
+    sql_text(output, "SELECT ")
+    if occurrence is Some((ordinal, occurrence_name)) {
+      sql_text(output, "\"__actql_input\".")
+      sql_identifier(output, ordinal)
+      sql_text(output, " AS ")
+      sql_identifier(output, occurrence_name)
+      sql_text(output, ", ")
+    }
+    for i, field in fields {
+      guard field.input is @schema.Unqualified(input) else {
+        return Err(UnsupportedField)
+      }
+      guard field.output is @schema.Unqualified(result) else {
+        return Err(UnsupportedField)
+      }
+      if i > 0 {
+        sql_text(output, ", ")
+      }
+      if occurrence is Some(_) {
+        sql_text(output, "\"__actql_input\".")
+      }
+      sql_identifier(output, input)
+      sql_text(output, " AS ")
+      sql_identifier(output, result)
+    }
+    sql_text(output, " FROM ")
+    sql_identifier(output, database_schema)
+    sql_text(output, ".")
+    sql_identifier(output, table)
+    if occurrence is Some(_) {
+      sql_text(output, " AS \"__actql_input\"")
+    }
+    sql_text(output, " WHERE ")
+    if comparison is Some((name, number, symbol)) {
+      // Validated physical integers/floats must compare in the checked binary64
+      // domain, not DuckDB's parameter-dependent integer comparison coercions.
+      if number {
+        sql_text(output, "CAST(")
+      }
+      if occurrence is Some(_) {
+        sql_text(output, "\"__actql_input\".")
+      }
+      sql_identifier(output, name)
+      if number {
+        sql_text(output, " AS DOUBLE)")
+      }
+      sql_text(output, symbol)
+    }
+    sql_text(output, "?")
+    if occurrence is Some((ordinal, _)) {
+      sql_text(output, " ORDER BY \"__actql_input\".")
+      sql_identifier(output, ordinal)
+      sql_text(output, " ASC")
+    }
+    Ok({
+      owner,
+      sql: output.builder.to_string(),
+      parameter,
+      predicate_field: comparison.map(item => item.0),
+      database_schema,
+      table,
+    })
+  } catch {
+    TextLimit => Err(Limit)
+    BadIdentifier => Err(InvalidIdentifier)
+  }
+}
+
+///|
+fn native_query_comparison(
+  expression : @lower.Expression,
+) -> Result[(String, Bool, String, PhysicalParameter), NativeQueryIssue] {
   guard @lower.expression_body(expression)
     is @lower.Binary(operator, left, right) else {
     return Err(UnsupportedPredicate)
@@ -242,72 +370,7 @@ fn compile_native_filter_select_base(
       }
     _ => return Err(UnsupportedPredicate)
   }
-  let output = { builder: StringBuilder(), remaining: limits.max_sql_bytes, }
-  try {
-    sql_text(output, "SELECT ")
-    if occurrence is Some((ordinal, occurrence_name)) {
-      sql_text(output, "\"__actql_input\".")
-      sql_identifier(output, ordinal)
-      sql_text(output, " AS ")
-      sql_identifier(output, occurrence_name)
-      sql_text(output, ", ")
-    }
-    for i, field in fields {
-      guard field.input is @schema.Unqualified(input) else {
-        return Err(UnsupportedField)
-      }
-      guard field.output is @schema.Unqualified(result) else {
-        return Err(UnsupportedField)
-      }
-      if i > 0 {
-        sql_text(output, ", ")
-      }
-      if occurrence is Some(_) {
-        sql_text(output, "\"__actql_input\".")
-      }
-      sql_identifier(output, input)
-      sql_text(output, " AS ")
-      sql_identifier(output, result)
-    }
-    sql_text(output, " FROM ")
-    sql_identifier(output, database_schema)
-    sql_text(output, ".")
-    sql_identifier(output, table)
-    if occurrence is Some(_) {
-      sql_text(output, " AS \"__actql_input\"")
-    }
-    sql_text(output, " WHERE ")
-    // Validated physical integers/floats must compare in the checked binary64
-    // domain, not DuckDB's parameter-dependent integer comparison coercions.
-    if number {
-      sql_text(output, "CAST(")
-    }
-    if occurrence is Some(_) {
-      sql_text(output, "\"__actql_input\".")
-    }
-    sql_identifier(output, name)
-    if number {
-      sql_text(output, " AS DOUBLE)")
-    }
-    sql_text(output, symbol)
-    sql_text(output, "?")
-    if occurrence is Some((ordinal, _)) {
-      sql_text(output, " ORDER BY \"__actql_input\".")
-      sql_identifier(output, ordinal)
-      sql_text(output, " ASC")
-    }
-    Ok({
-      owner,
-      sql: output.builder.to_string(),
-      parameter,
-      predicate_field: name,
-      database_schema,
-      table,
-    })
-  } catch {
-    TextLimit => Err(Limit)
-    BadIdentifier => Err(InvalidIdentifier)
-  }
+  Ok((name, number, symbol, parameter))
 }
 
 ///|

@@ -22,9 +22,11 @@ pub fn hubspot_execution_mapping_fields__js(@catalog.ExecutionMapping) -> FixedA
 
 pub fn hubspot_execution_mapping_ref(@catalog.ExecutionMapping) -> String
 
+pub fn hubspot_http_account_request() -> JsHubSpotHttpValue
+
 pub fn hubspot_http_effect_read_uses_target_gate(String, Bool) -> Bool
 
-pub fn hubspot_http_properties_path(String) -> String
+pub fn hubspot_http_properties_request(String) -> JsHubSpotHttpValue
 
 pub fn hubspot_http_target_request(String, String, Int32) -> JsHubSpotHttpValue
 
@@ -156,7 +158,7 @@ pub fn hubspot_run_http_description(() -> @js_async.Promise[JsHubSpotHttpValue],
 
 pub fn hubspot_run_http_targets(Int32, (Int32) -> @js_async.Promise[JsHubSpotHttpValue], (Int32) -> @js_async.Promise[JsHubSpotHttpValue], (Int32, JsHubSpotHttpValue) -> @js_async.Promise[JsHubSpotHttpValue], (Int32) -> @js_async.Promise[JsHubSpotHttpValue]) -> @js_async.Promise[JsHubSpotHttpValue]
 
-pub fn hubspot_run_managed_http_read(HubSpotManagedHttpRead, (String, Bool, Int32, Int32, JsHubSpotHttpValue) -> @js_async.Promise[JsHubSpotHttpValue], () -> @js_async.Promise[JsHubSpotHttpValue], (String) -> @js_async.Promise[JsHubSpotHttpValue], () -> @js_async.Promise[JsHubSpotHttpValue]) -> @js_async.Promise[JsHubSpotHttpValue]
+pub fn hubspot_run_managed_http_read(HubSpotManagedHttpRead, (String, Bool, Int32, Int32, JsHubSpotHttpValue) -> @js_async.Promise[JsHubSpotHttpValue], () -> @js_async.Promise[JsHubSpotHttpValue], (String, Int32) -> @js_async.Promise[JsHubSpotHttpValue], () -> @js_async.Promise[JsHubSpotHttpValue]) -> @js_async.Promise[JsHubSpotHttpValue]
 
 pub fn hubspot_targeted_record_write_input(@catalog.WriteBody, @catalog.RecordTarget, String) -> @catalog.RecordWriteInput
 
@@ -175,7 +177,7 @@ pub struct HubSpotManagedHttpRead {
   budget : @connector_io.HttpReadBudget
   selected : FixedArray[String]
   object_type : String
-  object_path : String
+  object_segment : String
   schema_path : String
   metadata_limits : @catalog.PropertyLimits
   mut started : Bool

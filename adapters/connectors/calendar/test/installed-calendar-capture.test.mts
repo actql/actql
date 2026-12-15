@@ -1,3 +1,4 @@
+import {ledgerUsageSnapshot} from '../../../host-common/runtime-core.mjs';
 import {ledgerUsageFieldsFor} from '../../../host-node/fixtures/ledger-usage.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -53,12 +54,27 @@ test('ordinary installed Calendar rechecks stop before the next page and does no
   assert.deepEqual(ledgerUsageFieldsFor(f.common.clientProgramMultiCapturedLedgerUsage(preparation.ledger), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]),[0n,0n,0n,0n]);
 });
 
+test('ordinary installed Calendar debits a bodyless HTTP refusal',async t=>{
+  const f=await installedCalendarFixture(t);
+  f.state.beforeResponse=(_request,response)=>{response.writeHead(503);response.end();};
+  const source=await f.load(),preparation=await f.prepare(source);
+  await assert.rejects(source.openCapture(preparation));
+  assert.equal(f.state.requests.length,1);
+  const usage=ledgerUsageSnapshot(f.common.clientProgramMultiCapturedLedgerUsage(preparation.ledger));
+  assert.equal(usage.attempts,1n);
+  assert.equal(usage.transferredBytes,0n);
+  assert.equal(usage.holdings,0n);
+});
+
 test('ordinary installed Calendar preserves the lost-response Credential Unknown after physical close',async t=>{
   const f=await installedCalendarFixture(t);f.state.beforeResponse=request=>request.socket.destroy();
   const source=await f.load(),preparation=await f.prepare(source);let original: unknown;
   await assert.rejects(source.openCapture(preparation),cause=>{original=cause;return true;});
   assert.equal(f.state.requests.length,1);
   assert.deepEqual(ledgerUsageFieldsFor(f.common.clientProgramMultiCapturedLedgerUsage(preparation.ledger), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]),[0n,0n,0n,0n]);
+  const usage=ledgerUsageSnapshot(f.common.clientProgramMultiCapturedLedgerUsage(preparation.ledger));
+  assert.equal(usage.attempts,1n);
+  assert.equal(usage.transferredBytes,0n);
   // Physical transport cleanup does not replace the durable use's outcome.
   const database=new DatabaseSync(join(f.root,'installed-journal','credential-journal.sqlite3'),{readOnly:true});
   try{assert.deepEqual(database.prepare('SELECT outcome FROM credential_uses ORDER BY use_ordinal').all().map(row=>row.outcome),[3]);}

@@ -105,11 +105,21 @@ test('actual Slack service reader RowRun and Catalog join carries bounded POST a
   const authorizeReadChild=Function(...Object.keys(rowPorts),'let readChildIndex=0,rootReadUses=0,propertyOccurrences=0;'+
     'const readChildOriginals=new WeakMap(),readChildGrants=new Map(),readChildUses=new Map();return '+
     property(read('adapters/host-node/installed-row-source-acquisition.mjs'),'authorizeReadChild')+';')(...Object.values(rowPorts));
+  const acceptRows=(value: readonly Row[],charge: Charge)=>{
+    assert(charged.delete(charge));consumed++;rows.push(...value);
+  };
   const reader=factory.prepare({resource:'users',columns:['id'],originalAuthorization:grant,
     verifyRead:currentRead,authorizationFor:async()=>({...grant,useId:'original-root'}),authorizeReadChild,
     chargePage(body: unknown){assert(Buffer.isBuffer(body));const charge=Object.freeze({serial:++serial});charged.add(charge);return charge;},
     consumeObservation(charge: Charge){assert(charged.delete(charge));consumed++;},
-    consumePage(value: readonly Row[],{charge}: {charge: Charge}){assert(charged.delete(charge));consumed++;rows.push(...value);}});
+    consumePage(value: readonly Row[],{charge}: {charge: Charge}){
+      assert.notEqual(mode,'current','the installed Slack list delivers MoonBit row wire');
+      acceptRows(value,charge);
+    },
+    consumePageWire(wire: string,{charge}: {charge: Charge}){
+      assert.equal(mode,'current');
+      acceptRows(JSON.parse(wire) as readonly Row[],charge);
+    }});
   await reader.read();
   assert.deepEqual(rows.map(value=>[value.id,value.name]),[['U1','one']]);
   assert.deepEqual(requests.map(value=>[value.operation,value.request.method,value.request.path]),[

@@ -26,6 +26,7 @@ type FixtureOptions = {
   pageCount?: number;
   namedView?: boolean;
   requestMemory?: HostInstallation['requestMemory'];
+  localSteps?: readonly object[];
 };
 
 const connectorId = 'rest-acme';
@@ -62,7 +63,52 @@ const accountConfigurationWire = canonicalJson({...accountBase, entries: [
   account('customers', `acme:${connectorId}`, 'read', 'customers'), ...accountBase.entries,
 ]});
 
-async function start(t: TestContext, id: string, {response, pageBytes = 256, pageCount = 3, requestMemory, namedView}: FixtureOptions) {
+test('the public Calendar Source reads its declared fields over two pages', async t => {
+  const {calendarFixture} = await import('../../../adapters/connectors/calendar/test/calendar-list.fixture.mjs');
+  const fixture = await calendarFixture(t, {accounted: false});
+  const siteProfilePath = join(fixture.root, 'installed-site.json');
+  const sourceProfilePath = join(fixture.root, 'installed-source.json');
+  const authorization = canonicalJson({...accountBase, entries: [
+    account('calendars', 'calendar:fixture', 'read', 'calendars'), ...accountBase.entries,
+  ]});
+  await writeFile(siteProfilePath, JSON.stringify({
+    version: 'actql-installed-calendar-site/0.1', apiOrigin: fixture.scope.resourceOrigin,
+    credentialAuthorityId: 'calendar-fixture', credentialKeyId: 'key',
+    credentialPrivateKeyPath: join(fixture.root, 'credential-authority.key'),
+    environment: 'test', journalRoot: join(fixture.root, 'installed-journal'),
+    namespaceId: 'fixture', siteGeneration: 1, siteKey: 'site', caPath: join(fixture.root, 'server.crt'),
+  }));
+  await writeFile(sourceProfilePath, JSON.stringify({
+    version: 'actql-installed-calendar-source/0.1', connectorId: 'fixture',
+    siteProfilePath, accountConfigurationWire: authorization,
+    limits: {...fixture.options.limits, maxDeclarationBytes: 4096, maxDeclarationNodes: 1000,
+      maxSecretBytes: 128, maxCaBytes: 16384},
+  }));
+  const client = await connectFixture(t, {
+    directory: join(fixture.root, 'state'), sourceProfilePath,
+    authorization: {accountConfiguration: authorization},
+    resolveSourceSecret: async () => fixture.state.secret,
+  });
+  const program = externalRestProgram('fixture');
+  program.stages[0].inputs.customers.resource = 'calendars';
+  program.stages[0].steps[0].select = ['id', 'summary'];
+  program.stages[0].results.rows.fields = ['id', 'summary'];
+  const run = await client.startSource(JSON.stringify(program), {format: 'json'});
+  await expectRun(run, 'succeeded');
+  assert.deepEqual(await run.result('rows').all(), [{id: 'one', summary: 'one'}, {id: 'two', summary: 'two'}]);
+  assert.deepEqual(fixture.state.requests.map(request => {
+    const url = new URL(request.path!, fixture.scope.resourceOrigin);
+    return [request.method, url.pathname, [...url.searchParams]];
+  }), [null, 'opaque /+é'].map(token => [
+    'GET', '/calendar/v3/users/me/calendarList', [
+      ['maxResults', '2'], ['showHidden', 'true'], ['showDeleted', 'false'],
+      ['fields', 'kind,items(id,summary,timeZone,accessRole,deleted),nextPageToken'],
+      ...(token === null ? [] : [['pageToken', token]]),
+    ],
+  ]));
+});
+
+async function start(t: TestContext, id: string, {response, pageBytes = 256, pageCount = 3, requestMemory, namedView, localSteps = []}: FixtureOptions) {
   const scratchParent = fileURLToPath(new URL('../../../_build/rest-public/', import.meta.url));
   await mkdir(scratchParent, {recursive: true});
   const exchanges: {at: number; path?: string}[] = [];
@@ -99,8 +145,11 @@ async function start(t: TestContext, id: string, {response, pageBytes = 256, pag
     ...(requestMemory === undefined ? {} : {requestMemory}),
   });
   const program = externalRestProgram(connectorId);
-  if (namedView) program.stages[0].inputs.customers.view = 'records';
-  const run = await client.startSource(JSON.stringify(program), {format: 'json'});
+  const [stage] = program.stages;
+  if (namedView) stage.inputs.customers.view = 'records';
+  const run = await client.startSource(JSON.stringify({...program,
+    stages: [{...stage, steps: [...localSteps, ...stage.steps]}],
+  }), {format: 'json'});
   return {run, exchanges};
 }
 
@@ -138,6 +187,31 @@ test('the public REST Source sends the original cursor on the next page', async 
   await expectRun(run, 'succeeded');
   assert.deepEqual(await run.result('rows').all(), [row, second]);
   assert.deepEqual(exchanges.map(exchange => exchange.path), ['/v1/customers', '/v1/customers?after=page-2']);
+});
+
+test('the public REST Source reads all pages before local filtering, ordering and limiting', async t => {
+  const omitted = {id: 'z', amount: 1, note: 'below the threshold'};
+  const first = {id: 'a', amount: 4, note: 'first page'};
+  const winner = {id: 'm', amount: 7, note: 'second page'};
+  const {run, exchanges} = await start(t, 'rest-residual-order-and-limit', {
+    namedView: true,
+    localSteps: [
+      {filter: 'amount >= 3'},
+      {assert_rows: {unique_by: ['id']}},
+      {sort: [{id: 'desc'}]},
+      {take: 1},
+    ],
+    response: attempt => ({
+      status: 200,
+      body: JSON.stringify(attempt === 1
+        ? {data: [omitted, first], next_cursor: 'page-2'}
+        : {data: [winner], next_cursor: null}),
+    }),
+  });
+  await expectRun(run, 'succeeded');
+  assert.deepEqual(await run.result('rows').all(), [winner]);
+  assert.deepEqual(exchanges.map(exchange => exchange.path),
+    ['/v1/customers', '/v1/customers?after=page-2']);
 });
 
 test('the public REST Source rejects an oversized second page before a third send', async t => {

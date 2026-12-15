@@ -34,7 +34,7 @@ import {observeNativeUnionRows, observeNativeUnionRowPolicy} from './native-cli-
 import {nativeModelTerminalCases, nativeStandardModelApiModes,
   observeInstalledNativeModel} from './native-cli-model-scenario.mjs';
 import {assertRelationEqualityRows, groupedCountCapacityProgram, groupedCountCapacityRows,
-  relationCountCapacityProgram, relationEqualityCapacityProgram}
+  relationCountCapacityProgram, relationEqualityCapacityProgram, relationExecutionByteCapacityProgram}
   from './fixtures/relation-count-capacity.mjs';
 import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows} from './fixtures/native-workerd-cross-join.mjs';
 
@@ -1775,9 +1775,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     const defaultNumeric = await phase('default-numeric', () => observeNativeDefaultNumericQueries({project, cli: sourceFreeCli}));
     await phase('Native byte refusal finishes cleanup before returning the original error', async () => {
       const file = 'capacity-cleanup.json';
-      // At 990 rows this fits the standard relation row policy. The expanded
-      // text exhausts the run's original byte allowance before the final TAKE.
-      await writeFile(join(project, file), JSON.stringify(relationCountCapacityProgram(8192, undefined, 90)));
+      await writeFile(join(project, file), JSON.stringify(relationExecutionByteCapacityProgram()));
       const refused = await cli(['run', file, '--format', 'json', '--json'], project, 1);
       assert.equal(refused.stdout, '');
       const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
@@ -1840,16 +1838,17 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     });
     await phase('Native JOIN uses byte capacity and honors authored output bounds', async () => {
       const programPath = join(project, 'relation-count-capacity.json');
-      const writeProgram = (width: number, maximum?: number) =>
-        writeFile(programPath, JSON.stringify(relationCountCapacityProgram(width, maximum)));
+      const writeProgram = (program: ReturnType<typeof relationCountCapacityProgram> |
+        ReturnType<typeof relationExecutionByteCapacityProgram>) =>
+        writeFile(programPath, JSON.stringify(program));
       const runArgs = ['run', 'relation-count-capacity.json', '--format', 'json', '--json'];
-      await writeProgram(1);
+      await writeProgram(relationCountCapacityProgram(1));
       const accepted = JSON.parse((await sourceFreeProgramRun('relation-count-capacity.json')).stdout) as NativeRunState;
       assert.equal(accepted.status, 'succeeded');
       assert.deepEqual(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout),
         [{payload: 'x'}]);
-      for (const [width, maximum] of [[8192, undefined], [1, 1000]] as const) {
-        await writeProgram(width, maximum);
+      for (const program of [relationExecutionByteCapacityProgram(), relationCountCapacityProgram(1, 1000)]) {
+        await writeProgram(program);
         const refused = await cli(runArgs, project, 1);
         assert.equal(refused.stdout, '');
         assert.equal(JSON.parse(refused.stderr).code, 'ACTQL_E_EXECUTION_LIMIT');
@@ -2014,8 +2013,12 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       const standardProviderMismatch = requireDependentModel ?
         await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-provider-kind-mismatch'),
           standardApiMode: 'anthropic-messages', mismatchedProviderKind: true}) : undefined;
+      const queryEndpointRefusal = requireDependentModel ?
+        await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-query-endpoint-refusal'),
+          queryEndpoint: true}) : undefined;
       return {...standalone, joined, named, fileEffect, ...(requireModelTerminal ? {terminal} : {}),
-        ...(requireDependentModel ? {dependent, standardProviders, standardProviderFailures, standardProviderMismatch} : {})};
+        ...(requireDependentModel ? {dependent, standardProviders, standardProviderFailures,
+          standardProviderMismatch, queryEndpointRefusal} : {})};
     });
     const journalExhaustion = await phase('journal-exhaustion', async () => observeNativeJournalExhaustion({project: join(root, 'journal-exhaustion'),
       cli, assets: numericAssets, libraries: numericLibraries, environment: env, runtimeWire}));

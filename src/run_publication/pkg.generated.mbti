@@ -1628,6 +1628,8 @@ pub fn seal_run_evidence_value(String, String, Int32, Int32, Int32) -> Result[Ru
 
 pub fn seal_typed_run_evidence_value(String, @canonical_json.CanonicalValue, Int32, Int32, Int32, (Int32) -> Bool) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
+pub fn select_client_run_sample_port(String, String, Bool) -> Result[ClientRunSamplePortSelection, String]
+
 pub fn select_committed_result_read(PublicationContract, PublicationContract, String, Array[PublicationContract]) -> Result[(CommittedResultRead, PublicationContract), DeliveryIssuanceIssue]
 
 pub fn[Original] select_delivery_start(DeliveryStartObservation[Original], (Original) -> Bool raise?) -> DeliveryStartSelection raise?
@@ -1982,6 +1984,11 @@ pub(all) enum ClientRecordedEffectEvidence[Receipts, Value] {
   AppliedReceipts
   MayRemainUnpublished((Receipts) -> Value? raise, (Receipts) -> Bool raise)
 }
+
+type ClientRunSamplePortSelection
+pub fn ClientRunSamplePortSelection::bind_producer(Self, String, String, String) -> Bool
+pub fn ClientRunSamplePortSelection::read_coordinates(Self) -> @json.Json
+pub fn ClientRunSamplePortSelection::view_metadata(Self, @json.Json) -> @json.Json?
 
 pub(all) enum CommittedPublicationAcknowledgement {
   CommitReported
@@ -3173,6 +3180,8 @@ pub fn[T, E] PublicationPublisherPort::admit_physical_commit_result(Self, Public
 pub fn PublicationPublisherPort::check(Self, PublicationContract, PublicationContract, String, PublicationPublisherStage, PublicationContract?) -> Result[Unit, PublicationPublisherIssue]
 pub fn PublicationPublisherPort::check_observed_commit(Self, PublicationContract, PublicationContract, String, PublicationContract, PublicationContract) -> Result[Unit, PublicationPublisherIssue]
 pub fn[T, E] PublicationPublisherPort::drive_commit(Self, PublicationContract, PublicationContract, String, PublicationContract, (PublicationPublisherIssue) -> E, () -> PublicationPublisherPhysicalCommit[T, E], () -> Result[(PublicationContract, PublicationContract, T)?, E]) -> Result[T, E]
+pub fn PublicationPublisherPort::for_retained_effect_capture(Self) -> Self
+pub fn PublicationPublisherPort::reclaims_unpublished_results(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PublicationPublisherStage {

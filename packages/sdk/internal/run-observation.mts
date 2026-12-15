@@ -7,7 +7,8 @@ import {bytesCid, canonicalJson, contentCid} from '../checkpoints.mjs';
 import {captureResponse, freezeInput, structuralKey} from './data.mjs';
 import {ClientError, fail, ownedClientFailure, requestCancellationCause} from './errors.mjs';
 import {createResultFactory} from './result-read.mjs';
-import {createRunObservation} from './client-observation.generated.mjs';
+import {createRunObservation, prepareRunResumeCommand, resolveRunCancellationRevision}
+  from './client-observation.generated.mjs';
 import {defaultOwnerWireRequest, ownerSnapshotChecks, ownerSnapshotMatches, resumeControlOperationRef, snapshotClientRequest, validCancellationAttempt,
   validCancellationLookup, validCancellationRef, validClientBody,
   validOperationAttemptRef, validOwnerObservations, validWireRunPlanViewShape,
@@ -276,15 +277,10 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         return freezeInput(view);
       },
       async prepareResume({operationId, expectedRevision, until}) {
-        if (typeof operationId !== 'string' || !Number.isInteger(expectedRevision) ||
-            (until !== 'step' && until !== 'terminal')) fail('InvalidRunControlCommand');
-        const body = freezeInput({version: 'actql-control-command/0.1', operation: 'resume',
-          run_ref: {...ref}, operation_id: operationId, expected_control_revision: expectedRevision,
-          interval: {until, guards: null}});
-        const command = freezeInput({...body, self_cid: await contentCid(body)});
-        if (!validClientBody('resume-run', {connection: selected.wire, ref, command,
+        const command = prepareRunResumeCommand(ref, operationId, expectedRevision, until);
+        if (command === null || !validClientBody('resume-run', {connection: selected.wire, ref, command,
           maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64})) fail('InvalidRunControlCommand');
-        return command;
+        return freezeInput(command);
       },
       async resume(command, {signal, maxWireBytes = 65536, maxNodes = 10000, maxDepth = 64} = {}) {
         const input = freezeInput(snapshotClientRequest({ref, command, maxWireBytes, maxNodes, maxDepth}) as
@@ -329,22 +325,14 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         attemptId = crypto.randomUUID()} = {}) => {
         const attemptRef = freezeInput({operation: 'cancel', attemptId});
         if (!validOperationAttemptRef(attemptRef)) fail('InvalidOperationAttemptReference');
-        if (!validCancellationRef({...ref, cancelId,
-          expectedRevision: expectedRevision === undefined ? 0 : expectedRevision})) {
-          fail('InvalidCancellationReference');
-        }
-        // A fresh operation may first observe the current control revision.
-        // Replay/lookup must use the revision retained in the original ref.
-        if (expectedRevision === undefined) {
-          const state = await presentObservation(observation.status(signal));
-          if (state.control === undefined) fail('CancellationRevisionUnavailable');
-          expectedRevision = state.control.revision;
-        }
-        const cancelRef = freezeInput({...ref, cancelId, expectedRevision});
-        if (!validCancellationRef(cancelRef)) fail('InvalidCancellationReference');
+        const revision = await resolveRunCancellationRevision(expectedRevision,
+          value => validCancellationRef({...ref, cancelId, expectedRevision: value}),
+          async () => (await presentObservation(observation.status(signal))).control);
+        if (typeof revision !== 'number') fail(revision);
+        const cancelRef = freezeInput({...ref, cancelId, expectedRevision: revision});
         const context = freezeInput({ref: {...ref}, cancelRef, attemptRef});
         let response;
-        try { response = await readControl('cancel', {cancelId, expectedRevision, attemptRef}, signal, context); }
+        try { response = await readControl('cancel', {cancelId, expectedRevision: revision, attemptRef}, signal, context); }
         catch (cause) {
           // Local validation, Client closure and credential failure before
           // dispatch cannot have admitted this cancellation operation.

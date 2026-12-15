@@ -47,7 +47,9 @@ test('original TLS POST, status and gzip pages feed the exact Common Signed64 ca
   assert.equal(result!.rows, 2n); assert.equal(result!.pages, 2); assert.equal(result!.exchanges, 4);
   assert.equal(result!.wireBytes, BigInt(wire.reduce((n, b) => n + b.length, 0)));
   assert.equal(result!.decodedBytes, BigInt(bodies.reduce((n, b) => n + b.length, 0)));
-  assert.equal(ledgerUsageSnapshot(f.row.usage()).transferredBytes, result!.wireBytes);
+  const usage = ledgerUsageSnapshot(f.row.usage());
+  assert.equal(usage.attempts, 1n);
+  assert.equal(usage.transferredBytes, result!.wireBytes);
   assert.ok(ledgerUsageSnapshot(f.row.usage()).reservedRetentionBytes > 0n && ledgerUsageSnapshot(f.row.usage()).reservedExecutionBytes > 0n,
     'transport retirement does not retire the original Host holding');
   assert.deepEqual(f.journal.recover().map(r => r.outcome), Array(4).fill('succeeded'));
@@ -186,6 +188,21 @@ test('Account replacement across a real reply charges original bytes without acc
   assert.equal(f.state.requests.length, 1); f.row.assertNoCapture();
 });
 
+test('bodyless HTTP refusal debits the original BigQuery POST without resend', async t => {
+  const f = await bigqueryHttpsFixture(t);
+  f.state.onRequest = () => ({status: 503, body: Buffer.alloc(0)});
+  await assert.rejects(f.read(), error => {
+    assert.equal((error as ReadFailure).observation.statusCode, 503);
+    return true;
+  });
+  await assert.rejects(f.read(), {code: 'MoonBitHostFailure'});
+  assert.deepEqual(f.state.requests.map(request => request.method), ['POST']);
+  assert.deepEqual(f.journal.recover().map(record => record.outcome), ['failed']);
+  const usage = ledgerUsageSnapshot(f.row.usage());
+  assert.equal(usage.attempts, 1n); assert.equal(usage.transferredBytes, 0n);
+  f.row.assertNoCapture();
+});
+
 test('lost original POST reply retains the same Job and Unknown without resend', async t => {
   const f = await bigqueryHttpsFixture(t);
   f.state.onRequest = (_, request) => { request.socket.destroy(); };
@@ -199,7 +216,9 @@ test('lost original POST reply retains the same Job and Unknown without resend',
   await assert.rejects(f.read(), {code: 'MoonBitHostFailure'});
   assert.equal(f.state.requests.length, 1); assert.equal(f.state.resolutions, 1);
   assert.deepEqual(f.journal.recover().map(r => r.outcome), ['unknown']);
-  assert.equal(ledgerUsageSnapshot(f.row.usage()).transferredBytes, 0n); f.row.assertNoCapture();
+  const usage = ledgerUsageSnapshot(f.row.usage());
+  assert.equal(usage.attempts, 1n); assert.equal(usage.transferredBytes, 0n);
+  f.row.assertNoCapture();
 });
 
 test('accepted RUNNING Job followed by refused GET remains Unknown and cannot resend POST', async t => {

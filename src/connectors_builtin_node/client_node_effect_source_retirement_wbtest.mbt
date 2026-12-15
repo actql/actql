@@ -449,6 +449,13 @@ extern "js" fn effect_retirement_test_file_present(
 extern "js" fn effect_retirement_test_files() -> NodeEffectRetirementFiles = "() => Object.freeze({})"
 
 ///|
+extern "js" fn create_effect_retirement_test_directory(
+  root : String,
+  name : String,
+) -> Unit =
+  #|(root, name) => process.getBuiltinModule('node:fs').mkdirSync(process.getBuiltinModule('node:path').join(root, name))
+
+///|
 extern "js" fn set_effect_retirement_test_payload(
   database : OriginalModelStateTestDatabase,
   key : String,
@@ -1056,7 +1063,8 @@ test "aborted result reclamation returns only an exact unpublished generation's 
       bind_result: Some((_, _, _, _) => panic()),
       effect_source: None,
       effect_dependency_digest: None,
-      allocation_owner: Some((0, allocation)),
+      result_staging: None,
+      allocation_record: Some((0, allocation)),
       replay: Finished,
     }
     if replaced {
@@ -1073,6 +1081,8 @@ test "aborted result reclamation returns only an exact unpublished generation's 
       original,
       effect_retirement_test_files(),
       effect_retirement_test_root(root, false),
+      [],
+      [],
       () => (),
     )
     if replaced {
@@ -1090,6 +1100,108 @@ test "aborted result reclamation returns only an exact unpublished generation's 
       ])
     }
   }
+}
+
+///|
+test "aborted result reclamation retains a replaced directory before the ownership write" {
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let database = open_original_model_state_test_database(
+    root, "fixture", b"Run",
+  )
+  defer close_original_model_state_test_database(database)
+  let seeded = seed_effect_source_reclamation(database)
+  let key = seeded.payload.key
+  let record = seeded.record
+  let request = @payload.publication_payload_record_request(record)
+  @payload.commit_publication_payload_transition(
+    @payload.prepare_publication_payload_reserved(record).unwrap(),
+    true,
+  ).unwrap()
+  |> ignore
+  @payload.commit_publication_payload_transition(
+    @payload.prepare_publication_payload_writing(record).unwrap(),
+    true,
+  ).unwrap()
+  |> ignore
+  set_effect_retirement_test_payload(
+    database,
+    key,
+    @payload.publication_payload_record_revision(record),
+    @utf8.encode(
+      @payload.publication_payload_record_durable_json(record).unwrap(),
+    ),
+  )
+  let name = @payload.prepare_publication_payload_allocation_name(request, 1L)
+  let allocation = @payload.encode_publication_payload_allocation(name, None)
+  add_original_model_state_test_row(
+    database,
+    @payload.publication_payload_allocation_namespace(),
+    key,
+    allocation,
+  )
+  let original : ClientNodeValuesResultPayload = {
+    request,
+    record,
+    confirm_digest: _ => panic(),
+    start_replay: () => panic(),
+    bind_result: Some((_, _, _, _) => panic()),
+    effect_source: None,
+    effect_dependency_digest: None,
+    result_staging: None,
+    allocation_record: Some((0, allocation)),
+    replay: Pending,
+  }
+  create_effect_retirement_test_directory(root, name)
+  let directory = effect_retirement_test_root(root, false)
+  let identity = observed_effect_retirement_generation(
+    directory,
+    name,
+    is_directory=true,
+  ).unwrap()
+  let device = @publication_host.client_journal_physical_split_word64(
+    identity.device,
+  )
+  let inode = @publication_host.client_journal_physical_split_word64(
+    identity.inode,
+  )
+  preserve_effect_retirement_test_file(root, name)
+  create_effect_retirement_test_directory(root, name)
+  let replacement = observed_effect_retirement_generation(
+    directory,
+    name,
+    is_directory=true,
+  ).unwrap()
+  assert_true(replacement != identity)
+  let journal = original_model_state_test_journal(
+    database,
+    bind_original_model_state_test_points(database),
+    "",
+  )
+  assert_true(
+    client_reclaim_node_aborted_result_payload(
+      journal,
+      original,
+      effect_retirement_test_files(),
+      directory,
+      [
+        device.low.to_double(),
+        device.high.to_double(),
+        inode.low.to_double(),
+        inode.high.to_double(),
+      ],
+      [],
+      () => (),
+    )
+    is Err(_),
+  )
+  assert_eq(
+    observed_effect_retirement_generation(directory, name, is_directory=true),
+    Some(replacement),
+  )
+  assert_eq(original_model_state_test_footprint(database)[1:].to_owned(), [
+    1, 1, 742,
+  ])
 }
 
 ///|

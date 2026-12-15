@@ -106,7 +106,6 @@ type PublisherAdmission<Original> = (original: Original, store: object, request:
   authorize: (stage: string, namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
     requestCid: string, indexCid?: string) => boolean) => unknown;
 type BindPayloadStorage = ReturnType<Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>['bindPayloadStorage']>;
-type PayloadAllocation = Awaited<ReturnType<ReturnType<BindPayloadStorage>['allocate']>>;
 type PayloadRequestArguments = [
   output: object, publisher: object, request: object, attempt: object,
   definition: object, invocation: object, retention: object, authority: string,
@@ -219,8 +218,9 @@ type Runtime = Readonly<{
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
     read: PublicationRead, current: () => boolean): unknown;
   clientReadNodeValuesSdkResultDescription(store: object, journal: ScopedFacts,
+    installedNamespace: string, installedAuthority: string, currentAuthority: () => string,
     namespace: string, scope: string, definition: string, resultName: string, principal: string, purpose: string,
-    attemptId: string, format: string, policy: object, observeAccount: () => unknown,
+    attemptId: string, format: string, readPolicy: () => unknown, observeAccount: () => unknown,
     fundBody: SavedFunding['body'], fundSubmission: SavedFunding['submission'], fundRun: SavedFunding['run'],
     fundConstruction: SavedFunding['construction'], fundNested: SavedFunding['nested'], cancelled: () => boolean,
     cancelCause: () => unknown, now: () => string, maximumBytes: bigint, contractWireBytes: number, contractNodes: number,
@@ -384,22 +384,6 @@ export function bindNodeValuesPublicationInstallation(
     }};
   }
 
-  async function finishNewPayload<Sealed>(payload: ReturnType<BindPayloadStorage>,
-      seal: (file: ReturnType<PayloadAllocation['acquireFile']>) => Promise<Sealed>) {
-    payload.reserveCapacity();
-    payload.saveReserved();
-    payload.startWriting();
-    const file = (await payload.allocate()).acquireFile();
-    return seal(file);
-  }
-
-  async function writePayload<Sealed>(bindStorage: BindPayloadStorage, original: object,
-      initial: Parameters<BindPayloadStorage>[1], seal: (file: ReturnType<PayloadAllocation['acquireFile']>) => Promise<Sealed>) {
-    const payload = bindStorage(original, initial);
-    if (payload.saveIntent() !== undefined) throw new TypeError('InvalidClientNodeValuesResultPayload');
-    return finishNewPayload(payload, seal);
-  }
-
   function sealResultPayload({request, attempt, control}: PublisherContext, port: object,
       assertCurrent: () => undefined, commitEntered: () => boolean) {
     const enteredOutputs = new WeakSet<object>();
@@ -439,7 +423,9 @@ export function bindNodeValuesPublicationInstallation(
       signal?.throwIfAborted();
       assertCurrent();
       enteredOutputs.add(output);
-      const sealed = await writePayload(bindStorage, selected, initial, file => file.sealResult(limits, signal));
+      const payload = bindStorage(selected, initial);
+      if (payload.saveIntent() !== undefined) throw new TypeError('InvalidClientNodeValuesResultPayload');
+      const sealed = await payload.writeResult(limits, signal);
       signal?.throwIfAborted();
       assertCurrent();
       return sealed;
@@ -580,7 +566,7 @@ export function bindNodeValuesPublicationInstallation(
           if (initial === undefined) throw new TypeError('InvalidClientNodeEffectDependencyPayload');
           const payload = bindStorage(original, initial);
           const reuse = payload.saveIntent('effectDependency');
-          const sealed = reuse === undefined ? await finishNewPayload(payload, file => file.sealEffectSource()) : await reuse();
+          const sealed = reuse === undefined ? await payload.writeEffectSource() : await reuse();
           signal?.throwIfAborted();
           assertCurrent();
           return sealed;
@@ -604,7 +590,7 @@ export function bindNodeValuesPublicationInstallation(
           if (initial === undefined) throw new TypeError('InvalidClientNodeEffectSourcePayload');
           const payload = bindStorage(original, initial);
           const reuse = payload.saveIntent();
-          const sealed = reuse === undefined ? await finishNewPayload(payload, file => file.sealEffectSource()) : await reuse();
+          const sealed = reuse === undefined ? await payload.writeEffectSource() : await reuse();
           signal?.throwIfAborted();
           assertCurrent();
           return sealed;
@@ -677,14 +663,10 @@ export function bindNodeValuesPublicationInstallation(
       operation: WireLimits & Readonly<{
         resultName: string; principalId: string; purpose: string; attemptId: string; format: string;
       }>, limits: WireLimits, maximumBytes: number, now: () => string, cancelCause: () => unknown): string {
-      if (ref.namespaceId !== namespace || savedAuthorityInScope() !== authority) {
-        throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
-      }
-      const policy = journalInstallation.policy?.original;
-      if (policy === undefined) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       const value = runtime.clientReadNodeValuesSdkResultDescription(original, scopedJournal,
-        ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, operation.resultName,
-        operation.principalId, operation.purpose, operation.attemptId, operation.format, policy, observeAccount,
+        namespace, authority, savedAuthorityInScope, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid,
+        operation.resultName, operation.principalId, operation.purpose, operation.attemptId, operation.format,
+        () => journalInstallation.policy?.original, observeAccount,
         fund.body, fund.submission, fund.run, fund.construction, fund.nested, cancelled, cancelCause, now,
         BigInt(maximumBytes), limits.maxWireBytes, limits.maxNodes, limits.maxDepth,
         operation.maxWireBytes, operation.maxNodes, operation.maxDepth);

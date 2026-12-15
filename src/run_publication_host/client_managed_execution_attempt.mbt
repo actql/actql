@@ -1,10 +1,19 @@
 ///|
+pub struct ClientAttemptOriginalStep {
+  ordinal : Int32
+  id : String
+}
+
+///|
 /// Index the original compiler Step IDs once in their original order.
 pub fn client_managed_execution_attempt_steps(
   graph : @strategy.CheckedDAG,
   original_plan : @canonical.CanonicalValue?,
   fund : (Int32, Int32) -> Bool,
-) -> Result[Array[Array[String]], ClientRunExecutionDecisionIssue] {
+) -> Result[
+  Array[Array[ClientAttemptOriginalStep]],
+  ClientRunExecutionDecisionIssue,
+] {
   let task_count = @strategy.graph_task_count(graph)
   let steps = original_plan
     .bind(plan => @canonical.object_field(plan, "logical_map"))
@@ -16,7 +25,10 @@ pub fn client_managed_execution_attempt_steps(
   if !fund(task_count, step_count) {
     return Err(CapacityExceeded)
   }
-  let by_task : Array[Array[String]] = Array::makei(task_count, _ => [])
+  let by_task : Array[Array[ClientAttemptOriginalStep]] = Array::makei(
+    task_count,
+    _ => [],
+  )
   try {
     if steps is Some(Array(items)) {
       for index in 0..<step_count {
@@ -31,7 +43,10 @@ pub fn client_managed_execution_attempt_steps(
           if @strategy.graph_stage_operation_task(graph, stage, operation)
             is Some(task) &&
             @strategy.graph_task_unit_index(graph, task) == Some(stage) {
-            by_task[task].push(explanation_original_text(step, "step_id"))
+            by_task[task].push({
+              ordinal: operation,
+              id: explanation_original_text(step, "step_id"),
+            })
           }
         }
       }
@@ -48,16 +63,27 @@ pub fn client_managed_execution_attempt_steps(
 pub fn client_managed_execution_attempt_wire(
   task : Int32,
   attempt : Int32,
-  decision : @strategy.StrategyRevision,
-  logical_step_ids : ArrayView[String],
+  decision : @strategy.CapturedExecutionDecision,
+  logical_steps : ArrayView[ClientAttemptOriginalStep],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   fund_output~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientRunExecutionDecisionIssue] {
-  guard @strategy.strategy_managed_registration_key(decision, task)
-    is Some(registration) else {
-    return Err(ForeignOriginal)
+  let (registration, revision, placement, pushdown) = match decision {
+    ManagedCompute(placement) => {
+      guard @strategy.strategy_managed_registration_key(placement, task)
+        is Some(registration) else {
+        return Err(ForeignOriginal)
+      }
+      (
+        registration,
+        @strategy.strategy_revision_number(placement),
+        Some(placement),
+        None,
+      )
+    }
+    OrderedSource(source) => (source.registration, 0, None, Some(source.steps))
   }
   encode_client_execution_decision(
     max_bytes,
@@ -65,7 +91,8 @@ pub fn client_managed_execution_attempt_wire(
     max_depth,
     writer => {
       emit_managed_execution_attempt(
-        writer, task, attempt, decision, registration, logical_step_ids,
+        writer, task, attempt, revision, registration, logical_steps, placement,
+        pushdown,
       )
     },
     fund_output,
@@ -77,12 +104,12 @@ fn emit_managed_execution_attempt(
   writer : @encode.Writer,
   task : Int32,
   attempt : Int32,
-  decision : @strategy.StrategyRevision,
+  revision : Int32,
   registration : String,
-  logical_step_ids : ArrayView[String],
+  logical_steps : ArrayView[ClientAttemptOriginalStep],
+  placement : @strategy.StrategyRevision?,
+  source_pushdown : ArrayView[@environment.SourcePushdownStepDecision]?,
 ) -> Unit raise @encode.EncodeFailure {
-  let peaks = @strategy.strategy_task_resource_peaks(decision, task)
-  let assessment = @strategy.strategy_assessment(decision)
   @encode.begin_object(writer)
   @encode.key(writer, "attempt")
   @encode.number_value(writer, attempt.to_double())
@@ -94,6 +121,47 @@ fn emit_managed_execution_attempt(
   @encode.key(writer, "state")
   @encode.string_value(writer, "selected")
   @encode.end_object(writer)
+  if placement is Some(decision) {
+    emit_managed_execution_exclusions(writer, decision)
+  }
+  @encode.end_array(writer)
+  @encode.key(writer, "logical_step_ids")
+  @encode.begin_array(writer)
+  for step in logical_steps {
+    @encode.string_value(writer, step.id)
+  }
+  @encode.end_array(writer)
+  @encode.key(writer, "quantities")
+  @encode.begin_array(writer)
+  if placement is Some(decision) {
+    emit_managed_execution_quantities(writer, task, decision)
+  }
+  @encode.end_array(writer)
+  @encode.key(writer, "site")
+  @encode.string_value(writer, "local")
+  if source_pushdown is Some(steps) && steps.length() > 0 {
+    @encode.key(writer, "source_pushdown")
+    emit_client_source_pushdown_steps(writer, steps, ordinal => {
+      for step in logical_steps {
+        if step.ordinal == ordinal {
+          return Some(step.id)
+        }
+      }
+      None
+    })
+  }
+  @encode.key(writer, "strategy_revision")
+  @encode.number_value(writer, revision.to_double())
+  @encode.key(writer, "task")
+  @encode.number_value(writer, task.to_double())
+  @encode.end_object(writer)
+}
+
+///|
+fn emit_managed_execution_exclusions(
+  writer : @encode.Writer,
+  decision : @strategy.StrategyRevision,
+) -> Unit raise @encode.EncodeFailure {
   for excluded in @strategy.strategy_managed_exclusions(decision) {
     @encode.begin_object(writer)
     @encode.key(writer, "reason")
@@ -110,15 +178,16 @@ fn emit_managed_execution_attempt(
     @encode.string_value(writer, "excluded")
     @encode.end_object(writer)
   }
-  @encode.end_array(writer)
-  @encode.key(writer, "logical_step_ids")
-  @encode.begin_array(writer)
-  for id in logical_step_ids {
-    @encode.string_value(writer, id)
-  }
-  @encode.end_array(writer)
-  @encode.key(writer, "quantities")
-  @encode.begin_array(writer)
+}
+
+///|
+fn emit_managed_execution_quantities(
+  writer : @encode.Writer,
+  task : Int32,
+  decision : @strategy.StrategyRevision,
+) -> Unit raise @encode.EncodeFailure {
+  let peaks = @strategy.strategy_task_resource_peaks(decision, task)
+  let assessment = @strategy.strategy_assessment(decision)
   emit_managed_execution_quantity(
     writer,
     "memory_peak",
@@ -140,17 +209,6 @@ fn emit_managed_execution_attempt(
     "admitted_capacity",
     Some(assessment.execution_bytes),
   )
-  @encode.end_array(writer)
-  @encode.key(writer, "site")
-  @encode.string_value(writer, "local")
-  @encode.key(writer, "strategy_revision")
-  @encode.number_value(
-    writer,
-    @strategy.strategy_revision_number(decision).to_double(),
-  )
-  @encode.key(writer, "task")
-  @encode.number_value(writer, task.to_double())
-  @encode.end_object(writer)
 }
 
 ///|
@@ -199,9 +257,9 @@ pub fn client_managed_execution_attempt_step_inventory(
   steps : Int32,
 ) -> Int64? {
   @execution.preparation_representation_cost({
-    record_headers: 2L + 3L * tasks.to_int64(),
-    reference_slots: tasks.to_int64() + 3L * steps.to_int64(),
-    scalar_words: 2L + 2L * tasks.to_int64(),
+    record_headers: 2L + 3L * tasks.to_int64() + steps.to_int64(),
+    reference_slots: tasks.to_int64() + 4L * steps.to_int64(),
+    scalar_words: 2L + 2L * tasks.to_int64() + steps.to_int64(),
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   })

@@ -124,6 +124,65 @@ fn retained_cancellation_references(
 }
 
 ///|
+fn cancellation_unknown_lookup_wire(
+  identity : ClientCancellationIdentity,
+) -> String {
+  let (_, cancel_ref) = retained_cancellation_references(identity)
+  let view : Json = { "kind": "unknown", "cancelRef": cancel_ref }
+  view.stringify()
+}
+
+///|
+/// Project unresolved history for an already selected cancellation Run.
+pub fn client_cancellation_unknown_lookup_wire(
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_definition_cid : String,
+  cancel_id : String,
+  expected_revision : Int32,
+) -> String {
+  cancellation_unknown_lookup_wire({
+    namespace_id,
+    authority_scope_cid,
+    run_definition_cid,
+    cancel_id,
+    expected_revision,
+  })
+}
+
+///|
+/// Read-only cancellation evidence for the Native command presentation.
+pub fn client_cancellation_observation_fields(
+  reference : Json,
+  cancel_ref : Json,
+  kind : String,
+  observed : ClientCancellationJournalEncoding?,
+) -> Map[String, Json] {
+  let fields : Map[String, Json] = {
+    "kind": Json::string(kind),
+    "ref": reference,
+    "cancelRef": cancel_ref,
+  }
+  match observed {
+    None => fields["history"] = Json::string("unresolved")
+    Some(record) => {
+      fields["history"] = Json::string("retained")
+      fields["action"] = Json::string(
+        match record.action {
+          AcceptCancellation => "accepted"
+          AlreadyRequested => "already_requested"
+          AlreadyTerminal => "already_terminal"
+        },
+      )
+      fields["recordedControlRevision"] = Json::string(
+        record.observed_revision.to_string(),
+      )
+    }
+  }
+  fields
+}
+
+///|
 fn retained_cancellation_receipt_wire(
   run_ref : Json,
   cancel_ref : Json,
@@ -157,10 +216,7 @@ pub fn read_retained_client_cancellation_lookup_wire(
   let (run_ref, cancel_ref) = retained_cancellation_references(identity)
   try {
     match (outcome_wire, outcome_cid) {
-      (None, None) => {
-        let view : Json = { "kind": "unknown", "cancelRef": cancel_ref }
-        Some(view.stringify())
-      }
+      (None, None) => Some(cancellation_unknown_lookup_wire(identity))
       (Some(wire), Some(cid)) if wire.length() <= 4096 => {
         let bytes = @utf8.encode(wire)
         guard bytes.length() <= 4096 &&

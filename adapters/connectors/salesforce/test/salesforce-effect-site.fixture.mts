@@ -30,6 +30,7 @@ type FixtureOptions = Pick<SiteOptions, 'commonMoon' | 'salesforceMoon' | 'resol
   writeOperation?: string; authorization?: FixtureAuthorization; extraObjects?: string[];
   idSortable?: boolean; storedOrder?: number[]; optionalText?: boolean; temporalFields?: boolean;
   patchFields?: string[]; numberFields?: boolean; numberNativeType?: string;
+  integerFilters?: Readonly<Record<string, boolean>>;
   multiPicklistFields?: boolean; geolocationFields?: boolean; addressFields?: boolean;
   addressCodes?: boolean; addressCustom?: boolean; connectorId?: string;
   queryFailureStatus?: number; queryFailureOnRequest?: number; storedRecords?: ProviderRecord[];
@@ -129,6 +130,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
   numberFields = false,
   // Original Describe native kind; the default Number fixture is unchanged.
   numberNativeType = 'double',
+  integerFilters = {},
   // Original multi-select text; no post-install metadata mutation.
   multiPicklistFields = false,
   // Original compound association and digit metadata; components stay writable.
@@ -280,10 +282,14 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
       // acquisition query without a limit.
       const soql = decodeURIComponent(request.url.slice(
         `${prefix}query?q=`.length));
+      const parts = soql.split(' WHERE ');
+      const filters = parts[1]?.split(' AND ').map(condition =>
+        /^([A-Za-z_][A-Za-z0-9_]*) (=|<=|<|>=|>) (-?[0-9]+)$/u.exec(condition)) ?? [];
       const match =
         /^SELECT ([A-Za-z_,]+) FROM ([A-Za-z_][A-Za-z_0-9]*)( ORDER BY Id)?(?: LIMIT ([0-9]+))?$/u
-          .exec(soql);
-      if (match === null || !writable.includes(match[2])) {
+          .exec(parts[0]);
+      if (match === null || !writable.includes(match[2]) || parts.length > 2 ||
+          filters.some(filter => filter === null || integerFilters[filter[1]] !== true)) {
         response.writeHead(400, {'content-type': 'application/json'});
         response.end('[{"errorCode":"MALFORMED_QUERY"}]');
         return;
@@ -298,8 +304,23 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
         Name: `record-${index}`, External_Key__c: `key-${index}`,
         ...(temporalFields ? temporalValues[index as keyof typeof temporalValues] : {}),
         ...(numberFields ? numberValues[index as keyof typeof numberValues] : {})}));
-      const records = stored.slice(0, match[4] === undefined
-        ? stored.length : Number(match[4])).map(record =>
+      const selected = stored.filter(record => filters.every(filter => {
+        assert.ok(filter);
+        const [, name, comparison, literal] = filter;
+        const value = record[name], threshold = Number(literal);
+        assert.equal(typeof value, 'number');
+        const number = value as number;
+        switch (comparison) {
+          case '=': return number === threshold;
+          case '<': return number < threshold;
+          case '<=': return number <= threshold;
+          case '>': return number > threshold;
+          case '>=': return number >= threshold;
+          default: return assert.fail(comparison);
+        }
+      }));
+      const records = selected.slice(0, match[4] === undefined
+        ? selected.length : Number(match[4])).map(record =>
         Object.fromEntries([['attributes', {type: match[2]}],
           ...match[1].split(',').map(name => [name, record[name] ?? null])]));
       response.writeHead(200, {'content-type': 'application/json'});
@@ -362,6 +383,8 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
           ...(optionalText ? [{name: 'Optional_Text__c', type: 'string',
             nillable: true, defaultedOnCreate: false, createable: true,
             updateable: true}] : []),
+          ...Object.entries(integerFilters).map(([name, filterable]) =>
+            ({name, type: 'int', nillable: false, filterable})),
           ...(numberFields ? [
             {name: 'Amount__c', type: numberNativeType, precision: 15, scale: 2,
               nillable: true, defaultedOnCreate: false, createable: true,

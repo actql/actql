@@ -203,12 +203,45 @@ fn retained_explanation_decisions_match(
       return false
     }
     attempts.insert(point)
+    let pushdown = @canonical.object_field(decision.value, "source_pushdown")
+    let mut attempt_step_ids : Set[String]? = None
+    if pushdown is Some(_) {
+      attempt_step_ids = Some(Set([]))
+    }
     for index in 0..<@canonical.array_count(logical_steps) {
       guard @canonical.array_at(logical_steps, index) is Some(String(id)) &&
         (facts is None || step_ids.contains(id)) else {
         return false
       }
+      if attempt_step_ids is Some(ids) {
+        ids.insert(id)
+      }
     }
+    if pushdown is Some(items) &&
+      attempt_step_ids is Some(ids) &&
+      !explanation_pushdown_steps_match(items, id => ids.contains(id)) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Pushdown augments the explanation without replacing the checked Step map.
+fn explanation_pushdown_steps_match(
+  value : @canonical.CanonicalValue,
+  original_step : (String) -> Bool,
+) -> Bool {
+  guard value is Array(items) else { return false }
+  let seen : Set[String] = Set([])
+  for index in 0..<@canonical.array_count(items) {
+    let item = @canonical.array_at(items, index).unwrap()
+    guard @canonical.object_field(item, "step_id") is Some(String(id)) &&
+      original_step(id) &&
+      !seen.contains(id) else {
+      return false
+    }
+    seen.insert(id)
   }
   true
 }

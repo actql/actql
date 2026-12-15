@@ -307,6 +307,17 @@ pub fn row_input_acquisition_columns(
 }
 
 ///|
+pub fn row_input_acquisition_registration(
+  value : RowInputAcquisition,
+) -> String {
+  @connector.capability_registration_selection_key(
+    @planning.acquisition_candidate_registration(
+      @planning.acquisition_choice_candidate(value.choice),
+    ),
+  )
+}
+
+///|
 pub fn row_input_acquisition_is_listing(value : RowInputAcquisition) -> Bool {
   value.preparation.file_listing is Some(_)
 }
@@ -726,6 +737,15 @@ pub fn check_row_input_compute_binding(
       )
     ) else {
     return Err(InvalidState)
+  }
+  if physical.retained_companion is Some(companion) {
+    if companion.dag is Some((binding, owner_task)) {
+      if !physical_equal(binding, dag) || task != owner_task {
+        return Err(InvalidState)
+      }
+    } else {
+      companion.dag = Some((dag, task))
+    }
   }
   Ok(())
 }

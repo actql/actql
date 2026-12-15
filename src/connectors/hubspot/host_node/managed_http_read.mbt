@@ -3,7 +3,7 @@ pub struct HubSpotManagedHttpRead {
   budget : @http.HttpReadBudget
   selected : FixedArray[String]
   object_type : String
-  object_path : String
+  object_segment : String
   schema_path : String
   metadata_limits : @catalog.PropertyLimits
   mut started : Bool
@@ -61,7 +61,7 @@ pub fn hubspot_open_managed_http_read(
     ),
     selected,
     object_type,
-    object_path: "/crm/v3/objects/" + hubspot_path_segment(object_type),
+    object_segment: hubspot_path_segment(object_type),
     schema_path: hubspot_http_properties_path(object_type),
     metadata_limits: {
       max_bytes,
@@ -234,33 +234,13 @@ fn budget_error(issue : @http.HttpReadBudgetIssue) -> JsHubSpotHttpValue {
 }
 
 ///|
-fn hubspot_object_page_query(
-  read : HubSpotManagedHttpRead,
-  page_rows : Int32,
-  cursor : String?,
-) -> FixedArray[JsHubSpotHttpValue] {
-  let query = [
-    hubspot_query_pair("archived", "false"),
-    hubspot_query_pair("limit", page_rows.to_string()),
-    hubspot_query_pair(
-      "properties",
-      Array::from_fixed_array(read.selected).join(","),
-    ),
-  ]
-  if cursor is Some(cursor) {
-    query.push(hubspot_query_pair("after", cursor))
-  }
-  FixedArray::from_array(query[:])
-}
-
-///|
 async fn run_hubspot_managed_http(
   read : HubSpotManagedHttpRead,
   receive : (String, Bool, Int32, Int32, JsHubSpotHttpValue) -> @js_async.Promise[
     JsHubSpotHttpValue,
   ],
   consume_metadata : () -> @js_async.Promise[JsHubSpotHttpValue],
-  consume_rows : (String) -> @js_async.Promise[JsHubSpotHttpValue],
+  consume_rows : (String, Int32) -> @js_async.Promise[JsHubSpotHttpValue],
   check_current : () -> @js_async.Promise[JsHubSpotHttpValue],
 ) -> Result[JsHubSpotHttpValue, JsHubSpotHttpValue] {
   if read.started {
@@ -283,21 +263,21 @@ async fn run_hubspot_managed_http(
       Err(issue) => Err(budget_error(issue))
     }
   }
-  let observe_metadata = async fn(operation, path) {
-    match
-      send(operation, true, 0, hubspot_http_request("GET", path, [], "", false)) {
+  let observe_metadata = async fn(operation, request) {
+    match send(operation, true, 0, request) {
       Err(error) => return Err(error)
       Ok(_) => ()
     }
     await_hubspot_http(consume_metadata)
   }
   match
-    observe_metadata("hubspot:account:details", "/account-info/v3/details") {
+    observe_metadata("hubspot:account:details", hubspot_http_account_request()) {
     Err(error) => return Err(error)
     Ok(_) => ()
   }
   let properties_operation = "hubspot:properties:read"
-  match observe_metadata(properties_operation, read.schema_path) {
+  let properties = () => hubspot_http_properties_request(read.object_type)
+  match observe_metadata(properties_operation, properties()) {
     Err(error) => return Err(error)
     Ok(_) => ()
   }
@@ -305,10 +285,13 @@ async fn run_hubspot_managed_http(
     @http.drive_bounded_http_read_pages(
       read.budget,
       async fn(page_rows, cursor) {
-        let request = hubspot_http_request(
-          "GET",
-          read.object_path,
-          hubspot_object_page_query(read, page_rows, cursor),
+        let request = hubspot_declared_http_request(
+          object_list_http_read(
+            read.object_segment,
+            page_rows.to_string(),
+            Array::from_fixed_array(read.selected).join(","),
+            cursor,
+          ),
           "",
           false,
         )
@@ -319,7 +302,12 @@ async fn run_hubspot_managed_http(
       page => @catalog.object_page_row_count(page.0),
       page => page.0.next_after,
       async fn(page) {
-        let consume = () => consume_rows(hubspot_http_page_wire(page.1))
+        let consume = () => {
+          consume_rows(
+            hubspot_http_page_wire(page.1),
+            @catalog.object_page_row_count(page.0),
+          )
+        }
         await_hubspot_http(consume).map(_ => ())
       },
       budget_error,
@@ -327,7 +315,7 @@ async fn run_hubspot_managed_http(
     Err(error) => return Err(error)
     Ok(_) => ()
   }
-  match observe_metadata(properties_operation, read.schema_path) {
+  match observe_metadata(properties_operation, properties()) {
     Err(error) => return Err(error)
     Ok(_) => ()
   }
@@ -342,7 +330,7 @@ pub fn hubspot_run_managed_http_read(
     JsHubSpotHttpValue,
   ],
   consume_metadata : () -> @js_async.Promise[JsHubSpotHttpValue],
-  consume_rows : (String) -> @js_async.Promise[JsHubSpotHttpValue],
+  consume_rows : (String, Int32) -> @js_async.Promise[JsHubSpotHttpValue],
   check_current : () -> @js_async.Promise[JsHubSpotHttpValue],
 ) -> @js_async.Promise[JsHubSpotHttpValue] {
   @js_async.Promise::from_async(() => {

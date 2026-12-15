@@ -10,7 +10,9 @@ import {
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
   "actql/actql/physical_cost",
+  "actql/actql/pipeline_check_context",
   "actql/actql/query_planning",
+  "actql/actql/sourceview_resolution",
   "moonbitlang/core/debug",
 }
 
@@ -38,6 +40,8 @@ pub fn broad_captured_source(DuckDBQueryIssuer, DuckDBBroadAttempt, DuckDBBroadO
 pub fn capture_duckdb_broad_query(DuckDBQueryIssuer, DuckDBBroadAttempt, DuckDBBroadRecords, @query_planning.QueryEvidenceLimits) -> Result[DuckDBBroadObservation, DuckDBEvidenceIssue]
 
 pub fn capture_duckdb_native_query(DuckDBNativeIssuer, DuckDBNativeAttempt, DuckDBNativeRecords, @query_planning.QueryEvidenceLimits) -> Result[DuckDBNativeObservation, DuckDBEvidenceIssue]
+
+pub fn capture_duckdb_ordered_source(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @execution_relation.CompletionPreparation, @adapter.NativeSourceOrder, @execution_relation.SuppliedRelationRead, @execution_relation.AdmittedOutputRows, @execution_relation.RowWireLimits, Int32, Int32, Int32, () -> Bool, registration? : String?) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
 
 pub fn cleanup_duckdb_broad_residual(DuckDBBroadAttempt) -> Result[Bool, @connector_sdk.FixedComputeIssue]
 

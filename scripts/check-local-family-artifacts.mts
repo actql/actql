@@ -10,6 +10,7 @@ import process from 'node:process';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {productionPackageImports} from './source-dependency-closure.mjs';
+import {initialControlPackage} from './client-bridge-mirrors.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const moduleName = 'actql/actql';
@@ -78,6 +79,10 @@ const configurations: Configuration[] = [{
   entry: `${moduleName}/connectors_builtin_node_rela`,
   forbidden: ['sga', 'tea', 'veca'],
 }, {
+  name: 'initial-control',
+  entry: `${moduleName}/${initialControlPackage}`,
+  forbidden: ['sga', 'tea', 'veca'],
+}, {
   name: 'sga',
   entry: `${moduleName}/local_sga_provider`,
   forbidden: ['tea', 'veca'],
@@ -124,6 +129,7 @@ const build = spawnSync(moon, [
   '--deny-warn',
   'src/connectors_builtin_node',
   'src/connectors_builtin_node_rela',
+  'src/' + initialControlPackage,
   'src/local_sga_provider',
   'src/local_tea_provider',
   'src/local_veca_provider',
@@ -156,6 +162,8 @@ const artifacts = new Map([
     '_build/js/release/build/connectors_builtin_node_rela/',
     'connectors_builtin_node_rela.js',
   )],
+  ['initial-control', path.join(root,
+    '_build/js/release/build', initialControlPackage, initialControlPackage + '.js')],
   ['sga', artifactFor('local_sga_provider')],
   ['tea', artifactFor('local_tea_provider')],
   ['veca', artifactFor('local_veca_provider')],

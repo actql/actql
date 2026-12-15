@@ -366,7 +366,7 @@ pub fn ClientEffectCaptureOriginal::install_publisher(
     read_account,
     current,
     fact => fact.stage == "request" && authorize(fact),
-  )
+  ).map(@publication.PublicationPublisherPort::for_retained_effect_capture)
 }
 
 ///|

@@ -24,7 +24,7 @@ import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures
 import {callHttpsCredentialResource,openHttpsCredentialBinding,closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 import {signRemoteCredentialGrant} from '../../../site-node/remote-credential-signature.mjs';
-import {prepareCalendarListPages, CALENDAR_LIST_OPERATION} from '../site/calendar-list-read.mjs';
+import {prepareCalendarListPages} from '../site/calendar-list-read.mjs';
 
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {CalendarListBindings, CalendarListLimits, CalendarListProjection} from '../site/calendar-list-read.mjs';
@@ -32,6 +32,7 @@ import type {remoteCredentialControl} from '../../../host-common/remote-credenti
 
 type AccountRuntime = NonNullable<NonNullable<Parameters<typeof createAuthorizationGate>[0]>['runtime']>;
 type CalendarCredentialControl = ReturnType<typeof remoteCredentialControl>;
+const CALENDAR_LIST_OPERATION = 'calendar:calendars:list';
 
 // Only the existing Common methods used by the Calendar RowRun fixture.
 // Nominal results go back through the original Common checks.

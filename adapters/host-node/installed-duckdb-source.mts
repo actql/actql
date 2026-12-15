@@ -2,6 +2,7 @@
 // source; they cannot provide a file path, account grant, or transport policy.
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {setImmediate as yieldEventLoop} from 'node:timers/promises';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {startInstalledRowRun} from './installed-row-run.mjs';
@@ -44,11 +45,22 @@ type Runtime = CaptureInput['moon'] & Readonly<{
   clientProgramRowSourceBeginWithPageLimits(run: unknown, maxBytes: number,
     maxNodes: number, maxDepth: number, maxPageRows: number, maxCaptureRows: number,
     referenceIssuer?: unknown): unknown;
+  clientProgramDuckDBStaticSourceOrder?(capacity: unknown, schema: string, table: string,
+    sqlBytes: number, work: number): unknown;
   clientProgramDuckDBWholeSourceSql(capacity: unknown, schema: string, table: string, maxBytes: number): unknown;
   clientProgramWholeSourceBorrowResponses(run: unknown, acquisition: unknown): unknown;
   clientProgramRowSourceBindResponseCleanup(borrow: unknown, cleanup: () => boolean): unknown;
   clientProgramDuckDBWholeSourceAcceptPage(run: unknown, acquisition: unknown, charge: unknown,
     fields: string, columns: string, rows: number): unknown;
+  clientProgramPrepareDuckDBOrderedRead(prepared: unknown, run: unknown, capacity: unknown,
+    schema: string, table: string, maxSqlBytes: number, wholeRows: number, wholeCells: bigint,
+    usedBytes: bigint, maxRows: number, maxCells: bigint, maxBytes: bigint,
+    headerBytes: bigint, widestRowBytes: bigint): unknown;
+  clientProgramDuckDBOrderedStatement(read: unknown): string;
+  clientProgramAcceptDuckDBOrderedPage(read: unknown, charge: unknown,
+    fields: string, columns: string, rows: number): unknown;
+  clientProgramFinishDuckDBOrderedRead(read: unknown, original: unknown): unknown;
+  clientProgramDrainDuckDBOrderedRead(read: unknown, yieldTurn: () => Promise<void>): Promise<unknown>;
   clientProgramDuckDBWholeSourceBeginTransport(borrow: unknown): unknown;
   clientProgramRowSourceConsumeObservationCharge(run: unknown, charge: unknown): unknown;
   clientProgramDuckDBWholeSourceChargeResponse(run: unknown, bytes: bigint): unknown;
@@ -175,7 +187,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
   const prepareWholeLimits = () => {
     if (wholeLimits !== undefined) return wholeLimits;
     const bounds = profile.wholeSourceTransportLimits;
-    wholePhysical = computePhysicalCapacity(bounds);
+    wholePhysical = computePhysicalCapacity(bounds, moon);
     const maxPageDepth = moon.clientProgramDuckDBWholeSourcePageDepth();
     // Column frames are one array of column arrays with at most one scalar
     // per row. The field header's five nodes per column also fit this shape.
@@ -300,20 +312,41 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       current(); options.signal?.throwIfAborted();
       const borrow = checked(moon.clientProgramWholeSourceBorrowResponses(run, original.acquisition));
       checked(moon.clientProgramRowSourceBindResponseCleanup(borrow, () => !nativeStarted || nativeStopped));
-      await native.session.withSourceDatabase(grant, profile.wholeSourceTransportLimits, async session => {
-        const acceptFrame: Parameters<typeof session.command>[2] = async frame => {
-          await verifyRead();
-          if (charge === undefined) throw new TypeError('InstalledSourcePageChargeUnavailable');
-          checked(moon.clientProgramDuckDBWholeSourceAcceptPage(run, original.acquisition, charge,
-            JSON.stringify(frame.fields.map(({name, type}) => [name, type.id,
+      const transport = profile.wholeSourceTransportLimits;
+      const {value: orderedRead} = await native.session.withSourceDatabase(grant, transport, async session => {
+        type AcceptPage = (charge: unknown, fields: string, columns: string, rows: number) => unknown;
+        const readCommand = (statement: string, accept: AcceptPage) => {
+          const acceptFrame: Parameters<typeof session.command>[2] = async frame => {
+            await verifyRead();
+            if (charge === undefined) throw new TypeError('InstalledSourcePageChargeUnavailable');
+            checked(accept(charge, JSON.stringify(frame.fields.map(({name, type}) => [name, type.id,
               type.precision === undefined ? null : String(type.precision),
               type.scale === undefined ? null : String(type.scale)])),
             JSON.stringify(frame.columns), frame.rowCount));
-          charge = undefined;
-          await verifyRead();
+            charge = undefined;
+            await verifyRead();
+          };
+          return session.command(statement, [], acceptFrame, false, 'ordinary',
+            fields => acceptFrame({fields, columns: fields.map(() => []), rowCount: 0}));
         };
-        await session.command(sql, [], acceptFrame, false, 'ordinary', fields =>
-          acceptFrame({fields, columns: fields.map(() => []), rowCount: 0}));
+        await readCommand(sql, (ticket, fields, columns, rows) =>
+          moon.clientProgramDuckDBWholeSourceAcceptPage(run, original.acquisition, ticket, fields, columns, rows));
+        // Keep this transport open for an admitted sibling statement. MoonBit
+        // selects the checked shape and owns the allowance and retained output.
+        const usage = session.usage();
+        const framing = session.lastReadFraming();
+        const orderedRead = checked(moon.clientProgramPrepareDuckDBOrderedRead(
+          options.preparedProgram, run, original.capacity, profile.schema, profile.table, transport.maxSqlBytes,
+          usage.rows, BigInt(usage.cells), BigInt(usage.transportBytes),
+          transport.maxRows, BigInt(transport.maxCells!), BigInt(transport.maxTransportBytes!),
+          BigInt(framing.headerBytes), BigInt(framing.widestRowBytes)));
+        if (orderedRead !== undefined) {
+          await verifyRead();
+          await readCommand(moon.clientProgramDuckDBOrderedStatement(orderedRead),
+            (ticket, fields, columns, rows) =>
+              moon.clientProgramAcceptDuckDBOrderedPage(orderedRead, ticket, fields, columns, rows));
+        }
+        return orderedRead;
       }, options.signal, {
         started() { checked(moon.clientProgramDuckDBWholeSourceBeginTransport(borrow)); nativeStarted = true; },
         chargeTransfer(bytes) {
@@ -332,8 +365,14 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       currentRead: verifyRead, captureOnly: options.captureOnly ?? false});
       // The original dispatch caller immediately retains this same capture.
       // Keep only unreturned/pending children in the Source's fallback bag.
+      if (orderedRead !== undefined) checked(
+        moon.clientProgramFinishDuckDBOrderedRead(orderedRead, completed.capture.originalWholeInput?.()));
       wholeReads.delete(original);
-      return completed;
+      if (orderedRead === undefined) return completed;
+      return Object.freeze({...completed, async close() {
+        checked(await moon.clientProgramDrainDuckDBOrderedRead(orderedRead, yieldEventLoop));
+        return completed.close();
+      }});
     } catch (cause) {
       const handle = (cause as {cleanupHandle?: CleanupHandle} | null | undefined)?.cleanupHandle;
       const recovery = handle === undefined ? undefined : Object.freeze({
@@ -349,6 +388,26 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       options.reportAcquisitionFailure?.(failure); throw failure;
     }
   };
+  function wholeSourceCapacity({preparedProgram, sourceSelection, installedContracts}: Readonly<{
+    preparedProgram: object; sourceSelection: unknown; installedContracts: unknown}>) {
+    current();
+    const declared = installedConnectors.find(entry => entry.source?.profileVersion === INSTALLED_DUCKDB_SOURCE_VERSION);
+    const registration = installation?.registration;
+    if (registration === undefined || registration !== declared?.registration || installation?.revision !== declared.revision) {
+      throw new TypeError('InstalledSourceRegistrationMismatch');
+    }
+    prepareWholeLimits();
+    if (moon.clientProgramSelectedSourceInputRef(sourceSelection) !== profile.sourceRef) throw new TypeError('InstalledSourceProgramMismatch');
+    const capacity = checked(moon.clientProgramPrepareDuckDBWholeSourceCapacity(preparedProgram,
+      sourceSelection, installedContracts, registration, wholeLimits!.maxRows, wholeLimits!.maxBytes, wholeLimits!.maxPageNodes, wholeLimits!.maxPageDepth, wholeLimits!.maxPageRows));
+    const facts = moon.clientProgramWholeSourceFacts(moon.clientProgramWholeSourceCapacityAcquisition(capacity));
+    const declaredCatalogs = catalogs.filter(catalog => catalog.source_views.some(view => view.contract_cid === facts?.[5]));
+    if (!Array.isArray(facts) || facts[0] !== profile.sourceRef || declaredCatalogs.length !== 1 ||
+        declaredCatalogs[0].connector_id !== moon.clientProgramDuckDBWholeSourceConnector(capacity)) {
+      throw new TypeError('InstalledSourcePreparationMismatch');
+    }
+    return capacity;
+  }
   const adapter = Object.freeze({
     realizationKey: 'duckdb-acquired',
     connectorRegistration: installation?.registration,
@@ -379,33 +438,24 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       // Inert inputs to the SAME Plan's native capture constructor. The Plan
       // prepares its Query once; this neither selects an acquisition nor
       // replaces the original Account gate with a row-backed declaration.
-      const physical = computePhysicalCapacity(profile.transportLimits);
+      const physical = computePhysicalCapacity(profile.transportLimits, moon);
       return Object.freeze({nativeSource: Object.freeze({sourceRef: profile.sourceRef,
         schema: profile.schema, table: profile.table, contracts: capacityContracts}),
       transferBytes: physical.transferBytes, executionBytes: physical.executionBytes});
     },
-    managedWholeSourceCapacity({preparedProgram, sourceSelection, installedContracts}: Readonly<{
-      preparedProgram: object; sourceSelection: unknown; installedContracts: unknown}>) {
-      current();
-      const declared = installedConnectors.find(entry => entry.source?.profileVersion === INSTALLED_DUCKDB_SOURCE_VERSION);
-      const registration = installation?.registration;
-      if (registration === undefined || registration !== declared?.registration || installation?.revision !== declared.revision) {
-        throw new TypeError('InstalledSourceRegistrationMismatch');
-      }
-      prepareWholeLimits();
-      if (moon.clientProgramSelectedSourceInputRef(sourceSelection) !== profile.sourceRef) throw new TypeError('InstalledSourceProgramMismatch');
-      const capacity = checked(moon.clientProgramPrepareDuckDBWholeSourceCapacity(preparedProgram,
-        sourceSelection, installedContracts, registration, wholeLimits!.maxRows, wholeLimits!.maxBytes, wholeLimits!.maxPageNodes, wholeLimits!.maxPageDepth, wholeLimits!.maxPageRows));
-      const facts = moon.clientProgramWholeSourceFacts(moon.clientProgramWholeSourceCapacityAcquisition(capacity));
-      const declaredCatalogs = catalogs.filter(catalog => catalog.source_views.some(view => view.contract_cid === facts?.[5]));
-      if (!Array.isArray(facts) || facts[0] !== profile.sourceRef || declaredCatalogs.length !== 1 ||
-          declaredCatalogs[0].connector_id !== moon.clientProgramDuckDBWholeSourceConnector(capacity)) {
-        throw new TypeError('InstalledSourcePreparationMismatch');
-      }
+    managedWholeSourceCapacity(facts: Parameters<typeof wholeSourceCapacity>[0]) {
+      const capacity = wholeSourceCapacity(facts);
       const selected: WholeCapacity = Object.freeze({capacity, wholeInput: true,
         transferBytes: wholePhysical.transferBytes, executionBytes: wholePhysical.executionBytes});
-      wholeCapacities.set(preparedProgram, selected);
+      wholeCapacities.set(facts.preparedProgram, selected);
       return selected;
+    },
+    staticSourcePushdown(preparedProgram: object, sourceSelection: unknown, installedContracts: unknown, work: number) {
+      const assess = moon.clientProgramDuckDBStaticSourceOrder;
+      if (assess === undefined) return undefined;
+      const capacity = wholeSourceCapacity({preparedProgram, sourceSelection, installedContracts});
+      return assess(capacity, profile.schema, profile.table,
+        profile.wholeSourceTransportLimits.maxSqlBytes, work);
     },
     retirePreparedSource(prepared: object) {
       const original = preparations.get(prepared);
@@ -420,7 +470,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
         requirement, profile.schema, profile.table, ...capacityContracts));
       const capacity = moon.clientProgramInstalledPendingDuckDBCaptureCapacity(pending);
       if (capacity === undefined) throw new TypeError('InstalledSourceCapacityUnavailable');
-      const physical = computePhysicalCapacity(profile.transportLimits);
+      const physical = computePhysicalCapacity(profile.transportLimits, moon);
       return Object.freeze({capacity, transferBytes: physical.transferBytes,
         executionBytes: physical.executionBytes});
     },

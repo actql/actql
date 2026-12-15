@@ -326,6 +326,8 @@ pub fn expression_result_borrows_payload(Expression) -> Bool
 
 pub fn expression_source(Expression) -> @decode_core.Cursor
 
+pub fn expression_source_prefilter_preserves_failures(Expression) -> Bool
+
 pub fn expression_text_bound(Expression) -> ExpressionTextBound?
 
 pub fn expression_text_bound_at(Expression, Int32) -> ExpressionTextBound?
@@ -753,6 +755,8 @@ pub fn node_accepts_managed_carrier_view(PreparedNode, Int32) -> Bool
 pub fn node_accepts_managed_relation_view(PreparedNode, Int32) -> Bool
 
 pub fn node_at(Prepared, Int32) -> PreparedNode?
+
+pub fn node_borrows_rows_without_expansion(PreparedNode) -> Bool
 
 pub fn node_can_split_carrier_transform(PreparedNode) -> Bool
 

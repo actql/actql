@@ -2,7 +2,6 @@ import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeOptionalField} from '../host-common/compiler-binding.generated.mjs';
-import {createHash} from 'node:crypto';
 
 type HoldingStore = Parameters<typeof preparePrivatePublicationHolding>[0];
 type ConfirmRaw = NonNullable<HoldingStore['confirmModelRawEvidence']>;
@@ -22,7 +21,7 @@ type Runtime = Readonly<{
   clientProgramInferRawCaptureSaveOriginals(view: unknown): readonly unknown[];
   clientProgramAcknowledgeSavedInferRawCapture(view: unknown): unknown;
   clientProgramInferSavedRawChatResponse(receipt: unknown, body: string, metadata: unknown): unknown;
-  clientProgramObserveInferRawCapture(call: unknown, registration: unknown, contentCid: string, bytes: number,
+  clientProgramObserveInferRawCapture(call: unknown, registration: unknown, body: Uint8Array,
     status: number, transportComplete: boolean, observedAt: string): unknown;
 }>;
 type StorePort = ReturnType<typeof createModelRawCaptureStorePort>;
@@ -272,9 +271,8 @@ export function createModelRawTransportPersistence({store, moon, registration,
     originalCall = call;
     originalRaw = raw;
     if (port === undefined) {
-      const contentCid = `sha256:${createHash('sha256').update(raw.body).digest('hex')}`;
       const view = checked(moon!.clientProgramObserveInferRawCapture(call,
-        registration, contentCid, raw.body.byteLength, raw.status,
+        registration, raw.body, raw.status,
         raw.transportComplete, raw.observedAt));
       port = createModelRawCaptureStorePort(store!, moon!, view, raw.body);
     }

@@ -100,7 +100,17 @@ fn supplement_checked_request_value_policies(
     }
     { ..proof, execution, }
   })
-  { ..original, units: completed, keyed_input_proofs, }
+  let request_value_policy_binding_sha256 = if keyed_input_proofs.is_empty() {
+    None
+  } else {
+    Some(request_value_policy_binding_sha256(evidence))
+  }
+  {
+    ..original,
+    units: completed,
+    keyed_input_proofs,
+    request_value_policy_binding_sha256,
+  }
 }
 
 ///|

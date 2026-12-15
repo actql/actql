@@ -554,6 +554,8 @@ async function originalSdkStoreConnection(t: TestContext) {
   assert.equal(rawBindings, 1);
   assert.equal(retained.length, 1);
   const {semanticCid, holdingCid, wire: rawWire, contentCid, byteCount} = retained[0].holding.binding;
+  assert.equal(contentCid, 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex'));
+  assert.equal(byteCount, Buffer.byteLength(wire));
   const saved = await store.confirmModelRawEvidence({semanticCid, holdingCid,
     wire: rawWire, contentCid, byteCount});
   assert.deepEqual(saved!.bytes, Buffer.from(wire));

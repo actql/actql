@@ -43,12 +43,15 @@ pub fn client_prepare_node_values_payload_allocation(
     return Err(ForeignOriginal)
   }
   let write = match previous_body {
-    None if previous_revision == -1 && identity_words.is_empty() =>
+    None if previous_revision == -1 &&
+      value.allocation_record is None &&
+      identity_words.is_empty() =>
       @payload.prepare_publication_payload_allocation_intent_write(
         value.record,
         None,
       )
-    Some(previous_body) if previous_revision >= 0 &&
+    Some(previous_body) if value.allocation_record ==
+      Some((previous_revision, previous_body)) &&
       identity_words.length() == 4 => {
       guard node_local_journal_fixed_identity(identity_words, 0)
         is Some((device, inode)) else {
@@ -107,18 +110,12 @@ pub fn client_confirm_node_values_payload_allocation(
     ) {
     Err(issue) => Err(Record(issue))
     Ok(_) => {
-      let allocation = @payload.publication_payload_allocation_write_value(
-        plan.write,
+      plan.original.allocation_record = Some(
+        (
+          revision,
+          @payload.publication_payload_allocation_write_body(plan.write),
+        ),
       )
-      if @payload.publication_payload_allocation_ownership(allocation)
-        is Some(_) {
-        plan.original.allocation_owner = Some(
-          (
-            revision,
-            @payload.publication_payload_allocation_write_body(plan.write),
-          ),
-        )
-      }
       Ok(())
     }
   }

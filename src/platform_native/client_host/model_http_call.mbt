@@ -1468,14 +1468,14 @@ fn NativeClientModelHttpCall::prepare_raw_save_in_original_read(
     self.advancing = false
   }
   let raw = match
-    @model.observe_model_raw_capture(
+    @model.observe_model_raw_capture_body(
       call,
       self.raw_registration,
-      "sha256:" + @sha.hex(response.body),
-      response.body.length(),
+      response.body,
       response.status,
       true,
       observed_at,
+      @sha.digest,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Raw(issue))

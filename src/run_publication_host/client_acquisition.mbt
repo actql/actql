@@ -209,16 +209,30 @@ pub fn prepared_client_has_checked_sources(
 }
 
 ///|
-/// The original checked Catalog facts for one Source. These facts are used
-/// to validate a later physical observation, never to authorize a file read.
+/// The ordinary receipt can bind the checked Source before Local evaluation.
+/// An installation with only a Query receipt keeps its checked Query input.
 pub fn prepared_client_source_evidence_facts(
   value : PreparedClientProgram,
   stage : Int32,
   source_index : Int32,
 ) -> @planning.QuerySourceEvidenceFacts? {
-  prepare_client_query_acquisition(value, stage, source_index)
-  .to_option()
-  .bind(@planning.query_acquisition_source_evidence_facts)
+  let identity = @checked.source_identity(@strategy.graph_program(value.graph))
+  guard @context.program_identity_stage_requests(identity, stage)
+    is Some(requests) else {
+    return None
+  }
+  match
+    @planning.source_request_declares_query_receipt(requests, source_index) {
+    Ok(true) =>
+      prepare_client_source_acquisition(value, stage, source_index)
+      .to_option()
+      .bind(@planning.source_acquisition_evidence_facts)
+    Ok(false) =>
+      prepare_client_query_acquisition(value, stage, source_index)
+      .to_option()
+      .bind(@planning.query_acquisition_source_evidence_facts)
+    Err(_) => None
+  }
 }
 
 ///|

@@ -385,7 +385,7 @@ async function runHostCompute(
     (store.status().reservedBytes === 0 && !store.status().cleanupPending);
   try {
     capacity = strategy ? Object.freeze({
-      ...computePhysicalCapacity(limits),
+      ...computePhysicalCapacity(limits, moon),
       retentionBytes: (checked(moon.computeStrategyRetentionCapacity(setup, !!retained)) as bigint) + BigInt(retained?.wire.max_bytes ?? 0),
       receiverScratchBytes: checked(moon.computeStrategyScratchCapacity(setup, !!retained)) as bigint,
     }) : undefined;

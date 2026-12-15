@@ -1,0 +1,225 @@
+///|
+#external
+pub type NodeSubmissionRequest
+
+///|
+#external
+pub type NodeSubmissionWorkPorts
+
+///|
+#external
+pub type NodeSubmissionWorkIndex
+
+///|
+extern "js" fn node_submission_work_index() -> NodeSubmissionWorkIndex = "() => new WeakMap()"
+
+///|
+extern "js" fn node_submission_work_get(
+  index : NodeSubmissionWorkIndex,
+  key : NodeSubmissionRequest,
+  some : (ClientNodeSubmissionWork) -> ClientNodeSubmissionWork?,
+  none : () -> ClientNodeSubmissionWork?,
+) -> ClientNodeSubmissionWork? =
+  #|(index, key, some, none) => {
+  #|  const work = index.get(key);
+  #|  return work === undefined ? none() : some(work);
+  #|}
+
+///|
+extern "js" fn node_submission_work_set(
+  index : NodeSubmissionWorkIndex,
+  key : NodeSubmissionRequest,
+  work : ClientNodeSubmissionWork,
+) -> Unit = "(index, key, work) => { index.set(key, work); }"
+
+///|
+extern "js" fn node_submission_has_attempt(
+  request : NodeSubmissionRequest,
+) -> Bool = "request => 'attemptRef' in request"
+
+///|
+extern "js" fn node_submission_operation_missing(
+  operation : NodeRunRequestPromise,
+) -> Bool = "operation => operation === undefined"
+
+///|
+extern "js" fn node_submission_after_operation(
+  operation : NodeRunRequestPromise,
+  release : () -> Unit,
+) -> Unit = "(operation, release) => { void operation.then(release, release).catch(() => {}); }"
+
+///|
+pub struct ClientNodeSubmissionFunding {
+  close : () -> Unit
+  mut open : Bool
+  decisions : Array[() -> Unit]
+  mut operation : NodeRunRequestPromise?
+  mut preparation_current : (() -> Unit)?
+}
+
+///|
+pub struct ClientNodeSubmissionWork {
+  request : NodeSubmissionRequest
+  ports : NodeSubmissionWorkPorts
+  funding : ClientNodeSubmissionFunding
+}
+
+///|
+#export_name("clientNodeSubmissionWorkIndexOpen")
+pub fn client_node_submission_work_index_open() -> NodeSubmissionWorkIndex {
+  node_submission_work_index()
+}
+
+///|
+#export_name("clientNodeSubmissionFundingOpen")
+pub fn client_node_submission_funding_open(
+  close : () -> Unit,
+) -> ClientNodeSubmissionFunding {
+  {
+    close,
+    open: true,
+    decisions: [],
+    operation: None,
+    preparation_current: None,
+  }
+}
+
+///|
+#export_name("clientNodeSubmissionWorkRegister")
+pub fn client_node_submission_work_register(
+  index : NodeSubmissionWorkIndex,
+  request : NodeSubmissionRequest,
+  ports : NodeSubmissionWorkPorts,
+  funding : ClientNodeSubmissionFunding,
+) -> Unit {
+  node_submission_work_set(index, request, { request, ports, funding, })
+}
+
+///|
+fn NodeSubmissionWorkIndex::get(
+  self : Self,
+  key : NodeSubmissionRequest,
+) -> ClientNodeSubmissionWork? {
+  node_submission_work_get(self, key, work => Some(work), () => None)
+}
+
+///|
+#export_name("clientNodeSubmissionWorkLookup")
+pub fn client_node_submission_work_lookup(
+  index : NodeSubmissionWorkIndex,
+  request : NodeSubmissionRequest,
+) -> ClientNodeSubmissionWork? {
+  index.get(request)
+}
+
+///|
+#export_name("clientNodeSubmissionWorkPorts")
+pub fn client_node_submission_work_ports(
+  work : ClientNodeSubmissionWork,
+) -> NodeSubmissionWorkPorts {
+  work.ports
+}
+
+///|
+#export_name("clientNodeSubmissionWorkBind")
+pub fn client_node_submission_work_bind(
+  index : NodeSubmissionWorkIndex,
+  work : ClientNodeSubmissionWork,
+  derived : NodeSubmissionRequest,
+  bind_source : () -> Unit,
+) -> Bool {
+  if node_submission_has_attempt(work.request) {
+    bind_source()
+  }
+  if index.get(derived) is Some(previous) && !physical_equal(previous, work) {
+    return false
+  }
+  node_submission_work_set(index, derived, work)
+  true
+}
+
+///|
+#export_name("clientNodeSubmissionWorkCurrent")
+pub fn client_node_submission_work_current(
+  work : ClientNodeSubmissionWork,
+  check_account : () -> Bool,
+) -> Bool {
+  match work.funding.preparation_current {
+    Some(check) => {
+      check()
+      true
+    }
+    None => !node_submission_has_attempt(work.request) || check_account()
+  }
+}
+
+///|
+#export_name("clientNodeSubmissionWorkRetainDecision")
+pub fn client_node_submission_work_retain_decision(
+  work : ClientNodeSubmissionWork,
+  close : () -> Unit,
+) -> Unit {
+  work.funding.decisions.push(close)
+}
+
+///|
+#export_name("clientNodeSubmissionWorkPreparationCurrent")
+pub fn client_node_submission_work_preparation_current(
+  work : ClientNodeSubmissionWork,
+  check : () -> Unit,
+) -> Unit {
+  work.funding.preparation_current = Some(check)
+}
+
+///|
+#export_name("clientNodeSubmissionWorkTrack")
+pub fn client_node_submission_work_track(
+  work : ClientNodeSubmissionWork,
+  operation : NodeRunRequestPromise,
+) -> Unit {
+  work.funding.operation = if node_submission_operation_missing(operation) {
+    None
+  } else {
+    Some(operation)
+  }
+}
+
+///|
+#export_name("clientNodeSubmissionWorkRelease")
+pub fn client_node_submission_work_release(
+  work : ClientNodeSubmissionWork,
+  close : (() -> Unit, () -> Unit) -> Unit,
+) -> Unit {
+  work.funding.release(close)
+}
+
+///|
+fn ClientNodeSubmissionFunding::release(
+  self : Self,
+  close : (() -> Unit, () -> Unit) -> Unit,
+) -> Unit {
+  if self.open {
+    self.open = false
+    close(
+      () => {
+        for decision in self.decisions {
+          decision()
+        }
+      },
+      self.close,
+    )
+  }
+}
+
+///|
+#export_name("clientNodeSubmissionFundingReturn")
+pub fn client_node_submission_funding_return(
+  funding : ClientNodeSubmissionFunding,
+  close : (() -> Unit, () -> Unit) -> Unit,
+) -> Unit {
+  match funding.operation {
+    Some(operation) =>
+      node_submission_after_operation(operation, () => funding.release(close))
+    None => funding.release(close)
+  }
+}

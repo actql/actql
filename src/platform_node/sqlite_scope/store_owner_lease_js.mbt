@@ -51,16 +51,8 @@ fn[T] refuse_store_owner_lease(
 }
 
 ///|
-#export_name("clientOpenNodeStoreOwnerLease")
-pub fn client_open_node_store_owner_lease(
-  root : String,
-  lock_directory : (String) -> () -> Bool,
-) -> NodeStoreOwnerLease {
-  let original_root = match
-    sqlite_attempt(() => sqlite_store_owner_root(root)) {
-    Ok(original) => original
-    Err(cause) => return refuse_store_owner_lease(Unavailable, cause~)
-  }
+#export_name("clientAssertNodeStoreOwnerFormat")
+pub fn client_assert_node_store_owner_format(root : String) -> Unit {
   // A prior Node process can still hold the flock anchor. Never open the
   // SQLite lock on a root carrying either original ownership marker.
   match
@@ -72,6 +64,20 @@ pub fn client_open_node_store_owner_lease(
     Ok(true) => return refuse_store_owner_lease(LegacyFormat)
     Err(cause) => return refuse_store_owner_lease(Unavailable, cause~)
   }
+}
+
+///|
+#export_name("clientOpenNodeStoreOwnerLease")
+pub fn client_open_node_store_owner_lease(
+  root : String,
+  lock_directory : (String) -> () -> Bool,
+) -> NodeStoreOwnerLease {
+  let original_root = match
+    sqlite_attempt(() => sqlite_store_owner_root(root)) {
+    Ok(original) => original
+    Err(cause) => return refuse_store_owner_lease(Unavailable, cause~)
+  }
+  client_assert_node_store_owner_format(root)
   let release_directory = lock_directory(root)
   let directory_closed = Ref(false)
   let close_directory = () => {

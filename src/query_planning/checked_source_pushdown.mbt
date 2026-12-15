@@ -1,0 +1,227 @@
+///|
+pub(all) struct SourcePushdownLimits {
+  work : Int32
+  bindings : Int32
+  name_bytes : Int32
+  expression : @lower.ExpressionLimits
+}
+
+///|
+pub struct SourcePushdownAssessment {
+  step : Int32
+  operation : @environment.PushdownOperation
+  requirement : PushdownRequirement?
+  decision : @environment.PushdownDecision
+}
+
+///|
+pub struct CheckedSourcePushdown {
+  operations : Array[SourcePushdownAssessment]
+  required_columns : Array[@schema.FieldName]
+}
+
+///|
+pub fn checked_source_pushdown_steps(
+  assessment : CheckedSourcePushdown,
+) -> Array[@environment.SourcePushdownStepDecision] {
+  assessment.operations.map(operation => {
+    step: operation.step,
+    operation: operation.operation,
+    decision: operation.decision,
+  })
+}
+
+///|
+/// Plan against the actual Source's checked, bound pipeline. The assessment
+/// is a capability proposal, not permission or proof of provider execution.
+/// Required columns keep the boundary output and the Host's remaining inputs.
+/// Whole-scan admission still validates the original Source separately.
+pub fn assess_checked_source_pushdown(
+  source : @acquisition.SourceAcquisition,
+  owner : @lower.BoundPrepared,
+  capability : SourcePushdownCapability?,
+  limits : SourcePushdownLimits,
+) -> Result[CheckedSourcePushdown, QueryPlanningIssue] {
+  if limits.work < 0 || limits.bindings < 0 || limits.name_bytes < 0 {
+    return Err(InvalidLimits)
+  }
+  let pipeline = @acquisition.source_acquisition_pipeline(source)
+  if !physical_equal(pipeline, @lower.pipeline(@lower.bound_preparation(owner))) {
+    return Err(ForeignQuery(0))
+  }
+  if capability is Some({ declaration: Some(declaration), .. }) {
+    let source_member = @environment.source_request_member(
+      @acquisition.selected_contract(
+        @acquisition.mode_input(@acquisition.source_acquisition_mode(source)),
+      ),
+    )
+    let declared_member = @environment.reference_member(declaration.reference)
+    if @environment.member_index(source_member) !=
+      @environment.member_index(declared_member) ||
+      !physical_equal(
+        @environment.member_environment(source_member),
+        @environment.member_environment(declared_member),
+      ) {
+      return Err(ForeignCapability(0))
+    }
+  }
+  let steps = match
+    @acquisition.source_acquisition_unary_steps(source, limits.work) {
+    Ok(steps) => steps
+    Err(InvalidLimits) => return Err(InvalidLimits)
+    Err(_) => return Err(PlanningLimit)
+  }
+  let operations = []
+  let mut earlier_residual = false
+  let mut output = @acquisition.source_acquisition_input(source)
+  for index in steps {
+    let step = @pipeline.step_at(pipeline, index).unwrap()
+    guard step.operation is @pipeline.Unary(checked) else { break }
+    let operation : @environment.PushdownOperation = match
+      @relation.operation(checked) {
+      Select => Projection
+      Filter => Filter
+      Sort => OrderBy
+      Take => Limit
+      _ => break
+    }
+    let requirement = checked_source_pushdown_requirement(
+      pipeline, owner, index, checked, operation, limits,
+    )
+    output = @pipeline.Step(index)
+    if requirement is Some(FilterExpression(expression)) &&
+      @lower.expression_body(expression)
+      is Literal({ value: @admitted.Boolean(true), .. }) &&
+      source_request_declares_query_receipt(
+        @acquisition.source_acquisition_owner(source),
+        @acquisition.source_acquisition_source_index(source),
+      )
+      is Ok(false) {
+      // A Query receipt can require a Filter for a whole read. Keep its
+      // checked evaluation on the Host without reporting a row reduction.
+      earlier_residual = true
+      continue
+    }
+    let decision = assess_source_pushdown_operation(
+      capability, operation, requirement, earlier_residual,
+    )
+    earlier_residual = earlier_residual || !(decision is @environment.Exact)
+    operations.push({ step: index, operation, requirement, decision, })
+  }
+  Ok({
+    operations,
+    required_columns: source_pushdown_required_columns(
+      pipeline,
+      output,
+      operations[:],
+    ),
+  })
+}
+
+///|
+fn checked_source_pushdown_requirement(
+  pipeline : @pipeline.CheckedPipeline,
+  owner : @lower.BoundPrepared,
+  index : Int32,
+  checked : @relation.CheckedOperation,
+  operation : @environment.PushdownOperation,
+  limits : SourcePushdownLimits,
+) -> PushdownRequirement? {
+  match operation {
+    Projection => {
+      let count = @relation.projection_field_count(checked)
+      guard count > 0 && count <= limits.bindings else { return None }
+      let columns = []
+      for i in 0..<count {
+        let field = @relation.projection_field_at(checked, i).unwrap()
+        // A provider that takes column names alone cannot implement renaming.
+        guard field.input == field.output else { return None }
+        columns.push(field.input)
+      }
+      Some(ProjectColumns(columns[:]))
+    }
+    Filter =>
+      match @lower.lower_expression(owner, index, 0, limits.expression) {
+        Ok(expression) => Some(FilterExpression(expression))
+        Err(_) => None
+      }
+    OrderBy =>
+      @pipeline.sort_order(pipeline, index).map(order => OrderKeys(order))
+    Limit => {
+      guard @pipeline.take_order(pipeline, index) is Some(order) &&
+        @lower.prepare_kernel(
+          owner,
+          index,
+          max_bindings=limits.bindings,
+          max_name_bytes=limits.name_bytes,
+          limits.expression,
+        )
+        is Ok(kernel) &&
+        @lower.kernel_take(kernel) is Some((count, offset)) else {
+        return None
+      }
+      Some(LimitRows(count~, offset~, order~))
+    }
+  }
+}
+
+///|
+fn source_pushdown_required_columns(
+  pipeline : @pipeline.CheckedPipeline,
+  output : @pipeline.Target,
+  operations : ArrayView[SourcePushdownAssessment],
+) -> Array[@schema.FieldName] {
+  let mut required : Map[String, Unit] = Map([])
+  let mut all_fields_required = true
+  let mut target = output
+  for offset in 0..<operations.length() {
+    let i = operations.length() - 1 - offset
+    let assessment = operations[i]
+    let step = @pipeline.step_at(pipeline, assessment.step).unwrap()
+    let input = step.input.unwrap()
+    guard step.operation is @pipeline.Unary(checked) else { break }
+    match assessment.operation {
+      Projection => {
+        let prior : Map[String, Unit] = Map([])
+        for j in 0..<@relation.projection_field_count(checked) {
+          let field = @relation.projection_field_at(checked, j).unwrap()
+          if all_fields_required ||
+            !(assessment.decision is @environment.Exact) ||
+            required.contains(@schema.reference_name(field.output)) {
+            prior[@schema.reference_name(field.input)] = ()
+          }
+        }
+        required = prior
+        all_fields_required = false
+      }
+      Filter =>
+        if !all_fields_required && !(assessment.decision is @environment.Exact) {
+          for j in 0..<@relation.binding_count(checked) {
+            let binding = @relation.binding_at(checked, j).unwrap()
+            for reference in binding.references {
+              if reference.target is @relation.InputField(field) {
+                required[@schema.reference_name(field)] = ()
+              }
+            }
+          }
+        }
+      // An order proof can depend on keys absent from the authored sort terms.
+      OrderBy | Limit =>
+        if !(assessment.decision is @environment.Exact) {
+          all_fields_required = true
+        }
+    }
+    target = input
+  }
+  let columns = []
+  if @pipeline.schema_at(pipeline, target) is Some(schema) {
+    for i in 0..<@schema.field_count(schema) {
+      let field = @schema.field_at(schema, i).unwrap()
+      if all_fields_required ||
+        required.contains(@schema.reference_name(field.name)) {
+        columns.push(field.name)
+      }
+    }
+  }
+  columns
+}

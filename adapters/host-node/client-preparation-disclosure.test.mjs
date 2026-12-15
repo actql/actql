@@ -6,6 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {installNodeClientProgramPreparation, checkedRequestProgramPreparation,
   checkedRequestSnapshotPreparation, requestProgramCapacityRefusal, retainPreparedSubmissionFailure} from './client-program-preparation.mjs';
 import {createDiagnosticObserver} from '../host-common/diagnostic-observer.mjs';
+import {clientValuesDiscloseSubmitProblem, clientValuesSupportsSubmittedCheck} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createSubmissionDisclosure, observeSubmittedCheck} from './client-submission.mjs';
 import {validCheckOutcome} from '../../packages/client-wire/index.mjs';
 
@@ -175,7 +176,7 @@ function refusalDisclosure({report = invalid, throwObservation = false, changeSc
     problem: {code: 'ClientProgramInvalidInput', classification: 'invalid_input'}};
   const failure = Object.assign(new Error('original typed refusal'), {code: 'ClientProgramInvalidInput'});
   let observes = 0, checks = 0;
-  const disclose = createSubmissionDisclosure(async actual => {
+  const disclose = createSubmissionDisclosure(clientValuesDiscloseSubmitProblem, async actual => {
     assert.deepEqual(actual, {principalId: sourceRequest.principalId, connection: sourceRequest.connection,
       kind: 'text', scope: 'bound_input', input: sourceRequest.input, parameters: sourceRequest.parameters});
     checks++;
@@ -185,7 +186,7 @@ function refusalDisclosure({report = invalid, throwObservation = false, changeSc
     assert.strictEqual(selected, scope);
     if (changeScope && observes > 0) throw Object.assign(Error('Scope changed'), {code: 'ClientRequestLookupDenied'});
   });
-  const observe = () => observeSubmittedCheck((error, actual) => {
+  const observe = () => observeSubmittedCheck(clientValuesSupportsSubmittedCheck, (error, actual) => {
     assert.strictEqual(error, failure);
     assert.strictEqual(actual, sourceRequest);
     observes++;

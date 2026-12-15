@@ -287,17 +287,11 @@ fn prepare_row_acquisition_owned(
     @connector.capability_registration_at(registry, 0) is Some(registration) else {
     return Err(Registration)
   }
-  guard @cost.assess_serial(
-      8,
-      [{ work_slots: [0, 1, 2, 3, 4, 5, 6, 7], milliseconds: Some(10L), }],
-      100,
-    )
-    is Ok(duration) &&
-    @planning.bind_acquisition_candidate(
+  guard @planning.bind_acquisition_candidate(
       registration,
       requirement,
       preparation,
-      duration,
+      @cost.Unknown,
       { transfer_bytes: None, retained_bytes: None, money_units: None, },
     )
     is Ok(candidate) else {
@@ -307,7 +301,7 @@ fn prepare_row_acquisition_owned(
       registry,
       requirement,
       [@planning.prepared_acquisition_candidate(candidate)],
-      None,
+      Some([0]),
       100,
     )
     is Ok(@planning.Proposed(choice)) else {
@@ -546,6 +540,7 @@ priv struct RowPhysical {
   mut dag : (@strategy.CapturedDAG, Int32)?
   // Keep keyed transport cleanup authority after invalidating issuer access.
   mut cleanup_confirmed : (() -> Bool)?
+  mut retained_companion : RowInputCompanion?
 }
 
 ///|
@@ -692,6 +687,7 @@ fn install_row_reservation(
     holding: None,
     dag: None,
     cleanup_confirmed: None,
+    retained_companion: None,
   })
 }
 
@@ -1161,6 +1157,16 @@ pub fn close_accounted_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
   if physical.dag is Some((dag, task)) {
     @strategy.close_captured_task_output(dag, task)
     @strategy.refresh_captured_retention(dag)
+  }
+  if physical.retained_companion is Some(companion) {
+    if !begin_row_input_companion_cleanup(companion) ||
+      !advance_row_input_companion_cleanup(run) {
+      return Err(InvalidState)
+    }
+    match @resources.settle_capacity(physical.ledger, companion.capacity) {
+      Ok(_) => physical.retained_companion = None
+      Err(issue) => return Err(Physical(issue))
+    }
   }
   if physical.holding is Some(holding) {
     match @resources.release_allocation(physical.ledger, holding) {

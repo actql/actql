@@ -480,6 +480,7 @@ function originalDispatchFixture({source = false, managed = true, retained = fal
       clientProgramDefinitionCid: () => 'fixture-program', clientProgramResultCount: () => 0},
     control: {
       selectLocalNodePublicationClock,
+      installedLocalExecutionContextCid: () => 'fixture-context-cid',
       prepareCheckedClientCompiledRun: () => ({compiledPlan: {identity: 'fixture-compiled'},
         preparedEvidence: {wire: ''}, authorization: {wire: ''}}),
       defineCheckedClientCompiledRun: () => runDefinition,

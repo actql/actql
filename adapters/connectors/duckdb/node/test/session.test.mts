@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fork, type ChildProcess } from 'node:child_process';
 import { DuckDBInstance, DuckDBPreparedStatement, type DuckDBConnection } from '@duckdb/node-api';
 import { authorizeLocalDatabase, withSourceDatabase, withComputeDatabase, DuckDBTransportError } from '../session.mjs';
-import {computePhysicalCapacity} from '../physical-capacity.mjs';
+import {type DuckDBCapacityRuntime, computePhysicalCapacity} from '../physical-capacity.mjs';
 import {physicalJsonScalarBytes} from '../physical-values.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
 
@@ -26,6 +26,8 @@ const limits = Object.freeze({
   maxSqlBytes: 10000, maxParameters: 100, maxColumns: 20,
   memoryBytes: 128 * 1024 * 1024, threads: 1,
 });
+const capacityRuntime: DuckDBCapacityRuntime = await import(new URL(
+  '../../../../../_build/js/release/build/connectors/duckdb/host_node/host_node.js', import.meta.url).href);
 const discard = () => {};
 async function rows(session: SourceSession, sql: string, parameters: SourceParameters = []) {
   const result: PhysicalScalar[][] = [];
@@ -140,7 +142,7 @@ test('a large source row travels alone within the original cumulative transport 
       session => session.command("SELECT repeat('x', CASE WHEN i = 2 THEN 1000001 ELSE 1 END) AS body FROM range(5) t(i)",
         [], frame => {frameRows.push(frame.rowCount);}));
     assert.deepEqual(frameRows, [2, 1, 2]);
-    const scratch = computePhysicalCapacity({...bounded, maxTransportBytes: 10_000_000, maxSingleRowBytes: 10_000_000});
+    const scratch = computePhysicalCapacity({...bounded, maxTransportBytes: 10_000_000, maxSingleRowBytes: 10_000_000}, capacityRuntime);
     assert.equal(scratch.scratchBytes, 80_000_000n + 256_000n + 40_000n);
   } finally { await rm(directory, {recursive: true, force: true}); }
 });

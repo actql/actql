@@ -5,9 +5,9 @@ import {resumeControlOperationRef, validClientBody, snapshotClientRequest, valid
   '../../packages/client-wire/index.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import type {WireClientBodyByOperation, WireRunRef} from '../../packages/client-wire/index.js';
-import type {ReadRunPlan, RunPlanJournalOriginal, SavedRunPlanOriginal} from '../host-common/runtime-run-plan-control.mjs';
-import type {WireControlOperationLookup, WireControlOperationRef, WireLogicalMap, WirePlanView,
-  WireRunSample, WireSampleCapture, WireSampleSelector, WireSampleSource} from
+import type {ReadRunPlan, RetainedRunSample, RunPlanJournalOriginal, RunSamplePortControl, RunSampleProducer,
+  SavedRunPlanOriginal} from '../host-common/runtime-run-plan-control.mjs';
+import type {WireControlOperationLookup, WireControlOperationRef, WireRunSample} from
   '../../packages/client-wire/interactive-control.generated.js';
 
 type PlanRequest = WireClientBodyByOperation['run-plan'] & Readonly<{
@@ -41,64 +41,22 @@ export function installClientRunPlan<Definition>({authorize, lookupOriginal, con
   };
 }
 
-// Use the canonical Stored Plan to match the requested Step and exact
-// compiler port. An input can reuse an actual upstream output association.
-type SampleStep = WireLogicalMap['steps'][number];
-type SamplePort = SampleStep['ports'][number];
 type SampleUnavailable = Extract<WireRunSample, {state: 'unavailable'}>['reason'];
-type SamplePortSelection = {reason: SampleUnavailable} | {
-  step: SampleStep; port: SamplePort; producerStep?: SampleStep; producerPort?: SamplePort;
-};
-
-function samplePortSelection(map: WireLogicalMap, selector: WireSampleSelector, next: boolean): SamplePortSelection {
-  const target = selector.step;
-  const steps = map.steps.filter(step => target.by === 'id' ? step.step_id === target.step_id
-    : target.by === 'operator' ? step.operator === target.operator : step.names.includes(target.name));
-  if (steps.length !== 1) return {reason: 'selection_required'};
-  const [step] = steps;
-  const ports = step.ports.filter(port => port.role === selector.role &&
-    (selector.input_port_id === undefined || port.port_id === selector.input_port_id));
-  if (ports.length !== 1) return {reason: 'selection_required'};
-  const [port] = ports;
-  if (port.carrier !== 'relation') return {reason: 'not_supported'};
-  if (port.role === 'output') return {step, port, producerStep: step, producerPort: port};
-  const source = port.source;
-  if (source.kind !== 'logical_output') {
-    return next && source.kind === 'stage_input' ? {step, port} : {reason: 'not_retained'};
-  }
-  const producerStep = map.steps.find(candidate => candidate.step_id === source.step_id);
-  const producerPort = producerStep?.ports.find(candidate => candidate.role === 'output' &&
-    candidate.port_id === source.output_port_id);
-  if (producerPort?.carrier_contract_cid !== port.carrier_contract_cid ||
-      producerPort?.carrier !== port.carrier) throw failure('ForeignClientRunSampleOutput');
-  return {step, port, producerStep, producerPort};
-}
 
 type SampleRequest = WireClientBodyByOperation['run-sample'] & Readonly<{
   principalId: string; signal?: AbortSignal; nextRevision?: number;
 }>;
-type SampleObservable = Pick<WireSampleSource, 'run_ref' | 'compiled_plan_cid' | 'logical_map_cid' |
-  'carrier' | 'carrier_contract_cid'>;
-type SampleRetained = Readonly<{kind: 'expired' | 'unobserved' | 'ambiguous'}> | Readonly<{
-  kind: 'available';
-  source: SampleObservable & Readonly<{self_cid: string}>;
-  capture: Pick<WireSampleCapture, 'strategy'> & Readonly<{self_cid: string}>;
-  emission: Pick<WireSampleCapture, 'sampled_items' | 'total' | 'completeness' | 'truncation'> & Readonly<{self_cid: string}>;
-  reference: Readonly<{self_cid: string}>;
-  receipt: Readonly<{receiptCid: string}>;
-  relation: unknown;
-}>;
+type SampleRetained = Readonly<{kind: 'expired' | 'unobserved' | 'ambiguous'}> | RetainedRunSample;
 type SampleScope = Readonly<{compiledPlanCid: string; logicalMapCid: string; maxBytes: number}>;
-type SampleProducer = Readonly<{stepId: string; outputPortId: string; carrierContractCid: string}>;
 type SampleNextSelection = SampleScope & Readonly<{revision: number; nextStepId: string;
   inputOrdinal: number; maxWork: number}>;
 type SampleReserve = (bytes: number) => undefined;
 type SampleReadInstallation<Definition extends Readonly<{identity: string}>, Extent extends Readonly<{storedBytes: number}>> = Readonly<{
   authorize(request: SampleRequest): boolean | PromiseLike<boolean>;
-  readRetained(ref: WireRunRef, selected: SampleScope & SampleProducer,
+  readRetained(ref: WireRunRef, selected: SampleScope & RunSampleProducer,
     custody: Readonly<{current: () => boolean; reserve: SampleReserve}>, request: SampleRequest): SampleRetained;
   readNextRetained?(request: SampleRequest, selected: SampleNextSelection, current: () => boolean,
-    reserve: SampleReserve, bindProducer: (producer: SampleProducer) => boolean): SampleRetained;
+    reserve: SampleReserve, bindProducer: (producer: RunSampleProducer) => boolean): SampleRetained;
   observeNext?(request: SampleRequest, current: () => boolean): {revision: number; nextStepId?: string} | undefined;
   readWorkspace: Readonly<{
     begin(request: SampleRequest, control: SampleReadControl<Definition>): unknown;
@@ -112,7 +70,7 @@ type SampleReadInstallation<Definition extends Readonly<{identity: string}>, Ext
 }> | Readonly<{
   selectOriginal(request: SampleRequest, current: () => boolean): () => SavedRunPlanOriginal | undefined;
 }>);
-type SampleReadControl<Definition> = Readonly<{
+type SampleReadControl<Definition> = RunSamplePortControl & Readonly<{
   admit(kind: 'run_definition', wire: string, limits: SampleRequest): Definition;
   sameStoredRunPlanOriginal(original: SavedRunPlanOriginal, current: SavedRunPlanOriginal): boolean;
   readStoredRunPlanOriginal(original: PlanOriginal, definition: Definition, programDefinitionCid: string,
@@ -134,7 +92,8 @@ export function installClientRunSample<Definition extends Readonly<{identity: st
   if (![authorize, ...('selectOriginal' in installation ? [installation.selectOriginal]
     : [installation.probeOriginal, installation.lookupOriginal]), readRetained, readWorkspace?.begin,
     readWorkspace?.metadata, readWorkspace?.close, control?.admit, control?.readStoredRunPlanOriginal,
-    control?.sameStoredRunPlanOriginal].every(method => typeof method === 'function')) {
+    control?.sameStoredRunPlanOriginal, control?.selectRunSample, control?.projectRunSample,
+    control?.bindRunSampleProducer].every(method => typeof method === 'function')) {
     throw new TypeError('InvalidClientRunSampleInstallation');
   }
   const forbidden = Object.freeze({state: 'forbidden'});
@@ -184,35 +143,20 @@ export function installClientRunSample<Definition extends Readonly<{identity: st
     if (definition.identity !== ref.runDefinitionCid) throw failure('ForeignClientRunSampleOutput');
     const planWire = control.readStoredRunPlanOriginal(saved, definition, original.programDefinitionCid, request);
     if (planWire !== saved.planViewWire) throw failure('ForeignClientRunSampleOutput');
-    const map = (JSON.parse(planWire) as WirePlanView).logical_map;
-    const selected = samplePortSelection(map, selector, next);
+    const selected = control.selectRunSample(planWire, selector, next);
     if ('reason' in selected) return await reply(unavailable(selected.reason));
-    const {step, port} = selected;
-    let {producerStep, producerPort} = selected;
+    const {stepId, inputOrdinal, producer, compiledPlanCid, logicalMapCid} = selected.coordinates;
     const reserve: SampleReserve = bytes => {readWorkspace.metadata(request, bytes);};
-    const scope = {compiledPlanCid: map.compiled_plan_cid, logicalMapCid: map.self_cid, maxBytes: request.maxWireBytes};
+    const scope = {compiledPlanCid, logicalMapCid, maxBytes: request.maxWireBytes};
     let stored: SampleRetained;
     try {
       if (next) {
-        stored = readNextRetained!(request, Object.freeze({...scope, revision: nextRevision, nextStepId: step.step_id,
-          inputOrdinal: port.port_ordinal, maxWork: request.maxNodes}), current, reserve, producer => {
-          // A checked Stage input can have an upstream task even though its
-          // public locator records only the receiving Stage/input. Validate
-          // the live producer's output against this same retained Map.
-          const originalStep = map.steps.find(item => item.step_id === producer.stepId);
-          const originalPort = originalStep?.ports.find(item => item.role === 'output' && item.port_id === producer.outputPortId);
-          if (originalPort?.carrier !== port.carrier ||
-              originalPort.carrier_contract_cid !== producer.carrierContractCid ||
-              producer.carrierContractCid !== port.carrier_contract_cid ||
-              (producerPort !== undefined && (producerStep !== originalStep || producerPort !== originalPort))) return false;
-          producerStep = originalStep;
-          producerPort = originalPort;
-          return true;
-        });
+        stored = readNextRetained!(request, Object.freeze({...scope, revision: nextRevision, nextStepId: stepId,
+          inputOrdinal, maxWork: request.maxNodes}), current, reserve,
+          candidate => control.bindRunSampleProducer(selected.original, candidate));
       } else {
-        if (producerStep === undefined || producerPort === undefined) throw failure('ForeignClientRunSampleOutput');
-        stored = readRetained(ref, {...scope, stepId: producerStep.step_id, outputPortId: producerPort.port_id,
-          carrierContractCid: producerPort.carrier_contract_cid}, {current, reserve}, request);
+        if (producer === null) throw failure('ForeignClientRunSampleOutput');
+        stored = readRetained(ref, {...scope, ...producer}, {current, reserve}, request);
       }
     } catch (issue) {
       const error = issue as {code?: string; outcome?: string} | undefined;
@@ -239,7 +183,7 @@ export function installClientRunSample<Definition extends Readonly<{identity: st
         if ((error as {code?: string} | undefined)?.code === 'ClientRunDebugEntryDenied') return consume(forbidden);
         throw error;
       }
-      if (pause?.revision !== nextRevision || pause.nextStepId !== step.step_id) {
+      if (pause?.revision !== nextRevision || pause.nextStepId !== stepId) {
         if (!current()) return consume(forbidden);
         throw failure('ClientRunDebugEntryRevisionConflict');
       }
@@ -251,17 +195,7 @@ export function installClientRunSample<Definition extends Readonly<{identity: st
     if (stored.kind !== 'available') return await reply(unavailable(
       stored.kind === 'ambiguous' ? 'selection_required' : 'not_retained',
     ));
-    if (producerStep === undefined || producerPort === undefined) throw failure('ForeignClientRunSampleOutput');
-    const {source, capture, emission, reference, receipt, relation} = stored;
-    const view = {state: 'available', source: {run_ref: source.run_ref, compiled_plan_cid: source.compiled_plan_cid,
-      logical_map_cid: source.logical_map_cid, step_id: step.step_id, role: port.role, port_id: port.port_id,
-      carrier: source.carrier, carrier_contract_cid: source.carrier_contract_cid,
-      source_generation_cid: source.self_cid, original_capture_cid: capture.self_cid,
-      producer: {kind: 'logical_output', step_id: producerStep.step_id, output_port_id: producerPort.port_id}},
-    capture: {strategy: capture.strategy, sampled_items: emission.sampled_items, total: emission.total,
-      completeness: emission.completeness, truncation: emission.truncation,
-      sample_ref_cid: reference.self_cid, receipt_cid: receipt.receiptCid, emission_provenance_cid: emission.self_cid},
-    data: relation};
+    const view = control.projectRunSample(selected.original, stored);
     if (!withinResultDescriptionLimits(view, request)) return await reply(unavailable('capacity'));
     if (!validWireRunSampleShape(view)) throw failure('InvalidClientHostRunSample');
     return await disclose(view);

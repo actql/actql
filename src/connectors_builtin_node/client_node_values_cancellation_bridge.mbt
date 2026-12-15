@@ -472,7 +472,7 @@ pub fn client_observe_node_values_cancellation(
   physical_scan : ClientNodeSubmissionPhysicalRead,
   fund_run : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
-) -> Result[String?, @node_journal.HostError] {
+) -> Result[String, @node_journal.HostError] {
   // A direct publication can already have issued a cancellation receipt.
   // This lookup authenticates the original receipt and cannot append one.
   guard current() &&
@@ -510,9 +510,18 @@ pub fn client_observe_node_values_cancellation(
           node_publication_coded_error("ClientCancellationUnavailable"),
         )
       }
-      Ok(Some(wire))
+      Ok(wire)
     }
-    Ok(@publication_host.UnresolvedCancellationHistory) => Ok(None)
+    Ok(@publication_host.UnresolvedCancellationHistory) =>
+      Ok(
+        @publication_host.client_cancellation_unknown_lookup_wire(
+          namespace_id,
+          @publication_host.client_request_authority_scope_cid(run.request),
+          @publication.publication_contract_identity(run.definition),
+          cancel_id,
+          expected_revision,
+        ),
+      )
     Err(@publication_host.Operation(@publication_host.ChangedIntent)) =>
       Err(node_publication_coded_error("ClientCancellationIntentConflict"))
     _ => Err(node_publication_coded_error("ClientCancellationUnavailable"))

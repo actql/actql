@@ -513,6 +513,7 @@ pub struct ClientRequestStaticEffectExplanation {
   plan : String
   facts : String
   context : String
+  source_pushdown : String?
 }
 
 ///|
@@ -785,7 +786,7 @@ fn[I, P] construct_static_explanation_facets_working(
       Ok(_) => ()
     }
   }
-  Ok({ plan, facts, context, })
+  Ok({ plan, facts, context, source_pushdown: None, })
 }
 
 ///|

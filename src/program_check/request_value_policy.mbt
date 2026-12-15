@@ -480,3 +480,34 @@ fn select_request_value_policy(
   }
   Some(item.policy)
 }
+
+///|
+/// The checked Model input keeps one digest of the Host's actual choices.
+/// Subject coordinates disambiguate identical values used by distinct Reads.
+fn request_value_policy_binding_sha256(
+  evidence : Array[HostRequestValuePolicyEvidence],
+) -> String {
+  let hash = @sha.hasher()
+  try {
+    @sha.update(hash, b"actql-request-value-policy-binding\n")
+    for proof in evidence {
+      let policy_cid = @environment.contract_identity(
+          @environment.data_policy_envelope(proof.policy),
+        ).2
+      for
+        char in "\{proof.stage}:\{proof.input}:\{proof.request_cid}:\{policy_cid}\n" {
+        @sha.update_utf8_scalar(hash, char)
+      }
+    }
+    @sha.finish_hex(hash)
+  } catch {
+    _ => abort("bounded Request policy binding digest")
+  }
+}
+
+///|
+pub fn checked_request_value_policy_binding_sha256(
+  program : CheckedProgram,
+) -> String? {
+  program.request_value_policy_binding_sha256
+}

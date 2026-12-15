@@ -1,0 +1,201 @@
+///|
+/// A SQL candidate for a whole Source followed by Sort and Take. The two
+/// statements must use the same authorized read view. The full scan still
+/// needs normal Source admission, including key validation, and provides the
+/// count before the slice. The sliced result cannot prove that count.
+pub struct NativeSourceOrder {
+  validation_sql : String
+  result_sql : String
+  count : Int64
+  offset : Int64
+  take_step : Int32
+  pushdown_steps : ArrayView[@environment.SourcePushdownStepDecision]
+  source : @sourcequery.SourceAcquisition
+  owner : @lower.BoundPrepared
+}
+
+///|
+pub fn compile_native_source_order(
+  source : @sourcequery.SourceAcquisition,
+  owner : @lower.BoundPrepared,
+  declaration : @environment.SourcePushdown?,
+  database_schema : String,
+  table : String,
+  limits : NativeQueryLimits,
+) -> Result[NativeSourceOrder, NativeQueryIssue] {
+  let input = @sourcequery.source_acquisition_input(source)
+  guard input is @pipeline.Input(index) &&
+    @lower.preparation_input_schema(@lower.bound_preparation(owner), index)
+    is Some(schema) else {
+    return Err(UnsupportedShape)
+  }
+  let ordered_kernel = Ref(None)
+  let assess = fn(
+    requirement : @planning.PushdownRequirement,
+  ) -> @environment.PushdownDecision {
+    match requirement {
+      OrderKeys(order) if @pipeline.sort_order_input(order) == input =>
+        match source_numeric_order(schema, owner, order, limits) {
+          Some(kernel) => {
+            ordered_kernel.val = Some(kernel)
+            Exact
+          }
+          None => Residual(SemanticMismatch)
+        }
+      // The paired whole-input scan makes independent match counting
+      // available. The shared receipt still requires its actual validation.
+      LimitRows(count~, ..) if count > 0L => Exact
+      _ => Residual(SemanticMismatch)
+    }
+  }
+  guard @planning.assess_checked_source_pushdown(
+      source,
+      owner,
+      Some({ declaration, assess, }),
+      {
+        work: limits.expressions.max_work,
+        bindings: limits.max_entries,
+        name_bytes: limits.max_sql_bytes,
+        expression: limits.expressions,
+      },
+    )
+    is Ok(assessment) else {
+    return Err(UnsupportedShape)
+  }
+  guard assessment.operations.get(0)
+    is Some(
+      { requirement: Some(OrderKeys(_)), decision: Exact, step: sort_step, .. },
+    ) &&
+    assessment.operations.get(1)
+    is Some(
+      {
+        requirement: Some(LimitRows(count~, offset~, order=limit_order)),
+        decision: Exact,
+        step: take_step,
+        ..
+      },
+    ) &&
+    @pipeline.order_predecessor(limit_order) == Some(@pipeline.Step(sort_step)) &&
+    ordered_kernel.val is Some(kernel) else {
+    return Err(UnsupportedShape)
+  }
+  let terms = @lower.kernel_sort_term_count(kernel)
+  if terms > limits.max_entries {
+    return Err(Limit)
+  }
+  let validation_sql = match
+    compile_scan_sql(
+      schema,
+      database_schema,
+      table,
+      limits.max_entries,
+      limits.max_sql_bytes,
+    ) {
+    Ok(sql) => sql
+    Err(issue) => return Err(issue)
+  }
+  let output = { builder: StringBuilder(), remaining: limits.max_sql_bytes, }
+  try {
+    sql_text(output, validation_sql)
+    sql_text(output, " ORDER BY ")
+    for index in 0..<terms {
+      let (field, descending, nulls_first) = @lower.kernel_sort_term_at(
+        kernel, index,
+      ).unwrap()
+      if index > 0 {
+        sql_text(output, ", ")
+      }
+      sql_source_numeric_order(output, field)
+      sql_text(output, if descending { " DESC" } else { " ASC" })
+      sql_text(output, if nulls_first { " NULLS FIRST" } else { " NULLS LAST" })
+    }
+    sql_take(output, count, offset)
+  } catch {
+    TextLimit => return Err(Limit)
+    BadIdentifier => return Err(InvalidIdentifier)
+  }
+  Ok({
+    validation_sql,
+    result_sql: output.builder.to_string(),
+    count,
+    offset,
+    take_step,
+    pushdown_steps: @planning.checked_source_pushdown_steps(assessment)[:],
+    source,
+    owner,
+  })
+}
+
+///|
+pub fn native_source_order_matches(
+  query : NativeSourceOrder,
+  source : @sourcequery.SourceAcquisition,
+  owner : @lower.BoundPrepared,
+) -> Bool {
+  physical_equal(query.source, source) && physical_equal(query.owner, owner)
+}
+
+///|
+fn source_numeric_order(
+  schema : @schema.Schema,
+  owner : @lower.BoundPrepared,
+  order : @pipeline.SortOrder,
+  limits : NativeQueryLimits,
+) -> @lower.PreparedKernel? {
+  guard @pipeline.sort_order_strategy(order) is CandidateKey(completion) else {
+    return None
+  }
+  let key = @pipeline.sort_completion_key(completion)
+  // Start with a single non-null numeric key whose equality is checked by the
+  // Source validator. Text requires a separate collation proof.
+  guard @evidence.key_field_count(key) == 1 &&
+    @evidence.key_field_at(key, 0) is Some(key_field) &&
+    @schema.lookup(schema, key_field.name) is Some(key_column) &&
+    key_column.shape is @contract.Number &&
+    !key_column.nullable else {
+    return None
+  }
+  guard @lower.prepare_kernel(
+      owner,
+      @pipeline.sort_order_step(order),
+      max_bindings=limits.max_entries,
+      max_name_bytes=limits.max_sql_bytes,
+      limits.expressions,
+    )
+    is Ok(kernel) &&
+    @lower.kernel_is_sort(kernel) else {
+    return None
+  }
+  for index in 0..<@lower.kernel_sort_term_count(kernel) {
+    guard @lower.kernel_sort_term_at(kernel, index) is Some((field, _, _)) &&
+      field is @schema.Unqualified(_) &&
+      @schema.lookup(schema, field) is Some(column) &&
+      column.shape is @contract.Number else {
+      return None
+    }
+  }
+  Some(kernel)
+}
+
+///|
+fn sql_source_numeric_order(
+  output : SqlText,
+  field : @schema.FieldName,
+) -> Unit raise SqlFailure {
+  guard field is @schema.Unqualified(name) else { raise BadIdentifier }
+  sql_text(output, "CAST(")
+  sql_identifier(output, name)
+  sql_text(output, " AS DOUBLE)")
+}
+
+///|
+fn sql_take(
+  output : SqlText,
+  count : Int64,
+  offset : Int64,
+) -> Unit raise SqlFailure {
+  sql_text(output, " LIMIT ")
+  sql_text(output, count.to_string())
+  sql_text(output, " OFFSET ")
+  sql_text(output, offset.to_string())
+}

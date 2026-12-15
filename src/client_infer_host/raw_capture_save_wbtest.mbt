@@ -167,15 +167,21 @@ fn raw_save_fixture_cleanup(value : RawSaveFixture) -> Unit raise {
 ///|
 test "measured HTTP authenticates the same complete Raw once and retains unobserved transfer" {
   let complete_raw = (value : RawSaveFixture, status : Int32, eof : Bool) => {
-    let save = @model.observe_model_raw_capture(
+    let save = @node_fixture.client_program_observe_infer_raw_capture(
       value.call,
       value.registration,
-      "sha256:" + @sha.hex(b"\xFF\xFE"),
-      2,
+      b"\xFF\xFE",
       status,
       eof,
       value.now.val,
     ).unwrap()
+    let (_, _, _, content_cid, byte_count) = @publication.model_raw_response_store_binding(
+      @model.model_raw_capture_save_binding(save),
+    )
+    assert_eq(
+      content_cid, "sha256:b3d510ef04275ca8e698e5b3cbb0ece3949ef9252f0cdc839e9ee347409a2209",
+    )
+    assert_eq(byte_count, 2)
     @model.acknowledge_saved_model_raw_capture(save).unwrap()
   }
   let foreign = raw_save_fixture(measured=true)

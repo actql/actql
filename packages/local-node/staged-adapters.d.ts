@@ -65,6 +65,7 @@ declare module '*/adapters/host-node/embedded-local.mjs' {
 }
 
 declare module '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' {
+  export const duckdbNodeCapacityQuote: import('../../adapters/connectors/duckdb/node/physical-capacity.mjs').DuckDBCapacityRuntime['duckdbNodeCapacityQuote'];
   export function clientAdmitInstalledEffectRecipe(recipe: unknown, maximum: number, entryLimit: number,
     responseLimit: number, host: Readonly<{
       isProxy(value: unknown): boolean;
@@ -79,6 +80,8 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     windowBytes: number, variableWindow: boolean): Promise<string>;
   export function clientMeasureNodeRootFile(reader: unknown, size: bigint, collect: boolean): Promise<string>;
   export function clientNodeRootFileMetadataVersion(size: bigint, modifiedSeconds: bigint, modifiedNanos: bigint): string;
+  export function clientNodeValidResultPublicationExtent(resultCount: number, maxRows: number,
+    maxContractBytes: number, minimumResults: number): boolean;
 
   export function clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
   // The clean TypeScript prepare runs before MoonBit emits this module. Use
@@ -225,6 +228,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     verify: (grant: unknown) => boolean, ledger: unknown, transferredBytes: bigint, executionBytes: bigint): unknown;
   export function clientProgramRowSourceBegin(run: unknown, maxPageBytes: number, maxPageRows: number,
     maxCaptureRows: number, referenceIssuer: unknown): unknown;
+  export function clientProgramRowSourceBeginPhysicalAttempt(run: unknown): unknown;
   export function clientProgramRowSourceFinish(run: unknown): unknown;
   export function clientProgramRowSourceCaptureBegin(run: unknown): unknown;
   export function clientProgramRowSourceCaptureAdvance(run: unknown, quantum: number): unknown;
@@ -430,6 +434,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
 declare module '*_build/js/release/build/connectors/slack/host_node/host_node.js' {
   export function slackStartListRead(resource: string, maxPages: number, maxRows: number, pageSize: number): unknown;
   export const slackReadListPage: import('../../adapters/connectors/slack/site/slack-source-read.mjs').SlackListPageAdmission;
+  export function slackListPageRowCount(page: unknown): number;
   export function slackListRowsWire(page: unknown, names: readonly string[], maxBytes: number,
     maxNodes: number, maxDepth: number): unknown;
   export function slackListColumnNames(resource: string): unknown;
@@ -571,7 +576,8 @@ declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.
   export const hubspotRequireHttpReadStatus: Installation['hubspotRequireHttpReadStatus'];
   export const hubspotRunManagedHttpRead: Installation['hubspotRunManagedHttpRead'];
   export const hubspotRetireManagedHttpRead: Installation['hubspotRetireManagedHttpRead'];
-  export const hubspotHttpPropertiesPath: EffectHttp['hubspotHttpPropertiesPath'];
+  export const hubspotHttpAccountRequest: EffectHttp['hubspotHttpAccountRequest'];
+  export const hubspotHttpPropertiesRequest: EffectHttp['hubspotHttpPropertiesRequest'];
   export const hubspotHttpTargetRequest: EffectHttp['hubspotHttpTargetRequest'];
   export const hubspotHttpEffectReadUsesTargetGate: EffectHttp['hubspotHttpEffectReadUsesTargetGate'];
   export const hubspotOpenPropertyHttpRead: EffectHttp['hubspotOpenPropertyHttpRead'];

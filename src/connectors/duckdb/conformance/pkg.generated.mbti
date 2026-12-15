@@ -224,6 +224,14 @@ pub fn managed_take_values(ManagedTakeFixture) -> @execution_relation.ManagedOut
 
 pub fn metadata(@adapter.NativeReceiving, Int32, String, String) -> Bool
 
+pub fn native_source_order_prepare(String, String, String) -> OrderedSourceFixture
+
+pub fn native_source_order_receive(OrderedSourceFixture, String, String, String, FixedArray[String], FixedArray[String]) -> Int32
+
+pub fn native_source_order_sql(String, String, String) -> FixedArray[String]
+
+pub fn native_source_order_statements(OrderedSourceFixture) -> FixedArray[String]
+
 pub fn owned_count_create(IssuedNativeFixture, @execution_relation.CompletedOutput, String, String, String) -> OwnedFixedFixture
 
 pub fn owned_fixed_abort(OwnedFixedFixture) -> Unit
@@ -498,6 +506,8 @@ type IssuedBroadFixture
 type IssuedNativeFixture
 
 type ManagedTakeFixture
+
+type OrderedSourceFixture
 
 type OwnedFixedFixture
 

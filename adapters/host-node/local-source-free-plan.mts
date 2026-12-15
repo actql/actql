@@ -1,9 +1,8 @@
 import {createHash, randomUUID} from 'node:crypto';
-import {valuesExecutionContextCid} from './local-values-capacity.mjs';
 import {checkedLocalOutputLimits} from './local-publication-limit-projection.mjs';
 import {localContractLimits as limits} from './local-publication-limits.mjs';
 import {
-  prepareQueryInvocation, bindQueryInvocation, checkedOriginalQueryInvocation, cid, policyCid, instant,
+  prepareQueryInvocation, bindQueryInvocation, checkedOriginalQueryInvocation, policyCid, instant,
 } from './local-query-invocation.mjs';
 import {localPublicationPlan, retentionDependencies} from './local-publication-plan.mjs';
 import type {LocalNodePublicationClockSelection} from '../host-common/runtime-effect-preparation-control.mjs';
@@ -45,6 +44,7 @@ type PlanCaptureControl = {
     definition: Contract, bounds: typeof limits, explanation?: unknown): object;
 };
 type AdmissionControl = QueryTimeControl & InvocationChecks & PlanCaptureControl & {
+  installedLocalExecutionContextCid(authorityScopeCid: string): string;
   prepareCheckedClientCompiledRun(prepared: unknown, kind: CompilationKind,
     policy: Readonly<{executionContextCid: string; hostPolicyCid: string; expiresAt: string; resultDataPolicy?: unknown}>,
     graph: unknown, original: unknown): CompiledRun;
@@ -184,9 +184,8 @@ export function sourceFreeValuesPlan<Retention>({moon, control, preparedProgram,
   // The original checked plan and installed publication owner enforce row,
   // cell and byte demand. Authored/output counts are not a new Host profile.
   const hostPolicyCid = policyCid('source-free-values');
-  const contextCid = valuesExecutionContextCid(authorityScopeCid);
   const compiled = original?.compiled ?? control.prepareCheckedClientCompiledRun(preparedProgram,
-    'values', {executionContextCid: contextCid,
+    'values', {executionContextCid: control.installedLocalExecutionContextCid(authorityScopeCid),
       hostPolicyCid, expiresAt: validUntil}, undefined, compilationOriginal);
   const {admission, compiledPlan} = compiled;
   const runDefinition = original?.runDefinition ?? control.defineCheckedClientCompiledRun(compiled, {
@@ -250,10 +249,8 @@ export function checkedTaskRunAdmission({control, preparedProgram, inferGraph, s
   const createdAt = original?.createdAt ?? retained?.created_at ?? queryInvocation?.createdAt ?? instant(at!);
   const validUntil = original?.validUntil ?? retained?.valid_until ??
     instant(at! + 24 * 60 * 60 * 1000);
-  const contextCid = cid({version: 'actql-installed-local-context/0.1',
-    authority_scope_cid: authorityScopeCid});
   const compiled = original?.compiled ?? control.prepareCheckedClientCompiledRun(preparedProgram,
-    kind, {executionContextCid: contextCid,
+    kind, {executionContextCid: control.installedLocalExecutionContextCid(authorityScopeCid),
       hostPolicyCid: policyCid(kind === 'infer' ? 'checked-infer'
         : kind === 'serialization' ? 'checked-content' : 'checked-tasks'),
       expiresAt: validUntil,

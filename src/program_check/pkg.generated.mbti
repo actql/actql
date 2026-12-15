@@ -171,6 +171,8 @@ pub fn checked_program_artifact_limits(CheckedProgram) -> (Int32, Int32, Int32)
 
 pub fn checked_program_has_effects(CheckedProgram) -> Bool
 
+pub fn checked_request_value_policy_binding_sha256(CheckedProgram) -> String?
+
 pub fn checked_source_program(CheckedProgram) -> @stage_syntax.Program
 
 pub fn checked_stage_results(CheckedProgram) -> @stage_results.Checked

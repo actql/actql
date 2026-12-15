@@ -1,5 +1,4 @@
 import { DuckDBTransportError, validateLimits } from './configuration.mjs';
-import {boundedTransport, maxNativeVectorRows} from './transport-bounds.mjs';
 
 type LimitInput = Parameters<typeof validateLimits>[0];
 
@@ -21,49 +20,20 @@ export function sourceTransportLimits(limits: LimitInput, maxChunkRows: number, 
     })});
 }
 
-// Count one pinned Neo vector and one delivered frame at the same time.
-function containerBytes(cells: bigint, columns: bigint, parameters: bigint) {
-  return (cells + columns + parameters) * 256n;
-}
+export type DuckDBCapacityRuntime = Readonly<{
+  duckdbNodeCapacityQuote(memory: bigint, transfer: bigint, cells: bigint, columns: bigint,
+    parameters: bigint, sql: bigint, chunkRows: bigint, chunkBytes: bigint,
+    singleton: bigint, containers: bigint): readonly [bigint, bigint] | readonly [];
+}>;
 
-function boundedCells(limits: LimitInput & {maxChunkRows: number}, columns: bigint) {
-  const cumulative = BigInt(limits.maxCells!);
-  const frame = BigInt(limits.maxChunkRows) * columns;
-  return (cumulative < frame ? cumulative : frame) + BigInt(maxNativeVectorRows) * columns;
-}
-
-// Host capacity policy for the bounded parameter/chunk representation. These
-// allowances are not measured V8 heap bytes or an OS memory-limit guarantee.
-// Transfer limits count serialized UTF-8 framing; allow simultaneous UTF-16 and
-// serialization representations, plus bounded cell/column container capacity.
-// Bounded mode also requires pre-decode variable-width checks in session.mjs.
-export function computePhysicalCapacity(limits: LimitInput) {
+export function computePhysicalCapacity(limits: LimitInput, moon: DuckDBCapacityRuntime) {
   limits = validateLimits(limits);
-  let framing = BigInt(limits.maxTransportBytes!) * 8n;
-  let cells = BigInt(limits.maxCells!);
-  if (boundedTransport(limits)) {
-    // Encoded/decoded/escaped current frames, including one provisional cell.
-    // UTF-8 string lengths are checked before SDK decoding; parameter and
-    // metadata frames are bounded before native binding/result consumption.
-    framing = BigInt(limits.maxChunkBytes) * 32n;
-    // Only a fresh frame may escape the batch window. A singleton uses the
-    // existing transport-byte representation allowance and never coexists
-    // with a delivered batch or an escaped string created to count bytes.
-    const singleRow = BigInt(limits.maxSingleRowBytes ?? 0) * 8n;
-    if (singleRow > framing) framing = singleRow;
-    if (limits.maxContainerBytes === undefined) {
-      cells = boundedCells(limits, BigInt(limits.maxColumns!));
-    }
-  }
-  const containers = limits.maxContainerBytes === undefined
-    ? containerBytes(cells, BigInt(limits.maxColumns!), BigInt(limits.maxParameters!))
-    : BigInt(limits.maxContainerBytes);
-  const sql = BigInt(limits.maxSqlBytes!) * 4n;
-  const scratchBytes = framing + containers + sql;
-  const executionBytes = BigInt(limits.memoryBytes!) + scratchBytes;
-  if (executionBytes > 9223372036854775807n) throw new DuckDBTransportError('InvalidLimits');
-  return Object.freeze({
-    databaseBytes: BigInt(limits.memoryBytes!), scratchBytes, executionBytes,
-    transferBytes: BigInt(limits.maxTransportBytes!),
-  });
+  const databaseBytes = BigInt(limits.memoryBytes!);
+  const transferBytes = BigInt(limits.maxTransportBytes!);
+  const [scratchBytes, executionBytes] = moon.duckdbNodeCapacityQuote(databaseBytes, transferBytes,
+    BigInt(limits.maxCells!), BigInt(limits.maxColumns!), BigInt(limits.maxParameters!),
+    BigInt(limits.maxSqlBytes!), BigInt(limits.maxChunkRows ?? 0), BigInt(limits.maxChunkBytes ?? 0),
+    BigInt(limits.maxSingleRowBytes ?? 0), BigInt(limits.maxContainerBytes ?? 0));
+  if (scratchBytes === undefined || executionBytes === undefined) throw new DuckDBTransportError('InvalidLimits');
+  return Object.freeze({databaseBytes, scratchBytes, executionBytes, transferBytes});
 }

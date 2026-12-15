@@ -149,7 +149,9 @@ type OpenOptions = Readonly<{
   existing?: SourceInventory; inputToken?: Token; claim?: Claim; parentResume?: ImmediateInput['parentResume'];
   journalPort?: ModelContinuationJournalPort;
   selectModelJournal?: SelectNodeModelJournal;
-  sourceContinuation?: Snapshot['sourceContinuation']; retainEvidenceCopy?: PreparedEvidence['retainCopy'];
+  sourceContinuation?: Snapshot['sourceContinuation']; requestValuePolicyBinding?: string;
+  retainEvidenceCopy?: PreparedEvidence['retainCopy'];
+  retainSourceContinuation?: () => Promise<NonNullable<Snapshot['sourceContinuation']>>;
   originalPreparation?: OriginalPreparation; preserveEvidenceInputs?: boolean;
 }>;
 type GateOptions = Readonly<{
@@ -250,7 +252,8 @@ export async function installNodeModelContinuation({moon, control, store, storeA
 
   async function openOwned({operation, preparedCallSet, plan, selected, principalId,
     declaredResults, submission, signal, existing, inputToken, claim, parentResume, journalPort, selectModelJournal,
-    sourceContinuation, retainEvidenceCopy, originalPreparation, preserveEvidenceInputs = true}: OpenOptions, ownership: OpenCustody) {
+    sourceContinuation, requestValuePolicyBinding, retainSourceContinuation, retainEvidenceCopy,
+    originalPreparation, preserveEvidenceInputs = true}: OpenOptions, ownership: OpenCustody) {
     if (selectModelJournal !== undefined && journalPort !== undefined) {
       fail('InstalledModelJournalSelectionConflict');
     }
@@ -303,6 +306,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     let scope: ReturnType<Control['admitRunEvidence']>;
     let bound: ReturnType<Operation['bindModelScope']>;
     let selectedOriginal: SelectedModelContinuationJournalPort | undefined;
+    let resourceOrigin: Awaited<ReturnType<NodeModelResourceCutJournal['open']>> | undefined;
     let selectedReviewWire: string | undefined;
 
     const bindScope = () => {
@@ -411,11 +415,31 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         callScopeSnapshotWire: facts.callScopeSnapshotWire,
         providerOriginals: binding.originals, submission,
         ...(sourceContinuation === undefined ? {} : {sourceContinuation}),
+        ...(requestValuePolicyBinding === undefined ? {} : {request_value_policy_binding_sha256: requestValuePolicyBinding}),
         ...(contentGeneration === undefined ? {} : {contentGeneration}),
         ...(capturedContent === undefined ? {} : {capturedContent, capturedContentBinding})};
       if (selectModelJournal !== undefined) {
         bound = bindScope();
         selectedOriginal = selectOriginalJournal(slotCids);
+      }
+      if (retainSourceContinuation !== undefined) {
+        const resourceCut = selectedOriginal?.resourceCut;
+        if (modelActivation === undefined || resourceCut === undefined || sourceContinuation !== undefined ||
+            originalPreparation?.nodeInstallation === undefined) fail('ModelOriginalCurrentCutUnavailable');
+        const bootstrap = operation.originalStoreBootstrapAcquisition();
+        const codec = selectedInferOriginalCurrentStateCodec(originalPreparation.metadataInstallation!,
+          originalPreparation.nodeInstallation);
+        const current = () => {
+          assertActivationCurrent();
+          if (!exported.current() || operation.originalStoreBootstrapAcquisition() !== bootstrap) {
+            fail('ModelInputOwnerChangedDuringCommit');
+          }
+        };
+        // Bind the original Model Store before the Source writer creates their shared directory.
+        resourceOrigin = await openCombinedOriginalResourceOrigin(resourceCut, codec, bootstrap, current);
+        current();
+        snapshot = {...snapshot, sourceContinuation: await retainSourceContinuation()};
+        current();
       }
       const inputCustody = selectedOriginal ?? originalCheckpoint();
       let bodyWire = canonicalJson(snapshot);
@@ -507,22 +531,31 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         operation.cancelOriginalCurrentStateWriter(writer);
       }
     }
-    async function prepareCombinedOriginalResourceCut(resourceCut: NodeModelResourceCutJournal,
-        dispatch: OriginalDispatchCut, codec: object, bootstrap: object) {
+    function openCombinedOriginalResourceOrigin(resourceCut: NodeModelResourceCutJournal,
+        codec: object, bootstrap: object, current: () => void) {
       const originalScope = operation.originalResourceScope?.();
       const layout = originalPreparation?.nodeInstallation;
       if (originalScope === undefined || layout === undefined) fail('ModelOriginalResourceOriginUnavailable');
-      const observed = () => {
-        assertActivationCurrent();
-        if (!owner.available || operation.originalResourceScope() !== originalScope ||
-            operation.originalStoreBootstrapAcquisition() !== bootstrap) fail('ModelOriginalCurrentCutUnavailable');
-      };
       const storeBounds = selectOriginalInferStoreBootstrapAcquisition(bootstrap,
         `model-${run.run_id}`, plan.runDefinition.identity)!;
       const limits = originalCurrentCodecLimits(codec);
       const envelope = {maxWireBytes: limits.decode.parse.max_input_bytes,
         maxNodes: limits.decode.parse.max_nodes, maxDepth: limits.decode.parse.max_depth};
-      const origin = await resourceCut.open(originalScope as object, selected.graph, layout, envelope, storeBounds, observed);
+      return resourceCut.open(originalScope as object, selected.graph, layout, envelope, storeBounds, current);
+    }
+    async function prepareCombinedOriginalResourceCut(resourceCut: NodeModelResourceCutJournal,
+        dispatch: OriginalDispatchCut, codec: object, bootstrap: object) {
+      const originalScope = operation.originalResourceScope?.();
+      const observed = () => {
+        assertActivationCurrent();
+        if (!owner.available || operation.originalResourceScope() !== originalScope ||
+            operation.originalStoreBootstrapAcquisition() !== bootstrap) fail('ModelOriginalCurrentCutUnavailable');
+      };
+      const limits = originalCurrentCodecLimits(codec);
+      const envelope = {maxWireBytes: limits.decode.parse.max_input_bytes,
+        maxNodes: limits.decode.parse.max_nodes, maxDepth: limits.decode.parse.max_depth};
+      const origin = resourceOrigin ?? await openCombinedOriginalResourceOrigin(resourceCut, codec, bootstrap, observed);
+      resourceOrigin = undefined;
       observed();
       const park = dispatch.park = operation.parkOriginalResourcesForStateWrite();
       const acquisition = operation.originalMetadataAcquisition(park);
@@ -776,6 +809,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       originalInvalidation = undefined;
       originalSave = undefined;
       originalDispatchCut = undefined;
+      resourceOrigin = undefined;
       originalPreparation = undefined;
       release(token);
       return true;

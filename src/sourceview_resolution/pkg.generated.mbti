@@ -429,6 +429,8 @@ pub fn source_acquisition_route(SourceAcquisition, Int32) -> Result[SourceAcquis
 
 pub fn source_acquisition_source_index(SourceAcquisition) -> Int32
 
+pub fn source_acquisition_unary_steps(SourceAcquisition, Int32) -> Result[Array[Int32], SourceAcquisitionIssue]
+
 pub fn source_acquisition_work(SourceAcquisition) -> Int32
 
 pub fn start_keyed_request_wire(KeyedRowRequest, Int32, Int32, Int32) -> Result[KeyedRequestWireCursor, RequestWireIssue]

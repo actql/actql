@@ -198,6 +198,8 @@ pub fn admit_client_request_identity_record(String, String, String, String, Stri
 
 pub fn admit_client_request_identity_record_wire(String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
+pub fn admit_client_restored_infer_occurrence_egress(ClientInferOccurrence, @check_environment.ModelExecutionContract, () -> ClientInferEgressObservation?, ClientInferRestoredRequestPolicies) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue]
+
 pub fn admit_client_result_delivery_receipts(String) -> Result[ClientResultDeliveryReceipts, ClientResultDeliveryReceiptIssue]
 
 pub fn admit_client_retained_run_state_original(@run_publication.PublicationContract, String, Int64, String) -> Result[ClientRetainedRunStateOriginal, ClientJournalDecodingIssue]
@@ -582,9 +584,13 @@ pub fn client_cancellation_journal_row_body(ClientCancellationJournalEncoding) -
 
 pub fn client_cancellation_lookup_wire(ClientCancellationJournalEncoding) -> String?
 
+pub fn client_cancellation_observation_fields(@json.Json, @json.Json, String, ClientCancellationJournalEncoding?) -> Map[String, @json.Json]
+
 pub fn client_cancellation_pending_effect_target(ClientLocalSavedRunOriginal, ClientRunCancellationAction) -> (String, String, String, String)?
 
 pub fn[E] client_cancellation_rejection_wire(ClientCancellationIdentity, String, ClientCancellationJournalOperationIssue[E]) -> String?
+
+pub fn client_cancellation_unknown_lookup_wire(String, String, String, String, Int32) -> String
 
 pub fn client_captured_content_candidate(ClientCapturedContent) -> @run_publication.CapturedContentReference
 
@@ -593,6 +599,8 @@ pub fn client_captured_content_custody_body(String, String, ClientCapturedConten
 pub fn client_captured_content_holding_cid(ClientCapturedContent) -> String?
 
 pub fn client_captured_content_identity(ClientCapturedContent) -> String
+
+pub fn client_captured_content_reference_node_limit() -> Int32
 
 pub fn client_captured_content_storage(ClientCapturedContent) -> (String, String, String, Int32)
 
@@ -729,6 +737,8 @@ pub fn client_composed_keyed_request_model_rows(ClientKeyedRequest, ClientCompil
 pub fn client_composed_keyed_request_retained_model_parent(ClientKeyedRequest, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, @physical_resources.Ledger) -> Bool
 
 pub fn client_debug_graph_quotation_control_bytes() -> Int64
+
+pub async fn[Value, Failure] client_describe_result(ClientResultDescriptionPorts[Value, Failure]) -> Result[Value, Failure]
 
 pub fn client_direct_acquisition_occurrence_at(ClientDirectAcquisitionOccurrences, Int32) -> (Int32, Int32, Int32)?
 
@@ -1304,6 +1314,10 @@ pub fn client_infer_plan_program_cid(ClientInferPlanGraph) -> String
 
 pub fn client_infer_prefix_owner(PreparedClientProgram, Int32, Int32) -> @lowering_relation.BoundPrepared?
 
+pub fn client_infer_request_value_policy_binding_sha256(PreparedClientProgram) -> String?
+
+pub fn client_infer_restore_request_policies(PreparedClientProgram, Array[@program_check.HostRequestValuePolicyEvidence], String, @program_check.CompileLimits) -> ClientInferRestoredRequestPolicies?
+
 pub fn client_infer_result_artifact_input_binding(ClientInferResultArtifactInput, ClientInferOccurrence, @execution_relation.CompletedOutput) -> Result[(String, String), ClientInferCallScopeIssue]
 
 pub fn client_infer_result_input_inventory_current(ClientInferCallScope) -> Bool
@@ -1333,6 +1347,8 @@ pub fn client_inspect_park_bytes(Double, Double) -> Double
 pub fn client_inspect_park_wire(String, String, String) -> Result[String, String]
 
 pub async fn[Original, State, Cause] client_inspect_saved_run(String, String, ClientInspectPorts[Original, State, Cause]) -> Result[ClientInspectSelection[Original, State], ClientInspectIssue[Cause]]
+
+pub fn client_installed_local_execution_context_cid(String, (Bytes) -> Bytes) -> String
 
 pub fn[O] client_journal_epoch_opening_observation(Bool, O?) -> O?
 
@@ -1455,6 +1471,8 @@ pub fn client_keyed_request_wire(ClientKeyedRequest, Int32, Int32, Int32) -> Res
 pub fn client_keyed_run_journal_current(ClientKeyedRunJournalWrite, Bytes) -> Bool
 
 pub fn client_keyed_run_journal_usage(ClientKeyedRunJournalWrite, ClientJournalPhysicalCapacity, Int64, Int64) -> ClientJournalPhysicalCapacity?
+
+pub fn client_keyed_serialization_row_bounds(ClientSerializationPlanGraph, ClientKeyedAcquisition, Int32, Int32) -> (Int32, Int32)?
 
 pub fn client_keyed_source_response_encoding(ClientKeyedRequest) -> String?
 
@@ -1698,9 +1716,9 @@ pub fn client_logical_task_boundary_step_id(ClientLogicalTaskBoundary, ClientCom
 
 pub fn client_managed_execution_attempt_step_inventory(Int32, Int32) -> Int64?
 
-pub fn client_managed_execution_attempt_steps(@physical_strategy.CheckedDAG, @canonical_json.CanonicalValue?, (Int32, Int32) -> Bool) -> Result[Array[Array[String]], ClientRunExecutionDecisionIssue]
+pub fn client_managed_execution_attempt_steps(@physical_strategy.CheckedDAG, @canonical_json.CanonicalValue?, (Int32, Int32) -> Bool) -> Result[Array[Array[ClientAttemptOriginalStep]], ClientRunExecutionDecisionIssue]
 
-pub fn client_managed_execution_attempt_wire(Int32, Int32, @physical_strategy_host.StrategyRevision, ArrayView[String], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientRunExecutionDecisionIssue]
+pub fn client_managed_execution_attempt_wire(Int32, Int32, @physical_strategy_host.CapturedExecutionDecision, ArrayView[ClientAttemptOriginalStep], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientRunExecutionDecisionIssue]
 
 pub fn client_manifest_attempt_json(String) -> String
 
@@ -1977,6 +1995,8 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSave
 pub async fn[Cause] client_read_saved_run_plan(String, String, String, (Int32, Int32, Int32), ClientRunPlanReadPorts[Cause]) -> Result[String, ClientRunPlanReadIssue[Cause]]
 
 pub async fn[Value, Cause] client_read_static_explanation(Double, Double, Double, ClientStaticExplanationPorts[Value, Cause]) -> Result[Value, ClientStaticExplanationIssue[Cause]]
+
+pub async fn[View, Value, Failure] client_read_static_plan(ClientStaticPlanReadPorts[View, Value, Failure]) -> Result[Value, Failure]
 
 pub fn client_read_stored_run_plan_wire(ClientStoredRunPlanWires, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[String, ClientStoredRunPlanIssue]
 
@@ -2289,6 +2309,10 @@ pub fn client_standard_values_sequence_limits() -> @lowering_relation.SequenceLi
 pub fn client_static_effect_explanation_logical_map(ClientStaticEffectExplanationOriginal, PreparedClientEffectComputation, ClientEffectCompilation) -> @run_publication.RunEvidenceValue?
 
 pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.CollectionConstructionExtent?
+
+pub fn client_static_source_pushdown(Int32, ArrayView[@check_environment.SourcePushdownStepDecision]) -> ClientStaticSourcePushdown
+
+pub fn client_static_source_pushdown_wire(ClientStaticPureExplanationOriginal, ClientStaticSourcePushdown, Int32, Int32, Int32, Int32) -> Result[String, ClientStaticExplanationSourceIssue]
 
 pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose[Mark], ClientSavedStatusOriginal, Mark, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, (Mark, Mark) -> Bool, read_only? : Bool, project_control? : Bool, confirm_unclaimed_start? : Bool, observe_current_time? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]] noraise
 
@@ -4317,6 +4341,11 @@ pub(all) struct ClientAttachScope {
   authority_scope_cid : String
 }
 
+pub struct ClientAttemptOriginalStep {
+  ordinal : Int32
+  id : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ClientAuthoringCollectionGeometry {
   items : Int32
@@ -6316,6 +6345,10 @@ pub(all) enum ClientInferPlanGraphIssue {
   Encoding
   ItemLimit(ClientInferItemLimitIssue)
   Serialization(ClientSerializationEffectPlanIssue)
+}
+
+pub struct ClientInferRestoredRequestPolicies {
+  // private fields
 }
 
 type ClientInferResultArtifactInput
@@ -8470,6 +8503,15 @@ pub fn ClientResultDeliveryReceipts::count(Self) -> Int32
 pub fn ClientResultDeliveryReceipts::is_collection(Self) -> Bool
 pub fn ClientResultDeliveryReceipts::matching_identities(Self, Int64, String) -> Result[Array[String], ClientResultDeliveryReceiptIssue]
 
+pub(all) struct ClientResultDescriptionPorts[Value, Failure] {
+  live : () -> Result[Unit, Failure]
+  authorize : async () -> Result[Bool, Failure]
+  begin : () -> Result[Unit, Failure]
+  describe : () -> Result[Value, Failure]
+  close : (Failure?) -> Result[Unit, Failure]
+  denied : () -> Failure
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ClientResultGraphConstruction {
   pipeline : (Int32, Int32, Int32)
@@ -9334,6 +9376,7 @@ pub(all) struct ClientStaticExplanationFacets {
   plan : String?
   facts : String?
   context : String?
+  source_pushdown : String?
 }
 
 pub(all) enum ClientStaticExplanationIssue[Cause] {
@@ -9368,6 +9411,17 @@ pub(all) enum ClientStaticExplanationSourceIssue {
   Encoding(@encode_core.EncodeFailure)
 }
 
+pub(all) struct ClientStaticPlanReadPorts[View, Value, Failure] {
+  authorize : async () -> Result[Bool, Failure]
+  live : () -> Result[Unit, Failure]
+  original : async ((() -> Unit) -> Bool) -> Result[View, Failure]
+  debug_entry : (View) -> Bool
+  authorize_debug : () -> Result[Bool, Failure]
+  current : (() -> Unit) -> Result[Unit, Failure]
+  deliver : (View, () -> Result[Unit, Failure]) -> Result[Value, Failure]
+  denied : () -> Failure
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ClientStaticPlanViewConstruction {
   step_count : Int32
@@ -9392,6 +9446,8 @@ pub(all) struct ClientStaticPlanViewConstruction {
 }
 
 type ClientStaticPureExplanationOriginal
+
+type ClientStaticSourcePushdown
 
 pub(all) struct ClientStatusClock[Cause] {
   read : (ClientJournalPhysicalClock) -> Result[Int64, ClientStatusIssue[Cause]]

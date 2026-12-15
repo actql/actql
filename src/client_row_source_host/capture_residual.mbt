@@ -202,7 +202,10 @@ pub fn advance_row_capture_cleanup(
     return Err(InvalidState)
   }
   if run.configuration is InputConfiguration(_) {
-    return Ok(cleanup_input_row_capture(run, quantum))
+    return Ok(
+      cleanup_input_row_capture(run, quantum) &&
+      advance_row_input_companion_cleanup(run),
+    )
   }
   match cleanup_row_capture(run) {
     Ok(true) => return Ok(true)

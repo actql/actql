@@ -281,6 +281,8 @@ pub fn source_pushdown(v : PushdownContracts, item : Member) -> SourcePushdown? 
 pub(all) enum PushdownOperation {
   Filter
   Projection
+  OrderBy
+  Limit
 }
 
 ///|
@@ -288,6 +290,8 @@ fn PushdownOperation::declared_name(operation : PushdownOperation) -> String {
   match operation {
     Filter => "filter"
     Projection => "projection"
+    OrderBy => "order_by"
+    Limit => "limit"
   }
 }
 
@@ -295,8 +299,33 @@ fn PushdownOperation::declared_name(operation : PushdownOperation) -> String {
 #derive(Eq, Debug)
 pub(all) enum PushdownResidualReason {
   OperationUndeclared
+  ImplementationUnavailable
   ColumnCapabilityUnknown(String)
   ColumnCapabilityUnsupported(String)
+  OperatorCapabilityUnknown(String)
+  OperatorCapabilityUnsupported(String)
+  SemanticMismatch
+  EarlierResidual
+}
+
+///|
+/// Classification of one checked operation, before candidate cost selection.
+/// Prefilter may reduce the input only if it preserves every required row and
+/// failure. The original expression still needs to run on the Host.
+#derive(Eq, Debug)
+pub(all) enum PushdownDecision {
+  Exact
+  Prefilter
+  Residual(PushdownResidualReason)
+}
+
+///|
+/// The decision at one checked operation. Provider requirements and bound
+/// query values remain with the original planner.
+pub(all) struct SourcePushdownStepDecision {
+  step : Int32
+  operation : PushdownOperation
+  decision : PushdownDecision
 }
 
 ///|
@@ -304,6 +333,19 @@ pub(all) enum PushdownResidualReason {
 pub(all) enum PushdownCandidateDecision {
   IncludeCandidate
   KeepResidual(PushdownResidualReason)
+}
+
+///|
+/// A declaration is only an upper bound on this SourceView's capabilities.
+pub fn source_declares_pushdown(
+  source : SourcePushdown?,
+  operation : PushdownOperation,
+) -> Bool {
+  match source {
+    Some(source) =>
+      source.contract.operations.contains(operation.declared_name())
+    None => false
+  }
 }
 
 ///|
@@ -315,8 +357,7 @@ pub fn assess_pushdown_candidate(
   columns : ArrayView[String],
   capability : (String) -> Bool?,
 ) -> PushdownCandidateDecision {
-  guard source is Some(source) &&
-    source.contract.operations.contains(operation.declared_name()) else {
+  guard source_declares_pushdown(source, operation) else {
     return KeepResidual(OperationUndeclared)
   }
   for column in columns {

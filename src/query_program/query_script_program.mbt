@@ -393,6 +393,7 @@ fn lower_script_relation_term(
     let (index, stage_id, imported, predicate) = capture_originals[0]
     let (capture, _) = capture_source_boundary(
       construction,
+      context,
       stage_id,
       selected.name,
       imported,
