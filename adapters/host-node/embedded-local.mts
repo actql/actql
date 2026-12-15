@@ -3728,7 +3728,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           () => checked(moon.clientProgramInstalledComposedInferPlanGraph(occurrence, execution)));
         const observeAccount = () => observeInstalledAccount(moon, authorization, accountConstruction);
         const account = observeAccount();
-        const providerBinding = requestModel.bindMock(mockModels.providerBindingOriginalsForRuntime(moon));
+        const providerBinding = requestModel.bindProvider(moon.clientProgramInferProviderId(execution), {
+          bindingOriginals: mockModels.providerBindingOriginalsForRuntime(moon),
+        });
         const selection: EmbeddedInferMember = Object.freeze({localMock: true, originalMockInstallation,
           step: selectedStep as number, sourceCoordinates, occurrence, ...route,
           provider: moon.clientProgramAdmittedModelProvider(admittedProvider, execution),
@@ -3839,7 +3841,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         at('provider_binding');
         const providerId = moon.clientProgramInferProviderId(execution);
         const providerBinding = modelPreparation.clientNodePrepareDurableModelBinding(durableModel,
-          () => requestModel.bindPhysical(providerId, physical));
+          () => requestModel.bindProvider(providerId, physical));
         const selection: EmbeddedInferMember = Object.freeze({step, graph, computeSuffix, serializationGraph, selectedBounds, sourceCoordinates,
           physicalOriginal: physical,
           deferredRestoredSegments,

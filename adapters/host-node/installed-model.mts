@@ -632,11 +632,8 @@ export function installedModelRequestPorts<Runtime extends BindingRuntime>(moon:
   preparation: ModelRequestPreparation<Runtime>) {
   const construct: ConstructBinding = (...binding) => preparation.prepareManagedModelBinding(moon, prepared, ...binding);
   return {
-    bindMock(originals: BindingOriginals | undefined) {
-      return admitInstalledModelProviderBinding(moon, 'mock', {bindingOriginals: originals}, construct);
-    },
-    bindPhysical(providerId: string, physical: Pick<InstalledProvider, 'bindingOriginals'>) {
-      return admitInstalledModelProviderBinding(moon, providerId, physical, construct);
+    bindProvider(providerId: string, installed: Pick<InstalledProvider, 'bindingOriginals'>) {
+      return admitInstalledModelProviderBinding(moon, providerId, installed, construct);
     },
     graph(occurrence: unknown, execution: unknown, serialization: unknown) {
       return preparation.prepareManagedModelGraph(moon, prepared, occurrence, execution, serialization);

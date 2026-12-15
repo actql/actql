@@ -358,9 +358,9 @@ test('Effect Model reserves execution and dependency materials through its same 
 
 test('Effect Model Mock and physical binding each retain one backed issuer result', () => {
   const mock = effectMaterialCaller(), physical = effectMaterialCaller();
-  const mockBinding = mock.ports.bindMock(mock.bindingOriginals);
+  const mockBinding = mock.ports.bindProvider('mock', {bindingOriginals: mock.bindingOriginals});
   const physicalBinding = clientNodePrepareDurableModelBinding(true,
-    () => physical.ports.bindPhysical('physical', {bindingOriginals: physical.bindingOriginals}));
+    () => physical.ports.bindProvider('physical', {bindingOriginals: physical.bindingOriginals}));
   for (const [fixture, binding, provider] of [[mock, mockBinding, 'mock'], [physical, physicalBinding, 'physical']]) {
     assert.equal(binding.value, fixture.evidence);
     assert.equal(fixture.state.modelProviderBinding, fixture.evidence);
@@ -397,7 +397,7 @@ test('Effect Model actual material caller preserves failed undefined and foreign
   assert.throws(() => foreign.beforeRead(1, () => assert.fail('foreign reader'), 1), {code: 'ForeignInstalledSourceProducer'});
   assert.equal(foreign.nativeCalls(), 0);
   const changed = effectMaterialCaller({replaceAfter: true});
-  assert.throws(() => changed.ports.bindMock(changed.bindingOriginals), {code: 'ForeignInstalledSourceProducer'});
+  assert.throws(() => changed.ports.bindProvider('mock', {bindingOriginals: changed.bindingOriginals}), {code: 'ForeignInstalledSourceProducer'});
   assert.equal(changed.state.modelProviderBinding, changed.evidence);
   assert.equal(changed.state.preparationFailed, true);
   assert.equal(changed.nativeCalls(), 1);
