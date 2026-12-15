@@ -62,6 +62,7 @@ test "first row scratch composes the observed import prefix on the unchanged one
     text_peak: 6480L,
     slot_peak: 1843,
     logical_peak: 128053L,
+    value_node_peak: 128053L,
     funded: 169656320L,
     used: 169654760L,
     retained_funded: 135856128L,

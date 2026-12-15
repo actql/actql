@@ -11,10 +11,12 @@ priv struct WorkspaceGrowth {
   output_origin : OutputWorkspaceOriginal?
   mut slots : Int32
   mut logical : Int64
+  mut value_nodes : Int64
   mut text : Int64
   mut text_peak : Int64
   mut slot_peak : Int32
   mut logical_peak : Int64
+  mut value_node_peak : Int64
   mut funded : Int64
   mut used : Int64
   mut retained_funded : Int64
@@ -38,15 +40,18 @@ fn grow_workspace(
   growth : WorkspaceGrowth,
   slots : Int32,
   logical : Int64,
+  value_nodes~ : Int64? = None,
   text~ : Int64? = None,
   retained~ : Int64? = None,
 ) -> Bool {
+  let value_nodes = value_nodes.unwrap_or(growth.value_nodes)
   let text = text.unwrap_or(growth.text)
   let retained = retained.unwrap_or(growth.retained_outputs.unwrap_or(0L))
   if growth.failed ||
     growth.busy ||
     slots < 0 ||
     logical < 0L ||
+    value_nodes < 0L ||
     text < 0L ||
     retained < growth.retained_outputs.unwrap_or(0L) {
     growth.failed = true
@@ -54,9 +59,11 @@ fn grow_workspace(
   }
   let slot_peak = Int32::max(growth.slot_peak, slots)
   let logical_peak = Int64::max(growth.logical_peak, logical)
+  let value_node_peak = Int64::max(growth.value_node_peak, value_nodes)
   let text_peak = Int64::max(growth.text_peak, text)
   if slot_peak == growth.slot_peak &&
     logical_peak == growth.logical_peak &&
+    value_node_peak == growth.value_node_peak &&
     text_peak == growth.text_peak &&
     growth.retained_outputs is Some(original_retained) &&
     original_retained == retained &&
@@ -68,6 +75,7 @@ fn grow_workspace(
     // explicit retained amount, so None always keeps the full checked recipe.
     growth.slots = slots
     growth.logical = logical
+    growth.value_nodes = value_nodes
     growth.text = text
     return true
   }
@@ -81,7 +89,9 @@ fn grow_workspace(
     execution_capacity_inventory_add(
       slots_bytes,
       ValueNodeSlots,
-      Int64::max(0L, logical_peak - growth.initial_live),
+      // The existing fragment prepayment used its live-byte ceiling for
+      // both node slots and wire bytes. Each dimension uses its own balance.
+      Int64::max(0L, value_node_peak - growth.initial_live),
       1,
     )
     is Some(values_bytes) &&
@@ -154,10 +164,12 @@ fn grow_workspace(
   }
   growth.slots = slots
   growth.logical = logical
+  growth.value_nodes = value_nodes
   growth.text = text
   growth.text_peak = text_peak
   growth.slot_peak = slot_peak
   growth.logical_peak = logical_peak
+  growth.value_node_peak = value_node_peak
   true
 }
 
@@ -224,10 +236,12 @@ pub fn bind_generated_workspace_growth(
       },
       slots: 0,
       logical: 0L,
+      value_nodes: 0L,
       text: 0L,
       text_peak: 0L,
       slot_peak: 0,
       logical_peak: 0L,
+      value_node_peak: 0L,
       funded: 0L,
       used: 0L,
       retained_funded: 0L,
