@@ -11,6 +11,7 @@ test "unpublished prework state issuance refuses foreign stop facts before readi
     failure_observed: false,
     unresolved_model_calls: false,
     unresolved_effects: false,
+    reconciliation_required: false,
     prework_cancellation: true,
   }
   let requested = Ref(0)
@@ -43,6 +44,7 @@ test "unpublished prework state issuance refuses foreign stop facts before readi
   assert_true(
     issue({ ..original, cancelled: false, }, {
       ..facts,
+      reconciliation_required: false,
       prework_cancellation: false,
       failure_observed: true,
     })
@@ -65,6 +67,7 @@ test "unpublished Run exposes the original budget diagnostic only after confirme
     failure_observed: true,
     unresolved_model_calls: false,
     unresolved_effects: false,
+    reconciliation_required: false,
     prework_cancellation: false,
   }
   let message = "original closed budget message"

@@ -139,7 +139,7 @@ type Installation = Readonly<{
   prepare(submission: Submission, installedPolicy: InstalledPolicy, original: NodeValuesSourceSubmissionOriginal,
     retained?: Omit<RetainedRun, 'saved'>): BoundPlan;
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
-  stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
+  stopFacts(ref: Reference, failureObserved: boolean, submission: Submission): ReturnType<StopFacts>;
   start: Start;
   track(submission: Submission, ...args: Parameters<Track>): void;
   withModelEvidenceKey: NodeModelEvidenceLoan;
@@ -300,7 +300,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
       }),
     }, failureObserved => {
-      const causes = stopFacts(ref, failureObserved);
+      const causes = stopFacts(ref, failureObserved, submission);
       return selectModelJournal?.unresolved() === true ? {...causes, unresolvedModelCalls: true} : causes;
     }, original.failPreDispatch === undefined ? undefined :
       reserved => original.failPreDispatch!(submission, reserved, current, policy));
@@ -486,9 +486,9 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
                 const observe = bindStop(execution, waiting.observe);
                 scope.retainExecution(execution, (receipt, outcome) => {
                   if (checkpoint !== undefined) return observe(receipt, {checkpoint,
-                    causes: {...stopFacts(ref, false), failureObserved: false}});
+                    causes: {...stopFacts(ref, false, submission), failureObserved: false}});
                   const failureObserved = outcome === 'failed';
-                  return observe(receipt, {causes: {...stopFacts(ref, failureObserved), failureObserved,
+                  return observe(receipt, {causes: {...stopFacts(ref, failureObserved, submission), failureObserved,
                     unresolvedEffects: unresolvedEffect}});
                 });
               },

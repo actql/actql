@@ -13,7 +13,8 @@ type CommitReply = Readonly<{original: CommittedPublication; key: string; recove
 type PublicationWriteErrors = Readonly<{clientNodePublicationWriteError(issue: unknown): unknown}>;
 type ApplyCommit = (validation: object, first: object, originalStore: object, schemas: readonly string[],
   sealed: readonly SealedNodeValuesPayload[], maxWireBytes: number, maxNodes: number, maxDepth: number,
-  store: Database['store'], current: () => void, authorizeCommit: () => void, authorizeReturn: () => void) => unknown;
+  store: Database['store'], current: () => void, authorizeCommit: () => void, authorizeReturn: () => void,
+  publicationAccountCurrent: () => boolean) => unknown;
 type Runtime = PublicationWriteErrors & Readonly<{
   clientWithNodeLocalPublicationCommit: ApplyCommit;
   clientWithNodeRetainedPublicationCommit: ApplyCommit;
@@ -33,7 +34,7 @@ function fail(code: string): never {
 
 export function bindNodeValuesPublicationCommit(moon: unknown, database: Database,
   first: object, originalStore: object, requireCurrent: () => undefined,
-  authorize: (stage: 'commit' | 'return_committed') => undefined) {
+  authorize: (stage: 'commit' | 'return_committed') => undefined, publicationAccountCurrent: () => boolean = () => true) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientWithNodeLocalPublicationCommit !== 'function')
     return fail('ClientNodeValuesPublicationCommitUnavailable');
@@ -51,7 +52,7 @@ export function bindNodeValuesPublicationCommit(moon: unknown, database: Databas
         : runtime.clientWithNodeRetainedPublicationCommit;
       const {original, key, recovered} = checkedNodePublicationWrite(runtime, checked(commit(
         validation.value, first, originalStore, schemas, sealed, limits.maxWireBytes, limits.maxNodes, limits.maxDepth,
-        store, current, () => authorize('commit'), authorizeReturn,
+        store, current, () => authorize('commit'), authorizeReturn, publicationAccountCurrent,
       ))) as CommitReply;
       acknowledged = original;
       return Object.freeze({key, recovered});

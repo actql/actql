@@ -87,7 +87,10 @@ type PublisherContext = Readonly<{
   current(): boolean;
   authorize(facts: PublisherFacts): boolean;
 }>;
-type PublisherOperation = PublisherContext & Readonly<{accepted: object}>;
+type PublisherOperation = PublisherContext & Readonly<{
+  accepted: object;
+  publicationAccount?: Readonly<{check(): boolean; refusedBeforeCommit(): boolean}>;
+}>;
 type ResumedEffectPublicationAccess = Readonly<{
   journal: Readonly<{current(): boolean; fund_body: SavedFunding['body']; fund_run: SavedFunding['run']; fund_nested: SavedFunding['nested']}>;
   fund_construction: SavedFunding['construction'];
@@ -631,6 +634,8 @@ export function bindNodeValuesPublicationInstallation(
         sealResult: sealResultPayload(operation, port, assertCurrent, () => commitEntered),
         confirmCommittedOriginal(ref: RunReference) {
           if (returned !== undefined) return returned.confirmCommittedOriginal(ref);
+          // The commit fence rolled back the staged publication rows.
+          if (operation.publicationAccount?.refusedBeforeCommit() === true) return undefined;
           if (commitFailure !== undefined) throw commitFailure.cause;
           if (commitEntered) throw Object.assign(new Error('PublicationCommitObservationPending'),
             {code: 'PublicationCommitObservationPending'});
@@ -642,7 +647,7 @@ export function bindNodeValuesPublicationInstallation(
           assertCurrent();
           commitEntered = true;
           const same = bindNodeValuesPublicationCommit(moon, database, accepted, original, assertCurrent,
-            stage => check(stage, index));
+            stage => check(stage, index), operation.publicationAccount?.check);
           const originals = sealed.slice();
           const schemaWires = schemas.slice();
           return control.withNodeValuesCommitValidation(accepted, evidence, request, attempt, index, assertCurrent,

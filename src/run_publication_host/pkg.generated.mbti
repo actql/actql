@@ -7089,6 +7089,7 @@ type ClientLocalNodeValuesInstalledPolicy
 pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?
 pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::can_answer_without_account(Self, String) -> Bool
+pub fn ClientLocalNodeValuesInstalledPolicy::can_reuse_values_submission(Self) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::referenced_scope(Self, String) -> ClientNodeReferenceScope
 pub fn ClientLocalNodeValuesInstalledPolicy::require_published_result(Self) -> Self
@@ -10169,6 +10170,7 @@ type PreparedClientEffectComputation
 type PreparedClientEffectRun
 
 type PreparedClientProgram
+pub fn PreparedClientProgram::is_source_free_values_publication(Self) -> Bool
 
 type PublicationOutputExport
 pub fn PublicationOutputExport::admit_captured_snapshot(Self, Int32, Int32, Int32) -> Result[@run_publication.CapturedResultSnapshot, PublicationOutputExportIssue]
