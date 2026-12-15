@@ -8,7 +8,7 @@ import type {installNodeValuesClientDispatchOwner} from './client-dispatch-owner
 import {captureOrdinarySourceOriginals, type SourceAcquisitionOriginals} from './ordinary-source-binding.mjs';
 
 type Dispatch = Parameters<ReturnType<typeof installNodeValuesClientDispatchOwner>['start']>[3];
-type PreparedSourceInputs = Pick<Dispatch, 'preparedSource' | 'preparedSourceAccess' | 'preparedSources'> &
+type PreparedSourceInputs = Pick<Dispatch, 'preparedSource' | 'preparedSourceAccess' | 'preparedSources' | 'keyedSource'> &
   Readonly<{sourceOriginals?: () => SourceAcquisitionOriginals}>;
 type PreparedMember = NonNullable<Dispatch['preparedSources']>[number];
 type SelectedMember = PreparedMember & Readonly<{prepared: Readonly<{selection?: unknown}>}>;
@@ -18,6 +18,23 @@ type SourceOccurrence = PreparedMember['occurrence'];
 type SourcePreparation = SelectedMember['prepared'];
 type RetirementDiagnostic = (name: 'source_preparation_retirement_failed',
   detail: {stage: 'member_preparation' | 'parent_recheck'; cause: unknown}) => void;
+type PreparedKeyedSource = Readonly<{
+  dispatch: NonNullable<Dispatch['keyedSource']>;
+  original: NonNullable<Parameters<typeof captureOrdinarySourceOriginals>[2]>;
+}>;
+type PlanKeyedSource = () => (direct: SelectedMember) => Promise<PreparedKeyedSource>;
+type SourceInputPreparationPorts = Readonly<{
+  prepare(index: 0 | 1): Promise<SelectedMember>;
+  plan_keyed?: PlanKeyedSource;
+  validate(member: SelectedMember): void;
+  retire(member: SelectedMember): void;
+  retirement_failed(cause: unknown): void;
+  capture(members: readonly SelectedMember[], keyed: PreparedKeyedSource | undefined): () => SourceAcquisitionOriginals;
+}>;
+export type SourceInputPreparationRuntime = Readonly<{
+  clientNodePrepareConfiguredSourceInputs(count: number, retainOriginals: boolean, hasKeyed: boolean,
+    ports: SourceInputPreparationPorts): Promise<PreparedSourceInputs>;
+}>;
 
 type PreparationPort<Prepared> = Readonly<{
   sourceAccess?: SourceAccess;
@@ -52,35 +69,16 @@ export async function prepareConfiguredSourceMember<Prepared extends SourcePrepa
 }
 
 // The Host supplies its checked occurrence and authorized preparation for each member.
-export async function prepareConfiguredSourceInputs(count: 0 | 1 | 2,
+export function prepareConfiguredSourceInputs(runtime: SourceInputPreparationRuntime, count: number,
     prepare: (index: 0 | 1) => Promise<SelectedMember>, environmentCid?: string,
-    diagnostic?: RetirementDiagnostic): Promise<PreparedSourceInputs> {
-  if (count === 0) return {};
-  const first = await prepare(0);
-  if (count === 1) {
-    return {preparedSource: first.prepared, preparedSourceAccess: first.sourceAccess,
-      ...(environmentCid === undefined ? {} : {sourceOriginals: () => captureOrdinarySourceOriginals([first], environmentCid)})};
-  }
-  let second: SelectedMember | undefined;
-  try {
-    second = await prepare(1);
-    for (const member of [first, second]) {
-      if (member.prepared.selection !== undefined) capturedDuckDBConfiguration(member.prepared);
-    }
-    const preparedSources = Object.freeze([first, second]);
-    return {preparedSources, ...(environmentCid === undefined ? {} :
-      {sourceOriginals: () => captureOrdinarySourceOriginals(preparedSources, environmentCid)})};
-  } catch (cause) {
-    // First write has not admitted a Run, so dispatch cannot retire these reads.
-    for (const original of [second, first]) {
-      try { original?.adapter.retirePreparedSource?.(original.prepared); }
-      catch (retirementFailure) {
-        // Installation close still owns the prepared member.
-        diagnostic?.('source_preparation_retirement_failed', {stage: 'member_preparation', cause: retirementFailure});
-      }
-    }
-    throw cause;
-  }
+    diagnostic?: RetirementDiagnostic, planKeyed?: PlanKeyedSource): Promise<PreparedSourceInputs> {
+  return runtime.clientNodePrepareConfiguredSourceInputs(count, environmentCid !== undefined, planKeyed !== undefined, {
+    prepare, plan_keyed: planKeyed,
+    validate: member => {capturedDuckDBConfiguration(member.prepared);},
+    retire: member => {member.adapter.retirePreparedSource?.(member.prepared);},
+    retirement_failed: cause => diagnostic?.('source_preparation_retirement_failed', {stage: 'member_preparation', cause}),
+    capture: (members, keyed) => () => captureOrdinarySourceOriginals(members, environmentCid!, keyed?.original),
+  });
 }
 
 type RunParent = Extract<SynchronousRuntimeData, object>;

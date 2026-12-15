@@ -131,6 +131,88 @@ pub fn client_program_matches_request_identity(
 }
 
 ///|
+#external
+pub type NodeRestoredSourceRequests
+
+///|
+pub struct NodeRestoredSourceRequest {
+  request_id : String
+  requested : @publication_host.ClientRequestIdentity
+}
+
+///|
+extern "js" fn new_node_restored_source_requests() -> NodeRestoredSourceRequests = "() => new WeakMap()"
+
+///|
+#export_name("clientOwnNodeRestoredSourceRequests")
+pub fn client_own_node_restored_source_requests() -> NodeRestoredSourceRequests {
+  new_node_restored_source_requests()
+}
+
+///|
+extern "js" fn get_node_restored_source_request(
+  owner : NodeRestoredSourceRequests,
+  prepared : @publication_host.PreparedClientProgram,
+  some : (NodeRestoredSourceRequest) -> NodeRestoredSourceRequest?,
+  none : () -> NodeRestoredSourceRequest?,
+) -> NodeRestoredSourceRequest? =
+  #|(owner, prepared, some, none) => {
+  #|  const original = owner.get(prepared);
+  #|  return original === undefined ? none() : some(original);
+  #|}
+
+///|
+#export_name("clientFindNodeRestoredSourceRequest")
+pub fn client_find_node_restored_source_request(
+  owner : NodeRestoredSourceRequests,
+  prepared : @publication_host.PreparedClientProgram,
+) -> NodeRestoredSourceRequest? {
+  get_node_restored_source_request(owner, prepared, value => Some(value), () => {
+    None
+  })
+}
+
+///|
+extern "js" fn remember_node_restored_source_request(
+  owner : NodeRestoredSourceRequests,
+  prepared : @publication_host.PreparedClientProgram,
+  original : NodeRestoredSourceRequest,
+) -> Unit = "(owner, prepared, original) => { owner.set(prepared, original); }"
+
+///|
+#export_name("clientRetainNodeRestoredSourceRequest")
+pub fn client_retain_node_restored_source_request(
+  owner : NodeRestoredSourceRequests,
+  prepared : @publication_host.PreparedClientProgram,
+  request_id : String,
+  requested : @publication_host.ClientRequestIdentity?,
+) -> @publication_host.ClientRequestIdentity {
+  let original = client_find_node_restored_source_request(owner, prepared)
+  guard requested is Some(requested) &&
+    client_program_matches_request_identity(prepared, requested) else {
+    @node_journal.abort_write(
+      @node_journal.coded_error("ForeignInstalledComputeRun"),
+    )
+    panic()
+  }
+  match original {
+    Some(retained) =>
+      if retained.request_id != request_id ||
+        !physical_equal(retained.requested, requested) {
+        @node_journal.abort_write(
+          @node_journal.coded_error("ForeignInstalledComputeRun"),
+        )
+      }
+    None =>
+      remember_node_restored_source_request(owner, prepared, {
+        request_id,
+        requested,
+      })
+  }
+  requested
+}
+
+///|
 #export_name("clientRequestParametersCid")
 pub fn client_request_parameters_cid(
   value : @publication_host.ClientRequestIdentity,
