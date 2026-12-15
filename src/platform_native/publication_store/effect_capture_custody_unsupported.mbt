@@ -85,6 +85,67 @@ pub fn EffectCaptureCustody::same_binding(
 type EffectPreviewCustody
 
 ///|
+type EffectPreviewReadExtent
+
+///|
+pub fn Store::retire_expired_effect_preview_in_journal_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _checkpoint : @run_host.ClientCheckpointJournalRecord,
+  _authoring_cid : String,
+  _now : String,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  inline_review~ : Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  ignore(inline_review)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::effect_preview_restore_construction(
+  _self : Store,
+  _checkpoint : @checkpoint.PersistedCheckpoint,
+  _authoring_cid : String,
+) -> Result[
+  (EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn EffectPreviewReadExtent::read_original_wire(
+  _self : EffectPreviewReadExtent,
+  _crypto : @signature.Library,
+  _key : Bytes,
+) -> Result[String, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::effect_preview_restore_construction(
+  _read : NativePublicationRead,
+  _checkpoint : @checkpoint.PersistedCheckpoint,
+  _authoring_cid : String,
+) -> Result[
+  (EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::read_effect_preview_original_wire(
+  _read : NativePublicationRead,
+  _extent : EffectPreviewReadExtent,
+  _crypto : @signature.Library,
+  _key : Bytes,
+) -> Result[String, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::prepare_effect_preview_custody(
   _self : Store,
   _identity : @publication.EffectPreviewIdentity,

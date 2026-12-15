@@ -1240,19 +1240,32 @@ fn LocalCommandPreparationOriginal::read_command(
     self.reply_outcome = Some(
       if outcome is Ok(_) &&
         self.run_observation is Some(observation) &&
-        observation.store is Some(store) {
-        match
-          store.recover_private_results_in_original_read(
-            @local_host.journal_run_decode_working,
-          ) {
-          Ok(_) => {
-            observation.private_results_recovered = true
-            outcome
-          }
+        observation.store is Some(store) &&
+        observation.selected_namespace is Some(namespace_id) {
+        let expired = capture.recover_expired_effect_reviews_in_original_read(
+          store,
+          namespace_id,
+          @env.now().reinterpret_as_int64(),
+        )
+        match expired {
           Err(issue) => {
-            self.retain_primary(CommandRunObservationStore(issue))
+            self.retain_primary(CommandAdoption(issue))
             Err("LocalPrivateResultRecoveryUnavailable")
           }
+          Ok(_) =>
+            match
+              store.recover_private_results_in_original_read(
+                @local_host.journal_run_decode_working,
+              ) {
+              Ok(_) => {
+                observation.private_results_recovered = true
+                outcome
+              }
+              Err(issue) => {
+                self.retain_primary(CommandRunObservationStore(issue))
+                Err("LocalPrivateResultRecoveryUnavailable")
+              }
+            }
         }
       } else {
         outcome

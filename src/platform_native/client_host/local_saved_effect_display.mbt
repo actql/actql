@@ -1,21 +1,69 @@
 ///|
-// Decode only the authenticated saved Preview, never the private continuation.
-// This is evidence DATA under an existing Read, not an approval or resume.
+fn NativeLocalSavedEffectReview::read_saved_effect_preview(
+  self : NativeLocalSavedEffectReview,
+  persisted : @checkpoint.PersistedCheckpoint,
+  fields : @decode.ObjectView,
+  host : NativeLocalHostConnection,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  guard epoch_text(fields, "review_projection_cid") ==
+    Some(persisted.artifact.checkpoint.review_projection_cid) &&
+    epoch_text(fields, "authoring_context_cid") is Some(authoring) else {
+    return Err(Journal(CustodyLost))
+  }
+  let key = match native_content_evidence_key(host, operations.reads) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let original = operations.publication_read.with_read(self.store, read => {
+    let (extent, layout) = match
+      read.effect_preview_restore_construction(persisted, authoring) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    match
+      self.capture.prepare_private_store_layouts_construction(
+        1,
+        _ => Some(layout),
+        additional_retained=self._retained_constructor_bytes,
+      ) {
+      Ok(retained) => self._retained_constructor_bytes = retained
+      Err(Original(issue)) => return Ok(Err(issue))
+      Err(_) => return Ok(Err(Encoding))
+    }
+    read
+    .read_effect_preview_original_wire(extent, self.capture.crypto, key)
+    .map(wire => Ok(wire))
+  })
+  match original {
+    Ok(value) => value
+    Err(issue) => Err(Journal(PublicationObservation(issue)))
+  }
+}
+
+///|
+// Decode the original Preview under the existing Read.
 fn NativeLocalSavedEffectReview::saved_effect_display_preview(
   self : NativeLocalSavedEffectReview,
   persisted : @checkpoint.PersistedCheckpoint,
   continuation : @decode.Cursor,
   definition_cid : String,
   limits : @checkpoint.WireLimits,
+  host : NativeLocalHostConnection,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[@canonical.CanonicalValue, NativeLocalAdoptionIssue] {
   let fields = match saved_effect_review_fields_from_cursor(continuation) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  guard epoch_text(fields, "review_wire") is Some(wire) &&
-    epoch_text(fields, "authoring_context_cid") is Some(authoring) &&
+  guard epoch_text(fields, "authoring_context_cid") is Some(authoring) &&
     persisted.artifact.checkpoint.run_definition_cid() == Some(definition_cid) else {
     return Err(Journal(CustodyLost))
+  }
+  let wire = match
+    self.read_saved_effect_preview(persisted, fields, host, operations) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let cursor = match self.admit_wire_in_original_read(wire, limits) {
     Ok(value) => value
@@ -38,12 +86,6 @@ fn NativeLocalSavedEffectReview::saved_effect_display_preview(
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
-  }
-  // Bound the selected display and fund its actual construction BEFORE
-  // creating this additional UTF8/hash copy of the original Preview.
-  if persisted.artifact.checkpoint.review_projection_cid !=
-    "sha256:" + @sha.hex(@utf8.encode(wire)) {
-    return Err(Journal(CustodyLost))
   }
   let (preview, root) = match
     @publication.admit_effect_preview_identity_cursor_with_original(
@@ -157,6 +199,8 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(
         continuation,
         original.run_definition_cid,
         limits,
+        host,
+        operations,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
