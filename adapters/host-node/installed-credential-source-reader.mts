@@ -166,6 +166,12 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
     runtime, 'clientInstalledSourceResponseSettle', !managedSequence);
   const drivePages = ownMethod<Promise<Readonly<{ok: boolean; cause?: unknown}>>>(
     runtime, 'clientProgramDriveCredentialSourcePages', managedSequence);
+  const newCompletion = ownMethod(runtime, 'clientInstalledSourceReaderCompletionNew', !managedSequence);
+  const completionPending = ownMethod<number>(runtime, 'clientInstalledSourceReaderCompletionPending', !managedSequence);
+  const completionCurrent = ownMethod<void>(runtime, 'clientInstalledSourceReaderCompletionCurrent', !managedSequence);
+  const startChild = ownMethod<Promise<unknown>>(runtime, 'clientInstalledSourceReaderCompletionStartChild', !managedSequence);
+  const runCompletion = ownMethod<Promise<{pages: number; rowCount: number}>>(
+    runtime, 'clientInstalledSourceReaderCompletionRun', !managedSequence);
   const validation = ownRuntimeRequestValidation(runtime);
   // The installation selects one processing protocol and captures its methods
   // once. Per-read callbacks below still belong to each original acquisition.
@@ -256,6 +262,11 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         await Reflect.apply(verifyRead!, selected, []);
         signal!.throwIfAborted(); check();
       };
+      const completion = managedSequence ? newCompletion!(() => readPending, () => {
+        signal!.throwIfAborted();check();
+      }) : undefined;
+      const pendingCount = () => managedSequence ?
+        completionPending!(completion, pendingCallbacks.size) : pendingCallbacks.size;
       function retainAcquisitionMethods() {
         try {
           closeBinding = ownMethod(acquisition, 'close');
@@ -285,7 +296,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         cleanupRunning = true;
         try {
           const closed = closeTransport();
-          if (!stopped || readPending || pendingCallbacks.size !== 0 || escapedResponseGraph ||
+          if (!stopped || readPending || pendingCount() !== 0 || escapedResponseGraph ||
               unconfirmedCharge !== undefined) return false;
           if (!closed) return false;
           if (providerRetire !== undefined && !providerRetired) {
@@ -503,25 +514,10 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
       }
       async function readManagedSequence(initialAuthorization: unknown, _credential: Credential,
         readPurpose: 'read' | 'installation-metadata') {
-        let active = true, pending: Promise<unknown> | undefined, failure: unknown, failed = false;
         const settlement = newSettlement(responses, readPurpose);
-        const current = () => {
-          if (!active || !readPending) fail('InstalledSourceReadChildClosed');
-          signal!.throwIfAborted();check();
-        };
-        const perform = <Result,>(task: () => Promise<Result>): Promise<Result> => {
-          current();
-          if (failed) throw failure;
-          if (pending !== undefined) {failed = true;failure = Object.assign(new Error('InstalledSourceReadChildBusy'),
-            {code:'InstalledSourceReadChildBusy'});throw failure;}
-          const original = task();
-          pending = original;pendingCallbacks.add(original);
-          const settled = () => {pendingCallbacks.delete(original);pending = undefined;};
-          Reflect.apply(Promise.prototype.then, original, [settled, (cause: unknown) => {
-            if (!failed) {failed = true;failure = cause;}settled();
-          }]);
-          return original;
-        };
+        const current = () => completionCurrent!(completion, false);
+        const perform = <Result,>(task: () => Promise<Result>) =>
+          startChild!(completion, task) as Promise<Result>;
         const noRows = () => undefined;
         const consumeOriginal = async (charge: unknown) => Reflect.apply(consumeObservation!, selected, [charge]);
         async function settle(action: string, inspect: () => unknown, consume: (charge: unknown) => Promise<unknown>) {
@@ -671,8 +667,8 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
           // exposing this original does not mint another cancellation owner.
           signal,
           project(method: unknown, receiver: unknown, args: unknown) {
-            current();
-            if (pending !== undefined || typeof method !== 'function' || !Array.isArray(args) || types.isProxy(args)) {
+            completionCurrent!(completion, true);
+            if (typeof method !== 'function' || !Array.isArray(args) || types.isProxy(args)) {
               fail('InstalledSourceReadChildBusy');
             }
             const value = callProjection(method as Method, receiver, args);
@@ -732,26 +728,9 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             ));
           }}),
         });
-        try {
-          let sequenceFailure: unknown, sequenceFailed = false;
-          try {await Reflect.apply(runSequence!,provider,nativePrepared ? [context,initialAuthorization] : [context]);}
-          catch (cause) {
-            // A provider may turn its awaited child failure into a status or
-            // wrapper. Preserve the earlier original already observed here,
-            // including thrown undefined. A later failure while joining an
-            // unawaited child still cannot replace this sequence's primary.
-            sequenceFailure = failed ? failure : cause;sequenceFailed = true;
-          }
-          if (pending !== undefined) {
-            try {await pending;} catch (cause) {if (!sequenceFailed) {sequenceFailure = cause;sequenceFailed = true;}}
-            if (!sequenceFailed && !failed) {sequenceFailure = Object.assign(new Error('InstalledSourceReadChildNotJoined'),
-              {code:'InstalledSourceReadChildNotJoined'});sequenceFailed = true;}
-          }
-          if (sequenceFailed) throw sequenceFailure;
-          if (failed) throw failure;
-          await settle('pending', noRows, consumeOriginal);await verify();
-          return Object.freeze({pages: responseCount, rowCount: settledRows(settlement)});
-        } finally {active = false;}
+        return runCompletion!(completion, settlement,
+          () => Reflect.apply(runSequence!, provider, nativePrepared ? [context, initialAuthorization] : [context]),
+          verify, consumeOriginal, () => responseCount);
       }
       // Mode was fixed at installation; bind the existing processing body to
       // this original reader once, not by probing optional methods at read.
@@ -824,7 +803,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         },
         observe() {
           if (this !== handle) fail('ForeignInstalledCredentialSourceReader');
-          return Object.freeze({phase,stopRequested:stopped,readPending,pendingCallbacks:pendingCallbacks.size,
+          return Object.freeze({phase,stopRequested:stopped,readPending,pendingCallbacks:pendingCount(),
             responseCount,receivedBodyBytes:responseBytes,transportClosed:(acquisition === undefined || bindingClosed) && (resourceBindings === undefined || resourceBindings.every(child => child.closed)),
             transportFailure:hadTransportFailure,cleanupConfirmed:retired});
         },

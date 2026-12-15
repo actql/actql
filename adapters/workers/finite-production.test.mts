@@ -11,7 +11,8 @@ import {finiteExpressionConfiguration, finiteExpressionInput, finiteCountDocumen
   finiteNumericProfileCid} from '../../packages/run-host-core/fixtures/finite-expression.mjs';
 import {admitEnvironment, compileTasks, issueAllowedTaskRun, issueTaskRunDefinition,
   issueTaskRunMaterials, prepare, privateRunDefinition, taskExecutionShape} from '../../packages/run-host-core/index.mjs';
-import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows} from '../../scripts/fixtures/native-workerd-cross-join.mjs';
+import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows,
+  groupedJoinDocument, groupedJoinLogicalResultCid, groupedJoinRows} from '../../scripts/fixtures/native-workerd-relations.mjs';
 
 type RuntimeFactory = typeof createWorkersFiniteRuntime;
 type OriginalMaterials = ReturnType<typeof finiteOriginalMaterials>;
@@ -133,14 +134,14 @@ test('production finite artifact executes the explicitly selected numeric expres
   } finally { await runtime.dispose(); }
 });
 
-test('Native and workerd agree on ordered rows and logical Result CID for a multi-task CROSS JOIN', async () => {
+async function consumeProductionTasks(name: string, document: string, taskCount: number) {
   const installation = finiteExpressionConfiguration();
   const {wire: environmentWire, cid} = installation.environment;
   const environment = admitEnvironment(environmentWire, cid, {rela: true});
-  const prepared = prepare(crossJoinDocument, 'json', environment);
+  const prepared = prepare(document, 'json', environment);
   const compilation = compileTasks(prepared);
   const shape = taskExecutionShape(prepared, compilation);
-  assert.deepEqual(shape, {taskCount: 4, acquisitionCount: 0});
+  assert.deepEqual(shape, {taskCount, acquisitionCount: 0});
   // The installation funds one planning revision for each ready task.
   const configuration = {...installation, search: {...installation.search, max_revisions: shape.taskCount}};
   const {admission} = issueAllowedTaskRun(prepared, compilation, {
@@ -148,13 +149,13 @@ test('Native and workerd agree on ordered rows and logical Result CID for a mult
     expiresAt: '2099-01-01T00:00:00.000Z',
   });
   const definition = issueTaskRunDefinition(prepared, compilation, admission,
-    'cross-join', 'original', '2026-10-01T00:00:00.000Z', '2098-01-01T00:00:00.000Z');
-  const input = {configuration, document: crossJoinDocument, runDefinitionCid: privateRunDefinition(definition).cid,
+    name, 'original', '2026-10-01T00:00:00.000Z', '2098-01-01T00:00:00.000Z');
+  const input = {configuration, document, runDefinitionCid: privateRunDefinition(definition).cid,
     wire: issueTaskRunMaterials(prepared, compilation, admission, definition,
-      {document: crossJoinDocument, format: 'json', environment, environmentWire})};
+      {document, format: 'json', environment, environmentWire})};
   const root = new URL('../../', import.meta.url).pathname;
   const packageRoot = new URL('../../packages/run-host-core/', import.meta.url).pathname;
-  const sourcefile = 'production-cross-join.mjs';
+  const sourcefile = `production-${name}.mjs`;
   const wrapper = await build({stdin: {contents: `
     import {createWorkersFiniteRuntime} from '@actql/run-host-core/workers-finite';
     const consume = ${consumeOriginal.toString()};
@@ -183,9 +184,20 @@ test('Native and workerd agree on ordered rows and logical Result CID for a mult
       body: JSON.stringify(input, (_, value) => typeof value === 'bigint' ? {bigint: String(value)} : value)});
     assert.equal(response.status, 200, await response.clone().text());
     assert.equal(runtime.outboundAttempts, 0);
-    assert.deepEqual(await response.json(), {
-      rows: crossJoinRows, logicalResultCid: crossJoinLogicalResultCid,
-      completedTasks: [0, 1, 2, 3],
-    });
+    return await response.json();
   } finally { await runtime.dispose(); }
+}
+
+test('Native and workerd agree on ordered rows and logical Result CID for a multi-task CROSS JOIN', async () => {
+  assert.deepEqual(await consumeProductionTasks('cross-join', crossJoinDocument, 4), {
+    rows: crossJoinRows, logicalResultCid: crossJoinLogicalResultCid,
+    completedTasks: [0, 1, 2, 3],
+  });
+});
+
+test('Native and workerd agree on ordered rows and logical Result CID for a filtered, grouped equijoin', async () => {
+  assert.deepEqual(await consumeProductionTasks('grouped-join', groupedJoinDocument, 6), {
+    rows: groupedJoinRows, logicalResultCid: groupedJoinLogicalResultCid,
+    completedTasks: [0, 1, 2, 3, 4, 5],
+  });
 });

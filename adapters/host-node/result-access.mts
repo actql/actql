@@ -1,14 +1,5 @@
-// Node installation for the portable Result access service. Node owns the
-// incremental physical delivery digest; grant and delivery meaning remain in
-// the MoonBit publication control used by the common service.
-import {createHash} from 'node:crypto';
-import {
-  deliverAuthorizedResult,
-  describeAuthorizedResult,
-  inspectAuthorizedDeliveryAttempt,
-  installResultAccessAuthority,
-  installResultAccessService,
-} from '../host-common/result-access.mjs';
+// Node ports for Result access owned by the installed MoonBit Host.
+import type {describeAuthorizedResult} from '../host-common/result-access.mjs';
 import {finishResultDeliverySink, ResultDeliveryError, sinkWriteFailure, writeResultDeliverySink}
   from '../host-common/result-delivery.mjs';
 import type {bindNodeValuesPublicationInstallation} from './client-values-publication-installation.mjs';
@@ -33,51 +24,7 @@ type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
 type DeliveryLimits = Parameters<DeliveryWorkspace['prepare']>[2];
 type FrameLimits = Parameters<DeliveryWorkspace['prepare']>[3];
 
-const exactKeys = (value: unknown, keys: readonly string[]) => value !== null &&
-  typeof value === 'object' && !Array.isArray(value) &&
-  Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
-
-function denyResultAccess(): never {
-  throw Object.assign(new Error('ResultAccessDenied'), {code: 'ResultAccessDenied'});
-}
-
-export {deliverAuthorizedResult, describeAuthorizedResult, inspectAuthorizedDeliveryAttempt,
-  installResultAccessAuthority};
-
-export function installNodeResultAccessService(
-  configuration: Omit<Parameters<typeof installResultAccessService>[0], 'createDigest'>,
-) {
-  if (!exactKeys(configuration, [
-    'store', 'control', 'authority', 'now', 'limits', 'frameLimits',
-    ...(Object.hasOwn(configuration ?? {}, 'readWorkspace') ? ['readWorkspace'] : []),
-  ])) {
-    throw new TypeError('InvalidNodeResultAccessService');
-  }
-  return installResultAccessService({
-    ...configuration,
-    createDigest() {
-      const hash = createHash('sha256');
-      return Object.freeze({
-        update: bytes => hash.update(bytes),
-        finish: () => hash.digest('hex'),
-      });
-    },
-  });
-}
-
-export function bindNodeResultDelivery(service: Parameters<typeof deliverAuthorizedResult>[0]): NodeResultDelivery {
-  return (request, sink, signal) => deliverAuthorizedResult(service, request, sink, signal);
-}
-
-export function bindNodeResultAccess(service: Parameters<typeof deliverAuthorizedResult>[0]) {
-  const deliveryAttempt: Handler<'delivery-attempt'> = ({ref, principalId, resultName, attemptId}) =>
-    inspectAuthorizedDeliveryAttempt(service, {indexKey: ref, principalId, purpose: 'download',
-      resultName, attemptId});
-  const describeResult: (request: Parameters<typeof describeAuthorizedResult>[1],
-    signal?: AbortSignal) => ReturnType<typeof describeAuthorizedResult> =
-    (request, signal) => describeAuthorizedResult(service, request, signal);
-  return Object.freeze({deliveryAttempt, describeResult, deliverResult: bindNodeResultDelivery(service)});
-}
+export type {deliverAuthorizedResult, describeAuthorizedResult} from '../host-common/result-access.mjs';
 
 export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
   request: Parameters<ResultReadWorkspace['journalFunding']>[0],
@@ -86,48 +33,32 @@ export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
   return workspace.journalFunding(request, reserveBody);
 }
 
-export function installNodeValuesDeliveryAttempt({read, authorization, now, workspace}: Readonly<{
+type InspectSavedAttempt = (request: AttemptRequest,
+  authorize: (facts: Parameters<ResultAuthorization['result']>[0]) => Promise<boolean>,
+  begin: () => void, read: (operation: Parameters<AttemptReader>[3], cancelled: () => boolean) => string,
+  measure: (bytes: number) => void, close: (failure: unknown) => void) => Promise<unknown>;
+
+export function installNodeValuesDeliveryAttempt({inspect, read, authorization, now, workspace}: Readonly<{
+  inspect: InspectSavedAttempt;
   read: AttemptReader;
   authorization: Pick<ResultAuthorization, 'result'>;
   now(): string;
   workspace: ResultReadWorkspace;
 }>): Handler<'delivery-attempt'> {
-  if (typeof read !== 'function') {
-    throw new TypeError('InvalidNodeResultAccessService');
-  }
-  return async request => {
-    request.signal?.throwIfAborted();
-    const facts = Object.freeze({indexKey: request.ref, principalId: request.principalId,
-      resultName: request.resultName, purpose: 'download', attemptId: request.attemptId});
-    let allowed: boolean;
-    try { allowed = await authorization.result(facts, facts); }
-    catch { return denyResultAccess(); }
-    if (!allowed) return denyResultAccess();
-    request.signal?.throwIfAborted();
-    workspace.begin(request);
-    let failure;
-    try {
-      const wire = read(request.ref, () => request.signal?.aborted === true, bindNodeJournalReadFunding(workspace, request), {
-        principal: facts.principalId, purpose: facts.purpose,
-        resultName: facts.resultName, attemptId: facts.attemptId,
-      }, now);
-      request.signal?.throwIfAborted();
-      workspace.metadata(request, Buffer.byteLength(wire));
-      return JSON.parse(wire) as unknown;
-    } catch (cause) {
-      failure = cause;
-      throw cause;
-    } finally { workspace.close(request, failure); }
-  };
+  return request => inspect(request, facts => authorization.result(facts, facts),
+    () => workspace.begin(request),
+    (operation, cancelled) => read(request.ref, cancelled, bindNodeJournalReadFunding(workspace, request), operation, now),
+    bytes => workspace.metadata(request, bytes), failure => workspace.close(request, failure));
 }
 
-type DescribeResult = <Value>(live: () => void, authorize: () => unknown, begin: () => void,
-  read: () => string, decode: (wire: string) => Value, close: (failure: unknown) => void) =>
-  Promise<Readonly<{value: Value} | {failure: unknown}>>;
+type DescribeSavedResult = (input: DescriptionRequest, signal: AbortSignal | undefined,
+  authorize: (request: DescriptionRequest) => Promise<boolean>, begin: (request: DescriptionRequest) => void,
+  read: (request: DescriptionRequest) => string,
+  close: (request: DescriptionRequest, failure: unknown) => void) => ReturnType<typeof describeAuthorizedResult>;
 
 export function installNodeValuesResultDescription({describe, read, authorization, now, limits,
   maximumBytes, workspace}: Readonly<{
-  describe: DescribeResult;
+  describe: DescribeSavedResult;
   read: DescriptionRead;
   authorization: Pick<ResultAuthorization, 'result'>;
   now(): string;
@@ -135,21 +66,32 @@ export function installNodeValuesResultDescription({describe, read, authorizatio
   maximumBytes: number;
   workspace: ResultReadWorkspace;
 }>): (request: DescriptionRequest, signal?: AbortSignal) => ReturnType<typeof describeAuthorizedResult> {
-  return async (input, signal) => {
-    const request = Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})});
-    const result = await describe<Awaited<ReturnType<typeof describeAuthorizedResult>>>(
-      () => signal?.throwIfAborted(), () => authorization.result(request, request),
-      () => workspace.begin(request),
-      () => read(request.indexKey, () => signal?.aborted === true, bindNodeJournalReadFunding(workspace, request),
-        request, limits, maximumBytes, now, () => signal?.reason),
-      JSON.parse, failure => workspace.close(request, failure));
-    if ('failure' in result) throw result.failure;
-    return result.value;
-  };
+  return (input, signal) => describe(input, signal,
+    request => authorization.result(request, request), request => workspace.begin(request),
+    request => read(request.indexKey, () => signal?.aborted === true, bindNodeJournalReadFunding(workspace, request),
+      request, limits, maximumBytes, now, () => signal?.reason),
+    (request, failure) => workspace.close(request, failure));
 }
 
-export function installNodeValuesResultDelivery({publication, authorization, now, prepareReader,
+type SavedDeliveryRequest = Parameters<NodeResultDelivery>[0];
+type SavedDeliverySignal = Parameters<NodeResultDelivery>[2];
+type RunSavedDelivery = (input: SavedDeliveryRequest, signal: SavedDeliverySignal,
+  authorize: (request: SavedDeliveryRequest) => Promise<boolean>, begin: (request: SavedDeliveryRequest) => void,
+  initialWindow: number, deliver: (request: SavedDeliveryRequest, window: () => number,
+    resize: (prepare: (previous: number) => number) => number, funded: (fund: () => number) => boolean) => Promise<unknown>,
+  close: (request: SavedDeliveryRequest, failure: unknown) => void) => Promise<unknown>;
+
+type ResultPayloadOffer = Parameters<ReturnType<Parameters<Publication['deliverSavedResult']>[3]['open']>['receive']>[0];
+type NodeValuesResultDeliveryRuntime = Readonly<{
+  clientNodeRunValuesResultDelivery: RunSavedDelivery;
+  clientNodeValuesResultDeliveryChunk(offer: ResultPayloadOffer): Parameters<PayloadReader['start']>[2];
+  clientNodeCloseValuesResultDeliveryReader(reader: PayloadReader): Promise<void>;
+  clientKeepNodeValuesResultDeliveryCleanup(error: ResultDeliveryError, retry?: () => Promise<boolean>): ResultDeliveryError;
+}>;
+
+export function installNodeValuesResultDelivery({runtime, publication, authorization, now, prepareReader,
   workspace, limits, frameLimits, payloadLimits}: Readonly<{
+  runtime: NodeValuesResultDeliveryRuntime;
   publication: Pick<Publication, 'deliverSavedResult'>;
   authorization: ResultAuthorization;
   now(): string;
@@ -159,54 +101,33 @@ export function installNodeValuesResultDelivery({publication, authorization, now
   frameLimits: FrameLimits;
   payloadLimits: Parameters<PayloadReader['start']>[1];
 }>): NodeResultDelivery {
-  return async (input, sink, signal) => {
-    const request = Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})});
-    signal?.throwIfAborted();
-    let allowed: boolean;
-    try { allowed = await authorization.result(request, request); }
-    catch { return denyResultAccess(); }
-    if (!allowed) return denyResultAccess();
-    signal?.throwIfAborted();
-    workspace.begin(request);
-    let failure: unknown;
-    let window = payloadLimits.windowBytes;
-    const checkCancellation = (): undefined => { signal?.throwIfAborted(); };
-    try {
+  return (input, sink, signal) => runtime.clientNodeRunValuesResultDelivery(input, signal,
+    request => authorization.result(request, request), request => workspace.begin(request),
+    payloadLimits.windowBytes, async (request, window, resize, funded) => {
+      const checkCancellation = (): undefined => { signal?.throwIfAborted(); };
       const fund = bindNodeJournalReadFunding(workspace, request, workspace.deliveryJournalFunding(request));
       return await publication.deliverSavedResult(request.indexKey, fund, {
         attemptId: request.attemptId, resultName: request.resultName, format: request.format,
         principal: request.principalId, purpose: request.purpose, maxBytes: limits.maxWireBytes,
-        maxRowBytes: frameLimits.maxRowBytes, maxChunkBytes: window,
+        maxRowBytes: frameLimits.maxRowBytes, maxChunkBytes: window(),
       }, {
         prepare(payloadBytes, rowCount, resultSchemaWire, resultFields) {
           workspace.metadataFinish(request, true);
-          window = workspace.prepare(request, {payloadBytes: Number(payloadBytes), rowCount: Number(rowCount),
-            resultSchemaWire, resultFields}, limits, frameLimits, window);
-          return window;
+          return resize(previous => workspace.prepare(request, {
+            payloadBytes: Number(payloadBytes), rowCount: Number(rowCount), resultSchemaWire, resultFields,
+          }, limits, frameLimits, previous));
         },
         retain(serializer) { workspace.serializer(request, serializer); },
         open(payload) {
           const reader = prepareReader(checkCancellation);
           return {checkCancellation,
-            fundFrame(units) { return workspace.row(request, units).window === window; },
+            fundFrame(units) { return funded(() => workspace.row(request, units).window); },
             fundRows(rows) { workspace.rows(request, rows); },
-            async receive(offer) {
-              await reader.start(payload, {...payloadLimits, windowBytes: window}, async chunk => {
-                const refusal = await offer(chunk);
-                if (refusal !== undefined) throw refusal.cause;
-              }, signal);
+            receive(offer) {
+              return reader.start(payload, {...payloadLimits, windowBytes: window()},
+                runtime.clientNodeValuesResultDeliveryChunk(offer), signal).then(() => undefined);
             },
-            async close() {
-              let closed = false, closeFailure: unknown;
-              try { closed = await reader.close(); }
-              catch (cause) { closeFailure = cause; }
-              if (!closed) throw Object.assign(new Error('PublicationStoreCleanupPending', {
-                cause: closeFailure,
-              }), {code: 'PublicationStoreCleanupPending', cleanupPending: true, cleanupHandle: Object.freeze({
-                status: reader.status,
-                async retry() { await reader.close(); return reader.status(); },
-              })});
-            },
+            close: () => runtime.clientNodeCloseValuesResultDeliveryReader(reader),
           };
         },
         releaseOutput() { workspace.metadataFinish(request); },
@@ -219,20 +140,11 @@ export function installNodeValuesResultDelivery({publication, authorization, now
         cancelled() { return signal?.aborted === true; },
         cancelledError() { return signal?.reason ?? new DOMException('The read was cancelled', 'AbortError'); },
         cleanupError(primary, cleanup, retry) {
-          const error = Object.assign(new ResultDeliveryError('ResultDeliveryFailed', primary),
-            {cleanupErrors: Object.freeze([cleanup])});
-          if (retry === undefined) return error;
-          let pending = true;
-          return Object.assign(error, {cleanupPending: true, cleanupHandle: Object.freeze({
-            status: () => Object.freeze({pending}),
-            async retry() {
-              if (pending) pending = !await retry();
-              return Object.freeze({pending});
-            },
-          })});
+          return runtime.clientKeepNodeValuesResultDeliveryCleanup(
+            Object.assign(new ResultDeliveryError('ResultDeliveryFailed', primary), {
+              cleanupErrors: Object.freeze([cleanup]),
+            }), retry);
         },
       }, now);
-    } catch (cause) { failure = cause; throw cause; }
-    finally { workspace.close(request, failure, true); }
-  };
+    }, (request, failure) => workspace.close(request, failure, true));
 }

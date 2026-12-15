@@ -66,7 +66,7 @@ import {
   deliverAuthorizedResult,
   installNodeResultAccessService,
   installResultAccessAuthority,
-} from '../../../../host-node/result-access.mjs';
+} from '../../../../host-node/fixtures/portable-result-access.fixture.mjs';
 import {canonical, hash as canonicalHash} from './typed-catalog.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
 import {deltaApplicationScenario, deltaDiffScenario} from

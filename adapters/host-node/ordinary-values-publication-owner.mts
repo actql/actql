@@ -22,9 +22,11 @@ type ContentRuntime = Readonly<{
   clientNodeAdmitsPhysicalHoldingNamespace(namespace: string): boolean;
   clientBindNodeModelEvidenceFiles(journal: ScopedFacts, root: string,
     capacity: ReturnType<NodeRemainingPublicationCapacity>): unknown;
-  clientBindNodeOriginalModelStateFiles(journal: ScopedFacts, checkpoints: string,
-    maxWireBytes: bigint, maxEntries: bigint): unknown;
-  clientBorrowNodeOriginalModelRetirementFiles(journal: ScopedFacts, checkpoints: string,
+  clientPrepareNodeOriginalModelRecoveryFiles(journal: ScopedFacts, checkpoints: string): object;
+  clientCheckNodeOriginalModelRecoveryDirectory(files: object): unknown;
+  clientCloseNodeOriginalModelRecoveryDirectory(files: object): boolean;
+  clientBindNodeOriginalModelStateFiles(files: object, maxWireBytes: bigint, maxEntries: bigint): unknown;
+  clientBorrowNodeOriginalModelRetirementFiles(files: object,
     fund: (bytes: bigint) => boolean, current: () => undefined, existing: object | undefined,
     retain: (files: object) => void): unknown;
   clientCheckNodeOriginalModelRetirementFiles(files: object): unknown;
@@ -190,12 +192,16 @@ export async function openOrdinaryValuesPublisher(
     const sourceCaptureStorage = state.sourceCaptureDirectory === undefined ? undefined :
       Object.freeze({directory: state.sourceCaptureDirectory, withKey: withCheckpointEvidenceKey,
         assertCurrent: assertOwnerCurrent});
+    const checkpoints = join(state.root, 'checkpoints');
+    const modelRecoveryFiles = runtime.clientPrepareNodeOriginalModelRecoveryFiles(journal, checkpoints);
+    payloadChildren.add(async () => runtime.clientCloseNodeOriginalModelRecoveryDirectory(modelRecoveryFiles));
     let originalStateFiles: object | undefined;
     let retirementFiles: object | undefined;
     function bindModelResourceCutEvidenceKey(modelKey: Uint8Array | undefined): NodeModelResourceCutEvidenceLoan {
       return async (bounds, current, use) => {
         assertOwnerCurrent();
         current();
+        checked(runtime.clientCheckNodeOriginalModelRecoveryDirectory(modelRecoveryFiles));
         const inputKey = await selectCheckpointEvidenceKey();
         let settlementKey: Uint8Array | undefined;
         try {
@@ -203,8 +209,8 @@ export async function openOrdinaryValuesPublisher(
           current();
           if (retirementFiles !== undefined) checked(runtime.clientCheckNodeOriginalModelRetirementFiles(retirementFiles));
           settlementKey = modelKey === undefined ? undefined : Uint8Array.from(modelKey);
-          originalStateFiles ??= checked(runtime.clientBindNodeOriginalModelStateFiles(journal,
-            join(state.root, 'checkpoints'), BigInt(bounds.maxWireBytes), BigInt(bounds.maxDirectoryEntries))) as object;
+          originalStateFiles ??= checked(runtime.clientBindNodeOriginalModelStateFiles(
+            modelRecoveryFiles, BigInt(bounds.maxWireBytes), BigInt(bounds.maxDirectoryEntries))) as object;
           return use({...evidenceOriginal, key: inputKey},
             {...evidenceOriginal, key: settlementKey ?? inputKey}, originalStateFiles);
         } finally {
@@ -241,8 +247,8 @@ export async function openOrdinaryValuesPublisher(
       sourceCaptureStorage,
       bindModelResourceCutEvidenceKey,
       prepareOriginalModelRetirement(fund: (bytes: bigint) => boolean) {
-        return checked(runtime.clientBorrowNodeOriginalModelRetirementFiles(journal,
-          join(state.root, 'checkpoints'), fund, assertOwnerCurrent, originalStateFiles ?? retirementFiles,
+        return checked(runtime.clientBorrowNodeOriginalModelRetirementFiles(
+          modelRecoveryFiles, fund, assertOwnerCurrent, originalStateFiles ?? retirementFiles,
           files => {retirementFiles = files;})) as object;
       },
       retireOriginalModelStatePage(saved: object, observedAt: string, after: string | undefined,

@@ -1,11 +1,11 @@
+import {clientNodeRetireManagedComputePlan}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
 import test from 'node:test';
 import {parse} from 'acorn';
 import {returnManagedCaptureInventory} from './embedded-local.mjs';
-import {clientNodeCleanupManagedComputePreparation, clientNodeRetireManagedComputeWithInventory}
-  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const source=readFileSync(new URL('../local-node/installed-project-mock.mjs',import.meta.url),'utf8');
 const ast=parse(source,{ecmaVersion:'latest',sourceType:'module'}),nodes=[];
@@ -150,8 +150,7 @@ function effectReadRetirementFixture(count = 1, effectful = true) {
   let nativePending = false, physicalPending = false, severFailure, onNative, payloadSevered = false, observations = 0;
   const pending = Object.assign(new Error('OriginalNativePending'), {code: 'OriginalNativePending'});
   const raws = [];
-  const moon = {clientNodeCleanupManagedComputePreparation, clientNodeRetireManagedComputeWithInventory,
-    clientProgramEffectAcquisitionCount: () => count, clientProgramAcquisitionCount: () => count,
+  const moon = {clientNodeRetireManagedComputePlan, clientProgramEffectAcquisitionCount: () => count, clientProgramAcquisitionCount: () => count,
     clientProgramInstalledPreparationPayloadSevered() {observations++; return payloadSevered;}};
   run.runtime = moon;
   run.retire = function(value) {
@@ -433,12 +432,14 @@ test('actual Mock installer captures the same Host Source method before returnin
   })(parse(host, {ecmaVersion: 'latest', sourceType: 'module'}));
   assert(method);
   const moon = {}, prepared = {}, request = {}, value = {}, profile = {}, invocation = () => {};
+  const captureJournal = () => assert.fail('The installer forwards the capture journal without invoking it');
+  const input = {preparedProgram: prepared, requestIdentity: request, prepareInvocation: invocation, captureJournal};
   const run = {prepared, request, value, runtime: moon, sourceProfile: profile, closed: false};
   const record = {computeRuns: new WeakMap([[prepared, run]])}, installation = {};
   let supplied, calls = 0;
   const preparation = {prepareManagedSourceRun(...args) {
     assert.strictEqual(this, preparation);
-    assert.deepEqual(args, [moon, prepared, request, profile, invocation]); calls++; return value;
+    assert.deepEqual(args, [moon, prepared, request, profile, invocation, captureJournal]); calls++; return value;
   }};
   const ports = {moon, mockPreparation: {}, sourceManaged: {}, originals: {}, record,
     originalInstallation: installation, control: {}, preparation,
@@ -453,9 +454,9 @@ test('actual Mock installer captures the same Host Source method before returnin
   assert.strictEqual(record.managedSourceProfile, profile);
   assert.strictEqual(installation.managedSourceProfile, profile);
   preparation.prepareManagedSourceRun = () => assert.fail('No changed Host implementation');
-  assert.strictEqual(supplied({preparedProgram: prepared, requestIdentity: request, prepareInvocation: invocation}), run);
+  assert.strictEqual(supplied(input), run);
   assert.equal(calls, 1);
   record.computeRuns.set(prepared, {...run, request: {}});
-  assert.throws(() => supplied({preparedProgram: prepared, requestIdentity: request, prepareInvocation: invocation}),
+  assert.throws(() => supplied(input),
     {code: 'ForeignInstalledSourcePreparation'});
 });

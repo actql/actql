@@ -15,7 +15,7 @@ test('whole Source capacity facade captures the original method and receiver wit
 });
 
 type InstalledComputeRun = {value?: unknown; prepared: object; failure?: unknown};
-const {clientNodePrepareManagedComputeWithInventory, clientNodeCloseManagedRunInventory,
+const {clientNodePrepareManagedComputeWithInventory, clientNodePrepareManagedComputeOriginal, clientNodeCloseManagedRunInventory,
   clientNodeRetireManagedComputeWithInventory, clientNodeRetireUnfundedManagedCompute,
   clientNodeCleanupManagedComputePreparation} = await import(new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as {
@@ -48,7 +48,84 @@ const {clientNodePrepareManagedComputeWithInventory, clientNodeCloseManagedRunIn
       check(run: InstalledComputeRun, value: unknown): void;
       prepare(run: InstalledComputeRun): unknown;
     }>): unknown;
+  clientNodePrepareManagedComputeOriginal(run: Record<string, unknown>, runtime: object, prepared: object,
+    request: object, manager: object, profile: object | undefined, invocation: unknown,
+    journal: unknown, ports: Readonly<{
+      original_request(): object;
+      retain_capture(run: object): object;
+      return_capture(run: object): void;
+      assert_current(): void;
+      checked(value: unknown): unknown;
+    }>): unknown;
 };
+
+test('managed Compute uses the funded capture or the original admission with the same receivers', () => {
+  const run: Record<string, unknown> = {};
+  const events: string[] = [];
+  const prepared = {}, request = {}, originalRequest = {}, acquisition = {}, admission = {}, value = {}, profile = {},
+    journal = {}, retained = {}, artifact = {}, queryTimePreparation = {};
+  const runtime = {
+    clientProgramInstalledManagedRunRetire() {},
+    clientProgramNodeManagedRunCleanup() {},
+    clientProgramInstalledManagedRunCheck(held: object, input: object, requested: object) {
+      assert.strictEqual(this, runtime);
+      assert.deepEqual([held, input, requested], [value, prepared, request]);
+      events.push('check');
+    },
+    clientProgramNodeManagedRunPrepare(original: object, input: object) {
+      assert.strictEqual(this, runtime);
+      assert.deepEqual([original, input], [acquisition, prepared]);
+      events.push('prepare');
+      return admission;
+    },
+    clientProgramInstalledManagedSourceFreeBegin(held: object, input: object, requested: object) {
+      assert.strictEqual(this, runtime);
+      assert.deepEqual([held, input, requested], [admission, prepared, request]);
+      events.push('begin');
+      return value;
+    },
+  };
+  const ports = {
+    original_request() {return originalRequest;},
+    retain_capture(actual: object) {assert.strictEqual(actual, run); return retained;},
+    return_capture(actual: object) {assert.strictEqual(actual, run); events.push('return capture');},
+    assert_current() {events.push('current');},
+    checked: (actual: unknown) => actual,
+  };
+  const manager = {
+    adoptCapturePreparation(input: object, original: object, requested: object,
+      use: () => object, invocation: (artifact: object) => object, witness: object) {
+      assert.strictEqual(this, manager);
+      assert.deepEqual([input, original, requested, witness], [prepared, originalRequest, request, journal]);
+      assert.strictEqual(use(), retained);
+      assert.strictEqual(invocation(artifact), acquisition);
+      events.push('adopt');
+      return {original: acquisition, value};
+    },
+    prepareRun(input: object) {
+      assert.strictEqual(this, manager);
+      assert.strictEqual(input, prepared);
+      events.push('prepare original');
+      return acquisition;
+    },
+  };
+  const invocation = (input: object, requested: object, originalArtifact: object, holder: Record<string, unknown>) => {
+    assert.deepEqual([input, requested, originalArtifact], [prepared, request, artifact]);
+    assert.strictEqual(run.queryInvocation, holder);
+    holder.queryTimePreparation = queryTimePreparation;
+    return {retained: holder, original: acquisition};
+  };
+  assert.strictEqual(clientNodePrepareManagedComputeOriginal(run, runtime, prepared, request,
+    manager, profile, invocation, journal, ports), value);
+  assert.strictEqual(run.preparationFunded, true);
+  assert.strictEqual(run.queryTimePreparation, queryTimePreparation);
+  assert.deepEqual(events, ['adopt', 'return capture', 'current', 'check']);
+  events.length = 0;
+  const unfunded = {};
+  assert.strictEqual(clientNodePrepareManagedComputeOriginal(unfunded, runtime, prepared, request,
+    manager, undefined, undefined, undefined, ports), value);
+  assert.deepEqual(events, ['prepare original', 'current', 'prepare', 'begin', 'current', 'check']);
+});
 
 function computeInventoryFixture() {
   const installedRuntime = {}, manager = {}, prepared = {}, request = {}, value = {};

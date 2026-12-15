@@ -64,6 +64,7 @@
   {"name":"effect_continuation_custody","role":"Run","key":"Checkpoint CID","owner":"Node Effect Checkpoint first write"},
   {"name":"effect_review_custody","role":"Run","key":"Checkpoint CID","owner":"Node Effect Checkpoint first write"},
   {"name":"expired_checkpoint_review","role":"Run","key":"Checkpoint CID","owner":"Checkpoint expiry Write"},
+  {"name":"native_expired_review_cursor","role":"Control","key":"Store authority CID","owner":"Native Store Review recovery"},
   {"name":"client_cancellable_save","role":"Run","key":"Run CID","owner":"Native Save recovery"},
   {"name":"public_index","role":"Run","key":"Scoped publication key from namespace ID, authority scope CID, and Run Definition CID","owner":"Publication commit","formatBinding":"PublicationIndex"},
   {"name":"committed_result","role":"ArtifactIndex","key":"SHA-256 hex of canonical JSON [publication index entry CID, exact Result name]","owner":"Committed publication plan","formatBinding":"CommittedResult"},

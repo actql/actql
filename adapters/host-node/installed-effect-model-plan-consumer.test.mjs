@@ -1,3 +1,5 @@
+import {clientNodeRetireManagedComputePlan}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -6,8 +8,6 @@ import {createInferOriginalReadControls} from '../host-common/runtime-infer-orig
 import {createModelPreparationControls} from '../host-common/runtime-model-preparation-control.mjs';
 import {installedHostShutdown} from './embedded-local-lifecycle.mjs';
 import {returnManagedCaptureInventory} from './embedded-local.mjs';
-import {clientNodeCleanupManagedComputePreparation, clientNodeRetireManagedComputeWithInventory}
-  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {prepareInstalledEffectManagedPlanRun, readInstalledEffectManagedPlanRun,
   finishInstalledEffectModelScope, installedEffectModelPreparation, fundedEffectModelGroupCount} from './installed-effect-managed-run.mjs';
 
@@ -337,11 +337,10 @@ function effectRetirementFixture() {
   const prepared = {}, request = {}, value = {}, original = {}, plan = {};
   const record = {computeRuns: new WeakMap(), computeLiveRuns: new Set()};
   const counts = {retire: 0, observations: 0, returns: 0, finish: 0};
-  const moon = {clientNodeCleanupManagedComputePreparation, clientNodeRetireManagedComputeWithInventory,
-    clientProgramInstalledPreparationPayloadSevered(v, r) {
-      assert.equal(v, value); assert.equal(r, request); counts.observations++;
-      return observe();
-    }};
+  const moon = {clientNodeRetireManagedComputePlan, clientProgramInstalledPreparationPayloadSevered(v, r) {
+    assert.equal(v, value); assert.equal(r, request); counts.observations++;
+    return observe();
+  }};
   let before = () => {}, observe = () => true;
   const run = {prepared, request, runtime: moon, value, original, operationPlan: plan,
     preparationKind: 'effect-plan', preparationFunded: true, closed: false,

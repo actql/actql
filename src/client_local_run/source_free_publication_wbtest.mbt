@@ -646,6 +646,27 @@ test "S7 original compat-09 publishes and reads its named Result through Common 
 }
 
 ///|
+test "grouped singleton joins publish in either grouping notation" {
+  let source =
+    #|WITH a AS (SELECT 1 AS x, 20 AS y), b AS (SELECT 1 AS k), c AS (SELECT 1 AS z) SELECT *, COUNT(*) AS n FROM a JOIN b ON a.x = b.k JOIN c ON b.k = c.z GROUP BY
+  let result =
+    #|{"x":1,"y":20,"k":1,"z":1,"n":1}
+  let storage =
+    #|[{"k":1,"n":1,"x":1,"y":20,"z":1}]
+  let schema =
+    #|{"k":{"nullable":false,"type":"number"},"n":{"nullable":false,"type":"number"},"x":{"nullable":false,"type":"number"},"y":{"nullable":false,"type":"number"},"z":{"nullable":false,"type":"number"}}
+  for grouping in ["4, 3, 2, 1", "c.z, b.k, a.y, a.x"] {
+    check_original_s7_named_publication(
+      source + " " + grouping + " ORDER BY x",
+      [result],
+      storage,
+      ["x", "y", "k", "z", "n"],
+      schema,
+    )
+  }
+}
+
+///|
 test "S7 original compat-10 publishes and reads its named Result through Common memory" {
   let text =
     #|WITH r AS (SELECT 1 AS id, 10 AS v UNION ALL SELECT 2, 20 UNION ALL SELECT 3, 20) SELECT r.id, q.x FROM r LEFT JOIN (SELECT 2 AS id, 7 AS x) q ON r.id = q.id ORDER BY r.id
