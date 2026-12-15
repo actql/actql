@@ -230,6 +230,12 @@ pub fn slack_source_status_accepted(
 }
 
 ///|
+#export_name("slackListPageRowCount")
+pub fn slack_list_page_row_count(page : @catalog.SlackListPage) -> Int32 {
+  @list.row_count(page.data)
+}
+
+///|
 #export_name("slackListRowsWire")
 pub fn slack_list_rows_wire(
   page : @catalog.SlackListPage,

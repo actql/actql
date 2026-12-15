@@ -15,9 +15,8 @@ type Response = Pick<HubSpotResponse, 'accepted' | 'statusCode' | 'body'>;
 type ReadChild<Value> = Readonly<{operation: Operation; prepare():
   Readonly<{original: object; request: Request; project(response: Response): Value}> &
   Partial<SuppliedAuthorization>}>;
-type Row = Readonly<Record<string, unknown> & {id: string}>;
 type Context = Readonly<{signal: AbortSignal; readChild<Value>(options: ReadChild<Value>): Promise<Value>;
-  consumeObservation(): Promise<void>; consumePage(rows: readonly Row[]): Promise<void>}>;
+  consumeObservation(): Promise<void>; consumePageWire(wire: string, count: number): Promise<void>}>;
 type RunResult = Readonly<{ok: true} | {ok: false; error: unknown}>;
 type Native = Pick<ObjectRead['moon'], 'hubspotRecheckAccountIdentityJson' | 'hubspotProjectObjectPage' |
   'hubspotObjectPageRowsWire'> & Readonly<{
@@ -33,7 +32,7 @@ type Native = Pick<ObjectRead['moon'], 'hubspotRecheckAccountIdentityJson' | 'hu
   hubspotRequireHttpReadStatus(accepted: boolean, status: () => number | undefined, code: string): void;
   hubspotRunManagedHttpRead(read: unknown,
     receive: (operation: Operation, metadata: boolean, index: number, pageRows: number, request: Request) => Promise<unknown>,
-    consumeMetadata: () => Promise<void>, consumeRows: (wire: string) => Promise<void>,
+    consumeMetadata: () => Promise<void>, consumeRows: (wire: string, count: number) => Promise<void>,
     checkCurrent: () => Promise<void>): Promise<RunResult>;
   hubspotRetireManagedHttpRead(read: unknown): boolean;
 }>;
@@ -103,7 +102,7 @@ export function prepareHubSpotManagedSequence({moon, originalPortalId, originalC
           }});
         },
         async () => {await context.consumeObservation(); current();},
-        async wire => {await context.consumePage(JSON.parse(wire) as readonly Row[]); current();},
+        async (wire, count) => {await context.consumePageWire(wire, count); current();},
         checkCurrent);
       if (!result.ok) throw result.error;
     },

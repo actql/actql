@@ -456,6 +456,8 @@ pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsI
 
 pub fn client_installed_source_responses_new(Bool) -> JsInstalledSourceResponses
 
+pub fn client_installed_source_responses_release(JsInstalledSourceResponses) -> Unit
+
 pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
 pub fn client_invalidate_journal_facts(@run_publication_host.ClientJournalFactGeneration) -> Unit
