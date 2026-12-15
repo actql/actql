@@ -684,7 +684,21 @@ pub fn client_node_effect_resume_authorization_denied(ClientNodeEffectResolution
 
 pub fn client_node_effect_run_store(Bool, () -> @js_async.Promise[NodeEffectResumeReference], NodeEffectResumeReference) -> @js_async.Promise[NodeEffectResumeReference]
 
+pub fn client_node_finish_host_compute_initialization(ClientNodeHostInitializationFlights) -> Unit
+
+pub fn client_node_finish_host_journal_initialization(ClientNodeHostInitializationFlights) -> Unit
+
 pub fn client_node_host_connection_matches(String, String, String, String, String, String, String, Bool, String, String) -> Bool
+
+pub fn client_node_host_initialization_flights_open() -> ClientNodeHostInitializationFlights
+
+pub fn client_node_host_initialization_values_flight(ClientNodeHostInitializationFlights, NodeRunRequestValue) -> NodeRunRequestValue
+
+pub fn client_node_initialize_host_compute(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_node_initialize_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_node_initialize_host_values(ClientNodeHostInitializationFlights, Bool, Bool, () -> Bool, () -> Unit, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub fn client_node_inspect_projection() -> NodeInspectProjection
 
@@ -9688,6 +9702,13 @@ type ClientNodeHostCancellationAttemptRef
 type ClientNodeHostCancellationLookup
 
 type ClientNodeHostCancelledEffect
+
+pub struct ClientNodeHostInitializationFlights {
+  mut journal : NodeRunRequestPromise?
+  mut values : NodeRunRequestPromise?
+  mut compute : NodeRunRequestPromise?
+  mut values_attempted : Bool
+}
 
 type ClientNodeHostRequestCancellation
 

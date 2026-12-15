@@ -276,6 +276,20 @@ pub fn client_node_collect_installed_source_capacity_inputs(Double, Bool, () -> 
 
 pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?, Int32?, Int32?, Int32?) -> Bool
 
+pub fn client_node_finish_host_compute_initialization(ClientNodeHostInitializationFlights) -> Unit
+
+pub fn client_node_finish_host_journal_initialization(ClientNodeHostInitializationFlights) -> Unit
+
+pub fn client_node_host_initialization_flights_open() -> ClientNodeHostInitializationFlights
+
+pub fn client_node_host_initialization_values_flight(ClientNodeHostInitializationFlights, NodeRunRequestValue) -> NodeRunRequestValue
+
+pub fn client_node_initialize_host_compute(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_node_initialize_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_node_initialize_host_values(ClientNodeHostInitializationFlights, Bool, Bool, () -> Bool, () -> Unit, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
 pub fn client_node_inspect_projection() -> NodeInspectProjection
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
@@ -5635,6 +5649,13 @@ pub type ClientNodeCaptureObservation
 
 #external
 pub type ClientNodeCapturePlanInput
+
+pub struct ClientNodeHostInitializationFlights {
+  mut journal : NodeRunRequestPromise?
+  mut values : NodeRunRequestPromise?
+  mut compute : NodeRunRequestPromise?
+  mut values_attempted : Bool
+}
 
 pub struct ClientNodeReply[T, E](Result[T, E])
 
