@@ -1,6 +1,7 @@
 // Fault-injected physical ports verify the actual installed caller's custody
 // order. Core binding, one-shot claims and ledger census have separate actual
 // Common/compiled Node tests; these fixture sizes are not a numerical profile.
+import {inferCleanupRuntime} from './fixtures/infer-cleanup-runtime.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {openNodeComposedInferProvider} from './infer-operation.mjs';
@@ -24,6 +25,7 @@ function fixture({startIssue, stopComplete = true, modelCleanupComplete = true,
   const nextIssue={kind:'NextModelAdvanceFixtureStop'};
   const preparedCallSet={};
   const moon = {
+    ...inferCleanupRuntime,
     clientProgramAcquisitionCount(actual) {
       assert.strictEqual(actual, preparedProgram);
       return composed ? 1 : 0;

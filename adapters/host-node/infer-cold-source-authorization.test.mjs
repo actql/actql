@@ -1,3 +1,4 @@
+import {inferCleanupRuntime} from './fixtures/infer-cleanup-runtime.fixture.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -159,6 +160,7 @@ function fixture({count = 1, coordinates = [[4, 6, 9]], missingClosure = false,
     }};
   });
   const run = install({moon: {
+    ...inferCleanupRuntime,
     clientProgramTaskCount: () => 1, clientProgramAcquisitionCount: () => count,
     clientProgramSelectSingleKeyedAcquisition: () => ({$tag: 1, _0: undefined}),
     clientProgramInferPlanBoundary: () => [0], clientProgramResultCount: () => 1,
@@ -346,7 +348,7 @@ function freshSingletonFixture(options = {}) {
     assert.equal(o,occurrence);assert.deepEqual(captures,[captured]);assert.deepEqual(evidence,[sourceEvidence]);return sources;
   }};original.control = control;
   const model = {};
-  const moon = {clientProgramAcquisitionCount: () => 1,clientProgramTaskCount: () => 1,
+  const moon = {...inferCleanupRuntime, clientProgramAcquisitionCount: () => 1,clientProgramTaskCount: () => 1,
     clientProgramInferPlanBoundary: () => [0],clientProgramResultCount: () => 1,clientProgramResultName: () => 'answer',
     clientProgramInstalledManagedRunModelInputPrefix(run, actual) {assert.equal(run,acquired.managedRun);assert.equal(actual,prepared);return {$tag:1,_0:prefix};},
   };

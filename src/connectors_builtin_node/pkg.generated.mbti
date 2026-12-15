@@ -280,6 +280,8 @@ pub fn client_confirm_node_values_ready_write(@run_publication_host.ClientLocalN
 
 pub fn client_copy_node_values_result_payload(ClientNodeValuesResultPayload, NodeResultPayloadWriter) -> Result[Bool, ClientNodeValuesResultPayloadIssue]
 
+pub fn client_create_node_infer_cleanup() -> NodeInferCleanup
+
 pub fn client_create_node_keyed_inventory_batch() -> NodeKeyedInventoryBatch
 
 pub fn client_credential_http_admission(String, String, Bool, Double, Double, Bool, Double, String, () -> FixedArray[FixedArray[String]]) -> String
@@ -10047,6 +10049,41 @@ pub type NodeEffectRetirementDirectory
 
 #external
 pub type NodeEffectRetirementFiles
+
+pub struct NodeInferCleanup {
+  // private fields
+}
+pub fn NodeInferCleanup::client_close_node_infer_cleanup(Self, NodeInferCleanupPorts) -> @js_async.Promise[NodeInferCleanupReply]
+pub fn NodeInferCleanup::client_node_infer_cleanup_pending(Self, NodeInferCleanupPorts) -> Bool
+
+#external
+pub type NodeInferCleanupChild
+
+pub(all) struct NodeInferCleanupPorts {
+  evidence : () -> NodeInferCleanupChild
+  forget_evidence : () -> Unit
+  execution : () -> NodeInferCleanupChild
+  capture : () -> NodeInferCleanupChild
+  operation : () -> NodeInferCleanupChild
+  publication_pending : () -> NodeInferCleanupReply
+  retire_publication : () -> @js_async.Promise[NodeInferCleanupReply]
+  release_publication : () -> NodeInferCleanupReply
+  continuation : () -> NodeInferCleanupChild
+  release_model_input : () -> Unit
+  content : () -> NodeInferCleanupChild
+  forget_content : () -> Unit
+  keyed_content : () -> NodeInferCleanupChild
+  forget_keyed_content : () -> Unit
+  source : () -> NodeInferCleanupChild
+  forget_source : () -> Unit
+  has_original : () -> Bool
+  original_pending : () -> Bool
+  original_closed : () -> Bool
+  retire_original : () -> @js_async.Promise[NodeInferCleanupReply]
+}
+
+#external
+pub type NodeInferCleanupReply
 
 type NodeInspectOriginal
 
