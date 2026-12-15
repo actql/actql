@@ -226,7 +226,7 @@ pub fn open_source_input_dag(
 
 ///|
 /// Complete input captures retain their checked task/input slots. The same
-/// checked runner owns their resources and retirement; none completes a task.
+/// runner owns their retirement and accepts a verified Take from that input.
 pub fn open_source_inputs_dag(
   graph : CheckedDAG,
   sources : Array[@query.CapturedInputSource],
@@ -239,7 +239,26 @@ pub fn open_source_inputs_dag(
   if reads.length() != graph.supplied_slots_count() {
     return Err(ForeignCapture)
   }
-  open_checked_dag(graph, [], ledger, [], supplied_reads=reads)
+  let completed_sources = []
+  for source in sources {
+    if @query.captured_source_ordered_result(source) is Some(result) {
+      guard !graph_program_has_effects(graph) &&
+        graph.captured_prefix_value() == 0 &&
+        reads is [(task, _, read)] &&
+        @query.bind_captured_ordered_source_task(result, read) is Some(output) else {
+        return Err(ForeignCapture)
+      }
+      completed_sources.push((task, output))
+    }
+  }
+  open_checked_dag(
+    graph,
+    [],
+    ledger,
+    [],
+    supplied_reads=reads,
+    retained_source_tasks=completed_sources,
+  )
 }
 
 ///|

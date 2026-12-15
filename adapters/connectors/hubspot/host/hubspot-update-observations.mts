@@ -22,7 +22,8 @@ export type HubSpotEffectHttpRead = Readonly<{
     maxValueTextBytes: number, maxOutputBytes: number, maxOutputNodes: number, maxOutputDepth: number): unknown;
   hubspotRecordReadWire(observation: unknown): string;
   hubspotRequireHttpReadStatus(accepted: boolean, status: () => number | undefined, code: string): void;
-  hubspotHttpPropertiesPath(objectType: string): string;
+  hubspotHttpAccountRequest(): Request;
+  hubspotHttpPropertiesRequest(objectType: string): Request;
   hubspotHttpTargetRequest(objectType: string, body: string, maxBytes: number): Request;
   hubspotHttpEffectReadUsesTargetGate(slot: string, hasGate: boolean): boolean;
   hubspotOpenPropertyHttpRead(catalog: unknown, slot: string, maxBytes: number, maxNodes: number,
@@ -100,7 +101,7 @@ export function createHubSpotUpdateObservationAdapter({moon, portalId, installed
       nodeTypes.isProxy(installedFor) || nodeTypes.isAsyncFunction(installedFor)) fail('InvalidHubSpotUpdateObservation');
   const native = capture(moon, ['hubspotRecheckAccountIdentityJson', 'hubspotPropertyCatalogObjectType',
     'hubspotRecordReadBody', 'hubspotRecheckRecordReadRequest', 'hubspotProjectRecordRead', 'hubspotRecordReadWire',
-    'hubspotRequireHttpReadStatus', 'hubspotHttpPropertiesPath', 'hubspotHttpTargetRequest',
+    'hubspotRequireHttpReadStatus', 'hubspotHttpAccountRequest', 'hubspotHttpPropertiesRequest', 'hubspotHttpTargetRequest',
     'hubspotHttpEffectReadUsesTargetGate', 'hubspotOpenPropertyHttpRead', 'hubspotPreparePropertyHttpRead',
     'hubspotConsumePropertyHttpRead', 'hubspotRetirePropertyHttpRead', 'hubspotRunHttpDescription',
     'hubspotRunHttpTargets']) as HubSpotEffectHttpRead;
@@ -175,10 +176,9 @@ export function createHubSpotUpdateObservationAdapter({moon, portalId, installed
     };
   };
   const account = (read: Read, rowIndex: number) => read('account', HUBSPOT_ACCOUNT_DETAILS_OPERATION,
-    {method: 'GET', path: '/account-info/v3/details', query: [], headers: [['accept', 'application/json']]}, rowIndex,
+    native.hubspotHttpAccountRequest(), rowIndex,
     body => projectHubSpotAccountIdentity({moon: native, body, originalPortalId: portalId, limits: policy}));
   const catalog = (read: Read, slot: CatalogSlot, original: Selection, rowIndex: number) => {
-    const path = native.hubspotHttpPropertiesPath(original.objectType);
     const originalRead = native.hubspotOpenPropertyHttpRead(original.catalog, slot, policy.maxResponseBytes,
       policy.maxNodes, policy.maxDepth, policy.maxProperties, policy.maxNameUnits);
     const project = (body: Uint8Array) => checked(native.hubspotConsumePropertyHttpRead(originalRead, body));
@@ -186,8 +186,8 @@ export function createHubSpotUpdateObservationAdapter({moon, portalId, installed
       prepare(body: Uint8Array) {return native.hubspotPreparePropertyHttpRead(originalRead, body);},
       retire() {native.hubspotRetirePropertyHttpRead(originalRead);},
     })});
-    return read(slot, HUBSPOT_PROPERTIES_READ_OPERATION,
-      {method: 'GET', path, query: [], headers: [['accept', 'application/json']]}, rowIndex, project);
+    return read(slot, HUBSPOT_PROPERTIES_READ_OPERATION, native.hubspotHttpPropertiesRequest(original.objectType),
+      rowIndex, project);
   };
   return Object.freeze({
     async describe(options: Describe) {

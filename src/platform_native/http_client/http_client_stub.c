@@ -1049,6 +1049,12 @@ typedef struct {
 static actql_http_credential_header actql_http_borrow_credential_header(
   moonbit_bytes_t line, int32_t name_length, int32_t line_length
 ) {
+  // The FFI passes signed lengths separately from the managed byte array.
+  // Check them before retaining a prefix for memcmp, allocation or memcpy.
+  if (line == NULL || name_length <= 0 || line_length <= name_length ||
+      line_length - name_length < 2 || line_length > Moonbit_array_length(line)) {
+    return (actql_http_credential_header){0};
+  }
   return (actql_http_credential_header){
     (const char *)line, (size_t)name_length, (size_t)line_length
   };
@@ -1393,6 +1399,8 @@ static int32_t actql_native_http_client_post_json_owned(
   if (client == NULL || client->closed) return 3;
   if (client->projected_bearer_only) return 6;
   if (atomic_load_explicit(&client->cancelled, memory_order_relaxed)) return 2;
+  if (client->bearer_path != NULL &&
+      (credential_header == NULL || credential_header->line_prefix == NULL)) return 6;
   actql_clear_response(client);
   char *url_text = actql_copy_text(url, url_length);
   if (url_text == NULL) {
@@ -1704,6 +1712,7 @@ static int32_t actql_native_http_client_request_owned(
   if (client == NULL || client->closed) return 3;
   if (client->projected_bearer_only && (!incremental || !credential_projection)) return 6;
   if (atomic_load_explicit(&client->cancelled, memory_order_relaxed)) return 2;
+  if (credential_header != NULL && credential_header->line_prefix == NULL) return 6;
   actql_clear_response(client);
   char *method_text = actql_copy_text(method, method_length);
   char *url_text = actql_copy_text(url, url_length);

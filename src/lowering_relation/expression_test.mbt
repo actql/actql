@@ -72,6 +72,33 @@ fn expression_wire(expr : @lowering_relation.Expression) -> String raise {
 }
 
 ///|
+test "partial Source filtering keeps failures in any eager AND operand" {
+  let nonzero =
+    #|{"neq":[{"field":"id"},{"literal":0}]}
+  let safe =
+    #|{"gt":[{"field":"id"},{"literal":10}]}
+  let division =
+    #|{"gt":[{"divide":[{"literal":10},{"field":"id"}]},{"literal":1}]}
+  for (second, expected) in [(safe, true), (division, false)] {
+    let owner = expression_pipeline(
+      ",{\"filter\":{\"and\":[" + nonzero + "," + second + "]}}",
+    )
+    let expression = @lowering_relation.lower_expression(
+      owner,
+      1,
+      0,
+      expression_limits(),
+    ).unwrap()
+    assert_eq(
+      @lowering_relation.expression_source_prefilter_preserves_failures(
+        expression,
+      ),
+      expected,
+    )
+  }
+}
+
+///|
 test "deep normalized expression lowering and emission use explicit stacks" {
   let mut expr = "{\"literal\":1}"
   for _i = 0; _i < 512; _i = _i + 1 {

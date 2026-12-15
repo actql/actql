@@ -139,9 +139,9 @@ test('each prepared request saves its original raw Call in the same Store withou
     return value;
   };
   const moon = {...store.moon,
-    clientProgramObserveInferRawCapture(call, original, contentCid, size) {
+    clientProgramObserveInferRawCapture(call, original, body) {
       assert.equal(original, registration);
-      assert.equal(contentCid, digest(bytes)); assert.equal(size, bytes.length);
+      assert.deepEqual(Buffer.from(body), bytes);
       observed = calls.find(value => value.call === call); assert.ok(observed);
       return {$tag: 1, _0: observed.view};
     },

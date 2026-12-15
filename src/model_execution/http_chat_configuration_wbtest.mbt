@@ -87,6 +87,7 @@ test "portable Model HTTP route requires the same adopted file identities" {
         "\"credential_ref\":\"file:provider.key\",", "\"credential_ref\":\"file:provider.key\",\"credential_reference\":\"MODEL_KEY\",",
       ),
       ("https://", "http://"),
+      ("/v1/chat/completions", "/v1/chat/completions?mode=extra"),
     ] {
     assert_true(
       read_portable_model_http_chat_file_route(

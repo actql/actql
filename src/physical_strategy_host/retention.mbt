@@ -1119,6 +1119,20 @@ pub fn close_captured_task_output(run : CapturedDAG, task : Int32) -> Unit {
 }
 
 ///|
+/// An owner may reclaim a closed task's backing only after the task and all
+/// of its accounted consumers release their original borrows.
+pub fn captured_task_backing_reclaimable(
+  run : CapturedDAG,
+  task : Int32,
+) -> Bool {
+  run.stopped &&
+  task >= 0 &&
+  task < run.resources.length() &&
+  run.resources[task] is None &&
+  !captured_task_retention_borrowed(run, task)
+}
+
+///|
 fn collect_captured_retention(run : CapturedDAG) -> Unit {
   // Keep reverse dependency order; an independently refused sibling must not
   // prevent other eligible children from releasing their own originals.

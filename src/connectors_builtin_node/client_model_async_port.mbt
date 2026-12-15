@@ -144,14 +144,13 @@ pub fn client_program_model_physical_saved_native_decision(
 pub fn client_program_observe_infer_raw_capture(
   call : @model.ModelPhysicalCall,
   registration : @publication_host.ClientModelRawCaptureRegistration,
-  content_cid : String,
-  byte_count : Int32,
+  body : Bytes,
   http_status : Int32,
   transport_eof : Bool,
   observed_at : String,
 ) -> Result[@model.ModelRawCaptureSave, @model.ModelRawCaptureSaveIssue] {
-  @model.observe_model_raw_capture(
-    call, registration, content_cid, byte_count, http_status, transport_eof, observed_at,
+  @model.observe_model_raw_capture_body(
+    call, registration, body, http_status, transport_eof, observed_at, @node_crypto.sha256,
   )
 }
 

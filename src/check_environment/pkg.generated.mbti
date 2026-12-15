@@ -240,6 +240,8 @@ pub fn connector_manifest_entry(ConnectorManifest, String) -> ConnectorManifestE
 
 pub fn connector_manifest_entry_identity(ConnectorManifestEntry) -> (String, String, String, String)
 
+pub fn connector_source_declares_evidence(WireEnvironment, ConnectorSourceEvidenceSelector, String) -> Result[Bool, SourceEvidenceMemberIssue]
+
 pub fn connector_source_evidence_member_cids(ConnectorSourceEvidenceMembers) -> (String, String)
 
 pub fn connector_source_evidence_supports(ConnectorSourceEvidenceMembers, Array[String]) -> Bool
@@ -923,6 +925,8 @@ pub fn source_correlation_pair_at(SourceCorrelation, Int32) -> CorrelationPair?
 pub fn source_correlation_pair_count(SourceCorrelation) -> Int32
 
 pub fn source_correlation_source(SourceCorrelation) -> @decode_core.Cursor
+
+pub fn source_declares_pushdown(SourcePushdown?, PushdownOperation) -> Bool
 
 pub fn source_lookup_body(SourceLookupFacts) -> LookupFacts
 
@@ -1842,6 +1846,13 @@ type PushdownContract
 
 type PushdownContracts
 
+#derive(Eq, @debug.Debug)
+pub(all) enum PushdownDecision {
+  Exact
+  Prefilter
+  Residual(PushdownResidualReason)
+}
+
 pub(all) struct PushdownIssue {
   kind : PushdownIssueKind
   source : @decode_core.Cursor?
@@ -1867,13 +1878,20 @@ pub(all) struct PushdownLimits {
 pub(all) enum PushdownOperation {
   Filter
   Projection
+  OrderBy
+  Limit
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PushdownResidualReason {
   OperationUndeclared
+  ImplementationUnavailable
   ColumnCapabilityUnknown(String)
   ColumnCapabilityUnsupported(String)
+  OperatorCapabilityUnknown(String)
+  OperatorCapabilityUnsupported(String)
+  SemanticMismatch
+  EarlierResidual
 }
 
 pub(all) struct ReferenceIssue {

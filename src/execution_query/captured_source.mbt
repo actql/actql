@@ -7,12 +7,14 @@ struct CapturedInputSource {
   output : @execution.CompletedOutput
   live : () -> Bool
   wire_bytes : Int32
+  mut ordered_result : CapturedInputSource?
 }
 
 ///|
 priv enum CapturedSourceOwner {
   QueryCapture(QuerySequence)
   InputCapture(SourceInputCapture)
+  OrderedSourceCapture(@lower.BoundPrepared, @execution.SuppliedRelationRead)
 }
 
 ///|
@@ -22,6 +24,7 @@ fn captured_source_bound_owner(
   match source.owner {
     QueryCapture(query) => query_sequence_owner(query)
     InputCapture(input) => @lower.sequence_owner(input.context.sequence)
+    OrderedSourceCapture(owner, _) => owner
   }
 }
 
@@ -136,7 +139,7 @@ pub fn prepare_captured_source_relation_export(
   }
   let output = @execution.restrict_completed_output(source.output, source.live)
   let exported = match source.owner {
-    QueryCapture(_) =>
+    QueryCapture(_) | OrderedSourceCapture(_, _) =>
       @execution.prepare_completed_relation_export(
         output, max_rows, values, payload_wire, logical_wire, schema_limits, max_batch_bytes,
       )
@@ -404,6 +407,7 @@ pub fn restrict_captured_source(
     output: source.output,
     live: fn() { available() && (source.live)() },
     wire_bytes: source.wire_bytes,
+    ordered_result: source.ordered_result,
   }
 }
 
@@ -546,6 +550,7 @@ pub fn[P] capture_verified_source(
     output,
     live,
     wire_bytes,
+    ordered_result: None,
   })
 }
 

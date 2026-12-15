@@ -26,6 +26,7 @@ const normalRelease = selection.directory === undefined ? undefined
   : await admitCompositionRelease({repository, directory: selection.directory});
 const directory = await withPackedQueryEvidence({
   scratch: join(repository, '..', '.codex-scratch'), revision: state.revision,
+  githubOutput: process.env.GITHUB_OUTPUT,
   // A deliberately uncertain range request retains its installation/runtime
   // alongside the original private Run/DB/key custody after test closure.
   keepArtifacts: true,
