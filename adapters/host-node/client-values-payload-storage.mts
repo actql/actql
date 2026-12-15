@@ -13,6 +13,7 @@ type Row = Readonly<{revision: bigint; body: Uint8Array}>;
 type KeyedRow = Row & Readonly<{key: Key}>;
 type Area = ReturnType<typeof prepareLocalPayloadArea>;
 export class PayloadAreaStartRefused extends Error {}
+export class EffectSourceReplayUnavailable extends Error {}
 type File = ReturnType<Area['openFile']>;
 type SealedFile = Awaited<ReturnType<File['finalize']>>;
 type Reader = Pick<ReturnType<typeof prepareLocalPayloadReader>, 'start' | 'observeGeneration' | 'withReclamation'> &
@@ -47,7 +48,8 @@ type Runtime = Readonly<{
     previousRevision: number, previousBody: Uint8Array | undefined, identity: number[],
     stage: (namespace: string, material: string, name: string, revision: number, body: Uint8Array) => boolean): unknown;
   clientConfirmNodeValuesPayloadAllocation(plan: object, revision: number, body: Uint8Array): unknown;
-  clientCopyNodeValuesResultPayload(original: object, file: Pick<File, 'write' | 'current'>): unknown;
+  clientCopyNodeValuesResultPayload(original: object, file: Pick<File, 'write' | 'current'>,
+    sourceUnavailable: (cause: unknown) => never): unknown;
   clientVisitNodeValuesOwnedPayloadNames(original: object, revision: number, body: Uint8Array,
     visit: (stage: string, object: string) => boolean): unknown;
   clientBindNodeValuesResultPayload(original: object, body: Uint8Array, revision: number, words: number[],
@@ -264,7 +266,9 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
           return undefined;
         });
         for (;;) {
-          const done = checked(runtime.clientCopyNodeValuesResultPayload(original, file));
+          const done = checked(runtime.clientCopyNodeValuesResultPayload(original, file, cause => {
+            throw new EffectSourceReplayUnavailable('EffectSourceReplayUnavailable', {cause});
+          }));
           if (typeof done !== 'boolean') return fail();
           current();
           if (done) return;
