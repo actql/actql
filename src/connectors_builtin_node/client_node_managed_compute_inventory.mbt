@@ -1,61 +1,8 @@
 ///|
-#external
-type NodeManagedComputeOriginal
-
-///|
-extern "js" fn NodeManagedComputeOriginal::missing(self : Self) -> Bool = "value => value === undefined"
-
-///|
-extern "js" fn NodeManagedComputeOriginal::nullish(self : Self) -> Bool = "value => value == null"
-
-///|
-extern "js" fn NodeManagedComputeOriginal::field(
-  self : Self,
-  key : String,
-) -> Self = "(value, key) => value[key]"
-
-///|
-extern "js" fn NodeManagedComputeOriginal::set(
-  self : Self,
-  key : String,
-  value : Self,
-) -> Unit = "(target, key, value) => { target[key] = value; }"
-
-///|
-extern "js" fn NodeManagedComputeOriginal::owns(
-  self : Self,
-  key : String,
-) -> Bool = "Object.hasOwn"
-
-///|
-extern "js" fn NodeManagedComputeOriginal::same(
-  self : Self,
-  other : Self,
-) -> Bool = "(left, right) => left === right"
-
-///|
-extern "js" fn NodeManagedComputeOriginal::closed(self : Self) -> Bool = "run => Boolean(run.closed)"
-
-///|
-extern "js" fn NodeManagedComputeOriginal::lookup(
-  self : Self,
-  prepared : Self,
-) -> Self = "(runs, prepared) => runs.get(prepared)"
-
-///|
 extern "js" fn NodeManagedComputeOriginal::contains(
   self : Self,
   run : Self,
 ) -> Bool = "(liveRuns, run) => liveRuns.has(run)"
-
-///|
-extern "js" fn NodeManagedComputeOriginal::count(self : Self) -> Int32 = "liveRuns => liveRuns.size"
-
-///|
-extern "js" fn managed_compute_prepare_keys() -> NodeManagedComputeOriginal = "() => new WeakMap()"
-
-///|
-extern "js" fn managed_compute_live_records() -> NodeManagedComputeOriginal = "() => new Set()"
 
 ///|
 extern "js" fn managed_compute_keep(
@@ -77,20 +24,10 @@ extern "js" fn managed_compute_record(
   #| sourceProfile, original: undefined, admission: undefined, value: undefined, closed: false})
 
 ///|
-extern "js" fn managed_compute_refusal(
-  code : String,
-) -> NodeManagedComputeOriginal = "code => { throw Object.assign(new Error(code), {code}); }"
-
-///|
 extern "js" fn managed_compute_remember_failure(
   run : NodeManagedComputeOriginal,
   error : @node_journal.HostError,
 ) -> Unit = "(run, error) => { run.failure = error; }"
-
-///|
-extern "js" fn managed_compute_original_failure(
-  run : NodeManagedComputeOriginal,
-) -> NodeManagedComputeOriginal = "run => { throw run.failure; }"
 
 ///|
 pub(all) struct NodeManagedComputePreparationPorts {
@@ -133,24 +70,7 @@ pub fn client_node_prepare_managed_compute_with_inventory(
     return managed_compute_refusal("ForeignInstalledComputePreparation")
   }
   (ports.assert_current)()
-  let runs = record.field("computeRuns")
-  let runs = if runs.nullish() {
-    let created = managed_compute_prepare_keys()
-    record.set("computeRuns", created)
-    created
-  } else {
-    runs
-  }
-  // The weak Prepared index does not duplicate the live records' custody.
-  let live = record.field("computeLiveRuns")
-  let live = if live.nullish() {
-    let created = managed_compute_live_records()
-    record.set("computeLiveRuns", created)
-    created
-  } else {
-    live
-  }
-  installation.set("computeRuns", runs)
+  let { runs, live, } = client_node_managed_run_inventory(record, installation)
   let original = runs.lookup(prepared)
   if !original.missing() {
     if original.owns("failure") {
@@ -199,6 +119,168 @@ pub fn client_node_prepare_managed_compute_with_inventory(
 ///|
 #external
 priv type NodeManagedComputeCursor
+
+///|
+pub(all) struct NodeManagedComputeOriginalPorts {
+  original_request : () -> NodeManagedComputeOriginal
+  retain_capture : (NodeManagedComputeOriginal) -> NodeManagedComputeOriginal
+  return_capture : (NodeManagedComputeOriginal) -> Unit
+  assert_current : () -> Unit
+  checked : (NodeManagedComputeOriginal) -> NodeManagedComputeOriginal
+}
+
+///|
+extern "js" fn NodeManagedComputeOriginal::call_args(
+  self : Self,
+  receiver : Self,
+  args : FixedArray[Self],
+) -> Self = "(operation, receiver, args) => Reflect.apply(operation, receiver, args)"
+
+///|
+extern "js" fn managed_compute_invocation(
+  prepared : NodeManagedComputeOriginal,
+  request : NodeManagedComputeOriginal,
+) -> NodeManagedComputeOriginal =
+  #|(preparedProgram, requestIdentity) => ({preparedProgram, requestIdentity,
+  #| compiled: undefined, runDefinition: undefined, createdAt: undefined, validUntil: undefined,
+  #| queryTimePreparation: undefined, queryTime: undefined})
+
+///|
+extern "js" fn managed_compute_invocation_port(
+  prepare : (NodeManagedComputeOriginal) -> NodeManagedComputeOriginal,
+) -> NodeManagedComputeOriginal = "prepare => prepare"
+
+///|
+extern "js" fn managed_compute_capture_port(
+  retain : () -> NodeManagedComputeOriginal,
+) -> NodeManagedComputeOriginal = "retain => retain"
+
+///|
+#export_name("clientNodePrepareManagedComputeOriginal")
+pub fn client_node_prepare_managed_compute_original(
+  run : NodeManagedComputeOriginal,
+  runtime : NodeManagedComputeOriginal,
+  prepared : NodeManagedComputeOriginal,
+  request : NodeManagedComputeOriginal,
+  manager : NodeManagedComputeOriginal,
+  source_profile : NodeManagedComputeOriginal,
+  invocation : NodeManagedComputeOriginal,
+  journal : NodeManagedComputeOriginal,
+  ports : NodeManagedComputeOriginalPorts,
+) -> NodeManagedComputeOriginal {
+  // Capture cleanup before acquiring the original. Failed preparation keeps its
+  // original Run in the inventory for the same close operation.
+  let retire = runtime.field("clientProgramInstalledManagedRunRetire")
+  run.set("retire", retire)
+  run.set("cleanup", runtime.field("clientProgramNodeManagedRunCleanup"))
+  let check = runtime.field("clientProgramInstalledManagedRunCheck")
+  run.set("check", check)
+  if !retire.callable() || !check.callable() {
+    return managed_compute_refusal("NodeManagedRunRuntimeUnavailable")
+  }
+  let original_request = (ports.original_request)()
+  let missing = managed_compute_undefined()
+  let construct = if invocation.callable() {
+    managed_compute_invocation_port(artifact => {
+      if !run.field("queryInvocation").missing() {
+        return managed_compute_refusal("ForeignInstalledComputeRun")
+      }
+      let retained = managed_compute_invocation(prepared, request)
+      run.set("queryInvocation", retained)
+      let result = invocation.call_args(missing, [
+        prepared, request, artifact, retained,
+      ])
+      if !result.field("retained").same(retained) {
+        return managed_compute_refusal("ForeignInstalledComputeRun")
+      }
+      let original = result.field("retained")
+      run.set("queryInvocation", original)
+      run.set(
+        "queryTimePreparation",
+        result.field("retained").field("queryTimePreparation"),
+      )
+      result.field("original")
+    })
+  } else {
+    missing
+  }
+  let source_free = source_profile.missing()
+  let funded = if source_free {
+    let adopt = manager.field("adoptPreparation")
+    if adopt.nullish() {
+      missing
+    } else {
+      adopt.call_args(manager, [prepared, original_request, request, construct])
+    }
+  } else {
+    let adopt = manager.field("adoptCapturePreparation")
+    if adopt.nullish() {
+      missing
+    } else {
+      adopt.call_args(manager, [
+        prepared,
+        original_request,
+        request,
+        managed_compute_capture_port(() => (ports.retain_capture)(run)),
+        construct,
+        journal,
+      ])
+    }
+  }
+  if !funded.missing() {
+    run.set("original", funded.field("original"))
+    run.set("value", funded.field("value"))
+    run.write_flag("preparationFunded", true)
+    (ports.return_capture)(run)
+  } else {
+    let prepare = runtime.field("clientProgramNodeManagedRunPrepare")
+    run.set("prepare", prepare)
+    let begin = runtime.field(
+      if source_free {
+        "clientProgramInstalledManagedSourceFreeBegin"
+      } else {
+        "clientProgramInstalledManagedRunBegin"
+      },
+    )
+    run.set("begin", begin)
+    if !run.field("cleanup").callable() ||
+      !prepare.callable() ||
+      !begin.callable() {
+      return managed_compute_refusal("NodeManagedRunRuntimeUnavailable")
+    }
+    run.set("original", manager.field("prepareRun").call1(manager, prepared))
+    (ports.assert_current)()
+    run.set(
+      "admission",
+      (ports.checked)(
+        run.field("prepare").call2(runtime, run.field("original"), prepared),
+      ),
+    )
+    run.set(
+      "value",
+      (ports.checked)(
+        run
+        .field("begin")
+        .call_args(runtime, [
+          run.field("admission"),
+          prepared,
+          request,
+          run.field("preparedSequences"),
+        ]),
+      ),
+    )
+  }
+  run.set("preparedSequences", missing)
+  (ports.assert_current)()
+  ignore(
+    (ports.checked)(
+      run
+      .field("check")
+      .call_args(runtime, [run.field("value"), prepared, request]),
+    ),
+  )
+  run.field("value")
+}
 
 ///|
 #external

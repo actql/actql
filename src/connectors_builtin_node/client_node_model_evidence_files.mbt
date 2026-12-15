@@ -13,6 +13,7 @@ struct ClientNodeModelEvidenceFiles {
   capacity : ClientNodePublicationCapacity
   journal : @node_journal.Journal
   mut state : ModelEvidenceFileStoreState
+  mut recovery_directory : NodeModelEvidenceDirectory?
 }
 
 ///|
@@ -535,7 +536,13 @@ fn ClientNodeModelEvidenceFiles::recover(
 ) -> Bool {
   let pending = self.pending()
   let entries = node_open_model_evidence_directory(pending)
-  defer entries.close()
+  if self.layout is OriginalModelStateFiles {
+    self.recovery_directory = Some(entries)
+  }
+  defer {
+    entries.close()
+    self.recovery_directory = None
+  }
   let mut opened_bytes = 0L
   let mut finished = false
   let limit = page.unwrap_or(self.capacity.objects + 1L)
@@ -617,10 +624,21 @@ fn bind_model_evidence_files(
   layout : ModelEvidenceFileLayout,
   opening~ : (Int64, Int64)? = None,
 ) -> Result[ClientNodeModelEvidenceFiles, @node_journal.HostError] {
+  open_model_evidence_files(
+    model_evidence_files(journal, parent, capacity, layout),
+    opening~,
+  )
+}
+
+///|
+fn open_model_evidence_files(
+  files : ClientNodeModelEvidenceFiles,
+  opening~ : (Int64, Int64)? = None,
+) -> Result[ClientNodeModelEvidenceFiles, @node_journal.HostError] {
   @node_journal.attempt(() => {
-    let files = model_evidence_files(journal, parent, capacity, layout)
+    files.require_recovery_directory_closed()
     if model_evidence_directory_exists(files.root) {
-      if layout is OriginalModelStateFiles {
+      if files.layout is OriginalModelStateFiles {
         assert_original_model_state_file_layout(files.root)
       }
       ignore(ensure_model_evidence_directory(files.root, "pending"))
@@ -646,6 +664,7 @@ fn model_evidence_files(
     capacity,
     journal,
     state: EvidenceFilesUninitialized,
+    recovery_directory: None,
   }
 }
 
@@ -669,10 +688,58 @@ let original_model_state_capacity : ClientNodePublicationCapacity = {
 }
 
 ///|
-#export_name("clientBindNodeOriginalModelStateFiles")
-pub fn client_bind_node_original_model_state_files(
+#export_name("clientPrepareNodeOriginalModelRecoveryFiles")
+pub fn client_prepare_node_original_model_recovery_files(
   journal : @node_journal.Journal,
   checkpoints : String,
+) -> ClientNodeModelEvidenceFiles {
+  model_evidence_files(
+    journal,
+    checkpoints,
+    original_model_state_capacity,
+    OriginalModelStateFiles,
+  )
+}
+
+///|
+fn ClientNodeModelEvidenceFiles::require_recovery_directory_closed(
+  self : Self,
+) -> Unit {
+  if self.recovery_directory is Some(_) {
+    @node_journal.abort_write(
+      node_publication_coded_error("PublicationStoreCleanupPending"),
+    )
+  }
+}
+
+///|
+#export_name("clientCheckNodeOriginalModelRecoveryDirectory")
+pub fn client_check_node_original_model_recovery_directory(
+  files : ClientNodeModelEvidenceFiles,
+) -> Result[Unit, @node_journal.HostError] {
+  @node_journal.attempt(() => files.require_recovery_directory_closed())
+}
+
+///|
+#export_name("clientCloseNodeOriginalModelRecoveryDirectory")
+pub fn client_close_node_original_model_recovery_directory(
+  files : ClientNodeModelEvidenceFiles,
+) -> Bool {
+  match files.recovery_directory {
+    None => true
+    Some(directory) =>
+      @node_journal.attempt(() => {
+        directory.close()
+        files.recovery_directory = None
+      })
+      is Ok(_)
+  }
+}
+
+///|
+#export_name("clientBindNodeOriginalModelStateFiles")
+pub fn client_bind_node_original_model_state_files(
+  files : ClientNodeModelEvidenceFiles,
   max_wire_bytes : Int64,
   max_entries : Int64,
 ) -> Result[ClientNodeModelEvidenceFiles, @node_journal.HostError] {
@@ -684,11 +751,11 @@ pub fn client_bind_node_original_model_state_files(
       node_publication_coded_error("PublicationStoreBootstrapWireLimit"),
     )
   }
-  bind_model_evidence_files(
-    journal,
-    checkpoints,
-    original_model_state_capacity,
-    OriginalModelStateFiles,
+  guard files.layout is OriginalModelStateFiles else {
+    return Err(node_model_evidence_file_failure())
+  }
+  open_model_evidence_files(
+    files,
     opening=Some((max_wire_bytes - contract_bytes, max_entries)),
   )
 }

@@ -466,9 +466,7 @@ test "Source capture retirement returns the selected usage at most once and keep
       target.key,
       reservation.encode(),
     )
-    let files = client_bind_node_original_model_state_files(
-      writer, root, 4096L, 21L,
-    ).unwrap()
+    let files = bind_test_original_model_state_files(writer, root, 4096L, 21L).unwrap()
     assert_true(
       retain_node_original_model_state_at(
         files,
@@ -617,7 +615,7 @@ test "Source capture retirement returns the selected usage at most once and keep
       })
       .unwrap(),
     )
-    let reopened = client_bind_node_original_model_state_files(
+    let reopened = bind_test_original_model_state_files(
       writer, root, 4096L, 21L,
     ).unwrap()
     let preserved = writer

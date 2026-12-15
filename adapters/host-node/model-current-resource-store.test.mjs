@@ -2,11 +2,17 @@
 // the Node bridge. The combined Store tests exercise the physical file
 // and exact Journal provenance separately.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {mkdir, mkdtemp, rm} from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
+import {prepareCombinedWorkspacePublication} from './fixtures/workspace-combined-content-store.fixture.mjs';
 import {selectOriginalInferResourceCodecAcquisition, selectOriginalInferStoreBootstrapAcquisition}
   from './infer-operation.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
@@ -128,3 +134,89 @@ test('original Model origin and Resource comparison use the selected document an
     {code: 'InferOriginalMetadataAcquisitionUnavailable'});
   assert.equal(f.sends(), 0);
 });
+
+for (const operation of ['Model input', 'retirement']) {
+  test(`combined ${operation} keeps the failed recovery directory close with its Publisher`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'actql-model-recovery-directory-close-'));
+    const configuration = {directory, capacityBytes: 65536, maxObjectBytes: 16384,
+      maxObjects: 8, maxContractNodes: 4096, maxContractDepth: 64};
+    const journals = [];
+    async function open() {
+      const {journal, openPublisher} = prepareCombinedWorkspacePublication(configuration);
+      journals.push(journal);
+      return {journal, publisher: await openPublisher()};
+    }
+    t.after(async () => {
+      for (const journal of journals) assert.equal((await journal.close()).pending, false);
+      await rm(directory, {recursive: true});
+    });
+
+    const {journal, publisher} = await open();
+    const pending = join(directory, 'checkpoints', 'private-store', 'pending');
+    await mkdir(pending, {recursive: true, mode: 0o700});
+    const opendir = fs.opendirSync;
+    const opened = [], closeAttempts = [];
+    const refusal = Object.assign(new Error('Original recovery directory close failed'), {code: 'EIO'});
+    let denyClose = true, uses = 0;
+    const hook = t.mock.method(fs, 'opendirSync', function(path, ...options) {
+      const handle = Reflect.apply(opendir, fs, [path, ...options]);
+      if (path === pending) {
+        const close = handle.closeSync.bind(handle);
+        opened.push({handle, close});
+        handle.closeSync = () => {
+          closeAttempts.push(handle);
+          if (denyClose) throw refusal;
+          return close();
+        };
+      }
+      return handle;
+    });
+    syncBuiltinESMExports();
+
+    const borrow = {
+      'Model input': owner => owner.bindModelResourceCutEvidenceKey(undefined)(
+        {maxWireBytes: 4096, maxDirectoryEntries: 8}, () => undefined, () => ++uses),
+      retirement: async owner => {
+        owner.prepareOriginalModelRetirement(() => true);
+        return ++uses;
+      },
+    };
+    const use = borrow[operation];
+    const other = borrow[operation === 'Model input' ? 'retirement' : 'Model input'];
+
+    try {
+      await assert.rejects(use(publisher), error => error.cause === refusal);
+      assert.equal(opened.length, 1);
+      const [{handle}] = opened;
+      assert.equal(handle.readSync(), null);
+      await assert.rejects(use(publisher));
+      assert.equal(opened.length, 1, 'a pending close cannot acquire a replacement directory');
+      await assert.rejects(other(publisher));
+      assert.equal(opened.length, 1, 'the other entrance cannot acquire a replacement directory');
+      assert.equal(uses, 0);
+      await assert.rejects(journal.close(), {code: 'PublicationStoreCleanupPending'});
+      assert.equal(handle.readSync(), null);
+      assert.equal(closeAttempts.length, 2);
+      assert.ok(closeAttempts.every(attempt => attempt === handle));
+
+      denyClose = false;
+      assert.equal((await journal.close()).pending, false);
+      assert.equal(opened.length, 1, 'Publisher close retries only the original directory');
+      assert.equal(closeAttempts.length, 3);
+      assert.equal(closeAttempts[2], handle);
+      assert.throws(() => handle.readSync(), {code: 'ERR_DIR_CLOSED'});
+
+      const reopened = await open();
+      assert.equal(await use(reopened.publisher), 1);
+      assert.equal(opened.length, 2);
+      assert.throws(() => opened[1].handle.readSync(), {code: 'ERR_DIR_CLOSED'});
+    } finally {
+      hook.mock.restore();
+      syncBuiltinESMExports();
+      for (const {close} of opened) {
+        try { close(); }
+        catch (error) { if (error.code !== 'ERR_DIR_CLOSED') throw error; }
+      }
+    }
+  });
+}

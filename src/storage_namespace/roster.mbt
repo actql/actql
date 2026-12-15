@@ -508,6 +508,12 @@ fn other_namespaces() -> Array[Namespace] {
       "Checkpoint expiry Write",
     ),
     namespace_row(
+      "native_expired_review_cursor",
+      Control,
+      "Store authority CID",
+      "Native Store Review recovery",
+    ),
+    namespace_row(
       "client_cancellable_save",
       Run,
       "Run CID",

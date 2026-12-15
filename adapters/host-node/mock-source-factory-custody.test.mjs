@@ -432,12 +432,14 @@ test('actual Mock installer captures the same Host Source method before returnin
   })(parse(host, {ecmaVersion: 'latest', sourceType: 'module'}));
   assert(method);
   const moon = {}, prepared = {}, request = {}, value = {}, profile = {}, invocation = () => {};
+  const captureJournal = () => assert.fail('The installer forwards the capture journal without invoking it');
+  const input = {preparedProgram: prepared, requestIdentity: request, prepareInvocation: invocation, captureJournal};
   const run = {prepared, request, value, runtime: moon, sourceProfile: profile, closed: false};
   const record = {computeRuns: new WeakMap([[prepared, run]])}, installation = {};
   let supplied, calls = 0;
   const preparation = {prepareManagedSourceRun(...args) {
     assert.strictEqual(this, preparation);
-    assert.deepEqual(args, [moon, prepared, request, profile, invocation]); calls++; return value;
+    assert.deepEqual(args, [moon, prepared, request, profile, invocation, captureJournal]); calls++; return value;
   }};
   const ports = {moon, mockPreparation: {}, sourceManaged: {}, originals: {}, record,
     originalInstallation: installation, control: {}, preparation,
@@ -452,9 +454,9 @@ test('actual Mock installer captures the same Host Source method before returnin
   assert.strictEqual(record.managedSourceProfile, profile);
   assert.strictEqual(installation.managedSourceProfile, profile);
   preparation.prepareManagedSourceRun = () => assert.fail('No changed Host implementation');
-  assert.strictEqual(supplied({preparedProgram: prepared, requestIdentity: request, prepareInvocation: invocation}), run);
+  assert.strictEqual(supplied(input), run);
   assert.equal(calls, 1);
   record.computeRuns.set(prepared, {...run, request: {}});
-  assert.throws(() => supplied({preparedProgram: prepared, requestIdentity: request, prepareInvocation: invocation}),
+  assert.throws(() => supplied(input),
     {code: 'ForeignInstalledSourcePreparation'});
 });

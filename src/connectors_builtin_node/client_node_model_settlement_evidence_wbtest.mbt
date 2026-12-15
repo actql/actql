@@ -300,7 +300,7 @@ test "cold Model input custody never selects another Run's equal payload file" {
 test "original Model state shares the bounded file staging and rollback" {
   let parent = model_state_test_directory()
   defer remove_model_state_test_directory(parent)
-  let files = client_bind_node_original_model_state_files(
+  let files = bind_test_original_model_state_files(
     unopened_model_state_test_journal(),
     parent,
     4096L,
