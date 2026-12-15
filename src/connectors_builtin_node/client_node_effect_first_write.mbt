@@ -1945,8 +1945,7 @@ pub struct ClientNodeCatalogEffectSelection {
 
 ///|
 /// Select the uncertain Effect on the existing authorized Read.
-#export_name("clientSelectNodeCatalogEffect")
-pub fn client_select_node_catalog_effect(
+fn client_select_node_catalog_effect(
   saved : @publication_host.ClientLocalSavedRunOriginal,
 ) -> Result[ClientNodeCatalogEffectSelection?, ClientNodeEffectResolutionIssue] {
   guard saved.effect_reconciliation_checkpoint() is Some(artifact) else {
