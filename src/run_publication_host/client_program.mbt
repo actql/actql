@@ -264,6 +264,21 @@ pub fn prepared_client_requires_task_compilation(
 }
 
 ///|
+/// Only an ordinary source-free Values program can reuse its submit decision
+/// until the publication write. Programs that call other owners keep their
+/// admission checks at those boundaries.
+pub fn PreparedClientProgram::is_source_free_values_publication(
+  self : PreparedClientProgram,
+) -> Bool {
+  prepared_client_acquisition_count(self) == 0 &&
+  !prepared_client_requires_task_compilation(self) &&
+  !@strategy.graph_program_has_effects(self.graph) &&
+  prepared_client_serialization_occurrences(self).is_empty() &&
+  prepared_client_composed_infer_occurrences(self) is Some(occurrences) &&
+  occurrences.is_empty()
+}
+
+///|
 /// The same checked Stage lowering is used by Effect-free and Effectful
 /// computations. This does not admit an Effect or grant physical execution.
 pub(all) enum ClientStageOwnerIssue {
