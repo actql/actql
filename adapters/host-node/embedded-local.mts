@@ -8274,6 +8274,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const runtime = moon as typeof moon & Readonly<{
         clientListNodeDirectModelRecovery(journal: Scoped, namespaceId: string, authorityScopeCid: string,
           after: string, limit: number): unknown;
+        clientDriveNodeDirectModelRecovery(clock: object, limit: number,
+          readPage: (after: string, limit: number) => unknown,
+          launch: (runDefinitionCid: string) => Promise<void>): Promise<void>;
         clientReadNodeDirectModelRecovery(saved: object, records: unknown, fund: (bytes: bigint) => boolean,
           fundSource: (bytes: number, nodes: number, depth: number) => boolean): unknown;
         clientReadNodeDirectModelSendMask(journal: Scoped, scope: string, count: number): unknown;
@@ -8493,33 +8496,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           workspace.close(work, failure);
         }
       }
-      async function scan() {
-        let after = '';
-        for (let remaining = localSqliteFormat.ordinaryReservationLimit; remaining > 0 && !modelRecoveryStopped;) {
-          const pageSize = Math.min(16, remaining);
-          const page = checked(runtime.clientListNodeDirectModelRecovery(local.journal.scopedFacts,
-            scope.namespaceId, scope.authorityScopeCid, after, pageSize)) as Readonly<{definitions: readonly string[]; next?: string}>;
-          await Promise.all(page.definitions.map(runDefinitionCid => {
-            const ref = {...scope, runDefinitionCid};
-            const report = (cause: unknown) => {
-              const failure = cause as ContinuationFailure;
-              diagnostic('model_resume_failed', {ref, cause, code: failure?.code ?? failure?.message});
-            };
-            return retainModelResume(ref, () => open(ref).catch(cause => {
-              // A malformed Entry still rejects the public wait. Other
-              // recovery refusals leave the previously saved Run observable.
-              if ((cause as ContinuationFailure)?.code === 'ModelCallEntryJournalOriginalUnavailable') throw cause;
-              report(cause);
-            })).catch(report);
-          }));
-          const next = runtimeUnboxedReferenceOption(page.next) as string | undefined;
-          if (next === undefined) return;
-          remaining -= pageSize;
-          after = next;
-        }
+      function launch(runDefinitionCid: string) {
+        const ref = {...scope, runDefinitionCid};
+        const report = (cause: unknown) => {
+          const failure = cause as ContinuationFailure;
+          diagnostic('model_resume_failed', {ref, cause, code: failure?.code ?? failure?.message});
+        };
+        return retainModelResume(ref, () => open(ref).catch(cause => {
+          // A malformed Entry still rejects the public wait. Other
+          // recovery refusals leave the previously saved Run observable.
+          if ((cause as ContinuationFailure)?.code === 'ModelCallEntryJournalOriginalUnavailable') throw cause;
+          report(cause);
+        })).catch(report);
       }
       // The approved Effect scheduler enters its dispatch before direct discovery.
-      resumeOperations.retain(Promise.resolve().then(scan)
+      resumeOperations.retain(Promise.resolve().then(() => runtime.clientDriveNodeDirectModelRecovery(
+        checkpointClock, localSqliteFormat.ordinaryReservationLimit,
+        (after, limit) => checked(runtime.clientListNodeDirectModelRecovery(local.journal.scopedFacts,
+          scope.namespaceId, scope.authorityScopeCid, after, limit)), launch))
         .catch(cause => diagnostic('model_resume_failed', {cause})));
     }
     const modelRetirementRuntime = moon as typeof moon & Readonly<{
@@ -8550,9 +8544,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return workspace.withCaptureScratch(work, reserve => action(
         bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
     }
-    const sourceCaptureRetirements = new Map<string, Readonly<{
-      ref: WireRunRef; completion: Promise<void>; retry(): Promise<void>;
-    }>>();
+    const sourceRetirementRuntime = moon as typeof moon & Readonly<{
+      clientNewNodeSourceCaptureRetirements(enabled: boolean): object;
+      clientRetireNodeSourceCapture(owner: object, key: string, release: () => Promise<void>,
+        report: (cause: unknown) => void): Promise<void>;
+      clientRecoverNodeSourceCapturePage(owner: object, clock: object, ports: Readonly<{
+        read_page: (after: string) => unknown; resolve_run: (runId: string) => unknown;
+        retire_run: (definition: string) => Promise<void>;
+        report_page: (cause: unknown) => void; report_run: (runId: string, cause: unknown) => void;
+        report_retirement: (definition: string, cause: unknown) => void;
+        retain: (operation: Promise<void>) => void;
+      }>): void;
+    }>;
+    const sourceCaptureRetirements = sourceRetirementRuntime.clientNewNodeSourceCaptureRetirements(captureFiles !== undefined);
     async function releaseSourceCapture(ref: WireRunRef, cold: boolean) {
       if (captureFiles === undefined || captureStorage === undefined) return;
       if (dispatch.live(ref)) return;
@@ -8583,19 +8587,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           ? cause.cause : cause});
     }
     function retireSourceCapture(ref: WireRunRef, cold = false) {
-      const key = ref.runDefinitionCid;
-      const active = sourceCaptureRetirements.get(key);
-      if (active !== undefined) return active.completion;
-      // Keep only admitted physical retirement for the original close retry.
-      // For example, a missing required roster leaves its reservation in
-      // the Journal and supplies no physical cleanup custody.
-      const retry = () => releaseSourceCapture(ref, cold);
-      const completion = retry().then(() => {sourceCaptureRetirements.delete(key);}, cause => {
-        if ((cause as ContinuationFailure)?.code !== 'PublicationStoreCleanupPending') sourceCaptureRetirements.delete(key);
-        throw cause;
-      });
-      sourceCaptureRetirements.set(key, {ref, completion, retry});
-      return completion;
+      return sourceRetirementRuntime.clientRetireNodeSourceCapture(sourceCaptureRetirements, ref.runDefinitionCid,
+        () => releaseSourceCapture(ref, cold), cause => reportSourceCaptureRetirementFailure(ref, cause));
     }
     function queueSourceCaptureRetirement(ref: WireRunRef) {
       if (captureFiles === undefined || captureStorage === undefined) return;
@@ -8603,34 +8596,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       resumeOperations.retain(Promise.resolve(dispatch.operation(ref)).then(retire, retire)
         .catch(cause => reportSourceCaptureRetirementFailure(ref, cause)));
     }
-    let sourceCaptureRecoveryAfter: string | undefined = captureFiles === undefined ? undefined : '';
-    let sourceCaptureRecoveryInFlight = false;
     function recoverSourceCapturePage() {
-      if (sourceCaptureRecoveryAfter === undefined || sourceCaptureRecoveryInFlight || modelRecoveryStopped) return;
-      const after = sourceCaptureRecoveryAfter;
-      sourceCaptureRecoveryInFlight = true;
-      const recover = async () => {
-        const page = checked(modelRetirementRuntime.clientListNodeSourceCaptureRecovery(
-          local.journal.scopedFacts, after)) as Readonly<{run_ids: readonly string[]; next: unknown}>;
-        for (const runId of page.run_ids) {
-          if (modelRecoveryStopped) return;
-          try {
-            const definition = withModelRetirementWork('', work => {
-              const {body, submission} = bindNodeJournalReadFunding(workspace, work);
-              return local.journal.scopedFacts.read(rows =>
-                runtimeUnboxedReferenceOption(checked(modelRetirementRuntime.clientSelectNodeSourceCaptureRecovery(
-                  rows.recordLoan(), scope.authorityScopeCid, runId, body, submission))) as string | undefined);
-            });
-            if (definition !== undefined) {
-              const ref = {...scope, runDefinitionCid: definition};
-              await retireSourceCapture(ref, true).catch(cause => reportSourceCaptureRetirementFailure(ref, cause));
-            }
-          } catch (cause) {diagnostic('model_original_retirement_failed', {runId, cause});}
-        }
-        sourceCaptureRecoveryAfter = runtimeUnboxedReferenceOption(page.next) as string | undefined;
-      };
-      resumeOperations.retain(recover().catch(cause => diagnostic('model_original_retirement_failed', {cause}))
-        .finally(() => {sourceCaptureRecoveryInFlight = false;}));
+      sourceRetirementRuntime.clientRecoverNodeSourceCapturePage(sourceCaptureRetirements, checkpointClock, {
+        read_page: after => checked(modelRetirementRuntime.clientListNodeSourceCaptureRecovery(local.journal.scopedFacts, after)),
+        resolve_run: runId => withModelRetirementWork('', work => {
+          const {body, submission} = bindNodeJournalReadFunding(workspace, work);
+          return local.journal.scopedFacts.read(rows => checked(modelRetirementRuntime.clientSelectNodeSourceCaptureRecovery(
+            rows.recordLoan(), scope.authorityScopeCid, runId, body, submission)) as SynchronousRuntimeData);
+        }),
+        retire_run: definition => retireSourceCapture({...scope, runDefinitionCid: definition}, true),
+        report_page: cause => {diagnostic('model_original_retirement_failed', {cause});},
+        report_run: (runId, cause) => {diagnostic('model_original_retirement_failed', {runId, cause});},
+        report_retirement: (definition, cause) => reportSourceCaptureRetirementFailure({...scope, runDefinitionCid: definition}, cause),
+        retain: resumeOperations.retain,
+      });
     }
     const effectRetirementCurrent = (): undefined => {
       selectedJournalOwner.assertCurrent();
@@ -8641,12 +8620,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       try {diagnostic('effect_capture_retirement_failed', {cause});}
       catch { /* Diagnostic delivery cannot prevent reclamation or closing the Store. */ }
     }
-    async function retireEffectSourcePage(holdings: readonly string[], drainedOwner?: EffectRetirementOwner) {
-      const eligible: string[] = [];
-      effectRetirementRuntime.clientRunNodeEffectSourceRetirementPage(holdings, (holding: string) => {
-        eligible.push(holding);
-      }, reportEffectRetirementFailure);
-      for (const holding of eligible) {
+    const retirementPageRuntime = moon as typeof moon & Readonly<{
+      clientDriveNodeEffectRetirementHoldings(holdings: readonly string[], validateSource: boolean,
+        retire: (holding: string) => Promise<void>, report: (cause: unknown) => void): Promise<void>;
+    }>;
+    function retireEffectSourcePage(holdings: readonly string[], drainedOwner?: EffectRetirementOwner) {
+      return retirementPageRuntime.clientDriveNodeEffectRetirementHoldings(holdings, true, async holding => {
         const work: HostRequest<'wait'> = {ref: {...scope, runDefinitionCid: ''},
           principalId: local.principal, connection: recoveryConnection,
           since: null, until: null};
@@ -8716,10 +8695,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           failure = cause;
           reportEffectRetirementFailure(cause);
         } finally {workspace.close(work, failure);}
-      }
+      }, reportEffectRetirementFailure);
     }
-    async function retireEffectCapturePage(holdings: readonly string[], drainedOwner?: EffectRetirementOwner) {
-      for (const key of holdings) {
+    function retireEffectCapturePage(holdings: readonly string[], drainedOwner?: EffectRetirementOwner) {
+      return retirementPageRuntime.clientDriveNodeEffectRetirementHoldings(holdings, false, async key => {
         const work: HostRequest<'wait'> = {ref: {...scope, runDefinitionCid: ''},
           principalId: local.principal, connection: recoveryConnection, since: null, until: null};
         workspace.begin(work);
@@ -8752,7 +8731,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 original: object; definition: object; request: object; locator: EffectCaptureLocator;
               }> | undefined;
           });
-          if (selected === undefined) continue;
+          if (selected === undefined) return;
           const store = await (await prepareEffectPrivateEvidence()).effectCapture();
           const holding = (await store.inspectPhysicalHolding(selected.locator.holding_cid) ??
             await store.readPhysicalHoldingDeletion(selected.locator.holding_cid)) as EffectCaptureHolding | undefined;
@@ -8792,7 +8771,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           failure = cause;
           reportEffectRetirementFailure(cause);
         } finally {workspace.close(work, failure);}
-      }
+      }, reportEffectRetirementFailure);
     }
     function retireModelOriginalsPage(at: string) {
       return modelRetirementRuntime.clientAdvanceNodeOriginalModelRetirement(
@@ -8816,11 +8795,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         (definition: string | undefined, cause: unknown) => diagnostic('model_original_retirement_failed',
           definition === undefined ? {cause} : {ref: {...scope, runDefinitionCid: definition}, cause}));
     }
-    let checkpointRecoveryTimer: ReturnType<typeof setTimeout> | undefined;
-    const scheduledCheckpointRecovery = new Map<string | symbol, {at: number; resume(observedAt: number): void}>();
-    const modelRecovery = Symbol('Model recovery');
-    let modelRetirementAt = Infinity;
-    let modelRecoveryStopped = false;
     const effectRetirementPorts: EffectRetirementPorts = {
       current: effectRetirementCurrent,
       retire_source: retireEffectSourcePage,
@@ -8831,46 +8805,54 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return () => clearTimeout(timer);
       },
     };
-    function armCheckpointRecoveryTimer() {
-      clearTimeout(checkpointRecoveryTimer);
-      const nowMs = Date.parse(now());
-      let delay = modelRetirementAt - performance.now();
-      for (const {at} of scheduledCheckpointRecovery.values()) delay = Math.min(delay, at - nowMs);
-      if (modelRecoveryStopped || !Number.isFinite(delay)) return;
-      checkpointRecoveryTimer = setTimeout(() => {
-        checkpointRecoveryTimer = undefined;
-        const clock = now();
-        const observedAt = Date.parse(clock);
-        for (const [key, recovery] of [...scheduledCheckpointRecovery]) {
-          if (recovery.at > observedAt) continue;
-          scheduledCheckpointRecovery.delete(key);
-          recovery.resume(observedAt);
-        }
-        const maintenanceAt = performance.now();
-        if (modelRetirementAt <= maintenanceAt) {
-          modelRetirementAt = maintenanceAt + retireModelOriginalsPage(clock);
-          recoverSourceCapturePage();
-        }
-        armCheckpointRecoveryTimer();
-      }, Math.max(1, Math.min(0x7fff_ffff, delay)));
-      checkpointRecoveryTimer.unref();
-    }
-    function scheduleCheckpointRecovery(key: string | symbol, at: number, resume: (observedAt: number) => void) {
-      if (modelRecoveryStopped || at >= (scheduledCheckpointRecovery.get(key)?.at ?? Infinity)) return;
-      scheduledCheckpointRecovery.set(key, {at, resume});
-      armCheckpointRecoveryTimer();
+    type RecoveryWake = (observedAt: number) => void;
+    type CheckpointRecoveryCandidate = Readonly<{target: ModelResumeTarget; ready_at_ms: bigint}>;
+    type CheckpointRecoveryPage = Readonly<{next: string; effects: readonly CheckpointRecoveryCandidate[];
+      targets: readonly CheckpointRecoveryCandidate[]; models: readonly CheckpointRecoveryCandidate[];
+      waiting_reviews: readonly CheckpointRecoveryCandidate[]}>;
+    const clockRuntime = moon as typeof moon & Readonly<{
+      clientNewNodeCheckpointClock(ports: Readonly<{
+        utc_now: () => string; monotonic_ms: () => number; timer: EffectRetirementPorts['timer'];
+        retire_models: (utc: string) => number; recover_sources: () => void;
+        recover_models: () => void; model_lease_ms: () => number; report_model_failure: (cause: unknown) => void;
+      }>): object;
+      clientStartNodeCheckpointClock(clock: object): void;
+      clientScheduleNodeRunRecovery(clock: object, runDefinitionCid: string, at: number, resume: RecoveryWake): void;
+      clientScheduleNodeModelRecovery(clock: object, at: number): void;
+      clientNodeCheckpointRetryAt(at: number, leaseMs: number, leaseExpiresAt: number): number;
+      clientRecoverNodeApprovedContinuations(clock: object, utc: string, recoverEffects: boolean, ports: Readonly<{
+        read_page(after: string, waiting: (candidates: readonly CheckpointRecoveryCandidate[],
+          close: (target: ModelResumeTarget) => void) => void): CheckpointRecoveryPage;
+        schedule_model: (at: number) => void;
+        launch_model: (target: ModelResumeTarget) => void;
+        launch_effect: (target: ModelResumeTarget) => void;
+        launch_target_read: (target: ModelResumeTarget) => void;
+      }>): void;
+      clientPrepareNodePublicationShutdown(clock: object, sources: object, ports: Readonly<{
+        stop_decisions: () => void; stop_effect_retirement: () => void;
+        drain_dispatch: () => Promise<void>; drain_resumes: () => Promise<void>;
+        drain_effect_retirement: () => Promise<void>; stop_model_runtime: () => void;
+        authorization_cleanup_pending: () => boolean; close_reads_pending: () => Promise<boolean>;
+      }>): Promise<void>;
+    }>;
+    const checkpointClock = clockRuntime.clientNewNodeCheckpointClock({
+      utc_now: now,
+      monotonic_ms: () => performance.now(),
+      timer: effectRetirementPorts.timer,
+      retire_models: retireModelOriginalsPage,
+      recover_sources: recoverSourceCapturePage,
+      recover_models: () => recoverApprovedContinuations(false),
+      model_lease_ms: () => checkpointLimits!.leaseMs,
+      report_model_failure: cause => {diagnostic('model_recovery_failed', {cause});},
+    });
+    function scheduleCheckpointRecovery(key: string, at: number, resume: RecoveryWake) {
+      clockRuntime.clientScheduleNodeRunRecovery(checkpointClock, key, at, resume);
     }
     function checkpointRecoveryRetryAt(at: number, leaseExpiresAt = at) {
-      return Math.max(at + checkpointLimits!.leaseMs, leaseExpiresAt) + 100;
+      return clockRuntime.clientNodeCheckpointRetryAt(at, checkpointLimits!.leaseMs, leaseExpiresAt);
     }
     function scheduleModelRecovery(at: number) {
-      scheduleCheckpointRecovery(modelRecovery, at, observedAt => {
-        try {recoverApprovedContinuations(false);}
-        catch (cause) {
-          diagnostic('model_recovery_failed', {cause});
-          scheduleModelRecovery(checkpointRecoveryRetryAt(observedAt));
-        }
-      });
+      clockRuntime.clientScheduleNodeModelRecovery(checkpointClock, at);
     }
     function recoverApprovedContinuations(recoverEffects: boolean) {
       if (authorization == null || checkpointSigning === undefined) return;
@@ -8884,50 +8866,30 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           includeModel: boolean, access: object): unknown;
       }>;
       const at = now();
-      const observedAt = Date.parse(at);
-      type Candidate = Readonly<{target: ModelResumeTarget; ready_at_ms: bigint}>;
-      let after = '';
-      do {
-        const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
-        workspace.begin(work);
-        let page: Readonly<{next: string; effects: readonly Candidate[]; targets: readonly Candidate[];
-          models: readonly Candidate[]; waiting_reviews: readonly Candidate[]}>;
-        try {
-          const {body, run, nested, construction, submission} = bindNodeJournalReadFunding(workspace, work);
-          const access = {current() {current(); return true;}, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction, fund_submission: submission};
-          page = checked(runtime.clientReadNodeCheckpointResumePage(local.journal.scopedFacts, scope.namespaceId,
-            scope.authorityScopeCid, physical.authorityCid, physical.device, physical.inode, after, modelController !== undefined,
-            access)) as typeof page;
-          for (const {target, ready_at_ms} of page.waiting_reviews) {
-            const expiry = Number(ready_at_ms);
-            if (expiry > observedAt) scheduleModelRecovery(expiry);
-            else {
+      clockRuntime.clientRecoverNodeApprovedContinuations(checkpointClock, at, recoverEffects, {
+        read_page(after, waiting) {
+          const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
+          workspace.begin(work);
+          try {
+            const {body, run, nested, construction, submission} = bindNodeJournalReadFunding(workspace, work);
+            const access = {current() {current(); return true;}, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction, fund_submission: submission};
+            const page = checked(runtime.clientReadNodeCheckpointResumePage(local.journal.scopedFacts, scope.namespaceId,
+              scope.authorityScopeCid, physical.authorityCid, physical.device, physical.inode, after, modelController !== undefined,
+              access)) as CheckpointRecoveryPage;
+            waiting(page.waiting_reviews, target => {
               const ref = {...scope, runDefinitionCid: target.run_definition_cid};
               const exit = checked(runtime.clientCloseNodeWaitingCheckpoint(local.journal.scopedFacts, target, at,
                 dispatch.operation(ref) === undefined, access));
               if (runtimeField(exit, 1) === true) queueSourceCaptureRetirement(ref);
-            }
-          }
-        } finally {workspace.close(work, undefined);}
-        if (recoverEffects) {
-          const recover = ({target, ready_at_ms}: Candidate,
-              resume: typeof resumeApprovedEffect | typeof resumeApprovedTargetRead) => {
-            const readyAt = Number(ready_at_ms);
-            const launch = () => launchApprovedEffect(target, connection, resume);
-            if (readyAt <= observedAt) launch();
-            else scheduleCheckpointRecovery(target.run_definition_cid, readyAt, launch);
-          };
-          for (const candidate of page.effects) recover(candidate, resumeApprovedEffect);
-          for (const candidate of page.targets) recover(candidate, resumeApprovedTargetRead);
-        }
-        // The answer setting only controls launch by the request that resolves the Checkpoint.
-        for (const {target, ready_at_ms} of page.models) {
-          const leaseEnd = Number(ready_at_ms);
-          if (leaseEnd <= observedAt) launchApprovedModel(target, connection);
-          else scheduleModelRecovery(leaseEnd);
-        }
-        after = page.next;
-      } while (after !== '');
+            });
+            return page;
+          } finally {workspace.close(work, undefined);}
+        },
+        schedule_model: scheduleModelRecovery,
+        launch_model: target => {launchApprovedModel(target, connection);},
+        launch_effect: target => {launchApprovedEffect(target, connection, resumeApprovedEffect);},
+        launch_target_read: target => {launchApprovedEffect(target, connection, resumeApprovedTargetRead);},
+      });
     }
     async function resolveCheckpoints(request: HostRequest<'resolve'>) {
       const config = authorization;
@@ -9231,32 +9193,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       diagnostic, observation,
       sourceProfile, installedEffect,
       initialControl: preparation.initialControl, retireModelRuntime,
-      async prepareShutdown() {
-        installedDecider?.decisionBudget.close();
-        modelRecoveryStopped = true;
-        clearTimeout(checkpointRecoveryTimer);
-        scheduledCheckpointRecovery.clear();
-        effectRetirementRuntime.clientStopNodeEffectRetirement(effectRetirement);
-        await dispatch.drain(observation?.waitForDeliveries);
-        await resumeOperations.drain(pendingModelResumes);
-        await Promise.allSettled([...sourceCaptureRetirements.values()].map(({completion}) => completion));
-        for (const [key, {ref, retry}] of sourceCaptureRetirements) {
-          try {
-            await retry();
-            sourceCaptureRetirements.delete(key);
-          } catch (cause) {reportSourceCaptureRetirementFailure(ref, cause);}
-        }
-        if (sourceCaptureRetirements.size !== 0) throw clientOperationError('PublicationStoreCleanupPending');
-        await effectRetirementRuntime.clientDrainNodeEffectRetirement(effectRetirement, effectRetirementPorts,
-          () => {
-            const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
-            return {token: owner.token, anchor_identity: owner.identity};
-          });
-        modelRuntimeClosing = true;
-        if (installedDecider?.decisionBudget.cleanupPending()) {
-          throw clientOperationError('ExecutionAuthorizationCleanupPending');
-        }
-        if ((await workspace.closeAll()).pending) throw clientOperationError('ResultReadCleanupPending');
+      prepareShutdown() {
+        return clockRuntime.clientPrepareNodePublicationShutdown(checkpointClock, sourceCaptureRetirements, {
+          stop_decisions: () => {installedDecider?.decisionBudget.close();},
+          stop_effect_retirement: () => effectRetirementRuntime.clientStopNodeEffectRetirement(effectRetirement),
+          drain_dispatch: () => dispatch.drain(observation?.waitForDeliveries),
+          drain_resumes: () => resumeOperations.drain(pendingModelResumes.values()),
+          drain_effect_retirement: () => effectRetirementRuntime.clientDrainNodeEffectRetirement(
+            effectRetirement, effectRetirementPorts, () => {
+              const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
+              return {token: owner.token, anchor_identity: owner.identity};
+            }),
+          stop_model_runtime: () => {modelRuntimeClosing = true;},
+          authorization_cleanup_pending: () => installedDecider?.decisionBudget.cleanupPending() ?? false,
+          close_reads_pending: async () => (await workspace.closeAll()).pending,
+        });
       },
       closeRequestJournal: closeValuesJournal,
       closePublicationStore: local.publisher.view.close,
@@ -9265,8 +9216,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       await effectRetirementRuntime.clientStartNodeEffectRetirement(effectRetirement, effectRetirementPorts);
       recoverApprovedContinuations(true);
       recoverDirectModels();
-      modelRetirementAt = performance.now();
-      armCheckpointRecoveryTimer();
+      clockRuntime.clientStartNodeCheckpointClock(checkpointClock);
     }
     return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition,
       ingress: {...localConnectionPorts, ...hostOperations, ...resultObservation}};
