@@ -471,6 +471,60 @@ test "resident shares one checked capture across two receiving ports" {
 }
 
 ///|
+test "resident executes successive joins over three checked Source captures" {
+  guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
+    return
+  }
+  let library = @duckdb.load_library(library_path).unwrap()
+  let name = "three-source-joins-" + @env.now().to_string() + ".duckdb"
+  let path = root_path + "/" + name
+  let root = @filesystem.open_root(root_path).unwrap()
+  resident_compute_database(library, path)
+  let document =
+    #|{"version":"actql/0.1","id":"resident-three-source-joins",
+    #|"results":{"answer":{"from":{"stage":"final_join","result":"rows"}}},
+    #|"stages":[
+    #|{"id":"first","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"captured"}]},
+    #|{"id":"second","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"captured"}]},
+    #|{"id":"third","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 2","as":"filtered"},{"select":["id"],"as":"captured"}]},
+    #|{"id":"first_join","inputs":{"left_rows":{"result":{"stage":"first","result":"rows"}},"right_rows":{"result":{"stage":"second","result":"rows"}}},"results":{"rows":{"fields":["id"],"from":"joined"}},"steps":[{"as":"joined","from":"left_rows","join":{"kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"with":"right_rows"}}]},
+    #|{"id":"final_join","inputs":{"left_rows":{"result":{"stage":"first_join","result":"rows"}},"right_rows":{"result":{"stage":"third","result":"rows"}}},"results":{"rows":{"fields":["id"],"from":"ordered"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"asc"}]}]}]}
+  let prepared = resident_compute_prepared(document~)
+  let graph = @host.prepared_client_graph(prepared)
+  let acquired = @strategy.graph_captured_prefix(graph)
+  assert_eq(acquired, 3)
+  let tasks = @strategy.graph_task_count(graph)
+  let configuration = resident_compute_configuration(library, path)
+  // One Local and one DuckDB offer for each checked Compute task.
+  let configuration = {
+    ..configuration,
+    search: { ..configuration.search, max_offers: 2 * (tasks - acquired), },
+  }
+  let authorized = []
+  let owner = resident_compute_open(prepared, configuration, name, authorize_source=source => {
+    authorized.push(source)
+    source == configuration.source.source_ref
+  })
+  assert_eq(authorized.length(), 3)
+  assert_eq(owner.usage().attempts, 3)
+  resident_compute_reclaim(root, name)
+  for task in acquired..<tasks {
+    assert_eq(owner.execute_task(task).unwrap().task, task)
+  }
+  let output = owner.prepare_result_export(resident_compute_limits()).unwrap()
+  let body = StringBuilder()
+  while output.next().unwrap() is Some(chunk) {
+    body.write_string(chunk)
+  }
+  body.write_string(output.finish().unwrap())
+  assert_eq(body.to_string(), "[{\"id\":3}]")
+  output.cancel()
+  assert_true(owner.close())
+  assert_eq(owner.usage().held_bytes, 0L)
+  assert_eq(owner.usage().reserved_execution_bytes, 0L)
+}
+
+///|
 test "resident captured Source cancellation closes input without starting Compute" {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     return
@@ -662,6 +716,9 @@ fn resident_compute_open(
         ForeignEffectMaterials => "foreign Effect review materials"
         EffectInput(_) => "Effect retained input"
         Run(_) => "captured Run"
+        Dispatch(InvalidConfiguration) => "standard dispatch configuration"
+        Dispatch(NoStrategy) => "standard dispatch has no admissible strategy"
+        Dispatch(Run(Physical(_))) => "standard dispatch physical capacity"
         Dispatch(_) => "standard dispatch"
         Compute(_) => "Native compute open"
         Export(_) => "export"
