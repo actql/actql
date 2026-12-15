@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {setImmediate as yieldToHost} from 'node:timers/promises';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {runBroadQuery} from './broad-acquisition.mjs';
-import {computePhysicalCapacity, sourceTransportLimits} from './physical-capacity.mjs';
+import {type DuckDBCapacityRuntime, computePhysicalCapacity, sourceTransportLimits} from './physical-capacity.mjs';
 import {DuckDBTransportError} from './session.mjs';
 import {checked} from './runtime-result.mjs';
 import {sourceEvidenceOriginalAccess} from './source-evidence-original.mjs';
@@ -25,7 +25,7 @@ type Verify = (attempt: unknown) => boolean;
 type BroadBridge = ReturnType<PrepareQuery<BroadAcquisitionPort, unknown, unknown,
   [receiver: unknown, inputIndex: number], unknown>>;
 
-export type BroadHostRuntime = Readonly<{
+export type BroadHostRuntime = DuckDBCapacityRuntime & Readonly<{
   broadHostTransportWindow(setup: unknown): unknown;
   broadHostCapacity(setup: unknown, retained: boolean): unknown;
   broadHostPhysicalStart(run: unknown): unknown;
@@ -75,7 +75,7 @@ export function createBroadHostQuery(loadRuntime: () => Promise<BroadHostRuntime
     const window = moon.broadHostTransportWindow(setup);
     limits = sourceTransportLimits(limits, runtimeField(window, 0) as number, runtimeField(window, 1) as number);
     const capacity = ledger === undefined ? undefined : Object.freeze({
-      ...computePhysicalCapacity(limits),
+      ...computePhysicalCapacity(limits, moon),
       retentionBytes: checked(moon.broadHostCapacity(setup, true)) as bigint,
       receiverScratchBytes: checked(moon.broadHostCapacity(setup, false)) as bigint,
     });

@@ -241,6 +241,63 @@ pub fn expression_body(value : Expression) -> ExpressionBody {
 }
 
 ///|
+/// A partial Source filter may skip rows only when every demanded predicate
+/// within that filter is total on admitted rows. In particular, ActQL's eager
+/// AND still evaluates every operand when any earlier operand is false.
+pub fn expression_source_prefilter_preserves_failures(
+  value : Expression,
+) -> Bool {
+  let pending = [value]
+  while pending.pop() is Some(value) {
+    match value.body {
+      Many(And, operands) => pending.append(operands)
+      _ => if !source_prefilter_total_leaf(value) { return false }
+    }
+  }
+  true
+}
+
+///|
+fn source_prefilter_total_leaf(value : Expression) -> Bool {
+  match value.body {
+    Field(_, @relation.InputField(_)) | Literal(_) | TypedNull =>
+      value.contract.shape is @contract.Boolean
+    Unary(IsNull | NotNull, operand) => source_prefilter_operand(operand)
+    Binary(
+      Equal
+      | NotEqual
+      | Less
+      | LessEqual
+      | Greater
+      | GreaterEqual,
+      left,
+      right,
+    ) =>
+      source_prefilter_operand(left) &&
+      source_prefilter_operand(right) &&
+      (
+        (
+          left.contract.shape is @contract.Number &&
+          right.contract.shape is @contract.Number
+        ) ||
+        (
+          left.contract.shape is @contract.Signed64 &&
+          right.contract.shape is @contract.Signed64
+        )
+      )
+    _ => false
+  }
+}
+
+///|
+fn source_prefilter_operand(value : Expression) -> Bool {
+  match value.body {
+    Field(_, @relation.InputField(_)) | Literal(_) | TypedNull => true
+    _ => false
+  }
+}
+
+///|
 /// O(1), allocation-free number of entries copied by expression_body.
 pub fn expression_view_entries(value : Expression) -> Int32 {
   match value.body {

@@ -727,6 +727,15 @@ pub fn check_row_input_compute_binding(
     ) else {
     return Err(InvalidState)
   }
+  if physical.retained_companion is Some(companion) {
+    if companion.dag is Some((binding, owner_task)) {
+      if !physical_equal(binding, dag) || task != owner_task {
+        return Err(InvalidState)
+      }
+    } else {
+      companion.dag = Some((dag, task))
+    }
+  }
   Ok(())
 }
 

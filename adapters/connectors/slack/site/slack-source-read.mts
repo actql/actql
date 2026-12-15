@@ -42,7 +42,7 @@ type DescribedRequest = Readonly<{method: 'GET' | 'POST'; path: string; query: r
 type ChildRead<Value> = Readonly<{operation: string; prepare(): Readonly<{original: unknown;
   request: DescribedRequest; project(response: Response): Value}>}>;
 type ReadContext = Readonly<{project: Project; readChild<Value>(read: ChildRead<Value>): Promise<Value>;
-  readPages(prepare: () => ChildRead<{done: boolean; rows?: readonly unknown[]}>): Promise<void>;
+  readPages(prepare: () => ChildRead<{done: boolean; rowsWire?: string; rowCount?: number}>): Promise<void>;
   consumeObservation(): Promise<void>; consumePage(rows: readonly unknown[]): Promise<void>}>;
 type RowsWire = (page: unknown, names: readonly string[], bytes: number, nodes: number, depth: number) => unknown;
 type HistorySelection = (page: unknown, index: number, bytes: number, nodes: number, depth: number,
@@ -60,6 +60,7 @@ type SourceProvider = {
   slackListColumnNames(resource: string): unknown;
   slackReadListPage: SlackListPageAdmission;
   slackListRowsWire: RowsWire;
+  slackListPageRowCount(page: unknown): number;
   slackSpendListRequest(read: unknown): unknown;
   slackPlanFirstListRequest(read: unknown): unknown;
   slackNextListRequest(read: unknown): unknown;
@@ -102,7 +103,7 @@ const checkedList = <Value,>(result: unknown) => {
   return checked(result) as Value;
 };
 const providerNames=['slackStartListRead','slackListColumnNames','slackReadListPage',
-  'slackListRowsWire','slackSpendListRequest','slackPlanFirstListRequest','slackNextListRequest','slackSourceStatusAccepted',
+  'slackListRowsWire','slackListPageRowCount','slackSpendListRequest','slackPlanFirstListRequest','slackNextListRequest','slackSourceStatusAccepted',
   'slackProjectWorkspaceIdentity','slackWorkspaceIdentityMatches',
   'slackPrepareMessageHistoryFromChannel','slackMessageHistoryMatchesChannel',
   'slackAdmitMessageHistoryPage','slackMessageHistoryRequestMatches','slackMessagePageRowCount',
@@ -198,7 +199,7 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
         }
         const wire=checked(provider!.slackListRowsWire(original,names!,
           bound.maxRowsWireBytes,bound.maxRowsWireNodes,bound.maxRowsWireDepth)) as string;
-        return {done,rows:JSON.parse(wire) as readonly unknown[]};
+        return {done,rowsWire:wire,rowCount:provider!.slackListPageRowCount(original)};
       },undefined,undefined,messages?[]:['retry-after']);
     });
     chargePending=messages;

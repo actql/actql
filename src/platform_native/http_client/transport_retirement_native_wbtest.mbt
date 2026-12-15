@@ -216,6 +216,37 @@ test "incremental bearer POST retains the original client until completion or ph
   let credential = fixture
     .adopt_private_file_projection("credential.secret")
     .unwrap()
+  let encoded_url = @utf8.encode(projected_url)
+  for
+    (name_length, line_length) in [
+      (-1, chat_headers.credential_line.length()),
+      (chat_headers.credential_name_length, -1),
+      (
+        chat_headers.credential_name_length,
+        chat_headers.credential_name_length + 1,
+      ),
+      (
+        chat_headers.credential_name_length,
+        chat_headers.credential_line.length() + 1,
+      ),
+    ] {
+    let status = client_start_projected_json_post_ffi(
+      original,
+      encoded_url,
+      encoded_url.length(),
+      chat_headers.public_headers,
+      chat_headers.public_headers.length(),
+      chat_headers.credential_line,
+      name_length,
+      line_length,
+      b"{}",
+      2,
+      credential,
+      9223372036854775807L,
+    )
+    assert_true(bearer_request_issue(original, status) is InvalidRequest)
+    assert_true(original.poll_bearer_post() is Err(Closed))
+  }
   let write_fixture_key = (bytes : Bytes) => {
     let writer = fixture
       .create_writer("alternate.stage", bytes.length().to_int64())

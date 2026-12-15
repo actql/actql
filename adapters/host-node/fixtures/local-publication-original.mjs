@@ -33,7 +33,7 @@ export function adoptCapturedPublicationFixture({moon, preparation, prepared,
     assert.ok(capacity);
     return capacity;
   });
-  const physical = originals.map(original => computePhysicalCapacity(original.limits));
+  const physical = originals.map(original => computePhysicalCapacity(original.limits, moon));
   const run = preparation.manager.adoptCapturePreparation(prepared, request, identity,
     () => capacities.map((capacity, index) => ({kind: 'query', capacity, ...physical[index]})));
   // The plural fixture must pass these SAME opaque capacities to its Ledger,

@@ -11,7 +11,7 @@ import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-object-read.mjs
 type SequenceOptions = Parameters<typeof prepareHubSpotManagedSequence>[0];
 type Provider = SequenceOptions['moon'];
 type Reader = Parameters<ReturnType<typeof prepareHubSpotManagedSequence>['read']>[0];
-type Rows = Parameters<Reader['consumePage']>[0];
+type Rows = readonly Readonly<Record<string, unknown>>[];
 type Mode = 'ok' | 'grow' | 'http' | 'mutate' | 'cancel' | 'bom';
 
 const providerPath = '../../../../_build/js/debug/build/connectors/hubspot/host_node/host_node.js';
@@ -74,7 +74,9 @@ function fixture(mode: Mode) {
       return prepared.project({accepted:mode!=='http'||count!==2,statusCode:mode==='http'&&count===2?503:200,body});
     },
     async consumeObservation(){events.push('observation');},
-    async consumePage(value){rows=value;},
+    async consumePageWire(wire,count){
+      rows=JSON.parse(wire) as Rows;assert.equal(count,rows.length);
+    },
   });
   const assertRetired = () => {
     assert.equal(sequence.retire(),true);

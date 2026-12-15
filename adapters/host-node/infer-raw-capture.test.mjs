@@ -425,18 +425,17 @@ test('private raw Chat port retains invalid UTF8 saved receipt without issuing a
 });
 
 test('installed raw transport caller binds actual bytes and facts before same Store receipt', async t => {
-  const bytes = Buffer.from('{"opaque":"é\\r\\n"}', 'utf8');
+  const bytes = Buffer.from('!{"opaque":"é\\r\\n"}!', 'utf8').subarray(1, -1);
   const f = await fixture(t, {bytes});
   const call = Object.freeze({original: Symbol('physical call double')});
   const registration = Object.freeze({original: Symbol('installed capture double')});
   const retained = [];
   let observations = 0;
-  f.moon.clientProgramObserveInferRawCapture = (actual, installation, content,
-    count, status, eof, at) => {
+  f.moon.clientProgramObserveInferRawCapture = (actual, installation, body,
+    status, eof, at) => {
     assert.equal(actual, call);
     assert.equal(installation, registration);
-    assert.equal(content, digest(bytes));
-    assert.equal(count, bytes.byteLength);
+    assert.strictEqual(body, bytes);
     assert.equal(status, 200);
     assert.equal(eof, true);
     assert.equal(at, '2026-10-12T00:00:00.000Z');

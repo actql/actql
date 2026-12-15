@@ -187,9 +187,29 @@ pub fn with_exact_int_comparison(
   operator : ExactIntComparison,
   threshold : Int32,
 ) -> ReadProjection? {
-  if plan.prefiltered || plan.ordered_by_id || plan.row_limit is Some(_) {
-    return None
+  match
+    with_int_comparison_prefilter(plan, [(field_name, operator, threshold)][:]) {
+    Ok((candidate, _)) => Some(candidate)
+    Err(_) => None
   }
+}
+
+///|
+fn integer_comparison_capability(field : FieldMetadata) -> FieldCapability {
+  if field.native_type == "int" {
+    field.filterable
+  } else {
+    Unsupported
+  }
+}
+
+///|
+fn int_comparison_clause(
+  plan : ReadProjection,
+  field_name : String,
+  operator : ExactIntComparison,
+  threshold : Int32,
+) -> Result[String, @environment.PushdownResidualReason] {
   let selected = for field in plan.fields {
     if field.name == field_name {
       break Some(field)
@@ -197,11 +217,13 @@ pub fn with_exact_int_comparison(
   } nobreak {
     None
   }
-  guard selected is Some(field) && field.native_type == "int" else {
-    return None
+  guard selected is Some(field) else {
+    return Err(ColumnCapabilityUnknown(field_name))
   }
-  if !field.filterable.enabled() {
-    return None
+  match integer_comparison_capability(field) {
+    Unobserved => return Err(ColumnCapabilityUnknown(field_name))
+    Unsupported => return Err(ColumnCapabilityUnsupported(field_name))
+    Supported => ()
   }
   let symbol = match operator {
     Equal => " = "
@@ -210,11 +232,52 @@ pub fn with_exact_int_comparison(
     Greater => " > "
     GreaterEqual => " >= "
   }
-  let suffix = " WHERE " + field.name + symbol + threshold.to_string()
-  if suffix.length() > plan.max_soql_bytes - plan.soql.length() {
-    return None
+  Ok(field.name + symbol + threshold.to_string())
+}
+
+///|
+/// The caller has proved that every comparison can be evaluated on a checked
+/// row without a scalar failure. Unproved provider comparisons stay local.
+pub fn with_int_comparison_prefilter(
+  plan : ReadProjection,
+  comparisons : ArrayView[(String, ExactIntComparison, Int32)],
+) -> Result[
+  (ReadProjection, @environment.PushdownDecision),
+  @environment.PushdownResidualReason,
+] {
+  if plan.prefiltered || plan.ordered_by_id || plan.row_limit is Some(_) {
+    return Err(EarlierResidual)
   }
-  Some({ ..plan, soql: plan.soql + suffix, prefiltered: true, })
+  let soql = StringBuilder()
+  soql.write_string(plan.soql)
+  let mut remaining = plan.max_soql_bytes - plan.soql.length()
+  let mut sent = false
+  let mut residual = None
+  for comparison in comparisons {
+    let (field, operator, threshold) = comparison
+    match int_comparison_clause(plan, field, operator, threshold) {
+      Err(reason) => if residual is None { residual = Some(reason) }
+      Ok(clause) => {
+        let conjunction = if sent { " AND " } else { " WHERE " }
+        if clause.length() > remaining - conjunction.length() {
+          return Err(ImplementationUnavailable)
+        }
+        remaining -= clause.length() + conjunction.length()
+        soql.write_string(conjunction)
+        soql.write_string(clause)
+        sent = true
+      }
+    }
+  }
+  if !sent {
+    return Err(residual.unwrap_or(ImplementationUnavailable))
+  }
+  let decision = if residual is None {
+    @environment.Exact
+  } else {
+    @environment.Prefilter
+  }
+  Ok(({ ..plan, soql: soql.to_string(), prefiltered: true, }, decision))
 }
 
 ///|

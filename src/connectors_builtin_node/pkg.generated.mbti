@@ -460,6 +460,8 @@ pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsI
 
 pub fn client_installed_source_responses_new(Bool) -> JsInstalledSourceResponses
 
+pub fn client_installed_source_responses_release(JsInstalledSourceResponses) -> Unit
+
 pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
 pub fn client_invalidate_journal_facts(@run_publication_host.ClientJournalFactGeneration) -> Unit
@@ -538,6 +540,8 @@ pub fn client_match_node_effect_capture_locator(ClientNodeEffectCaptureLocator, 
 
 pub fn client_measure_node_root_file(NodeResultPayloadReader, Int64, Bool) -> @js_async.Promise[String]
 
+pub fn client_new_node_checkpoint_clock(ClientNodeCheckpointClockPorts) -> ClientNodeCheckpointClock
+
 pub fn client_new_node_effect_retirement(Bool, (String) -> ClientNodeEffectSourceRetirementPage, (String) -> ClientNodeEffectSourceRetirementPage, (@journal.HostError) -> Unit) -> ClientNodeEffectRetirement
 
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
@@ -555,6 +559,8 @@ pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttac
 pub fn client_node_captured_target_submission(ClientNodeEffectOpenedResume, String?) -> Result[String?, ClientNodeEffectResolutionIssue]
 
 pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKeyedRunJournalWrite, Bytes, Int64, Int64, Int64, Int64) -> NodeKeyedJournalUsage
+
+pub fn client_node_checkpoint_retry_at(Double, Double, Double) -> Double
 
 pub fn client_node_combined_debug_boundary(String?, String?, (Int32, Int32, Int32, String?)?) -> @run_publication_host.ClientCombinedDebugBoundary
 
@@ -807,6 +813,8 @@ pub fn client_prepare_node_values_result_payload(@connectors_builtin.ConfiguredC
 pub fn client_program_abort_request_preparation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal]) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_abort_uncontinued_source_material(@physical_resources.PreparationCapacity[ClientLocalPreparationInputOriginal, Unit], ClientLocalPreparationInputOriginal) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
+
+pub fn client_program_accept_duckdb_ordered_page(ClientDuckDBOrderedRead, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_account_read_control_bytes() -> Int64
 
@@ -1610,6 +1618,8 @@ pub fn client_program_discard_effect_run_explanation(@client_local_host.ClientRe
 
 pub fn client_program_discover_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, SalesforceDiscoveryInput, (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision], () -> Unit, (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[SalesforcePeekOutput]) -> @js_async.Promise[SalesforceDiscoveryReply]
 
+pub fn client_program_drain_duckdb_ordered_read(ClientDuckDBOrderedRead, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @client_row_source_host.RowHostIssue]]
+
 pub fn client_program_drive_credential_source_pages(Int32, (Int32, Int32) -> @js_async.Promise[JsSourcePageObservation], (Int64) -> @js_async.Promise[Unit]) -> @js_async.Promise[JsSourcePageOutcome]
 
 pub fn client_program_duckdb_capture_capacity_accepts(@client_local_host.ClientDuckDBCaptureCapacity, @actql/actql/connectors/duckdb/host.CaptureConfiguration) -> Bool
@@ -1619,6 +1629,8 @@ pub fn client_program_duckdb_capture_capacity_values(@client_local_host.ClientDu
 pub fn client_program_duckdb_capture_capacity_values__js(@client_local_host.ClientDuckDBCaptureCapacity) -> FixedArray[Int64]
 
 pub fn client_program_duckdb_native_candidate_unavailable(Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]) -> Bool
+
+pub fn client_program_duckdb_ordered_statement(ClientDuckDBOrderedRead) -> String
 
 pub fn client_program_duckdb_whole_source_accept_page(@client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Int32, @client_row_source_host.RowHostIssue]
 
@@ -2169,6 +2181,8 @@ pub fn client_program_export_whole_source_capture__js(@execution_query.CapturedI
 pub fn client_program_finish_capture(@client_local_host.ClientProgramCapture) -> Result[@run_publication.PublicationContract, @client_local_host.ClientClosedValuesPreparationIssue]
 
 pub fn client_program_finish_captured_source_identity_scan(@execution_query.CapturedSourceIdentityScan) -> Result[@execution_query.CapturedSourceRelationIdentity, @execution_query.CapturedSourceIdentityScanIssue]
+
+pub fn client_program_finish_duckdb_ordered_read(ClientDuckDBOrderedRead, @client_row_source_host.RowSourceCapture) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_finish_infer_node_read_state(@run_publication_host.ClientNodeModelStateWriter, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph) -> Result[String, @run_publication_host.ClientNodeModelStateIssue]
 
@@ -4358,7 +4372,7 @@ pub fn client_program_notion_project_database(Bytes, @actql/actql/connectors/not
 
 pub fn client_program_notion_property_write_limits(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/notion/catalog.NotionPropertyWriteLimits
 
-pub fn client_program_observe_infer_raw_capture(@model_execution.ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, String, Int32, Int32, Bool, String) -> Result[@model_execution.ModelRawCaptureSave, @model_execution.ModelRawCaptureSaveIssue]
+pub fn client_program_observe_infer_raw_capture(@model_execution.ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, Bytes, Int32, Bool, String) -> Result[@model_execution.ModelRawCaptureSave, @model_execution.ModelRawCaptureSaveIssue]
 
 pub fn client_program_observe_original_dispatch_failure(@client_local_host.ClientOriginalExplanationCapture, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Result[(String, String, Int32, Int32, Bool, Bool, FixedArray[(Int32, String?)], String)?, @client_local_host.ClientOriginalExplanationCaptureIssue]
 
@@ -4601,6 +4615,8 @@ pub fn client_program_prepare_duckdb_acquisition(@query_planning.QueryRequiremen
 pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.BroadHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@client_local_host.ClientDuckDBCaptureCapacity, @client_local_host.ClientDuckDBAcquisitionIssue]
+
+pub fn client_program_prepare_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
 
 pub fn client_program_prepare_duckdb_source_evidence_context(@query_planning.QueryRequirement) -> Result[@actql/actql/connectors/duckdb/host.NativeSourceEvidenceContext, @actql/actql/connectors/duckdb/host.NativeSourceEvidenceIssue]
 
@@ -6548,7 +6564,7 @@ pub fn client_read_node_values_submission(String, String, String, Double, Double
 
 pub fn client_read_request_lookup_deadline(String, String, String, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool) -> Result[(String, String)?, String]
 
-pub fn client_reclaim_node_aborted_result_payload(@journal.Journal, ClientNodeValuesResultPayload, NodeEffectRetirementFiles, NodeEffectRetirementDirectory, () -> Unit) -> Result[Unit, @journal.HostError]
+pub fn client_reclaim_node_aborted_result_payload(@journal.Journal, ClientNodeValuesResultPayload, NodeEffectRetirementFiles, NodeEffectRetirementDirectory, FixedArray[Double], FixedArray[Double], () -> Unit) -> Result[Unit, @journal.HostError]
 
 pub fn client_reclaim_node_root_file(NodeEffectRetirementDirectory, String, UInt64, UInt64, Int64) -> Int32
 
@@ -6573,6 +6589,8 @@ pub fn client_record_node_run_pre_dispatch_refusal(@journal.Journal, @run_public
 pub fn client_record_node_values_debug_boundary(ClientNodeValuesPhysicalClaim, @run_publication_host.ClientCombinedDebugTaskBoundary) -> Bool
 
 pub fn client_record_stopped_node_target_read_resume(@journal.Journal, ClientNodeTargetReadResume, ((ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]) -> Result[Unit, ClientNodeEffectResolutionIssue], () -> Int64, Bool, Bool) -> Result[Bool, ClientNodeEffectResolutionIssue]
+
+pub fn client_recover_node_approved_continuations(ClientNodeCheckpointClock, String, Bool, ClientNodeApprovedRecoveryPorts) -> Unit
 
 pub fn client_recover_node_effect_progress(ClientNodeEffectOpenedResume, @run_publication.EffectPreviewIdentity, String, String, FixedArray[FixedArray[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[ClientNodeRecoveredEffectProgress, @effect_application.EffectRecoveredClaimIssue]
 
@@ -6891,6 +6909,8 @@ pub fn duckdb_managed_dispatch(@connectors_builtin.ConfiguredComputeHost[@physic
 pub fn duckdb_managed_dispatch__js(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], FixedArray[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @actql/actql/connectors/duckdb/driver.ManagedStrategyComputeHostConfiguration[Int32]? raise NodeHostFailure
 
 pub fn duckdb_managed_duration(@actql/actql/connectors/duckdb/driver.ManagedStrategyComputeHostConfiguration[Int32]) -> Int64?
+
+pub fn duckdb_node_capacity_quote(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> FixedArray[Int64]
 
 pub fn duckdb_registration(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @connector_sdk.CapabilityRegistration
 
@@ -8776,6 +8796,8 @@ pub(all) enum ClientCapturedSourceLogicalIssue {
   Admission(@run_publication.SourceInputLogicalIssue)
 }
 
+type ClientDuckDBOrderedRead
+
 type ClientEffectCommandWorkspace
 
 pub(all) enum ClientEffectCommandWorkspaceIssue {
@@ -8905,6 +8927,14 @@ pub struct ClientNodeApprovedModelPreparation {
   inventory_wire : String
 }
 
+pub(all) struct ClientNodeApprovedRecoveryPorts {
+  read_page : (String, (FixedArray[ClientNodeCheckpointResumeCandidate], (ClientNodeCheckpointResumeTarget) -> Unit) -> Unit) -> ClientNodeCheckpointResumePage
+  schedule_model : (Double) -> Unit
+  launch_model : (ClientNodeCheckpointResumeTarget) -> Unit
+  launch_effect : (ClientNodeCheckpointResumeTarget) -> Unit
+  launch_target_read : (ClientNodeCheckpointResumeTarget) -> Unit
+}
+
 #external
 pub type ClientNodeCaptureAdapter
 
@@ -8922,6 +8952,26 @@ pub type ClientNodeCapturePlanInput
 
 pub struct ClientNodeCatalogEffectSelection {
   // private fields
+}
+
+pub struct ClientNodeCheckpointClock {
+  // private fields
+}
+pub fn ClientNodeCheckpointClock::client_schedule_node_model_recovery(Self, Double) -> Unit
+pub fn ClientNodeCheckpointClock::client_schedule_node_run_recovery(Self, String, Double, (Double) -> Unit) -> Unit
+pub fn ClientNodeCheckpointClock::client_start_node_checkpoint_clock(Self) -> Unit
+pub fn ClientNodeCheckpointClock::client_stop_node_checkpoint_clock(Self) -> Unit
+pub fn ClientNodeCheckpointClock::is_stopped(Self) -> Bool
+
+pub(all) struct ClientNodeCheckpointClockPorts {
+  utc_now : () -> String
+  monotonic_ms : () -> Double
+  timer : (Double, () -> Unit) -> () -> Unit
+  retire_models : (String) -> Double
+  recover_sources : () -> Unit
+  recover_models : () -> Unit
+  model_lease_ms : () -> Double
+  report_model_failure : (@journal.HostError) -> Unit
 }
 
 pub(all) struct ClientNodeCheckpointReplacementInput {

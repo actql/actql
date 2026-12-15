@@ -149,11 +149,10 @@ async function joinedFixture(t, {bytes = Buffer.from(wire), storeFault = {},
       if (observation === undefined) return {$tag:0,_0:{kind:'FixtureNoDecodedAnswer'}};
       return {$tag:1,_0:{kind:'saved',receipt,bytes:confirmedBytes,observation}};
     },
-    clientProgramObserveInferRawCapture(call, grant, content, count, status, eof, at) {
+    clientProgramObserveInferRawCapture(call, grant, body, status, eof, at) {
       assert.equal(call, originalCall);
       assert.equal(grant, registration);
-      assert.equal(content, f.binding.contentCid);
-      assert.equal(count, bytes.byteLength);
+      assert.deepEqual(Buffer.from(body), Buffer.from(bytes));
       assert.equal(status, 200);
       assert.equal(eof, true);
       assert.equal(at, observedAt);

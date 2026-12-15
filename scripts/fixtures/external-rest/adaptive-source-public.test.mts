@@ -26,6 +26,7 @@ type FixtureOptions = {
   pageCount?: number;
   namedView?: boolean;
   requestMemory?: HostInstallation['requestMemory'];
+  localSteps?: readonly object[];
 };
 
 const connectorId = 'rest-acme';
@@ -107,7 +108,7 @@ test('the public Calendar Source reads its declared fields over two pages', asyn
   ]));
 });
 
-async function start(t: TestContext, id: string, {response, pageBytes = 256, pageCount = 3, requestMemory, namedView}: FixtureOptions) {
+async function start(t: TestContext, id: string, {response, pageBytes = 256, pageCount = 3, requestMemory, namedView, localSteps = []}: FixtureOptions) {
   const scratchParent = fileURLToPath(new URL('../../../_build/rest-public/', import.meta.url));
   await mkdir(scratchParent, {recursive: true});
   const exchanges: {at: number; path?: string}[] = [];
@@ -144,8 +145,11 @@ async function start(t: TestContext, id: string, {response, pageBytes = 256, pag
     ...(requestMemory === undefined ? {} : {requestMemory}),
   });
   const program = externalRestProgram(connectorId);
-  if (namedView) program.stages[0].inputs.customers.view = 'records';
-  const run = await client.startSource(JSON.stringify(program), {format: 'json'});
+  const [stage] = program.stages;
+  if (namedView) stage.inputs.customers.view = 'records';
+  const run = await client.startSource(JSON.stringify({...program,
+    stages: [{...stage, steps: [...localSteps, ...stage.steps]}],
+  }), {format: 'json'});
   return {run, exchanges};
 }
 
@@ -183,6 +187,31 @@ test('the public REST Source sends the original cursor on the next page', async 
   await expectRun(run, 'succeeded');
   assert.deepEqual(await run.result('rows').all(), [row, second]);
   assert.deepEqual(exchanges.map(exchange => exchange.path), ['/v1/customers', '/v1/customers?after=page-2']);
+});
+
+test('the public REST Source reads all pages before local filtering, ordering and limiting', async t => {
+  const omitted = {id: 'z', amount: 1, note: 'below the threshold'};
+  const first = {id: 'a', amount: 4, note: 'first page'};
+  const winner = {id: 'm', amount: 7, note: 'second page'};
+  const {run, exchanges} = await start(t, 'rest-residual-order-and-limit', {
+    namedView: true,
+    localSteps: [
+      {filter: 'amount >= 3'},
+      {assert_rows: {unique_by: ['id']}},
+      {sort: [{id: 'desc'}]},
+      {take: 1},
+    ],
+    response: attempt => ({
+      status: 200,
+      body: JSON.stringify(attempt === 1
+        ? {data: [omitted, first], next_cursor: 'page-2'}
+        : {data: [winner], next_cursor: null}),
+    }),
+  });
+  await expectRun(run, 'succeeded');
+  assert.deepEqual(await run.result('rows').all(), [winner]);
+  assert.deepEqual(exchanges.map(exchange => exchange.path),
+    ['/v1/customers', '/v1/customers?after=page-2']);
 });
 
 test('the public REST Source rejects an oversized second page before a third send', async t => {

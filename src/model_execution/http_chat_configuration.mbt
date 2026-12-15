@@ -124,6 +124,9 @@ pub fn read_portable_model_http_chat_file_route(
     endpoint.has_prefix("https://") else {
     return None
   }
+  if endpoint.split_once("?") is Some((_, query)) && !query.is_empty() {
+    return None
+  }
   Some({
     selector,
     model_id,

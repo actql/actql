@@ -119,15 +119,15 @@ pub fn local_import_next_typed_retention_extent(
   guard local_import_next_copy_counts(
       limits, rows, nodes, text, row_nodes, row_text,
     )
-    is Some((next_rows, next_nodes, next_text)) &&
-    @execution.checked_preparation_add_product(
-      local_import_prefix_capacity(next_rows, next_nodes, next_text),
-      scratch,
-      1L,
-    )
-    is Some(total) else {
+    is Some((next_rows, next_nodes, next_text)) else {
     return None
   }
+  let total = @preparation_counts.checked_nonnegative_add_product_value(
+    local_import_prefix_capacity(next_rows, next_nodes, next_text),
+    scratch,
+    1L,
+  )
+  guard total >= 0L else { return None }
   Some((next_rows, next_nodes, next_text, total))
 }
 

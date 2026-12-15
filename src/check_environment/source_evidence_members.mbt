@@ -120,6 +120,17 @@ pub fn select_connector_source_evidence_members(
       }
     _ => return Err(InvalidMember)
   }
+  match select_source_evidence_capability(environment, selector) {
+    Ok((capability, contracts)) => Ok({ schema, capability, contracts, })
+    Err(issue) => return Err(issue)
+  }
+}
+
+///|
+fn select_source_evidence_capability(
+  environment : WireEnvironment,
+  selector : ConnectorSourceEvidenceSelector,
+) -> Result[(Member, Array[String]), SourceEvidenceMemberIssue] {
   let capability = match
     select_evidence_member(environment, ConnectorCapabilities, selector) {
     Ok(item) => item
@@ -152,7 +163,22 @@ pub fn select_connector_source_evidence_members(
     contracts.push(cid)
     previous = cid
   }
-  Ok({ schema, capability, contracts, })
+  Ok((capability, contracts))
+}
+
+///|
+/// Read a declared acquisition contract from the original Source's capability
+/// member. Schema snapshot admission remains a separate evidence obligation.
+pub fn connector_source_declares_evidence(
+  environment : WireEnvironment,
+  selector : ConnectorSourceEvidenceSelector,
+  contract_cid : String,
+) -> Result[Bool, SourceEvidenceMemberIssue] {
+  match select_source_evidence_capability(environment, selector) {
+    Ok((_, contracts)) => Ok(contracts.contains(contract_cid))
+    Err(MissingMember) => Ok(false)
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|
