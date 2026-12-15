@@ -95,7 +95,7 @@ test('independent assembly validates hashes and holds every named boundary witho
         // Values outside the source predicate are outside receipt admission.
         const db = await DuckDBInstance.create(database);
         const connection = await db.connect();
-        try { await connection.run("UPDATE records SET payload = 'Infinity'::DOUBLE WHERE id = 0"); }
+        try { await connection.run("INSERT INTO records VALUES (-1, 'Infinity'::DOUBLE)"); }
         finally { connection.closeSync(); db.closeSync(); }
         const filtered = await runEquivalentObligations(fixture, database, directory);
         assert.equal(filtered.stages[0].cid, result.stages[0].cid);

@@ -91,28 +91,32 @@ async function assertBothReject(fixture: Fixture, database: string, directory: s
   await assertOnlySourceRemains(directory);
 }
 
-test('both legs validate excluded source values before filtering', async () => {
+test('both native legs ignore invalid values outside the received result', async () => {
   const fixture = retainedCase(workloads[0], 'narrow', 100);
   const directory = await mkdtemp(join(tmpdir(), 'actql-failure-parity-'));
   try {
     const database = await source(directory, fixture);
     await update(database,
       "UPDATE records SET payload = 'Infinity'::DOUBLE WHERE id = 0");
-    await assertBothReject(fixture, database, directory);
+    const equivalent = await runEquivalentObligations(fixture, database, directory);
+    assert.equal(equivalent.stages.at(-1)!.cid, fixture.identity().rowsCid);
+    await assertOnlySourceRemains(directory);
+    await runRetainedComparator(fixture, contracts, database, directory);
+    await assertOnlySourceRemains(directory);
   } finally {
     await rm(directory, {recursive: true, force: true});
   }
 });
 
-test('both legs defer a record guard until the complete source scan',
+test('both legs enforce the record guard on returned rows',
   async () => {
-    const fixture = retainedCase(workloads[0], 'text-1024', 100);
+    const fixture = retainedCase(workloads[2], 'text-1024', 100);
     const directory = await mkdtemp(join(tmpdir(), 'actql-failure-parity-'));
     try {
       const database = await source(directory, fixture);
       // Each physical string is within the 2 KiB cell bound. Its containing
       // record exceeds the logical top-level value ceiling, so acquisition
-      // must finish admitting the selected scan before reporting the guard.
+      // must finish admitting the returned rows before reporting the guard.
       await update(database,
         "UPDATE records SET payload = repeat('x', 2048) WHERE id = 0");
       await assertBothReject(fixture, database, directory);
@@ -123,7 +127,7 @@ test('both legs defer a record guard until the complete source scan',
 
 test('both legs let a later invalid value precede a deferred record guard',
   async () => {
-    const fixture = retainedCase(workloads[0], 'text-1024', 100);
+    const fixture = retainedCase(workloads[2], 'text-1024', 100);
     const directory = await mkdtemp(join(tmpdir(), 'actql-failure-parity-'));
     try {
       const database = await source(directory, fixture);
@@ -137,20 +141,26 @@ test('both legs let a later invalid value precede a deferred record guard',
     }
   });
 
-test('both legs enforce the complete source row guard before filtering',
+test('both native legs enforce the row guard on the received result',
   async () => {
-    const fixture = retainedCase(workloads[0], 'narrow', 100);
-    for (const id of [100, -1]) {
+    const fixture = retainedCase(workloads[2], 'narrow', 100);
+    for (const id of [-1, 100]) {
       const directory = await mkdtemp(join(tmpdir(), 'actql-failure-parity-'));
       try {
         const database = await source(directory, fixture);
-        // Both a selected and an excluded extra row exceed the same complete
-        // Source occurrence ceiling before the native predicate may run.
         await update(database, `INSERT INTO records VALUES (${id}, 100)`);
-        await assertBothReject(fixture, database, directory, {
-          product: error => error.code === 'ExecutionFailed' &&
-            error.cause?.code === 'SourceRows' && error.examplePhase === 'execute',
-        });
+        if (id < 0) {
+          const equivalent = await runEquivalentObligations(fixture, database, directory);
+          assert.equal(equivalent.stages.at(-1)!.cid, fixture.identity().rowsCid);
+          await assertOnlySourceRemains(directory);
+          await runRetainedComparator(fixture, contracts, database, directory);
+          await assertOnlySourceRemains(directory);
+        } else {
+          await assertBothReject(fixture, database, directory, {
+            product: error => error.code === 'ExecutionFailed' &&
+              error.cause?.code === 'SourceRows' && error.examplePhase === 'execute',
+          });
+        }
       } finally {
         await rm(directory, {recursive: true, force: true});
       }
