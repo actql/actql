@@ -101,6 +101,7 @@ async ({root, directory, run, recordTarball}) => {
     const files = [
       'adapters/host-node/model-resume-public.test.mjs',
       'scripts/fixtures/model-resume-public-process.mjs',
+      'scripts/fixtures/committed-model-settlement.fixture.mjs',
       'scripts/fixtures/model-custody-fixture.mjs',
       'scripts/fixtures/model-resource-cut.fixture.mjs',
       'scripts/fixtures/installed-infer-fixture.mjs',
