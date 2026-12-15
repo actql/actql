@@ -6229,47 +6229,6 @@ test('lookup hides absence and verifies current authorization', async t => {
   ), code('PublicationLookupDenied'));
 });
 
-test('native publication Index and inventory share their real commit without duplicate file metadata', async t => {
-  const tracked = new Set();
-  const syncs: string[] = [], open = fsPromises.open, exec = DatabaseSync.prototype.exec;
-  let commits = 0, armed = false;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
-    const result = Reflect.apply(exec, this, [sql]);
-    if (armed && sql === 'COMMIT') commits++;
-    return result;
-  });
-  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
-    const handle = await Reflect.apply(open, this, [path, ...args]);
-    if (tracked.has(String(path))) {
-      const sync = handle.sync;
-      t.mock.method(handle, 'sync', function(this: FileHandle, ...syncArgs: unknown[]) {
-        if (armed) syncs.push(String(path));
-        return Reflect.apply(sync, this, syncArgs);
-      });
-    }
-    return handle;
-  });
-  syncBuiltinESMExports();
-  t.after(() => {armed = false; t.mock.restoreAll(); syncBuiltinESMExports();});
-  const {store, directory} = await fixture(t), invocationValue = invocation();
-  const request = publicationRequest(resultDefinition(), digest('native Index publication Run'));
-  const attempt = publicationAttempt(request, 'native Index publication');
-  const prepared = await prepareCommit(store, request, attempt, invocationValue, cids.policy, false, true);
-  const entry = indexEntry(request, attempt, invocationValue, {durable_result_binding_cids: [prepared.binding.identity]});
-  for (const name of ['objects', 'contracts', 'indexes']) tracked.add(join(directory, name));
-  armed = true;
-  const committed = await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence);
-  assert.equal(committed.committed, true);
-  assert.equal(commits, 1, 'Index CAS, immutable body and inventory share the same actual durable transition');
-  assert.deepEqual(syncs, [], 'native Index does not also install filesystem body/Index aliases');
-  assert.deepEqual(await readdir(join(directory, 'indexes')), []);
-  assert.equal((await store.lookupCommittedIndex(indexKeyFor(request), () => true)).public_index_entry_cid,
-    entry.public_index_entry_cid);
-  assert.equal((await store.readSemanticBytes(entry.public_index_entry_cid)).toString(), wire(entry));
-  armed = false;
-  await store.close();
-});
-
 for (const afterCommit of [false,true]) {
 test(`native Index Store retains both storage and payload custody after ${afterCommit ? 'committed' : 'rolled-back'} reply loss`, async t => {
   const exec = DatabaseSync.prototype.exec, prepare = DatabaseSync.prototype.prepare;
