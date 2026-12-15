@@ -205,6 +205,7 @@ fn prepare_published_query_environment_with_readers(
     None,
     read,
     admission=Some(admission),
+    query_receipt_boundary=true,
   ).map(parts => {
     let (
       context,
@@ -289,12 +290,15 @@ pub fn lower_prepared_published_query(
   format : @source_frontend.Format,
   declarations : String?,
   public_primary~ : Bool = false,
+  query_receipt_boundary~ : Bool = false,
 ) -> Result[
   (@source_frontend.Lowered, @program_check.PreparedSourceCatalog),
   PreparedPublicationIssue,
 ] {
   let context = match
-    prepared_published_query_context(prepared, environment, declarations) {
+    prepared_published_query_context(
+      prepared, environment, declarations, query_receipt_boundary~,
+    ) {
     Err(issue) => return Err(issue)
     Ok(context) => context
   }
@@ -317,6 +321,7 @@ fn prepared_published_query_context(
   prepared : PreparedPublishedQueryEnvironment,
   environment : @program_check.CheckEnvironment,
   declarations : String?,
+  query_receipt_boundary~ : Bool = false,
 ) -> Result[@query_program.Context, PreparedPublicationIssue] {
   if !prepared_published_query_environment_matches(prepared, environment) {
     return Err(ForeignEnvironment)
@@ -324,7 +329,15 @@ fn prepared_published_query_context(
   let parameters = client_source_declarations(declarations) catch {
     PublicationStop(issue) => return Err(Publication(issue))
   }
-  Ok({ ..prepared.context, parameter_declarations: parameters, })
+  Ok({
+    ..prepared.context,
+    parameter_declarations: parameters,
+    query_only_source: if query_receipt_boundary {
+      prepared.context.query_only_source
+    } else {
+      _ => false
+    },
+  })
 }
 
 ///|
@@ -428,7 +441,11 @@ pub fn lower_prepared_query_with_declarations(
   if !prepared_published_query_environment_matches(prepared, environment) {
     return Err(ForeignEnvironment)
   }
-  let context = { ..prepared.context, parameter_declarations: declarations, }
+  let context = {
+    ..prepared.context,
+    parameter_declarations: declarations,
+    query_only_source: _ => false,
+  }
   lower_prepared_query_in_context(
     prepared,
     query,

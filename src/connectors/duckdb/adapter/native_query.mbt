@@ -26,7 +26,7 @@ struct NativeQuery {
   owner : @lower.BoundPrepared
   sql : String
   parameter : PhysicalParameter
-  predicate_field : String
+  predicate_field : String?
   database_schema : String
   table : String
 }
@@ -187,64 +187,19 @@ fn compile_native_filter_select_base(
     Some(@lower.kernel_input(filter)) != @lower.input_id(preparation, 0) {
     return Err(UnsupportedShape)
   }
-  guard @lower.expression_body(expression)
-    is @lower.Binary(operator, left, right) else {
-    return Err(UnsupportedPredicate)
-  }
-  guard @lower.expression_body(left)
-    is @lower.Field(_, @relation.InputField(@schema.Unqualified(name))) else {
-    return Err(UnsupportedPredicate)
-  }
-  let number = @lower.expression_contract(left).shape is @contract.Number
-  let boolean = @lower.expression_contract(left).shape is @contract.Boolean
-  let symbol = match operator {
-    Equal if number || boolean => " = "
-    NotEqual if number => " <> "
-    Less if number => " < "
-    LessEqual if number => " <= "
-    Greater if number => " > "
-    GreaterEqual if number => " >= "
-    _ => return Err(UnsupportedPredicate)
-  }
-  let parameter = match @lower.expression_body(right) {
-    Literal(value) => {
-      let valid = match value.value {
-        @admitted.Null => true
-        @admitted.Number(_) => number
-        @admitted.Boolean(_) => boolean
-        _ => false
+  let (comparison, parameter) = match @lower.expression_body(expression) {
+    Literal(value) if owned_prefix && pushdown is None &&
+      value.value is @admitted.Boolean(true) =>
+      match prepare_physical_parameter(value) {
+        Ok(parameter) => (None, parameter)
+        Err(issue) => return Err(Parameter(issue))
       }
-      if !valid {
-        return Err(UnsupportedPredicate)
+    _ =>
+      match native_query_comparison(expression) {
+        Ok((name, number, symbol, parameter)) =>
+          (Some((name, number, symbol)), parameter)
+        Err(issue) => return Err(issue)
       }
-      if value.value is @admitted.Null {
-        {
-          id: if number {
-            "DOUBLE"
-          } else {
-            "BOOLEAN"
-          },
-          decimal: None,
-          value: Admitted(value.value),
-        }
-      } else {
-        match prepare_physical_parameter(value) {
-          Ok(value) => value
-          Err(issue) => return Err(Parameter(issue))
-        }
-      }
-    }
-    TypedNull =>
-      {
-        id: if number {
-          "DOUBLE"
-        } else {
-          "BOOLEAN"
-        },
-        decimal: None,
-        value: Null,
-      }
-    _ => return Err(UnsupportedPredicate)
   }
   // An explicitly empty operation list keeps the existing two-receipt Query
   // proof for this prefix. A declared operation is admitted through the shared
@@ -316,19 +271,21 @@ fn compile_native_filter_select_base(
       sql_text(output, " AS \"__actql_input\"")
     }
     sql_text(output, " WHERE ")
-    // Validated physical integers/floats must compare in the checked binary64
-    // domain, not DuckDB's parameter-dependent integer comparison coercions.
-    if number {
-      sql_text(output, "CAST(")
+    if comparison is Some((name, number, symbol)) {
+      // Validated physical integers/floats must compare in the checked binary64
+      // domain, not DuckDB's parameter-dependent integer comparison coercions.
+      if number {
+        sql_text(output, "CAST(")
+      }
+      if occurrence is Some(_) {
+        sql_text(output, "\"__actql_input\".")
+      }
+      sql_identifier(output, name)
+      if number {
+        sql_text(output, " AS DOUBLE)")
+      }
+      sql_text(output, symbol)
     }
-    if occurrence is Some(_) {
-      sql_text(output, "\"__actql_input\".")
-    }
-    sql_identifier(output, name)
-    if number {
-      sql_text(output, " AS DOUBLE)")
-    }
-    sql_text(output, symbol)
     sql_text(output, "?")
     if occurrence is Some((ordinal, _)) {
       sql_text(output, " ORDER BY \"__actql_input\".")
@@ -339,7 +296,7 @@ fn compile_native_filter_select_base(
       owner,
       sql: output.builder.to_string(),
       parameter,
-      predicate_field: name,
+      predicate_field: comparison.map(item => item.0),
       database_schema,
       table,
     })
@@ -347,6 +304,72 @@ fn compile_native_filter_select_base(
     TextLimit => Err(Limit)
     BadIdentifier => Err(InvalidIdentifier)
   }
+}
+
+///|
+fn native_query_comparison(
+  expression : @lower.Expression,
+) -> Result[(String, Bool, String, PhysicalParameter), NativeQueryIssue] {
+  guard @lower.expression_body(expression)
+    is @lower.Binary(operator, left, right) else {
+    return Err(UnsupportedPredicate)
+  }
+  guard @lower.expression_body(left)
+    is @lower.Field(_, @relation.InputField(@schema.Unqualified(name))) else {
+    return Err(UnsupportedPredicate)
+  }
+  let number = @lower.expression_contract(left).shape is @contract.Number
+  let boolean = @lower.expression_contract(left).shape is @contract.Boolean
+  let symbol = match operator {
+    Equal if number || boolean => " = "
+    NotEqual if number => " <> "
+    Less if number => " < "
+    LessEqual if number => " <= "
+    Greater if number => " > "
+    GreaterEqual if number => " >= "
+    _ => return Err(UnsupportedPredicate)
+  }
+  let parameter = match @lower.expression_body(right) {
+    Literal(value) => {
+      let valid = match value.value {
+        @admitted.Null => true
+        @admitted.Number(_) => number
+        @admitted.Boolean(_) => boolean
+        _ => false
+      }
+      if !valid {
+        return Err(UnsupportedPredicate)
+      }
+      if value.value is @admitted.Null {
+        {
+          id: if number {
+            "DOUBLE"
+          } else {
+            "BOOLEAN"
+          },
+          decimal: None,
+          value: Admitted(value.value),
+        }
+      } else {
+        match prepare_physical_parameter(value) {
+          Ok(value) => value
+          Err(issue) => return Err(Parameter(issue))
+        }
+      }
+    }
+    TypedNull =>
+      {
+        id: if number {
+          "DOUBLE"
+        } else {
+          "BOOLEAN"
+        },
+        decimal: None,
+        value: Null,
+      }
+    _ => return Err(UnsupportedPredicate)
+  }
+  Ok((name, number, symbol, parameter))
 }
 
 ///|

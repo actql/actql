@@ -98,7 +98,7 @@ fn source_acquisition_fixture(
 ///|
 test "checked Source pushdown follows the authored prefix and keeps unsupported REST work on the Host" {
   let steps =
-    #|[{"filter":{"literal":true},"as":"filtered"},
+    #|[{"filter":{"gt":[{"field":"id"},{"literal":0}]},"as":"filtered"},
     #| {"select":["id"],"as":"selected"},
     #| {"sort":[{"id":"desc"}],"as":"sorted"},
     #| {"take":{"count":2,"offset":3},"as":"limited"}]
@@ -175,6 +175,48 @@ test "checked Source pushdown follows the authored prefix and keeps unsupported 
       is Err(InvalidLimits),
     )
   }
+}
+
+///|
+test "a whole-read Filter is not counted as Source pushdown" {
+  let steps =
+    #|[{"filter":{"literal":true},"as":"filtered"},{"select":["id"],"as":"selected"}]
+  let requests = source_acquisition_fixture(steps, "selected", "{\"p\":7}")
+  let source = @sourceview_resolution.derive_source_acquisition(
+    requests, 0, 10000,
+  ).unwrap()
+  let pipeline = @sourceview_resolution.source_acquisition_pipeline(source)
+  let preparation = @lower.prepare(pipeline, {
+    max_nodes: 100,
+    max_references: 100,
+    max_work: 10000,
+    max_identifier_bytes: 1000,
+  }).unwrap()
+  let parameters = @sourceview_resolution.request_parameter_values(
+    @sourceview_resolution.pipeline_requests_parameters(requests),
+  )
+  let owner = @lower.bind_parameters(
+    preparation,
+    Some(parameters),
+    max_parameters=10,
+    max_name_bytes=1000,
+  ).unwrap()
+  let plan = @planning.assess_checked_source_pushdown(source, owner, None, {
+    work: 1000,
+    bindings: 100,
+    name_bytes: 1000,
+    expression: {
+      max_nodes: 100,
+      max_work: 1000,
+      max_depth: 10,
+      max_literal_nodes: 100,
+      max_literal_text_bytes: 1000,
+    },
+  }).unwrap()
+  assert_true(
+    plan.operations.map(operation => operation.operation) is [Projection],
+  )
+  assert_eq(plan.required_columns, [@row.Unqualified("id")])
 }
 
 ///|

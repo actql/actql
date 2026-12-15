@@ -159,18 +159,21 @@ fn fixed_comparison_column(
   query : NativeQuery,
   budget : NativeValueBudget,
 ) -> Result[Int32, NativeDemandIssue] {
+  guard query.predicate_field is Some(predicate_field) else {
+    return Err(InvalidLayout)
+  }
   let mut selected = None
   for index in 0..<@schema.field_count(schema) {
     let name = @schema.reference_name(
       @schema.field_at(schema, index).unwrap().name,
     )
-    for size in [name.length(), query.predicate_field.length()] {
+    for size in [name.length(), predicate_field.length()] {
       if size > budget.work {
         return Err(Predicate(MeasurementWork))
       }
       budget.work -= size
     }
-    if name == query.predicate_field {
+    if name == predicate_field {
       selected = Some(index)
       break
     }

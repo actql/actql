@@ -136,8 +136,8 @@ fn consume_validation_batch(
         }
       }
     }
-    if stream.demand_issue is None {
-      match physical_batch_cell(batch, row, value.scan.predicate_column) {
+    if stream.demand_issue is None && value.scan.predicate_column is Some(column) {
+      match physical_batch_cell(batch, row, column) {
         None => stream.demand_issue = Some(InvalidLayout)
         Some(cell) =>
           match
