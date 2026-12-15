@@ -1,5 +1,7 @@
 'use strict';
 
+declare function loadInitialControlPolicy(): ImageCapturePolicy;
+
 // Internal byte custody only, not an installation admission or a trust factory.
 // The selected preload must independently own the recipe, actual module graph,
 // backend and complete envelope before it can adopt any captured Source here.
@@ -9,7 +11,7 @@ const {Buffer} = require('node:buffer') as typeof import('node:buffer');
 const {TextDecoder} = require('node:util') as typeof import('node:util');
 const freeze = Object.freeze, descriptor = Object.getOwnPropertyDescriptor;
 const hasOwn = Object.hasOwn, safeInteger = Number.isSafeInteger as (value: unknown) => value is number;
-const NativeError = Error, nativeBigInt = BigInt, min = Math.min;
+const NativeError = Error, nativeBigInt = BigInt;
 const nativeApply = Reflect.apply, hashUpdate = Hash.prototype.update, hashDigest = Hash.prototype.digest;
 const allocate = Buffer.allocUnsafe, subarray = Buffer.prototype.subarray;
 const hashPattern = /^[0-9a-f]{64}$/u, patternTest = RegExp.prototype.test;
@@ -24,74 +26,80 @@ const field = (value: unknown, name: PropertyKey): unknown => {
   return property.value;
 };
 type FileObservation = Pick<import('node:fs').BigIntStats, 'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs'>;
-const unchanged = (first: FileObservation, last: FileObservation) => first.dev === last.dev && first.ino === last.ino &&
-  first.size === last.size && first.mtimeNs === last.mtimeNs && first.ctimeNs === last.ctimeNs;
+type ImageRepresentation = 'source' | 'release' | 'unversioned' | 'changed';
+type ImageCapturePolicy = Readonly<{
+  admit_startup_image_fact(bytes: number, hasDigest: () => boolean): boolean;
+  admit_startup_image_release(bytes: number, hasDigest: () => boolean, versionLength: () => number): boolean;
+  select_startup_image_extent(originalBytes: number, releaseBytes: number, regularFile: boolean,
+    isSize: (size: number) => boolean): number;
+  read_startup_image_extent(size: number, readOnce: (offset: number, length: number) => number,
+    hashPrefix: (offset: number, end: number) => void): boolean;
+  finish_startup_image_capture(bytes: number, originalBytes: number, releaseBytes: number,
+    matchesOriginalDigest: boolean, matchesReleaseDigest: boolean, observedEof: () => boolean,
+    inspectGeneration: (compare: (matches: (field: keyof FileObservation) => boolean) => boolean) => boolean): ImageRepresentation;
+}>;
+let imagePolicy: ImageCapturePolicy | undefined;
+const observedInteger = (value: unknown) => safeInteger(value) ? value : NaN;
+const hasDigest = (value: unknown) => typeof value === 'string' && nativeApply(patternTest, hashPattern, [value]);
 
 function captureInitialControlImageSource(path: import('node:fs').PathLike, expected: unknown) {
   // Copy expected DATA before opening. Matching bytes are not original Host,
   // generation, capacity, current authorization or an operational issuer.
   const bytes = field(expected, 'bytes'), sha256 = field(expected, 'sha256');
-  if (!safeInteger(bytes) || bytes < 0 || typeof sha256 !== 'string' ||
-      !nativeApply(patternTest, hashPattern, [sha256])) fail('InvalidInitialControlImageFact');
+  const policy = imagePolicy ??= loadInitialControlPolicy();
+  const originalBytes = observedInteger(bytes);
+  if (!policy.admit_startup_image_fact(originalBytes, () => hasDigest(sha256))) fail('InvalidInitialControlImageFact');
   const releaseProperty = descriptor(expected as object, 'npmRelease');
-  let release: {bytes: number; sha256: string} | undefined;
+  let releaseBytes = -1, releaseDigest: unknown;
   if (releaseProperty !== undefined) {
     if (!hasOwn(releaseProperty, 'value')) fail('InvalidInitialControlImageFact');
     const value = releaseProperty.value, length = field(value, 'bytes'), digest = field(value, 'sha256');
     const version = field(value, 'version');
-    if (!safeInteger(length) || length < 0 || typeof digest !== 'string' ||
-        !nativeApply(patternTest, hashPattern, [digest]) ||
-        typeof version !== 'string' || version.length === 0 || version.length > 256) {
+    releaseBytes = observedInteger(length);
+    if (!policy.admit_startup_image_release(releaseBytes, () => hasDigest(digest),
+      () => typeof version === 'string' ? version.length : 0)) {
       fail('InvalidInitialControlImageFact');
     }
-    release = {bytes: length, sha256: digest};
+    releaseDigest = digest;
   }
   // A substituted pipe/device must not block the preload before its regular
   // file observation. NONBLOCK does not change regular-file read semantics.
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  let primary: unknown, failed = false, closeState: 'not_attempted' | 'pending' | 'closed' = 'not_attempted';
+  let primary: unknown, failed = false;
   try {
     const first = fstatSync(fd, {bigint: true});
-    if ((first.mode & fileTypeMask) !== regularFileType ||
-        (first.size !== nativeBigInt(bytes) &&
-         (release === undefined || first.size !== nativeBigInt(release.bytes)))) {
-      fail('InitialControlImageChanged');
-    }
-    const actualBytes = first.size === nativeBigInt(bytes) ? bytes : release!.bytes;
+    const actualBytes = policy.select_startup_image_extent(originalBytes, releaseBytes,
+      (first.mode & fileTypeMask) === regularFileType, bytes => first.size === nativeBigInt(bytes));
+    if (actualBytes < 0) fail('InitialControlImageChanged');
     // The complete original Source backing and immutable decoded String overlap
     // during decoding. The recipe supplies the finite file extent, not a lease.
     const backing = nativeApply(allocate, Buffer, [actualBytes]) as Buffer, lookahead = nativeApply(allocate, Buffer, [1]) as Buffer;
     const hash = createHash('sha256');
-    let offset = 0;
-    while (offset < actualBytes) {
-      const length = min(64 * 1024, actualBytes - offset);
-      const count = readSync(fd, backing, offset, length, null);
-      if (!safeInteger(count) || count <= 0 || count > length) fail('InitialControlImageChanged');
-      nativeApply(hashUpdate, hash, [nativeApply(subarray, backing, [offset, offset + count])]);
-      offset += count;
-    }
-    const actualSha256 = nativeApply(hashDigest, hash, ['hex']) as string;
-    const originalMatch = actualBytes === bytes && actualSha256 === sha256;
-    const releaseMatch = release !== undefined && actualBytes === release.bytes && actualSha256 === release.sha256;
-    if (readSync(fd, lookahead, 0, 1, null) !== 0 ||
-        !unchanged(first, fstatSync(fd, {bigint: true})) || (!originalMatch && !releaseMatch)) {
+    if (!policy.read_startup_image_extent(actualBytes,
+      (offset, length) => observedInteger(readSync(fd, backing, offset, length, null)),
+      (offset, end) => {nativeApply(hashUpdate, hash, [nativeApply(subarray, backing, [offset, end])]);})) {
       fail('InitialControlImageChanged');
     }
+    const actualSha256 = nativeApply(hashDigest, hash, ['hex']) as string;
+    const representation = policy.finish_startup_image_capture(actualBytes, originalBytes, releaseBytes,
+      actualSha256 === sha256, actualSha256 === releaseDigest, () => readSync(fd, lookahead, 0, 1, null) === 0,
+      compare => {
+        const last = fstatSync(fd, {bigint: true});
+        return compare(field => first[field] === last[field]);
+      });
+    if (representation === 'changed') fail('InitialControlImageChanged');
     const source = nativeApply(decode, decoder, [backing]) as string;
     return freeze({source, bytes: actualBytes, sha256: actualSha256,
-      ...(release === undefined ? {} : {representation: originalMatch ? 'source' as const : 'release' as const})});
+      ...(representation === 'unversioned' ? {} : {representation})});
   } catch (cause) { failed = true; primary = cause; throw cause; }
   finally {
     try {
-      // Mark the attempt before entering native close: an exception does not
-      // establish whether the integer has already been released and reused.
-      closeState = 'pending';
+      // An exception does not establish whether the integer was released.
       if (closeSync(fd) !== undefined) fail('InitialControlImageCleanupPending');
-      closeState = 'closed';
     }
     catch (cause) {
       const errors = freeze([cause]);
-      const status = () => freeze({pending: closeState !== 'closed', errors});
+      const status = () => freeze({pending: true, errors});
       // Only observe this original unresolved duty. Never issue another close
       // for its numeric FD, inspect a replacement path/FD as an ACK, or reread.
       const retry = () => status();

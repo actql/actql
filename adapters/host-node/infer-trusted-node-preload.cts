@@ -1,5 +1,7 @@
 'use strict';
 
+declare function loadInitialControlPolicy(): object;
+
 // Keep the original synchronous CommonJS publication before the capture below.
 {
   type InstallationOriginals = Readonly<{
@@ -34,7 +36,23 @@
   };
   type HostInputReader = typeof import('./initial-control-host-input.mjs').snapshotInitialControlHostInput;
   type InputSnapshot = ReturnType<HostInputReader>;
-  type InputIntake = {raw: object | undefined; snapshot: InputSnapshot; consumed: boolean};
+  type InputIntake = {raw: object | undefined; snapshot: InputSnapshot};
+  type PreparationState = object;
+  type PreparationPolicy = Readonly<{
+    create_node_startup(): PreparationState;
+    admit_host_input(state: PreparationState): boolean;
+    retain_host_input(state: PreparationState, originalReferences: number, admitSnapshot: () => boolean): boolean;
+    prepare_selected_host(state: PreparationState, omittedInput: boolean, sameInput: () => boolean,
+      checkOriginal: () => void): boolean;
+    selected_host_current(state: PreparationState, sameOriginal: () => boolean): boolean;
+    can_retire_selected_host(state: PreparationState, sameOriginal: () => boolean): boolean;
+    retire_selected_host(state: PreparationState): void;
+    select_local_host_input(hasLocalMode: (expected: string) => boolean, hasEndpoint: () => boolean): boolean;
+    admit_selected_local_input(keyCount: number, hasKey: (name: string) => boolean,
+      equalsText: (name: string, expected: string) => boolean, admitInstallation: () => boolean): boolean;
+    admit_selected_local_installation(keyCount: number, firstKeyIs: (name: string) => boolean,
+      directoryTextLength: () => number): boolean;
+  }>;
   type ImageCustody = ReturnType<typeof import('./initial-control-package-custody.cjs').captureInitialControlPackageCustody>;
   type DescriptorPair = readonly [object, PropertyKey];
   type Startup = {
@@ -175,9 +193,11 @@
   const initialControlEnvelope = initialControlPackageOriginal === undefined ? undefined :
     inspectInitialControlPhaseEnvelope(initialControlPackageOriginal, initialControlDeclaration!,
       initialControlRuntimeOriginal);
+  const preparationPolicy = initialControlEnvelope === undefined ? undefined : loadInitialControlPolicy() as PreparationPolicy;
+  const preparationState = preparationPolicy?.create_node_startup();
   let preparationOriginals: InstallationOriginals | undefined,
     preparationInput: InputSnapshot['packet'] | undefined,
-    preparationIntake: InputIntake | undefined, preparationClosed = false;
+    preparationIntake: InputIntake | undefined;
   const initialControlInputLimits = Object.freeze({maxProperties:40,maxNodes:40,maxDepth:4,
     maxStringCodeUnits:4096,maxTotalStringCodeUnits:8192,maxArrayItems:0,maxOpaqueAliases:0,maxWork:65536});
   const samePreparation = (held: InstallationOriginals) => preparationOriginals !== undefined &&
@@ -191,16 +211,16 @@
   const operational = initialControlEnvelope === undefined ? undefined : Object.freeze({
     prepare(held: InstallationOriginals, rawInput: unknown) {
       currentStartup();
-      if (preparationOriginals !== undefined) inputUnavailable();
-      applyOriginal(startup!.initialControlHostValidator!, startup!.initialControlHostNamespace, [held]);
-      if (rawInput !== undefined && (preparationIntake === undefined ||
-          preparationIntake.raw !== rawInput || preparationIntake.consumed)) inputUnavailable();
+      if (!preparationPolicy!.prepare_selected_host(preparationState!, rawInput === undefined,
+          () => preparationIntake!.raw === rawInput,
+          () => {applyOriginal(startup!.initialControlHostValidator!, startup!.initialControlHostNamespace, [held]);})) {
+        inputUnavailable();
+      }
       // One generation for this process recipe, including refused/closing work.
       // Never replenish it on close, WeakMap deletion, settlement or GC.
       preparationOriginals = held;
       if (rawInput === undefined) preparationInput = Object.freeze(Object.create(null));
       else {
-        preparationIntake!.consumed = true;
         preparationInput = preparationIntake!.snapshot.packet;
         // The original identity was checked synchronously. Retain the immutable
         // admitted snapshot, not an unnecessary mutable caller graph through
@@ -209,26 +229,26 @@
       }
     },
     assertCurrent(held: InstallationOriginals) {
-      if (!samePreparation(held) || preparationClosed) inputUnavailable();
+      if (!preparationPolicy!.selected_host_current(preparationState!, () => samePreparation(held))) inputUnavailable();
       currentStartup();
       applyOriginal(startup!.initialControlHostValidator!, startup!.initialControlHostNamespace, [held]);
     },
     readInput(held: InstallationOriginals) {
-      if (!samePreparation(held) || preparationClosed) inputUnavailable();
+      if (!preparationPolicy!.selected_host_current(preparationState!, () => samePreparation(held))) inputUnavailable();
       return preparationInput;
     },
     readAsset(held: InstallationOriginals, path: string) {
-      if (!samePreparation(held) || preparationClosed) inputUnavailable();
+      if (!preparationPolicy!.selected_host_current(preparationState!, () => samePreparation(held))) inputUnavailable();
       return startup!.initialControlImages!.readAsset(path);
     },
     close(held: InstallationOriginals) {
-      if (!samePreparation(held)) inputUnavailable();
+      if (!preparationPolicy!.can_retire_selected_host(preparationState!, () => samePreparation(held))) inputUnavailable();
       // The installation Owner invokes this only after its retained children
       // acknowledge and preparation aliases have been cut. This closes the
       // managed preparation, not the process/module/native or escaped lifetime.
       preparationInput = undefined;
       preparationIntake = undefined;
-      preparationClosed = true;
+      preparationPolicy!.retire_selected_host(preparationState!);
       return Object.freeze({pending: false});
     },
   });
@@ -288,18 +308,21 @@
       initialControl.requireOperational();
       currentStartup();
       if (kind === 'open') {
-        if (preparationOriginals !== undefined || preparationIntake !== undefined) inputUnavailable();
+        if (!preparationPolicy!.admit_host_input(preparationState!)) inputUnavailable();
         if (rawInput !== undefined) inputUnavailable();
       } else if (kind === 'connect') {
         // Only classify an own DATA local-mode selector here. Other existing
         // routes retain their original public validation/coverage. Never probe a
         // Proxy or evaluate a mode getter merely to choose this private route.
         if (rawInput === null || typeof rawInput !== 'object' || isProxy(rawInput)) return undefined;
-        const mode = Object.getOwnPropertyDescriptor(rawInput,'mode');
-        if (mode === undefined || !Object.hasOwn(mode,'value') || mode.value !== 'local') return undefined;
-        const endpoint=Object.getOwnPropertyDescriptor(rawInput,'endpoint');
-        if (endpoint !== undefined && Object.hasOwn(endpoint,'value') && endpoint.value !== undefined) return undefined;
-        if (preparationOriginals !== undefined || preparationIntake !== undefined) inputUnavailable();
+        if (!preparationPolicy!.select_local_host_input(expected => {
+          const mode = Object.getOwnPropertyDescriptor(rawInput, 'mode');
+          return mode !== undefined && Object.hasOwn(mode, 'value') && mode.value === expected;
+        }, () => {
+          const endpoint = Object.getOwnPropertyDescriptor(rawInput, 'endpoint');
+          return endpoint !== undefined && Object.hasOwn(endpoint, 'value') && endpoint.value !== undefined;
+        })) return undefined;
+        if (!preparationPolicy!.admit_host_input(preparationState!)) inputUnavailable();
         const reader = startup!.initialControlHostInputReader;
         if (reader === undefined) inputUnavailable();
         // This SAME selected finite control envelope precedes first ownKeys,
@@ -307,19 +330,24 @@
         // no callback/opaque backing is accepted by the zero-alias recipe.
         const snapshot = applyOriginal(reader, startup!.initialControlHostNamespace,
           [rawInput, initialControlInputLimits]);
-        if (snapshot.originalReferences.length !== 0) inputUnavailable();
-        const packet = snapshot.packet, keys = Reflect.ownKeys(packet);
-        // First supported public packet is the literal README Mock entrance.
-        // Do not silently drop an unknown field or substitute configured live
-        // providers when a valid but unsupported packet is supplied.
-        if (keys.length !== 3 || !keys.includes('mode') || !keys.includes('installation') ||
-            !keys.includes('profile') || packet.mode !== 'local' || packet.profile !== 'mock' ||
-            packet.installation === null || typeof packet.installation !== 'object') inputUnavailable();
-        const installationKeys = Reflect.ownKeys(packet.installation);
-        if (installationKeys.length !== 1 || installationKeys[0] !== 'directory' ||
-            typeof (packet.installation as Readonly<Record<string, unknown>>).directory !== 'string' ||
-            (packet.installation as Readonly<{directory: string}>).directory.length === 0) inputUnavailable();
-        preparationIntake = {raw:rawInput,snapshot,consumed:false};
+        const {packet} = snapshot;
+        const admitSnapshot = () => {
+          const keys = Reflect.ownKeys(packet);
+          return preparationPolicy!.admit_selected_local_input(keys.length, name => keys.includes(name),
+            (name, expected) => packet[name] === expected, () => {
+              const installation = packet.installation;
+              if (installation === null || typeof installation !== 'object') return false;
+              const names = Reflect.ownKeys(installation);
+              return preparationPolicy!.admit_selected_local_installation(names.length, name => names[0] === name, () => {
+                const directory = (installation as Readonly<Record<string, unknown>>).directory;
+                return typeof directory === 'string' ? directory.length : 0;
+              });
+            });
+        };
+        if (!preparationPolicy!.retain_host_input(preparationState!, snapshot.originalReferences.length, admitSnapshot)) {
+          inputUnavailable();
+        }
+        preparationIntake = {raw:rawInput,snapshot};
       } else inputUnavailable();
       const consumer = startup!.initialControlHostConsumer;
       if (consumer === undefined || kind !== 'open' && kind !== 'connect') {
