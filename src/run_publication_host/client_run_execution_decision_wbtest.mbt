@@ -242,7 +242,10 @@ test "execution attempt step indexing preserves the original order for each task
       tasks == 3 && count == 4
     },
   ).unwrap()
-  assert_eq(steps, [["left-filter", "left-select"], [], ["join"]])
+  assert_eq(
+    steps.map(entries => entries.map(step => (step.ordinal, step.id))),
+    [[(0, "left-filter"), (1, "left-select")], [], [(0, "join")]],
+  )
   assert_eq(funding, 1)
 }
 

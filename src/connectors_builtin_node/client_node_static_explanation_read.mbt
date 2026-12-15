@@ -26,12 +26,12 @@ extern "js" fn static_explanation_read_facets(
   source : StaticExplanationJsValue,
   text : (String) -> String?,
   unset : () -> String?,
-  transfer : (String?, String?, String?) -> @publication_host.ClientStaticExplanationFacets,
+  transfer : (String?, String?, String?, String?) -> @publication_host.ClientStaticExplanationFacets,
 ) -> @publication_host.ClientStaticExplanationFacets =
   #|(source, text, unset, transfer) => {
   #|  const field = (value) => typeof value === "string" ? text(value) : unset();
-  #|  const {plan, facts, context} = source && typeof source === "object" ? source : {};
-  #|  return transfer(field(plan), field(facts), field(context));
+  #|  const {plan, facts, context, sourcePushdown} = source && typeof source === "object" ? source : {};
+  #|  return transfer(field(plan), field(facts), field(context), field(sourcePushdown));
   #|}
 
 ///|
@@ -129,7 +129,12 @@ pub fn client_node_read_static_explanation(
                       source,
                       text => Some(text),
                       () => None,
-                      (plan, facts, context) => { plan, facts, context, },
+                      (plan, facts, context, source_pushdown) => {
+                        plan,
+                        facts,
+                        context,
+                        source_pushdown,
+                      },
                     )
                   })
                 },

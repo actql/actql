@@ -7,6 +7,47 @@ pub struct ClientNodeDirectModelRecoveryPage {
 }
 
 ///|
+extern "js" fn join_direct_model_recoveries(
+  operations : FixedArray[@js_async.Promise[Unit]],
+) -> @js_async.Promise[Unit] = "(operations) => Promise.all(operations)"
+
+///|
+#export_name("clientDriveNodeDirectModelRecovery")
+pub fn client_drive_node_direct_model_recovery(
+  clock : ClientNodeCheckpointClock,
+  limit : Int32,
+  read_page : (String, Int32) -> ClientNodeDirectModelRecoveryPage,
+  launch : (String) -> @js_async.Promise[Unit],
+) -> @js_async.Promise[Unit] {
+  finish_node_lifecycle(() => {
+    for remaining = limit, after = ""; remaining > 0 && !clock.is_stopped(); {
+      let page_size = remaining.min(16)
+      let operations = match
+        @node_journal.attempt(() => {
+          let page = read_page(after, page_size)
+          let operations = page.definitions.map(launch)
+          (operations, page.next)
+        }) {
+        Ok(operations) => operations
+        Err(cause) => return Err(cause)
+      }
+      let (operations, next) = operations
+      if @node_journal.await_action(
+          () => join_direct_model_recoveries(operations),
+          cause => cause,
+          node_publication_coded_error("ClientModelRecoveryOriginalUnavailable"),
+        )
+        is Err(cause) {
+        return Err(cause)
+      }
+      guard next is Some(next) else { break }
+      continue remaining - page_size, next
+    }
+    Ok(())
+  })
+}
+
+///|
 #export_name("clientListNodeDirectModelRecovery")
 pub fn client_list_node_direct_model_recovery(
   journal : @node_journal.Journal,

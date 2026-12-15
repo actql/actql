@@ -21,6 +21,17 @@ pub struct CheckedSourcePushdown {
 }
 
 ///|
+pub fn checked_source_pushdown_steps(
+  assessment : CheckedSourcePushdown,
+) -> Array[@environment.SourcePushdownStepDecision] {
+  assessment.operations.map(operation => {
+    step: operation.step,
+    operation: operation.operation,
+    decision: operation.decision,
+  })
+}
+
+///|
 /// Plan against the actual Source's checked, bound pipeline. The assessment
 /// is a capability proposal, not permission or proof of provider execution.
 /// Required columns keep the boundary output and the Host's remaining inputs.
@@ -77,12 +88,25 @@ pub fn assess_checked_source_pushdown(
     let requirement = checked_source_pushdown_requirement(
       pipeline, owner, index, checked, operation, limits,
     )
+    output = @pipeline.Step(index)
+    if requirement is Some(FilterExpression(expression)) &&
+      @lower.expression_body(expression)
+      is Literal({ value: @admitted.Boolean(true), .. }) &&
+      source_request_declares_query_receipt(
+        @acquisition.source_acquisition_owner(source),
+        @acquisition.source_acquisition_source_index(source),
+      )
+      is Ok(false) {
+      // A Query receipt can require a Filter for a whole read. Keep its
+      // checked evaluation on the Host without reporting a row reduction.
+      earlier_residual = true
+      continue
+    }
     let decision = assess_source_pushdown_operation(
       capability, operation, requirement, earlier_residual,
     )
     earlier_residual = earlier_residual || !(decision is @environment.Exact)
     operations.push({ step: index, operation, requirement, decision, })
-    output = @pipeline.Step(index)
   }
   Ok({
     operations,

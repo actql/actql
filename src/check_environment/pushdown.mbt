@@ -320,6 +320,15 @@ pub(all) enum PushdownDecision {
 }
 
 ///|
+/// The decision at one checked operation. Provider requirements and bound
+/// query values remain with the original planner.
+pub(all) struct SourcePushdownStepDecision {
+  step : Int32
+  operation : PushdownOperation
+  decision : PushdownDecision
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum PushdownCandidateDecision {
   IncludeCandidate

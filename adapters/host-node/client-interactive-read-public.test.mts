@@ -17,6 +17,7 @@ import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {observeCombinedRunJournal, registerSqliteOpenRecorder} from './fixtures/sqlite-open-record.fixture.mjs';
 import {inputOnlyProgram, runSql, expectedRows} from './fixtures/interactive-read-program.mjs';
 import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
+import {contentCid} from '../../packages/sdk/checkpoints.mjs';
 import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
 import type {HostObservationConnection, ObservationRecord} from '../../packages/local-node/observation.js';
 
@@ -619,6 +620,14 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   await assert.rejects(run.resume(stale), {code: 'ClientRunDebugEntryRevisionConflict', status: 409});
   assert.equal(physicalStarts, 0);
   const command = await run.prepareResume({operationId: 'first-step', expectedRevision: revision, until: 'step'});
+  await assert.rejects(run.prepareResume({operationId: 'negative-zero', expectedRevision: -0, until: 'step'}),
+    {name: 'TypeError', message: 'InvalidCanonicalNumber'});
+  await assert.rejects(run.prepareResume({operationId: 'unpaired-\ud800', expectedRevision: revision, until: 'step'}),
+    {name: 'TypeError', message: 'InvalidCanonicalText'});
+  const commandBody = {version: 'actql-control-command/0.1', operation: 'resume',
+    run_ref: run.ref, operation_id: 'first-step', expected_control_revision: revision,
+    interval: {until: 'step', guards: null}};
+  assert.deepEqual(command, {...commandBody, self_cid: await contentCid(commandBody)});
   boundary = 'resume_first_step';
   const expiresFirstStep = reopening === 'task-expiry';
   let expireTask: (() => void) | undefined;

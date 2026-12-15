@@ -287,17 +287,11 @@ fn prepare_row_acquisition_owned(
     @connector.capability_registration_at(registry, 0) is Some(registration) else {
     return Err(Registration)
   }
-  guard @cost.assess_serial(
-      8,
-      [{ work_slots: [0, 1, 2, 3, 4, 5, 6, 7], milliseconds: Some(10L), }],
-      100,
-    )
-    is Ok(duration) &&
-    @planning.bind_acquisition_candidate(
+  guard @planning.bind_acquisition_candidate(
       registration,
       requirement,
       preparation,
-      duration,
+      @cost.Unknown,
       { transfer_bytes: None, retained_bytes: None, money_units: None, },
     )
     is Ok(candidate) else {
@@ -307,7 +301,7 @@ fn prepare_row_acquisition_owned(
       registry,
       requirement,
       [@planning.prepared_acquisition_candidate(candidate)],
-      None,
+      Some([0]),
       100,
     )
     is Ok(@planning.Proposed(choice)) else {

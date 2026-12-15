@@ -13836,6 +13836,113 @@ const schemas = {
                                 ]
                             },
                             "minItems": 0
+                        },
+                        "source_pushdown": {
+                            "type": "array",
+                            "items": {
+                                "oneOf": [
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "step_id",
+                                            "operation",
+                                            "decision"
+                                        ],
+                                        "properties": {
+                                            "step_id": {
+                                                "type": "string",
+                                                "pattern": "^sha256:[0-9a-f]{64}$"
+                                            },
+                                            "operation": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "projection",
+                                                    "filter",
+                                                    "order_by",
+                                                    "limit"
+                                                ]
+                                            },
+                                            "decision": {
+                                                "const": "exact"
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "step_id",
+                                            "operation",
+                                            "decision",
+                                            "reason"
+                                        ],
+                                        "properties": {
+                                            "step_id": {
+                                                "type": "string",
+                                                "pattern": "^sha256:[0-9a-f]{64}$"
+                                            },
+                                            "operation": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "projection",
+                                                    "filter",
+                                                    "order_by",
+                                                    "limit"
+                                                ]
+                                            },
+                                            "decision": {
+                                                "const": "prefilter"
+                                            },
+                                            "reason": {
+                                                "const": "host_rechecks"
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "step_id",
+                                            "operation",
+                                            "decision",
+                                            "reason"
+                                        ],
+                                        "properties": {
+                                            "step_id": {
+                                                "type": "string",
+                                                "pattern": "^sha256:[0-9a-f]{64}$"
+                                            },
+                                            "operation": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "projection",
+                                                    "filter",
+                                                    "order_by",
+                                                    "limit"
+                                                ]
+                                            },
+                                            "decision": {
+                                                "const": "residual"
+                                            },
+                                            "reason": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "operation_undeclared",
+                                                    "implementation_unavailable",
+                                                    "column_capability_unknown",
+                                                    "column_capability_unsupported",
+                                                    "operator_capability_unknown",
+                                                    "operator_capability_unsupported",
+                                                    "semantic_mismatch",
+                                                    "earlier_residual"
+                                                ]
+                                            }
+                                        }
+                                    }
+                                ]
+                            },
+                            "minItems": 0
                         }
                     }
                 },
@@ -17865,6 +17972,109 @@ const schemas = {
             }
         ]
     },
+    "source_pushdown_step": {
+        "oneOf": [
+            {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "step_id",
+                    "operation",
+                    "decision"
+                ],
+                "properties": {
+                    "step_id": {
+                        "type": "string",
+                        "pattern": "^sha256:[0-9a-f]{64}$"
+                    },
+                    "operation": {
+                        "type": "string",
+                        "enum": [
+                            "projection",
+                            "filter",
+                            "order_by",
+                            "limit"
+                        ]
+                    },
+                    "decision": {
+                        "const": "exact"
+                    }
+                }
+            },
+            {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "step_id",
+                    "operation",
+                    "decision",
+                    "reason"
+                ],
+                "properties": {
+                    "step_id": {
+                        "type": "string",
+                        "pattern": "^sha256:[0-9a-f]{64}$"
+                    },
+                    "operation": {
+                        "type": "string",
+                        "enum": [
+                            "projection",
+                            "filter",
+                            "order_by",
+                            "limit"
+                        ]
+                    },
+                    "decision": {
+                        "const": "prefilter"
+                    },
+                    "reason": {
+                        "const": "host_rechecks"
+                    }
+                }
+            },
+            {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "step_id",
+                    "operation",
+                    "decision",
+                    "reason"
+                ],
+                "properties": {
+                    "step_id": {
+                        "type": "string",
+                        "pattern": "^sha256:[0-9a-f]{64}$"
+                    },
+                    "operation": {
+                        "type": "string",
+                        "enum": [
+                            "projection",
+                            "filter",
+                            "order_by",
+                            "limit"
+                        ]
+                    },
+                    "decision": {
+                        "const": "residual"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "operation_undeclared",
+                            "implementation_unavailable",
+                            "column_capability_unknown",
+                            "column_capability_unsupported",
+                            "operator_capability_unknown",
+                            "operator_capability_unsupported",
+                            "semantic_mismatch",
+                            "earlier_residual"
+                        ]
+                    }
+                }
+            }
+        ]
+    },
     "run_execution_attempt": {
         "type": "object",
         "additionalProperties": false,
@@ -18091,6 +18301,113 @@ const schemas = {
                                 },
                                 "reason": {
                                     "const": "not_disclosed"
+                                }
+                            }
+                        }
+                    ]
+                },
+                "minItems": 0
+            },
+            "source_pushdown": {
+                "type": "array",
+                "items": {
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "step_id",
+                                "operation",
+                                "decision"
+                            ],
+                            "properties": {
+                                "step_id": {
+                                    "type": "string",
+                                    "pattern": "^sha256:[0-9a-f]{64}$"
+                                },
+                                "operation": {
+                                    "type": "string",
+                                    "enum": [
+                                        "projection",
+                                        "filter",
+                                        "order_by",
+                                        "limit"
+                                    ]
+                                },
+                                "decision": {
+                                    "const": "exact"
+                                }
+                            }
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "step_id",
+                                "operation",
+                                "decision",
+                                "reason"
+                            ],
+                            "properties": {
+                                "step_id": {
+                                    "type": "string",
+                                    "pattern": "^sha256:[0-9a-f]{64}$"
+                                },
+                                "operation": {
+                                    "type": "string",
+                                    "enum": [
+                                        "projection",
+                                        "filter",
+                                        "order_by",
+                                        "limit"
+                                    ]
+                                },
+                                "decision": {
+                                    "const": "prefilter"
+                                },
+                                "reason": {
+                                    "const": "host_rechecks"
+                                }
+                            }
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "step_id",
+                                "operation",
+                                "decision",
+                                "reason"
+                            ],
+                            "properties": {
+                                "step_id": {
+                                    "type": "string",
+                                    "pattern": "^sha256:[0-9a-f]{64}$"
+                                },
+                                "operation": {
+                                    "type": "string",
+                                    "enum": [
+                                        "projection",
+                                        "filter",
+                                        "order_by",
+                                        "limit"
+                                    ]
+                                },
+                                "decision": {
+                                    "const": "residual"
+                                },
+                                "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                        "operation_undeclared",
+                                        "implementation_unavailable",
+                                        "column_capability_unknown",
+                                        "column_capability_unsupported",
+                                        "operator_capability_unknown",
+                                        "operator_capability_unsupported",
+                                        "semantic_mismatch",
+                                        "earlier_residual"
+                                    ]
                                 }
                             }
                         }
@@ -19209,6 +19526,113 @@ const schemas = {
                                             },
                                             "reason": {
                                                 "const": "not_disclosed"
+                                            }
+                                        }
+                                    }
+                                ]
+                            },
+                            "minItems": 0
+                        },
+                        "source_pushdown": {
+                            "type": "array",
+                            "items": {
+                                "oneOf": [
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "step_id",
+                                            "operation",
+                                            "decision"
+                                        ],
+                                        "properties": {
+                                            "step_id": {
+                                                "type": "string",
+                                                "pattern": "^sha256:[0-9a-f]{64}$"
+                                            },
+                                            "operation": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "projection",
+                                                    "filter",
+                                                    "order_by",
+                                                    "limit"
+                                                ]
+                                            },
+                                            "decision": {
+                                                "const": "exact"
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "step_id",
+                                            "operation",
+                                            "decision",
+                                            "reason"
+                                        ],
+                                        "properties": {
+                                            "step_id": {
+                                                "type": "string",
+                                                "pattern": "^sha256:[0-9a-f]{64}$"
+                                            },
+                                            "operation": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "projection",
+                                                    "filter",
+                                                    "order_by",
+                                                    "limit"
+                                                ]
+                                            },
+                                            "decision": {
+                                                "const": "prefilter"
+                                            },
+                                            "reason": {
+                                                "const": "host_rechecks"
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "step_id",
+                                            "operation",
+                                            "decision",
+                                            "reason"
+                                        ],
+                                        "properties": {
+                                            "step_id": {
+                                                "type": "string",
+                                                "pattern": "^sha256:[0-9a-f]{64}$"
+                                            },
+                                            "operation": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "projection",
+                                                    "filter",
+                                                    "order_by",
+                                                    "limit"
+                                                ]
+                                            },
+                                            "decision": {
+                                                "const": "residual"
+                                            },
+                                            "reason": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "operation_undeclared",
+                                                    "implementation_unavailable",
+                                                    "column_capability_unknown",
+                                                    "column_capability_unsupported",
+                                                    "operator_capability_unknown",
+                                                    "operator_capability_unsupported",
+                                                    "semantic_mismatch",
+                                                    "earlier_residual"
+                                                ]
                                             }
                                         }
                                     }
@@ -23515,6 +23939,113 @@ const schemas = {
                         "minItems": 0
                     }
                 }
+            },
+            "source_pushdown": {
+                "type": "array",
+                "items": {
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "step_id",
+                                "operation",
+                                "decision"
+                            ],
+                            "properties": {
+                                "step_id": {
+                                    "type": "string",
+                                    "pattern": "^sha256:[0-9a-f]{64}$"
+                                },
+                                "operation": {
+                                    "type": "string",
+                                    "enum": [
+                                        "projection",
+                                        "filter",
+                                        "order_by",
+                                        "limit"
+                                    ]
+                                },
+                                "decision": {
+                                    "const": "exact"
+                                }
+                            }
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "step_id",
+                                "operation",
+                                "decision",
+                                "reason"
+                            ],
+                            "properties": {
+                                "step_id": {
+                                    "type": "string",
+                                    "pattern": "^sha256:[0-9a-f]{64}$"
+                                },
+                                "operation": {
+                                    "type": "string",
+                                    "enum": [
+                                        "projection",
+                                        "filter",
+                                        "order_by",
+                                        "limit"
+                                    ]
+                                },
+                                "decision": {
+                                    "const": "prefilter"
+                                },
+                                "reason": {
+                                    "const": "host_rechecks"
+                                }
+                            }
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "step_id",
+                                "operation",
+                                "decision",
+                                "reason"
+                            ],
+                            "properties": {
+                                "step_id": {
+                                    "type": "string",
+                                    "pattern": "^sha256:[0-9a-f]{64}$"
+                                },
+                                "operation": {
+                                    "type": "string",
+                                    "enum": [
+                                        "projection",
+                                        "filter",
+                                        "order_by",
+                                        "limit"
+                                    ]
+                                },
+                                "decision": {
+                                    "const": "residual"
+                                },
+                                "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                        "operation_undeclared",
+                                        "implementation_unavailable",
+                                        "column_capability_unknown",
+                                        "column_capability_unsupported",
+                                        "operator_capability_unknown",
+                                        "operator_capability_unsupported",
+                                        "semantic_mismatch",
+                                        "earlier_residual"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                },
+                "minItems": 0
             }
         }
     },
@@ -25936,7 +26467,7 @@ const schemas = {
         }
     }
 };
-export const interactiveControlRegistryCid = "sha256:4b464500e522569d2122d94e20ba4ff9032014294d6db20ab7ea19cc62155e0f";
+export const interactiveControlRegistryCid = "sha256:25c78755e728ff84cea720ce0573f7243fe0625e325fe35fa30479bea4f6925e";
 export const interactiveControlErrors = Object.freeze(["RunControlCapabilityRequired", "RunStateVersionUnsupported", "RunNotPaused", "CheckpointPending", "ControlRevisionConflict", "ControlOperationConflict", "ControlRevisionExhausted", "BreakpointUnresolved", "BreakpointAmbiguous", "BreakpointPlanMismatch", "BreakpointUnsupported", "BoundaryUnsupported", "InitialPauseUnsupported", "InspectionRetentionUnsupported", "SampleCaptureRequiredFailed", "GuardExceeded", "GuardUnavailable", "InvalidCostAmount", "ExecutionProfileConflict", "CLIOptionConflict", "InteractiveTTYRequired"]);
 const valid = structuralWireValidator({ schemas, extended: true });
 export function validWireControlQuantityShape(value) {
@@ -26073,6 +26604,9 @@ export function validWireRunExecutionQuantityShape(value) {
 }
 export function validWireRunExecutionCandidateShape(value) {
     return valid(value, schemas["run_execution_candidate"]);
+}
+export function validWireSourcePushdownStepShape(value) {
+    return valid(value, schemas["source_pushdown_step"]);
 }
 export function validWireRunExecutionAttemptShape(value) {
     return valid(value, schemas["run_execution_attempt"]);

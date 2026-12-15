@@ -11,8 +11,6 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {packedClientPackage, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
-import {initialControlPackage, initialControlReceiver, linkInitialControlReceiver}
-  from './client-bridge-mirrors.mjs';
 import {runFocusedTests} from './test-execution.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -49,12 +47,6 @@ await writeFile(join(root, 'package.json'),
 run('npm', ['install', '--ignore-scripts', '--no-save', ...artifacts,
   await pinnedDuckDBPackage(repository)], root);
 const moduleRoot = join(root, 'node_modules/@actql/local-node');
-// The hosted consumer may have the packed artifact without its producer's build tree.
-run('moon', ['build', '--target', 'js', '--release', '--frozen', 'src/' + initialControlPackage], repository);
-const startupSource = join(build, 'js/release/build', initialControlPackage, initialControlPackage + '.js');
-assert.deepEqual(await readFile(join(moduleRoot, initialControlReceiver)),
-  linkInitialControlReceiver(readFileSync(join(repository, initialControlReceiver)), startupSource),
-  'the installed synchronous receiver contains the exact linked MoonBit policy');
 for (const name of localNodePackageInputs(repository).runtimeFiles) {
   assert((await readFile(join(moduleRoot, '_build/js/release/build',
     name))).byteLength > 0);

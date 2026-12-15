@@ -10,6 +10,12 @@ pub(all) struct VerifiedOrderedSourceOutput {
 }
 
 ///|
+pub(all) struct CapturedSourcePushdown {
+  registration : String
+  steps : ArrayView[@environment.SourcePushdownStepDecision]
+}
+
+///|
 struct OrderedSourceCapturePort[Proof] {
   program : @context.ProgramSourceIdentity
   owner : @lower.BoundPrepared
@@ -18,6 +24,7 @@ struct OrderedSourceCapturePort[Proof] {
   count : Int64
   offset : Int64
   verify : (Proof) -> VerifiedOrderedSourceOutput?
+  pushdown : CapturedSourcePushdown?
 }
 
 ///|
@@ -32,6 +39,7 @@ pub fn[Proof] prepare_trusted_ordered_source_capture(
   take : @lower.PreparedKernel,
   max_work : Int32,
   verify : (Proof) -> VerifiedOrderedSourceOutput?,
+  pushdown~ : CapturedSourcePushdown? = None,
 ) -> Result[OrderedSourceCapturePort[Proof], CapturedSourceIssue] {
   let owner = @lower.sequence_owner(sequence)
   let pipeline = @acquisition.source_acquisition_pipeline(source)
@@ -58,6 +66,7 @@ pub fn[Proof] prepare_trusted_ordered_source_capture(
     count,
     offset,
     verify,
+    pushdown,
   })
 }
 
@@ -127,7 +136,7 @@ pub fn[Proof] capture_verified_ordered_source(
   }
   Ok({
     program: port.program,
-    owner: OrderedSourceCapture(port.owner, receipt.input),
+    owner: OrderedSourceCapture(port.owner, receipt.input, port.pushdown),
     output: receipt.output,
     live,
     wire_bytes: receipt.wire_bytes,
@@ -164,6 +173,17 @@ pub fn captured_source_ordered_result(
 }
 
 ///|
+/// Borrow the selected decision with the same custody as the original Take.
+pub fn captured_ordered_source_pushdown(
+  source : CapturedInputSource,
+) -> CapturedSourcePushdown? {
+  guard source.owner is OrderedSourceCapture(_, _, pushdown) && (source.live)() else {
+    return None
+  }
+  pushdown
+}
+
+///|
 /// Provide the completed Take to the existing retained-task path while its
 /// original whole Source input is live. The ordered output alone cannot
 /// replace that input or attest another read with equal rows.
@@ -171,7 +191,7 @@ pub fn bind_captured_ordered_source_task(
   source : CapturedInputSource,
   input : @execution.SuppliedRelationRead,
 ) -> @execution.CompletedOutput? {
-  guard source.owner is OrderedSourceCapture(_, original) &&
+  guard source.owner is OrderedSourceCapture(_, original, _) &&
     @execution.supplied_relation_read_same_binding(original, input) &&
     @execution.supplied_relation_read_available(input) &&
     (source.live)() else {
