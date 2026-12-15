@@ -224,14 +224,14 @@ test('failed and concurrent Effect reconciliation retain the original uncertaint
   const setup = await readComputeEffectInstallation(t, {org: {loseReplyAfterApply: [2]}});
   t.after(observeLegacyModelDatabaseOpens(journalPath(setup)));
   const ref = await prepareApprovedEffect(setup, 'effect-receipt-read-retry', [firstId, secondId]);
-  const first = await setup.openHost();
-  const run = await (await first.as('owner-token')).attach(ref);
+  const firstHost = await setup.openHost();
+  const run = await (await firstHost.as('owner-token')).attach(ref);
   const uncertain = await run.wait({signal: deadline()});
   assert.equal(uncertain.status, 'needs_reconciliation');
   assert.deepEqual(setup.org.records()!.slice(0, 2).map(record => record.Name), [firstId, secondId],
     'the provider applied the second request before losing its reply');
   assert.equal(setup.writes().length, 2);
-  await first.close();
+  await firstHost.close();
   const custody = await setup.heldObjects();
   assert.ok(custody['effect-input'].length > 0);
   const evidence = retainedEffectEvidence(setup);

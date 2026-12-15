@@ -5739,7 +5739,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return runtimeField(access, 0) === true ? scope : undefined;
     }
     const {check: combinedCheck, checkSource: combinedCheckSource} = checkForConnection(hostConnection, localAuthorization, observation);
-    const runRequestRuntime = moon as typeof moon & Readonly<{
+    const runRequestRuntime = moon as unknown as Readonly<{
       clientNodeRunRequestFlightsOpen(): object;
       clientNodeReplayRetainedRun<Original, Prepared>(flights: object, key: string, live: () => boolean,
         select: () => Original | undefined, prepare: () => Promise<Prepared>,
@@ -9055,7 +9055,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type CancellationLookup = ReturnType<typeof cancellation.lookup>;
     type RequestCancellation = ReturnType<typeof cancellation.cancelRequest>;
     const cancellationOperations: Readonly<{
-      clientRunNodeHostCancellation(current: () => boolean, attempt: CancellationAttempt['attemptRef'],
+      clientRunNodeHostCancellation(current: () => boolean, attempt: HostRequest<'cancel'>['attemptRef'],
         denied: () => never, write: () => CancellationAttempt,
         observe: (accepted: Extract<CancellationAttempt, {kind: 'accepted' | 'already_satisfied'}>) => void): CancellationAttempt;
       clientLookupNodeHostCancellation(current: () => boolean, denied: () => never,
