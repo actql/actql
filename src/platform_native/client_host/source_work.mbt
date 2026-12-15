@@ -11,6 +11,7 @@ struct NativeClientSourceWork {
   capture_started_at : String
   capture_completed_at : String
   current_authorization : () -> Bool
+  original_current : (() -> Result[Unit, NativeClientSourceWorkIssue])?
   local_normalization : (
     @host.PreparedClientProgram,
     @host.ClientLocalNormalization,
@@ -298,12 +299,46 @@ pub fn open_native_client_source_work(
   let guarded_observe = native_client_work_observer(
     journal, request, current_authorization, observe,
   )
+  open_native_client_source_compute_owner(
+    journal,
+    request,
+    prepared,
+    compiled,
+    definition,
+    configuration,
+    occurrence,
+    capture_started_at,
+    current_time,
+    current_authorization,
+    guarded_observe,
+    inputs?,
+    authorize_source?,
+  )
+}
+
+///|
+fn open_native_client_source_compute_owner(
+  journal : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+  prepared : @host.PreparedClientProgram,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  configuration : @resident.ResidentSourceComputeConfiguration,
+  occurrence : String,
+  capture_started_at : String,
+  current_time : () -> String,
+  current_authorization : () -> Bool,
+  observe : (@resident.ResidentSourceComputeEvent) -> Bool,
+  inputs? : @resident.ResidentPreparedSourceInputs,
+  authorize_source? : (String) -> Bool,
+  original_current~ : (() -> Result[Unit, NativeClientSourceWorkIssue])? = None,
+) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
   match
     @resident.open_resident_source_compute(
       prepared,
       configuration,
       occurrence,
-      observe=guarded_observe,
+      observe~,
       inputs?,
       authorize_source?,
     ) {
@@ -317,6 +352,7 @@ pub fn open_native_client_source_work(
         capture_started_at,
         capture_completed_at: current_time(),
         current_authorization,
+        original_current,
         local_normalization: None,
       })
     Err((issue, cleanup)) => Err(Open(issue, cleanup))
@@ -411,11 +447,15 @@ pub fn NativeClientSourceWork::publication_invocation(
 fn NativeClientSourceWork::require_current(
   self : NativeClientSourceWork,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
-  require_native_client_work_current(
-    self.journal,
-    self.request,
-    self.current_authorization,
-  )
+  match self.original_current {
+    Some(original) => original()
+    None =>
+      require_native_client_work_current(
+        self.journal,
+        self.request,
+        self.current_authorization,
+      )
+  }
 }
 
 ///|
