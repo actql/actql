@@ -1962,14 +1962,15 @@ for (const transport of ['Local', 'HTTPS']) {
         await mkdir(dirname(original), {recursive: true});
         await writeFile(original, bytes);
       }
-      const snapshot = async () => ({
-        entries: (await readdir(root, {recursive: true})).sort(),
-        files: await Promise.all(files.map(async ([path]) => {
+      const snapshot = async () => {
+        const paths = ['.', ...(await readdir(root, {recursive: true})).sort()];
+        return Promise.all(paths.map(async path => {
           const original = join(root, path);
-          const {dev, ino, mtimeNs} = await lstat(original, {bigint: true});
-          return {dev, ino, mtimeNs, bytes: await readFile(original)};
-        })),
-      });
+          const stat = await lstat(original, {bigint: true});
+          return {path, dev: stat.dev, ino: stat.ino, mode: stat.mode, mtimeNs: stat.mtimeNs,
+            bytes: stat.isFile() ? await readFile(original) : undefined};
+        }));
+      };
       const before = await snapshot();
       const recorder = registerSqliteOpenRecorder();
       t.after(() => recorder.deregister());
