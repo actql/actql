@@ -408,14 +408,14 @@ function assertSourceCommands(before: ProviderSnapshot, after: ProviderSnapshot,
   const commands = after.sourceReadCommands.slice(before.sourceReadCommands.length);
   assert.equal(after.sourceReadSessions - before.sourceReadSessions, 1);
   const native = item.expectedCandidate === 'nativeQuery';
-  assert.equal(commands.length, native ? 2 : 1, 'Native has two source receipts; Broad has one');
+  assert.equal(commands.length, 1, 'each selected path reads source rows once');
   assert.ok(commands.every(command => command.database === database));
-  assert.equal(new Set(commands.map(command => command.session)).size, 1);
-  assert.match(commands[0].sql!, /^SELECT\s+"amount",\s*"id"\s+FROM\s+"main"\."records"\s*$/iu);
   if (native) {
-    assert.equal(commands[1].sql,
+    assert.equal(commands[0].sql,
       'SELECT "id" AS "id" FROM "main"."records" WHERE CAST("amount" AS DOUBLE) >= ?');
-    assert.doesNotMatch(commands[1].sql!, /ORDER\s+BY/iu, 'ordering is the downstream Local task');
+    assert.doesNotMatch(commands[0].sql!, /ORDER\s+BY/iu, 'ordering is the downstream Local task');
+  } else {
+    assert.match(commands[0].sql!, /^SELECT\s+"amount",\s*"id"\s+FROM\s+"main"\."records"\s*$/iu);
   }
   const opens = after.sourceProviderOpens.slice(before.sourceProviderOpens.length);
   assert.ok(opens.length > 0);
@@ -531,6 +531,8 @@ export async function exercisePlannerSelectionPublicQuery({connect, openInstalle
       assert.equal(new Set(sameProgram.map(item => item.selection!.requirementCid)).size, 1);
       assert.equal(new Set(sameProgram.map(item => (item as Extract<PlannerObservation, {acquisition: ReadObservation}>).acquisition.owner.program_source_cid)).size, 1);
       assert.equal(new Set(sameProgram.map(item => (item as Extract<PlannerObservation, {acquisition: ReadObservation}>).acquisition.output.contract_cid)).size, 1);
+      assert.equal(new Set(sameProgram.map(item => (item as Extract<PlannerObservation, {acquisition: ReadObservation}>).acquisition.output.rows_cid)).size, 1,
+        'pushing filter and projection into DuckDB preserves the acquired rows CID');
     }
     assert.equal(observations.length, 22);
     return observations;

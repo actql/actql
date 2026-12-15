@@ -947,15 +947,19 @@ test('standard native and broad Node Hosts own verification through real capture
   await mkdir(base, { recursive: true });
   const directory = await mkdtemp(join(base, 'standard-host-'));
   try {
-    for (const kind of ['valid', 'empty', 'invalid-unused']) {
+    for (const kind of ['valid', 'empty', 'invalid-unused', 'invalid-result']) {
       const path = join(directory, `${kind}.duckdb`);
       const db = await DuckDBInstance.create(path);
       const connection = await db.connect();
       try {
         await connection.run('CREATE TABLE records(id DOUBLE, amount DOUBLE)');
-        if (kind !== 'empty') await connection.run(kind === 'invalid-unused'
-          ? "INSERT INTO records VALUES (3,30),(1,'Infinity'::DOUBLE)"
-          : 'INSERT INTO records VALUES (3,30),(1,NULL),(2,20),(3,30)');
+        if (kind === 'invalid-unused') {
+          await connection.run("INSERT INTO records VALUES (3,30),(1,'Infinity'::DOUBLE)");
+        } else if (kind === 'invalid-result') {
+          await connection.run("INSERT INTO records VALUES (3,30),('Infinity'::DOUBLE,30)");
+        } else if (kind === 'valid') {
+          await connection.run('INSERT INTO records VALUES (3,30),(1,NULL),(2,20),(3,30)');
+        }
       } finally { connection.closeSync(); db.closeSync(); }
       const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
       if (process.env.ACTQL_STANDARD_HOST_GRAPH_CASE !== undefined ||
@@ -984,7 +988,7 @@ test('standard native and broad Node Hosts own verification through real capture
             assert.equal(error?.cleanupHandle?.status().pending ?? false, false);
             throw error;
           });
-          if (kind === 'invalid-unused') {
+          if (kind === 'invalid-unused' || kind === 'invalid-result') {
             await assert.rejects(executeRetained(), { code: 'MoonBitHostFailure' });
           } else {
             if (kind === 'valid') {
@@ -1054,7 +1058,7 @@ test('standard native and broad Node Hosts own verification through real capture
             assert.equal(fixture.issuedNativeRetainedInput(prepared, heldOutput), undefined);
           }
         }
-        if (kind === 'invalid-unused') {
+        if (kind === 'invalid-unused' || kind === 'invalid-result') {
           await assert.rejects(execute(grant, setup, limits), error => {
             assert.equal((error as NodeFixtureError).code, 'MoonBitHostFailure');
             assert((error as NodeFixtureError).cause); // Preserve the typed admission failure, not a JS bridge error.

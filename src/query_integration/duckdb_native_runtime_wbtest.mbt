@@ -68,7 +68,10 @@ test "native DuckDB executes the portable acquisition Host without Node" {
   native_runtime_command(
     database, "INSERT INTO records VALUES (3.0), (1.0), (2.0)",
   )
+  // The two returned rows fit. An additional read of all three source rows
+  // would exhaust the same physical row allowance before the result arrived.
   let limits = native_runtime_limits()
+  let limits = { ..limits, physical: { ..limits.physical, max_rows: 2, }, }
   let runtime = @native_host.start_native_acquisition_runtime(
     native_runtime_setup(limits),
     "native-runtime",
