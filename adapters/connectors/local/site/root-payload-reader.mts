@@ -50,6 +50,6 @@ export function prepareLocalPayloadReader(moon: RootFileReaderRuntime, native: u
         {device: original.device, inode: original.inode, size: original.bytes, digest: 'sha256:' + original.sha256},
         accept === undefined ? undefined : {windowBytes, currentWindow, accept});
     },
-    close: child.close,
+    close: child.close, status: child.status,
   });
 }

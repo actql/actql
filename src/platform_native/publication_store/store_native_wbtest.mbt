@@ -3915,6 +3915,19 @@ test "corrupt committed staged Result retires its receipt and leaves unrelated r
     database.read_capacity("publication_payload", interrupted_key).unwrap().reserved_bytes,
     7L,
   )
+  let sealed_candidate = native_commit_fixture(
+    store,
+    authority,
+    label + "-unpublished-seal",
+    staged=true,
+  )
+  let sealed_generation = sealed_candidate.material_generation_cid
+  let sealed_stage_key = "stage-" + sealed_generation[7:].to_owned()
+  let sealed_info = store.inspect_payload(sealed_generation).unwrap()
+  assert_eq(
+    database.read(RESULT_STAGING_NAMESPACE, sealed_generation).unwrap().revision,
+    0L,
+  )
   // Stop after the publication COMMIT without acknowledging it to the Store.
   private_result_test_crash(store)
 
@@ -3927,12 +3940,17 @@ test "corrupt committed staged Result retires its receipt and leaves unrelated r
   let (recovery, database) = reopen_native_result_staging_test_store(
     library, root, state, output_root, authority, capacity,
   )
+  assert_eq(recovery.recover().unwrap().reclaimed, 2)
+  assert_true(
+    recovery.root.inspect_generation(sealed_info.object_name).unwrap() is None,
+  )
   assert_true(recovery.close().unwrap())
 
   for
     (owner, reserved) in [
       (generation, stage_key),
       (other_generation, interrupted_key),
+      (sealed_generation, sealed_stage_key),
     ] {
     assert_true(
       database.read(RESULT_STAGING_NAMESPACE, owner) is Err(@sqlite.NotFound),
