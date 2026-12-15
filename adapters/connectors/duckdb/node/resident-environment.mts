@@ -3,7 +3,7 @@ import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs'
 import {createMoonBitRetainedRowFrames} from '../../../store-local/moonbit-row-frames.mjs';
 import {retainedStorageBody, retainedStorageContract} from '../../../store-local/representations.mjs';
 import {DuckDBTransportError, provisionComputeDatabase, validateLimits} from './session.mjs';
-import {computePhysicalCapacity} from './physical-capacity.mjs';
+import {type DuckDBCapacityRuntime, computePhysicalCapacity} from './physical-capacity.mjs';
 import {boundedTransport} from './transport-bounds.mjs';
 import {createImportBatch} from './import-batch.mjs';
 import {checked} from './runtime-result.mjs';
@@ -25,7 +25,7 @@ type CleanupFailure = Error & {
 };
 export type OwnedResidentEnvironment = Readonly<{graph: unknown; env: unknown; database: Database; limits: Limits}>;
 
-export type ResidentRuntime = MoonBitRetainedFrameBindings & Readonly<{
+export type ResidentRuntime = DuckDBCapacityRuntime & MoonBitRetainedFrameBindings & Readonly<{
   residentBegin(graph: unknown, task: number, bytes: bigint): unknown;
   residentClose(graph: unknown, environment: unknown, confirmed: boolean): unknown;
   residentConfirm(graph: unknown, environment: unknown, bytes: bigint): unknown;
@@ -65,7 +65,7 @@ export function residentStrategyEnvironment(
   async function openResidentStrategyEnvironment(graph: unknown, task: number, limits: Limits) {
     const moon = await loadRuntime();
     limits = validateLimits(limits);
-    const capacity = computePhysicalCapacity(limits);
+    const capacity = computePhysicalCapacity(limits, moon);
     const env = checked(moon.residentBegin(graph, task, capacity.databaseBytes));
     let database: Database | undefined;
     let started = false;
@@ -134,7 +134,7 @@ export function residentStrategyEnvironment(
     if (limits.memoryBytes !== owned.database.memoryBytes || limits.threads !== owned.database.threads) {
       throw new DuckDBTransportError('EnvironmentMismatch');
     }
-    const capacity = computePhysicalCapacity(limits);
+    const capacity = computePhysicalCapacity(limits, moon);
     const table = checked(moon.residentTablePrepare(owned.graph, owned.env, producer,
       BigInt(tableBytes), mappingLimits.maxEntries, mappingLimits.maxNameBytes, limits.maxSqlBytes!));
     let count, columns, transfer, batchRows = 1;

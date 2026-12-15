@@ -52,6 +52,7 @@ function fixture({decision = 'dispatch', selected = 'nativeQuery'}:
     clientProgramQueryRequirementOutputContractCid: () => 'output',
     clientProgramPrepareDuckDBSourceEvidenceContext: () => ok({}),
     clientProgramCheckInstalledDuckDBPlanning: cancellationMoon.clientProgramCheckInstalledDuckDBPlanning,
+    duckdbNodeCapacityQuote: cancellationMoon.duckdbNodeCapacityQuote,
     clientProgramSelectInstalledDuckDBAcquisition: (...args: unknown[]) => {
       calls.push({selection: args}); return ok({});
     },

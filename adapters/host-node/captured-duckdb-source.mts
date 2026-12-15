@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
 import {validateLimits} from '../connectors/duckdb/node/configuration.mjs';
 import {checkDuckDBAcquisitionPlanning, freezeAcquisitionDiagnostic, selectInstalledDuckDBAcquisition} from './installed-duckdb-planning.mjs';
-import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
+import {type DuckDBCapacityRuntime, computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {prepareOriginalSourceQuery} from './original-query-preparation.mjs';
 import {acquisitionFailure, acquisitionOutcome} from '../host-common/acquisition-outcome.mjs';
@@ -35,7 +35,7 @@ type LogicalOwner = (owner: unknown, source: unknown, identity: unknown,
   requirement: unknown, occurrence?: number) => unknown;
 type OpenHost = (owner: unknown, source: unknown, registry: QueryOptions['registry'], values: string,
   epochs: bigint, rows: bigint, cells: bigint, bytes: bigint, fragment: string, ordered: string) => unknown;
-type Runtime = QueryOptions['moon'] & SelectionInputs['moon'] & Readonly<{
+type Runtime = DuckDBCapacityRuntime & QueryOptions['moon'] & SelectionInputs['moon'] & Readonly<{
   clientProgramMatchesRequestIdentity(owner: unknown, request: unknown): boolean;
   clientProgramPrepareLocalQueryRequirement: NonNullable<QueryOptions['moon']['clientProgramPrepareLocalQueryRequirement']>;
   clientProgramQueryRequirementSourceEvidenceFacts(requirement: unknown): unknown;
@@ -131,9 +131,9 @@ const preparations = new WeakMap<object, Preparation | RetainedPreparation>();
 const transportLimitKeys = Object.freeze(['maxRows', 'maxCells', 'maxTransportBytes',
   'maxSqlBytes', 'maxParameters', 'maxColumns', 'memoryBytes', 'threads',
   'cancelWaitMs', 'maxChunkRows', 'maxChunkBytes', 'maxContainerBytes']);
-function admittedTransportPolicy(limits: TransportLimits) {
+function admittedTransportPolicy(limits: TransportLimits, moon: Runtime) {
   const validated = validateLimits(limits);
-  computePhysicalCapacity(validated);
+  computePhysicalCapacity(validated, moon);
   return Object.freeze(Object.fromEntries(transportLimitKeys.map(key => [key, validated[key]])));
 }
 
@@ -202,7 +202,7 @@ export function prepareRetainedCapturedDuckDBSource({moon, preparedProgram, requ
   const requirement = checked(moon.clientProgramPrepareLocalQueryRequirement(preparedProgram,
     occurrence.stage, occurrence.input, registry, values, fragment, ordered, sourceAccess.sourceRef));
   const checkedSource = checkedSourceForRequirement(moon, requirement, sourceAccess);
-  const admittedLimits = admittedTransportPolicy(transportLimits);
+  const admittedLimits = admittedTransportPolicy(transportLimits, moon);
   const planning = acquisitionPlanning === undefined ? undefined
     : checkDuckDBAcquisitionPlanning(acquisitionPlanning, moon);
   const prepared = describeCapturedSource(checkedSource, undefined, admittedLimits, planning?.data,
@@ -249,7 +249,7 @@ export async function prepareCapturedDuckDBSource({moon, preparedProgram,
     readFile(new URL(name, contractRoot), 'utf8'))) as [...SelectionInputs['contracts']];
   // Mandatory physical limits are actual Host policy, independent of all
   // optional cost/quantity evidence. Validate them before any comparison.
-  const admittedLimits = admittedTransportPolicy(transportLimits);
+  const admittedLimits = admittedTransportPolicy(transportLimits, moon);
   const planning = acquisitionPlanning === undefined ? undefined
     : checkDuckDBAcquisitionPlanning(acquisitionPlanning, moon);
   const selectionInputs = {moon, requirement, contracts,
@@ -336,7 +336,7 @@ export async function openCapturedDuckDBSource({moon, preparedProgram,
         owner.acquisitionPlanning !== acquisitionPlanning) {
       throw new Error('InstalledSourcePreparationMismatch');
     }
-    const currentLimits = admittedTransportPolicy(transportLimits);
+    const currentLimits = admittedTransportPolicy(transportLimits, moon);
     if (transportLimitKeys.some(key => currentLimits[key] !== owner!.transportLimits![key])) {
       throw new Error('InstalledSourceResourcePolicyMismatch');
     }
@@ -485,7 +485,7 @@ export function capturedDuckDBPhysicalCapacity(prepared: object) {
   if (owner === undefined || owner.transportLimits === undefined) {
     throw new TypeError('InstalledSourcePreparationMismatch');
   }
-  return computePhysicalCapacity(owner.transportLimits);
+  return computePhysicalCapacity(owner.transportLimits, owner.moon);
 }
 
 export function capturedDuckDBPendingCapacity(prepared: object) {

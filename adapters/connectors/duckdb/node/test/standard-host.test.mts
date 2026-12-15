@@ -50,7 +50,7 @@ import {managedRepresentation} from
   '../../../../store-local/managed-memory-representations.mjs';
 import {managedPhysicalRepresentation} from
   '../../../../store-local/managed-physical-representation.mjs';
-import {computePhysicalCapacity} from '../physical-capacity.mjs';
+import {type DuckDBCapacityRuntime, computePhysicalCapacity} from '../physical-capacity.mjs';
 import {ownedHostFailure} from '../failure-envelope.mjs';
 import {managedParquetCodecContractCid} from '../managed-parquet-codec.mjs';
 import {beginExecutionSiteTeardown, createInProcessExecutionSite,
@@ -93,7 +93,7 @@ type DelayedCleanup = {
   status(): {pending: boolean; errors: readonly unknown[]};
   retry(): Promise<{pending: boolean; errors: readonly unknown[]}>;
 };
-type ManagedDelayRuntime = {
+type ManagedDelayRuntime = DuckDBCapacityRuntime & {
   managedStrategyHostOpen(setup: unknown, transferBytes: bigint, executionBytes: bigint,
     authorize: () => boolean, retentionReleased: () => boolean): unknown;
   managedStrategyInputCount(run: unknown): number;
@@ -480,7 +480,7 @@ async function runDelayedManagedStop(
   moon: ManagedDelayRuntime, prepared: ManagedPrepared, suppliedLimits: ManagedDelayLimits,
   signal: AbortSignal | undefined, control: DelayedStop,
 ) {
-  const capacity = computePhysicalCapacity(suppliedLimits);
+  const capacity = computePhysicalCapacity(suppliedLimits, moon);
   let run: unknown;
   let sessionStarted = false;
   let taskCleanupConfirmed = false;
