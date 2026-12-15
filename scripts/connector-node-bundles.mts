@@ -413,7 +413,9 @@ if (existsSync(join(sourceRoot, bridgePackage, 'client_infer_bridge.mbt'))) {
   dependencies.set('actql/actql/client_infer_host', 'infer_host');
   dependencies.set('actql/actql/value_admission', 'admitted');
 }
-if (existsSync(join(sourceRoot, bridgePackage, 'client_node_canonical_root.mbt'))) {
+if (existsSync(join(sourceRoot, bridgePackage, 'client_node_canonical_root.mbt')) ||
+    (bridgePackage === 'connectors_builtin_node' || bridgePackage === 'connectors_builtin_node_rela') &&
+    existsSync(join(sourceRoot, 'connectors_builtin_node', 'client_node_ordinary_asset_bridge.mbt'))) {
   dependencies.set('actql/actql/initial_control_bootstrap', 'startup');
 }
 if (existsSync(join(sourceRoot, bridgePackage, 'client_model_mock_answers_bridge.mbt'))) {

@@ -1,11 +1,10 @@
 import {openSync, fstatSync, readSync, closeSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import {resolve, relative, isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import packageCustody from './initial-control-package-custody.cjs';
 import {snapshotHostCapacityPolicy, snapshotHostLookupExecutionPolicy, snapshotRequestMemory}
   from './installed-host-policy.mjs';
-
-declare function loadInitialControlPolicy(): HostAssetPolicy;
 
 type AssetBudget = object;
 type HostAssetPolicy = Readonly<{
@@ -58,6 +57,8 @@ type HostControl = Readonly<{
 // sandbox, a startup provenance issuer, a numerical pool or business authority.
 const scopes = new WeakMap<object, HostState>();
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
+// Borrow the same compiled runtime as the ordinary Host in both layouts.
+const require = createRequire(import.meta.url);
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
 const names = ['host', 'installation', 'generation', 'supplier', 'moduleLifetime'] as const;
 
@@ -203,7 +204,8 @@ export function readOrdinaryHostAsset(scope: object, originals: Originals, path:
     fail('InstalledHostAssetUnavailable');
   }
   if (state.assets.has(path)) return state.assets.get(path)!;
-  const policy = assetPolicy ??= loadInitialControlPolicy();
+  const policy = assetPolicy ??= require(
+    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js') as HostAssetPolicy;
   if (!policy.admit_ordinary_asset_entry(state.assets.size)) fail('InstalledHostAssetLimit');
   const fd = openSync(resolve(packageRoot, path), 'r');
   let primary: unknown, failed = false, output: string | undefined;

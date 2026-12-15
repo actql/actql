@@ -2,20 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import Module from 'node:module';
 import {readFile} from 'node:fs/promises';
-import {ordinaryHostControlModule} from '../../scripts/client-bridge-mirrors.mjs';
-import {linkedStartupModule} from './fixtures/linked-startup-policy.fixture.mjs';
-
-const ordinaryControl = new URL('./ordinary-host-control.mjs', import.meta.url).href;
-const hooks = Module.registerHooks({load(url, context, nextLoad) {
-  return url === ordinaryControl
-    ? {format: 'module', source: linkedStartupModule(ordinaryHostControlModule), shortCircuit: true}
-    : nextLoad(url, context);
-}});
-const {beginInitialControlInstallation, assertInitialControlInstallationCurrent,
-  readInitialControlInstallationInput, readInitialControlInstallationAsset} = await (async () => {
-  try {return await import('./node-initial-control-installation.mjs');}
-  finally {hooks.deregister();}
-})();
+import {beginInitialControlInstallation, assertInitialControlInstallationCurrent,
+  readInitialControlInstallationInput, readInitialControlInstallationAsset} from './node-initial-control-installation.mjs';
 
 const originals = () => Object.freeze({host: {}, installation: {}, generation: {},
   supplier() {}, moduleLifetime: import.meta});

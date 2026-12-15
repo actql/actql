@@ -12,9 +12,8 @@ export const selectedInitialControlReceiver = 'adapters/host-node/infer-trusted-
 export const initialControlInputReader = 'adapters/host-node/initial-control-host-input.mjs';
 export const initialControlImageReader = 'adapters/host-node/initial-control-image-source.cjs';
 export const initialControlPhaseEnvelope = 'adapters/host-node/initial-control-phase-envelope.cjs';
-export const ordinaryHostControlModule = 'adapters/host-node/ordinary-host-control.mjs';
 export const initialControlPolicyModules = [selectedInitialControlReceiver,
-  initialControlInputReader, initialControlImageReader, initialControlPhaseEnvelope, ordinaryHostControlModule] as const;
+  initialControlInputReader, initialControlImageReader, initialControlPhaseEnvelope] as const;
 
 export function linkInitialControlReceiver(receiver: Buffer, compiledPolicy: string): Buffer {
   const {exports} = compileSynchronousFunctionRuntime(compiledPolicy, {minify: true});
@@ -65,6 +64,7 @@ export function checkRelaClientBridges(root: string, write = false) {
     throw new Error(`RelA Node bridge is stale: ${outputPath}`);
   }
   for (const file of ['client_duckdb_node_capacity_bridge.mbt', 'client_preparation_root_bridge.mbt',
+    'client_node_ordinary_asset_bridge.mbt',
     'local_managed_failure_bridge.mbt',
     'client_installed_source_reader_bridge.mbt',
     'client_credential_oauth_refresh.mbt',
