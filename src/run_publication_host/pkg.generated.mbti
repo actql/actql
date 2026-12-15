@@ -3606,6 +3606,8 @@ pub fn prepare_client_task_dispatch(PreparedClientProgram, ClientTaskCompilation
 
 pub fn prepare_client_task_input_binding(PreparedClientProgram, Int32) -> Result[@remote_site_protocol.RemoteInputBinding, ClientTaskDispatchIssue]
 
+pub fn prepare_client_task_runtime_sequences(PreparedClientProgram, @execution_relation.RegisteredRelationContracts, @execution_relation.FragmentContract?, @execution_relation.RegisteredOrderedContract?, ClientTaskRuntimeSequenceLimits) -> Result[Array[@execution_relation.GeneratedSequence], ClientTaskRuntimeSequenceIssue]
+
 pub fn prepare_client_task_sequence(PreparedClientProgram, Int32, @execution_relation.RegisteredRelationContracts, Array[@execution_relation.FragmentRuntimeContext], @lowering_relation.SequenceLimits, Int32, Int32, prepared_sequence? : @lowering_relation.PreparedSequence?) -> Result[@execution_relation.GeneratedSequence, ClientTaskSequenceIssue]
 
 pub fn prepare_client_transfer_input(@remote_transfer.RemoteTransferRequest, String, String, Int32) -> Result[ClientTransferInput, ClientTransferInputIssue]
@@ -9862,6 +9864,21 @@ pub struct ClientTaskRunMaterialsRetainedInput {
   program : String
   environment_wire : String
   parameters_wire : String?
+}
+
+pub(all) enum ClientTaskRuntimeSequenceIssue {
+  Task(ClientTaskSequenceIssue)
+  Fragments(@execution_relation.SequenceFragmentIssue)
+  InvalidCapacity
+}
+
+pub(all) struct ClientTaskRuntimeSequenceLimits {
+  sequence : @lowering_relation.SequenceLimits
+  execution : @execution_relation.SequenceExecutionLimits
+  measurement : @execution_relation.FixedInputGuardMeasureLimits
+  fragments : @execution_relation.SequenceFragmentLimits?
+  max_work : Int32
+  max_entries : Int32
 }
 
 pub(all) enum ClientTaskSequenceIssue {

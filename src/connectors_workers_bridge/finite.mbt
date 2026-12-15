@@ -358,53 +358,28 @@ pub fn workers_finite_open(
     Effects(_) => raise UnsupportedProfile
   }
   let graph = @publication_host.prepared_client_graph(prepared)
-  let task_count = @strategy.graph_task_count(graph)
-  let sequences = []
-  for task in 0..<task_count {
-    guard @strategy.graph_task_owner(graph, task) is Some(owner) else {
-      raise UnsupportedProfile
-    }
-    let lowered = match @lower.prepare_sequence(owner, sequence_limits) {
-      Ok(value) => value
-      Err(issue) =>
-        raise Sequence(
-          @publication_host.ClientTaskSequenceIssue::Sequence(issue),
-        )
-    }
-    let contexts = match fragment_limits {
-      None => []
-      Some(limits) =>
-        match
-          @execution.prepare_sequence_runtime_fragments(
-            lowered, fragment, ordered, limits,
-          ) {
-          Ok(value) => value
-          Err(issue) => raise Fragments(issue)
-        }
-    }
-    let sequence = match
-      @publication_host.prepare_client_task_sequence(
-        prepared,
-        task,
-        contracts,
-        contexts,
-        sequence_limits,
+  let sequences = match
+    @publication_host.prepare_client_task_runtime_sequences(
+      prepared,
+      contracts,
+      fragment,
+      ordered,
+      {
+        sequence: sequence_limits,
+        execution,
+        measurement,
+        fragments: fragment_limits,
         max_work,
         max_entries,
-        prepared_sequence=Some(lowered),
-      ) {
-      Ok(value) => value
-      Err(issue) => raise Sequence(issue)
-    }
-    // Keep the trusted installation's bounded execution requirements.
-    guard @execution.generated_sequence_capacity(
-        sequence, execution, measurement,
-      )
-      is Some(_) else {
-      raise InvalidInstallation
-    }
-    sequences.push(sequence)
+      },
+    ) {
+    Ok(value) => value
+    Err(Task(MissingTask)) => raise UnsupportedProfile
+    Err(Task(issue)) => raise Sequence(issue)
+    Err(Fragments(issue)) => raise Fragments(issue)
+    Err(InvalidCapacity) => raise InvalidInstallation
   }
+  let task_count = sequences.length()
   let declared = @builtin.local_compute_capability
   guard @connector.prepare_capability_registry([declared], 1, max_work)
     is Ok(registry) &&
