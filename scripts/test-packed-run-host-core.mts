@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, readdir, writeFile} from
   'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {acquireRunHostClientPackages} from './packed-client-packages.mjs';
+import {residentSourceEnvironment} from './fixtures/resident-source.mjs';
+import {canonicalText} from './check-canonical-json.mjs';
+import {machineCid} from './actql-spec-family.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const build = join(repository, '_build');
@@ -36,6 +40,20 @@ for (const name of ['values.json', 'values.environment.json']) {
   await writeFile(join(installation, name),
     await readFile(join(repository, 'packages/sdk/fixtures', name)));
 }
+const sourceFixture = await residentSourceEnvironment(repository);
+await writeFile(join(installation, 'source.two-receipt.environment.json'), sourceFixture.wire);
+const ordinarySource = JSON.parse(sourceFixture.wire);
+const ordinaryReceipt = machineCid(JSON.parse(await readFile(
+  join(repository, 'spec/contracts/actql-query-process-evidence.json'), 'utf8')));
+assert.equal(ordinarySource.connector_capabilities.length, 1);
+const capability = ordinarySource.connector_capabilities[0];
+assert.equal(capability.capability_contract_cids.includes(ordinaryReceipt), false);
+capability.capability_contract_cids.push(ordinaryReceipt);
+capability.capability_contract_cids.sort();
+delete ordinarySource.evidence_bundle_cid;
+ordinarySource.evidence_bundle_cid = `sha256:${createHash('sha256')
+  .update(canonicalText(ordinarySource)).digest('hex')}`;
+await writeFile(join(installation, 'source.environment.json'), canonicalText(ordinarySource));
 await writeFile(join(installation, 'result-delivery-acceptance.mjs'),
   await readFile(join(repository, 'scripts/fixtures/result-delivery-acceptance.mjs')));
 await writeFile(join(installation, 'smoke.mjs'), `
@@ -48,7 +66,9 @@ const {admitEnvironment, prepare, compileValues, compiledPlanCid,
   requestFields, issueAllowedRun, issueRunDefinition,
   issueSourceFreeRunDefinition, issueSourceFreeRunMaterials,
   issueSourceFreeInvocation, inspectCanonicalResultRows,
-  openResultDeliveryControl} =
+  openResultDeliveryControl, prepareSubmittedIntent, prepareSourceProgram,
+  sourceProgramSourceInput, sourceEvidenceFacts, taskInputBinding, compileTasks,
+  privateTaskCompilationWires, taskExecutionShape} =
   await import('@actql/run-host-core');
 const checkpoints = await import('@actql/run-host-core/checkpoints');
 for (const unknown of [[], ['original-unknown-effect']]) {
@@ -131,6 +151,52 @@ assert.deepEqual(inspectCanonicalResultRows('[{"id":1},{"id":2}]',
     'sha256:ffd3ea44b8fb5324bbdc17735e31f10e00f60e5debddd3be1957f712204f331f',
   rowCount: 2,
 });
+
+function checkSourceReceipts(filename, ordinary) {
+  const catalogWire = readFileSync(filename, 'utf8');
+  const catalog = JSON.parse(catalogWire);
+  const catalogEnvironment = admitEnvironment(catalogWire, catalog.evidence_bundle_cid, {rela: true});
+  const sourceRef = 'connector://crm/main/r#v';
+  const snapshot = catalog.schema_snapshots.find(value => value.source_ref === sourceRef);
+  const view = catalog.connector_catalogs[0].source_views[0];
+  const published = JSON.stringify({environmentCid: catalog.evidence_bundle_cid, aliases: [{
+    name: 'records', sourceRef, sourceViewContractCid: snapshot.source_view_contract_cid,
+    schemaContractCid: snapshot.carrier_schema_contract_cid,
+  }]});
+  for (const where of ['', ' WHERE id > 0', ' WHERE 1 = 1']) {
+    const text = 'SELECT id FROM records' + where + ' ORDER BY id';
+    const intent = prepareSubmittedIntent(JSON.stringify({kind: 'aql',
+      input: {text, format: 'sql'}, parameters: null}),
+    {maxWireBytes: 65536, maxNodes: 8192, maxDepth: 64});
+    const original = prepareSourceProgram(intent, catalogEnvironment, published);
+    assert.equal(original.kind, 'effect_free');
+    const source = original.prepared;
+    const compilation = compileTasks(source);
+    const plans = privateTaskCompilationWires(compilation);
+    assert.deepEqual(taskExecutionShape(source, compilation), {taskCount: 2, acquisitionCount: 1});
+    assert.equal(sourceEvidenceFacts(source, 0, 1), undefined);
+    assert.deepEqual(sourceProgramSourceInput(source), {document: text, format: 'sql'});
+    assert.deepEqual(privateTaskCompilationWires(compileTasks(source)), plans);
+    if (ordinary || where !== '') {
+      assert.deepEqual(sourceEvidenceFacts(source, 0, 0), {
+        sourceRef, sourceContractCid: view.contract_cid, sourceViewContractCid: view.contract_cid,
+        carrierSchemaContractCid: view.output.schema.cid, sourceDataPolicyCid: view.output.data_policy.cid,
+        dataClassification: 'unknown',
+      });
+      assert.deepEqual(JSON.parse(taskInputBinding(source, 0)), {
+        source_contract_cid: view.contract_cid, source_ref: sourceRef,
+      });
+    } else {
+      assert.equal(sourceEvidenceFacts(source, 0, 0), undefined);
+      assert.throws(() => taskInputBinding(source, 0), /RunHostTaskBindingRejected/u);
+    }
+    console.log('Packed Run Host Source facts and task binding:',
+      ordinary ? 'ordinary receipt' : 'two receipts', text,
+      JSON.parse(plans.compiledPlan).compiled_plan_cid);
+  }
+}
+checkSourceReceipts('source.environment.json', true);
+checkSourceReceipts('source.two-receipt.environment.json', false);
 `);
-run(process.execPath, ['smoke.mjs'], installation);
+process.stdout.write(run(process.execPath, ['smoke.mjs'], installation));
 console.log('packed portable Run Host admission, row inspection and Result delivery passed');

@@ -22,6 +22,7 @@ import {
   "actql/actql/physical_resources" @resources,
   "actql/actql/canonical_json" @identity,
   "actql/actql/execution_relation" @execution,
+  "actql/actql/bounded_execution" @bounded,
   "actql/actql/connectors/duckdb/adapter" @duckdb,
   "actql/actql/connectors/duckdb/standard_host" @dbhost,
   "actql/actql/lowering_relation" @lower,

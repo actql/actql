@@ -12,6 +12,7 @@ test "listing encoding cannot reuse pending or settled Source execution" {
     holding: None,
     dag: None,
     cleanup_confirmed: None,
+    retained_companion: None,
   }
   let original = @resources.ledger_usage(ledger)
   assert_true(row_listing_encoding_reservation_live(physical))

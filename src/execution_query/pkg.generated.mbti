@@ -22,6 +22,8 @@ pub fn advance_captured_source_cell_identity(CapturedSourceCellIdentityScan, Int
 
 pub fn append_captured_source_identity_scan(CapturedSourceIdentityScan, String, @execution_relation.RetainedRowDecodeLimits) -> Result[Unit, CapturedSourceIdentityScanIssue]
 
+pub fn bind_captured_ordered_source_task(CapturedInputSource, @execution_relation.SuppliedRelationRead) -> @execution_relation.CompletedOutput?
+
 pub fn bind_captured_source(CapturedInputSource, @lowering_relation.BoundPrepared, Int32) -> Result[@execution_relation.BoundProducerInput, CapturedSourceIssue]
 
 pub fn bind_captured_source_operation(CapturedInputSource, @lowering_relation.BoundPrepared, Int32, Int32) -> Result[@execution_relation.BoundProducerInput, CapturedSourceIssue]
@@ -33,6 +35,8 @@ pub fn cancel_captured_file_locator(CapturedFileLocator) -> Unit
 pub fn cancel_captured_source_cell_identity(CapturedSourceCellIdentityScan) -> Bool
 
 pub fn cancel_captured_source_identity_scan(CapturedSourceIdentityScan) -> Bool
+
+pub fn[Proof] capture_verified_ordered_source(OrderedSourceCapturePort[Proof], Proof) -> Result[CapturedInputSource, CapturedSourceIssue]
 
 pub fn[P] capture_verified_source(TrustedCapturePort[P], P) -> Result[CapturedInputSource, CapturedSourceIssue]
 
@@ -59,6 +63,8 @@ pub fn captured_source_matches_query(CapturedInputSource, QuerySequence) -> Bool
 pub fn captured_source_matches_result(CapturedInputSource, @execution_relation.ManagedResultOccurrence) -> Bool
 
 pub fn captured_source_matches_segment_input(CapturedInputSource, @execution_relation.ProducerRead) -> Bool
+
+pub fn captured_source_ordered_result(CapturedInputSource) -> CapturedInputSource?
 
 pub fn captured_source_original_input_read(CapturedInputSource) -> @execution_relation.SuppliedRelationRead?
 
@@ -114,6 +120,8 @@ pub fn prepare_query_sequence(@sourceview_resolution.QueryAcquisition, @executio
 
 pub fn[P] prepare_trusted_capture_port(QuerySequence, @pipeline_check_context.ProgramSourceIdentity, (P) -> (@execution_relation.CompletedOutput, Int32)?) -> Result[TrustedCapturePort[P], CapturedSourceIssue]
 
+pub fn[Proof] prepare_trusted_ordered_source_capture(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.PreparedSequence, @lowering_relation.PreparedKernel, Int32, (Proof) -> VerifiedOrderedSourceOutput?) -> Result[OrderedSourceCapturePort[Proof], CapturedSourceIssue]
+
 pub fn[P] prepare_trusted_source_input_capture_port(@execution_relation.RegisteredRelationContracts, @lowering_relation.PreparedSequence, @sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, Int32, Int32, (P) -> (@execution_relation.SuppliedRelationRead, Int32)?) -> Result[SourceInputCapturePort[P], CapturedSourceIssue]
 
 pub fn query_generated_sequence(QuerySequence) -> @execution_relation.GeneratedSequence
@@ -131,6 +139,8 @@ pub fn query_sequence_owner(QuerySequence) -> @lowering_relation.BoundPrepared
 pub fn query_sequence_requirement(QuerySequence) -> @sourceview_resolution.QueryAcquisition
 
 pub fn restrict_captured_source(CapturedInputSource, () -> Bool) -> CapturedInputSource
+
+pub fn retain_captured_ordered_source_result(CapturedInputSource, CapturedInputSource) -> Result[Unit, CapturedSourceIssue]
 
 pub fn source_input_capture_preparation_matches(@lowering_relation.PreparedSequence, @sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity) -> Bool
 
@@ -220,6 +230,8 @@ pub(all) enum KeyedInputRequestIssue {
   Request(@sourceview_resolution.KeyedRowRequestIssue)
 }
 
+type OrderedSourceCapturePort[Proof]
+
 pub(all) enum QueryGuardIssue {
   InvalidLimits
   ForeignReceipt
@@ -263,6 +275,13 @@ pub(all) enum QuerySequenceIssue {
 type SourceInputCapturePort[P]
 
 type TrustedCapturePort[P]
+
+pub(all) struct VerifiedOrderedSourceOutput {
+  input : @execution_relation.SuppliedRelationRead
+  output : @execution_relation.CompletedOutput
+  matching_rows : Int64
+  wire_bytes : Int32
+}
 
 // Type aliases
 

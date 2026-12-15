@@ -242,10 +242,8 @@ pub fn[T] prepare_managed_take_query(
     }
     sql_text(out, "\"__actql_input\".")
     sql_identifier(out, ordinal)
-    sql_text(out, " ASC LIMIT ")
-    sql_text(out, count.to_string())
-    sql_text(out, " OFFSET ")
-    sql_text(out, offset.to_string())
+    sql_text(out, " ASC")
+    sql_take(out, count, offset)
   } catch {
     TextLimit => return Err(Limit)
     BadIdentifier => return Err(InvalidIdentifier)

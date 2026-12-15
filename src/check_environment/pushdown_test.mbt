@@ -70,6 +70,103 @@ fn pushdown_candidate_fixture(
 }
 
 ///|
+test "ordering and limit claims require their own admitted declarations" {
+  let order = pushdown_candidate_fixture(@json.parse("[\"order_by\"]"))
+  let limit = pushdown_candidate_fixture(@json.parse("[\"limit\"]"))
+  assert_eq(
+    @check_environment.assess_pushdown_candidate(order, OrderBy, ["Id"], _ => {
+      Some(true)
+    }),
+    IncludeCandidate,
+  )
+  assert_eq(
+    @check_environment.assess_pushdown_candidate(order, Limit, [], _ => None),
+    KeepResidual(OperationUndeclared),
+  )
+  assert_eq(
+    @check_environment.assess_pushdown_candidate(limit, Limit, [], _ => None),
+    IncludeCandidate,
+  )
+  assert_eq(
+    @check_environment.assess_pushdown_candidate(limit, OrderBy, ["Id"], _ => {
+      Some(true)
+    }),
+    KeepResidual(OperationUndeclared),
+  )
+}
+
+///|
+test "a residual ordered operation stops limit assessment before another provider call" {
+  let declaration = pushdown_candidate_fixture(
+    @json.parse("[\"order_by\",\"limit\"]"),
+  )
+  let wire =
+    #|[{"time_series":{"start":"2000-01-01T00:00:00.000Z","end":"2000-01-01T00:00:00.010Z","step":1},"as":"grid"},{"sort":[{"time":"desc"}]},{"take":1}]
+  let input = @source.parse_json(
+    wire,
+    { max_input_bytes: 1024, max_nodes: 128, max_depth: 16, },
+    source_path="sort-take.aql",
+  ).unwrap()
+  let cursor = @decode.admit(input, {
+    max_nodes: 128,
+    max_depth: 16,
+    max_string_bytes: 128,
+    max_total_string_bytes: 1024,
+  }).unwrap()
+  let pipeline = match
+    @pipeline.check_carriers(cursor, [], None, None, {
+      max_steps: 10,
+      max_work: 10000,
+      max_text_bytes: 1024,
+      max_nodes: 128,
+      max_tokens: 128,
+      max_depth: 16,
+    }) {
+    Ok(pipeline) => pipeline
+    Err(issue) => {
+      debug_inspect(issue.kind, content="checked ordered prefix")
+      fail("ordered prefix fixture could not be checked")
+    }
+  }
+  let operations : Array[@planning.PushdownRequirement] = [
+    OrderKeys(@pipeline.sort_order(pipeline, 1).unwrap()),
+    LimitRows(
+      count=1L,
+      offset=0L,
+      order=@pipeline.take_order(pipeline, 2).unwrap(),
+    ),
+  ]
+  let mut calls = 0
+  let capability : @planning.SourcePushdownCapability = {
+    declaration,
+    assess: operation => {
+      calls += 1
+      match operation {
+        OrderKeys(_) => Residual(SemanticMismatch)
+        _ => Exact
+      }
+    },
+  }
+  assert_eq(@planning.assess_source_pushdown(Some(capability), operations[:]), [
+    @check_environment.Residual(SemanticMismatch),
+    @check_environment.Residual(EarlierResidual),
+  ])
+  assert_eq(calls, 1)
+  let exact : @planning.SourcePushdownCapability = {
+    ..capability,
+    assess: _ => {
+      calls += 1
+      Exact
+    },
+  }
+  assert_eq(@planning.assess_source_pushdown(Some(exact), operations[:]), [
+    @check_environment.Exact,
+    @check_environment.Exact,
+  ])
+  assert_eq(calls, 3)
+}
+
+///|
 test "pushdown shortlisting requires the checked operation declaration" {
   let source = pushdown_candidate_fixture(@json.parse("[\"filter\"]"))
   assert_true(source is Some(_))

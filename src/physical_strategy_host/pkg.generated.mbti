@@ -478,6 +478,8 @@ pub fn captured_task_asof_search_at(CapturedDAG, Int32, Int32) -> (Int32, Int64)
 
 pub fn captured_task_asof_search_count(CapturedDAG, Int32) -> Int32?
 
+pub fn captured_task_backing_reclaimable(CapturedDAG, Int32) -> Bool
+
 pub fn captured_task_boundary_cleanup_issue(CapturedDAG) -> @physical_resources.LedgerIssue?
 
 pub fn captured_task_boundary_cleanup_pending(CapturedDAG) -> Bool
