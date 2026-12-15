@@ -2174,20 +2174,6 @@ function bindInstalledCheckpointConnection(mode: 'local' | 'remote', admits: (pr
 
 type InstalledObservation = ReturnType<typeof installHostObservation>;
 
-function bindInstalledResultObservation(preparation: EmbeddedHostPreparation, observation: InstalledObservation):
-    Pick<InProcessInstall, 'captureResultObservation' | 'captureResultOperation'> {
-  if (observation === undefined) return {};
-  return {
-    captureResultObservation(ref) {
-      if (!observation.canMeasureResources()) return undefined;
-      const readUsage = preparation.managedComputeUsageReader(ref);
-      if (readUsage === undefined) return undefined;
-      return captureManagedRunObservation(observation, ref, readUsage);
-    },
-    captureResultOperation: () => observation.captureCurrentOperation(),
-  };
-}
-
 function observeInstalledRunFact(moon: Parameters<typeof issueInstalledRunObservationKey>[0],
     observation: NonNullable<InstalledObservation>, ref: WireRunRef,
     facts: Parameters<typeof issueInstalledRunObservationKey>[1]) {
@@ -3365,18 +3351,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     clientProgramPreparationReferences = {owner: prepare, retire: prepare.retireReferences};
     return owner;
   }
-  function resultReadSettings() {
-    const resultReadLimits = localResourceResultReadLimits(moon, requestMemory);
-    // The installed read policy also bounds the serializer. Core reserves the
-    // actual schema, row and output constructors on the original Read Request.
-    const limits = Object.freeze({
-      maxWireBytes: Math.min(2147483647, resultReadLimits.maxReadWireBytes),
-      maxNodes: resultReadLimits.maxRowWireBytes,
-      maxDepth: localContractLimits.maxDepth,
-    });
-    const frameLimits = {maxRowBytes: resultReadLimits.maxRowWireBytes, maxDepth: 64, maxFrameBytes: 1024 * 1024};
-    return {resultReadLimits, limits, frameLimits};
-  }
+  const publicationRuntime = moon as unknown as Readonly<{
+    clientBindNodeResultObservation(observation: InstalledObservation,
+      readUsage: EmbeddedHostPreparation['managedComputeUsageReader'],
+      capture: (ref: WireRunRef, readUsage: NonNullable<ReturnType<EmbeddedHostPreparation['managedComputeUsageReader']>>)
+        => ReturnType<typeof captureManagedRunObservation>):
+          Pick<InProcessInstall, 'captureResultObservation' | 'captureResultOperation'>;
+    clientBindNodeValuesJournalClose(journal: SelectedHostJournal, mockKey: () => Uint8Array | undefined): () => Promise<void>;
+    clientNodeResultReadSettings(maxReadWireBytes: number, maxRowWireBytes: number, maxDepth: number,
+      maxObjectBytes: number, physicalReadWindow: number): Readonly<{
+      limits: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
+      frameLimits: Readonly<{maxRowBytes: number; maxDepth: number; maxFrameBytes: number}>;
+      payloadLimits: Readonly<{maxFileBytes: number; maxReadBytes: number; windowBytes: number}>;
+    }>;
+  }>;
   function directSourceOccurrence(prepared: object, index: number): AcquisitionOccurrence {
     if (typeof moon.clientProgramDirectSourceCoordinates !== 'function') {
       throw clientOperationError('NodeManagedRunRuntimeUnavailable');
@@ -4058,7 +4046,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const {check} = checkForConnection(hostConnection, authorization, observation);
       const {plan, staticEffectExplanation} = installStaticOperations(hostConnection,
         readAuthorization.staticPlanImmediate, {kind: 'configured'});
-      const {resultReadLimits} = resultReadSettings();
+      const resultReadLimits = localResourceResultReadLimits(moon, requestMemory);
       const signing = authorization != null && hasInstalledCheckpointSettings(authorization)
         ? admitInstalledCheckpointSettings(authorization, principalId) : undefined;
       const actors = signing?.roles;
@@ -4177,7 +4165,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       realizationKey: sourceProfile?.realizationKey ?? REALIZATION_KEY, environmentCid: evidenceCid,
     });
     const authorizedScope = (request: HostConnectionInput) => hostConnection(request) ? scope : undefined;
-    const {resultReadLimits, limits, frameLimits} = resultReadSettings();
+    const resultReadLimits = localResourceResultReadLimits(moon, requestMemory);
+    const {limits, frameLimits, payloadLimits} = publicationRuntime.clientNodeResultReadSettings(
+      resultReadLimits.maxReadWireBytes, resultReadLimits.maxRowWireBytes, localContractLimits.maxDepth,
+      hostResultStorePolicy.maxObjectBytes, physicalContentReadWindowBytes);
     async function openCanonicalPublisher() {
       if (projectCanonicalPublisher !== undefined) return projectCanonicalPublisher;
       const opened = await installation.openPublisher();
@@ -4258,14 +4249,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       bindOwnedRequest: preparation.bindSourceRequest,
       maxRowBytes: resultReadLimits.maxRowWireBytes,
     };
-    const closeCanonicalJournal = selectedJournalOwner.closeValuesJournal?.bind(selectedJournalOwner);
-    if (closeCanonicalJournal === undefined) throw clientOperationError('HostJournalPreparationUnavailable');
-    async function closeValuesJournal() {
-      if ((await closeCanonicalJournal!()).pending) {
-        throw clientOperationError('InstalledHostJournalCleanupPending');
-      }
-      mockAccount?.evidenceKey.key.fill(0);
-    }
+    const closeValuesJournal = publicationRuntime.clientBindNodeValuesJournalClose(
+      selectedJournalOwner, () => mockAccount?.evidenceKey.key);
     type EffectRetirementPage = Readonly<{holdings: readonly string[]; next: string | undefined}>;
     type EffectRetirementOwner = Readonly<{token: string; anchor_identity: string}>;
     type RetireEffectPage = (holdings: readonly string[], drainedOwner?: EffectRetirementOwner) => Promise<void>;
@@ -4355,13 +4340,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         captureStorage.withKey, assertCurrent, claim, resumption),
         retireComputationSources: () => queueSourceCaptureRetirement(ref)};
     }
-    const modelRawSelected = persistModelOriginals !== undefined ||
-      [...modelProviders.values()].some(provider => provider.rawCaptureSelection !== undefined);
-    const publicationEvidence = privateEvidenceKey !== undefined || modelRawSelected
-      ? await withModelEvidenceKey(({key}) => local.publisher.bindPrivateEvidence(key)) : undefined;
-    let effectPrivateEvidence = publicationEvidence === undefined ? undefined : Promise.resolve(publicationEvidence);
-    const prepareEffectPrivateEvidence = () => effectPrivateEvidence ??= withCheckpointEvidenceKey(
-      ({key}) => local.publisher.bindPrivateEvidence(key));
+    type PublicationEvidence = ReturnType<typeof local.publisher.bindPrivateEvidence>;
+    const evidenceRuntime = moon as unknown as Readonly<{
+      clientOwnNodePublicationEvidence(providers: typeof modelProviders, explicitKey: boolean,
+        persist: typeof persistModelOriginals, open: () => Promise<PublicationEvidence>): Promise<object>;
+      clientBorrowNodePublicationEvidence(owner: object, open: () => Promise<PublicationEvidence>): Promise<PublicationEvidence>;
+      clientNodeStartupPublicationEvidence(owner: object): PublicationEvidence | undefined;
+      clientNodeModelPublicationEvidence(owner: object): PublicationEvidence | undefined;
+      clientRecoverNodePublicationEvidence(owner: object, recoveryRequired: () => boolean,
+        initialize: (evidence: PublicationEvidence) => Promise<unknown>): Promise<void>;
+    }>;
+    const evidenceOwner = await evidenceRuntime.clientOwnNodePublicationEvidence(
+      modelProviders, privateEvidenceKey !== undefined, persistModelOriginals,
+      () => withModelEvidenceKey(({key}) => local.publisher.bindPrivateEvidence(key)));
+    const publicationEvidence = evidenceRuntime.clientNodeStartupPublicationEvidence(evidenceOwner);
+    const prepareEffectPrivateEvidence = () => evidenceRuntime.clientBorrowNodePublicationEvidence(evidenceOwner,
+      () => withCheckpointEvidenceKey(({key}) => local.publisher.bindPrivateEvidence(key)));
     const borrowCapturedContentStore = async () => {
       const raw = await prepareEffectPrivateEvidence();
       return {...local.publisher.view, ...await raw.capturedContent()};
@@ -4449,10 +4443,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
       }
     }
-    if (publicationEvidence !== undefined && local.publisher.privateEvidenceRecoveryRequired()) {
-      await publicationEvidence.initialize();
-    }
-    if (persistModelOriginals !== undefined) await persistModelOriginals(publicationEvidence!);
+    await evidenceRuntime.clientRecoverNodePublicationEvidence(evidenceOwner,
+      local.publisher.privateEvidenceRecoveryRequired, evidence => evidence.initialize());
     const keyedJournal = local.journal.bindKeyedSourceJournal(BigInt(resultReadLimits.maxReadWireBytes));
     const workspace = preparation.resultReadWorkspace(moon);
     const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;
@@ -4578,7 +4570,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const models = await installNodeModelContinuation({moon, control,
         storeAuthorityCid: originalStoreAuthorityCid, ...scope, now, observe: diagnostic,
         observation, inferEvidence: evidenceConfiguration, modelActivation: {
-          modelContext, rawStore: modelRawSelected ? publicationEvidence : undefined,
+          modelContext, rawStore: evidenceRuntime.clientNodeModelPublicationEvidence(evidenceOwner),
           assertCurrent() {
             current();
             local.publisher.authorityInScope();
@@ -8760,7 +8752,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         () => dispatch.cancel(ref), () => queueSourceCaptureRetirement(ref),
         pending => launchApprovedEffect(pending, connection));
     }
-    const resultObservation = bindInstalledResultObservation(preparation, observation);
+    const resultObservation = publicationRuntime.clientBindNodeResultObservation(observation,
+      ref => preparation.managedComputeUsageReader(ref),
+      (ref, readUsage) => captureManagedRunObservation(observation, ref, readUsage));
     const hostOperations = {
       ...connectionPorts,
       captureResultObservation: resultObservation.captureResultObservation,
@@ -8881,8 +8875,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       deliverResult: installNodeValuesResultDelivery({
         publication, authorization: selectedAuthorization, now,
         prepareReader: local.publisher.preparePayloadReader, workspace, limits, frameLimits,
-        payloadLimits: {maxFileBytes: hostResultStorePolicy.maxObjectBytes, maxReadBytes: hostResultStorePolicy.maxObjectBytes,
-          windowBytes: Math.min(physicalContentReadWindowBytes, limits.maxWireBytes)},
+        payloadLimits,
       }),
       observe: diagnostic,
     } satisfies HttpHost['hostOperations'];
