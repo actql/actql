@@ -100,13 +100,14 @@ export function installNodeValuesDeliveryAttempt({inspect, read, authorization, 
     bytes => workspace.metadata(request, bytes), failure => workspace.close(request, failure));
 }
 
-type DescribeResult = <Value>(live: () => void, authorize: () => unknown, begin: () => void,
-  read: () => string, decode: (wire: string) => Value, close: (failure: unknown) => void) =>
-  Promise<Readonly<{value: Value} | {failure: unknown}>>;
+type DescribeSavedResult = (input: DescriptionRequest, signal: AbortSignal | undefined,
+  authorize: (request: DescriptionRequest) => Promise<boolean>, begin: (request: DescriptionRequest) => void,
+  read: (request: DescriptionRequest) => string,
+  close: (request: DescriptionRequest, failure: unknown) => void) => ReturnType<typeof describeAuthorizedResult>;
 
 export function installNodeValuesResultDescription({describe, read, authorization, now, limits,
   maximumBytes, workspace}: Readonly<{
-  describe: DescribeResult;
+  describe: DescribeSavedResult;
   read: DescriptionRead;
   authorization: Pick<ResultAuthorization, 'result'>;
   now(): string;
@@ -114,17 +115,11 @@ export function installNodeValuesResultDescription({describe, read, authorizatio
   maximumBytes: number;
   workspace: ResultReadWorkspace;
 }>): (request: DescriptionRequest, signal?: AbortSignal) => ReturnType<typeof describeAuthorizedResult> {
-  return async (input, signal) => {
-    const request = Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})});
-    const result = await describe<Awaited<ReturnType<typeof describeAuthorizedResult>>>(
-      () => signal?.throwIfAborted(), () => authorization.result(request, request),
-      () => workspace.begin(request),
-      () => read(request.indexKey, () => signal?.aborted === true, bindNodeJournalReadFunding(workspace, request),
-        request, limits, maximumBytes, now, () => signal?.reason),
-      JSON.parse, failure => workspace.close(request, failure));
-    if ('failure' in result) throw result.failure;
-    return result.value;
-  };
+  return (input, signal) => describe(input, signal,
+    request => authorization.result(request, request), request => workspace.begin(request),
+    request => read(request.indexKey, () => signal?.aborted === true, bindNodeJournalReadFunding(workspace, request),
+      request, limits, maximumBytes, now, () => signal?.reason),
+    (request, failure) => workspace.close(request, failure));
 }
 
 type SavedDeliveryRequest = Parameters<NodeResultDelivery>[0];

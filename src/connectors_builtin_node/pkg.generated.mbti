@@ -717,6 +717,8 @@ pub fn client_node_combined_relation_sample_start_selection(@run_publication_hos
 
 pub fn client_node_decider_request(@run_publication_host.PreparedClientProgram, String, String, @run_publication_host.ClientSubmittedIntent) -> @run_publication_host.ClientRequestIdentity?
 
+pub fn client_node_describe_installed_values_result(ExplorerHostValue, ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue) -> Unit, (ExplorerHostValue) -> String, (ExplorerHostValue, @journal.HostError) -> Unit) -> @js_async.Promise[ExplorerHostValue]
+
 pub fn client_node_describe_result(() -> Unit, () -> @js_async.Promise[ExplorerHostValue], () -> Unit, () -> String, (String) -> ExplorerHostValue, (@journal.HostError) -> Unit) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_effect_capture_model_journal_original(@run_publication_host.ClientEffectCaptureOriginal, @run_publication_host.ClientCompiledRun) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?

@@ -3353,6 +3353,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
   const publicationRuntime = moon as unknown as Readonly<{
     clientNodeInspectValuesDeliveryAttempt: Parameters<typeof installNodeValuesDeliveryAttempt>[0]['inspect'];
+    clientNodeDescribeInstalledValuesResult: Parameters<typeof installNodeValuesResultDescription>[0]['describe'];
     clientSelectNodeEffectResultPolicy(prepared: unknown, modelSelected: () => boolean,
       policy: ReturnType<EffectResultPolicy>): ReturnType<EffectResultPolicy>;
     clientPrepareNodeEffectPublication<Selected, Original, Capacity>(reserve: () => Capacity, select: () => Selected,
@@ -8864,7 +8865,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         throw outcome.failure;
       },
       describeResult: installNodeValuesResultDescription({
-        describe: moon.clientNodeDescribeResult,
+        describe: publicationRuntime.clientNodeDescribeInstalledValuesResult,
         read: publication.describeResultWire, authorization: selectedAuthorization, now, limits,
         maximumBytes: localOutputLimits.maxWireBytes, workspace,
       }),

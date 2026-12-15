@@ -26,7 +26,7 @@ extern "js" fn node_delivery_attempt_cancelled(
 extern "js" fn node_delivery_attempt_wire_bytes(wire : String) -> Int32 = "wire => Buffer.byteLength(wire)"
 
 ///|
-extern "js" fn decode_node_delivery_attempt(wire : String) -> ExplorerHostValue = "wire => JSON.parse(wire)"
+extern "js" fn decode_node_result_read(wire : String) -> ExplorerHostValue = "wire => JSON.parse(wire)"
 
 ///|
 extern "js" fn complete_node_result_read(
@@ -80,7 +80,7 @@ pub fn client_node_inspect_values_delivery_attempt(
           })
           live()
           fund_wire(node_delivery_attempt_wire_bytes(wire))
-          decode_node_delivery_attempt(wire)
+          decode_node_result_read(wire)
         })
       },
       close: failure => {

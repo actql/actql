@@ -1,10 +1,10 @@
 ///|
-extern "js" fn snapshot_node_values_delivery_request(
+extern "js" fn snapshot_node_values_result_read_request(
   input : ExplorerHostValue,
 ) -> ExplorerHostValue = "input => Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})})"
 
 ///|
-extern "js" fn node_values_delivery_request_live(
+extern "js" fn node_values_result_request_live(
   signal : ExplorerHostValue,
 ) -> Unit = "signal => { signal?.throwIfAborted(); }"
 
@@ -26,7 +26,9 @@ pub fn client_node_run_values_result_delivery(
 ) -> @js_async.Promise[ExplorerHostValue] {
   let pending = @js_async.Promise::from_async(() => {
     let request = match
-      @node_journal.attempt(() => snapshot_node_values_delivery_request(input)) {
+      @node_journal.attempt(() => {
+        snapshot_node_values_result_read_request(input)
+      }) {
       Ok(value) => value
       Err(cause) => return Err(cause)
     }
@@ -35,7 +37,7 @@ pub fn client_node_run_values_result_delivery(
       @node_journal.HostError,
     ] = {
       live: () => {
-        @node_journal.attempt(() => node_values_delivery_request_live(signal))
+        @node_journal.attempt(() => node_values_result_request_live(signal))
       },
       authorize: () => {
         explorer_await(() => authorize(request), "ResultAccessDenied").map(
@@ -210,5 +212,59 @@ pub fn client_keep_node_values_result_delivery_cleanup(
         Err(cause) => refuse_node_result_read(cause)
       }
     })
+  })
+}
+
+///|
+#export_name("clientNodeDescribeInstalledValuesResult")
+pub fn client_node_describe_installed_values_result(
+  input : ExplorerHostValue,
+  signal : ExplorerHostValue,
+  authorize : (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue],
+  begin : (ExplorerHostValue) -> Unit,
+  read : (ExplorerHostValue) -> String,
+  close : (ExplorerHostValue, @node_journal.HostError) -> Unit,
+) -> @js_async.Promise[ExplorerHostValue] {
+  let pending = @js_async.Promise::from_async(() => {
+    let request = match
+      @node_journal.attempt(() => {
+        snapshot_node_values_result_read_request(input)
+      }) {
+      Ok(value) => value
+      Err(cause) => return Err(cause)
+    }
+    let live = () => node_values_result_request_live(signal)
+    let ports : @publication_host.ClientResultReadPorts[
+      ExplorerHostValue,
+      @node_journal.HostError,
+    ] = {
+      live: () => @node_journal.attempt(live),
+      authorize: () => {
+        explorer_await(() => authorize(request), "ResultAccessDenied").map(
+          explorer_result_authorized,
+        )
+      },
+      begin: () => @node_journal.attempt(() => begin(request)),
+      read: () => {
+        @node_journal.attempt(() => {
+          let wire = read(request)
+          live()
+          decode_node_result_read(wire)
+        })
+      },
+      close: failure => {
+        @node_journal.attempt(() => {
+          close(request, failure.unwrap_or_else(explorer_read_absent_error))
+        })
+      },
+      denied: () => @node_journal.coded_error("ResultAccessDenied"),
+    }
+    @publication_host.client_read_result(ports)
+  })
+  complete_node_result_read(pending, result => {
+    match result {
+      Ok(value) => value
+      Err(cause) => refuse_node_result_read(cause)
+    }
   })
 }
