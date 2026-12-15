@@ -36,6 +36,7 @@ fn scored_snapshot_context() -> @query_program.Context raise @check.EnvironmentF
     ..pair_context(),
     program_id: "fixture.scored_catalog",
     source_catalog: Some(catalog),
+    query_only_source: _ => false,
     inputs: [
       {
         relation: [{ value: "l", quoted: false, }],

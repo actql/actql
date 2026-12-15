@@ -14,6 +14,7 @@ pub fn capture_duckdb_ordered_source(
   max_entries : Int32,
   max_name_bytes : Int32,
   live : () -> Bool,
+  registration~ : String? = None,
 ) -> Result[@query.CapturedInputSource, @query.CapturedSourceIssue] {
   let sequence = @execution.completion_preparation_sequence(generated)
   let target = @pipeline.Step(query.take_step)
@@ -83,5 +84,9 @@ pub fn capture_duckdb_ordered_source(
         None
       }
     },
+    pushdown=registration.map(name => {
+      registration: name,
+      steps: query.pushdown_steps,
+    }),
   ).bind(port => @query.capture_verified_ordered_source(port, receipt))
 }

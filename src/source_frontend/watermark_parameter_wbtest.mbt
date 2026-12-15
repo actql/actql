@@ -39,6 +39,7 @@ fn watermark_parameter_context(declaration_text : String) -> @query.Context {
     ),
     input_schemas: [],
     source_catalog: None,
+    query_only_source: _ => false,
     model_tasks: None,
     calendar_profile: None,
     inputs: [

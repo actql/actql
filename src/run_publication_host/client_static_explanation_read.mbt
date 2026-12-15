@@ -12,6 +12,7 @@ pub(all) struct ClientStaticExplanationFacets {
   plan : String?
   facts : String?
   context : String?
+  source_pushdown : String?
 }
 
 ///|
@@ -135,6 +136,7 @@ fn[Cause] project_static_explanation(
   let context_key = "{\"context\":"
   let facts_key = ",\"facts\":"
   let plan_key = ",\"plan\":"
+  let pushdown_key = ",\"source_pushdown\":"
   let version = ",\"version\":\"actql-static-explanation/0.1\"}"
   guard facets.plan is Some(plan) &&
     facets.facts is Some(facts) &&
@@ -152,12 +154,23 @@ fn[Cause] project_static_explanation(
     }
     remaining -= size
   }
+  let pushdown = match facets.source_pushdown {
+    None => ""
+    Some(wire) => {
+      guard @scalar.utf8_length_within(wire, remaining - pushdown_key.length())
+        is Some(_) else {
+        return Err(StaticExplanationReadLimit)
+      }
+      pushdown_key + wire
+    }
+  }
   let wire = context_key +
     context +
     facts_key +
     facts +
     plan_key +
     plan +
+    pushdown +
     version
   let source = match
     @source.parse_json_bytes_preserving(@utf8.encode(wire), {
@@ -183,7 +196,8 @@ fn[Cause] project_static_explanation(
     @canonical.object_field(view, "facts") is Some(original_facts) &&
     @canonical.object_field(view, "context") is Some(original_context) &&
     @canonical.object_field(original_context, "binding") is Some(binding) &&
-    static_explanation_matches(selected, original_facts, binding) else {
+    static_explanation_matches(selected, original_facts, binding) &&
+    static_explanation_pushdown_matches(view, original_facts) else {
     return Err(StaticExplanationEncodingRejected)
   }
   let debug = static_explanation_text(selected, "version") ==
@@ -192,6 +206,28 @@ fn[Cause] project_static_explanation(
     @canonical.object_field(capabilities, "debug_entry")
     is Some(@canonical.Bool(true))
   Ok((wire, debug))
+}
+
+///|
+fn static_explanation_pushdown_matches(
+  view : @canonical.CanonicalValue,
+  facts : @canonical.CanonicalValue,
+) -> Bool {
+  guard @canonical.object_field(view, "source_pushdown") is Some(pushdown) else {
+    return true
+  }
+  guard @canonical.object_field(facts, "steps") is Some(Array(steps)) else {
+    return false
+  }
+  let original_steps : Set[String] = Set([])
+  for index in 0..<@canonical.array_count(steps) {
+    let step = @canonical.array_at(steps, index).unwrap()
+    guard static_explanation_text(step, "step_id") is Some(id) else {
+      return false
+    }
+    original_steps.insert(id)
+  }
+  explanation_pushdown_steps_match(pushdown, id => original_steps.contains(id))
 }
 
 ///|

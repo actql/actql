@@ -9,6 +9,7 @@ pub struct NativeSourceOrder {
   count : Int64
   offset : Int64
   take_step : Int32
+  pushdown_steps : ArrayView[@environment.SourcePushdownStepDecision]
   source : @sourcequery.SourceAcquisition
   owner : @lower.BoundPrepared
 }
@@ -119,6 +120,7 @@ pub fn compile_native_source_order(
     count,
     offset,
     take_step,
+    pushdown_steps: @planning.checked_source_pushdown_steps(assessment)[:],
     source,
     owner,
   })
