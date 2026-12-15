@@ -48,12 +48,7 @@ fn client_local_capacity_plan(
   meter_unbounded_inner_join~ : Bool = false,
 ) -> ClientLocalCapacityPlan {
   let ordinary_inventory = if scalar_values {
-    client_local_schema_proof_inventory(
-      sequences,
-      graph~,
-      graph_offset~,
-      meter_unbounded_inner_join~,
-    )
+    client_local_schema_proof_inventory(sequences, graph~, graph_offset~)
   } else {
     None
   }
@@ -65,7 +60,6 @@ fn client_local_capacity_plan(
           sequences,
           graph~,
           graph_offset~,
-          meter_unbounded_inner_join~,
           closed_carriers=true,
         )
       } else {
@@ -80,7 +74,6 @@ fn client_local_capacity_plan(
           sequences,
           graph~,
           graph_offset~,
-          meter_unbounded_inner_join~,
           scalar_only=false,
           leaf_only=true,
           content~,
@@ -97,7 +90,6 @@ fn client_local_capacity_plan(
           sequences,
           graph~,
           graph_offset~,
-          meter_unbounded_inner_join~,
           scalar_only=false,
           leaf_only=true,
           closed_carriers=true,
@@ -113,25 +105,17 @@ fn client_local_capacity_plan(
         sequences,
         graph~,
         graph_offset~,
-        meter_unbounded_inner_join~,
         scalar_only=false,
       )
   }
   let dispatch_bounds = client_local_dispatch_bounds(dispatch_inventory, graph)
   let admitted_rows = max_rows
-  let meters_inner_join = meter_unbounded_inner_join &&
-    !(dispatch_inventory is Some({ closed_rows: Some(_), .. }))
-  let max_rows = match dispatch_inventory {
-    Some({ closed_rows: Some(bound), .. }) =>
-      Int32::min(max_rows, Int32::max(1, bound))
-    _ if meters_inner_join =>
-      // The existing byte policy also bounds every materialized row. Keep
-      // it as an execution ceiling, never a reservation for all the rows.
-      client_local_materialized_row_ceiling(client_local_resource_policy()).unwrap_or(
-        max_rows,
-      )
-    _ => max_rows
-  }
+  let meters_inner_join = meter_unbounded_inner_join
+  let max_rows = client_local_capacity_execution_rows(
+    admitted_rows,
+    meters_inner_join,
+    dispatch_inventory.bind(value => value.closed_rows),
+  )
   let scalar_demand = match inventory {
     Some(proof) => client_local_scalar_demand(proof, max_rows)
     None => None
@@ -568,6 +552,26 @@ fn client_local_capacity_plan(
 }
 
 ///|
+fn client_local_capacity_execution_rows(
+  admitted_rows : Int32,
+  meters_inner_join : Bool,
+  closed_rows : Int32?,
+) -> Int32 {
+  // A finite worst case may narrow the evaluator's ceiling and node proof.
+  // Runtime admission still reserves only what the operator actually uses.
+  let ceiling = if meters_inner_join {
+    client_local_materialized_row_ceiling(client_local_resource_policy()).unwrap_or(
+      admitted_rows,
+    )
+  } else {
+    admitted_rows
+  }
+  closed_rows
+  .map(bound => Int32::min(ceiling, Int32::max(1, bound)))
+  .unwrap_or(ceiling)
+}
+
+///|
 fn client_local_capacity_plan_matches(
   plan : ClientLocalCapacityPlan,
   sequences : Array[@execution.GeneratedSequence],
@@ -669,7 +673,12 @@ fn client_local_capacity_plan_matches(
     return false
   }
   if plan.demand_inventory is Some({ closed_rows: Some(bound), .. }) &&
-    plan.execution.rows.max_rows != Int32::min(max_rows, Int32::max(1, bound)) {
+    plan.execution.rows.max_rows !=
+    client_local_capacity_execution_rows(
+      max_rows,
+      plan.meters_inner_join,
+      Some(bound),
+    ) {
     return false
   }
   for index, sequence in sequences {

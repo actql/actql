@@ -75,7 +75,6 @@ fn client_local_schema_proof_inventory(
   effect_sources~ : @strategy.CheckedEffectComputationDAG? = None,
   closed_carriers~ : Bool = false,
   content~ : ClientInstalledEffectContentPreparation? = None,
-  meter_unbounded_inner_join~ : Bool = false,
 ) -> ClientLocalSchemaProofInventory? {
   if sequences.is_empty() || max_work < 1 || sequences.length() > max_work {
     return None
@@ -281,11 +280,7 @@ fn client_local_schema_proof_inventory(
         }
       }
       let bound = if known {
-        @lower.node_row_count_bound(
-          node,
-          input_rows,
-          meter_unbounded_inner_join~,
-        )
+        @lower.node_row_count_bound(node, input_rows)
       } else {
         @lower.node_input_independent_row_count_bound(node)
       }
