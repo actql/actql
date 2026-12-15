@@ -12,6 +12,7 @@ struct NativeClientSourceWork {
   capture_completed_at : String
   current_authorization : () -> Bool
   original_current : (() -> Result[Unit, NativeClientSourceWorkIssue])?
+  original_entry : NativeLocalResidentSourceEntry?
   local_normalization : (
     @host.PreparedClientProgram,
     @host.ClientLocalNormalization,
@@ -353,6 +354,7 @@ fn open_native_client_source_compute_owner(
         capture_completed_at: current_time(),
         current_authorization,
         original_current,
+        original_entry: None,
         local_normalization: None,
       })
     Err((issue, cleanup)) => Err(Open(issue, cleanup))
@@ -520,7 +522,9 @@ pub fn NativeClientSourceWork::prepare_result_export(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  self.owner.prepare_result_export(limits, result~).map_err(issue => Work(issue))
+  self.owner
+  .prepare_result_export(limits, result~)
+  .map_err(issue => Work(issue))
 }
 
 ///|

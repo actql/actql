@@ -184,6 +184,7 @@ pub fn NativeLocalResidentSourceEntry::open(
     original_current=Some(current),
   ).map(work => {
     ..work,
+    original_entry: Some(self),
     local_normalization: Some((self.prepared, self.normalization)),
   })
 }
