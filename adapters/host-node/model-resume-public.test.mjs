@@ -937,7 +937,7 @@ for (const transport of ['local', 'https']) {
 
   test(`public Model ${transport}: expired Checkpoint cannot cause a provider send after restart`, async t => {
     const f = await fixture(t, {transport, checkpointTtlMs: 1000});
-    const waiting = f.phase('wait');
+    const waiting = f.phase('wait', {checkpointNowMs: Date.now()});
     const {checkpointCid, checkpointId} = waiting.summary;
     const retainedReview = () => {
       const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
@@ -955,8 +955,8 @@ for (const transport of ['local', 'https']) {
     assert.ok(before.ciphertext.bytes > 0);
     assert.deepEqual({...before.capacity}, {bytes: before.ciphertext.bytes, objects: 1});
     assert.equal(before.marker, undefined);
-    await pause(1100);
-    const replay = f.phase('probe-expired-review');
+    const checkpointNowMs = Date.parse(waiting.summary.expiresAt) + 1;
+    const replay = f.phase('probe-expired-review', {checkpointNowMs});
     assertSameRun(waiting, replay);
     assert.equal(replay.status, 'cancelled');
     assertSends(f, []);

@@ -18,6 +18,7 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {inspect} from 'node:util';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {mock} from 'node:test';
 import {cancelPausedModelRun} from './model-custody-fixture.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 type FixtureArguments = {
@@ -27,7 +28,7 @@ type FixtureArguments = {
   root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   projectFiles?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
-  checkpointTtlMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
+  checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
@@ -73,6 +74,10 @@ type TelemetryContext = {context: typeof import('@opentelemetry/api').context;
   manager: import('@opentelemetry/api').ContextManager; parent: import('@opentelemetry/api').Context};
 
 const options = JSON.parse(readFileSync(0, 'utf8')) as FixtureArguments;
+const wallClockNow = Date.now.bind(Date);
+if (options.checkpointNowMs !== undefined) {
+  mock.timers.enable({apis: ['Date'], now: options.checkpointNowMs});
+}
 let sourceCaptureFilesOpened = 0;
 const modelEvidenceOpenNames: string[] = [];
 const probeLegacySourceRead = options.phase === 'legacy-source-read';
@@ -805,7 +810,7 @@ async function assertSeparateReviewDisclosure(summary: CheckpointSummary) {
     await assert.rejects(metadata.reviewCheckpoint(summary), {code: 'CheckpointReviewDenied'});
   } finally { await metadata.close(); }
 }
-const deadline = Date.now() + 20_000;
+const deadline = wallClockNow() + 20_000;
 async function until<T>(check: () => T | Promise<T>, {allowFailed = false} = {}): Promise<NonNullable<T>> {
   do {
     const value = await check();
@@ -814,7 +819,7 @@ async function until<T>(check: () => T | Promise<T>, {allowFailed = false} = {})
       throw new Error(`Unexpected failed Run: ${JSON.stringify(observations)}`);
     }
     await new Promise(resolve => setTimeout(resolve, 20));
-  } while (Date.now() < deadline);
+  } while (wallClockNow() < deadline);
   throw new Error(`PublicModelBoundaryTimeout: ${JSON.stringify(observations.slice(-12))}`);
 }
 async function unknownRunRetained() {
