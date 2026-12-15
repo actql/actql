@@ -2389,6 +2389,7 @@ async function acquiredEffectOwnerFixture(t, phase) {
     const sourceOptions = {moon, preparedEffect: prepared, registry,
       values, fragment, ordered, database: databasePath,
       schema: 'main', table: 'records', sourceAccess,
+      acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
       transportLimits: {maxRows: 100, maxCells: 1000,
         maxTransportBytes: 100000, maxSqlBytes: 10000,
         maxParameters: 10, maxColumns: 10,
@@ -2450,6 +2451,7 @@ async function acquiredEffectOwnerFixture(t, phase) {
       registry, values, fragment, ordered));
     const opened = await sourceProfile.open({...sourceOptions, occurrence, preparedSource, ledger});
     try {
+      assert.equal(opened.acquisition.selection.selectedCandidate, 'nativeQuery');
       assert.equal(opened.setup, undefined);
       assert.equal(moon.clientProgramEffectCapturedSourceMatches(prepared,
         opened.capture.source()), true);

@@ -83,9 +83,8 @@ async function fixture(t, transport, item, cancel) {
     await connection.run(item.singleColumn ? 'CREATE TABLE records(id DOUBLE)'
       : 'CREATE TABLE records(id DOUBLE, amount DOUBLE)');
     if (item.tableRowCount !== undefined) {
-      await connection.run(item.singleColumn ? 'INSERT INTO records SELECT range + ? FROM range(?)'
-        : 'INSERT INTO records SELECT range + 1, 1 FROM range(?)',
-        item.singleColumn ? [item.firstId ?? 1, item.tableRowCount] : [item.tableRowCount]);
+      await connection.run(item.singleColumn ? 'INSERT INTO records SELECT range + 1 FROM range(?)'
+        : 'INSERT INTO records SELECT range + 1, 1 FROM range(?)', [item.tableRowCount]);
     } else {
       for (const row of item.rows) await connection.run(
         'INSERT INTO records VALUES (?, ?)', [row.id, row.amount]);
@@ -404,7 +403,7 @@ test('an installed Source reads every row when SQL omits WHERE',
       if (where === '') assert.ok(commands.every(sql => !/\b(LIMIT|OFFSET)\b/u.test(sql)));
     }
 
-    // The explicit true filter receives all three rows in one Source query.
+    // A tautology also reads all three rows in one Source query.
     const captured = JSON.parse(installedQueryCapacityProgram);
     captured.stages[0].steps[0].filter = {literal: true};
     const before = f.sourceCommands().length;
@@ -415,7 +414,7 @@ test('an installed Source reads every row when SQL omits WHERE',
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     assert.deepEqual(await run.result('answer').all(), [{id: 0}, {id: 1}, {id: 2}]);
     assert.deepEqual(f.sourceCommands().slice(before), [
-      'SELECT "id" AS "id" FROM "main"."records" WHERE ?',
+      'SELECT "amount", "id" FROM "main"."records"',
     ]);
     assert.equal(f.counts().sessions, sessions + 1);
   });
@@ -574,15 +573,12 @@ test('Local installed query capacity follows the selected declaration for 101 ro
 test('Local installed query admits exactly 1000 receipt rows and refuses 1001', {timeout: 60_000}, async t => {
   for (const receiver of ['nativeQuery', 'broadQuery']) {
     for (const extra of [0, 1]) {
-      const count = receiver === 'nativeQuery' ? 500 : 1000;
-      // Native charges both receipts. An extra id of zero appears only in
-      // the validation scan, so the same result would consume one more row.
-      const firstId = receiver === 'nativeQuery' && extra === 1 ? 0 : 1;
+      const count = 1000;
       const acquisitionPriority = receiver === 'nativeQuery'
         ? ['nativeQuery', 'broadQuery'] : ['broadQuery', 'nativeQuery'];
       await t.test(`${receiver} with ${1000 + extra} receipt rows`, async sub => {
         const f = await fixture(sub, 'local',
-          {name: `receipt-${receiver}-${extra}`, tableRowCount: count + extra, firstId,
+          {name: `receipt-${receiver}-${extra}`, tableRowCount: count + extra,
             singleColumn: true, acquisitionPriority}, false);
         const run = await f.client.startSource(installedQueryCapacityProgram, {format: 'json',
           submissionRef: f.client.newSubmission({nonce: `receipt-${receiver}-${extra}`})});
@@ -599,7 +595,8 @@ test('Local installed query admits exactly 1000 receipt rows and refuses 1001', 
           await assert.rejects(run.result('answer').all());
         }
         assert.equal(f.counts().sessions, 1);
-        assert.equal(f.counts().sourceReads, receiver === 'nativeQuery' ? 2 : 1);
+        assert.equal(f.counts().sourceReads, 1);
+        assert.equal(/\bWHERE\b/u.test(f.sourceCommands()[0]), receiver === 'nativeQuery');
       });
     }
   }
