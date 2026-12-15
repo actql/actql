@@ -2124,6 +2124,7 @@ fn collection_request_publication_case(
   actual_request_profile~ : Bool = false,
   giant_elements~ : Int32? = None,
   diagnostic_failure~ : Ref[LocalValuesExecutionIssue?]? = None,
+  compete_for_retention~ : Bool = false,
   check_sample_start~ : Bool = false,
   check_sample_adoption_short~ : Bool = false,
   optional_sample~ : Bool = false,
@@ -3058,6 +3059,29 @@ fn collection_request_publication_case(
     None
   }
   let ledger = parent.ledger
+  let competing_retention : Ref[@resources.CapacityReservation?] = Ref(None)
+  let component_before_execute = if compete_for_retention {
+    Some(() => {
+      if competing_retention.val is None {
+        // Another operation competes for retention after this task starts.
+        // Leave 32 MiB so the checked collection grows before it exhausts
+        // the unchanged 512 MiB policy.
+        let usage = @resources.ledger_usage(ledger)
+        let remaining = @resources.ledger_admission_limits(ledger).retained_bytes -
+          usage.held_bytes -
+          usage.reserved_retention_bytes
+        competing_retention.val = Some(
+          @resources.reserve_capacity(
+            ledger,
+            remaining - 32L * 1024L * 1024L,
+            0L,
+          ).unwrap(),
+        )
+      }
+    })
+  } else {
+    None
+  }
   let sample_failure : Ref[Error?] = Ref(None)
   let sample_ports : Array[String] = []
   let sample_compute : Ref[(Int32, Int32)?] = Ref(None)
@@ -3113,6 +3137,7 @@ fn collection_request_publication_case(
     component_compute_quantum=256,
     on_relation_commit~,
     sample_tasks~,
+    component_before_execute=component_before_execute,
     component_after_commit=Some((operations, task) => {
       if sample_profile is None {
         let visits = Ref(0)
@@ -3185,6 +3210,9 @@ fn collection_request_publication_case(
           }
         }
         assert_true(cleaned)
+        if competing_retention.val is Some(reservation) {
+          @resources.settle_capacity(ledger, reservation).unwrap()
+        }
         @resources.return_preparation_body_borrow(holder).unwrap() |> ignore
         retire_installed_managed_run(run).unwrap()
         assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -3563,6 +3591,14 @@ fn collection_node_snapshot(
       return collection_node_snapshot_failure(task, 1, issue, ledger)
   }
   let parts : Array[String] = []
+  // This mock owns the backing while the checked snapshot uses it. A failed
+  // round trip must drop the chunks before reporting release, just as the
+  // production adapter settles its physical Store on failure.
+  defer (if !released.val {
+    present.val = false
+    parts.clear()
+    released.val = true
+  })
   let mut bytes = 0
   let mut saved = false
   // Consume the selected finite byte stream, including its tail/EOF calls.
@@ -3741,7 +3777,12 @@ fn collection_node_snapshot_failure(
     Configuration(@connector.InvalidLimits) => "Configuration/InvalidLimits"
     ManagedValues(@execution.Admission(@execution.CaptureLimit)) =>
       "ManagedValues/Admission/CaptureLimit"
-    _ => "different checked failure"
+    ExecutionCapacityRefusal(resource, needed, available, policy) =>
+      @debug.to_string((resource, needed, available, policy))
+    _ =>
+      @local_driver.local_managed_failure_cause(issue).unwrap_or(
+        "different checked failure",
+      )
   }
   println(
     "node-component snapshot task=" +
@@ -3766,6 +3807,7 @@ fn collection_node_callback_order(
   first~ : Int32,
   retained_effect~ : @strategy.CapturedEffectRunDAG? = None,
   component_compute_quantum~ : Int32 = 0,
+  component_before_execute~ : (() -> Unit)? = None,
   component_after_compute~ : ((
     @local_driver.LocalManagedDispatchOperations[Int32],
     Int32,
@@ -3976,6 +4018,9 @@ fn collection_node_callback_order(
     }
     if !current() {
       return reject(Fenced)
+    }
+    if component_before_execute is Some(observe) {
+      observe()
     }
     if component_compute_quantum == 0 {
       match (operations.execute)() {
