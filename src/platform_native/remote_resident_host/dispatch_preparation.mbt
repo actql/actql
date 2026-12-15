@@ -17,19 +17,21 @@ fn prepare_resident_compute_dispatch(
   ResidentSourceComputeIssue,
 ] {
   let original_graph = resident_source_owner_graph(prepared)
+  let original_first = @strategy.graph_captured_prefix(original_graph)
+  let original_count = @strategy.graph_task_count(original_graph)
   // A single trusted profile applies uniformly; otherwise each original
   // Compute task must have its own profile, with none silently ignored.
-  if generated.length() != @strategy.graph_task_count(original_graph) ||
+  if generated.length() != original_count ||
     (
       configuration.estimates.length() != 1 &&
-      configuration.estimates.length() !=
-      @strategy.graph_task_count(original_graph) - 1
+      configuration.estimates.length() != original_count - original_first
     ) {
     return Err(UnsupportedGraph)
   }
   let selected : Array[@execution.GeneratedSequence] = []
   let estimates : Array[@standard.DispatchEstimateProfile] = []
-  for task in 1..<@strategy.graph_task_count(graph) {
+  let first = @strategy.graph_captured_prefix(graph)
+  for task in first..<@strategy.graph_task_count(graph) {
     guard @strategy.graph_task_original_index(graph, task) is Some(original) &&
       generated.get(original) is Some(sequence) else {
       return Err(UnsupportedGraph)
@@ -37,7 +39,7 @@ fn prepare_resident_compute_dispatch(
     let estimate = if configuration.estimates.length() == 1 {
       configuration.estimates.get(0)
     } else {
-      configuration.estimates.get(original - 1)
+      configuration.estimates.get(original - original_first)
     }
     guard estimate is Some(profile) else { return Err(UnsupportedGraph) }
     selected.push(sequence)

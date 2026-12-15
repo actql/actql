@@ -136,34 +136,39 @@ pub fn NativeClientSourceWork::prepare_publication(
     @host.client_compiled_run_plan(self.compiled),
   )
   guard results.all(result => {
-      result.scope_cid == scope &&
-      result.computation_contract_cid == computation
-    }) else {
+    result.scope_cid == scope && result.computation_contract_cid == computation
+  }) else {
     return Err(SourceBindingMismatch)
   }
-  let (source_evidence, logical, observation, invocation) = match
-    self.publication_invocation(limits, max_wire_bytes, max_nodes, max_depth) {
-    Ok(values) => values
-    Err(issue) => return Err(Work(issue))
+  let authority = @host.client_request_authority_scope_cid(self.request)
+  let observations = match
+    self.owner.source_publication_observations(
+      authority,
+      self.capture_completed_at,
+      limits,
+    ) {
+    Err(issue) => return Err(Work(Observation(issue)))
+    Ok(value) => value
   }
-  // Both values were issued by the retained acquisition and admitted against
-  // its checked Source above. Read only those existing facts; do not derive a
-  // replacement input identity or weaken Policy from configuration.
-  guard source_publication_text(
-      logical, "logical_relation_cid", max_wire_bytes, max_nodes, max_depth,
-    )
-    is Some(input_cid) &&
-    source_publication_text(
-      observation, "data_policy_cid", max_wire_bytes, max_nodes, max_depth,
-    )
-    is Some(policy_cid) else {
-    return Err(SourceBindingMismatch)
+  let (sources, input_relation_cids, policy_cid, observation, invocation) = match
+    @resident.issue_resident_source_publication_invocation(
+      self.compiled,
+      self.definition,
+      observations,
+      authority,
+      self.capture_started_at,
+      self.capture_completed_at,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Work(Invocation(issue)))
   }
-  let input_relation_cids = [input_cid]
   guard results.all(result => {
-      result.input_relation_cids == input_relation_cids &&
-      result.effective_data_policy_cid == policy_cid
-    }) else {
+    result.input_relation_cids == input_relation_cids &&
+    result.effective_data_policy_cid == policy_cid
+  }) else {
     return Err(SourceBindingMismatch)
   }
   match self.require_current() {
@@ -181,7 +186,7 @@ pub fn NativeClientSourceWork::prepare_publication(
       normalization_journal: normalization,
       binding_names: [],
       binding_digests: [],
-      source_evidence: [source_evidence],
+      source_evidence: sources,
       model_evidence: [],
       barrier_attempt_receipt_cids: [],
       source_advances: [],
@@ -193,31 +198,6 @@ pub fn NativeClientSourceWork::prepare_publication(
     limits,
   )
   .map_err(issue => Publication(issue))
-}
-
-///|
-fn source_publication_text(
-  value : @publication.RunEvidenceValue,
-  field : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> String? {
-  let source = @source.parse_json_bytes_preserving(
-    @utf8.encode(@publication.run_evidence_value_json(value)),
-    { max_input_bytes: max_bytes, max_nodes, max_depth, },
-  ).to_option()
-  source
-  .bind(source => {
-    @decode.admit(source, {
-      max_nodes,
-      max_depth,
-      max_string_bytes: max_bytes,
-      max_total_string_bytes: max_bytes,
-    }).to_option()
-  })
-  .bind(cursor => @decode.open_object(cursor).to_option())
-  .bind(object => epoch_text(object, field))
 }
 
 ///|

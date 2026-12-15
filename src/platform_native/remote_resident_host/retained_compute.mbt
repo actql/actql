@@ -272,9 +272,9 @@ fn open_resident_retained_compute_owned(
   open_resident_captured_compute(
     prepared,
     configuration,
-    None,
+    [],
     ledger,
-    holding,
+    [(0, holding)],
     dispatch_preparation,
     estimates,
     close_borrow,
