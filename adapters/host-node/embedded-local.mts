@@ -579,6 +579,15 @@ type BootstrapRuntime = ManagedRequirementsRuntime & ClosedValuesPreparationCont
   NonNullable<Parameters<typeof selectInstalledProjectProfile>[0]> &
   NonNullable<Parameters<typeof prepareInstalledProjectLocalFiles>[0]> &
   Parameters<typeof createDeclaredFileInstallationInventory>[0]['moon'] & Readonly<{
+    clientNodeHostInitializationFlightsOpen(): object;
+    clientNodeInitializeHostJournal<T>(owner: object, prepare: () => Promise<T>): Promise<T>;
+    clientNodeInitializeHostValues<T>(owner: object, canOpen: boolean, canClose: boolean,
+      matchesRuntime: () => boolean, retainClose: () => undefined, prepare: () => Promise<T>, refuse: () => never): Promise<T>;
+    clientNodeInitializeHostCompute<T>(owner: object, prepare: () => Promise<T>): Promise<T>;
+    clientNodeHostInitializationValuesFlight(owner: object, missing: undefined):
+      ReturnType<OpenCanonicalValuesInstallation> | undefined;
+    clientNodeFinishHostJournalInitialization(owner: object): void;
+    clientNodeFinishHostComputeInitialization(owner: object): void;
     clientNodeInstalledHostProfile(remote: boolean, scopeRef: string, workspace: string, debugOperations: boolean): string;
     clientNodeHostConnectionMatches(principal: string, mode: string, namespace: string, authorityScope: string,
       actor: string, connectionMode: string, connectionOwner: string, hasReference: boolean,
@@ -9133,18 +9142,15 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   let sourceManagedClose: ManagedSourceInstallation['close'] | undefined;
   let computeManaged: ManagedComputeInstallation | undefined;
   let computeManagedClose: ManagedComputeInstallation['close'] | undefined;
-  let computeManagedFlight: Promise<ManagedComputeInstallation> | undefined;
+  let initializationFlights: object | undefined;
   let resultReadWorkspace: ReturnType<typeof createLocalResultReadWorkspace> | undefined;
   let hostJournal: SelectedHostJournal | undefined;
   let hostJournalClose: SelectedHostJournal['close'] | undefined;
   let hostJournalOpenValues: SelectedHostJournal['openCanonicalValuesInstallation'] | undefined;
-  let valuesInstallationFlight: ReturnType<OpenCanonicalValuesInstallation> | undefined;
   let valuesPublication: Awaited<ReturnType<Awaited<ReturnType<OpenCanonicalValuesInstallation>>['openPublisher']>> | undefined;
   let hostJournalCloseValues: SelectedHostJournal['closeValuesJournal'] | undefined;
   let closeSelectedValuesJournal: (() => Promise<Readonly<{pending: boolean}>>) | undefined;
   let hostJournalOwnership: SelectedHostJournal['publicationOwnership'] | undefined;
-  let hostJournalFlight: Promise<SelectedHostJournal> | undefined;
-  let hostJournalOpenAttempted = false;
   let mockAnswers: InstalledMockAnswers | undefined;
   let mockModelProfile: unknown;
   let mockModelProfileRetire: BootstrapRuntime['clientProgramRetireMockProfile'];
@@ -9194,6 +9200,9 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       projectProfile?.retire(moon);
       if (project !== undefined) retireInstalledProjectConfiguration(project, moon);
     }
+    // The original control can still be pending. Its next close must have no
+    // initialization flights to inspect after releasing the runtime.
+    initializationFlights = undefined;
     mockPreparation = projectSourcePreparation = projectProfile = project = moon = referenceRetirement = undefined;
     for (const key of Object.keys(record)) (record as Record<string, unknown>)[key] = undefined;
     // This private installation bag holds backreferences, not canonical DATA.
@@ -9202,45 +9211,20 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     duty?.releaseReferences(record);
     referencesRetired = true;
   }
+  function initializationOwner() {
+    return initializationFlights ??= moon!.clientNodeHostInitializationFlightsOpen();
+  }
   const initialControl = Object.freeze({async close() {
     if (observedClose !== undefined) return observedClose;
-    if (valuesInstallationFlight !== undefined) {try {await valuesInstallationFlight;} catch {}}
+    const valuesFlight = initializationFlights === undefined ? undefined :
+      moon!.clientNodeHostInitializationValuesFlight(initializationFlights, undefined);
+    if (valuesFlight !== undefined) {try {await valuesFlight;} catch {}}
     record.retireUndispatched?.();
     // Dispatch has stopped its actual computation/Effect children. Capture
     // decode custody still needs the original Store open for failed schemas
     // and retained result owners, and SAME live Run capacity before its parent
     // can retire. Never close Store/Journal first to manufacture their ACK.
-    for (const run of record.computeLiveRuns ?? []) {
-      if (run.preparationKind !== 'effect-capture-recovery' || run.closed) continue;
-      if (run.selecting || run.resources === undefined || await run.resources.close() !== true) {
-        throw clientOperationError('EffectCaptureResourceCleanupPending');
-      }
-    }
-    for (const run of record.computeLiveRuns ?? []) {
-      if (run.preparationKind === 'effect-capture-recovery') continue;
-      if (run.contentCleanup !== undefined) {
-        if (await run.contentCleanup.close() !== true || run.contentCleanup.cleanupPending()) {
-          throw clientOperationError('InstalledContentPhysicalCleanupPending');
-        }
-      }
-      if (run.finishRetirement !== undefined) {run.finishRetirement(); continue;}
-      if (run.closed) continue;
-      if (run.preparationKind === 'model-plan' || run.preparationKind === 'serialization-plan' ||
-          run.preparationKind === 'keyed-content-plan' ||
-          run.preparationKind === 'effect-plan' && (run.preparationFunded || run.requestInput !== undefined)) {
-        const finish = preparation.retireManagedComputeRun(run.prepared!);
-        finish?.();
-        continue;
-      }
-      // Dispatch has closed its actual children before this initial duty.
-      // Source-free Runs on either joint Source/Compute or Compute-only
-      // installations retire before their same parent service can close.
-      finishInstalledEffectModelScope(run, true, checked);
-      if (run.value !== undefined) checked(Reflect.apply(run.retire!, run.runtime, [run.value]));
-      else if (run.admission !== undefined) checked(Reflect.apply(run.cleanup!, run.runtime, [run.admission]));
-      run.closed = true;
-      run.preAdmissionRefusal = undefined;
-    }
+    if (moon !== undefined) await preparation.closeManagedRunInventory();
     if (sourceManaged !== undefined) {
       const observation = await Reflect.apply(sourceManagedClose!, sourceManaged, []);
       const pending = observation !== null && typeof observation === 'object'
@@ -9264,7 +9248,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       if (pending === undefined || !Object.hasOwn(pending, 'value') || pending.value !== false) {
         throw clientOperationError('InstalledComputePreparationCleanupPending');
       }
-      computeManaged = computeManagedClose = computeManagedFlight = undefined;
+      computeManaged = computeManagedClose = undefined;
+      moon!.clientNodeFinishHostComputeInitialization(initializationFlights!);
       record.computeManaged = undefined;
     }
     if (sourceInitializationServices !== undefined &&
@@ -9300,8 +9285,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       }
       hostJournal = hostJournalClose = hostJournalOwnership = undefined;
       hostJournalOpenValues = hostJournalCloseValues = undefined;
-      valuesInstallationFlight = undefined;
-      hostJournalFlight = undefined;
+      moon!.clientNodeFinishHostJournalInitialization(initializationFlights!);
       record.hostJournal = undefined;
     }
     // Unconstructed declaration/Mapping contexts still belong to this SAME
@@ -9481,11 +9465,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     },
     prepareHostJournal() {
       assertInitialControlHostPreparation(originals);
-      if (hostJournalFlight !== undefined) return hostJournalFlight;
-      // Install the single flight before invoking the fallible supplier. A
-      // partial failure remains the same owned carrier, never a replacement
-      // facility or another initialization attempt.
-      hostJournalFlight = Promise.resolve().then(async () => {
+      return moon!.clientNodeInitializeHostJournal(initializationOwner(), async () => {
         const original = await prepareHostJournalInstallation(originals!);
         if (original === undefined || original === null) {
           throw clientOperationError('HostJournalInstallationUnavailable');
@@ -9507,30 +9487,22 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         assertInitialControlHostPreparation(originals);
         return original;
       });
-      return hostJournalFlight;
     },
     openCanonicalValuesInstallation(...args: Parameters<OpenCanonicalValuesInstallation>) {
       assertInitialControlHostPreparation(originals);
       const owner = hostJournal, open = hostJournalOpenValues, close = hostJournalCloseValues;
-      if (owner === undefined || typeof open !== 'function' || hostJournalOpenAttempted ||
-          typeof close !== 'function' || !Object.is(args[1].moon, moon)) {
-        throw clientOperationError('HostResultPublicationUnavailable');
-      }
-      // Claim both canonical children before a constructor or Account
-      // adoption can yield. Cleanup retains the same original receiver.
-      hostJournalOpenAttempted = true;
-      closeSelectedValuesJournal = () => Reflect.apply(close, owner, []);
-      valuesInstallationFlight = Promise.resolve().then(async () => {
-        assertInitialControlHostPreparation(originals);
-        const original = await Reflect.apply(open, owner, args);
-        assertInitialControlHostPreparation(originals);
-        return Object.freeze({...original, async openPublisher() {
+      return moon!.clientNodeInitializeHostValues(initializationOwner(), owner !== undefined && typeof open === 'function',
+        typeof close === 'function', () => Object.is(args[1].moon, moon),
+        () => {closeSelectedValuesJournal = () => Reflect.apply(close!, owner, []);}, async () => {
           assertInitialControlHostPreparation(originals);
-          valuesPublication = await original.openPublisher();
-          return valuesPublication;
-        }});
-      });
-      return valuesInstallationFlight;
+          const original = await Reflect.apply(open!, owner, args);
+          assertInitialControlHostPreparation(originals);
+          return Object.freeze({...original, async openPublisher() {
+            assertInitialControlHostPreparation(originals);
+            valuesPublication = await original.openPublisher();
+            return valuesPublication;
+          }});
+        }, () => {throw clientOperationError('HostResultPublicationUnavailable');});
     },
     publicationOwnership() {
       assertInitialControlHostPreparation(originals);
@@ -9589,10 +9561,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       if (mockPreparation !== undefined || projectSourcePreparation !== undefined) {
         throw clientOperationError('ForeignInstalledComputePreparation');
       }
-      if (computeManagedFlight !== undefined) return computeManagedFlight;
-      // A failed factory or partial carrier stays on the same flight. Static
-      // HTTPS preparation can use the managed owner before a Run Journal exists.
-      computeManagedFlight = Promise.resolve().then(async () => {
+      return moon!.clientNodeInitializeHostCompute(initializationOwner(), async () => {
         const original = await prepareManagedComputeInstallation(originals);
         if (original === undefined || original === null) {
           throw clientOperationError('NodeManagedRunAdmissionUnavailable');
@@ -9607,7 +9576,6 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         assertInitialControlHostPreparation(originals);
         return original;
       });
-      return computeManagedFlight;
     },
     requestPreparation() {
       // Reuse the one private SDK lineage protocol, not Source authority.
