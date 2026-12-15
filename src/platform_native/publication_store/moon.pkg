@@ -26,7 +26,6 @@ import {
 }
 
 import {
-  "actql/actql/client_local_run" @delivery,
   "actql/actql/canonical_json" @json,
   "actql/actql/relation_schema" @schema,
   "actql/actql/value_admission" @admitted,
@@ -36,6 +35,7 @@ import {
 
 #cfg(target="native")
 import {
+  "actql/actql/client_local_run" @delivery,
   "moonbitlang/core/async",
   "moonbitlang/core/async/process",
 } for "wbtest"
