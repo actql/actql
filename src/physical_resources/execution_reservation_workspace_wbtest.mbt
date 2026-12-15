@@ -317,3 +317,102 @@ test "execution remainder reduction cannot return a running imported fixed Host 
   assert_eq(ledger_usage(ledger), before)
   assert_eq(calls.val, 1)
 }
+
+///|
+test "an import reserves a group if backed and falls back to exact under contention" {
+  let ledger = create_ledger({ ..test_limits(), execution_bytes: 1000L, }).unwrap()
+  let first = reserve_attempt(ledger, 0L, 0L, 20L).unwrap()
+  let other = reserve_attempt(ledger, 0L, 0L, 50L).unwrap()
+  assert_eq(
+    grow_execution_reservation_capacity_with_spare(ledger, first, 0L, 30L, 400L),
+    Ok(400L),
+  )
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 480L)
+  // Another task spends the uncovered half while the first stays funded.
+  grow_execution_reservation_capacity(ledger, other, 0L, 530L).unwrap()
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 960L)
+  assert_eq(
+    grow_execution_reservation_capacity_with_spare(
+      ledger, first, 0L, 469L, 200L,
+    ),
+    Ok(0L),
+  )
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 999L)
+  assert_eq(
+    grow_execution_reservation_capacity_with_spare(
+      ledger, first, 0L, 471L, 200L,
+    ),
+    Err(ExecutionLimit),
+  )
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 999L)
+  assert_eq(
+    grow_execution_reservation_capacity_with_spare(
+      ledger, first, 0L, 470L, 200L,
+    ),
+    Ok(0L),
+  )
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 1000L)
+  settle_reservation(ledger, first).unwrap()
+  settle_reservation(ledger, other).unwrap()
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 0L)
+}
+
+///|
+test "returning an import group's unused bytes leaves paid rows and other tasks" {
+  let ledger = create_ledger({ ..test_limits(), execution_bytes: 1000L, }).unwrap()
+  let first = reserve_attempt(ledger, 4L, 0L, 20L).unwrap()
+  let other = reserve_attempt(ledger, 0L, 0L, 60L).unwrap()
+  assert_eq(
+    grow_execution_reservation_capacity_with_spare(ledger, first, 0L, 21L, 255L),
+    Ok(255L),
+  )
+  charge_transfer(ledger, first, 4L).unwrap()
+  return_unused_execution_reservation_spare(ledger, first, 230L).unwrap()
+  assert_eq(reservation_capacity_amounts(ledger, first), Ok((0L, 46L)))
+  assert_eq(reservation_capacity_amounts(ledger, other), Ok((0L, 60L)))
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 106L)
+  assert_eq(ledger_usage(ledger).transferred_bytes, 4L)
+  assert_eq(
+    return_unused_execution_reservation_spare(ledger, first, 47L),
+    Err(InvalidCharge),
+  )
+  settle_reservation(ledger, first).unwrap()
+  settle_reservation(ledger, other).unwrap()
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 0L)
+}
+
+///|
+test "optional row funding cannot request another original backing window" {
+  let ledger = create_ledger({ ..test_limits(), execution_bytes: 1000L, }).unwrap()
+  let token = reserve_attempt(ledger, 0L, 0L, 20L).unwrap()
+  let requested = Ref(0)
+  ledger.imported_child = Some({
+    nonce: 1L,
+    admit: _ => 0,
+    current: _ => 0,
+    limit: (_, _) => 0L,
+    capacity: (_, _) => 0L,
+    report: (_, _) => 0,
+    stop: _ => 0,
+    fixed_capacities: false,
+    working: None,
+    current_window: Some(Ref(70L)),
+    acquire_window: Some((_, _) => {
+      requested.val += 1
+      Err(ChildFundingUnavailable)
+    }),
+    acquiring_window: false,
+    ledger: Some(ledger),
+    stopping: false,
+    unavailable: false,
+  })
+  // The logical cap has ample optional space; the original physical window
+  // only funds the exact row and must see no speculative request.
+  assert_eq(
+    grow_execution_reservation_capacity_with_spare(ledger, token, 0L, 30L, 80L),
+    Ok(0L),
+  )
+  assert_eq(requested.val, 0)
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 30L)
+  settle_reservation(ledger, token).unwrap()
+}

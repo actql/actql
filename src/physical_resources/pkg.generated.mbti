@@ -287,6 +287,8 @@ pub fn grow_capacity_reservation(Ledger, CapacityReservation, Int64, Int64) -> R
 
 pub fn grow_execution_reservation_capacity(Ledger, Reservation, Int64, Int64) -> Result[Unit, LedgerIssue]
 
+pub fn grow_execution_reservation_capacity_with_spare(Ledger, Reservation, Int64, Int64, Int64) -> Result[Int64, LedgerIssue]
+
 pub fn[T] grow_funded_read_consumer_capacity(FundedReadConsumer[T], T, Int64, Int64) -> Result[Unit, OriginalReadIssue]
 
 pub fn[T] grow_funded_read_consumer_span(FundedReadConsumer[T], T, Int64, Int64) -> Result[(Int64, Int64), OriginalReadIssue]
@@ -672,6 +674,8 @@ pub fn return_preparation_phase_work_continuation64(PreparationPhaseWorkContinua
 pub fn[I, P] return_preparation_scratch(PreparationCapacity[I, P], I, PreparationScratch[I, P]) -> Result[Unit, PreparationCapacityIssue]
 
 pub fn return_shared_capacity(SharedBorrow) -> Result[Unit, LedgerIssue]
+
+pub fn return_unused_execution_reservation_spare(Ledger, Reservation, Int64) -> Result[Unit, LedgerIssue]
 
 pub fn[P, C] settle_backed_execution_after_owner_ack(BackedExecutionRegion[P, C], P, C, BackedExecutionDelegation[P, C], LedgerUsage?) -> Result[Unit, BackedExecutionIssue]
 

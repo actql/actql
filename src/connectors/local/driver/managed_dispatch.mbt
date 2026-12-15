@@ -457,6 +457,17 @@ fn local_managed_import_next_extent(
 }
 
 ///|
+// Use the measured growth of the next row to forecast the other 255 rows.
+// Every later row still computes its own exact extent before touching DATA.
+fn local_managed_import_batch_spare(growth : Int64) -> Int64 {
+  if growth <= 0L || growth > 9223372036854775807L / 255L {
+    0L
+  } else {
+    growth * 255L
+  }
+}
+
+///|
 // Same import prefix and pre-snapshot transport remain coheld. This arithmetic
 // supplies no ACK or grant; only the closed acknowledged snapshot calls it.
 fn local_managed_snapshot_reload_extent(
@@ -515,12 +526,13 @@ fn local_managed_import_working_overlap(
 // at most 3H/1R/4W. These phases do not overlap. Prepay standing + reload
 // (7H/8R/8W) before construction on this SAME task, independently of parser
 // Text. One further standing word retains the installed Relation snapshot
-// mode in the existing snapshot closure. This is the logical representation
+// mode in the existing snapshot closure. The import spare Ref adds one
+// header, one closure reference and one scalar word. This is the logical representation
 // tariff, not a backend heap claim.
 let local_managed_scalar_overlap_controls : @execution.PreparationRepresentationUnits = {
-  record_headers: 7L,
-  reference_slots: 8L,
-  scalar_words: 9L,
+  record_headers: 8L,
+  reference_slots: 9L,
+  scalar_words: 10L,
   owned_utf16_units: 0L,
   owned_wire_bytes: 0L,
 }
@@ -1666,6 +1678,7 @@ pub fn[T] start_local_managed_dispatch(
   let metadata_extra = Ref(0L)
   let transport_extra = Ref(0L)
   let import_extra = Ref(0L)
+  let import_spare = Ref(0L)
   let import_scalar_reusable = Ref(0L)
   let import_mutating = Ref(false)
   let output_row_extent : Ref[Int32?] = Ref(None)
@@ -1687,12 +1700,19 @@ pub fn[T] start_local_managed_dispatch(
       setup.capacity.scratch_bytes -
       extra -
       metadata_extra.val ||
+      import_spare.val >
+      9223372036854775807L -
+      setup.capacity.scratch_bytes -
+      extra -
+      metadata_extra.val -
+      transport_extra.val ||
       import_extra.val >
       9223372036854775807L -
       setup.capacity.scratch_bytes -
       extra -
       metadata_extra.val -
-      transport_extra.val {
+      transport_extra.val -
+      import_spare.val {
       working_failure.val = Some(Execution(Stopped))
       return Err(WorkspaceUnavailable)
     }
@@ -1710,7 +1730,8 @@ pub fn[T] start_local_managed_dispatch(
       extra +
       metadata_extra.val +
       transport_extra.val +
-      imported
+      imported +
+      import_spare.val
     // This pure balance refusal precedes every grow/current/imported-window
     // call and changes no reservation. It permits the common attachment to
     // ask for its exact minimum instead of spare page backing. The subsequent
@@ -1792,6 +1813,7 @@ pub fn[T] start_local_managed_dispatch(
   let reserve_import = fn(
     next : Int64,
     retired_transport_prefix : Int64?,
+    typed_append : Bool,
   ) -> Result[Unit, LocalDispatchIssue] {
     if !live.val || disposed.val || next < import_extra.val {
       return Err(Execution(Stopped))
@@ -1848,10 +1870,28 @@ pub fn[T] start_local_managed_dispatch(
     if total < previous {
       return Err(Configuration(InvalidLimits))
     }
+    let growth = total - previous
+    let spare = import_spare.val
+    if growth <= spare && typed_append {
+      // The row's transfer debit observed the current owner before this
+      // synchronous, arithmetic-only quote. This checks the original task
+      // and only uses already paid workspace. It cannot acquire anything.
+      if !@strategy.task_execution_import_workspace_covered(
+          setup.run,
+          execution,
+          total,
+        ) {
+        return Err(Execution(Stopped))
+      }
+      import_spare.val = spare - growth
+      import_extra.val = imported
+      transport_extra.val = transport
+      return Ok(())
+    }
     let ledger = @strategy.captured_dag_ledger(setup.run)
     let limits = @resources.ledger_admission_limits(ledger)
     let usage = @resources.ledger_usage(ledger)
-    let needed = total - previous
+    let needed = Int64::max(0L, growth - spare)
     let available = limits.execution_bytes - usage.reserved_execution_bytes
     if needed > available {
       capacity_observation(
@@ -1872,9 +1912,24 @@ pub fn[T] start_local_managed_dispatch(
         ),
       )
     }
-    match @strategy.grow_task_execution_workspace(setup.run, execution, total) {
+    let unused = Int64::max(0L, spare - growth)
+    let funded = if typed_append {
+      @strategy.grow_task_execution_import_workspace(
+        setup.run,
+        execution,
+        total,
+        local_managed_import_batch_spare(growth),
+      )
+    } else {
+      @strategy.grow_task_execution_workspace(
+        setup.run,
+        execution,
+        total + unused,
+      ).map(_ => unused)
+    }
+    match funded {
       Err(issue) => return Err(Execution(Physical(issue)))
-      Ok(_) => ()
+      Ok(funded_spare) => import_spare.val = funded_spare
     }
     if !live.val || disposed.val {
       return Err(Execution(Stopped))
@@ -1894,7 +1949,8 @@ pub fn[T] start_local_managed_dispatch(
           setup.capacity.scratch_bytes +
           working_extra.val +
           metadata_extra.val +
-          import_extra.val,
+          import_extra.val +
+          import_spare.val,
           QuotedBytes,
           extra,
           1,
@@ -2004,7 +2060,7 @@ pub fn[T] start_local_managed_dispatch(
                       refusal = Configuration(InvalidLimits)
                       return false
                     }
-                    match reserve_import(next, None) {
+                    match reserve_import(next, None, false) {
                       Ok(_) => true
                       Err(issue) => {
                         refusal = issue
@@ -2077,7 +2133,7 @@ pub fn[T] start_local_managed_dispatch(
             is Some(next) else {
             return Err(Configuration(InvalidLimits))
           }
-          match reserve_import(next, None) {
+          match reserve_import(next, None, measured is Some(_)) {
             Err(issue) => return Err(issue)
             Ok(_) => ()
           }
@@ -2137,6 +2193,29 @@ pub fn[T] start_local_managed_dispatch(
           guard handle.val is Some(bridge) &&
             local_managed_input_writes_open(live.val, settled.val, disposed.val) else {
             return Err(Configuration(InputUnavailable))
+          }
+          if import_spare.val > 0L {
+            let spare = import_spare.val
+            let returned = with_local_managed_import_mutation(import_mutating, () => {
+              @strategy.return_task_execution_import_spare(
+                setup.run,
+                execution,
+                spare,
+              ).map_err(issue => Execution(Physical(issue)))
+            })
+            match returned {
+              Err(issue) => return Err(issue)
+              Ok(_) => import_spare.val = 0L
+            }
+            guard local_managed_input_writes_open(
+                live.val,
+                settled.val,
+                disposed.val,
+              ) &&
+              handle.val is Some(current) &&
+              physical_equal(current, bridge) else {
+              return Err(Configuration(InputUnavailable))
+            }
           }
           match
             @execution.finish_managed_producer_bridge(
@@ -2245,7 +2324,7 @@ pub fn[T] start_local_managed_dispatch(
             is Some(next) else {
             return Err(Configuration(InvalidLimits))
           }
-          match reserve_import(next, None) {
+          match reserve_import(next, None, false) {
             Err(issue) => return Err(issue)
             Ok(_) => ()
           }
@@ -2726,7 +2805,7 @@ pub fn[T] start_local_managed_dispatch(
               execution,
               working_extra.val,
               transport_extra.val,
-              import_extra.val,
+              import_extra.val + import_spare.val,
               measurement,
             ) {
             Ok(_) => ()
@@ -2993,7 +3072,8 @@ pub fn[T] start_local_managed_dispatch(
                           setup.capacity.scratch_bytes +
                           working_extra.val +
                           transport_extra.val +
-                          import_extra.val,
+                          import_extra.val +
+                          import_spare.val,
                           QuotedBytes,
                           scratch,
                           1,
@@ -4160,7 +4240,8 @@ pub fn[T] start_local_managed_dispatch(
                   is Some(next) else {
                   return Err(Configuration(InvalidLimits))
                 }
-                match reserve_import(next, Some(snapshot_transport_prefix)) {
+                match
+                  reserve_import(next, Some(snapshot_transport_prefix), false) {
                   Ok(_) => ()
                   Err(issue) => {
                     phase.val = Failed

@@ -52,6 +52,7 @@ fn managed_import_data_chain(
   ] = _ => [],
   expect_budget_refusal~ : Bool = false,
   input_control_task~ : Int32 = 1,
+  typed_transfer~ : Bool = false,
 ) -> Unit raise {
   let prepared = before_limit_standard_prepared(
     query,
@@ -443,15 +444,31 @@ fn managed_import_data_chain(
           @execution.managed_completed_reference(original_output),
         ),
       )
-      for
-        row in 0..<@execution.managed_completed_output_row_count(
-          original_output,
-        ) {
+      let rows = @execution.managed_completed_output_row_count(original_output)
+      if typed_transfer && rows > 0 {
+        (producer.operations.transfer_original_row)(transfer, None).unwrap()
+      }
+      let before_bytes = @resources.ledger_usage(ledger).transferred_bytes
+      let mut wire_bytes = 0L
+      for row in 0..<rows {
         let wire = (producer.operations.output_row)(row).unwrap()
         before_append(task, input, row, wire, operations)
-        let appended = (transfer.append)(wire)
+        let appended = if typed_transfer {
+          (producer.operations.transfer_original_row)(transfer, Some(row))
+        } else {
+          (transfer.append)(wire)
+        }
         assert_true(append_observation())
         appended.unwrap()
+        if typed_transfer {
+          wire_bytes += @scalar.admit_utf8_length64(wire, 1000000L).unwrap()
+          let usage = @resources.ledger_usage(ledger)
+          assert_eq(usage.transferred_bytes - before_bytes, wire_bytes)
+          assert_true(
+            usage.reserved_execution_bytes <=
+            @resources.ledger_limits(ledger).execution_bytes,
+          )
+        }
       }
       (transfer.finish)().unwrap()
     }
@@ -1224,4 +1241,21 @@ test "set JOIN original operands cancellation cannot publish later input" {
 ///|
 test "set JOIN distinct merge preserves original nullable identity and duplicate comparison" {
   set_join_original_operands_data_chain(Complete, distinct=true)
+}
+
+///|
+test "typed transfer preserves variable UTF-8 row sizes under grouped funding" {
+  managed_import_data_chain(
+    Complete,
+    query="WITH seed AS (SELECT id, CASE WHEN id = 1 THEN 'x' ELSE '日本語🙂' END AS label FROM records) SELECT id, label FROM seed ORDER BY id",
+    expected_tasks=None,
+    two_input_task=None,
+    expected_policy=None,
+    result_name="main",
+    expected_rows=[
+      "{\"id\":1,\"label\":\"x\"}", "{\"id\":2,\"label\":\"日本語🙂\"}",
+    ],
+    prior_execution=250000000L,
+    typed_transfer=true,
+  )
 }

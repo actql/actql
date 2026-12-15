@@ -875,6 +875,37 @@ pub fn grow_task_execution_workspace(
   scratch : Int64,
   retained~ : Int64? = None,
 ) -> Result[Unit, @resources.LedgerIssue] {
+  resize_task_execution_workspace(run, execution, scratch, retained, 0L).map(_ => {
+    ()
+  })
+}
+
+///|
+/// Fund a group on this task's existing execution reservation. Return the
+/// optional bytes actually funded so the importing owner can account them.
+pub fn grow_task_execution_import_workspace(
+  run : CapturedDAG,
+  execution : TaskExecution,
+  scratch : Int64,
+  preferred_spare : Int64,
+) -> Result[Int64, @resources.LedgerIssue] {
+  resize_task_execution_workspace(
+    run,
+    execution,
+    scratch,
+    None,
+    preferred_spare,
+  )
+}
+
+///|
+fn resize_task_execution_workspace(
+  run : CapturedDAG,
+  execution : TaskExecution,
+  scratch : Int64,
+  retained : Int64?,
+  preferred_spare : Int64,
+) -> Result[Int64, @resources.LedgerIssue] {
   if !task_execution_matches(run, execution) {
     return Err(ForeignOwner)
   }
@@ -897,23 +928,80 @@ pub fn grow_task_execution_workspace(
   if extra > 9223372036854775807L - capacity {
     return Err(InvalidCharge)
   }
-  match
+  let grown = if preferred_spare == 0L {
     @resources.grow_execution_reservation_capacity(
       run.ledger,
       execution.reservation,
       retained,
       capacity + extra,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+    ).map(_ => 0L)
+  } else {
+    @resources.grow_execution_reservation_capacity_with_spare(
+      run.ledger,
+      execution.reservation,
+      retained,
+      capacity + extra,
+      preferred_spare,
+    )
   }
-  execution.scratch = scratch
+  let spare = match grown {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  execution.scratch = scratch + spare
   // The resource current callback may have stopped this same original. Its
   // grown reservation remains owned for cleanup; no constructor may follow.
   if run.stopped || execution.disposed || execution.execution_settled {
     Err(ClosedReservation)
   } else {
-    Ok(())
+    Ok(spare)
+  }
+}
+
+///|
+/// The transfer debit has already checked this original in the same
+/// synchronous scope. Validate the task and paid extent before using it.
+pub fn task_execution_import_workspace_covered(
+  run : CapturedDAG,
+  execution : TaskExecution,
+  scratch : Int64,
+) -> Bool {
+  task_execution_matches(run, execution) &&
+  !run.stopped &&
+  !execution.disposed &&
+  !execution.execution_settled &&
+  scratch >= 0L &&
+  scratch <= execution.scratch &&
+  @resources.reservation_open(execution.reservation)
+}
+
+///|
+/// Drop only the unused portion of the same import workspace.
+pub fn return_task_execution_import_spare(
+  run : CapturedDAG,
+  execution : TaskExecution,
+  spare : Int64,
+) -> Result[Unit, @resources.LedgerIssue] {
+  if !task_execution_matches(run, execution) {
+    return Err(ForeignOwner)
+  }
+  if run.stopped || execution.disposed || execution.execution_settled {
+    return Err(ClosedReservation)
+  }
+  if spare <= 0L || spare > execution.scratch {
+    return Err(InvalidCharge)
+  }
+  match
+    @resources.return_unused_execution_reservation_spare(
+      run.ledger,
+      execution.reservation,
+      spare,
+    ) {
+    Err(issue) => Err(issue)
+    Ok(_) => {
+      execution.scratch -= spare
+      Ok(())
+    }
   }
 }
 

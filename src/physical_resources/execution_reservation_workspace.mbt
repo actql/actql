@@ -29,6 +29,106 @@ fn grow_execution_reservation_capacity_current(
   retained : Int64,
   execution : Int64,
 ) -> Result[Unit, LedgerIssue] {
+  match
+    validate_execution_reservation_growth_current(
+      ledger, reservation, retained, execution,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  resize_reservation_bytes_current(ledger, reservation, retained, execution)
+}
+
+///|
+/// Fund the exact next demand and, if the same ledger has ample backing,
+/// some of the following transfer rows. Choose the spare only after the
+/// original current observation, inside the same resize as the exact demand.
+pub fn grow_execution_reservation_capacity_with_spare(
+  ledger : Ledger,
+  reservation : Reservation,
+  retained : Int64,
+  execution : Int64,
+  preferred_spare : Int64,
+) -> Result[Int64, LedgerIssue] {
+  if retained < 0L || execution < 0L || preferred_spare < 0L {
+    return Err(InvalidCharge)
+  }
+  match reservation_check(ledger, reservation) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  match
+    validate_execution_reservation_growth_current(
+      ledger, reservation, retained, execution,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let spare = execution_reservation_spare_current(
+    ledger, reservation, retained, execution, preferred_spare,
+  )
+  resize_reservation_bytes_current(
+    ledger,
+    reservation,
+    retained,
+    execution + spare,
+  ).map(_ => spare)
+}
+
+///|
+// Leave room for competing reservations. Do not acquire a new external
+// backing window speculatively: the exact demand still goes through the
+// ordinary resize when the existing window cannot cover the optional bytes.
+fn execution_reservation_spare_current(
+  ledger : Ledger,
+  reservation : Reservation,
+  retained : Int64,
+  execution : Int64,
+  preferred_spare : Int64,
+) -> Int64 {
+  let usage = ledger.usage
+  let execution_needed = execution - reservation.execution
+  let execution_available = ledger.limits.execution_bytes -
+    usage.reserved_execution_bytes
+  if execution_needed > execution_available / 2L ||
+    preferred_spare > execution_available / 2L - execution_needed {
+    return 0L
+  }
+  let retained_after = usage.held_bytes + usage.reserved_retention_bytes
+  let retained_needed = retained - reservation.retention
+  if retained_needed > ledger.limits.retained_bytes - retained_after {
+    return 0L
+  }
+  let retained_after = retained_after + retained_needed
+  let execution_after = usage.reserved_execution_bytes +
+    execution_needed +
+    preferred_spare
+  if ledger.imported_child is Some(origin) {
+    if origin.current_window is Some(window) &&
+      (
+        retained_after > window.val ||
+        execution_after > window.val - retained_after
+      ) {
+      return 0L
+    }
+    if origin.working is Some((working, prefix_retained, prefix_execution)) &&
+      (
+        retained_after > working.retained - prefix_retained ||
+        execution_after > working.execution - prefix_execution
+      ) {
+      return 0L
+    }
+  }
+  preferred_spare
+}
+
+///|
+fn validate_execution_reservation_growth_current(
+  ledger : Ledger,
+  reservation : Reservation,
+  retained : Int64,
+  execution : Int64,
+) -> Result[Unit, LedgerIssue] {
   match reservation_check_current(ledger, reservation) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -45,7 +145,30 @@ fn grow_execution_reservation_capacity_current(
     ) {
     return Err(InvalidCharge)
   }
-  resize_reservation_bytes_current(ledger, reservation, retained, execution)
+  Ok(())
+}
+
+///|
+/// Return unused prefunding on the same live reservation. Compute the delta
+/// after the current observation, which may have resized this reservation.
+pub fn return_unused_execution_reservation_spare(
+  ledger : Ledger,
+  reservation : Reservation,
+  spare : Int64,
+) -> Result[Unit, LedgerIssue] {
+  match reservation_check(ledger, reservation) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if spare <= 0L || spare > reservation.execution {
+    return Err(InvalidCharge)
+  }
+  reduce_execution_reservation_capacity_current(
+    ledger,
+    reservation,
+    reservation.retention,
+    reservation.execution - spare,
+  )
 }
 
 ///|
