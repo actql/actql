@@ -2059,6 +2059,8 @@ pub fn terminal_serialization_run_matches(ClientInstalledManagedRun, @run_public
 
 pub fn[I] try_capture_request_effect_run_explanation(ClientRequestPreparation[I], I, @run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> Result[ClientRequestEffectRunExplanation[I]?, ClientRequestStaticContextIssue]
 
+pub async fn[I] verify_request_model_recovery_policies(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, String, @program_check.CompileLimits, async (String) -> String?) -> Result[@run_publication_host.ClientInferRestoredRequestPolicies?, String]
+
 pub fn visit_installed_relation_sample_breakpoint_targets(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, @execution_authorization.AdmittedAccountConfiguration, String, String, Int32, Int32, Int32, String, String, Int32, (String) -> Bool) -> Result[Unit, InstalledRelationSampleStartIssue]
 
 pub fn visit_installed_relation_sample_debug_next_inputs(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32, Int32, Int32, String, Int32, (Int32, String, String, String, Int32, Int32) -> Bool) -> Result[Unit, InstalledRelationSampleNextInputIssue]
