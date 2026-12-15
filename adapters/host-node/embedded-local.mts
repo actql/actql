@@ -8831,7 +8831,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type CheckpointRecoveryPage = Readonly<{next: string; effects: readonly CheckpointRecoveryCandidate[];
       targets: readonly CheckpointRecoveryCandidate[]; models: readonly CheckpointRecoveryCandidate[];
       waiting_reviews: readonly CheckpointRecoveryCandidate[]}>;
-    const clockRuntime = moon as typeof moon & Readonly<{
+    const clockRuntime = moon as Readonly<{
       clientNewNodeCheckpointClock(ports: Readonly<{
         utc_now: () => string; monotonic_ms: () => number; timer: EffectRetirementPorts['timer'];
         retire_models: (utc: string) => number; recover_sources: () => void;
