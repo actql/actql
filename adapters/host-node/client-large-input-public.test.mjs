@@ -56,22 +56,25 @@ test('Node Local JOIN uses byte capacity and honors authored output bounds', asy
  const db = await open({stateDir: directory, installation: {observation}});
  let completed = false;
  try {
-  const {relationCountCapacityProgram} = await import('../../scripts/fixtures/relation-count-capacity.mjs');
-  const start = (width, maximum) => db.startSource(
-   JSON.stringify(relationCountCapacityProgram(width, maximum)), {format: 'json'});
-  const small = await start(1);
+  const {relationCountCapacityProgram, relationExecutionByteCapacityProgram} =
+   await import('../../scripts/fixtures/relation-count-capacity.mjs');
+  const start = program => db.startSource(JSON.stringify(program), {format: 'json'});
+  const small = await start(relationCountCapacityProgram(1));
   assert.equal((await small.wait({signal: AbortSignal.timeout(60000)})).status, 'succeeded');
   assert.deepEqual(await small.result('answer').all(), [{payload: 'x'}]);
   const runs = [{run: small, failure: undefined}];
-  for (const [width, maximum] of [[8192, undefined], [1, 1000]]) {
-   const attempted = await start(width, maximum);
+  const rejections = [
+   [relationExecutionByteCapacityProgram(),
+    /^Budget exceeded:.*dimension=execution_bytes;.*policy=536870912; unit=logical_bytes;/u],
+   [relationCountCapacityProgram(1, 1000), /cause=rows\.row_limit\./u],
+  ];
+  for (const [program, message] of rejections) {
+   const attempted = await start(program);
    const state = await attempted.wait({signal: AbortSignal.timeout(60000)});
    assert.equal(state.status, 'failed');
    assert.equal(state.result_available, false);
    assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
-   assert.match(state.terminal_error.message, maximum === undefined
-    ? /^Budget exceeded:.*dimension=execution_bytes;.*policy=536870912; unit=logical_bytes;/u
-    : /cause=rows\.row_limit\./u);
+   assert.match(state.terminal_error.message, message);
    runs.push({run: attempted, failure: state.terminal_error});
   }
   // A terminal result can be published while its physical release still runs.
