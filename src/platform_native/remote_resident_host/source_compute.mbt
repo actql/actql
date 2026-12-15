@@ -55,7 +55,7 @@ pub(all) enum ResidentSourceComputeEvent {
 struct ResidentSourceCompute {
   close_source : () -> Bool
   capture : @query.CapturedInputSource?
-  acquired_sources : Array[(Int32, @query.CapturedInputSource, ResidentAcquiredSourceCapture)]
+  acquired_sources : Array[ResidentAcquiredSourceCapture]
   effect_source : ResidentEffectSourceCapture?
   effect_retained : ResidentEffectRetainedCapture?
   effect_materials : (
@@ -77,8 +77,10 @@ struct ResidentSourceCompute {
 
 ///|
 priv struct ResidentAcquiredSourceCapture {
+  task : Int32
   requirement : @planning.QueryRequirement
   capture : @duckdb_host.NativeHostSourceCapture
+  source : @query.CapturedInputSource
 }
 
 ///|
@@ -406,15 +408,15 @@ fn open_resident_source_compute_owned(
     open_resident_captured_compute(
       prepared,
       configuration,
-      opened.map(value => (value.task, value.captured)),
+      opened.map(value => (value.evidence.task, value.evidence.source)),
       ledger,
-      opened.map(value => (value.task, value.holding)),
+      opened.map(value => (value.evidence.task, value.holding)),
       dispatch_preparation,
       estimates,
       close_sources,
       observe,
       selected_registration~,
-      acquired_sources=opened.map(value => (value.task, value.captured, value.evidence)),
+      acquired_sources=opened.map(value => value.evidence),
       effect_materials~,
       effect_source=match prepared {
         Pure(_) => None
@@ -705,7 +707,7 @@ fn open_resident_captured_compute(
     Int32,
   )? = None,
   effect_source~ : ResidentEffectSourceCapture? = None,
-  acquired_sources~ : Array[(Int32, @query.CapturedInputSource, ResidentAcquiredSourceCapture)] = [],
+  acquired_sources~ : Array[ResidentAcquiredSourceCapture] = [],
   effect_retained~ : ResidentEffectRetainedCapture? = None,
   effect_materials~ : (
     @host.ClientEffectRunMaterials,

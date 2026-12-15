@@ -48,24 +48,15 @@ pub fn prepare_resident_saved_output(
     Err(issue) => return Err(Refused(issue))
   }
   let graph = @host.prepared_client_graph(materials.prepared)
-  let (definition, task_key) = @remote.dispatch_request_task_scope(request)
   guard materials.compilation is @host.Tasks(compilation) &&
     admission.source is Some((source_ref, source_contract)) &&
     !@strategy.graph_program_has_effects(graph) &&
     resident_linear_task_graph(graph) &&
-    definition == @publication.publication_contract_identity(materials.run_definition) &&
-    resident_checked_task_index(materials.prepared, task_key) is Some(task) &&
+    resident_checked_task_index(materials, request) is Some(task) &&
     task > 0 &&
     @host.prepared_client_acquisition_count(materials.prepared) == 1 &&
     @strategy.graph_task_target(graph, 0) is None &&
     @strategy.graph_task_target(graph, task) is Some(_) &&
-    @host.bind_client_task_run(
-      materials.prepared,
-      compilation,
-      materials.admission,
-      materials.run_definition,
-    )
-    is Ok(_) &&
     @host.prepared_client_source_evidence_facts(materials.prepared, 0, 0)
     is Some(facts) else {
     return Err(Refused(@resident.UnsupportedTask))

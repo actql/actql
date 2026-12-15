@@ -349,6 +349,16 @@ test "resident joins two checked captures of one installed Source" {
   let graph = @host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_captured_prefix(graph), 2)
   let configuration = resident_compute_configuration(library, path)
+  let foreign_limits = {
+    ..configuration.source,
+    ledger: { ..configuration.source.ledger, attempts: 1, },
+  }
+  assert_true(
+    @resident.prepare_resident_source_inputs(prepared, configuration, [
+      foreign_limits,
+    ])
+    is Err(Source(ForeignInput)),
+  )
   let inputs = @resident.prepare_resident_source_inputs(
     prepared,
     configuration,
@@ -383,6 +393,30 @@ test "resident joins two checked captures of one installed Source" {
     configuration.source.source_ref,
   ])
   assert_eq(owner.usage().attempts, 2)
+  let authority = "sha256:" + "a".repeat(64)
+  let at = "2026-10-05T00:00:01.000Z"
+  let limits = resident_compute_limits()
+  let first = owner
+    .source_publication_observation(authority, at, limits, task=0)
+    .unwrap()
+  let second = owner
+    .source_publication_observation(authority, at, limits, task=1)
+    .unwrap()
+  let first = @resident.resident_source_publication_observation_values(first)
+  let second = @resident.resident_source_publication_observation_values(second)
+  assert_eq(first.2, second.2)
+  assert_not_eq(
+    @publication.run_evidence_value_identity(first.1),
+    @publication.run_evidence_value_identity(second.1),
+  )
+  assert_true(
+    owner.source_publication_observation(authority, at, limits)
+    is Err(Unavailable),
+  )
+  assert_true(
+    owner.source_publication_observation(authority, at, limits, task=2)
+    is Err(Unavailable),
+  )
   resident_compute_reclaim(root, name)
   for task in 2..<@strategy.graph_task_count(graph) {
     assert_eq(owner.execute_task(task).unwrap().task, task)
@@ -436,6 +470,44 @@ test "resident joins two checked captures of one installed Source" {
   )
   assert_true(issue([originals[0]]) is Err(_))
   assert_eq(entries.length(), 2)
+  assert_true(owner.close())
+  assert_eq(owner.usage().held_bytes, 0L)
+  assert_eq(owner.usage().reserved_execution_bytes, 0L)
+}
+
+///|
+test "resident shares one checked capture across two receiving ports" {
+  guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
+    return
+  }
+  let library = @duckdb.load_library(library_path).unwrap()
+  let name = "source-self-join-" + @env.now().to_string() + ".duckdb"
+  let path = root_path + "/" + name
+  let root = @filesystem.open_root(root_path).unwrap()
+  resident_compute_database(library, path)
+  let document =
+    #|{"version":"actql/0.1","id":"resident-source-self-join","results":{"answer":{"from":{"stage":"joined","result":"rows"}}},"stages":[{"id":"acquire","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"captured"}]},{"id":"joined","inputs":{"left_rows":{"result":{"stage":"acquire","result":"rows"}},"right_rows":{"result":{"stage":"acquire","result":"rows"}}},"results":{"rows":{"fields":["id"],"from":"ordered"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"asc"}]}]}]}
+  let prepared = resident_compute_prepared(document~)
+  let graph = @host.prepared_client_graph(prepared)
+  assert_eq(@strategy.graph_captured_prefix(graph), 1)
+  let owner = resident_compute_open(
+    prepared,
+    resident_compute_configuration(library, path),
+    name,
+  )
+  assert_eq(owner.usage().attempts, 1)
+  resident_compute_reclaim(root, name)
+  for task in 1..<@strategy.graph_task_count(graph) {
+    assert_eq(owner.execute_task(task).unwrap().task, task)
+  }
+  let output = owner.prepare_result_export(resident_compute_limits()).unwrap()
+  let body = StringBuilder()
+  while output.next().unwrap() is Some(chunk) {
+    body.write_string(chunk)
+  }
+  body.write_string(output.finish().unwrap())
+  assert_eq(body.to_string(), "[{\"id\":1},{\"id\":2},{\"id\":3}]")
+  output.cancel()
   assert_true(owner.close())
   assert_eq(owner.usage().held_bytes, 0L)
   assert_eq(owner.usage().reserved_execution_bytes, 0L)

@@ -10,13 +10,14 @@ fn retained_input_cid(fill : String) -> String {
 ///|
 fn retained_input_run(
   run_id : String,
+  document~ : String = retained_input_program,
 ) -> (
   PreparedClientProgram,
   ClientTaskCompilation,
   @publication.RunPublicationAdmission,
   @publication.PublicationContract,
 ) raise {
-  let prepared = multi_source_prepared(retained_input_program)
+  let prepared = multi_source_prepared(document)
   let compilation = issue_prepared_client_task_compilation(
     prepared,
     run_materials_manifests(),
@@ -171,6 +172,106 @@ test "retained input resolves the original Source to checked consumer port" {
   assert_true(
     prepare_client_task_input_binding(prepared, 1) is Err(UnsupportedTask),
   )
+}
+
+///|
+test "retained transfer selects the checked producer for each JOIN receiving port" {
+  let (prepared, compilation, admission, definition) = retained_input_run(
+    "retained-join",
+    document=multi_source_program,
+  )
+  let consumer = @strategy.graph_stage_operation_task(
+    prepared_client_graph(prepared),
+    2,
+    0,
+  ).unwrap()
+  let projection = @strategy_view.prepare_retained_task_projection(
+    prepared_client_graph(prepared),
+    consumer,
+  ).unwrap()
+  let projected = @strategy_view.retained_task_projection_graph(projection)
+  assert_eq(@strategy.graph_captured_prefix(projected), 2)
+  assert_eq(@strategy.graph_task_original_index(projected, 2), Some(consumer))
+  let ports = []
+  for input in 0..<2 {
+    let projected_edge = @strategy.graph_data_at(projected, input).unwrap()
+    let projected_producer = @strategy.data_edge_producer(projected_edge)
+    assert_eq(@strategy.data_edge_consumer(projected_edge), 2)
+    assert_eq(@strategy.data_edge_input(projected_edge), input)
+    assert_eq(
+      @strategy.graph_task_original_index(projected, projected_producer),
+      Some(input),
+    )
+    let edge = prepare_client_retained_input_edge(
+      prepared, compilation, admission, definition, consumer, input,
+    ).unwrap()
+    let expected = client_retained_input_edge_projection(edge)
+    let selected = prepare_client_retained_input_edge_by_port(
+      prepared,
+      compilation,
+      admission,
+      definition,
+      consumer,
+      expected[7],
+    ).unwrap()
+    assert_eq(client_retained_input_edge_projection(selected), expected)
+    let source = issue_prepared_client_task_fragment(
+      prepared,
+      input,
+      client_standard_values_sequence_limits(),
+      1000000,
+      100000,
+      100,
+    ).unwrap()
+    assert_eq(expected[1], client_task_fragment_node_id(source))
+    ports.push(expected[7])
+  }
+  assert_not_eq(ports[0], ports[1])
+  assert_true(
+    prepare_client_retained_input_edge_by_port(
+      prepared, compilation, admission, definition, consumer, "foreign",
+    )
+    is Err(MissingEdge),
+  )
+}
+
+///|
+test "retained projection keeps one producer for two checked self JOIN ports" {
+  let independent = multi_source_prepared(
+    multi_source_program.replace(
+      old="\"stage\":\"acquire_right\"",
+      new="\"stage\":\"acquire_left\"",
+    ),
+  )
+  let independent_graph = prepared_client_graph(independent)
+  let independent_consumer = @strategy.graph_stage_operation_task(
+    independent_graph, 2, 0,
+  ).unwrap()
+  // The earlier Stage must still complete even though neither input port
+  // reads it. These retained data inputs cannot prove that it completed.
+  assert_true(
+    @strategy_view.prepare_retained_task_projection(
+      independent_graph, independent_consumer,
+    )
+    is Err(UnsupportedGraph),
+  )
+  let document =
+    #|{"version":"actql/0.1","id":"retained-source-self-join","results":{"answer":{"from":{"stage":"joined","result":"rows"}}},"stages":[{"id":"acquire","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"captured"}]},{"id":"joined","inputs":{"left_rows":{"result":{"stage":"acquire","result":"rows"}},"right_rows":{"result":{"stage":"acquire","result":"rows"}}},"results":{"rows":{"fields":["id"],"from":"ordered"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"asc"}]}]}]}
+  let prepared = multi_source_prepared(document)
+  let graph = prepared_client_graph(prepared)
+  let consumer = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+  let projection = @strategy_view.prepare_retained_task_projection(
+    graph, consumer,
+  ).unwrap()
+  let projected = @strategy_view.retained_task_projection_graph(projection)
+  assert_eq(@strategy.graph_captured_prefix(projected), 1)
+  assert_eq(@strategy.graph_data_count(projected), 2)
+  for input in 0..<2 {
+    let edge = @strategy.graph_data_at(projected, input).unwrap()
+    assert_eq(@strategy.data_edge_producer(edge), 0)
+    assert_eq(@strategy.data_edge_consumer(edge), 1)
+    assert_eq(@strategy.data_edge_input(edge), input)
+  }
 }
 
 ///|

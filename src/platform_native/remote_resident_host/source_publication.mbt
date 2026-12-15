@@ -49,15 +49,23 @@ pub fn ResidentSourceCompute::source_publication_observation(
   authority_scope_cid : String,
   captured_at : String,
   limits : @host.PublicationOutputExportLimits,
+  task? : Int32,
 ) -> Result[
   ResidentSourcePublicationObservation,
   ResidentSourcePublicationObservationIssue,
 ] {
-  guard self.acquired_sources is [(task, captured, original)] else {
-    return Err(Unavailable)
+  let selected = match task {
+    Some(index) =>
+      self.acquired_sources.get(index).filter(source => source.task == index)
+    None =>
+      match self.acquired_sources {
+        [source] => Some(source)
+        _ => None
+      }
   }
+  guard selected is Some(original) else { return Err(Unavailable) }
   self.observe_acquired_source_for_publication(
-    task, captured, original, authority_scope_cid, captured_at, limits,
+    original, authority_scope_cid, captured_at, limits,
   )
 }
 
@@ -73,10 +81,10 @@ pub fn ResidentSourceCompute::source_publication_observations(
   ResidentSourcePublicationObservationIssue,
 ] {
   let observations = []
-  for (task, captured, original) in self.acquired_sources {
+  for original in self.acquired_sources {
     match
       self.observe_acquired_source_for_publication(
-        task, captured, original, authority_scope_cid, captured_at, limits,
+        original, authority_scope_cid, captured_at, limits,
       ) {
       Ok(value) => observations.push(value)
       Err(issue) => return Err(issue)
@@ -173,8 +181,6 @@ pub fn issue_resident_source_publication_invocation(
 ///|
 fn ResidentSourceCompute::observe_acquired_source_for_publication(
   self : ResidentSourceCompute,
-  task : Int32,
-  captured : @query.CapturedInputSource,
   original : ResidentAcquiredSourceCapture,
   authority_scope_cid : String,
   captured_at : String,
@@ -194,6 +200,7 @@ fn ResidentSourceCompute::observe_acquired_source_for_publication(
     Ok(value) => value
     Err(issue) => return Err(Evidence(issue))
   }
+  let captured = original.source
   let identity = match
     @query.identify_captured_source_relation(
       captured,
@@ -213,7 +220,7 @@ fn ResidentSourceCompute::observe_acquired_source_for_publication(
       captured,
       identity,
       original.requirement,
-      task~,
+      task=original.task,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Logical(issue))

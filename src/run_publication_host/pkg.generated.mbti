@@ -3524,6 +3524,8 @@ pub fn prepare_client_retained_input_cleanup_for_route(ClientRetainedTaskRoute, 
 
 pub fn prepare_client_retained_input_edge(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Int32, Int32) -> Result[ClientRetainedInputEdge, ClientRetainedInputIssue]
 
+pub fn prepare_client_retained_input_edge_by_port(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Int32, String) -> Result[ClientRetainedInputEdge, ClientRetainedInputIssue]
+
 pub fn prepare_client_retained_input_intent(ClientRetainedInputProducer, ClientRetainedInputTransferPolicy) -> Result[@remote_site_protocol.RemoteRetainedInputIntent, ClientRetainedTaskInputIssue]
 
 pub fn prepare_client_retained_input_producer(ClientRetainedInputEdge, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue]

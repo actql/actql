@@ -800,6 +800,8 @@ pub fn open_retained_effect_task_dag(@physical_strategy.CheckedEffectRunDAG, @ph
 
 pub fn open_retained_task_dag(@physical_strategy.RetainedTaskProjection, @execution_relation.CompletedOutput, @physical_resources.Ledger, canonical_wire_bytes~ : Int32) -> Result[CapturedDAG, RunIssue]
 
+pub fn open_retained_task_inputs_dag(@physical_strategy.RetainedTaskProjection, Array[@execution_relation.CompletedOutput], @physical_resources.Ledger, canonical_wire_bytes? : Int32) -> Result[CapturedDAG, RunIssue]
+
 pub fn open_source_free_dag(@physical_strategy.CheckedDAG, @physical_resources.Ledger) -> Result[CapturedDAG, RunIssue]
 
 pub fn open_source_free_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, @physical_resources.Ledger) -> Result[CapturedEffectRunDAG, RunIssue]
