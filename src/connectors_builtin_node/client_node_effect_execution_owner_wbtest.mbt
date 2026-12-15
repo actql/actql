@@ -101,6 +101,58 @@ async test "Direct Effect execution never repeats a send after the original prom
 }
 
 ///|
+async test "Ordinary Effect formats the observed start and the existing one-day expiration before issue" {
+  let start = 172800001.0
+  let timestamps : Array[Double] = []
+  let issued_times : Array[String] = []
+  let result = @node_journal.await_value(
+    () => {
+      client_prepare_ordinary_node_effect(
+        client_own_node_effect_execution(),
+        effect_execution_fixture_prepare(),
+        10,
+        {
+          compiler_available: true,
+          current: () => true,
+          compatible: _ => true,
+          assert_owned: _ => (),
+          prepare_model: _ => (),
+          request_identity: _ => effect_execution_fixture_ref(),
+          clock: () => start,
+          format_timestamp: time => {
+            timestamps.push(time)
+            if time == start {
+              "created"
+            } else {
+              "expires"
+            }
+          },
+          issue: (_, _, created, expires) => {
+            issued_times.push(created)
+            issued_times.push(expires)
+            effect_execution_fixture_ref()
+          },
+          has_model: _ => panic(),
+          adopt_model: _ => panic(),
+          issue_materials: _ => panic(),
+          has_content: _ => panic(),
+          prepare_definition: _ => panic(),
+          prepare_content_definition: _ => panic(),
+          read_managed: (_, _) => panic(),
+          fund_candidate: () => panic(),
+          start_current: (_, _) => panic(),
+        },
+      )
+    },
+    cause => cause,
+    @node_journal.coded_error("unexpected Effect preparation failure"),
+  )
+  assert_true(result is Err(_))
+  assert_eq(timestamps, [start, start + 86400000.0])
+  assert_eq(issued_times, ["created", "expires"])
+}
+
+///|
 extern "js" fn effect_execution_fixture_claims(
   capture : NodeEffectResumeReference,
 ) -> NodeEffectResumeReference = "capture => capture.claims"

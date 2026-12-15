@@ -12,8 +12,14 @@ priv struct NodeCheckpointRecovery {
 }
 
 ///|
+pub(all) struct ClientNodeCheckpointInstant {
+  utc : String
+  wall_ms : Double
+}
+
+///|
 pub(all) struct ClientNodeCheckpointClockPorts {
-  utc_now : () -> String
+  sample_wall : () -> ClientNodeCheckpointInstant
   monotonic_ms : () -> Double
   timer : (Double, () -> Unit) -> () -> Unit
   retire_models : (String) -> Double
@@ -31,9 +37,6 @@ pub struct ClientNodeCheckpointClock {
   priv mut cancel_timer : (() -> Unit)?
   priv mut stopped : Bool
 }
-
-///|
-extern "js" fn checkpoint_wall_ms(utc : String) -> Double = "(utc) => Date.parse(utc)"
 
 ///|
 #export_name("clientNewNodeCheckpointClock")
@@ -61,7 +64,7 @@ fn ClientNodeCheckpointClock::cancel_current_timer(self : Self) -> Unit {
 fn ClientNodeCheckpointClock::arm(self : Self) -> Unit {
   self.cancel_current_timer()
   guard !self.stopped else { return }
-  let wall = checkpoint_wall_ms((self.ports.utc_now)())
+  let wall = (self.ports.sample_wall)().wall_ms
   let mut delay = self.maintenance_at - (self.ports.monotonic_ms)()
   for _, recovery in self.scheduled {
     let until = recovery.at - wall
@@ -79,8 +82,8 @@ fn ClientNodeCheckpointClock::arm(self : Self) -> Unit {
 ///|
 fn ClientNodeCheckpointClock::tick(self : Self) -> Unit {
   self.cancel_timer = None
-  let utc = (self.ports.utc_now)()
-  let observed_at = checkpoint_wall_ms(utc)
+  let instant = (self.ports.sample_wall)()
+  let observed_at = instant.wall_ms
   // Resuming can register another deadline. Only visit the entries already
   // present when this tick began, in registration order.
   let scheduled = self.scheduled.iter().to_array()
@@ -93,7 +96,8 @@ fn ClientNodeCheckpointClock::tick(self : Self) -> Unit {
   }
   let maintenance_at = (self.ports.monotonic_ms)()
   if self.maintenance_at <= maintenance_at {
-    self.maintenance_at = maintenance_at + (self.ports.retire_models)(utc)
+    self.maintenance_at = maintenance_at +
+      (self.ports.retire_models)(instant.utc)
     (self.ports.recover_sources)()
   }
   self.arm()

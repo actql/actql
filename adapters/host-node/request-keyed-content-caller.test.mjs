@@ -4,6 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {parse} from 'acorn';
+import {clientNodeCleanupManagedComputePreparation, clientNodeRetireManagedComputeWithInventory}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeOptionalField} from '../host-common/compiler-binding.generated.mjs';
@@ -41,6 +43,8 @@ async function fixture({failurePhase,failure,failKeyedRead,hostRetirement=false,
   const state={parent,prepared,holder,compilationFamily:'content',context:undefined,original};
   const producer={receipt:input,preparation:state,liveRuns:0};
   const moon={
+    clientNodeCleanupManagedComputePreparation,
+    clientNodeRetireManagedComputeWithInventory,
     clientProgramPreparationBorrowRead:h=>{assert.equal(h,holder);return prepared;},
     clientProgramPreparationBorrowRetirementStarted:h=>{assert.equal(h,holder);return true;},
     clientProgramCompleteRequestContentPreparation(p,i,r,s){assert.deepEqual([p,i,r,s],[parent,input,request,selected]);
