@@ -622,6 +622,25 @@ export function admitInstalledModelProviderBinding(moon: BindingRuntime, provide
   return retainAdmittedProviderBinding(moon, providerId, originals, value);
 }
 
+type ModelRequestPreparation<Runtime> = Readonly<{
+  prepareManagedModelBinding(runtime: Runtime, prepared: object, ...binding: Parameters<ConstructBinding>): unknown;
+  prepareManagedModelGraph(runtime: Runtime, prepared: object, occurrence: unknown, execution: unknown,
+    serialization: unknown): unknown;
+}>;
+
+export function installedModelRequestPorts<Runtime extends BindingRuntime>(moon: Runtime, prepared: object,
+  preparation: ModelRequestPreparation<Runtime>) {
+  const construct: ConstructBinding = (...binding) => preparation.prepareManagedModelBinding(moon, prepared, ...binding);
+  return {
+    bindProvider(providerId: string, installed: Pick<InstalledProvider, 'bindingOriginals'>) {
+      return admitInstalledModelProviderBinding(moon, providerId, installed, construct);
+    },
+    graph(occurrence: unknown, execution: unknown, serialization: unknown) {
+      return preparation.prepareManagedModelGraph(moon, prepared, occurrence, execution, serialization);
+    },
+  };
+}
+
 export function installedModelEnvironment(moon: Parameters<typeof composeInstalledCheckEnvironment>[0],
   baseWire: string, currentWire: string, installation: ModelInstallation | undefined) {
   if (installation === undefined) return currentWire;

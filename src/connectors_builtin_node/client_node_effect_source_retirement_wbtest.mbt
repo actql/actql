@@ -1063,6 +1063,7 @@ test "aborted result reclamation returns only an exact unpublished generation's 
       bind_result: Some((_, _, _, _) => panic()),
       effect_source: None,
       effect_dependency_digest: None,
+      result_staging: None,
       allocation_record: Some((0, allocation)),
       replay: Finished,
     }
@@ -1147,6 +1148,7 @@ test "aborted result reclamation retains a replaced directory before the ownersh
     bind_result: Some((_, _, _, _) => panic()),
     effect_source: None,
     effect_dependency_digest: None,
+    result_staging: None,
     allocation_record: Some((0, allocation)),
     replay: Pending,
   }

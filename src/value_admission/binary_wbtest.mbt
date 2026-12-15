@@ -99,3 +99,51 @@ test "canonical base64 transport preserves byte views and bounded padding" {
   assert_true(decode_canonical_base64("Zg=="[:], 0) is None)
   assert_true(decode_canonical_base64(""[:], -1) is None)
 }
+
+///|
+test "canonical BYTES construction preserves padded content and exact wire bounds" {
+  let backing = Bytes::makei(1027, index => (index * 173 + 27).to_byte())
+  let contract = @contract.primitive(@contract.BytesType, nullable=false)
+  for size in [0, 1, 2, 3, 31, 32, 33, 255, 256, 257, 1024] {
+    let input = backing[1:size + 1]
+    let expected = @base64.encode(input)
+    let size_limit = expected.length()
+    let limits = { max_nodes: 1, max_depth: 1, max_text_bytes: size_limit, }
+    assert_eq(encode_canonical_base64(input), expected)
+    assert_eq(
+      decode_canonical_base64(expected[:], size),
+      Some(input.to_owned()),
+    )
+    assert_true(bytes_value(input.to_owned(), size_limit - 1) is None)
+    let checked = recheck_runtime_value(
+      bytes_value(input.to_owned(), size_limit).unwrap(),
+      contract,
+      limits,
+    ).unwrap()
+    assert_eq(typed_steps_wire(checked), Json::string(expected).stringify())
+  }
+}
+
+///|
+test "constructed BYTES keep the canonical wire CIDs of fixed vectors" {
+  for
+    (size, expected) in [
+      (
+        32, "sha256:8025f5b85b2ed2e6eb5ba1b87f2a0b677ab8c2f987c5a4faff5ef9e3f678c436",
+      ),
+      (
+        256, "sha256:98010873b52674d1c793b0d3239f582387bd9933bfaf30bba4da3c27c6e3d0b8",
+      ),
+    ] {
+    let bytes = Bytes::makei(size, index => ((index + 1) * 173 + 27).to_byte())
+    let value = bytes_value(bytes, 344).unwrap()
+    let checked = recheck_runtime_value(
+      value,
+      @contract.primitive(@contract.BytesType, nullable=false),
+      { max_nodes: 1, max_depth: 1, max_text_bytes: 344, },
+    ).unwrap()
+    let wire = @json.parse(typed_steps_wire(checked))
+    let canonical = @identity.from_json(wire, 4, 4, 1024)
+    assert_eq(@identity.cid_value(canonical, 1024, 4, 4), expected)
+  }
+}

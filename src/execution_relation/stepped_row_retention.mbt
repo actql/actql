@@ -106,6 +106,7 @@ fn advance_stepped_row_retention(
       frames: [SteppedTextNext(cursor.names[cursor.column], 0)],
       workspace: cursor.workspace,
       workspace_failed: false,
+      reference_unavailable: false,
     })
   } else {
     guard start_stepped_measure_result(

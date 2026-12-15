@@ -29,6 +29,7 @@ struct ClientNodeValuesResultPayload {
   ])?
   effect_source : ClientNodeEffectSourcePayloadOriginal?
   effect_dependency_digest : String?
+  result_staging : @payload.PublicationResultStagingRecord?
   mut allocation_record : (Int32, Bytes)?
   mut replay : ClientNodeValuesResultReplay
 }
@@ -214,6 +215,31 @@ fn prepare_node_values_result_payload(
     Err(issue) => return Err(Request(issue))
   }
   guard output.content_cid() is Ok(digest) else { return Err(ForeignOriginal) }
+  let staging = if publisher.reclaims_unpublished_results() {
+    let limits = node_committed_result_limits()
+    guard @publication.publication_index_scope_storage_key(
+        context.namespace_id,
+        context.authority_scope_cid,
+        context.run_definition_cid,
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      )
+      is Ok(index_key) &&
+      @payload.PublicationResultStagingRecord::prepare(
+        context.run_definition_cid,
+        @payload.publication_payload_request_attempt(request),
+        material,
+        index_key,
+        @payload.publication_payload_request_max_bytes(request),
+      )
+      is Ok(staging) else {
+      return Err(ForeignOriginal)
+    }
+    Some(staging)
+  } else {
+    None
+  }
   prepare_node_publication_payload(
     request,
     digest,
@@ -231,6 +257,7 @@ fn prepare_node_values_result_payload(
       .map_err(issue => Request(issue))
     }),
     accept,
+    result_staging=staging,
   )
 }
 
@@ -248,6 +275,7 @@ fn prepare_node_publication_payload(
     ClientNodeValuesResultPayloadIssue,
   ])?,
   accept : (String, Bytes, Int32, Int32, String, String, String) -> Bool,
+  result_staging~ : @payload.PublicationResultStagingRecord? = None,
 ) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue] {
   let intent = @payload.prepare_publication_payload_record(request)
   let body = match @payload.publication_payload_record_durable_json(intent) {
@@ -274,6 +302,7 @@ fn prepare_node_publication_payload(
     bind_result,
     effect_source: None,
     effect_dependency_digest: None,
+    result_staging,
     allocation_record: None,
     replay: Pending,
   })
@@ -573,11 +602,17 @@ extern "js" fn throw_node_result_payload_error(
 pub fn client_copy_node_values_result_payload(
   value : ClientNodeValuesResultPayload,
   file : NodeResultPayloadWriter,
+  source_unavailable : (ClientNodeValuesResultPayloadIssue) -> Unit,
 ) -> Result[Bool, ClientNodeValuesResultPayloadIssue] {
   match
     @node_journal.attempt(() => {
       copy_node_values_result_payload_step(value, file)
     }) {
+    Ok(Err(issue)) if value.effect_source is Some(_) &&
+      issue is Replay(Output(Unavailable)) => {
+      source_unavailable(issue)
+      Err(issue)
+    }
     Ok(result) => result
     Err(cause) => {
       // Preserve thrown host failures from writing or from the producer.

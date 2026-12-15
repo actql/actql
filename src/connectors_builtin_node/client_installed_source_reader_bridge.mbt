@@ -917,3 +917,256 @@ pub fn client_program_drive_credential_source_pages(
     }
   })
 }
+
+///|
+#external
+pub type JsInstalledSourceSettlementValue
+
+///|
+struct InstalledSourceResponseSettlement {
+  responses : JsInstalledSourceResponses
+  metadata_only : Bool
+  mut charge : JsInstalledSourceSettlementValue?
+  mut rows : Double
+}
+
+///|
+priv enum InstalledSourceDelivery {
+  ArrayRows
+  WireRows
+  ProjectedRows
+  DrivenRows
+  Values
+  Borrowed
+}
+
+///|
+priv enum InstalledSourceSettlement {
+  PendingObservation
+  Observation
+  Retry
+  Delivery(InstalledSourceDelivery)
+}
+
+///|
+extern "js" fn installed_settlement_value_present(
+  value : JsInstalledSourceSettlementValue,
+) -> Bool =
+  #|value => value !== undefined
+
+///|
+extern "js" fn installed_settlement_row_count_valid(
+  value : JsInstalledSourceSettlementValue,
+) -> Bool =
+  #|value => Number.isSafeInteger(value) && value >= 0
+
+///|
+extern "js" fn installed_settlement_row_count(
+  value : JsInstalledSourceSettlementValue,
+) -> Double =
+  #|value => value
+
+///|
+extern "js" fn installed_settlement_row_count_matches(
+  value : JsInstalledSourceSettlementValue,
+  count : Double,
+) -> Bool =
+  #|(value, count) => value === count
+
+///|
+extern "js" fn await_installed_settlement_value(
+  callback : () -> JsInstalledSourceSettlementValue,
+  done : (JsInstalledSourceSettlementValue) -> Unit,
+  refused : (JsSourcePageOutcome) -> Unit,
+) -> @js_async.Promise[Unit] =
+  #|(callback, done, refused) => Promise.resolve().then(callback).then(done, refused)
+
+///|
+extern "js" fn await_installed_settlement_delivery(
+  callback : (JsInstalledSourceSettlementValue) -> @js_async.Promise[
+    JsInstalledSourceSettlementValue,
+  ],
+  charge : JsInstalledSourceSettlementValue,
+  done : (JsInstalledSourceSettlementValue) -> Unit,
+  refused : (JsSourcePageOutcome) -> Unit,
+) -> @js_async.Promise[Unit] =
+  #|(callback, charge, done, refused) => Promise.resolve().then(() => callback(charge)).then(done, refused)
+
+///|
+#export_name("clientInstalledSourceResponseSettlementNew")
+pub fn client_installed_source_response_settlement_new(
+  responses : JsInstalledSourceResponses,
+  purpose : String,
+) -> InstalledSourceResponseSettlement {
+  {
+    responses,
+    metadata_only: purpose == "installation-metadata",
+    charge: None,
+    rows: 0.0,
+  }
+}
+
+///|
+#export_name("clientInstalledSourceResponseSettlementRecord")
+pub fn client_installed_source_response_settlement_record(
+  settlement : InstalledSourceResponseSettlement,
+  charge : JsInstalledSourceSettlementValue,
+) -> Unit {
+  settlement.charge = if installed_settlement_value_present(charge) {
+    Some(charge)
+  } else {
+    None
+  }
+}
+
+///|
+#export_name("clientInstalledSourceResponseSettlementRows")
+pub fn client_installed_source_response_settlement_rows(
+  settlement : InstalledSourceResponseSettlement,
+) -> Double {
+  settlement.rows
+}
+
+///|
+fn installed_source_settlement_kind(
+  action : String,
+) -> InstalledSourceSettlement? {
+  match action {
+    "pending" => Some(PendingObservation)
+    "observation" => Some(Observation)
+    "retry" => Some(Retry)
+    "rows" => Some(Delivery(ArrayRows))
+    "wire" => Some(Delivery(WireRows))
+    "projected" => Some(Delivery(ProjectedRows))
+    "page" => Some(Delivery(DrivenRows))
+    "values" => Some(Delivery(Values))
+    "borrowed" => Some(Delivery(Borrowed))
+    _ => None
+  }
+}
+
+///|
+async fn settle_installed_source_response(
+  settlement : InstalledSourceResponseSettlement,
+  kind : InstalledSourceSettlement,
+  input : () -> JsInstalledSourceSettlementValue,
+  verify : () -> @js_async.Promise[Unit],
+  consume : (JsInstalledSourceSettlementValue) -> @js_async.Promise[
+    JsInstalledSourceSettlementValue,
+  ],
+) -> Result[Unit, JsSourcePageOutcome] noraise {
+  let observation = !(kind is Delivery(_))
+  let invalid = if observation {
+    "InvalidInstalledSourceReadChildObservation"
+  } else {
+    "InvalidInstalledSourceReadChildPage"
+  }
+  if settlement.metadata_only && !observation {
+    return Err(
+      failed_source_page(
+        if kind is Delivery(Borrowed) {
+          invalid
+        } else {
+          "InstalledSourceMetadataRowsUnavailable"
+        },
+      ),
+    )
+  }
+  guard settlement.charge is Some(charge) else {
+    return if kind is PendingObservation {
+      Ok(())
+    } else {
+      Err(failed_source_page(invalid))
+    }
+  }
+  let mut count = 0.0
+  if kind is Delivery(delivery) {
+    let value = match
+      source_page_port((done, refused) => {
+        await_installed_settlement_value(input, done, refused)
+      }) {
+      Ok(value) => value
+      Err(cause) => return Err(cause)
+    }
+    let valid = match delivery {
+      WireRows => installed_settlement_row_count_valid(value)
+      ArrayRows | ProjectedRows | DrivenRows | Values | Borrowed =>
+        installed_settlement_value_present(value)
+    }
+    if !valid {
+      return Err(failed_source_page(invalid))
+    }
+    count = installed_settlement_row_count(value)
+  }
+  if !(kind is PendingObservation) {
+    if source_page_port((done, refused) => {
+        settle_source_page_port(verify, () => done(()), refused)
+      })
+      is Err(cause) {
+      return Err(cause)
+    }
+  }
+  let admitted = match
+    source_page_port((done, refused) => {
+      await_installed_settlement_delivery(consume, charge, done, refused)
+    }) {
+    Ok(value) => value
+    Err(cause) => return Err(cause)
+  }
+  match kind {
+    Delivery(ProjectedRows | Values) if !installed_settlement_row_count_matches(
+        admitted, count,
+      ) => return Err(failed_source_page("InvalidInstalledSourceDecodedPage"))
+    Delivery(Borrowed) => {
+      if !installed_settlement_row_count_valid(admitted) {
+        return Err(failed_source_page("InvalidInstalledSourceDecodedPage"))
+      }
+      count = installed_settlement_row_count(admitted)
+    }
+    _ => ()
+  }
+  settlement.charge = None
+  settlement.rows += count
+  if !(kind is PendingObservation) {
+    if source_page_port((done, refused) => {
+        settle_source_page_port(verify, () => done(()), refused)
+      })
+      is Err(cause) {
+      return Err(cause)
+    }
+  }
+  // The pre-existing owner retains protocol-dependent responses through
+  // reader close. Only an acknowledged retry or delivered page can release
+  // the current response before that point.
+  match kind {
+    Retry | Delivery(WireRows | ProjectedRows | DrivenRows) =>
+      client_installed_source_responses_release(settlement.responses)
+    _ => ()
+  }
+  Ok(())
+}
+
+///|
+#export_name("clientInstalledSourceResponseSettle")
+pub fn client_installed_source_response_settle(
+  settlement : InstalledSourceResponseSettlement,
+  action : String,
+  input : () -> JsInstalledSourceSettlementValue,
+  verify : () -> @js_async.Promise[Unit],
+  consume : (JsInstalledSourceSettlementValue) -> @js_async.Promise[
+    JsInstalledSourceSettlementValue,
+  ],
+) -> @js_async.Promise[JsSourcePageOutcome] {
+  @js_async.Promise::from_async(() => {
+    guard installed_source_settlement_kind(action) is Some(kind) else {
+      return source_pages_refused(
+        failed_source_page("InvalidInstalledSourceReadChildPage"),
+      )
+    }
+    match
+      settle_installed_source_response(settlement, kind, input, verify, consume) {
+      Ok(_) => source_pages_succeeded()
+      Err(cause) => source_pages_refused(cause)
+    }
+  })
+}
