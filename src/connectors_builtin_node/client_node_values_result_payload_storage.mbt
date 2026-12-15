@@ -56,7 +56,7 @@ pub fn client_prepare_node_values_payload_record_write(
     "write" => @payload.prepare_publication_payload_writing(value.record)
     "own" => {
       guard allocation_body is Some(allocation_body) &&
-        value.allocation_owner is Some((retained_revision, retained_body)) &&
+        value.allocation_record is Some((retained_revision, retained_body)) &&
         allocation_revision == retained_revision &&
         allocation_body == retained_body &&
         physical_words.length() == 8 &&
@@ -294,6 +294,67 @@ pub fn client_visit_node_values_owned_payload_names(
 }
 
 ///|
+fn remove_unowned_node_result_payload(
+  files : NodeEffectRetirementFiles,
+  root : NodeEffectRetirementDirectory,
+  request : @payload.PublicationPayloadRequest,
+  allocation : @payload.PublicationPayloadAllocation?,
+  directory_identity : (UInt64, UInt64)?,
+  file_identity : (UInt64, UInt64)?,
+) -> Unit {
+  // Before the ownership CAS, no file can have entered either public name.
+  // Any occupant at those names belongs to another original.
+  guard observed_effect_retirement_generation(
+      root,
+      @payload.publication_payload_staging_name(request),
+    )
+    is None &&
+    observed_effect_retirement_generation(
+      root,
+      @payload.publication_payload_object_name(request),
+    )
+    is None else {
+    effect_retirement_files_pending()
+    return
+  }
+  if allocation is Some(allocation) {
+    let name = @payload.publication_payload_allocation_name(allocation)
+    if observed_effect_retirement_generation(root, name, is_directory=true)
+      is Some(actual) {
+      let original = match
+        @payload.publication_payload_allocation_ownership(allocation) {
+        Some(owner) => Some((owner.device, owner.inode))
+        None => directory_identity
+      }
+      guard original is Some((device, inode)) &&
+        actual.device == device &&
+        actual.inode == inode &&
+        (directory_identity is None || directory_identity == original) else {
+        effect_retirement_files_pending()
+        return
+      }
+      files.with_area(root, name, device.to_string(), inode.to_string(), area => {
+        let name = @payload.PUBLICATION_PAYLOAD_ALLOCATION_FILE
+        if observed_effect_retirement_generation(area, name) is Some(actual) {
+          guard file_identity == Some((actual.device, actual.inode)) else {
+            effect_retirement_files_pending()
+            return
+          }
+          remove_effect_retirement_generation(area, name, actual)
+        }
+      })
+      if client_remove_node_root_directory(root, name, device, inode) != 0 {
+        effect_retirement_files_pending()
+        return
+      }
+    }
+  }
+  if root.sync() != 0 {
+    effect_retirement_files_pending()
+  }
+}
+
+///|
 /// The live Store owns this unpublished generation after closing its writer.
 /// An expired Run lease cannot authorize publication or disown this payload.
 #export_name("clientReclaimNodeAbortedResultPayload")
@@ -302,30 +363,58 @@ pub fn client_reclaim_node_aborted_result_payload(
   value : ClientNodeValuesResultPayload,
   files : NodeEffectRetirementFiles,
   root : NodeEffectRetirementDirectory,
+  directory_words : FixedArray[Double],
+  file_words : FixedArray[Double],
   current : () -> Unit,
 ) -> Result[Unit, @node_journal.HostError] {
   let pending = node_publication_coded_error("PublicationStoreCleanupPending")
-  guard value.effect_source is None &&
-    value.bind_result is Some(_) &&
-    value.allocation_owner is Some((allocation_revision, allocation_body)) &&
-    @payload.admit_publication_payload_allocation(
-      value.request,
-      allocation_body,
-    )
-    is Ok(allocation) &&
-    @payload.publication_payload_allocation_ownership(allocation) is Some(_) &&
-    @payload.publication_payload_record_ownership(value.record) is Some(_) else {
+  guard value.effect_source is None && value.bind_result is Some(_) else {
     return Err(pending)
   }
   let material = @payload.publication_payload_material_identity(value.request)
   let namespace_name = @payload.PUBLICATION_PAYLOAD_NAMESPACE
-  let allocation_guard : @publication_host.ClientJournalPhysicalExactRow = {
-    namespace_name: @payload.publication_payload_allocation_namespace(),
-    row: {
-      key: material,
-      revision: allocation_revision.to_int64(),
-      body: allocation_body,
-    },
+  let allocation_namespace = @payload.publication_payload_allocation_namespace()
+  let (allocation, allocation_point) = match value.allocation_record {
+    Some((revision, body)) => {
+      guard node_values_observed_payload_allocation(value, revision, body)
+        is Ok(_) &&
+        @payload.admit_publication_payload_allocation(value.request, body)
+        is Ok(allocation) else {
+        return Err(pending)
+      }
+      let point : @node_sqlite.SqliteRecordPoint = {
+        revision: revision.to_int64(),
+        body,
+      }
+      (Some(allocation), Some(point))
+    }
+    None => (None, None)
+  }
+  let directory_identity = if directory_words.length() == 4 {
+    node_local_journal_fixed_identity(directory_words, 0)
+  } else {
+    None
+  }
+  let file_identity = if file_words.length() == 4 {
+    node_local_journal_fixed_identity(file_words, 0)
+  } else {
+    None
+  }
+  let owned = @payload.publication_payload_record_ownership(value.record)
+    is Some(_)
+  guard (directory_words.is_empty() || directory_identity is Some(_)) &&
+    (file_words.is_empty() || file_identity is Some(_)) &&
+    (
+      allocation is Some(_) ||
+      (directory_identity is None && file_identity is None)
+    ) else {
+    return Err(pending)
+  }
+  if owned {
+    guard allocation is Some(allocation) &&
+      @payload.publication_payload_allocation_ownership(allocation) is Some(_) else {
+      return Err(pending)
+    }
   }
   fn persist(
     transition : @payload.PublicationPayloadTransition,
@@ -341,6 +430,12 @@ pub fn client_reclaim_node_aborted_result_payload(
     let revision = @payload.publication_payload_record_revision(value.record).to_int64()
     let outcome = journal.commit_run_write(
       rows => {
+        guard node_content_write_as_read(rows)
+          .record_reader()
+          .matches(allocation_namespace, material, allocation_point) else {
+          @node_journal.abort_write(pending)
+          return None
+        }
         if release {
           release_node_content_reservation(
             rows,
@@ -354,7 +449,6 @@ pub fn client_reclaim_node_aborted_result_payload(
               namespace_name,
               row: { key: material, revision, body: @utf8.encode(before), },
             },
-            allocation_guard,
           ],
           mutations: [
             {
@@ -379,7 +473,7 @@ pub fn client_reclaim_node_aborted_result_payload(
   }
   @node_journal.attempt(() => {
     match @payload.publication_payload_record_state(value.record) {
-      Writing => {
+      Intent | Reserved | Writing => {
         guard @payload.prepare_publication_payload_reclaiming(value.record)
           is Ok(transition) else {
           @node_journal.abort_write(pending)
@@ -404,14 +498,7 @@ pub fn client_reclaim_node_aborted_result_payload(
             material,
             Some({ revision, body: @utf8.encode(body), }),
           ) &&
-          loan.matches(
-            allocation_guard.namespace_name,
-            material,
-            Some({
-              revision: allocation_guard.row.revision,
-              body: allocation_body,
-            }),
-          )
+          loan.matches(allocation_namespace, material, allocation_point)
         })
         guard unchanged is Ok(true) else {
           @node_journal.abort_write(pending)
@@ -424,13 +511,24 @@ pub fn client_reclaim_node_aborted_result_payload(
       }
     }
     current()
-    remove_effect_retirement_files(
-      files,
-      root,
-      value.record,
-      Some(allocation),
-      strict_identity=true,
-    )
+    if owned {
+      remove_effect_retirement_files(
+        files,
+        root,
+        value.record,
+        allocation,
+        strict_identity=true,
+      )
+    } else {
+      remove_unowned_node_result_payload(
+        files,
+        root,
+        value.request,
+        allocation,
+        directory_identity,
+        file_identity,
+      )
+    }
     guard @payload.prepare_publication_payload_reclaimed(value.record)
       is Ok(transition) else {
       @node_journal.abort_write(pending)
