@@ -169,15 +169,17 @@ fn node_result_stage_reclaim(
       allocation,
       strict_identity=true,
     )
-  } else {
-    remove_unowned_node_result_payload(
+  } else if !reclaim_unowned_node_result_payload(
       files,
       root,
       request,
       allocation,
       None,
       None,
-    )
+    ) {
+    // A stop before the ownership Write can leave an unproven physical
+    // generation. Keep the exact staging row and charge and continue startup.
+    return
   }
   let writer = rows.record_writer()
   if reservation is Some(_) {

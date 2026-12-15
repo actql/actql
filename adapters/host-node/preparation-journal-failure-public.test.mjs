@@ -82,11 +82,30 @@ function resultStagingSnapshot(root) {
   } finally {database.close();}
 }
 
-for (const boundary of ['writing', 'sealed', 'published', 'foreign']) {
+for (const boundary of ['directory-before-ownership', 'file-before-ownership', 'writing', 'sealed', 'published', 'foreign']) {
   const title = `ordinary Local recovers only the original staged Result after stopping at ${boundary}`;
   test(title, async t => {
     const childRoot = process.env.ACTQL_TEST_RESULT_STAGING_CHILD;
     if (childRoot !== undefined) {
+      const interruptedOperation = {
+        'directory-before-ownership': 'createPayloadArea',
+        'file-before-ownership': 'openPayloadAreaFile',
+      }[boundary];
+      if (interruptedOperation !== undefined) {
+        const physical = localProjectFilesystem();
+        const addon = Object.values(createRequire(import.meta.url).cache).find(entry => entry?.exports === physical);
+        assert.ok(addon, 'the source checkout uses the cached Local Files native module');
+        addon.exports = Object.freeze({
+          ...physical,
+          [interruptedOperation](...args) {
+            const result = physical[interruptedOperation](...args);
+            if (interruptedOperation === 'createPayloadArea' ? args[1].startsWith('alloc-') : args[1] === 'payload') {
+              process.exit(77);
+            }
+            return result;
+          },
+        });
+      }
       const baseline = resultStagingSnapshot(childRoot);
       const payloads = new Set(baseline.reservations.map(row => row.key));
       const stopAt = boundary === 'foreign' ? 'sealed' : boundary;
@@ -108,7 +127,7 @@ for (const boundary of ['writing', 'sealed', 'published', 'foreign']) {
       try {
         const run = await client.startSource('SELECT 17 AS id |> RESULT other', {format: 'aql'});
         await run.wait({signal: AbortSignal.timeout(15000)});
-        assert.fail('The selected publication COMMIT did not stop the process');
+        assert.fail('The selected publication boundary did not stop the process');
       } finally {await close();}
     }
 
@@ -158,19 +177,46 @@ for (const boundary of ['writing', 'sealed', 'published', 'foreign']) {
     assert.equal(interrupted.reservations.length, 2);
     const interruptedFiles = (await readdir(directory, {recursive: true})).sort();
     assert(interruptedFiles.some(name => !beforeFiles.includes(name)));
+    const beforeOwnership = boundary.endsWith('-before-ownership');
+    const newFiles = interruptedFiles.filter(name => !beforeFiles.includes(name));
+    async function observedUnownedFiles() {
+      return Promise.all(newFiles.map(async name => {
+        const {dev, ino, size} = await stat(join(directory, name), {bigint: true});
+        return {name, dev, ino, size};
+      }));
+    }
+    const unowned = beforeOwnership ? await observedUnownedFiles() : [];
+    if (beforeOwnership) {
+      const allocation = interrupted.records.find(row =>
+        row.namespace === 'publication_payload_allocation' && row.key !== siblingKey);
+      assert.ok(allocation);
+      assert.equal(allocation.revision, boundary === 'directory-before-ownership' ? 0 : 1);
+      assert.equal(newFiles.length, boundary === 'directory-before-ownership' ? 1 : 2);
+      const payload = interrupted.records.find(row => row.namespace === 'publication_payload' &&
+        row.key === allocation.key);
+      assert.ok(payload);
+      const body = JSON.parse(Buffer.from(payload.body, 'hex').toString());
+      assert.equal(payload.revision, 2);
+      assert.equal(body.state, 'writing');
+      assert.equal(body.ownership_inode, '');
+    }
     assert.equal(interrupted.records.filter(row => row.namespace === 'publication_result_staging').length,
       boundary === 'published' ? 0 : 1);
     const reclaimed = boundary === 'writing' || boundary === 'sealed';
     const expected = reclaimed ? baseline : interrupted;
-    const second = await openPublicationFaultHost(root);
-    try {
-      const original = await second.client.attach(sibling.ref);
-      assert.deepEqual(await original.result('answer').all(), [{id: 17}]);
-    } finally {await second.close();}
-    assert.deepEqual(resultStagingSnapshot(root), expected);
-    assert.equal((await stat(siblingFile, {bigint: true})).ino, siblingInode);
-    assert.deepEqual((await readdir(directory, {recursive: true})).sort(),
-      reclaimed ? beforeFiles : interruptedFiles);
+    const reopenCount = beforeOwnership ? 2 : 1;
+    for (let reopen = 0; reopen < reopenCount; reopen++) {
+      const second = await openPublicationFaultHost(root);
+      try {
+        const original = await second.client.attach(sibling.ref);
+        assert.deepEqual(await original.result('answer').all(), [{id: 17}]);
+      } finally {await second.close();}
+      assert.deepEqual(resultStagingSnapshot(root), expected);
+      assert.equal((await stat(siblingFile, {bigint: true})).ino, siblingInode);
+      assert.deepEqual((await readdir(directory, {recursive: true})).sort(),
+        reclaimed ? beforeFiles : interruptedFiles);
+      if (beforeOwnership) assert.deepEqual(await observedUnownedFiles(), unowned);
+    }
     verified = true;
   });
 }

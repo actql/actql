@@ -304,14 +304,14 @@ pub fn client_visit_node_values_owned_payload_names(
 }
 
 ///|
-fn remove_unowned_node_result_payload(
+fn reclaim_unowned_node_result_payload(
   files : NodeEffectRetirementFiles,
   root : NodeEffectRetirementDirectory,
   request : @payload.PublicationPayloadRequest,
   allocation : @payload.PublicationPayloadAllocation?,
   directory_identity : (UInt64, UInt64)?,
   file_identity : (UInt64, UInt64)?,
-) -> Unit {
+) -> Bool {
   // Before the ownership CAS, no file can have entered either public name.
   // Any occupant at those names belongs to another original.
   guard observed_effect_retirement_generation(
@@ -325,7 +325,7 @@ fn remove_unowned_node_result_payload(
     )
     is None else {
     effect_retirement_files_pending()
-    return
+    return false
   }
   if allocation is Some(allocation) {
     let name = @payload.publication_payload_allocation_name(allocation)
@@ -336,16 +336,21 @@ fn remove_unowned_node_result_payload(
         Some(owner) => Some((owner.device, owner.inode))
         None => directory_identity
       }
-      guard original is Some((device, inode)) &&
-        actual.device == device &&
+      guard original is Some((device, inode)) else { return false }
+      guard actual.device == device &&
         actual.inode == inode &&
         (directory_identity is None || directory_identity == original) else {
         effect_retirement_files_pending()
-        return
+        return false
       }
+      let mut file_unproven = false
       files.with_area(root, name, device.to_string(), inode.to_string(), area => {
         let name = @payload.PUBLICATION_PAYLOAD_ALLOCATION_FILE
         if observed_effect_retirement_generation(area, name) is Some(actual) {
+          guard file_identity is Some(_) else {
+            file_unproven = true
+            return
+          }
           guard file_identity == Some((actual.device, actual.inode)) else {
             effect_retirement_files_pending()
             return
@@ -353,15 +358,18 @@ fn remove_unowned_node_result_payload(
           remove_effect_retirement_generation(area, name, actual)
         }
       })
+      guard !file_unproven else { return false }
       if client_remove_node_root_directory(root, name, device, inode) != 0 {
         effect_retirement_files_pending()
-        return
+        return false
       }
     }
   }
-  if root.sync() != 0 {
+  guard root.sync() == 0 else {
     effect_retirement_files_pending()
+    return false
   }
+  true
 }
 
 ///|
@@ -548,15 +556,16 @@ pub fn client_reclaim_node_aborted_result_payload(
         allocation,
         strict_identity=true,
       )
-    } else {
-      remove_unowned_node_result_payload(
+    } else if !reclaim_unowned_node_result_payload(
         files,
         root,
         value.request,
         allocation,
         directory_identity,
         file_identity,
-      )
+      ) {
+      effect_retirement_files_pending()
+      return
     }
     guard @payload.prepare_publication_payload_reclaimed(value.record)
       is Ok(transition) else {
