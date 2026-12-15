@@ -16,9 +16,18 @@ pub(all) enum ClientRunMaterialsIssue {
 }
 
 ///|
-/// Use the existing Values compiler for a source-free Values Run and the
-/// checked task compiler for an acquired Run. Both are re-admitted against
-/// the exact original evidence; there is no fallback, CID alias or reissue.
+/// Select the compiler that can issue this checked Program's original Plan.
+pub fn client_run_uses_values_compilation(
+  prepared : PreparedClientProgram,
+) -> Bool {
+  prepared_client_acquisition_count(prepared) == 0 &&
+  @strategy.graph_task_count(prepared_client_graph(prepared)) == 1
+}
+
+///|
+/// A single source-free task keeps its Values identity. Acquired Runs and
+/// source-free task graphs use the checked task compiler. Both are admitted
+/// against the exact original evidence.
 pub fn admit_client_run_materials(
   materials : String,
   expected_run_definition_cid : String,
@@ -26,13 +35,20 @@ pub fn admit_client_run_materials(
   operations : @context.PureOperationProfiles,
   manifests : ClientCompilationManifests,
   limits : ClientValuesRunMaterialsLimits,
+  numeric_profile_cid~ : String? = None,
 ) -> Result[ClientRunMaterials, ClientRunMaterialsIssue] {
   let input = match
-    read_client_run_materials_input(materials, expressions, operations, limits) {
+    read_client_run_materials_input(
+      materials,
+      expressions,
+      operations,
+      limits,
+      numeric_profile_cid~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Values(issue))
   }
-  if prepared_client_acquisition_count(input.prepared) == 0 {
+  if client_run_uses_values_compilation(input.prepared) {
     let values = match
       admit_client_values_run_materials_input(
         input, expected_run_definition_cid, manifests, limits,

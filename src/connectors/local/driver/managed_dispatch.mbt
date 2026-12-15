@@ -2884,19 +2884,7 @@ pub fn[T] start_local_managed_dispatch(
           return Err(Configuration(InvalidLimits))
         }
         let data = if setup.metered_retention {
-          let usage = @execution.managed_output_value_usage(receipt)
-          guard @execution.execution_capacity_inventory_bytes([
-              {
-                unit: ValueNodeSlots,
-                count: usage.nodes.to_int64(),
-                copies: 1,
-              },
-              {
-                unit: DecodedTextBytes,
-                count: usage.text_bytes.to_int64(),
-                copies: 1,
-              },
-            ])
+          guard @execution.managed_output_value_storage_bytes(receipt)
             is Some(data) &&
             data <= retained_extra.val else {
             return Err(Configuration(InvalidLimits))
