@@ -1050,9 +1050,8 @@ import {issueInferTrustedRuntimeView, checkInferTrustedRuntimeView,
   checkInferTrustedSdkStaticModules, checkInferTrustedSdkEagerModules} from './infer-trusted-runtime-view.mjs';
 import {verifyInstalledConnectorBindings} from
   './installed-check-environment.mjs';
-import {bindNodeResultAccess, installNodeResultAccessService, bindNodeJournalReadFunding,
-  installNodeValuesDeliveryAttempt, installNodeValuesResultDescription, installNodeValuesResultDelivery,
-  installResultAccessAuthority} from './result-access.mjs';
+import {bindNodeJournalReadFunding, installNodeValuesDeliveryAttempt, installNodeValuesResultDescription,
+  installNodeValuesResultDelivery} from './result-access.mjs';
 import {installRunStateAuthority, installRunStateService,
   authorizeRunStateRequest, inspectAuthorizedRunState, observeAuthorizedRunState} from '../host-common/run-state-access.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';

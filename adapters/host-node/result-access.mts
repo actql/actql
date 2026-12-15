@@ -1,14 +1,5 @@
-// Node installation for the portable Result access service. Node owns the
-// incremental physical delivery digest; grant and delivery meaning remain in
-// the MoonBit publication control used by the common service.
-import {createHash} from 'node:crypto';
-import {
-  deliverAuthorizedResult,
-  describeAuthorizedResult,
-  inspectAuthorizedDeliveryAttempt,
-  installResultAccessAuthority,
-  installResultAccessService,
-} from '../host-common/result-access.mjs';
+// Node ports for Result access owned by the installed MoonBit Host.
+import type {describeAuthorizedResult} from '../host-common/result-access.mjs';
 import {finishResultDeliverySink, ResultDeliveryError, sinkWriteFailure, writeResultDeliverySink}
   from '../host-common/result-delivery.mjs';
 import type {bindNodeValuesPublicationInstallation} from './client-values-publication-installation.mjs';
@@ -33,47 +24,7 @@ type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
 type DeliveryLimits = Parameters<DeliveryWorkspace['prepare']>[2];
 type FrameLimits = Parameters<DeliveryWorkspace['prepare']>[3];
 
-const exactKeys = (value: unknown, keys: readonly string[]) => value !== null &&
-  typeof value === 'object' && !Array.isArray(value) &&
-  Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
-
-export {deliverAuthorizedResult, describeAuthorizedResult, inspectAuthorizedDeliveryAttempt,
-  installResultAccessAuthority};
-
-export function installNodeResultAccessService(
-  configuration: Omit<Parameters<typeof installResultAccessService>[0], 'createDigest'>,
-) {
-  if (!exactKeys(configuration, [
-    'store', 'control', 'authority', 'now', 'limits', 'frameLimits',
-    ...(Object.hasOwn(configuration ?? {}, 'readWorkspace') ? ['readWorkspace'] : []),
-  ])) {
-    throw new TypeError('InvalidNodeResultAccessService');
-  }
-  return installResultAccessService({
-    ...configuration,
-    createDigest() {
-      const hash = createHash('sha256');
-      return Object.freeze({
-        update: bytes => hash.update(bytes),
-        finish: () => hash.digest('hex'),
-      });
-    },
-  });
-}
-
-export function bindNodeResultDelivery(service: Parameters<typeof deliverAuthorizedResult>[0]): NodeResultDelivery {
-  return (request, sink, signal) => deliverAuthorizedResult(service, request, sink, signal);
-}
-
-export function bindNodeResultAccess(service: Parameters<typeof deliverAuthorizedResult>[0]) {
-  const deliveryAttempt: Handler<'delivery-attempt'> = ({ref, principalId, resultName, attemptId}) =>
-    inspectAuthorizedDeliveryAttempt(service, {indexKey: ref, principalId, purpose: 'download',
-      resultName, attemptId});
-  const describeResult: (request: Parameters<typeof describeAuthorizedResult>[1],
-    signal?: AbortSignal) => ReturnType<typeof describeAuthorizedResult> =
-    (request, signal) => describeAuthorizedResult(service, request, signal);
-  return Object.freeze({deliveryAttempt, describeResult, deliverResult: bindNodeResultDelivery(service)});
-}
+export type {deliverAuthorizedResult, describeAuthorizedResult} from '../host-common/result-access.mjs';
 
 export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
   request: Parameters<ResultReadWorkspace['journalFunding']>[0],
