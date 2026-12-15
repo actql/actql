@@ -275,7 +275,13 @@ fn local_client_source_publication_case(
     }
     true
   }
+  let acquired_sources = []
   let work = if original_normalization || source_completion {
+    let inputs = @resident.prepare_resident_source_inputs(
+      prepared,
+      configuration,
+      [configuration.source],
+    ).unwrap()
     @client.open_native_client_local_source_work(
       journal,
       request,
@@ -287,6 +293,11 @@ fn local_client_source_publication_case(
       current_time,
       current_authorization,
       observe~,
+      inputs~,
+      authorize_source=source_ref => {
+        acquired_sources.push(source_ref)
+        permitted && source_ref == configuration.source.source_ref
+      },
     ).unwrap()
   } else {
     @client.open_native_client_source_work(
@@ -301,6 +312,9 @@ fn local_client_source_publication_case(
       current_authorization,
       observe~,
     ).unwrap()
+  }
+  if original_normalization || source_completion {
+    assert_eq(acquired_sources, [configuration.source.source_ref])
   }
   if source_completion {
     let normalization = @host.prepared_client_local_normalization_original(
