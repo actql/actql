@@ -9,6 +9,8 @@ pub struct ClientNodeHostInitializationFlights {
   mut journal_close_values : NodeRunRequestValue?
   mut journal_ownership : NodeRunRequestValue?
   mut values : NodeRunRequestPromise?
+  mut values_close : (() -> NodeRunRequestValue)?
+  mut values_publisher : NodeRunRequestValue?
   mut compute : NodeRunRequestPromise?
   mut values_attempted : Bool
 }
@@ -24,6 +26,8 @@ pub fn client_node_host_initialization_flights_open() -> ClientNodeHostInitializ
     journal_close_values: None,
     journal_ownership: None,
     values: None,
+    values_close: None,
+    values_publisher: None,
     compute: None,
     values_attempted: false,
   }
@@ -109,6 +113,8 @@ pub fn client_node_finish_host_journal_initialization(
   owner.journal_close_values = None
   owner.journal_ownership = None
   owner.values = None
+  owner.values_close = None
+  owner.values_publisher = None
 }
 
 ///|
@@ -161,6 +167,13 @@ extern "js" fn host_journal_owns(
 
 ///|
 extern "js" fn host_journal_false(value : NodeRunRequestValue) -> Bool = "value => value === false"
+
+///|
+extern "js" fn host_values_wrap_publisher(
+  original : NodeRunRequestValue,
+  open : () -> NodeRunRequestPromise,
+) -> NodeRunRequestValue =
+  #|(original, open) => Object.freeze({...original, async openPublisher() { return open(); }})
 
 ///|
 #export_name("clientNodePrepareHostJournal")
@@ -233,8 +246,7 @@ pub fn client_node_open_host_journal_values(
   owner : ClientNodeHostInitializationFlights,
   args : NodeRunRequestValue,
   matches_runtime : () -> Bool,
-  retain_close : (() -> NodeRunRequestPromise) -> Unit,
-  prepare : (() -> NodeRunRequestPromise) -> NodeRunRequestPromise,
+  assert_current : () -> Unit,
   refuse : (String) -> NodeRunRequestValue,
 ) -> NodeRunRequestPromise {
   let unavailable = () => {
@@ -250,13 +262,73 @@ pub fn client_node_open_host_journal_values(
     host_journal_callable(open),
     host_journal_callable(close),
     matches_runtime,
+    () => owner.values_close = Some(() => host_journal_call(close, original)),
     () => {
-      retain_close(() => {
-        host_initialization_result(host_journal_call(close, original))
-      })
+      assert_current()
+      host_initialization_then(
+        host_initialization_promise_value(
+          host_journal_open_values(open, original, args),
+        ),
+        values => {
+          assert_current()
+          host_values_wrap_publisher(values, () => {
+            assert_current()
+            host_initialization_then(
+              host_journal_call(
+                host_journal_field(values, "openPublisher"),
+                values,
+              ),
+              publisher => {
+                owner.values_publisher = Some(publisher)
+                publisher
+              },
+            )
+          })
+        },
+      )
     },
-    () => prepare(() => host_journal_open_values(open, original, args)),
     unavailable,
+  )
+}
+
+///|
+#export_name("clientNodeCloseHostJournalValues")
+pub fn client_node_close_host_journal_values(
+  owner : ClientNodeHostInitializationFlights,
+  refuse : (String) -> NodeRunRequestValue,
+) -> NodeRunRequestValue {
+  guard owner.values_close is Some(close) else {
+    return canonical_host_undefined()
+  }
+  host_initialization_promise_value(
+    host_initialization_then(close(), observation => {
+      if !host_journal_false(host_journal_field(observation, "pending")) {
+        return refuse("InstalledHostJournalCleanupPending")
+      }
+      owner.values_close = None
+      owner.values_publisher = None
+      canonical_host_undefined()
+    }),
+  )
+}
+
+///|
+#export_name("clientNodeAssertHostValuesPublication")
+pub fn client_node_assert_host_values_publication(
+  owner : ClientNodeHostInitializationFlights,
+  code : String,
+  refuse : (String) -> NodeRunRequestValue,
+) -> Unit {
+  guard owner.values_publisher is Some(publisher) &&
+    !node_run_request_missing(publisher) else {
+    ignore(refuse(code))
+    return
+  }
+  ignore(
+    host_journal_call(
+      host_journal_field(publisher, "authorityInScope"),
+      publisher,
+    ),
   )
 }
 

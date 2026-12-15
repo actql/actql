@@ -567,6 +567,16 @@ type EmbeddedInstallation = Partial<HostStartupInstallation> & {
   borrowSourceInitializationMaterial?: () => ReturnType<typeof borrowInstalledSourceInitialization>;
 };
 type HostInitialization = Parameters<typeof openHostInitializationPreparation>[0];
+type ManagedRunInventory = Readonly<{
+  runs: NonNullable<EmbeddedPreparationRecord['computeRuns']>;
+  live: NonNullable<EmbeddedPreparationRecord['computeLiveRuns']>;
+}>;
+type ManagedRunInventoryRuntime = Readonly<{
+  clientNodeManagedRunInventory(record: EmbeddedPreparationRecord, installation: object): ManagedRunInventory;
+  clientNodeReuseManagedPlan(inventory: ManagedRunInventory, prepared: object, expected: object,
+    missing: undefined, refusal: string, check: (run: LocalPlanRun & ComputeRunRetention) => void):
+    (LocalPlanRun & ComputeRunRetention) | undefined;
+}>;
 export type HostInitializationFlightsRuntime = Readonly<{
   clientNodeHostInitializationFlightsOpen(): object;
   clientNodeInitializeHostJournal<T>(owner: object, prepare: () => Promise<T>): Promise<T>;
@@ -582,17 +592,25 @@ export type HostInitializationFlightsRuntime = Readonly<{
   clientNodeHostJournalOriginal(owner: object, missing: undefined): SelectedHostJournal | undefined;
   clientNodeHostJournalPublicationOwnership(owner: object, refuse: (code: string) => never): object;
   clientNodeOpenHostJournalValues(owner: object, args: Parameters<OpenCanonicalValuesInstallation>,
-    matchesRuntime: () => boolean, retainClose: (close: () => Promise<Readonly<{pending: boolean}>>) => void,
-    prepare: (open: () => Promise<HostValuesInstallation>) => Promise<HostValuesInstallation>,
+    matchesRuntime: () => boolean, current: () => void,
     refuse: (code: string) => never): Promise<HostValuesInstallation>;
+  clientNodeCloseHostJournalValues(owner: object, refuse: (code: string) => never): Promise<void> | undefined;
+  clientNodeAssertHostValuesPublication(owner: object, code: string, refuse: (code: string) => never): void;
   clientNodeCloseHostJournal(owner: object, refuse: (code: string) => never): Promise<void>;
+  clientNodeWithStandardAccountSubjects<T>(realization: string, project: unknown, profile: unknown, ports: Readonly<{
+    begin(): unknown;
+    checkpoint_connections(): readonly (string | undefined)[] | undefined;
+    model_tasks(): readonly unknown[];
+    validated_accesses: typeof installedSourceReadAccesses;
+    control_connection(): string;
+  }>, use: (subjects: Parameters<typeof prepareCanonicalStandardAccount>[2]) => Promise<T>): Promise<T>;
   clientNodeOpenCanonicalHost<T>(input: Readonly<{retained_checkpoints: boolean; retained_effect_root: boolean;
     remote: boolean; has_source_paths: boolean}>, source: unknown, account: unknown, scope: string,
     connection: () => string,
     withSubjects: (open: (subjects: Parameters<typeof prepareCanonicalStandardAccount>[2]) => Promise<T>) => Promise<T>,
     open: (source: Parameters<OpenCanonicalValuesInstallation>[1]) => Promise<T>): Promise<T>;
 }>;
-type BootstrapRuntime = ManagedRequirementsRuntime & ClosedValuesPreparationContext['runtime'] &
+type BootstrapRuntime = ManagedRequirementsRuntime & ManagedRunInventoryRuntime & ClosedValuesPreparationContext['runtime'] &
   ProjectSourceInstallation['moon'] & ProjectEffectInstallation['moon'] &
   MockSourceInstallation['moon'] & MockEffectInstallation['moon'] &
   Parameters<typeof openHostInitializationPreparation>[1] &
@@ -862,7 +880,6 @@ type EmbeddedInferSelection = EmbeddedInferMember | (Partial<Omit<EmbeddedInferM
   Readonly<{components: readonly EmbeddedInferGroupMember[]; graph: readonly unknown[]}>);
 type MockAccountBinding = Awaited<ReturnType<typeof initializeOrdinaryMockAccount>>;
 // The standard Account is selected only outside the Mock installation branch.
-type ModelAccountTask = ReturnType<Awaited<ReturnType<typeof loadInstalledProjectModelTasks>>['originalsForRuntime']>[number];
 type MockAccountOptions = Parameters<typeof initializeOrdinaryMockAccount>[0];
 type MockEffectObservation = ReturnType<typeof observeInstalledMockEffectResources>;
 type EffectResourceOriginal = Readonly<{
@@ -2551,56 +2568,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     : installedAccountConstruction(installationServices);
   const control = runtimeCore(moon).publicationControl;
   const storeAuthorityCid = localPublicationStoreAuthorityCid(root, principalId);
-  type StandardSubjects = Parameters<typeof prepareCanonicalStandardAccount>[2];
-  async function withStandardAccountSubjects<T>(realizationKey: string,
-      projectSources: ReturnType<typeof readInstalledProjectSourcePreparation>['sources'] | undefined,
-      use: (subjects: StandardSubjects) => Promise<T>): Promise<T> {
-    const subjectFrame = accountConstruction?.begin();
-    try {
-      const inventory = projectSources === undefined ? sourceCheckpointInventory?.connections : undefined;
-      const visitConnections = (visit: (connection: string) => void, validate = false) => {
-        if (projectSources !== undefined) {
-          for (const source of projectSources) visit(source.connection);
-        } else if (inventory !== undefined) {
-          for (const connection of inventory) visit(connection!);
-        } else {
-          const add = (source: Parameters<typeof installedSourceReadAccesses>[0]) => {
-            if (validate) {
-              for (const access of installedSourceReadAccesses(source)) visit(access.connection!);
-            } else if (source.sourceReadAccesses === undefined) visit(source.sourceAccess.connection!);
-            else for (const access of source.sourceReadAccesses) visit(access.connection!);
-          };
-          if (sourceProfile?.sources !== undefined) {
-            for (const source of sourceProfile.sources) add(source);
-          } else if (sourceProfile !== undefined) add(sourceProfile);
-        }
-      };
-      const originalModelTasks = (projectTasks?.originalsForRuntime(moon) ?? []) as readonly ModelAccountTask[];
-      if (subjectFrame !== undefined) {
-        let units = 0n, count = 0n;
-        visitConnections(connection => {units += BigInt(connection.length); count++;});
-        for (const task of originalModelTasks) units += BigInt(task.providerId.length + task.taskCid.length);
-        subjectFrame.record(units + 512n, 64n + 16n * (count + BigInt(originalModelTasks.length)), 4n);
-      }
-      let configuredConnections = inventory;
-      if (configuredConnections === undefined) {
-        const distinct = new Set<string>();
-        visitConnections(connection => distinct.add(connection), true);
-        configuredConnections = [...distinct].sort();
-      }
-      const modelTasks = originalModelTasks.map(entry => [entry.providerId, entry.taskCid] as const)
-        .sort((left, right) => left[0] < right[0] ? -1 : left[0] > right[0] ? 1
-          : left[1] < right[1] ? -1 : left[1] > right[1] ? 1 : 0);
-      const controlConnection = authorization?.siteKey ?? 'actql-remote-host';
-      const selected = Object.freeze<StandardSubjects>({
-        controlConnection, configuredConnections: configuredConnections as readonly string[], modelTasks,
-        requestTarget: [controlConnection, realizationKey],
-      });
-      const result = await use(selected);
-      subjectFrame?.hold(); subjectFrame?.finish(true);
-      return result;
-    } catch (cause) {subjectFrame?.failure(cause); subjectFrame?.finish(false); throw cause;}
-  }
   function configuredHostScope() {
     return cid({version: 'actql-local-owner-scope/0.1', root, principalId,
       ...(hostCapacityPolicy === undefined ? {} : {hostCapacityPolicyCid: effectiveHostCapacityPolicyCid}),
@@ -2624,7 +2591,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       retained_checkpoints: retainedHttpsCheckpoints, retained_effect_root: retainedEffectRoot,
       remote: mode === 'remote', has_source_paths: selectedSourcePaths.length !== 0,
     }, source, account, configuredScope, () => authorization?.siteKey ?? 'actql-remote-host',
-      open => withStandardAccountSubjects(standardRealization, projectSources, open),
+      open => runtime.clientNodeWithStandardAccountSubjects(standardRealization, projectSources, sourceProfile, {
+        begin: () => accountConstruction?.begin(),
+        checkpoint_connections: () => sourceCheckpointInventory?.connections,
+        model_tasks: () => projectTasks?.originalsForRuntime(moon) ?? [],
+        validated_accesses: installedSourceReadAccesses,
+        control_connection: () => authorization?.siteKey ?? 'actql-remote-host',
+      }, open),
       selected => preparation.openCanonicalValuesInstallation(options, selected, epoch, accountConstruction));
   }
   const installedResultDataPolicy = resultDataPolicy === undefined ? undefined :
@@ -9180,8 +9153,6 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   let computeManagedClose: ManagedComputeInstallation['close'] | undefined;
   let initializationFlights: object | undefined;
   let resultReadWorkspace: ReturnType<typeof createLocalResultReadWorkspace> | undefined;
-  let valuesPublication: Awaited<ReturnType<HostValuesInstallation['openPublisher']>> | undefined;
-  let closeSelectedValuesJournal: (() => Promise<Readonly<{pending: boolean}>>) | undefined;
   let mockAnswers: InstalledMockAnswers | undefined;
   let mockModelProfile: unknown;
   let mockModelProfileRetire: BootstrapRuntime['clientProgramRetireMockProfile'];
@@ -9245,6 +9216,11 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   function initializationOwner() {
     return initializationFlights ??= moon!.clientNodeHostInitializationFlightsOpen();
   }
+  function assertValuesPublication(code: string) {
+    if (initializationFlights === undefined) throw clientOperationError(code);
+    moon!.clientNodeAssertHostValuesPublication(initializationFlights, code,
+      reason => {throw clientOperationError(reason);});
+  }
   const initialControl = Object.freeze({async close() {
     if (observedClose !== undefined) return observedClose;
     const valuesFlight = initializationFlights === undefined ? undefined :
@@ -9293,12 +9269,10 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       }
       resultReadWorkspace = undefined;
     }
-    if (closeSelectedValuesJournal !== undefined) {
-      if ((await closeSelectedValuesJournal()).pending !== false) {
-        throw clientOperationError('InstalledHostJournalCleanupPending');
-      }
-      closeSelectedValuesJournal = undefined;
-      valuesPublication = undefined;
+    if (initializationFlights !== undefined) {
+      const closingValues = moon!.clientNodeCloseHostJournalValues(initializationFlights,
+        code => {throw clientOperationError(code);});
+      if (closingValues !== undefined) await closingValues;
     }
     if (initializationFlights !== undefined &&
         moon!.clientNodeHostJournalOriginal(initializationFlights, undefined) !== undefined) {
@@ -9487,16 +9461,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     openCanonicalValuesInstallation(...args: Parameters<OpenCanonicalValuesInstallation>) {
       assertInitialControlHostPreparation(originals);
       return moon!.clientNodeOpenHostJournalValues(initializationOwner(), args, () => Object.is(args[1].moon, moon),
-        close => {closeSelectedValuesJournal = close;}, async open => {
-          assertInitialControlHostPreparation(originals);
-          const original = await open();
-          assertInitialControlHostPreparation(originals);
-          return Object.freeze({...original, async openPublisher() {
-            assertInitialControlHostPreparation(originals);
-            valuesPublication = await original.openPublisher();
-            return valuesPublication;
-          }});
-        }, code => {throw clientOperationError(code);});
+        () => assertInitialControlHostPreparation(originals), code => {throw clientOperationError(code);});
     },
     publicationOwnership() {
       assertInitialControlHostPreparation(originals);
@@ -9514,15 +9479,13 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       return resultReadWorkspace;
     },
     assertResultPublicationCurrent(): undefined {
-      if (valuesPublication === undefined) throw clientOperationError('HostResultPublicationUnavailable');
-      valuesPublication.authorityInScope();
+      assertValuesPublication('HostResultPublicationUnavailable');
     },
     beforeResultPublicationOperation() {
       return preparation.assertResultPublicationCurrent();
     },
     admitEffectResultPublicationRun(prepared: object) {
-      if (valuesPublication === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
-      valuesPublication.authorityInScope();
+      assertValuesPublication('HostEffectResultPublicationUnavailable');
       const {resultCount, maxRows, maxContractBytes} = readHostEffectResultPublicationRunRequirements(originals, prepared);
       if (!moon!.clientNodeValidResultPublicationExtent(resultCount, maxRows, maxContractBytes, 0)) {
         throw clientOperationError('HostResultPublicationUnsupported');
@@ -9531,8 +9494,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       return {retainedBytes: bytes, workspaceBytes: bytes};
     },
     modelPublicationCapacity(prepared: object) {
-      if (valuesPublication === undefined) throw clientOperationError('HostResultPublicationUnavailable');
-      valuesPublication.authorityInScope();
+      assertValuesPublication('HostResultPublicationUnavailable');
       const {resultCount, maxRows, maxContractBytes} = readHostResultPublicationRunRequirements(originals, prepared);
       if (!moon!.clientNodeValidResultPublicationExtent(resultCount, maxRows, maxContractBytes, 1)) {
         throw clientOperationError('HostResultPublicationUnsupported');
@@ -9803,8 +9765,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       const current = () => (sourceManaged === undefined
         ? assertManagedComputeInstallationCurrent : assertSourceManagedInstallationCurrent)(manager, originals);
       current();
-      const runs = record.computeRuns ??= new WeakMap(), liveRuns = record.computeLiveRuns ??= new Set();
-      originalInstallation!.computeRuns = runs;
+      const {runs, live: liveRuns} = moon!.clientNodeManagedRunInventory(record, originalInstallation!);
       const modelFor = (selected: NonNullable<EffectPlanOptions['modelSelection']>) => Object.freeze({kind: selected.localMock === true ? 'local-mock' : 'installed-model',
         compiled: facts.modelCompiled, definition: facts.definition,
         occurrence: selected.occurrence, graph: selected.graph});
@@ -9822,7 +9783,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           installedContracts: prepareInstalledSequenceContractOriginal(originals).admission}),
         sourceProfile: inputs.sourceProfile, model: model as EffectPlanOptions['model'], modelSelection,
         publicationControl: runtimeCore(runtime).publicationControl, prepareContent, assertCurrent: current, checked});
-      const original = record.computeRuns.get(facts.prepared);
+      const original = record.computeRuns!.get(facts.prepared);
       if (original?.value !== parent) throw clientOperationError('ForeignInstalledEffectManagedRun');
       // Return only an already-owned checked tuple for the selected keyed
       // path. Other preparations retain their former opaque parent result.
@@ -9896,17 +9857,12 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       const assertCurrent = sourceManaged === undefined
         ? assertManagedComputeInstallationCurrent : assertSourceManagedInstallationCurrent;
       assertCurrent(manager, originals);
-      const runs = record.computeRuns ??= new WeakMap(), liveRuns = record.computeLiveRuns ??= new Set();
-      originalInstallation!.computeRuns = runs;
-      const prior = runs.get(prepared);
-      if (prior !== undefined) {
-        if (Object.hasOwn(prior, 'failure')) throw prior.failure;
-        if (prior.closed || prior.preparationKind !== 'keyed-content-plan' || prior.runtime !== runtime ||
-            prior.request !== request || prior.manager !== manager || prior.contentGraph !== graph ||
-            prior.contentRecipe !== recipe) throw clientOperationError('ForeignInstalledContentRun');
-        checked(Reflect.apply(prior.check!, runtime, [prior.value, prepared, request])); return prior;
-      }
-      if (liveRuns.size === 4096) throw clientOperationError('InstalledComputeRunLimit');
+      const inventory = moon!.clientNodeManagedRunInventory(record, originalInstallation!);
+      const {runs, live: liveRuns} = inventory;
+      const prior = moon!.clientNodeReuseManagedPlan(inventory, prepared, {
+        preparationKind: 'keyed-content-plan', runtime, request, manager, contentGraph: graph, contentRecipe: recipe,
+      }, undefined, 'ForeignInstalledContentRun', run => {checked(Reflect.apply(run.check!, runtime, [run.value, prepared, request]));});
+      if (prior !== undefined) return prior;
       const run: LocalPlanRun & ComputeRunRetention = {runtime, prepared, request, manager, sourceProfile: profile,
         contentGraph: graph, contentRecipe: recipe,
         preparationKind: 'keyed-content-plan', original: undefined, value: undefined,
@@ -9996,19 +9952,13 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           plan.kind !== 'serialization') throw clientOperationError('InstalledContentRunPreparationUnavailable');
       (sourceManaged === undefined ? assertManagedComputeInstallationCurrent
         : assertSourceManagedInstallationCurrent)(manager, originals);
-      const runs = record.computeRuns ??= new WeakMap(), liveRuns = record.computeLiveRuns ??= new Set();
-      originalInstallation!.computeRuns = runs;
-      const prior = runs.get(prepared);
-      if (prior !== undefined) {
-        if (Object.hasOwn(prior, 'failure')) throw prior.failure;
-        if (prior.closed || prior.preparationKind !== 'serialization-plan' || prior.runtime !== runtime ||
-            prior.request !== request || prior.manager !== manager || prior.contentPlan !== plan ||
-            prior.contentLimits !== limits || prior.contentWorkspace !== workspace) {
-          throw clientOperationError('ForeignInstalledContentRun');
-        }
-        checked(Reflect.apply(prior.check!, runtime, [prior.value, prepared, request])); return prior;
-      }
-      if (liveRuns.size === 4096) throw clientOperationError('InstalledComputeRunLimit');
+      const inventory = moon!.clientNodeManagedRunInventory(record, originalInstallation!);
+      const {runs, live: liveRuns} = inventory;
+      const prior = moon!.clientNodeReuseManagedPlan(inventory, prepared, {
+        preparationKind: 'serialization-plan', runtime, request, manager, contentPlan: plan,
+        contentLimits: limits, contentWorkspace: workspace,
+      }, undefined, 'ForeignInstalledContentRun', run => {checked(Reflect.apply(run.check!, runtime, [run.value, prepared, request]));});
+      if (prior !== undefined) return prior;
       // The actual Content record retains the facade that issued this
       // workspace. A new facade has a different private original registry.
       const content = Object.getOwnPropertyDescriptor(contentPreparation, 'contentControl')?.value as ContentControl | undefined;
@@ -10104,23 +10054,16 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       }
       (sourceManaged === undefined ? assertManagedComputeInstallationCurrent
         : assertSourceManagedInstallationCurrent)(manager, originals);
-      const runs = record.computeRuns ??= new WeakMap(), liveRuns = record.computeLiveRuns ??= new Set();
-      originalInstallation!.computeRuns = runs;
+      const inventory = moon!.clientNodeManagedRunInventory(record, originalInstallation!);
+      const {runs, live: liveRuns} = inventory;
       const sourceProfile = model.components !== undefined
         ? record.managedSourceProfile ?? record.mockSourceProfile
         : model.originalReadInstallation === undefined && runtime.clientProgramAcquisitionCount(prepared) === 0
           ? record.mockSourceProfile : record.managedSourceProfile;
-      const prior = runs.get(prepared);
-      if (prior !== undefined) {
-        if (Object.hasOwn(prior, 'failure')) throw prior.failure;
-        if (prior.closed || prior.runtime !== runtime || prior.model !== model || prior.request !== request ||
-            prior.manager !== manager || prior.sourceProfile !== sourceProfile) {
-          throw clientOperationError('ForeignInstalledModelPreparation');
-        }
-        checked(Reflect.apply(prior.check!, runtime, [prior.value, prepared, request]));
-        return prior;
-      }
-      if (liveRuns.size === 4096) throw clientOperationError('InstalledComputeRunLimit');
+      const prior = moon!.clientNodeReuseManagedPlan(inventory, prepared, {runtime, model, request, manager, sourceProfile},
+        undefined, 'ForeignInstalledModelPreparation',
+        run => {checked(Reflect.apply(run.check!, runtime, [run.value, prepared, request]));});
+      if (prior !== undefined) return prior;
       const run: LocalPlanRun & ComputeRunRetention = {runtime, prepared, request, model, manager, sourceProfile,
         preparationKind: 'model-plan', original: undefined, value: undefined, closed: false, selecting: true,
         queryTimePreparation: model.queryTimePreparation};
@@ -10177,6 +10120,16 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
             check(run: EmbeddedComputeRun, value: unknown): void;
             prepare(run: EmbeddedComputeRun): unknown;
           }>): unknown;
+        clientNodePrepareManagedComputeOriginal(run: EmbeddedComputeRun, runtime: PreparationRuntime,
+          prepared: object, request: object, manager: ManagedSourceInstallation | ManagedComputeInstallation,
+          sourceProfile: ManagedProfile | undefined, invocation: ManagedRunInvocation | undefined,
+          journal: CapturedTaskJournalVisit | undefined, ports: Readonly<{
+            original_request(): unknown;
+            retain_capture(run: EmbeddedComputeRun): unknown;
+            return_capture(run: EmbeddedComputeRun): void;
+            assert_current(): void;
+            checked(value: unknown): unknown;
+          }>): unknown;
       }>;
       return compute.clientNodePrepareManagedComputeWithInventory(record, originalInstallation!, moon, runtime,
         prepared, request, manager, sourceProfile, {
@@ -10184,64 +10137,14 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           check(run: EmbeddedComputeRun, value: unknown) {
             checked(Reflect.apply(run.check!, runtime, [value, prepared, request]));
           },
-          prepare(run: EmbeddedComputeRun) {
-            // Capture cleanup before acquiring the original. Failure after start
-            // cannot be repaired by issuing another admission or a zero report.
-            run.retire = runtime.clientProgramInstalledManagedRunRetire;
-            run.cleanup = runtime.clientProgramNodeManagedRunCleanup;
-            run.check = runtime.clientProgramInstalledManagedRunCheck;
-            if (![run.retire, run.check].every(value => typeof value === 'function')) {
-              throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-            }
-            const originalRequest = originalSourceManagedHostRequest(originals, prepared);
-            const constructInvocation = typeof prepareInvocation !== 'function' ? undefined : (artifact: unknown) => {
-              if (run.queryInvocation !== undefined) throw clientOperationError('ForeignInstalledComputeRun');
-              // The same Request backed this complete invocation group before the
-              // callback. Retain partial originals on the existing Host record,
-              // before the next issuer/current/Module step can fail.
-              const retainedInvocation: RetainedQueryInvocation = {preparedProgram: prepared, requestIdentity: request,
-                compiled: undefined, runDefinition: undefined, createdAt: undefined,
-                validUntil: undefined, queryTimePreparation: undefined, queryTime: undefined};
-              run.queryInvocation = retainedInvocation;
-              const invocation = Reflect.apply(prepareInvocation, undefined,
-                [prepared, request, artifact, retainedInvocation]);
-              if (invocation.retained !== retainedInvocation) throw clientOperationError('ForeignInstalledComputeRun');
-              // Only the necessary immutable view survives ModuleBody. Its
-              // temporary opaque Option carrier is not another retained root.
-              run.queryInvocation = invocation.retained;
-              run.queryTimePreparation = invocation.retained.queryTimePreparation;
-              return invocation.original;
-            };
-            const funded = sourceProfile === undefined
-              ? manager.adoptPreparation?.(prepared, originalRequest, request, constructInvocation)
-              : manager.adoptCapturePreparation?.(prepared, originalRequest, request,
-                () => retainedManagedCaptureInventory(originals!, run),
-                constructInvocation, captureJournal);
-            if (funded !== undefined) {
-              run.original = funded.original;run.value = funded.value;run.preparationFunded = true;
-              // Core now retains the same inventory through its original Plan.
-              // Do not leave a second strong preparation graph on the Host record.
-              returnManagedCaptureInventory(run);
-            } else {
-              // An explicitly separate, not Request-owned purpose keeps its
-              // original admission. A failed Request constructor never lands here.
-              run.prepare = runtime.clientProgramNodeManagedRunPrepare;
-              run.begin = sourceProfile === undefined ? runtime.clientProgramInstalledManagedSourceFreeBegin
-                : runtime.clientProgramInstalledManagedRunBegin;
-              if (![run.cleanup, run.prepare, run.begin].every(value => typeof value === 'function')) {
-                throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-              }
-              run.original = manager.prepareRun!(prepared);
-              current();
-              run.admission = checked(Reflect.apply(run.prepare, runtime, [run.original, prepared]));
-              run.value = checked(Reflect.apply(run.begin, runtime,
-                [run.admission, prepared, request, run.preparedSequences]));
-            }
-            run.preparedSequences = undefined;
-            current();
-            checked(Reflect.apply(run.check!, runtime, [run.value, prepared, request]));
-            return run.value;
-          },
+          prepare: run => compute.clientNodePrepareManagedComputeOriginal(run, runtime, prepared, request,
+            manager, sourceProfile, prepareInvocation, captureJournal, {
+              original_request: () => originalSourceManagedHostRequest(originals, prepared),
+              retain_capture: run => retainedManagedCaptureInventory(originals!, run),
+              return_capture: returnManagedCaptureInventory,
+              assert_current: current,
+              checked,
+            }),
         });
     },
     canRetireManagedPreparation() {

@@ -33,19 +33,18 @@ function collect(node: unknown){
 }
 collect(ast);
 const methods=nodes.filter((node): node is Property=>node.type==='Property'&&node.method&&
-  ['prepareHostJournal','closeManagedRunInventory'].includes((node.key as Identifier).name));
+  ['prepareHostJournal','openCanonicalValuesInstallation','closeManagedRunInventory'].includes((node.key as Identifier).name));
 const controls=nodes.filter((node): node is VariableDeclarator & {init: CallExpression}=>node.type==='VariableDeclarator'&&
   (node.id as Identifier).name==='initialControl'&&node.init?.type==='CallExpression'&&
   source.slice(node.start,node.end).includes('clientNodeCloseHostJournal'));
-assert.equal(methods.length,2);assert.equal(controls.length,1);
+assert.equal(methods.length,3);assert.equal(controls.length,1);
 const owner = nodes.find((node): node is FunctionDeclaration=>node.type==='FunctionDeclaration'&&
   node.id?.name==='initializationOwner')!;
 const retireReferences = nodes.find((node): node is FunctionDeclaration=>node.type==='FunctionDeclaration'&&
   node.id?.name==='retirePreparationReferences')!;
 const make=compileFunction(`
-  let initializationFlights,observedClose,valuesPublication;
+  let initializationFlights,observedClose;
   let moon=input.moon;
-  let closeSelectedValuesJournal=input.closeSelectedValuesJournal;
   let sourceManaged=input.source,sourceManagedClose=input.source?.close;
   let computeManaged,computeManagedClose,sourceInitializationServices;
   let resultReadWorkspace;
@@ -64,7 +63,7 @@ const make=compileFunction(`
   ${source.slice(owner.start,owner.end)}
   const initialControl=${source.slice(controls[0].init.start,controls[0].init.end)};
   const preparation={${methods.map(method => source.slice(method.start,method.end)).join(',')}};
-  return {preparation,initialControl,
+  return {preparation,initialControl,openValues:()=>preparation.openCanonicalValuesInstallation(undefined,{moon}),
     held:()=>initializationFlights===undefined?undefined:moon.clientNodeHostJournalOriginal(initializationFlights,undefined)};`,
   ['input','prepareHostJournalInstallation','assertInitialControlHostPreparation',
     'clientOperationError']) as
@@ -74,6 +73,7 @@ const make=compileFunction(`
     error: (code: string) => Error) => {
       preparation: {prepareHostJournal(): Promise<JournalView>};
       initialControl: {close(): Promise<CloseStatus>};
+      openValues(): Promise<unknown>;
       held(): JournalView | undefined;
     };
 
@@ -81,8 +81,12 @@ const make=compileFunction(`
 // supplier/child ports. These tests issue no SQLite facility or resource grant.
 function fixture({view,source:child,prepare,retire=()=>{},controlClose=()=>({pending:false}),
     closeSelectedValuesJournal, closeCapture}: FixtureInput, runtime: typeof moon | null = moon){
-  const originals=Object.freeze({}),input={source:child,originals,retire,controlClose,closeSelectedValuesJournal,
+  const originals=Object.freeze({}),input={source:child,originals,retire,controlClose,
     closeCapture,moon: runtime ?? undefined};
+  if (closeSelectedValuesJournal !== undefined) Object.assign(view, {
+    async openCanonicalValuesInstallation() {return {};},
+    closeValuesJournal: closeSelectedValuesJournal,
+  });
   let prepares=0;
   const f=make(input,held=>{assert.strictEqual(held,originals);prepares++;
     return prepare===undefined?view:prepare();},held=>assert.strictEqual(held,originals),
@@ -131,6 +135,41 @@ test('canonical Journal uses the original profile, scope, and Account at its ope
   assert.equal(visits, 1);
 });
 
+test('standard subjects reserve original counts, retain checkpoint identity, and finish the same frame', async () => {
+  const events: unknown[] = [];
+  const models = [{providerId: 'm', taskCid: 'b'}, {providerId: 'm', taskCid: 'a'}];
+  const inventory = Object.freeze(['already sorted', 'retained']);
+  const cause = Error('Original Journal could not be opened');
+  const frame = {
+    record(units: bigint, slots: bigint, depth: bigint) {events.push([units, slots, depth]);},
+    hold() {events.push('hold');},
+    failure(original: unknown) {events.push(original);},
+    finish(accepted: boolean) {events.push(accepted);},
+  };
+  const ports = {
+    begin() {events.push('begin'); return frame;},
+    checkpoint_connections() {return inventory;},
+    model_tasks() {return models;},
+    validated_accesses: () => assert.fail('Only use the selected original connections'),
+    control_connection: () => 'control',
+  };
+  const result = await moon.clientNodeWithStandardAccountSubjects('plan', [
+    {connection: 'z'}, {connection: '😀'}, {connection: 'z'},
+  ], undefined, ports, async subjects => {
+    events.push('open');
+    return subjects;
+  });
+  assert.deepEqual(result, {controlConnection: 'control', configuredConnections: ['z', '😀'],
+    modelTasks: [['m', 'a'], ['m', 'b']], requestTarget: ['control', 'plan']});
+  assert.deepEqual(events, ['begin', [520n, 144n, 4n], 'open', 'hold', true]);
+  events.length = 0;
+  await assert.rejects(moon.clientNodeWithStandardAccountSubjects('plan', undefined, undefined, ports, async subjects => {
+    assert.strictEqual(subjects.configuredConnections, inventory);
+    throw cause;
+  }), error => error === cause);
+  assert.deepEqual(events, ['begin', [538n, 128n, 4n], cause, false]);
+});
+
 test('a Values constructor claims its cleanup before running and cannot open a second time', async () => {
   const owner = moon.clientNodeHostInitializationFlightsOpen();
   const events: string[] = [];
@@ -157,7 +196,8 @@ test('the Journal owner opens Values once with its captured receiver and close o
   const owner = moon.clientNodeHostInitializationFlightsOpen();
   const events: string[] = [];
   const refuse = (code: string): never => {throw Object.assign(new Error(code), {code});};
-  const values = {openPublisher: assert.fail} as unknown as Awaited<
+  const publisher = {authorityInScope() {assert.strictEqual(this, publisher); events.push('authority');}};
+  const values = {async openPublisher() {assert.strictEqual(this, values); return publisher;}} as unknown as Awaited<
     ReturnType<HostInitializationFlightsRuntime['clientNodeOpenHostJournalValues']>>;
   const args = [{}] as unknown as Parameters<HostInitializationFlightsRuntime['clientNodeOpenHostJournalValues']>[1];
   const journal = {
@@ -177,20 +217,25 @@ test('the Journal owner opens Values once with its captured receiver and close o
   };
   await moon.clientNodePrepareHostJournal(owner, async () => journal as unknown as Awaited<
     ReturnType<HostInitializationFlightsRuntime['clientNodePrepareHostJournal']>>, () => {}, refuse);
-  let close: (() => Promise<CloseStatus>) | undefined;
-  const retain = (originalClose: typeof close) => {close = originalClose; events.push('retain');};
-  const prepare: Parameters<HostInitializationFlightsRuntime['clientNodeOpenHostJournalValues']>[4] = open => open();
-  assert.throws(() => moon.clientNodeOpenHostJournalValues(owner, args, () => false, retain, prepare, refuse),
+  const current = () => {events.push('current');};
+  assert.throws(() => moon.clientNodeOpenHostJournalValues(owner, args, () => false, current, refuse),
     {code: 'HostResultPublicationUnavailable'});
   assert.deepEqual(events, []);
-  const opening = moon.clientNodeOpenHostJournalValues(owner, args, () => true, retain, prepare, refuse);
-  assert.deepEqual(events, ['retain']);
-  assert.strictEqual(await opening, values);
+  const opening = moon.clientNodeOpenHostJournalValues(owner, args, () => true, current, refuse);
+  assert.deepEqual(events, []);
+  const installed = await opening;
+  assert.throws(() => moon.clientNodeAssertHostValuesPublication(owner, 'PublicationUnavailable', refuse),
+    {code: 'PublicationUnavailable'});
+  assert.strictEqual(await installed.openPublisher(), publisher);
+  moon.clientNodeAssertHostValuesPublication(owner, 'PublicationUnavailable', refuse);
   journal.closeValuesJournal = async () => assert.fail('Close receiver changed');
-  assert.throws(() => moon.clientNodeOpenHostJournalValues(owner, args, () => true, retain, prepare, refuse),
+  assert.throws(() => moon.clientNodeOpenHostJournalValues(owner, args, () => true, current, refuse),
     {code: 'HostResultPublicationUnavailable'});
-  assert.deepEqual(await close!(), {pending: false});
-  assert.deepEqual(events, ['retain', 'open', 'close']);
+  await moon.clientNodeCloseHostJournalValues(owner, refuse);
+  assert.equal(moon.clientNodeCloseHostJournalValues(owner, refuse), undefined);
+  assert.throws(() => moon.clientNodeAssertHostValuesPublication(owner, 'PublicationUnavailable', refuse),
+    {code: 'PublicationUnavailable'});
+  assert.deepEqual(events, ['current', 'open', 'current', 'current', 'authority', 'close']);
 });
 
 test('Compute callers share the rejection and can initialize again after the observed close', async () => {
@@ -222,6 +267,7 @@ test('initial shutdown waits for the same combined Journal before releasing its 
     },
     controlClose(){called.push('control');return {pending:false};}});
   await f.preparation.prepareHostJournal();
+  await f.openValues();
   await assert.rejects(f.initialControl.close(),{code:'InstalledHostJournalCleanupPending'});
   assert.deepEqual(called,['journal-child']);
   assert.deepEqual(await f.initialControl.close(),{pending:false});
