@@ -52,12 +52,12 @@ pub fn ResidentSourceCompute::source_publication_observation(
 ] {
   guard !self.stopping &&
     !self.source_closed.val &&
-    self.capture is Some(captured) &&
-    self.acquired_source is Some(original) &&
+    self.acquired_sources is [original] &&
     @planning.query_requirement_source_evidence_facts(original.requirement)
     is Some(facts) else {
     return Err(Unavailable)
   }
+  let captured = original.source
   let context = match
     @duckdb_host.prepare_native_source_evidence_context(original.requirement) {
     Ok(value) => value

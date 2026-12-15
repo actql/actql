@@ -347,6 +347,16 @@ test "resident joins two checked captures of one installed Source" {
   let graph = @host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_captured_prefix(graph), 2)
   let configuration = resident_compute_configuration(library, path)
+  let foreign_limits = {
+    ..configuration.source,
+    ledger: { ..configuration.source.ledger, attempts: 1, },
+  }
+  assert_true(
+    @resident.prepare_resident_source_inputs(prepared, configuration, [
+      foreign_limits,
+    ])
+    is Err(Source(ForeignInput)),
+  )
   let inputs = @resident.prepare_resident_source_inputs(
     prepared,
     configuration,

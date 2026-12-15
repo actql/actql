@@ -25,9 +25,7 @@ priv struct ResidentPhysicalSourceInput {
 
 ///|
 priv struct ResidentOpenedSourceInput {
-  task : Int32
   evidence : ResidentAcquiredSourceCapture
-  captured : @query.CapturedInputSource
   holding : @resources.Holding
   close : () -> Bool
 }
@@ -88,6 +86,11 @@ pub fn prepare_resident_source_inputs(
       }
     }
     guard installed.get(identity) is Some(source) else {
+      return Err(Source(ForeignInput))
+    }
+    // The installed Run owns one Ledger. Joining configurations cannot
+    // silently replace the budget of another Source with the default one.
+    if source.ledger != configuration.source.ledger {
       return Err(Source(ForeignInput))
     }
     let requirement = match supplied {
@@ -221,9 +224,12 @@ fn open_resident_physical_source_input(
     Err(issue) => return Err((Capacity(issue), close))
   }
   Ok({
-    task: input.original.task,
-    evidence: { requirement: input.original.requirement, capture, },
-    captured,
+    evidence: {
+      task: input.original.task,
+      requirement: input.original.requirement,
+      capture,
+      source: captured,
+    },
     holding,
     close,
   })
