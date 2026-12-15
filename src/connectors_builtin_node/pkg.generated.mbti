@@ -7037,6 +7037,8 @@ pub fn client_retire_node_model_cut_match(ClientNodeModelCutMatch) -> Unit
 
 pub fn client_retire_node_original_model_state_page(ClientNodeModelEvidenceFiles, @run_publication_host.ClientLocalSavedRunOriginal, String, String?, (Int64) -> Bool, () -> Unit) -> Result[String?, @journal.HostError]
 
+pub fn client_retire_node_source_capture_files(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, (Int64) -> Bool, () -> Bool, String, Bool, (String, String) -> Bool, @run_publication_host.ClientLocalExecutionOwnerOriginal?, NodeSourceCaptureRetirementFilePorts) -> @js_async.Promise[Unit]
+
 pub fn client_retry_node_query_readers(NodeQueryStatus) -> @js_async.Promise[Bool]
 
 pub fn client_run_approved_effect_execution(@run_publication_js.JsApprovedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
@@ -11164,6 +11166,19 @@ pub type NodeSavedEffectObservationSource
 
 #external
 pub type NodeSavedResultIO
+
+#external
+pub type NodeSourceCaptureFileOriginal
+
+pub(all) struct NodeSourceCaptureRetirementFilePorts {
+  key_id : () -> @js_async.Promise[String]
+  read : (String, String, String, () -> Unit) -> @js_async.Promise[NodeSourceCaptureFileOriginal]
+  discard : (NodeSourceCaptureFileOriginal, String, () -> Unit) -> @js_async.Promise[Unit]
+  retire : (NodeSourceCaptureFileOriginal, (SourceCaptureHolding, Bool) -> @js_async.Promise[Unit], () -> Unit) -> @js_async.Promise[FixedArray[SourceCaptureLogicalHolding]]
+  with_key : ((String, Bytes) -> Unit) -> @js_async.Promise[Unit]
+  finish : (String, NodeSourceCaptureFileOriginal, () -> Unit) -> @js_async.Promise[Unit]
+  private_store : String
+}
 
 type NodeStatusOutcome
 
