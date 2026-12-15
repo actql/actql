@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {initialControlPackage, linkInitialControlReceiver, selectedInitialControlReceiver, initialControlInputReader,
-  initialControlImageReader}
+  initialControlImageReader, initialControlPhaseEnvelope}
   from '../../scripts/client-bridge-mirrors.mjs';
 import test, {type TestContext} from 'node:test';
 import {admitFixtureUndici} from './fixtures/ordinary-undici-custody.fixture.mjs';
@@ -31,6 +31,7 @@ type FixtureInventory = {
 
 const actual = (name: string) => readFileSync(new URL(name, import.meta.url));
 const linkedImageReader = linkedStartupModule(initialControlImageReader);
+const linkedPhaseEnvelope = linkedStartupModule(initialControlPhaseEnvelope);
 const fact = (path: string, bytes: Uint8Array) => ({path, bytes: bytes.length,
   sha256: createHash('sha256').update(bytes).digest('hex')});
 const releaseFact = (version: string, bytes: Uint8Array) => {
@@ -41,11 +42,11 @@ function fixture(t: TestContext, host = 'globalThis.actualHostImageValue="origin
   const directory = mkdtempSync(join(tmpdir(), 'actql-package-image-custody-'));
   t.after(() => rmSync(directory, {recursive: true}));
   const custody = join(directory, 'initial-control-package-custody.cjs');
-  for (const name of ['initial-control-package-custody.cjs', 'initial-control-image-loader.cjs',
-    'initial-control-phase-envelope.cjs']) {
+  for (const name of ['initial-control-package-custody.cjs', 'initial-control-image-loader.cjs']) {
     writeFileSync(join(directory, name), actual(name));
   }
   writeFileSync(join(directory, 'initial-control-image-source.cjs'), linkedImageReader);
+  writeFileSync(join(directory, 'initial-control-phase-envelope.cjs'), linkedPhaseEnvelope);
   const root = join(directory, 'local');
   const sources = {'package.json': Buffer.from(JSON.stringify({name: '@actql/local-node', type: 'module', exports: './index.mjs'})),
     'index.mjs': Buffer.from('globalThis.localPublicInitializations=(globalThis.localPublicInitializations??0)+1;export const originalLocal="original-local-public";'),
@@ -216,6 +217,7 @@ for (const route of ['local-node', 'node']) test('the actual eager '+route+' pre
     sources[receiver] = linkInitialControlReceiver(sources[receiver], compiledPolicy);
   }
   sources[initialControlImageReader] = linkedImageReader;
+  sources[initialControlPhaseEnvelope] = linkedPhaseEnvelope;
   const inventory = {...f.inventory, engine: {node: process.versions.node, v8: process.versions.v8,
     openssl: process.versions.openssl, platform: process.platform, arch: process.arch,
     eager: true, libraries: {...process.versions}},
