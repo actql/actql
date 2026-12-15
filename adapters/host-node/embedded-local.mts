@@ -2360,8 +2360,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let configuredModelInstallation: ConfiguredModelProviders['modelInstallationForRuntime'];
   let mockModels: InstalledMockModels | undefined;
   let mockAccount: MockAccountBinding | undefined;
-  let localCheckpointAnswer: LocalCheckpointAnswer | undefined;
-  let localSigningMetadata: ReturnType<ReturnType<typeof runtimeCore>['localSigningMetadata']> | undefined;
+  let retireLocalCheckpointAnswer: (() => void) | undefined;
   let projectCanonicalHost: Awaited<ReturnType<OpenCanonicalValuesInstallation>> | undefined;
   let projectCanonicalPublisher: Awaited<ReturnType<NonNullable<typeof projectCanonicalHost>['openPublisher']>> | undefined;
   let mockEffectObservation: MockEffectObservation | undefined;
@@ -2458,8 +2457,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     localFileEffectOriginals = new WeakMap();
     localFileEffectInstallation = undefined;
     mockEffectObservation = mockEffectObservationMethods = undefined;
-    localSigningMetadata?.retireMetadataView();
-    localSigningMetadata = localCheckpointAnswer = undefined;
+    retireLocalCheckpointAnswer?.();
+    retireLocalCheckpointAnswer = undefined;
     mockAccount = undefined;
   }
   function retireModelRuntime() {
@@ -8875,19 +8874,42 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         launch_target_read: target => {launchApprovedEffect(target, connection, resumeApprovedTargetRead);},
       });
     }
+    type CheckpointApproval = Readonly<{
+      direct_original: boolean; actor_after_original: boolean; launch_after_answer: boolean;
+    }>;
+    type AnsweredCheckpoint = Readonly<{wire: string; committed_run_definition_cid?: string;
+      resume_target?: EffectResumeTarget; model_resume_target?: ModelResumeTarget; target_resume_target?: EffectResumeTarget}>;
+    const checkpointApproval: Readonly<{
+      clientAdmitNodeCheckpointApproval(configured: boolean, hasSigning: boolean, hasLimits: boolean,
+        answerer: () => boolean, retainedHttps: boolean, signedProfile: boolean, resumeAfterAnswer: boolean):
+        CheckpointApproval | undefined;
+      clientNodeCheckpointApprovalUsesEvidence(plan: CheckpointApproval, hasModel: boolean): boolean;
+      clientRunNodeCheckpointApprovalBatch(plan: CheckpointApproval, items: readonly WireResolveItem[],
+        resolve: (item: WireResolveItem) => AnsweredCheckpoint, observe: (cid: string) => void,
+        launchEffect: (target: EffectResumeTarget) => void, launchTarget: (target: EffectResumeTarget) => void,
+        launchModel: (target: ModelResumeTarget) => void, decode: (wire: string) => WireResolveResult): WireResolveResult[];
+      clientOffersNodeLocalCheckpointAnswer(local: boolean, reviewer: boolean): boolean;
+      clientAdmitsNodeLocalCheckpointSigning(configured: boolean, hasSigning: boolean, hasLimits: boolean,
+        localPrincipal: boolean, hasResource: boolean, reader: () => boolean, answerer: () => boolean): boolean;
+      clientNewNodeLocalCheckpointAnswer(): object;
+      clientPrepareNodeLocalCheckpointAnswer(owner: object, prepareMetadata: () => void, prepareAnswer: () => void): void;
+      clientRetireNodeLocalCheckpointAnswer(owner: object, release: () => void): void;
+      clientMatchesNodeCheckpointSigningOriginal(stored: string, requested: string): boolean;
+    }> = moon;
     async function resolveCheckpoints(request: HostRequest<'resolve'>) {
       const config = authorization;
-      if (config == null || checkpointSigning === undefined || checkpointLimits === undefined ||
-          !checkpointActors?.answerers.has(request.principalId)) {
-        throw clientOperationError('CheckpointAnswerDenied');
-      }
+      const plan = checkpointApproval.clientAdmitNodeCheckpointApproval(config != null,
+        checkpointSigning !== undefined, checkpointLimits !== undefined,
+        () => checkpointActors?.answerers.has(request.principalId) === true,
+        retainedHttpsCheckpoints, checkpointProfile === 'combined-signed', checkpointLimits?.resumeAfterAnswer === true);
+      if (plan === undefined) throw clientOperationError('CheckpointAnswerDenied');
       request.signal?.throwIfAborted();
       workspace.begin(request);
       let failure: unknown;
       try {
         type AnswerBinding = Readonly<{authorization_context_cid: string; environment_binding_cid: string}>;
-        function resolveSigned(authority: ReturnType<typeof signedCheckpointProofs>,
-            binding?: AnswerBinding, assertAccountCurrent?: () => unknown) {
+        const resolveSigned = (authority: ReturnType<typeof signedCheckpointProofs>,
+            binding?: AnswerBinding, assertAccountCurrent?: () => unknown) => {
           const {body, run, nested, construction, submission} = bindNodeJournalReadFunding(workspace, request);
           const original = observeOriginalLocalPublisherDatabase(local.publisher.view);
           const services = {
@@ -8898,7 +8920,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               return true;
             }, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction, fund_submission: submission},
             select_reviewer: authority.selectReviewer, verify: authority.verify, attest: authority.attest, clock: now,
-            actor_after_original: retainedHttpsCheckpoints || checkpointProfile === 'combined-signed',
+            actor_after_original: plan.actor_after_original,
           };
           type Storage = Parameters<Parameters<typeof withCheckpointEvidenceKey>[0]>[0] &
             Readonly<{fund: typeof construction}>;
@@ -8907,61 +8929,71 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint,
               resume: AnswerBinding | undefined, item: WireResolveItem, physical: typeof services,
               evidence: Storage | undefined, installedPolicy: object):
-              Readonly<{wire: string; committed_run_definition_cid?: string;
-                resume_target?: EffectResumeTarget; model_resume_target?: ModelResumeTarget; target_resume_target?: EffectResumeTarget}>;
+              AnsweredCheckpoint;
           }>;
-          const resolve = (storage?: Storage) => ({results: request.items.map(item => {
-            const answered = runtime.clientResolveNodeCheckpoint(local.journal.scopedFacts, scope.namespaceId,
+          const resolve = (storage?: Storage) => ({results: checkpointApproval.clientRunNodeCheckpointApprovalBatch(
+            plan, request.items, item => runtime.clientResolveNodeCheckpoint(local.journal.scopedFacts, scope.namespaceId,
               scope.authorityScopeCid, original.authorityCid, original.device, original.inode, binding, item, services, storage,
-              local.policy.original);
-            const runDefinitionCid = answered.committed_run_definition_cid;
-            if (observation !== undefined && runDefinitionCid !== undefined) {
+              local.policy.original),
+            runDefinitionCid => {
+              if (observation === undefined) return;
               try {observation.emit('approval', 'checkpoint_resolved', {ref: {...scope, runDefinitionCid}, outcome: 'committed'});}
               catch {observation.noteLoss();}
-            }
-            if (!retainedHttpsCheckpoints && checkpointLimits!.resumeAfterAnswer) {
-              if (answered.resume_target !== undefined) launchApprovedEffect(answered.resume_target, request.connection);
-              if (answered.target_resume_target !== undefined) launchApprovedEffect(answered.target_resume_target, request.connection, resumeApprovedTargetRead);
-              if (answered.model_resume_target !== undefined) launchApprovedModel(answered.model_resume_target, request.connection);
-            }
-            return JSON.parse(answered.wire) as WireResolveResult;
-          })});
-          return modelController === undefined && !retainedHttpsCheckpoints
-            ? resolve() : withCheckpointEvidenceKey(evidence => resolve({...evidence, fund: construction}));
+            },
+            target => launchApprovedEffect(target, request.connection),
+            target => launchApprovedEffect(target, request.connection, resumeApprovedTargetRead),
+            target => launchApprovedModel(target, request.connection),
+            wire => JSON.parse(wire) as WireResolveResult)});
+          return checkpointApproval.clientNodeCheckpointApprovalUsesEvidence(plan, modelController !== undefined)
+            ? withCheckpointEvidenceKey(evidence => resolve({...evidence, fund: construction})) : resolve();
+        };
+        if (plan.direct_original) {
+          return await resolveSigned(signedCheckpointProofs(checkpointSigning!, request.principalId));
         }
-        if (retainedHttpsCheckpoints) {
-          return await resolveSigned(signedCheckpointProofs(checkpointSigning, request.principalId));
-        }
-        return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning, request.principalId,
+        return await withCombinedCheckpointDecision(checkpointInstallation(config!), checkpointSigning!, request.principalId,
           authority => resolveSigned(authority, {authorization_context_cid: authority.binding.authorizationContextCid,
             environment_binding_cid: authority.binding.environmentBindingCid}, authority.assertCurrent));
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
-    const answerScopedCheckpoint: LocalCheckpointAnswer | undefined = mode !== 'local' || mockAccount?.reviewer === undefined
-      ? undefined : (summary, decision, signal) => {
-        localSigningMetadata ??= runtimeCore(moon).localSigningMetadata();
-        localCheckpointAnswer ??= createLocalCheckpointAnswer({
+    function installScopedCheckpointAnswer(): LocalCheckpointAnswer | undefined {
+      if (!checkpointApproval.clientOffersNodeLocalCheckpointAnswer(mode === 'local', mockAccount?.reviewer !== undefined)) {
+        return undefined;
+      }
+      const owner = checkpointApproval.clientNewNodeLocalCheckpointAnswer();
+      let metadata: ReturnType<ReturnType<typeof runtimeCore>['localSigningMetadata']> | undefined;
+      let answer: LocalCheckpointAnswer | undefined;
+      retireLocalCheckpointAnswer = () => checkpointApproval.clientRetireNodeLocalCheckpointAnswer(owner, () => {
+        metadata!.retireMetadataView();
+        metadata = answer = undefined;
+      });
+      function prepareMetadata() {
+        metadata = runtimeCore(moon).localSigningMetadata();
+      }
+      function prepareAnswer() {
+        answer = createLocalCheckpointAnswer({
           moon, mockAccount: mockAccount!, store: local.publisher.view,
           authorityScopeCid: scope.authorityScopeCid, principalId: local.principal,
-          metadata: localSigningMetadata, assertCurrent: current,
+          metadata: metadata!, assertCurrent: current,
           async withSigningOriginal({principalId, summary, signingResource, signal}, consume) {
             const config = authorization;
-            if (config == null || checkpointSigning === undefined || checkpointLimits === undefined ||
-                principalId !== local.principal || signingResource === undefined ||
-                !checkpointActors?.readers.has(principalId) || !checkpointActors.answerers.has(principalId)) {
+            if (!checkpointApproval.clientAdmitsNodeLocalCheckpointSigning(config != null,
+                checkpointSigning !== undefined, checkpointLimits !== undefined,
+                principalId === local.principal, signingResource !== undefined,
+                () => checkpointActors?.readers.has(principalId) === true,
+                () => checkpointActors?.answerers.has(principalId) === true)) {
               throw clientOperationError('CheckpointAnswerDenied');
             }
             const work: HostRequest<'checkpoint-review'> = Object.freeze({
               connection: {mode: 'local' as const, owner: 'local' as const, consentRefs: [], runners: [], workspaceId},
               principalId, checkpointCid: summary.checkpointCid,
-              maxBytes: checkpointLimits.maxReviewBytes, signal,
+              maxBytes: checkpointLimits!.maxReviewBytes, signal,
             });
             workspace.begin(work);
             let failure: unknown;
             try {
-              return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning, principalId, async authority => {
-                const policyCurrent = await authority.authorizeLocalSigning(signingResource, summary.checkpointCid, signal);
+              return await withCombinedCheckpointDecision(checkpointInstallation(config!), checkpointSigning!, principalId, async authority => {
+                const policyCurrent = await authority.authorizeLocalSigning(signingResource!, summary.checkpointCid, signal);
                 const assertCurrent = () => {
                   signal?.throwIfAborted();
                   current();
@@ -8992,14 +9024,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     scope.authorityScopeCid, physical.authorityCid, physical.device, physical.inode,
                     summary.checkpointId, summary.checkpointCid, binding, access, storage, now)) as SigningOriginal;
                 });
-                if (canonicalValueJson(JSON.parse(selected.summary_wire), {dataKeys: true}) !==
-                    canonicalValueJson(summary, {dataKeys: true})) throw clientOperationError('LocalSigningOriginalConflict');
+                if (!checkpointApproval.clientMatchesNodeCheckpointSigningOriginal(
+                    canonicalValueJson(JSON.parse(selected.summary_wire), {dataKeys: true}),
+                    canonicalValueJson(summary, {dataKeys: true}))) throw clientOperationError('LocalSigningOriginalConflict');
                 const original = selected.original;
                 const definition = control.describeNodeAdmittedRunDefinition(original.definition);
                 return withRetainedEffectCapture({definition: original.definition, request: original.request,
                   locator: selected.capture}, assertCurrent, capture => {
                   const {invocation, preview} = capture.admitted;
-                  if (control.effectComputationPreviewSemanticCid(preview) !== summary.requiredArtifact.cid) {
+                  if (!checkpointApproval.clientMatchesNodeCheckpointSigningOriginal(
+                      control.effectComputationPreviewSemanticCid(preview), summary.requiredArtifact.cid)) {
                     throw clientOperationError('LocalSigningOriginalConflict');
                   }
                   const runtime = moon as typeof moon & Readonly<{
@@ -9024,8 +9058,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             finally {workspace.close(work, failure);}
           },
         });
-        return localCheckpointAnswer(summary, decision, signal);
+      }
+      return (summary, decision, signal) => {
+        checkpointApproval.clientPrepareNodeLocalCheckpointAnswer(owner, prepareMetadata, prepareAnswer);
+        return answer!(summary, decision, signal);
       };
+    }
+    const answerScopedCheckpoint = installScopedCheckpointAnswer();
     function withCancellation<Value>(request: CancellationRequest, current: () => boolean,
         use: (original: Readonly<{
       target: Readonly<WireRunRef & {cancelId: string; expectedRevision: number}>;
