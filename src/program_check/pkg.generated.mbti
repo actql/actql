@@ -941,6 +941,8 @@ pub fn require_source_catalog_reuse(PreparedSourceCatalog) -> PreparedSourceCata
 
 pub fn requirements(CheckedProgram) -> @pipeline_check_context.StageRequirementClosure
 
+pub fn restored_request_policy_subject_matches(RequestPolicySubjectPreparation, Int32, String, Array[String]) -> Bool
+
 pub fn retire_request_policy_subjects(RequestPolicySubjectPreparation) -> Unit
 
 pub fn selected_expression_profiles(CheckedProgram) -> @pipeline_check_context.ExpressionProfiles

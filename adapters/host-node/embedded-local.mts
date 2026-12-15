@@ -216,6 +216,7 @@ type InstalledHostSourceMember = SourceInventoryMember & Omit<DispatchSourceAdap
     prepareKeyed?(input: Omit<Parameters<NonNullable<DispatchSourceAdapter['prepareKeyed']>>[0], 'sourceAccess'> &
       Partial<Pick<Parameters<NonNullable<DispatchSourceAdapter['prepareKeyed']>>[0], 'sourceAccess'>>):
       ReturnType<NonNullable<DispatchSourceAdapter['prepareKeyed']>>;
+    verifyKeyedRead?: ContentKeyedSource['adapter']['verifyKeyedRead'];
     retainedCapture: NonNullable<EffectComputationInput['sourceSelection']>[number]['adapter']['retainedCapture'];
     managedCaptureCapacity?: CaptureAdapter['managedCaptureCapacity'];
     prepare(inputs: object): PreparedAcquisition | PromiseLike<PreparedAcquisition>;
@@ -244,14 +245,6 @@ type PreparedAcquisitionMember = Readonly<{
   adapter: BoundAcquisitionAdapter; sourceAccess?: SourceAccess;
 }>;
 type ContentKeyedSource = Parameters<ReturnType<typeof installNodeContentRun>['recoverKeyed']>[0]['keyedSource'];
-type InferKeyedLedger = Parameters<ReturnType<typeof installNodeInferRun>['prepareKeyedLedger']>[0];
-type PreparedKeyedSource = ContentKeyedSource & Readonly<{
-  directOccurrence: AcquisitionOccurrence; occurrence: AcquisitionOccurrence;
-  directAdapter: BoundAcquisitionAdapter & Readonly<{ledgerCapacity(prepared: PreparedAcquisition): InferKeyedLedger['direct']}>;
-  adapter: BoundAcquisitionAdapter & ContentKeyedSource['adapter'];
-  prepared: PreparedAcquisition; sourceAccess?: SourceAccess;
-  requestIdentity: unknown; acquisition: unknown;
-}>;
 type SourceRefusal = Readonly<{code?: unknown; cause?: unknown; selection?: Readonly<{status?: string}>}>;
 type EffectSelectionRefusal = Readonly<{
   error: unknown;
@@ -627,6 +620,8 @@ type EmbeddedHostPreparation = Readonly<{
   restoreManagedModelOriginal: (runtime: PreparationRuntime, request: object, original: InstalledModelRestoreArgs[1],
     definition: InstalledModelRestoreArgs[2], identity: InstalledModelRestoreArgs[3],
     construct: InstalledModelRestoreArgs[4]) => ReturnType<OrdinarySourceInstallation['restoreModelOriginal']>;
+  verifyManagedModelRecoveryPolicies: (runtime: PreparationRuntime, prepared: object, request: object,
+    binding: string | undefined, verify: OrdinaryFundedArgs[2], signal: AbortSignal | undefined) => Promise<unknown>;
   prepareManagedModelRecoveryPlan: (runtime: PreparationRuntime,
     prepared: object,
     request: object, plan: InstalledModelRecoveryArgs[2], selected: InstalledModelRecoveryArgs[3], model: InstalledModelRecoveryArgs[4]) => InstalledModelRecoveryView;
@@ -3675,7 +3670,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
   }
   function prepareInferSelection(preparedProgram: object, occurrence?: unknown, retain = true,
-      sourceCoordinates?: ModelSourceCoordinates): EmbeddedInferMember | undefined {
+      sourceCoordinates?: ModelSourceCoordinates, restoredPolicies?: unknown): EmbeddedInferMember | undefined {
     // The Effect compiler retains this exact graph for the saved admission.
     // Current account/egress callbacks are checked again by physical dispatch.
     if (retain && occurrence !== undefined && inferSelections.has(preparedProgram)) {
@@ -3938,7 +3933,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         let egressAdmission;
         let egressFailure;
         try {
-          egressAdmission = checked(occurrence === undefined
+          const recoveryRuntime = moon as typeof moon & Readonly<{
+            clientProgramAdmitRestoredComposedInferEgress(occurrence: unknown, execution: unknown,
+              observe: InstalledModelProvider['observeEgress'], policies: unknown): unknown;
+          }>;
+          egressAdmission = checked(restoredPolicies !== undefined
+            ? recoveryRuntime.clientProgramAdmitRestoredComposedInferEgress(occurrence, execution,
+              physical.observeEgress, restoredPolicies)
+            : occurrence === undefined
             ? moon.clientProgramAdmitInferEgress(preparedProgram, step, execution,
               physical.observeEgress)
             : moon.clientProgramAdmitComposedInferEgress(occurrence, execution,
@@ -4109,10 +4111,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   // Both entry families retain the same complete ordered Model inventory.
   // The existing selection map owns it; quantities alone grant no execution.
   function prepareComposedInferSelection(preparedProgram: object, occurrences: readonly unknown[],
-      modelCoordinates?: ModelSourceCoordinates) {
+      modelCoordinates?: ModelSourceCoordinates, restoredPolicies?: unknown) {
     if (inferSelections.has(preparedProgram)) return;
     const components = Object.freeze(occurrences.map(occurrence =>
-      prepareInferSelection(preparedProgram, occurrence, false)!)) as readonly EmbeddedInferGroupMember[];
+      prepareInferSelection(preparedProgram, occurrence, false, undefined, restoredPolicies)!)) as readonly EmbeddedInferGroupMember[];
     // Retain only one SAME installed declaration. Equal amounts from
     // different registrations do not establish one original quantity scope.
     let quantityCapacity = components[0].quantityCapacity;
@@ -5162,22 +5164,25 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         task_index: BigInt(binding.task), provider_cid: binding.providerBindingCid,
       })) ?? [];
     }
-    function selectModelReplayProgram(prepared: object) {
+    function selectModelReplayProgram(prepared: object, restoredPolicies?: unknown) {
       const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
       const coordinates = moon.clientProgramAcquisitionCount(prepared) === 0 ? undefined
         : preparation.managedModelSourceCoordinates(moon, prepared);
-      if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0], true, coordinates);
-      else if (occurrences.length > 1) prepareComposedInferSelection(prepared, occurrences, coordinates);
+      if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0], true, coordinates, restoredPolicies);
+      else if (occurrences.length > 1) prepareComposedInferSelection(prepared, occurrences, coordinates, restoredPolicies);
     }
-    function restoreModelPlan(submission: Pick<ModelRunSubmission, 'requestId'>, original: ModelResumePreparation,
-        definition: RestoreInferArguments[1]) {
+    async function restoreModelPlan(submission: Pick<ModelRunSubmission, 'requestId'>, original: ModelResumePreparation,
+        definition: RestoreInferArguments[1], requestValuePolicyBinding: string | undefined, signal?: AbortSignal) {
       const materials = {materialsWire: original.materials_wire,
         resultPolicyOriginal: {kind: 'data_policy', cid: original.policy_cid, wire: original.policy_wire}};
       const evidence = {prepared: original.prepared_wire, authorization: original.authorization_wire};
       const prepared = prepareSubmit.restoreInferOriginal(materials, definition, original.request, evidence, submission);
       const requested = retainRestoredSourceFreeRequest(prepared, submission.requestId, original.request);
       preparation.bindSourceRequest(submission, prepared);
-      try {selectModelReplayProgram(prepared);}
+      const restoredPolicies = await preparation.verifyManagedModelRecoveryPolicies(
+        moon, prepared, submission, requestValuePolicyBinding,
+        verifyRequestValuePolicy as OrdinaryFundedArgs[2], signal);
+      try {selectModelReplayProgram(prepared, restoredPolicies);}
       catch (cause) {
         if (unavailableRestoredModelProviders.has(cause as object)) return {kind: 'provider_unavailable'} as const;
         throw cause;
@@ -8010,7 +8015,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               approved.request as ModelRecoveryInputArgs[1], definition, assertCurrent, () => false));
             const effect = effectOriginal === undefined ? undefined
               : await restoreApprovedEffect(effectOriginal, assertCurrent, undefined, 'fixed-model-input');
-            const restored = effect === undefined ? restoreModelPlan(submission, metadata, definition)
+            const restored = effect === undefined ? await restoreModelPlan(submission, metadata, definition, material.input.snapshot!.request_value_policy_binding_sha256)
               : {kind: 'ready', prepared: effect.prepared, plan: undefined} as const;
             // Restoring the immutable Program has no send authority. The
             // same claim revalidates the approved original even if its
@@ -8163,6 +8168,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   principalId: local.principal, signal: physical.signal, retainExecution: physical.retainExecution,
                   beginPhysicalWork: physical.beginPhysicalWork, submission, existingModel: fixed,
                   modelClaim: {...resume.claim, runId: receipt.run_id}, selectModelJournal, sourceCaptures,
+                  async prepareKeyedRecovery() {
+                    const acquisition = checked(moon.clientProgramSelectSingleKeyedAcquisition(prepared));
+                    if (acquisition === undefined) throw clientOperationError('InstalledCapturedContentRecoveryUnavailable');
+                    const facts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(acquisition)) as readonly [string];
+                    const adapter = installedSourceFor(sourceProfile, facts[0]);
+                    const {sourceAccess} = adapter;
+                    if (adapter.prepareKeyed === undefined || adapter.verifyKeyedRead === undefined ||
+                        adapter.keyedRecoveryBinding === undefined || adapter.keyedLedgerCapacity === undefined) {
+                      throw clientOperationError('InstalledCapturedContentRecoveryUnavailable');
+                    }
+                    const {prepared: lookup} = await adapter.prepareKeyed({preparedProgram: prepared,
+                      keyedAcquisition: acquisition, requestIdentity: plan!.requestIdentity, sourceAccess});
+                    return {adapter: adapter as ContentKeyedSource['adapter'], acquisition, prepared: lookup as
+                      ContentKeyedSource['prepared'], sourceAccess};
+                  },
                   confirmSerializedSource: confirmSerializedModelSource(ref, prepared, plan!.requestIdentity, currentRun, directFund),
                   acceptedRetention: {dataPolicyCid, forPublication: () => retention}, completeModelPublication, assertCurrent});
                 approvedResumeRuntime.clientRecordNodeApprovedModelDispatch(flightState, result?.status);
@@ -8312,7 +8332,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const definition = control.describeNodeAdmittedRunDefinition(recovery.definition);
               retain(preparation.retainModelRecoveryInput(moon, submission,
                 recovery.request as ModelRecoveryInputArgs[1], definition, assertCurrent, () => false));
-              const restored = restoreModelPlan(submission, recovery, definition);
+              const restored = await restoreModelPlan(submission, recovery, definition,
+                first.restored.input.snapshot!.request_value_policy_binding_sha256, signal);
               if (restored.kind !== 'ready') throw clientOperationError('ClientModelProviderSelectionUnavailable');
               const {prepared, plan} = restored;
               const binding = publisherBinding(recovery.definition);
@@ -10009,6 +10030,17 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         : assertSourceManagedInstallationCurrent)(manager, originals);
       return manager.restoreModelOriginal(originalSourceManagedHostRequest(originals, request),
         original, definition, identity, construct);
+    },
+    verifyManagedModelRecoveryPolicies(runtime: PreparationRuntime, prepared: object, request: object,
+        binding: string | undefined, verify: OrdinaryFundedArgs[2], signal: AbortSignal | undefined) {
+      const manager = sourceManaged ?? computeManaged;
+      if (runtime !== moon || manager === undefined || typeof manager.verifyModelRecoveryPolicies !== 'function') {
+        throw clientOperationError('InstalledModelRecoveryPreparationUnavailable');
+      }
+      (sourceManaged === undefined ? assertManagedComputeInstallationCurrent
+        : assertSourceManagedInstallationCurrent)(manager, originals);
+      return manager.verifyModelRecoveryPolicies(prepared, originalSourceManagedHostRequest(originals, request),
+        binding, verify, signal);
     },
     prepareManagedModelRecoveryPlan(runtime: PreparationRuntime, prepared: object, request: object,
         plan: OrdinarySourceArgs<'prepareModelRecoveryPlan'>[2], selected: OrdinarySourceArgs<'prepareModelRecoveryPlan'>[3],

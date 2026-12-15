@@ -19,7 +19,14 @@ for (const boundary of ['preparation', 'holding-confirmation']) {
     const original = Object.freeze({entries: []});
     const primary = Object.assign(new Error(`Fixture${boundary}`), {code: 'FixtureCapturedRecoveryFailure'});
     let owner, receivingAttempts = 0, childCleanups = 0, released = 0, cleanupAllowed = false;
-    const receiving = {};
+    const receiving = {}, contentStore = {}, ledger = {};
+    const control = {checkRestoredClientInferRunOwner() {}};
+    const selection = {graph, restoredRun: {graph, compiled: plan.compiled, runDefinition: plan.runDefinition}};
+    const restored = {
+      control, compiled: plan.compiled, runDefinition: plan.runDefinition, selection,
+      retain() {}, retire: async () => true, assertRuntimeCurrent() {},
+      restoreRead: () => ({}), sourceLedger: () => ledger,
+    };
     const modelController = {discover: () => [record], prime: async () => token,
       state: () => ({slots: []}), savedScope: () => ({}),
       capturedContent(actual, runDefinitionCid) {
@@ -28,20 +35,26 @@ for (const boundary of ['preparation', 'holding-confirmation']) {
       capturedContentBinding() { return undefined; },
       release(actual) { assert.equal(actual, token); if (token.available) { token.available = false; released++; } },
     };
-    const runInfer = installNodeInferRun({moon: {clientProgramInferPlanBoundary: () => ({_0: 0})},
-      core: {publicationControl: {}}, selections: new Map([[preparedProgram, {graph}]]), modelController,
-      prepareKeyedRecovery: async () => {
-        if (boundary === 'preparation') throw primary;
-        return receiving;
-      },
-      runContent: {async recoverKeyed({inputToken, retainExecution}) {
+    const runInfer = installNodeInferRun({moon: {clientProgramInferPlanBoundary: () => ({_0: 0}),
+      clientProgramTaskCount: () => 1, clientProgramAcquisitionCount: () => 0},
+      core: {publicationControl: control}, selections: new Map([[preparedProgram, selection]]), modelController,
+      prepareModelRecoveryPlan: () => restored,
+      borrowModelContentStore: async () => contentStore,
+      runContent: {async recoverKeyed({inputToken, keyedSource, store, ledger: originalLedger, retainExecution}) {
         assert.equal(inputToken, token);
+        assert.equal(keyedSource, receiving);
+        assert.equal(store, contentStore);
+        assert.equal(originalLedger, ledger);
         receivingAttempts++;
         retainExecution({cleanupPending: () => !cleanupAllowed,
           async cleanup() { childCleanups++; return cleanupAllowed; }});
         throw primary;
       }}});
-    await assert.rejects(runInfer({preparedProgram, plan, store: {}, principalId: 'fixture',
+    await assert.rejects(runInfer({preparedProgram, plan, store: {}, principalId: 'fixture', existingModel: record,
+      async prepareKeyedRecovery() {
+        if (boundary === 'preparation') throw primary;
+        return receiving;
+      },
       signal: new AbortController().signal, retainExecution: value => { assert.equal(owner, undefined); owner = value; }}),
     error => error === primary);
     assert.ok(owner);

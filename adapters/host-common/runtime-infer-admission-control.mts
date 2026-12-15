@@ -10,6 +10,7 @@ type ResultPolicy = Readonly<{kind: string; cid: string; wire: string}>;
 type StoredMaterials = Readonly<{materialsWire: string; resultPolicyOriginal: ResultPolicy}>;
 type CompiledInfer = Readonly<{kind: string; preparedEvidence: Wire; authorization: Wire}>;
 type MaterialReservation = Readonly<{parent: unknown; input: unknown}>;
+type VerifyRequestPolicy = (wire: string) => Promise<string | undefined>;
 type Profiles = readonly [boolean, boolean, boolean, boolean, boolean, boolean, boolean];
 type RetainedRun = EvidenceWires & Readonly<{
   original: StoredMaterials;
@@ -72,6 +73,16 @@ export function createInferAdmissionControls(moon: CommonInferAdmissionBindings,
   compiledRunResult, token, inspect, inspectEvidence, inspectAdmission, currentControl,
 }: InferAdmissionPorts) {
   return {
+    verifyNodeModelRecoveryPolicies(parent: unknown, input: unknown, request: unknown,
+      definition: unknown, prepared: object, binding: string | undefined, verify: VerifyRequestPolicy) {
+      const runtime = moon as CommonInferAdmissionBindings & Readonly<{
+        clientVerifyNodeModelRecoveryPolicies?(parent: unknown, input: unknown, request: unknown,
+          definition: unknown, prepared: object, binding: string | undefined, verify: VerifyRequestPolicy): Promise<unknown>;
+      }>;
+      const bind = runtime.clientVerifyNodeModelRecoveryPolicies;
+      if (bind === undefined) throw new TypeError('InstalledModelRecoveryPreparationUnavailable');
+      return bind(parent, input, request, token(definition), prepared, binding, verify);
+    },
     // First admission retains only the actual compiler owner and its original
     // Result policy. A copied wire cannot supply the journal's original ticket.
     captureOriginalClientInferRun(compiled: CompiledInfer, checkedProgram: unknown, definition: Definition,

@@ -1,6 +1,7 @@
 // Preserve the original funded Request through Model material construction.
 // Recovery has the same current checks and no new provider or compiler path.
 import type {checkedRequestProgramPreparation as checkProgram} from './client-program-preparation.mjs';
+import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 
 type WireAt = (index: number) => string;
 type Definition = Readonly<{wire: string}>;
@@ -18,6 +19,9 @@ type Runtime = Parameters<typeof checkProgram>[0] & Readonly<{
 type RecoveryControl = Readonly<{
   reserveCheckedClientRequestModelRecoveryMaterials?(parent: unknown, receipt: object,
     request: object, definition: Definition, count: number, wireAt: WireAt, containers: number): unknown;
+  verifyNodeModelRecoveryPolicies?(parent: unknown, receipt: object, request: object,
+    definition: Definition, prepared: object, binding: string | undefined,
+    verify: (wire: string) => Promise<string | undefined>): Promise<unknown>;
 }>;
 type Recovery = {
   request: object; definition: Definition; restored?: Restored; original?: SavedOriginal;
@@ -103,6 +107,29 @@ export function createOrdinarySourceModelMaterials({current, producerForRequest,
     }
   }.restoreModelOriginal;
   return {reserveModelRecovery, restoreModelOriginal, modelMaterials: {
+    async verifyModelRecoveryPolicies(prepared: object, request: object, binding: string | undefined,
+        verify: (wire: string) => Promise<string | undefined>) {
+      current();
+      const producer = producerForRequest(request), state = producer?.preparation, recovery = state?.recovery;
+      if (state?.preparationFailed) throw state.preparationFailure;
+      if (state === undefined || recovery?.restored?.prepared !== prepared ||
+          state.preparing || state.adopting) fail('ForeignInstalledSourceProducer');
+      const control = runtimeCore(state!.context.runtime).publicationControl;
+      const bind = control.verifyNodeModelRecoveryPolicies;
+      if (bind === undefined) fail('InstalledModelRecoveryPreparationUnavailable');
+      state!.preparing = true;
+      try {
+        const result = await bind!(state!.parent, producer!.receipt, recovery!.request,
+          recovery!.definition, prepared, binding, verify);
+        current();
+        recovery!.assertCurrent();
+        if (producer!.finished || producer!.preparation !== state || state!.recovery !== recovery) {
+          fail('ForeignInstalledSourceProducer');
+        }
+        if (runtimeIsError(result)) fail(runtimeField(result, 0) as string);
+        return checked(result);
+      } finally {state!.preparing = false;}
+    },
     prepareModelMaterials(prepared: object, request: object, count: number, wireAt: WireAt, containerCount: number) {
       current();
       const producer = producerForRequest(request), state = producer?.preparation;
