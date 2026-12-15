@@ -1430,6 +1430,8 @@ pub fn client_program_install_acquisition_profiles(FixedArray[String], FixedArra
 
 pub fn client_program_install_effect_profiles(FixedArray[String], FixedArray[String]) -> Result[@connector_sdk.InstalledCapabilityProfiles[Int32], String]
 
+pub fn client_program_install_relation_sample_journal_scope(@run_publication_js.JsRelationSampleJournalPorts) -> @run_publication_js.JsRelationSampleJournalScope
+
 pub fn client_program_installed_calendar_artifact_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_installed_duckdb_capture_capacity(@actql/actql/connectors/duckdb/host.CaptureConfiguration) -> @client_local_host.ClientInstalledCaptureCapacity?

@@ -2905,6 +2905,8 @@ pub fn client_program_install_model_provider(String, (@model_execution.ModelRequ
 
 pub fn client_program_install_original_mock(@check_environment.ModelMockProfile, @check_environment.PublicModelTaskDeclaration, @check_environment.NormalizedPublicModelTask, @model.ModelMockAnswers, () -> String) -> Result[@model_execution.ModelMockInstallation, @model_execution.ModelMockInstallationIssue]
 
+pub fn client_program_install_relation_sample_journal_scope(@run_publication_js.JsRelationSampleJournalPorts) -> @run_publication_js.JsRelationSampleJournalScope
+
 pub fn client_program_installed_calendar_artifact_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_installed_composed_infer_plan_graph(@run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract) -> Result[@run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferPlanGraphIssue]
