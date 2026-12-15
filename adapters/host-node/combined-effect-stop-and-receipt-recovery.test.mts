@@ -10,13 +10,37 @@ import {localSqliteCombinedFormat, localSqliteFormat} from '../store-local/local
 const cleanup = new URL('./client-dispatch-cleanup.mjs', import.meta.url).href;
 let observeReceipt: ((receipt: object) => void) | undefined;
 const receiver = import.meta.url + '?stop-receipt-probe';
+const commonRuntime = new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+  import.meta.url).href;
+const reconciliationReceiver = import.meta.url + '?recorded-effect-reconciliation-probe';
+let reconciliationProbe: Readonly<{selected(): void; beforeRead(): Promise<void>}> | undefined;
 // Observe the original receipt at the proof boundary; the real check and the
 // real Journal write still run in the installed Host.
 const hooks = registerHooks({resolve(specifier, context, next) {
   const resolved = next(specifier, context);
-  return resolved.url === cleanup && context.parentURL !== receiver
-    ? {...resolved, url: receiver, shortCircuit: true} : resolved;
+  if (resolved.url === cleanup && context.parentURL !== receiver) {
+    return {...resolved, url: receiver, shortCircuit: true};
+  }
+  if (resolved.url === commonRuntime && context.parentURL !== reconciliationReceiver) {
+    return {...resolved, url: reconciliationReceiver, shortCircuit: true};
+  }
+  return resolved;
 }, load(url, context, next) {
+  if (url === reconciliationReceiver) return {format: 'module', shortCircuit: true, source: `
+    import {clientSelectNodeCombinedReconciliation as select,
+      clientReconcileRecordedEffectExecution as reconcile} from ${JSON.stringify(commonRuntime)};
+    export * from ${JSON.stringify(commonRuntime)};
+    export function clientSelectNodeCombinedReconciliation(...args) {
+      const result = select(...args);
+      probe.selected();
+      return result;
+    }
+    export function clientReconcileRecordedEffectExecution(ports) {
+      const pending = probe.beforeRead();
+      return pending === undefined ? reconcile(ports) : pending.then(() => reconcile(ports));
+    }
+    export const probe = {selected() {}, beforeRead() {}};
+  `};
   if (url !== receiver) return next(url, context);
   return {format: 'module', shortCircuit: true, source: `
     import {matchesSettledDispatchExecution as original} from ${JSON.stringify(cleanup)};
@@ -31,10 +55,14 @@ const hooks = registerHooks({resolve(specifier, context, next) {
 }});
 const {exportsToTest} = await import(receiver) as {exportsToTest: {observe(receipt: object): void}};
 exportsToTest.observe = receipt => observeReceipt?.(receipt);
+const {probe} = await import(reconciliationReceiver) as
+  {probe: {selected(): void; beforeRead(): Promise<void> | undefined}};
+probe.selected = () => reconciliationProbe?.selected();
+probe.beforeRead = () => reconciliationProbe?.beforeRead();
 const {approveHeldSet, readComputeEffectInstallation, waitFor} =
   await import('../connectors/salesforce/test/read-compute-effect.fixture.mjs');
 const {effectProgram} = await import('../connectors/salesforce/test/installed-salesforce-effect.fixture.mjs');
-hooks.deregister();
+test.after(() => hooks.deregister());
 
 test('Effect publication keeps Store exceptions and issues no receipt while waiting', async () => {
   const {clientCompleteEffectRunPublication: complete} =
@@ -192,7 +220,7 @@ test('a failed Effect stop write retries the original receipt without sending th
   await reopened.close();
 });
 
-test('two Effect evidence read failures retain the original uncertainty without another send', async t => {
+test('failed and concurrent Effect reconciliation retain the original uncertainty without another send', async t => {
   const setup = await readComputeEffectInstallation(t, {org: {loseReplyAfterApply: [2]}});
   t.after(observeLegacyModelDatabaseOpens(journalPath(setup)));
   const ref = await prepareApprovedEffect(setup, 'effect-receipt-read-retry', [firstId, secondId]);
@@ -249,7 +277,36 @@ test('two Effect evidence read failures retain the original uncertainty without 
   assert.deepEqual(reads, [reads[0], reads[0]], 'both retries read the original evidence');
   assert.ok(!evidence.some(record => record.namespace === 'client_effect_response_meta' && record.record_key === reads[0]),
     'the failed lookup names the dispatch whose provider reply was lost');
-  assert.deepEqual(await attached.reconcile({signal: deadline()}), original);
+  let releaseRead!: () => void;
+  const holdRead = new Promise<void>(resolve => {releaseRead = resolve;});
+  let reachedRead!: () => void, reachedSecondSelection!: () => void;
+  const firstRead = new Promise<void>(resolve => {reachedRead = resolve;});
+  const secondSelection = new Promise<void>(resolve => {reachedSecondSelection = resolve;});
+  let selections = 0, readsStarted = 0;
+  const bound = deadline();
+  const timedOut = new Promise<never>((_, reject) => {
+    bound.addEventListener('abort', () => reject(bound.reason), {once: true});
+  });
+  reconciliationProbe = {
+    selected() {if (++selections === 2) reachedSecondSelection();},
+    async beforeRead() {readsStarted++;reachedRead();await holdRead;},
+  };
+  const first = attached.reconcile({signal: deadline()});
+  void first.catch(() => {});
+  let second: typeof first | undefined;
+  try {
+    await Promise.race([firstRead, timedOut]);
+    second = attached.reconcile({signal: deadline()});
+    void second.catch(() => {});
+    await Promise.race([secondSelection, timedOut]);
+    assert.equal(readsStarted, 1);
+  } finally {
+    releaseRead();
+    reconciliationProbe = undefined;
+  }
+  assert.deepEqual(await Promise.all([first, second]), [original, original]);
+  assert.equal(selections, 2);
+  assert.equal(readsStarted, 1);
   await reopened.close();
   const final = await setup.openHost();
   const retained = await (await final.as('owner-token')).attach(ref);
