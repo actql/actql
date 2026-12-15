@@ -171,6 +171,8 @@ pub fn checked_program_artifact_limits(CheckedProgram) -> (Int32, Int32, Int32)
 
 pub fn checked_program_has_effects(CheckedProgram) -> Bool
 
+pub fn checked_request_value_policy_binding_sha256(CheckedProgram) -> String?
+
 pub fn checked_source_program(CheckedProgram) -> @stage_syntax.Program
 
 pub fn checked_stage_results(CheckedProgram) -> @stage_results.Checked
@@ -940,8 +942,6 @@ pub fn request_value_policy_subject_wires(Array[SourceExecution], Int32, Int32, 
 pub fn require_source_catalog_reuse(PreparedSourceCatalog) -> PreparedSourceCatalog
 
 pub fn requirements(CheckedProgram) -> @pipeline_check_context.StageRequirementClosure
-
-pub fn restored_request_policy_subject_matches(RequestPolicySubjectPreparation, Int32, String, Array[String]) -> Bool
 
 pub fn retire_request_policy_subjects(RequestPolicySubjectPreparation) -> Unit
 

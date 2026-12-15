@@ -1308,9 +1308,9 @@ pub fn client_infer_plan_program_cid(ClientInferPlanGraph) -> String
 
 pub fn client_infer_prefix_owner(PreparedClientProgram, Int32, Int32) -> @lowering_relation.BoundPrepared?
 
-pub fn client_infer_restore_request_policies(PreparedClientProgram, Array[@program_check.HostRequestValuePolicyEvidence], String, @program_check.CompileLimits) -> ClientInferRestoredRequestPolicies?
+pub fn client_infer_request_value_policy_binding_sha256(PreparedClientProgram) -> String?
 
-pub fn client_infer_restored_request_policy_cids(PreparedClientProgram, String) -> Array[String]?
+pub fn client_infer_restore_request_policies(PreparedClientProgram, Array[@program_check.HostRequestValuePolicyEvidence], String, @program_check.CompileLimits) -> ClientInferRestoredRequestPolicies?
 
 pub fn client_infer_result_artifact_input_binding(ClientInferResultArtifactInput, ClientInferOccurrence, @execution_relation.CompletedOutput) -> Result[(String, String), ClientInferCallScopeIssue]
 
