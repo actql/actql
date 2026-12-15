@@ -207,6 +207,39 @@ type InferOriginalReadPorts = Readonly<{
   has_scope(): boolean;
   scope(): InferOriginalScopePorts;
 }>;
+type RestoredInferSourceRead = Awaited<ReturnType<Continuation['beforeRead']>>;
+type RestoredInferSourceContinuation = Readonly<{
+  prepare(): Promise<void>;
+  before_read(): Promise<RestoredInferSourceRead>;
+  has_retained(read: RestoredInferSourceRead): boolean;
+}>;
+type RestoredInferSourcePorts = Readonly<{
+  confirm_serialized(): void;
+  authorize_serialized(current: () => void): Promise<unknown>;
+  has_saved(): boolean;
+  open_saved(current: () => void): Promise<RestoredInferSourceContinuation>;
+}>;
+type RestoredInferContentStore = RestoreKeyed['store'];
+type RestoredInferContentFrame = Awaited<ReturnType<ContentRunner['recoverKeyed']>>;
+type RestoredInferInputPorts = Readonly<{
+  retain(): void;
+  source_count(): number;
+  prepare_source(count: number): RestoredInferSourcePorts;
+  source_current(): void;
+  serialized(): boolean;
+  can_confirm_serialized(): boolean;
+  has_keyed(): boolean;
+  can_recover_keyed(): boolean;
+  prepare_keyed(): Awaitable<RestoreKeyed['keyedSource']>;
+  borrow_content_store(): Awaitable<RestoredInferContentStore>;
+  recover_keyed(source: RestoreKeyed['keyedSource'], store: RestoredInferContentStore): Promise<RestoredInferContentFrame>;
+  retain_issuer(frame: RestoredInferContentFrame): void;
+  restore_read(): void;
+  deferred_segments(): boolean;
+  model_current(): void;
+  lower_segments(): void;
+  use_composed_input(): void;
+}>;
 type InstallMoon = Composed['moon'] & Compute['moon'] & PublicationExecution['moon'] &
   MemberPorts[0] & Readonly<{
     clientCreateNodeInferCleanup(): object;
@@ -219,6 +252,7 @@ type InstallMoon = Composed['moon'] & Compute['moon'] & PublicationExecution['mo
     clientRetireNodeInferOriginalRead(owner: object, ports: InferOriginalReadPorts): Promise<boolean>;
     clientNodeInferCleanupPending(owner: object, ports: InferCleanupPorts): boolean;
     clientCloseNodeInferCleanup(owner: object, ports: InferCleanupPorts): Promise<boolean> | undefined;
+    clientRestoreNodeInferInput(ports: RestoredInferInputPorts): Promise<void> | undefined;
     clientProgramTaskCount(prepared: unknown): number;
     clientProgramResultCount(prepared: unknown): number;
     clientProgramSelectSingleKeyedAcquisition(prepared: unknown): unknown;
@@ -647,98 +681,95 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       modelController.release(token); throw error;
     }
     if (restoredRequestModel !== undefined) {
-      restoredRequestModel.retain();
-      const sourceCount = moon.clientProgramAcquisitionCount(preparedProgram);
-      if (sourceCount !== 0) {
-        const coordinates = restoredRequestModel.sourceCoordinates;
-        const saved = restoredInput?.snapshot.sourceContinuation;
-        if (sourceCount !== 1 || !Array.isArray(coordinates) || coordinates.length !== 1 ||
-            !Array.isArray(coordinates[0]) || coordinates[0].length !== 3 ||
-            coordinates[0].some(part => !Number.isSafeInteger(part) || part < 0) ||
-            typeof prepareRetainedAcquisition !== 'function' || typeof restoredRequestModel.prepareSource !== 'function' ||
-            typeof sourceAccessFor !== 'function' ||
-            typeof sourceAdapterFor !== 'function') {
-          throw new Error('ModelSourceClosureCustodyUnavailable');
-        }
-        const [stage, input, task] = coordinates[0];
-        const occurrence = Object.freeze({stage, input, task});
-        const current = () => {
-          assertCurrent?.();
-          restoredRequestModel!.assertRuntimeCurrent();
-          signal.throwIfAborted();
-        };
-        current();
-        const preparedSource = restoredRequestModel.prepareSource(occurrence, selectedSource =>
-          prepareRetainedAcquisition(preparedProgram, occurrence, selectedSource));
-        current();
-        const adapter = sourceAdapterFor(preparedSource);
-        if (adapter === undefined) throw new Error('InstalledComposedInferSourceOwnerUnavailable');
-        const source = {occurrence, preparedSource, adapter};
-        const access = sourceAccessFor(preparedSource);
-        if (selected.serializationGraph !== undefined && confirmSerializedSource !== undefined) {
-          confirmSerializedSource(source);
-          await requireAuthorizedDispatch({async authorize(boundary, tuple, options) {
-            const decision = await access.authorization.authorize(boundary, tuple, options);
-            current();
-            return decision;
-          }}, 'acquisition', preparedSource.readTuple);
-        } else {
-          if (saved === undefined || sourceCaptures === undefined) throw new Error('ModelSourceClosureCustodyUnavailable');
-          const declaredResults = Array.from({length: moon.clientProgramResultCount(preparedProgram)},
-            (_, index) => moon.clientProgramResultName(preparedProgram, index));
-          // Keep the exact continuation in the retained cleanup custody before
-          // any asynchronous authorization/preparation can fail. SavedInputScope
-          // already owns this Model input; consuming it still needs current
-          // permission for its original installed Source.
-          sourceContinuation = (await acquiredEffectContinuation({checkpoints, sourceCaptures, moon,
-            acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
-            submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
-            currentRun: () => {try {current(); return true;} catch {return false;}},
-            restore: {view: {kind: 'model_invocation', prepareAttemptId: null, runId,
-              runDefinitionCid: plan.runDefinition.identity}, continuation: saved}}))!;
-          sourceContinuation.accessFor(access, occurrence);
-          await sourceContinuation.prepared([source]);
+      let prefix: unknown;
+      const current = () => {
+        assertCurrent?.();
+        restoredRequestModel!.assertRuntimeCurrent();
+        signal.throwIfAborted();
+      };
+      const recovery = moon.clientRestoreNodeInferInput({
+        retain: () => restoredRequestModel!.retain(),
+        source_count: () => moon.clientProgramAcquisitionCount(preparedProgram),
+        source_current: current,
+        prepare_source(sourceCount) {
+          const coordinates = restoredRequestModel!.sourceCoordinates;
+          const saved = restoredInput?.snapshot.sourceContinuation;
+          if (sourceCount !== 1 || !Array.isArray(coordinates) || coordinates.length !== 1 ||
+              !Array.isArray(coordinates[0]) || coordinates[0].length !== 3 ||
+              coordinates[0].some(part => !Number.isSafeInteger(part) || part < 0) ||
+              typeof prepareRetainedAcquisition !== 'function' || typeof restoredRequestModel!.prepareSource !== 'function' ||
+              typeof sourceAccessFor !== 'function' || typeof sourceAdapterFor !== 'function') {
+            throw new Error('ModelSourceClosureCustodyUnavailable');
+          }
+          const [stage, input, task] = coordinates[0];
+          const occurrence = Object.freeze({stage, input, task});
           current();
-          const retained = await sourceContinuation.beforeRead(source);
+          const preparedSource = restoredRequestModel!.prepareSource(occurrence, selectedSource =>
+            prepareRetainedAcquisition(preparedProgram, occurrence, selectedSource));
           current();
-          if (retained.retained === undefined) throw new Error('ModelSourceClosureCustodyUnavailable');
-          // Authorization consumes retained custody only. Do not restore a
-          // second Source capture, parse its rows or borrow another Ledger.
-        }
-      }
-      if (restoredInput?.capturedContent !== undefined) {
-        if (typeof borrowModelContentStore !== 'function' || typeof prepareKeyedRecovery !== 'function' ||
-            typeof runContent?.recoverKeyed !== 'function') {
-          throw new Error('InstalledCapturedContentRecoveryUnavailable');
-        }
-        const keyedSource = await prepareKeyedRecovery();
-        const contentStore = await borrowModelContentStore();
-        // Reclaim the original Content reference inventory on this Ledger
-        // before the Model Read captures its current resource state.
-        const frame = await runContent.recoverKeyed({keyedSource, ledger: restoredRequestModel.sourceLedger(),
-          preparedProgram, plan, store: contentStore, principalId, signal, modelController, inputToken: token,
+          const adapter = sourceAdapterFor(preparedSource);
+          if (adapter === undefined) throw new Error('InstalledComposedInferSourceOwnerUnavailable');
+          const source = {occurrence, preparedSource, adapter};
+          const access = sourceAccessFor(preparedSource);
+          return {
+            confirm_serialized: () => confirmSerializedSource!(source),
+            authorize_serialized: checkCurrent => requireAuthorizedDispatch({async authorize(boundary, tuple, options) {
+              const decision = await access.authorization.authorize(boundary, tuple, options);
+              checkCurrent();
+              return decision;
+            }}, 'acquisition', preparedSource.readTuple),
+            has_saved: () => saved !== undefined && sourceCaptures !== undefined,
+            async open_saved(checkCurrent) {
+              const declaredResults = Array.from({length: moon.clientProgramResultCount(preparedProgram)},
+                (_, index) => moon.clientProgramResultName(preparedProgram, index));
+              // Keep the original continuation in cleanup custody before
+              // any authorization or preparation can fail.
+              const owner = (await acquiredEffectContinuation({checkpoints, sourceCaptures: sourceCaptures!, moon,
+                acquired: {kind: 'infer', prepared: preparedProgram, requestIdentity: plan.requestIdentity, runDefinition: plan.runDefinition, control},
+                submission, declaredResults, principalId, unitId: 'composed-source-input', signal,
+                currentRun: () => {try {checkCurrent(); return true;} catch {return false;}},
+                restore: {view: {kind: 'model_invocation', prepareAttemptId: null, runId,
+                  runDefinitionCid: plan.runDefinition.identity}, continuation: saved!}}))!;
+              sourceContinuation = owner;
+              owner.accessFor(access, occurrence);
+              return {
+                prepare: () => owner.prepared([source]),
+                before_read: () => owner.beforeRead(source),
+                has_retained: read => read.retained !== undefined,
+              };
+            },
+          };
+        },
+        serialized: () => selected.serializationGraph !== undefined,
+        can_confirm_serialized: () => confirmSerializedSource !== undefined,
+        has_keyed: () => restoredInput?.capturedContent !== undefined,
+        can_recover_keyed: () => typeof borrowModelContentStore === 'function' &&
+          typeof prepareKeyedRecovery === 'function' && typeof runContent?.recoverKeyed === 'function',
+        prepare_keyed: () => prepareKeyedRecovery!(),
+        borrow_content_store: () => borrowModelContentStore!(),
+        recover_keyed: (keyedSource, store) => runContent!.recoverKeyed({
+          keyedSource, ledger: restoredRequestModel!.sourceLedger(), preparedProgram, plan,
+          store, principalId, signal, modelController, inputToken: token,
           retainExecution(child) {
             if (keyedContentChild !== undefined) throw new TypeError('KeyedContentChildAlreadyRetained');
             keyedContentChild = child;
-          }});
-        if (selected.serializationGraph === undefined) restoredReferenceIssuer = frame.referenceIssuer;
-      }
-      originalPreparation = restoredRequestModel.restoreRead(restoredInput!);
-      let prefix = selected.computePrefix;
-      if (selected.deferredRestoredSegments === true) {
-        // The same recovery Scope already retains this fallible Read. Lower
-        // its checked segments once; restoring saved rows never runs the
-        // prefix or issues another Source read, Request, Plan or Ledger.
-        restoredRequestModel.assertRuntimeCurrent();
-        const segments = checked(moon.clientProgramPrepareComposedInferSegments(
-          preparedProgram, selected.occurrence, registry, values, fragment, ordered));
-        prefix = runtimeField(segments, 0);
-        computeSuffix = runtimeField(segments, 1);
-        restoredRequestModel.assertRuntimeCurrent();
-      }
-      if (selected.serializationGraph === undefined) {
-        composedInput = {occurrence: selected.occurrence, prefix, inputs: []};
-      }
+          }}),
+        retain_issuer: frame => {restoredReferenceIssuer = frame.referenceIssuer;},
+        restore_read() {
+          originalPreparation = restoredRequestModel!.restoreRead(restoredInput!);
+          prefix = selected.computePrefix;
+        },
+        deferred_segments: () => selected.deferredRestoredSegments === true,
+        model_current: () => restoredRequestModel!.assertRuntimeCurrent(),
+        lower_segments() {
+          const segments = checked(moon.clientProgramPrepareComposedInferSegments(
+            preparedProgram, selected.occurrence, registry, values, fragment, ordered));
+          prefix = runtimeField(segments, 0);
+          computeSuffix = runtimeField(segments, 1);
+        },
+        use_composed_input() {composedInput = {occurrence: selected.occurrence, prefix, inputs: []};},
+      });
+      if (recovery !== undefined) await recovery;
     } else if (directRequestModel !== undefined || originalKeyed !== undefined) {
       // Retained cleanup precedes the original Source admission and read. A
       // refusal keeps this same Scope; there is no unowned/standalone fallback.

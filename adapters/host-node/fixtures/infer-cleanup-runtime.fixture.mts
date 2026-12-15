@@ -13,6 +13,7 @@ const {
   clientRetireNodeInferOriginalRead,
   clientCreateNodeInferCleanup,
   clientNodeInferCleanupPending,
+  clientRestoreNodeInferInput,
 } = runtime as unknown as Parameters<typeof installNodeInferRun>[0]['moon'];
 
 export const inferCleanupRuntime = Object.freeze({
@@ -26,6 +27,7 @@ export const inferCleanupRuntime = Object.freeze({
   clientRetireNodeInferOriginalRead,
   clientCreateNodeInferCleanup,
   clientNodeInferCleanupPending,
+  clientRestoreNodeInferInput,
 });
 
 // The tooling-only module declarations intentionally omit these internal

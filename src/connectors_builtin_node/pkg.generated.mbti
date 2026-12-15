@@ -6676,6 +6676,8 @@ pub fn client_restore_journal_saved_run_state(@run_publication_host.ClientLocalS
 
 pub fn client_restore_node_approved_effect(@run_publication_host.ClientEffectResumeSubmission, String, Bool, NodeEffectResumeReference, NodeEffectPreparationRetirement?, NodeEffectResumeRestorePorts) -> @js_async.Promise[NodeEffectResumedPreparation]
 
+pub fn client_restore_node_infer_input(NodeRestoredInferInputPorts) -> NodeRestoredInferInputResult
+
 pub fn client_restore_node_keyed_inventory_batch(NodeKeyedInventoryBatch, NodeKeyedRecoveryInventory, NodeKeyedRecoveryInventory, String, Double, NodeKeyedInventoryPorts) -> @js_async.Promise[NodeKeyedRecoveryConfirmation]
 
 pub fn client_restore_node_model_call(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Int32, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue?) -> Result[ClientNodeRestoredModelCall?, @journal.HostError]
@@ -10273,6 +10275,54 @@ pub type NodeRequestLookupReply
 
 #external
 pub type NodeRequestLookupRow
+
+#external
+pub type NodeRestoredInferFrame
+
+pub(all) struct NodeRestoredInferInputPorts {
+  retain : () -> Unit
+  source_count : () -> Int32
+  prepare_source : (Int32) -> NodeRestoredInferSourcePorts
+  source_current : () -> Unit
+  serialized : () -> Bool
+  can_confirm_serialized : () -> Bool
+  has_keyed : () -> Bool
+  can_recover_keyed : () -> Bool
+  prepare_keyed : () -> @js_async.Promise[NodeRestoredInferKeyedSource]
+  borrow_content_store : () -> @js_async.Promise[NodeRestoredInferStore]
+  recover_keyed : (NodeRestoredInferKeyedSource, NodeRestoredInferStore) -> @js_async.Promise[NodeRestoredInferFrame]
+  retain_issuer : (NodeRestoredInferFrame) -> Unit
+  restore_read : () -> Unit
+  deferred_segments : () -> Bool
+  model_current : () -> Unit
+  lower_segments : () -> Unit
+  use_composed_input : () -> Unit
+}
+
+#external
+pub type NodeRestoredInferInputResult
+
+#external
+pub type NodeRestoredInferKeyedSource
+
+pub(all) struct NodeRestoredInferSourceContinuation {
+  prepare : () -> @js_async.Promise[Unit]
+  before_read : () -> @js_async.Promise[NodeRestoredInferSourceRead]
+  has_retained : (NodeRestoredInferSourceRead) -> Bool
+}
+
+pub(all) struct NodeRestoredInferSourcePorts {
+  confirm_serialized : () -> Unit
+  authorize_serialized : (() -> Unit) -> @js_async.Promise[NodeRestoredInferInputResult]
+  has_saved : () -> Bool
+  open_saved : (() -> Unit) -> @js_async.Promise[NodeRestoredInferSourceContinuation]
+}
+
+#external
+pub type NodeRestoredInferSourceRead
+
+#external
+pub type NodeRestoredInferStore
 
 #external
 pub type NodeRestoredModelMaterialOriginal
