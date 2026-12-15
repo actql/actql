@@ -5,6 +5,8 @@ import {cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {initialControlPackage, linkInitialControlReceiver, selectedInitialControlReceiver}
+  from '../../scripts/client-bridge-mirrors.mjs';
 import test, {type TestContext} from 'node:test';
 import {admitFixtureUndici} from './fixtures/ordinary-undici-custody.fixture.mjs';
 
@@ -200,6 +202,8 @@ for (const route of ['local-node', 'node']) test('the actual eager '+route+' pre
     'ordinary-node-resource-runtime.cjs']) {
     sources['adapters/host-node/'+name] = actual(name);
   }
+  sources[selectedInitialControlReceiver] = linkInitialControlReceiver(sources[selectedInitialControlReceiver],
+    fileURLToPath(new URL(`../../_build/js/release/build/${initialControlPackage}/${initialControlPackage}.js`, import.meta.url)));
   const inventory = {...f.inventory, engine: {node: process.versions.node, v8: process.versions.v8,
     openssl: process.versions.openssl, platform: process.platform, arch: process.arch,
     eager: true, libraries: {...process.versions}},
@@ -266,6 +270,7 @@ for (const route of ['local-node', 'node']) test('the actual eager '+route+' pre
     ...(route === 'node' ? ['assert.throws(()=>originalNodeDispatch.selectedInitialControlHostPreparation("open",raw),{code:"NodeInitialControlInputUnavailable"});'] : []),
     'assert.equal(actualConsumerCalls,0);',
     'assert.equal(root.connectInitialControlHostPreparation("connect",{mode:"remote"}),undefined);',
+    'assert.equal(root.connectInitialControlHostPreparation("connect",{mode:"local",endpoint:"different"}),undefined);',
     'assert.equal(root.connectInitialControlHostPreparation("connect",{get mode(){throw new Error("UnselectedGetter");}}),undefined);',
     'assert.equal(root.connectInitialControlHostPreparation("connect",raw),undefined);',
     'const packet={mode:"local",installation:{directory:".actql"},profile:"mock"};',

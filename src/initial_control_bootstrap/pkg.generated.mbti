@@ -6,7 +6,13 @@ pub fn admit_fresh_canonical_publication(() -> CanonicalRootEntry?, (String) -> 
 
 pub fn admit_fresh_canonical_root(() -> CanonicalRootEntry?, String, Bool, Bool, String, Bool, FixedArray[String]) -> Bool
 
+pub fn admit_selected_local_input(Int32, (String) -> Bool, (String, String) -> Bool, () -> Bool) -> Bool
+
+pub fn admit_selected_local_installation(Int32, (String) -> Bool, () -> Int32) -> Bool
+
 pub fn create_node_startup() -> NodeStartup
+
+pub fn select_local_host_input((String) -> Bool, () -> Bool) -> Bool
 
 // Errors
 
@@ -18,10 +24,12 @@ pub(all) enum CanonicalRootEntry {
 }
 
 type NodeStartup
+pub fn NodeStartup::admit_host_input(Self) -> Bool
 pub fn NodeStartup::admit_journal_namespace(Self, Bool) -> Bool
 pub fn NodeStartup::admit_journal_native(Self, Bool, () -> Bool) -> Bool
 pub fn NodeStartup::admit_mock_model(Self, () -> Bool) -> Bool
 pub fn NodeStartup::admit_mock_model_namespace(Self, Bool) -> Bool
+pub fn NodeStartup::can_retire_selected_host(Self, () -> Bool) -> Bool
 pub fn NodeStartup::declare_journal(Self, () -> Bool) -> Bool
 pub fn NodeStartup::declare_mock_model(Self) -> Unit
 pub fn NodeStartup::fail_startup(Self) -> Unit
@@ -30,8 +38,12 @@ pub fn NodeStartup::journal_current(Self, () -> Bool) -> Bool
 pub fn NodeStartup::journal_native_bound(Self) -> Unit
 pub fn NodeStartup::mock_model_bound(Self) -> Unit
 pub fn NodeStartup::mock_model_current(Self, () -> Bool) -> Bool
+pub fn NodeStartup::prepare_selected_host(Self, Bool, () -> Bool, () -> Unit) -> Bool
+pub fn NodeStartup::retain_host_input(Self, Int32, () -> Bool) -> Bool
 pub fn NodeStartup::retire_journal(Self) -> Unit
 pub fn NodeStartup::retire_mock_model(Self) -> Unit
+pub fn NodeStartup::retire_selected_host(Self) -> Unit
+pub fn NodeStartup::selected_host_current(Self, () -> Bool) -> Bool
 
 // Type aliases
 
