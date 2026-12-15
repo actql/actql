@@ -280,6 +280,14 @@ pub fn client_confirm_node_values_ready_write(@run_publication_host.ClientLocalN
 
 pub fn client_copy_node_values_result_payload(ClientNodeValuesResultPayload, NodeResultPayloadWriter) -> Result[Bool, ClientNodeValuesResultPayloadIssue]
 
+pub fn client_create_node_approved_model_flight() -> NodeApprovedModelFlight
+
+pub fn client_create_node_approved_resumes() -> NodeApprovedResumes
+
+pub fn client_create_node_retained_source_approval_check(@journal.Journal, ClientNodeEffectCheckpointScope, String, String, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, () -> Int64, (String, String) -> Bool, ((@sqlite_scope.SqliteRecordLoan) -> Bool) -> Bool) -> (String, String) -> Bool
+
+pub fn client_create_node_retained_target_approvals() -> ClientNodeRetainedTargetApprovals
+
 pub fn client_credential_http_admission(String, String, Bool, Double, Double, Bool, Double, String, () -> FixedArray[FixedArray[String]]) -> String
 
 pub fn client_credential_http_draft_body(String, Bool, Bool) -> String
@@ -470,6 +478,8 @@ pub fn client_journal_submit_check_retained(String?) -> Unit
 
 pub fn client_journal_submit_observation(String, Bool) -> String
 
+pub fn client_launch_node_approved_effect(NodeApprovedResumeSettlement, () -> NodeApprovedResumeSettlement) -> NodeApprovedResumeSettlement
+
 pub fn client_list_node_direct_model_recovery(@journal.Journal, String, String, String, Int32) -> Result[ClientNodeDirectModelRecoveryPage, @journal.HostError]
 
 pub fn client_list_node_source_capture_recovery(@journal.Journal, String) -> Result[ClientNodeSourceCaptureRecoveryPage, @journal.HostError]
@@ -545,6 +555,8 @@ pub fn client_node_accountless_https_operation(String) -> Bool
 pub fn client_node_active_source_approval_current(@sqlite_scope.SqliteRecordLoan, ClientNodeTargetReadResume, String, String, ClientNodeEffectJournalAccess, () -> Int64) -> Bool
 
 pub fn client_node_admits_physical_holding_namespace(String) -> Bool
+
+pub fn client_node_approved_model_renewal_interval(Int64) -> Int32
 
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@journal.HostOperationOutcome]
 
@@ -6688,6 +6700,8 @@ pub fn client_save_node_original_model_state(ClientNodeModelCutSlotOriginals, Cl
 
 pub fn client_save_node_recorded_effect_outcome(@journal.Journal, ClientNodeRecordedEffectOriginal, @run_publication.EffectPreviewIdentity, @run_publication_host.ClientEffectDispatchOutcome, ClientNodeEffectResponseObservation, ClientNodeEffectJournalAccess) -> Result[(ClientNodeRecordedEffectOriginal, FixedArray[@effect_application.EffectLedgerEntry]), ClientNodeEffectResolutionIssue]
 
+pub fn client_schedule_node_approved_effect_retry(NodeApprovedResumeLeaseEnd, Bool, () -> Bool, (Double) -> Unit) -> Unit
+
 pub fn client_seal_node_payload_file(NodePayloadFileLoan) -> String
 
 pub fn client_select_authenticated_node_submission_epoch_clock(@run_publication_host.ClientSubmissionEpochCustody, String, String, Double, Double, @run_publication_host.ClientNodeSubmissionEpochClock?, (String, Bytes) -> Bool) -> Result[(@run_publication_host.ClientNodeSubmissionEpochClock, Double, Double, Double, Double, String), String]
@@ -9578,6 +9592,10 @@ pub struct ClientNodeRetainedSourceApproval {
   // private fields
 }
 
+type ClientNodeRetainedTargetApprovals
+pub fn ClientNodeRetainedTargetApprovals::client_check_node_retained_target_approval(Self, @journal.Journal, String, () -> String, () -> Bool) -> @journal.HostError?
+pub fn ClientNodeRetainedTargetApprovals::client_read_node_retained_target_approvals(Self, @journal.Journal, ClientNodeEffectCheckpointScope, String, String, FixedArray[Int32], @checkpoint_runtime.ResumeBinding, () -> String, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> Result[FixedArray[ClientNodeTargetApprovalRecord], ClientNodeEffectResolutionIssue]
+
 #external
 pub type ClientNodeSalesforceMockInput
 
@@ -9665,6 +9683,9 @@ type ClientNodeStoredPublicationObservation
 type ClientNodeSubmissionNameAppend
 
 type ClientNodeSubmissionNameVacancy
+
+#external
+pub type ClientNodeTargetApprovalRecord
 
 pub struct ClientNodeTargetApprovalView {
   checkpoint_cid : String
@@ -9904,6 +9925,26 @@ pub type JsSourcePageObservation
 pub type JsSourcePageOutcome
 
 type NativeJsonValue
+
+type NodeApprovedModelFlight
+pub fn NodeApprovedModelFlight::client_assert_node_approved_model_current(Self, String?, () -> Unit, () -> Unit, (@journal.HostError) -> Unit) -> Unit
+pub fn NodeApprovedModelFlight::client_begin_node_approved_model_dispatch(Self, () -> Bool) -> Unit
+pub fn NodeApprovedModelFlight::client_commit_node_approved_model_effect_handoff(Self, () -> Unit) -> Unit
+pub fn NodeApprovedModelFlight::client_observe_node_approved_model_stop(Self, String?, () -> Unit) -> Unit
+pub fn NodeApprovedModelFlight::client_record_node_approved_model_dispatch(Self, String?) -> Unit
+pub fn NodeApprovedModelFlight::client_tick_node_approved_model_renewal(Self, () -> Unit, () -> Unit, () -> Unit) -> Unit
+
+#external
+pub type NodeApprovedResumeLeaseEnd
+
+#external
+pub type NodeApprovedResumeSettlement
+
+type NodeApprovedResumes
+pub fn NodeApprovedResumes::client_launch_node_approved_model(Self, String, () -> NodeApprovedResumeSettlement, () -> NodeApprovedResumeSettlement, (@journal.HostError) -> Unit, () -> Unit) -> Unit
+pub fn NodeApprovedResumes::client_node_approved_model_resume(Self, String) -> NodeApprovedResumeSettlement
+pub fn NodeApprovedResumes::client_node_approved_model_resume_completions(Self) -> FixedArray[NodeApprovedResumeSettlement]
+pub fn NodeApprovedResumes::client_retain_node_model_resume(Self, String, () -> NodeApprovedResumeSettlement, () -> NodeApprovedResumeSettlement) -> NodeApprovedResumeSettlement
 
 type NodeAttachDefinition
 

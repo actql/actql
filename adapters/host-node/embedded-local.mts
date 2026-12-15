@@ -6521,7 +6521,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 return Object.freeze({issue: retainedState.kind, withCurrent: observation.withCurrent});
               }
               if (waiting && scopeRuntime.clientNodeWaitSourceUnavailable(savedOriginal, local.policy.original,
-                sourceProfile !== undefined, dispatch.live(ref) || pendingModelResumes.has(ref.runDefinitionCid))) {
+                sourceProfile !== undefined, dispatch.live(ref) || approvedModelResume(ref) !== undefined)) {
                 throw clientOperationError('ClientOperationUnavailable',
                   clientOperationError('RunStateObservationUnavailable'));
               }
@@ -7005,15 +7005,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       configuration_cid?: string; reviewer_id: string; requested_claims: readonly string[];
       observed_claims: readonly string[]; lease_expires_ms: bigint; approval_expires_at?: string; admitted_at: string;
     }>;
-    type TargetApproval = Readonly<{view: Readonly<{
-      checkpoint_cid: string; scope_cid: string; unit_id: string; approved: boolean}>;
-      continuation: string}>;
     const targetResumeRuntime = moon as typeof moon & Readonly<{
-      clientReadNodeTargetApproval(journal: typeof local.journal.scopedFacts, scope: EffectResumeTarget['scope'],
-        runId: string, runDefinitionCid: string, index: number,
-        binding: TargetResumeBinding, at: string, access: TargetResumeAccess, evidence: object): unknown;
-      clientNodeTargetApprovalCurrent(journal: typeof local.journal.scopedFacts, retained: TargetApproval,
-        at: string, current: TargetResumeAccess['current']): unknown;
+      clientCreateNodeRetainedTargetApprovals(): object;
+      clientReadNodeRetainedTargetApprovals(approvals: object, journal: typeof local.journal.scopedFacts,
+        scope: EffectResumeTarget['scope'], runId: string, definition: string, indices: readonly number[],
+        binding: TargetResumeBinding, now: () => string, access: TargetResumeAccess, evidence: object): unknown;
+      clientCheckNodeRetainedTargetApproval(approvals: object, journal: typeof local.journal.scopedFacts,
+        checkpointCid: string, now: () => string, current: TargetResumeAccess['current']): unknown;
       clientOpenNodeTargetReadResume(journal: typeof local.journal.scopedFacts, target: EffectResumeTarget,
         claimant: string, leaseMs: bigint, binding: TargetResumeBinding, access: TargetResumeAccess,
         submission: ReturnType<typeof bindNodeJournalReadFunding>['submission'], evidence: object, clock: () => bigint): unknown;
@@ -7031,11 +7029,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         access: TargetResumeAccess, clock: () => bigint): unknown;
       clientRenewNodeSourceRead(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
         access: TargetResumeAccess, clock: () => bigint, leaseMs: bigint): unknown;
-      clientSelectNodeSourceApproval(journal: typeof local.journal.scopedFacts, scope: EffectResumeTarget['scope'],
-        runId: string, definitionCid: string, checkpointCid: string, scopeCid: string,
-        binding: TargetResumeBinding, access: TargetResumeAccess, clock: () => bigint): object | undefined;
-      clientNodeRetainedSourceApprovalCurrent(rows: ResumeLoan, selected: object,
-        current: TargetResumeAccess['current'], clock: () => bigint): boolean;
+      clientCreateNodeRetainedSourceApprovalCheck(journal: typeof local.journal.scopedFacts, scope: EffectResumeTarget['scope'],
+        runId: string, definition: string, binding: TargetResumeBinding, access: TargetResumeAccess, clock: () => bigint,
+        activeCurrent: (checkpointCid: string, scopeCid: string) => boolean, withRead: (use: (rows: ResumeLoan) => boolean) => boolean):
+        NonNullable<SourceContinuationOptions['sourceApprovalCurrent']>;
       clientNodeActiveSourceApprovalCurrent(rows: ResumeLoan, opened: OpenedTarget,
         checkpointCid: string, scopeCid: string, access: TargetResumeAccess, clock: () => bigint): boolean;
       clientNodeCapturedTargetSubmission(opened: OpenedEffect, observed: string | undefined): unknown;
@@ -7043,46 +7040,26 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     function retainedSourceApproval(runId: string, ref: WireRunRef, scope: EffectResumeTarget['scope'], binding: TargetResumeBinding,
         access: TargetResumeAccess, clock: () => bigint,
         active?: () => OpenedTarget): NonNullable<SourceContinuationOptions['sourceApprovalCurrent']> {
-      const journal = local.journal.scopedFacts;
-      const retained = new Map<string, Readonly<{scopeCid: string; original: object}>>();
-      return (checkpointCid, scopeCid) => {
-        const opened = active?.();
-        if (opened !== undefined && withResumeRead(rows =>
-          targetResumeRuntime.clientNodeActiveSourceApprovalCurrent(rows, opened,
-            checkpointCid, scopeCid, access, clock))) return true;
-        let selected = retained.get(checkpointCid);
-        if (selected === undefined) {
-          const original = targetResumeRuntime.clientSelectNodeSourceApproval(
-            journal, scope, runId, ref.runDefinitionCid, checkpointCid, scopeCid, binding, access, clock);
-          if (original === undefined) return false;
-          retained.set(checkpointCid, selected = {scopeCid, original});
-        }
-        const {original, scopeCid: originalScope} = selected;
-        return originalScope === scopeCid && withResumeRead(rows =>
-          targetResumeRuntime.clientNodeRetainedSourceApprovalCurrent(rows, original, access.current, clock));
-      };
+      return targetResumeRuntime.clientCreateNodeRetainedSourceApprovalCheck(local.journal.scopedFacts,
+        scope, runId, ref.runDefinitionCid, binding, access, clock, (checkpointCid: string, scopeCid: string) => {
+          const opened = active?.();
+          return opened !== undefined && withResumeRead(rows =>
+            targetResumeRuntime.clientNodeActiveSourceApprovalCurrent(rows, opened, checkpointCid, scopeCid, access, clock));
+        }, withResumeRead);
     }
     function retainedTargetApprovals(target: EffectResumeTarget, binding: TargetResumeBinding,
         access: TargetResumeAccess): NonNullable<TargetReadOptions['retainedApprovals']> {
       const journal = local.journal.scopedFacts;
-      const retained = new Map<string, TargetApproval>();
+      const retained = targetResumeRuntime.clientCreateNodeRetainedTargetApprovals();
+      type Records = Awaited<ReturnType<NonNullable<TargetReadOptions['retainedApprovals']>['records']>>;
       return {
-        records: (runId, indices) => withCheckpointEvidenceKey(evidence => {
-          const records = [];
-          for (const index of indices) {
-            const approval = runtimeUnboxedReferenceOption(checked(targetResumeRuntime.clientReadNodeTargetApproval(
-              journal, target.scope, runId, target.run_definition_cid, index,
-              binding, now(), access, {...evidence, fund: access.fund_construction}))) as TargetApproval | undefined;
-            if (approval === undefined) continue;
-            retained.set(approval.view.checkpoint_cid, approval);
-            records.push({view: approval.view, continuation: JSON.parse(approval.continuation)});
-          }
-          return records;
-        }),
+        records: (runId, indices) => withCheckpointEvidenceKey(evidence =>
+          checked(targetResumeRuntime.clientReadNodeRetainedTargetApprovals(retained, journal, target.scope,
+            runId, target.run_definition_cid, indices, binding, now, access,
+            {...evidence, fund: access.fund_construction})) as Records),
         current(checkpointCid) {
-          const approval = retained.get(checkpointCid);
-          if (approval === undefined) throw clientOperationError('EffectTargetBindingChanged');
-          const issue = targetResumeRuntime.clientNodeTargetApprovalCurrent(journal, approval, now(), access.current);
+          const issue = targetResumeRuntime.clientCheckNodeRetainedTargetApproval(retained, journal,
+            checkpointCid, now, access.current);
           if (runtimeIsBoxedSome(issue)) throw runtimeField(issue, 0);
           return true;
         },
@@ -7103,7 +7080,32 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       file_name: string; file: Readonly<{device: bigint; inode: bigint; size: bigint}>; digest: string;
     }>;
     const resumeOperations = installedEffectSettlements();
-    const pendingModelResumes = new Map<string, Promise<void>>();
+    const approvedResumeRuntime = moon as typeof moon & Readonly<{
+      clientCreateNodeApprovedResumes(): object;
+      clientNodeApprovedModelResume(owner: object, definition: string): Promise<void> | undefined;
+      clientNodeApprovedModelResumeCompletions(owner: object): readonly Promise<void>[];
+      clientRetainNodeModelResume(owner: object, definition: string, previous: () => Promise<unknown> | undefined,
+        begin: () => Promise<unknown>): Promise<void>;
+      clientLaunchNodeApprovedModel(owner: object, definition: string, previous: () => Promise<unknown> | undefined,
+        begin: () => Promise<unknown>, report: (cause: unknown) => void, scheduleRetry: () => void): void;
+      clientLaunchNodeApprovedEffect(previous: Promise<unknown> | undefined, begin: () => Promise<unknown>): Promise<unknown>;
+      clientScheduleNodeApprovedEffectRetry(leaseEnd: number | undefined, stopped: boolean, preSendRefusal: () => boolean,
+        schedule: (leaseEnd: number) => void): void;
+      clientCreateNodeApprovedModelFlight(): object;
+      clientAssertNodeApprovedModelCurrent(renewal: object, cut: ModelResumeCut | undefined,
+        assertConnection: () => void, renew: () => void, refused: (cause: unknown) => never): void;
+      clientTickNodeApprovedModelRenewal(flight: object, renew: () => void, stopTimer: () => void, cancel: () => void): void;
+      clientNodeApprovedModelRenewalInterval(leaseMs: bigint): number;
+      clientBeginNodeApprovedModelDispatch(flight: object, aborted: () => boolean): void;
+      clientRecordNodeApprovedModelDispatch(flight: object, status: string | undefined): void;
+      clientCommitNodeApprovedModelEffectHandoff(flight: object, stopTimer: () => void): void;
+      clientObserveNodeApprovedModelStop(flight: object, outcome: string | undefined, finish: () => void): void;
+    }>;
+    const approvedResumes = approvedResumeRuntime.clientCreateNodeApprovedResumes();
+    const approvedModelResume = (ref: WireRunRef) =>
+      approvedResumeRuntime.clientNodeApprovedModelResume(approvedResumes, ref.runDefinitionCid);
+    const approvedModelResumeCompletions = () =>
+      approvedResumeRuntime.clientNodeApprovedModelResumeCompletions(approvedResumes);
     const effectClaimant = randomUUID();
     type ResumePhysical = Parameters<Parameters<typeof dispatch.track>[1]['run']>[0];
     async function resumeApprovedTargetRead(target: EffectResumeTarget, ref: WireRunRef, connection: WireConnection,
@@ -7919,11 +7921,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         });
       } catch (cause) {
         failure = cause;
-        if (preparationLeaseEnd !== undefined && !signal.aborted && !isEffectPreSendRefusal(cause)) {
-          scheduleCheckpointRecovery(ref.runDefinitionCid,
-            checkpointRecoveryRetryAt(Date.parse(now()), preparationLeaseEnd()),
-            () => launchApprovedEffect(target, connection));
-        }
+        approvedResumeRuntime.clientScheduleNodeApprovedEffectRetry(preparationLeaseEnd, signal.aborted,
+          () => isEffectPreSendRefusal(cause), (leaseEnd: number) => scheduleCheckpointRecovery(ref.runDefinitionCid,
+            checkpointRecoveryRetryAt(Date.parse(now()), leaseEnd),
+            () => launchApprovedEffect(target, connection)));
         throw cause;
       }
       finally {
@@ -8013,7 +8014,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           receipt: {ownerId: receipt.owner_id, cid: receipt.cid, runId: receipt.run_id, runDefinitionCid: receipt.run_definition_cid},
           checkpointWire: metadata.checkpoint_wire, reviewWire: metadata.review_wire, inventoryWire: metadata.inventory_wire});
         const otherInputs: ReturnType<typeof models.retainDirectInput>[] = [];
-        let leaseFailure: unknown, originalCutHeld = false;
+        const flightState = approvedResumeRuntime.clientCreateNodeApprovedModelFlight();
         let lease: ResumeLease | undefined;
         let renewal: ReturnType<typeof setInterval> | undefined;
         function renew(held: ResumeLease) {
@@ -8028,14 +8029,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           finally {workspace.close(request, renewalFailure);}
         }
         const assertCurrent = (cut?: ModelResumeCut): undefined => {
-          if (cut === 'end-model-journal-cut') {originalCutHeld = false; return;}
-          if (leaseFailure !== undefined) throw leaseFailure;
-          assertConnectionCurrent();
-          if (cut === 'begin-model-journal-cut') {
-            if (lease === undefined) throw clientOperationError('ResumeClaimUnavailable');
-            renew(lease);
-            originalCutHeld = true;
-          }
+          approvedResumeRuntime.clientAssertNodeApprovedModelCurrent(flightState, cut, assertConnectionCurrent,
+            () => {
+              if (lease === undefined) throw clientOperationError('ResumeClaimUnavailable');
+              renew(lease);
+            }, (cause: unknown) => {throw cause;});
         };
         try {
           return await runWithRestoredModelInput(async retain => {
@@ -8060,15 +8058,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             if (heldLease === undefined || restored.kind !== 'ready') return;
             const {prepared, plan} = restored;
             lease = heldLease;
-            renewal = setInterval(() => {
-              if (originalCutHeld) return;
-              try {renew(heldLease);}
-              catch (cause) {
-                clearInterval(renewal);
-                leaseFailure = cause;
-                dispatch.cancel(ref);
-              }
-            }, Math.max(1, Math.min(1000, Math.floor(leaseMs / 3))));
+            renewal = setInterval(() =>
+              approvedResumeRuntime.clientTickNodeApprovedModelRenewal(flightState, () => renew(heldLease),
+                () => clearInterval(renewal), () => dispatch.cancel(ref)),
+            approvedResumeRuntime.clientNodeApprovedModelRenewalInterval(BigInt(leaseMs)));
             renewal.unref();
             const {active_send_mask: sendMask, others} = await withCheckpointEvidenceKey(evidence =>
               checked(runtime.clientReadNodeModelResumeInputs(local.journal.scopedFacts, approved,
@@ -8154,12 +8147,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               clearInterval(renewal);
               return published;
             };
-            let stopped: AbortSignal | undefined;
-            let unresolved = false;
-            let effectHandoffCommitted = false;
             return dispatch.track(ref, {
               run: async physical => {
-                stopped = physical.signal;
+                approvedResumeRuntime.clientBeginNodeApprovedModelDispatch(flightState, () => physical.signal.aborted);
                 if (effect !== undefined) {
                   effectRestoreRuntime.clientRetireNodeEffectPreparation(effect.priorModelPreparation,
                     beginEffectPreparationRetirement);
@@ -8189,8 +8179,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                         direct: {resumed: () => resumed, fund: directFund, clock,
                           withDispatchOriginal: write => workspace.withEffectDispatchOriginal(work, write),
                           committed() {
-                            effectHandoffCommitted = true;
-                            clearInterval(renewal);
+                            approvedResumeRuntime.clientCommitNodeApprovedModelEffectHandoff(flightState,
+                              () => clearInterval(renewal));
                           }},
                         sourceApprovalCurrent: retainedSourceApproval(receipt.run_id, ref, target.scope, resumeBinding, access, clock),
                         flight: {...physical, ref, async persistCheckpoint(...args) {
@@ -8200,7 +8190,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                         }, persistTargetCheckpoint: waiting.persistTarget, selectModelJournal},
                         resumedModel: {existingModel: fixed, modelClaim: {...resume.claim, runId: receipt.run_id}}});
                     });
-                  unresolved = result?.status === 'needs_reconciliation';
+                  approvedResumeRuntime.clientRecordNodeApprovedModelDispatch(flightState, result?.status);
                   return result;
                 }
                 const result = await runInfer({preparedProgram: prepared, plan: plan as InstalledInferPlan, store: local.publisher.view,
@@ -8209,15 +8199,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   modelClaim: {...resume.claim, runId: receipt.run_id}, selectModelJournal, sourceCaptures,
                   confirmSerializedSource: confirmSerializedModelSource(ref, prepared, plan!.requestIdentity, currentRun, directFund),
                   acceptedRetention: {dataPolicyCid, forPublication: () => retention}, completeModelPublication, assertCurrent});
-                unresolved = result?.status === 'needs_reconciliation';
+                approvedResumeRuntime.clientRecordNodeApprovedModelDispatch(flightState, result?.status);
                 return result;
               },
               observeStopped: outcome => {
-                if (!effectHandoffCommitted &&
-                    (unresolved || outcome === 'cancelled' || stopped?.aborted)) {
+                approvedResumeRuntime.clientObserveNodeApprovedModelStop(flightState, outcome ?? undefined, () => {
                   checked(runtime.clientFinishNodeModelResumeStop(local.journal.scopedFacts,
                     target, heldLease, approved.grant, now(), access));
-                }
+                });
                 return observeRun({ref, principalId: local.principal, connection});
               },
             });
@@ -8231,21 +8220,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       finally {workspace.close(work, failure);}
     }
     function retainModelResume(ref: WireRunRef, begin: () => Promise<unknown>) {
-      const key = ref.runDefinitionCid;
-      const current = pendingModelResumes.get(key);
-      if (current !== undefined) return current;
-      const pending = Promise.resolve(dispatch.operation(ref)).then(begin, begin).then(() => undefined);
-      pendingModelResumes.set(key, pending);
-      const retire = () => {pendingModelResumes.delete(key);};
-      void pending.then(retire, retire);
-      return pending;
+      return approvedResumeRuntime.clientRetainNodeModelResume(approvedResumes, ref.runDefinitionCid,
+        () => dispatch.operation(ref), begin);
     }
     function launchApprovedModel(target: ModelResumeTarget, connection: WireConnection) {
       const ref = Object.freeze({...scope, runDefinitionCid: target.run_definition_cid});
-      retainModelResume(ref, () => resumeApprovedModel(target, ref, connection).catch(cause => {
-        diagnostic('model_resume_failed', {ref, cause});
-        scheduleModelRecovery(checkpointRecoveryRetryAt(Date.parse(now())));
-      }));
+      approvedResumeRuntime.clientLaunchNodeApprovedModel(approvedResumes, ref.runDefinitionCid,
+        () => dispatch.operation(ref), () => resumeApprovedModel(target, ref, connection),
+        (cause: unknown) => {diagnostic('model_resume_failed', {ref, cause});},
+        () => scheduleModelRecovery(checkpointRecoveryRetryAt(Date.parse(now()))));
     }
     function launchApprovedEffect(target: EffectResumeTarget, connection: WireConnection,
         resume: typeof resumeApprovedEffect | typeof resumeApprovedTargetRead = resumeApprovedEffect) {
@@ -8254,8 +8237,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         run: physical => resume(target, ref, connection, physical),
         observeStopped: () => observeRun({ref, principalId: local.principal, connection}),
       });
-      const previous = dispatch.operation(ref);
-      resumeOperations.retain(Promise.resolve(previous).then(begin, begin));
+      resumeOperations.retain(approvedResumeRuntime.clientLaunchNodeApprovedEffect(dispatch.operation(ref), begin));
     }
     const recoveryConnection = {mode, owner: mode, consentRefs: [], runners: [], workspaceId} as
       Extract<WireConnection, {mode: 'local' | 'remote'}>;
@@ -9165,7 +9147,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const outcome = await moon.clientNodeWaitRun(request, async () =>
           readConnection(request) && await readAuthorization.run(facts, facts) === true,
         // A configured Source wait also observes the provider's physical stop.
-        () => pendingModelResumes.get(request.ref.runDefinitionCid) ??
+        () => approvedModelResume(request.ref) ??
           (configuredSourceOnly ? dispatch.operation(request.ref) : dispatch.waitForPublication(request.ref)),
         async () => {
           await dispatch.settleCredentialRefusal(request.ref);
@@ -9198,7 +9180,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           stop_decisions: () => {installedDecider?.decisionBudget.close();},
           stop_effect_retirement: () => effectRetirementRuntime.clientStopNodeEffectRetirement(effectRetirement),
           drain_dispatch: () => dispatch.drain(observation?.waitForDeliveries),
-          drain_resumes: () => resumeOperations.drain(pendingModelResumes.values()),
+          drain_resumes: () => resumeOperations.drain(approvedModelResumeCompletions()),
           drain_effect_retirement: () => effectRetirementRuntime.clientDrainNodeEffectRetirement(
             effectRetirement, effectRetirementPorts, () => {
               const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
