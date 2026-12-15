@@ -74,6 +74,10 @@ pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecisi
 
 pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
 
+pub fn client_admit_fresh_canonical_node_publication(() -> NodeCanonicalRootEntry, (String) -> Bool) -> Bool
+
+pub fn client_admit_fresh_canonical_node_root(() -> NodeCanonicalRootEntry, String, Bool, Bool, String, Bool, FixedArray[String]) -> Bool
+
 pub fn client_admit_installed_effect_recipe(@effect_recipe.JsEffectRecipeValue, @effect_recipe.JsEffectRecipeValue, Double, Double, @effect_recipe.JsEffectRecipeHost) -> @effect_recipe.JsEffectRecipeValue
 
 pub fn client_admit_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeEffectResumeMaterials, ClientNodeEffectResolutionIssue]
@@ -9982,6 +9986,8 @@ type NodeAttachOriginal
 type NodeAttachScope
 
 type NodeCancellationData
+
+type NodeCanonicalRootEntry
 
 type NodeCommittedPublication
 
