@@ -303,7 +303,11 @@ pub fn client_confirm_node_values_ready_write(@run_publication_host.ClientLocalN
 
 pub fn client_copy_node_values_result_payload(ClientNodeValuesResultPayload, NodeResultPayloadWriter) -> Result[Bool, ClientNodeValuesResultPayloadIssue]
 
+pub fn client_create_node_approved_effect_lease() -> NodeApprovedEffectLease
+
 pub fn client_create_node_approved_model_flight() -> NodeApprovedModelFlight
+
+pub fn client_create_node_approved_read_flight() -> NodeApprovedReadFlight
 
 pub fn client_create_node_approved_resumes() -> NodeApprovedResumes
 
@@ -6887,8 +6891,6 @@ pub fn client_save_node_original_model_state(ClientNodeModelCutSlotOriginals, Cl
 
 pub fn client_save_node_recorded_effect_outcome(@journal.Journal, ClientNodeRecordedEffectOriginal, @run_publication.EffectPreviewIdentity, @run_publication_host.ClientEffectDispatchOutcome, ClientNodeEffectResponseObservation, ClientNodeEffectJournalAccess) -> Result[(ClientNodeRecordedEffectOriginal, FixedArray[@effect_application.EffectLedgerEntry]), ClientNodeEffectResolutionIssue]
 
-pub fn client_schedule_node_approved_effect_retry(NodeApprovedResumeLeaseEnd, Bool, () -> Bool, (Double) -> Unit) -> Unit
-
 pub fn client_seal_node_payload_file(NodePayloadFileLoan) -> String
 
 pub fn client_select_authenticated_node_submission_epoch_clock(@run_publication_host.ClientSubmissionEpochCustody, String, String, Double, Double, @run_publication_host.ClientNodeSubmissionEpochClock?, (String, Bytes) -> Bool) -> Result[(@run_publication_host.ClientNodeSubmissionEpochClock, Double, Double, Double, Double, String), String]
@@ -6962,6 +6964,8 @@ pub fn client_stage_node_payload_file(NodePayloadFileLoan) -> String
 pub fn client_stage_node_submitted_retirement(@run_publication_host.ClientNodeSubmissionEpochClock, String, Double, Double, Double, Double, Bytes, Int32, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool, (String, String, Double, Double, Bytes) -> Bool) -> Result[Bool, String]
 
 pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffectSettlementValue, String, (JsEffectSettlementValue, JsEffectSettlementValue, () -> String, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue, () -> String) -> JsEffectSettlementValue
+
+pub fn client_start_node_approved_read_renewal(String, Int64, (Int32) -> Unit) -> Unit
 
 pub fn client_start_node_model_cut_match(@client_infer_host.Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], ClientNodeOriginalModelStateSaved, @source_value.ParseLimits, @decode_core.Limits, Int32, Int32) -> Result[ClientNodeModelCutMatch, @journal.HostError]
 
@@ -10218,6 +10222,13 @@ pub type JsSourcePageOutcome
 
 type NativeJsonValue
 
+type NodeApprovedEffectLease
+pub fn NodeApprovedEffectLease::client_finish_node_approved_effect_preparation(Self) -> Unit
+pub fn NodeApprovedEffectLease::client_node_approved_effect_lease_expiry(Self) -> Double
+pub fn NodeApprovedEffectLease::client_renew_node_approved_effect_lease(Self, () -> Int64, () -> Unit, (@journal.HostError) -> Unit) -> Unit
+pub fn NodeApprovedEffectLease::client_schedule_node_approved_effect_retry(Self, Bool, () -> Bool, (Double) -> Unit) -> Unit
+pub fn NodeApprovedEffectLease::client_start_node_approved_effect_lease(Self, Int64, Int64, (Double) -> Unit) -> Unit
+
 type NodeApprovedModelFlight
 pub fn NodeApprovedModelFlight::client_assert_node_approved_model_current(Self, String?, () -> Unit, () -> Unit, (@journal.HostError) -> Unit) -> Unit
 pub fn NodeApprovedModelFlight::client_begin_node_approved_model_dispatch(Self, () -> Bool) -> Unit
@@ -10226,8 +10237,15 @@ pub fn NodeApprovedModelFlight::client_observe_node_approved_model_stop(Self, St
 pub fn NodeApprovedModelFlight::client_record_node_approved_model_dispatch(Self, String?) -> Unit
 pub fn NodeApprovedModelFlight::client_tick_node_approved_model_renewal(Self, () -> Unit, () -> Unit, () -> Unit) -> Unit
 
-#external
-pub type NodeApprovedResumeLeaseEnd
+type NodeApprovedReadFlight
+pub fn NodeApprovedReadFlight::client_assert_node_approved_read_current(Self, () -> Unit, (@journal.HostError) -> Unit) -> Unit
+pub fn NodeApprovedReadFlight::client_finish_node_approved_read(Self, () -> Unit, () -> Unit) -> Unit
+pub fn NodeApprovedReadFlight::client_mark_node_approved_read_commit_timeout(Self) -> Unit
+pub fn NodeApprovedReadFlight::client_node_approved_read_commit_timed_out(Self) -> Bool
+pub fn NodeApprovedReadFlight::client_release_node_approved_read_after_cleanup(Self, Bool, () -> Unit) -> Unit
+pub fn NodeApprovedReadFlight::client_retain_node_approved_read_workspace(Self) -> Unit
+pub fn NodeApprovedReadFlight::client_tick_node_approved_read_renewal(Self, () -> Unit, () -> Unit) -> Unit
+pub fn NodeApprovedReadFlight::client_with_node_approved_read_capture(Self, () -> Unit, () -> NodeApprovedResumeSettlement) -> NodeApprovedResumeSettlement
 
 #external
 pub type NodeApprovedResumeSettlement

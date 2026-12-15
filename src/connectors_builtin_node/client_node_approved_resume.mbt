@@ -108,28 +108,75 @@ pub fn client_launch_node_approved_effect(
 }
 
 ///|
-#external
-pub type NodeApprovedResumeLeaseEnd
+struct NodeApprovedEffectLease {
+  mut expires_ms : Int64?
+  mut preparing : Bool
+}
 
 ///|
-extern "js" fn node_approved_resume_lease_end(
-  value : NodeApprovedResumeLeaseEnd,
-  present : (Double) -> Unit,
-) -> Unit = "(value, present) => { if (value !== undefined) present(value) }"
+#export_name("clientCreateNodeApprovedEffectLease")
+pub fn client_create_node_approved_effect_lease() -> NodeApprovedEffectLease {
+  { expires_ms: None, preparing: false, }
+}
+
+///|
+#export_name("clientStartNodeApprovedEffectLease")
+pub fn NodeApprovedEffectLease::client_start_node_approved_effect_lease(
+  self : NodeApprovedEffectLease,
+  expires_ms : Int64,
+  lease_ms : Int64,
+  arm : (Double) -> Unit,
+) -> Unit {
+  arm(Int64::max(1L, lease_ms / 3L).to_double())
+  self.expires_ms = Some(expires_ms)
+  self.preparing = true
+}
+
+///|
+#export_name("clientRenewNodeApprovedEffectLease")
+pub fn NodeApprovedEffectLease::client_renew_node_approved_effect_lease(
+  self : NodeApprovedEffectLease,
+  renew : () -> Int64,
+  stop : () -> Unit,
+  report : (@node_journal.HostError) -> Unit,
+) -> Unit {
+  match @node_journal.attempt(renew) {
+    Ok(expires_ms) => self.expires_ms = Some(expires_ms)
+    Err(cause) => {
+      stop()
+      self.preparing = false
+      report(cause)
+    }
+  }
+}
+
+///|
+#export_name("clientNodeApprovedEffectLeaseExpiry")
+pub fn NodeApprovedEffectLease::client_node_approved_effect_lease_expiry(
+  self : NodeApprovedEffectLease,
+) -> Double {
+  self.expires_ms.unwrap().to_double()
+}
+
+///|
+#export_name("clientFinishNodeApprovedEffectPreparation")
+pub fn NodeApprovedEffectLease::client_finish_node_approved_effect_preparation(
+  self : NodeApprovedEffectLease,
+) -> Unit {
+  self.preparing = false
+}
 
 ///|
 #export_name("clientScheduleNodeApprovedEffectRetry")
-pub fn client_schedule_node_approved_effect_retry(
-  lease_end : NodeApprovedResumeLeaseEnd,
+pub fn NodeApprovedEffectLease::client_schedule_node_approved_effect_retry(
+  self : NodeApprovedEffectLease,
   stopped : Bool,
   pre_send_refusal : () -> Bool,
   schedule : (Double) -> Unit,
 ) -> Unit {
-  node_approved_resume_lease_end(lease_end, end => {
-    if !stopped && !pre_send_refusal() {
-      schedule(end)
-    }
-  })
+  if self.preparing && !stopped && !pre_send_refusal() {
+    schedule(self.client_node_approved_effect_lease_expiry())
+  }
 }
 
 ///|
@@ -244,4 +291,155 @@ pub fn NodeApprovedModelFlight::client_observe_node_approved_model_stop(
     ) {
     finish()
   }
+}
+
+///|
+priv enum NodeApprovedReadWorkspace {
+  Preparing
+  Retained
+  Released
+}
+
+///|
+struct NodeApprovedReadFlight {
+  mut workspace : NodeApprovedReadWorkspace
+  mut capture_cut : Bool
+  mut renew_failure : @node_journal.HostError?
+  mut commit_timed_out : Bool
+}
+
+///|
+#export_name("clientCreateNodeApprovedReadFlight")
+pub fn client_create_node_approved_read_flight() -> NodeApprovedReadFlight {
+  {
+    workspace: Preparing,
+    capture_cut: false,
+    renew_failure: None,
+    commit_timed_out: false,
+  }
+}
+
+///|
+#export_name("clientStartNodeApprovedReadRenewal")
+pub fn client_start_node_approved_read_renewal(
+  kind : String,
+  lease_ms : Int64,
+  arm : (Int32) -> Unit,
+) -> Unit {
+  if kind == "source" {
+    arm(client_node_approved_model_renewal_interval(lease_ms))
+  }
+}
+
+///|
+#export_name("clientTickNodeApprovedReadRenewal")
+pub fn NodeApprovedReadFlight::client_tick_node_approved_read_renewal(
+  self : NodeApprovedReadFlight,
+  renew : () -> Unit,
+  stop : () -> Unit,
+) -> Unit {
+  if self.capture_cut {
+    return
+  }
+  if @node_journal.attempt(renew) is Err(cause) {
+    self.renew_failure = Some(cause)
+    stop()
+  }
+}
+
+///|
+#export_name("clientAssertNodeApprovedReadCurrent")
+pub fn NodeApprovedReadFlight::client_assert_node_approved_read_current(
+  self : NodeApprovedReadFlight,
+  check : () -> Unit,
+  refused : (@node_journal.HostError) -> Unit,
+) -> Unit {
+  if self.renew_failure is Some(cause) {
+    refused(cause)
+  } else {
+    check()
+  }
+}
+
+///|
+extern "js" fn node_approved_read_settle_capture(
+  capture : () -> NodeApprovedResumeSettlement,
+  settle : () -> Unit,
+) -> NodeApprovedResumeSettlement =
+  #|async (capture, settle) => {
+  #|  try { return await capture(); } finally { settle(); }
+  #|}
+
+///|
+#export_name("clientWithNodeApprovedReadCapture")
+pub fn NodeApprovedReadFlight::client_with_node_approved_read_capture(
+  self : NodeApprovedReadFlight,
+  renew : () -> Unit,
+  capture : () -> NodeApprovedResumeSettlement,
+) -> NodeApprovedResumeSettlement {
+  renew()
+  self.capture_cut = true
+  node_approved_read_settle_capture(capture, () => self.capture_cut = false)
+}
+
+///|
+#export_name("clientRetainNodeApprovedReadWorkspace")
+pub fn NodeApprovedReadFlight::client_retain_node_approved_read_workspace(
+  self : NodeApprovedReadFlight,
+) -> Unit {
+  if self.workspace is Preparing {
+    self.workspace = Retained
+  }
+}
+
+///|
+fn NodeApprovedReadFlight::release_workspace(
+  self : NodeApprovedReadFlight,
+  release : () -> Unit,
+) -> Unit {
+  if !(self.workspace is Released) {
+    self.workspace = Released
+    release()
+  }
+}
+
+///|
+#export_name("clientReleaseNodeApprovedReadAfterCleanup")
+pub fn NodeApprovedReadFlight::client_release_node_approved_read_after_cleanup(
+  self : NodeApprovedReadFlight,
+  complete : Bool,
+  release : () -> Unit,
+) -> Unit {
+  if complete {
+    self.release_workspace(release)
+  }
+}
+
+///|
+#export_name("clientFinishNodeApprovedRead")
+pub fn NodeApprovedReadFlight::client_finish_node_approved_read(
+  self : NodeApprovedReadFlight,
+  stop : () -> Unit,
+  release : () -> Unit,
+) -> Unit {
+  stop()
+  if self.workspace is Preparing {
+    self.release_workspace(release)
+  }
+}
+
+///|
+#export_name("clientMarkNodeApprovedReadCommitTimeout")
+pub fn NodeApprovedReadFlight::client_mark_node_approved_read_commit_timeout(
+  self : NodeApprovedReadFlight,
+) -> Unit {
+  self.commit_timed_out = true
+}
+
+///|
+#export_name("clientNodeApprovedReadCommitTimedOut")
+pub fn NodeApprovedReadFlight::client_node_approved_read_commit_timed_out(
+  self : NodeApprovedReadFlight,
+) -> Bool {
+  self.commit_timed_out
 }

@@ -7060,7 +7060,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientLaunchNodeApprovedModel(owner: object, definition: string, previous: () => Promise<unknown> | undefined,
         begin: () => Promise<unknown>, report: (cause: unknown) => void, scheduleRetry: () => void): void;
       clientLaunchNodeApprovedEffect(previous: Promise<unknown> | undefined, begin: () => Promise<unknown>): Promise<unknown>;
-      clientScheduleNodeApprovedEffectRetry(leaseEnd: number | undefined, stopped: boolean, preSendRefusal: () => boolean,
+      clientCreateNodeApprovedEffectLease(): object;
+      clientStartNodeApprovedEffectLease(owner: object, expiry: bigint, lease: bigint, arm: (delay: number) => void): void;
+      clientRenewNodeApprovedEffectLease(owner: object, renew: () => bigint, stop: () => void,
+        report: (cause: unknown) => void): void;
+      clientNodeApprovedEffectLeaseExpiry(owner: object): number;
+      clientFinishNodeApprovedEffectPreparation(owner: object): void;
+      clientScheduleNodeApprovedEffectRetry(owner: object, stopped: boolean, preSendRefusal: () => boolean,
         schedule: (leaseEnd: number) => void): void;
       clientCreateNodeApprovedModelFlight(): object;
       clientAssertNodeApprovedModelCurrent(renewal: object, cut: ModelResumeCut | undefined,
@@ -7071,6 +7077,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientRecordNodeApprovedModelDispatch(flight: object, status: string | undefined): void;
       clientCommitNodeApprovedModelEffectHandoff(flight: object, stopTimer: () => void): void;
       clientObserveNodeApprovedModelStop(flight: object, outcome: string | undefined, finish: () => void): void;
+      clientCreateNodeApprovedReadFlight(): object;
+      clientStartNodeApprovedReadRenewal(kind: string, leaseMs: bigint, arm: (delay: number) => void): void;
+      clientTickNodeApprovedReadRenewal(flight: object, renew: () => void, stop: () => void): void;
+      clientAssertNodeApprovedReadCurrent(flight: object, check: () => void, refused: (cause: unknown) => never): void;
+      clientWithNodeApprovedReadCapture<Value>(flight: object, renew: () => void, capture: () => Value | PromiseLike<Value>): Promise<Value>;
+      clientRetainNodeApprovedReadWorkspace(flight: object): void;
+      clientReleaseNodeApprovedReadAfterCleanup(flight: object, complete: boolean, release: () => void): void;
+      clientFinishNodeApprovedRead(flight: object, stop: () => void, release: () => void): void;
+      clientMarkNodeApprovedReadCommitTimeout(flight: object): void;
+      clientNodeApprovedReadCommitTimedOut(flight: object): boolean;
     }>;
     const approvedResumes = approvedResumeRuntime.clientCreateNodeApprovedResumes();
     const approvedModelResume = (ref: WireRunRef) =>
@@ -7085,14 +7101,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const config = authorization, limits = checkpointLimits, {signal} = physical;
       const work: HostRequest<'wait'> = {ref, signal, connection, principalId: local.principal, until: null, since: null};
       workspace.begin(work);
-      let failure: unknown, retained = false, released = false;
+      let failure: unknown;
       let renewal: ReturnType<typeof setInterval> | undefined;
+      const readFlight = approvedResumeRuntime.clientCreateNodeApprovedReadFlight();
       const stopRenewing = () => clearInterval(renewal);
-      const release = () => {
-        if (released) return;
-        released = true;
-        workspace.close(work, failure);
-      };
+      const release = () => workspace.close(work, failure);
       try {
         const directFund = bindNodeJournalReadFunding(workspace, work);
         const {body, run, nested, submission, construction} = directFund;
@@ -7119,12 +7132,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               BigInt(limits.leaseMs), binding, access, submission, {...evidence, fund: construction}, clock))) as OpenedTarget | undefined);
           if (selected === undefined) return;
           let opened = selected;
-          let renewalFailure: unknown, captureCut = false;
           const assertCurrent = () => {
-            if (renewalFailure !== undefined) throw renewalFailure;
-            const issue = withResumeRead(rows =>
-              targetResumeRuntime.clientNodeTargetReadResumeCurrent(rows, opened, access, clock));
-            if (runtimeIsBoxedSome(issue)) throw runtimeField(issue, 0);
+            approvedResumeRuntime.clientAssertNodeApprovedReadCurrent(readFlight, () => {
+              const issue = withResumeRead(rows =>
+                targetResumeRuntime.clientNodeTargetReadResumeCurrent(rows, opened, access, clock));
+              if (runtimeIsBoxedSome(issue)) throw runtimeField(issue, 0);
+            }, (cause: unknown) => {throw cause;});
             return undefined;
           };
           const renewSource = () => {
@@ -7140,14 +7153,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             } catch (cause) {failure = cause; throw cause;}
             finally {workspace.close(request, failure);}
           };
-          if (opened.kind === 'source') {
-            renewal = setInterval(() => {
-              if (captureCut) return;
-              try {renewSource();}
-              catch (cause) {renewalFailure = cause; stopRenewing();}
-            }, Math.max(1, Math.min(1000, Math.floor(limits.leaseMs / 3))));
+          approvedResumeRuntime.clientStartNodeApprovedReadRenewal(opened.kind, BigInt(limits.leaseMs), (delay: number) => {
+            renewal = setInterval(() =>
+              approvedResumeRuntime.clientTickNodeApprovedReadRenewal(readFlight, renewSource, stopRenewing), delay);
             renewal.unref();
-          }
+          });
           const restored = await restoreApprovedEffect(opened.original, assertCurrent, signal);
           const {definition, managed, publicationCapacity, materials} = restored;
           const runId = control.runDefinitionRunId(restored.runDefinition);
@@ -7201,11 +7211,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     ? () => config.faultInjection?.('source_capture_read_admitted', {ref}) : undefined},
                 write: {current: () => opened, clock},
               });
-            sourceCaptures = {...captures, async retainComputationSource(...args) {
-              renewSource();
-              captureCut = true;
-              try {return await captures.retainComputationSource(...args);}
-              finally {captureCut = false;}
+            sourceCaptures = {...captures, retainComputationSource(...args) {
+              return approvedResumeRuntime.clientWithNodeApprovedReadCapture(readFlight, renewSource,
+                () => captures.retainComputationSource(...args));
             }};
             if (managed.model !== undefined) {
               const model = nodeEffectCaptureModelJournalOriginal(moon, control, captureOriginal, managed.model.compiled);
@@ -7246,7 +7254,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           }
           const resumed = () => ({opened, capture: captureOriginal});
           const waiting = () => submit.bindResumedEffectCheckpoint(funding, resumed(), construction, clock);
-          let commitTimedOut = false;
           return executeCombinedEffect({facts: restored as EffectRunFacts, managed, publicationCapacity,
             original: {...funding, intent: intent as NodeValuesSubmissionOriginal['intent'], referenceWire},
             originalSubmission, captureOriginal, authority, config, connection,
@@ -7265,11 +7272,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 return next;
               },
               selectModelJournal,
-              observeCommitTimeout() {commitTimedOut = true;},
+              observeCommitTimeout() {approvedResumeRuntime.clientMarkNodeApprovedReadCommitTimeout(readFlight);},
               retainExecution(owner) {
                 const execution = {...owner, async cleanup() {
                   const result = await owner.cleanup();
-                  if (owner.cleanupPending() === false) release();
+                  approvedResumeRuntime.clientReleaseNodeApprovedReadAfterCleanup(
+                    readFlight, owner.cleanupPending() === false, release);
                   return result;
                 }};
                 physical.retainExecution(execution, receipt => {
@@ -7293,14 +7301,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                           fund_construction: fund.construction, fund_submission: fund.submission});
                       } catch (cause) {failure = cause; throw cause;}
                       finally {workspace.close(stopped, failure);}
-                    }, clock, commitTimedOut, signal.aborted));
+                    }, clock, approvedResumeRuntime.clientNodeApprovedReadCommitTimedOut(readFlight), signal.aborted));
                   return observe ? observeRun(stopped) : Promise.resolve();
                 });
-                retained = true;
+                approvedResumeRuntime.clientRetainNodeApprovedReadWorkspace(readFlight);
               }}});
         });
       } catch (cause) {failure = cause; throw cause;}
-      finally {stopRenewing(); if (!retained) release();}
+      finally {approvedResumeRuntime.clientFinishNodeApprovedRead(readFlight, stopRenewing, release);}
     }
     type EffectSourceGeneration = Readonly<{holding_cid: string; generation: EffectGeneration}>;
     function restoreTableSources(
@@ -7540,7 +7548,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       workspace.begin(work);
       let failure: unknown, owned = false;
       let renewal: ReturnType<typeof setInterval> | undefined;
-      let preparationLeaseEnd: (() => number) | undefined;
+      const leaseState = approvedResumeRuntime.clientCreateNodeApprovedEffectLease();
       const leaseMs = installedEffectResumeLeaseMs(effectInstallation);
       const release = () => workspace.close(work, failure);
       try {
@@ -7641,34 +7649,29 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const view = checkpointView(saved.checkpoint_wire, {closure: 'resolved', resolution_cid: saved.resolution_cid,
             decision_subject_cid: saved.decision_subject_cid, requested_claims_json: JSON.stringify(saved.requested_claims)});
           const renewalInput = opened.input;
-          let leaseExpiresMs = Number(saved.lease_expires_ms);
-          function renew() {
+          function renew(): bigint {
             const renewalWork = {...work};
+            assertResumeCurrent();
+            workspace.begin(renewalWork);
+            let cause: unknown;
             try {
-              assertResumeCurrent();
-              workspace.begin(renewalWork);
-              let cause: unknown;
-              try {
-                const funding = bindNodeJournalReadFunding(workspace, renewalWork);
-                leaseExpiresMs = Number(checked(runtime.clientRenewNodeEffectResume(
-                  local.journal.scopedFacts, renewalInput, clock, BigInt(leaseMs),
-                  {...access, fund_body: funding.body, fund_run: funding.run, fund_nested: funding.nested,
-                    fund_construction: funding.construction, fund_submission: funding.submission,
-                    with_dispatch_original: (write: Parameters<typeof workspace.withEffectDispatchOriginal>[1]) =>
-                      workspace.withEffectDispatchOriginal(renewalWork, write)})));
-              } catch (error) {cause = error; throw error;}
-              finally {workspace.close(renewalWork, cause);}
-            } catch (cause) {
-              clearInterval(renewal);
-              preparationLeaseEnd = undefined;
-              diagnostic('effect_resume_renewal_failed', {ref, cause});
-            }
+              const funding = bindNodeJournalReadFunding(workspace, renewalWork);
+              return checked(runtime.clientRenewNodeEffectResume(
+                local.journal.scopedFacts, renewalInput, clock, BigInt(leaseMs),
+                {...access, fund_body: funding.body, fund_run: funding.run, fund_nested: funding.nested,
+                  fund_construction: funding.construction, fund_submission: funding.submission,
+                  with_dispatch_original: (write: Parameters<typeof workspace.withEffectDispatchOriginal>[1]) =>
+                    workspace.withEffectDispatchOriginal(renewalWork, write)})) as bigint;
+            } catch (error) {cause = error; throw error;}
+            finally {workspace.close(renewalWork, cause);}
           }
-          renewal = setInterval(renew, Math.max(1, Math.floor(leaseMs / 3)));
-          renewal.unref();
-          // Only preparation may schedule another attempt. The next attempt
-          // must claim the original again after the current lease expires.
-          preparationLeaseEnd = () => leaseExpiresMs;
+          approvedResumeRuntime.clientStartNodeApprovedEffectLease(leaseState, saved.lease_expires_ms, BigInt(leaseMs),
+            (delay: number) => {
+              renewal = setInterval(() => approvedResumeRuntime.clientRenewNodeApprovedEffectLease(
+                leaseState, renew, () => clearInterval(renewal),
+                (cause: unknown) => {diagnostic('effect_resume_renewal_failed', {ref, cause});}), delay);
+              renewal.unref();
+            });
           const restored = await restoreApprovedEffect(opened.material.original, assertResumeCurrent, signal);
           retainProjectEffectJournalRun(restored, assertResumeCurrent);
           const identity = opened.material.original.request;
@@ -7698,7 +7701,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             assertResumeCurrent();
             if (presented.intentId !== claim.intentId || presented.claimant !== claim.claimant ||
                 presented.generation !== claim.generation) throw clientOperationError('ResumeClaimStale');
-            return {...decision, leaseExpiresMs};
+            return {...decision, leaseExpiresMs: approvedResumeRuntime.clientNodeApprovedEffectLeaseExpiry(leaseState)};
           };
           const noSecondCheckpoint = (): never => {throw clientOperationError('InstalledEffectRepeatDeferralUnsupported');};
           let openReader: (() => ReturnType<typeof local.publisher.preparePayloadReader>) | undefined;
@@ -7812,7 +7815,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 ? await (provider as Pick<EffectRoute, 'prepareRecovered'>)
                   .prepareRecovered(recoveryFacts)
                 : await injected.prepare(recoveryFacts);
-              preparationLeaseEnd = undefined;
+              approvedResumeRuntime.clientFinishNodeApprovedEffectPreparation(leaseState);
               return {targetReads, stage: {...stage, apply: {...stage.apply,
                 authorization: {scopes: stage.scopes, gate: stage.apply.authorization?.gate!,
                   resume: {claim: {action: 'claimed', claim, checkpointCid: view.checkpointCid}}}}}};
@@ -7892,7 +7895,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         });
       } catch (cause) {
         failure = cause;
-        approvedResumeRuntime.clientScheduleNodeApprovedEffectRetry(preparationLeaseEnd, signal.aborted,
+        approvedResumeRuntime.clientScheduleNodeApprovedEffectRetry(leaseState, signal.aborted,
           () => isEffectPreSendRefusal(cause), (leaseEnd: number) => scheduleCheckpointRecovery(ref.runDefinitionCid,
             checkpointRecoveryRetryAt(Date.parse(now()), leaseEnd),
             () => launchApprovedEffect(target, connection)));

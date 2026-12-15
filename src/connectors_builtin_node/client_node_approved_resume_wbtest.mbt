@@ -109,3 +109,133 @@ test "approved Model stop is finished until Effect owns the same flight" {
   flight.client_observe_node_approved_model_stop(Some("cancelled"), finish)
   assert_eq(finishes.val, 2)
 }
+
+///|
+test "approved Effect retries preparation at the latest renewed lease expiry" {
+  let lease = client_create_node_approved_effect_lease()
+  let scheduled = []
+  let retry = () => {
+    lease.client_schedule_node_approved_effect_retry(false, () => false, at => {
+      scheduled.push(at)
+    })
+  }
+  retry()
+  assert_eq(scheduled, [])
+  let delay = Ref(0.0)
+  lease.client_start_node_approved_effect_lease(2100L, 300L, actual => {
+    delay.val = actual
+  })
+  assert_eq(delay.val, 100.0)
+  retry()
+  lease.client_renew_node_approved_effect_lease(
+    () => 2450L,
+    () => abort("valid renewal preserves its timer"),
+    _ => abort("valid renewal does not report a failure"),
+  )
+  retry()
+  lease.client_finish_node_approved_effect_preparation()
+  retry()
+  assert_eq(lease.client_node_approved_effect_lease_expiry(), 2450.0)
+  assert_eq(scheduled, [2100.0, 2450.0])
+}
+
+///|
+extern "js" fn approved_resume_fixture_refuse_renewal(
+  value : @node_journal.HostError,
+) -> Int64 = "(value) => { throw value }"
+
+///|
+test "approved Effect retains the last lease but never retries after renewal fails" {
+  let lease = client_create_node_approved_effect_lease()
+  let original = @node_journal.coded_error("LeaseRenewalRefused")
+  let reported = Ref(false)
+  let order = []
+  lease.client_start_node_approved_effect_lease(900L, 200L, _ => ())
+  lease.client_schedule_node_approved_effect_retry(
+    true,
+    () => abort("stopped work does not inspect the refusal"),
+    _ => abort("stopped work cannot retry"),
+  )
+  lease.client_schedule_node_approved_effect_retry(false, () => true, _ => {
+    abort("a refusal before sending cannot retry")
+  })
+  lease.client_renew_node_approved_effect_lease(
+    () => approved_resume_fixture_refuse_renewal(original),
+    () => order.push("stop"),
+    cause => {
+      reported.val = physical_equal(cause, original)
+      order.push("report")
+    },
+  )
+  lease.client_schedule_node_approved_effect_retry(
+    false,
+    () => abort("an ended lease cannot retry"),
+    _ => abort("an ended lease cannot retry"),
+  )
+  assert_eq(lease.client_node_approved_effect_lease_expiry(), 900.0)
+  assert_true(reported.val)
+  assert_eq(order, ["stop", "report"])
+}
+
+///|
+async test "approved Source Read renews before capture and resumes renewal after it settles" {
+  let flight = client_create_node_approved_read_flight()
+  let finish = Ref(None)
+  let pending = approved_resume_fixture_pending((resolve, _) => {
+    finish.val = Some(resolve)
+  })
+  let order = []
+  client_start_node_approved_read_renewal("target", 300L, _ => {
+    abort("a Target Read has no Source renewal timer")
+  })
+  client_start_node_approved_read_renewal("source", 300L, delay => {
+    if delay != 100 {
+      abort("the existing Source renewal interval is one third of the lease")
+    }
+    order.push("arm")
+  })
+  let capture = flight.client_with_node_approved_read_capture(
+    () => order.push("renew before capture"),
+    () => {
+      order.push("capture")
+      pending
+    },
+  )
+  flight.client_tick_node_approved_read_renewal(
+    () => abort("periodic renewal cannot cut into Source capture"),
+    () => (),
+  )
+  finish.val.unwrap()()
+  approved_resume_fixture_awaitable(capture).wait()
+  flight.client_tick_node_approved_read_renewal(
+    () => order.push("renew after capture"),
+    () => (),
+  )
+  assert_eq(order, [
+    "arm", "renew before capture", "capture", "renew after capture",
+  ])
+}
+
+///|
+test "approved Read keeps its workspace through retained cleanup and releases it only once" {
+  let flight = client_create_node_approved_read_flight()
+  let releases = Ref(0)
+  let stops = Ref(0)
+  let release = () => releases.val += 1
+  assert_false(flight.client_node_approved_read_commit_timed_out())
+  flight.client_mark_node_approved_read_commit_timeout()
+  assert_true(flight.client_node_approved_read_commit_timed_out())
+  flight.client_retain_node_approved_read_workspace()
+  flight.client_finish_node_approved_read(() => stops.val += 1, release)
+  assert_eq(stops.val, 1)
+  assert_eq(releases.val, 0)
+  flight.client_release_node_approved_read_after_cleanup(false, release)
+  assert_eq(releases.val, 0)
+  flight.client_release_node_approved_read_after_cleanup(true, release)
+  flight.client_release_node_approved_read_after_cleanup(true, release)
+  assert_eq(releases.val, 1)
+  let rejected = client_create_node_approved_read_flight()
+  rejected.client_finish_node_approved_read(() => (), release)
+  rejected.client_finish_node_approved_read(() => (), release)
+  assert_eq(releases.val, 2)
+}
