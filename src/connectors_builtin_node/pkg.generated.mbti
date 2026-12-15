@@ -750,6 +750,8 @@ pub fn client_node_local_publication_store_matches_run(@run_publication_host.Cli
 
 pub fn client_node_lookup_control_operation(String, () -> Bool, NodeControlHistoryRead, (Int32) -> Unit, (Int64) -> Unit, Int32, Int32, Int32, Int32) -> Result[String, String]
 
+pub fn client_node_managed_preparation_retirement_continuation(NodeManagedComputeOriginal, NodeManagedComputeOriginal, Int32, (NodeManagedComputeOriginal) -> NodeManagedComputeOriginal, (NodeManagedComputeOriginal) -> Unit) -> () -> Unit
+
 pub fn client_node_mock_effect_run_limits(@effect.MockEffectRunOwner, @effect.MockEffectValue, () -> Unit, () -> Unit) -> @effect.MockEffectValue
 
 pub fn client_node_mock_effect_write_reference(@effect.MockEffectRunOwner, @effect.MockEffectValue, String, String, (@effect.MockEffectValue) -> String) -> @effect.MockEffectValue
@@ -827,6 +829,8 @@ pub fn client_node_retain_installed_model_budget(Int32, NodeRetainedModelCapacit
 pub fn client_node_retained_source_approval_current(@sqlite_scope.SqliteRecordLoan, ClientNodeRetainedSourceApproval, () -> Bool, () -> Int64) -> Bool
 
 pub fn client_node_retained_submission_attempt_action(Bool, () -> Bool) -> String
+
+pub fn client_node_retire_managed_compute_plan(NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeRetirementPorts) -> NodeManagedComputeOriginal
 
 pub fn client_node_retire_managed_compute_with_inventory(NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, (NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeRetirementOriginal) -> NodeManagedComputeOriginal) -> NodeManagedComputeOriginal
 
@@ -10829,6 +10833,16 @@ pub(all) struct NodeManagedComputeRetirementOriginal {
   effect_request : NodeManagedComputeOriginal
   effect_original : NodeManagedComputeOriginal
   effect_plan : NodeManagedComputeOriginal
+}
+
+pub(all) struct NodeManagedComputeRetirementPorts {
+  return_capture : (NodeManagedComputeOriginal) -> Unit
+  finish_model_scope : (NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal) -> NodeManagedComputeOriginal
+  finish_model_group : (NodeManagedComputeOriginal) -> NodeManagedComputeOriginal
+  finish_effect_scope : (NodeManagedComputeOriginal) -> Unit
+  retire_value : (NodeManagedComputeOriginal, NodeManagedComputeOriginal) -> Unit
+  cleanup_admission : (NodeManagedComputeOriginal, NodeManagedComputeOriginal) -> Unit
+  continuation : (NodeManagedComputeOriginal) -> NodeManagedComputeOriginal
 }
 
 pub(all) struct NodeManagedComputeShutdownPorts {

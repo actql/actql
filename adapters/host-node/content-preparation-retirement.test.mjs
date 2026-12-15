@@ -1,3 +1,5 @@
+import {clientNodeRetireManagedComputePlan}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -7,8 +9,6 @@ import {installNodeContentRun} from './installed-content-run.mjs';
 import {cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
 import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mjs';
 import {returnManagedCaptureInventory} from './embedded-local.mjs';
-import {clientNodeCleanupManagedComputePreparation, clientNodeRetireManagedComputeWithInventory}
-  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 // Actual Content service and extracted Host retirement, with explicit Core
 // payload/input witnesses. No Common Runtime, Resource stop or physical ACK is
@@ -21,8 +21,7 @@ walk(parse(host,{ecmaVersion:'latest',sourceType:'module'}));assert(selected);
 function fixture({entryFailure,constructFailure,retainFailure,retainEarlyPlan=false}={}) {
   const record={computeRuns:new WeakMap(),computeLiveRuns:new Set()},origins=new WeakMap(),held=[],captured=[],retained=[];
   const earlyPlans=new WeakMap();let selectionCuts=0;
-  const moon={clientNodeCleanupManagedComputePreparation,clientNodeRetireManagedComputeWithInventory,
-    clientProgramAcquisitionCount:p=>p.keyed?2:0,
+  const moon={clientNodeRetireManagedComputePlan, clientProgramAcquisitionCount:p=>p.keyed?2:0,
     clientProgramKeyedAcquisitionMatchesProgram:(k,p)=>k===p.key,
     clientProgramInstalledPreparationPayloadSevered:(v,r)=>{const o=origins.get(v);o.observations=(o.observations??0)+1;
       if(o.observe)return o.observe();return o.request===r&&o.severed===true;},

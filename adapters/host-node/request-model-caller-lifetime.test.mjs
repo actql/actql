@@ -12,8 +12,7 @@ import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mj
 import {runInstalledComposedInfers} from './installed-composed-infer-run.mjs';
 import {sourceFreeModelPreparation, sourceFreeModelsPreparation} from './installed-infer-model-preparation.mjs';
 import {finishNodeInferOriginalReadScopes, retireNodeInferOriginalRead} from './infer-operation.mjs';
-import {clientNodeCleanupManagedComputePreparation, clientNodeRetainInstalledModelBudget,
-  clientNodeRetireManagedComputeWithInventory}
+import {clientNodeRetainInstalledModelBudget, clientNodeRetireManagedComputePlan}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 // Run the original Local caller and cleanup with explicit Host/Core ports.
@@ -251,8 +250,7 @@ function hostFixture({refuse, failAfterAdopt = false, retainedSelection = false,
   };
   const moon = {
     clientProgramAcquisitionCount: () => 0,
-    clientNodeCleanupManagedComputePreparation,
-    clientNodeRetireManagedComputeWithInventory,
+    clientNodeRetireManagedComputePlan,
     clientProgramInstalledManagedRunRetire(v) {
       assert.equal(this, moon); assert.equal(v, value); calls.push('retire');
       payloadSevered = true;
