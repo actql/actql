@@ -37,6 +37,7 @@ export function checkRelaClientBridges(root: string, write = false) {
     'client_installed_source_reader_bridge.mbt',
     'client_credential_oauth_refresh.mbt',
     'client_result_read_workspace_bridge.mbt',
+    'client_result_publication_extent.mbt',
     'client_node_run_request_flights.mbt',
     'client_node_run_sample_view.mbt',
     'client_node_submission_work.mbt',
