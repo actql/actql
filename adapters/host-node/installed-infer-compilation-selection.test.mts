@@ -1,36 +1,12 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {parse, type AnyNode, type Identifier, type VariableDeclaration} from 'acorn';
+import {compileHostModelOriginal} from '../host-common/runtime-model-preparation-control.mjs';
 
-// Actual Host planning closure, with explicit compiler ports. This verifies
-// compiler selection and original forwarding, not a public execution/permission.
-const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-const helpers: string[] = [];
-function visit(value: unknown) {
-  if (value === null || typeof value !== 'object') return;
-  const node = value as AnyNode;
-  if (node.type === 'FunctionDeclaration' &&
-      ['installedRunAdmissionOriginals', 'compileSelectedInfer'].includes(node.id!.name)) {
-    helpers.push(source.slice(node.start, node.end));
-  }
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(visit);
-    else if (value !== null && typeof value === 'object') visit(value);
-  }
-}
-visit(tree);
-assert.equal(helpers.length, 2);
-const instantiate = new Function('ports', `
-  const {inferTaskRunAdmission, control, moon, authorityScopeCid, namespaceId,
-    now, diagnostic, preparation} = ports;
-  ${helpers.join("\n")}
-  return (prepared, selection) =>
-    compileSelectedInfer(installedRunAdmissionOriginals(prepared), selection, false);
-`);
-type Plan = {compiled: object; inferGraph: object};
-type PlanOptions = {inferGraph: object; compilationOriginal?: object};
+const moon = await import(new URL(
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+
+type Plan = {compiled: object; inferGraph: unknown};
+type PlanOptions = {inferGraph: unknown; compilationOriginal?: object};
 type FixtureOptions = {composed?: boolean; multiple?: boolean; modelArtifact?: object};
 
 function fixture({composed = false, multiple = false, modelArtifact}: FixtureOptions = {}) {
@@ -38,22 +14,14 @@ function fixture({composed = false, multiple = false, modelArtifact}: FixtureOpt
   const graph = multiple ? [one, two] : one;
   const selection = {graph, ...(composed ? {occurrence} : {})};
   const calls: PlanOptions[] = [];
-  const selectedPlan: (prepared: object, selection: object) => Plan = instantiate({
-    control: {}, moon: {},
-    preparation: modelArtifact === undefined ? undefined : {
-      prepareManagedModelCompilation(_moon: unknown, actual: unknown, original: unknown) {
-        assert.equal(actual, prepared); assert.equal(original, graph); return modelArtifact;
-      },
-    },
-    authorityScopeCid: 'original-authority', namespaceId: 'original-namespace',
-    now: () => '2026-10-21T00:00:00.000Z',
-    diagnostic() {assert.fail('No failure substitution');},
-    inferTaskRunAdmission(options: PlanOptions) {
+  const run = (): Plan => compileHostModelOriginal(
+    moon.clientNodeCompileModelOriginal, {preparedProgram: prepared}, selection, false, modelArtifact,
+    (options: PlanOptions) => {
       calls.push(options);
       return Object.freeze({compiled, inferGraph: options.inferGraph});
     },
-  });
-  return {prepared, graph, compiled, calls, run: () => selectedPlan(prepared, selection)};
+    () => assert.fail('This selection does not retain a Model artifact'));
+  return {prepared, graph, compiled, calls, run};
 }
 test('Host selects the composed compiler for its retained single INFER occurrence', () => {
   const f = fixture({composed: true}), plan = f.run();
@@ -81,54 +49,25 @@ test('Host Model admission forwards the same original Request artifact into its 
   assert.equal(f.calls[0].compilationOriginal, artifact);
 });
 
-// Actual physical selection statements, explicit immutable occurrence/runtime
-// ports. No Common ABI, parent funding, provider IO or normal Host is supplied.
 function inputSelectionFixture({acquisitions = 1, managed = true, physical = true, serialized = false,
   restored = false, retain = true} = {}) {
-  const nodes: AnyNode[] = [];
-  const walk = (node: unknown) => {
-    if (!node || typeof node !== 'object') return;
-    nodes.push(node as AnyNode);
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk); else if (value && typeof value === 'object') walk(value);
-    }
-  };
-  walk(tree);
-  const declarations = nodes.filter(node => node.type === 'VariableDeclaration');
-  const deferred = declarations.find(node => (node.declarations[0]?.id as Identifier | undefined)?.name === 'deferredModelInput');
-  const segment = declarations.find(node => (node.declarations[0]?.id as Identifier | undefined)?.name === 'segments' &&
-    node.start > deferred!.end && source.slice(node.start, node.end).includes('serializationGraph !== undefined'));
-  const suffix = declarations.find(node => node.start > segment!.start &&
-    (node.declarations[0]?.id as Identifier | undefined)?.name === 'computeSuffix');
-  assert(segment); assert(suffix);
-  const acquisitionDeclaration = declarations.filter(node => (node.declarations[0]?.id as Identifier | undefined)?.name === 'acquisitionCount' &&
-    node.end <= deferred!.start).sort((a, b) => b.start - a.start)[0];
-  assert(acquisitionDeclaration);
-  const body = source.slice(acquisitionDeclaration.start, acquisitionDeclaration.end) +
-    source.slice(deferred!.start, segment.start) +
-    source.slice(segment.start, suffix.end) + ';return {segments, computeSuffix};';
-  const prepared = {}, occurrence = {}, prefix = {}, suffixValue = {}, serializationGraph = serialized ? {} : undefined;
+  const occurrence = {}, prefix = {}, suffix = {}, serialization = {};
   const calls: string[] = [];
   const error = new Error('OriginalUnbackedInputSegmentConstructor');
-  const moon = {clientProgramTaskCount: () => 1, clientProgramAcquisitionCount(p: unknown) {assert.equal(p, prepared); return acquisitions;},
-    clientProgramPrepareComposedInferSegments(...args: unknown[]) {
-      assert.equal(args[0], prepared); assert.equal(args[1], occurrence); calls.push('segments');
+  const notSelected = () => assert.fail('This constructor does not own the requested Model');
+  const result = moon.clientNodeSelectModelComputeRoute(
+    occurrence, restored ? {graph: {}} : undefined, undefined, false, managed, retain,
+    physical ? {} : undefined, undefined, () => serialized, notSelected,
+    () => undefined, notSelected, () => serialization, () => acquisitions, () => 1,
+    () => {
+      calls.push('segments');
       if (restored) assert.fail('Saved input must not prepare another prefix');
       if (acquisitions === 1 && managed && physical && !serialized) throw error;
-      return {prefix, suffix: suffixValue};
+      return {prefix, suffix};
     },
-    clientProgramPrepareComposedInferComputeSuffix(...args: unknown[]) {
-      assert.equal(args[0], prepared); assert.equal(args[1], occurrence); calls.push('checked suffix'); return suffixValue;
-    }};
-  type Segments = {prefix: object; suffix: object};
-  const ports = {effectful: false, preparation: managed ? {} : undefined, physical: physical ? {originalReadInstallation: {}} : {},
-    preparedProgram: prepared, occurrence, retain, serializationGraph, effectGraph: undefined, step: 2,
-    restoredInfer: restored ? {graph: {}} : undefined,
-    prepareSubmit: {kindOf: () => 'effect_free'}, moon, registry: {}, values: {}, fragment: {}, ordered: {},
-    checked: (value: unknown) => value, runtimeField: (value: Segments, index: number) => index === 1 ? value.suffix : value.prefix,
-    runtimeOptionalField: (value: Segments | undefined, index: number) => value === undefined ? undefined : index === 0 ? value.prefix : value.suffix};
-  const select: {segments?: Segments; computeSuffix?: object} = Function(...Object.keys(ports), body)(...Object.values(ports));
-  return {select, calls, prefix, suffix: suffixValue, error};
+    () => {calls.push('checked suffix'); return suffix;}, notSelected,
+    (segments: {suffix: object}) => segments.suffix);
+  return {select: {segments: result.segments, computeSuffix: result.computeSuffix}, calls, prefix, suffix, error};
 }
 
 test('managed acquired Node Model defers input segments to its same Request module before any standalone constructor', () => {
@@ -167,28 +106,24 @@ test('checked Pure group defers every captured generic input and suffix to the o
 });
 
 test('checked Pure Mock group does not lower its input before the same Request indexed module', () => {
-  const nodes: VariableDeclaration[] = [];
-  const visit = (value: unknown) => {
-    if (!value || typeof value !== 'object') return;
-    const node = value as AnyNode;
-    if (node.type === 'VariableDeclaration') nodes.push(node);
-    for (const child of Object.values(node)) {if (Array.isArray(child)) child.forEach(visit); else if (child && typeof child === 'object') visit(child);}
-  };
-  visit(tree);
-  const segments = nodes.find(node => (node.declarations[0]?.id as Identifier | undefined)?.name === 'segments' &&
-    source.slice(node.start, node.end).includes('effectful ? moon.clientProgramPrepareEffectInferSegments'));
-  assert(segments);
-  const defer = nodes.find(node => (node.declarations[0]?.id as Identifier | undefined)?.name === 'deferredGroup');
-  const body = 'const serializationGraph=undefined;' + (defer === undefined ? '' : source.slice(defer.start, defer.end)) + source.slice(segments.start, segments.end) + ';return segments;';
-  const select = Function('effectful', 'preparation', 'retain', 'moon', 'preparedProgram', 'occurrence',
-    'registry', 'values', 'fragment', 'ordered', 'checked', body);
-  let calls = 0; const original = {}, prepared = {}, occurrence = {},
-    moon = {clientProgramPrepareComposedInferSegments(p: unknown, o: unknown) {assert.equal(p, prepared); assert.equal(o, occurrence); calls++; return original;},
-      clientProgramPrepareEffectInferSegments(p: unknown, o: unknown) {assert.equal(p, prepared); assert.equal(o, occurrence); calls++; return original;}};
-  assert.equal(select(false, {}, false, moon, prepared, occurrence, {}, {}, {}, {}, (value: unknown) => value), undefined);
+  const graph = {}, occurrence = {}, prefix = {}, suffix = {};
+  let calls = 0;
+  const notSelected = () => assert.fail('Serialization is absent');
+  const select = (effectful: boolean, managed: boolean, retain: boolean) =>
+    moon.clientNodeSelectMockModelRoute(occurrence, undefined, undefined,
+      effectful, managed, retain, () => false, notSelected,
+      () => {calls++; return [prefix, suffix];},
+      (values: object[], index: number) => values[index], (values: object[], index: number) => values[index],
+      () => graph, () => graph);
+  const deferred = select(false, true, false);
+  assert.equal(deferred.computePrefix, undefined);
+  assert.equal(deferred.computeSuffix, undefined);
   assert.equal(calls, 0);
-  for (const [effectful, preparation, retain] of [[false, {}, true], [true, {}, false], [false, undefined, false]]) {
-    assert.equal(select(effectful, preparation, retain, moon, prepared, occurrence, {}, {}, {}, {}, (value: unknown) => value), original);
+  for (const [effectful, managed, retain] of [[false, true, true], [true, true, false], [false, false, false]]) {
+    const selected = select(effectful, managed, retain);
+    assert.equal(selected.computePrefix, prefix);
+    assert.equal(selected.computeSuffix, suffix);
+    assert.equal(selected.graph, graph);
   }
   assert.equal(calls, 3, 'singular, Effect and independently owned legacy selection remain unchanged');
 });
