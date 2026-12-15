@@ -644,6 +644,8 @@ pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKey
 
 pub fn client_node_checkpoint_retry_at(Double, Double, Double) -> Double
 
+pub fn client_node_cleanup_managed_compute_preparation(NodeManagedComputeOriginal, NodeManagedComputePreparationCleanupPorts) -> Unit
+
 pub fn client_node_close_managed_run_inventory(NodeManagedComputeOriginal, NodeManagedComputeShutdownPorts) -> @js_async.Promise[Unit]
 
 pub fn client_node_collect_installed_compute_quote_inputs(FixedArray[NodeInstalledCapacityValue]) -> NodeInstalledComputeQuoteInputs
@@ -10573,6 +10575,11 @@ pub(all) struct NodeLocalFileEffectPorts {
 }
 
 type NodeManagedComputeOriginal
+
+pub(all) struct NodeManagedComputePreparationCleanupPorts {
+  retire_explanation : () -> Unit
+  cleanup_serialization : (NodeManagedComputeOriginal, NodeManagedComputeOriginal) -> NodeManagedComputeOriginal
+}
 
 pub(all) struct NodeManagedComputePreparationPorts {
   assert_current : () -> Unit

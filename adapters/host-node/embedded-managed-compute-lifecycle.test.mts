@@ -16,7 +16,8 @@ test('whole Source capacity facade captures the original method and receiver wit
 
 type InstalledComputeRun = {value?: unknown; prepared: object; failure?: unknown};
 const {clientNodePrepareManagedComputeWithInventory, clientNodeCloseManagedRunInventory,
-  clientNodeRetireManagedComputeWithInventory, clientNodeRetireUnfundedManagedCompute} = await import(new URL(
+  clientNodeRetireManagedComputeWithInventory, clientNodeRetireUnfundedManagedCompute,
+  clientNodeCleanupManagedComputePreparation} = await import(new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as {
   clientNodeRetireManagedComputeWithInventory(record: object, runtime: object, prepared: object,
     retire: (run: object, runs: object, live: object, original: {model: boolean; content: boolean}) => unknown): unknown;
@@ -25,6 +26,10 @@ const {clientNodePrepareManagedComputeWithInventory, clientNodeCloseManagedRunIn
     retire_value(value: object): void;
     cleanup_admission(admission: object): void;
     retire_original(original: object): void;
+  }>): void;
+  clientNodeCleanupManagedComputePreparation(run: object, ports: Readonly<{
+    retire_explanation(): void;
+    cleanup_serialization(value: object, serialization: object): unknown;
   }>): void;
   clientNodeCloseManagedRunInventory(record: object, ports: Readonly<{
     close_capture(resource: Readonly<{name: string}>): Promise<unknown>;
@@ -205,6 +210,30 @@ test('Unfunded retirement leaves a failed same-Request Effect parent with its pr
   clientNodeRetireUnfundedManagedCompute(record, prepared, run, ports);
   assert.deepEqual(events, ['scope', 'value', 'original']);
   assert.ok(!record.computeRuns.has(prepared) && !record.computeLiveRuns.has(run));
+});
+
+test('Funded Model retirement records an acknowledged serialization cleanup only once', () => {
+  const value = {}, serialization = {};
+  const run = {preparationKind: 'model-plan', value, serialization, serializationCleaned: false};
+  const events: string[] = [];
+  let acknowledgment: unknown = {truthy: true};
+  const ports = {
+    retire_explanation() {events.push('explanation');},
+    cleanup_serialization(observed: object, prefix: object) {
+      assert.strictEqual(observed, value);
+      assert.strictEqual(prefix, serialization);
+      events.push('serialization');
+      return acknowledgment;
+    },
+  };
+  assert.throws(() => clientNodeCleanupManagedComputePreparation(run, ports),
+    {code: 'InstalledContentRunCleanupPending'});
+  assert.equal(run.serializationCleaned, false);
+  acknowledgment = true;
+  clientNodeCleanupManagedComputePreparation(run, ports);
+  assert.equal(run.serializationCleaned, true);
+  clientNodeCleanupManagedComputePreparation(run, ports);
+  assert.deepEqual(events, ['explanation', 'serialization', 'explanation', 'serialization', 'explanation']);
 });
 
 test('Compute retirement checks all guards before marking and releases the original markers after refusal', () => {

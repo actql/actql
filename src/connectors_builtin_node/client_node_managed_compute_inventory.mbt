@@ -542,3 +542,39 @@ pub fn client_node_retire_unfunded_managed_compute(
   record.field("computeLiveRuns").drop(run)
   run.clear_fields()
 }
+
+///|
+pub(all) struct NodeManagedComputePreparationCleanupPorts {
+  retire_explanation : () -> Unit
+  cleanup_serialization : (
+    NodeManagedComputeOriginal,
+    NodeManagedComputeOriginal,
+  ) -> NodeManagedComputeOriginal
+}
+
+///|
+#export_name("clientNodeCleanupManagedComputePreparation")
+pub fn client_node_cleanup_managed_compute_preparation(
+  run : NodeManagedComputeOriginal,
+  ports : NodeManagedComputePreparationCleanupPorts,
+) -> Unit {
+  // The explanation holds its admission loan independently of the handler.
+  (ports.retire_explanation)()
+  let kind = run.kind()
+  if (
+      kind == "serialization-plan" ||
+      (kind == "model-plan" && !run.field("serialization").missing())
+    ) &&
+    !run.field("serializationCleaned").truthy() {
+    let cleaned = (ports.cleanup_serialization)(
+      run.field("value"),
+      run.field("serialization"),
+    )
+    guard @node_journal.is_true(cleaned) else {
+      ignore(managed_compute_refusal("InstalledContentRunCleanupPending"))
+      return
+    }
+    // Keep this original prefix's ACK before retiring its parent can fail.
+    run.write_flag("serializationCleaned", true)
+  }
+}

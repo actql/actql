@@ -10337,6 +10337,11 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
             cleanup_admission: (admission: EmbeddedComputeRun['admission']) => void;
             retire_original: (original: object) => void;
           }>): void;
+        clientNodeCleanupManagedComputePreparation(run: EmbeddedComputeRun, ports: Readonly<{
+          retire_explanation: () => void;
+          cleanup_serialization: (value: EmbeddedComputeRun['value'], serialization: EmbeddedComputeRun['serialization']) =>
+            unknown;
+        }>): void;
       }>;
       // The complete dispatch retirement predicate owns entry into this
       // operation. Keep its original Run throughout physical child cleanup.
@@ -10437,19 +10442,11 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           throw clientOperationError('ForeignInstalledEffectManagedRun');
         }
         if (run.preparationFunded) {
-          // Metadata owns its actual first-admission loan, independently of
-          // semantic handler completion. Unknown COMMIT keeps that loan until
-          // the same native Journal closes; normal ACK has already returned it.
-          run.manager.retireOriginalExplanation?.(prepared, run.original);
-          if ((run.preparationKind === 'serialization-plan' || run.preparationKind === 'model-plan' &&
-              run.serialization !== undefined) && !run.serializationCleaned) {
-            if (Reflect.apply(run.cleanupSerialization!, run.content, [run.value, run.serialization]) !== true) {
-              throw clientOperationError('InstalledContentRunCleanupPending');
-            }
-            // Spend only this original prefix's ACK before parent retirement
-            // can sever its payload or a consumed borrow return can throw.
-            run.serializationCleaned = true;
-          }
+          compute.clientNodeCleanupManagedComputePreparation(run, {
+            retire_explanation: () => {run.manager.retireOriginalExplanation?.(prepared, run.original);},
+            cleanup_serialization: (value, serialization) =>
+              Reflect.apply(run.cleanupSerialization!, run.content, [value, serialization]),
+          });
           const sameValue = run.value, sameRequest = run.request, sameOriginal = run.original;
           const sameSourceReads = run.mockSourceReads, releaseSourceAliases = run.releaseMockSourceAliases;
           try {checked(Reflect.apply(run.retire!,run.runtime,[run.value]));}
