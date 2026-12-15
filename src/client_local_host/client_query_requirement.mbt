@@ -46,6 +46,47 @@ pub fn prepare_local_query_requirement(
 }
 
 ///|
+/// Prepare the original acquired input named by a reserved inventory slot.
+/// The slot is in captured-task order, which need not be Stage order.
+pub fn prepare_local_query_occurrence_requirement(
+  prepared : @publication_host.PreparedClientProgram,
+  occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
+  slot : Int32,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+  duckdb_source_ref~ : String? = None,
+  invocation~ : (
+    @publication_host.ClientQueryTimePreparation,
+    @publication_host.ClientRequestIdentity,
+  )? = None,
+) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
+  guard @publication_host.client_direct_acquisition_occurrences_match_program(
+    occurrences, prepared,
+  ) else {
+    return Err(Sequences)
+  }
+  guard @publication_host.client_direct_acquisition_occurrence_at(
+      occurrences, slot,
+    )
+    is Some((stage, source_index, _)) else {
+    return Err(MissingStage)
+  }
+  prepare_local_query_requirement_owned(
+    Pure(prepared),
+    stage,
+    source_index,
+    installed_contracts,
+    values_body,
+    fragment_body,
+    ordered_body,
+    duckdb_source_ref~,
+    query_time=invocation,
+  )
+}
+
+///|
 pub fn prepare_effect_local_query_requirement(
   prepared : @publication_host.PreparedClientEffectComputation,
   stage : Int32,
