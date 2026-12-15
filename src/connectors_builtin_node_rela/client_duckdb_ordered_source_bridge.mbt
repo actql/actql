@@ -322,6 +322,11 @@ pub fn client_program_finish_duckdb_ordered_read(
     limits.wire.max_columns,
     limits.wire.max_bytes,
     () => @client_row_source_host.row_input_companion_current(read.companion),
+    registration=Some(
+      @client_row_source_host.row_input_acquisition_registration(
+        read.acquisition,
+      ),
+    ),
   )
   .map_err(issue => @client_row_source_host.Consumer(issue))
   .bind(receipt => {

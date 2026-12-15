@@ -129,6 +129,11 @@ test "retained explanation emits execution attempts linked to its own logical St
   let attempt = decode_run_execution_decision(
     attempt_wire, definition_cid, 1024, 128, 16,
   ).unwrap()
+  let pushdown_attempt_wire =
+    $|{"attempt":1,"candidates":[{"registration":"local-compute","state":"selected"}],"logical_step_ids":["\{id}"],"quantities":[],"site":"local","source_pushdown":[{"decision":"residual","operation":"filter","reason":"operation_undeclared","step_id":"\{id}"}],"strategy_revision":0,"task":0}
+  let pushdown_attempt = decode_run_execution_decision(
+    pushdown_attempt_wire, definition_cid, 2048, 128, 16,
+  ).unwrap()
   let wrong_step = "sha256:" + "9".repeat(64)
   let foreign = decode_run_execution_decision(
     attempt_wire.replace_all(old=id, new=wrong_step),
@@ -170,6 +175,43 @@ test "retained explanation emits execution attempts linked to its own logical St
     @canonical.stringify_value(returned_facts, 1000000, 100000, 100),
     facts_wire,
   )
+  let extended = @publication.parse_interactive_run_control_shape(
+    "run_explanation_view",
+    render([pushdown_attempt]).unwrap(),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  assert_eq(
+    @canonical.stringify_value(
+      @canonical.object_field(extended, "execution_attempts").unwrap(),
+      2048,
+      128,
+      16,
+    ),
+    "[" + pushdown_attempt_wire + "]",
+  )
+  let extended_explanation = @canonical.object_field(extended, "explanation").unwrap()
+  assert_eq(
+    @canonical.stringify_value(
+      @canonical.object_field(extended_explanation, "facts").unwrap(),
+      1000000,
+      100000,
+      100,
+    ),
+    facts_wire,
+  )
+  let foreign_pushdown = decode_run_execution_decision(
+    pushdown_attempt_wire.replace_all(
+      old="\"step_id\":\"" + id + "\"",
+      new="\"step_id\":\"" + wrong_step + "\"",
+    ),
+    definition_cid,
+    2048,
+    128,
+    16,
+  ).unwrap()
+  assert_true(render([foreign_pushdown]) is Err(ForeignOriginal))
   assert_true(render([foreign]) is Err(ForeignOriginal))
   assert_true(render([attempt, attempt]) is Err(ForeignOriginal))
   assert_true(

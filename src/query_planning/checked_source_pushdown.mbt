@@ -21,6 +21,17 @@ pub struct CheckedSourcePushdown {
 }
 
 ///|
+pub fn checked_source_pushdown_steps(
+  assessment : CheckedSourcePushdown,
+) -> Array[@environment.SourcePushdownStepDecision] {
+  assessment.operations.map(operation => {
+    step: operation.step,
+    operation: operation.operation,
+    decision: operation.decision,
+  })
+}
+
+///|
 /// Plan against the actual Source's checked, bound pipeline. The assessment
 /// is a capability proposal, not permission or proof of provider execution.
 /// Required columns keep the boundary output and the Host's remaining inputs.

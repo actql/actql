@@ -54,7 +54,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/resolved_control_profile sha256:6c2bb8de6b1f74fc37ecd43a3b3b667ff660e46e09c32846d34544dcace804f9 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/control_operation_query sha256:411c0a6ceb270757a5ded2334285827387b9a67257e2b62bcc29fb28c4bd32ca -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_selector sha256:345ec8f736c15213fc6c312f010cccf9146ec43c0033221d1f3b385a0f74f269 -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:e9c56cd6a72a27caaa8f9a34a210f70e8c5ff77cc6c1a3a472153a8e823b699e -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:1605f4c416af3b51ea0d2b0c27117d93748d7f7ee8659c4bfb54cb7be22d32cc -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_plan_view sha256:113e82a21de1061dfb8a59a8d97d45b7c8b9d35af9964b5ed1a7c974cdb902a5 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/effectful_static_plan_view sha256:290df7e7a6ceeab8d5198bc7fd39ba4a65d213fa80f83e5a6381b94c6dbde645 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_type sha256:3695d05cd5c60f600347cbe1eb2589a23374966eb9b3c681f9971b743b9417e3 -->
@@ -66,7 +66,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_facts sha256:0bd17264c5c1efa5e2fa2984a5052e3ebace93ba3a66bcbe0c3a60ffca01b2a2 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_view sha256:70eae45d3d7bc077be961119b12005a35b9d16e90f0d124e468585bdb1c03f5f -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_context sha256:146f86ffe25bc0026368ee0a9d5a3ae03b7f3652de281c5534a95496c615b2fb -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/static_explanation_view sha256:8e4b03ac25f7e1457d676d66caf56ece97fdbad1a3dd78d09552f3bc0e4a73a2 -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/static_explanation_view sha256:4ef5925b41f5d0989fb3b1d45f8b6c8169118a874578fefa6a2b7e12c5a7f169 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_context_view sha256:3cec5b8c56eea51ad6f570a730a7921725b1d98247c7c34b8792b5dc57e3959d -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_source_generation sha256:b5603e21c94f2aceacb6b2ca74783379e0cdbce58b3ae1ca36a62cd5c0e5dbb8 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_original_capture sha256:568e8095002ae75e212a9b3971d170f7ea938eb75c2286a258ccbd190b9384af -->
@@ -75,7 +75,8 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_adoption_receipt sha256:b4d721ccfa06c55cc7c21275dff12636314a2666447796c9c84636ef8a95e225 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_execution_quantity sha256:6db41d0cd911ab437f09e9e113ff1664a8a072cee3e558b62041d712044cb34a -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_execution_candidate sha256:c4ca0ae1ccb9959add41ec18a9213c2ff0fab164ce084445c496391aea83bb3c -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_execution_attempt sha256:5b4d78340033c8ee0542bb1d67b846a766fc126ae010be18de0f38e2bc95e946 -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_execution_attempt sha256:bb6c0f57cbabdd880a869704b43f4008a0724a049271904e6e352c921a70ca7b -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/source_pushdown_step sha256:e190938f647457836caa744f91d3106edaf74f22e2b1d4ca09efae71715f18c6 -->
 <!-- page-contents:start -->
 ## On this page
 
@@ -1236,6 +1237,17 @@ the structural Facts self-CID and conveys no execution or egress authority.
 A Host that requires a durable attempt record before starting physical work
 MUST resolve a lost Write acknowledgement by reading that exact record.
 Physical start still requires current execution authority.
+
+The optional `source_pushdown` list in a static explanation or a retained
+execution attempt identifies checked Steps by their original `step_id`.
+An `exact` classification means the provider can preserve the Step's
+semantics. A `prefilter` still requires the Host to evaluate the original
+operation. A `residual` identifies work that stays on the Host and carries
+the reason. Static disclosure describes the prepared choice without a
+remote read. The saved attempt projects the decision retained by that
+attempt. The projections carry Step identities, operation names,
+classifications and reason codes. The SQL, Plan and structural Facts retain
+their existing identity preimages.
 
 <!-- requirement-block: explanation-context-original-binding explanation-context-structural-scope explanation-context-current-and-egress explanation-context-saved-custody -->
 The structural `actql-explanation-context/0.1` companion MUST bind the

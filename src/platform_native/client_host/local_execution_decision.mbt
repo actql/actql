@@ -9,7 +9,9 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
   store : @publication_store.Store,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Bool {
-  let original_steps : Ref[Array[Array[String]]?] = Ref(None)
+  let original_steps : Ref[Array[Array[@host.ClientAttemptOriginalStep]]?] = Ref(
+    None,
+  )
   let observed_run : Ref[(@host.ClientRetainedRunJournalRow, String?)?] = Ref(
     None,
   )

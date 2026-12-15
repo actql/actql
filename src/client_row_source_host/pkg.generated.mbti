@@ -539,6 +539,8 @@ pub fn row_input_acquisition_matches_source(RowInputAcquisition, @sourceview_res
 
 pub fn row_input_acquisition_max_rows(RowInputAcquisition) -> Int32
 
+pub fn row_input_acquisition_registration(RowInputAcquisition) -> String
+
 pub fn row_input_acquisition_request_wire(RowInputAcquisition) -> Result[String, RowHostIssue]
 
 pub fn row_input_acquisition_schema(RowInputAcquisition) -> @relation_schema.Schema

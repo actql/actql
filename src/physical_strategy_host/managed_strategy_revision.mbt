@@ -95,17 +95,35 @@ pub fn captured_managed_task_strategy(
 }
 
 ///|
+/// Attempt evidence identifies whether Compute starts or a verified Source
+/// result already satisfies the checked task.
+pub(all) enum CapturedExecutionDecision {
+  ManagedCompute(StrategyRevision)
+  OrderedSource(@query.CapturedSourcePushdown)
+}
+
+///|
 /// An existing Run owner installs its Journal write before issuing work.
 /// Installation grants no task activation or resource backing.
 pub fn install_managed_strategy_recorder(
   run : CapturedDAG,
-  record : (CapturedDAG, Int32, StrategyRevision) -> Result[Unit, RunIssue],
+  record : (CapturedDAG, Int32, CapturedExecutionDecision) -> Result[
+    Unit,
+    RunIssue,
+  ],
 ) -> Result[Unit, RunIssue] {
   if run.stopped ||
     run.running is Some(_) ||
     run.record_managed_strategy is Some(_) ||
     run.managed_strategy_revisions.any(revision => revision is Some(_)) {
     return Err(NotReady)
+  }
+  if run.ordered_source_attempt is Some((task, source)) &&
+    @query.captured_ordered_source_pushdown(source) is Some(decision) {
+    match record(run, task, OrderedSource(decision)) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   run.record_managed_strategy = Some(record)
   Ok(())

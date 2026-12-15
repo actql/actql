@@ -406,6 +406,13 @@ test('installed DuckDB publishes an ordered Take from the same authorized read a
           results: {answer: {from: {stage: 'capture', result: 'rows'}}}});
         const f = await fixture(sub, transport, {name: 'ordered-source', rows: input,
           pushdownOperations: ['order_by', 'limit'], candidateKey: 'id'}, false);
+        const originalPlan = await f.client.plan(program, {format: 'json'});
+        const staticExplanation = await f.client.explain(program, {format: 'json'});
+        assert.equal(staticExplanation.plan.compiled_plan_cid, originalPlan.compiled_plan_cid);
+        assert.deepEqual(staticExplanation.plan.logical_map, originalPlan.logical_map);
+        assert.equal(staticExplanation.facts.logical_map_cid, originalPlan.logical_map.self_cid);
+        assert.deepEqual(f.sourceCommands(), [], 'static explanation does not read the Source');
+        const originalSteps = new Set(originalPlan.logical_map.steps.map(step => step.step_id));
         const run = await f.client.startSource(program, {format: 'json',
           submissionRef: f.client.newSubmission({nonce: 'duckdb-ordered-source'})});
         const state = await run.wait({signal: AbortSignal.timeout(30_000)});
@@ -417,14 +424,23 @@ test('installed DuckDB publishes an ordered Take from the same authorized read a
         assert.doesNotMatch(commands[0], /\b(?:WHERE|ORDER BY|LIMIT|OFFSET)\b/u);
         const order = 'ORDER BY CAST("amount" AS DOUBLE) DESC NULLS FIRST, CAST("id" AS DOUBLE) ASC NULLS LAST';
         assert.ok(commands[1].endsWith(`${order} LIMIT ${expected.length} OFFSET 1`), commands[1]);
+        const warm = await run.explain();
+        assert.deepEqual(warm.explanation, {state: 'not_projected', reason: 'not_retained'});
+        const recorded = warm.execution_attempts?.flatMap(attempt => attempt.source_pushdown ?? []);
+        assert.deepEqual(recorded?.map(step => [step.operation, step.decision]),
+          [['order_by', 'exact'], ['limit', 'exact']]);
+        assert.ok(recorded.every(step => originalSteps.has(step.step_id)));
         const reader = transport === 'local' ? await f.reopenLocal() : f.client;
-        assert.deepEqual(await (await reader.attach(run.ref)).result('answer').all(), expected);
+        const saved = await reader.attach(run.ref);
+        assert.deepEqual(await saved.explain(), warm);
+        assert.deepEqual(await saved.result('answer').all(), expected);
         assert.deepEqual(f.sourceCommands(), commands, 'result replay never reacquires the Source');
         assert.deepEqual(await f.cleaned(), [], 'temporary carrier material is reclaimed');
         const usage = await f.dispatchCleanup;
         assert.equal(usage.heldBytes, '0');
         assert.equal(usage.reservedRetentionBytes, '0');
         assert.equal(usage.reservedExecutionBytes, '0');
+        assert.deepEqual(staticExplanation.source_pushdown, recorded);
       });
     }
   });

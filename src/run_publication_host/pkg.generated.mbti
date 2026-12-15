@@ -1704,9 +1704,9 @@ pub fn client_logical_task_boundary_step_id(ClientLogicalTaskBoundary, ClientCom
 
 pub fn client_managed_execution_attempt_step_inventory(Int32, Int32) -> Int64?
 
-pub fn client_managed_execution_attempt_steps(@physical_strategy.CheckedDAG, @canonical_json.CanonicalValue?, (Int32, Int32) -> Bool) -> Result[Array[Array[String]], ClientRunExecutionDecisionIssue]
+pub fn client_managed_execution_attempt_steps(@physical_strategy.CheckedDAG, @canonical_json.CanonicalValue?, (Int32, Int32) -> Bool) -> Result[Array[Array[ClientAttemptOriginalStep]], ClientRunExecutionDecisionIssue]
 
-pub fn client_managed_execution_attempt_wire(Int32, Int32, @physical_strategy_host.StrategyRevision, ArrayView[String], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientRunExecutionDecisionIssue]
+pub fn client_managed_execution_attempt_wire(Int32, Int32, @physical_strategy_host.CapturedExecutionDecision, ArrayView[ClientAttemptOriginalStep], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientRunExecutionDecisionIssue]
 
 pub fn client_manifest_attempt_json(String) -> String
 
@@ -4321,6 +4321,11 @@ pub(all) struct ClientAttachRequest {
 pub(all) struct ClientAttachScope {
   namespace_id : String
   authority_scope_cid : String
+}
+
+pub struct ClientAttemptOriginalStep {
+  ordinal : Int32
+  id : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -9340,6 +9345,7 @@ pub(all) struct ClientStaticExplanationFacets {
   plan : String?
   facts : String?
   context : String?
+  source_pushdown : String?
 }
 
 pub(all) enum ClientStaticExplanationIssue[Cause] {
