@@ -7,19 +7,25 @@ import type {NodeValuesPublicationDatabase} from './ordinary-values-journal-adop
 type Database = NodeValuesPublicationDatabase;
 type Ref = Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>;
 type WireLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
-declare const committedPublication: unique symbol;
-type CommittedPublication = Readonly<{[committedPublication]: true}>;
-type CommitReply = Readonly<{original: CommittedPublication; key: string; recovered: boolean}>;
+declare const publicationCommit: unique symbol;
+type PublicationCommit = Readonly<{[publicationCommit]: true}>;
+type CommitReply = Readonly<{key: string; recovered: boolean}>;
+type PublicationAccount = Readonly<{check(): boolean; refusedBeforeCommit(): boolean}>;
 type PublicationWriteErrors = Readonly<{clientNodePublicationWriteError(issue: unknown): unknown}>;
-type ApplyCommit = (validation: object, first: object, originalStore: object, schemas: readonly string[],
+type ApplyCommit = (commit: PublicationCommit, validation: object, first: object, originalStore: object, schemas: readonly string[],
   sealed: readonly SealedNodeValuesPayload[], maxWireBytes: number, maxNodes: number, maxDepth: number,
   store: Database['store'], current: () => void, authorizeCommit: () => void, authorizeReturn: () => void,
   publicationAccountCurrent: () => boolean) => unknown;
 type Runtime = PublicationWriteErrors & Readonly<{
+  clientCreateNodeValuesPublicationCommit(): PublicationCommit;
+  clientNodeValuesPublicationCommitStarted(commit: PublicationCommit): boolean;
+  clientBeginNodeValuesPublicationCommit(commit: PublicationCommit, current: () => void): void;
+  clientFailNodeValuesPublicationCommit(commit: PublicationCommit, cause: unknown): void;
   clientWithNodeLocalPublicationCommit: ApplyCommit;
   clientWithNodeRetainedPublicationCommit: ApplyCommit;
-  clientConfirmNodeLocalPublication(original: CommittedPublication, namespaceId: string, authorityScopeCid: string,
-    runDefinitionCid: string, store: Database['store'], current: () => void, authorizeReturn: () => void): unknown;
+  clientConfirmNodeLocalPublication(commit: PublicationCommit, namespaceId: string, authorityScopeCid: string,
+    runDefinitionCid: string, store: Database['store'], current: () => void, authorizeReturn: () => void,
+    publicationAccountRefused: () => boolean): unknown;
 }>;
 
 export function checkedNodePublicationWrite(runtime: PublicationWriteErrors, result: unknown): unknown {
@@ -34,7 +40,7 @@ function fail(code: string): never {
 
 export function bindNodeValuesPublicationCommit(moon: unknown, database: Database,
   first: object, originalStore: object, requireCurrent: () => undefined,
-  authorize: (stage: 'commit' | 'return_committed') => undefined, publicationAccountCurrent: () => boolean = () => true) {
+  authorize: (stage: 'commit' | 'return_committed') => undefined, publicationAccount?: PublicationAccount) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientWithNodeLocalPublicationCommit !== 'function')
     return fail('ClientNodeValuesPublicationCommitUnavailable');
@@ -45,23 +51,30 @@ export function bindNodeValuesPublicationCommit(moon: unknown, database: Databas
     if (database.observePhysical() !== physical) fail('PublicationStoreOwnershipLost');
   };
   const authorizeReturn = () => authorize('return_committed');
-  let acknowledged: CommittedPublication | undefined;
+  const publicationAccountCurrent = publicationAccount?.check ?? (() => true);
+  const publicationAccountRefused = publicationAccount?.refusedBeforeCommit ?? (() => false);
+  const original = runtime.clientCreateNodeValuesPublicationCommit();
   return Object.freeze({
+    started: () => runtime.clientNodeValuesPublicationCommitStarted(original),
+    begin: () => runtime.clientBeginNodeValuesPublicationCommit(original, current),
+    fail(cause: unknown): never {
+      runtime.clientFailNodeValuesPublicationCommit(original, cause);
+      throw cause;
+    },
     commit(validation: NodeCommitValidation, schemas: readonly string[], sealed: readonly SealedNodeValuesPayload[], limits: WireLimits) {
       const commit = validation.kind === 'program' ? runtime.clientWithNodeLocalPublicationCommit
         : runtime.clientWithNodeRetainedPublicationCommit;
-      const {original, key, recovered} = checkedNodePublicationWrite(runtime, checked(commit(
-        validation.value, first, originalStore, schemas, sealed, limits.maxWireBytes, limits.maxNodes, limits.maxDepth,
+      const {key, recovered} = checkedNodePublicationWrite(runtime, checked(commit(
+        original, validation.value, first, originalStore, schemas, sealed, limits.maxWireBytes, limits.maxNodes, limits.maxDepth,
         store, current, () => authorize('commit'), authorizeReturn, publicationAccountCurrent,
       ))) as CommitReply;
-      acknowledged = original;
       return Object.freeze({key, recovered});
     },
     confirmCommittedOriginal(ref: Ref) {
-      if (acknowledged === undefined) return fail('PublicationStoreOriginalChanged');
       return checkedNodePublicationWrite(runtime, runtime.clientConfirmNodeLocalPublication(
-        acknowledged, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, store, current, authorizeReturn,
-      )) as string;
+        original, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, store, current, authorizeReturn,
+        publicationAccountRefused,
+      )) as string | undefined;
     },
   });
 }

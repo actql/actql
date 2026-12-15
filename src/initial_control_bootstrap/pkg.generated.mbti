@@ -6,7 +6,43 @@ pub fn admit_fresh_canonical_publication(() -> CanonicalRootEntry?, (String) -> 
 
 pub fn admit_fresh_canonical_root(() -> CanonicalRootEntry?, String, Bool, Bool, String, Bool, FixedArray[String]) -> Bool
 
+pub fn admit_selected_local_input(Int32, (String) -> Bool, (String, String) -> Bool, () -> Bool) -> Bool
+
+pub fn admit_selected_local_installation(Int32, (String) -> Bool, () -> Int32) -> Bool
+
+pub fn admit_startup_image_fact(Double, () -> Bool) -> Bool
+
+pub fn admit_startup_image_release(Double, () -> Bool, () -> Double) -> Bool
+
+pub fn admit_startup_inventory_packages(Double, Double, Double) -> Bool
+
+pub fn create_host_input_cursor(Double) -> HostInputCursor
+
+pub fn create_host_input_snapshot((String) -> Double, () -> Unit) -> HostInputSnapshot
+
 pub fn create_node_startup() -> NodeStartup
+
+pub fn create_startup_inventory_budget(Double, Double, Double, Double, Double) -> StartupInventoryBudget
+
+pub fn declare_startup_envelope(Double, Bool, (String) -> Double, (Double, Double, Double, Double, Double, Double) -> Unit) -> Bool
+
+pub fn finish_startup_image_capture(Double, Double, Double, Bool, Bool, () -> Bool, (((String) -> Bool) -> Bool) -> Bool) -> String
+
+pub fn is_host_input_root(Bool, () -> Bool, () -> Bool, () -> Bool) -> Bool
+
+pub fn match_ordinary_startup_declaration((String, String) -> Bool, () -> Bool) -> Bool
+
+pub fn match_startup_environment((String) -> Bool, ((Double, Double, (Double) -> Bool) -> Bool) -> Bool) -> Bool
+
+pub fn read_startup_image_extent(Double, (Double, Double) -> Double, (Double, Double) -> Unit) -> Bool
+
+pub fn select_host_input_value(String, Bool, () -> Bool, Double, (Int32, String) -> Bool, () -> Bool, () -> Bool, () -> Bool) -> String
+
+pub fn select_local_host_input((String) -> Bool, () -> Bool) -> Bool
+
+pub fn select_startup_environment(Bool, Bool, () -> Double, (String) -> Bool, (Double) -> Bool) -> Bool
+
+pub fn select_startup_image_extent(Double, Double, Bool, (Double) -> Bool) -> Double
 
 // Errors
 
@@ -17,11 +53,25 @@ pub(all) enum CanonicalRootEntry {
   Other
 }
 
+type HostInputCursor
+pub fn HostInputCursor::next_key(Self) -> Double
+
+type HostInputSnapshot
+pub fn HostInputSnapshot::charge_alias(Self, Double) -> Bool
+pub fn HostInputSnapshot::charge_array(Self, Double) -> Bool
+pub fn HostInputSnapshot::charge_child(Self, Double, Double) -> Bool
+pub fn HostInputSnapshot::charge_properties(Self, Double) -> Bool
+pub fn HostInputSnapshot::charge_text(Self, Double) -> Bool
+pub fn HostInputSnapshot::read_usage(Self, (Double, Double, Double, Double, Double, Double, Double) -> Unit) -> Unit
+pub fn HostInputSnapshot::visit(Self, Double) -> Bool
+
 type NodeStartup
+pub fn NodeStartup::admit_host_input(Self) -> Bool
 pub fn NodeStartup::admit_journal_namespace(Self, Bool) -> Bool
 pub fn NodeStartup::admit_journal_native(Self, Bool, () -> Bool) -> Bool
 pub fn NodeStartup::admit_mock_model(Self, () -> Bool) -> Bool
 pub fn NodeStartup::admit_mock_model_namespace(Self, Bool) -> Bool
+pub fn NodeStartup::can_retire_selected_host(Self, () -> Bool) -> Bool
 pub fn NodeStartup::declare_journal(Self, () -> Bool) -> Bool
 pub fn NodeStartup::declare_mock_model(Self) -> Unit
 pub fn NodeStartup::fail_startup(Self) -> Unit
@@ -30,8 +80,18 @@ pub fn NodeStartup::journal_current(Self, () -> Bool) -> Bool
 pub fn NodeStartup::journal_native_bound(Self) -> Unit
 pub fn NodeStartup::mock_model_bound(Self) -> Unit
 pub fn NodeStartup::mock_model_current(Self, () -> Bool) -> Bool
+pub fn NodeStartup::prepare_selected_host(Self, Bool, () -> Bool, () -> Unit) -> Bool
+pub fn NodeStartup::retain_host_input(Self, Int32, () -> Bool) -> Bool
 pub fn NodeStartup::retire_journal(Self) -> Unit
 pub fn NodeStartup::retire_mock_model(Self) -> Unit
+pub fn NodeStartup::retire_selected_host(Self) -> Unit
+pub fn NodeStartup::selected_host_current(Self, () -> Bool) -> Bool
+
+type StartupInventoryBudget
+pub fn StartupInventoryBudget::charge_dependencies(Self, Double) -> Bool
+pub fn StartupInventoryBudget::charge_image(Self, Double, (String) -> Double, () -> Double) -> Bool
+pub fn StartupInventoryBudget::charge_images(Self, Double) -> Bool
+pub fn StartupInventoryBudget::read_usage(Self, (Double, Double, Double) -> Unit) -> Unit
 
 // Type aliases
 

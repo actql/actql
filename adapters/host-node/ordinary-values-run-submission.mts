@@ -242,6 +242,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       submissionObservedAt: observedAt, maxRecords, current: currentAdmission,
       selectPublicationBinding, fundBody, fundDecode: fundSubmission, fundConstruction: fundEncode,
       sourceOriginals: sourceOriginals?.(),
+      observeUnadmittedPreparationFailure: prepared.observeUnadmittedPreparationFailure,
     };
     const originalProgram = submission.preparedProgram;
     const modelJournal = bound.model === true ? original.bindModelJournal : undefined;

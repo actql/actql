@@ -12,7 +12,7 @@ import {publishCompletedEffectFreeRun} from '../host-common/completed-run-public
 import {installEffectContentFamily} from './installed-content-family.mjs';
 import {createContentRecoveryDispatch} from './content-recovery-dispatch.mjs';
 import {installRunKeyedContentCapture} from './installed-keyed-content-capture.mjs';
-import {createKeyedContentRunRecovery} from './keyed-content-run-recovery.mjs';
+import {createKeyedContentRunRecovery, type KeyedContentRecoveryMoon} from './keyed-content-run-recovery.mjs';
 import {createGeneratedContentRunRecovery} from './generated-content-run-recovery.mjs';
 
 import type {contentGenerationControl} from '../host-common/content-generation-control.mjs';
@@ -223,7 +223,7 @@ type Publications = PublicationPlan['control'] & Complete['control'] &
       definition: EffectFacts['runDefinition'], graph: PrepareGraph, bodies: Bodies,
       ...args: Parameters<ManagedFamily['prepare']>): ReturnType<ManagedFamily['prepare']>;
   }>;
-type Moon = PublicationPlan['moon'] & CaptureSetup['moon'] & Family['moon'] & Readonly<{
+type Moon = PublicationPlan['moon'] & CaptureSetup['moon'] & Family['moon'] & KeyedContentRecoveryMoon & Readonly<{
   clientProgramAcquisitionCount(prepared: unknown): number;
   clientProgramPreparationBorrowRead(holder: unknown): unknown;
   clientProgramPreparationBorrowRetirementStarted(holder: unknown): boolean;
@@ -824,7 +824,7 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
   run.captureKeyed = (options: CaptureOptions) => installRunKeyedContentCapture({moon, publications,
     control: core.contentCaptureControl, namespaceId, authorityScopeCid, storeAuthorityCid,
     ownerPrincipal, now, authorize, ...options});
-  run.recoverKeyed = createKeyedContentRunRecovery({publications, run});
+  run.recoverKeyed = createKeyedContentRunRecovery({moon, publications, run});
   run.prepareEffectFamily = ({facts, store, principalId, retainCleanup}: EffectSetup) => {
     // The Model compilation already retains this same serialization component.
     // Reuse its original holder instead of issuing a second compiled Run.

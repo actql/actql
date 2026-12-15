@@ -88,9 +88,10 @@ fn client_local_filter_expression_slots(
 // SequenceRunLimits (including embedded Workers) never enter this function.
 // The caller requires its SAME closed row inventory, capped by admitted
 // rows. The bounded FILTER retains one input-root entry per such row. Its
-// metadata uses 2I+O entries; one active row coholds I snapshot and 3O
-// output/checked/capture references. The predicate contributes its SAME typed
-// node/view inventory above. Eight fixed entries cover predicate handles(2),
+// metadata uses 2I+O entries; stepped metadata also records O source indices.
+// One active row coholds I snapshot and 3O output/checked/capture references.
+// The predicate contributes its SAME typed node/view inventory above.
+// Eight fixed entries cover predicate handles(2),
 // logical-row writer(2), scalar-measure cursors(2), and root/row carriers(2).
 // One checked primitive-literal Array binding additionally coholds its K
 // exported child references, 2K builder/root entries, and sixteen expression,
@@ -153,9 +154,11 @@ fn client_local_request_operation_entries(
       }
       let input = @lower.kernel_input_schema(kernel)
       let output = @lower.kernel_output_schema(kernel)
+      let i = @schema.field_count(input)
+      let o = @schema.field_count(output)
       let mut primitive = @schema.all_fields_required(input) &&
         @schema.all_fields_required(output)
-      for column in 0..<@schema.field_count(input) {
+      for column in 0..<i {
         match @schema.field_at(input, column).unwrap().contract.shape {
           @contract.Number | @contract.Boolean => ()
           _ => primitive = false
@@ -190,7 +193,7 @@ fn client_local_request_operation_entries(
           @lower.kernel_body(kernel) is @lower.Filter(predicate) else {
           continue
         }
-        for column in 0..<@schema.field_count(output) {
+        for column in 0..<o {
           match @schema.field_at(output, column).unwrap().contract.shape {
             @contract.Number | @contract.Boolean => ()
             _ => primitive = false
@@ -200,7 +203,18 @@ fn client_local_request_operation_entries(
         if !primitive || predicate < 0 || predicate > 2147483639 {
           continue
         }
-        predicate + 8
+        if o > 8 {
+          if o > 2147483635 {
+            continue
+          }
+          // Stepped row metadata holds one source index per output column.
+          // Output measurement can simultaneously hold a row/writer pair, a
+          // nine-entry cell frame, and the successor entry reserved before it
+          // advances. The predicate and output cursors run in separate phases.
+          Int32::max(predicate + 8, o + 12)
+        } else {
+          predicate + 8
+        }
       } else if @lower.kernel_body(kernel) is @lower.StableSort(_) {
         if rows > 1073741823 {
           continue
@@ -246,8 +260,6 @@ fn client_local_request_operation_entries(
         }
         3 * items + 16
       }
-      let i = @schema.field_count(input)
-      let o = @schema.field_count(output)
       // Every product/sum is checked before it can affect an admitted cap.
       if row_entries > 2147483647 - extra ||
         i > (2147483647 - extra - row_entries) / 3 ||

@@ -626,38 +626,21 @@ export function bindNodeValuesPublicationInstallation(
           return undefined;
         });
       }
-      let commitEntered = false;
-      let returned: ReturnType<typeof bindNodeValuesPublicationCommit> | undefined;
-      let commitFailure: Readonly<{cause: unknown}> | undefined;
+      let commitIndex: object | undefined;
+      const same = bindNodeValuesPublicationCommit(moon, database, accepted, original, assertCurrent,
+        stage => check(stage, commitIndex), operation.publicationAccount);
       return Object.freeze({
         check,
-        sealResult: sealResultPayload(operation, port, assertCurrent, () => commitEntered),
-        confirmCommittedOriginal(ref: RunReference) {
-          if (returned !== undefined) return returned.confirmCommittedOriginal(ref);
-          // The commit fence rolled back the staged publication rows.
-          if (operation.publicationAccount?.refusedBeforeCommit() === true) return undefined;
-          if (commitFailure !== undefined) throw commitFailure.cause;
-          if (commitEntered) throw Object.assign(new Error('PublicationCommitObservationPending'),
-            {code: 'PublicationCommitObservationPending'});
-          return undefined;
-        },
+        sealResult: sealResultPayload(operation, port, assertCurrent, same.started),
+        confirmCommittedOriginal: same.confirmCommittedOriginal,
         commit(evidence: NodeValuesPublicationEvidence, index: object,
           sealed: readonly SealedNodeValuesPayload[], schemas: readonly string[], limits: WireLimits) {
-          if (commitEntered) throw new TypeError('Original Node publication commit already attempted');
-          assertCurrent();
-          commitEntered = true;
-          const same = bindNodeValuesPublicationCommit(moon, database, accepted, original, assertCurrent,
-            stage => check(stage, index), operation.publicationAccount?.check);
+          same.begin();
+          commitIndex = index;
           const originals = sealed.slice();
           const schemaWires = schemas.slice();
           return control.withNodeValuesCommitValidation(accepted, evidence, request, attempt, index, assertCurrent,
-            validation => same.commit(validation, schemaWires, originals, limits)).then(observed => {
-              returned = same;
-              return observed;
-            }, cause => {
-              commitFailure = {cause};
-              throw cause;
-            });
+            validation => same.commit(validation, schemaWires, originals, limits)).catch(same.fail);
         },
       });
     },

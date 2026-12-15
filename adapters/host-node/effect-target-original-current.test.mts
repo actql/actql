@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import test from 'node:test';
+import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {effectTargetReadContinuation} from './effect-target-read-continuation.mjs';
-import {EFFECT_TARGET_CONTINUATION, effectTargetReadInventory} from
-  './effect-target-read-inventory.mjs';
+import {EFFECT_TARGET_CONTINUATION} from './effect-target-read-inventory.mjs';
 import {checkpointApprovalFacts} from '../host-common/checkpoint-approval.mjs';
 
 import type {TestContext} from 'node:test';
@@ -28,8 +29,7 @@ type ApprovalFacts = Readonly<{kind: string; assertCurrent(): void; enter(): voi
 
 // Real continuation with finite Checkpoint ports. These are owner-lifetime and
 // await-boundary controls, not compiled account, durable journal or Provider
-// acceptance. The inventory helper only constructs a valid resumed fixture;
-// no canonical identity or digest is asserted against product output.
+// acceptance. A retained fixture contains one binding per distinct resource.
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const accountChanged = () => Object.assign(new Error('AuthorizationCurrentAccountChanged'),
   {code: 'AuthorizationCurrentAccountChanged'});
@@ -48,14 +48,17 @@ const pause = (value: FixtureDecision) => {
 
 function fixture({selected = true, resumed = false, count = 1}: FixtureOptions = {}) {
   const inventory = Array.from({length: count}, (_, index) => ({
-    readTuple: {connection: 'fixture', resource: `resource-${index}`, operation: 'read'},
+    readTuple: {connection: 'fixture', resource: `resource-${index}`, operation: 'read' as const},
     physicalBinding: {version: 'actql-target-current-fixture/0.1', resource: `resource-${index}`},
   }));
-  const bound = effectTargetReadInventory(inventory);
+  const targets: Opening['target'][] = inventory.map(({readTuple, physicalBinding}, index) =>
+    ({index, readTuple, physicalBindings: [physicalBinding]}));
+  const inventoryCid = `sha256:${createHash('sha256').update(canonicalJson({
+    version: 'actql-effect-target-read-inventory/0.1', targets}, {dataKeys: true})).digest('hex')}`;
   const submission = {request: 'original'};
   const calls: string[] = [];
   let originalLive = true, claimLive = true, entries = 0, resumeChecks = 0;
-  const states = bound.targets.map(target => {
+  const states = targets.map(target => {
     const state = {target, live: true, opened: undefined} as TargetState;
     state.gate = {
       scopeCid: cid(String(target.index + 1)),
@@ -95,7 +98,7 @@ function fixture({selected = true, resumed = false, count = 1}: FixtureOptions =
     view: {checkpointCid: cid('c')}, claim: {generation: 1},
     continuation: {version: EFFECT_TARGET_CONTINUATION,
       run_definition_cid: cid('d'), unit_id: 'unit', submission,
-      inventory_cid: bound.inventoryCid, targets: bound.targets, pending_target: 0},
+      inventory_cid: inventoryCid, targets, pending_target: 0},
     assertCurrent() {
       resumeChecks++;
       if (!claimLive) throw Object.assign(new Error('PredecessorClaimConsumed'),

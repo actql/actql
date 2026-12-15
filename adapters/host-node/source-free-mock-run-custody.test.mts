@@ -1,3 +1,4 @@
+import {inferCleanupRuntime} from './fixtures/infer-cleanup-runtime.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {installNodeInferRun} from './installed-infer-run.mjs';
@@ -23,7 +24,7 @@ function fixture({pendingRetirement=false,missingOriginal=false}={}) {
       assert.deepEqual(providers,[provider]);assert(calls.includes('retain-scope'));
       calls.push('open-same-run');return setup;
     },async retire(){calls.push('retire-scope');return !retirementPending;}};
-  const moon={clientProgramAcquisitionCount:(actual: unknown)=>{assert.strictEqual(actual,prepared);return 0;},
+  const moon={...inferCleanupRuntime, clientProgramAcquisitionCount:(actual: unknown)=>{assert.strictEqual(actual,prepared);return 0;},
     clientProgramResultCount:()=>0,clientProgramInferPlanBoundary:()=>[0,0],
     clientProgramComposedInferLocalProvider(actual: unknown){assert.strictEqual(actual,occurrence);return provider;},
     clientProgramAdmitComposedInferSources(){assert.fail('No fake captured Sources');},

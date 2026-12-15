@@ -5476,6 +5476,7 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_dec
 pub fn ClientEffectResolutionAttestationOriginal::prepare_journal_decision(Self, String, String, () -> Bool, @checkpoint_runtime.WireLimits, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_encode? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectResolutionJournalDecision, ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectResolutionAttestationOriginal::prepare_use(Self, ClientEffectSelectedHostSigningOriginal, Int64, () -> Bool) -> Result[ClientEffectHostAttestationUse, ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectResolutionAttestationOriginal::restore_computation(Self, @checkpoint_runtime.WireLimits, (Int32, Int32, Int32) -> Bool, (Int32) -> Bool) -> Result[ClientEffectSavedComputation, ClientCheckpointJournalIssue]
+pub fn ClientEffectResolutionAttestationOriginal::waiting_checkpoint(Self) -> @checkpoint_runtime.SealedCheckpoint?
 
 pub struct ClientEffectResolutionJournalDecision {
   before : ClientJournalPhysicalRow
@@ -8781,6 +8782,7 @@ pub(all) enum ClientRunJournalAppendIssue[E] {
   ForeignRun
   RequestCancelled
   CapacityExceeded
+  ObservationCapacityExceeded
   InvalidOriginal
   Encoding(ClientJournalEncodingIssue)
 }
