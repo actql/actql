@@ -46,8 +46,8 @@ test "native measurement retains exact selected origin and historical capture af
   )
   assert_false(@duckdb_query.duckdb_native_measurement_matches(other, original))
   assert_eq(
-    @duckdb_query.duckdb_native_measured_receipt(measured, @duckdb.NativeResult),
-    @duckdb_query.duckdb_native_measured_receipt(other, @duckdb.NativeResult),
+    @duckdb_query.duckdb_native_measured_receipt(measured),
+    @duckdb_query.duckdb_native_measured_receipt(other),
   )
   f.transport.push(original)
   let records = @duckdb_query.issue_duckdb_native_records(
@@ -68,10 +68,7 @@ test "native measurement retains exact selected origin and historical capture af
   let usage = @duckdb_query.duckdb_native_observation_measurement_usage(
     observation,
   )
-  let receipt = @duckdb_query.duckdb_native_measured_receipt(
-    measured,
-    @duckdb.NativeResult,
-  )
+  let receipt = @duckdb_query.duckdb_native_measured_receipt(measured)
   @duckdb_query.abort_duckdb_native_attempt(original)
   @duckdb_query.verify_duckdb_native_observation(
     f.issuer,
@@ -106,10 +103,7 @@ test "native measurement retains exact selected origin and historical capture af
     @duckdb_query.duckdb_native_observation_measurement_usage(observation),
     usage,
   )
-  assert_eq(
-    @duckdb_query.duckdb_native_measured_receipt(measured, @duckdb.NativeResult),
-    receipt,
-  )
+  assert_eq(@duckdb_query.duckdb_native_measured_receipt(measured), receipt)
   @duckdb_query.abort_duckdb_native_attempt(sibling)
 }
 
@@ -490,7 +484,7 @@ test "native records reject unissued unverified cancelled foreign and incomplete
   assert_true(
     @duckdb_query.issue_duckdb_native_records(
       short,
-      46,
+      18,
       query_material_limits(),
     )
     is Err(Encoding(OutputLimit)),
@@ -498,7 +492,7 @@ test "native records reject unissued unverified cancelled foreign and incomplete
   assert_true(
     @duckdb_query.issue_duckdb_native_records(
       short,
-      47,
+      19,
       query_material_limits(),
     )
     is Err(NotRetained),
@@ -507,7 +501,7 @@ test "native records reject unissued unverified cancelled foreign and incomplete
   native_issued_run(f, good)
   let records = @duckdb_query.issue_duckdb_native_records(
     good,
-    47,
+    19,
     query_material_limits(),
   ).unwrap()
   let foreign = native_issuer_fixture()

@@ -1,10 +1,4 @@
 ///|
-#derive(Eq)
-pub(all) enum NativeReceiptRole {
-  NativeResult
-}
-
-///|
 pub(all) enum NativeReceivingIssue {
   InvalidLimits
   InvalidState
@@ -12,14 +6,14 @@ pub(all) enum NativeReceivingIssue {
   NotBaseTable
   InvalidMetadata
   Values(PhysicalResultIssue)
-  Guard(NativeReceiptRole, Int32, Int32, NativeValueIssue)
+  Guard(Int32, Int32, NativeValueIssue)
   Stream(@execution.OutputStreamIssue)
 }
 
 ///|
 priv enum ReceivingPhase {
   Metadata
-  Reading(NativeReceiptRole, PhysicalResult)
+  Reading(PhysicalResult)
   ReadyNative
   Received
   Failed
@@ -44,7 +38,6 @@ struct NativeReceiving {
 ///|
 struct NativeReceiptPort {
   owner : NativeReceiving
-  role : NativeReceiptRole
   result : PhysicalResult
 }
 
@@ -139,15 +132,12 @@ pub fn admit_native_table_metadata(
 ///|
 pub fn begin_native_receipt(
   value : NativeReceiving,
-  role : NativeReceiptRole,
   fields : Array[(String, PhysicalType)],
 ) -> Result[NativeReceiptPort, NativeReceivingIssue] {
-  let ready = match (value.phase, role) {
-    (Failed, _) => return Err(InvalidState)
-    (ReadyNative, NativeResult) => true
-    _ => false
+  if value.phase is Failed {
+    return Err(InvalidState)
   }
-  if !ready {
+  guard value.phase is ReadyNative else {
     abort_native_receiving(value)
     return Err(InvalidState)
   }
@@ -165,8 +155,8 @@ pub fn begin_native_receipt(
     }
   }
   value.native = Some(result)
-  value.phase = Reading(role, result)
-  Ok({ owner: value, role, result, })
+  value.phase = Reading(result)
+  Ok({ owner: value, result, })
 }
 
 ///|
@@ -178,8 +168,7 @@ fn check_receipt_port(
     abort_native_receiving(value)
     return Err(ForeignReceipt)
   }
-  guard value.phase is Reading(role, result) &&
-    role == port.role &&
+  guard value.phase is Reading(result) &&
     physical_equal(result, port.result) else {
     abort_native_receiving(value)
     return Err(InvalidState)
@@ -198,7 +187,7 @@ pub fn accept_native_receipt_chunk(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  if port.role == NativeResult && value.output_stream is Some(stream) {
+  if value.output_stream is Some(stream) {
     if stream.pending is Some(_) || row_count > stream.max_chunk_rows {
       abort_native_receiving(value)
       return Err(InvalidState)
@@ -234,8 +223,7 @@ pub fn finish_native_receipt(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  if port.role == NativeResult &&
-    value.output_stream is Some(stream) &&
+  if value.output_stream is Some(stream) &&
     stream.pending is Some(_) {
     abort_native_receiving(value)
     return Err(InvalidState)
@@ -247,7 +235,7 @@ pub fn finish_native_receipt(
       return Err(issue)
     }
   }
-  if port.role == NativeResult && value.output_stream is Some(stream) {
+  if value.output_stream is Some(stream) {
     if stream.issue is None {
       match @execution.finish_admitted_output_stream(stream.admitted) {
         Ok((receipt, tail)) => {

@@ -27,7 +27,7 @@ pub fn accept_native_host_chunk(NativeHostRun, Int32, Array[@decode_core.Cursor]
 
 pub fn begin_broad_host_receipt(BroadHostRun, Array[(String, @adapter.PhysicalType)]) -> Result[Unit, BroadHostIssue]
 
-pub fn begin_native_host_receipt(NativeHostRun, @adapter.NativeReceiptRole, Array[(String, @adapter.PhysicalType)]) -> Result[Unit, NativeHostIssue]
+pub fn begin_native_host_receipt(NativeHostRun, Array[(String, @adapter.PhysicalType)]) -> Result[Unit, NativeHostIssue]
 
 pub fn bind_broad_host_input(BroadHostRun, @acquisition.DuckDBBroadObservation, @lowering_relation.BoundPrepared, Int32) -> Result[@execution_relation.BoundProducerInput, BroadHostIssue]
 

@@ -23,17 +23,13 @@ pub fn receipt_identities(value : @duckdb.NativeReceiving) -> String {
   try {
     let writer = @encode.writer(1000, 100, 4)
     @encode.begin_array(writer)
-    for role in [@duckdb.NativeResult] {
-      let (cid, bytes, nodes, rows) = @duckdb.native_receipt_digest(
-        receipts, role,
-      )
-      @encode.begin_array(writer)
-      @encode.string_value(writer, cid)
-      for number in [bytes, nodes, rows] {
-        @encode.number_value(writer, number.to_double())
-      }
-      @encode.end_array(writer)
+    let (cid, bytes, nodes, rows) = @duckdb.native_receipt_digest(receipts)
+    @encode.begin_array(writer)
+    @encode.string_value(writer, cid)
+    for number in [bytes, nodes, rows] {
+      @encode.number_value(writer, number.to_double())
     }
+    @encode.end_array(writer)
     @encode.end_array(writer)
     @encode.finish(writer)
   } catch {
@@ -215,7 +211,7 @@ pub fn begin(
   value : @duckdb.NativeReceiving,
   names : String,
 ) -> @duckdb.NativeReceiptPort {
-  @duckdb.begin_native_receipt(value, @duckdb.NativeResult, fields(names)).unwrap()
+  @duckdb.begin_native_receipt(value, fields(names)).unwrap()
 }
 
 ///|

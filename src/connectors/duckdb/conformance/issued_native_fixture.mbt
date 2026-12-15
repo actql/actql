@@ -365,7 +365,6 @@ pub fn issued_native_metadata(
 pub fn issued_native_begin(value : IssuedNativeFixture, names : String) -> Bool {
   @acquisition_host.begin_native_host_receipt(
     value.host,
-    @duckdb.NativeResult,
     fields(names),
   )
   is Ok(_)

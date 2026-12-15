@@ -10,9 +10,7 @@ test "native output streams under backpressure without retaining completed row b
     1,
   ).unwrap()
   receiving_metadata(value)
-  let port = @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [
-    ("id", @duckdb.Float64),
-  ]).unwrap()
+  let port = @duckdb.begin_native_receipt(value, [("id", @duckdb.Float64)]).unwrap()
   let text = StringBuilder()
   for bits in ["4008000000000000", "4000000000000000"] {
     @duckdb.accept_native_receipt_chunk(value, port, 1, [
@@ -38,7 +36,7 @@ test "native output streams under backpressure without retaining completed row b
     89,
   ).unwrap()
   assert_eq(
-    @duckdb.native_receipt_digest(ids, @duckdb.NativeResult),
+    @duckdb.native_receipt_digest(ids),
     @execution.output_stream_identity(receipt),
   )
   @duckdb.abort_native_receiving(value)
@@ -58,9 +56,7 @@ test "native output stream refuses undrained overwrite and undrained receipt com
       1,
     ).unwrap()
     receiving_metadata(value)
-    let port = @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [
-      ("id", @duckdb.Float64),
-    ]).unwrap()
+    let port = @duckdb.begin_native_receipt(value, [("id", @duckdb.Float64)]).unwrap()
     @duckdb.accept_native_receipt_chunk(value, port, 1, [
       input_cursor("[\"4008000000000000\"]"),
     ]).unwrap()

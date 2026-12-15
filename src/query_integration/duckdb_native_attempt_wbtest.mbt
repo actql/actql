@@ -76,18 +76,13 @@ fn native_attempt_receive_fixture(
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  for
-    (role, rows, cells) in [
-      (@duckdb.NativeResult, 2, "[\"4008000000000000\",\"4000000000000000\"]"),
-    ] {
-    let port = @duckdb_query.begin_duckdb_native_receipt(attempt, role, [
-      ("id", @duckdb.Float64),
-    ]).unwrap()
-    @duckdb_query.accept_duckdb_native_chunk(attempt, port, rows, [
-      input_cursor(cells),
-    ]).unwrap()
-    @duckdb_query.finish_duckdb_native_receipt(attempt, port).unwrap()
-  }
+  let port = @duckdb_query.begin_duckdb_native_receipt(attempt, [
+    ("id", @duckdb.Float64),
+  ]).unwrap()
+  @duckdb_query.accept_duckdb_native_chunk(attempt, port, 2, [
+    input_cursor("[\"4008000000000000\",\"4000000000000000\"]"),
+  ]).unwrap()
+  @duckdb_query.finish_duckdb_native_receipt(attempt, port).unwrap()
 }
 
 ///|
@@ -110,11 +105,9 @@ test "native selected attempt keeps the output guard and exact receipt owner" {
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  let scan = @duckdb_query.begin_duckdb_native_receipt(
-    limited,
-    @duckdb.NativeResult,
-    [("id", @duckdb.Float64)],
-  ).unwrap()
+  let scan = @duckdb_query.begin_duckdb_native_receipt(limited, [
+    ("id", @duckdb.Float64),
+  ]).unwrap()
   assert_true(
     @duckdb_query.accept_duckdb_native_chunk(limited, scan, 3, [
       input_cursor(
@@ -135,17 +128,15 @@ test "native selected attempt keeps the output guard and exact receipt owner" {
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  let output = @duckdb_query.begin_duckdb_native_receipt(
-    limited,
-    @duckdb.NativeResult,
-    [("id", @duckdb.Float64)],
-  ).unwrap()
+  let output = @duckdb_query.begin_duckdb_native_receipt(limited, [
+    ("id", @duckdb.Float64),
+  ]).unwrap()
   @duckdb_query.accept_duckdb_native_chunk(limited, output, 2, [
     input_cursor("[\"4008000000000000\",\"4000000000000000\"]"),
   ]).unwrap()
   assert_true(
     @duckdb_query.finish_duckdb_native_receipt(limited, output)
-    is Err(Receiving(Guard(NativeResult, _, _, _))),
+    is Err(Receiving(Guard(_, _, _))),
   )
   assert_true(
     @duckdb_query.settle_duckdb_native_transport(limited) is Err(InvalidState),
@@ -160,11 +151,9 @@ test "native selected attempt keeps the output guard and exact receipt owner" {
       [input_cursor("[\"BASE TABLE\"]")],
     ).unwrap()
   }
-  let port = @duckdb_query.begin_duckdb_native_receipt(
-    first,
-    @duckdb.NativeResult,
-    [("id", @duckdb.Float64)],
-  ).unwrap()
+  let port = @duckdb_query.begin_duckdb_native_receipt(first, [
+    ("id", @duckdb.Float64),
+  ]).unwrap()
   assert_true(
     @duckdb_query.accept_duckdb_native_chunk(second, port, 0, [
       input_cursor("[]"),
@@ -174,9 +163,7 @@ test "native selected attempt keeps the output guard and exact receipt owner" {
   @duckdb_query.accept_duckdb_native_chunk(first, port, 0, [input_cursor("[]")]).unwrap()
   @duckdb_query.finish_duckdb_native_receipt(first, port).unwrap()
   assert_true(
-    @duckdb_query.begin_duckdb_native_receipt(second, @duckdb.NativeResult, [
-      ("id", @duckdb.Float64),
-    ])
+    @duckdb_query.begin_duckdb_native_receipt(second, [("id", @duckdb.Float64)])
     is Err(InvalidState),
   )
 }
@@ -190,10 +177,11 @@ test "native and broad candidates share comparison with their respective acquisi
     retained_bytes: None,
     money_units: None,
   }
+  let native_slots = [0, 1, 2, 3, 4, 5, 6]
   let native = @duckdb_query.duckdb_native_candidate(
     registration,
     prepared,
-    [{ work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: Some(10L), }],
+    [{ work_slots: native_slots, milliseconds: Some(10L), }],
     quantities,
     100,
   ).unwrap()
@@ -230,7 +218,7 @@ test "native and broad candidates share comparison with their respective acquisi
     let other = @duckdb_query.duckdb_native_candidate(
       registration,
       prepared,
-      [{ work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: Some(10L), }],
+      [{ work_slots: native_slots, milliseconds: Some(10L), }],
       quantities,
       100,
     ).unwrap()
@@ -245,13 +233,8 @@ test "native and broad candidates share comparison with their respective acquisi
       is Err(ForeignChoice),
     )
   }
-  for omitted in [2, 5, 9] {
-    let slots = []
-    for i in 0..<11 {
-      if i != omitted {
-        slots.push(i)
-      }
-    }
+  for omitted in native_slots {
+    let slots = native_slots.filter(slot => slot != omitted)
     let unknown = @duckdb_query.duckdb_native_candidate(
       registration,
       prepared,
@@ -278,7 +261,7 @@ test "native and broad candidates share comparison with their respective acquisi
       registration,
       prepared,
       [
-        { work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: Some(10L), },
+        { work_slots: native_slots, milliseconds: Some(10L), },
         { work_slots: [2], milliseconds: Some(1L), },
       ],
       quantities,
@@ -318,7 +301,6 @@ test "selected native attempt measures exact receipts only after settlement and 
   )
   let (_, output_bytes, output_nodes, output_rows) = @duckdb_query.duckdb_native_measured_receipt(
     measured,
-    @duckdb.NativeResult,
   )
   assert_eq((output_bytes, output_nodes, output_rows), (19, 5, 2))
   assert_false(

@@ -45,9 +45,7 @@ fn receiving_metadata(value : @duckdb.NativeReceiving) -> Unit {
 fn receiving_result(
   value : @duckdb.NativeReceiving,
 ) -> @duckdb.NativeReceiptPort {
-  @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [
-    ("id", @duckdb.Float64),
-  ]).unwrap()
+  @duckdb.begin_native_receipt(value, [("id", @duckdb.Float64)]).unwrap()
 }
 
 ///|
@@ -94,16 +92,10 @@ test "native receiving rejects views, results before metadata, and foreign recei
       )
       is Err(NotBaseTable),
     )
-    assert_true(
-      @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [])
-      is Err(InvalidState),
-    )
+    assert_true(@duckdb.begin_native_receipt(value, []) is Err(InvalidState))
   }
   let early = native_receiving_fixture()
-  assert_true(
-    @duckdb.begin_native_receipt(early, @duckdb.NativeResult, [])
-    is Err(InvalidState),
-  )
+  assert_true(@duckdb.begin_native_receipt(early, []) is Err(InvalidState))
   let left = native_receiving_fixture()
   let right = native_receiving_fixture()
   receiving_metadata(left)
@@ -131,9 +123,7 @@ test "invalid returned values abort and empty results finish" {
     is Err(Values(Cell(0, 0, _))),
   )
   assert_true(
-    @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [
-      ("id", @duckdb.Float64),
-    ])
+    @duckdb.begin_native_receipt(value, [("id", @duckdb.Float64)])
     is Err(InvalidState),
   )
   let empty = native_receiving_fixture(max_rows=0)

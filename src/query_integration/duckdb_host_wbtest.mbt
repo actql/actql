@@ -35,16 +35,11 @@ fn receive_host_native_fixture(run : @acquisition_host.NativeHostRun) -> Unit {
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  for
-    (role, rows, cells) in [
-      (@duckdb.NativeResult, 2, "[\"4008000000000000\",\"4000000000000000\"]"),
-    ] {
-    @acquisition_host.begin_native_host_receipt(run, role, [
-      ("id", @duckdb.Float64),
-    ]).unwrap()
-    @acquisition_host.accept_native_host_chunk(run, rows, [input_cursor(cells)]).unwrap()
-    @acquisition_host.finish_native_host_receipt(run).unwrap()
-  }
+  @acquisition_host.begin_native_host_receipt(run, [("id", @duckdb.Float64)]).unwrap()
+  @acquisition_host.accept_native_host_chunk(run, 2, [
+    input_cursor("[\"4008000000000000\",\"4000000000000000\"]"),
+  ]).unwrap()
+  @acquisition_host.finish_native_host_receipt(run).unwrap()
 }
 
 ///|
@@ -131,15 +126,13 @@ test "product native Host rejects unverified transport and unfinished or replace
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  @acquisition_host.begin_native_host_receipt(replaced, @duckdb.NativeResult, [
+  @acquisition_host.begin_native_host_receipt(replaced, [
     ("id", @duckdb.Float64),
   ]).unwrap()
   assert_true(
-    @acquisition_host.begin_native_host_receipt(
-      replaced,
-      @duckdb.NativeResult,
-      [("id", @duckdb.Float64)],
-    )
+    @acquisition_host.begin_native_host_receipt(replaced, [
+      ("id", @duckdb.Float64),
+    ])
     is Err(InvalidState),
   )
   assert_true(

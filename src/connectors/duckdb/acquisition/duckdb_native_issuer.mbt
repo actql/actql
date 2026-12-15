@@ -151,7 +151,6 @@ pub fn issue_duckdb_native_records(
   }
   let (_, output_bytes, _, _) = @duckdb.native_receipt_digest(
     measurement.receipts,
-    @duckdb.NativeResult,
   )
   // No output copy is constructed or charged here.
   if output_bytes > max_retained_wire_bytes {

@@ -124,7 +124,6 @@ pub fn native_host_metadata(
 ///|
 pub fn begin_native_host_receipt(
   run : NativeHostRun,
-  role : @duckdb.NativeReceiptRole,
   fields : Array[(String, @duckdb.PhysicalType)],
 ) -> Result[Unit, NativeHostIssue] {
   if !can_receive(run) {
@@ -134,7 +133,7 @@ pub fn begin_native_host_receipt(
     abort_native_host(run)
     return Err(InvalidState)
   }
-  match @duckdb_query.begin_duckdb_native_receipt(run.attempt, role, fields) {
+  match @duckdb_query.begin_duckdb_native_receipt(run.attempt, fields) {
     Ok(port) => {
       run.port = Some(port)
       Ok(())

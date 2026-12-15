@@ -151,7 +151,6 @@ pub fn native_host_begin(
   match
     @acquisition_host.begin_native_host_receipt(
       run.host,
-      @duckdb.NativeResult,
       transport_fields(run.limits.transport, fields),
     ) {
     Ok(_) => ()

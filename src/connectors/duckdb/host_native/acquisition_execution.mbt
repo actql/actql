@@ -157,7 +157,6 @@ fn execute_native_receipt(
   run : @duckdb_host.NativeHostRun,
   database : @native_duckdb.Database,
   limits : @duckdb_host.NativeHostLimits,
-  role : @duckdb.NativeReceiptRole,
   sql : String,
   parameters : Array[@duckdb.PhysicalParameter],
 ) -> Result[Unit, NativeAcquisitionExecutionIssue] {
@@ -172,7 +171,7 @@ fn execute_native_receipt(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match @duckdb_host.begin_native_host_receipt(run, role, fields) {
+  match @duckdb_host.begin_native_host_receipt(run, fields) {
     Ok(_) => ()
     Err(issue) => {
       query.close() |> ignore
@@ -232,7 +231,6 @@ fn execute_native_acquisition(
         run,
         database,
         limits,
-        @duckdb.NativeResult,
         @duckdb.native_query_sql(query),
         [@duckdb.native_query_parameter(query)],
       )

@@ -18,11 +18,9 @@ fn empty_native_retained_receive(
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  let port = @duckdb_query.begin_duckdb_native_receipt(
-    attempt,
-    @duckdb.NativeResult,
-    [("id", @duckdb.Float64)],
-  ).unwrap()
+  let port = @duckdb_query.begin_duckdb_native_receipt(attempt, [
+    ("id", @duckdb.Float64),
+  ]).unwrap()
   @duckdb_query.finish_duckdb_native_receipt(attempt, port).unwrap()
   let (receipt, _) = @duckdb_query.finish_duckdb_native_output_stream(attempt)
     .unwrap()

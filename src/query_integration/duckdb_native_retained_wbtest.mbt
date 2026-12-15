@@ -23,11 +23,9 @@ fn native_retained_receive(
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
   let text = StringBuilder()
-  let port = @duckdb_query.begin_duckdb_native_receipt(
-    attempt,
-    @duckdb.NativeResult,
-    [("id", @duckdb.Float64)],
-  ).unwrap()
+  let port = @duckdb_query.begin_duckdb_native_receipt(attempt, [
+    ("id", @duckdb.Float64),
+  ]).unwrap()
   @duckdb_query.accept_duckdb_native_chunk(attempt, port, 2, [
     input_cursor("[\"4008000000000000\",\"4000000000000000\"]"),
   ]).unwrap()

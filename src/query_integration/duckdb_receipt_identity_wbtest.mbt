@@ -56,7 +56,7 @@ test "an empty result consumes one array root and cannot be identified early" {
     2,
   ).unwrap()
   assert_eq(
-    @duckdb.native_receipt_digest(ids, @duckdb.NativeResult),
+    @duckdb.native_receipt_digest(ids),
     (
       "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       2, 1, 0,
@@ -77,17 +77,14 @@ test "native result receipt matches the independent typed-row preimage" {
       89,
     ).unwrap()
     assert_eq(
-      @duckdb.native_receipt_digest(ids, @duckdb.NativeResult),
+      @duckdb.native_receipt_digest(ids),
       (
         "sha256:b578d4eb7cd3e1c8e66fd5758a9c5a98dc05739e4c6fa282fc372aec70930e18",
         19, 5, 2,
       ),
     )
-    assert_eq(
-      @duckdb.native_receipt_field(ids, @duckdb.NativeResult, 0),
-      Some("id"),
-    )
-    assert_eq(@duckdb.native_receipt_field(ids, @duckdb.NativeResult, 1), None)
+    assert_eq(@duckdb.native_receipt_field(ids, 0), Some("id"))
+    assert_eq(@duckdb.native_receipt_field(ids, 1), None)
     assert_true(@duckdb.native_receipts_match(ids, owner))
     assert_false(
       @duckdb.native_receipts_match(ids, received_identity_fixture()),
@@ -114,12 +111,9 @@ test "canonical receipt and physical hashing have separate ceilings" {
     match case {
       0 => assert_true(result is Err(ReceiptRows))
       1 => assert_true(result is Err(ReceiptBytes))
-      5 => assert_true(result is Err(Wire(NativeResult, OrderLimit)))
+      5 => assert_true(result is Err(Wire(OrderLimit)))
       6 => assert_true(result is Err(InvalidLimits))
-      _ =>
-        assert_true(
-          result is Err(Wire(NativeResult, Encoding(@encode.OutputLimit))),
-        )
+      _ => assert_true(result is Err(Wire(Encoding(@encode.OutputLimit))))
     }
     assert_false(@duckdb.native_receiving_complete(owner))
     assert_true(

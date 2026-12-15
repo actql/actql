@@ -28,19 +28,15 @@ test "native result measurement preserves exact physical and logical bounds" {
         result.unwrap()
         assert_true(@duckdb.native_receiving_complete(value))
       }
-      "work" =>
-        assert_true(result is Err(Guard(NativeResult, 1, -1, MeasurementWork)))
-      "rows" =>
-        assert_true(result is Err(Guard(NativeResult, 1, -1, OutputRows)))
+      "work" => assert_true(result is Err(Guard(1, -1, MeasurementWork)))
+      "rows" => assert_true(result is Err(Guard(1, -1, OutputRows)))
       "zero remaining nodes" =>
         assert_true(
-          result
-          is Err(Guard(NativeResult, 0, -1, Measurement(@encode.OutputLimit))),
+          result is Err(Guard(0, -1, Measurement(@encode.OutputLimit))),
         )
       _ =>
         assert_true(
-          result
-          is Err(Guard(NativeResult, 1, -1, Measurement(@encode.OutputLimit))),
+          result is Err(Guard(1, -1, Measurement(@encode.OutputLimit))),
         )
     }
     if expected != "success" {
@@ -61,14 +57,11 @@ test "native result rejects a row that exceeds the per-value byte limit" {
     input_cursor("[\"3ff0000000000000\"]"),
   ]).unwrap()
   assert_true(
-    @duckdb.finish_native_receipt(value, scan)
-    is Err(Guard(NativeResult, 0, -1, ValueBytes)),
+    @duckdb.finish_native_receipt(value, scan) is Err(Guard(0, -1, ValueBytes)),
   )
   assert_true(@duckdb.finish_native_receipt(value, scan) is Err(InvalidState))
   assert_true(
-    @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [
-      ("id", @duckdb.Float64),
-    ])
+    @duckdb.begin_native_receipt(value, [("id", @duckdb.Float64)])
     is Err(InvalidState),
   )
 }
@@ -104,7 +97,7 @@ test "native result guard failure is independent of transport chunk width" {
     }
     assert_true(
       @duckdb.finish_native_receipt(value, scan)
-      is Err(Guard(NativeResult, 7, -1, ValueBytes)),
+      is Err(Guard(7, -1, ValueBytes)),
     )
     assert_false(@duckdb.native_receiving_complete(value))
   }
@@ -131,7 +124,7 @@ test "native guard preparation rejects negative limits but zero is exhaustion no
   ]).unwrap()
   assert_true(
     @duckdb.finish_native_receipt(value, port)
-    is Err(Guard(NativeResult, 0, -1, Measurement(@encode.OutputLimit))),
+    is Err(Guard(0, -1, Measurement(@encode.OutputLimit))),
   )
   let empty = native_receiving_fixture(
     work=0,
@@ -141,7 +134,7 @@ test "native guard preparation rejects negative limits but zero is exhaustion no
     value_bytes=0,
   )
   receiving_metadata(empty)
-  let output_port = @duckdb.begin_native_receipt(empty, @duckdb.NativeResult, [
+  let output_port = @duckdb.begin_native_receipt(empty, [
     ("id", @duckdb.Float64),
   ]).unwrap()
   @duckdb.finish_native_receipt(empty, output_port).unwrap()

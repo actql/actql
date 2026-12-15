@@ -136,11 +136,10 @@ pub fn admit_duckdb_native_metadata(
 ///|
 pub fn begin_duckdb_native_receipt(
   attempt : DuckDBNativeAttempt,
-  role : @duckdb.NativeReceiptRole,
   fields : Array[(String, @duckdb.PhysicalType)],
 ) -> Result[@duckdb.NativeReceiptPort, DuckDBNativeAttemptIssue] {
   native_attempt_receive(attempt, () => {
-    @duckdb.begin_native_receipt(attempt.receiver, role, fields)
+    @duckdb.begin_native_receipt(attempt.receiver, fields)
   })
 }
 
@@ -244,7 +243,6 @@ pub fn duckdb_native_measurement_matches(
 ///|
 pub fn duckdb_native_measured_receipt(
   measurement : DuckDBNativeMeasurement,
-  role : @duckdb.NativeReceiptRole,
 ) -> (String, Int32, Int32, Int32) {
-  @duckdb.native_receipt_digest(measurement.receipts, role)
+  @duckdb.native_receipt_digest(measurement.receipts)
 }

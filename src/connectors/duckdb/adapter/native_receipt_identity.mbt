@@ -4,7 +4,7 @@ pub(all) enum NativeReceiptIdentityIssue {
   InvalidLimits
   ReceiptRows
   ReceiptBytes
-  Wire(NativeReceiptRole, @execution.RowWireIssue)
+  Wire(@execution.RowWireIssue)
   Stream(@execution.OutputStreamIssue)
 }
 
@@ -135,7 +135,7 @@ fn identify_native_receipts_impl(
       None => hash_native_receipt(output, value.native_batches, limits)
     }) {
     Ok(digest) => digest
-    Err(issue) => return Err(Wire(NativeResult, issue))
+    Err(issue) => return Err(Wire(issue))
   }
   if native.bytes > max_bytes {
     return Err(ReceiptBytes)
@@ -152,31 +152,19 @@ pub fn native_receipts_match(
 }
 
 ///|
-fn receipt_digest(
-  receipts : NativeReceiptIdentities,
-  role : NativeReceiptRole,
-) -> ReceiptDigest {
-  match role {
-    NativeResult => receipts.native
-  }
-}
-
-///|
 pub fn native_receipt_digest(
   receipts : NativeReceiptIdentities,
-  role : NativeReceiptRole,
 ) -> (String, Int32, Int32, Int32) {
-  let digest = receipt_digest(receipts, role)
+  let digest = receipts.native
   (digest.cid, digest.bytes, digest.nodes, digest.rows)
 }
 
 ///|
 pub fn native_receipt_field(
   receipts : NativeReceiptIdentities,
-  role : NativeReceiptRole,
   index : Int32,
 ) -> String? {
-  let digest = receipt_digest(receipts, role)
+  let digest = receipts.native
   if index < 0 || index >= digest.columns {
     return None
   }
@@ -186,7 +174,6 @@ pub fn native_receipt_field(
 ///|
 pub fn native_receipt_field_count(
   receipts : NativeReceiptIdentities,
-  role : NativeReceiptRole,
 ) -> Int32 {
-  receipt_digest(receipts, role).columns
+  receipts.native.columns
 }
