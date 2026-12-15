@@ -3370,7 +3370,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       frameLimits: Readonly<{maxRowBytes: number; maxDepth: number; maxFrameBytes: number}>;
       payloadLimits: Readonly<{maxFileBytes: number; maxReadBytes: number; windowBytes: number}>;
     }>;
-  }>;
+  }> & Parameters<typeof installNodeValuesResultDelivery>[0]['runtime'];
   function directSourceOccurrence(prepared: object, index: number): AcquisitionOccurrence {
     if (typeof moon.clientProgramDirectSourceCoordinates !== 'function') {
       throw clientOperationError('NodeManagedRunRuntimeUnavailable');
@@ -8873,6 +8873,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         read: publication.readDeliveryAttemptWire, authorization: selectedAuthorization, now, workspace,
       }),
       deliverResult: installNodeValuesResultDelivery({
+        runtime: publicationRuntime,
         publication, authorization: selectedAuthorization, now,
         prepareReader: local.publisher.preparePayloadReader, workspace, limits, frameLimits,
         payloadLimits,

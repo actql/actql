@@ -66,18 +66,18 @@ pub async fn[View, Value, Failure] client_read_static_plan(
 }
 
 ///|
-pub(all) struct ClientResultDescriptionPorts[Value, Failure] {
+pub(all) struct ClientResultReadPorts[Value, Failure] {
   live : () -> Result[Unit, Failure]
   authorize : async () -> Result[Bool, Failure]
   begin : () -> Result[Unit, Failure]
-  describe : () -> Result[Value, Failure]
+  read : async () -> Result[Value, Failure]
   close : (Failure?) -> Result[Unit, Failure]
   denied : () -> Failure
 }
 
 ///|
-pub async fn[Value, Failure] client_describe_result(
-  ports : ClientResultDescriptionPorts[Value, Failure],
+pub async fn[Value, Failure] client_read_result(
+  ports : ClientResultReadPorts[Value, Failure],
 ) -> Result[Value, Failure] {
   if (ports.live)() is Err(cause) {
     return Err(cause)
@@ -89,7 +89,7 @@ pub async fn[Value, Failure] client_describe_result(
   if (ports.begin)() is Err(cause) {
     return Err(cause)
   }
-  let result = (ports.describe)()
+  let result = (ports.read)()
   let failure = match result {
     Ok(_) => None
     Err(cause) => Some(cause)

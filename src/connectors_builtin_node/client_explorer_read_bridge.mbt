@@ -170,7 +170,7 @@ pub fn client_node_describe_result(
   close : (@node_journal.HostError) -> Unit,
 ) -> @js_async.Promise[@node_journal.HostOperationOutcome] {
   @js_async.Promise::from_async(() => {
-    let ports : @publication_host.ClientResultDescriptionPorts[
+    let ports : @publication_host.ClientResultReadPorts[
       ExplorerHostValue,
       @node_journal.HostError,
     ] = {
@@ -181,7 +181,7 @@ pub fn client_node_describe_result(
         )
       },
       begin: () => @node_journal.attempt(begin),
-      describe: () => {
+      read: () => {
         @node_journal.attempt(() => {
           let wire = read()
           live()
@@ -195,7 +195,7 @@ pub fn client_node_describe_result(
       },
       denied: () => @node_journal.coded_error("ResultAccessDenied"),
     }
-    match @publication_host.client_describe_result(ports) {
+    match @publication_host.client_read_result(ports) {
       Ok(value) => explorer_host_success(value)
       Err(cause) => @node_journal.operation_failure(cause)
     }

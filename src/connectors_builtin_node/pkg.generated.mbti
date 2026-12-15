@@ -593,6 +593,8 @@ pub fn client_keep_node_query_generation(NodeQueryStatus, () -> Unit) -> Unit
 
 pub fn client_keep_node_query_reader(NodeQueryStatus, NodeQueryReader) -> Unit
 
+pub fn client_keep_node_values_result_delivery_cleanup(ExplorerHostValue, (() -> @js_async.Promise[Bool])?) -> ExplorerHostValue
+
 pub fn client_launch_node_approved_effect(NodeApprovedResumeSettlement, () -> NodeApprovedResumeSettlement) -> NodeApprovedResumeSettlement
 
 pub fn client_list_node_direct_model_recovery(@journal.Journal, String, String, String, Int32) -> Result[ClientNodeDirectModelRecoveryPage, @journal.HostError]
@@ -696,6 +698,8 @@ pub fn client_node_checkpoint_retry_at(Double, Double, Double) -> Double
 pub fn client_node_cleanup_managed_compute_preparation(NodeManagedComputeOriginal, NodeManagedComputePreparationCleanupPorts) -> Unit
 
 pub fn client_node_close_managed_run_inventory(NodeManagedComputeOriginal, NodeManagedComputeShutdownPorts) -> @js_async.Promise[Unit]
+
+pub fn client_node_close_values_result_delivery_reader(ExplorerHostValue) -> @js_async.Promise[Unit]
 
 pub fn client_node_collect_installed_compute_quote_inputs(FixedArray[NodeInstalledCapacityValue]) -> NodeInstalledComputeQuoteInputs
 
@@ -867,6 +871,8 @@ pub fn client_node_run_decider_subject(@run_publication_host.ClientRequestIdenti
 
 pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
 
+pub fn client_node_run_values_result_delivery(ExplorerHostValue, ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue) -> Unit, Int32, (ExplorerHostValue, () -> Int32, ((Int32) -> Int32) -> Int32, (() -> Int32) -> Bool) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue, @journal.HostError) -> Unit) -> @js_async.Promise[ExplorerHostValue]
+
 pub fn client_node_saved_effect_observation_sources(@run_publication_host.ClientLocalSavedRunOriginal, Int32, NodeSavedEffectObservationAuthorize, Bool) -> FixedArray[NodeSavedEffectObservationSource]
 
 pub fn client_node_saved_run_lookup_unknown(@journal.HostError) -> @journal.HostError
@@ -960,6 +966,8 @@ pub fn client_node_values_ready_successor(@run_publication_host.ClientLocalNodeV
 pub fn client_node_values_reference_read_action(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, String) -> String
 
 pub fn client_node_values_reference_submission_action(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, Bool) -> String
+
+pub fn client_node_values_result_delivery_chunk((Bytes) -> @js_async.Promise[ExplorerHostValue]) -> (Bytes) -> @js_async.Promise[Unit]
 
 pub fn client_node_values_submission_current(Bool, () -> Bool, () -> Bool) -> () -> Bool
 

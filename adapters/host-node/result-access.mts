@@ -37,10 +37,6 @@ const exactKeys = (value: unknown, keys: readonly string[]) => value !== null &&
   typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
 
-function denyResultAccess(): never {
-  throw Object.assign(new Error('ResultAccessDenied'), {code: 'ResultAccessDenied'});
-}
-
 export {deliverAuthorizedResult, describeAuthorizedResult, inspectAuthorizedDeliveryAttempt,
   installResultAccessAuthority};
 
@@ -131,8 +127,25 @@ export function installNodeValuesResultDescription({describe, read, authorizatio
   };
 }
 
-export function installNodeValuesResultDelivery({publication, authorization, now, prepareReader,
+type SavedDeliveryRequest = Parameters<NodeResultDelivery>[0];
+type SavedDeliverySignal = Parameters<NodeResultDelivery>[2];
+type RunSavedDelivery = (input: SavedDeliveryRequest, signal: SavedDeliverySignal,
+  authorize: (request: SavedDeliveryRequest) => Promise<boolean>, begin: (request: SavedDeliveryRequest) => void,
+  initialWindow: number, deliver: (request: SavedDeliveryRequest, window: () => number,
+    resize: (prepare: (previous: number) => number) => number, funded: (fund: () => number) => boolean) => Promise<unknown>,
+  close: (request: SavedDeliveryRequest, failure: unknown) => void) => Promise<unknown>;
+
+type ResultPayloadOffer = Parameters<ReturnType<Parameters<Publication['deliverSavedResult']>[3]['open']>['receive']>[0];
+type NodeValuesResultDeliveryRuntime = Readonly<{
+  clientNodeRunValuesResultDelivery: RunSavedDelivery;
+  clientNodeValuesResultDeliveryChunk(offer: ResultPayloadOffer): Parameters<PayloadReader['start']>[2];
+  clientNodeCloseValuesResultDeliveryReader(reader: PayloadReader): Promise<void>;
+  clientKeepNodeValuesResultDeliveryCleanup(error: ResultDeliveryError, retry?: () => Promise<boolean>): ResultDeliveryError;
+}>;
+
+export function installNodeValuesResultDelivery({runtime, publication, authorization, now, prepareReader,
   workspace, limits, frameLimits, payloadLimits}: Readonly<{
+  runtime: NodeValuesResultDeliveryRuntime;
   publication: Pick<Publication, 'deliverSavedResult'>;
   authorization: ResultAuthorization;
   now(): string;
@@ -142,54 +155,33 @@ export function installNodeValuesResultDelivery({publication, authorization, now
   frameLimits: FrameLimits;
   payloadLimits: Parameters<PayloadReader['start']>[1];
 }>): NodeResultDelivery {
-  return async (input, sink, signal) => {
-    const request = Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})});
-    signal?.throwIfAborted();
-    let allowed: boolean;
-    try { allowed = await authorization.result(request, request); }
-    catch { return denyResultAccess(); }
-    if (!allowed) return denyResultAccess();
-    signal?.throwIfAborted();
-    workspace.begin(request);
-    let failure: unknown;
-    let window = payloadLimits.windowBytes;
-    const checkCancellation = (): undefined => { signal?.throwIfAborted(); };
-    try {
+  return (input, sink, signal) => runtime.clientNodeRunValuesResultDelivery(input, signal,
+    request => authorization.result(request, request), request => workspace.begin(request),
+    payloadLimits.windowBytes, async (request, window, resize, funded) => {
+      const checkCancellation = (): undefined => { signal?.throwIfAborted(); };
       const fund = bindNodeJournalReadFunding(workspace, request, workspace.deliveryJournalFunding(request));
       return await publication.deliverSavedResult(request.indexKey, fund, {
         attemptId: request.attemptId, resultName: request.resultName, format: request.format,
         principal: request.principalId, purpose: request.purpose, maxBytes: limits.maxWireBytes,
-        maxRowBytes: frameLimits.maxRowBytes, maxChunkBytes: window,
+        maxRowBytes: frameLimits.maxRowBytes, maxChunkBytes: window(),
       }, {
         prepare(payloadBytes, rowCount, resultSchemaWire, resultFields) {
           workspace.metadataFinish(request, true);
-          window = workspace.prepare(request, {payloadBytes: Number(payloadBytes), rowCount: Number(rowCount),
-            resultSchemaWire, resultFields}, limits, frameLimits, window);
-          return window;
+          return resize(previous => workspace.prepare(request, {
+            payloadBytes: Number(payloadBytes), rowCount: Number(rowCount), resultSchemaWire, resultFields,
+          }, limits, frameLimits, previous));
         },
         retain(serializer) { workspace.serializer(request, serializer); },
         open(payload) {
           const reader = prepareReader(checkCancellation);
           return {checkCancellation,
-            fundFrame(units) { return workspace.row(request, units).window === window; },
+            fundFrame(units) { return funded(() => workspace.row(request, units).window); },
             fundRows(rows) { workspace.rows(request, rows); },
-            async receive(offer) {
-              await reader.start(payload, {...payloadLimits, windowBytes: window}, async chunk => {
-                const refusal = await offer(chunk);
-                if (refusal !== undefined) throw refusal.cause;
-              }, signal);
+            receive(offer) {
+              return reader.start(payload, {...payloadLimits, windowBytes: window()},
+                runtime.clientNodeValuesResultDeliveryChunk(offer), signal).then(() => undefined);
             },
-            async close() {
-              let closed = false, closeFailure: unknown;
-              try { closed = await reader.close(); }
-              catch (cause) { closeFailure = cause; }
-              if (!closed) throw Object.assign(new Error('PublicationStoreCleanupPending', {
-                cause: closeFailure,
-              }), {code: 'PublicationStoreCleanupPending', cleanupPending: true, cleanupHandle: Object.freeze({
-                status: reader.status,
-                async retry() { await reader.close(); return reader.status(); },
-              })});
-            },
+            close: () => runtime.clientNodeCloseValuesResultDeliveryReader(reader),
           };
         },
         releaseOutput() { workspace.metadataFinish(request); },
@@ -202,20 +194,11 @@ export function installNodeValuesResultDelivery({publication, authorization, now
         cancelled() { return signal?.aborted === true; },
         cancelledError() { return signal?.reason ?? new DOMException('The read was cancelled', 'AbortError'); },
         cleanupError(primary, cleanup, retry) {
-          const error = Object.assign(new ResultDeliveryError('ResultDeliveryFailed', primary),
-            {cleanupErrors: Object.freeze([cleanup])});
-          if (retry === undefined) return error;
-          let pending = true;
-          return Object.assign(error, {cleanupPending: true, cleanupHandle: Object.freeze({
-            status: () => Object.freeze({pending}),
-            async retry() {
-              if (pending) pending = !await retry();
-              return Object.freeze({pending});
-            },
-          })});
+          return runtime.clientKeepNodeValuesResultDeliveryCleanup(
+            Object.assign(new ResultDeliveryError('ResultDeliveryFailed', primary), {
+              cleanupErrors: Object.freeze([cleanup]),
+            }), retry);
         },
       }, now);
-    } catch (cause) { failure = cause; throw cause; }
-    finally { workspace.close(request, failure, true); }
-  };
+    }, (request, failure) => workspace.close(request, failure, true));
 }

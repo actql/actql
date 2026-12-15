@@ -29,7 +29,7 @@ extern "js" fn node_delivery_attempt_wire_bytes(wire : String) -> Int32 = "wire 
 extern "js" fn decode_node_delivery_attempt(wire : String) -> ExplorerHostValue = "wire => JSON.parse(wire)"
 
 ///|
-extern "js" fn complete_node_delivery_attempt(
+extern "js" fn complete_node_result_read(
   pending : @js_async.Promise[
     Result[ExplorerHostValue, @node_journal.HostError],
   ],
@@ -37,7 +37,7 @@ extern "js" fn complete_node_delivery_attempt(
 ) -> @js_async.Promise[ExplorerHostValue] = "(pending, complete) => pending.then(complete)"
 
 ///|
-extern "js" fn refuse_node_delivery_attempt(
+extern "js" fn refuse_node_result_read(
   cause : @node_journal.HostError,
 ) -> ExplorerHostValue = "cause => { throw cause; }"
 
@@ -60,7 +60,7 @@ pub fn client_node_inspect_values_delivery_attempt(
       }
     }
     let denied = () => @node_journal.coded_error("ResultAccessDenied")
-    let ports : @publication_host.ClientResultDescriptionPorts[
+    let ports : @publication_host.ClientResultReadPorts[
       ExplorerHostValue,
       @node_journal.HostError,
     ] = {
@@ -72,7 +72,7 @@ pub fn client_node_inspect_values_delivery_attempt(
         )
       },
       begin: () => @node_journal.attempt(begin),
-      describe: () => {
+      read: () => {
         guard facts.val is Some(original) else { return Err(denied()) }
         @node_journal.attempt(() => {
           let wire = read(node_delivery_attempt_original(original), () => {
@@ -90,12 +90,12 @@ pub fn client_node_inspect_values_delivery_attempt(
       },
       denied,
     }
-    @publication_host.client_describe_result(ports)
+    @publication_host.client_read_result(ports)
   })
-  complete_node_delivery_attempt(pending, result => {
+  complete_node_result_read(pending, result => {
     match result {
       Ok(value) => value
-      Err(cause) => refuse_node_delivery_attempt(cause)
+      Err(cause) => refuse_node_result_read(cause)
     }
   })
 }
