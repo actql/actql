@@ -59,8 +59,9 @@ type Runtime = Readonly<{
   clientPrepareNodeValuesFirstWrite(admitted: object, installedPolicy: object, retention: object,
     publication: NodeValuesPublicationBinding, maxRecords: number,
     read: ReadBody, header: ReadHeader, fundConstruction: FundConstruction, current: () => boolean,
-    inferMaterials?: object, capturedTaskMaterials?: object, explanationFacts?: string,
-    sourceOriginals?: SourceAcquisitionOriginals['originals'], legacySourceInventory?: string): unknown;
+    inferMaterials: object | undefined, capturedTaskMaterials: object | undefined, explanationFacts: string | undefined,
+    sourceOriginals: SourceAcquisitionOriginals['originals'] | undefined, legacySourceInventory: string | undefined,
+    preparationRefused: (code: string) => void): unknown;
   clientVisitNodeValuesFirstWriteStorage(plan: object, ...callbacks: Parameters<VisitStorage>): boolean;
   clientConfirmNodeValuesFirstWrite(plan: object, referenceWire: string, scope: string,
     withAuthentication: (use: (authenticate: Authenticate) => Result) => Result,
@@ -100,6 +101,7 @@ type Admission = Originals & Readonly<{
   explanationFacts?: string;
   sourceOriginals?: SourceAcquisitionOriginals;
   terminalRun?: object;
+  observeUnadmittedPreparationFailure?(error: unknown): never;
 }>;
 
 function rawOriginal(outcome: unknown): object & {then?: never} {
@@ -199,6 +201,7 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
     };
     let staged: object | undefined;
     let rollbackAcknowledged = false;
+    let preparationRefusal: Error | undefined;
     try {
       store.writeStamped(rows => {
         const read = currentBody(rows, fundBody);
@@ -210,10 +213,16 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
             use(original.custody, original.authenticate)),
           read, fundDecode, authorized, infer?.original, input.compiledPlanView, input.terminalRun,
           capturedTask?.original));
-        const plan = rawOriginal(runtime.clientPrepareNodeValuesFirstWrite(admitted, input.installedPolicy.original, input.retention,
+        let refusalCode: string | undefined;
+        const prepared = runtime.clientPrepareNodeValuesFirstWrite(admitted, input.installedPolicy.original, input.retention,
           input.selectPublicationBinding(input.definition), maxRecords, read, currentHeader(rows), fundConstruction, authorized,
           infer?.material, capturedTask?.material, input.explanationFacts, input.sourceOriginals?.originals,
-          input.sourceOriginals?.legacyInventory));
+          input.sourceOriginals?.legacyInventory, code => { refusalCode = code; });
+        if (refusalCode !== undefined) {
+          preparationRefusal = Object.assign(new Error(refusalCode, {cause: runtimeField(prepared, 0)}), {code: refusalCode});
+          throw preparationRefusal;
+        }
+        const plan = rawOriginal(prepared);
         stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
           runtime.clientVisitNodeValuesFirstWriteStorage(plan, guard, mutation));
         if (!authorized()) throw new Error('ClientNodeValuesCurrentRefused');
@@ -224,6 +233,9 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
         return undefined;
       });
     } catch (primary) {
+      if (rollbackAcknowledged && preparationRefusal !== undefined && primary === preparationRefusal) {
+        input.observeUnadmittedPreparationFailure?.(primary);
+      }
       const plan = staged;
       if (plan === undefined || rollbackAcknowledged) throw primary;
       try {

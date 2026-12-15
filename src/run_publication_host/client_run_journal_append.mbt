@@ -28,6 +28,7 @@ pub(all) enum ClientRunJournalAppendIssue[E] {
   ForeignRun
   RequestCancelled
   CapacityExceeded
+  ObservationCapacityExceeded
   InvalidOriginal
   Encoding(ClientJournalEncodingIssue)
 }
@@ -1187,9 +1188,11 @@ fn[E] encode_client_run_journal_append_with_policy(
       }
       let encoded = match before_observation_write {
         None =>
-          original
-          .wire()
-          .map_err(_ => ClientRunJournalAppendIssue::InvalidOriginal)
+          write_portable_client_run_observation_originals(
+            original,
+            ClientRunJournalAppendIssue::InvalidOriginal,
+            ObservationCapacityExceeded,
+          )
         Some(fund) =>
           write_run_observation_originals(
             original,
