@@ -280,6 +280,8 @@ pub fn client_confirm_node_values_ready_write(@run_publication_host.ClientLocalN
 
 pub fn client_copy_node_values_result_payload(ClientNodeValuesResultPayload, NodeResultPayloadWriter) -> Result[Bool, ClientNodeValuesResultPayloadIssue]
 
+pub fn client_create_node_keyed_inventory_batch() -> NodeKeyedInventoryBatch
+
 pub fn client_credential_http_admission(String, String, Bool, Double, Double, Bool, Double, String, () -> FixedArray[FixedArray[String]]) -> String
 
 pub fn client_credential_http_draft_body(String, Bool, Bool) -> String
@@ -6666,6 +6668,8 @@ pub fn client_restore_journal_saved_run_state(@run_publication_host.ClientLocalS
 
 pub fn client_restore_node_approved_effect(@run_publication_host.ClientEffectResumeSubmission, String, Bool, NodeEffectResumeReference, NodeEffectPreparationRetirement?, NodeEffectResumeRestorePorts) -> @js_async.Promise[NodeEffectResumedPreparation]
 
+pub fn client_restore_node_keyed_inventory_batch(NodeKeyedInventoryBatch, NodeKeyedRecoveryInventory, NodeKeyedRecoveryInventory, String, Double, NodeKeyedInventoryPorts) -> @js_async.Promise[NodeKeyedRecoveryConfirmation]
+
 pub fn client_restore_node_model_call(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Int32, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue?) -> Result[ClientNodeRestoredModelCall?, @journal.HostError]
 
 pub fn client_restore_node_values_start(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientSourceAcquisitionOriginals?, @run_publication.PublicationContract?, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (Int32, Int32, Int32) -> Bool, () -> Bool, Bool) -> Result[((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), ClientNodeValuesPublication), String]
@@ -10060,6 +10064,26 @@ pub(all) struct NodeKeyedContentRecoveryPorts {
   verify_source : () -> @js_async.Promise[Unit]
   receive : (NodeKeyedRecoveryBinding, () -> Bool, () -> NodeKeyedRecoveryFrame, () -> @js_async.Promise[Unit]) -> NodeKeyedRecoveryFrame
   restore_inventory : (NodeKeyedRecoveryFrame, NodeKeyedRecoveryInventory, () -> @js_async.Promise[NodeKeyedRecoveryConfirmation]) -> @js_async.Promise[Unit]
+}
+
+pub struct NodeKeyedInventoryBatch {
+  // private fields
+}
+pub fn NodeKeyedInventoryBatch::client_node_keyed_inventory_pending(Self) -> @js_async.Promise[NodeKeyedRecoveryConfirmation]
+pub fn NodeKeyedInventoryBatch::client_node_keyed_inventory_ready(Self) -> Bool
+
+pub(all) struct NodeKeyedInventoryPorts {
+  inventory_growing : Bool
+  cleaned : Bool
+  cleanup_active : Bool
+  entry_active : Bool
+  existing_count : () -> Double
+  existing_units : () -> Int64
+  reserve : (Double, Int64) -> Unit
+  clear_inventory : () -> Unit
+  assert_not_aborted : () -> Unit
+  live : () -> Bool
+  recover_entry : (String, String, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
 }
 
 type NodeKeyedJournalUsage
