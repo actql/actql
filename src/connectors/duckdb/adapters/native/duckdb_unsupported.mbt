@@ -159,3 +159,38 @@ pub fn Database::close(_self : Database) -> Unit {
 fn retain_native_import() -> Unit {
   ignore(@utf8.encode(""))
 }
+
+///|
+type NumericAppender
+
+///|
+pub fn Database::numeric_vector_size(_self : Database) -> Int32 {
+  0
+}
+
+///|
+pub fn Database::open_numeric_appender(
+  _self : Database,
+  _table : String,
+  _columns : Int32,
+) -> Result[NumericAppender, NativeDuckDBIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NumericAppender::append_columns(
+  _self : NumericAppender,
+  _values : FixedArray[Double],
+  _valid : FixedArray[UInt64],
+  _stride : Int32,
+  _rows : Int32,
+) -> Result[Unit, NativeDuckDBIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NumericAppender::close(
+  _self : NumericAppender,
+) -> Result[Unit, NativeDuckDBIssue] {
+  Err(UnsupportedTarget)
+}

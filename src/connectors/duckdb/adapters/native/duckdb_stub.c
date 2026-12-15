@@ -1642,3 +1642,198 @@ void actql_native_duckdb_close_database(
 ) {
   actql_native_duckdb_database_close(database);
 }
+
+/* Physical vectors are borrowed only during a C call. MoonBit supplies the
+ * admitted column values, validity bits, stride and populated row count. */
+typedef struct {
+  actql_native_duckdb_database *database;
+  duckdb_appender appender;
+  duckdb_data_chunk chunk;
+  idx_t columns;
+  idx_t capacity;
+  int32_t status;
+  char *error;
+  bool counted;
+  duckdb_state (*create_appender)(duckdb_connection, const char *, const char *, duckdb_appender *);
+  idx_t (*column_count)(duckdb_appender);
+  const char *(*appender_error)(duckdb_appender);
+  duckdb_state (*flush)(duckdb_appender);
+  duckdb_state (*destroy)(duckdb_appender *);
+  duckdb_state (*append_chunk)(duckdb_appender, duckdb_data_chunk);
+  duckdb_logical_type (*create_type)(duckdb_type);
+  duckdb_data_chunk (*create_chunk)(duckdb_logical_type *, idx_t);
+  void (*set_size)(duckdb_data_chunk, idx_t);
+  void (*reset_chunk)(duckdb_data_chunk);
+  void (*ensure_validity)(duckdb_vector);
+} actql_duckdb_numeric_appender;
+
+static void actql_duckdb_numeric_refuse(
+  actql_duckdb_numeric_appender *writer, int32_t status, const char *message
+) {
+  if (writer->status == 0) {
+    writer->status = status;
+    actql_replace_error(&writer->error, message);
+  }
+}
+
+static bool actql_duckdb_numeric_ready(actql_duckdb_numeric_appender *writer) {
+  if (!writer->counted || !writer->database->accepting) {
+    actql_duckdb_numeric_refuse(writer, 3, "DuckDB appender is closed");
+  }
+  return writer->status == 0;
+}
+
+int32_t actql_duckdb_numeric_appender_close(actql_duckdb_numeric_appender *writer) {
+  actql_native_duckdb_database *database = writer->database;
+  if (writer->chunk != NULL) {
+    database->library->destroy_data_chunk(&writer->chunk);
+  }
+  if (writer->appender != NULL) {
+    if (writer->counted && actql_duckdb_numeric_ready(writer) &&
+        writer->flush(writer->appender) != DuckDBSuccess) {
+      actql_duckdb_numeric_refuse(writer, 1, writer->appender_error(writer->appender));
+    }
+    if (writer->destroy(&writer->appender) != DuckDBSuccess) {
+      actql_duckdb_numeric_refuse(writer, 1, "DuckDB appender destroy failed");
+    }
+  }
+  if (writer->counted) {
+    writer->counted = false;
+    database->active_queries--;
+    if (!database->accepting) actql_native_duckdb_database_close(database);
+  }
+  return writer->status == 0;
+}
+
+static void actql_duckdb_numeric_appender_finalize(void *value) {
+  actql_duckdb_numeric_appender *writer = value;
+  actql_duckdb_numeric_appender_close(writer);
+  free(writer->error);
+  moonbit_decref(writer->database);
+}
+
+int32_t actql_duckdb_numeric_vector_size(actql_native_duckdb_database *database) {
+  if (!database->opened || !database->accepting) return 0;
+  idx_t (*vector_size)(void) = dlsym(database->library->dynamic_library, "duckdb_vector_size");
+  idx_t capacity = vector_size == NULL ? 0 : vector_size();
+  return capacity <= INT32_MAX ? (int32_t)capacity : 0;
+}
+
+#define ACTQL_APPENDER_SYMBOL(writer, field, name) \
+  ((*(void **)(&(writer)->field) = dlsym( \
+      (writer)->database->library->dynamic_library, (name))) != NULL)
+
+actql_duckdb_numeric_appender *actql_duckdb_numeric_appender_open(
+  actql_native_duckdb_database *database, moonbit_bytes_t table,
+  int32_t length, int32_t columns
+) {
+  actql_duckdb_numeric_appender *writer = moonbit_make_external_object(
+    actql_duckdb_numeric_appender_finalize, sizeof(*writer));
+  memset(writer, 0, sizeof(*writer));
+  moonbit_incref(database);
+  writer->database = database;
+  if (!database->opened || !database->accepting || !database->transaction_open ||
+      database->active_queries != 0) {
+    actql_duckdb_numeric_refuse(writer, 3, "DuckDB appender requires an idle transaction");
+    return writer;
+  }
+  writer->capacity = actql_duckdb_numeric_vector_size(database);
+  if (columns < 1 || writer->capacity == 0 || length < 1 ||
+      length > Moonbit_array_length(table) || memchr(table, '\0', (size_t)length) != NULL) {
+    actql_duckdb_numeric_refuse(writer, 1, "Invalid DuckDB appender shape");
+    return writer;
+  }
+  if (!ACTQL_APPENDER_SYMBOL(writer, create_appender, "duckdb_appender_create") ||
+      !ACTQL_APPENDER_SYMBOL(writer, column_count, "duckdb_appender_column_count") ||
+      !ACTQL_APPENDER_SYMBOL(writer, appender_error, "duckdb_appender_error") ||
+      !ACTQL_APPENDER_SYMBOL(writer, flush, "duckdb_appender_flush") ||
+      !ACTQL_APPENDER_SYMBOL(writer, destroy, "duckdb_appender_destroy") ||
+      !ACTQL_APPENDER_SYMBOL(writer, append_chunk, "duckdb_append_data_chunk") ||
+      !ACTQL_APPENDER_SYMBOL(writer, create_type, "duckdb_create_logical_type") ||
+      !ACTQL_APPENDER_SYMBOL(writer, create_chunk, "duckdb_create_data_chunk") ||
+      !ACTQL_APPENDER_SYMBOL(writer, set_size, "duckdb_data_chunk_set_size") ||
+      !ACTQL_APPENDER_SYMBOL(writer, reset_chunk, "duckdb_data_chunk_reset") ||
+      !ACTQL_APPENDER_SYMBOL(writer, ensure_validity, "duckdb_vector_ensure_validity_writable")) {
+    actql_duckdb_numeric_refuse(writer, 1, "DuckDB appender symbols are unavailable");
+    return writer;
+  }
+  char *name = actql_copy_text(table, length);
+  if (name == NULL) {
+    actql_duckdb_numeric_refuse(writer, 2, "DuckDB appender name allocation failed");
+    return writer;
+  }
+  duckdb_state opened = writer->create_appender(database->connection, NULL, name, &writer->appender);
+  free(name);
+  if (opened != DuckDBSuccess || writer->appender == NULL) {
+    actql_duckdb_numeric_refuse(writer, 1, writer->appender == NULL ?
+      "DuckDB appender creation failed" : writer->appender_error(writer->appender));
+  } else if (writer->column_count(writer->appender) != (idx_t)columns) {
+    actql_duckdb_numeric_refuse(writer, 1, "DuckDB appender column count differs");
+  } else {
+    duckdb_logical_type type = writer->create_type(DUCKDB_TYPE_DOUBLE);
+    duckdb_logical_type *types = calloc((size_t)columns, sizeof(*types));
+    if (type != NULL && types != NULL) {
+      for (int32_t i = 0; i < columns; i++) types[i] = type;
+      writer->chunk = writer->create_chunk(types, (idx_t)columns);
+    }
+    free(types);
+    if (type != NULL) database->library->destroy_logical_type(&type);
+    if (writer->chunk == NULL) {
+      actql_duckdb_numeric_refuse(writer, 2, "DuckDB data chunk allocation failed");
+    }
+  }
+  if (writer->status == 0) {
+    writer->columns = (idx_t)columns;
+    writer->counted = true;
+    database->active_queries++;
+  } else {
+    actql_duckdb_numeric_appender_close(writer);
+  }
+  return writer;
+}
+
+int32_t actql_duckdb_numeric_appender_append(
+  actql_duckdb_numeric_appender *writer, const double *values,
+  const uint64_t *validity, int32_t stride, int32_t rows
+) {
+  if (!actql_duckdb_numeric_ready(writer)) return false;
+  if (rows < 1 || stride < rows || (idx_t)stride > writer->capacity) {
+    actql_duckdb_numeric_refuse(writer, 1, "Invalid DuckDB chunk row count");
+    return false;
+  }
+  const idx_t mask_stride = ((idx_t)stride + 63) / 64;
+  const idx_t mask_words = ((idx_t)rows + 63) / 64;
+  if ((idx_t)Moonbit_array_length(values) / (idx_t)stride != writer->columns ||
+      (idx_t)Moonbit_array_length(validity) / mask_stride != writer->columns) {
+    actql_duckdb_numeric_refuse(writer, 1, "Invalid DuckDB chunk backing");
+    return false;
+  }
+  actql_native_duckdb_library *library = writer->database->library;
+  for (idx_t column = 0; column < writer->columns; column++) {
+    duckdb_vector vector = library->data_chunk_get_vector(writer->chunk, column);
+    writer->ensure_validity(vector);
+    void *data = library->vector_get_data(vector);
+    uint64_t *valid = library->vector_get_validity(vector);
+    if (data == NULL || valid == NULL) {
+      actql_duckdb_numeric_refuse(writer, 2, "DuckDB vector allocation failed");
+      return false;
+    }
+    memcpy(data, values + column * (idx_t)stride, (size_t)rows * sizeof(*values));
+    memcpy(valid, validity + column * mask_stride, (size_t)mask_words * sizeof(*valid));
+  }
+  writer->set_size(writer->chunk, (idx_t)rows);
+  if (writer->append_chunk(writer->appender, writer->chunk) != DuckDBSuccess) {
+    actql_duckdb_numeric_refuse(writer, 1, writer->appender_error(writer->appender));
+    return false;
+  }
+  writer->reset_chunk(writer->chunk);
+  return true;
+}
+
+int32_t actql_duckdb_numeric_appender_status(actql_duckdb_numeric_appender *writer) {
+  return writer->status;
+}
+
+moonbit_bytes_t actql_duckdb_numeric_appender_error(actql_duckdb_numeric_appender *writer) {
+  return actql_copy_bytes(writer->error);
+}
