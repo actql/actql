@@ -1,65 +1,41 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {parse} from 'acorn';
 import {installModelProviders} from './installed-model.mjs';
+import {
+  clientNodeRouteModelOccurrences,
+  clientNodeSelectModelGroup,
+} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
-const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-const nodes = [];
-function collect(node) {
-  if (node === null || typeof node !== 'object') return;
-  nodes.push(node);
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(collect);
-    else if (value !== null && typeof value === 'object') collect(value);
-  }
-}
-collect(ast);
-const request = nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'requestOf');
-const choice = request.init.body.body.find(node => node.type === 'IfStatement' &&
-  node.test.left?.object?.name === 'occurrences' && node.alternate?.type === 'ExpressionStatement');
-assert.equal(choice.alternate.expression.callee.name, 'prepareInferSelection');
-const shared = nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'prepareComposedInferSelection');
-assert(shared);
-const argument = choice.alternate.expression.arguments[1];
-const select = new Function('occurrences', 'keyedAcquisition', 'moon', 'preparedProgram',
-  `return (${source.slice(argument.start, argument.end)});`);
-
-// Actual authored call expression with explicit opaque stand-ins. These
-// controls prove routing only, not Common Model or operational admission.
 test('a single composed INFER occurrence retains its original identity after two Sources', () => {
-  const occurrence = Object.freeze({}), prepared = Object.freeze({});
-  const moon = {clientProgramSerializationOccurrences(value) {
-    assert.strictEqual(value, prepared); return [];
-  }};
-  assert.strictEqual(select([occurrence], undefined, moon, prepared), occurrence);
+  const occurrence = Object.freeze({});
+  let selected = 0;
+  clientNodeRouteModelOccurrences([occurrence], actual => {
+    assert.strictEqual(actual, occurrence);
+    selected++;
+  }, () => assert.fail('One occurrence cannot select a group'));
+  assert.equal(selected, 1);
 });
 
 test('the absence of an INFER occurrence stays absent instead of inventing a Model selection', () => {
-  const moon = {clientProgramSerializationOccurrences: () => []};
-  assert.equal(select([], undefined, moon, {}), undefined);
+  clientNodeRouteModelOccurrences([], () => assert.fail('No Model occurrence'),
+    () => assert.fail('No Model group'));
 });
 
-// The original registration snapshot is shared by both authored Task
-// selections. This is a caller identity check, not Core quantity admission.
 function selectGroup(selections) {
-  const prepared = {}, occurrences = selections.map(() => ({})), held = new WeakMap();
-  const createShared = Function('inferSelections', 'prepareInferSelection', 'prepareSubmit',
-    'return (' + source.slice(shared.init.start, shared.init.end) + ');');
-  let selected = 0;
-  const prepare = (actual, occurrence, retain = true) => {
-    assert.equal(actual, prepared); assert.equal(occurrence, occurrences[selected]);
-    const value = selections[selected++];
-    if (retain) held.set(prepared, value);
-    return value;
-  };
-  const sharedSelection = createShared(held, prepare, {originalInferRun: () => undefined});
-  const choose = Function('occurrences', 'preparedProgram', 'inferSelections',
-    'modelCoordinates', 'prepareInferSelection', 'prepareComposedInferSelection', source.slice(choice.start, choice.end));
-  choose(occurrences, prepared, held, undefined, prepare, sharedSelection);
+  let selected = 0, result;
+  const occurrences = selections.map(() => ({}));
+  clientNodeRouteModelOccurrences(occurrences, actual => {
+    assert.strictEqual(actual, occurrences[selected]);
+    result = selections[selected++];
+  }, actual => {
+    assert.strictEqual(actual, occurrences);
+    result = clientNodeSelectModelGroup(undefined, actual, undefined, occurrence => {
+      assert.strictEqual(occurrence, occurrences[selected]);
+      return selections[selected++];
+    }, () => undefined);
+  });
   assert.equal(selected, selections.length);
-  return held.get(prepared);
+  return result;
 }
 function installedQuantities() {
   const entry = {providerId: 'models/packed', invoke() {assert.fail('No Model dispatch');},

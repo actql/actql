@@ -86,6 +86,7 @@ import {
   "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/decode_scalar" @scalar,
   "actql/actql/sha256" @sha,
+  "actql/actql/connectors/mock/effect" @mock_effect,
   "moonbitlang/core/async",
   "actql/actql/execution_authorization" @authorization,
   "moonbitlang/core/debug",

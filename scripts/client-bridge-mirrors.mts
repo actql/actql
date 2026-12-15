@@ -66,6 +66,7 @@ export function checkRelaClientBridges(root: string, write = false) {
     'client_node_run_request_flights.mbt',
     'client_node_run_sample_view.mbt',
     'client_node_submission_work.mbt',
+    'client_node_model_preparation.mbt',
     'client_local_policy_clock_bridge.mbt',
     'client_native_snapshot_reader.mbt',
     'client_hubspot_effect_construction_bridge.mbt',

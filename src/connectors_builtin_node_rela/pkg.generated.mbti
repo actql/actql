@@ -3680,6 +3680,66 @@ pub fn local_managed_start(@actql/actql/connectors/local/driver.LocalManagedDisp
 
 pub fn local_registration(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @connector_sdk.CapabilityRegistration
 
+pub fn node_model_bind_prepared_read(NodeModelPreparationValue, NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> Bool, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_check_authority(Bool, () -> String) -> Unit
+
+pub fn node_model_compile(NodeModelPreparationValue, Bool, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_has_durable_preparation(Bool, Bool) -> Bool
+
+pub fn node_model_keep_selection(NodeModelPreparationValue, Bool, (NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue
+
+pub fn node_model_observe_egress(NodeModelPreparationValue, Bool, NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_physical_original_current(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> Bool
+
+pub fn node_model_prepare_durable_binding(Bool, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_live(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Int32, Bool, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit, (Bool, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_mock(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Int32, Bool, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_mock_dependency(Bool, () -> NodeModelPreparationValue, () -> Bool) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_mock_inputs(NodeModelPreparationValue, (NodeModelPreparationValue) -> @js_async.Promise[Unit], (NodeModelPreparationValue) -> Unit) -> @js_async.Promise[Unit]
+
+pub fn node_model_prepare_original_mock(NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_recovery(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> Unit, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit, (Bool, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue, () -> Int32, (Int32, NodeModelPreparationValue) -> Unit, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_retained_source(NodeModelPreparationValue, () -> String, () -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_reuses_selection(NodeModelPreparationValue, NodeModelPreparationValue, Bool, NodeModelPreparationValue) -> Bool
+
+pub fn node_model_route_occurrences(FixedArray[NodeModelPreparationValue], (NodeModelPreparationValue) -> Unit, (FixedArray[NodeModelPreparationValue]) -> Unit) -> Unit
+
+pub fn node_model_select_compute_route(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, Bool, Bool, NodeModelPreparationValue, NodeModelPreparationValue, () -> Bool, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> Int32, () -> Int32, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_execution(NodeModelPreparationValue, NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_group(NodeModelPreparationValue, FixedArray[NodeModelPreparationValue], NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_mock_route(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, Bool, Bool, () -> Bool, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, (NodeModelPreparationValue, Int32) -> NodeModelPreparationValue, (NodeModelPreparationValue, Int32) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_original_compilation(NodeModelPreparationValue, NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, Bool, (NodeModelPreparationValue, Int32) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_physical_original(NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_plan_graph(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_provider_admission(Bool, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> Unit) -> NodeModelPreparationValue
+
+pub fn node_model_select_structured_preflight(NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_select_task_reference(NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_trace_preparation(((String) -> Unit) -> NodeModelPreparationValue, (String, NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
+pub fn node_model_unavailable_restored_provider(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue) -> Bool
+
+pub fn node_model_with_step(NodeModelPreparationValue, (Int32) -> NodeModelPreparationValue) -> NodeModelPreparationValue
+
 pub fn physical_manifest_admit(String, String, String, String, Int32, Array[String], Array[Int64], Array[Int32], Int32, Int32, Int64) -> Array[String]
 
 pub fn physical_manifest_admit__js(String, String, String, String, Int32, FixedArray[String], FixedArray[Int64], FixedArray[Int32], Int32, Int32, Int64) -> FixedArray[String]
@@ -5712,6 +5772,8 @@ type NativeJsonValue
 pub type NodeCredentialHttpOutcome
 
 type NodeInspectProjection
+
+type NodeModelPreparationValue
 
 type NodeOwnerObservationControl
 
