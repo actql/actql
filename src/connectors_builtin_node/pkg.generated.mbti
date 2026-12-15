@@ -788,11 +788,7 @@ pub fn client_node_run_decider_subject(@run_publication_host.ClientRequestIdenti
 
 pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
 
-pub fn client_node_saved_effect_history(NodeSavedEffectStream, NodeSavedEffectPosition?, Int32, Int32) -> NodeSavedEffectHistoryReply
-
-pub fn client_node_saved_effect_inventory(@run_publication_host.ClientLocalSavedRunOriginal, Int32) -> NodeSavedEffectInventory
-
-pub fn client_node_saved_effect_snapshot(NodeSavedEffectStream) -> NodeSavedEffectSnapshot
+pub fn client_node_saved_effect_observation_sources(@run_publication_host.ClientLocalSavedRunOriginal, Int32, NodeSavedEffectObservationAuthorize, Bool) -> FixedArray[NodeSavedEffectObservationSource]
 
 pub fn client_node_saved_run_lookup_unknown(@journal.HostError) -> @journal.HostError
 
@@ -10775,36 +10771,11 @@ pub type NodeRunSampleData
 
 type NodeSavedDeliveryReply
 
-pub struct NodeSavedEffectHistoryEntry {
-  revision : Int32
-  entryCid : String
-  entryJson : String
-}
+#external
+pub type NodeSavedEffectObservationAuthorize
 
 #external
-pub type NodeSavedEffectHistoryReply
-
-pub struct NodeSavedEffectInventory {
-  streams : FixedArray[NodeSavedEffectStream]
-  limited : Bool
-}
-
-pub struct NodeSavedEffectPosition {
-  generation : String
-  revision : Int32
-  entryCid : String
-}
-
-pub struct NodeSavedEffectSnapshot {
-  revision : Int32
-  state : String
-}
-
-pub struct NodeSavedEffectStream {
-  scopeCid : String
-  streamCid : String
-  entries : Array[@effect_application.EffectLedgerEntry]
-}
+pub type NodeSavedEffectObservationSource
 
 #external
 pub type NodeSavedResultIO
