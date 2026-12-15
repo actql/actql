@@ -573,11 +573,17 @@ extern "js" fn throw_node_result_payload_error(
 pub fn client_copy_node_values_result_payload(
   value : ClientNodeValuesResultPayload,
   file : NodeResultPayloadWriter,
+  source_unavailable : (ClientNodeValuesResultPayloadIssue) -> Unit,
 ) -> Result[Bool, ClientNodeValuesResultPayloadIssue] {
   match
     @node_journal.attempt(() => {
       copy_node_values_result_payload_step(value, file)
     }) {
+    Ok(Err(issue)) if value.effect_source is Some(_) &&
+      issue is Replay(Output(Unavailable)) => {
+      source_unavailable(issue)
+      Err(issue)
+    }
     Ok(result) => result
     Err(cause) => {
       // Preserve thrown host failures from writing or from the producer.

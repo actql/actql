@@ -147,6 +147,7 @@ fn advance_admitted_output_state(
           frames: [],
           workspace: state.workspace,
           workspace_failed: false,
+          reference_unavailable: false,
         }
         if !push_stepped_measure(
             cursor,
