@@ -19,7 +19,11 @@ fn numeric_compute_import_stride(
     }
   }
   let capacity = database.numeric_vector_size()
-  let stride = Int32::min(1024, Int32::min(plan.rows, capacity))
+  let stride = numeric_compute_batch_stride(
+    plan.rows,
+    plan.max_batch_rows,
+    capacity,
+  )
   if stride <= 0 || plan.columns > 2147483647 / stride {
     return 0
   }
@@ -33,6 +37,15 @@ fn numeric_compute_import_stride(
   } else {
     stride
   }
+}
+
+///|
+fn numeric_compute_batch_stride(
+  rows : Int32,
+  max_batch_rows : Int32,
+  vector_rows : Int32,
+) -> Int32 {
+  Int32::min(Int32::min(1024, max_batch_rows), Int32::min(rows, vector_rows))
 }
 
 ///|

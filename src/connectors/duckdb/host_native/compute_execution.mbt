@@ -64,6 +64,7 @@ priv struct NativeComputeImportPlan {
   imported : @duckdb.FixedImport
   rows : Int32
   columns : Int32
+  max_batch_rows : Int32
   batch_rows : Int32
   batch_sql : String
   tail_rows : Int32
@@ -144,6 +145,7 @@ fn native_compute_import_plans(
         imported,
         rows,
         columns,
+        max_batch_rows: limits.max_batch_rows,
         batch_rows: 0,
         batch_sql: "",
         tail_rows: 0,
@@ -187,6 +189,7 @@ fn native_compute_import_plans(
       imported,
       rows,
       columns,
+      max_batch_rows: limits.max_batch_rows,
       batch_rows,
       batch_sql,
       tail_rows,
