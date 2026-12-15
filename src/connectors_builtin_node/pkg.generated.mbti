@@ -385,9 +385,13 @@ pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) ->
 
 pub fn client_drive_effect_send(JsEffectSendPorts) -> @js_async.Promise[JsEffectSendValue]
 
+pub fn client_drive_node_approved_effect_selection(ClientNodeEffectResumeSelection?, NodeApprovedEffectSelectionPorts) -> @js_async.Promise[NodeQueryValue]
+
 pub fn client_drive_node_direct_effect_batch(ClientNodeDirectEffectPrepared, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, ClientNodeEffectJournalAccess, Bool, () -> Bool, () -> Unit, () -> @js_async.Promise[JsEffectSendValue]) -> @js_async.Promise[Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue]]
 
 pub fn client_drive_node_direct_model_recovery(ClientNodeCheckpointClock, Int32, (String, Int32) -> ClientNodeDirectModelRecoveryPage, (String) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
+
+pub fn client_drive_node_effect_capture_retirement(ClientNodeEffectCaptureRetirementSelection?, (ClientNodeEffectCaptureRetirementSelection) -> @js_async.Promise[NodeEffectCaptureRetirementFiles]) -> @js_async.Promise[NodeQueryValue]
 
 pub fn client_drive_node_effect_dispatch_batch(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, ClientNodeEffectJournalAccess, () -> Int64, Bool, () -> @js_async.Promise[JsEffectSendValue]) -> @js_async.Promise[Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue]]
 
@@ -603,7 +607,7 @@ pub fn client_keep_node_query_reader(NodeQueryStatus, NodeQueryReader) -> Unit
 
 pub fn client_keep_node_values_result_delivery_cleanup(ExplorerHostValue, (() -> @js_async.Promise[Bool])?) -> ExplorerHostValue
 
-pub fn client_launch_node_approved_effect(NodeApprovedResumeSettlement, () -> NodeApprovedResumeSettlement) -> NodeApprovedResumeSettlement
+pub fn client_launch_node_approved_effect(NodeApprovedResumeSettlement, () -> NodeApprovedResumeSettlement, (NodeApprovedResumeSettlement) -> Unit) -> Unit
 
 pub fn client_list_node_direct_model_recovery(@journal.Journal, String, String, String, Int32) -> Result[ClientNodeDirectModelRecoveryPage, @journal.HostError]
 
@@ -743,8 +747,6 @@ pub fn client_node_effect_capture_model_journal_original(@run_publication_host.C
 
 pub fn client_node_effect_capture_original(ClientNodeValuesPhysicalClaim) -> @run_publication_host.ClientEffectCaptureOriginal?
 
-pub fn client_node_effect_capture_retirement_needs_original(ClientNodeEffectCaptureRetirementSelection, ClientNodeEffectCaptureLocator?) -> Result[Bool, @journal.HostError]
-
 pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?, Int32?, Int32?, Int32?) -> Bool
 
 pub fn client_node_effect_computation_requirements(Bool, Int32, Int32) -> NodeEffectComputationRequirements
@@ -756,8 +758,6 @@ pub fn client_node_effect_live_materials(@run_publication_host.ClientEffectJourn
 pub fn client_node_effect_model_journal_original(ClientNodeValuesPhysicalClaim, @run_publication_host.ClientCompiledRun) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
 
 pub fn client_node_effect_projection_is_terminal(String, () -> String) -> Bool
-
-pub fn client_node_effect_resume_authorization_denied(ClientNodeEffectResolutionIssue) -> Bool
 
 pub fn client_node_effect_run_store(Bool, () -> @js_async.Promise[NodeEffectResumeReference], NodeEffectResumeReference) -> @js_async.Promise[NodeEffectResumeReference]
 
@@ -7021,6 +7021,10 @@ pub fn client_request_scope_cid(@run_publication_host.ClientRequestIdentity) -> 
 
 pub fn client_require_effect_batch_response(JsEffectSendValue) -> JsEffectSendValue
 
+pub fn client_require_node_approved_effect_claim(String, String, Double, String, String, Double, () -> Unit, () -> Unit) -> Unit
+
+pub fn client_require_node_approved_effect_selection(Result[ClientNodeEffectResumeSelection?, ClientNodeEffectResolutionIssue], () -> @journal.HostError) -> ClientNodeEffectResumeSelection?
+
 pub fn client_require_node_mock_effect_profile(Int32, Bool) -> Unit
 
 pub fn client_require_node_publication_answer(NodePublicationActivationValue) -> NodePublicationActivationValue
@@ -10604,6 +10608,14 @@ pub fn NodeApprovedEffectLease::client_node_approved_effect_lease_expiry(Self) -
 pub fn NodeApprovedEffectLease::client_renew_node_approved_effect_lease(Self, () -> Int64, () -> Unit, (@journal.HostError) -> Unit) -> Unit
 pub fn NodeApprovedEffectLease::client_schedule_node_approved_effect_retry(Self, Bool, () -> Bool, (Double) -> Unit) -> Unit
 pub fn NodeApprovedEffectLease::client_start_node_approved_effect_lease(Self, Int64, Int64, (Double) -> Unit) -> Unit
+pub fn NodeApprovedEffectLease::close_workspace(Self, () -> Unit, () -> Unit) -> Unit
+pub fn NodeApprovedEffectLease::retain_workspace(Self) -> Unit
+
+pub(all) struct NodeApprovedEffectSelectionPorts {
+  settle_revoked : (ClientNodeEffectRevalidation) -> @js_async.Promise[NodeQueryValue]
+  observe_revoked : (ClientNodeEffectResumeAdmissionInput) -> @js_async.Promise[Unit]
+  start : (ClientNodeEffectOpenedResume) -> @js_async.Promise[NodeQueryValue]
+}
 
 type NodeApprovedModelFlight
 pub fn NodeApprovedModelFlight::client_assert_node_approved_model_current(Self, String?, () -> Unit, () -> Unit, (@journal.HostError) -> Unit) -> Unit
@@ -10701,6 +10713,16 @@ pub(all) struct NodeEffectCapturePublicationPorts {
   abort : (NodeEffectResumeReference) -> @js_async.Promise[NodeEffectResumeReference]
   report_abort_failure : (@journal.HostError) -> Unit
   observed_checkpoint : (() -> @js_async.Promise[NodeEffectResumeReference])?
+}
+
+pub(all) struct NodeEffectCaptureRetirementFiles {
+  inspect : () -> @js_async.Promise[ClientNodeEffectCaptureLocator?]
+  deletion : () -> @js_async.Promise[ClientNodeEffectCaptureLocator?]
+  begin_captured : () -> @js_async.Promise[ClientNodeEffectCaptureRetirement]
+  begin_reclaimed : () -> ClientNodeEffectCaptureRetirement
+  close_reader : () -> @js_async.Promise[Bool]
+  retire_holding : () -> @js_async.Promise[Bool]
+  finish : (ClientNodeEffectCaptureRetirement) -> Unit
 }
 
 pub(all) struct NodeEffectComputationPorts {

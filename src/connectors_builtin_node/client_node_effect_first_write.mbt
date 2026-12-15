@@ -947,14 +947,6 @@ pub(all) enum ClientNodeEffectResolutionIssue {
 }
 
 ///|
-#export_name("clientNodeEffectResumeAuthorizationDenied")
-pub fn client_node_effect_resume_authorization_denied(
-  issue : ClientNodeEffectResolutionIssue,
-) -> Bool {
-  issue is ResumeAuthorizationChanged
-}
-
-///|
 pub(all) struct ClientNodeEffectJournalAccess {
   current : () -> Bool
   fund_body : (Int64) -> Bool
