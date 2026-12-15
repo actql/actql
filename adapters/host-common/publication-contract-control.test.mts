@@ -29,7 +29,7 @@ import {
   deliverAuthorizedResult,
   installResultAccessAuthority,
   installNodeResultAccessService,
-} from '../host-node/result-access.mjs';
+} from '../host-node/fixtures/portable-result-access.fixture.mjs';
 import {
   inspectAuthorizedRunState,
   installRunStateAuthority,

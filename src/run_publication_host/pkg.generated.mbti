@@ -738,8 +738,6 @@ pub fn client_composed_keyed_request_retained_model_parent(ClientKeyedRequest, C
 
 pub fn client_debug_graph_quotation_control_bytes() -> Int64
 
-pub async fn[Value, Failure] client_describe_result(ClientResultDescriptionPorts[Value, Failure]) -> Result[Value, Failure]
-
 pub fn client_direct_acquisition_occurrence_at(ClientDirectAcquisitionOccurrences, Int32) -> (Int32, Int32, Int32)?
 
 pub fn client_direct_acquisition_occurrence_count(ClientDirectAcquisitionOccurrences) -> Int32
@@ -1989,6 +1987,8 @@ pub fn client_query_time_preparation_context_for_run(ClientQueryTimePreparation,
 pub fn client_query_time_preparation_created_at(ClientQueryTimePreparation) -> String
 
 pub fn client_query_time_preparation_invocation(ClientQueryTimePreparation, PreparedClientProgram) -> (ClientQueryTimePreparation, ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract)?
+
+pub async fn[Value, Failure] client_read_result(ClientResultReadPorts[Value, Failure]) -> Result[Value, Failure]
 
 pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSavedResultReadRequest, ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]], ClientSavedResultMaterialPort[Evidence, Cause], ClientSavedResultSink[Cause], ClientSavedResultClock[Cause], () -> Bool) -> Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]] noraise
 
@@ -8509,15 +8509,6 @@ pub fn ClientResultDeliveryReceipts::count(Self) -> Int32
 pub fn ClientResultDeliveryReceipts::is_collection(Self) -> Bool
 pub fn ClientResultDeliveryReceipts::matching_identities(Self, Int64, String) -> Result[Array[String], ClientResultDeliveryReceiptIssue]
 
-pub(all) struct ClientResultDescriptionPorts[Value, Failure] {
-  live : () -> Result[Unit, Failure]
-  authorize : async () -> Result[Bool, Failure]
-  begin : () -> Result[Unit, Failure]
-  describe : () -> Result[Value, Failure]
-  close : (Failure?) -> Result[Unit, Failure]
-  denied : () -> Failure
-}
-
 #derive(Eq, @debug.Debug)
 pub(all) struct ClientResultGraphConstruction {
   pipeline : (Int32, Int32, Int32)
@@ -8558,6 +8549,15 @@ pub(all) enum ClientResultPlanPartsIssue {
   Root(ClientDirectResultRootIssue)
   Transformation(ClientResultTransformationIssue)
   Encoding
+}
+
+pub(all) struct ClientResultReadPorts[Value, Failure] {
+  live : () -> Result[Unit, Failure]
+  authorize : async () -> Result[Bool, Failure]
+  begin : () -> Result[Unit, Failure]
+  read : async () -> Result[Value, Failure]
+  close : (Failure?) -> Result[Unit, Failure]
+  denied : () -> Failure
 }
 
 pub struct ClientResultRowContractIdentity {
