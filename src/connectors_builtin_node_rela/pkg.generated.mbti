@@ -324,13 +324,23 @@ pub fn client_node_submission_work_ports(ClientNodeSubmissionWork) -> NodeSubmis
 
 pub fn client_node_submission_work_preparation_current(ClientNodeSubmissionWork, () -> Unit) -> Unit
 
+pub fn client_node_submission_work_publication_account_current(ClientNodeSubmissionWork, () -> Bool) -> Bool
+
+pub fn client_node_submission_work_publication_refused(ClientNodeSubmissionWork) -> Bool
+
 pub fn client_node_submission_work_register(NodeSubmissionWorkIndex, NodeSubmissionRequest, NodeSubmissionWorkPorts, ClientNodeSubmissionFunding) -> Unit
 
 pub fn client_node_submission_work_release(ClientNodeSubmissionWork, (() -> Unit, () -> Unit) -> Unit) -> Unit
 
 pub fn client_node_submission_work_retain_decision(ClientNodeSubmissionWork, () -> Unit) -> Unit
 
+pub fn client_node_submission_work_select_values_admission(ClientNodeSubmissionWork, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientSubmittedIntent, Bool, Bool) -> Unit
+
 pub fn client_node_submission_work_track(ClientNodeSubmissionWork, NodeRunRequestPromise) -> Unit
+
+pub fn client_node_submission_work_values_admission_committed(ClientNodeSubmissionWork) -> Unit
+
+pub fn client_node_submission_work_values_admitted(ClientNodeSubmissionWork) -> Bool
 
 pub fn client_node_valid_result_publication_extent(Double, Double, Double, Double) -> Bool
 
@@ -5704,6 +5714,7 @@ pub struct ClientNodeSubmissionFunding {
   decisions : Array[() -> Unit]
   mut operation : NodeRunRequestPromise?
   mut preparation_current : (() -> Unit)?
+  // private fields
 }
 
 pub struct ClientNodeSubmissionWork {

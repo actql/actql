@@ -161,11 +161,14 @@ fn prepared_client_full_sequence(
   guard @strategy.graph_task_owner(value.graph, task) is Some(owner) else {
     return Err(MissingTask)
   }
-  for retained in value.full_sequences {
-    if retained.task == task &&
-      physical_equal(@lower.sequence_owner(retained.sequence), owner) &&
-      client_full_sequence_limits_match(retained.limits, limits) {
-      return Ok(retained.sequence)
+  let mut slot = None
+  for index, retained in value.full_sequences {
+    if physical_equal(@lower.sequence_owner(retained.sequence), owner) {
+      if client_full_sequence_limits_match(retained.limits, limits) {
+        return Ok(retained.sequence)
+      }
+      slot = Some(index)
+      break
     }
   }
   let sequence = match prepare(owner, limits) {
@@ -175,22 +178,19 @@ fn prepared_client_full_sequence(
   if !physical_equal(@lower.sequence_owner(sequence), owner) {
     return Err(MissingTask)
   }
-  let retained = { task, limits, sequence, }
-  for index in 0..<value.full_sequences.length() {
-    if value.full_sequences[index].task == task {
-      value.full_sequences[index] = retained
-      return Ok(sequence)
-    }
+  let retained = { limits, sequence, }
+  if slot is Some(index) {
+    value.full_sequences[index] = retained
+  } else {
+    // Every split task retains its original owner's full sequence. A changed
+    // limit set replaces the entry for that owner without growing the cache.
+    value.full_sequences.push(retained)
   }
-  // Only a task of this checked graph can enter. One successful full sequence
-  // per task is retained; changed limits replace it rather than growing a map.
-  value.full_sequences.push(retained)
   Ok(sequence)
 }
 
 ///|
 priv struct ClientFullSequence {
-  task : Int32
   limits : @lower.SequenceLimits
   sequence : @lower.PreparedSequence
 }
@@ -261,6 +261,21 @@ pub fn prepared_client_requires_task_compilation(
   let pipeline = @lower.pipeline(@lower.bound_preparation(owner))
   @pipeline.starts_with_selected_local_generator(pipeline) &&
   !@pipeline.starts_with_values(pipeline)
+}
+
+///|
+/// Only an ordinary source-free Values program can reuse its submit decision
+/// until the publication write. Programs that call other owners keep their
+/// admission checks at those boundaries.
+pub fn PreparedClientProgram::is_source_free_values_publication(
+  self : PreparedClientProgram,
+) -> Bool {
+  prepared_client_acquisition_count(self) == 0 &&
+  !prepared_client_requires_task_compilation(self) &&
+  !@strategy.graph_program_has_effects(self.graph) &&
+  prepared_client_serialization_occurrences(self).is_empty() &&
+  prepared_client_composed_infer_occurrences(self) is Some(occurrences) &&
+  occurrences.is_empty()
 }
 
 ///|

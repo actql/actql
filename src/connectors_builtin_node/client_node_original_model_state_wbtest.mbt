@@ -267,20 +267,51 @@ test "original Model state commits and recovers one file reference and one reser
     body.length(),
     extent=@publication.OriginalModelState,
   ).unwrap()
-  for fault in ["unfunded", "rollback", "lost", "unknown"] {
+  let exact_funding = 3L * quoted.to_int64() +
+    4L * body.length().to_int64() +
+    512L
+  for
+    fault in [
+      "absent-run", "changed-run-revision", "changed-run-body", "reservation-limit",
+      "unfunded", "rollback", "lost", "unknown",
+    ] {
     let root = model_state_test_directory()
     defer remove_model_state_test_directory(root)
     let database = open_original_model_state_test_database(
       root,
-      selected.key,
+      if fault == "absent-run" {
+        "unrelated Run"
+      } else {
+        selected.key
+      },
       selected.body,
     )
     defer close_original_model_state_test_database(database)
+    if fault == "changed-run-revision" {
+      advance_original_model_state_test_revision(
+        database,
+        "client_runs",
+        selected.key,
+      )
+    }
+    if fault == "changed-run-body" {
+      replace_original_model_state_test_row(
+        database,
+        "client_runs",
+        selected.key,
+        selected.revision,
+        b"other Run",
+      )
+    }
+    let run_changed = ["absent-run", "changed-run-revision", "changed-run-body"].contains(
+      fault,
+    )
     let points = bind_original_model_state_test_points(database)
     let journal = original_model_state_test_journal(database, points, fault)
     let files = client_bind_node_original_model_state_files(
       journal, root, 4096L, 21L,
     ).unwrap()
+    let funding_requests : Array[Int64] = []
     let outcome = retain_node_original_model_state_at(
       files,
       selected,
@@ -288,13 +319,42 @@ test "original Model state commits and recovers one file reference and one reser
       cid,
       key,
       body,
-      4096L,
-      _ => fault != "unfunded",
+      if fault == "reservation-limit" {
+        0L
+      } else {
+        4096L
+      },
+      requested => {
+        funding_requests.push(requested)
+        let available = if fault == "unfunded" {
+          exact_funding - 1L
+        } else {
+          exact_funding
+        }
+        requested <= available
+      },
       () => (),
     )
+    assert_eq(
+      funding_requests,
+      if run_changed || fault == "reservation-limit" {
+        []
+      } else {
+        [exact_funding]
+      },
+    )
     let footprint = original_model_state_test_footprint(database)
-    if fault == "rollback" || fault == "unfunded" {
-      assert_true(outcome is DefinitelyNotCommitted(_))
+    if run_changed ||
+      ["rollback", "reservation-limit", "unfunded"].contains(fault) {
+      guard outcome is DefinitelyNotCommitted(cause) else {
+        abort("the original Model state must not be committed")
+      }
+      if run_changed {
+        assert_eq(
+          node_content_file_error_code(cause),
+          Some("OriginalModelStateBindingMismatch"),
+        )
+      }
       assert_eq(footprint, [0, 0, 0, 0])
       let name = files.layout.file_name(target.key).unwrap()
       for
@@ -373,14 +433,57 @@ test "original Model state commits and recovers one file reference and one reser
       )
     })
     assert_true(other_key is Err(_))
-    let saved = journal
-      .read((rows, _) => {
-        read_node_original_model_state(reopened, rows, target, key, aad, cid, _ => {
-          true
+    let read_record_bytes = 68L
+    let read_work_bytes = 7L * quoted.to_int64() + 512L
+    let read_with_limit = (limit : Int64) => {
+      let requested : Array[Int64] = []
+      let remaining = Ref(limit)
+      let original = journal
+        .read((rows, _) => {
+          let found = read_node_original_model_state(
+            reopened,
+            rows,
+            target,
+            key,
+            aad,
+            cid,
+            extent => {
+              requested.push(extent)
+              if extent > remaining.val {
+                false
+              } else {
+                remaining.val -= extent
+                true
+              }
+            },
+          )
+          (found, remaining.val)
         })
-      })
-      .unwrap()
-      .unwrap()
+        .unwrap()
+      (original, requested)
+    }
+    for
+      (limit, charges) in [
+        (read_record_bytes - 1L, [read_record_bytes]),
+        (
+          read_record_bytes + read_work_bytes - 1L,
+          [read_record_bytes, read_work_bytes],
+        ),
+      ] {
+      let ((missing, _), requested) = read_with_limit(limit)
+      assert_true(missing is None)
+      assert_eq(requested, charges)
+      assert_eq(original_model_state_test_footprint(database), footprint)
+      let intact = node_content_mark_at(published_path)
+      assert_eq(intact.inode(), published.inode())
+      assert_eq(intact.device(), published.device())
+    }
+    let ((funded, remaining), charges) = read_with_limit(
+      read_record_bytes + read_work_bytes,
+    )
+    let saved = funded.unwrap()
+    assert_eq(charges, [read_record_bytes, read_work_bytes])
+    assert_eq(remaining, 0L)
     assert_eq(saved.body, body)
     assert_eq(saved.reference.namespace_name, target.namespace_name)
     assert_eq(saved.reference.row.key, target.key)
@@ -622,18 +725,55 @@ test "the combined original Model Store observes the same legacy evidence" {
     journal, root, 4096L, 21L,
   ).unwrap()
   let key = Bytes::make(32, b'\x1f')
+  let original_path = node_content_path(files.root, "store.json")
+  let denied = client_bind_node_original_model_storage(files, key, 4096L, () => {
+    @node_journal.abort_write(
+      node_publication_coded_error("OriginalTestOwnerStopped"),
+    )
+  })
+  guard denied is Err(cause) else {
+    abort("a stopped owner must not initialize the original Store")
+  }
+  assert_eq(
+    node_content_file_error_code(cause),
+    Some("OriginalTestOwnerStopped"),
+  )
+  assert_true(
+    @node_journal.attempt(() => node_content_mark_at(original_path))
+    is Err(missing) &&
+    node_content_missing(missing),
+  )
+  let footprint_before = original_model_state_test_footprint(database)
   let binding = client_bind_node_original_model_storage(files, key, 4096L, () => {
     ()
   }).unwrap()
+  let original_contract = node_content_mark_at(original_path)
   let expected_wire = b"{\"version\":\"actql-local-publication-store/0.1\",\"isolation\":\"execution-namespace\",\"store_authority_cid\":\"sha256:369ef16c95b40092851c0fe4080ee31f69a05b3e8751db10aea76e551ed3c3bb\"}"
-  assert_true(
-    client_bind_node_original_model_storage(
-      files,
-      key,
-      expected_wire.length().to_int64() - 1L,
-      () => (),
-    )
-    is Err(_),
+  let reobservation_current = Ref(0)
+  let short = client_bind_node_original_model_storage(
+    files,
+    key,
+    expected_wire.length().to_int64() - 1L,
+    () => reobservation_current.val += 1,
+  )
+  guard short is Err(cause) else {
+    abort("one byte too short must refuse the original Store contract")
+  }
+  assert_eq(
+    node_content_file_error_code(cause),
+    Some("PublicationStoreBootstrapWireLimit"),
+  )
+  assert_eq(reobservation_current.val, 0)
+  let exact = client_bind_node_original_model_storage(
+    files,
+    key,
+    expected_wire.length().to_int64(),
+    () => reobservation_current.val += 1,
+  ).unwrap()
+  assert_eq(reobservation_current.val, 1)
+  assert_eq(
+    @publication.run_evidence_value_json(exact.evidence),
+    @publication.run_evidence_value_json(binding.evidence),
   )
   let evidence = client_read_node_original_model_storage(binding, files, key, () => {
     ()
@@ -643,6 +783,16 @@ test "the combined original Model Store observes the same legacy evidence" {
     "sha256:def0626111185344268591e12444d24a149fa754fa925382ae3228637fa317cd",
   )
   assert_eq(@utf8.encode(binding.contract), expected_wire)
+  let again = client_read_node_original_model_storage(binding, files, key, () => {
+    ()
+  }).unwrap()
+  assert_true(physical_equal(again, evidence))
+  let still_original = node_content_mark_at(original_path)
+  assert_eq(
+    (still_original.device(), still_original.inode()),
+    (original_contract.device(), original_contract.inode()),
+  )
+  assert_eq(original_model_state_test_footprint(database), footprint_before)
   let stopped = client_read_node_original_model_storage(binding, files, key, () => {
     @node_journal.abort_write(
       node_publication_coded_error("OriginalTestOwnerStopped"),
@@ -681,22 +831,37 @@ test "the combined original Model Store observes the same legacy evidence" {
     )
   }
   node_content_unlink(previous_index)
-  assert_true(
-    client_read_node_original_model_storage(
-      binding,
-      files,
-      Bytes::make(32, b'\x20'),
-      () => (),
-    )
-    is Err(_),
+  let rejected_owner_checks = Ref(0)
+  let wrong_key = client_read_node_original_model_storage(
+    binding,
+    files,
+    Bytes::make(32, b'\x20'),
+    () => rejected_owner_checks.val += 1,
+  )
+  guard wrong_key is Err(cause) else {
+    abort("a different key must refuse the original Store binding")
+  }
+  assert_eq(
+    node_content_file_error_code(cause),
+    Some("PrivateEvidenceKeyMismatch"),
   )
   let reopened = client_bind_node_original_model_state_files(
     journal, root, 4096L, 21L,
   ).unwrap()
-  assert_true(
-    client_read_node_original_model_storage(binding, reopened, key, () => ())
-    is Err(_),
+  let foreign = client_read_node_original_model_storage(
+    binding,
+    reopened,
+    key,
+    () => rejected_owner_checks.val += 1,
   )
+  guard foreign is Err(cause) else {
+    abort("a different Store owner must refuse the original binding")
+  }
+  assert_eq(
+    node_content_file_error_code(cause),
+    Some("ForeignOriginalModelStorageBinding"),
+  )
+  assert_eq(rejected_owner_checks.val, 0)
   let rebound = client_bind_node_original_model_storage(reopened, key, 4096L, () => {
     ()
   }).unwrap()
@@ -704,7 +869,6 @@ test "the combined original Model Store observes the same legacy evidence" {
     @publication.run_evidence_value_json(rebound.evidence),
     @publication.run_evidence_value_json(evidence),
   )
-  let original_path = node_content_path(files.root, "store.json")
   let fd = node_content_open(original_path, "r+", 0o600)
   {
     defer node_content_close(fd)

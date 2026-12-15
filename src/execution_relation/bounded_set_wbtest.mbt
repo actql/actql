@@ -289,11 +289,12 @@ test "bounded set stops after positive work without publishing" {
 
 ///|
 test "bounded Set requires exact output funding before commit and preserves accepted rows" {
-  // One retained row root, one Number cell and two UTF-16 field-name units:
-  // 256 + 256 + 16. Both complete-row operators use this same output owner.
+  // The same schema owns both operators' field names. Each output owns its
+  // own row container and numeric cell.
   for operation in ["except", "intersect"] {
     for duplicates in ["all", "distinct"] {
-      for ceiling in [528L, 527L] {
+      for
+        ceiling in [funded_numeric_row_bytes(), funded_numeric_row_bytes() - 1L] {
         let requests : Array[Int64] = []
         let (_, started, inputs) = bounded_set_fixture(
           operation~,
@@ -317,14 +318,14 @@ test "bounded Set requires exact output funding before commit and preserves acce
         let execution = started.unwrap()
         match drive_bounded_set(execution) {
           BoundedSetComplete(output, ..) => {
-            assert_eq(ceiling, 528L)
+            assert_eq(ceiling, funded_numeric_row_bytes())
             assert_eq(bounded_set_ids(output), ["1"])
             assert_true(execution.accepted.val)
             assert_true(cleanup_bounded_set(execution).unwrap())
             assert_eq(bounded_set_ids(output), ["1"])
           }
           BoundedSetFailed(Capture(CaptureLimit), ..) => {
-            assert_eq(ceiling, 527L)
+            assert_eq(ceiling, funded_numeric_row_bytes() - 1L)
             let output = execution.state.output.unwrap()
             assert_true(output.buffer.rows.is_empty())
             assert_true(output.buffer.presence_rows.is_empty())
@@ -335,7 +336,7 @@ test "bounded Set requires exact output funding before commit and preserves acce
             fail("Set must preserve the actual before-commit funding outcome")
         }
         assert_false(requests.is_empty())
-        assert_eq(requests[requests.length() - 1], 528L)
+        assert_eq(requests[requests.length() - 1], funded_numeric_row_bytes())
         assert_true(inputs.all(producer_read_available))
         assert_false(bounded_set_cleanup_pending(execution))
       }
@@ -376,9 +377,9 @@ test "bounded Set cancellation reclaims funded unpublished output and preserves 
     }
     assert_true(funded)
     // The existing growth owner reserves a 16 KiB page when available;
-    // the row consumes only its independently calculated 528-byte charge.
+    // the row consumes only its independently calculated charge.
     assert_eq(requests[requests.length() - 1], 16384L)
-    assert_eq(output.buffer.budget.retention_funded, 528L)
+    assert_eq(output.buffer.budget.retention_funded, funded_numeric_row_bytes())
     assert_false(execution.accepted.val)
     assert_true(@bounded.request_cancel(control))
     assert_true(

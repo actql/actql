@@ -30,13 +30,31 @@ type Execution = Readonly<{
   cleanup(): Promise<boolean>;
   cleanupPending(): boolean;
 }>;
+type InventoryRecovery = Verification & Readonly<{inventory: unknown}>;
+type KeyedInventoryRuntime = Readonly<{
+  clientCreateNodeKeyedInventoryBatch(): object;
+  clientNodeKeyedInventoryReady(batch: object): boolean;
+  clientNodeKeyedInventoryPending(batch: object): Promise<void> | undefined;
+  clientRestoreNodeKeyedInventoryBatch(batch: object, options: InventoryRecovery,
+    acquisition: unknown, definition: string, maxBytes: number, ports: Readonly<{
+      inventory_growing: boolean; cleaned: boolean; cleanup_active: boolean; entry_active: boolean;
+      existing_count(): number;
+      existing_units(): bigint;
+      wire_bytes(wire: string): number;
+      reserve(count: number, wireUnits: bigint): void;
+      clear_inventory(): void;
+      assert_not_aborted(): void;
+      live(): boolean;
+      recover_entry(referenceWire: string, captureAuthorityCid: string, verifyRead: Verification['verifyRead']): Promise<unknown>;
+    }>): Promise<void>;
+}>;
 type CaptureSetup = Readonly<{
   moon: Readonly<{
     clientProgramKeyedAcquisitionMatchesProgram(acquisition: unknown, prepared: unknown): boolean;
     clientProgramKeyedAcquisitionMatchesEffectProgram(acquisition: unknown, prepared: unknown): boolean;
     clientProgramKeyedAcquisitionSourceEvidenceFacts(acquisition: unknown): unknown;
     clientProgramEffectCommandContentMatchesIssued?(binding: unknown, issued: StoredOriginal['issued']): boolean;
-  }>;
+  }> & KeyedInventoryRuntime;
   publications: Readonly<{
     checkClientCompiledRunOwner(compiled: unknown, prepared: unknown): unknown;
     checkClientCompiledEffectRunOwner(compiled: unknown, prepared: unknown, compilation: unknown): unknown;
@@ -120,7 +138,9 @@ export function installRunKeyedContentCapture({moon, publications, control,
   let reservation: ReturnType<Control['reserveWorkspace']> | undefined, current: CaptureCustody | undefined,
     last: InventoryEntry | undefined, flight: Promise<unknown> | undefined, cleanupFlight: Promise<boolean> | undefined,
     failureCleanup: NonNullable<CaptureFailure>['cleanupHandle'], cleaned = false;
-  let inventoryReady = true, inventoryFlight: Promise<void> | undefined;
+  let inventoryBatch: object | undefined;
+  const inventoryReady = () => inventoryBatch === undefined || moon.clientNodeKeyedInventoryReady(inventoryBatch);
+  const inventoryFlight = () => inventoryBatch === undefined ? undefined : moon.clientNodeKeyedInventoryPending(inventoryBatch);
   const inventory = new Map<string, InventoryEntry>();
   const contentReaders: Readers = new Set();
   const ensureInventoryCapacity = (count: number, wireUnits: bigint) => {
@@ -182,7 +202,8 @@ export function installRunKeyedContentCapture({moon, publications, control,
     let operation: Promise<boolean>;
     operation = (async () => {
       if (!await closeStoredContentReaders(contentReaders)) return false;
-      if (inventoryFlight !== undefined) await inventoryFlight.catch(() => {});
+      const pendingInventory = inventoryFlight();
+      if (pendingInventory !== undefined) await pendingInventory.catch(() => {});
       if (flight !== undefined) await flight.catch(() => {});
       if (failureCleanup !== undefined) {
         if ((await failureCleanup.retry()).pending) return false;
@@ -207,11 +228,11 @@ export function installRunKeyedContentCapture({moon, publications, control,
   if (!live()) throw new Error('InstalledContentAuthorityUnavailable');
   const referenceIssuer = control.reissuer((media, wire) => {
     const original = inventory.get(wire);
-    return inventoryReady && original !== undefined && live() &&
+    return inventoryReady() && original !== undefined && live() &&
       (media === undefined || media === original.mediaType) ? original.value : undefined;
   });
-  const selectionCurrent = () => inventoryReady && !inventoryGrowing && !cleaned && cleanupFlight === undefined &&
-    flight === undefined && inventoryFlight === undefined;
+  const selectionCurrent = () => inventoryReady() && !inventoryGrowing && !cleaned && cleanupFlight === undefined &&
+    flight === undefined && inventoryFlight() === undefined;
   // Select an already issued original, not a reference reconstructed from wire
   // or a caller-provided matching predicate. Nonmatching references short-circuit
   // in Common before its bounded current/field checks. The existing inventory
@@ -249,7 +270,7 @@ export function installRunKeyedContentCapture({moon, publications, control,
       issuer_contract_cid:policy.issuerContractCid, capture_authority_cid:captureAuthorityCid};
   };
   const capture = (options: CaptureInput) => {
-    if (!inventoryReady || inventoryGrowing || cleaned || cleanupFlight !== undefined || flight !== undefined || inventoryFlight !== undefined ||
+    if (!inventoryReady() || inventoryGrowing || cleaned || cleanupFlight !== undefined || flight !== undefined || inventoryFlight() !== undefined ||
         options.keyedAcquisition !== acquisition || typeof options.verifyRead !== 'function') {
       throw new TypeError('InstalledKeyedContentCaptureMismatch');
     }
@@ -306,7 +327,7 @@ export function installRunKeyedContentCapture({moon, publications, control,
   // a provider request, synthesize completion, renew expiry or retire bytes.
   const recover = (options: RecoveryInput, ownedInventory = false) => {
     if (inventoryGrowing || cleaned || cleanupFlight !== undefined || flight !== undefined ||
-        inventoryFlight !== undefined && !ownedInventory ||
+        !ownedInventory && inventoryFlight() !== undefined ||
         options.keyedAcquisition !== acquisition || typeof options.verifyRead !== 'function' ||
         typeof options.referenceWire !== 'string' || typeof options.captureAuthorityCid !== 'string') {
       throw new TypeError('InstalledKeyedContentRecoveryMismatch');
@@ -343,84 +364,22 @@ export function installRunKeyedContentCapture({moon, publications, control,
     flight = operation;
     return operation;
   };
-  const recoverInventory = (options: Verification & Readonly<{inventory: unknown}>) => {
-    const original = options.inventory;
-    const closed = (item: unknown, keys: string): item is Record<string, unknown> => item !== null && typeof item === 'object' &&
-      !Array.isArray(item) && Object.keys(item).sort().join(',') === keys;
-    if (inventoryGrowing || cleaned || cleanupFlight !== undefined || flight !== undefined || inventoryFlight !== undefined ||
-        options.keyedAcquisition !== acquisition || typeof options.verifyRead !== 'function' ||
-        !closed(original, 'entries,runDefinitionCid,version') ||
-        original.version !== 'actql-installed-captured-content-inventory/0.1' ||
-        original.runDefinitionCid !== plan.runDefinition.identity ||
-        !Array.isArray(original.entries) || original.entries.length > 2147483647) {
-      throw new TypeError('InstalledKeyedContentInventoryMismatch');
-    }
-    // Count borrowed originals without building a second collection. The
-    // existing frame covers this bounded preflight. Old inventory + snapshot,
-    // then restored inventory + snapshot, coexist under this SAME reservation.
-    const entriesOriginal = original.entries as readonly unknown[], count = entriesOriginal.length;
-    let units = 0n;
-    for (let index = 0; index < count; index++) {
-      const entry = entriesOriginal[index];
-      if (!closed(entry, 'captureAuthorityCid,referenceWire')) throw new TypeError('InstalledKeyedContentInventoryMismatch');
-      const referenceWire = entry.referenceWire, captureAuthorityCid = entry.captureAuthorityCid;
-      if (typeof referenceWire !== 'string' || Buffer.byteLength(referenceWire) > maxBytes ||
-          typeof captureAuthorityCid !== 'string' || captureAuthorityCid.length > maxBytes) {
-        throw new TypeError('InstalledKeyedContentInventoryMismatch');
-      }
-      units += BigInt(referenceWire.length);
-    }
-    if (original.entries !== entriesOriginal || entriesOriginal.length !== count) {
-      throw new TypeError('InstalledKeyedContentInventoryMismatch');
-    }
-    const receivingCount = Math.max(inventory.size + count, 2 * count);
-    const receivingUnits = inventoryWireUnits + units > 2n * units ? inventoryWireUnits + units : 2n * units;
-    ensureInventoryCapacity(receivingCount, receivingUnits);
-    if (original.entries !== entriesOriginal || entriesOriginal.length !== count ||
-        original.version !== 'actql-installed-captured-content-inventory/0.1' ||
-        original.runDefinitionCid !== plan.runDefinition.identity) {
-      throw new TypeError('InstalledKeyedContentInventoryMismatch');
-    }
-    const seen = new Set<string>(), entries: RecoveryEntry[] = [];
-    let copiedUnits = 0n;
-    for (let index = 0; index < count; index++) {
-      const entry = entriesOriginal[index];
-      if (!closed(entry, 'captureAuthorityCid,referenceWire')) throw new TypeError('InstalledKeyedContentInventoryMismatch');
-      const referenceWire = entry.referenceWire, captureAuthorityCid = entry.captureAuthorityCid;
-      if (typeof referenceWire !== 'string' || Buffer.byteLength(referenceWire) > maxBytes ||
-          typeof captureAuthorityCid !== 'string' || captureAuthorityCid.length > maxBytes || seen.has(referenceWire)) {
-        throw new TypeError('InstalledKeyedContentInventoryMismatch');
-      }
-      copiedUnits += BigInt(referenceWire.length);
-      if (copiedUnits > units) throw new TypeError('InstalledKeyedContentInventoryMismatch');
-      seen.add(referenceWire);
-      entries.push(Object.freeze({referenceWire, captureAuthorityCid}));
-    }
-    if (copiedUnits !== units || original.entries !== entriesOriginal || entriesOriginal.length !== count) {
-      throw new TypeError('InstalledKeyedContentInventoryMismatch');
-    }
-    const verifyRead = options.verifyRead;
-    // One receiving frame confirms the full original inventory before its
-    // issuer becomes usable. A failed batch keeps custody but exposes no
-    // partial restored authority; an explicit retry confirms saved bytes only.
-    inventoryReady = false;
-    inventory.clear(); inventoryWireUnits = 0n;
-    last = undefined;
-    let operation: Promise<void>;
-    operation = (async () => {
-      await verifyRead();
-      signal?.throwIfAborted();
-      if (!live()) throw new Error('InstalledContentAuthorityUnavailable');
-      for (const entry of entries) {
-        await recover({...entry, keyedAcquisition: acquisition, verifyRead}, true);
-      }
-      await verifyRead();
-      signal?.throwIfAborted();
-      if (!live()) throw new Error('InstalledContentAuthorityUnavailable');
-      inventoryReady = true;
-    })().finally(() => { if (inventoryFlight === operation) inventoryFlight = undefined; });
-    inventoryFlight = operation;
-    return operation;
+  const recoverInventory = (options: InventoryRecovery) => {
+    inventoryBatch ??= moon.clientCreateNodeKeyedInventoryBatch();
+    return moon.clientRestoreNodeKeyedInventoryBatch(inventoryBatch, options, acquisition,
+      plan.runDefinition.identity, maxBytes, {
+        inventory_growing: inventoryGrowing, cleaned, cleanup_active: cleanupFlight !== undefined,
+        entry_active: flight !== undefined,
+        existing_count: () => inventory.size,
+        existing_units: () => inventoryWireUnits,
+        wire_bytes: wire => Buffer.byteLength(wire),
+        reserve: ensureInventoryCapacity,
+        clear_inventory() { inventory.clear(); inventoryWireUnits = 0n; last = undefined; },
+        assert_not_aborted: () => signal?.throwIfAborted(),
+        live,
+        recover_entry: (referenceWire, captureAuthorityCid, verifyRead) =>
+          recover({referenceWire, captureAuthorityCid, keyedAcquisition: acquisition, verifyRead}, true),
+      });
   };
   return Object.freeze({capture, recover: (options: RecoveryInput) => recover(options), recoverInventory, referenceIssuer,
     issuedForContent, storageForContent, storageCurrentForContent,
@@ -433,14 +392,14 @@ export function installRunKeyedContentCapture({moon, publications, control,
         }});
     },
     sourceBinding,
-    recoveryInventory: () => !inventoryReady || !live() || cleaned || flight !== undefined ||
-        inventoryFlight !== undefined ? undefined : Object.freeze({
+    recoveryInventory: () => !inventoryReady() || !live() || cleaned || flight !== undefined ||
+        inventoryFlight() !== undefined ? undefined : Object.freeze({
       version: 'actql-installed-captured-content-inventory/0.1',
       runDefinitionCid: plan.runDefinition.identity,
       entries: Object.freeze([...inventory.values()].map(entry => Object.freeze({
         referenceWire: entry.wire, captureAuthorityCid: entry.captureAuthorityCid}))),
     }),
-    recovery: () => !inventoryReady || last === undefined || !live() ? undefined : Object.freeze({
+    recovery: () => !inventoryReady() || last === undefined || !live() ? undefined : Object.freeze({
       referenceWire: last.wire, captureAuthorityCid: last.captureAuthorityCid}),
   });
 }

@@ -1,5 +1,6 @@
 // Execute the actual pre-acquisition dispatch branch with explicit native
 // Resource/Source ports; no nominal grant or physical Source is issued here.
+import {inferCleanupRuntime} from './fixtures/infer-cleanup-runtime.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -44,6 +45,7 @@ async function mockLedgerFixture({retireDuringBorrow = false} = {}) {
     {managedRun: native, capacity: {}, transferBytes: 51n, executionBytes: 61n}];
   const registry = {}, values = {}, fragment = {}, ordered = {}, setup = {}, sources = [{}, {}];
   const moon = {
+    ...inferCleanupRuntime,
     clientProgramAcquisitionCount: () => 2,
     clientProgramInstalledManagedRunCheck(actual, p, r) {
       assert.strictEqual(actual, native);
@@ -212,7 +214,7 @@ function modelLedgerFixture({retire = false, throwOriginal = false, cause, multi
   if (multiple) model.components = Object.freeze(selected.components.map(() => ({component: {}, scope: {}})));
   const sourceCapacity = {managedRun: native, capacity, transferBytes: 512n, executionBytes: 256n};
   const sourceCapacities = multiple ? [sourceCapacity, {managedRun: native, capacity: {}, transferBytes: 31n, executionBytes: 41n}] : [sourceCapacity];
-  const moon = {clientProgramAcquisitionCount: () => sourceCapacities.length,
+  const moon = {...inferCleanupRuntime, clientProgramAcquisitionCount: () => sourceCapacities.length,
     clientProgramInstalledManagedRunPrepareLedger(...actual) {
       calls.push('original Ledger');
       assert.deepEqual(actual, [native, prepared, request, sourceCapacities.map(value => value.capacity),
@@ -262,34 +264,25 @@ test('actual installed Model Source getter latches the exact original throwable 
   }
 });
 
-const inferSource = readFileSync(new URL('./installed-infer-run.mjs', import.meta.url), 'utf8');
-const inferAst = parse(inferSource, {ecmaVersion: 'latest', sourceType: 'module'});
-let cleanupBody;
-const findCleanup = value => {
-  if (!value || typeof value !== 'object') return;
-  if (value.type === 'VariableDeclarator' && value.id?.name === 'cleanupOwned') cleanupBody = value.init;
-  for (const field of Object.values(value)) {
-    if (Array.isArray(field)) field.forEach(findCleanup);
-    else if (field && typeof field === 'object') findCleanup(field);
-  }
-};
-findCleanup(inferAst); assert(cleanupBody);
-
 test('same Model cleanup keeps the first nullable physical failure while retaining both original children', async () => {
   for (const primary of [undefined, null]) {
     const events = [], secondary = new Error('later continuation failure');
-    const ports = {captureOwner: {custody: {async close() {events.push('capture'); throw primary;}}},
-      continuation: {async close() {events.push('continuation'); throw secondary;}}};
-    const run = Function(...Object.keys(ports), `let evidenceCopy,composedExecution,operation,token,contentChild,keyedContentChild,originalPreparation;
-      let captureReleased=false,captureCloseAttempted=false,continuationReleased=false,continuationCloseAttempted=false;
-      const modelController={release(){throw Error('failed child remains retained');}};
-      const cleanupPending=()=>true;return (${inferSource.slice(cleanupBody.start, cleanupBody.end)})();`);
+    const absent = () => undefined;
+    const capture = {async close() {events.push('capture'); throw primary;}};
+    const continuation = {async close() {events.push('continuation'); throw secondary;}};
+    const ports = {evidence: absent, execution: absent, operation: absent, source: absent,
+      publication_pending: () => false, capture: () => capture, continuation: () => continuation,
+      original_closed: () => false,
+      release_model_input() {assert.fail('failed child remains retained');}};
+    const owner = inferCleanupRuntime.clientCreateNodeInferCleanup();
+    const flight = inferCleanupRuntime.clientCloseNodeInferCleanup(owner, ports);
+    assert.strictEqual(inferCleanupRuntime.clientCloseNodeInferCleanup(owner, ports), flight);
     let caught = false;
-    try {await run(...Object.values(ports));} catch (actual) {caught = true; assert.strictEqual(actual, primary);}
+    try {await flight;} catch (actual) {caught = true; assert.strictEqual(actual, primary);}
     assert.equal(caught, true); assert.deepEqual(events, ['capture', 'continuation']);
+    assert.equal(inferCleanupRuntime.clientNodeInferCleanupPending(owner, ports), true);
   }
 });
-
 
 test('fixed Node entry forwards only the original installed cleanup envelope beside its captured runtime composition', async () => {
   await checkNodeEntryCleanupBoundary({publicResult: true});
@@ -402,7 +395,7 @@ async function directCapturedModelFixture({taskCount = 1, retireBeforeRead = fal
   };
   model.control = control;
   const originalSources = {};
-  const moon = {clientProgramAcquisitionCount: p => {assert.strictEqual(p, prepared); return 1;},
+  const moon = {...inferCleanupRuntime, clientProgramAcquisitionCount: p => {assert.strictEqual(p, prepared); return 1;},
     clientProgramTaskCount: p => {assert.strictEqual(p, prepared); return taskCount;},
     clientProgramResultCount:p=>{assert.equal(p,prepared);return 1;},
     clientProgramResultName:(p,index)=>{assert.equal(p,prepared);assert.equal(index,0);return 'answer';},

@@ -383,7 +383,7 @@ fn global_count_name_value(
   budget : ValueBudget,
 ) -> Result[Bool, RowNameIssue] {
   if name.length() <= 64 {
-    return if charge_text(budget, name) {
+    return if charge_text(budget, name, accounted=true) {
       Ok(true)
     } else {
       Err(NameValueLimit)
@@ -934,7 +934,11 @@ fn bounded_global_count_step(
           if !output.buffer.open ||
             output.buffer.reading ||
             output.buffer.rows.length() >= output.buffer.max_rows ||
-            !charge_node(output.buffer.budget, 1) {
+            !charge_node(
+              output.buffer.budget,
+              1,
+              storage=Some(estimated_row_storage_bytes(output_width)),
+            ) {
             return global_count_failure(Capture(CaptureLimit), progress, used)
           }
           state.output_row_open = true

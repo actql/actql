@@ -819,10 +819,29 @@ extern "js" fn source_page_retry_occurrences(
 ///|
 extern "js" fn finish_source_page(
   page : JsSourcePageObservation,
+  consume : (
+    (Bool) -> Unit,
+    (JsSourcePageOutcome) -> Unit,
+    InstalledSourceResponseSettlement,
+    () -> JsInstalledSourceSettlementValue,
+    (JsInstalledSourceSettlementValue) -> JsInstalledSourceSettlementValue,
+    JsInstalledSourceSettlementValue,
+    JsInstalledSourceSettlementValue,
+    JsInstalledSourceSettlementValue,
+    JsInstalledSourceSettlementValue,
+    JsInstalledSourceSettlementValue,
+    () -> Unit,
+    () -> @js_async.Promise[Unit],
+  ) -> @js_async.Promise[Unit],
   done : (Bool) -> Unit,
   refused : (JsSourcePageOutcome) -> Unit,
 ) -> @js_async.Promise[Unit] =
-  #|(page, done, refused) => Promise.resolve().then(() => page.consume()).then(done, refused)
+  #|(page, consume, done, refused) => Promise.resolve().then(() => {
+  #|  const {settlement, project, sync, receiver, consumePage, consumePageWire,
+  #|    consumeProjectedPage, charge, check, verify} = page.delivery;
+  #|  return consume(done, refused, settlement, project, sync, receiver, consumePage,
+  #|    consumePageWire, consumeProjectedPage, charge, check, verify);
+  #|}).catch(refused)
 
 ///|
 extern "js" fn acknowledge_source_page_retry(
@@ -887,7 +906,9 @@ pub fn client_program_drive_credential_source_pages(
           authorised_until_ms: source_page_expires_at(page),
           consume: () => {
             source_page_port((done, refused) => {
-              finish_source_page(page, done, refused)
+              finish_source_page(
+                page, finish_installed_decoded_page, done, refused,
+              )
             })
           },
           acknowledge_retry: () => {
@@ -1037,8 +1058,6 @@ fn installed_source_settlement_kind(
     "retry" => Some(Retry)
     "rows" => Some(Delivery(ArrayRows))
     "wire" => Some(Delivery(WireRows))
-    "projected" => Some(Delivery(ProjectedRows))
-    "page" => Some(Delivery(DrivenRows))
     "values" => Some(Delivery(Values))
     "borrowed" => Some(Delivery(Borrowed))
     _ => None
@@ -1167,6 +1186,237 @@ pub fn client_installed_source_response_settle(
       settle_installed_source_response(settlement, kind, input, verify, consume) {
       Ok(_) => source_pages_succeeded()
       Err(cause) => source_pages_refused(cause)
+    }
+  })
+}
+
+///|
+priv struct InstalledDecodedPage {
+  done : Bool
+  rows : (
+    InstalledSourceDelivery,
+    JsInstalledSourceSettlementValue,
+    JsInstalledSourceSettlementValue,
+    JsInstalledSourceSettlementValue,
+  )?
+}
+
+///|
+extern "js" fn installed_page_object(
+  value : JsInstalledSourceSettlementValue,
+) -> Bool =
+  #|value => value !== null && typeof value === 'object'
+
+///|
+extern "js" fn installed_page_has(
+  value : JsInstalledSourceSettlementValue,
+  field : String,
+) -> Bool =
+  #|(value, field) => Object.hasOwn(value, field)
+
+///|
+extern "js" fn installed_page_field(
+  value : JsInstalledSourceSettlementValue,
+  field : String,
+) -> JsInstalledSourceSettlementValue =
+  #|(value, field) => value[field]
+
+///|
+extern "js" fn installed_page_kind(
+  value : JsInstalledSourceSettlementValue,
+) -> String =
+  #|value => typeof value
+
+///|
+extern "js" fn installed_page_array(
+  value : JsInstalledSourceSettlementValue,
+) -> Bool =
+  #|value => Array.isArray(value)
+
+///|
+extern "js" fn installed_page_boolean(
+  value : JsInstalledSourceSettlementValue,
+) -> Bool =
+  #|value => value
+
+///|
+extern "js" fn deliver_installed_page_rows(
+  consumer : JsInstalledSourceSettlementValue,
+  receiver : JsInstalledSourceSettlementValue,
+  rows : JsInstalledSourceSettlementValue,
+  charge : JsInstalledSourceSettlementValue,
+) -> @js_async.Promise[JsInstalledSourceSettlementValue] =
+  #|(consumer, receiver, rows, charge) => Reflect.apply(consumer, receiver, [rows, Object.freeze({charge})])
+
+///|
+extern "js" fn observe_installed_decoded_page(
+  project : () -> Result[InstalledDecodedPage, JsSourcePageOutcome],
+  done : (Result[InstalledDecodedPage, JsSourcePageOutcome]) -> Unit,
+  refused : (JsSourcePageOutcome) -> Unit,
+) -> @js_async.Promise[Unit] =
+  #|(project, done, refused) => Promise.resolve().then(project).then(done, refused)
+
+///|
+fn inspect_installed_decoded_page(
+  page : JsInstalledSourceSettlementValue,
+  sync_value : (JsInstalledSourceSettlementValue) -> JsInstalledSourceSettlementValue,
+  managed : Bool,
+  consume_rows : JsInstalledSourceSettlementValue,
+  consume_wire : JsInstalledSourceSettlementValue,
+  consume_projected : JsInstalledSourceSettlementValue,
+) -> Result[InstalledDecodedPage, JsSourcePageOutcome] {
+  let invalid = () => failed_source_page("InvalidInstalledSourceDecodedPage")
+  guard installed_page_object(page) else { return Err(invalid()) }
+  let done = sync_value(installed_page_field(page, "done"))
+  let array = installed_page_has(page, "rows")
+  let wire = installed_page_has(page, "rowsWire")
+  let projected = installed_page_has(page, "projectedPage")
+  guard installed_page_kind(done) == "boolean" else { return Err(invalid()) }
+  let done = installed_page_boolean(done)
+  let (delivery, field, consumer) = match (array, wire, projected) {
+    (false, false, false) if managed => return Ok({ done, rows: None, })
+    (true, false, false) => (ArrayRows, "rows", consume_rows)
+    (false, true, false) => (WireRows, "rowsWire", consume_wire)
+    (false, false, true) => (ProjectedRows, "projectedPage", consume_projected)
+    _ => return Err(invalid())
+  }
+  // Read the provider's fields once, before any asynchronous consumption.
+  let rows = sync_value(installed_page_field(page, field))
+  let count = match delivery {
+    ArrayRows => {
+      guard installed_page_array(rows) else { return Err(invalid()) }
+      sync_value(installed_page_field(rows, "length"))
+    }
+    _ => {
+      let count = sync_value(installed_page_field(page, "rowCount"))
+      let valid = if delivery is ProjectedRows {
+        installed_page_object(rows)
+      } else {
+        installed_page_kind(rows) == "string"
+      }
+      guard valid &&
+        installed_settlement_value_present(consumer) &&
+        installed_settlement_row_count_valid(count) else {
+        return Err(invalid())
+      }
+      count
+    }
+  }
+  Ok({ done, rows: Some((delivery, rows, count, consumer)), })
+}
+
+///|
+async fn consume_installed_decoded_page(
+  settlement : InstalledSourceResponseSettlement,
+  project : () -> JsInstalledSourceSettlementValue,
+  sync_value : (JsInstalledSourceSettlementValue) -> JsInstalledSourceSettlementValue,
+  receiver : JsInstalledSourceSettlementValue,
+  consume_rows : JsInstalledSourceSettlementValue,
+  consume_wire : JsInstalledSourceSettlementValue,
+  consume_projected : JsInstalledSourceSettlementValue,
+  standard_charge : JsInstalledSourceSettlementValue,
+  check : () -> Unit,
+  verify : () -> @js_async.Promise[Unit],
+) -> Result[Bool, JsSourcePageOutcome] noraise {
+  let managed = settlement.responses.managed_originals is Some(_)
+  let decoded = match
+    source_page_port((done, refused) => {
+      observe_installed_decoded_page(
+        () => {
+          if managed {
+            check()
+          }
+          let decoded = inspect_installed_decoded_page(
+            project(),
+            sync_value,
+            managed,
+            consume_rows,
+            consume_wire,
+            consume_projected,
+          )
+          if !managed && decoded is Ok(_) {
+            check()
+          }
+          decoded
+        },
+        done,
+        refused,
+      )
+    }) {
+    Ok(Ok(decoded)) => decoded
+    Ok(Err(cause)) | Err(cause) => return Err(cause)
+  }
+  guard decoded.rows is Some((delivery, rows, count, consumer)) else {
+    return Ok(decoded.done)
+  }
+  let consume = charge => {
+    deliver_installed_page_rows(consumer, receiver, rows, charge)
+  }
+  if managed {
+    let kind = if delivery is ProjectedRows {
+      ProjectedRows
+    } else {
+      DrivenRows
+    }
+    if settle_installed_source_response(
+        settlement,
+        Delivery(kind),
+        () => count,
+        verify,
+        consume,
+      )
+      is Err(cause) {
+      return Err(cause)
+    }
+  } else {
+    let admitted = match
+      source_page_port((done, refused) => {
+        await_installed_settlement_delivery(
+          consume, standard_charge, done, refused,
+        )
+      }) {
+      Ok(value) => value
+      Err(cause) => return Err(cause)
+    }
+    let total = installed_settlement_row_count(count)
+    if delivery is ProjectedRows &&
+      !installed_settlement_row_count_matches(admitted, total) {
+      return Err(failed_source_page("InvalidInstalledSourceDecodedPage"))
+    }
+    settlement.rows += total
+    if source_page_port((done, refused) => {
+        settle_source_page_port(verify, () => done(()), refused)
+      })
+      is Err(cause) {
+      return Err(cause)
+    }
+  }
+  Ok(decoded.done)
+}
+
+///|
+fn finish_installed_decoded_page(
+  done : (Bool) -> Unit,
+  refused : (JsSourcePageOutcome) -> Unit,
+  settlement : InstalledSourceResponseSettlement,
+  project : () -> JsInstalledSourceSettlementValue,
+  sync_value : (JsInstalledSourceSettlementValue) -> JsInstalledSourceSettlementValue,
+  receiver : JsInstalledSourceSettlementValue,
+  consume_rows : JsInstalledSourceSettlementValue,
+  consume_wire : JsInstalledSourceSettlementValue,
+  consume_projected : JsInstalledSourceSettlementValue,
+  standard_charge : JsInstalledSourceSettlementValue,
+  check : () -> Unit,
+  verify : () -> @js_async.Promise[Unit],
+) -> @js_async.Promise[Unit] {
+  @js_async.Promise::from_async(() => {
+    match
+      consume_installed_decoded_page(
+        settlement, project, sync_value, receiver, consume_rows, consume_wire, consume_projected,
+        standard_charge, check, verify,
+      ) {
+      Ok(value) => done(value)
+      Err(cause) => refused(cause)
     }
   })
 }

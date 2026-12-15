@@ -125,11 +125,12 @@ test "stepped logical row keeps independent work live bytes and workspace bounds
 }
 
 ///|
-test "stepped logical rows fund their measured nodes and wire at the same live boundary" {
-  // Each row has a row object and a single Text node, independently of the
-  // number of bytes in its key or value. Both roots stay live at the boundary.
+test "stepped owned rows fund only their typed storage at the live boundary" {
+  // Both roots stay live and still pay the full logical row bytes. The
+  // backing reservation includes the cell array and Text only.
   let row = [Text(String::make(4096, 'g'))]
-  let one_row = 2L * 256L + 4110L * 8L
+  let one_row = estimated_row_storage_bytes(1) +
+    estimated_text_storage_bytes(4096)
   for available in [2L * one_row, 2L * one_row - 1L] {
     let growth = {
       ..working_growth_fixture(bytes => {
@@ -164,26 +165,47 @@ test "stepped logical rows fund their measured nodes and wire at the same live b
     }
     let first = measure_row().unwrap().unwrap()
     assert_eq(
-      (growth.logical, growth.value_nodes, growth.funded),
-      (4110L, 2L, one_row),
+      (
+        first.bytes,
+        growth.logical,
+        growth.value_nodes,
+        growth.measured,
+        growth.funded,
+      ),
+      (4110L, 0L, 0L, one_row, one_row),
     )
     let second = measure_row()
     if available == 2L * one_row {
       let second = second.unwrap().unwrap()
       assert_eq(
-        (growth.logical, growth.value_nodes, growth.funded),
-        (8220L, 4L, available),
+        (
+          budget.live,
+          growth.logical,
+          growth.value_nodes,
+          growth.measured,
+          growth.funded,
+        ),
+        (8220L, 0L, 0L, available, available),
       )
       release_logical_root(budget, second).unwrap()
     } else {
       assert_true(second is Err(LogicalRows(LiveValueLimit)))
     }
     assert_eq(
-      (growth.logical, growth.value_nodes, workspace.live),
-      (4110L, 2L, 0),
+      (
+        budget.live,
+        growth.logical,
+        growth.value_nodes,
+        growth.measured,
+        workspace.live,
+      ),
+      (4110L, 0L, 0L, one_row, 0),
     )
     release_logical_root(budget, first).unwrap()
-    assert_eq((growth.logical, growth.value_nodes, budget.live), (0L, 0L, 0L))
+    assert_eq(
+      (growth.logical, growth.value_nodes, growth.measured, budget.live),
+      (0L, 0L, 0L, 0L),
+    )
   }
 }
 
