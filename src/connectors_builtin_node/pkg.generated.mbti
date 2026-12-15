@@ -282,6 +282,8 @@ pub fn client_copy_node_values_result_payload(ClientNodeValuesResultPayload, Nod
 
 pub fn client_create_node_infer_cleanup() -> NodeInferCleanup
 
+pub fn client_create_node_infer_original_read_cleanup(Bool) -> NodeInferOriginalReadCleanup
+
 pub fn client_create_node_keyed_inventory_batch() -> NodeKeyedInventoryBatch
 
 pub fn client_credential_http_admission(String, String, Bool, Double, Double, Bool, Double, String, () -> FixedArray[FixedArray[String]]) -> String
@@ -6690,6 +6692,8 @@ pub fn client_retire_node_effect_preparation(NodeEffectPreparationRetirement?, (
 
 pub fn client_retire_node_effect_source_holding(@journal.Journal, String, ClientNodeEffectSourceRetirementScope, ClientNodeEffectJournalAccess, ClientNodeEffectSourceRetirementOriginals, NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Result[Unit, @journal.HostError]
 
+pub fn client_retire_node_infer_original_read(NodeInferOriginalReadCleanup, NodeInferOriginalReadPorts) -> @js_async.Promise[NodeInferCleanupReply]
+
 pub fn client_retire_node_model_cut_match(ClientNodeModelCutMatch) -> Unit
 
 pub fn client_retire_node_original_model_state_page(ClientNodeModelEvidenceFiles, @run_publication_host.ClientLocalSavedRunOriginal, String, String?, (Int64) -> Bool, () -> Unit) -> Result[String?, @journal.HostError]
@@ -10084,6 +10088,38 @@ pub(all) struct NodeInferCleanupPorts {
 
 #external
 pub type NodeInferCleanupReply
+
+pub struct NodeInferOriginalReadCleanup {
+  // private fields
+}
+pub fn NodeInferOriginalReadCleanup::client_abandon_node_infer_original_read_scope(Self) -> Unit
+pub fn NodeInferOriginalReadCleanup::client_node_infer_original_read_closed(Self) -> Bool
+pub fn NodeInferOriginalReadCleanup::client_node_infer_original_read_pending(Self) -> Bool
+pub fn NodeInferOriginalReadCleanup::client_node_infer_original_read_stopping(Self) -> Bool
+pub fn NodeInferOriginalReadCleanup::client_node_infer_original_scope_released(Self) -> Bool
+
+pub(all) struct NodeInferOriginalReadPorts {
+  has_restored : () -> Bool
+  retire_restored : () -> @js_async.Promise[NodeInferCleanupReply]
+  forget_restored : () -> Unit
+  has_direct : () -> Bool
+  retire_direct : () -> @js_async.Promise[NodeInferCleanupReply]
+  forget_direct : () -> Unit
+  has_scope : () -> Bool
+  scope : () -> NodeInferOriginalScopePorts
+}
+
+pub(all) struct NodeInferOriginalScopePorts {
+  assert_original : (Bool) -> Unit
+  clear_deferred_read : () -> Unit
+  has_read : () -> Bool
+  stop_read : () -> Unit
+  read_child : () -> NodeInferCleanupChild
+  settle_read : () -> Unit
+  forget_read : () -> Unit
+  finish_scope : () -> NodeInferCleanupReply
+  forget_scope : () -> Unit
+}
 
 type NodeInspectOriginal
 

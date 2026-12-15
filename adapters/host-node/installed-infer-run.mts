@@ -186,9 +186,37 @@ type InferCleanupPorts = Readonly<{
   original_closed(): boolean;
   retire_original(): Promise<boolean>;
 }>;
+type InferOriginalScopePorts = Readonly<{
+  assert_original(settled: boolean): void;
+  clear_deferred_read(): void;
+  has_read(): boolean;
+  stop_read(): void;
+  read_child(): InferCleanupChild;
+  settle_read(): void;
+  forget_read(): void;
+  finish_scope(): unknown;
+  forget_scope(): void;
+}>;
+type InferOriginalReadPorts = Readonly<{
+  has_restored(): boolean;
+  retire_restored(): Awaitable<boolean>;
+  forget_restored(): void;
+  has_direct(): boolean;
+  retire_direct(): Awaitable<boolean>;
+  forget_direct(): void;
+  has_scope(): boolean;
+  scope(): InferOriginalScopePorts;
+}>;
 type InstallMoon = Composed['moon'] & Compute['moon'] & PublicationExecution['moon'] &
   MemberPorts[0] & Readonly<{
     clientCreateNodeInferCleanup(): object;
+    clientCreateNodeInferOriginalReadCleanup(hasPreparation: boolean): object;
+    clientAbandonNodeInferOriginalReadScope(owner: object): void;
+    clientNodeInferOriginalScopeReleased(owner: object): boolean;
+    clientNodeInferOriginalReadStopping(owner: object): boolean;
+    clientNodeInferOriginalReadPending(owner: object): boolean;
+    clientNodeInferOriginalReadClosed(owner: object): boolean;
+    clientRetireNodeInferOriginalRead(owner: object, ports: InferOriginalReadPorts): Promise<boolean>;
     clientNodeInferCleanupPending(owner: object, ports: InferCleanupPorts): boolean;
     clientCloseNodeInferCleanup(owner: object, ports: InferCleanupPorts): Promise<boolean> | undefined;
     clientProgramTaskCount(prepared: unknown): number;
@@ -386,7 +414,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
     let runtimeBorrow: unknown, requestModel: ModelMember | undefined;
     const assertOriginalRuntime = () => {
       if (originalInstallation === undefined) return;
-      if (originalScopeReleased) throw new TypeError('InstalledInferOriginalPreparationRetired');
+      if (moon.clientNodeInferOriginalScopeReleased(readCleanup)) throw new TypeError('InstalledInferOriginalPreparationRetired');
       if (typeof selected.assertTrustedRuntime !== 'function' ||
           typeof selected.currentProvider !== 'function' || !selected.currentProvider()) {
         throw new TypeError('InferTrustedRuntimeViewUnavailable');
@@ -533,97 +561,56 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       prepareDeferredOriginalRead: (() => void) | undefined,
       composedInput: Compute['composedInput'];
     let retainKeyedSource: (() => ReturnType<Continuation['retainAll']>) | undefined;
-    // These are phases of the same existing retained custody, not another
-    // cleanup Owner. A failed physical close keeps this exact original record.
-    let originalReadStopped = false, originalReadCloseAttempted = false;
-    let originalReadPhysicalReleased = directRequestModel === undefined && restoredRequestModel === undefined &&
-      originalPreparation === undefined && originalInstallation === undefined;
-    let originalReadSettled = originalReadPhysicalReleased;
-    let originalScopeReleased = originalReadPhysicalReleased;
-    // The same original read/Scope duty is shared by the single-stage and
-    // adopted composed drivers. Neither child calls the outer cleanup owner.
-    const retireOriginalPreparation = async () => {
-      if (restoredRequestModel !== undefined) {
-        if (await restoredRequestModel.retire() !== true) return false;
-        restoredRequestModel = undefined;
-        originalPreparation = undefined;
-        originalReadStopped = originalReadPhysicalReleased = originalReadSettled = originalScopeReleased = true;
-        return true;
-      }
-      if (directRequestModel !== undefined) {
-        if (!await directRequestModel.retire()) return false;
-        directRequestModel = undefined;
-        originalPreparation = undefined;
-        originalReadStopped = originalReadPhysicalReleased = originalReadSettled = originalScopeReleased = true;
-        return true;
-      }
-      if (originalPreparation === undefined) return true;
-      const original = originalPreparation, model = requestModel, scope = original.scope, read = original.read;
-      const sameOriginal = () => {
-        if (originalPreparation !== original || original.scope !== scope || original.read !== read ||
-            requestModel !== model || model !== undefined &&
-              (model.closed || model.scopeFinished || model.scope !== scope ||
-                model.control !== control || model.compiled !== plan.compiled ||
-                model.runDefinition !== plan.runDefinition || model.graph !== selected.graph ||
-                model.read !== (originalReadSettled ? undefined : read))) {
-          throw new TypeError('InvalidInstalledRequestModelPreparation');
-        }
-      };
-      sameOriginal();
-      // Cleanup wins over a prefix still unwinding. It cannot later issue
-      // a read or start a Model from the same retired Scope.
-      prepareDeferredOriginalRead = undefined;
-      if (originalPreparation.read === undefined) {
-        // The original scope was issued, but read admission refused before
-        // an Execution/physical child existed. Only the original census can
-        // finish this scope; no synthetic read or physical ACK is issued.
-        originalReadStopped = true;
-        originalReadPhysicalReleased = true;
-        originalReadSettled = true;
-      } else if (!originalReadStopped) {
-        control.stopCheckedClientInferOriginalReadPreparation(plan.compiled,
-          plan.runDefinition, selected.graph, originalPreparation.scope,
-          originalPreparation.read);
-        sameOriginal();
-        originalReadStopped = true;
-      }
-      if (!originalReadPhysicalReleased) {
-        const child = originalPreparation.physicalCustody!;
-        const recover = originalReadCloseAttempted;
-        originalReadCloseAttempted = true;
-        const result = await (recover ? child.cleanup() : child.close());
-        const complete = result !== false && child.cleanupPending() === false;
-        sameOriginal();
-        originalReadPhysicalReleased = complete;
-        if (!originalReadPhysicalReleased) return false;
-      }
-      if (!originalReadSettled) {
-        control.settleCheckedClientInferOriginalReadPreparation(plan.compiled,
-          plan.runDefinition, selected.graph, originalPreparation.read, true);
-        sameOriginal();
-        originalReadSettled = true;
-        if (requestModel !== undefined) requestModel.read = undefined;
-      }
-      // All actual children of this fresh single-component custody have
-      // acknowledged cleanup. The original Core census still refuses any
-      // other live child; read settlement alone cannot release bootstrap.
-      if (!originalScopeReleased) originalScopeReleased = (runtimeBorrow === undefined
-        ? control.finishCheckedClientInferOriginalReadScope(plan.compiled,
-          plan.runDefinition, selected.graph, originalPreparation.scope, true)
-        : selected.finishTrustedRuntimeScope!(originalPreparation.scope, runtimeBorrow,
-          plan.compiled, plan.runDefinition, selected.graph)) === true;
-      sameOriginal();
-      if (originalScopeReleased) {
-        if (requestModel !== undefined) {
-          requestModel.scopeFinished = true;
-          requestModel.read = undefined;
-          requestModel = undefined;
-        }
-        runtimeBorrow = undefined;
-        originalPreparation = undefined;
-      }
-      return originalReadSettled && originalScopeReleased;
+    const readCleanup = moon.clientCreateNodeInferOriginalReadCleanup(
+      directRequestModel !== undefined || restoredRequestModel !== undefined ||
+      originalPreparation !== undefined || originalInstallation !== undefined);
+    const readCleanupPorts: InferOriginalReadPorts = {
+      has_restored: () => restoredRequestModel !== undefined,
+      retire_restored: () => restoredRequestModel!.retire(),
+      forget_restored() { restoredRequestModel = undefined; originalPreparation = undefined; },
+      has_direct: () => directRequestModel !== undefined,
+      retire_direct: () => directRequestModel!.retire(),
+      forget_direct() { directRequestModel = undefined; originalPreparation = undefined; },
+      has_scope: () => originalPreparation !== undefined,
+      scope() {
+        const original = originalPreparation!, model = requestModel, scope = original.scope, read = original.read;
+        return {
+          assert_original(settled) {
+            if (originalPreparation !== original || original.scope !== scope || original.read !== read ||
+                requestModel !== model || model !== undefined &&
+                  (model.closed || model.scopeFinished || model.scope !== scope ||
+                    model.control !== control || model.compiled !== plan.compiled ||
+                    model.runDefinition !== plan.runDefinition || model.graph !== selected.graph ||
+                    model.read !== (settled ? undefined : read))) {
+              throw new TypeError('InvalidInstalledRequestModelPreparation');
+            }
+          },
+          clear_deferred_read: () => { prepareDeferredOriginalRead = undefined; },
+          has_read: () => original.read !== undefined,
+          stop_read: () => { control.stopCheckedClientInferOriginalReadPreparation(plan.compiled,
+            plan.runDefinition, selected.graph, original.scope, original.read); },
+          read_child: () => original.physicalCustody!,
+          settle_read: () => { control.settleCheckedClientInferOriginalReadPreparation(plan.compiled,
+            plan.runDefinition, selected.graph, original.read, true); },
+          forget_read() { if (requestModel !== undefined) requestModel.read = undefined; },
+          finish_scope: () => runtimeBorrow === undefined
+            ? control.finishCheckedClientInferOriginalReadScope(plan.compiled,
+              plan.runDefinition, selected.graph, original.scope, true)
+            : selected.finishTrustedRuntimeScope!(original.scope, runtimeBorrow,
+              plan.compiled, plan.runDefinition, selected.graph),
+          forget_scope() {
+            if (requestModel !== undefined) {
+              requestModel.scopeFinished = true;
+              requestModel.read = undefined;
+              requestModel = undefined;
+            }
+            runtimeBorrow = undefined;
+            originalPreparation = undefined;
+          },
+        };
+      },
     };
+    const retireOriginalPreparation = () => moon.clientRetireNodeInferOriginalRead(readCleanup, readCleanupPorts);
     const cleanupOwner = moon.clientCreateNodeInferCleanup();
     const hasOriginal = () => originalPreparation !== undefined || directRequestModel !== undefined ||
       restoredRequestModel !== undefined;
@@ -645,8 +632,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       source: () => sourceContinuation,
       forget_source: () => { sourceContinuation = undefined; },
       has_original: hasOriginal,
-      original_pending: () => !originalReadSettled || !originalScopeReleased || hasOriginal(),
-      original_closed: () => originalReadStopped && originalScopeReleased && originalPreparation === undefined,
+      original_pending: () => moon.clientNodeInferOriginalReadPending(readCleanup) || hasOriginal(),
+      original_closed: () => moon.clientNodeInferOriginalReadClosed(readCleanup) && originalPreparation === undefined,
       retire_original: retireOriginalPreparation,
     };
     const cleanupPending = () => moon.clientNodeInferCleanupPending(cleanupOwner, cleanupPorts);
@@ -655,9 +642,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
     try { retainExecution(custody); }
     catch (error) {
       if (originalInstallation !== undefined) {
-        originalReadPhysicalReleased = true;
-        originalReadSettled = true;
-        originalScopeReleased = true;
+        moon.clientAbandonNodeInferOriginalReadScope(readCleanup);
       }
       modelController.release(token); throw error;
     }
@@ -824,9 +809,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
             plan.runDefinition, selected.graph,
             {...originalInstallation.bootstrap, quantityCapacity: selected.quantityCapacity});
         } catch (error) {
-          originalReadPhysicalReleased = true;
-          originalReadSettled = true;
-          originalScopeReleased = true;
+          moon.clientAbandonNodeInferOriginalReadScope(readCleanup);
           throw error;
         }
       }
@@ -855,7 +838,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
           cleanupPending: () => operation?.cleanupPending() ?? false})};
       const prepareRead = () => {
         try {
-          if (originalScopeReleased || originalReadStopped || originalPreparation === undefined) {
+          if (moon.clientNodeInferOriginalReadStopping(readCleanup) || originalPreparation === undefined) {
             throw new TypeError('InstalledInferOriginalPreparationRetired');
           }
           assertOriginalRuntime();
@@ -985,7 +968,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         capturedBinding: generated!.capturedContentBinding,
         recovery: generated!.recovery};
     }
-    if (originalInstallation !== undefined && (originalScopeReleased || originalReadStopped ||
+    if (originalInstallation !== undefined && (moon.clientNodeInferOriginalReadStopping(readCleanup) ||
         originalPreparation === undefined)) throw new TypeError('InstalledInferOriginalPreparationRetired');
     if (prepareDeferredOriginalRead !== undefined) {
       const prepareRead = prepareDeferredOriginalRead;
