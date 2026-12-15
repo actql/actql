@@ -399,6 +399,7 @@ fn advance_identity_scan_frame(
           frames: [SteppedTextNext(name, 0)],
           workspace: value.workspace,
           workspace_failed: false,
+          reference_unavailable: false,
         })
       }
       MeasureName(cursor) | MeasureCell(cursor) =>

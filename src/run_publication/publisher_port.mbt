@@ -109,6 +109,7 @@ struct PublicationPublisherPort {
   store_authority_cid : String
   require_current : () -> Bool
   authorize : (PublicationPublisherAuthorization) -> Bool
+  retains_effect_capture : Bool
 }
 
 ///|
@@ -170,7 +171,30 @@ pub fn install_publication_publisher_port(
   if !require_current() {
     return Err(NotCurrent)
   }
-  Ok({ request, attempt, store_authority_cid, require_current, authorize, })
+  Ok({
+    request,
+    attempt,
+    store_authority_cid,
+    require_current,
+    authorize,
+    retains_effect_capture: false,
+  })
+}
+
+///|
+/// Capturing Results for an Effect keeps private inputs across reopen, before
+/// an Effect outcome can authorize publication of a public index.
+pub fn PublicationPublisherPort::for_retained_effect_capture(
+  self : Self,
+) -> Self {
+  { ..self, retains_effect_capture: true, }
+}
+
+///|
+pub fn PublicationPublisherPort::reclaims_unpublished_results(
+  self : Self,
+) -> Bool {
+  !self.retains_effect_capture
 }
 
 ///|

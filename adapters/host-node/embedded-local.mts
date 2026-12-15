@@ -36,7 +36,7 @@ import type {ValuesEpochOptions} from './ordinary-host-journal.mjs';
 import type {createClientDispatchSourceAcquisition} from './client-dispatch-source-acquisition.mjs';
 import type {CapturedTaskJournalVisit, prepareOrdinarySourceManagedInstallation} from './ordinary-source-managed.mjs';
 import type {ClientHostOperation, WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
-import {hostResultReadPolicy, hostResultStorePolicy, validOriginalResultPublicationExtent} from './host-result-service-recipe.cjs';
+import {hostResultReadPolicy, hostResultStorePolicy} from './host-result-service-recipe.cjs';
 import {mkdir, readFile} from 'node:fs/promises';
 import {homedir, userInfo} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -589,6 +589,8 @@ type BootstrapRuntime = ManagedRequirementsRuntime & ClosedValuesPreparationCont
   NonNullable<Parameters<typeof selectInstalledProjectProfile>[0]> &
   NonNullable<Parameters<typeof prepareInstalledProjectLocalFiles>[0]> &
   Parameters<typeof createDeclaredFileInstallationInventory>[0]['moon'] & HostInitializationFlightsRuntime & Readonly<{
+    clientNodeValidResultPublicationExtent(resultCount: number, maxRows: number,
+      maxContractBytes: number, minimumResults: number): boolean;
     clientNodeInstalledHostProfile(remote: boolean, scopeRef: string, workspace: string, debugOperations: boolean): string;
     clientNodeHostConnectionMatches(principal: string, mode: string, namespace: string, authorityScope: string,
       actor: string, connectionMode: string, connectionOwner: string, hasReference: boolean,
@@ -9535,7 +9537,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       if (valuesPublication === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
       valuesPublication.authorityInScope();
       const {resultCount, maxRows, maxContractBytes} = readHostEffectResultPublicationRunRequirements(originals, prepared);
-      if (!validOriginalResultPublicationExtent(resultCount, maxRows, maxContractBytes, 0)) {
+      if (!moon!.clientNodeValidResultPublicationExtent(resultCount, maxRows, maxContractBytes, 0)) {
         throw clientOperationError('HostResultPublicationUnsupported');
       }
       const bytes = BigInt(maxContractBytes);
@@ -9545,7 +9547,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       if (valuesPublication === undefined) throw clientOperationError('HostResultPublicationUnavailable');
       valuesPublication.authorityInScope();
       const {resultCount, maxRows, maxContractBytes} = readHostResultPublicationRunRequirements(originals, prepared);
-      if (!validOriginalResultPublicationExtent(resultCount, maxRows, maxContractBytes, 1)) {
+      if (!moon!.clientNodeValidResultPublicationExtent(resultCount, maxRows, maxContractBytes, 1)) {
         throw clientOperationError('HostResultPublicationUnsupported');
       }
       const bytes = BigInt(maxContractBytes);

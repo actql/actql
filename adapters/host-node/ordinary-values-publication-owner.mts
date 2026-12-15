@@ -31,6 +31,8 @@ type ContentRuntime = Readonly<{
   clientRetireNodeOriginalModelStatePage(files: object, saved: object, observedAt: string,
     after: string | undefined, fund: (bytes: bigint) => boolean, current: () => undefined): unknown;
   clientRecoverNodeGeneratedContent(journal: ScopedFacts, root: string): unknown;
+  clientRecoverNodeResultStaging(journal: ScopedFacts, authority: string, device: bigint, inode: bigint,
+    withFiles: ReturnType<State['preparePayloadReader']>['withReclamation'], current: () => void): unknown;
   clientBindNodeGeneratedContentStore(journal: ScopedFacts, root: string, authority: string,
     remainingCapacity: NodeRemainingPublicationCapacity, maxReservations: bigint, current: () => undefined): object;
 }>;
@@ -62,6 +64,29 @@ export async function openOrdinaryValuesPublisher(
     prepared.ownership!.assertCurrent();
     current();
     if (state.kind === 'retained' && !skipGeneratedContentRecovery) {
+      const database = original.observePhysical();
+      const requireRecoveryCurrent = (): undefined => {
+        current();
+        if (original.observePhysical() !== database) fail('PublicationStoreOwnershipLost');
+        return undefined;
+      };
+      const recovery = state.preparePayloadReader(requireRecoveryCurrent);
+      let failure: Readonly<{cause: unknown}> | undefined;
+      try {
+        checked(runtime.clientRecoverNodeResultStaging(journal, authorityCid,
+          database.database.device, database.database.inode, recovery.withReclamation, requireRecoveryCurrent));
+      } catch (cause) {
+        failure = {cause};
+      }
+      try {
+        if ((await recovery.close()).pending) fail('PublicationStoreCleanupPending');
+      } catch (cleanupError) {
+        throw Object.assign(new Error('PublicationStoreCleanupPending', {cause: failure?.cause}), {
+          code: 'PublicationStoreCleanupPending', cleanupError, cleanupPending: true,
+          cleanupHandle: Object.freeze({status: recovery.status, retry: recovery.close}),
+        });
+      }
+      if (failure !== undefined) throw failure.cause;
       checked(runtime.clientRecoverNodeGeneratedContent(journal, results));
     }
     let closing = false, closed = false, closingFlight: Promise<true> | undefined;

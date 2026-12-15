@@ -1,107 +1,24 @@
 ///|
-const RESULT_STAGING_NAMESPACE = "publication_result_staging"
-
-///|
-/// A private staging record binds an exact Run and attempt before the file
-/// can exist. The Result generation is the SQLite row key.
-priv struct ResultStagingRecord {
-  run : String
-  attempt : String
-  generation : String
-  index_key : String
-  max_bytes : Int64
-}
-
-///|
-fn ResultStagingRecord::directory(self : Self) -> String {
-  "alloc-" + self.generation[7:].to_owned() + "-1"
-}
-
-///|
-fn ResultStagingRecord::reservation(self : Self) -> String {
-  "stage-" + self.generation[7:].to_owned()
-}
-
-///|
-fn ResultStagingRecord::encode(self : Self) -> Bytes {
-  @utf8.encode(
-    self.run +
-    "|" +
-    self.attempt +
-    "|" +
-    self.index_key +
-    "|" +
-    self.max_bytes.to_string() +
-    "|" +
-    self.directory() +
-    "/" +
-    ALLOCATION_FILE,
-  )
-}
-
-///|
-fn staging_sha(value : String) -> Bool {
-  value.length() == 64 &&
-  value.iter().all(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))
-}
-
-///|
-fn staging_cid(value : String) -> Bool {
-  value.length() == 71 &&
-  value.has_prefix("sha256:") &&
-  staging_sha(value[7:].to_owned())
-}
-
-///|
-fn admit_result_staging_record(
-  generation : String,
-  body : Bytes,
-) -> Result[ResultStagingRecord, NativePublicationStoreIssue] {
-  guard staging_cid(generation) else { return Err(StateCollision) }
-  let parts = @utf8.decode_lossy(body)
-    .split("|")
-    .map(part => part.to_owned())
-    .collect()
-  guard parts is [run, attempt, index_key, ceiling, _] &&
-    staging_cid(run) &&
-    staging_cid(attempt) &&
-    staging_sha(index_key) &&
-    @scalar.read_decimal_int64(ceiling) is Ok(max_bytes) &&
-    max_bytes > 0L else {
-    return Err(StateCollision)
-  }
-  let record = { run, attempt, generation, index_key, max_bytes, }
-  guard record.encode() == body else { return Err(StateCollision) }
-  Ok(record)
-}
+const RESULT_STAGING_NAMESPACE : String = @payload.PUBLICATION_RESULT_STAGING_NAMESPACE
 
 ///|
 fn read_result_staging_record(
   key : String,
   row : @sqlite.NativeJournalValue,
-) -> Result[ResultStagingRecord, NativePublicationStoreIssue] {
-  match row.revision {
-    0L => admit_result_staging_record(key, row.body)
-    1L => {
-      let fields = @utf8.decode_lossy(row.body).split("|").collect()
-      guard fields.length() == 9 else { return Err(StateCollision) }
-      let original = StringBuilder()
-      for i in 0..<5 {
-        if i > 0 {
-          original.write_char('|')
-        }
-        original.write_string(fields[i].to_owned())
-      }
-      admit_result_staging_record(key, @utf8.encode(original.to_string()))
-    }
-    _ => Err(StateCollision)
-  }
+) -> Result[
+  @payload.PublicationResultStagingRecord,
+  NativePublicationStoreIssue,
+] {
+  @payload.PublicationResultStagingRecord::decode(key, row.revision, row.body).map_err(_ => {
+      StateCollision
+    },
+  )
 }
 
 ///|
 struct NativeStagedResult {
   store : Store
-  record : ResultStagingRecord
+  record : @payload.PublicationResultStagingRecord
   writer : @filesystem.Writer
   output : @run_host.PublicationOutputExport?
   mut reserved_bytes : Int64
@@ -111,7 +28,7 @@ struct NativeStagedResult {
 fn Store::reserve_result_staging(
   self : Store,
   write : @sqlite.NativeStoreWrite,
-  record : ResultStagingRecord,
+  record : @payload.PublicationResultStagingRecord,
   run : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
 ) -> Result[Unit, NativePublicationStoreIssue] {
@@ -203,10 +120,17 @@ fn Store::begin_staged_result(
   guard self.uses_combined_publication() &&
     !self.closed &&
     !self.retiring &&
-    staging_cid(generation) &&
-    staging_sha(index_key) &&
-    max_bytes > 0L &&
     @publication.publication_attempt_run_definition(attempt) == Some(run_cid) else {
+    return Err(InvalidConfiguration)
+  }
+  guard @payload.PublicationResultStagingRecord::prepare(
+      run_cid,
+      @publication.publication_contract_identity(attempt),
+      generation,
+      index_key,
+      Int64::min(max_bytes, self.capacity_bytes),
+    )
+    is Ok(record) else {
     return Err(InvalidConfiguration)
   }
   self
@@ -218,13 +142,6 @@ fn Store::begin_staged_result(
     let available = self.capacity_bytes - usage.reserved_bytes
     if available < 1L {
       return Err(Database(@sqlite.CapacityExceeded))
-    }
-    let record : ResultStagingRecord = {
-      run: run_cid,
-      attempt: @publication.publication_contract_identity(attempt),
-      generation,
-      index_key,
-      max_bytes: Int64::min(max_bytes, self.capacity_bytes),
     }
     self
     .reserve_result_staging(write, record, run, attempt)
@@ -254,7 +171,7 @@ fn Store::begin_staged_result(
 ///|
 fn Store::grow_result_staging_reservation(
   self : Store,
-  record : ResultStagingRecord,
+  record : @payload.PublicationResultStagingRecord,
   previous : Int64,
   needed : Int64,
 ) -> Result[Int64, NativePublicationStoreIssue] {
@@ -373,11 +290,9 @@ fn NativeStagedResult::seal_staged_payload(
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   let record = self.record
   let bytes = @payload.publication_payload_request_max_bytes(request)
-  guard @payload.publication_payload_material_identity(request) ==
-    record.generation &&
-    @payload.publication_payload_request_attempt(request) == record.attempt &&
+  guard record.matches_payload(request) &&
     allocation_name(request, 1L) == record.directory() &&
-    staging_cid(digest) &&
+    @payload.PayloadDigest::admit(digest) is Some(_) &&
     bytes == self.writer.written() &&
     bytes <= self.reserved_bytes else {
     return Err(StateCollision)
@@ -434,19 +349,14 @@ pub fn NativeStagedResult::seal(
 
 ///|
 fn result_staging_public_body(
-  record : ResultStagingRecord,
+  record : @payload.PublicationResultStagingRecord,
   index_cid : String,
   info : NativePublicationPayloadInfo,
 ) -> Bytes {
-  @utf8.encode(
-    @utf8.decode_lossy(record.encode()) +
-    "|" +
-    index_cid +
-    "|" +
-    info.object_name +
-    "|" +
-    info.generation.size.to_string() +
-    "|" +
+  record.encode_committed(
+    index_cid,
+    info.object_name,
+    info.generation.size,
     info.physical_digest,
   )
 }
@@ -509,7 +419,7 @@ fn Store::confirm_result_staging_for_publication(
 fn Store::reclaim_unpromoted_result_staging(
   self : Store,
   write : @sqlite.NativeStoreWrite,
-  record : ResultStagingRecord,
+  record : @payload.PublicationResultStagingRecord,
 ) -> Result[@sqlite.NativeJournalValue?, NativePublicationStoreIssue] {
   let name = record.directory()
   if self.pending_allocations.get(record.generation) is Some(original) {
@@ -579,7 +489,7 @@ fn Store::reclaim_unpromoted_result_staging(
 fn Store::recover_result_staging_row(
   self : Store,
   write : @sqlite.NativeStoreWrite,
-  record : ResultStagingRecord,
+  record : @payload.PublicationResultStagingRecord,
   row : @sqlite.NativeJournalValue,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   let read = write.read_access()
@@ -636,10 +546,9 @@ fn Store::recover_result_staging_row(
       guard row.revision == 0L else { return Err(StateCollision) }
       let cleanup = match load_record(read, record.generation) {
         Ok(payload) => {
-          guard @payload.publication_payload_request_attempt(
-              @payload.publication_payload_record_request(payload),
-            ) ==
-            record.attempt else {
+          guard record.matches_payload(
+            @payload.publication_payload_record_request(payload),
+          ) else {
             return Err(StateCollision)
           }
           reclaim_record(write, self, payload).map(_ => None)
