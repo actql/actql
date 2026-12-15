@@ -79,10 +79,11 @@ fn cancellation_revision(value : String) -> Int32 raise ClientStop {
   let parsed : Int32 = @string.from_str(value) catch {
     _ => stop("invalid integer option --expected-revision")
   }
-  if parsed < 0 {
+  guard @client_sdk.client_cancellation_revision(parsed.to_double())
+    is Some(revision) else {
     stop("invalid integer option --expected-revision")
   }
-  parsed
+  revision
 }
 
 ///|

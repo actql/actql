@@ -1,6 +1,7 @@
 import {checked} from './runtime-result.mjs';
 import {runtimeField, runtimeIsError} from './compiler-binding.generated.mjs';
-import type {WireControlOperationLookup, WireRunPlanView} from '../../packages/client-wire/interactive-control.generated.js';
+import type {WireControlOperationLookup, WireRunPlanView, WireRunSample, WireSampleCapture, WireSampleSelector,
+  WireSampleSource} from '../../packages/client-wire/interactive-control.generated.js';
 import type {WireRunRef} from '../../packages/client-wire/index.js';
 
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
@@ -26,6 +27,26 @@ export type ReadRunPlan = (ref: WireRunRef, limits: Limits, authorize: RunPlanAu
   live: RunPlanLive, lookup: () => RunPlanJournalOriginal | undefined) => Promise<WireRunPlanView>;
 export type SavedRunPlanOriginal = Readonly<{definitionWire: string; programDefinitionCid: string;
   admissionEvidenceWire?: string; compiledPlanWire?: string; planViewWire?: string}>;
+export type RunSampleProducer = Readonly<{stepId: string; outputPortId: string; carrierContractCid: string}>;
+export type RetainedRunSample = Readonly<{
+  kind: 'available';
+  source: Pick<WireSampleSource, 'run_ref' | 'compiled_plan_cid' | 'logical_map_cid' |
+    'carrier' | 'carrier_contract_cid'> & Readonly<{self_cid: string}>;
+  capture: Pick<WireSampleCapture, 'strategy'> & Readonly<{self_cid: string}>;
+  emission: Pick<WireSampleCapture, 'sampled_items' | 'total' | 'completeness' | 'truncation'> & Readonly<{self_cid: string}>;
+  reference: Readonly<{self_cid: string}>;
+  receipt: Readonly<{receiptCid: string}>;
+  relation: unknown;
+}>;
+type RunSampleCoordinates = Readonly<{stepId: string; inputOrdinal: number; compiledPlanCid: string;
+  logicalMapCid: string; producer: RunSampleProducer | null}>;
+type UnavailableRunSample = Extract<WireRunSample, {state: 'unavailable'}>;
+export type RunSamplePortControl = Readonly<{
+  selectRunSample(plan: string, selector: WireSampleSelector, next: boolean):
+    Readonly<{original: object; coordinates: RunSampleCoordinates}> | Readonly<{reason: UnavailableRunSample['reason']}>;
+  bindRunSampleProducer(original: object, producer: RunSampleProducer): boolean;
+  projectRunSample(original: object, sample: RetainedRunSample): WireRunSample;
+}>;
 type PlanEvidence = Readonly<{prepared: unknown; authorization: unknown}>;
 type CompiledPlan = Readonly<{
   compiledPlan: Readonly<{wire: string}>;
@@ -72,6 +93,11 @@ type CommonRunPlanBindings = Readonly<{
     definition: unknown): unknown;
   clientProgramCheckCompiledRunDefinition(compiled: unknown, definition: unknown): boolean;
   clientNodeReadRunPlan: NodeRunPlan;
+  clientNodeSelectRunSample(plan: string, selectorWire: string, next: boolean):
+    ReturnType<RunSamplePortControl['selectRunSample']> | {failure: unknown};
+  clientNodeBindRunSampleProducer(original: object, stepId: string, outputPortId: string,
+    carrierContractCid: string): boolean;
+  clientNodeProjectRunSample(original: object, sample: RetainedRunSample): WireRunSample | {failure: unknown};
   clientNodeReadStoredRunPlan(original: PlanWires, definition: unknown, programCid: string,
     bytes: number, nodes: number, depth: number): RunPlanOutcome;
   clientProgramSameSavedRunPlanOriginal(definition: string, admission: string | undefined, program: string,
@@ -339,6 +365,19 @@ export function createRunPlanControls(moon: CommonRunPlanBindings, {
         });
       if ('failure' in outcome) throw outcome.failure;
       return JSON.parse(outcome.wire) as WireRunPlanView;
+    },
+    selectRunSample(plan: string, selector: WireSampleSelector, next: boolean): ReturnType<RunSamplePortControl['selectRunSample']> {
+      const result = moon.clientNodeSelectRunSample(plan, JSON.stringify(selector), next);
+      if ('failure' in result) throw result.failure;
+      return result;
+    },
+    bindRunSampleProducer(original: object, producer: RunSampleProducer) {
+      return moon.clientNodeBindRunSampleProducer(original, producer.stepId, producer.outputPortId, producer.carrierContractCid);
+    },
+    projectRunSample(original: object, sample: RetainedRunSample): WireRunSample {
+      const result = moon.clientNodeProjectRunSample(original, sample);
+      if ('failure' in result) throw result.failure;
+      return result;
     },
     readStoredRunPlanOriginal(original: PlanWires, definition: Contract, programCid: string, limits: Limits) {
       const run = token(definition);
