@@ -132,8 +132,14 @@ fn admit_client_infer_egress_for_occurrence(
   occurrence : ClientInferOccurrence,
   execution : @environment.ModelExecutionContract,
   observe : () -> ClientInferEgressObservation?,
+  verified_program~ : @checked.CheckedProgram? = None,
 ) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue] {
-  prepare_client_infer_egress_candidate(occurrence, execution, observe).bind(pair => {
+  prepare_client_infer_egress_candidate(
+    occurrence,
+    execution,
+    observe,
+    verified_program~,
+  ).bind(pair => {
     let (candidate, pending) = pair
     if pending is Some(_) {
       return Err(UnknownClassification)
@@ -149,6 +155,7 @@ fn prepare_client_infer_egress_candidate(
   occurrence : ClientInferOccurrence,
   execution : @environment.ModelExecutionContract,
   observe : () -> ClientInferEgressObservation?,
+  verified_program~ : @checked.CheckedProgram? = None,
 ) -> Result[
   (ClientInferEgressCandidate, @checked.CheckedInferModelInputs?),
   ClientInferEgressIssue,
@@ -179,7 +186,7 @@ fn prepare_client_infer_egress_candidate(
     None => observed.classification
   }
   let policy = @checked.prepare_infer_input_policy(
-    @strategy.graph_program(owner.graph),
+    verified_program.unwrap_or(@strategy.graph_program(owner.graph)),
     occurrence.stage,
     step,
     1000000,

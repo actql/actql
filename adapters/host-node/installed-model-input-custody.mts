@@ -12,6 +12,7 @@ type Snapshot = Readonly<{
   binding: string; descriptorWire: string; rows: readonly unknown[];
   callScopeSnapshotWire: string; providerOriginals?: unknown; submission: unknown;
   sourceContinuation?: unknown;
+  request_value_policy_binding_sha256?: string;
   providerInputs?: Parameters<Parameters<typeof import('./infer-evaluation-evidence.mjs').withPreparedInferEvidence>[0]['consume']>[0];
   contentGeneration?: RestoredContent['snapshot']['contentGeneration'];
   capturedContent?: RestoredContent['capturedContent']; capturedContentBinding?: RestoredContent['capturedContentBinding'];

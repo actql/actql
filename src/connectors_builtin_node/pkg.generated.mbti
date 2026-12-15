@@ -366,6 +366,8 @@ pub fn client_host_signers_original_wire(@run_publication_host.ClientHostSignerC
 
 pub fn client_host_signers_select(@run_publication_host.ClientHostSignerConfiguration, String) -> @run_publication_host.ClientHostSignerSelection?
 
+pub fn client_infer_request_value_policy_binding_sha256(@run_publication_host.PreparedClientProgram) -> String?
+
 pub fn client_insert_node_combined_relation_sample(@journal.WriteRows, @run_publication_host.ClientLocalSavedRunOriginal, (String, String, String, String, String, Int64), (String, String, String, String, String, String), Int64, Int32, () -> Bool, (Int64) -> Bool) -> Result[Unit, String]
 
 pub fn client_inspect_node_combined_debug_park(@run_publication_host.ClientLocalSavedRunOriginal, () -> Int64, () -> Int64, () -> Bool, (Int32, Int32, Int32) -> Bool, Bool, Bool) -> Result[String?, @journal.HostError]
@@ -939,6 +941,8 @@ pub fn client_program_admit_request_effect_captured_run(@client_local_host.Clien
 pub fn client_program_admit_request_effect_run_materials_with_compilation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.PreparedClientEffectComputation, String, String, @run_publication_host.ClientEffectCompilation, @run_publication_host.ClientRequestIdentity, Bool, Bool, Bool, Bool, Bool, Bool, Bool, @program_check.CheckEnvironment) -> ClientNodeReply[@run_publication_host.ClientEffectRunMaterials, ClientRequestProgramModuleBridgeIssue]
 
 pub fn client_program_admit_request_infer_run_materials(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Result[(@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation), ClientInferRunMaterialsBridgeIssue]
+
+pub fn client_program_admit_restored_composed_infer_egress(@run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, () -> (String, String, Bool, Bool)?, @run_publication_host.ClientInferRestoredRequestPolicies) -> Result[@run_publication_host.ClientInferEgressAdmission, @run_publication_host.ClientInferEgressIssue]
 
 pub fn client_program_admit_result_plan(@run_publication_host.PreparedClientProgram, Int32, String) -> Result[@run_publication_host.ClientResultPlanIdentity, @run_publication_host.ClientResultPlanAdmissionIssue]
 
@@ -6845,6 +6849,8 @@ pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> N
 pub fn client_values_submit_needs_first_preparation(Bool, Bool) -> Bool
 
 pub fn client_values_submit_observed(String, String) -> String?
+
+pub fn client_verify_node_model_recovery_policies(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, String?, (String) -> @js_async.Promise[String?]) -> @js_async.Promise[Result[@run_publication_host.ClientInferRestoredRequestPolicies?, String]]
 
 pub fn client_visit_node_local_journal_first_write(@run_publication_host.ClientLocalJournalFirstAdoption, ClientNodeLocalJournalInstallation, Bytes, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
