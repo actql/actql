@@ -24,7 +24,6 @@ import {rowSourceCheckEnvironment, createInstalledRowSource,
 import {rowListingCallbacks} from './installed-row-listing.mjs';
 import {acquisitionFailure} from '../host-common/acquisition-outcome.mjs';
 import {runCapturedInternalStrategy} from './entry.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
 import {issueStoredCapturedContent} from './generated-content-holding.mjs';
@@ -58,6 +57,17 @@ import {canonical, cid, token, fileListingDeclaration, resource, item} from './f
 const checkpointRuntime = await loadCheckpointRuntime();
 const acquiredEffectContinuation = options => openAcquiredSourceRead(options, checkpointRuntime);
 const baseWire = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
+
+function assertNoResultPublication(root) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    assert.deepEqual(journal.prepare(`SELECT namespace FROM actql_records
+      WHERE namespace IN ('public_index', 'committed_result', 'publication_contract')`).all(), []);
+  } finally {
+    journal.close();
+  }
+}
 const correlation = {
   request_fields: ['resource', 'version'], response_fields: ['resource', 'version'],
   identity: ['resource', 'version'], cardinality: 'one',
@@ -1449,12 +1459,13 @@ test('installed dispatch owns original keyed acquisition through committed Store
     prefix: 'keyed-dispatch-', label: 'missing keyed Checkpoint preparation'});
   const now = () => '2026-10-09T00:00:00.000Z';
   const control = runtimeCore(moon).publicationControl;
-  const authorityScopeCid = token('a'), storeAuthorityCid = token('d');
+  const authorityScopeCid = token('a');
   const namespaceId = 'keyed-dispatch';
-  const store = await openLocalPublicationStore({directory: scratch.path,
-    storeAuthorityCid, capacityBytes: 512 * 1024 * 1024,
+  const store = await openCombinedWorkspaceContent({directory: scratch.path,
+    capacityBytes: 512 * 1024 * 1024,
     maxObjectBytes: 10 * 1024 * 1024, maxObjects: 200,
-    maxContractNodes: 10000, maxContractDepth: 64}, control);
+    maxContractNodes: 10000, maxContractDepth: 64});
+  const {storeAuthorityCid} = store;
   t.after(() => store.close());
   const value = await capturedListingForOriginalKeyedProgram({deferCapture: true,
     readKeyed() { assert.fail('missing approval inventory cannot read keyed Content'); }});
@@ -1483,7 +1494,7 @@ test('installed dispatch owns original keyed acquisition through committed Store
   assert.equal(await owner.start({preparedProgram: value.preparedProgram, requestId,
     principalId: 'fixture', connection: {}}, {}, {ref, runDefinition: plan.runDefinition}, held), 'not_started');
   await owner.drain();
-  assert.equal(await store.confirmCommittedIndex(ref), undefined);
+  assertNoResultPublication(scratch.path);
   assert.equal(value.listingRequests(), 0);
   assert.equal(events.find(event => event.event === 'dispatch_failed')?.detail.code,
     'InstalledKeyedSourceAdmissionInventoryUnavailable');
@@ -1737,10 +1748,10 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
         operation: serializing ? {all: true} : {any_of: ['read', 'write']}, exclusions: []}]});
     const contentControl = runtimeCore(moon).contentCaptureControl;
     const contentLimits = {maxBytes: 4096, maxNodes: 100, maxDepth: 8, maxTextUnits: 4096};
-    const contentStore = !byteBacked ? undefined : await openLocalPublicationStore({
-      directory: join(scratch.path, 'captured-bytes'), storeAuthorityCid: token('1'),
+    const contentStore = !byteBacked ? undefined : await openCombinedWorkspaceContent({
+      directory: join(scratch.path, 'captured-bytes'),
       capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
-      maxContractNodes: 1000, maxContractDepth: 32}, runtimeCore(moon).publicationControl);
+      maxContractNodes: 1000, maxContractDepth: 32});
     // SQL holds both keyed responses before WHERE. Keep the synthetic Store
     // name short enough for the complete logical Relation to fit its 4 KiB cap.
     const fixtureContentStoreId = 'f';
@@ -1756,7 +1767,8 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
       await verifyRead();
       signal.throwIfAborted();
       const facts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition));
-      const binding = {content_store_id: fixtureContentStoreId, content_store_cid: token('1'),
+      const {storeAuthorityCid: contentStoreCid} = contentStore;
+      const binding = {content_store_id: fixtureContentStoreId, content_store_cid: contentStoreCid,
         workspace_scope_cid: token('2'), storage_scope: 'workspace',
         retention_class: 'fixture', availability_evidence_cid: token('3'),
         effective_data_policy_cid: facts[3], data_classification: facts[4],
@@ -1776,7 +1788,7 @@ async function verifyPublicKeyedContent(t, {entrance, retainedRelationOutput, by
       // Expected bodies are authored from physical facts, not product output.
       const issuerBody = {version: 'actql-content-issuer-evidence/0.1',
         issuer_kind: 'connector_capture', issuer_contract_cid: token('5'),
-        content_store_cid: token('1'), workspace_scope_cid: token('2'),
+        content_store_cid: contentStoreCid, workspace_scope_cid: token('2'),
         content_cid: contentCid, effective_data_policy_cid: facts[3],
         capture_authority_cid: readSubjectCid, reported_media_type: mediaType};
       const refBody = {$actql_ref: 'content', version: 'actql-content-ref/0.1',
@@ -2804,7 +2816,7 @@ test(missingKeyedPreparation
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: 'run-keyed-content-', label: 'original dispatch Content capture fixture'});
   const core = runtimeCore(moon), control = core.publicationControl;
-  const namespaceId = 'run-content', authorityScopeCid = token('a'), storeAuthorityCid = token('d');
+  const namespaceId = 'run-content', authorityScopeCid = token('a');
   const now = () => '2026-10-10T00:00:00.000Z';
   const payload = Buffer.from('123456789');
   const contentCid = 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225';
@@ -2878,6 +2890,11 @@ test(missingKeyedPreparation
     preparedProgram: independentlyPrepared.preparedProgram,
     authorityScopeCid, namespaceId, requestId: 'original-content', now});
   const ref = {namespaceId, authorityScopeCid, runDefinitionCid: plan.runDefinition.identity};
+  const storeConfiguration = {directory: join(scratch.path, 'store'),
+    capacityBytes: 512 * 1024 * 1024, maxObjectBytes: 10 * 1024 * 1024, maxObjects: 200,
+    maxContractNodes: 10000, maxContractDepth: 64};
+  const store = await openCombinedWorkspaceContent(storeConfiguration);
+  const {storeAuthorityCid} = store;
   const sourceFacts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(value.acquisition));
   readSubjectCid = cid({version: 'actql-keyed-row-source-read/0.1', sourceFacts,
     occurrence: [...moon.clientProgramKeyedAcquisitionCoordinates(value.acquisition)],
@@ -2904,9 +2921,6 @@ test(missingKeyedPreparation
   const holdingCid = cid({capture_authority_cid: readSubjectCid, content_ref_cid: expected.content_ref_cid,
     role: 'captured_content_bytes', run_definition_cid: plan.runDefinition.identity,
     store_authority_cid: storeAuthorityCid, version: 'actql-content-private-holding/0.1'});
-  const store = await openLocalPublicationStore({directory: join(scratch.path, 'store'), storeAuthorityCid,
-    capacityBytes: 512 * 1024 * 1024, maxObjectBytes: 10 * 1024 * 1024, maxObjects: 200,
-    maxContractNodes: 10000, maxContractDepth: 64}, control);
   const originalContentRun = installNodeContentRun({moon, core, ...value.joinContracts,
     namespaceId, authorityScopeCid, storeAuthorityCid, ownerPrincipal: 'fixture', now, authorize: () => true});
   const runContent = Object.freeze(Object.assign(options => originalContentRun(options),
@@ -2962,7 +2976,7 @@ test(missingKeyedPreparation
     assert.deepEqual(stops, []);
     assert.equal(events.find(event => event.event === 'dispatch_failed')?.detail.code,
       'InstalledSourcePreparationMismatch');
-    assert.equal(await store.confirmCommittedIndex(ref), undefined);
+    assertNoResultPublication(storeConfiguration.directory);
     await dispose();
     scratch.passed();
     return;
@@ -3014,10 +3028,9 @@ test(missingKeyedPreparation
   // Reopen the real physical Store and reconstruct an equivalent original
   // checked owner. This isolated receiving boundary uses a trusted fixture
   // original; durable journal inventory/public process restart are separate.
-  const reopenedStore = await openLocalPublicationStore({directory: join(scratch.path, 'store'), storeAuthorityCid,
-    capacityBytes: 512 * 1024 * 1024, maxObjectBytes: 10 * 1024 * 1024, maxObjects: 200,
-    maxContractNodes: 10000, maxContractDepth: 64}, control);
+  const reopenedStore = await openCombinedWorkspaceContent(storeConfiguration);
   t.after(() => reopenedStore.close());
+  assert.equal(reopenedStore.storeAuthorityCid, storeAuthorityCid);
   const restoredPlan = acquiredTaskRunAdmission({moon, control,
     preparedProgram: independentlyPrepared.preparedProgram,
     authorityScopeCid, namespaceId, now, retainedDefinitionWire: plan.runDefinition.wire});
