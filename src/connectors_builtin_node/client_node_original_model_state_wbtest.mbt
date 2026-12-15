@@ -1,4 +1,18 @@
 ///|
+fn bind_test_original_model_state_files(
+  journal : @node_journal.Journal,
+  root : String,
+  max_wire_bytes : Int64,
+  max_entries : Int64,
+) -> Result[ClientNodeModelEvidenceFiles, @node_journal.HostError] {
+  client_bind_node_original_model_state_files(
+    client_prepare_node_original_model_recovery_files(journal, root),
+    max_wire_bytes,
+    max_entries,
+  )
+}
+
+///|
 #external
 priv type OriginalModelStateTestDatabase
 
@@ -127,9 +141,7 @@ test "Model cut Write checks that an unentered slot or unsettled Entry is still 
       point.key,
       b"new original",
     )
-    let files = client_bind_node_original_model_state_files(
-      journal, root, 4096L, 21L,
-    ).unwrap()
+    let files = bind_test_original_model_state_files(journal, root, 4096L, 21L).unwrap()
     let body = b"parked Model state"
     let key = Bytes::make(32, b'\x31')
     let checks = Ref(0)
@@ -308,9 +320,7 @@ test "original Model state commits and recovers one file reference and one reser
     )
     let points = bind_original_model_state_test_points(database)
     let journal = original_model_state_test_journal(database, points, fault)
-    let files = client_bind_node_original_model_state_files(
-      journal, root, 4096L, 21L,
-    ).unwrap()
+    let files = bind_test_original_model_state_files(journal, root, 4096L, 21L).unwrap()
     let funding_requests : Array[Int64] = []
     let outcome = retain_node_original_model_state_at(
       files,
@@ -392,7 +402,7 @@ test "original Model state commits and recovers one file reference and one reser
           (exact_wire_bytes, 0L, "PublicationStoreBootstrapEntriesLimit"),
           (exact_wire_bytes - 1L, 1L, "PublicationStoreBootstrapWireLimit"),
         ] {
-        guard client_bind_node_original_model_state_files(
+        guard bind_test_original_model_state_files(
             journal, root, max_wire, max_entries,
           )
           is Err(cause) else {
@@ -407,12 +417,12 @@ test "original Model state commits and recovers one file reference and one reser
         assert_eq(original_model_state_test_footprint(database), footprint)
       }
       ignore(
-        client_bind_node_original_model_state_files(
+        bind_test_original_model_state_files(
           journal, root, exact_wire_bytes, 1L,
         ).unwrap(),
       )
     }
-    let reopened = client_bind_node_original_model_state_files(
+    let reopened = bind_test_original_model_state_files(
       journal, root, 4096L, 21L,
     ).unwrap()
     assert_true(
@@ -495,7 +505,7 @@ test "original Model state commits and recovers one file reference and one reser
       bind_original_model_state_test_points(retry_database),
       "",
     )
-    let retry = client_bind_node_original_model_state_files(
+    let retry = bind_test_original_model_state_files(
       retry_journal, root, 4096L, 21L,
     ).unwrap()
     assert_true(
@@ -601,9 +611,7 @@ test "original Model state refuses substituted evidence and recovers its exact e
       bind_original_model_state_test_points(database),
       "",
     )
-    let files = client_bind_node_original_model_state_files(
-      journal, root, 4096L, 21L,
-    ).unwrap()
+    let files = bind_test_original_model_state_files(journal, root, 4096L, 21L).unwrap()
     assert_true(
       retain_node_original_model_state_at(
         files,
@@ -652,9 +660,7 @@ test "original Model state refuses substituted evidence and recovers its exact e
     bind_original_model_state_test_points(database),
     "",
   )
-  let reopened = client_bind_node_original_model_state_files(
-    journal, root, 4096L, 21L,
-  ).unwrap()
+  let reopened = bind_test_original_model_state_files(journal, root, 4096L, 21L).unwrap()
   fn original_path(key : String) -> String {
     node_content_path(reopened.root, reopened.layout.file_name(key).unwrap())
   }
@@ -721,9 +727,7 @@ test "the combined original Model Store observes the same legacy evidence" {
     bind_original_model_state_test_points(database),
     "",
   )
-  let files = client_bind_node_original_model_state_files(
-    journal, root, 4096L, 21L,
-  ).unwrap()
+  let files = bind_test_original_model_state_files(journal, root, 4096L, 21L).unwrap()
   let key = Bytes::make(32, b'\x1f')
   let original_path = node_content_path(files.root, "store.json")
   let denied = client_bind_node_original_model_storage(files, key, 4096L, () => {
@@ -815,8 +819,7 @@ test "the combined original Model Store observes the same legacy evidence" {
     assert_eq(node_write_content_block(previous, b"old", 0, 3), 3)
   }
   assert_true(
-    client_bind_node_original_model_state_files(journal, root, 4096L, 21L)
-    is Err(_),
+    bind_test_original_model_state_files(journal, root, 4096L, 21L) is Err(_),
   )
   let previous = node_open_model_evidence_file(previous_index)
   {
@@ -845,9 +848,7 @@ test "the combined original Model Store observes the same legacy evidence" {
     node_content_file_error_code(cause),
     Some("PrivateEvidenceKeyMismatch"),
   )
-  let reopened = client_bind_node_original_model_state_files(
-    journal, root, 4096L, 21L,
-  ).unwrap()
+  let reopened = bind_test_original_model_state_files(journal, root, 4096L, 21L).unwrap()
   let foreign = client_read_node_original_model_storage(
     binding,
     reopened,
@@ -1112,8 +1113,7 @@ test "cold Model retirement recovers one page without the Provider's key or budg
   let journal = original_model_state_test_journal(database, points, "")
   assert_true(
     client_borrow_node_original_model_retirement_files(
-      journal,
-      root,
+      client_prepare_node_original_model_recovery_files(journal, root),
       _ => false,
       () => (),
       None,
@@ -1121,9 +1121,7 @@ test "cold Model retirement recovers one page without the Provider's key or budg
     )
     is Ok(NoOriginalModelFiles),
   )
-  let provider = client_bind_node_original_model_state_files(
-    journal, root, 4096L, 21L,
-  ).unwrap()
+  let provider = bind_test_original_model_state_files(journal, root, 4096L, 21L).unwrap()
   let body = b"original Model state"
   let cid = "sha256:" + @sha.hex(body)
   let key = Bytes::make(32, b'\x31')
@@ -1161,8 +1159,7 @@ test "cold Model retirement recovers one page without the Provider's key or budg
   let currents = Ref(0)
   fn cold(fund) {
     client_borrow_node_original_model_retirement_files(
-      journal,
-      root,
+      client_prepare_node_original_model_recovery_files(journal, root),
       fund,
       () => currents.val += 1,
       None,
@@ -1187,8 +1184,7 @@ test "cold Model retirement recovers one page without the Provider's key or budg
   })
   assert_eq(still_pending.length(), 1)
   assert_true(
-    client_bind_node_original_model_state_files(journal, root, 4096L, 0L)
-    is Err(_),
+    bind_test_original_model_state_files(journal, root, 4096L, 0L) is Err(_),
   )
   assert_true(
     cold(_ => {
@@ -1201,8 +1197,7 @@ test "cold Model retirement recovers one page without the Provider's key or budg
   assert_eq(currents.val, 3)
   assert_eq(original_model_state_test_footprint(database), original_usage)
   assert_true(
-    client_bind_node_original_model_state_files(journal, root, 4096L, 0L)
-    is Ok(_),
+    bind_test_original_model_state_files(journal, root, 4096L, 0L) is Ok(_),
   )
 }
 
@@ -1340,7 +1335,7 @@ test "original Model state retirement keeps accounting and unlink recoverable as
     }
     let points = bind_original_model_state_test_points(database)
     let journal = original_model_state_test_journal(database, points, "")
-    let initial = client_bind_node_original_model_state_files(
+    let initial = bind_test_original_model_state_files(
       journal, root, 4096L, 21L,
     ).unwrap()
     let extra = holding(selected, "d")
@@ -1410,7 +1405,7 @@ test "original Model state retirement keeps accounting and unlink recoverable as
       fault,
       before_commit=check_cut,
     )
-    let files = client_bind_node_original_model_state_files(
+    let files = bind_test_original_model_state_files(
       removal_journal, root, 4096L, 21L,
     ).unwrap()
     let saved = submission(selected)
@@ -1508,7 +1503,7 @@ test "original Model state retirement keeps accounting and unlink recoverable as
       "",
       before_commit=check_cut,
     )
-    let reopened = client_bind_node_original_model_state_files(
+    let reopened = bind_test_original_model_state_files(
       reopening_journal, root, 4096L, 21L,
     ).unwrap()
     for path in [target_file, pending, extra_file, extra_pending] {
