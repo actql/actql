@@ -84,6 +84,8 @@ const account = outcome => canonicalJson({
 // One check of a query over the `records` name with one declared parameter.
 const query = 'SELECT id FROM records WHERE amount >= @minimum';
 const unsupportedSourceQuery = 'SELECT CUME_DIST() OVER (ORDER BY id) AS n FROM records';
+const sourceUnionArm = 'SELECT id FROM records';
+const sourceUnionOverCheckerBudget = Array(51).fill(sourceUnionArm).join(' UNION ALL ');
 const declarations = Object.freeze({minimum: {type: 'number'}});
 const expectedNumberAdmission = Object.freeze({kind: 'parameter_declaration',
   contract_schema_cid: 'sha256:0d5ed4927156362554b6ac4fe442158f28063afad953c27755c0f5b5e4c3c7c1',
@@ -2008,8 +2010,9 @@ for (const [entrance, open] of Object.entries(entrances)) {
   test(`${entrance}: an exhausted analysis budget is undetermined, ` +
     'not invalid or failed', async t => {
     const client = await open(t, configurations.allowed);
-    const outcome = await client.check('SELECT id FROM records' +
-      ' UNION ALL SELECT id FROM records'.repeat(50), {kind: 'text', scope: 'bound_input', format: 'sql'});
+    const outcome = await client.check(sourceUnionOverCheckerBudget, {
+      kind: 'text', scope: 'bound_input', format: 'sql',
+    });
     assert.deepEqual(withoutContext(outcome, 'construction-outcome').report, {context_ref: '<ctx>',
       scope: {kind: 'bound_input'}, verdict: 'undetermined', reasons: [],
       coverage: {limits: [{code: 'analysis_budget_exhausted'}],
@@ -2017,9 +2020,9 @@ for (const [entrance, open] of Object.entries(entrances)) {
   });
 
   test(`${entrance}: original submission separates checker budget from later acquisition refusal`, async t => {
-    const text = 'SELECT id FROM records' + ' UNION ALL SELECT id FROM records'.repeat(50);
+    const text = sourceUnionOverCheckerBudget;
     const protectedCoverage = [];
-    for (const configuration of [configurations.allowed, configurations.absent, configurations.denied]) {
+    for (const configuration of [configurations.absent, configurations.denied]) {
       const client = await submissionObservationClient(t, entrance, configuration);
       const original = await client.newSubmission();
       let error;
@@ -2027,35 +2030,28 @@ for (const [entrance, open] of Object.entries(entrances)) {
       catch (cause) { error = cause; }
       const outcome = sdk.getSubmissionOutcome(error);
       const checked = await client.check(text, {kind: 'text', scope: 'bound_input', format: 'sql'});
-      const publicBudget = configuration === configurations.allowed;
       const beforeAcceptance = configuration === configurations.absent;
-      // Generated Query demand now carries its actual inventory through
-      // preparation. Its later unsupported acquisition is not the independent
-      // public checker's budget, and cannot borrow that report as an original
-      // submission observation. Missing publication fails before acceptance;
-      // an actual denied acquisition keeps its later Account refusal.
+      // Public checking hides both Sources. Submission still distinguishes an
+      // absent publication from a denied acquisition, which cannot borrow the
+      // checker's coverage as its original observation.
       assert.equal(checked.report.verdict, 'undetermined');
-      assert.deepEqual(checked.report.coverage, publicBudget
-        ? {limits: [{code: 'analysis_budget_exhausted'}], unresolved: []}
-        : {limits: [], unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}]});
+      assert.deepEqual(checked.report.coverage, {limits: [], unresolved: protectedSource});
       assert.equal(outcome?.kind, beforeAcceptance ? 'not_accepted' : 'preparation_failed');
-      assert.deepEqual(outcome.problem, publicBudget
-        ? {code: 'ClientProgramUnsupported', classification: 'implementation_limit'}
-        : beforeAcceptance
-          ? {code: 'ClientProgramRejected', classification: 'operation_failed'}
-          : {code: 'ACTQL_E_ACCOUNT_DENIED', classification: 'operation_failed'},
-        '[check-mutation:submission-budget-public]');
+      assert.deepEqual(outcome.problem, beforeAcceptance
+        ? {code: 'ClientProgramRejected', classification: 'operation_failed'}
+        : {code: 'ACTQL_E_ACCOUNT_DENIED', classification: 'operation_failed'},
+      '[check-mutation:submission-budget-public]');
       const observed = sdk.getSubmissionCheckObservation(error);
-      if (!beforeAcceptance) {
-        assert.equal(observed, undefined, '[check-mutation:submission-acquisition-no-borrow]');
-      } else {
+      if (beforeAcceptance) {
         assert.equal(observed?.outcome, 'completed', '[check-mutation:submission-budget-observation]');
         assert.equal(observed.report.verdict, 'undetermined');
         assert.deepEqual(observed.report.coverage, {limits: [], unresolved: protectedSource});
         assert.equal(sdk.getCheckInput(observed, 'source').text, text);
+      } else {
+        assert.equal(observed, undefined, '[check-mutation:submission-acquisition-no-borrow]');
       }
       assert.equal(sdk.getSubmissionCheckObservation({...error}), undefined);
-      if (!publicBudget) protectedCoverage.push(checked.report.coverage);
+      protectedCoverage.push(checked.report.coverage);
       const explanation = sdk.explainSubmission(error);
       assert.equal(explanation.observation, beforeAcceptance ? 'not_accepted' : 'preparation_failed');
       assert.equal(explanation.preparationIssue, undefined);
@@ -2072,6 +2068,45 @@ for (const [entrance, open] of Object.entries(entrances)) {
       client.assertNoExecution();
     }
     assert.deepEqual(protectedCoverage[0], protectedCoverage[1]);
+  });
+
+  test(`${entrance}: an authorized UNION ALL reads both unfiltered Source occurrences`, async t => {
+    const client = await configuredSourceClient(t, entrance,
+      {...configurations.allowed, seedAuthoringRows: true});
+    const text = `${sourceUnionArm} UNION ALL ${sourceUnionArm}`;
+    const submissionRef = await client.newSubmission();
+    const run = await client.startSource(text, {format: 'sql', submissionRef});
+    const status = await run.wait();
+    assert.equal(status.status, 'succeeded', JSON.stringify(status));
+    assert.deepEqual((await run.result('main').all()).map(row => row.id).sort((a, b) => a - b), [1, 1, 2, 2]);
+    assert.deepEqual((await client.lookupSubmission(submissionRef)).admission.ref, run.ref);
+    assert.ok(client.executionCounts().sourceOpens > 0);
+  });
+
+  test(`${entrance}: an oversized authorized Source submission records a terminal preparation outcome`, async t => {
+    const client = await configuredSourceClient(t, entrance,
+      {...configurations.allowed, seedAuthoringRows: true});
+    const refused = [];
+    for (const select of ['SELECT id FROM records', 'SELECT id FROM records WHERE id >= 0']) {
+      const text = Array(51).fill(select).join(' UNION ALL ');
+      const submissionRef = await client.newSubmission();
+      await assert.rejects(client.startSource(text, {format: 'sql', submissionRef}), error => {
+        const outcome = sdk.getSubmissionOutcome(error);
+        assert.equal(outcome?.kind, 'preparation_failed', String(error));
+        assert.deepEqual(outcome.problem, {code: 'ClientProgramRejected', classification: 'operation_failed'});
+        refused.push({text, submissionRef, outcome});
+        return true;
+      });
+    }
+    const reopened = await client.reopen();
+    for (const {text, submissionRef, outcome} of refused) {
+      assert.deepEqual(await reopened.lookupSubmission(submissionRef), outcome);
+      await assert.rejects(reopened.startSource(text, {format: 'sql', submissionRef}), error => {
+        assert.deepEqual(sdk.getSubmissionOutcome(error), outcome);
+        return true;
+      });
+    }
+    client.assertNoExecution();
   });
 
   test(`${entrance}: original submission projects implementation limits only from public checking`, async t => {

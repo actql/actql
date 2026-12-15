@@ -1,25 +1,13 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {parse} from 'acorn';
+import {
+  clientNodeKeepModelSelection,
+  clientNodePrepareRecoveredModel,
+  clientNodeReuseModelSelection,
+} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
-// Actual Host assembly with explicit compiler/Request-manager ports. These
-// cases issue no operational Ledger, Source read, Model send or cleanup ACK.
-const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-const declarations = new Map();
-(function visit(node) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type === 'FunctionDeclaration') declarations.set(node.id.name, node);
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(visit);
-    else if (value && typeof value === 'object') visit(value);
-  }
-})(parse(source, {ecmaVersion: 'latest', sourceType: 'module'}));
-const body = name => {
-  const node = declarations.get(name); assert.ok(node);
-  return source.slice(node.start, node.end);
-};
-
+// Exercise the actual preparation owner through explicit physical ports.
+// These cases issue no operational Ledger, Source read, Model send, or cleanup ACK.
 function fixture({plural = false, failAt, cause} = {}) {
   const prepared = {}, request = {}, compiled = {}, definition = {}, scope = {}, calls = [];
   const graphs = [{}, {}], occurrences = [{}, {}], bounds = [{}, {}];
@@ -30,7 +18,7 @@ function fixture({plural = false, failAt, cause} = {}) {
   const plan = {compiled, runDefinition: definition, inferGraph: restored.graph};
   const earlyMockInferPlans = new WeakMap();
   const control = {checkRestoredClientInferRunOwner(value, owner) {
-    assert.strictEqual(value, restored); assert.strictEqual(owner, prepared);
+    assert.strictEqual(value, restored); assert.strictEqual(owner, prepared); calls.push('same restored original');
   }};
   const moon = {
     clientProgramAcquisitionCount(value) {assert.strictEqual(value, prepared); return 1;},
@@ -48,7 +36,6 @@ function fixture({plural = false, failAt, cause} = {}) {
   const view = Object.freeze({control, compiled, runDefinition: definition, selection,
     assertRuntimeCurrent() {calls.push('same current');}});
   const preparation = {
-    admitResultPublicationRun(owner) {assert.strictEqual(owner, prepared); calls.push('same Result original');},
     modelPublicationCapacity() {assert.fail('No publication borrow during recovery selection');},
     prepareManagedModelRecoveryPlan(runtime, owner, identity, actualPlan, selected, model) {
       assert.strictEqual(runtime, moon); assert.strictEqual(owner, prepared); assert.strictEqual(identity, request);
@@ -69,17 +56,36 @@ function fixture({plural = false, failAt, cause} = {}) {
       return view;
     },
   };
-  const ports = {moon, control, preparation, earlyMockInferPlans, projectCanonicalHost: undefined,
-    prepareSubmit: {originalInferRun: owner => owner === prepared ? restored : undefined},
-    sourceFreeRequestIdentities: new WeakMap([[prepared, {requested: request}]]),
-    inferSelections: new WeakMap([[prepared, selection]]),
-    checked: value => {assert.equal(value.$tag, 1); return value._0;},
-    clientOperationError: code => Object.assign(new Error(code), {code})};
-  const select = Function(...Object.keys(ports), body('retainRequestModelBoundsAndBudget') +
-    '\nreturn ' + body('prepareInstalledModelRecovery'))(...Object.values(ports));
+  function open(owner = prepared, actualPlan = plan, actualSelection = selection) {
+    return clientNodePrepareRecoveredModel(owner, actualPlan, actualSelection,
+      owner === prepared ? selection : undefined, owner === prepared ? restored : undefined,
+      owner === prepared ? request : undefined, true,
+      () => control.checkRestoredClientInferRunOwner(restored, owner),
+      () => earlyMockInferPlans.get(owner), state => earlyMockInferPlans.set(owner, state),
+      (group, release) => {
+        const model = {prepared: owner, control, compiled: actualPlan.compiled,
+          runDefinition: actualPlan.runDefinition, graph: actualSelection.graph,
+          occurrence: actualSelection.occurrence, selection: actualSelection, scope: undefined, read: undefined,
+          releaseAliases() {release(model, this);}};
+        if (group) {
+          model.components = Object.freeze(actualSelection.components.map(component => ({
+            ...component, selection: component, group: model, scope: undefined, read: undefined})));
+        }
+        return model;
+      },
+      () => moon.clientProgramAcquisitionCount(owner),
+      (count, model) => {
+        assert.equal(count, 1);
+        const projected = moon.clientProgramPreparedComposedInferBounds(model.occurrence, model.graph);
+        const limits = moon.clientProgramComposedInferRetainedLimits(projected._0);
+        model.budget = {readRetainedBytes: limits[2],
+          maxReservations: Number(limits[6]), maxHoldings: Number(limits[7]), maxDelegations: Number(limits[8])};
+      },
+      model => preparation.prepareManagedModelRecoveryPlan(moon, owner, request, actualPlan, actualSelection, model),
+      value => value.assertRuntimeCurrent());
+  }
   return {prepared, plan, selection, view, calls, scope,
-    model: () => originalModel ?? earlyMockInferPlans.get(prepared)?.model,
-    open: (owner = prepared, actualPlan = plan, selected = selection) => select(owner, actualPlan, selected)};
+    model: () => originalModel ?? earlyMockInferPlans.get(prepared)?.model, open};
 }
 
 test('restored Model selection keeps the original Request and complete ordered graph inventory without another preparation', () => {
@@ -87,7 +93,7 @@ test('restored Model selection keeps the original Request and complete ordered g
     const f = fixture({plural});
     assert.strictEqual(f.open(), f.view); assert.strictEqual(f.open(), f.view);
     assert.equal(f.calls.filter(value => value === 'same Request Scope').length, 1);
-    assert.equal(f.calls.filter(value => value === 'same Result original').length, 2);
+    assert.equal(f.calls.filter(value => value === 'same restored original').length, 2);
     assert.equal(f.calls.filter(value => value === 'original bounds').length, plural ? 2 : 1);
     assert.throws(() => f.open({}, f.plan), /ForeignInstalledModelRecovery/u);
     assert.throws(() => f.open(f.prepared, {...f.plan, compiled: {}}), /ForeignInstalledModelRecovery/u);
@@ -105,7 +111,7 @@ test('failed restored Scope retains its same partial parent and undefined primar
     }
     assert.strictEqual(f.model().scope, f.scope);
     assert.equal(f.calls.filter(value => value === 'same Request Scope').length, 1);
-    assert.equal(f.calls.filter(value => value === 'same Result original').length, 2);
+    assert.equal(f.calls.filter(value => value === 'same restored original').length, 2);
     assert.throws(() => f.model().releaseAliases(), /InstalledModelCleanupPending/u);
     assert.notEqual(f.model().closed, true);
   }
@@ -118,35 +124,15 @@ test('failed restored budget projection is retained before Scope entry and canno
   assert.equal(f.calls.filter(value => value === 'original bounds').length, 1);
 });
 
-test('single Model request keeps its original checked Source coordinates at selection before capture', () => {
-  let requestNode;
-  (function visit(node) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type==='VariableDeclarator' && node.id.name==='requestOf') requestNode=node.init;
-    for(const value of Object.values(node)) {
-      if(Array.isArray(value))value.forEach(visit);
-      else if(value&&typeof value==='object')visit(value);
-    }
-  })(parse(source,{ecmaVersion:'latest',sourceType:'module'}));
-  assert(requestNode);
-  const prepared={},identity={},occurrence={},selectedSource={},coordinates=Object.freeze([Object.freeze([4,6,0])]);
-  let selected=0;
-  const ports={prepareSubmit:{assertOwned(actual){assert.equal(actual,prepared);},kindOf:()=> 'effect_free'},
-    moon:{clientProgramAcquisitionCount:()=>1,clientProgramSelectSingleKeyedAcquisition:()=>({$tag:1,_0:undefined}),
-      clientProgramDirectSourceCoordinates(actual) {
-        assert.equal(actual, prepared); return {$tag: 1, _0: [[4, 6, 0, 0]]};
-      },
-      clientProgramSelectedSourceInputKind:()=> 'query',clientProgramSelectedSourceInputRef:()=> 'original-source',
-      clientProgramComposedInferOccurrences:()=>({$tag:1,_0:[occurrence]}),clientProgramResultCount:()=>1,clientProgramResultName:()=> 'answer'},
-    checked:value=>value._0,sourceProfile:{},originalSourceFreeRequest:()=>identity,earlyContentPlans:new WeakMap(),
-    preparation:{managedModelSourceCoordinates:()=>coordinates,selectManagedDomainSourceInput(runtime,p,request,stage,input) {
-      assert.equal(p,prepared);assert.equal(request,identity);assert.equal(stage,4);assert.equal(input,6);return selectedSource;
-    }},installedSourceFor:()=>({}),runtimeIsOkRequired:value=>value.$tag===1,runtimeField:value=>value._0,
-    inferSelections:new WeakMap(),prepareInferSelection(p,o,retain,actualCoordinates) {
-      assert.equal(p,prepared);assert.equal(o,occurrence);assert.equal(retain,true);assert.equal(actualCoordinates,coordinates);selected++;
-    },clientOperationError:code=>new Error(code)};
-  const requestOf=Function(...Object.keys(ports), body('installedDirectSourceCoordinates') +
-    '\nreturn ('+source.slice(requestNode.start,requestNode.end)+');')(...Object.values(ports));
-  const result=requestOf({preparedProgram:prepared,requestId:'original-request'});
-  assert.equal(result.requested,identity);assert.equal(selected,1);
+test('single Model selection retains its exact checked Source coordinates before capture', () => {
+  const occurrence = {}, coordinates = Object.freeze([Object.freeze([4, 6, 0])]);
+  const original = Object.freeze({occurrence, sourceCoordinates: coordinates});
+  let retained;
+  assert.equal(clientNodeReuseModelSelection(retained, occurrence, true, coordinates), false);
+  assert.strictEqual(clientNodeKeepModelSelection(original, true, value => {retained = value;}), original);
+  assert.strictEqual(retained.sourceCoordinates, coordinates);
+  assert.equal(clientNodeReuseModelSelection(retained, occurrence, true, coordinates), true);
+  assert.throws(() => clientNodeReuseModelSelection(retained, occurrence, true,
+    Object.freeze([Object.freeze([4, 6, 0])])), {code: 'ForeignInstalledModelSourceCoordinates'});
+  assert.strictEqual(retained, original);
 });

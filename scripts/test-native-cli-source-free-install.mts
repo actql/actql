@@ -31,10 +31,11 @@ import {captureNativeMockCommand, nativeLauncherEnvelope,
 import {checkTerminalMockRows, terminalMockScenario} from '../adapters/host-node/fixtures/mock-project-terminal-public.mjs';
 import {observeNativeResourceOperatorShape} from './native-source-free-resource-shape.mjs';
 import {observeNativeUnionRows, observeNativeUnionRowPolicy} from './native-cli-union-rows.mjs';
+import {sealedResultCases, sealedResultProgram, verifySealedResultIdentity, verifySealedResultRows} from './fixtures/sealed-result-replay.mjs';
 import {nativeModelTerminalCases, nativeStandardModelApiModes,
   observeInstalledNativeModel} from './native-cli-model-scenario.mjs';
 import {assertRelationEqualityRows, groupedCountCapacityProgram, groupedCountCapacityRows,
-  relationCountCapacityProgram, relationEqualityCapacityProgram}
+  relationCountCapacityProgram, relationEqualityCapacityProgram, relationExecutionByteCapacityProgram}
   from './fixtures/relation-count-capacity.mjs';
 import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows} from './fixtures/native-workerd-cross-join.mjs';
 
@@ -906,6 +907,37 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
     environmentCid: environment.evidence_bundle_cid, maxRows};
 }
 
+// Keep the existing finite Native operator profile. Each CLI invocation
+// opens the same project in a new process, including the Saved read.
+export async function observeNativeSealedResult({project, cli, assets, libraries, runtimeWire, entry}:
+  OperatorMaterials & ProjectCli & {entry: (typeof sealedResultCases)[number]}) {
+  const {configuration} = await prepareNativeNumericOperator({project, assets, libraries, runtimeWire,
+    maxRows: 100000, additionalResultNames: ['answer']});
+  const command = (args: readonly string[]) => cli([...configuration, ...args], project);
+  await command(['adopt', '--initialize-signing', '--json']);
+  const output = project + '-output';
+  await mkdir(output, {mode: 0o700});
+  const input = 'query.json';
+  const saved = join(output, 'saved.jsonl');
+  await writeFile(join(project, input), JSON.stringify(sealedResultProgram(entry)), {flag: 'wx'});
+  const started = await command(['run', input, '--format', 'json', '--json']);
+  const state = JSON.parse(started.stdout) as NativeRunState;
+  assert.equal(state.status, 'succeeded');
+  assert(state.run_id);
+  await unlink(join(project, input));
+  await command(['result', state.run_id, '--result', 'answer', '--format', 'jsonl', '--output', saved]);
+  const stream = createReadStream(saved);
+  const lines = createInterface({input: stream, crlfDelay: Infinity});
+  try {
+    async function* parsedRows() {for await (const line of lines) yield JSON.parse(line);}
+    await verifySealedResultRows(entry, parsedRows());
+  } finally {
+    lines.close();
+    stream.destroy();
+  }
+  return verifySealedResultIdentity(entry, project);
+}
+
 // Independently reopen the same native holding with the source removed.
 async function observeNativeTerminalContent({project, binary, environment, assets, libraries, runtimeWire, records}:
   OperatorMaterials & WithEnvironment & {binary: string; records: {push(record: AttemptRecord): unknown}}) {
@@ -1775,9 +1807,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     const defaultNumeric = await phase('default-numeric', () => observeNativeDefaultNumericQueries({project, cli: sourceFreeCli}));
     await phase('Native byte refusal finishes cleanup before returning the original error', async () => {
       const file = 'capacity-cleanup.json';
-      // At 990 rows this fits the standard relation row policy. The expanded
-      // text exhausts the run's original byte allowance before the final TAKE.
-      await writeFile(join(project, file), JSON.stringify(relationCountCapacityProgram(8192, undefined, 90)));
+      await writeFile(join(project, file), JSON.stringify(relationExecutionByteCapacityProgram()));
       const refused = await cli(['run', file, '--format', 'json', '--json'], project, 1);
       assert.equal(refused.stdout, '');
       const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
@@ -1840,16 +1870,17 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     });
     await phase('Native JOIN uses byte capacity and honors authored output bounds', async () => {
       const programPath = join(project, 'relation-count-capacity.json');
-      const writeProgram = (width: number, maximum?: number) =>
-        writeFile(programPath, JSON.stringify(relationCountCapacityProgram(width, maximum)));
+      const writeProgram = (program: ReturnType<typeof relationCountCapacityProgram> |
+        ReturnType<typeof relationExecutionByteCapacityProgram>) =>
+        writeFile(programPath, JSON.stringify(program));
       const runArgs = ['run', 'relation-count-capacity.json', '--format', 'json', '--json'];
-      await writeProgram(1);
+      await writeProgram(relationCountCapacityProgram(1));
       const accepted = JSON.parse((await sourceFreeProgramRun('relation-count-capacity.json')).stdout) as NativeRunState;
       assert.equal(accepted.status, 'succeeded');
       assert.deepEqual(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout),
         [{payload: 'x'}]);
-      for (const [width, maximum] of [[8192, undefined], [1, 1000]] as const) {
-        await writeProgram(width, maximum);
+      for (const program of [relationExecutionByteCapacityProgram(), relationCountCapacityProgram(1, 1000)]) {
+        await writeProgram(program);
         const refused = await cli(runArgs, project, 1);
         assert.equal(refused.stdout, '');
         assert.equal(JSON.parse(refused.stderr).code, 'ACTQL_E_EXECUTION_LIMIT');
@@ -2026,6 +2057,13 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     const inlineValuesJournal = await phase('Native inline VALUES reserves 262144 Journal bytes and refuses 262145 before Run or Result', () =>
       observeNativeInlineValuesJournalCapacity({project: join(root, 'inline-values-journal'), cli,
         assets: numericAssets, libraries: numericLibraries, runtimeWire}));
+    const sealedResults = [];
+    for (const entry of sealedResultCases) {
+      sealedResults.push(await phase(`sealed-result-${entry.id}`, () => observeNativeSealedResult({
+        project: join(root, `sealed-result-${entry.id}`), cli, assets: numericAssets,
+        libraries: numericLibraries, runtimeWire, entry,
+      })));
+    }
     const numericScale = await phase('numeric-scale', async () => observeNativeNumericOperatorScale({project: join(root, 'numeric-operator'),
       cli, assets: numericAssets, libraries: numericLibraries, runtimeWire, knownLargeInlineSubmissionLimit: true}));
     const resourceShapes = await phase('resource-shapes', async () => observeNativeResourceOperatorShapes({project: join(root, 'resource-operator'),
@@ -2037,7 +2075,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       cliPackages: manifest.packages.map(({name, version, sha256}) => ({name, version, sha256})),
       registry: 'private-loopback-fixed-RC', registryRequests: registry.requested,
       mockInitialization, catalogOnlyMockRefusal, plainInitialization, defaultNumeric, defaultUnionMetadata, defaultUnionRows, fileSourceNumeric, fileTaskBoundary,
-      controlledModel, terminalContent, savedArrow, namedResults, journalExhaustion, inlineValuesJournal, numericScale, resourceShapes,
+      controlledModel, terminalContent, savedArrow, namedResults, journalExhaustion, inlineValuesJournal, sealedResults, numericScale, resourceShapes,
       sourceFreeWork: records.filter(record => record.sourceFreeWork).map(record => record.sourceFreeWork),
       publicRegistryPublication: 'not-tested', records,
       unverified: ['Mock or live Connector bindings',

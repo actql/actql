@@ -680,7 +680,7 @@ fn persist_native_result_rows(
       .map_err(issue => NativePublicationOutputIssue::Output(issue))
     Some(original) => {
       guard content_bytes <= 2147483647L &&
-        sealed_capture_row_bound(output, fields, content_bytes)
+        @local.sealed_capture_row_bound(output, fields, content_bytes)
         is Some(row_bytes) else {
         output.cancel()
         return Err(InvalidOutputConfiguration)
@@ -690,12 +690,8 @@ fn persist_native_result_rows(
         original,
         output,
         artifact,
-        @publication.captured_result_replay(() => (), stream_wire~),
-        replay_window=if stream_wire {
-          Some((row_bytes, CAPTURE_REPLAY_CHUNK_BYTES))
-        } else {
-          None
-        },
+        row_bytes,
+        stream_wire~,
       ).map_err(issue => NativePublicationOutputIssue::Preparation(issue))
     }
   }

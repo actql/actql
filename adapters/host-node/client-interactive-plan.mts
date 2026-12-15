@@ -12,55 +12,33 @@ type StaticPlanRequest = Readonly<{
 type StaticPlanView = WirePlanView | WireEffectfulStaticPlanView;
 type AcquiredPlanEgress = (assertCurrent: () => void) => void;
 type PlanDelivery<Value> = (view: StaticPlanView, assertCurrent: () => void) => Value;
+export type ReadStaticPlan = <Value>(maxWireBytes: number, authorize: () => unknown,
+  live: () => void, readOriginal: (retainEgress: AcquiredPlanEgress) => unknown,
+  wireBytes: (wire: string) => number, decode: (wire: string) => unknown,
+  pure: (view: unknown) => boolean, effectful: (view: unknown) => boolean,
+  authorizeDebug: () => boolean, deliver: PlanDelivery<Value>) =>
+  Promise<Readonly<{value: Value} | {failure: unknown}>>;
 type StaticPlanInstallation<Request> = Readonly<{
+  read: ReadStaticPlan;
   authorize: (request: Request) => boolean | PromiseLike<boolean>;
   authorizeDebugEntry?: (request: Request) => boolean;
   readOriginal: (request: Request, retainAcquiredEgress: AcquiredPlanEgress) => unknown;
 }>;
 
 export function installClientStaticPlan<Request extends StaticPlanRequest>(
-  {authorize, authorizeDebugEntry, readOriginal}: StaticPlanInstallation<Request>,
+  {read, authorize, authorizeDebugEntry, readOriginal}: StaticPlanInstallation<Request>,
 ) {
-  if (typeof authorize !== 'function' || typeof readOriginal !== 'function') {
+  if (typeof read !== 'function' || typeof authorize !== 'function' || typeof readOriginal !== 'function') {
     throw new TypeError('InvalidClientStaticPlanInstallation');
   }
-  const denied = () => Object.assign(new Error('ClientConnectionDenied'),
-    {code: 'ClientConnectionDenied'});
-  return async <Value = StaticPlanView,>(request: Request, deliver?: PlanDelivery<Value>) => {
-    if (await authorize(request) !== true) throw denied();
-    request.signal?.throwIfAborted();
-    let acquiredCurrent: (() => void) | undefined;
-    const wire = await readOriginal(request, function retainOriginalPlanEgress(assertCurrent) {
-      if (acquiredCurrent !== undefined) throw new TypeError('InvalidClientHostPlanView');
-      acquiredCurrent = assertCurrent;
-    });
-    if (typeof wire !== 'string' || Buffer.byteLength(wire, 'utf8') > request.maxWireBytes) {
-      throw new TypeError('InvalidClientHostPlanView');
-    }
-    const view: unknown = JSON.parse(wire);
-    const pure = validWirePlanViewShape(view);
-    if (!pure && !validWireEffectfulStaticPlanViewShape(view)) {
-      throw new TypeError('InvalidClientHostPlanView');
-    }
-    // No prepared handle or Plan authority crosses the read boundary. Current
-    // access is checked again after asynchronous preparation.
-    request.signal?.throwIfAborted();
-    if (await authorize(request) !== true ||
-        pure && view.capabilities.debug_entry === true && authorizeDebugEntry?.(request) !== true) throw denied();
-    let delivering = true;
-    const assertCurrent = () => {
-      if (!delivering) throw denied();
-      request.signal?.throwIfAborted();
-      acquiredCurrent?.();
-    };
-    try {
-      if (deliver !== undefined) return deliver(view as StaticPlanView, assertCurrent);
-      assertCurrent();
-      return view as StaticPlanView;
-    } finally {
-      acquiredCurrent = undefined;
-      delivering = false;
-    }
+  return async <Value = StaticPlanView,>(request: Request, deliver: PlanDelivery<Value> =
+    (view, current) => {current(); return view as Value;}) => {
+    const result = await read<Value>(request.maxWireBytes, () => authorize(request),
+      () => request.signal?.throwIfAborted(), retain => readOriginal(request, retain),
+      wire => Buffer.byteLength(wire, 'utf8'), JSON.parse, validWirePlanViewShape,
+      validWireEffectfulStaticPlanViewShape, () => authorizeDebugEntry?.(request) === true, deliver);
+    if ('failure' in result) throw result.failure;
+    return result.value;
   };
 }
 

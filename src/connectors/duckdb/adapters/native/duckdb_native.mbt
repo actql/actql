@@ -14,8 +14,9 @@ type Database
 /// the complete result in the Host process.
 struct Query {
   raw : NativeQuery
-  budget : @operation.ReadBudget
-  binding : @operation.BindingOrder
+  limits : @operation.ReadLimits
+  mut budget : @operation.ReadBudget
+  mut binding : @operation.BindingOrder
   max_chunk_rows : Int32
   max_chunk_bytes : Int32
   mut columns : Int64
@@ -203,6 +204,10 @@ extern "C" fn bind_decimal_ffi(
 ///|
 #borrow(query)
 extern "C" fn execute_stream_query_ffi(query : NativeQuery) -> Bool = "actql_native_duckdb_stream_query_execute"
+
+///|
+#borrow(query)
+extern "C" fn reset_stream_query_ffi(query : NativeQuery) -> Bool = "actql_native_duckdb_stream_query_reset"
 
 ///|
 #borrow(query)
@@ -472,16 +477,18 @@ pub fn Database::prepare_stream_query(
     close_stream_query_ffi(raw) |> ignore
     return Err(issue)
   }
+  let limits : @operation.ReadLimits = {
+    max_columns: max_columns.to_int64(),
+    max_rows,
+    max_cells: None,
+    max_transport_bytes: None,
+    max_container_bytes: None,
+    max_native_vector_rows: None,
+  }
   Ok({
     raw,
-    budget: @operation.ReadBudget::new({
-      max_columns: max_columns.to_int64(),
-      max_rows,
-      max_cells: None,
-      max_transport_bytes: None,
-      max_container_bytes: None,
-      max_native_vector_rows: None,
-    }),
+    limits,
+    budget: @operation.ReadBudget::new(limits),
     binding: @operation.BindingOrder::new(stream_query_parameter_count_ffi(raw)),
     max_chunk_rows,
     max_chunk_bytes,
@@ -680,6 +687,31 @@ pub fn Query::next(
   }
   self.chunk_remaining -= rows
   Ok(Some({ row_count: rows.to_int(), columns_json: decode_message(bytes), }))
+}
+
+///|
+/// Reuse only a fully drained execution on its original open connection.
+/// Rebinding and result accounting begin again with the original limits.
+pub fn Query::reset_after_drain(
+  self : Query,
+) -> Result[Unit, NativeDuckDBIssue] {
+  if !stream_query_accepting_ffi(self.raw) {
+    return self.refuse(Closed)
+  }
+  if !self.finished || self.failure is Some(_) {
+    return Err(Query("DuckDB stream has not been drained"))
+  }
+  if !reset_stream_query_ffi(self.raw) {
+    return self.refuse(stream_failure(self.raw))
+  }
+  self.budget = @operation.ReadBudget::new(self.limits)
+  self.binding = @operation.BindingOrder::new(
+    stream_query_parameter_count_ffi(self.raw),
+  )
+  self.columns = 0L
+  self.chunk_remaining = 0L
+  self.finished = false
+  Ok(())
 }
 
 ///|

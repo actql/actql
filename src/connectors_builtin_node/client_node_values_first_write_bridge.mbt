@@ -91,6 +91,7 @@ pub fn client_prepare_node_values_first_write(
   explanation_facts : String?,
   source_originals : @publication_host.ClientSourceAcquisitionOriginals?,
   legacy_source_inventory : String?,
+  preparation_refused : (String) -> Unit,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesFirstWrite,
   @publication_host.ClientRunJournalAppendIssue[Int32],
@@ -151,6 +152,9 @@ pub fn client_prepare_node_values_first_write(
   )
   if !current() {
     return Err(@publication_host.Observation(1))
+  }
+  if selected is Err(@publication_host.ObservationCapacityExceeded) {
+    preparation_refused("ClientProgramRejected")
   }
   selected
 }

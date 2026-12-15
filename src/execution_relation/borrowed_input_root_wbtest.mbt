@@ -75,6 +75,89 @@ test "borrowed input root preserves live byte work and lifetime refusal" {
 }
 
 ///|
+test "stepped binding input keeps its original row through completion, stop and revocation" {
+  let payload = String::make(256, 'g')
+  let rows = "[{\"id\":2,\"tag\":\"" + payload + "\"}]"
+  for (cancel, revoke) in [(false, false), (true, false), (false, true)] {
+    let available = Ref(true)
+    let (control, execution, input) = bounded_binding_rows_fixture(
+      rows,
+      compare_text=true,
+      source_current=Some(_ => available.val),
+    )
+    let mut measuring = false
+    for _ in 0..<4000 {
+      if execution.state.input_logical is Some(row) &&
+        row.measure is Some(cell) &&
+        cell.text is Some((_, offset)) &&
+        offset > 0 {
+        measuring = true
+        break
+      }
+      assert_true(
+        advance_bounded_binding_rows(execution, 1).unwrap()
+        is BoundedBindingRowsContinue(..),
+      )
+    }
+    assert_true(measuring)
+    assert_true(
+      producer_read_cell(input, 0, 1) is Some(Text(value)) && value == payload,
+    )
+    if cancel {
+      assert_true(@bounded.request_cancel(control))
+      assert_true(
+        advance_bounded_binding_rows(execution, 1).unwrap()
+        is BoundedBindingRowsStopped(@bounded.Cancelled, ..),
+      )
+    } else if revoke {
+      available.val = false
+      assert_true(
+        advance_bounded_binding_rows(execution, 1).unwrap()
+        is BoundedBindingRowsFailed(InvalidExecution, ..),
+      )
+    } else {
+      let mut checked = false
+      let mut completed = false
+      for _ in 0..<4000 {
+        match advance_bounded_binding_rows(execution, 1).unwrap() {
+          BoundedBindingRowsContinue(..) =>
+            if !checked && execution.state.input_roots.get(0) is Some(lease) {
+              assert_eq(
+                (
+                  lease.root.bytes,
+                  lease.root.workspace_bytes,
+                  lease.root.workspace_nodes,
+                ),
+                (273L, 0L, 0L),
+              )
+              checked = true
+            }
+          BoundedBindingRowsComplete(output, ..) => {
+            assert_eq(completed_row_count(output), 1)
+            assert_true(
+              completed_cell(output, 0, 1) is Some(Text(value)) &&
+              value == payload,
+            )
+            completed = true
+            break
+          }
+          _ => fail("borrowed input did not complete")
+        }
+      }
+      assert_true(checked && completed)
+    }
+    assert_eq(execution.accepted.val, !cancel && !revoke)
+    assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+    assert_true(execution.state.input_logical is None)
+    assert_true(execution.state.input_roots.is_empty())
+    available.val = true
+    assert_true(
+      producer_read_cell(input, 0, 1) is Some(Text(value)) && value == payload,
+    )
+  }
+}
+
+///|
 test "general row and recursive value roots retain their original physical recipe" {
   let (row, names) = borrowed_input_root_row()
   let growth = borrowed_input_root_growth()

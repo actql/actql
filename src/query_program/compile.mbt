@@ -47,6 +47,8 @@ pub(all) struct Context {
   input_schemas : Array[(String, @schema.Schema)]
   // Actual admitted Catalog; schema-only attachments do not establish Source provenance.
   source_catalog : @environment.SourceRequestContracts?
+  // Original Source inputs that require a Filter at the Query receipt boundary.
+  query_only_source : (String) -> Bool
   // Exact selected contract owner; this does not authorize model execution.
   model_tasks : @environment.ModelTasks?
   // Exact optional Calendar owner selected by the Host, never authored data.
@@ -8374,6 +8376,7 @@ fn compile_steps(
 // Downstream projection and shared CTE references consume the captured Result.
 fn capture_source_boundary(
   construction : Construction,
+  context : Context,
   stage_id : String,
   input_name : String,
   imported : @builder.Node,
@@ -8381,6 +8384,13 @@ fn capture_source_boundary(
   predicate : @builder.Node?,
   projection~ : SourceProjectionCapture? = None,
 ) -> (@builder.Node, @builder.Node) raise Abort {
+  let predicate = if predicate is None &&
+    (context.query_only_source)(input_name) {
+    // The Query receipt includes a checked Filter even for a whole read.
+    Some(construction.object([("literal", construction.add(Bool(true)))]))
+  } else {
+    predicate
+  }
   let capture_filter = match predicate {
     Some(original) =>
       [
@@ -8667,6 +8677,7 @@ pub fn compile_with_source(
             capture_details.push((stage_id, imported, predicate))
             let (capture, source_ref) = capture_source_boundary(
               construction,
+              context,
               stage_id,
               input.name,
               imported,
@@ -8718,6 +8729,7 @@ pub fn compile_with_source(
               }
               let (capture, reference) = capture_source_boundary(
                 construction,
+                context,
                 capture_id,
                 candidate.name,
                 imported,
@@ -8770,6 +8782,7 @@ pub fn compile_with_source(
       let (stage_id, imported, predicate) = capture_details[0]
       let (capture, _) = capture_source_boundary(
         construction,
+        context,
         stage_id,
         input.name,
         imported,

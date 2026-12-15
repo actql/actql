@@ -738,6 +738,8 @@ pub fn client_composed_keyed_request_retained_model_parent(ClientKeyedRequest, C
 
 pub fn client_debug_graph_quotation_control_bytes() -> Int64
 
+pub async fn[Value, Failure] client_describe_result(ClientResultDescriptionPorts[Value, Failure]) -> Result[Value, Failure]
+
 pub fn client_direct_acquisition_occurrence_at(ClientDirectAcquisitionOccurrences, Int32) -> (Int32, Int32, Int32)?
 
 pub fn client_direct_acquisition_occurrence_count(ClientDirectAcquisitionOccurrences) -> Int32
@@ -1993,6 +1995,8 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSave
 pub async fn[Cause] client_read_saved_run_plan(String, String, String, (Int32, Int32, Int32), ClientRunPlanReadPorts[Cause]) -> Result[String, ClientRunPlanReadIssue[Cause]]
 
 pub async fn[Value, Cause] client_read_static_explanation(Double, Double, Double, ClientStaticExplanationPorts[Value, Cause]) -> Result[Value, ClientStaticExplanationIssue[Cause]]
+
+pub async fn[View, Value, Failure] client_read_static_plan(ClientStaticPlanReadPorts[View, Value, Failure]) -> Result[Value, Failure]
 
 pub fn client_read_stored_run_plan_wire(ClientStoredRunPlanWires, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[String, ClientStoredRunPlanIssue]
 
@@ -8499,6 +8503,15 @@ pub fn ClientResultDeliveryReceipts::count(Self) -> Int32
 pub fn ClientResultDeliveryReceipts::is_collection(Self) -> Bool
 pub fn ClientResultDeliveryReceipts::matching_identities(Self, Int64, String) -> Result[Array[String], ClientResultDeliveryReceiptIssue]
 
+pub(all) struct ClientResultDescriptionPorts[Value, Failure] {
+  live : () -> Result[Unit, Failure]
+  authorize : async () -> Result[Bool, Failure]
+  begin : () -> Result[Unit, Failure]
+  describe : () -> Result[Value, Failure]
+  close : (Failure?) -> Result[Unit, Failure]
+  denied : () -> Failure
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ClientResultGraphConstruction {
   pipeline : (Int32, Int32, Int32)
@@ -8767,6 +8780,7 @@ pub(all) enum ClientRunJournalAppendIssue[E] {
   ForeignRun
   RequestCancelled
   CapacityExceeded
+  ObservationCapacityExceeded
   InvalidOriginal
   Encoding(ClientJournalEncodingIssue)
 }
@@ -9396,6 +9410,17 @@ pub(all) enum ClientStaticExplanationSourceIssue {
   ForeignOriginal
   WorkLimit
   Encoding(@encode_core.EncodeFailure)
+}
+
+pub(all) struct ClientStaticPlanReadPorts[View, Value, Failure] {
+  authorize : async () -> Result[Bool, Failure]
+  live : () -> Result[Unit, Failure]
+  original : async ((() -> Unit) -> Bool) -> Result[View, Failure]
+  debug_entry : (View) -> Bool
+  authorize_debug : () -> Result[Bool, Failure]
+  current : (() -> Unit) -> Result[Unit, Failure]
+  deliver : (View, () -> Result[Unit, Failure]) -> Result[Value, Failure]
+  denied : () -> Failure
 }
 
 #derive(Eq, @debug.Debug)

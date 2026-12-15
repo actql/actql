@@ -1123,3 +1123,131 @@ pub fn client_node_captured_target_submission(
     Some(submission.stringify())
   })
 }
+
+///|
+#export_name("clientCreateNodeRetainedSourceApprovalCheck")
+pub fn client_create_node_retained_source_approval_check(
+  journal : @node_journal.Journal,
+  scope : ClientNodeEffectCheckpointScope,
+  run_id : String,
+  definition : String,
+  binding : @checkpoint.ResumeBinding,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+  active_current : (String, String) -> Bool,
+  with_read : ((@node_sqlite.SqliteRecordLoan) -> Bool) -> Bool,
+) -> (String, String) -> Bool {
+  let retained : Map[String, (String, ClientNodeRetainedSourceApproval)] = Map([])
+  (checkpoint_cid, scope_cid) => {
+    if active_current(checkpoint_cid, scope_cid) {
+      return true
+    }
+    let (retained_scope, original) = match retained.get(checkpoint_cid) {
+      Some(approval) => approval
+      None => {
+        guard client_select_node_source_approval(
+            journal, scope, run_id, definition, checkpoint_cid, scope_cid, binding,
+            access, clock,
+          )
+          is Some(original) else {
+          return false
+        }
+        let selected = (scope_cid, original)
+        retained[checkpoint_cid] = selected
+        selected
+      }
+    }
+    retained_scope == scope_cid &&
+    with_read(rows => {
+      client_node_retained_source_approval_current(
+        rows,
+        original,
+        access.current,
+        clock,
+      )
+    })
+  }
+}
+
+///|
+struct ClientNodeRetainedTargetApprovals {
+  approvals : Map[String, ClientNodeTargetReadApproval]
+}
+
+///|
+#export_name("clientCreateNodeRetainedTargetApprovals")
+pub fn client_create_node_retained_target_approvals() -> ClientNodeRetainedTargetApprovals {
+  { approvals: {}, }
+}
+
+///|
+#external
+pub type ClientNodeTargetApprovalRecord
+
+///|
+extern "js" fn node_restored_target_approval_record(
+  view : ClientNodeTargetApprovalView,
+  continuation : String,
+) -> ClientNodeTargetApprovalRecord = "(view, continuation) => ({view, continuation: JSON.parse(continuation)})"
+
+///|
+#export_name("clientReadNodeRetainedTargetApprovals")
+pub fn ClientNodeRetainedTargetApprovals::client_read_node_retained_target_approvals(
+  self : ClientNodeRetainedTargetApprovals,
+  journal : @node_journal.Journal,
+  scope : ClientNodeEffectCheckpointScope,
+  run_id : String,
+  definition : String,
+  indices : FixedArray[Int32],
+  binding : @checkpoint.ResumeBinding,
+  now : () -> String,
+  access : ClientNodeEffectJournalAccess,
+  storage : ClientNodeModelEvidenceStorage,
+) -> Result[
+  FixedArray[ClientNodeTargetApprovalRecord],
+  ClientNodeEffectResolutionIssue,
+] {
+  let records = []
+  for index in indices {
+    match
+      client_read_node_target_approval(
+        journal,
+        scope,
+        run_id,
+        definition,
+        index,
+        binding,
+        now(),
+        access,
+        storage,
+      ) {
+      Err(issue) => return Err(issue)
+      Ok(None) => ()
+      Ok(Some(approval)) => {
+        self.approvals[approval.view.checkpoint_cid] = approval
+        records.push(
+          node_restored_target_approval_record(
+            approval.view,
+            approval.continuation,
+          ),
+        )
+      }
+    }
+  }
+  Ok(FixedArray::from_array(records[:]))
+}
+
+///|
+#export_name("clientCheckNodeRetainedTargetApproval")
+pub fn ClientNodeRetainedTargetApprovals::client_check_node_retained_target_approval(
+  self : ClientNodeRetainedTargetApprovals,
+  journal : @node_journal.Journal,
+  checkpoint_cid : String,
+  now : () -> String,
+  current : () -> Bool,
+) -> @node_journal.HostError? {
+  guard self.approvals.get(checkpoint_cid) is Some(approval) else {
+    return Some(node_effect_journal_error("EffectTargetBindingChanged"))
+  }
+  client_node_target_approval_current(journal, approval, now(), current)
+}

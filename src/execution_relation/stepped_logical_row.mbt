@@ -8,6 +8,7 @@ priv struct SteppedLogicalRow[T] {
   row : T
   workspace : RowWorkspace
   writer : @encode.Writer
+  mut nodes : Int64
   mut column : Int32
   mut key_position : Int32
   mut phase : Int32
@@ -88,6 +89,7 @@ fn[T : RowValues] start_stepped_logical_row(
     row,
     workspace,
     writer,
+    nodes: 1L,
     column: 0,
     key_position: 0,
     phase: 0,
@@ -132,10 +134,27 @@ fn logical_measure_frames(cursor : LogicalMeasureCursor) -> Int32 {
 fn[T : RowValues] advance_stepped_logical_row(
   cursor : SteppedLogicalRow[T],
 ) -> Result[LogicalRoot?, RowIssue] {
+  advance_stepped_logical_row_with_custody(cursor, false)
+}
+
+///|
+// The binding input is immutable and stays with its producer or supplied row
+// owner. The caller checks availability and cancellation before each step.
+fn advance_stepped_borrowed_input_logical_row(
+  cursor : SteppedLogicalRow[BoundedBindingRow],
+) -> Result[LogicalRoot?, RowIssue] {
+  advance_stepped_logical_row_with_custody(cursor, true)
+}
+
+///|
+fn[T : RowValues] advance_stepped_logical_row_with_custody(
+  cursor : SteppedLogicalRow[T],
+  borrowed_input : Bool,
+) -> Result[LogicalRoot?, RowIssue] {
   if cursor.closed {
     return Err(InvalidRows)
   }
-  let result = advance_stepped_logical_row_impl(cursor)
+  let result = advance_stepped_logical_row_impl(cursor, borrowed_input)
   match result {
     Ok(Some(_)) | Err(_) => close_stepped_logical_row(cursor)
     Ok(None) => ()
@@ -146,6 +165,7 @@ fn[T : RowValues] advance_stepped_logical_row(
 ///|
 fn[T : RowValues] advance_stepped_logical_row_impl(
   cursor : SteppedLogicalRow[T],
+  borrowed_input : Bool,
 ) -> Result[LogicalRoot?, RowIssue] {
   let budget = cursor.budget
   if budget.failed {
@@ -164,6 +184,7 @@ fn[T : RowValues] advance_stepped_logical_row_impl(
       Ok((measured, reserved)) => {
         cursor.measure_reserved = reserved
         if measured is Some(_) {
+          cursor.nodes += measure.nodes.to_int64()
           cursor.measure = None
           cursor.phase = 2
         }
@@ -201,7 +222,12 @@ fn[T : RowValues] advance_stepped_logical_row_impl(
         return Err(LogicalRows(ValueMeasure(WireMeasureFailure)))
       }
     }
-    return match reserve_logical_bytes(budget, bytes.to_int64()) {
+    let reserved = if borrowed_input {
+      reserve_borrowed_input_logical_bytes(budget, bytes.to_int64())
+    } else {
+      reserve_logical_bytes(budget, bytes.to_int64(), nodes=Some(cursor.nodes))
+    }
+    return match reserved {
       Ok(root) => Ok(Some(root))
       Err(issue) => Err(LogicalRows(issue))
     }

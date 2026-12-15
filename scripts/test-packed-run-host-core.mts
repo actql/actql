@@ -66,8 +66,8 @@ const {admitEnvironment, prepare, compileValues, compiledPlanCid,
   requestFields, issueAllowedRun, issueRunDefinition,
   issueSourceFreeRunDefinition, issueSourceFreeRunMaterials,
   issueSourceFreeInvocation, inspectCanonicalResultRows,
-  openResultDeliveryControl, prepareSubmittedIntent, prepareSourceProgram,
-  sourceProgramSourceInput, sourceEvidenceFacts, taskInputBinding, compileTasks,
+  openResultDeliveryControl, prepareSubmittedIntent, prepareSourceProgram, preparePublishedEnvironment,
+  sourceProgramSourceInput, sourceProgramMaterialInput, sourceEvidenceFacts, taskInputBinding, compileTasks,
   privateTaskCompilationWires, taskExecutionShape} =
   await import('@actql/run-host-core');
 const checkpoints = await import('@actql/run-host-core/checkpoints');
@@ -163,8 +163,10 @@ function checkSourceReceipts(filename, ordinary) {
     name: 'records', sourceRef, sourceViewContractCid: snapshot.source_view_contract_cid,
     schemaContractCid: snapshot.carrier_schema_contract_cid,
   }]});
-  for (const where of ['', ' WHERE id > 0', ' WHERE 1 = 1']) {
-    const text = 'SELECT id FROM records' + where + ' ORDER BY id';
+  const retainedPublication = preparePublishedEnvironment(catalogEnvironment, published);
+  for (const [columns, where] of [['id', ' WHERE id > 0'], ['id', ''],
+      ['id', ' WHERE 1 = 1'], ['*', ' WHERE id > 0'], ['*', '']]) {
+    const text = 'SELECT ' + columns + ' FROM records' + where + ' ORDER BY id';
     const intent = prepareSubmittedIntent(JSON.stringify({kind: 'aql',
       input: {text, format: 'sql'}, parameters: null}),
     {maxWireBytes: 65536, maxNodes: 8192, maxDepth: 64});
@@ -177,18 +179,22 @@ function checkSourceReceipts(filename, ordinary) {
     assert.equal(sourceEvidenceFacts(source, 0, 1), undefined);
     assert.deepEqual(sourceProgramSourceInput(source), {document: text, format: 'sql'});
     assert.deepEqual(privateTaskCompilationWires(compileTasks(source)), plans);
-    if (ordinary || where !== '') {
-      assert.deepEqual(sourceEvidenceFacts(source, 0, 0), {
-        sourceRef, sourceContractCid: view.contract_cid, sourceViewContractCid: view.contract_cid,
-        carrierSchemaContractCid: view.output.schema.cid, sourceDataPolicyCid: view.output.data_policy.cid,
-        dataClassification: 'unknown',
-      });
-      assert.deepEqual(JSON.parse(taskInputBinding(source, 0)), {
-        source_contract_cid: view.contract_cid, source_ref: sourceRef,
-      });
-    } else {
-      assert.equal(sourceEvidenceFacts(source, 0, 0), undefined);
-      assert.throws(() => taskInputBinding(source, 0), /RunHostTaskBindingRejected/u);
+    assert.deepEqual(sourceEvidenceFacts(source, 0, 0), {
+      sourceRef, sourceContractCid: view.contract_cid, sourceViewContractCid: view.contract_cid,
+      carrierSchemaContractCid: view.output.schema.cid, sourceDataPolicyCid: view.output.data_policy.cid,
+      dataClassification: 'unknown',
+    });
+    assert.deepEqual(JSON.parse(taskInputBinding(source, 0)), {
+      source_contract_cid: view.contract_cid, source_ref: sourceRef,
+    });
+    const retained = prepareSourceProgram(intent, catalogEnvironment, published, retainedPublication);
+    assert.equal(retained.kind, 'effect_free');
+    assert.deepEqual(sourceEvidenceFacts(retained.prepared, 0, 0), sourceEvidenceFacts(source, 0, 0));
+    assert.equal(taskInputBinding(retained.prepared, 0), taskInputBinding(source, 0));
+    assert.deepEqual(privateTaskCompilationWires(compileTasks(retained.prepared)), plans);
+    if (where === '') {
+      const capture = JSON.parse(sourceProgramMaterialInput(source, catalogWire).document).stages[0];
+      assert.deepEqual(capture.steps[0].filter, ordinary ? undefined : {literal: true});
     }
     console.log('Packed Run Host Source facts and task binding:',
       ordinary ? 'ordinary receipt' : 'two receipts', text,

@@ -99,9 +99,9 @@ export function installedEffectSettlements(observation?: EffectObservation) {
       return {ref: accepted.ref, durability: accepted.durability, revision: accepted.revision};
     },
     retain,
-    async drain(resumes?: ReadonlyMap<unknown, unknown>, retirements?: ReadonlyMap<unknown, unknown>) {
+    async drain(resumes?: Iterable<Promise<unknown>>, retirements?: ReadonlyMap<unknown, unknown>) {
       // Host stop has joined the last sweep. Only its admitted work remains.
-      await Promise.allSettled([...starts, ...(resumes?.values() ?? [])]);
+      await Promise.allSettled([...starts, ...(resumes ?? [])]);
       if (retirements !== undefined) await Promise.allSettled([...retirements.values()]);
     },
   });
