@@ -387,6 +387,46 @@ test('installed DuckDB emits the declared projection and filter through the publ
     }
   });
 
+test('a Query-only installed Source reads every row when SQL omits WHERE',
+  {timeout: 60_000}, async t => {
+    const rows = [{id: 2, amount: 20}, {id: 0, amount: 99}, {id: 1, amount: 10}];
+    const f = await fixture(t, 'local', {name: 'query-only-whole-read', rows,
+      pushdownOperations: [], ordinaryReceipt: false}, false);
+    for (const {where, expected} of [
+      {where: ' WHERE id > 0', expected: [rows[2], rows[0]]},
+      {where: '', expected: [rows[1], rows[2], rows[0]]},
+    ]) {
+      const before = f.sourceCommands().length;
+      const run = await f.client.startSource(`SELECT * FROM records${where} ORDER BY id`, {format: 'sql',
+        submissionRef: f.client.newSubmission({nonce: where ? 'filtered-source' : 'whole-source'})});
+      const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
+      const output = await run.result('main').all();
+      assert.equal(output.length, expected.length);
+      assert.deepEqual(output, expected);
+      const commands = f.sourceCommands().slice(before);
+      assert.equal(commands[0], 'SELECT "amount", "id" FROM "main"."records"');
+      if (where === '') assert.ok(commands.every(sql => !/\b(LIMIT|OFFSET)\b/u.test(sql)));
+    }
+
+    // Run the checked Query boundary generated for a whole Source read. Its
+    // two receipts use the same read session and must contain all three rows.
+    const captured = JSON.parse(installedQueryCapacityProgram);
+    captured.stages[0].steps[0].filter = {literal: true};
+    const before = f.sourceCommands().length;
+    const sessions = f.counts().sessions;
+    const run = await f.client.startSource(JSON.stringify(captured), {format: 'json',
+      submissionRef: f.client.newSubmission({nonce: 'whole-source-query-receipt'})});
+    const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.deepEqual(await run.result('answer').all(), [{id: 0}, {id: 1}, {id: 2}]);
+    assert.deepEqual(f.sourceCommands().slice(before), [
+      'SELECT "amount", "id" FROM "main"."records"',
+      'SELECT "id" AS "id" FROM "main"."records" WHERE ?',
+    ]);
+    assert.equal(f.counts().sessions, sessions + 1);
+  });
+
 test('installed DuckDB publishes an ordered Take from the same authorized read as the full input',
   {timeout: 60_000}, async t => {
     const rows = [{id: 7, amount: 9}, {id: 5, amount: 8}, {id: 4, amount: null}, {id: 2, amount: 9}];
@@ -406,6 +446,13 @@ test('installed DuckDB publishes an ordered Take from the same authorized read a
           results: {answer: {from: {stage: 'capture', result: 'rows'}}}});
         const f = await fixture(sub, transport, {name: 'ordered-source', rows: input,
           pushdownOperations: ['order_by', 'limit'], candidateKey: 'id'}, false);
+        const originalPlan = await f.client.plan(program, {format: 'json'});
+        const staticExplanation = await f.client.explain(program, {format: 'json'});
+        assert.equal(staticExplanation.plan.compiled_plan_cid, originalPlan.compiled_plan_cid);
+        assert.deepEqual(staticExplanation.plan.logical_map, originalPlan.logical_map);
+        assert.equal(staticExplanation.facts.logical_map_cid, originalPlan.logical_map.self_cid);
+        assert.deepEqual(f.sourceCommands(), [], 'static explanation does not read the Source');
+        const originalSteps = new Set(originalPlan.logical_map.steps.map(step => step.step_id));
         const run = await f.client.startSource(program, {format: 'json',
           submissionRef: f.client.newSubmission({nonce: 'duckdb-ordered-source'})});
         const state = await run.wait({signal: AbortSignal.timeout(30_000)});
@@ -417,14 +464,23 @@ test('installed DuckDB publishes an ordered Take from the same authorized read a
         assert.doesNotMatch(commands[0], /\b(?:WHERE|ORDER BY|LIMIT|OFFSET)\b/u);
         const order = 'ORDER BY CAST("amount" AS DOUBLE) DESC NULLS FIRST, CAST("id" AS DOUBLE) ASC NULLS LAST';
         assert.ok(commands[1].endsWith(`${order} LIMIT ${expected.length} OFFSET 1`), commands[1]);
+        const warm = await run.explain();
+        assert.deepEqual(warm.explanation, {state: 'not_projected', reason: 'not_retained'});
+        const recorded = warm.execution_attempts?.flatMap(attempt => attempt.source_pushdown ?? []);
+        assert.deepEqual(recorded?.map(step => [step.operation, step.decision]),
+          [['order_by', 'exact'], ['limit', 'exact']]);
+        assert.ok(recorded.every(step => originalSteps.has(step.step_id)));
         const reader = transport === 'local' ? await f.reopenLocal() : f.client;
-        assert.deepEqual(await (await reader.attach(run.ref)).result('answer').all(), expected);
+        const saved = await reader.attach(run.ref);
+        assert.deepEqual(await saved.explain(), warm);
+        assert.deepEqual(await saved.result('answer').all(), expected);
         assert.deepEqual(f.sourceCommands(), commands, 'result replay never reacquires the Source');
         assert.deepEqual(await f.cleaned(), [], 'temporary carrier material is reclaimed');
         const usage = await f.dispatchCleanup;
         assert.equal(usage.heldBytes, '0');
         assert.equal(usage.reservedRetentionBytes, '0');
         assert.equal(usage.reservedExecutionBytes, '0');
+        assert.deepEqual(staticExplanation.source_pushdown, recorded);
       });
     }
   });
@@ -440,6 +496,9 @@ test('installed DuckDB leaves a failing conjunct before a downstream limit',
     const f = await fixture(t, 'local', {name: 'failing-conjunct',
       rows: [{id: 1, amount: 1}, {id: 0, amount: 0}],
       pushdownOperations: ['projection', 'filter', 'order_by', 'limit']}, false);
+    const explanation = await f.client.explain(JSON.stringify(program), {format: 'json'});
+    assert.equal(explanation.source_pushdown, undefined, 'no ordered candidate can skip the failing Filter');
+    assert.deepEqual(f.sourceCommands(), [], 'static explanation does not read the Source');
     const run = await f.client.startSource(JSON.stringify(program), {format: 'json',
       submissionRef: f.client.newSubmission({nonce: 'duckdb-failing-conjunct'})});
     const state = await run.wait({signal: AbortSignal.timeout(30_000)});

@@ -78,6 +78,7 @@ fn source_member_context(
       None
     },
     source_catalog: Some(catalog),
+    query_only_source: _ => false,
     input_schemas: [("objects", schema)],
     inputs: [
       {

@@ -766,7 +766,7 @@ pub fn host_task_success_action_code(HostTaskSuccessAction) -> Int32
 
 pub fn host_task_success_site_operation_settled(HostTaskSuccessProgress) -> Bool
 
-pub fn install_managed_strategy_recorder(CapturedDAG, (CapturedDAG, Int32, StrategyRevision) -> Result[Unit, RunIssue]) -> Result[Unit, RunIssue]
+pub fn install_managed_strategy_recorder(CapturedDAG, (CapturedDAG, Int32, CapturedExecutionDecision) -> Result[Unit, RunIssue]) -> Result[Unit, RunIssue]
 
 pub fn managed_failure_runtime_action_code(ManagedFailureRuntimeAction) -> Int32
 
@@ -1428,6 +1428,11 @@ pub(all) enum CapturedEffectRiskIssue {
 type CapturedEffectRunDAG
 
 type CapturedEffectTableInput
+
+pub(all) enum CapturedExecutionDecision {
+  ManagedCompute(StrategyRevision)
+  OrderedSource(@execution_query.CapturedSourcePushdown)
+}
 
 pub struct CapturedExecutionRootStatistics {
   rows : Int32

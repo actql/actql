@@ -2,6 +2,8 @@
 package "actql/actql/platform_node/sqlite_scope"
 
 // Values
+pub fn client_assert_node_store_owner_format(String) -> Unit
+
 pub fn client_bind_node_sqlite_named_arguments(SqliteDatabase, SqliteOperandBindings) -> SqliteDatabase
 
 pub fn client_bind_node_sqlite_record_points(SqliteDatabase) -> SqlitePointBindings

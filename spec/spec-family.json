@@ -2059,7 +2059,7 @@
         {
           "path": "spec/contracts/actql-interactive-run-control.json",
           "pointer": "",
-          "cid": "sha256:e9c56cd6a72a27caaa8f9a34a210f70e8c5ff77cc6c1a3a472153a8e823b699e",
+          "cid": "sha256:1605f4c416af3b51ea0d2b0c27117d93748d7f7ee8659c4bfb54cb7be22d32cc",
           "version": "actql-interactive-run-control-registry/0.1"
         },
         {
@@ -2143,7 +2143,7 @@
         {
           "path": "spec/contracts/actql-interactive-run-control.json",
           "pointer": "/schemas/static_explanation_view",
-          "cid": "sha256:8e4b03ac25f7e1457d676d66caf56ece97fdbad1a3dd78d09552f3bc0e4a73a2",
+          "cid": "sha256:4ef5925b41f5d0989fb3b1d45f8b6c8169118a874578fefa6a2b7e12c5a7f169",
           "version": "actql-interactive-run-control-registry/0.1"
         },
         {
@@ -2197,7 +2197,13 @@
         {
           "path": "spec/contracts/actql-interactive-run-control.json",
           "pointer": "/schemas/run_execution_attempt",
-          "cid": "sha256:5b4d78340033c8ee0542bb1d67b846a766fc126ae010be18de0f38e2bc95e946",
+          "cid": "sha256:bb6c0f57cbabdd880a869704b43f4008a0724a049271904e6e352c921a70ca7b",
+          "version": "actql-interactive-run-control-registry/0.1"
+        },
+        {
+          "path": "spec/contracts/actql-interactive-run-control.json",
+          "pointer": "/schemas/source_pushdown_step",
+          "cid": "sha256:e190938f647457836caa744f91d3106edaf74f22e2b1d4ca09efae71715f18c6",
           "version": "actql-interactive-run-control-registry/0.1"
         }
       ],
@@ -2622,7 +2628,7 @@
         {
           "owner": "actql.protocol.run",
           "version": "actql/0.1",
-          "document_cid": "sha256:9936c3701734f0a4d6f43783db656898fa08440b12e6f2210c44b95b21fd219a"
+          "document_cid": "sha256:4246550e2c50beea76b6100cd94191cdd925748c250cad37c655a7ecf00041ec"
         },
         {
           "owner": "actql.protocol.discovery",

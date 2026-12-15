@@ -264,6 +264,7 @@ fn compile_query_json_checked(
     parameter_declarations: None,
     input_schemas: [],
     source_catalog,
+    query_only_source: _ => false,
     model_tasks: None,
     calendar_profile: None,
     inputs: [
@@ -359,6 +360,7 @@ pub fn compile_two_values_set_query_json(
       parameter_declarations: None,
       input_schemas: [],
       source_catalog: None,
+      query_only_source: _ => false,
       model_tasks: None,
       calendar_profile: None,
       inputs: [

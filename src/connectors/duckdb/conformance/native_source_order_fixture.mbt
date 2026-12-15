@@ -224,13 +224,21 @@ fn native_source_order_receive_checked(
       100,
       10000,
       () => live.val,
+      registration=Some("fixture-duckdb"),
     ) {
     Ok(value) => value
     Err(_) => return -1
   }
+  let decisions = @query.captured_ordered_source_pushdown(capture).unwrap()
+  assert_true(decisions.registration == "fixture-duckdb")
+  assert_true(decisions.steps.length() == 2)
+  assert_true(decisions.steps[0] is { operation: OrderBy, decision: Exact, .. })
+  assert_true(decisions.steps[1] is { operation: Limit, decision: Exact, .. })
+  assert_true(decisions.steps[1].step == fixture.query.take_step)
   let result = @query.bind_captured_ordered_source_task(capture, input).unwrap()
   let count = @execution.completed_row_count(result)
   live.val = false
+  assert_true(@query.captured_ordered_source_pushdown(capture) is None)
   assert_true(@query.bind_captured_ordered_source_task(capture, input) is None)
   count
 }

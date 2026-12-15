@@ -16,6 +16,116 @@ struct ClientDuckDBOrderedRead {
 }
 
 ///|
+fn client_duckdb_order_shape(
+  prepared : @publication_host.PreparedClientProgram,
+) -> Bool {
+  let graph = @publication_host.prepared_client_graph(prepared)
+  // The public Program still has a captured prefix. Its adopted whole-Source
+  // Plan later exposes that same occurrence as a supplied input.
+  let supplied = graph.supplied_slots_count()
+  let captured = @strategy.graph_captured_prefix(graph)
+  ((supplied == 0 && captured == 1) || (supplied == 1 && captured == 0)) &&
+  !@strategy.graph_program_has_effects(graph) &&
+  @publication_host.prepared_client_serialization_occurrences(prepared).is_empty() &&
+  @publication_host.prepared_client_composed_infer_occurrences(prepared)
+  is Some([])
+}
+
+///|
+/// Compile the actual candidate used by both static disclosure and the Source
+/// reader. The reader alone admits the second statement against measured use.
+fn client_duckdb_order_candidate(
+  capacity : @client_local_host.ClientInstalledWholeSourceCapacity,
+  database_schema : String,
+  table : String,
+  sql_bytes : Int32,
+  work~ : Int32?,
+) -> (@duckdb_input.NativeSourceOrder, @execution.CompletionPreparation)? {
+  let source = @client_local_host.installed_whole_source_original(capacity)
+  let acquisition = @client_local_host.installed_whole_source_acquisition(
+    capacity,
+  )
+  let program = @client_row_source_host.row_input_program(acquisition)
+  let owner = @client_row_source_host.row_input_bound_owner(acquisition)
+  let limits = @client_row_source_host.row_input_acquisition_limits(acquisition)
+  let schema = @client_row_source_host.row_input_acquisition_schema(acquisition)
+  let work = match work {
+    Some(available) => Int32::min(available, limits.retention.max_work)
+    None => limits.retention.max_work
+  }
+  let width = @schema.field_count(schema)
+  guard @schema.all_fields_required(schema) &&
+    width > 0 &&
+    width <= limits.wire.max_columns else {
+    return None
+  }
+  // The bounded output quote below covers immediate scalar cells. Wider
+  // carrier families retain their existing physical evaluation.
+  for index in 0..<width {
+    match
+      @schema.field_contract(@schema.field_at(schema, index).unwrap()).shape {
+      @parameter_contract.Number | @parameter_contract.Boolean => ()
+      _ => return None
+    }
+  }
+  let mode = @acquisition.source_acquisition_mode(source)
+  let declaration = @context.program_identity_source_pushdown(
+    program,
+    @acquisition.selected_contract(@acquisition.mode_input(mode)),
+  )
+  guard @duckdb_input.compile_native_source_order(
+      source,
+      owner,
+      declaration,
+      database_schema,
+      table,
+      {
+        max_entries: work,
+        max_sql_bytes: sql_bytes,
+        expressions: {
+          max_nodes: limits.retention.max_nodes,
+          max_work: work,
+          max_depth: limits.retention.max_depth,
+          max_literal_nodes: limits.retention.max_nodes,
+          max_literal_text_bytes: limits.retention.max_text_bytes,
+        },
+      },
+    )
+    is Ok(query) &&
+    @client_row_source_host.row_input_ordered_output_context(
+      acquisition,
+      query.take_step,
+    )
+    is Ok(completion) else {
+    return None
+  }
+  Some((query, completion))
+}
+
+///|
+#export_name("clientProgramDuckDBStaticSourceOrder")
+pub fn client_program_duckdb_static_source_order(
+  capacity : @client_local_host.ClientInstalledWholeSourceCapacity,
+  database_schema : String,
+  table : String,
+  sql_bytes : Int32,
+  work : Int32,
+) -> @publication_host.ClientStaticSourcePushdown? {
+  client_duckdb_order_candidate(
+    capacity,
+    database_schema,
+    table,
+    sql_bytes,
+    work=Some(work),
+  ).map(candidate => {
+    @publication_host.client_static_source_pushdown(
+      0,
+      candidate.0.pushdown_steps,
+    )
+  })
+}
+
+///|
 /// Decide using only installed declarations, the checked terminal operation,
 /// and the remaining allowance of the already-open reader.
 #export_name("clientProgramPrepareDuckDBOrderedRead")
@@ -35,16 +145,7 @@ pub fn client_program_prepare_duckdb_ordered_read(
   header_bytes : Int64,
   widest_row_bytes : Int64,
 ) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue] {
-  let graph = @publication_host.prepared_client_graph(prepared)
-  // The public Program still has a captured prefix. Its adopted whole-Source
-  // Plan later exposes that same occurrence as a supplied input.
-  let supplied = graph.supplied_slots_count()
-  let captured = @strategy.graph_captured_prefix(graph)
-  guard ((supplied == 0 && captured == 1) || (supplied == 1 && captured == 0)) &&
-    !@strategy.graph_program_has_effects(graph) &&
-    @publication_host.prepared_client_serialization_occurrences(prepared).is_empty() &&
-    @publication_host.prepared_client_composed_infer_occurrences(prepared)
-    is Some([]) &&
+  guard client_duckdb_order_shape(prepared) &&
     whole_rows >= 0 &&
     whole_rows <= max_rows &&
     whole_cells >= 0L &&
@@ -56,59 +157,23 @@ pub fn client_program_prepare_duckdb_ordered_read(
     (whole_rows == 0 || widest_row_bytes > 0L) else {
     return Ok(None)
   }
-  let source = @client_local_host.installed_whole_source_original(capacity)
   let acquisition = @client_local_host.installed_whole_source_acquisition(
     capacity,
   )
-  let program = @client_row_source_host.row_input_program(acquisition)
   let owner = @client_row_source_host.row_input_bound_owner(acquisition)
   let limits = @client_row_source_host.row_input_acquisition_limits(acquisition)
-  let schema = @client_row_source_host.row_input_acquisition_schema(acquisition)
-  let width = @schema.field_count(schema)
-  guard @schema.all_fields_required(schema) &&
-    width > 0 &&
-    width <= limits.wire.max_columns else {
-    return Ok(None)
-  }
-  // The bounded output quote below covers immediate scalar cells. Wider
-  // carrier families retain their existing physical evaluation.
-  for index in 0..<width {
-    match
-      @schema.field_contract(@schema.field_at(schema, index).unwrap()).shape {
-      @parameter_contract.Number | @parameter_contract.Boolean => ()
-      _ => return Ok(None)
-    }
-  }
-  let mode = @acquisition.source_acquisition_mode(source)
-  let declaration = @context.program_identity_source_pushdown(
-    program,
-    @acquisition.selected_contract(@acquisition.mode_input(mode)),
+  let width = @schema.field_count(
+    @client_row_source_host.row_input_acquisition_schema(acquisition),
   )
-  guard @duckdb_input.compile_native_source_order(
-      source,
-      owner,
-      declaration,
+  guard client_duckdb_order_candidate(
+      capacity,
       database_schema,
       table,
-      {
-        max_entries: limits.retention.max_work,
-        max_sql_bytes: sql_bytes,
-        expressions: {
-          max_nodes: limits.retention.max_nodes,
-          max_work: limits.retention.max_work,
-          max_depth: limits.retention.max_depth,
-          max_literal_nodes: limits.retention.max_nodes,
-          max_literal_text_bytes: limits.retention.max_text_bytes,
-        },
-      },
+      sql_bytes,
+      work=None,
     )
-    is Ok(query) &&
-    query.count > 0L &&
-    @client_row_source_host.row_input_ordered_output_context(
-      acquisition,
-      query.take_step,
-    )
-    is Ok(completion) else {
+    is Some((query, completion)) &&
+    query.count > 0L else {
     return Ok(None)
   }
   let full = whole_rows.to_int64()
@@ -320,6 +385,11 @@ pub fn client_program_finish_duckdb_ordered_read(
     limits.wire.max_columns,
     limits.wire.max_bytes,
     () => @client_row_source_host.row_input_companion_current(read.companion),
+    registration=Some(
+      @client_row_source_host.row_input_acquisition_registration(
+        read.acquisition,
+      ),
+    ),
   )
   .map_err(issue => @client_row_source_host.Consumer(issue))
   .bind(receipt => {

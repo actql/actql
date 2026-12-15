@@ -2,11 +2,21 @@
 package "actql/actql/initial_control_bootstrap"
 
 // Values
+pub fn admit_fresh_canonical_publication(() -> CanonicalRootEntry?, (String) -> Bool) -> Bool
+
+pub fn admit_fresh_canonical_root(() -> CanonicalRootEntry?, String, Bool, Bool, String, Bool, FixedArray[String]) -> Bool
+
 pub fn create_node_startup() -> NodeStartup
 
 // Errors
 
 // Types and methods
+pub(all) enum CanonicalRootEntry {
+  Directory(String)
+  File(String)
+  Other
+}
+
 type NodeStartup
 pub fn NodeStartup::admit_journal_namespace(Self, Bool) -> Bool
 pub fn NodeStartup::admit_journal_native(Self, Bool, () -> Bool) -> Bool

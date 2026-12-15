@@ -93,6 +93,7 @@ test "managed candidates distinguish configured limits from pending and selected
       let selected : Ref[Bool] = Ref(false)
       @strategy.install_managed_strategy_recorder(run, (_, task, decision) => {
         selected.val = task == 0 &&
+          decision is @strategy.ManagedCompute(decision) &&
           @strategy.strategy_managed_registration_key(decision, task) is Some(_)
         Err(@strategy.managed_strategy_recording_refused())
       }).unwrap()

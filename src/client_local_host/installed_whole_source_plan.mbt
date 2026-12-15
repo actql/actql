@@ -45,6 +45,17 @@ pub fn select_installed_source_input(
     @publication_host.client_request_parameters_cid(request) {
     return Err(ForeignOriginal)
   }
+  select_checked_installed_source_input(prepared, stage, source_index, 1000000)
+}
+
+///|
+/// Inspect the same checked route for static metadata without issuing a Run.
+pub fn select_checked_installed_source_input(
+  prepared : @publication_host.PreparedClientProgram,
+  stage : Int32,
+  source_index : Int32,
+  max_work : Int32,
+) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
   let graph = @publication_host.prepared_client_graph(prepared)
   if installed_terminal_serialization_whole_source(
       prepared, graph, stage, source_index,
@@ -67,12 +78,12 @@ pub fn select_installed_source_input(
       return Err(SourceAcquisition(@publication_host.MissingRequests))
     }
     return @sourceviews.derive_source_acquisition(
-        requests, source_index, 1000000,
+        requests, source_index, max_work,
       )
       .map(original => @sourceviews.WholeInputRoute(original))
       .map_err(issue => SourceRoute(@sourceviews.SourceInput(issue)))
   }
-  select_installed_source_input_graph(graph, stage, source_index)
+  select_installed_source_input_graph(graph, stage, source_index, max_work~)
 }
 
 ///|
@@ -150,6 +161,7 @@ fn select_installed_source_input_graph(
   graph : @strategy.CheckedDAG,
   stage : Int32,
   source_index : Int32,
+  max_work~ : Int32 = 1000000,
 ) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
   guard @context.program_identity_stage_requests(
       @checked.source_identity(@strategy.graph_program(graph)),
@@ -158,7 +170,7 @@ fn select_installed_source_input_graph(
     is Some(requests) else {
     return Err(SourceAcquisition(@publication_host.MissingRequests))
   }
-  @sourceviews.select_source_acquisition_route(requests, source_index, 1000000).map_err(issue => {
+  @sourceviews.select_source_acquisition_route(requests, source_index, max_work).map_err(issue => {
       SourceRoute(issue)
     },
   )
