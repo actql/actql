@@ -1,6 +1,6 @@
-import {lstatSync, opendirSync} from 'node:fs';
+import {lstatSync, opendirSync, type Dirent} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
-import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
+import {assertNodeStoreOwnerFormat, isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
 import {captureOriginalLocalExecutionOwner}
   from '../store-local/prepared-publication-store-ownership.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -11,27 +11,26 @@ export type CanonicalRootRoster = Readonly<{
 }> | Readonly<{
   kind: 'configured'; files: readonly string[]; accountDirectory?: never;
 }>;
-type Entry = readonly [name: string, kind: 'directory' | 'file'];
+type ReadEntry = () => Dirent | null;
+type RootAdmission = Readonly<{
+  clientAdmitFreshCanonicalNodeRoot(read: ReadEntry, stateDirectory: string, requireState: boolean,
+    requirePublication: boolean, mockAccount: string, hasMockAccount: boolean, configurationNames: readonly string[]): boolean;
+  clientAdmitFreshCanonicalNodePublication(read: ReadEntry, ownerArtifact: (name: string) => boolean): boolean;
+}>;
+const runtimeUrl = new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+  import.meta.url);
+export function loadCanonicalRootAdmission(): Promise<RootAdmission> {
+  return import(runtimeUrl.href);
+}
 
 export function noAccountOriginal(): never {
   throw Object.assign(new Error('LocalAccountJournalOriginalUnavailable'), {code: 'LocalAccountJournalOriginalUnavailable'});
 }
 
-function requireEntries(path: string, required: readonly Entry[], optional: readonly Entry[] = [], publication = false) {
-  const remaining = new Map(required);
-  const allowed = new Map([...optional, ...required]);
+function readEntries(path: string, use: (read: ReadEntry) => boolean) {
   const directory = opendirSync(path, {bufferSize: 1});
-  try {
-    for (let entry = directory.readSync(); entry !== null; entry = directory.readSync()) {
-      if (publication && entry.isFile() && isNodeStoreOwnerArtifact(entry.name)) continue;
-      const kind = allowed.get(entry.name);
-      if (kind === undefined || !(kind === 'directory' ? entry.isDirectory() : entry.isFile())) {
-        noAccountOriginal();
-      }
-      remaining.delete(entry.name);
-    }
-    if (remaining.size !== 0) noAccountOriginal();
-  } finally {directory.closeSync();}
+  try {return use(() => directory.readSync());}
+  finally {directory.closeSync();}
 }
 
 export function hasCanonicalHostDatabase(root: string): boolean {
@@ -45,25 +44,37 @@ export function rejectCanonicalHostState(root: string): void {
   }
 }
 
-export function admitFreshCanonicalHostRoot(root: string, stateDirectory: string | undefined,
-    roster: CanonicalRootRoster | undefined, ownership: object, current: () => undefined) {
-  const publication = join(root, 'publication');
+function requireFreshCanonicalHostEntries(root: string, stateDirectory: string, hasState: boolean,
+    roster: CanonicalRootRoster | undefined, admission: RootAdmission, publication: string | undefined,
+    requirePublication: boolean) {
+  const configuredNames = roster?.kind === 'configured' ? roster.files
+    .filter(path => dirname(resolve(path)) === root).map(path => basename(path)) : [];
+  if (!readEntries(root, read => admission.clientAdmitFreshCanonicalNodeRoot(read, stateDirectory, hasState,
+    requirePublication, mockAccountDirectory, roster?.accountDirectory === mockAccountDirectory, configuredNames))) {
+    noAccountOriginal();
+  }
+  if (publication !== undefined &&
+      !readEntries(publication, read => admission.clientAdmitFreshCanonicalNodePublication(read, isNodeStoreOwnerArtifact))) {
+    noAccountOriginal();
+  }
+}
+
+export function inspectFreshCanonicalHostRoot(root: string, stateDirectory: string, hasState: boolean,
+    roster: CanonicalRootRoster | undefined, admission: RootAdmission) {
+  if (lstatSync(root, {throwIfNoEntry: false}) === undefined) return;
+  const path = join(root, 'publication');
+  const publication = lstatSync(path, {throwIfNoEntry: false});
+  // The existing Store open reports a non-directory publication path before acquiring ownership.
+  if (publication !== undefined) {
+    if (!publication.isDirectory()) return;
+    assertNodeStoreOwnerFormat(path);
+  }
+  requireFreshCanonicalHostEntries(root, stateDirectory, hasState, roster, admission, publication === undefined ? undefined : path, false);
+}
+
+export function admitFreshCanonicalHostRoot(root: string, stateDirectory: string, hasState: boolean,
+    roster: CanonicalRootRoster | undefined, ownership: object, admission: RootAdmission, current: () => undefined) {
   current();
   captureOriginalLocalExecutionOwner(ownership);
-  const required: Entry[] = [['publication', 'directory']];
-  if (stateDirectory !== undefined) required.push([stateDirectory, 'directory']);
-  const optional: Entry[] = [];
-  if (roster?.accountDirectory === mockAccountDirectory) optional.push([mockAccountDirectory, 'directory']);
-  if (roster?.kind === 'configured') {
-    for (const selected of roster.files) {
-      const name = basename(selected);
-      if (dirname(resolve(selected)) === root &&
-          !['requests', 'checkpoints', 'state', 'publication', 'results', 'source', 'account',
-            'host-format.json', 'account-initialization.json', mockAccountDirectory].includes(name)) {
-        optional.push([name, 'file']);
-      }
-    }
-  }
-  requireEntries(root, required, optional);
-  requireEntries(publication, [], [], true);
+  requireFreshCanonicalHostEntries(root, stateDirectory, hasState, roster, admission, join(root, 'publication'), true);
 }
