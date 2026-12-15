@@ -23,7 +23,7 @@ pub fn host_operation_is_submission(String) -> Bool
 
 pub fn make_wait_request(RunReference, @json.Json, @json.Json) -> Result[RunObservationRequest, WaitRequestIssue]
 
-pub fn prepare_client_resume_command(@json.Json, String, Double, String) -> String?
+pub fn prepare_client_resume_command(@json.Json, String, Int32, String) -> String?
 
 pub fn resource_response_wire_limit(Int32) -> Int32
 

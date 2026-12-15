@@ -620,6 +620,10 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   await assert.rejects(run.resume(stale), {code: 'ClientRunDebugEntryRevisionConflict', status: 409});
   assert.equal(physicalStarts, 0);
   const command = await run.prepareResume({operationId: 'first-step', expectedRevision: revision, until: 'step'});
+  await assert.rejects(run.prepareResume({operationId: 'negative-zero', expectedRevision: -0, until: 'step'}),
+    {name: 'TypeError', message: 'InvalidCanonicalNumber'});
+  await assert.rejects(run.prepareResume({operationId: 'unpaired-\ud800', expectedRevision: revision, until: 'step'}),
+    {name: 'TypeError', message: 'InvalidCanonicalText'});
   const commandBody = {version: 'actql-control-command/0.1', operation: 'resume',
     run_ref: run.ref, operation_id: 'first-step', expected_control_revision: revision,
     interval: {until: 'step', guards: null}};

@@ -5,6 +5,12 @@ extern "js" fn JsonData::omitted(self : JsonData) -> Bool = "value => value === 
 extern "js" fn decode_client_run_command(wire : String) -> JsonData = "wire => JSON.parse(wire)"
 
 ///|
+extern "js" fn JsonData::well_formed_text(self : JsonData) -> Bool = "value => value.isWellFormed()"
+
+///|
+extern "js" fn invalid_client_run_command_data(code : String) -> JsonData = "code => { throw new TypeError(code); }"
+
+///|
 #export_name("prepareRunResumeCommand")
 pub fn prepare_run_resume_command(
   run : JsonData,
@@ -12,14 +18,28 @@ pub fn prepare_run_resume_command(
   revision : JsonData,
   until : JsonData,
 ) -> JsonData {
-  guard operation_id.is_string() &&
-    revision.is_number() &&
-    until.is_string() &&
+  guard operation_id.is_string() && revision.is_number() && until.is_string() else {
+    return json_null()
+  }
+  let window = until.as_text()
+  let number = revision.as_number()
+  guard (window == "step" || window == "terminal") &&
+    number.is_finite() &&
+    number.floor() == number else {
+    return json_null()
+  }
+  if number == 0.0 && number.reinterpret_as_int64() < 0L {
+    return invalid_client_run_command_data("InvalidCanonicalNumber")
+  }
+  if !operation_id.well_formed_text() {
+    return invalid_client_run_command_data("InvalidCanonicalText")
+  }
+  guard @client.client_cancellation_revision(number) is Some(expected) &&
     @client.prepare_client_resume_command(
       run.read(1),
       operation_id.as_text(),
-      revision.as_number(),
-      until.as_text(),
+      expected,
+      window,
     )
     is Some(wire) else {
     return json_null()
@@ -53,7 +73,7 @@ pub fn resolve_run_cancellation_revision(
       validate_reference(revision.to_double()) else {
       return resolved_client_cancel_revision(invalid)
     }
-    return resolved_client_cancel_revision(json_number(revision.to_double()))
+    return resolved_client_cancel_revision(expected)
   }
   guard validate_reference(0.0) else {
     return resolved_client_cancel_revision(invalid)
@@ -67,7 +87,7 @@ pub fn resolve_run_cancellation_revision(
         @client.client_cancellation_revision(observed.as_number())
         is Some(revision) &&
         validate_reference(revision.to_double()) {
-        json_number(revision.to_double())
+        observed
       } else {
         invalid
       }

@@ -13,11 +13,10 @@ pub fn client_cancellation_revision(value : Double) -> Int32? {
 pub fn prepare_client_resume_command(
   run : Json,
   operation_id : String,
-  revision : Double,
+  revision : Int32,
   until : String,
 ) -> String? {
-  guard client_cancellation_revision(revision) is Some(expected) &&
-    (until == "step" || until == "terminal") else {
+  guard revision >= 0 && (until == "step" || until == "terminal") else {
     return None
   }
   let command : Json = {
@@ -25,7 +24,7 @@ pub fn prepare_client_resume_command(
     "operation": "resume",
     "run_ref": run,
     "operation_id": operation_id,
-    "expected_control_revision": expected,
+    "expected_control_revision": revision,
     "interval": { "until": until, "guards": Json::null() },
   }
   @publication.seal_run_evidence_value(
