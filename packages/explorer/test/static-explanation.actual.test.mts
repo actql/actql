@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {canonicalJson} from '../../sdk/host-port.mjs';
+import {canonicalJson, connectInProcess} from '../../sdk/host-port.mjs';
 import {staticExplanationReadModel} from '../../explorer-ui/read-model.mjs';
 import type {createExplorerGateway} from '../gateway.mjs';
 import {createExplorerBrowserSource} from '../browser-source.mjs';
 import {harness, origin, ref} from '../gateway-test.fixture.mjs';
 import {effectfulStaticExplanationFixture} from '../../../scripts/fixtures/effectful-static-plan-vectors.mjs';
+import {runExplanation} from '../../../scripts/fixtures/explanation-facts-vectors.mjs';
 
 function browserForGateway(gateway: ReturnType<typeof createExplorerGateway>) {
   let cookie: string | undefined;
@@ -82,6 +83,53 @@ test('Explorer static explanation uses one SDK read through the original authent
   }
   assert.equal(calls.length, 1);
   await h.gateway.close();
+});
+
+test('SDK and Explorer read current Source pushdown without changing original explanation identities', async t => {
+  const staticOriginal = effectfulStaticExplanationFixture();
+  const savedOriginal = {...runExplanation, run_ref: ref};
+  const staticPushdown = [{step_id: staticOriginal.facts.steps[0].step_id,
+    operation: 'filter', decision: 'residual', reason: 'semantic_mismatch'}] as const;
+  const savedPushdown = [{step_id: runExplanation.explanation.facts.steps[0].step_id,
+    operation: 'filter', decision: 'prefilter', reason: 'host_rechecks'}] as const;
+  const staticExtended = {...staticOriginal, source_pushdown: staticPushdown};
+  const savedExtended = {...savedOriginal, execution_attempts: [{task: 0, attempt: 1,
+    strategy_revision: 0, site: 'local', logical_step_ids: [savedPushdown[0].step_id],
+    candidates: [{registration: 'local-compute', state: 'selected'}], quantities: [],
+    source_pushdown: savedPushdown}]};
+  let staticReply: unknown = staticOriginal;
+  let savedReply: unknown = savedOriginal;
+  const client = await connectInProcess({mode: 'local', owner: 'local'}, {async perform(operation) {
+    switch (operation) {
+      case 'connect': return {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
+        durability: 'volatile', scopeRef: 'source-pushdown-explanation', capabilities: [], limits: {
+          maxReadWireBytes: 65536, maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024,
+          maxRetainedValueBytes: 4096, maxRows: 10, maxBatchRows: 10, maxBatchRetainedValueBytes: 2048}};
+      case 'attach': return {ref, durability: 'volatile', revision: 0};
+      case 'static-explanation': return structuredClone(staticReply);
+      case 'run-explanation': return structuredClone(savedReply);
+      default: return assert.fail(`unexpected operation ${operation}`);
+    }
+  }});
+  t.after(() => client.close());
+  const {gateway} = harness({client: {attach: reference => client.attach(reference),
+    explain: (input, options) => client.explain(input, options)}});
+  t.after(() => gateway.close());
+  const browser = browserForGateway(gateway);
+  await browser.connect(gateway.issueBootstrap().bootstrap);
+  const input = 'SELECT 1', options = {format: 'sql'} as const;
+  const execution = await client.attach(ref);
+  assert.deepEqual(await client.explain(input, options), staticOriginal);
+  assert.deepEqual(await execution.explain(), savedOriginal);
+  const originalDisplay = await browser.staticExplanation(input, options);
+  assert.deepEqual(await browser.explain(ref), savedOriginal);
+
+  staticReply = staticExtended;
+  savedReply = savedExtended;
+  assert.deepEqual(await client.explain(input, options), staticExtended);
+  assert.deepEqual(await execution.explain(), savedExtended);
+  assert.deepEqual(await browser.staticExplanation(input, options), originalDisplay);
+  assert.deepEqual(await browser.explain(ref), savedExtended);
 });
 
 test('Explorer static explanation discards a late read after the original Gateway session changes', async () => {
