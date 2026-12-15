@@ -96,7 +96,8 @@ fn ClientNodeCheckpointClock::tick(self : Self) -> Unit {
   }
   let maintenance_at = (self.ports.monotonic_ms)()
   if self.maintenance_at <= maintenance_at {
-    self.maintenance_at = maintenance_at + (self.ports.retire_models)(instant.utc)
+    self.maintenance_at = maintenance_at +
+      (self.ports.retire_models)(instant.utc)
     (self.ports.recover_sources)()
   }
   self.arm()
