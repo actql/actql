@@ -74,6 +74,28 @@ async test "failed publication activation is sticky while shutdown only waits fo
 }
 
 ///|
+async test "publication starts the checkpoint clock after retirement and recovery" {
+  let calls = []
+  let ports : NodePublicationActivationRecovery = {
+    start_retirement: () => {
+      calls.push("retirement")
+      publication_activation_fixture_ready(publication_activation_fixture_value())
+    },
+    recover_approved: () => calls.push("approved"),
+    recover_models: () => calls.push("models"),
+    start_clock: () => calls.push("clock"),
+  }
+  client_start_node_publication_activation_recovery(true, false, ports).wait()
+  |> ignore
+  client_start_node_publication_activation_recovery(false, true, ports).wait()
+  |> ignore
+  assert_eq(calls, [])
+  client_start_node_publication_activation_recovery(false, false, ports).wait()
+  |> ignore
+  assert_eq(calls, ["retirement", "approved", "models", "clock"])
+}
+
+///|
 extern "js" fn file_effect_original_fixture_ref() -> NodeFileEffectValue = "() => ({})"
 
 ///|
