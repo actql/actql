@@ -1,7 +1,35 @@
-// Source-only mirrors owned by the existing connector Node assembly.
+// Shared Client bridges owned by the existing connector Node assembly.
 import {readFileSync, existsSync, writeFileSync, mkdirSync} from 'node:fs';
 import {join, dirname} from 'node:path';
+import {buildSync} from 'esbuild';
+import {compileSynchronousFunctionRuntime} from './deferred-function-runtime.mjs';
 import {generateUpdateTargetDataCodec} from './generate-update-target-data-codec.mjs';
+
+// Both installed layouts link the same dependency-free MoonBit bootstrap into
+// the original CommonJS receiver, before constructing the larger Host runtime.
+export const initialControlPackage = 'initial_control_bootstrap';
+export const initialControlReceiver = 'adapters/host-node/node-public-initial-control-bootstrap.cjs';
+
+export function linkInitialControlReceiver(receiver: Buffer, compiledPolicy: string): Buffer {
+  const {exports} = compileSynchronousFunctionRuntime(compiledPolicy, {minify: true});
+  const functions = exports.join(', ');
+  // Link to a local object literal. A generated CommonJS export shim would
+  // read additional ambient Object methods while the Host is being initialized.
+  const {outputFiles} = buildSync({stdin: {
+    contents: `import {${functions}} from ${JSON.stringify(compiledPolicy)};
+    __actqlInitialControlPolicy = {${functions}};`,
+    resolveDir: dirname(compiledPolicy),
+  }, bundle: true, format: 'iife', platform: 'neutral', target: 'es2022', minify: true, write: false});
+  // The private function declaration is hoisted in the original receiver.
+  // Its body runs after that receiver checks its synchronous startup.
+  return Buffer.concat([receiver, Buffer.from(`
+function loadInitialControlPolicy() {
+  let __actqlInitialControlPolicy;
+${outputFiles[0].text}
+  return __actqlInitialControlPolicy;
+}
+`)]);
+}
 
 export function checkRelaClientBridges(root: string, write = false) {
   generateUpdateTargetDataCodec(root, write);

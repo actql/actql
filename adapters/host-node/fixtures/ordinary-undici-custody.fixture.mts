@@ -14,7 +14,8 @@ type TransportInventory = {
 const fact = (path: string, bytes: Uint8Array): ImageFact => ({path, bytes: bytes.length,
   sha256: createHash('sha256').update(bytes).digest('hex')});
 
-export function admitFixtureUndici({directory, root}: Readonly<{directory: string; root: string}>) {
+export function admitFixtureUndici({directory, root}: Readonly<{directory: string; root: string}>,
+  {preserveExports = false}: {preserveExports?: boolean} = {}) {
   const packagePath = createRequire(import.meta.url).resolve('undici/package.json');
   const original = dirname(packagePath), packageBytes = readFileSync(packagePath);
   const {version} = JSON.parse(packageBytes.toString('utf8')) as {version: string};
@@ -23,13 +24,15 @@ export function admitFixtureUndici({directory, root}: Readonly<{directory: strin
   const manifest = JSON.parse(readFileSync(localManifestPath, 'utf8'));
   manifest.dependencies = {undici: version};
   const transportPath = 'adapters/host-node/original-model-http-transport.mjs';
-  manifest.exports = {'.': './index.mjs', './_internal/model-http-transport': './' + transportPath};
+  manifest.exports = {'.': './index.mjs', ...(preserveExports ? manifest.exports : {}),
+    './_internal/model-http-transport': './' + transportPath};
   const localBytes = Buffer.from(JSON.stringify(manifest));
   writeFileSync(localManifestPath, localBytes);
   mkdirSync(join(directory, 'node_modules'), {recursive: true});
   symlinkSync(original, join(directory, 'node_modules/undici'));
   mkdirSync(join(directory, 'node_modules/@actql'), {recursive: true});
-  symlinkSync(root, join(directory, 'node_modules/@actql/local-node'));
+  const local = join(directory, 'node_modules/@actql/local-node');
+  if (root !== local) symlinkSync(root, local);
   const transportImages = [transportPath, 'adapters/host-common/model-response-reader.mjs',
     ...['normal-http-chat','installed-http-chat','model-port','original-chat-request','original-materials',
       'bounded-response','compiler-binding.generated'].map(name => 'adapters/host-node/model-http/' + name + '.mjs'),

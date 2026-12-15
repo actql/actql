@@ -1,5 +1,7 @@
 'use strict';
 
+declare function loadInitialControlPolicy(): object;
+
 // The prefix publishes its original CommonJS table before synchronous Host capture.
 {
   type Packet = Readonly<Record<PropertyKey, unknown>>;
@@ -11,7 +13,24 @@
     moduleLifetime: unknown;
   }>;
   type CapturedFailure = Readonly<{cause: unknown}>;
-  type BootstrapPhase = 'declared' | 'native-bound' | 'bound' | 'retiring' | 'failed';
+  type Startup = object;
+  type StartupPolicy = Readonly<{
+    create_node_startup(): Startup;
+    declare_journal(state: Startup, observe: () => boolean): boolean;
+    admit_journal_native(state: Startup, same: boolean, observe: () => boolean): boolean;
+    journal_native_bound(state: Startup): void;
+    admit_journal_namespace(state: Startup, same: boolean): boolean;
+    journal_bound(state: Startup): void;
+    journal_current(state: Startup, observe: () => boolean): boolean;
+    retire_journal(state: Startup): void;
+    admit_mock_model(state: Startup, observe: () => boolean): boolean;
+    declare_mock_model(state: Startup): void;
+    admit_mock_model_namespace(state: Startup, same: boolean): boolean;
+    mock_model_bound(state: Startup): void;
+    mock_model_current(state: Startup, observe: () => boolean): boolean;
+    retire_mock_model(state: Startup): void;
+    fail_startup(state: Startup): void;
+  }>;
   type DescriptorOriginal = Readonly<{receiver: object; name: string; property: PropertyDescriptor | undefined}>;
   type RuntimeOriginal = Readonly<{
     node: string; v8: string; openssl: string;
@@ -46,7 +65,6 @@
     process: typeof processOriginal;
     module: NodeModule;
     delivery: NodeModule | null | undefined;
-    phase: BootstrapPhase;
     sqlite: unknown;
     native: ConstructorOriginal | undefined;
     nativeOperations: NativeObservation | undefined;
@@ -74,7 +92,6 @@
     process: typeof processOriginal;
     module: NodeModule;
     delivery: NodeModule | null | undefined;
-    phase: BootstrapPhase;
     dateProperty: PropertyDescriptor;
     date: DateConstructor;
     prototype: PropertyDescriptor;
@@ -223,6 +240,8 @@
   let journalInstallation: JournalEntry | undefined;
   let journalService: JournalService | undefined;
   let localMockModelService: MockModelService | undefined;
+  let policy!: StartupPolicy;
+  let startup: Startup | undefined;
   const journalUnavailable: () => never = () => fail('HostJournalPreparationUnavailable');
   const journalPromise = Promise, journalPromiseResolve = Promise.resolve;
   const journalPromiseThen = Promise.prototype.then;
@@ -231,13 +250,13 @@
     // This private call is made only by this actual selected startup, before
     // its covered builtin/native or namespace work. Neither a returned native
     // receiver nor a caller's DATA packet can reconstruct the original later.
-    if (journalService !== undefined || state !== undefined || firstFailure !== undefined ||
-        recipe.sharedControl !== declaration || processOriginal !== process ||
-        loadingModule !== require.cache[__filename] || delivery !== require.cache[delivery!.filename]) {
+    if (!policy.declare_journal(startup!, () => state === undefined && firstFailure === undefined &&
+        recipe.sharedControl === declaration && processOriginal === process &&
+        loadingModule === require.cache[__filename] && delivery === require.cache[delivery!.filename])) {
       journalUnavailable();
     }
     const original: JournalService = journalService = {recipe, declaration, runtime, process: processOriginal,
-      module: loadingModule, delivery, phase: 'declared',
+      module: loadingModule, delivery,
       sqlite: undefined, native: undefined, nativeOperations: undefined, facilities: undefined,
       os: undefined, tmpdir: undefined, temporaryDirectory: undefined,
       namespace: undefined, originals: undefined, disposition: undefined};
@@ -262,16 +281,16 @@
     return original;
   }
   function bindJournalServiceNative(original: JournalService, sqlite: unknown, native: ConstructorOriginal, facilities: Facilities) {
-    if (original !== journalService || original.phase !== 'declared' ||
-        field(sqlite, 'DatabaseSync') !== native.DatabaseSync ||
-        field(sqlite, 'StatementSync') !== native.StatementSync) journalUnavailable();
+    if (!policy.admit_journal_native(startup!, original === journalService, () =>
+      field(sqlite, 'DatabaseSync') === native.DatabaseSync &&
+      field(sqlite, 'StatementSync') === native.StatementSync)) journalUnavailable();
     // The returned builtin originals complete the already admitted acquisition;
     // this does not turn constructor success into retrospective supply.
     original.sqlite = sqlite;
     original.native = native;
     original.nativeOperations = captureJournalServiceNativeOperations(native);
     original.facilities = facilities;
-    original.phase = 'native-bound';
+    policy.journal_native_bound(startup!);
   }
   function captureJournalServiceNativeOperations(native: ConstructorOriginal) {
     const database = field(native.DatabaseSync, 'prototype');
@@ -307,7 +326,7 @@
     }
   }
   function bindJournalServiceNamespace(original: JournalService, namespace: unknown, journal: CallbackTable<JournalCallback>): JournalDisposition | undefined {
-    if (original !== journalService || original.phase !== 'native-bound') journalUnavailable();
+    if (!policy.admit_journal_namespace(startup!, original === journalService)) journalUnavailable();
     if (typeof journal.current !== 'function') return undefined;
     // Compare against the pre-namespace capture, not only the namespace's own
     // later baseline. Constructor equality alone cannot preserve method originals.
@@ -337,32 +356,32 @@
         return recipe.selectArguments(options, inspection as DirectoryInspection, temporaryDirectory, entry.serviceCurrent!);
       }});
     original.disposition = disposition;
-    original.phase = 'bound';
+    policy.journal_bound(startup!);
     return disposition;
   }
   function assertJournalServiceCurrent(original: JournalService) {
     if (original !== journalService) journalUnavailable();
     try {
-      if (original.phase !== 'bound' || state?.journalService !== original ||
-          state!.journalDisposition !== original.disposition || state!.journalNative !== original.native ||
-          state!.namespace !== original.namespace || state!.journalServiceRecipe !== original.recipe ||
-          state!.declaration !== original.declaration || state!.runtime !== original.runtime ||
-          original.process !== processOriginal || original.module !== loadingModule ||
-          original.delivery !== delivery || field(original.os, 'tmpdir') !== original.tmpdir) journalUnavailable();
+      if (!policy.journal_current(startup!, () => state?.journalService === original &&
+          state!.journalDisposition === original.disposition && state!.journalNative === original.native &&
+          state!.namespace === original.namespace && state!.journalServiceRecipe === original.recipe &&
+          state!.declaration === original.declaration && state!.runtime === original.runtime &&
+          original.process === processOriginal && original.module === loadingModule &&
+          original.delivery === delivery && field(original.os, 'tmpdir') === original.tmpdir)) journalUnavailable();
       assertPrefixCurrent();
       assertJournalServiceNativeCurrent(original);
     } catch (cause) {
-      original.phase = 'retiring';
+      policy.retire_journal(startup!);
       throw cause;
     }
   }
 
   const localMockModelUnavailable: () => never = () => fail('LocalMockModelPreparationUnavailable');
   function beginLocalMockModelService(recipe: MockModelRecipe, journal: JournalService, result: ResultRecipe, runtime: RuntimeOriginal) {
-    if (localMockModelService !== undefined || state !== undefined ||
-        journal !== journalService || result.journal !== journal.recipe ||
-        recipe.sharedControl !== journal.declaration || recipe.result !== result ||
-        recipe.sourceCompute !== result.sourceCompute || journal.runtime !== runtime) {
+    if (!policy.admit_mock_model(startup!, () => state === undefined &&
+        journal === journalService && result.journal === journal.recipe &&
+        recipe.sharedControl === journal.declaration && recipe.result === result &&
+        recipe.sourceCompute === result.sourceCompute && journal.runtime === runtime)) {
       localMockModelUnavailable();
     }
     // The selected startup retains the actual stock clock before namespace or
@@ -375,13 +394,14 @@
         apply(intrinsicSource, iso.value, []) !== 'function toISOString() { [native code] }') {
       localMockModelUnavailable();
     }
+    policy.declare_mock_model(startup!);
     return localMockModelService = {recipe, journal, result, runtime,
-      process: processOriginal, module: loadingModule, delivery, phase: 'declared',
+      process: processOriginal, module: loadingModule, delivery,
       dateProperty: freeze(dateProperty!), date: date as DateConstructor, prototype: freeze(prototype!), iso: freeze(iso),
       namespace: undefined, callbacks: undefined};
   }
   function bindLocalMockModelServiceNamespace(original: MockModelService, namespace: unknown) {
-    if (original !== localMockModelService || original.phase !== 'declared') localMockModelUnavailable();
+    if (!policy.admit_mock_model_namespace(startup!, original === localMockModelService)) localMockModelUnavailable();
     const requirements = descriptor(namespace, 'readHostLocalMockModelRunRequirements');
     const current = descriptor(namespace, 'assertHostLocalMockModelRunCurrent');
     // A namespace without the actual semantic/current/custody consumer cannot
@@ -390,15 +410,15 @@
         typeof property.value !== 'function')) return;
     original.namespace = namespace;
     original.callbacks = freeze({requirements: requirements!.value, current: current!.value});
-    original.phase = 'bound';
+    policy.mock_model_bound(startup!);
   }
   function assertLocalMockModelServiceCurrent(original: MockModelService, held: Lifetime) {
     if (original !== localMockModelService) localMockModelUnavailable();
     try {
-      if (original.phase !== 'bound' || state?.localMockModelService !== original ||
-          state!.localMockModelServiceRecipe !== original.recipe || state!.runtime !== original.runtime ||
-          state!.namespace !== original.namespace || original.process !== processOriginal ||
-          original.module !== loadingModule || original.delivery !== delivery) localMockModelUnavailable();
+      if (!policy.mock_model_current(startup!, () => state?.localMockModelService === original &&
+          state!.localMockModelServiceRecipe === original.recipe && state!.runtime === original.runtime &&
+          state!.namespace === original.namespace && original.process === processOriginal &&
+          original.module === loadingModule && original.delivery === delivery)) localMockModelUnavailable();
       assertSamePreparation(held);
       assertJournalServiceCurrent(original.journal);
       if (original.result !== state!.resultServiceRecipe || original.recipe.result !== original.result) localMockModelUnavailable();
@@ -415,7 +435,7 @@
         }
       }
     } catch (cause) {
-      original.phase = 'retiring';
+      policy.retire_mock_model(startup!);
       throw cause;
     }
   }
@@ -1664,6 +1684,8 @@
         delivery!.filename !== join(dirname(delivery!.filename),'initial-control-public-dispatch.cjs') ||
         require.cache[delivery!.filename] !== delivery) unavailable();
     assertSupportedIntrinsics();
+    policy = loadInitialControlPolicy() as StartupPolicy;
+    startup = policy.create_node_startup();
     // The actual prefix owns its fixed initialization and ordinary compiler
     // disposition before loading the generated inventory or covered images.
     const declaration = declareOrdinaryInitialControlPhaseEnvelope(getHeapStatistics().heap_size_limit);
@@ -1769,7 +1791,6 @@
     // Keep original FD/namespace/compile failure and its close-only duty. A
     // failed prefix never becomes a second factory or a retrying image read.
     firstFailure = freeze({cause});
-    if (journalService !== undefined) journalService.phase = 'failed';
-    if (localMockModelService !== undefined) localMockModelService.phase = 'failed';
+    if (startup !== undefined) policy.fail_startup(startup);
   }
 }

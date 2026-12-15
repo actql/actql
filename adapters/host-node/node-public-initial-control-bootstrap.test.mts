@@ -7,7 +7,10 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
+import {initialControlPackage, initialControlReceiver, linkInitialControlReceiver}
+  from '../../scripts/client-bridge-mirrors.mjs';
 import {localModuleGraphInputs} from '../../scripts/adapter-module-graph.mjs';
+import {admitFixtureUndici} from './fixtures/ordinary-undici-custody.fixture.mjs';
 
 type FixtureImage = {path: string; bytes: number; sha256: string};
 type FixtureNodePackage = {
@@ -20,7 +23,7 @@ type FixtureNodePackage = {
 // Real ordinary Node module loading, same-FD captured images and the private
 // installation Owner. The small Host below is explicit, not the full product
 // Host or a normal installed README success, business supplier or permission.
-function fixture(t: TestContext,{inventory=true,changeImage=false,publicNode=false,actualFacade=false,ordinaryProvider=false,source=false,managedRun=false,oversizeRun=false}={}) {
+function fixture(t: TestContext,{inventory=true,changeImage=false,publicNode=false,actualFacade=false,ordinaryProvider=false,source=false,managedRun=false,oversizeRun=false,journalBindRefusal=false}={}) {
   const directory=mkdtempSync(join(tmpdir(),'actql-ordinary-control-'));
   t.after(()=>rmSync(directory,{recursive:true}));
   const root=join(directory,'node_modules/@actql/local-node');
@@ -48,6 +51,8 @@ function fixture(t: TestContext,{inventory=true,changeImage=false,publicNode=fal
     sources.set('adapters/host-node/'+name,readFileSync(new URL('./'+name,import.meta.url)));
   }
   const checkout=new URL('../../',import.meta.url);
+  sources.set(initialControlReceiver, linkInitialControlReceiver(sources.get(initialControlReceiver)!,
+    fileURLToPath(new URL(`_build/js/release/build/${initialControlPackage}/${initialControlPackage}.js`, checkout))));
   const accountInputs=localModuleGraphInputs(fileURLToPath(checkout),['adapters/host-node/local-account-config.mjs']);
   for (const path of [...accountInputs,'spec/contracts/actql-capacity-host-policy.json',
     'spec/contracts/actql-check-environment.json']) {
@@ -77,6 +82,12 @@ function fixture(t: TestContext,{inventory=true,changeImage=false,publicNode=fal
     'return Object.freeze({input:readInitialControlInstallationInput(scope,originals),'+
     'asset:readInitialControlInstallationAsset(scope,originals,"spec/local-check-environment.json"),scope'+
     (source?',originals,declarations,bindFixtureRequest(value,alias){request=value;derived=alias;}':'')+'});}'));
+  if (journalBindRefusal) {
+    const hostModule = 'adapters/host-node/embedded-local.mjs';
+    sources.set(hostModule, Buffer.concat([sources.get(hostModule)!, Buffer.from(
+      'export function assertOriginalHostRequestJournalFacilityCurrent(){' +
+      'globalThis.journalBindCalls++;throw globalThis.journalBindRefusal;}')]));
+  }
   const engine={node:process.versions.node,v8:process.versions.v8,openssl:process.versions.openssl,
     platform:process.platform,arch:process.arch,libraries:{...process.versions}};
   const facts=[...sources].map(([path,bytes])=>({path,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}));
@@ -111,9 +122,10 @@ function fixture(t: TestContext,{inventory=true,changeImage=false,publicNode=fal
       }
     }
   }
-  sources.set('adapters/host-node/initial-control-package-original.cjs',Buffer.from(
-    'module.exports=Object.freeze({imageInventory:'+(inventory?JSON.stringify(selected):'undefined')+'});'));
   for(const [path,bytes]of sources){mkdirSync(dirname(join(root,path)),{recursive:true});writeFileSync(join(root,path),bytes);}
+  admitFixtureUndici({directory, root}, {preserveExports: true}).include(selected);
+  writeFileSync(join(root, 'adapters/host-node/initial-control-package-original.cjs'),
+    'module.exports=Object.freeze({imageInventory:'+(inventory?JSON.stringify(selected):'undefined')+'});');
   if(changeImage)writeFileSync(join(root,'spec/local-check-environment.json'),'changed');
   return {directory,root,sourcePath,run(body:string){
     const entry=join(directory,'entry.mjs');writeFileSync(entry,body);
@@ -234,6 +246,17 @@ test('ordinary selected bootstrap failure cannot reexecute a discarded partial m
       'assert.equal(globalThis.bootstrapAttempts,1);assert.equal(connect({mode:"remote"}),undefined);');
     assert.equal(result.status,0,result.stderr);
   }
+});
+
+test('ordinary Journal bind preserves the first refusal without reentering the Host', t => {
+  const f = fixture(t, {publicNode: true, journalBindRefusal: true});
+  const result = f.run(
+    'import assert from"node:assert/strict";import{connect}from"@actql/node";' +
+    'globalThis.journalBindCalls=0;globalThis.journalBindRefusal=Object.freeze({original:"Journal bind"});' +
+    'const input={mode:"local",installation:{directory:".actql"},profile:"mock"};' +
+    'for(let i=0;i<2;i++)assert.throws(()=>connect(input),cause=>cause===globalThis.journalBindRefusal);' +
+    'assert.equal(globalThis.journalBindCalls,1);');
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test('ordinary import acquires its installed prefix before original bounded input and never refills a generation',t=>{
