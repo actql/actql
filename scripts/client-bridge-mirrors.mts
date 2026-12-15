@@ -63,6 +63,7 @@ export function checkRelaClientBridges(root: string, write = false) {
     'client_installed_source_reader_bridge.mbt',
     'client_credential_oauth_refresh.mbt',
     'client_result_read_workspace_bridge.mbt',
+    'client_node_run_sample_view.mbt',
     'client_local_policy_clock_bridge.mbt',
     'client_native_snapshot_reader.mbt',
     'client_hubspot_effect_construction_bridge.mbt',
