@@ -5,7 +5,8 @@ import {parse} from 'acorn';
 import {createModelPreparationControls} from '../host-common/runtime-model-preparation-control.mjs';
 import {openNodeComposedInferProvider} from './infer-operation.mjs';
 import {clientNodePrepareLiveModel, clientNodeSelectModelGroup,
-  clientNodeValidateInstalledModelCaptureSource, clientNodeSelectInstalledModelCaptureModule}
+  clientNodeValidateInstalledModelCaptureSource, clientNodeSelectInstalledModelCaptureModule,
+  clientNodeRetainInstalledModelBudget}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 // Actual Host constructor with explicit Core/current/installation ports.
@@ -38,7 +39,7 @@ const budgetNode = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).
 assert(budgetNode);
 const budgetSource = source.slice(budgetNode.start, budgetNode.end);
 function fixture({count = 0, timed = false, refuseCapture, expire = false, missingModule = false,
-  serialized = false, expirePrefix = false, missingPrefix = false, physical = false, missingPhysical = false, missingProvider = false, expireProvider = false, expireComponent = false, missingComponent = false, facadeBindings = false, missingSelectorPort, absentSourceRef = false, throwSelector = false, selectorCause, native = false, nativeChange, missingNativeModule = false, sourceAmounts, sourceKinds = ['query', 'query']} = {}) {
+  serialized = false, expirePrefix = false, missingPrefix = false, physical = false, missingPhysical = false, missingProvider = false, expireProvider = false, expireComponent = false, missingComponent = false, facadeBindings = false, missingSelectorPort, absentSourceRef = false, throwSelector = false, selectorCause, native = false, nativeChange, missingNativeModule = false, sourceAmounts, retainedLimits, sourceKinds = ['query', 'query']} = {}) {
   const parent = {}, input = {}, prepared = {}, request = {}, compilation = {}, module = {}, plan = {};
   const graph = {}, occurrence = {}, bounds = {}, q = {}, admission = {}, initialControl = {};
   const declarations = [{}, {}], provider = {}, sourceRef = 'fixture/transfers', selectedSource = {};
@@ -117,6 +118,7 @@ function fixture({count = 0, timed = false, refuseCapture, expire = false, missi
   model.control = control;
   const moon = {
     clientNodeValidateInstalledModelCaptureSource, clientNodeSelectInstalledModelCaptureModule,
+    clientNodeRetainInstalledModelBudget,
     clientProgramComposedInferLocalProvider(actualOccurrence, _open, _issue, _retain, _cleanup, actualPrefix) {
       assert.strictEqual(actualOccurrence, occurrence); assert.strictEqual(actualPrefix, inputPrefix);
       calls.push('component provider');
@@ -172,7 +174,7 @@ function fixture({count = 0, timed = false, refuseCapture, expire = false, missi
       assert.equal(o, occurrence); assert.equal(g, graph); calls.push('bounds'); return ok(bounds);
     },
     clientProgramComposedInferRetainedLimits(value) {
-      assert.equal(value, bounds); return [11n, 12n, 13n, 14n, 15n, 16n, 17n, 18n, 19n];
+      assert.equal(value, bounds); return retainedLimits ?? [11n, 12n, 13n, 14n, 15n, 16n, 17n, 18n, 19n];
     },
     clientProgramPrepareRequestModelSourceFreeModule(...args) {
       assert.deepEqual(args, [parent, input, request, rawCompiled, rawDefinition,
@@ -348,6 +350,25 @@ test('Request Node Model caller retains actual installation extents and binds th
   assert.equal(f.model.budget.modelRetainedBytes, 90n); assert.equal(f.model.budget.modelExecutionBytes, 40n);
   assert.equal(f.model.budget.maxReservations, 21); assert.equal(f.model.budget.maxHoldings, 22);
   assert.equal(f.model.budget.maxDelegations, 23);
+});
+
+test('Request Model retains checked bounds before rejecting an invalid byte or count limit', () => {
+  const maxBytes = 9223372036854775807n, maxCount = 2147483647n;
+  const limits = [maxBytes, 12n, 13n, 14n, 15n, 16n, maxCount, 18n, 19n];
+  const valid = fixture({retainedLimits: limits});
+  assert.equal(valid.construct(), valid.plan);
+  assert.equal(valid.model.budget.bootstrapRetainedBytes, maxBytes);
+  assert.equal(valid.model.budget.maxReservations, Number(maxCount));
+  assert(Object.isFrozen(valid.model.budget));
+  for (const index of [0, 6]) {
+    const tooLarge = [...limits];
+    tooLarge[index] += 1n;
+    const invalid = fixture({physical: true, missingPhysical: true, retainedLimits: tooLarge});
+    assert.throws(invalid.construct, {code: 'InvalidHostRuntimeResult'});
+    assert(invalid.model.selectedBounds);
+    assert.equal(invalid.model.budget, undefined);
+    assert.deepEqual(invalid.calls, ['bounds']);
+  }
 });
 
 test('Request Node Model caller refuses absent layout-bound Plan and keeps partial module through current failure', () => {
@@ -566,6 +587,7 @@ function completeModelPlanFixture({expireMember, badOrder = false, captured = fa
   const current = () => {if (!live) throw primary;};
   const moon = {
     clientNodeValidateInstalledModelCaptureSource, clientNodeSelectInstalledModelCaptureModule,
+    clientNodeRetainInstalledModelBudget,
     clientProgramAcquisitionCount(p) {assert.equal(p, prepared); return native ? 1 : captured ? 2 : 0;},
     clientProgramPreparedComposedInferBounds() {assert.fail('Reuse each retained selected Limits');},
     clientProgramComposedInferRetainedLimits(bounds) {

@@ -270,15 +270,23 @@ pub fn client_local_signing_use_prepare(@remote_credential.LocalSigningCredentia
 
 pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUse) -> String raise NodeHostFailure
 
+pub fn client_node_collect_installed_source_capacity_inputs(Double, Bool, () -> (Int32) -> NodeInstalledCapacityValue, () -> FixedArray[NodeInstalledSourceCapacityInput]) -> NodeInstalledSourceCapacityInputs
+
 pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?, Int32?, Int32?, Int32?) -> Bool
 
 pub fn client_node_inspect_projection() -> NodeInspectProjection
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
+pub fn client_node_project_installed_model_capacity(NodeInstalledCapacityValue, () -> Unit, (NodeInstalledModelBudget) -> Unit) -> NodeInstalledRunCapacity
+
+pub fn client_node_project_installed_run_capacity(NodeInstalledCapacityValue, () -> Unit) -> NodeInstalledRunCapacity
+
 pub fn client_node_reconcile_recorded_effect(ClientNodeRunRequestFlights, String, () -> NodeRunRequestPromise, (NodeRunRequestPromise) -> Unit) -> NodeRunRequestPromise
 
 pub fn client_node_replay_retained_run(ClientNodeRunRequestFlights, String, () -> Bool, () -> NodeRunRequestValue, () -> NodeRunRequestPromise, (NodeRunRequestValue, NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_node_retain_installed_model_budget(Int32, NodeRetainedModelCapacityPorts) -> Unit
 
 pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
 
@@ -5767,6 +5775,18 @@ pub type NodeCredentialHttpOutcome
 
 type NodeInspectProjection
 
+type NodeInstalledCapacityValue
+
+type NodeInstalledModelBudget
+
+type NodeInstalledModelPhysicalRead
+
+type NodeInstalledRunCapacity
+
+type NodeInstalledSourceCapacityInput
+
+type NodeInstalledSourceCapacityInputs
+
 type NodeModelCaptureInstallationValue
 
 type NodeModelCaptureModule
@@ -5788,6 +5808,17 @@ pub type NodeRequestLookupReply
 
 #external
 pub type NodeRequestLookupRow
+
+pub(all) struct NodeRetainedModelCapacityPorts {
+  selected_bounds : () -> NodeInstalledCapacityValue
+  prepare_bounds : () -> NodeInstalledCapacityValue
+  retain_bounds : (NodeInstalledCapacityValue) -> Unit
+  retained_limits : () -> NodeInstalledCapacityValue
+  read_installation : () -> NodeInstalledModelPhysicalRead
+  capture_plan_available : () -> Bool
+  source_free_plan_available : () -> Bool
+  retain_budget : (NodeInstalledModelBudget) -> Unit
+}
 
 #external
 pub type NodeRunRequestPromise

@@ -41,6 +41,7 @@ export function checkRelaClientBridges(root: string, write = false) {
     'client_local_policy_clock_bridge.mbt',
     'client_native_snapshot_reader.mbt',
     'client_node_model_capture_installation.mbt',
+    'client_node_installed_capacity_projection.mbt',
     'client_hubspot_effect_construction_bridge.mbt',
     'client_installed_sequence_contracts_bridge.mbt', 'client_row_response_bridge.mbt', 'client_row_json_page_bridge.mbt', 'client_salesforce_row_source_bridge.mbt', 'client_salesforce_initialization_bridge.mbt', 'client_snowflake_read_bridge.mbt', 'client_bigquery_read_bridge.mbt', 'client_gcs_source_construction_bridge.mbt', 'client_hubspot_initialization_bridge.mbt', 'client_kintone_read_bridge.mbt', 'client_kintone_mutation_bridge.mbt', 'client_kintone_lookup_bridge.mbt', 'client_update_target_bridge.mbt', 'client_table_write_publication.mbt', 'client_multi_source_bridge.mbt',
     'client_kintone_http_bridge.mbt', 'client_kintone_create_execution_bridge.mbt',

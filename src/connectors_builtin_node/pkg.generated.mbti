@@ -644,6 +644,8 @@ pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKey
 
 pub fn client_node_checkpoint_retry_at(Double, Double, Double) -> Double
 
+pub fn client_node_collect_installed_source_capacity_inputs(Double, Bool, () -> (Int32) -> NodeInstalledCapacityValue, () -> FixedArray[NodeInstalledSourceCapacityInput]) -> NodeInstalledSourceCapacityInputs
+
 pub fn client_node_combined_debug_boundary(String?, String?, (Int32, Int32, Int32, String?)?) -> @run_publication_host.ClientCombinedDebugBoundary
 
 pub fn client_node_combined_debug_park_fields(@run_publication_host.ClientDebugPark) -> (String, String, String?, String?, (Int32, Int32, Int32, String?)?)
@@ -728,6 +730,10 @@ pub fn client_node_prepare_keyed_run_journal_page(@run_publication_host.ClientKe
 
 pub fn client_node_project_debug_resume_reply(String, Double, () -> NodeLocalDebugResumeDispatch, () -> Unit, () -> NodeLocalDebugResumeReply, (NodeLocalDebugResumeReply) -> NodeLocalDebugResumeDelivery, Int32, Int32, Int32) -> NodeLocalDebugResumeDelivery
 
+pub fn client_node_project_installed_model_capacity(NodeInstalledCapacityValue, () -> Unit, (NodeInstalledModelBudget) -> Unit) -> NodeInstalledRunCapacity
+
+pub fn client_node_project_installed_run_capacity(NodeInstalledCapacityValue, () -> Unit) -> NodeInstalledRunCapacity
+
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
 
 pub fn client_node_query_debug_inspection(Bool, () -> Bool, () -> Bool, () -> Bool) -> NodeQueryDebugInspection
@@ -755,6 +761,8 @@ pub fn client_node_replay_retained_run(ClientNodeRunRequestFlights, String, () -
 pub fn client_node_result_payload_generation() -> String
 
 pub fn client_node_resumed_model_journal_original(ClientNodeValuesPublication, @run_publication_host.ClientLocalNodeValuesPublicationBinding) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
+
+pub fn client_node_retain_installed_model_budget(Int32, NodeRetainedModelCapacityPorts) -> Unit
 
 pub fn client_node_retained_source_approval_current(@sqlite_scope.SqliteRecordLoan, ClientNodeRetainedSourceApproval, () -> Bool, () -> Int64) -> Bool
 
@@ -10505,6 +10513,18 @@ type NodeInspectProjection
 
 type NodeInspectValue
 
+type NodeInstalledCapacityValue
+
+type NodeInstalledModelBudget
+
+type NodeInstalledModelPhysicalRead
+
+type NodeInstalledRunCapacity
+
+type NodeInstalledSourceCapacityInput
+
+type NodeInstalledSourceCapacityInputs
+
 type NodeKeyedJournalUsage
 
 type NodeKeyedJournalWrite
@@ -10683,6 +10703,17 @@ pub type NodeResultPayloadReader
 
 #external
 pub type NodeResultPayloadWriter
+
+pub(all) struct NodeRetainedModelCapacityPorts {
+  selected_bounds : () -> NodeInstalledCapacityValue
+  prepare_bounds : () -> NodeInstalledCapacityValue
+  retain_bounds : (NodeInstalledCapacityValue) -> Unit
+  retained_limits : () -> NodeInstalledCapacityValue
+  read_installation : () -> NodeInstalledModelPhysicalRead
+  capture_plan_available : () -> Bool
+  source_free_plan_available : () -> Bool
+  retain_budget : (NodeInstalledModelBudget) -> Unit
+}
 
 #external
 pub type NodeRootCleanupLoan
