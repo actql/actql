@@ -82,9 +82,9 @@ async function joined(t, {storeFault, physicalFor = f => f.physical} = {}) {
     clientProgramModelPhysicalPending: () => ({kind: 'pending'}),
     clientProgramModelPhysicalUnknown: () => ({kind: 'unknown'}),
     clientProgramModelPhysicalSavedChat: response => ({kind: 'chat', response}),
-    clientProgramObserveInferRawCapture(original, grant, content, bytes, status, eof, observed) {
+    clientProgramObserveInferRawCapture(original, grant, body, status, eof, observed) {
       assert.equal(original, call); assert.equal(grant, registration);
-      assert.equal(content, f.binding.contentCid); assert.equal(bytes, Buffer.byteLength(wire));
+      assert.deepEqual(Buffer.from(body), Buffer.from(wire));
       assert.equal(status, 200); assert.equal(eof, true); assert.equal(observed, at);
       observes++; return {$tag: 1, _0: f.view};
     },

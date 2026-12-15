@@ -129,6 +129,29 @@ pub fn prepare_model_raw_capture_save(
 }
 
 ///|
+/// Bind the exact physical response body to its Raw capture. The platform
+/// supplies unkeyed SHA-256, while the Store independently verifies the bytes.
+pub fn observe_model_raw_capture_body(
+  call : ModelPhysicalCall,
+  registration : @publication_host.ClientModelRawCaptureRegistration,
+  body : Bytes,
+  http_status : Int32,
+  transport_eof : Bool,
+  observed_at : String,
+  digest : (Bytes) -> Bytes,
+) -> Result[ModelRawCaptureSave, ModelRawCaptureSaveIssue] {
+  observe_model_raw_capture(
+    call,
+    registration,
+    "sha256:" + @sha.hex_bytes(digest(body)),
+    body.length(),
+    http_status,
+    transport_eof,
+    observed_at,
+  )
+}
+
+///|
 /// Issue the closed descriptor from original call facts, never adapter-authored
 /// evidence JSON. content_cid/count are actual physical port observations and
 /// still require byte verification by the same Store before acknowledgement.
