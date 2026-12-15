@@ -72,6 +72,8 @@ export function checkRelaClientBridges(root: string, write = false) {
     'client_result_publication_extent.mbt',
     'client_node_run_request_flights.mbt',
     'client_node_host_initialization_flights.mbt',
+    'client_node_managed_run_inventory.mbt',
+    'client_node_standard_account_subjects.mbt',
     'client_node_run_sample_view.mbt',
     'client_node_submission_work.mbt',
     'client_node_model_preparation.mbt',
