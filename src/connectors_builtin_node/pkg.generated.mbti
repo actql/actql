@@ -730,6 +730,8 @@ pub fn client_node_prepare_keyed_run_journal_activation(@run_publication_host.Cl
 
 pub fn client_node_prepare_keyed_run_journal_page(@run_publication_host.ClientKeyedNativeCapturedPage, @run_publication_host.ClientKeyedRequest, @run_publication_host.ClientKeyedRunJournalWrite, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32) -> Result[NodeKeyedJournalWrite, @run_publication_host.ClientKeyedRequestIssue]
 
+pub fn client_node_prepare_managed_compute_with_inventory(NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputePreparationPorts) -> NodeManagedComputeOriginal
+
 pub fn client_node_project_debug_resume_reply(String, Double, () -> NodeLocalDebugResumeDispatch, () -> Unit, () -> NodeLocalDebugResumeReply, (NodeLocalDebugResumeReply) -> NodeLocalDebugResumeDelivery, Int32, Int32, Int32) -> NodeLocalDebugResumeDelivery
 
 pub fn client_node_project_installed_direct_source_occurrence(NodeInstalledCapacityValue, () -> Double, Double) -> NodeInstalledSourceOccurrence
@@ -10562,6 +10564,14 @@ pub(all) struct NodeLocalFileEffectPorts {
   base_limits : () -> NodeFileEffectValue
   plan_shape_available : () -> Bool
   read_shape : (NodeFileEffectValue) -> NodeFileEffectValue
+}
+
+type NodeManagedComputeOriginal
+
+pub(all) struct NodeManagedComputePreparationPorts {
+  assert_current : () -> Unit
+  check : (NodeManagedComputeOriginal, NodeManagedComputeOriginal) -> Unit
+  prepare : (NodeManagedComputeOriginal) -> NodeManagedComputeOriginal
 }
 
 type NodeModelCaptureInstallationValue

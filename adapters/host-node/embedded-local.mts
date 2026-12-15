@@ -10204,104 +10204,84 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     },
     prepareManagedComputeRun(runtime: PreparationRuntime, prepared: object, request: object,
         sourceProfile?: ManagedProfile, prepareInvocation?: ManagedRunInvocation, captureJournal?: CapturedTaskJournalVisit) {
-      const manager = sourceManaged ?? computeManaged;
-      if (runtime !== moon || manager === undefined) {
-        throw clientOperationError('ForeignInstalledComputePreparation');
-      }
+      const manager = (sourceManaged ?? computeManaged)!;
       const assertCurrent = sourceManaged === undefined
         ? assertManagedComputeInstallationCurrent : assertSourceManagedInstallationCurrent;
-      assertCurrent(manager, originals);
-      const runs = record.computeRuns ??= new WeakMap();
-      // Exact Prepared lookup is not a second strong payload owner. The live
-      // record inventory, including uncertain setup, owns actual cleanup.
-      const liveRuns = record.computeLiveRuns ??= new Set();
-      // Same existing Run inventory, shared only with this installation's
-      // fixed requirements reader. Retirement cuts the bag's backreference.
-      originalInstallation!.computeRuns = runs;
-      let run = runs.get(prepared);
-      if (run !== undefined) {
-        if (Object.hasOwn(run, 'failure')) throw run.failure;
-        if (run.closed || run.runtime !== runtime || run.prepared !== prepared ||
-            run.request !== request || run.manager !== manager || run.sourceProfile !== sourceProfile) {
-          throw clientOperationError('ForeignInstalledComputeRun');
-        }
-        const value = run.value;
-        checked(Reflect.apply(run.check!, runtime, [value, prepared, request]));
-        if (Object.hasOwn(run, 'failure')) throw run.failure;
-        assertCurrent(manager, originals);
-        if (Object.hasOwn(run, 'failure')) throw run.failure;
-        if (record.computeRuns !== runs || runs.get(prepared) !== run ||
-            record.computeLiveRuns !== liveRuns || !liveRuns.has(run) ||
-            run.closed || run.runtime !== runtime || run.prepared !== prepared ||
-            run.request !== request || run.manager !== manager ||
-            run.sourceProfile !== sourceProfile || run.value !== value) {
-          throw clientOperationError('ForeignInstalledComputeRun');
-        }
-        return value;
-      }
-      run = {runtime, prepared, request, manager, sourceProfile, original: undefined, admission: undefined,
-        value: undefined, closed: false};
-      if (liveRuns.size === 4096) throw clientOperationError('InstalledComputeRunLimit');
-      runs.set(prepared, run);
-      liveRuns.add(run);
-      try {
-        // Capture cleanup before acquiring the original. Failure after start
-        // cannot be repaired by issuing another admission or a zero report.
-        run.retire = runtime.clientProgramInstalledManagedRunRetire;
-        run.cleanup = runtime.clientProgramNodeManagedRunCleanup;
-        run.check = runtime.clientProgramInstalledManagedRunCheck;
-        if (![run.retire, run.check].every(value => typeof value === 'function')) {
-          throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-        }
-        const originalRequest = originalSourceManagedHostRequest(originals, prepared);
-        const constructInvocation = typeof prepareInvocation !== 'function' ? undefined : (artifact: unknown) => {
-          if (run.queryInvocation !== undefined) throw clientOperationError('ForeignInstalledComputeRun');
-          // The same Request backed this complete invocation group before the
-          // callback. Retain partial originals on the existing Host record,
-          // before the next issuer/current/Module step can fail.
-          const retainedInvocation: RetainedQueryInvocation = {preparedProgram: prepared, requestIdentity: request,
-            compiled: undefined, runDefinition: undefined, createdAt: undefined,
-            validUntil: undefined, queryTimePreparation: undefined, queryTime: undefined};
-          run.queryInvocation = retainedInvocation;
-          const invocation = Reflect.apply(prepareInvocation, undefined,
-            [prepared, request, artifact, retainedInvocation]);
-          if (invocation.retained !== retainedInvocation) throw clientOperationError('ForeignInstalledComputeRun');
-          // Only the necessary immutable view survives ModuleBody. Its
-          // temporary opaque Option carrier is not another retained root.
-          run.queryInvocation = invocation.retained;
-          run.queryTimePreparation = invocation.retained.queryTimePreparation;
-          return invocation.original;
-        };
-        const funded = sourceProfile === undefined
-          ? manager.adoptPreparation?.(prepared, originalRequest, request, constructInvocation)
-          : manager.adoptCapturePreparation?.(prepared, originalRequest, request,
-            () => retainedManagedCaptureInventory(originals!, run),
-            constructInvocation, captureJournal);
-        if (funded !== undefined) {
-          run.original = funded.original;run.value = funded.value;run.preparationFunded = true;
-          // Core now retains the same inventory through its original Plan.
-          // Do not leave a second strong preparation graph on the Host record.
-          returnManagedCaptureInventory(run);
-        } else {
-          // An explicitly separate, not Request-owned purpose keeps its
-          // original admission. A failed Request constructor never lands here.
-          run.prepare = runtime.clientProgramNodeManagedRunPrepare;
-          run.begin = sourceProfile === undefined ? runtime.clientProgramInstalledManagedSourceFreeBegin
-            : runtime.clientProgramInstalledManagedRunBegin;
-          if (![run.cleanup, run.prepare, run.begin].every(value => typeof value === 'function')) {
-            throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-          }
-          run.original = manager.prepareRun!(prepared);
-          assertCurrent(manager, originals);
-          run.admission = checked(Reflect.apply(run.prepare, runtime, [run.original, prepared]));
-          run.value = checked(Reflect.apply(run.begin, runtime,
-            [run.admission, prepared, request, run.preparedSequences]));
-        }
-        run.preparedSequences = undefined;
-        assertCurrent(manager, originals);
-        checked(Reflect.apply(run.check!, runtime, [run.value, prepared, request]));
-        return run.value;
-      } catch (error) {run.failure = error; throw error;}
+      const current = () => assertCurrent(manager, originals);
+      const compute = moon as typeof moon & Readonly<{
+        clientNodePrepareManagedComputeWithInventory(record: EmbeddedPreparationRecord, installation: object,
+          installedRuntime: unknown, runtime: PreparationRuntime, prepared: object, request: object,
+          manager: unknown, sourceProfile: ManagedProfile | undefined, ports: Readonly<{
+            assert_current(): void;
+            check(run: EmbeddedComputeRun, value: unknown): void;
+            prepare(run: EmbeddedComputeRun): unknown;
+          }>): unknown;
+      }>;
+      return compute.clientNodePrepareManagedComputeWithInventory(record, originalInstallation!, moon, runtime,
+        prepared, request, manager, sourceProfile, {
+          assert_current: current,
+          check(run: EmbeddedComputeRun, value: unknown) {
+            checked(Reflect.apply(run.check!, runtime, [value, prepared, request]));
+          },
+          prepare(run: EmbeddedComputeRun) {
+            // Capture cleanup before acquiring the original. Failure after start
+            // cannot be repaired by issuing another admission or a zero report.
+            run.retire = runtime.clientProgramInstalledManagedRunRetire;
+            run.cleanup = runtime.clientProgramNodeManagedRunCleanup;
+            run.check = runtime.clientProgramInstalledManagedRunCheck;
+            if (![run.retire, run.check].every(value => typeof value === 'function')) {
+              throw clientOperationError('NodeManagedRunRuntimeUnavailable');
+            }
+            const originalRequest = originalSourceManagedHostRequest(originals, prepared);
+            const constructInvocation = typeof prepareInvocation !== 'function' ? undefined : (artifact: unknown) => {
+              if (run.queryInvocation !== undefined) throw clientOperationError('ForeignInstalledComputeRun');
+              // The same Request backed this complete invocation group before the
+              // callback. Retain partial originals on the existing Host record,
+              // before the next issuer/current/Module step can fail.
+              const retainedInvocation: RetainedQueryInvocation = {preparedProgram: prepared, requestIdentity: request,
+                compiled: undefined, runDefinition: undefined, createdAt: undefined,
+                validUntil: undefined, queryTimePreparation: undefined, queryTime: undefined};
+              run.queryInvocation = retainedInvocation;
+              const invocation = Reflect.apply(prepareInvocation, undefined,
+                [prepared, request, artifact, retainedInvocation]);
+              if (invocation.retained !== retainedInvocation) throw clientOperationError('ForeignInstalledComputeRun');
+              // Only the necessary immutable view survives ModuleBody. Its
+              // temporary opaque Option carrier is not another retained root.
+              run.queryInvocation = invocation.retained;
+              run.queryTimePreparation = invocation.retained.queryTimePreparation;
+              return invocation.original;
+            };
+            const funded = sourceProfile === undefined
+              ? manager.adoptPreparation?.(prepared, originalRequest, request, constructInvocation)
+              : manager.adoptCapturePreparation?.(prepared, originalRequest, request,
+                () => retainedManagedCaptureInventory(originals!, run),
+                constructInvocation, captureJournal);
+            if (funded !== undefined) {
+              run.original = funded.original;run.value = funded.value;run.preparationFunded = true;
+              // Core now retains the same inventory through its original Plan.
+              // Do not leave a second strong preparation graph on the Host record.
+              returnManagedCaptureInventory(run);
+            } else {
+              // An explicitly separate, not Request-owned purpose keeps its
+              // original admission. A failed Request constructor never lands here.
+              run.prepare = runtime.clientProgramNodeManagedRunPrepare;
+              run.begin = sourceProfile === undefined ? runtime.clientProgramInstalledManagedSourceFreeBegin
+                : runtime.clientProgramInstalledManagedRunBegin;
+              if (![run.cleanup, run.prepare, run.begin].every(value => typeof value === 'function')) {
+                throw clientOperationError('NodeManagedRunRuntimeUnavailable');
+              }
+              run.original = manager.prepareRun!(prepared);
+              current();
+              run.admission = checked(Reflect.apply(run.prepare, runtime, [run.original, prepared]));
+              run.value = checked(Reflect.apply(run.begin, runtime,
+                [run.admission, prepared, request, run.preparedSequences]));
+            }
+            run.preparedSequences = undefined;
+            current();
+            checked(Reflect.apply(run.check!, runtime, [run.value, prepared, request]));
+            return run.value;
+          },
+        });
     },
     canRetireManagedPreparation() {
       return typeof (sourceManaged ?? computeManaged)?.retireRun === 'function';
