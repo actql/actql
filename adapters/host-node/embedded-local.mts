@@ -405,6 +405,16 @@ type MockModelSourceAdapter = Readonly<{
 type MockModelPlanRuntime = ManagedRequirementsRuntime &
   Parameters<typeof openNodeComposedInferProvider>[0]['moon'] & Readonly<{
   clientProgramRequestModelDirectSourceCoordinates?(parent: unknown, input: unknown): unknown;
+  clientNodeValidateInstalledModelCaptureSource(original: unknown, sourceRef: unknown, nativeAllowed: boolean,
+    providerRequired: boolean, nativeAvailable: () => boolean): void;
+  clientNodeSelectInstalledModelCaptureModule(originals: readonly MockModelSourceSelection[], grouped: boolean,
+    component: boolean, ports: Readonly<{
+      native_available(): boolean;
+      native(): unknown;
+      provider(component: boolean): unknown;
+      query(): string;
+      evidence(): string;
+    }>): Readonly<{construct: Function; args: readonly unknown[]}>;
   clientProgramSelectInstalledSourceInput(prepared: object, request: unknown, stage: number, input: number): unknown;
   clientProgramSelectedSourceInputKind(input: unknown): unknown;
   clientProgramSelectedSourceInputRef(input: unknown): string;
@@ -1469,17 +1479,13 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
   if (count !== 0 && count !== 1 && count !== 2) throw clientOperationError('InstalledMockModelOperationalAdmissionUnavailable');
   if (model.components !== undefined) {
     const members = model.components, selected = model.selection?.components;
-    let moduleName: 'prepareCheckedClientRequestModelsSourceFreeComponentModule' |
-      'prepareCheckedClientRequestModelsProviderComponentCaptureModule' |
-      'prepareCheckedClientRequestModelsDuckDBComponentCaptureModule' = count === 0 ? 'prepareCheckedClientRequestModelsSourceFreeComponentModule'
-      : 'prepareCheckedClientRequestModelsProviderComponentCaptureModule';
     if (!Array.isArray(members) || !Object.isFrozen(members) || members.length < 2 ||
         !Array.isArray(selected) || selected.length !== members.length || !Array.isArray(model.graph) ||
         model.graph.length !== members.length || members.some((member, index) =>
           member.group !== model || member.selection !== selected[index] || member.graph !== (model.graph as readonly unknown[])[index] ||
           member.occurrence !== selected[index].occurrence || member.serializationGraph !== undefined ||
           member.originalReadInstallation !== selected[index].originalReadInstallation || member.component !== undefined) ||
-        count === 0 && typeof model.control[moduleName] !== 'function') {
+        count === 0 && typeof model.control.prepareCheckedClientRequestModelsSourceFreeComponentModule !== 'function') {
       throw clientOperationError('InstalledModelGroupPreparationUnavailable');
     }
     const nodePhysicalGroup = members.some(member => member.originalReadInstallation !== undefined);
@@ -1494,7 +1500,7 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
     }
     for (const member of members) retainRequestModelBoundsAndBudget(moon, count, member);
     current();
-    let sourceArguments: unknown[] = [];
+    let capture: ReturnType<MockModelPlanRuntime['clientNodeSelectInstalledModelCaptureModule']> | undefined;
     if (count > 0) {
       if (run.sourceProfile !== (originals!.installation as EmbeddedInstallation).managedSourceProfile ||
           typeof moon.clientProgramRequestModelDirectSourceCoordinates !== 'function') {
@@ -1510,43 +1516,23 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
         const adapter = installedSourceFor(run.sourceProfile as Parameters<typeof installedSourceFor<MockModelSourceAdapter>>[0], sourceRef!);
         if (typeof adapter?.managedEffectPlanSelection !== 'function') throw clientOperationError('InstalledModelSourcePreparationUnavailable');
         const source = adapter.managedEffectPlanSelection(undefined, sourceRef); current();
-        const native = source?.nativeSource;
-        if ((source?.declaration === undefined) === (native === undefined) ||
-            native === undefined && source!.provider === undefined ||
-            typeof source!.transferBytes !== 'bigint' || source!.transferBytes < 0n ||
-            typeof source!.executionBytes !== 'bigint' || source!.executionBytes < 0n ||
-            native !== undefined && (count !== 1 || native === null || !Object.isFrozen(native) ||
-              native.sourceRef !== sourceRef || source!.provider !== undefined ||
-              ![native.sourceRef, native.schema, native.table].every(value => typeof value === 'string' && value.length > 0) ||
-              !Array.isArray(native.contracts) || !Object.isFrozen(native.contracts) || native.contracts.length !== 3 ||
-              native.contracts.some(value => typeof value !== 'string' || value.length === 0))) {
-          throw clientOperationError('InstalledModelSourcePreparationUnavailable');
-        }
+        moon.clientNodeValidateInstalledModelCaptureSource(source, sourceRef, count === 1, true, () => true);
         sources.push(source!);
       }
-      const native = sources[0].nativeSource;
-      if (native !== undefined) {
-        moduleName = 'prepareCheckedClientRequestModelsDuckDBComponentCaptureModule';
-        if (typeof moon.clientProgramPrepareRequestModelsDuckDBComponentCaptureModule !== 'function' ||
-            typeof model.control[moduleName] !== 'function') {
-          throw clientOperationError('InstalledModelSourcePreparationUnavailable');
-        }
-        sourceArguments = [native.sourceRef, native.schema, native.table, ...native.contracts,
-          sources[0].transferBytes, sources[0].executionBytes];
-      } else {
-        if (typeof model.control[moduleName] !== 'function') {
-          throw clientOperationError('InstalledModelGroupPreparationUnavailable');
-        }
-        sourceArguments = [sources.map(source => source.declaration), sources.map(source => source.provider),
-          readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-acquisition.json'),
-          readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-process-evidence.json'),
-          sources.map(source => source!.transferBytes), sources.map(source => source!.executionBytes)];
-      }
+      capture = moon.clientNodeSelectInstalledModelCaptureModule(sources, true, true, {
+        native_available: () => typeof moon.clientProgramPrepareRequestModelsDuckDBComponentCaptureModule === 'function' &&
+          typeof model.control.prepareCheckedClientRequestModelsDuckDBComponentCaptureModule === 'function',
+        native: () => model.control.prepareCheckedClientRequestModelsDuckDBComponentCaptureModule,
+        provider: () => model.control.prepareCheckedClientRequestModelsProviderComponentCaptureModule,
+        query: () => readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-acquisition.json'),
+        evidence: () => readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-process-evidence.json'),
+      });
       run.modelSourceSelections = Object.freeze(sources);
     }
-    run.preparedSequences = Reflect.apply(model.control[moduleName], model.control, [
+    const construct = capture?.construct ?? model.control.prepareCheckedClientRequestModelsSourceFreeComponentModule;
+    run.preparedSequences = Reflect.apply(construct, model.control, [
       parent, input, run.request, model.compiled, model.runDefinition, compilation,
-      ...sourceArguments, installed.admission, true, run.queryTimePreparation, (index: Parameters<ModelGroupConstructor>[0], _capacity: Parameters<ModelGroupConstructor>[1],
+      ...(capture?.args ?? []), installed.admission, true, run.queryTimePreparation, (index: Parameters<ModelGroupConstructor>[0], _capacity: Parameters<ModelGroupConstructor>[1],
           prefix: Parameters<ModelGroupConstructor>[2], bindSuffix: Parameters<ModelGroupConstructor>[3]) => {
         current();
         const member = members[index];
@@ -1625,20 +1611,9 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
     // to a bag retired by its current callback; retain only the live original.
     const original = adapter.managedEffectPlanSelection(undefined, sourceRef);
     current();
-    const native = original?.nativeSource;
-    if ((original?.declaration === undefined) === (native === undefined) ||
-        !plain && native === undefined && original!.provider === undefined ||
-        typeof original!.transferBytes !== 'bigint' || original!.transferBytes < 0n ||
-        typeof original!.executionBytes !== 'bigint' || original!.executionBytes < 0n ||
-        native !== undefined && (!plain || native === null || !Object.isFrozen(native) ||
-          native.sourceRef !== sourceRef || original!.provider !== undefined ||
-          ![native.sourceRef, native.schema, native.table].every(value => typeof value === 'string' && value.length > 0) ||
-          !Array.isArray(native.contracts) || !Object.isFrozen(native.contracts) || native.contracts.length !== 3 ||
-          native.contracts.some(value => typeof value !== 'string' || value.length === 0) ||
-          typeof moon.clientProgramPrepareRequestModelDuckDBComponentCaptureModule !== 'function' ||
-          typeof model.control.prepareCheckedClientRequestModelDuckDBComponentCaptureModule !== 'function')) {
-      throw clientOperationError('InstalledModelSourcePreparationUnavailable');
-    }
+    moon.clientNodeValidateInstalledModelCaptureSource(original, sourceRef, plain, !plain,
+      () => typeof moon.clientProgramPrepareRequestModelDuckDBComponentCaptureModule === 'function' &&
+        typeof model.control.prepareCheckedClientRequestModelDuckDBComponentCaptureModule === 'function');
     run.modelSourceSelection = original;
   }
   if (count === 0 && (typeof moon.clientProgramPrepareRequestModelSourceFreeModule !== 'function' ||
@@ -1706,21 +1681,18 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
         run.preparedSequences, run.request, model.compiled, model.runDefinition,
         model.occurrence, model.graph, model.selectedBounds, physical);
   } else if (count === 1) {
-    const original = run.modelSourceSelection!;
-    const native = original.nativeSource;
-    const query = native === undefined ? readInitialControlInstallationAsset(initialControl, originals,
-      'spec/contracts/actql-query-acquisition.json') : native.contracts[0];
-    const evidence = native === undefined ? readInitialControlInstallationAsset(initialControl, originals,
-      'spec/contracts/actql-query-process-evidence.json') : native.contracts[1];
     const plain = model.serializationGraph === undefined;
-    const construct = native !== undefined ? model.control.prepareCheckedClientRequestModelDuckDBComponentCaptureModule
-      : plain ? model.control.prepareCheckedClientRequestModelProviderComponentCaptureModule
-        : model.control.prepareCheckedClientRequestModelProviderCaptureModule;
+    const {construct, args: captureArguments} = moon.clientNodeSelectInstalledModelCaptureModule(
+      [run.modelSourceSelection!], false, plain, {
+        native_available: () => true,
+        native: () => model.control.prepareCheckedClientRequestModelDuckDBComponentCaptureModule,
+        provider: component => component ? model.control.prepareCheckedClientRequestModelProviderComponentCaptureModule
+          : model.control.prepareCheckedClientRequestModelProviderCaptureModule,
+        query: () => readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-acquisition.json'),
+        evidence: () => readInitialControlInstallationAsset(initialControl, originals, 'spec/contracts/actql-query-process-evidence.json'),
+      });
     const args = [parent, input, run.request, model.compiled, model.runDefinition, compilation,
-      ...(native === undefined ? [original.declaration, original.provider, query, evidence]
-        : [native.sourceRef, native.schema, native.table, query, evidence, native.contracts[2]]),
-      original.transferBytes, original.executionBytes, installed.admission,
-      retainedRelationOutput, run.queryTimePreparation];
+      ...captureArguments, installed.admission, retainedRelationOutput, run.queryTimePreparation];
     if (plain) args.push((_capacity: Parameters<ModelComponentConstructor>[0], prefix: Parameters<ModelComponentConstructor>[1],
           bindSuffix: Parameters<ModelComponentConstructor>[2]) => {
       current();
