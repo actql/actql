@@ -86,7 +86,12 @@ fn start_logical_measure(
     remaining: max_work,
     stack: [],
     text: None,
-    nodes: 0,
+    // Immediate values skip the traversal stack and still occupy one node.
+    nodes: if value is Captured(_) {
+      0
+    } else {
+      1
+    },
     writer: None,
     emit: None,
     done: false,

@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, rm, symlink} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
 import test from 'node:test';
 import {withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import {acceptedResumeLookup, cid, resumeOperationRef} from '../../scripts/fixtures/interactive-run-control-vectors.mjs';
+import {createResultDeliveryFixture} from '../../scripts/fixtures/result-delivery-acceptance.mjs';
 import {buildConformance} from './build.mjs';
 import {createTestRuntime} from './runtime.mjs';
 
@@ -170,6 +175,44 @@ test('shared saved Result read preserves acknowledged bytes and the original att
         }
       });
     }
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test('browser-bundled public Result delivery reads a saved row on workerd', async t => {
+  const {openResultDeliveryControl} = await import('../../packages/run-host-core/index.mjs');
+  const access = await import('../../packages/run-host-core/result-access.mjs');
+  const control = openResultDeliveryControl();
+  const {index, manifest, store} = createResultDeliveryFixture(access, control);
+  const retention = await store.readPublicationContract(
+    control.resultReadRetentionPolicyCid(manifest, 'answer'), 'result_retention_policy',
+  );
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const packages = await mkdtemp(join(tmpdir(), 'actql-worker-package-'));
+  t.after(() => rm(packages, {recursive: true}));
+  await mkdir(join(packages, '@actql'));
+  await symlink(join(root, 'packages/run-host-core'), join(packages, '@actql/run-host-core'), 'dir');
+  const {outputFiles, metafile} = await build({
+    absWorkingDir: root, nodePaths: [packages],
+    stdin: {resolveDir: root, sourcefile: 'published-result-worker.mjs', contents: `
+      import * as core from '@actql/run-host-core';
+      import * as access from '@actql/run-host-core/result-access';
+      import {createResultDeliveryWorker} from './adapters/workers/result-delivery-worker.fixture.mjs';
+      export default createResultDeliveryWorker(core, access);
+    `},
+    bundle: true, platform: 'browser', format: 'esm', write: false, metafile: true,
+  });
+  for (const output of Object.values(metafile.outputs)) assert.deepEqual(output.imports, []);
+  const runtime = createTestRuntime(outputFiles[0].text);
+  try {
+    const response = await runtime.dispatchFetch('http://worker.test/core/result-delivery', {
+      method: 'POST', body: JSON.stringify({indexWire: index.wire, manifestWire: manifest.wire, retentionWire: retention.wire}),
+    });
+    const body = await response.text();
+    assert.equal(response.status, 200, body);
+    assert.deepEqual(JSON.parse(body), {output: '{"value":7}\n', starts: 1, readers: 1, records: ['streaming', 'succeeded']});
+    assert.equal(runtime.outboundAttempts, 0);
   } finally {
     await runtime.dispose();
   }

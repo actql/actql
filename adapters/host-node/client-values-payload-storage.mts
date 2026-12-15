@@ -10,6 +10,7 @@ type Store = Database['store'];
 type ReadRows = Parameters<Parameters<Store['read']>[0]>[0];
 type Key = Readonly<{namespace: string; key: string}>;
 type Row = Readonly<{revision: bigint; body: Uint8Array}>;
+type KeyedRow = Row & Readonly<{key: Key}>;
 type Area = ReturnType<typeof prepareLocalPayloadArea>;
 export class PayloadAreaStartRefused extends Error {}
 type File = ReturnType<Area['openFile']>;
@@ -24,6 +25,7 @@ type RetainedPayload = Readonly<{cid: string; release(): Promise<boolean>;
 type WireLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 export type SealedNodeValuesPayload = Readonly<{
   material: string; point: Key; name: string; row: Row; physical: SealedFile; binding: object; prepared: RetainedPayload;
+  staging?: KeyedRow;
 }>;
 type Phase = 'intent' | 'capacity' | 'reserve' | 'write' | 'allocation-intent' | 'allocation-owner' | 'own' | 'seal';
 type Capacity = Readonly<{maxBytes: bigint; maxObjects: bigint; maxReservations: bigint}>;
@@ -34,7 +36,8 @@ type Runtime = Readonly<{
   clientReclaimNodeAbortedResultPayload(journal: ScopedFacts, original: object,
     files: unknown, root: unknown, directoryWords: number[], fileWords: number[], current: () => undefined): unknown;
   clientVisitNodeValuesPayloadReservation(original: object, revision: number, body: Uint8Array,
-    absent: boolean, words: number[], visit: (namespace: string, key: string, successor: number[]) => boolean): unknown;
+    absent: boolean, words: number[], visit: (namespace: string, key: string, successor: number[]) => boolean,
+    stageResult: (namespace: string, key: string, body: Uint8Array) => boolean): unknown;
   clientPrepareNodeValuesPayloadRecordWrite(original: object, operation: 'reserve' | 'write' | 'own' | 'seal',
     revision: number, body: Uint8Array, reservedBytes: number, reservedObjects: number,
     allocationRevision: number, allocationBody: Uint8Array | undefined, physicalWords: number[],
@@ -404,7 +407,7 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
     }
 
     function reserveCapacity() {
-      commit('capacity', rows => {
+      return commit('capacity', rows => {
         const prior = read(rows, key);
         const originalReservation = rows.reservation(reservation);
         const namespace = rows.namespaceUsage(reservation.namespace);
@@ -419,6 +422,7 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
           .flatMap(value => [...encodeJournalWord64(value, 'i64')]);
         type Usage = NonNullable<ReturnType<ReadRows['namespaceUsage']>>;
         let next: Readonly<{namespace: Usage; total: typeof total}> | undefined;
+        let staging: KeyedRow | undefined;
         let physicalError: Readonly<{cause: unknown}> | undefined;
         const result = runtime.clientVisitNodeValuesPayloadReservation(original,
           physicalRevision(prior.revision), prior.body, originalReservation === undefined, words,
@@ -441,11 +445,20 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
               physicalError = {cause};
               return false;
             }
+          }, (namespace, key, body) => {
+            try {
+              const point = {namespace, key};
+              staging = {key: point, revision: rows.insert(point, body), body};
+              return true;
+            } catch (cause) {
+              physicalError = {cause};
+              return false;
+            }
           });
         if (physicalError !== undefined) throw physicalError.cause;
         checked(result);
         if (next === undefined) return fail();
-        return next;
+        return {...next, staging};
       }, (rows, staged) => {
         const saved = rows.reservation(reservation);
         const usage = rows.namespaceUsage(reservation.namespace);
@@ -454,8 +467,9 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
             usage?.bytes !== staged.namespace.bytes || usage.objects !== staged.namespace.objects ||
             usage.reservations !== staged.namespace.reservations || total?.records !== null ||
             total.payloadBytes !== null || total.reservations !== staged.total.reservations ||
-            !rows.matchExact([{key, revision: 0n, body: initialRecord}])) return fail();
-      });
+            !rows.matchExact([{key, revision: 0n, body: initialRecord},
+              ...(staged.staging === undefined ? [] : [staged.staging])])) return fail();
+      }).staging;
     }
 
     function startWriting() {
@@ -465,11 +479,12 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
 
     return Object.freeze({
       async writeResult(limits: WireLimits, signal?: AbortSignal) {
-        reserveCapacity();
+        const staging = reserveCapacity();
         let area: Area | undefined;
         try {
           startWriting();
-          return await (await allocate(value => {area = value;})).sealResult(limits, signal);
+          const sealed = await (await allocate(value => {area = value;})).sealResult(limits, signal);
+          return Object.freeze({...sealed, staging});
         } catch (cause) {
           if (commitReplyLost || (sealCommitted && !signal?.aborted)) throw cause;
           return returnFailedResult(area, cause);

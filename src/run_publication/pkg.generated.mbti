@@ -3180,6 +3180,8 @@ pub fn[T, E] PublicationPublisherPort::admit_physical_commit_result(Self, Public
 pub fn PublicationPublisherPort::check(Self, PublicationContract, PublicationContract, String, PublicationPublisherStage, PublicationContract?) -> Result[Unit, PublicationPublisherIssue]
 pub fn PublicationPublisherPort::check_observed_commit(Self, PublicationContract, PublicationContract, String, PublicationContract, PublicationContract) -> Result[Unit, PublicationPublisherIssue]
 pub fn[T, E] PublicationPublisherPort::drive_commit(Self, PublicationContract, PublicationContract, String, PublicationContract, (PublicationPublisherIssue) -> E, () -> PublicationPublisherPhysicalCommit[T, E], () -> Result[(PublicationContract, PublicationContract, T)?, E]) -> Result[T, E]
+pub fn PublicationPublisherPort::for_retained_effect_capture(Self) -> Self
+pub fn PublicationPublisherPort::reclaims_unpublished_results(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PublicationPublisherStage {

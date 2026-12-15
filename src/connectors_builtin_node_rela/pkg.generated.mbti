@@ -32,6 +32,7 @@ import {
   "actql/actql/physical_strategy_host",
   "actql/actql/pipeline_check_context",
   "actql/actql/platform_native/remote_standard_host",
+  "actql/actql/platform_node/journal",
   "actql/actql/program_check",
   "actql/actql/program_source_builder",
   "actql/actql/publication_payload",
@@ -210,6 +211,14 @@ pub fn client_installation_preparation_use_wire(@remote_credential.InstallationP
 
 pub fn client_installed_local_execution_context_cid(String) -> String
 
+pub fn client_installed_source_response_settle(InstalledSourceResponseSettlement, String, () -> JsInstalledSourceSettlementValue, () -> @js_async.Promise[Unit], (JsInstalledSourceSettlementValue) -> @js_async.Promise[JsInstalledSourceSettlementValue]) -> @js_async.Promise[JsSourcePageOutcome]
+
+pub fn client_installed_source_response_settlement_new(JsInstalledSourceResponses, String) -> InstalledSourceResponseSettlement
+
+pub fn client_installed_source_response_settlement_record(InstalledSourceResponseSettlement, JsInstalledSourceSettlementValue) -> Unit
+
+pub fn client_installed_source_response_settlement_rows(InstalledSourceResponseSettlement) -> Double
+
 pub fn client_installed_source_responses_clear(JsInstalledSourceResponses) -> Unit
 
 pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsInstalledSourceResponse
@@ -274,6 +283,8 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_node_bind_run_sample_producer(@run_publication.ClientRunSamplePortSelection, String, String, String) -> Bool
 
+pub fn client_node_describe_result(() -> Unit, () -> @js_async.Promise[ExplorerHostValue], () -> Unit, () -> String, (String) -> ExplorerHostValue, (@journal.HostError) -> Unit) -> @js_async.Promise[@journal.HostOperationOutcome]
+
 pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?, Int32?, Int32?, Int32?) -> Bool
 
 pub fn client_node_inspect_projection() -> NodeInspectProjection
@@ -282,9 +293,43 @@ pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
 pub fn client_node_project_run_sample(@run_publication.ClientRunSamplePortSelection, NodeRunSampleData) -> NodeRunSampleData
 
+pub fn client_node_read_static_plan(Double, () -> @js_async.Promise[ExplorerHostValue], () -> Unit, ((() -> Unit) -> Unit) -> @js_async.Promise[ExplorerHostValue], (String) -> Int32, (String) -> ExplorerHostValue, (ExplorerHostValue) -> Bool, (ExplorerHostValue) -> Bool, () -> Bool, (ExplorerHostValue, () -> Unit) -> ExplorerHostValue) -> @js_async.Promise[@journal.HostOperationOutcome]
+
+pub fn client_node_reconcile_recorded_effect(ClientNodeRunRequestFlights, String, () -> NodeRunRequestPromise, (NodeRunRequestPromise) -> Unit) -> NodeRunRequestPromise
+
+pub fn client_node_replay_retained_run(ClientNodeRunRequestFlights, String, () -> Bool, () -> NodeRunRequestValue, () -> NodeRunRequestPromise, (NodeRunRequestValue, NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
+
 pub fn client_node_select_run_sample(String, String, Bool) -> NodeRunSampleData
 
 pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
+
+pub fn client_node_submission_funding_open(() -> Unit) -> ClientNodeSubmissionFunding
+
+pub fn client_node_submission_funding_return(ClientNodeSubmissionFunding, (() -> Unit, () -> Unit) -> Unit) -> Unit
+
+pub fn client_node_submission_work_bind(NodeSubmissionWorkIndex, ClientNodeSubmissionWork, NodeSubmissionRequest, () -> Unit) -> Bool
+
+pub fn client_node_submission_work_current(ClientNodeSubmissionWork, () -> Bool) -> Bool
+
+pub fn client_node_submission_work_index_open() -> NodeSubmissionWorkIndex
+
+pub fn client_node_submission_work_lookup(NodeSubmissionWorkIndex, NodeSubmissionRequest) -> ClientNodeSubmissionWork?
+
+pub fn client_node_submission_work_ports(ClientNodeSubmissionWork) -> NodeSubmissionWorkPorts
+
+pub fn client_node_submission_work_preparation_current(ClientNodeSubmissionWork, () -> Unit) -> Unit
+
+pub fn client_node_submission_work_register(NodeSubmissionWorkIndex, NodeSubmissionRequest, NodeSubmissionWorkPorts, ClientNodeSubmissionFunding) -> Unit
+
+pub fn client_node_submission_work_release(ClientNodeSubmissionWork, (() -> Unit, () -> Unit) -> Unit) -> Unit
+
+pub fn client_node_submission_work_retain_decision(ClientNodeSubmissionWork, () -> Unit) -> Unit
+
+pub fn client_node_submission_work_track(ClientNodeSubmissionWork, NodeRunRequestPromise) -> Unit
+
+pub fn client_node_valid_result_publication_extent(Double, Double, Double, Double) -> Bool
 
 pub fn client_prepare_installed_compilation_manifests() -> Result[@run_publication_host.ClientCompilationManifests, @run_publication_host.ClientCompilationManifestIssue]
 
@@ -3590,7 +3635,31 @@ pub fn client_submit_attempt_rejected(String) -> Bool
 
 pub fn client_submit_retained_attempt_kind(NodeValuesSubmitData, String, Bool) -> String
 
+pub fn client_values_can_record_unadmitted_failure(ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, () -> Bool) -> Bool
+
+pub fn client_values_check_effect_submit_admission(ExplorerHostValue, ExplorerHostValue) -> Unit
+
+pub fn client_values_classify_submit_problem(String) -> String
+
+pub fn client_values_disclose_submit_problem(ExplorerHostValue, ExplorerHostValue, () -> ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue) -> Bool, () -> @js_async.Promise[Unit], (ExplorerHostValue) -> ExplorerHostValue) -> @js_async.Promise[@journal.HostOperationOutcome]
+
 pub fn client_values_first_model_refusal_is_definite(Int32, () -> Bool, () -> Bool, () -> Bool) -> Bool
+
+pub fn client_values_observe_submission(ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], () -> @js_async.Promise[Unit], () -> ExplorerHostValue, () -> ExplorerHostValue, (ExplorerHostValue) -> ExplorerHostValue, (ExplorerHostValue, ExplorerHostValue) -> ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue]) -> @js_async.Promise[@journal.HostOperationOutcome]
+
+pub fn client_values_project_named_preparing(ExplorerHostValue) -> ExplorerHostValue
+
+pub fn client_values_project_named_submit_attempt(ExplorerHostValue, String, String, ExplorerHostValue) -> ExplorerHostValue
+
+pub fn client_values_project_preparation_problem(ExplorerHostValue, ExplorerHostValue, ExplorerHostValue, ExplorerHostValue) -> ExplorerHostValue
+
+pub fn client_values_project_ready_submission(ExplorerHostValue, String, ExplorerHostValue, ExplorerHostValue) -> ExplorerHostValue
+
+pub fn client_values_project_submit_attempt(ExplorerHostValue, String, ExplorerHostValue) -> ExplorerHostValue
+
+pub fn client_values_project_submit_refusal(ExplorerHostValue, String) -> ExplorerHostValue
+
+pub fn client_values_submission_clock() -> NodeExplorerSubmitClock
 
 pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
 
@@ -3598,9 +3667,13 @@ pub fn client_values_submit_after_unused_flight(Bool, NodeValuesSubmitData, Stri
 
 pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> NodeValuesSubmitData
 
+pub fn client_values_submit_flight_control() -> NodeExplorerSubmitFlights
+
 pub fn client_values_submit_needs_first_preparation(Bool, Bool) -> Bool
 
 pub fn client_values_submit_observed(String, String) -> String?
+
+pub fn client_values_supports_submitted_check(ExplorerHostValue) -> Bool
 
 pub fn credential_oauth_refresh_invalidate(@connector_io.OAuthRefresh[String, OAuthHostValue], String?) -> Bool
 
@@ -5546,11 +5619,29 @@ pub type ClientNodeCapturePlanInput
 
 pub struct ClientNodeReply[T, E](Result[T, E])
 
+pub struct ClientNodeRunRequestFlights {
+  flights : Map[String, NodeRunRequestPromise]
+}
+
 #external
 pub type ClientNodeSalesforceMockInput
 
 #external
 pub type ClientNodeSalesforceMockQueryAlias
+
+pub struct ClientNodeSubmissionFunding {
+  close : () -> Unit
+  mut open : Bool
+  decisions : Array[() -> Unit]
+  mut operation : NodeRunRequestPromise?
+  mut preparation_current : (() -> Unit)?
+}
+
+pub struct ClientNodeSubmissionWork {
+  request : NodeSubmissionRequest
+  ports : NodeSubmissionWorkPorts
+  funding : ClientNodeSubmissionFunding
+}
 
 pub(all) enum ClientProgramBridgeIssue {
   InvalidFormat
@@ -5607,7 +5698,11 @@ pub(all) enum ClientSourcePreparationIssue {
   ArrayProfile(@source_frontend.ArrayProfileIssue)
 }
 
+type ExplorerHostValue
+
 type InstalledDuckDBDispatchValue
+
+type InstalledSourceResponseSettlement
 
 pub enum JsCapturedRunPreparationLimits {
   LimitsUnavailable
@@ -5654,6 +5749,9 @@ type JsInstalledSourceResponse
 
 type JsInstalledSourceResponses
 
+#external
+pub type JsInstalledSourceSettlementValue
+
 type JsKintoneHttpValue
 
 #external
@@ -5667,6 +5765,12 @@ type NativeJsonValue
 #external
 pub type NodeCredentialHttpOutcome
 
+#external
+pub type NodeExplorerSubmitClock
+
+#external
+pub type NodeExplorerSubmitFlights
+
 type NodeInspectProjection
 
 type NodeOwnerObservationControl
@@ -5678,10 +5782,25 @@ pub type NodeRequestLookupReply
 pub type NodeRequestLookupRow
 
 #external
+pub type NodeRunRequestPromise
+
+#external
+pub type NodeRunRequestValue
+
+#external
 pub type NodeRunSampleData
 
 #external
 pub type NodeSubmissionLookupData
+
+#external
+pub type NodeSubmissionRequest
+
+#external
+pub type NodeSubmissionWorkIndex
+
+#external
+pub type NodeSubmissionWorkPorts
 
 #external
 pub type NodeValuesSubmitData

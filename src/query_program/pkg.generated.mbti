@@ -171,6 +171,7 @@ pub(all) struct Context {
   inputs : Array[Input]
   input_schemas : Array[(String, @relation_schema.Schema)]
   source_catalog : @check_environment.SourceRequestContracts?
+  query_only_source : (String) -> Bool
   model_tasks : @check_environment.ModelTasks?
   calendar_profile : @check_environment.SelectedCalendarProfile?
 }

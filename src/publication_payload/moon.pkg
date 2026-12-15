@@ -2,6 +2,7 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/decode_core" @decode,
+  "actql/actql/decode_scalar" @scalar,
   "actql/actql/encode_core" @encode,
   "actql/actql/source_value" @source,
   "moonbitlang/core/encoding/utf8",

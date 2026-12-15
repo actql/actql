@@ -14,6 +14,8 @@ pub const PUBLICATION_PAYLOAD_ALLOCATION_FILE : String = "payload"
 
 pub const PUBLICATION_PAYLOAD_NAMESPACE : String = "publication_payload"
 
+pub const PUBLICATION_RESULT_STAGING_NAMESPACE : String = "publication_result_staging"
+
 pub fn acknowledge_publication_payload_transition(PublicationPayloadTransition, String, String, Int64, PublicationPayloadTransitionAcknowledgement) -> Result[PublicationPayloadRecord, PublicationPayloadIssue]
 
 pub fn admit_durable_publication_payload_record(Bytes) -> Result[DurablePublicationPayloadRecord, PublicationPayloadIssue]
@@ -265,6 +267,21 @@ pub(all) enum PublicationPayloadTransitionAcknowledgement {
   ReconciliationObserved(DurablePublicationPayloadRecord)
   ConfirmedSuccessorObserved(DurablePublicationPayloadRecord)
 }
+
+pub struct PublicationResultStagingRecord {
+  run : String
+  attempt : String
+  generation : String
+  index_key : String
+  max_bytes : Int64
+}
+pub fn PublicationResultStagingRecord::decode(String, Int64, Bytes) -> Result[Self, PublicationPayloadIssue]
+pub fn PublicationResultStagingRecord::directory(Self) -> String
+pub fn PublicationResultStagingRecord::encode(Self) -> Bytes
+pub fn PublicationResultStagingRecord::encode_committed(Self, String, String, Int64, String) -> Bytes
+pub fn PublicationResultStagingRecord::matches_payload(Self, PublicationPayloadRequest) -> Bool
+pub fn PublicationResultStagingRecord::prepare(String, String, String, String, Int64) -> Result[Self, PublicationPayloadIssue]
+pub fn PublicationResultStagingRecord::reservation(Self) -> String
 
 // Type aliases
 
