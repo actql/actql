@@ -24,6 +24,7 @@ priv struct LogicalRoot {
   mut bytes : Int64
   mut workspace_bytes : Int64
   estimated_storage : Int64
+  mut workspace_nodes : Int64
   mut measurement : LogicalValueMeasure?
   mut text_capacity : Int64?
   mut released : Bool
@@ -183,8 +184,9 @@ fn retain_logical_value(
 fn reserve_logical_bytes(
   b : LogicalBudget,
   bytes : Int64,
+  nodes~ : Int64? = None,
 ) -> Result[LogicalRoot, LogicalBudgetIssue] {
-  reserve_logical_root(b, bytes, None)
+  reserve_logical_root(b, bytes, None, nodes~)
 }
 
 ///|
@@ -213,6 +215,7 @@ fn reserve_logical_root(
   text_capacity : Int64?,
   workspace_bytes~ : Int64? = None,
   estimated_storage~ : Int64? = None,
+  nodes~ : Int64? = None,
 ) -> Result[LogicalRoot, LogicalBudgetIssue] {
   if b.failed {
     return Err(FailedLogicalBudget)
@@ -228,7 +231,19 @@ fn reserve_logical_root(
       0L
     },
   )
-  if physical_bytes < 0L || physical_bytes > bytes {
+  let physical_nodes = nodes.unwrap_or(physical_bytes)
+  if (
+      estimated_storage is Some(_) &&
+      (
+        nodes is Some(_) ||
+        text_capacity is Some(_) ||
+        workspace_bytes is Some(_)
+      )
+    ) ||
+    physical_bytes < 0L ||
+    physical_bytes > bytes ||
+    physical_nodes < 0L ||
+    physical_nodes > physical_bytes {
     b.failed = true
     return Err(InvalidRootLifetime)
   }
@@ -261,7 +276,7 @@ fn reserve_logical_root(
       None => true
     }
   } else {
-    reserve_logical_working(b, physical_bytes)
+    reserve_logical_working(b, physical_bytes, physical_nodes)
   }
   if !funded {
     b.failed = true
@@ -274,6 +289,7 @@ fn reserve_logical_root(
     bytes,
     workspace_bytes: physical_bytes,
     estimated_storage: estimated_storage.unwrap_or(0L),
+    workspace_nodes: physical_nodes,
     released: false,
     measurement: None,
     text_capacity,
@@ -296,7 +312,10 @@ fn release_logical_root(
     growth.measured -= root.estimated_storage
     match root.text_capacity {
       Some(bytes) => growth.text -= bytes
-      None => growth.logical -= root.workspace_bytes
+      None => {
+        growth.logical -= root.workspace_bytes
+        growth.value_nodes -= root.workspace_nodes
+      }
     }
   }
   Ok(())
@@ -305,12 +324,23 @@ fn release_logical_root(
 ///|
 // The same root can be created whole or grown by a measured accumulator.
 // Both paths fund the new bytes before mutation and release through one owner.
-fn reserve_logical_working(budget : LogicalBudget, bytes : Int64) -> Bool {
+fn reserve_logical_working(
+  budget : LogicalBudget,
+  bytes : Int64,
+  nodes : Int64,
+) -> Bool {
   match budget.growth {
     None => true
     Some(growth) =>
       bytes >= 0L &&
+      nodes >= 0L &&
       bytes <= 9223372036854775807L - growth.logical &&
-      grow_workspace(growth, growth.slots, growth.logical + bytes)
+      nodes <= 9223372036854775807L - growth.value_nodes &&
+      grow_workspace(
+        growth,
+        growth.slots,
+        growth.logical + bytes,
+        value_nodes=Some(growth.value_nodes + nodes),
+      )
   }
 }

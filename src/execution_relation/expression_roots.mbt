@@ -184,13 +184,16 @@ fn grow_object_root(
     budget.failed = true
     return Err(ValueMeasure(WireMeasureFailure))
   }
-  if root.root.text_capacity is None && !reserve_logical_working(budget, bytes) {
+  // Incremental constructors still use their existing byte upper bound.
+  if root.root.text_capacity is None &&
+    !reserve_logical_working(budget, bytes, bytes) {
     budget.failed = true
     return Err(LiveValueLimit)
   }
   root.root.bytes += bytes
   if root.root.text_capacity is None {
     root.root.workspace_bytes += bytes
+    root.root.workspace_nodes += bytes
   }
   budget.live += bytes
   budget.peak = Int64::max(budget.peak, budget.live)

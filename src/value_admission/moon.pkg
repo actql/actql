@@ -13,12 +13,9 @@ import {
   "actql/actql/bounded_tuple_sort" @sort,
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
   "actql/actql/source_value" @source,
 }
-
-import {
-  "moonbitlang/core/encoding/utf8",
-} for "wbtest"
 
 formatter(
   ignore: [
@@ -26,4 +23,11 @@ formatter(
     "values_execution.generated_test.mbt",
     "json_identity.generated_test.mbt",
   ],
+)
+
+options(
+  targets: {
+    "binary_base64_js.mbt": [ "js" ],
+    "binary_base64_nonjs.mbt": [ "not", "js" ],
+  },
 )

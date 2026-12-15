@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
 import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {clientValuesDiscloseSubmitProblem} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createSubmissionDisclosure} from './client-submission.mjs';
 import {checkedRequestProgramPreparation, requestProgramPreparationProblemCode,
   requestProgramPreparationRefusalCode} from './client-program-preparation.mjs';
@@ -117,7 +118,7 @@ test('current disclosure preserves exact preparation causes only for the origina
   const actor = {principalId: 'original', connection: {}};
   const scope = {authorityScopeCid: 'sha256:' + 'a'.repeat(64), namespaceId: 'original'};
   let current = true, checks = 0;
-  const disclose = createSubmissionDisclosure(async () => {checks++; return invalid;},
+  const disclose = createSubmissionDisclosure(clientValuesDiscloseSubmitProblem, async () => {checks++; return invalid;},
     async (selectedActor, selectedScope) => {
       assert.strictEqual(selectedActor, actor);
       assert.strictEqual(selectedScope, scope);

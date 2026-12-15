@@ -1,6 +1,8 @@
 import { finishResultDeliverySink, ResultDeliveryError, sinkWriteFailure, writeResultDeliverySink } from './result-delivery.mjs';
 export function loadResultDeliveryRuntime() {
-    return import(new URL('./dist/client_values_host_abi.js', import.meta.url).href);
+    // The type assertion erases during emit, leaving a literal for the bundler
+    // without making the generated ABI a TypeScript input.
+    return import('./dist/client_values_host_abi.js');
 }
 const fail = (code, cause) => { throw new ResultDeliveryError(code, cause); };
 const cidPattern = /^sha256:[0-9a-f]{64}$/u;

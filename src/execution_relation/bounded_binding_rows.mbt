@@ -2082,7 +2082,10 @@ fn bounded_binding_rows_step(
                 return fail_bounded_binding_rows(Rows(issue), progress, used)
             }
           }
-          match advance_stepped_logical_row(state.input_logical.unwrap()) {
+          match
+            advance_stepped_borrowed_input_logical_row(
+              state.input_logical.unwrap(),
+            ) {
             Ok(None) => continue
             Ok(Some(root)) => {
               state.input_logical = None

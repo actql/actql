@@ -2083,6 +2083,32 @@ for (const [entrance, open] of Object.entries(entrances)) {
     assert.ok(client.executionCounts().sourceOpens > 0);
   });
 
+  test(`${entrance}: an oversized authorized Source submission records a terminal preparation outcome`, async t => {
+    const client = await configuredSourceClient(t, entrance,
+      {...configurations.allowed, seedAuthoringRows: true});
+    const refused = [];
+    for (const select of ['SELECT id FROM records', 'SELECT id FROM records WHERE id >= 0']) {
+      const text = Array(51).fill(select).join(' UNION ALL ');
+      const submissionRef = await client.newSubmission();
+      await assert.rejects(client.startSource(text, {format: 'sql', submissionRef}), error => {
+        const outcome = sdk.getSubmissionOutcome(error);
+        assert.equal(outcome?.kind, 'preparation_failed', String(error));
+        assert.deepEqual(outcome.problem, {code: 'ClientProgramRejected', classification: 'operation_failed'});
+        refused.push({text, submissionRef, outcome});
+        return true;
+      });
+    }
+    const reopened = await client.reopen();
+    for (const {text, submissionRef, outcome} of refused) {
+      assert.deepEqual(await reopened.lookupSubmission(submissionRef), outcome);
+      await assert.rejects(reopened.startSource(text, {format: 'sql', submissionRef}), error => {
+        assert.deepEqual(sdk.getSubmissionOutcome(error), outcome);
+        return true;
+      });
+    }
+    client.assertNoExecution();
+  });
+
   test(`${entrance}: original submission projects implementation limits only from public checking`, async t => {
     for (const configuration of [configurations.allowed, configurations.absent, configurations.denied]) {
       const client = await submissionObservationClient(t, entrance, configuration);

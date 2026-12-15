@@ -11,8 +11,6 @@ import {checked} from '../../host-common/runtime-result.mjs';
 import {loadInstalledEffect, publishInstalledEffectProfile} from '../installed-effect.mjs';
 import {canonicalJson, contentCid, sourceReadAccountConfiguration} from '../local-account-config.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../site-node/https-exchange-fixture.mjs';
-import {createInstalledHostServices, retireInstalledSourceInitialization, closeInstalledAccountConstruction}
-  from '../installed-host-services.mjs';
 import {loadInstalledSource, publishInstalledSourceProfile, installedSourcePublicationFacts} from '../installed-source.mjs';
 import {installedConnectors} from '../../connectors-builtin/installations.generated.mjs';
 import {createInstalledConnectorTable, installedConnectorForTable, loadInstalledConnectorModule}
@@ -24,11 +22,15 @@ const runtimeUrl = process.env.ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME === undefin
   : pathToFileURL(process.env.ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME);
 const originalMoon = await import(runtimeUrl.href);
 // A normal bundled runtime retains its own physical Resource registry. Use
-// its original initialization module, including for an immutable component
-// loan; a source checkout's equal bytes are not the same module instance.
+// its initialization and Host services, including for an immutable component
+// loan; a source checkout's equal bytes are a different module instance.
+const originalRuntime = pathToFileURL(realpathSync(runtimeUrl));
 const {openHostInitializationPreparation, closeHostInitializationPreparation} =
   await import(new URL('../../../../../adapters/local-node/request-preparation-adapter.mjs',
-    pathToFileURL(realpathSync(runtimeUrl))).href);
+    originalRuntime).href);
+const {createInstalledHostServices, retireInstalledSourceInitialization, closeInstalledAccountConstruction} =
+  await import(new URL('../../../../../adapters/host-node/installed-host-services.mjs',
+    originalRuntime).href);
 const environment = (await readFile(new URL('../../../spec/local-check-environment.json', import.meta.url), 'utf8')).trimEnd();
 const limits = Object.freeze({maxBytes: 8192, maxNodes: 2000, maxDepth: 24,
   maxFields: 16, maxNameBytes: 512, maxSchemaBytes: 4096, maxRows: 2,

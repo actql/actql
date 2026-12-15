@@ -11,6 +11,7 @@ priv struct WorkspaceGrowth {
   output_origin : OutputWorkspaceOriginal?
   mut slots : Int32
   mut logical : Int64
+  mut value_nodes : Int64
   mut text : Int64
   mut measured : Int64
   mut funded : Int64
@@ -35,6 +36,7 @@ fn workspace_required_bytes(
   growth : WorkspaceGrowth,
   slots : Int32,
   logical : Int64,
+  value_nodes : Int64,
   text : Int64,
   measured : Int64,
   retained : Int64,
@@ -42,13 +44,14 @@ fn workspace_required_bytes(
   // The generic initial recipe already owns slots and wire for its prepaid
   // live values. Observed backing can use the unused part of that same quote.
   // Measured Text constructors retain their separate backing reservation.
-  let unused_live = Int64::max(0L, growth.initial_live - logical)
-  guard execution_capacity_inventory_add(0L, ValueNodeSlots, unused_live, 1)
+  let unused_nodes = Int64::max(0L, growth.initial_live - value_nodes)
+  let unused_wire = Int64::max(0L, growth.initial_live - logical)
+  guard execution_capacity_inventory_add(0L, ValueNodeSlots, unused_nodes, 1)
     is Some(prepaid_nodes) &&
     execution_capacity_inventory_add(
       prepaid_nodes,
       CanonicalWireBytes,
-      unused_live,
+      unused_wire,
       1,
     )
     is Some(unused_prepaid) &&
@@ -62,7 +65,7 @@ fn workspace_required_bytes(
     execution_capacity_inventory_add(
       slots_bytes,
       ValueNodeSlots,
-      Int64::max(0L, logical - growth.initial_live),
+      Int64::max(0L, value_nodes - growth.initial_live),
       1,
     )
     is Some(values_bytes) &&
@@ -94,10 +97,12 @@ fn grow_workspace(
   growth : WorkspaceGrowth,
   slots : Int32,
   logical : Int64,
+  value_nodes~ : Int64? = None,
   text~ : Int64? = None,
   measured~ : Int64? = None,
   retained~ : Int64? = None,
 ) -> Bool {
+  let value_nodes = value_nodes.unwrap_or(growth.value_nodes)
   let text = text.unwrap_or(growth.text)
   let measured = measured.unwrap_or(growth.measured)
   let retained = retained.unwrap_or(growth.retained_outputs.unwrap_or(0L))
@@ -105,6 +110,7 @@ fn grow_workspace(
     growth.busy ||
     slots < 0 ||
     logical < 0L ||
+    value_nodes < 0L ||
     text < 0L ||
     measured < 0L ||
     retained < growth.retained_outputs.unwrap_or(0L) {
@@ -112,7 +118,7 @@ fn grow_workspace(
     return false
   }
   guard workspace_required_bytes(
-      growth, slots, logical, text, measured, retained,
+      growth, slots, logical, value_nodes, text, measured, retained,
     )
     is Some(extra) else {
     growth.failed = true
@@ -174,6 +180,7 @@ fn grow_workspace(
   }
   growth.slots = slots
   growth.logical = logical
+  growth.value_nodes = value_nodes
   growth.text = text
   growth.measured = measured
   true
@@ -242,6 +249,7 @@ pub fn bind_generated_workspace_growth(
       },
       slots: 0,
       logical: 0L,
+      value_nodes: 0L,
       text: 0L,
       measured: 0L,
       funded: 0L,

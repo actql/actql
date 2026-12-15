@@ -121,12 +121,15 @@ fn retain_bounded_input_logical_row(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  reserve_logical_root(
-    b,
-    measured.wire_bytes.to_int64(),
-    None,
-    workspace_bytes=Some(0L),
-  )
+  reserve_borrowed_input_logical_bytes(b, measured.wire_bytes.to_int64())
+}
+
+///|
+fn reserve_borrowed_input_logical_bytes(
+  budget : LogicalBudget,
+  bytes : Int64,
+) -> Result[LogicalRoot, LogicalBudgetIssue] {
+  reserve_logical_root(budget, bytes, None, workspace_bytes=Some(0L))
 }
 
 ///|

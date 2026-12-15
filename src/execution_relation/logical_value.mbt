@@ -89,7 +89,12 @@ fn start_logical_measure(
     storage_bytes: estimated_runtime_value_storage_bytes(value),
     stack: [],
     text: None,
-    nodes: 0,
+    // Immediate values skip the traversal stack and still occupy one node.
+    nodes: if value is Captured(_) {
+      0
+    } else {
+      1
+    },
     writer: None,
     emit: None,
     done: false,

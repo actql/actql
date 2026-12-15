@@ -1009,6 +1009,11 @@ jobs:
         id: cold-runtime-preparation
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node scripts/test-runtime-package-build.mjs
+      - name: Test installed Model SDK image custody
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        env:
+          ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME: ${{ github.workspace }}/packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
+        run: node --test adapters/host-node/model-sdk-image-custody.actual.test.mjs
       - name: Test non-destructive SQLite format inspection
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/host-common/sqlite-format-inspection.test.mjs adapters/host-node/ordinary-host-journal.test.mjs

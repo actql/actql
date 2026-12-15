@@ -160,7 +160,11 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
   const retainResponse = ownMethod<boolean>(runtime, 'clientInstalledSourceResponsesRetain');
   const lastResponse = ownMethod<Response | undefined>(runtime, 'clientInstalledSourceResponsesLast');
   const clearResponses = ownMethod<void>(runtime, 'clientInstalledSourceResponsesClear');
-  const releaseResponse = ownMethod<void>(runtime, 'clientInstalledSourceResponsesRelease');
+  const newSettlement = ownMethod(runtime, 'clientInstalledSourceResponseSettlementNew', !managedSequence);
+  const recordCharge = ownMethod<void>(runtime, 'clientInstalledSourceResponseSettlementRecord', !managedSequence);
+  const settledRows = ownMethod<number>(runtime, 'clientInstalledSourceResponseSettlementRows', !managedSequence);
+  const settleResponse = ownMethod<Promise<Readonly<{ok: boolean; cause?: unknown}>>>(
+    runtime, 'clientInstalledSourceResponseSettle', !managedSequence);
   const drivePages = ownMethod<Promise<Readonly<{ok: boolean; cause?: unknown}>>>(
     runtime, 'clientProgramDriveCredentialSourcePages', managedSequence);
   const validation = ownRuntimeRequestValidation(runtime);
@@ -229,7 +233,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
       let stop: AbortController | undefined = new AbortController(); unreturnedStop = stop;
       const originalSignal = options!.signal;
       let signal: AbortSignal | undefined = originalSignal === undefined ? stop.signal : AbortSignal.any([originalSignal, stop.signal]);
-      let phase: ReturnType<Reader['observe']>['phase'] = 'ready', readPending = false, stopped = false, retired = false, metadataRead = false;
+      let phase: ReturnType<Reader['observe']>['phase'] = 'ready', readPending = false, stopped = false, retired = false;
       let escapedResponseGraph = false, callbackDepth = 0;
       let acquisition: Acquisition | undefined, closeBinding: Method | undefined, retireBinding: Method | undefined, bindingClosed = false;
       const resourceBindings: ResourceBinding[] | undefined = resourceChildren?.length ? [] : undefined;
@@ -443,8 +447,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         }
         return {response, charge} as {response: Response; charge: unknown};
       }
-      async function consumeDecodedPage(page: Decoded | null, charge: unknown,
-        beforeConsume: () => void | Promise<void>, allowBorrow = false) {
+      function decodedPage(page: Decoded | null, allowBorrow: boolean) {
         if (page === null || typeof page !== 'object') fail('InvalidInstalledSourceDecodedPage');
         // Capture the projected data once, before consumption can change the
         // DTO or another getter can select different data.
@@ -454,7 +457,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         const projected = Object.hasOwn(page, 'projectedPage');
         const representations = Number(array) + Number(wire) + Number(projected);
         if (typeof done !== 'boolean') fail('InvalidInstalledSourceDecodedPage');
-        if (allowBorrow && representations === 0) return {done, consumed: false};
+        if (allowBorrow && representations === 0) return {done, consume: undefined} as const;
         if (representations !== 1) fail('InvalidInstalledSourceDecodedPage');
         const rows = sync(projected ? page.projectedPage : wire ? page.rowsWire : page.rows);
         const count = wire || projected ? sync(page.rowCount) : Array.isArray(rows) ? sync(rows.length) : undefined;
@@ -462,15 +465,16 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             !Number.isSafeInteger(count) || (count as number) < 0
           : wire ? typeof rows !== 'string' || consumePageWire === undefined ||
             !Number.isSafeInteger(count) || (count as number) < 0 : !Array.isArray(rows)) fail('InvalidInstalledSourceDecodedPage');
-        const ready = beforeConsume();
-        if (ready !== undefined) await ready;
-        const admitted = await Reflect.apply((projected ? consumeProjectedPage : wire ? consumePageWire : consumePage)!,
-          selected, [rows, Object.freeze({charge})]);
-        if (projected && admitted !== count) fail('InvalidInstalledSourceDecodedPage');
-        rowCount += count as number;
-        return {done, consumed: true};
+        const consumer = (projected ? consumeProjectedPage : wire ? consumePageWire : consumePage)!;
+        return {
+          done, count: count as number, projected,
+          async consume(charge: unknown) {
+            return Reflect.apply(consumer, selected, [rows, Object.freeze({charge})]);
+          },
+        };
       }
-      async function readStandard(initialAuthorization: unknown, credential: Credential) {
+      async function readStandard(initialAuthorization: unknown, credential: Credential,
+        _purpose: 'read' | 'installation-metadata') {
         const initial = ownInvocationAuthorization(initialAuthorization, credential.control);
         if ((invocationScopeFields(initial.scope, credential.control) as {operation?: unknown}).operation !== operation || selected!.operation !== undefined && selected!.operation !== operation) {
           fail('ForeignInstalledSourceReaderAuthorization');
@@ -518,17 +522,23 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             async consume() {
               const page = callProjection(decodePage, provider, [response,
                 Object.freeze({pageIndex:index,rowCount,receivedBodyBytes})]);
-              const {done} = await consumeDecodedPage(page, charge, checkTotal);
+              const decoded = decodedPage(page, false);
+              checkTotal();
+              const admitted = await decoded.consume!(charge);
+              if (decoded.projected && admitted !== decoded.count) fail('InvalidInstalledSourceDecodedPage');
+              rowCount += decoded.count!;
               await verify();
-              return done;
+              return decoded.done;
             },
           };
         }, (delay: bigint) => waitForTimer(Number(delay), undefined, {signal})]);
         if (!result.ok) throw result.cause;
         return Object.freeze({pages: responseCount, rowCount});
       }
-      async function readManagedSequence(initialAuthorization: unknown) {
-        let active = true, pending: Promise<unknown> | undefined, failure: unknown, failed = false, lastCharge: unknown;
+      async function readManagedSequence(initialAuthorization: unknown, _credential: Credential,
+        readPurpose: 'read' | 'installation-metadata') {
+        let active = true, pending: Promise<unknown> | undefined, failure: unknown, failed = false;
+        const settlement = newSettlement!(responses, readPurpose);
         const current = () => {
           if (!active || !readPending) fail('InstalledSourceReadChildClosed');
           signal!.throwIfAborted();check();
@@ -546,18 +556,11 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
           }]);
           return original;
         };
-        const observe = async () => {
-          if (lastCharge !== undefined) {
-            await Reflect.apply(consumeObservation!, selected, [lastCharge]);
-            lastCharge = undefined;
-          }
-        };
-        async function acceptPage(rows: unknown) {
-          if (metadataRead) fail('InstalledSourceMetadataRowsUnavailable');
-          if (lastCharge === undefined || !Array.isArray(rows)) fail('InvalidInstalledSourceReadChildPage');
-          const count = rows.length;
-          await verify();await Reflect.apply(consumePage!,selected,[rows,Object.freeze({charge:lastCharge})]);
-          lastCharge = undefined;rowCount += count;await verify();
+        const noRows = () => undefined;
+        const consumeOriginal = async (charge: unknown) => Reflect.apply(consumeObservation!, selected, [charge]);
+        async function settle(action: string, inspect: () => unknown, consume: (charge: unknown) => Promise<unknown>) {
+          const result = await settleResponse!(settlement, action, inspect, verify, consume);
+          if (!result.ok) throw result.cause;
         }
         function describeChild(options: unknown) {
           const childOperation = Object.getOwnPropertyDescriptor(options ?? {}, 'operation');
@@ -570,7 +573,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         async function receiveChild<Value>(selectChild: () => ReturnType<typeof describeChild>,
           use: (observation: ChildObservation) => Value) {
           if (responseCount >= (maxResponses as number)) fail('InstalledSourceReaderResponseCountLimit');
-          await observe();await verify();
+          await settle('pending', noRows, consumeOriginal);await verify();
           const {options, operation, prepare} = selectChild();
           // Deferred cursors/requests are projected only after the previous
           // original response is consumed and this parent's current holds.
@@ -675,7 +678,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             ...(maxRequestBytes === undefined ? {} : {maxRequestBytes}),
             responseHeaders,maxResponseBytes,responseCustody,signal}));
           const response = received.response;
-          lastCharge = received.charge;
+          recordCharge!(settlement, received.charge);
           // Retention and the original physical charge precede aggregate
           // refusal. One offending body stays owned; no later child may
           // construct or send after this same failure is latched.
@@ -711,10 +714,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             return value;
           },
           consumeObservation() {
-            return perform(async () => {
-              if (lastCharge === undefined) fail('InvalidInstalledSourceReadChildObservation');
-              await verify();await observe();await verify();
-            });
+            return perform(() => settle('observation', noRows, consumeOriginal));
           },
           readChild(options: unknown) {
             return perform(async () => {
@@ -734,25 +734,16 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
                   observedAtMs: BigInt(Date.now()),
                   expiresAtMs,
                   retryAfter: response.retryAfter,
-                  async acknowledgeRetry() {
-                    if (lastCharge === undefined) fail('InvalidInstalledSourceReadChildObservation');
-                    await verify();await observe();await verify();
-                    releaseResponse(responses);
+                  acknowledgeRetry() {
+                    return settle('retry', noRows, consumeOriginal);
                   },
                   async consume() {
                     current();
-                    const {done, consumed} = await consumeDecodedPage(projectResponse() as Decoded | null,
-                      lastCharge, () => {
-                        if (metadataRead) fail('InstalledSourceMetadataRowsUnavailable');
-                        if (lastCharge === undefined) fail('InvalidInstalledSourceReadChildPage');
-                        return verify();
-                      }, true);
-                    if (consumed) {
-                      lastCharge = undefined;
-                      await verify();
-                      releaseResponse(responses);
+                    const decoded = decodedPage(projectResponse() as Decoded | null, true);
+                    if (decoded.consume !== undefined) {
+                      await settle(decoded.projected ? 'projected' : 'page', () => decoded.count, decoded.consume);
                     }
-                    return done;
+                    return decoded.done;
                   },
                 };
               }, (delay: bigint) => waitForTimer(Number(delay), undefined, {signal})]);
@@ -760,42 +751,25 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             });
           },
           ...(responseBorrow === undefined ? {} : {consumeChargedResponse(accept: unknown) {
-            return perform(async () => {
-              if (metadataRead || lastCharge === undefined || typeof accept !== 'function') {
-                fail('InvalidInstalledSourceReadChildPage');
-              }
-              await verify();
-              const rows = callProjection(accept as Method<number>, undefined, [lastCharge]);
-              if (!Number.isSafeInteger(rows) || rows < 0) fail('InvalidInstalledSourceDecodedPage');
-              lastCharge = undefined; rowCount += rows;
-              await verify();
-            });
+            return perform(() => settle('borrowed', () => typeof accept === 'function' ? 0 : undefined,
+              async charge => callProjection(accept as Method<number>, undefined, [charge]),
+            ));
           }}),
           consumePage(rows: unknown) {
-            return perform(() => acceptPage(rows));
+            return perform(() => settle('rows', () => Array.isArray(rows) ? rows.length : undefined,
+              async charge => Reflect.apply(consumePage!, selected, [rows, Object.freeze({charge})]),
+            ));
           },
           consumePageWire(wire: unknown, count: number) {
-            return perform(async () => {
-              if (metadataRead) fail('InstalledSourceMetadataRowsUnavailable');
-              if (lastCharge === undefined || consumePageWire === undefined || typeof wire !== 'string' ||
-                  !Number.isSafeInteger(count) || (count as number) < 0) fail('InvalidInstalledSourceReadChildPage');
-              await verify();await Reflect.apply(consumePageWire,selected,[wire,Object.freeze({charge:lastCharge})]);
-              lastCharge = undefined;rowCount += count;await verify();
-              releaseResponse(responses);
-            });
+            return perform(() => settle('wire', () => typeof wire === 'string' && consumePageWire !== undefined ? count : undefined,
+              async charge => Reflect.apply(consumePageWire!, selected, [wire, Object.freeze({charge})]),
+            ));
           },
           ...(consumeValues === undefined ? {} : {consumeValues(columns: unknown, rows: unknown) {
-            return perform(async () => {
-              if (metadataRead) fail('InstalledSourceMetadataRowsUnavailable');
-              if (lastCharge === undefined || !Array.isArray(columns) || !Array.isArray(rows) ||
-                  types.isProxy(columns) || types.isProxy(rows)) fail('InvalidInstalledSourceReadChildPage');
-              const count = rows.length;
-              await verify();
-              const admitted = await Reflect.apply(consumeValues!, selected,
-                [columns,rows,Object.freeze({charge:lastCharge})]);
-              if (admitted !== count) fail('InvalidInstalledSourceDecodedPage');
-              lastCharge = undefined;rowCount += count;await verify();
-            });
+            return perform(() => settle('values',
+              () => Array.isArray(columns) && Array.isArray(rows) && !types.isProxy(columns) && !types.isProxy(rows) ? rows.length : undefined,
+              async charge => Reflect.apply(consumeValues!, selected, [columns, rows, Object.freeze({charge})]),
+            ));
           }}),
         });
         try {
@@ -815,8 +789,8 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
           }
           if (sequenceFailed) throw sequenceFailure;
           if (failed) throw failure;
-          await observe();await verify();
-          return Object.freeze({pages:responseCount,rowCount});
+          await settle('pending', noRows, consumeOriginal);await verify();
+          return Object.freeze({pages: responseCount, rowCount: settledRows!(settlement)});
         } finally {active = false;}
       }
       // Mode was fixed at installation; bind the existing processing body to
@@ -838,8 +812,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
                 selectedPurpose.kind === 'installation-metadata' && !managedSequence) {
               fail('InstalledSourceReaderPurposeUnavailable');
             }
-            metadataRead = selectedPurpose.kind === 'installation-metadata';
-            if (managedSequence && !metadataRead && consumePage === undefined && consumeValues === undefined) fail('InstalledSourceReaderMethodUnavailable');
+            if (managedSequence && selectedPurpose.kind === 'read' && consumePage === undefined && consumeValues === undefined) fail('InstalledSourceReaderMethodUnavailable');
             acquisition = Reflect.apply(bind!, selectedSite, [original,Object.freeze({assertCurrent:check,observeCurrent:verify})]);
             retainAcquisitionMethods();
             if (selectedPurpose.kind === 'installation-metadata' &&
@@ -848,7 +821,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             }
             const initialAuthorization = await Reflect.apply(authorizationFor!, selected, [0]);
             await verify();
-            const result = await readSelected(initialAuthorization, acquisition.credential);
+            const result = await readSelected(initialAuthorization, acquisition.credential, selectedPurpose.kind);
             if (Object.hasOwn(result ?? {},'observations')) fail('InstalledSourceReaderResponseEscape');
             await verify(); phase = 'succeeded';
             return result;

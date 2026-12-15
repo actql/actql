@@ -10,6 +10,7 @@ import {timeSeriesPrimarySuccesses} from
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
+import {clientNodeReadStaticPlan} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {installClientStaticPlan} from './client-interactive-plan.mjs';
 import {sourceFreeTaskPlan} from './local-values-plan.mjs';
 import {runCapturedStrategy} from './entry.mjs';
@@ -48,7 +49,7 @@ for (const name of ['json', 'empty-json', 'parameters-json']) {
     // A TimeSeries root must not masquerade as a Values fragment.
     assert.throws(() => checked(moon.clientProgramCompileLocalValues(prepared)));
     const compiled = checked(moon.clientProgramCompileLocalTasks(prepared));
-    const service = installClientStaticPlan({authorize: () => true,
+    const service = installClientStaticPlan({read: clientNodeReadStaticPlan,authorize: () => true,
       readOriginal(actual) {
         return checked(moon.clientProgramTaskStaticPlanView(prepared, compiled,
           actual.maxWireBytes, actual.maxNodes, actual.maxDepth));
