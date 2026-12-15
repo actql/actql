@@ -64,10 +64,12 @@ priv struct NativeComputeImportPlan {
   imported : @duckdb.FixedImport
   rows : Int32
   columns : Int32
+  max_batch_rows : Int32
   batch_rows : Int32
   batch_sql : String
   tail_rows : Int32
   tail_sql : String
+  unused_statement_bytes : Int64
 }
 
 ///|
@@ -143,10 +145,12 @@ fn native_compute_import_plans(
         imported,
         rows,
         columns,
+        max_batch_rows: limits.max_batch_rows,
         batch_rows: 0,
         batch_sql: "",
         tail_rows: 0,
         tail_sql: "",
+        unused_statement_bytes: 0L,
       })
       continue
     }
@@ -185,10 +189,18 @@ fn native_compute_import_plans(
       imported,
       rows,
       columns,
+      max_batch_rows: limits.max_batch_rows,
       batch_rows,
       batch_sql,
       tail_rows,
       tail_sql,
+      unused_statement_bytes: limits.max_sql_bytes.to_int64() * 7L -
+      (
+        @duckdb.fixed_import_create_sql(imported).length().to_int64() +
+        batch_sql.length().to_int64() +
+        tail_sql.length().to_int64()
+      ) *
+      2L,
     })
   }
   Ok(plans)
@@ -328,6 +340,7 @@ fn execute_native_compute_import(
     Err(issue) => return Err(issue)
   }
   let input = @duckdb.fixed_import_input(plan.imported)
+  let stride = numeric_compute_import_stride(database, plan)
   if @execution.producer_read_retained_material(input) is Some(_) {
     guard attempt is Some(owner) &&
       retained_source is Some(resolve) &&
@@ -335,7 +348,30 @@ fn execute_native_compute_import(
       return Err(RuntimeState)
     }
     return execute_native_compute_retained_import(
-      database, owner, plan, source, max_bytes,
+      database, owner, plan, source, max_bytes, stride,
+    )
+  }
+  if stride > 0 {
+    return with_numeric_compute_batch(
+      database,
+      @duckdb.fixed_import_table(plan.imported),
+      plan.columns,
+      stride,
+      batch => {
+        for row in 0..<plan.rows {
+          match
+            batch.append(column => {
+              @duckdb.fixed_import_parameter(plan.imported, row, column).map_err(issue => {
+                  Query(Parameter(issue))
+                },
+              )
+            }) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
+          }
+        }
+        Ok(())
+      },
     )
   }
   with_native_compute_insert(database, plan.batch_sql, max_bytes, insert => {
@@ -473,6 +509,7 @@ fn execute_native_compute_retained_import(
   plan : NativeComputeImportPlan,
   source : NativeComputeRetainedInput,
   max_bytes : Int32,
+  stride : Int32,
 ) -> Result[Unit, NativeComputeExecutionIssue] {
   if source.max_batch_bytes <= 0 ||
     source.file.stored_bytes() is None ||
@@ -489,26 +526,54 @@ fn execute_native_compute_retained_import(
     Ok(_) => ()
     Err(issue) => return Err(Compute(issue))
   }
+  let decode_row = fn(row) {
+    @duckdb_compute.append_duckdb_compute_input_stream(
+      attempt,
+      plan.port,
+      row,
+      {
+        max_bytes: source.max_batch_bytes,
+        max_nodes: source.wire.max_nodes,
+        max_depth: source.wire.max_depth,
+        max_text_bytes: source.max_batch_bytes,
+      },
+    ).map_err(issue => Compute(issue))
+  }
+  if stride > 0 {
+    return with_numeric_compute_batch(
+      database,
+      @duckdb.fixed_import_table(plan.imported),
+      plan.columns,
+      stride,
+      batch => {
+        read_native_retained_rows(source, plan.rows, Ref(false), _ => Ok(()), row => {
+          match decode_row(row) {
+            Err(issue) => Err(issue)
+            Ok(values) => {
+              if values.length() != plan.columns {
+                return Err(ParameterCount)
+              }
+              batch.append(column => Ok(values[column]))
+            }
+          }
+        }).bind(_ => {
+          @duckdb_compute.finish_duckdb_compute_input_stream(attempt, plan.port).map_err(issue => {
+              Compute(issue)
+            },
+          )
+        })
+      },
+    )
+  }
   with_native_compute_insert(database, plan.batch_sql, max_bytes, insert => {
     let mut parameters : Array[@duckdb.PhysicalParameter] = []
     let mut batch_rows = 0
     let mut remaining = plan.rows
     match
       read_native_retained_rows(source, plan.rows, Ref(false), _ => Ok(()), row => {
-        let values = match
-          @duckdb_compute.append_duckdb_compute_input_stream(
-            attempt,
-            plan.port,
-            row,
-            {
-              max_bytes: source.max_batch_bytes,
-              max_nodes: source.wire.max_nodes,
-              max_depth: source.wire.max_depth,
-              max_text_bytes: source.max_batch_bytes,
-            },
-          ) {
+        let values = match decode_row(row) {
           Ok(value) => value
-          Err(issue) => return Err(Compute(issue))
+          Err(issue) => return Err(issue)
         }
         if values.length() != plan.columns {
           return Err(ParameterCount)

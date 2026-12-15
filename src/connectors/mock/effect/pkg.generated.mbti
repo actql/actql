@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/mock/effect"
+
+// Values
+pub fn mock_effect_run_owner() -> MockEffectRunOwner
+
+pub fn mock_publication_deferred(Bool, Bool) -> Bool
+
+pub fn require_mock_effect_profile(Int32, Bool) -> Unit
+
+// Errors
+
+// Types and methods
+pub struct MockEffectRunOwner {
+  mut observation : MockEffectValue
+  mut limits : MockEffectValue
+  // private fields
+}
+pub fn MockEffectRunOwner::bind_run(Self, MockEffectValue, () -> Unit, () -> Unit, (MockEffectValue, MockEffectValue, MockEffectValue) -> MockEffectValue) -> MockEffectValue
+pub fn MockEffectRunOwner::install_observation(Self, MockEffectValue) -> Unit
+pub fn MockEffectRunOwner::limits(Self, MockEffectValue, () -> Unit, () -> Unit) -> MockEffectValue
+pub fn MockEffectRunOwner::require_current(Self, MockEffectValue, () -> Unit, () -> Unit) -> Unit
+pub fn MockEffectRunOwner::retain_if_installed(Self, MockEffectValue, () -> Unit, () -> Unit, (MockEffectValue, MockEffectValue, MockEffectValue) -> MockEffectValue) -> Unit
+pub fn MockEffectRunOwner::retire(Self) -> Unit
+pub fn MockEffectRunOwner::write_reference(Self, MockEffectValue, String, String, (MockEffectValue) -> String) -> MockEffectValue
+
+#external
+pub type MockEffectValue
+
+// Type aliases
+
+// Traits

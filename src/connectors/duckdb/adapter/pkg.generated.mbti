@@ -187,6 +187,8 @@ pub fn fixed_import_ordinal_column() -> String
 
 pub fn fixed_import_parameter(FixedImport, Int32, Int32) -> Result[PhysicalParameter, ValueIssue]
 
+pub fn fixed_import_table(FixedImport) -> String
+
 pub fn fixed_import_verified_demand(FixedImportStream) -> FixedImportDemand?
 
 pub fn fixed_join_import_at(FixedJoinInputs, Int32) -> FixedImport?

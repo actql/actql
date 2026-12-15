@@ -10,7 +10,7 @@ import {dirname, join} from 'node:path';
 import {createCipheriv, createDecipheriv, createHash, createPublicKey, Hash, verify} from 'node:crypto';
 import {spawn, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {submittedRequestId} from './fixtures/submitted-request-id.mjs';
 import {readCombinedModelEvidenceFile} from '../../scripts/fixtures/model-custody-fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
@@ -29,7 +29,7 @@ import {createAccountConstruction} from './account-construction.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../local-node/request-preparation-adapter.mjs';
 import {canonicalJson, observeInstalledAccountBinding} from './local-account-config.mjs';
-import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
@@ -98,6 +98,116 @@ test('a named Result commits its publication originals once without duplicate fi
     try {await client?.close();}
     finally {process.chdir(cwd);}
   }
+});
+
+test('ordinary combined Journal retries a pending Publisher return after a lost reply and refused read', async t => {
+  const directory = await fs.realpath(await mkdtemp(join(tmpdir(), 'actql-publication-confirmation-')));
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(directory, stateDirectory, journalDatabaseFile);
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
+  const inserts = new WeakMap<StatementSync, DatabaseSync>();
+  const writes = new WeakSet<DatabaseSync>();
+  const {prepare, exec} = DatabaseSync.prototype;
+  const runStatement = StatementSync.prototype.run;
+  const firstReadFailure = Object.assign(new Error('Original publication confirmation Read refused'), {code: 'EIO'});
+  const commitFailure = Object.assign(new Error('Original publication COMMIT reply lost'), {code: 'EIO'});
+  let publicationWrites = 0, lostCommitReplies = 0, lostConfirmationReads = 0;
+  let client: Awaited<ReturnType<typeof open>> | undefined;
+  let passed = false;
+  t.after(async () => {
+    try { await client?.close(); }
+    catch (cause) {
+      t.diagnostic(`Final close: ${cause instanceof Error ? cause.message : String(cause)}`);
+    } finally {
+      if (passed) await rm(directory, {recursive: true, force: true});
+      else t.diagnostic(`Preserved publication root: ${directory}`);
+    }
+  });
+  const namespace = (args: unknown[]) => {
+    const first = args[0];
+    return first && typeof first === 'object' && '?1' in first ? first['?1'] : first;
+  };
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    const statement = prepare.call(this, sql);
+    if (this.location() !== path) return statement;
+    if (sql === localSqliteFormat.insertRecordIfAbsent) inserts.set(statement, this);
+    if (/^SELECT\b/iu.test(sql) && /\bactql_records\b/u.test(sql)) {
+      for (const operation of ['get', 'all'] as const) {
+        const read = statement[operation];
+        t.mock.method(statement, operation, function(this: StatementSync, ...args: unknown[]) {
+          if (lostCommitReplies && lostConfirmationReads === 0 && namespace(args) === 'public_index') {
+            lostConfirmationReads++;
+            throw firstReadFailure;
+          }
+          return Reflect.apply(read, this, args);
+        });
+      }
+    }
+    return statement;
+  });
+  t.mock.method(StatementSync.prototype, 'run', function(this: StatementSync, ...args: unknown[]) {
+    const result = Reflect.apply(runStatement, this, args) as ReturnType<StatementSync['run']>;
+    const database = inserts.get(this);
+    if (database && namespace(args) === 'public_index' && Number(result.changes) === 1) {
+      writes.add(database);
+      publicationWrites++;
+    }
+    return result;
+  });
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if (sql === 'COMMIT' && writes.delete(this) && lostCommitReplies === 0) {
+      lostCommitReplies++;
+      throw commitFailure;
+    }
+    return result;
+  });
+  const originalPublication = () => {
+    const database = new DatabaseSync(path, {readOnly: true});
+    try {
+      return {
+        original: database.prepare(
+          `SELECT namespace, record_key, revision, body FROM actql_records
+           WHERE namespace IN ('public_index', 'committed_result') ORDER BY namespace, record_key`,
+        ).all(),
+        capacity: database.prepare(
+          `SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
+           WHERE namespace = 'publication_payload' ORDER BY reservation_key`,
+        ).all(),
+      };
+    } finally { database.close(); }
+  };
+
+  client = await open();
+  const query = 'WITH n AS (SELECT 9 AS id) FROM n |> RESULT answer |> WHERE id > 0 |> RESULT sibling';
+  const run = await client.startSource(query, {format: 'aql'});
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  assert.deepEqual({publicationWrites, lostCommitReplies, lostConfirmationReads},
+    {publicationWrites: 1, lostCommitReplies: 1, lostConfirmationReads: 1});
+  const committed = originalPublication();
+  assert.equal(committed.original.length, 3);
+  assert.equal(committed.capacity.length, 2);
+
+  try { await client.close(); }
+  catch (cause) {
+    assert(cause instanceof ClientError && cause.code === 'ClientCleanupPending');
+    assert.deepEqual(originalPublication(), committed);
+    await client.close();
+  }
+  client = undefined;
+  assert.deepEqual(originalPublication(), committed);
+
+  client = await open();
+  const recovered = await client.attach(run.ref);
+  assert.equal((await recovered.status()).status, 'succeeded');
+  for (const name of ['answer', 'sibling']) {
+    assert.deepEqual(await recovered.result(name).all(), [{id: 9}], name);
+  }
+  assert.deepEqual(originalPublication(), committed);
+  assert.equal(publicationWrites, 1);
+  await client.close();
+  client = undefined;
+  passed = true;
 });
 
 type MockAccountOptions = Parameters<typeof initializeOrdinaryMockAccount>[0];

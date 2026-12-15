@@ -188,7 +188,7 @@ fn SealedResultCaptureReader::poll(
         seal.row_count,
         original.row_bytes,
         original.depth,
-        CAPTURE_REPLAY_CHUNK_BYTES,
+        @local.sealed_capture_replay_chunk_bytes,
       )
       is Ok(frames) &&
       original.store.open_payload_reader(
@@ -216,7 +216,7 @@ fn SealedResultCaptureReader::poll(
     self.closed = true
     return Ok(ReplayComplete)
   }
-  guard reader.next(CAPTURE_REPLAY_CHUNK_BYTES) is Ok(chunk) &&
+  guard reader.next(@local.sealed_capture_replay_chunk_bytes) is Ok(chunk) &&
     (fenced || original.cancellation.check(chunk.bytes.length(), 1) is Ok(_)) &&
     @publication.feed_durable_result_row_frames(frames, chunk.bytes) is Ok(rows) else {
     return Err(@publication.CaptureIssuanceEncoding)

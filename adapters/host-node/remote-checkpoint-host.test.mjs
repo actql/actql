@@ -697,14 +697,14 @@ async function withTableCatalogHost(t, directory, fixture, resumeAfterAnswer, ac
       const client = await host.as(token);
       clients.push(client);
       return client;
-    });
+    }, host.responses);
   } finally {
     try {await Promise.all(clients.map(client => client.close()));}
     finally {await host.close();}
   }
 }
 
-test('HTTPS expiry retires a Table capture after reopen without dispatch', async t => {
+test('HTTPS expiry returns the original Review capacity and preserves HTTP 410 after reopen', async t => {
   t.mock.timers.enable({apis: ['Date'], now: Date.now()});
   const directory = await mkdtemp(join(scratch, 'table-expiry-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
@@ -722,15 +722,69 @@ test('HTTPS expiry retires a Table capture after reopen without dispatch', async
     assert.equal(checkpoint.kind, 'effect_set');
     return {ref: run.ref, checkpoint};
   });
+  const readCustody = database => {
+    const review = database.prepare(`SELECT length(body) AS bytes, hex(body) AS ciphertext FROM actql_records
+      WHERE namespace = 'effect_review_custody' AND record_key = ?`).get(checkpoint.checkpointCid);
+    const reservation = database.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects
+      FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key = ?`)
+      .get('effect-review:' + checkpoint.checkpointCid);
+    const marker = database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
+      WHERE namespace = 'expired_checkpoint_review' AND record_key = ?`).get(checkpoint.checkpointCid);
+    return {review, reservation, marker};
+  };
+  const custody = () => readTableJournal(directory, readCustody);
+  const before = custody();
+  assert.ok(before.review.bytes > 0);
+  assert.deepEqual({...before.reservation}, {bytes: before.review.bytes, objects: 1});
+  assert.equal(before.marker, undefined);
   const holdings = join(directory, 'state', 'publication', 'physical-holdings');
   assert.ok((await readdir(holdings)).length > 0);
   await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
+
+  const exec = DatabaseSync.prototype.exec;
+  let refused, restored;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+    if (this.location('main') !== tableJournalPath(directory)) return exec.call(this, sql);
+    if (sql === 'COMMIT' && refused === undefined) {
+      const pending = readCustody(this);
+      if (pending.marker !== undefined) {
+        assert.equal(pending.review, undefined);
+        assert.equal(pending.reservation, undefined);
+        refused = this;
+        throw Object.assign(new Error('test rejected expiry COMMIT'), {code: 'EIO'});
+      }
+    }
+    const result = exec.call(this, sql);
+    if (this === refused && sql === 'ROLLBACK' && restored === undefined) restored = custody();
+    return result;
+  });
   t.mock.timers.setTime(Date.parse(checkpoint.expiresAt));
-  await withTableCatalogHost(t, directory, fixture, true, async as => {
-    const run = await (await as('owner-token')).attach(ref);
+  await assert.rejects(withTableCatalogHost(t, directory, fixture, true,
+    () => assert.fail('the refused expiry COMMIT must stop this Host from opening')),
+    {code: 'InstalledHostInitializationFailed'});
+  assert.ok(refused, 'the fault must be at the expiry marker COMMIT');
+  assert.deepEqual(restored, before, 'a refused Write preserves the exact Review, charge and absent marker');
+  assert.deepEqual(custody(), before);
+
+  const observeExpiredReview = async (as, responses) => {
+    const submitter = await as('owner-token');
+    const run = await submitter.attach(ref);
     assert.deepEqual(run.ref, ref);
     await waitFor(async () => ['failed', 'cancelled'].includes((await run.status()).status));
-  });
+    const reviewer = await as('reviewer-token');
+    await assert.rejects(reviewer.reviewCheckpoint(checkpoint), {code: 'CheckpointReviewUnavailable'});
+    assert.equal(responses.at(-1).status, 410);
+    await assert.rejects(submitter.reviewCheckpoint(checkpoint), {code: 'CheckpointReviewDenied'});
+    assert.equal(responses.at(-1).status, 403);
+    await assert.rejects(reviewer.reviewCheckpoint('sha256:' + 'f'.repeat(64)), {code: 'CheckpointReviewDenied'});
+    assert.equal(responses.at(-1).status, 403);
+    const {review, reservation, marker} = custody();
+    assert.equal(review, undefined);
+    assert.equal(reservation, undefined);
+    assert.deepEqual({...marker}, {revision: 0, body: 'expired\n' + checkpoint.checkpointId});
+  };
+  await withTableCatalogHost(t, directory, fixture, true, observeExpiredReview);
+  await withTableCatalogHost(t, directory, fixture, true, observeExpiredReview);
   assert.deepEqual(await readdir(holdings), []);
   await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
   assertCombinedJournal(join(directory, 'state'));
@@ -774,7 +828,7 @@ for (const [terminalStatus, sharedSource] of [['succeeded', false], ['failed', f
 
     // Open the combined root before installing the Effect provider.
     await withHost(false, as => as('owner-token'), false);
-    const {ref, checkpoint} = await withHost(false, async as => {
+    const {ref, checkpoint, originalReview} = await withHost(false, async as => {
       const client = await as('owner-token');
       const run = await client.startSource(document, {
         format: 'json', submissionRef: client.newSubmission({nonce: 'original-table-catalog'}),
@@ -802,7 +856,7 @@ for (const [terminalStatus, sharedSource] of [['succeeded', false], ['failed', f
         assert.deepEqual(await reviewer.reviewCheckpoint(checkpoint, {maxBytes}), originalReview);
         await assert.rejects(sentRequests(), {code: 'ENOENT'});
       }
-      return {ref: run.ref, checkpoint};
+      return {ref: run.ref, checkpoint, originalReview};
     });
     if (sharedSource) {
       const holdings = readTableJournal(directory, database => database.prepare(
@@ -816,6 +870,7 @@ for (const [terminalStatus, sharedSource] of [['succeeded', false], ['failed', f
       const answered = await reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
         {signer: {...signer, authorityScopeCid: ref.authorityScopeCid}});
       assert.deepEqual(answered.results.map(result => result.status), ['committed']);
+      assert.deepEqual(await reviewer.reviewCheckpoint(checkpoint), originalReview);
     });
     await assert.rejects(catalogReceipt(), {code: 'ENOENT'});
     await assert.rejects(sentRequests(), {code: 'ENOENT'});

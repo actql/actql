@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import test, {mock} from 'node:test';
+import {inferCleanupRuntime} from './fixtures/infer-cleanup-runtime.fixture.mjs';
 import {createInstalledRowSourcePreparation} from './installed-row-source-preparation.mjs';
 
 const testPorts = new AsyncLocalStorage();
@@ -169,6 +170,7 @@ function fixture({count = 1, coordinates = [[4, 6, 9]], missingClosure = false,
     }};
   }
   const run = runWithPorts({moon: {
+    ...inferCleanupRuntime,
     clientProgramTaskCount: () => 1, clientProgramAcquisitionCount: () => count,
     clientProgramSelectSingleKeyedAcquisition: () => ({$tag: 1, _0: undefined}),
     clientProgramInferPlanBoundary: () => [0], clientProgramResultCount: () => 1,
@@ -364,7 +366,7 @@ function freshSingletonFixture(options = {}) {
     assert.equal(o,occurrence);assert.deepEqual(captures,[captured]);assert.deepEqual(evidence,[sourceEvidence]);return sources;
   }};original.control = control;
   const model = {};
-  const moon = {clientProgramAcquisitionCount: () => 1,clientProgramTaskCount: () => 1,
+  const moon = {...inferCleanupRuntime, clientProgramAcquisitionCount: () => 1,clientProgramTaskCount: () => 1,
     clientProgramInferPlanBoundary: () => [0],clientProgramResultCount: () => 1,clientProgramResultName: () => 'answer',
     clientProgramInstalledManagedRunModelInputPrefix(run, actual) {assert.equal(run,acquired.managedRun);assert.equal(actual,prepared);return {$tag:1,_0:prefix};},
   };

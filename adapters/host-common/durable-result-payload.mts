@@ -93,7 +93,8 @@ type ResultPhysicalFacts = Readonly<{
 }>;
 type PublicationControl = Readonly<{
   issueResultArtifact(handle: ExportHandle, invocation: unknown, retention: unknown, limits: unknown): CommonObject;
-  admitCompletedResultSnapshot(handle: ExportHandle, limits: ResultLimits, signal?: AbortSignal, resource?: unknown): Awaitable<CommonObject>;
+  admitCompletedResultSnapshot(handle: ExportHandle, limits: ResultLimits, signal?: AbortSignal,
+    resource?: unknown, artifact?: CommonObject): Awaitable<CommonObject>;
   issueDurableResultBinding(contracts: DurableBindingContracts, facts: ResultPhysicalFacts, limits: unknown): CommonObject;
 }>;
 type PublicationOptions = Readonly<{
@@ -381,6 +382,7 @@ export async function storeCompletedResultPublicationPayload(
         limits,
         signal,
         publicationResource,
+        artifact,
       );
       return Object.freeze({...evidence, artifact, snapshot});
     },
@@ -451,7 +453,7 @@ export async function retainCompletedResultPublicationPayload<Retained extends o
     const artifact = publication.control.issueResultArtifact(original,
       publication.invocation, publication.retention, publication.limits);
     const snapshot = await publication.control.admitCompletedResultSnapshot(original, limits, signal,
-      publicationResource);
+      publicationResource, artifact);
     signal?.throwIfAborted();
     const {binding, retained} = await retain(original, orderedRows);
     return Object.freeze({orderedRows, publication: Object.freeze({...evidence, artifact, snapshot,
