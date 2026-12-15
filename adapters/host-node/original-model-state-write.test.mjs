@@ -15,14 +15,14 @@ import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mj
 const version = 'actql-local-continuation-retention/0.1';
 const unavailable = {code: 'InferOriginalMetadataAcquisitionUnavailable'};
 const sha = wire => `sha256:${createHash('sha256').update(wire).digest('hex')}`;
-async function fixture(t, metadata = {maxWireBytes: 1024, maxLedgerEntries: 8},
-  storeBootstrap = {maxWireBytes: 4096, maxDirectoryEntries: 128}) {
+async function fixture(t) {
   const state = await mkdtemp(join(tmpdir(), 'actql-c-original-state-save-'));
   await mkdir(join(state, 'attempts'));
   const control = runtimeCore(moon).publicationControl;
   const original = await currentResourceFixture(moon, control, 'meta', {
-    storeBootstrap,
-    metadataAcquisition: {metadata, directory: {maxWireBytes: 1024, maxDirectoryEntries: 8},
+    storeBootstrap: {maxWireBytes: 4096, maxDirectoryEntries: 128},
+    metadataAcquisition: {metadata: {maxWireBytes: 1024, maxLedgerEntries: 8},
+      directory: {maxWireBytes: 1024, maxDirectoryEntries: 8},
       retainedBytes: 7000n, workspaceBytes: 3000n},
   });
   const park = original.operation.parkOriginalResources();
@@ -98,19 +98,7 @@ test('selected metadata write keeps same failed FD and retries close only', asyn
   }
 });
 
-test('selected initial storage binding preserves the Store ceiling and rejects a Scope stopped during opening', async t => {
-  const f = await fixture(t, {maxWireBytes: 1024, maxLedgerEntries: 8},
-    {maxWireBytes: 4096, maxDirectoryEntries: 0});
-  // An empty fresh Store has no acquired entries and legitimately fits zero.
-  // Seed one real held object, without observing or issuing a binding yet.
-  await f.evidence.hold('model-meta', f.runDefinition.identity,
-    [{name: 'invocation_request', wire: 'null'}]);
-  await assert.rejects(f.evidence.observeOriginalModelStorageBindingSelected(
-    'model-meta', f.runDefinition.identity, f.acquisition), {code: 'PublicationStoreBootstrapEntriesLimit'});
-  // Ordinary observation is only a separate control, never selected fallback.
-  assert.ok(await f.evidence.observeOriginalModelStorageBinding());
-  f.done();
-
+test('selected initial storage binding rejects a Scope stopped during opening', async t => {
   // The existing Store scans its format root on every open. Its objects
   // directory is only scanned when physical usage needs migration or recovery.
   const g = await fixture(t), path = join(g.state, 'private-store');

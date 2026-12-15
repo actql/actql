@@ -3,7 +3,7 @@
 // and exact Journal provenance separately.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {mkdir, mkdtemp, rm} from 'node:fs/promises';
+import {link, mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -133,6 +133,64 @@ test('original Model origin and Resource comparison use the selected document an
   assert.throws(() => selectOriginalInferResourceCodecAcquisition(acquisition, originalOwner, definitionCid),
     {code: 'InferOriginalMetadataAcquisitionUnavailable'});
   assert.equal(f.sends(), 0);
+});
+
+test('combined Model Store respects the selected directory entry allowance', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-model-store-entry-allowance-'));
+  const configuration = {directory, capacityBytes: 65536, maxObjectBytes: 16384, maxObjects: 8,
+    maxContractNodes: 4096, maxContractDepth: 64};
+  const journals = [];
+  async function open() {
+    const {journal, openPublisher} = prepareCombinedWorkspacePublication(configuration);
+    journals.push(journal);
+    return {journal, publisher: await openPublisher()};
+  }
+  t.after(async () => {
+    for (const journal of journals) assert.equal((await journal.close()).pending, false);
+    await rm(directory, {recursive: true});
+  });
+  const first = await open();
+  const control = runtimeCore(moon).publicationControl;
+  let uses = 0;
+  async function borrow(publisher, maxDirectoryEntries) {
+    const bounds = {maxWireBytes: 4096, maxDirectoryEntries};
+    const original = await currentResourceFixture(moon, control, 'meta', {
+      storeBootstrap: bounds,
+      metadataAcquisition: {metadata: {maxWireBytes: 1024, maxLedgerEntries: 8},
+        directory: {maxWireBytes: 1024, maxDirectoryEntries: 8}, retainedBytes: 7000n, workspaceBytes: 3000n},
+    });
+    const park = original.operation.parkOriginalResources();
+    const acquisition = original.operation.originalMetadataAcquisition(park);
+    const current = () => assert.deepEqual(selectOriginalInferStoreBootstrapAcquisition(
+      acquisition, 'model-meta', original.runDefinition.identity), bounds);
+    const selected = publisher.bindModelResourceCutEvidenceKey(undefined);
+    try {return await selected(bounds, current, () => ++uses);}
+    finally {assert.equal(original.sends(), 0);}
+  }
+
+  const root = join(directory, 'checkpoints', 'private-store');
+  const pending = join(root, 'pending');
+  await mkdir(pending, {recursive: true, mode: 0o700});
+  const name = [cid('a'), cid('b'), cid('c')].join(':').replace(':', '-');
+  const unpublished = join(root, name);
+  const cleanup = join(pending, name);
+  const bytes = Buffer.from('unpublished Model state');
+  await writeFile(unpublished, bytes, {flag: 'wx', mode: 0o600});
+  await link(unpublished, cleanup);
+  const before = await stat(unpublished, {bigint: true});
+
+  await assert.rejects(borrow(first.publisher, 0), error =>
+    error.code === 'MoonBitHostFailure' && error.cause?.code === 'PublicationStoreBootstrapEntriesLimit');
+  assert.equal(uses, 0);
+  assert.deepEqual(await readFile(unpublished), bytes);
+  assert.deepEqual(await readFile(cleanup), bytes);
+  assert.equal((await stat(cleanup, {bigint: true})).ino, before.ino);
+
+  assert.equal((await first.journal.close()).pending, false);
+  const reopened = await open();
+  assert.equal(await borrow(reopened.publisher, 1), 1);
+  await assert.rejects(stat(unpublished), {code: 'ENOENT'});
+  await assert.rejects(stat(cleanup), {code: 'ENOENT'});
 });
 
 for (const operation of ['Model input', 'retirement']) {
