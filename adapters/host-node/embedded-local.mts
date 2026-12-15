@@ -143,6 +143,9 @@ type InstalledRunCapacity = Readonly<{
 }>;
 type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & OriginalQueryRuntime & SourceEffectRuntime & CaptureInventoryRuntime & Readonly<{
   clientNodeProjectInstalledRunCapacity(limits: unknown, current: () => void): InstalledRunCapacity;
+  clientNodeCollectInstalledComputeQuoteInputs(inputs: readonly CaptureCapacity[]): Readonly<{
+    capacities: readonly unknown[]; transfers: readonly bigint[]; executions: readonly bigint[];
+  }>;
   clientNodeCollectInstalledSourceCapacityInputs(count: number, configured: boolean,
     prepare: () => (stage: number) => unknown, sources: () => readonly unknown[]): Readonly<{
       declarations: readonly unknown[]; transfers: readonly bigint[]; executions: readonly bigint[];
@@ -1786,15 +1789,9 @@ export function readManagedComputeRunRequirements(originals: HostStartupOriginal
       throw clientOperationError('NodeManagedRunRuntimeUnavailable');
     }
     const inputs = retainedManagedCaptureInventory(originals, run);
-    if (inputs.some(value => value.kind !== 'query')) {
-      // Whole input must complete the original Request Plan constructor. The
-      // legacy independent quote cannot cast its capacity into Query arrays.
-      throw clientOperationError('InstalledWholeSourceRequestPreparationRequired');
-    }
+    const {capacities, transfers, executions} = moon.clientNodeCollectInstalledComputeQuoteInputs(inputs);
     limits = checked(moon.clientProgramInstalledManagedCaptureRunRequirements(
-      checkedPrepared, inputs.map(value => value.capacity),
-      inputs.map(value => value.transferBytes),
-      inputs.map(value => value.executionBytes),
+      checkedPrepared, capacities, transfers, executions,
       prepareInstalledSequenceContractOriginal(originals).admission,
       contracts.values, contracts.expression, contracts.ordered));
   } else if (run !== undefined) {

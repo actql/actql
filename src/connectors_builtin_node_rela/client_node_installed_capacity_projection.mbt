@@ -469,3 +469,46 @@ pub fn client_node_collect_installed_source_capacity_inputs(
     FixedArray::from_array(executions),
   )
 }
+
+///|
+extern "js" fn NodeInstalledCapacityValue::capture_kind(self : Self) -> String = "value => value.kind"
+
+///|
+extern "js" fn NodeInstalledCapacityValue::capture_capacity(
+  self : Self,
+) -> NodeInstalledCapacityValue = "value => value.capacity"
+
+///|
+#external
+type NodeInstalledComputeQuoteInputs
+
+///|
+extern "js" fn installed_compute_quote_inputs(
+  capacities : FixedArray[NodeInstalledCapacityValue],
+  transfers : FixedArray[NodeInstalledCapacityValue],
+  executions : FixedArray[NodeInstalledCapacityValue],
+) -> NodeInstalledComputeQuoteInputs = "(capacities, transfers, executions) => ({capacities, transfers, executions})"
+
+///|
+extern "js" fn installed_whole_source_preparation_required() -> NodeInstalledComputeQuoteInputs =
+  #|() => { const code = "InstalledWholeSourceRequestPreparationRequired"; throw Object.assign(new Error(code), {code}); }
+
+///|
+#export_name("clientNodeCollectInstalledComputeQuoteInputs")
+pub fn client_node_collect_installed_compute_quote_inputs(
+  inputs : FixedArray[NodeInstalledCapacityValue],
+) -> NodeInstalledComputeQuoteInputs {
+  // Whole input belongs to the original Request Plan, not the independent
+  // Query-only quote. Refuse before projecting any capacity.
+  for input in inputs {
+    if input.capture_kind() != "query" {
+      return installed_whole_source_preparation_required()
+    }
+  }
+  let count = inputs.length()
+  installed_compute_quote_inputs(
+    FixedArray::makei(count, i => inputs[i].capture_capacity()),
+    FixedArray::makei(count, i => inputs[i].transfer_bytes()),
+    FixedArray::makei(count, i => inputs[i].execution_bytes()),
+  )
+}

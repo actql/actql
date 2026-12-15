@@ -644,6 +644,8 @@ pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKey
 
 pub fn client_node_checkpoint_retry_at(Double, Double, Double) -> Double
 
+pub fn client_node_collect_installed_compute_quote_inputs(FixedArray[NodeInstalledCapacityValue]) -> NodeInstalledComputeQuoteInputs
+
 pub fn client_node_collect_installed_source_capacity_inputs(Double, Bool, () -> (Int32) -> NodeInstalledCapacityValue, () -> FixedArray[NodeInstalledSourceCapacityInput]) -> NodeInstalledSourceCapacityInputs
 
 pub fn client_node_combined_debug_boundary(String?, String?, (Int32, Int32, Int32, String?)?) -> @run_publication_host.ClientCombinedDebugBoundary
@@ -10514,6 +10516,8 @@ type NodeInspectProjection
 type NodeInspectValue
 
 type NodeInstalledCapacityValue
+
+type NodeInstalledComputeQuoteInputs
 
 type NodeInstalledModelBudget
 

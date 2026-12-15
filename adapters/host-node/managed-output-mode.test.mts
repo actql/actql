@@ -4,10 +4,11 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
 
 const {clientNodeProjectInstalledRunCapacity, clientNodeProjectInstalledModelCapacity,
-  clientNodeCollectInstalledSourceCapacityInputs} =
+  clientNodeCollectInstalledSourceCapacityInputs, clientNodeCollectInstalledComputeQuoteInputs} =
   await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
     import.meta.url).href) as {
       clientNodeProjectInstalledRunCapacity(values: unknown, current: () => void): object;
+      clientNodeCollectInstalledComputeQuoteInputs(inputs: readonly object[]): object;
       clientNodeCollectInstalledSourceCapacityInputs(count: unknown, configured: boolean,
         prepare: () => (stage: number) => unknown, sources: () => readonly unknown[]): object;
       clientNodeProjectInstalledModelCapacity(values: unknown, current: () => void,
@@ -53,13 +54,19 @@ function normalMode() {
   assert.equal(values.length, 1);
   return new Function('installation', `return ${text(values[0])};`) as (installation: unknown) => boolean;
 }
-function requirements(mode: unknown) {
+function requirements(mode: unknown, capture?: ReadonlyArray<object>) {
   const prepared = {}, control = {}, admission = {}, sequence = {}, calls: unknown[][] = [];
   const contracts = {initialControl: control, values: 'values', expression: 'fragment', ordered: 'ordered'};
-  const run: {prepared: object; runtime: object | undefined; closed: boolean; preparedSequences?: object} =
-    {prepared, runtime: undefined, closed: false};
+  const sourceProfile = capture === undefined ? undefined : {};
+  const run: {prepared: object; runtime: object | undefined; closed: boolean; preparedSequences?: object;
+    sourceProfile?: object} = {prepared, runtime: undefined, closed: false, sourceProfile};
   const moon = {
-    clientNodeProjectInstalledRunCapacity,
+    clientNodeProjectInstalledRunCapacity, clientNodeCollectInstalledComputeQuoteInputs,
+    clientProgramInstalledManagedCaptureRunRequirements(...args: unknown[]) {
+      assert.strictEqual(this, moon);
+      calls.push(args);
+      return [1n, 2n, 3n, 4n, 5n, 6n];
+    },
     clientProgramInstalledManagedRunRequirements() {assert.fail('No raw fallback');},
     clientProgramInstalledManagedRunIssueIsUnsupported: () => false,
     clientProgramPrepareInstalledManagedSourceFreeWithContracts(...args: unknown[]) {
@@ -75,17 +82,22 @@ function requirements(mode: unknown) {
   };
   run.runtime = moon;
   const originals = {installation: {initialControl: control, projectRuntime: moon,
-    retainedRelationOutput: mode, computeRuns: new WeakMap([[prepared, run]]),
+    retainedRelationOutput: mode, computeRuns: new WeakMap([[prepared, run]]), managedSourceProfile: sourceProfile,
     managedRunContracts: contracts,
     sequenceContractOriginal: {moon, control, contracts, admission}}};
   const read = new Function('assertSourceManagedHostPreparation', 'originalSourceManagedHostRequest',
     'installedManagedRunContracts', 'prepareInstalledSequenceContractOriginal', 'checked',
-    'clientOperationError', 'runtimeIsError', text(declaration('readManagedComputeRunRequirements')) +
+    'clientOperationError', 'runtimeIsError', 'retainedManagedCaptureInventory',
+    text(declaration('readManagedComputeRunRequirements')) +
       ';return readManagedComputeRunRequirements;')(
     (value: unknown) => assert.strictEqual(value, originals),
     (value: unknown, program: unknown) => {assert.strictEqual(value, originals); assert.strictEqual(program, prepared);},
     () => contracts, () => originals.installation.sequenceContractOriginal,
-    (value: unknown) => value, (code: string) => Object.assign(new Error(code), {code}), () => false);
+    (value: unknown) => value, (code: string) => Object.assign(new Error(code), {code}), () => false,
+    (owner: unknown, record: unknown) => {
+      assert.strictEqual(owner, originals); assert.strictEqual(record, run);
+      assert(capture); return capture;
+    });
   return {read: () => read(originals, prepared), calls, prepared, admission, run, sequence};
 }
 
@@ -188,4 +200,21 @@ test('installed Source capacity rejects bad counts before preparation and refuse
     assert.throws(() => clientNodeCollectInstalledSourceCapacityInputs(1, false, () => () => 'csv', () => sources),
       {code: 'InstalledSourcePreparationMismatch'});
   }
+});
+
+test('installed Compute quote keeps capture order and requests the original Query quote only for Query inputs', () => {
+  const first = {}, second = {};
+  const captures = [
+    {kind: 'query', capacity: first, transferBytes: 12n, executionBytes: 31n},
+    {kind: 'query', capacity: second, transferBytes: 23n, executionBytes: 44n},
+  ];
+  const query = requirements(undefined, captures);
+  assert.deepEqual(query.read(), {planningWork: 1, attempts: 2, holdings: 3,
+    transferBytes: 4n, retainedBytes: 5n, executionBytes: 6n});
+  assert.deepEqual(query.calls, [[query.prepared, [first, second], [12n, 23n], [31n, 44n],
+    query.admission, 'values', 'fragment', 'ordered']]);
+  const whole = requirements(undefined, [captures[0], {kind: 'whole-input',
+    get capacity() {return assert.fail('The independent quote cannot borrow the Whole input capacity');}}]);
+  assert.throws(whole.read, {code: 'InstalledWholeSourceRequestPreparationRequired'});
+  assert.deepEqual(whole.calls, []);
 });
