@@ -333,6 +333,8 @@ pub fn with_exact_int_comparison(ReadProjection, String, ExactIntComparison, Int
 
 pub fn with_id_order(ReadProjection) -> ReadProjection?
 
+pub fn with_int_comparison_prefilter(ReadProjection, ArrayView[(String, ExactIntComparison, Int32)]) -> Result[(ReadProjection, @check_environment.PushdownDecision), @check_environment.PushdownResidualReason]
+
 pub fn with_row_limit(ReadProjection, Int32) -> ReadProjection?
 
 pub fn write_body_json(WriteBody) -> String

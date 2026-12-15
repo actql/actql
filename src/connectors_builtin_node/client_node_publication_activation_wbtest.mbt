@@ -79,7 +79,9 @@ async test "publication starts the checkpoint clock after retirement and recover
   let ports : NodePublicationActivationRecovery = {
     start_retirement: () => {
       calls.push("retirement")
-      publication_activation_fixture_ready(publication_activation_fixture_value())
+      publication_activation_fixture_ready(
+        publication_activation_fixture_value(),
+      )
     },
     recover_approved: () => calls.push("approved"),
     recover_models: () => calls.push("models"),

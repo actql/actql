@@ -29,8 +29,11 @@ for (const transport of ['in-process', 'https']) {
     assert.deepEqual(f.counts(), {cancelCalls: 1, submits: 0});
     assert.deepEqual(f.stored(), f.before);
     f.authorizeCancel(true);
-    const accepted = await f.execution.cancel({...options, attemptId: 'accepted-invocation'});
+    assert.deepEqual(await f.execution.lookupCancellation(originalRef), {kind: 'unknown', cancelRef: originalRef});
+    assert.deepEqual(f.stored(), f.before);
+    const accepted = await f.execution.cancel({cancelId: options.cancelId, attemptId: 'accepted-invocation'});
     assert.equal(accepted.kind, 'accepted');
+    assert.deepEqual(accepted.cancellation.cancelRef, originalRef);
     assert.deepEqual(accepted.attemptRef, {operation: 'cancel', attemptId: 'accepted-invocation'});
     const committed = [{...f.before[0], cancellation_requested: 1,
       revision: f.before[0].revision + 1}];

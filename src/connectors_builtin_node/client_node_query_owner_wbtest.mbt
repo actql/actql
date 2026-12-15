@@ -134,3 +134,27 @@ test "query metadata checks the selected generation before reusing the same obje
   assert_eq(extent.contextBytes, 1.0)
   assert_eq(extent.storedBytes, 213.0)
 }
+
+///|
+extern "js" fn query_fixture_found_run(
+  reference : NodeQueryValue,
+) -> NodeQueryValue = "reference => ({kind: 'found', ref: reference})"
+
+///|
+async test "acquisition inspection reads the run reference returned by request lookup" {
+  let reference = query_fixture_value()
+  let checks = Ref(0)
+  client_inspect_node_query_acquisition(
+    () => query_fixture_async_value(query_fixture_found_run(reference)),
+    original => {
+      if !physical_equal(original, reference) {
+        panic()
+      }
+      checks.val += 1
+      false
+    },
+    _ => panic(),
+  ).wait()
+  |> ignore
+  assert_eq(checks.val, 1)
+}

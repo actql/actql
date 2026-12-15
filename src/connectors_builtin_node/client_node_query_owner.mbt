@@ -638,7 +638,7 @@ extern "js" fn node_query_run_status(state : NodeQueryValue) -> String = "state 
 extern "js" fn node_query_lookup_kind(found : NodeQueryValue) -> String = "found => found.kind"
 
 ///|
-extern "js" fn node_query_lookup_ref(found : NodeQueryValue) -> NodeQueryValue = "found => found.reference"
+extern "js" fn node_query_lookup_ref(found : NodeQueryValue) -> NodeQueryValue = "found => found.ref"
 
 ///|
 extern "js" fn node_query_not_started() -> NodeQueryValue = "() => ({state: 'not_started'})"

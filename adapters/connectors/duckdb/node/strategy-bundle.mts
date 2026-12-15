@@ -7,7 +7,7 @@ import {preparedStrategyConfiguration} from './configuration.mjs';
 import {managedInputCodecContractCid} from '../../../store-local/managed-representations.mjs';
 import {managedColumnCodecContractCid} from './managed-column-codec.mjs';
 import {managedParquetCodecContractCid} from './managed-parquet-codec.mjs';
-import {computePhysicalCapacity} from './physical-capacity.mjs';
+import {type DuckDBCapacityRuntime, computePhysicalCapacity} from './physical-capacity.mjs';
 
 type ResidentEnvironment = Awaited<ReturnType<typeof openResidentStrategyEnvironment>>;
 type EnvironmentEntry = readonly [binding: unknown, environment: ResidentEnvironment];
@@ -26,7 +26,7 @@ type ManagedPreparation = Readonly<{
   siteCompletionReady?: CompletionPermit['isAvailable'];
 }>;
 
-type Runtime = Readonly<{
+type Runtime = DuckDBCapacityRuntime & Readonly<{
   strategyModule_duckdb_Registration(setup: unknown): unknown;
   strategyHostRegistrationSelectionKey(registration: unknown): string;
   strategyHostNextTask(setup: unknown): number;
@@ -118,7 +118,7 @@ export function duckdbStrategyContribution(moon: Runtime, setup: unknown,
       if (managedConfiguration == null) return undefined;
       const connectorSiteCapacity = managedSiteCapacity(
         moon.strategyModule_duckdb_ManagedCapacity(managedConfiguration));
-      const nativeSiteCapacity = computePhysicalCapacity(limits);
+      const nativeSiteCapacity = computePhysicalCapacity(limits, moon);
       if (!Array.isArray(connectorSiteCapacity) ||
           connectorSiteCapacity.length !== 2 ||
           connectorSiteCapacity.some(value =>

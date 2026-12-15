@@ -185,7 +185,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
   const prepareWholeLimits = () => {
     if (wholeLimits !== undefined) return wholeLimits;
     const bounds = profile.wholeSourceTransportLimits;
-    wholePhysical = computePhysicalCapacity(bounds);
+    wholePhysical = computePhysicalCapacity(bounds, moon);
     const maxPageDepth = moon.clientProgramDuckDBWholeSourcePageDepth();
     // Column frames are one array of column arrays with at most one scalar
     // per row. The field header's five nodes per column also fit this shape.
@@ -416,7 +416,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       // Inert inputs to the SAME Plan's native capture constructor. The Plan
       // prepares its Query once; this neither selects an acquisition nor
       // replaces the original Account gate with a row-backed declaration.
-      const physical = computePhysicalCapacity(profile.transportLimits);
+      const physical = computePhysicalCapacity(profile.transportLimits, moon);
       return Object.freeze({nativeSource: Object.freeze({sourceRef: profile.sourceRef,
         schema: profile.schema, table: profile.table, contracts: capacityContracts}),
       transferBytes: physical.transferBytes, executionBytes: physical.executionBytes});
@@ -457,7 +457,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
         requirement, profile.schema, profile.table, ...capacityContracts));
       const capacity = moon.clientProgramInstalledPendingDuckDBCaptureCapacity(pending);
       if (capacity === undefined) throw new TypeError('InstalledSourceCapacityUnavailable');
-      const physical = computePhysicalCapacity(profile.transportLimits);
+      const physical = computePhysicalCapacity(profile.transportLimits, moon);
       return Object.freeze({capacity, transferBytes: physical.transferBytes,
         executionBytes: physical.executionBytes});
     },

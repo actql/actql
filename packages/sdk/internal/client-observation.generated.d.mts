@@ -1,5 +1,6 @@
 // Authored types for the private linked MoonBit ABI.
 import type {RunObservationFailureExplanation, RunReference, RunState} from '../index.mjs';
+import type {WireControlCommand} from '@actql/client-wire';
 import type {ClientError} from './errors.mjs';
 
 type Operation = RunObservationFailureExplanation['operation'];
@@ -40,3 +41,9 @@ export function classifyHostHttpFailure(operation: string, status: number, candi
   Readonly<{kind: 'submissionUnknown' | 'ownedReadRefusal' | 'refused'; code: string}>;
 export function projectHostTraceHeaders(parent: unknown): Readonly<{traceparent: string}> | null;
 export function validHttpConnectionCredential(credential: unknown, connectionString: boolean): credential is string;
+
+export function prepareRunResumeCommand(ref: RunReference, operationId: unknown, expectedRevision: unknown,
+  until: unknown): WireControlCommand | null;
+export function resolveRunCancellationRevision(expectedRevision: unknown, validateReference: (revision: number) => boolean,
+  observeControl: () => Promise<RunState['control']>):
+  Promise<number | 'InvalidCancellationReference' | 'CancellationRevisionUnavailable'>;

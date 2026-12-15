@@ -65,6 +65,7 @@ declare module '*/adapters/host-node/embedded-local.mjs' {
 }
 
 declare module '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' {
+  export const duckdbNodeCapacityQuote: import('../../adapters/connectors/duckdb/node/physical-capacity.mjs').DuckDBCapacityRuntime['duckdbNodeCapacityQuote'];
   export function clientAdmitInstalledEffectRecipe(recipe: unknown, maximum: number, entryLimit: number,
     responseLimit: number, host: Readonly<{
       isProxy(value: unknown): boolean;
@@ -431,6 +432,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
 declare module '*_build/js/release/build/connectors/slack/host_node/host_node.js' {
   export function slackStartListRead(resource: string, maxPages: number, maxRows: number, pageSize: number): unknown;
   export const slackReadListPage: import('../../adapters/connectors/slack/site/slack-source-read.mjs').SlackListPageAdmission;
+  export function slackListPageRowCount(page: unknown): number;
   export function slackListRowsWire(page: unknown, names: readonly string[], maxBytes: number,
     maxNodes: number, maxDepth: number): unknown;
   export function slackListColumnNames(resource: string): unknown;
