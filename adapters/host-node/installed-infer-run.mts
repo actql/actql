@@ -209,6 +209,7 @@ type InferOriginalReadPorts = Readonly<{
 }>;
 type InstallMoon = Composed['moon'] & Compute['moon'] & PublicationExecution['moon'] &
   MemberPorts[0] & Readonly<{
+    clientNodeMatchesMockModelCapture(count: number, acquired: Acquired | undefined, managedRun: unknown): boolean;
     clientCreateNodeInferCleanup(): object;
     clientCreateNodeInferOriginalReadCleanup(hasPreparation: boolean): object;
     clientAbandonNodeInferOriginalReadScope(owner: object): void;
@@ -320,7 +321,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       selected.occurrence !== undefined && selected.components === undefined &&
       selected.serializationGraph === undefined && moon.clientProgramAcquisitionCount(preparedProgram) <= 1;
     if (selected.localMock || configuredModel) {
-      const sourceFree = moon.clientProgramAcquisitionCount(preparedProgram) === 0;
+      const sourceCount = moon.clientProgramAcquisitionCount(preparedProgram);
+      const sourceFree = sourceCount === 0;
       if (configuredModel) {
         if (originalPreparation !== undefined ||
             (sourceFree ? acquiredInfer !== undefined : acquiredInfer?.captured === undefined || preparationHolder === undefined) ||
@@ -331,14 +333,15 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         managedPublication = model.managed;
         originalPreparation = sourceFreeModelPreparation(moon, control, preparedProgram, plan, selected as ModelSelection,
           model as ModelMember & SourceLedgers, acquiredInfer) as OfferedOriginal;
-      } else if (sourceFree && originalPreparation === undefined &&
+      } else if (originalPreparation === undefined &&
           typeof prepareOriginalMockRun === 'function') {
         originalPreparation = prepareOriginalMockRun(preparedProgram, plan);
       }
       if (originalPreparation?.control !== control || originalPreparation.compiled !== plan.compiled ||
           originalPreparation.runDefinition !== plan.runDefinition ||
           (sourceFree ? acquiredInfer !== undefined || typeof originalPreparation.openSourceFreeHost !== 'function'
-            : configuredModel ? acquiredInfer?.captured === undefined : acquiredInfer?.sources?.length !== 2)) {
+            : configuredModel ? acquiredInfer?.captured === undefined
+            : !moon.clientNodeMatchesMockModelCapture(sourceCount, acquiredInfer, originalPreparation.managedPublication?.value))) {
         throw new TypeError('InvalidInstalledMockModelPreparation');
       }
       if (selected.localMock) managedPublication = originalPreparation.managedPublication;

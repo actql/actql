@@ -73,6 +73,17 @@ for (const [name, contents] of Object.entries(projectTemplateFiles('churn-risk-m
 }
 console.log(run(process.execPath, ['acceptance.mjs', 'initial']).trimEnd());
 console.log(run(process.execPath, ['acceptance.mjs', 'restart']).trimEnd());
+const modelProject = join(root, 'single-source-mock-model');
+for (const [name, contents] of Object.entries(projectTemplateFiles('churn-risk-mock'))) {
+  const path = join(modelProject, name);
+  await mkdir(dirname(path), {recursive: true});
+  await writeFile(path, contents, {flag: 'wx'});
+}
+const modelFixture = join(root, 'mock-single-source-infer.mjs');
+await copyFile(join(repository, 'scripts/fixtures/mock-single-source-infer.mjs'), modelFixture);
+for (const phase of ['adopt', 'check', 'submit', 'read']) {
+  console.log(run(process.execPath, [modelFixture, phase], modelProject).trimEnd());
+}
 for (const fixture of ['sealed-result-replay.mjs', 'packed-sealed-result-replay.mjs']) {
   await copyFile(join(repository, 'scripts', 'fixtures', fixture), join(root, fixture));
 }

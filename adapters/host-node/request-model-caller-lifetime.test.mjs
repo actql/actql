@@ -12,7 +12,8 @@ import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mj
 import {runInstalledComposedInfers} from './installed-composed-infer-run.mjs';
 import {sourceFreeModelPreparation, sourceFreeModelsPreparation} from './installed-infer-model-preparation.mjs';
 import {finishNodeInferOriginalReadScopes, retireNodeInferOriginalRead} from './infer-operation.mjs';
-import {clientNodeManagedRunInventory, clientNodeReuseManagedPlan, clientNodeRetainInstalledModelBudget, clientNodeRetireManagedComputePlan}
+import {clientNodeManagedRunInventory, clientNodeReuseManagedPlan, clientNodeRetainInstalledModelBudget,
+  clientNodeRetireManagedComputePlan, clientNodeSelectSingleModelQuerySource}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 // Run the original Local caller and cleanup with explicit Host/Core ports.
@@ -1014,7 +1015,7 @@ test('Source-free Model module retains the output required by its existing confi
     const moon = {
       clientProgramAcquisitionCount: value => {assert.strictEqual(value, prepared); return 0;},
       clientProgramPreparedComposedInferBounds: () => assert.fail('Keep the original selected bounds'),
-      clientNodeRetainInstalledModelBudget,
+      clientNodeRetainInstalledModelBudget, clientNodeSelectSingleModelQuerySource,
       clientProgramComposedInferRetainedLimits: value => {
         assert.strictEqual(value, bounds); return [1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n, 9n];
       },

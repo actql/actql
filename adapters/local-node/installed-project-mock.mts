@@ -547,7 +547,7 @@ export async function installPreparedProjectMockSources({moon, mockPreparation,
       ...(moon.clientProgramAcquisitionCount(prepared) === 0 ? {} : {openCapturedHost(captures: readonly SavedCapture[]) {
         sameRun(prepared);
         if (!run.requestOwned || run.effectful || run.retired || model.closed || !model.taken ||
-            model.hostAttempted || !Array.isArray(captures) || captures.length !== 2 ||
+            model.hostAttempted || !Array.isArray(captures) ||
             moon.clientProgramAcquisitionCount(prepared) !== captures.length ||
             typeof model.component?.bindOriginal !== 'function') fail('InstalledComposedInferHostUnavailable');
         model.hostAttempted = true;

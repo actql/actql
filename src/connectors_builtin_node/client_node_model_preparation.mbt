@@ -588,7 +588,8 @@ pub fn node_model_prepare_mock(
   retain : (NodeModelPreparationValue) -> Unit,
   prepare : (NodeModelPreparationValue) -> NodeModelPreparationValue,
 ) -> NodeModelPreparationValue {
-  if (acquisitions != 0 && acquisitions != 2) || !has_runtime {
+  if (acquisitions != 0 && acquisitions != 1 && acquisitions != 2) ||
+    !has_runtime {
     return model_preparation_error(
       "InstalledMockModelOperationalAdmissionUnavailable",
     )
@@ -607,6 +608,56 @@ pub fn node_model_prepare_mock(
     return model_preparation_error("ForeignInstalledModelPreparation")
   }
   prepare(plan)
+}
+
+///|
+#export_name("clientNodeSelectSingleModelQuerySource")
+pub fn node_model_select_single_query_source(
+  acquisitions : Int32,
+  model : NodeModelPreparationValue,
+  read : () -> NodeModelPreparationValue,
+  kind : (NodeModelPreparationValue) -> String,
+) -> NodeModelPreparationValue {
+  guard acquisitions == 1 else { return model_preparation_undefined() }
+  let source = read()
+  match kind(source) {
+    "query" => source
+    "whole-input" => {
+      let selection = model.field("selection")
+      guard selection.object_present() &&
+        selection.field("localMock").true_value() &&
+        model.field("serializationGraph").missing() else {
+        return model_preparation_error(
+          "InstalledModelSourcePreparationUnavailable",
+        )
+      }
+      model_preparation_undefined()
+    }
+    _ => model_preparation_error("InstalledModelSourcePreparationUnavailable")
+  }
+}
+
+///|
+#export_name("clientNodeMatchesMockModelCapture")
+pub fn node_model_matches_mock_capture(
+  acquisitions : Int32,
+  acquired : NodeModelPreparationValue,
+  managed_run : NodeModelPreparationValue,
+) -> Bool {
+  guard acquired.object_present() else { return false }
+  match acquisitions {
+    1 =>
+      !managed_run.missing() &&
+      acquired.field("managedRun").same(managed_run) &&
+      acquired.field("captured").object_present() &&
+      !acquired.field("ledger").missing() &&
+      acquired.field("sources").missing()
+    2 => {
+      let sources = acquired.field("sources")
+      sources.is_array() && sources.items().length() == 2
+    }
+    _ => false
+  }
 }
 
 ///|

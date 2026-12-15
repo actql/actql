@@ -6,7 +6,7 @@ import {createModelPreparationControls} from '../host-common/runtime-model-prepa
 import {openNodeComposedInferProvider} from './infer-operation.mjs';
 import {clientNodePrepareLiveModel, clientNodeSelectModelGroup,
   clientNodeValidateInstalledModelCaptureSource, clientNodeSelectInstalledModelCaptureModule,
-  clientNodeRetainInstalledModelBudget}
+  clientNodeRetainInstalledModelBudget, clientNodeSelectSingleModelQuerySource}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 // Actual Host constructor with explicit Core/current/installation ports.
@@ -118,7 +118,7 @@ function fixture({count = 0, timed = false, refuseCapture, expire = false, missi
   model.control = control;
   const moon = {
     clientNodeValidateInstalledModelCaptureSource, clientNodeSelectInstalledModelCaptureModule,
-    clientNodeRetainInstalledModelBudget,
+    clientNodeRetainInstalledModelBudget, clientNodeSelectSingleModelQuerySource,
     clientProgramComposedInferLocalProvider(actualOccurrence, _open, _issue, _retain, _cleanup, actualPrefix) {
       assert.strictEqual(actualOccurrence, occurrence); assert.strictEqual(actualPrefix, inputPrefix);
       calls.push('component provider');

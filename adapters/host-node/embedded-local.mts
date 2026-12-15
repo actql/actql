@@ -435,6 +435,8 @@ type RetainedModelCapacityRuntime = Readonly<{
 type MockModelPlanRuntime = ManagedRequirementsRuntime & RetainedModelCapacityRuntime &
   Parameters<typeof openNodeComposedInferProvider>[0]['moon'] & Readonly<{
   clientProgramRequestModelDirectSourceCoordinates?(parent: unknown, input: unknown): unknown;
+  clientNodeSelectSingleModelQuerySource(count: number, model: LocalModelPlan, select: () => unknown,
+    kind: (source: unknown) => string): unknown;
   clientNodeValidateInstalledModelCaptureSource(original: unknown, sourceRef: unknown, nativeAllowed: boolean,
     providerRequired: boolean, nativeAvailable: () => boolean): void;
   clientNodeSelectInstalledModelCaptureModule(originals: readonly MockModelSourceSelection[], grouped: boolean,
@@ -1574,7 +1576,15 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
   retainRequestModelBoundsAndBudget(moon, count, model);
   const physical = model.originalReadInstallation;
   current();
-  if (count === 1) {
+  const singleQuery = moon.clientNodeSelectSingleModelQuerySource(count, model, () => {
+    if (typeof moon.clientProgramSelectInstalledSourceInput !== 'function' ||
+        typeof moon.clientProgramSelectedSourceInputKind !== 'function' ||
+        typeof moon.clientProgramSelectedSourceInputRef !== 'function') {
+      throw clientOperationError('NodeManagedRunRuntimeUnavailable');
+    }
+    return checked(moon.clientProgramSelectInstalledSourceInput(run.prepared!, run.request, 0, 0));
+  }, source => moon.clientProgramSelectedSourceInputKind!(source));
+  if (singleQuery !== undefined) {
     const plain = model.serializationGraph === undefined;
     const construct = plain ? moon.clientProgramPrepareRequestModelProviderComponentCaptureModule
       : moon.clientProgramPrepareRequestModelProviderCaptureModule;
@@ -1588,16 +1598,7 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
           : 'prepareCheckedClientRequestModelProviderCaptureModule'] !== 'function') {
       throw clientOperationError('InstalledModelSourcePreparationUnavailable');
     }
-    if (typeof moon.clientProgramSelectInstalledSourceInput !== 'function' ||
-        typeof moon.clientProgramSelectedSourceInputKind !== 'function' ||
-        typeof moon.clientProgramSelectedSourceInputRef !== 'function') {
-      throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-    }
-    const selected = checked(moon.clientProgramSelectInstalledSourceInput(run.prepared!, run.request, 0, 0));
-    if (moon.clientProgramSelectedSourceInputKind(selected) !== 'query') {
-      throw clientOperationError('InstalledModelSourcePreparationUnavailable');
-    }
-    const sourceRef = moon.clientProgramSelectedSourceInputRef(selected);
+    const sourceRef = moon.clientProgramSelectedSourceInputRef!(singleQuery);
     if (typeof sourceRef !== 'string' || sourceRef.length === 0) {
       throw clientOperationError('InstalledModelSourcePreparationUnavailable');
     }
@@ -1678,7 +1679,7 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
       : model.control.prepareCheckedClientRequestNodeModelSourceFreePlan(parent, input,
         run.preparedSequences, run.request, model.compiled, model.runDefinition,
         model.occurrence, model.graph, model.selectedBounds, physical);
-  } else if (count === 1) {
+  } else if (singleQuery !== undefined) {
     const plain = model.serializationGraph === undefined;
     const {construct, args: captureArguments} = moon.clientNodeSelectInstalledModelCaptureModule(
       [run.modelSourceSelection!], false, plain, {
@@ -1752,7 +1753,7 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
     const sources = whole ? inventory! : readInstalledMockPreparation(originals!).sources;
     const construct = whole ? model.control.prepareCheckedClientRequestModelWholeInputsComponentCaptureModule
       : model.control.prepareCheckedClientRequestModelComponentCaptureModule;
-    if (sources.length !== 2 || model.selection?.graph !== model.graph || model.component !== undefined ||
+    if (sources.length !== count || model.selection?.graph !== model.graph || model.component !== undefined ||
         typeof moon[whole ? 'clientProgramPrepareRequestModelWholeInputsComponentCaptureModule'
           : 'clientProgramPrepareRequestModelComponentCaptureModule'] !== 'function' ||
         typeof construct !== 'function') {
