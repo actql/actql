@@ -627,6 +627,48 @@ pub fn client_run_node_effect_source_retirement_page(
 }
 
 ///|
+#export_name("clientDriveNodeEffectRetirementHoldings")
+pub fn client_drive_node_effect_retirement_holdings(
+  holdings : FixedArray[String],
+  validate_source : Bool,
+  retire : (String) -> @js_async.Promise[Unit],
+  report : (@node_journal.HostError) -> Unit,
+) -> @js_async.Promise[Unit] {
+  finish_node_lifecycle(() => {
+    let selected = if validate_source {
+      let eligible = []
+      if @node_journal.attempt(() => {
+          client_run_node_effect_source_retirement_page(
+            holdings,
+            holding => eligible.push(holding),
+            report,
+          )
+        })
+        is Err(cause) {
+        return Err(cause)
+      }
+      FixedArray::from_array(eligible)
+    } else {
+      holdings
+    }
+    let unavailable = node_publication_coded_error(
+      "EffectCaptureCleanupPending",
+    )
+    for holding in selected {
+      if @node_journal.await_action(
+          () => retire(holding),
+          cause => cause,
+          unavailable,
+        )
+        is Err(cause) {
+        return Err(cause)
+      }
+    }
+    Ok(())
+  })
+}
+
+///|
 priv struct NodeEffectSourceRetirementRun {
   original : @publication_host.ClientLocalSavedRunOriginal
   status : @publication_host.ClientEffectInputRetirementState
