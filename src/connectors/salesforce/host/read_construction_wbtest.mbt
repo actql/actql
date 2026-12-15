@@ -252,11 +252,56 @@ test "Salesforce Host keeps the broad read when the SourceView does not declare 
     ["Score__c"],
     100,
   ).unwrap()
-  let candidate = ("Score__c", @catalog.ExactIntComparison::Greater, 4)
+  let pipeline_source =
+    #|[
+    #|  {"values":{"schema":{"Score__c":{"type":"number","nullable":false}},"rows":[]},"as":"accounts"},
+    #|  {"filter":{"gt":[{"field":"Score__c"},{"literal":4}]}}
+    #|]
+  let tree = @decode.admit(
+    @source.parse_json(pipeline_source, {
+      max_input_bytes: 1024,
+      max_nodes: 100,
+      max_depth: 20,
+    }).unwrap(),
+    {
+      max_nodes: 100,
+      max_depth: 20,
+      max_string_bytes: 1024,
+      max_total_string_bytes: 1024,
+    },
+  ).unwrap()
+  let checked = @pipeline.check(tree, [], None, None, {
+    max_steps: 10,
+    max_work: 1000,
+    max_text_bytes: 1024,
+    max_nodes: 100,
+    max_tokens: 100,
+    max_depth: 20,
+  }).unwrap()
+  let prepared = @lower.prepare(checked, {
+    max_nodes: 100,
+    max_references: 100,
+    max_work: 1000,
+    max_identifier_bytes: 1024,
+  }).unwrap()
+  let bound = @lower.bind_parameters(
+    prepared,
+    None,
+    max_parameters=0,
+    max_name_bytes=0,
+  ).unwrap()
+  let candidate = @lower.lower_expression(bound, 1, 0, {
+    max_nodes: 100,
+    max_work: 1000,
+    max_depth: 20,
+    max_literal_nodes: 100,
+    max_literal_text_bytes: 1024,
+  }).unwrap()
+  assert_true(integer_comparison(candidate) is Some(("Score__c", Greater, 4)))
   assert_true(
     @catalog.with_exact_int_comparison(broad, "Score__c", Greater, 4) is Some(_),
   )
-  let plan = salesforce_provider_projection(broad, None, Some(candidate))
+  let plan = salesforce_provider_projection(broad, None, candidate)
   assert_true(physical_equal(plan, broad))
   assert_eq(@catalog.read_projection_soql(plan), "SELECT Score__c FROM Account")
   assert_false(@catalog.read_projection_has_prefilter(plan))
