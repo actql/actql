@@ -768,7 +768,7 @@ pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @
 
 pub fn client_node_query_debug_inspection(Bool, () -> Bool, () -> Bool, () -> Bool) -> NodeQueryDebugInspection
 
-pub fn client_node_query_explanation_extent(String, String?, String?, String?, String?, String?, String?) -> NodeQueryExplanationExtent
+pub fn client_node_query_explanation_extent(String, String?, String?, String?, String?, String?, String?, (String) -> Double) -> NodeQueryExplanationExtent
 
 pub fn client_node_query_metadata_current(NodeQueryMetadata, () -> Bool, () -> Bool) -> Bool
 
@@ -10663,6 +10663,7 @@ pub(all) struct NodeOrdinaryEffectPorts {
   prepare_model : (NodeEffectResumePrepared) -> Unit
   request_identity : (NodeEffectResumePrepared) -> NodeEffectResumeReference
   clock : () -> Double
+  format_timestamp : (Double) -> String
   issue : (NodeEffectResumePrepared, NodeEffectResumeReference, String, String) -> NodeEffectResumeReference
   has_model : (NodeEffectResumePrepared) -> Bool
   adopt_model : (NodeEffectResumeReference) -> NodeEffectResumeReference

@@ -4772,6 +4772,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       compiler_available: boolean; current(): boolean; compatible(prepared: object): boolean;
       assert_owned(prepared: object): void; prepare_model(prepared: object): void;
       request_identity(prepared: object): unknown; clock(): number;
+      format_timestamp(time: number): string;
       issue(prepared: object, identity: object, createdAt: string, expiresAt: string): unknown;
       has_model(prepared: object): boolean; adopt_model(issued: IssuedEffect): PreparedEffectFacts['modelCompiled'];
       issue_materials(facts: PreparedEffectFacts): PreparedOrdinaryEffect['firstWrite']['materials'];
@@ -4981,6 +4982,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         request_identity: prepared => moon.clientProgramEffectRequestIdentity(prepared,
           scope.authorityScopeCid, submission.requestId, moon.clientProgramSourceFreeInputIntentCid()),
         clock: Date.now,
+        format_timestamp: time => new Date(time).toISOString(),
         issue: (prepared, identity, createdAt, expiresAt) => effectCompiler!.issue(prepared, scope.namespaceId, identity, {
           createdAt, expiresAt, executionContextCid: authorizationContextCid, hostPolicyCid: authorizationContextCid,
         }, effectCompiler!.queryTimeRequired(prepared), () => effectCompiler!.compile(prepared)),
@@ -6119,8 +6121,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientProjectNodeQueryMetadata(saved: object, records: () => unknown, selectPlan: boolean, sample: false): QueryRunMetadata;
       clientProjectNodeQueryMetadata(saved: object, records: () => unknown, selectPlan: false, sample: true):
         Readonly<{definitionWire: string; programDefinitionCid: string; compiledPlanWire?: string; planViewWire?: string}> | undefined;
-      clientNodeQueryExplanationExtent(definition: string, compiled?: string, plan?: string, facts?: string, context?: string,
-        template?: string, attempts?: string): Readonly<{storedBytes: number; contextBytes: number; invocationTemplateBytes: number}>;
+      clientNodeQueryExplanationExtent(definition: string, compiled: string | undefined, plan: string | undefined,
+        facts: string | undefined, context: string | undefined, template: string | undefined, attempts: string | undefined,
+        measureWire: (wire: string) => number): Readonly<{storedBytes: number; contextBytes: number; invocationTemplateBytes: number}>;
     }>;
     function observeSelectedRun(ref: WireRunRef,
         request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true,
@@ -6410,7 +6413,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const {definitionWire, compiledPlanWire, planViewWire, factsWire, contextWire,
             invocationTemplateWire, executionAttemptsWire} = selected.original;
           return {...selected, ...queryRuntime.clientNodeQueryExplanationExtent(definitionWire, compiledPlanWire,
-            planViewWire, factsWire, contextWire, invocationTemplateWire, executionAttemptsWire)};
+            planViewWire, factsWire, contextWire, invocationTemplateWire, executionAttemptsWire,
+            wire => Buffer.byteLength(wire, 'utf8'))};
         },
         lookupOriginal: (_ref, {original}) => original,
         recheckOriginal(ref, extent, request) {
