@@ -75,6 +75,7 @@ pub fn Query::execute(Self) -> Result[Unit, NativeDuckDBIssue]
 pub fn Query::fields_json(Self) -> Result[String, NativeDuckDBIssue]
 pub fn Query::next(Self) -> Result[NativeDuckDBChunk?, NativeDuckDBIssue]
 pub fn Query::parameter_count(Self) -> Int32
+pub fn Query::reset_after_drain(Self) -> Result[Unit, NativeDuckDBIssue]
 
 // Type aliases
 

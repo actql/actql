@@ -156,12 +156,20 @@ fn node_description_issue(
 }
 
 ///|
+extern "js" fn node_description_policy(
+  policy : ExplorerHostValue,
+) -> @publication_host.ClientLocalNodeValuesInstalledPolicy = "policy => policy"
+
+///|
 /// One selected metadata read, the trusted clock write, then the existing
 /// Manifest grant use. The same journal owns all three scopes.
 #export_name("clientReadNodeValuesSdkResultDescription")
 pub fn client_read_node_values_sdk_result_description(
   store : @publication_host.ClientLocalPublicationStoreOriginal,
   journal : @node_journal.Journal,
+  installed_namespace : String,
+  installed_authority : String,
+  current_authority : () -> String,
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
@@ -170,7 +178,7 @@ pub fn client_read_node_values_sdk_result_description(
   purpose : String,
   attempt_id : String,
   format : String,
-  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  read_policy : () -> ExplorerHostValue,
   observe_account : () -> AuthorizationAccount,
   fund_body : (Int64) -> Bool,
   fund_submission : ClientNodeJournalDecodeFunding,
@@ -188,6 +196,16 @@ pub fn client_read_node_values_sdk_result_description(
   reply_nodes : Int32,
   reply_depth : Int32,
 ) -> Result[String, @node_journal.HostError] {
+  let unavailable = () => {
+    @node_journal.type_error("ClientNodeValuesDeliveryOriginalUnavailable")
+  }
+  guard namespace_id == installed_namespace &&
+    current_authority() == installed_authority else {
+    return Err(unavailable())
+  }
+  let offered = read_policy()
+  guard !explorer_missing(offered) else { return Err(unavailable()) }
+  let policy = node_description_policy(offered)
   let (_, _, named) = @publication_host.client_local_node_values_installed_control(
     policy,
   )

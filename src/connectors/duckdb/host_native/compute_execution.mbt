@@ -205,41 +205,108 @@ fn run_native_compute_command(
     Ok(value) => value
     Err(issue) => return Err(Runtime(issue))
   }
+  close_native_compute_command(
+    query,
+    execute_native_compute_command(query, parameters),
+  )
+}
+
+///|
+fn execute_native_compute_command(
+  query : @native_duckdb.Query,
+  parameters : Array[@duckdb.PhysicalParameter],
+) -> Result[Unit, NativeComputeExecutionIssue] {
   if query.parameter_count() != parameters.length() {
-    query.close() |> ignore
     return Err(ParameterCount)
   }
   for index, parameter in parameters {
     match bind_native_parameter(query, index, parameter) {
       Ok(_) => ()
-      Err(issue) => {
-        query.close() |> ignore
-        return Err(Parameter(issue))
-      }
+      Err(issue) => return Err(Parameter(issue))
     }
   }
   match query.execute() {
     Ok(_) => ()
-    Err(issue) => {
-      query.close() |> ignore
-      return Err(Runtime(issue))
-    }
+    Err(issue) => return Err(Runtime(issue))
   }
   let mut finished = false
   while !finished {
     match query.next() {
       Ok(Some(_)) => ()
       Ok(None) => finished = true
-      Err(issue) => {
-        query.close() |> ignore
-        return Err(Runtime(issue))
-      }
+      Err(issue) => return Err(Runtime(issue))
     }
   }
-  if !query.close() {
+  Ok(())
+}
+
+///|
+fn close_native_compute_command(
+  query : @native_duckdb.Query,
+  result : Result[Unit, NativeComputeExecutionIssue],
+) -> Result[Unit, NativeComputeExecutionIssue] {
+  let closed = query.close()
+  if result is Ok(_) && !closed {
     return Err(RuntimeState)
   }
-  Ok(())
+  result
+}
+
+///|
+priv struct NativeComputeInsert {
+  database : @native_duckdb.Database
+  sql : String
+  max_bytes : Int32
+  mut query : @native_duckdb.Query?
+}
+
+///|
+fn NativeComputeInsert::finish(
+  self : NativeComputeInsert,
+  result : Result[Unit, NativeComputeExecutionIssue],
+) -> Result[Unit, NativeComputeExecutionIssue] {
+  guard self.query is Some(query) else { return result }
+  self.query = None
+  close_native_compute_command(query, result)
+}
+
+///|
+fn NativeComputeInsert::execute(
+  self : NativeComputeInsert,
+  parameters : Array[@duckdb.PhysicalParameter],
+  another_full_batch : Bool,
+) -> Result[Unit, NativeComputeExecutionIssue] {
+  let query = match self.query {
+    Some(query) => query
+    None =>
+      match
+        self.database.prepare_stream_query(self.sql, 1, 1L, 1, self.max_bytes) {
+        Ok(query) => {
+          self.query = Some(query)
+          query
+        }
+        Err(issue) => return Err(Runtime(issue))
+      }
+  }
+  let executed = execute_native_compute_command(query, parameters)
+  if executed is Err(_) || !another_full_batch {
+    return self.finish(executed)
+  }
+  match query.reset_after_drain() {
+    Ok(_) => Ok(())
+    Err(issue) => self.finish(Err(Runtime(issue)))
+  }
+}
+
+///|
+fn with_native_compute_insert(
+  database : @native_duckdb.Database,
+  sql : String,
+  max_bytes : Int32,
+  body : (NativeComputeInsert) -> Result[Unit, NativeComputeExecutionIssue],
+) -> Result[Unit, NativeComputeExecutionIssue] {
+  let insert = { database, sql, max_bytes, query: None, }
+  insert.finish(body(insert))
 }
 
 ///|
@@ -271,38 +338,45 @@ fn execute_native_compute_import(
       database, owner, plan, source, max_bytes,
     )
   }
-  let mut row = 0
-  while row < plan.rows {
-    let remaining = plan.rows - row
-    let batch_rows = if remaining < plan.batch_rows {
-      plan.tail_rows
-    } else {
-      plan.batch_rows
-    }
-    if batch_rows < 1 {
-      return Err(RuntimeState)
-    }
-    let sql = if batch_rows == plan.batch_rows {
-      plan.batch_sql
-    } else {
-      plan.tail_sql
-    }
-    let parameters = []
-    for offset in 0..<batch_rows {
-      for column in 0..<plan.columns {
-        match
-          @duckdb.fixed_import_parameter(plan.imported, row + offset, column) {
-          Ok(parameter) => parameters.push(parameter)
-          Err(issue) => return Err(Query(Parameter(issue)))
+  with_native_compute_insert(database, plan.batch_sql, max_bytes, insert => {
+    let mut row = 0
+    while row < plan.rows {
+      let remaining = plan.rows - row
+      let batch_rows = if remaining < plan.batch_rows {
+        plan.tail_rows
+      } else {
+        plan.batch_rows
+      }
+      if batch_rows < 1 {
+        return Err(RuntimeState)
+      }
+      let parameters = []
+      for offset in 0..<batch_rows {
+        for column in 0..<plan.columns {
+          match
+            @duckdb.fixed_import_parameter(plan.imported, row + offset, column) {
+            Ok(parameter) => parameters.push(parameter)
+            Err(issue) => return Err(Query(Parameter(issue)))
+          }
         }
       }
+      let executed = if batch_rows == plan.batch_rows {
+        insert.execute(parameters, remaining - batch_rows >= plan.batch_rows)
+      } else {
+        run_native_compute_command(
+          database,
+          plan.tail_sql,
+          parameters,
+          max_bytes,
+        )
+      }
+      match executed {
+        Ok(_) => row += batch_rows
+        Err(issue) => return Err(issue)
+      }
     }
-    match run_native_compute_command(database, sql, parameters, max_bytes) {
-      Ok(_) => row += batch_rows
-      Err(issue) => return Err(issue)
-    }
-  }
-  Ok(())
+    Ok(())
+  })
 }
 
 ///|
@@ -415,62 +489,65 @@ fn execute_native_compute_retained_import(
     Ok(_) => ()
     Err(issue) => return Err(Compute(issue))
   }
-  let mut parameters : Array[@duckdb.PhysicalParameter] = []
-  let mut batch_rows = 0
-  match
-    read_native_retained_rows(source, plan.rows, Ref(false), _ => Ok(()), row => {
-      let values = match
-        @duckdb_compute.append_duckdb_compute_input_stream(
-          attempt,
-          plan.port,
-          row,
-          {
-            max_bytes: source.max_batch_bytes,
-            max_nodes: source.wire.max_nodes,
-            max_depth: source.wire.max_depth,
-            max_text_bytes: source.max_batch_bytes,
-          },
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Compute(issue))
-      }
-      if values.length() != plan.columns {
-        return Err(ParameterCount)
-      }
-      for value in values {
-        parameters.push(value)
-      }
-      batch_rows += 1
-      if batch_rows == plan.batch_rows {
-        match
-          run_native_compute_command(
-            database,
-            plan.batch_sql,
-            parameters,
-            max_bytes,
-          ) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
-        }
-        parameters = []
-        batch_rows = 0
-      }
-      Ok(())
-    }) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  if batch_rows > 0 {
+  with_native_compute_insert(database, plan.batch_sql, max_bytes, insert => {
+    let mut parameters : Array[@duckdb.PhysicalParameter] = []
+    let mut batch_rows = 0
+    let mut remaining = plan.rows
     match
-      run_native_compute_command(database, plan.tail_sql, parameters, max_bytes) {
+      read_native_retained_rows(source, plan.rows, Ref(false), _ => Ok(()), row => {
+        let values = match
+          @duckdb_compute.append_duckdb_compute_input_stream(
+            attempt,
+            plan.port,
+            row,
+            {
+              max_bytes: source.max_batch_bytes,
+              max_nodes: source.wire.max_nodes,
+              max_depth: source.wire.max_depth,
+              max_text_bytes: source.max_batch_bytes,
+            },
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(Compute(issue))
+        }
+        if values.length() != plan.columns {
+          return Err(ParameterCount)
+        }
+        for value in values {
+          parameters.push(value)
+        }
+        batch_rows += 1
+        remaining -= 1
+        if batch_rows == plan.batch_rows {
+          match insert.execute(parameters, remaining >= plan.batch_rows) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
+          }
+          parameters = []
+          batch_rows = 0
+        }
+        Ok(())
+      }) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
-  }
-  @duckdb_compute.finish_duckdb_compute_input_stream(attempt, plan.port).map_err(issue => {
-      Compute(issue)
-    },
-  )
+    if batch_rows > 0 {
+      match
+        run_native_compute_command(
+          database,
+          plan.tail_sql,
+          parameters,
+          max_bytes,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    @duckdb_compute.finish_duckdb_compute_input_stream(attempt, plan.port).map_err(issue => {
+        Compute(issue)
+      },
+    )
+  })
 }
 
 ///|
