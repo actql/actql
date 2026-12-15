@@ -1,20 +1,29 @@
-import {inferCleanupRuntime} from './fixtures/infer-cleanup-runtime.fixture.mjs';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import test from 'node:test';
-import {compileFunction} from 'node:vm';
-import {parse} from 'acorn';
-import {checked} from '../host-common/runtime-result.mjs';
+import {AsyncLocalStorage} from 'node:async_hooks';
+import test, {mock} from 'node:test';
+import {inferCleanupRuntime} from './fixtures/infer-cleanup-runtime.fixture.mjs';
 import {createInstalledRowSourcePreparation} from './installed-row-source-preparation.mjs';
 
-const source = readFileSync(new URL('./installed-infer-run.mjs', import.meta.url), 'utf8');
-const declaration = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
-  .map(node => node.declaration ?? node)
-  .find(node => node.type === 'FunctionDeclaration' && node.id.name === 'installNodeInferRun');
-assert(declaration);
-const load = compileFunction(`return (${source.slice(declaration.start, declaration.end)});`, [
-  'runtimeField', 'checked', 'acquiredEffectContinuation', 'openNodeInferOperation', 'openNodeInferCaptureCustody',
-]);
+const testPorts = new AsyncLocalStorage();
+for (const [file, operation] of [
+  ['acquired-effect-continuation', 'acquiredEffectContinuation'],
+  ['infer-operation', 'openNodeInferOperation'],
+  ['infer-capture-custody', 'openNodeInferCaptureCustody'],
+  ['installed-infer-model-preparation', 'sourceFreeModelPreparation'],
+]) {
+  const url = new URL(`./${file}.mjs`, import.meta.url).href;
+  const module = await import(url);
+  mock.module(url, {namedExports: {...module, [operation](...args) {
+    const port = testPorts.getStore()?.[operation] ?? module[operation];
+    return port(...args);
+  }}});
+}
+const {installNodeInferRun} = await import('./installed-infer-run.mjs');
+
+function runWithPorts(options, ports) {
+  const run = installNodeInferRun(options);
+  return input => testPorts.run(ports, () => run(input));
+}
 
 // These explicit ports execute the actual installed single-Unit connection.
 // They stop at restoreRead or its existing waiting Model boundary; no physical
@@ -144,22 +153,23 @@ function fixture({count = 1, coordinates = [[4, 6, 9]], missingClosure = false,
       return {status: 'waiting', preparedCallSet: {}};
     },
   };
-  const install = load((tuple, index) => tuple[index], checked, continuationPort, options => {
+  function openOperation(options) {
     assert(continueToModel); assert.strictEqual(options.restoredPreparation, read);
     assert.strictEqual(options.restoredInput.token, token); assert.equal(counters.authorized, count === 0 ? 0 : 1);
     assert.strictEqual(options.composedInput.prefix, prefix); assert.strictEqual(options.computeSuffix, suffix);
     assert.equal(events.filter(event => event === 'lower-original-segments').length, 1);
     kernelOpened = true;
     events.push('open-original-kernel'); options.retainOperation(operation); return operation;
-  }, options => {
+  }
+  function openCapture(options) {
     assert.strictEqual(options.operation, operation); assert.deepEqual(options.sourceEvidence, [evidence]);
     return {configureModelJournal() {}, custody: {
       async close() {events.push('close-capture'); captureClosed = ready.capture; return captureClosed;},
       async cleanup() {events.push('cleanup-capture'); captureClosed = ready.capture; return captureClosed;},
       cleanupPending: () => !captureClosed,
     }};
-  });
-  const run = install({moon: {
+  }
+  const run = runWithPorts({moon: {
     ...inferCleanupRuntime,
     clientProgramTaskCount: () => 1, clientProgramAcquisitionCount: () => count,
     clientProgramSelectSingleKeyedAcquisition: () => ({$tag: 1, _0: undefined}),
@@ -169,7 +179,7 @@ function fixture({count = 1, coordinates = [[4, 6, 9]], missingClosure = false,
       assert.strictEqual(actual, prepared); assert.strictEqual(actualOccurrence, occurrence);
       assert.equal(counters.restoredRead, 1, 'same retained Read precedes checked segment construction');
       events.push('lower-original-segments'); failAt('segments');
-      return {$tag: 1, _0: [prefix, suffix]};
+      return {$tag: 1, _0: {_0: prefix, _1: suffix}};
     },
     clientProgramRestoreSourceCapture() {assert.fail('no redundant Source capture');},
   }, core: {publicationControl: control}, selections: new Map([[prepared, selected]]), modelController,
@@ -187,7 +197,8 @@ function fixture({count = 1, coordinates = [[4, 6, 9]], missingClosure = false,
     },
     sourceAdapterFor(actual) {assert.strictEqual(actual, preparedSource); return missingAdapter ? undefined : adapter;},
     sourceAccessFor(actual) {assert.strictEqual(actual, preparedSource); return access;},
-  });
+  }, {acquiredEffectContinuation: continuationPort, openNodeInferOperation: openOperation,
+    openNodeInferCaptureCustody: openCapture});
   const options = {preparedProgram: prepared, plan, existingModel: record, submission,
     principalId: 'original-principal', signal: new AbortController().signal, assertCurrent,
     retainExecution(actual) {assert.equal(owner, undefined); owner = actual;},
@@ -212,12 +223,16 @@ test('source-free single-Unit recovery needs no Source continuation or extra inp
   assert.equal(await f.owner().cleanup(), true); assert.equal(f.counters.sourceClose, 0);
 });
 
-test('single-Unit recovery refuses absent original closure or invalid singleton coordinates before Source work', async () => {
+test('cold Model recovery rejects missing Source evidence or invalid coordinates before any retained read', async () => {
   for (const config of [{missingClosure: true}, {coordinates: []}, {coordinates: [[4, 6]]},
     {coordinates: [[4, -1, 9]]}, {coordinates: [[4, 6, 9], [5, 7, 10]]}, {count: 2}]) {
     const f = fixture(config); await assert.rejects(f.run(), /ModelSourceClosureCustodyUnavailable/);
-    assert.equal(f.counters.prepare, 0); assert.equal(f.counters.restoredRead, 0);
+    // Missing saved evidence is detected after constructing retained metadata.
+    // Invalid coordinates are refused before even that metadata preparation.
+    assert.equal(f.counters.prepare, config.missingClosure ? 1 : 0);
+    assert.equal(f.counters.authorized, 0); assert.equal(f.counters.restoredRead, 0);
     assert.equal(await f.owner().cleanup(), true);
+    assert.equal(f.counters.sourceClose, 0); assert.equal(f.counters.scope, 1);
   }
 });
 
@@ -227,7 +242,9 @@ test('failed Source preparation, foreign closure, and denied consumption keep th
     let caught = false;
     try {await f.run();} catch (actual) {caught = true; assert.strictEqual(actual, cause);}
     assert.equal(caught, true); assert.equal(f.counters.restoredRead, 0);
-    assert.equal(await f.owner().cleanup(), true); assert.equal(f.counters.sourceClose, 1);
+    assert.equal(await f.owner().cleanup(), true);
+    assert.equal(f.counters.sourceClose, phase === 'prepare' ? 0 : 1);
+    assert.equal(f.counters.scope, 1);
   }
 });
 
@@ -243,7 +260,8 @@ test('missing current adapter and current loss refuse before restoreRead and kee
     await assert.rejects(f.run(), config.missingAdapter ? /InstalledComposedInferSourceOwnerUnavailable/
       : cause => cause === f.currentFailure);
     assert.equal(f.counters.restoredRead, 0); assert.equal(await f.owner().cleanup(), true);
-    assert.equal(f.counters.sourceClose, 1);
+    assert.equal(f.counters.sourceClose, config.loseCurrentAt === 'beforeRead' ? 1 : 0);
+    assert.equal(f.counters.scope, 1);
   }
 });
 
@@ -352,13 +370,12 @@ function freshSingletonFixture(options = {}) {
     clientProgramInferPlanBoundary: () => [0],clientProgramResultCount: () => 1,clientProgramResultName: () => 'answer',
     clientProgramInstalledManagedRunModelInputPrefix(run, actual) {assert.equal(run,acquired.managedRun);assert.equal(actual,prepared);return {$tag:1,_0:prefix};},
   };
-  const install = compileFunction(`return (${source.slice(declaration.start,declaration.end)});`,[
-    'runtimeField','checked','sourceFreeModelPreparation','acquiredEffectContinuation','openNodeInferOperation','openNodeInferCaptureCustody',
-  ])((value,index) => value[index],checked,
-    (m,c,p,actualPlan,s,actualModel,a) => {
+  const ports = {
+    sourceFreeModelPreparation(m,c,p,actualPlan,s,actualModel,a) {
       assert.equal(m,moon);assert.equal(c,control);assert.equal(p,prepared);assert.equal(actualPlan,plan);
       assert.equal(s,selected);assert.equal(actualModel,model);assert.equal(a,acquired);return original;
-    }, options => {
+    },
+    acquiredEffectContinuation(options) {
       assert(owner,'retain existing cleanup before Source preparation');assert.equal(options.checkpoints,checkpoints);
       assert.equal(options.submission,submission);assert.equal(options.acquired.prepared,prepared);
       assert.equal(options.acquired.runDefinition,definition);assert.equal(options.restore,undefined);
@@ -376,19 +393,24 @@ function freshSingletonFixture(options = {}) {
         async close() {sourceClosed=true;events.push('close-source');},
         beforeRead() {assert.fail('no second Source authorization/read');},restore() {assert.fail('no replacement capture');},
       };
-    }, options => {
+    },
+    openNodeInferOperation(options) {
       assert.equal(options.originalPreparation,read);assert.equal(options.composedInput.prefix,prefix);
       assert.equal(options.composedInput.sources,sources);
       operation={bindRun(){},run:async()=>({status:'waiting',preparedCallSet:{}}),pendingSettlement(){},physicalStopped:()=>true};
       options.retainOperation(operation);return operation;
-    }, () => ({configureModelJournal(){},persistStoppedAttempts(){},custody:{close:async()=>true,cleanup:async()=>true,cleanupPending:()=>false}}));
-  const run=install({moon,core:{publicationControl:control},selections:new Map([[prepared,selected]]),checkpoints,
+    },
+    openNodeInferCaptureCustody() {
+      return {configureModelJournal(){},persistStoppedAttempts(){},custody:{close:async()=>true,cleanup:async()=>true,cleanupPending:()=>false}};
+    },
+  };
+  const run=runWithPorts({moon,core:{publicationControl:control},selections:new Map([[prepared,selected]]),checkpoints,
     prepareOriginalModelRun:()=>model,modelController:{discover:()=>[],release(){},unresolved:()=>false,
       async open(options) {
         controllerOptions.push(options);assert.equal(options.sourceContinuation,closure,'Persist exactly the original Source closure with Model input');
         return {observe(){},entry(){},authorize:async()=>waiting,close:async()=>true,cleanup:async()=>true,cleanupPending:()=>false};
       }},
-  });
+  }, ports);
   return {events,closure,controllerOptions,failure,waiting,owner:()=>owner,scopeClosed:()=>scopeClosed,
     run:()=>run({preparedProgram:prepared,plan,acquiredInfer:acquired,preparationHolder:{},submission,
       principalId:'original-principal',signal:new AbortController().signal,assertCurrent:current,
