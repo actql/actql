@@ -41,14 +41,16 @@ fn duckdb_dispatch_exclusions(
     return None
   }
   let excluded = []
-  for index in 0..<installed.sequences.length() {
-    if duckdb_dispatch_rejection(installed, index + 1) is Some(reason) {
+  let first = @strategy.captured_compute_first_task(installed.run)
+  let end = first + installed.sequences.length()
+  for task in first..<end {
+    if duckdb_dispatch_rejection(installed, task) is Some(reason) {
       if excluded.length() >= max_entries {
         return None
       }
       excluded.push(
         (
-          index + 1,
+          task,
           @connector.capability_description(installed.registration).name,
           reason,
         ),
@@ -56,13 +58,13 @@ fn duckdb_dispatch_exclusions(
     }
   }
   if duckdb_resident_estimates_installed(installed) {
-    for index in 0..<installed.sequences.length() {
-      if duckdb_dispatch_rejection(installed, index + 1, resident=true)
+    for task in first..<end {
+      if duckdb_dispatch_rejection(installed, task, resident=true)
         is Some(reason) {
         if excluded.length() >= max_entries {
           return None
         }
-        excluded.push((index + 1, "duckdb-resident", reason))
+        excluded.push((task, "duckdb-resident", reason))
       }
     }
   }
