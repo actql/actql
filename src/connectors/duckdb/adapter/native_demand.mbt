@@ -256,7 +256,11 @@ fn measure_native_demand_impl(
     }
     if receiving.scan.predicate_column is None {
       return finish_whole_read_demand(
-        receiving, validation.rows, native.rows, stream.demand_budget, physical,
+        receiving,
+        validation.rows,
+        native.rows,
+        stream.demand_budget,
+        physical,
       )
     }
     if stream.demand.rows != validation.rows {
@@ -279,7 +283,11 @@ fn measure_native_demand_impl(
   }
   guard receiving.scan.predicate_column is Some(column) else {
     return finish_whole_read_demand(
-      receiving, validation.rows, native.rows, budget, physical,
+      receiving,
+      validation.rows,
+      native.rows,
+      budget,
+      physical,
     )
   }
   let rhs = match query.parameter.value {
@@ -326,7 +334,7 @@ fn finish_whole_read_demand(
     return Err(InvalidResultCount)
   }
   finish_comparison_demand(
-    { rows: validation_rows, field_bytes: 0L, rhs_bytes: None, null_rows: 0 },
+    { rows: validation_rows, field_bytes: 0L, rhs_bytes: None, null_rows: 0, },
     result_rows,
     budget,
     physical,

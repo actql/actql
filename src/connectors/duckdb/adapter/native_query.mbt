@@ -188,7 +188,8 @@ fn compile_native_filter_select_base(
     return Err(UnsupportedShape)
   }
   let (comparison, parameter) = match @lower.expression_body(expression) {
-    Literal(value) if owned_prefix && pushdown is None &&
+    Literal(value) if owned_prefix &&
+      pushdown is None &&
       value.value is @admitted.Boolean(true) =>
       match prepare_physical_parameter(value) {
         Ok(parameter) => (None, parameter)

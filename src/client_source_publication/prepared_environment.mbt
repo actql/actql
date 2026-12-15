@@ -297,7 +297,10 @@ pub fn lower_prepared_published_query(
 ] {
   let context = match
     prepared_published_query_context(
-      prepared, environment, declarations, query_receipt_boundary~,
+      prepared,
+      environment,
+      declarations,
+      query_receipt_boundary~,
     ) {
     Err(issue) => return Err(issue)
     Ok(context) => context

@@ -129,7 +129,10 @@ pub fn prepare_client_source_computation(
           source_catalog,
         ) = source_result(
           @source_publication.bind_published_query_parts_with_catalog(
-            environment, publication, declarations, query_receipt_boundary=true,
+            environment,
+            publication,
+            declarations,
+            query_receipt_boundary=true,
           ).map_err(issue => ClientSourcePreparationIssue::Publication(issue)),
         )
         let lowered = source_result(

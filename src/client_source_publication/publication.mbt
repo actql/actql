@@ -65,7 +65,10 @@ pub fn bind_published_query_parts_with_catalog(
   PublicationIssue,
 ] {
   bind_published_query_parts_with_reader(
-    environment, publication, declarations, source_publication_cursor,
+    environment,
+    publication,
+    declarations,
+    source_publication_cursor,
     query_receipt_boundary~,
   )
 }
