@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {initialControlInputReader, initialControlPhaseEnvelope} from '../../scripts/client-bridge-mirrors.mjs';
+import {linkedStartupModule, requireLinkedStartupModule} from './fixtures/linked-startup-policy.fixture.mjs';
 import source from './source-managed-phase-envelope.cjs';
-import control from './initial-control-phase-envelope.cjs';
-import {snapshotInitialControlHostInput} from './initial-control-host-input.mjs';
+
+const control = requireLinkedStartupModule<typeof import('./initial-control-phase-envelope.cjs')>(initialControlPhaseEnvelope);
+const {snapshotInitialControlHostInput} = await import(
+  `data:text/javascript;base64,${linkedStartupModule(initialControlInputReader).toString('base64')}`
+) as typeof import('./initial-control-host-input.mjs');
 
 // Pure equation/finite-recipe checks only. Actual Root, same-Host Source
 // admission and all distinct physical external suppliers remain separate.
