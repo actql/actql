@@ -7908,6 +7908,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (!owned) release();
       }
     }
+    async function prepareKeyedModelRecovery(
+      preparedProgram: object, requestIdentity: InstalledInferPlan['requestIdentity'],
+    ): Promise<ContentKeyedSource> {
+      const acquisition = checked(moon.clientProgramSelectSingleKeyedAcquisition(preparedProgram));
+      if (acquisition === undefined) throw clientOperationError('InstalledCapturedContentRecoveryUnavailable');
+      const facts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(acquisition)) as readonly [string];
+      const adapter = installedSourceFor(sourceProfile, facts[0]);
+      const {sourceAccess} = adapter;
+      if (adapter.prepareKeyed === undefined || adapter.verifyKeyedRead === undefined ||
+          adapter.keyedRecoveryBinding === undefined || adapter.keyedLedgerCapacity === undefined) {
+        throw clientOperationError('InstalledCapturedContentRecoveryUnavailable');
+      }
+      const {prepared} = await adapter.prepareKeyed({preparedProgram, keyedAcquisition: acquisition, requestIdentity, sourceAccess});
+      return {adapter: adapter as ContentKeyedSource['adapter'], acquisition,
+        prepared: prepared as ContentKeyedSource['prepared'], sourceAccess};
+    }
     function confirmSerializedModelSource(ref: WireRunRef, checkedOwner: object, requestIdentity: unknown,
         current: () => boolean, funding: ReturnType<typeof bindNodeJournalReadFunding>
     ): NonNullable<Parameters<NonNullable<typeof runModel>>[0]['confirmSerializedSource']> {
@@ -8173,21 +8189,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   principalId: local.principal, signal: physical.signal, retainExecution: physical.retainExecution,
                   beginPhysicalWork: physical.beginPhysicalWork, submission, existingModel: fixed,
                   modelClaim: {...resume.claim, runId: receipt.run_id}, selectModelJournal, sourceCaptures,
-                  async prepareKeyedRecovery() {
-                    const acquisition = checked(moon.clientProgramSelectSingleKeyedAcquisition(prepared));
-                    if (acquisition === undefined) throw clientOperationError('InstalledCapturedContentRecoveryUnavailable');
-                    const facts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(acquisition)) as readonly [string];
-                    const adapter = installedSourceFor(sourceProfile, facts[0]);
-                    const {sourceAccess} = adapter;
-                    if (adapter.prepareKeyed === undefined || adapter.verifyKeyedRead === undefined ||
-                        adapter.keyedRecoveryBinding === undefined || adapter.keyedLedgerCapacity === undefined) {
-                      throw clientOperationError('InstalledCapturedContentRecoveryUnavailable');
-                    }
-                    const {prepared: lookup} = await adapter.prepareKeyed({preparedProgram: prepared,
-                      keyedAcquisition: acquisition, requestIdentity: plan!.requestIdentity, sourceAccess});
-                    return {adapter: adapter as ContentKeyedSource['adapter'], acquisition, prepared: lookup as
-                      ContentKeyedSource['prepared'], sourceAccess};
-                  },
+                  prepareKeyedRecovery: () => prepareKeyedModelRecovery(prepared, plan!.requestIdentity),
                   confirmSerializedSource: confirmSerializedModelSource(ref, prepared, plan!.requestIdentity, currentRun, directFund),
                   acceptedRetention: {dataPolicyCid, forPublication: () => retention}, completeModelPublication, assertCurrent});
                 approvedResumeRuntime.clientRecordNodeApprovedModelDispatch(flightState, result?.status);
@@ -8404,6 +8406,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 const result = await execute!({store: local.publisher.view, preparedProgram: prepared, plan: plan as InstalledInferPlan, principalId: local.principal,
                   signal: physical.signal, retainExecution: physical.retainExecution, beginPhysicalWork: physical.beginPhysicalWork,
                   submission, existingModel: first, selectModelJournal, sourceCaptures, assertCurrent, completeModelPublication,
+                  prepareKeyedRecovery: () => prepareKeyedModelRecovery(prepared, plan.requestIdentity),
                   confirmSerializedSource: confirmSerializedModelSource(ref, prepared, plan.requestIdentity, checkCurrent, fund),
                   acceptedRetention: {dataPolicyCid, forPublication: () => retention}});
                 stopped = undefined;

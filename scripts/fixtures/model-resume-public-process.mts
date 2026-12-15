@@ -20,6 +20,7 @@ import {inspect} from 'node:util';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {cancelPausedModelRun} from './model-custody-fixture.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
+import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
@@ -554,27 +555,9 @@ if (options.combined && phase === 'immediate-crash-saved') {
   // Use the real pre-captured SQLite call. The ordinary Host configuration
   // has no Checkpoint hooks. A composed Run only stops after its overrun
   // settlement, allowing the other scope to establish its durable originals.
-  const settledAttempts = new Set<unknown>();
-  DatabaseSync.prototype.exec = function(sql) {
-    const settlements = sql === 'COMMIT' &&
-      this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined
-      ? this.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_model_call_settlements'").all()
-      : [];
-    const settlement = settlements.find(row => !settledAttempts.has(row.record_key));
-    const outcome = originalSqliteExec.call(this, sql);
-    for (const row of settlements) settledAttempts.add(row.record_key);
-    if (settlement && (options.usageOverflowInput === undefined || calls().at(-1)?.text === options.usageOverflowInput)) {
-      const evidence = JSON.parse(Buffer.from(settlement.body as Uint8Array).toString('utf8'));
-      const storedRun = this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
-        .get(evidence.request_scope_cid);
-      assert.ok(storedRun);
-      const definition = JSON.parse(JSON.parse(Buffer.from(storedRun.body as Uint8Array).toString('utf8')).run_definition);
-      assert.equal(definition.run_definition_cid, evidence.run_definition_cid);
-      assert.equal(typeof definition.run_id, 'string');
-      crash('infer_model_settlement_committed', {attemptCid: settlement.record_key}, definition.run_id);
-    }
-    return outcome;
-  };
+  stopAfterCommittedModelSettlement({execute: originalSqliteExec,
+    accepts: () => options.usageOverflowInput === undefined || calls().at(-1)?.text === options.usageOverflowInput,
+    stop: crash});
 }
 function checkContendingProcess() {
   const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
