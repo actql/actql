@@ -15,8 +15,11 @@ test('whole Source capacity facade captures the original method and receiver wit
 });
 
 type InstalledComputeRun = {value?: unknown; prepared: object; failure?: unknown};
-const {clientNodePrepareManagedComputeWithInventory, clientNodeCloseManagedRunInventory} = await import(new URL(
+const {clientNodePrepareManagedComputeWithInventory, clientNodeCloseManagedRunInventory,
+  clientNodeRetireManagedComputeWithInventory} = await import(new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as {
+  clientNodeRetireManagedComputeWithInventory(record: object, runtime: object, prepared: object,
+    retire: (run: object, runs: object, live: object, original: {model: boolean; content: boolean}) => unknown): unknown;
   clientNodeCloseManagedRunInventory(record: object, ports: Readonly<{
     close_capture(resource: Readonly<{name: string}>): Promise<unknown>;
     close_content(resource: Readonly<{name: string}>): Promise<unknown>;
@@ -165,4 +168,35 @@ test('Compute shutdown preserves the original refusal and does not start later c
     ...ports, close_capture: async () => false,
   }), {code: 'EffectCaptureResourceCleanupPending'});
   assert.equal(live.size, 2);
+});
+
+test('Compute retirement checks all guards before marking and releases the original markers after refusal', () => {
+  const runtime = {}, prepared = {}, contentPreparation = {}, marker = new Error('original retirement failure');
+  const run: {runtime: object; prepared: object; preparationKind: string; contentPreparation: object;
+    retiringContent: boolean; retiringModel?: boolean} = {
+    runtime, prepared, preparationKind: 'model-plan', contentPreparation, retiringContent: true,
+  };
+  const computeRuns = new WeakMap([[prepared, run]]), computeLiveRuns = new Set([run]);
+  const record = {computeRuns, computeLiveRuns};
+  const unexpected = () => assert.fail('A pending retirement must not call physical cleanup');
+  assert.throws(() => clientNodeRetireManagedComputeWithInventory(record, runtime, prepared, unexpected),
+    {code: 'InstalledContentRunCleanupPending'});
+  assert.equal(Object.hasOwn(run, 'retiringModel'), false);
+
+  run.retiringContent = false;
+  assert.throws(() => clientNodeRetireManagedComputeWithInventory(record, runtime, prepared,
+    (original, runs, live, phase) => {
+      assert.strictEqual(original, run);
+      assert.strictEqual(runs, computeRuns);
+      assert.strictEqual(live, computeLiveRuns);
+      assert(phase.model && phase.content);
+      assert.equal(run.retiringModel, true);
+      assert.equal(run.retiringContent, true);
+      assert.throws(() => clientNodeRetireManagedComputeWithInventory(record, runtime, prepared, unexpected),
+        {code: 'InstalledModelCleanupPending'});
+      run.preparationKind = 'serialization-plan';
+      throw marker;
+    }), cause => cause === marker);
+  assert.equal(run.retiringModel, false);
+  assert.equal(run.retiringContent, false);
 });

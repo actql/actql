@@ -378,3 +378,116 @@ pub fn client_node_close_managed_run_inventory(
     }
   })
 }
+
+///|
+pub(all) struct NodeManagedComputeRetirementOriginal {
+  model : Bool
+  content : Bool
+  mock_source : Bool
+  effect : Bool
+  model_original : NodeManagedComputeOriginal
+  effect_value : NodeManagedComputeOriginal
+  effect_request : NodeManagedComputeOriginal
+  effect_original : NodeManagedComputeOriginal
+  effect_plan : NodeManagedComputeOriginal
+}
+
+///|
+extern "js" fn NodeManagedComputeOriginal::write_flag(
+  self : Self,
+  key : String,
+  value : Bool,
+) -> Unit = "(target, key, value) => { target[key] = value; }"
+
+///|
+extern "js" fn managed_compute_retirement_finally(
+  retire : () -> NodeManagedComputeOriginal,
+  finish : () -> Unit,
+) -> NodeManagedComputeOriginal = "(retire, finish) => { try { return retire(); } finally { finish(); } }"
+
+///|
+fn NodeManagedComputeRetirementOriginal::mark(
+  self : Self,
+  run : NodeManagedComputeOriginal,
+  active : Bool,
+) -> Unit {
+  if self.model {
+    run.write_flag("retiringModel", active)
+  }
+  if self.content {
+    run.write_flag("retiringContent", active)
+  }
+  if self.mock_source {
+    run.write_flag("retiringMockSources", active)
+  }
+  if self.effect {
+    run.write_flag("retiringEffect", active)
+  }
+}
+
+///|
+#export_name("clientNodeRetireManagedComputeWithInventory")
+pub fn client_node_retire_managed_compute_with_inventory(
+  record : NodeManagedComputeOriginal,
+  runtime : NodeManagedComputeOriginal,
+  prepared : NodeManagedComputeOriginal,
+  retire : (
+    NodeManagedComputeOriginal,
+    NodeManagedComputeOriginal,
+    NodeManagedComputeOriginal,
+    NodeManagedComputeRetirementOriginal,
+  ) -> NodeManagedComputeOriginal,
+) -> NodeManagedComputeOriginal {
+  let runs = record.field("computeRuns")
+  let live = record.field("computeLiveRuns")
+  if runs.nullish() {
+    return managed_compute_undefined()
+  }
+  let run = runs.lookup(prepared)
+  if run.missing() {
+    return managed_compute_undefined()
+  }
+  guard run.field("prepared").same(prepared) &&
+    run.field("runtime").same(runtime) else {
+    return managed_compute_refusal("ForeignInstalledComputeRun")
+  }
+  let kind = run.kind()
+  let content = kind == "serialization-plan" ||
+    kind == "keyed-content-plan" ||
+    (kind == "model-plan" && !run.field("contentPreparation").missing())
+  let model = kind == "model-plan"
+  let model_original = run.field("model")
+  let mock_source = !run.field("mockSourceReads").missing()
+  let effect = kind == "effect-plan"
+  let original = {
+    model,
+    content,
+    mock_source,
+    effect,
+    model_original,
+    effect_value: run.field("value"),
+    effect_request: run.field("request"),
+    effect_original: run.field("original"),
+    effect_plan: run.field("operationPlan"),
+  }
+  // Check every existing reentry guard before changing any marker.
+  if model && run.field("retiringModel").truthy() {
+    return managed_compute_refusal("InstalledModelCleanupPending")
+  }
+  if content && run.field("retiringContent").truthy() {
+    return managed_compute_refusal("InstalledContentRunCleanupPending")
+  }
+  if mock_source && run.field("retiringMockSources").truthy() {
+    return managed_compute_refusal("InstalledMockSourceCleanupPending")
+  }
+  if effect && run.field("retiringEffect").truthy() {
+    return managed_compute_refusal("InstalledEffectRunCleanupPending")
+  }
+  original.mark(run, true)
+  managed_compute_retirement_finally(() => retire(run, runs, live, original), () => {
+    original.mark(run, false)
+  })
+}
+
+///|
+extern "js" fn managed_compute_undefined() -> NodeManagedComputeOriginal = "() => undefined"

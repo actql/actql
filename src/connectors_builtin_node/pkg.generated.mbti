@@ -776,6 +776,8 @@ pub fn client_node_retained_source_approval_current(@sqlite_scope.SqliteRecordLo
 
 pub fn client_node_retained_submission_attempt_action(Bool, () -> Bool) -> String
 
+pub fn client_node_retire_managed_compute_with_inventory(NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, (NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeRetirementOriginal) -> NodeManagedComputeOriginal) -> NodeManagedComputeOriginal
+
 pub fn client_node_root_file_metadata_version(Int64, Int64, Int64) -> String
 
 pub fn client_node_run_decider_subject(@run_publication_host.ClientRequestIdentity, String, String, String) -> String raise @encode_core.EncodeFailure
@@ -10574,6 +10576,18 @@ pub(all) struct NodeManagedComputePreparationPorts {
   assert_current : () -> Unit
   check : (NodeManagedComputeOriginal, NodeManagedComputeOriginal) -> Unit
   prepare : (NodeManagedComputeOriginal) -> NodeManagedComputeOriginal
+}
+
+pub(all) struct NodeManagedComputeRetirementOriginal {
+  model : Bool
+  content : Bool
+  mock_source : Bool
+  effect : Bool
+  model_original : NodeManagedComputeOriginal
+  effect_value : NodeManagedComputeOriginal
+  effect_request : NodeManagedComputeOriginal
+  effect_original : NodeManagedComputeOriginal
+  effect_plan : NodeManagedComputeOriginal
 }
 
 pub(all) struct NodeManagedComputeShutdownPorts {

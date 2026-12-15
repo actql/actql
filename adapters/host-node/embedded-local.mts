@@ -10316,31 +10316,30 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       });
     },
     retireManagedComputeRun(prepared: object) {
-      const runs = record.computeRuns, liveRuns = record.computeLiveRuns;
-      const run = runs?.get(prepared);
-      if (run === undefined) return;
-      if (run.prepared !== prepared || run.runtime !== moon) {
-        throw clientOperationError('ForeignInstalledComputeRun');
-      }
-      // This private operation is called by the complete dispatch retirement
-      // predicate, not by a terminal result projection or handler completion.
-      const contentRetirement = run.preparationKind === 'serialization-plan' || run.preparationKind === 'keyed-content-plan' ||
-        run.preparationKind === 'model-plan' && run.contentPreparation !== undefined;
-      const modelRetirement = run.preparationKind === 'model-plan';
-      const modelOriginal = run.model as LocalModelPlan | undefined;
-      const mockSourceRetirement = run.mockSourceReads !== undefined;
-      const effectRetirement = run.preparationKind === 'effect-plan';
-      const effectValue = run.value, effectRequest = run.request, effectOriginal = run.original,
-        effectPlan = run.operationPlan;
-      if (modelRetirement && run.retiringModel) throw clientOperationError('InstalledModelCleanupPending');
-      if (contentRetirement && run.retiringContent) throw clientOperationError('InstalledContentRunCleanupPending');
-      if (mockSourceRetirement && run.retiringMockSources) throw clientOperationError('InstalledMockSourceCleanupPending');
-      if (effectRetirement && run.retiringEffect) throw clientOperationError('InstalledEffectRunCleanupPending');
-      if (modelRetirement) run.retiringModel = true;
-      if (contentRetirement) run.retiringContent = true;
-      if (mockSourceRetirement) run.retiringMockSources = true;
-      if (effectRetirement) run.retiringEffect = true;
-      try {
+      if (moon === undefined) return;
+      type RetirementOriginal = Readonly<{
+        model: boolean; content: boolean; mock_source: boolean; effect: boolean;
+        model_original: LocalModelPlan | undefined;
+        effect_value: EmbeddedComputeRun['value'];
+        effect_request: EmbeddedComputeRun['request'];
+        effect_original: EmbeddedComputeRun['original'];
+        effect_plan: EmbeddedComputeRun['operationPlan'];
+      }>;
+      const compute = moon as BootstrapRuntime & Readonly<{
+        clientNodeRetireManagedComputeWithInventory(record: EmbeddedPreparationRecord, runtime: BootstrapRuntime,
+          prepared: object, retire: (run: EmbeddedComputeRun, runs: NonNullable<EmbeddedPreparationRecord['computeRuns']>,
+            liveRuns: EmbeddedPreparationRecord['computeLiveRuns'], original: RetirementOriginal) =>
+              (() => void) | undefined): (() => void) | undefined;
+      }>;
+      // The complete dispatch retirement predicate owns entry into this
+      // operation. Keep its original Run throughout physical child cleanup.
+      return compute.clientNodeRetireManagedComputeWithInventory(record, moon, prepared, retire);
+      function retire(run: EmbeddedComputeRun, runs: NonNullable<EmbeddedPreparationRecord['computeRuns']>,
+          liveRuns: EmbeddedPreparationRecord['computeLiveRuns'], {
+            content: contentRetirement, model: modelRetirement, mock_source: mockSourceRetirement, effect: effectRetirement,
+            model_original: modelOriginal, effect_value: effectValue, effect_request: effectRequest,
+            effect_original: effectOriginal, effect_plan: effectPlan,
+          }: RetirementOriginal) {
         if (run.selecting) throw clientOperationError('InstalledEffectPlanSelectionPending');
         returnManagedCaptureInventory(run);
         if (['serialization-plan', 'keyed-content-plan'].includes(run.preparationKind!) && run.value === undefined) {
@@ -10449,7 +10448,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           try {checked(Reflect.apply(run.retire!,run.runtime,[run.value]));}
           catch (cause) {
             const severed = effectRetirement
-              ? moon.clientProgramInstalledPreparationPayloadSevered(effectValue,effectRequest)
+              ? compute.clientProgramInstalledPreparationPayloadSevered(effectValue,effectRequest)
               : run.runtime.clientProgramInstalledPreparationPayloadSevered(run.value,run.request);
             if (severed!==true) throw cause;
           }
@@ -10534,11 +10533,6 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         record.computeRuns!.delete(prepared);
         record.computeLiveRuns!.delete(run);
         for (const key of Object.keys(run)) (run as Record<string, unknown>)[key] = undefined;
-      } finally {
-        if (modelRetirement) run.retiringModel = false;
-        if (contentRetirement) run.retiringContent = false;
-        if (mockSourceRetirement) run.retiringMockSources = false;
-        if (effectRetirement) run.retiringEffect = false;
       }
     },
     assertUnadmittedSourceRequest(runtime: PreparationRuntime, prepared: object, request: object) {
