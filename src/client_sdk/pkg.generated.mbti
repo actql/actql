@@ -9,6 +9,8 @@ import {
 // Values
 pub fn classify_host_http_failure(String, Int32, String?) -> HostHttpFailure
 
+pub fn client_cancellation_revision(Double) -> Int32?
+
 pub fn control_response_wire_limit() -> Int32
 
 pub fn count_control_response_bytes(Double, Double, Double) -> Double?
@@ -20,6 +22,8 @@ pub fn host_http_traceparent(String, String, Double) -> String?
 pub fn host_operation_is_submission(String) -> Bool
 
 pub fn make_wait_request(RunReference, @json.Json, @json.Json) -> Result[RunObservationRequest, WaitRequestIssue]
+
+pub fn prepare_client_resume_command(@json.Json, String, Double, String) -> String?
 
 pub fn resource_response_wire_limit(Int32) -> Int32
 

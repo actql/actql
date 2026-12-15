@@ -582,9 +582,13 @@ pub fn client_cancellation_journal_row_body(ClientCancellationJournalEncoding) -
 
 pub fn client_cancellation_lookup_wire(ClientCancellationJournalEncoding) -> String?
 
+pub fn client_cancellation_observation_fields(@json.Json, @json.Json, String, ClientCancellationJournalEncoding?) -> Map[String, @json.Json]
+
 pub fn client_cancellation_pending_effect_target(ClientLocalSavedRunOriginal, ClientRunCancellationAction) -> (String, String, String, String)?
 
 pub fn[E] client_cancellation_rejection_wire(ClientCancellationIdentity, String, ClientCancellationJournalOperationIssue[E]) -> String?
+
+pub fn client_cancellation_unknown_lookup_wire(String, String, String, String, Int32) -> String
 
 pub fn client_captured_content_candidate(ClientCapturedContent) -> @run_publication.CapturedContentReference
 
