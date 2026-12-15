@@ -2,10 +2,12 @@ import {createOrdinarySourceModelMaterials} from './ordinary-source-model-materi
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
 import {configuration} from '../../scripts/fixtures/installed-infer-fixture.mjs';
+import {runtimeField, runtimeOptionalField} from '../host-common/compiler-binding.generated.mjs';
+import {clientNodePrepareDurableModelBinding, clientNodeSelectMockModelRoute}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {readInstalledModelExecution, readInstalledModelDependencies,
-  admitInstalledModelProviderBinding,
+  admitInstalledModelProviderBinding, installedModelRequestPorts,
   consumeInstalledModelPreparationRefusal} from './installed-model.mjs';
 
 // Actual exported readers with explicit native/current reservation ports.
@@ -257,23 +259,6 @@ test('native metadata rejection cannot certify custom element reads or replaced 
   } finally {Object.defineProperty(Array.prototype, 'find', original);}
 });
 
-const hostSource = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-const hostTree = parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'});
-let mockGraph;
-const bindingCallbacks = [];
-const walk = node => {
-  if (!node || typeof node !== 'object') return;
-  if (node.type === 'VariableDeclarator' && node.id.name === 'graph' &&
-      node.init?.type === 'ConditionalExpression' &&
-      node.init.alternate?.callee?.name === 'checked' &&
-      node.init.alternate.arguments[0]?.callee?.property?.name === 'clientProgramInstalledComposedInferPlanGraph') mockGraph = node.init;
-  if (node.type === 'CallExpression' && node.callee.name === 'admitInstalledModelProviderBinding') bindingCallbacks.push(node.arguments[3]);
-  for (const child of Object.values(node)) if (Array.isArray(child)) child.forEach(walk);
-  else if (child && typeof child === 'object') walk(child);
-};
-walk(hostTree);
-assert(mockGraph && bindingCallbacks.length === 2);
-
 // Use the imported Request manager with explicit constructor ports. The
 // native debit and Host caller are independently covered by the public tests.
 function effectMaterialCaller({foreignBorrow = false, refuse = false, replaceAfter = false} = {}) {
@@ -317,17 +302,25 @@ function effectMaterialCaller({foreignBorrow = false, refuse = false, replaceAft
       assert.equal(this, preparation); assert.equal(runtime, moon); assert.equal(p, prepared);
       return manager.prepareModelBinding(prepared, request, ...args);
     },
-    prepareManagedModelGraph(runtime, p, occurrence, execution) {
+    prepareManagedModelGraph(runtime, p, occurrence, execution, serialization) {
       assert.equal(this, preparation); assert.equal(runtime, moon); assert.equal(p, prepared);
-      assert(occurrence && execution); events.push(['graph']); return graph;
+      events.push(['graph', occurrence, execution, serialization]); return graph;
     },
   };
-  const select = (node, extra = {}) => Function('preparation', 'moon', 'preparedProgram', 'prepareSubmit', 'effectful', ...Object.keys(extra),
-    `return (${hostSource.slice(node.start, node.end)});`)(preparation, moon, prepared,
-    {kindOf: p => {assert.equal(p, prepared); return 'effectful';}}, true, ...Object.values(extra));
-  return {prepared, evidence, graph, state, moon, events, select, nativeCalls: () => nativeCalls,
+  const bindingOriginals = {installationRevision: {wire: '{"installation":1}', cid: 'installation'},
+    configurationContract: {wire: '{"contract":2}', cid: 'contract'}, configuration: {wire: '{"configuration":3}', cid: 'configuration'}};
+  Object.assign(moon, {
+    clientProgramModelProviderBinding() {assert.fail('unbacked legacy issuer');},
+    strategyRunEvidenceJson(value) {
+      assert.equal(value, evidence);
+      return JSON.stringify({provider_id: events.at(-1)[1], self_cid: 'binding',
+        installation_revision_cid: 'installation', configuration_contract_cid: 'contract', configuration_cid: 'configuration'});
+    },
+    strategyRunEvidenceIdentity(value) {assert.equal(value, evidence); return 'binding';},
+  });
+  return {prepared, evidence, graph, state, moon, events, nativeCalls: () => nativeCalls,
     beforeRead: (count, wireAt, containers) => manager.prepareModelMaterials(prepared, request, count, wireAt, containers),
-    bindingCallbacks: bindingCallbacks.map(node => select(node))};
+    bindingOriginals, ports: installedModelRequestPorts(moon, prepared, preparation)};
 }
 
 test('Effect Model reserves execution and dependency materials through its same Request before readers', () => {
@@ -363,27 +356,32 @@ test('Effect Model reserves execution and dependency materials through its same 
   assert.equal(f.nativeCalls(), 2);
 });
 
-test('Effect Model actual Mock and physical binding callbacks retain only the same backed issuer result', () => {
-  for (let index = 0; index < bindingCallbacks.length; index++) {
-    const f = effectMaterialCaller();
-    const originals = {installationRevision: {wire: '{"installation":1}', cid: 'installation'},
-      configurationContract: {wire: '{"contract":2}', cid: 'contract'}, configuration: {wire: '{"configuration":3}', cid: 'configuration'}};
-    Object.assign(f.moon, {
-      clientProgramModelProviderBinding() {assert.fail('unbacked legacy issuer');},
-      strategyRunEvidenceJson(value) {assert.equal(value, f.evidence); return JSON.stringify({provider_id: 'mock', self_cid: 'binding',
-        installation_revision_cid: 'installation', configuration_contract_cid: 'contract', configuration_cid: 'configuration'});},
-      strategyRunEvidenceIdentity(value) {assert.equal(value, f.evidence); return 'binding';},
-    });
-    const actual = admitInstalledModelProviderBinding(f.moon, 'mock', {bindingOriginals: originals}, f.bindingCallbacks[index]);
-    assert.equal(actual.value, f.evidence); assert.equal(f.state.modelProviderBinding, f.evidence);
-    assert.deepEqual(f.events, [['binding', 'mock', '{"installation":1}', '{"contract":2}', '{"configuration":3}']]);
-    assert.equal(f.nativeCalls(), 1);
-    if (index === 0) {
-      f.moon.clientProgramInstalledComposedInferPlanGraph = () => assert.fail('unbacked Mock Graph issuer');
-      assert.equal(f.select(mockGraph, {occurrence: {}, execution: {}, serializationGraph: undefined}), f.graph);
-      assert.deepEqual(f.events.at(-1), ['graph']);
-    }
+test('Effect Model Mock and physical binding each retain one backed issuer result', () => {
+  const mock = effectMaterialCaller(), physical = effectMaterialCaller();
+  const mockBinding = mock.ports.bindMock(mock.bindingOriginals);
+  const physicalBinding = clientNodePrepareDurableModelBinding(true,
+    () => physical.ports.bindPhysical('physical', {bindingOriginals: physical.bindingOriginals}));
+  for (const [fixture, binding, provider] of [[mock, mockBinding, 'mock'], [physical, physicalBinding, 'physical']]) {
+    assert.equal(binding.value, fixture.evidence);
+    assert.equal(fixture.state.modelProviderBinding, fixture.evidence);
+    assert.deepEqual(fixture.events, [['binding', provider, '{"installation":1}', '{"contract":2}', '{"configuration":3}']]);
+    assert.equal(fixture.nativeCalls(), 1);
   }
+  assert.equal(mock.nativeCalls() + physical.nativeCalls(), 2);
+});
+
+test('Effect Model Mock route uses the graph from its same funded Request', () => {
+  const f = effectMaterialCaller();
+  const occurrence = {}, execution = {}, prefix = {}, suffix = {};
+  const route = clientNodeSelectMockModelRoute(occurrence, undefined, undefined, true, true, true,
+    () => false, () => assert.fail('no serialization'), () => ({_0: prefix, _1: suffix}),
+    runtimeField, runtimeOptionalField, serialization => f.ports.graph(occurrence, execution, serialization),
+    () => assert.fail('unbacked Mock Graph issuer'));
+  assert.equal(route.graph, f.graph);
+  assert.equal(route.serializationGraph, undefined);
+  assert.equal(route.computePrefix, prefix);
+  assert.equal(route.computeSuffix, suffix);
+  assert.deepEqual(f.events, [['graph', occurrence, execution, undefined]]);
 });
 
 test('Effect Model actual material caller preserves failed undefined and foreign or changed original custody', () => {
@@ -399,7 +397,7 @@ test('Effect Model actual material caller preserves failed undefined and foreign
   assert.throws(() => foreign.beforeRead(1, () => assert.fail('foreign reader'), 1), {code: 'ForeignInstalledSourceProducer'});
   assert.equal(foreign.nativeCalls(), 0);
   const changed = effectMaterialCaller({replaceAfter: true});
-  assert.throws(() => changed.bindingCallbacks[0]('mock', '{}', '{}', '{}'), {code: 'ForeignInstalledSourceProducer'});
+  assert.throws(() => changed.ports.bindMock(changed.bindingOriginals), {code: 'ForeignInstalledSourceProducer'});
   assert.equal(changed.state.modelProviderBinding, changed.evidence);
   assert.equal(changed.state.preparationFailed, true);
   assert.equal(changed.nativeCalls(), 1);

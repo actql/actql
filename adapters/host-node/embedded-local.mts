@@ -859,7 +859,7 @@ import {installNodeClientProgramPreparation, retainPreparedSubmissionFailure} fr
 import {sourceAliasPublication, sourceAliasPublicationOriginal,
   retireSourceAliasPublicationOriginal} from './source-alias-publication.mjs';
 import {installedModelEnvironment, readInstalledModelExecution, consumeInstalledModelPreparationRefusal,
-  readInstalledModelDependencies, admitInstalledModelProviderBinding, installedModelDispatchReady} from
+  readInstalledModelDependencies, admitInstalledModelProviderBinding, installedModelDispatchReady, installedModelRequestPorts} from
   './installed-model.mjs';
 import {loadInstalledProjectConfiguration, installedProjectOriginalsForRuntime,
   retireInstalledProjectConfiguration}
@@ -3639,6 +3639,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       () => runtimeField(moon.clientProgramInferOccurrenceCoordinates(occurrence), 2) as number | undefined);
     return modelPreparation.clientNodeWithModelStep(selectedStep, selectedStep => {
       if (preparation === undefined) throw clientOperationError('NodeManagedRunCompilationUnavailable');
+      const requestModel = installedModelRequestPorts(moon, preparedProgram, preparation);
       const requestModelMaterials: Parameters<typeof readInstalledModelExecution>[4] = (count, wireAt, containers) =>
         preparation.prepareManagedModelMaterials(moon, preparedProgram, count, wireAt, containers);
       let execution;
@@ -3722,15 +3723,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             : moon.clientProgramPrepareComposedInferSegments)(preparedProgram,
               occurrence, registry, values, fragment, ordered)),
           runtimeField, runtimeOptionalField,
-          serialization => preparation.prepareManagedModelGraph(moon, preparedProgram, occurrence, execution, serialization),
+          serialization => requestModel.graph(occurrence, execution, serialization),
           () => checked(moon.clientProgramInstalledComposedInferPlanGraph(occurrence, execution)));
         const observeAccount = () => observeInstalledAccount(moon, authorization, accountConstruction);
         const account = observeAccount();
-        const providerBinding = admitInstalledModelProviderBinding(moon, 'mock', {
-          bindingOriginals: mockModels.providerBindingOriginalsForRuntime(moon)},
-        preparation !== undefined
-          ? (providerId, installation, contract, configuration) => preparation.prepareManagedModelBinding(
-            moon, preparedProgram, providerId, installation, contract, configuration) : undefined);
+        const providerBinding = requestModel.bindMock(mockModels.providerBindingOriginalsForRuntime(moon));
         const selection: EmbeddedInferMember = Object.freeze({localMock: true, originalMockInstallation,
           step: selectedStep as number, sourceCoordinates, occurrence, ...route,
           provider: moon.clientProgramAdmittedModelProvider(admittedProvider, execution),
@@ -3841,10 +3838,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         at('provider_binding');
         const providerId = moon.clientProgramInferProviderId(execution);
         const providerBinding = modelPreparation.clientNodePrepareDurableModelBinding(durableModel,
-          () => admitInstalledModelProviderBinding(moon, providerId, physical,
-            preparation !== undefined
-              ? (id, installation, contract, configuration) => preparation.prepareManagedModelBinding(
-                moon, preparedProgram, id, installation, contract, configuration) : undefined));
+          () => requestModel.bindPhysical(providerId, physical));
         const selection: EmbeddedInferMember = Object.freeze({step, graph, computeSuffix, serializationGraph, selectedBounds, sourceCoordinates,
           physicalOriginal: physical,
           deferredRestoredSegments,
