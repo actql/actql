@@ -15,6 +15,8 @@ import {relationPrefix, sampleIdentityVectors} from './fixtures/relation-sample-
 const schemaName = (name: string) => 'validWire' + name.split('_')
   .map(part => part[0].toUpperCase() + part.slice(1)).join('') + 'Shape';
 const hash = (body: unknown) => `sha256:${createHash('sha256').update(canonicalText(body)).digest('hex')}`;
+const originalStaticExplanationSchemaCid = 'sha256:8e4b03ac25f7e1457d676d66caf56ece97fdbad1a3dd78d09552f3bc0e4a73a2';
+const originalExecutionAttemptSchemaCid = 'sha256:5b4d78340033c8ee0542bb1d67b846a766fc126ae010be18de0f38e2bc95e946';
 function validateShape(name: string, value: unknown) {
   const validate = (wire as Record<string, unknown>)[schemaName(name)];
   assert.ok(typeof validate === 'function', name);
@@ -114,6 +116,32 @@ test('Run Explanation binds bounded byte estimates and logical steps to a Local 
   assert.ok(wire.validWireRunExplanationViewShape({...unprojectedRunExplanation, execution_attempts: [attempt]}));
 });
 
+test('pushdown is optional in both explanations and does not enter structural Facts', () => {
+  const registry = buildControlRegistry();
+  for (const [name, previous] of [
+    ['static_explanation_view', originalStaticExplanationSchemaCid],
+    ['run_execution_attempt', originalExecutionAttemptSchemaCid],
+  ] as const) {
+    const original = structuredClone(registry.schemas[name]) as {properties: Record<string, unknown>};
+    assert.deepEqual(original.properties.source_pushdown, {
+      type: 'array', minItems: 0, items: {$ref: '#/schemas/source_pushdown_step'},
+    });
+    delete original.properties.source_pushdown;
+    assert.equal(hash(original), previous);
+  }
+  const step = {step_id: explanationFacts.steps[0].step_id, operation: 'filter'} as const;
+  const exact = {...step, decision: 'exact'};
+  const prefilter = {...step, decision: 'prefilter', reason: 'host_rechecks'};
+  const residual = {...step, decision: 'residual', reason: 'semantic_mismatch'};
+  for (const item of [exact, prefilter, residual]) assert.ok(validateShape('source_pushdown_step', item));
+  for (const item of [
+    {...exact, reason: 'host_rechecks'}, {...step, decision: 'residual'}, {...prefilter, reason: 'semantic_mismatch'},
+    {...residual, predicate: 'salary > 10'}, {...residual, sql: 'WHERE salary > 10'},
+  ]) assert.equal(validateShape('source_pushdown_step', item), false);
+  verifyIdentity(explanationBody, explanationCid);
+  assert.equal(wire.validWireExplanationFactsShape({...explanationFacts, source_pushdown: [exact]}), false);
+});
+
 test('interactive registry preserves identity domains and logical operators', () => {
   const registry = buildControlRegistry();
   assert.ok(registry.errors.includes('ControlRevisionExhausted'));
@@ -209,6 +237,7 @@ test('private Relation Sample seals preserve the current public schema and ident
   const remainingSchemas = {...registry.schema_cids};
   const remainingDomains = {...registry.identity_domains};
   for (const name of runExecutionSchemaNames) delete remainingSchemas[name];
+  delete remainingSchemas.source_pushdown_step;
   for (const {name, body, cid: expected} of sampleIdentityVectors) {
     verifyIdentity(body, expected);
     assert.ok(registry.schema_cids[name]);
@@ -227,6 +256,7 @@ test('private Relation Sample seals preserve the current public schema and ident
   assert.equal(remainingSchemas.run_view, 'sha256:daf99c1333c71d5369c71b9581aaefb894e3d71806def43f6da2db4c76094c15');
   assert.equal(remainingSchemas.plan_view, 'sha256:96c085e289c370c4156cd5668fc8755512324923e45482b29db84f5a2626bd8a');
   assert.equal(hash({...remainingSchemas,
+    static_explanation_view: originalStaticExplanationSchemaCid,
     run_explanation_view: originalRunExplanationSchemaCid,
     run_plan_view: originalRunPlanSchemaCid,
     plan_view: 'sha256:51856c457b3eae9724d9626319ad865f38baee748f341f179d3575b2558c5bf4',

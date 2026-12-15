@@ -91,7 +91,9 @@ test('versioned static Explanation composes the existing closed schema families'
   const publicPins = Object.fromEntries(Object.entries(registry.schema_cids)
     .filter(([name]) => !privateSampleEvidenceNames.includes(name) && !runExecutionSchemaNames.some(added => added === name)));
   const {static_explanation_view: added, run_explanation_context_view: saved,
-    explanation_context: contextPin, explanation_expression_node: expressionPin, ...originalPins} = publicPins;
+    explanation_context: contextPin, explanation_expression_node: expressionPin,
+    source_pushdown_step: pushdownPin, ...originalPins} = publicPins;
+  assert.equal(pushdownPin, 'sha256:e190938f647457836caa744f91d3106edaf74f22e2b1d4ca09efae71715f18c6');
   assert.equal(contextPin, 'sha256:146f86ffe25bc0026368ee0a9d5a3ae03b7f3652de281c5534a95496c615b2fb');
   assert.equal(expressionPin, 'sha256:94384e11128cb1984bad30bd7f3a8867ab73cdfce8a18ded1dd17e4f0cdc00bd');
   assert.match(added, /^sha256:[0-9a-f]{64}$/u);

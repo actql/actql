@@ -45,7 +45,7 @@ pub fn start_captured_file_locator(
         )
       InputCapture(input) =>
         @execution.supplied_relation_read_same_binding(read, input.read)
-      OrderedSourceCapture(_, _) => false
+      OrderedSourceCapture(_, _, _) => false
     }) ||
     !@value.reference_available(resource) ||
     version.is_empty() ||

@@ -43,7 +43,8 @@ struct CapturedDAG {
   mut managed_identity_policy_sealed : Bool
   managed_selections : Array[@connector.CapabilityRegistration?]
   managed_strategy_revisions : Array[StrategyRevision?]
-  mut record_managed_strategy : ((CapturedDAG, Int32, StrategyRevision) -> Result[
+  mut ordered_source_attempt : (Int32, @query.CapturedInputSource)?
+  mut record_managed_strategy : ((CapturedDAG, Int32, CapturedExecutionDecision) -> Result[
     Unit,
     RunIssue,
   ])?
@@ -240,6 +241,7 @@ pub fn open_source_inputs_dag(
     return Err(ForeignCapture)
   }
   let completed_sources = []
+  let mut ordered_source = None
   for source in sources {
     if @query.captured_source_ordered_result(source) is Some(result) {
       guard !graph_program_has_effects(graph) &&
@@ -249,6 +251,7 @@ pub fn open_source_inputs_dag(
         return Err(ForeignCapture)
       }
       completed_sources.push((task, output))
+      ordered_source = Some((task, result))
     }
   }
   open_checked_dag(
@@ -258,7 +261,10 @@ pub fn open_source_inputs_dag(
     [],
     supplied_reads=reads,
     retained_source_tasks=completed_sources,
-  )
+  ).map(run => {
+    run.ordered_source_attempt = ordered_source
+    run
+  })
 }
 
 ///|
@@ -1222,6 +1228,7 @@ fn open_checked_dag(
     managed_identity_policy_sealed: false,
     managed_selections: Array::make(count, None),
     managed_strategy_revisions: Array::make(count, None),
+    ordered_source_attempt: None,
     record_managed_strategy: None,
     activation_required: false,
     activation: Unarmed,

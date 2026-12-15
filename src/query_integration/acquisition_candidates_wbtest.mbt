@@ -192,6 +192,31 @@ test "common acquisition comparison preserves provider binding and unknown costs
   assert_true(
     @planning.acquisition_choice_payload(sole, unknown_binding) is Some(_),
   )
+  // Alternatives for one installation keep their own identities. Complete
+  // estimates take precedence; an unknown estimate leaves the installed order
+  // in charge without reading the Source to resolve the estimate.
+  for
+    (alternative, expected, other) in [
+      (equal, broad_binding, equal_binding),
+      (unknown, unknown_binding, broad_binding),
+    ] {
+    guard @planning.plan_named_acquisition(
+        registry,
+        requirement,
+        [broad, alternative],
+        ["ordinary", "delegated"],
+        ["ordinary", "delegated"],
+        Some(["delegated", "ordinary"]),
+        100,
+      ).unwrap()
+      is Proposed(choice) else {
+      abort("expected a proposal for the installed reader")
+    }
+    assert_true(
+      @planning.acquisition_choice_payload(choice, expected) is Some(_),
+    )
+    assert_true(@planning.acquisition_choice_payload(choice, other) is None)
+  }
   let foreign_registry = @connector.prepare_capability_registry(
     [{ name: "duckdb", acquisition: true, fixed_compute: true, effect: false, }],
     1,
