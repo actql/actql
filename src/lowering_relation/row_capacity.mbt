@@ -42,10 +42,12 @@ pub fn node_row_count_bound(
     is Some(bounds) else {
     return None
   }
-  if meter_unbounded_inner_join && node_meters_inner_join_output(node) {
-    if bounds.first == 0 || bounds.second == 0 {
-      return Some(0)
-    }
+  // An empty or singleton side cannot amplify the other input. Keep that
+  // geometric proof available to every downstream step.
+  if meter_unbounded_inner_join &&
+    node_meters_inner_join_output(node) &&
+    bounds.first > 1 &&
+    bounds.second > 1 {
     return None
   }
   node_row_count_bound_from_inputs(node, bounds)
