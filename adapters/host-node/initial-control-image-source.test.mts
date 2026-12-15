@@ -6,7 +6,9 @@ import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {runInNewContext} from 'node:vm';
-import implementation from './initial-control-image-source.cjs';
+import type implementation from './initial-control-image-source.cjs';
+import {initialControlImageReader} from '../../scripts/client-bridge-mirrors.mjs';
+import {linkedStartupModule} from './fixtures/linked-startup-policy.fixture.mjs';
 import type {TestContext} from 'node:test';
 
 type ImageSyscalls = {
@@ -27,27 +29,30 @@ type ImageFailure = NodeJS.ErrnoException & {
 };
 
 const require = createRequire(import.meta.url);
-const source = fs.readFileSync(new URL('./initial-control-image-source.cjs', import.meta.url), 'utf8');
+const source = linkedStartupModule(initialControlImageReader);
 const fact = (bytes: Buffer) => ({bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex')});
 function fixture(t: TestContext, bytes = Buffer.from('export const original = "independent image";\n')) {
   const directory = fs.mkdtempSync(join(tmpdir(), 'actql-initial-control-source-'));
   t.after(() => fs.rmSync(directory, {recursive: true}));
   const path = join(directory, 'original.mjs');
   fs.writeFileSync(path, bytes);
-  return {directory, path, bytes, expected: fact(bytes)};
+  const implementationPath = join(directory, 'initial-control-image-source.cjs');
+  fs.writeFileSync(implementationPath, source);
+  const {captureInitialControlImageSource: capture} = require(implementationPath) as typeof implementation;
+  return {directory, path, bytes, expected: fact(bytes), capture};
 }
 function controlled(nativeFs: ImageSyscalls) {
   // This private primitive and explicit syscall controls do not create the
   // actual preload, operational admission, Host or a physical funding issuer.
   const module: {exports: Partial<typeof implementation>} = {exports: {}};
-  runInNewContext(source, {module, require(name: string) { return name === 'node:fs' ? nativeFs : require(name); }});
+  runInNewContext(source.toString('utf8'), {module, require(name: string) { return name === 'node:fs' ? nativeFs : require(name); }});
   return module.exports.captureInitialControlImageSource!;
 }
 
 test('same-FD bounded image capture retains exact immutable UTF8 Source without issuing authority', t => {
   const text = '\ufeffexport const original = "opaque 日本語";\n' + '// original\n'.repeat(12000);
   const f = fixture(t, Buffer.from(text));
-  const value = implementation.captureInitialControlImageSource(f.path, f.expected);
+  const value = f.capture(f.path, f.expected);
   assert.equal(value.source, text);
   assert.equal(value.bytes, f.bytes.length);
   assert.equal(value.sha256, f.expected.sha256);
@@ -86,6 +91,22 @@ test('foreign size or digest never returns Source and closes the same original d
   assert.equal(closes, 2);
 });
 
+test('short reads advance only by the observed bytes and an early EOF refuses the image', t => {
+  const f = fixture(t, Buffer.from('1234567'));
+  const reads: [number, number][] = [];
+  let earlyEof = false;
+  const capture = controlled({...fs, readSync(fd, buffer, offset, length, position) {
+    reads.push([offset, length]);
+    return earlyEof && offset === 3 ? 0 : fs.readSync(fd, buffer, offset, Math.min(length, 3), position);
+  }});
+  assert.equal(capture(f.path, f.expected).source, '1234567');
+  assert.deepEqual(reads, [[0, 7], [3, 4], [6, 1], [0, 1]]);
+  reads.length = 0;
+  earlyEof = true;
+  assert.throws(() => capture(f.path, f.expected), {code: 'InitialControlImageChanged'});
+  assert.deepEqual(reads, [[0, 7], [3, 4]]);
+});
+
 test('growth is detected by the one-byte lookahead without reading the expanded image', t => {
   const f = fixture(t);
   let reads = 0, requested = 0;
@@ -110,14 +131,14 @@ test('changed same-FD identity observation and invalid UTF8 refuse instead of no
   assert.throws(() => capture(f.path, f.expected), {code: 'InitialControlImageChanged'});
   const malformed = Buffer.from([0x65, 0x78, 0xff]);
   fs.writeFileSync(f.path, malformed);
-  assert.throws(() => implementation.captureInitialControlImageSource(f.path, fact(malformed)),
+  assert.throws(() => f.capture(f.path, fact(malformed)),
     {code: 'ERR_ENCODING_INVALID_ENCODED_DATA'});
 });
 
 test('a symbolic-link final component cannot supply an original image', t => {
   const f = fixture(t), link = join(f.directory, 'aliased.mjs');
   fs.symlinkSync(f.path, link);
-  assert.throws(() => implementation.captureInitialControlImageSource(link, f.expected),
+  assert.throws(() => f.capture(link, f.expected),
     (error: NodeJS.ErrnoException) => error.code === 'ELOOP' || error.code === 'EMLINK');
 });
 

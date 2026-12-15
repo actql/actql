@@ -91,7 +91,7 @@ const packages: Record<string, FixturePackage> = {
       'connectors/github/host_node', 'connectors/gmail/host_node',
       'connectors/hubspot/host_node', 'connectors/notion/host_node',
       'connectors/salesforce/host_node', 'connectors/sheets/host_node',
-      'connectors/slack/host_node'],
+      'connectors/slack/host_node', 'initial_control_bootstrap'],
     destination: 'packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
     stale: 'StaleLocalNodeAsset'},
   sdk: {builder: 'build-sdk-package', args: [], sources: ['client_sdk/export'],
@@ -513,8 +513,8 @@ test('a new Host manifest drives both the actual build command and copied runtim
   const {result, calls, directory} = run(t, ['local-node'], {additionalProvider: true});
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(calls[2].args, ['build', '--target', 'js', '--release',
-    ...packages['local-node'].sources.map(source => `src/${source}`),
-    'src/connectors/third/host_node']);
+    ...packages['local-node'].sources.slice(0, -1).map(source => `src/${source}`),
+    'src/connectors/third/host_node', 'src/initial_control_bootstrap']);
   assert.match(readFileSync(join(directory,
     'packages/local-node/_build/js/release/build/connectors/third/host_node/host_node.js'),
   'utf8'), /independent-provider-fixture/);

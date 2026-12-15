@@ -749,7 +749,6 @@ async function openOriginalLocalPublicationStore(
     verifyObject,
     observeTrustedClock: trustedClock.observeTrustedClock,
     sampleTrustedClock: trustedClock.sampleTrustedClock,
-    readClockObservation: trustedClock.readClockObservation,
     readSemanticBytes,
     readPrivateEvidence,
     readModelRawResponseDescriptor,

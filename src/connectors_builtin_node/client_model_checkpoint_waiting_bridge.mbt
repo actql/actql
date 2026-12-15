@@ -771,6 +771,13 @@ pub fn client_close_node_waiting_checkpoint(
                   pair.1,
                   checkpoint.artifact.checkpoint.kind ==
                   @checkpoint.ModelInvocation,
+                  if !run.cancellation_requested() &&
+                    @checkpoint.checkpoint_expired_at(checkpoint.artifact, at) ==
+                    Ok(true) {
+                    Some(checkpoint.artifact)
+                  } else {
+                    None
+                  },
                 )
               })
             })
@@ -783,12 +790,22 @@ pub fn client_close_node_waiting_checkpoint(
     .map_err(cause => Loan(cause))
     .bind(value => value)
   selected.bind(expiry => {
-    guard expiry is Some((plan, pending, closed_model)) else {
+    guard expiry is Some((plan, pending, closed_model, expired_review)) else {
       return Ok((false, false))
     }
     @node_journal.attempt(() => {
       let outcome = journal.commit_run_write(
-        _ => Some(plan),
+        rows => {
+          Some(
+            match expired_review {
+              Some(checkpoint) =>
+                retire_expired_node_checkpoint_review(
+                  rows, checkpoint, plan, access,
+                )
+              None => plan
+            },
+          )
+        },
         () => access.assert_current(),
         retire=Some(pending),
       )

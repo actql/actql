@@ -937,9 +937,26 @@ for (const transport of ['local', 'https']) {
 
   test(`public Model ${transport}: expired Checkpoint cannot cause a provider send after restart`, async t => {
     const f = await fixture(t, {transport, checkpointTtlMs: 1000});
-    const waiting = f.phase('wait');
-    await pause(1100);
-    const replay = f.phase('probe');
+    const waiting = f.phase('wait', {checkpointNowMs: Date.now()});
+    const {checkpointCid, checkpointId} = waiting.summary;
+    const retainedReview = () => {
+      const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+      try {
+        const ciphertext = database.prepare(`SELECT length(body) AS bytes FROM actql_records
+          WHERE namespace = 'effect_review_custody' AND record_key = ?`).get(checkpointCid);
+        const capacity = database.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects FROM actql_capacity
+          WHERE namespace = 'publication_payload' AND reservation_key = ?`).get('effect-review:' + checkpointCid);
+        const marker = database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
+          WHERE namespace = 'expired_checkpoint_review' AND record_key = ?`).get(checkpointCid);
+        return {ciphertext, capacity, marker};
+      } finally {database.close();}
+    };
+    const before = retainedReview();
+    assert.ok(before.ciphertext.bytes > 0);
+    assert.deepEqual({...before.capacity}, {bytes: before.ciphertext.bytes, objects: 1});
+    assert.equal(before.marker, undefined);
+    const checkpointNowMs = Date.parse(waiting.summary.expiresAt) + 1;
+    const replay = f.phase('probe-expired-review', {checkpointNowMs});
     assertSameRun(waiting, replay);
     assert.equal(replay.status, 'cancelled');
     assertSends(f, []);
@@ -952,6 +969,10 @@ for (const transport of ['local', 'https']) {
     assert.equal(closed.pending, 0);
     assert.equal(closed.entries, 0);
     assert.equal(closed.resumeIntent, null);
+    const after = retainedReview();
+    assert.equal(after.ciphertext, undefined);
+    assert.equal(after.capacity, undefined);
+    assert.deepEqual({...after.marker}, {revision: 0, body: 'expired\n' + checkpointId});
   });
 
   test(`public Model ${transport}: approving an old provider scope never authorizes a replacement binding`, async t => {

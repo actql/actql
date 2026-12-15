@@ -18,6 +18,7 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {inspect} from 'node:util';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {mock} from 'node:test';
 import {cancelPausedModelRun} from './model-custody-fixture.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
@@ -28,7 +29,7 @@ type FixtureArguments = {
   root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   projectFiles?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
-  checkpointTtlMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
+  checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
@@ -74,6 +75,10 @@ type TelemetryContext = {context: typeof import('@opentelemetry/api').context;
   manager: import('@opentelemetry/api').ContextManager; parent: import('@opentelemetry/api').Context};
 
 const options = JSON.parse(readFileSync(0, 'utf8')) as FixtureArguments;
+const wallClockNow = Date.now.bind(Date);
+if (options.checkpointNowMs !== undefined) {
+  mock.timers.enable({apis: ['Date'], now: options.checkpointNowMs});
+}
 let sourceCaptureFilesOpened = 0;
 const modelEvidenceOpenNames: string[] = [];
 const probeLegacySourceRead = options.phase === 'legacy-source-read';
@@ -788,7 +793,7 @@ async function assertSeparateReviewDisclosure(summary: CheckpointSummary) {
     await assert.rejects(metadata.reviewCheckpoint(summary), {code: 'CheckpointReviewDenied'});
   } finally { await metadata.close(); }
 }
-const deadline = Date.now() + 20_000;
+const deadline = wallClockNow() + 20_000;
 async function until<T>(check: () => T | Promise<T>, {allowFailed = false} = {}): Promise<NonNullable<T>> {
   do {
     const value = await check();
@@ -797,7 +802,7 @@ async function until<T>(check: () => T | Promise<T>, {allowFailed = false} = {})
       throw new Error(`Unexpected failed Run: ${JSON.stringify(observations)}`);
     }
     await new Promise(resolve => setTimeout(resolve, 20));
-  } while (Date.now() < deadline);
+  } while (wallClockNow() < deadline);
   throw new Error(`PublicModelBoundaryTimeout: ${JSON.stringify(observations.slice(-12))}`);
 }
 async function unknownRunRetained() {
@@ -1026,6 +1031,20 @@ const execute = async () => { try {
     const after = await selected.status();
     assert.deepEqual(after.control, before.control);
     output({ref, before: before.status, after: after.status, attempts});
+    return;
+  }
+  if (phase === 'probe-expired-review') {
+    const saved = await client!.attach(read<RunReference>('run.json'));
+    const summary = read<CheckpointSummary>('model_invocation-summary.json');
+    const state = await until(async () => {
+      const observed = await saved.status();
+      return observed.status === 'cancelled' ? observed : undefined;
+    });
+    const refusal = (code: string, httpStatus: number) => transport === 'https' ? {code, status: httpStatus} : {code};
+    await assert.rejects(client!.reviewCheckpoint(summary), refusal('CheckpointReviewUnavailable', 410));
+    await assert.rejects(client!.reviewCheckpoint('sha256:' + 'f'.repeat(64)), refusal('CheckpointReviewDenied', 403));
+    await assertSeparateReviewDisclosure(summary);
+    output({runId: state.run_id, status: state.status});
     return;
   }
   if (phase === 'probe-expired-source-model-approval') {

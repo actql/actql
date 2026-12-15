@@ -15,12 +15,13 @@ priv enum ServicePhase {
 struct NodeStartup {
   mut journal : ServicePhase
   mut mock_model : ServicePhase
+  mut host_preparation : HostPreparationPhase
 }
 
 ///|
 #export_name("create_node_startup")
 pub fn create_node_startup() -> NodeStartup {
-  { journal: Absent, mock_model: Absent, }
+  { journal: Absent, mock_model: Absent, host_preparation: AwaitingInput, }
 }
 
 ///|

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import module from './initial-control-phase-envelope.cjs';
+import {initialControlPhaseEnvelope} from '../../scripts/client-bridge-mirrors.mjs';
+import {requireLinkedStartupModule} from './fixtures/linked-startup-policy.fixture.mjs';
+
+const module = requireLinkedStartupModule<typeof import('./initial-control-phase-envelope.cjs')>(initialControlPhaseEnvelope);
 
 const original = Object.freeze({node: process.versions.node, v8: process.versions.v8,
   openssl: process.versions.openssl, platform: process.platform, arch: process.arch,
@@ -187,8 +190,10 @@ test('manifest alternatives charge the larger exact representation once, not raw
   const selected = inspect(value, 1024);
   assert.equal(selected.images, 1); assert.equal(selected.sourceBytes, 256);
   assert.equal(value.images[0].bytes, 128);
-  value.images[0].npmRelease!.bytes = 64 * 1024 ** 2 + 1;
-  assert.throws(() => inspect(value, 1024), unavailable);
+  for (const bytes of [-1, Infinity, 64 * 1024 ** 2 + 1]) {
+    value.images[0].npmRelease!.bytes = bytes;
+    assert.throws(() => inspect(value, 1024), unavailable);
+  }
   value.images[0] = {...file('original.cjs', 128), npmRelease: {bytes: 256}};
   assert.throws(() => inspect(value, 1024), unavailable);
 });

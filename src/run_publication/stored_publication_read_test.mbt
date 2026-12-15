@@ -563,7 +563,10 @@ test "deep and wide stored Capture construction refuses a one-byte short reserva
     fields.push("\"k" + key.to_string() + "\":0")
   }
   let wide = "{" + fields.join(",") + ",\"z\":" + deep + "}"
-  for value in [deep, wide] {
+  let long_array = "{\"label\":\"数値\",\"values\":[" +
+    "1,".repeat(10000) +
+    "1]}"
+  for value in [deep, wide, long_array] {
     let fixture = commit_read_fixture(row_count=2, json_value=Some(value))
     let rows = stored_publication_test_rows(fixture)
     let original = fixture.originals[4]

@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {snapshotInitialControlHostInput as snapshot} from './initial-control-host-input.mjs';
+import {fileURLToPath} from 'node:url';
+import {initialControlPackage, linkInitialControlReceiver} from '../../scripts/client-bridge-mirrors.mjs';
+
+const compiledPolicy = fileURLToPath(new URL(
+  `../../_build/js/release/build/${initialControlPackage}/${initialControlPackage}.js`, import.meta.url));
+const linked = linkInitialControlReceiver(readFileSync(new URL('./initial-control-host-input.mjs', import.meta.url)), compiledPolicy);
+const {snapshotInitialControlHostInput: snapshot} =
+  await import(`data:text/javascript;base64,${linked.toString('base64')}`) as typeof import('./initial-control-host-input.mjs');
 
 // Explicit reader limits test DATA/work bounds, not an operational envelope,
 // backing-byte proof, selected startup issuer or normal Host positive.
