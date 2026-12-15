@@ -8,8 +8,6 @@ import {rewriteLocalNodePackageImports} from './local-node-package-imports.mjs';
 import {localNodeModelHttpCopySources, localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {assembleNodeDirectoryNative, buildNodeDirectoryNative, directoryNativeDescriptor, observeOrdinaryCompatibilityEngine}
   from './build-node-directory-native.mjs';
-import {initialControlPackage, initialControlReceiver, linkInitialControlReceiver}
-  from './client-bridge-mirrors.mjs';
 import {initialControlPackageOriginal, renderInitialControlPackageOriginal}
   from './initial-control-package-images.mjs';
 
@@ -19,7 +17,7 @@ type DeclaredInputs = ReturnType<typeof localNodePackageInputs>;
 type ExternalInputs = ExternalLocalNodePackageInputs;
 type LocalInputs = DeclaredInputs & Partial<ExternalInputs>;
 type InputOptions = {root?: string; inputs?: LocalInputs};
-type BuildOptions = InputOptions & {destination?: string; check?: boolean; compiledDirectory?: string;
+type BuildOptions = InputOptions & {destination?: string; check?: boolean;
   producerPackageRoot?: string; nativeInputs?: string; nativeInputsSha256?: string};
 // Unchecked manifests remain subject to the original closed export checks.
 type PackageManifest = {name: string; dependencies?: Record<string, unknown>;
@@ -166,7 +164,6 @@ export async function localNodeAdapterSourceInputs({root = repository, inputs = 
 
 export async function buildLocalNodeAdapters({root = repository,
   destination = join(root, 'packages/local-node'), producerPackageRoot, inputs = localNodePackageInputs(root), check = false,
-  compiledDirectory,
   nativeInputs = process.env.ACTQL_NODE_DIRECTORY_NATIVE_INPUTS,
   nativeInputsSha256 = process.env.ACTQL_NODE_DIRECTORY_NATIVE_INPUTS_SHA256}: BuildOptions = {}) {
 const external = inputs.buildInputs;
@@ -234,14 +231,6 @@ for (const {path, source} of sourcePaths) {
     bytes = Buffer.from(code);
   }
   outputs.set(path, bytes);
-}
-const initialControl = outputs.get(initialControlReceiver);
-if (initialControl !== undefined) {
-  const built = compiledDirectory === undefined
-    ? join(inputs.coreRoot ?? root, '_build/js/release/build', initialControlPackage, initialControlPackage + '.js')
-    : join(compiledDirectory, 'js/release/build',
-      inputs.runtimeInputs!.find(entry => entry.package === initialControlPackage)!.compiledFile);
-  outputs.set(initialControlReceiver, linkInitialControlReceiver(initialControl, built));
 }
 const dataInputs = external === undefined
   ? inputs.dataFiles.map(path => ({source: join(root, path), destination: path})) : inputs.dataInputs!;

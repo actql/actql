@@ -99,6 +99,7 @@ fn bind_script_input(
           }
           let (capture, reference) = capture_source_boundary(
             construction,
+            context,
             stage_id,
             input.name,
             imported,

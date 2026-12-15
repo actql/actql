@@ -2808,14 +2808,22 @@ for (const [cut, title] of [
           atEffect.resolve();
           await continueEffect.promise;
         };
+        const runtime = new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', entrance);
         registerHooks({load(url, context, next) {
-          const loaded = next(url, context);
-          if (url !== entrance) return loaded;
-          const start = 'const result = await execute(targetReads);';
-          const source = String(loaded.source);
-          assert.equal(source.split(start).length, 2);
-          return {...loaded, source: source.replace(start,
-            "await globalThis[Symbol.for('actql.test.before-effect-checkpoint')]();\\n" + start)};
+          if (url !== runtime.href) return next(url, context);
+          const original = new URL(url);
+          original.searchParams.set('test', 'before-effect-checkpoint');
+          const target = JSON.stringify(original.href);
+          return {format: 'module', shortCircuit: true, source: [
+            'export * from ' + target + ';',
+            'import {clientRunNodeEffectWithTarget as runWithTarget} from ' + target + ';',
+            'export function clientRunNodeEffectWithTarget(run, reconcile, readTarget, execute) {',
+            '  return runWithTarget(run, reconcile, readTarget, async reads => {',
+            "    await globalThis[Symbol.for('actql.test.before-effect-checkpoint')]();",
+            '    return execute(reads);',
+            '  });',
+            '}',
+          ].join(' ')};
         }});
       }
       const {connectEmbeddedLocal} = await import(entrance);

@@ -240,6 +240,7 @@ fn file_query_context(
     ..fixture_context(),
     captured_stage: None,
     source_catalog: Some(catalog),
+    query_only_source: _ => false,
     inputs: [
       {
         relation: [

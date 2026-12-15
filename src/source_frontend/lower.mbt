@@ -95,6 +95,7 @@ pub fn bind_query_context(
   model_tasks~ : @environment.ModelTasks? = None,
   calendar_profile~ : @environment.SelectedCalendarProfile? = None,
   source_catalog~ : @environment.SourceRequestContracts? = None,
+  query_only_source~ : (String) -> Bool = _ => false,
 ) -> Result[@query.Context, AliasIssue] {
   if aliases.length() > 1024 {
     return Err(TooManyAliases)
@@ -210,6 +211,7 @@ pub fn bind_query_context(
     stage_result: "rows",
     input_schemas,
     source_catalog,
+    query_only_source,
     model_tasks,
     calendar_profile,
     result_name: "answer",
