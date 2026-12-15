@@ -74,12 +74,10 @@ export function admitNativeEquivalentPair({fixture, native, equivalent,
   assert.equal(native.acquisitionEvidenceMetadata.actualAccess.receivedRowsCid,
     equivalent.stages[0].cid);
   const acquisition = native.record.acquisition;
-  assert.equal(acquisition.comparison_rows, 0);
-  for (const field of ['guard_work', 'guard_bytes', 'guard_nodes',
-    'comparison_work', 'comparison_bytes', 'comparison_nodes'] as const) {
+  for (const field of ['guard_work', 'guard_bytes', 'guard_nodes'] as const) {
     integer(acquisition[field], `acquisition.${field}`);
   }
-  assert(acquisition.guard_work > 0 && acquisition.comparison_work > 0);
+  assert(acquisition.guard_work > 0);
   assert.deepEqual(native.taskUsages.map(usage => usage.task),
     rows.map((_, index) => index + 1));
   for (const usage of native.taskUsages) {

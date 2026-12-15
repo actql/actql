@@ -26,8 +26,7 @@ type ProductInput = {root: string; fixture: Fixture; database: string; directory
   residentEstimates?: unknown; attemptCap?: number};
 type Invocation = Awaited<ReturnType<typeof prepareNativeDirectProduct>> & {environment?: NodeJS.ProcessEnv};
 type PhaseEvent = NonNullable<Parameters<typeof admitNativePhysicalPhases>[0]['events']>[number];
-type NativeAcquisition = Record<'guard_work' | 'guard_bytes' | 'guard_nodes' | 'comparison_work' |
-  'comparison_bytes' | 'comparison_nodes' | 'comparison_rows', number>;
+type NativeAcquisition = Record<'guard_work' | 'guard_bytes' | 'guard_nodes', number>;
 type NativeTerminal = {rows_cid: string; task_count: number; execution_us: number; cleanup_us: number;
   acquisition: NativeAcquisition; acquisition_evidence: AcquisitionEvidence; usage: NativeUsage & Record<string, number>};
 type Execution = ReturnType<typeof readNativeDirectProductExecution>;
@@ -185,13 +184,11 @@ export function admitNativeDirectProduct(fixture: Fixture, invocation: Invocatio
       `InvalidNativeProductInterval:${key}`);
   }
   admitNativeDiagnosticLedgerUsage(record.usage);
-  for (const key of ['guard_work', 'guard_bytes', 'guard_nodes',
-    'comparison_work', 'comparison_bytes', 'comparison_nodes',
-    'comparison_rows'] as const) {
+  for (const key of ['guard_work', 'guard_bytes', 'guard_nodes'] as const) {
     assert(Number.isSafeInteger(record.acquisition?.[key]) &&
       record.acquisition[key] >= 0, `InvalidNativeProductAcquisition:${key}`);
   }
-  assert.equal(record.acquisition.comparison_rows, fixture.rows);
+  assert(record.acquisition.guard_work > 0, 'NativeProductAcquisitionWithoutGuardWork');
   // Each usage states its scope: DuckDB attempts measure input and output
   // values; the bounded Local provider reports only its own work, with zero
   // bytes and nodes. The two are never compared as the same quantity.
