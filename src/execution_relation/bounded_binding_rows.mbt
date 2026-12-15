@@ -3344,7 +3344,15 @@ fn bounded_binding_rows_step(
               output.buffer.rows.length()
             }) >=
             output.buffer.max_rows ||
-            !charge_node(output.buffer.budget, 1) {
+            !charge_node(
+              output.buffer.budget,
+              1,
+              storage=Some(
+                estimated_row_storage_bytes(
+                  @schema.field_count(output.buffer.schema),
+                ),
+              ),
+            ) {
             return fail_bounded_binding_rows(
               Capture(CaptureLimit),
               progress,
