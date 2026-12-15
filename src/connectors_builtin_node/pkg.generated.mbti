@@ -503,6 +503,14 @@ pub fn client_installation_publication_storage_wire(@run_publication.Installatio
 
 pub fn client_installed_local_execution_context_cid(String) -> String
 
+pub fn client_installed_source_response_settle(InstalledSourceResponseSettlement, String, () -> JsInstalledSourceSettlementValue, () -> @js_async.Promise[Unit], (JsInstalledSourceSettlementValue) -> @js_async.Promise[JsInstalledSourceSettlementValue]) -> @js_async.Promise[JsSourcePageOutcome]
+
+pub fn client_installed_source_response_settlement_new(JsInstalledSourceResponses, String) -> InstalledSourceResponseSettlement
+
+pub fn client_installed_source_response_settlement_record(InstalledSourceResponseSettlement, JsInstalledSourceSettlementValue) -> Unit
+
+pub fn client_installed_source_response_settlement_rows(InstalledSourceResponseSettlement) -> Double
+
 pub fn client_installed_source_responses_clear(JsInstalledSourceResponses) -> Unit
 
 pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsInstalledSourceResponse
@@ -10207,6 +10215,8 @@ type ExplorerHostValue
 
 type InstalledDuckDBDispatchValue
 
+type InstalledSourceResponseSettlement
+
 pub enum JsCapturedRunPreparationLimits {
   LimitsUnavailable
   LimitsAvailable(FixedArray[Int32])
@@ -10267,6 +10277,9 @@ pub type JsInstalledEffectWritePreview
 type JsInstalledSourceResponse
 
 type JsInstalledSourceResponses
+
+#external
+pub type JsInstalledSourceSettlementValue
 
 type JsKintoneHttpValue
 
