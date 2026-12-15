@@ -1923,8 +1923,15 @@ jobs:
         if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         run: node scripts/test-packed-local-node-assets.mjs
       - name: Test packed Sheets
+        id: packed-sheets
         if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         run: node scripts/test-packed-sheets.mjs
+      - name: Retain packed Sheets child failure diagnostics
+        if: matrix.group == 'connectors' && always() && steps.packed-sheets.outputs.evidence-directory != ''
+        uses: ./.github/actions/upload-packed-query-evidence
+        with:
+          directory: ${{ steps.packed-sheets.outputs.evidence-directory }}
+          name: packed-sheets-${{ github.sha }}
       - name: Test packed HubSpot record approval and original Saved
         if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         env:
