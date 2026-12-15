@@ -50,21 +50,20 @@ function factory(events: string[], mode: string, cancellation?: AbortController)
         metadataParameters: () => ['main', 'records'].map(value => ({ type: { id: 'VARCHAR' as const }, value })),
         acceptMetadata(chunk: Parameters<NativeAcquisitionPort['acceptMetadata']>[0], view: unknown) { owns(view); assert.deepEqual(chunk.columns, [['BASE TABLE']]); },
         finishMetadata(_fields: Parameters<NativeAcquisitionPort['finishMetadata']>[0], view: unknown) { owns(view); },
-        validationSql: () => 'SELECT amount, id FROM main.records',
         nativeSql: () => 'SELECT id FROM main.records WHERE id > 1',
         nativeParameters: () => [],
-        beginReceipt(role: string, fields: Parameters<NativeAcquisitionPort['beginReceipt']>[1], view: unknown) {
-          owns(view); events.push(`${role}-begin`);
-          assert.deepEqual(fields.map(field => field.name), role === 'validation_scan' ? ['amount', 'id'] : ['id']);
+        beginReceipt(fields: Parameters<NativeAcquisitionPort['beginReceipt']>[0], view: unknown) {
+          owns(view); events.push('native_result-begin');
+          assert.deepEqual(fields.map(field => field.name), ['id']);
         },
-        acceptChunk(role: string, chunk: Parameters<NativeAcquisitionPort['acceptChunk']>[1], view: unknown) {
+        acceptChunk(chunk: Parameters<NativeAcquisitionPort['acceptChunk']>[0], view: unknown) {
           owns(view);
-          assert.equal(chunk.rowCount, role === 'validation_scan' ? 3 : 2);
+          assert.equal(chunk.rowCount, 2);
         },
-        finishReceipt(role: string, view: unknown) {
-          owns(view); events.push(`${role}-finished`);
-          if (mode === `cancel-${role}`) cancellation!.abort();
-          return mode === `foreign-${role}` ? Object.freeze({ ...attempt }) : attempt;
+        finishReceipt(view: unknown) {
+          owns(view); events.push('native_result-finished');
+          if (mode === 'cancel-native_result') cancellation!.abort();
+          return mode === 'foreign-native_result' ? Object.freeze({ ...attempt }) : attempt;
         },
         abort() { events.push('port-abort'); },
       },
@@ -95,7 +94,7 @@ function factory(events: string[], mode: string, cancellation?: AbortController)
   };
 }
 
-test('native coordinator requires both exact settled receipts and revokes failed or released ownership', async t => {
+test('native coordinator requires an exact settled result receipt and revokes failed or released ownership', async t => {
   const base = join(root, '_build/duckdb-fixtures');
   await mkdir(base, { recursive: true });
   const directory = await mkdtemp(join(base, 'native-query-'));
@@ -120,15 +119,14 @@ test('native coordinator requires both exact settled receipts and revokes failed
       },
     });
     assert(transferred > 0);
-    assert.deepEqual(events, ['validation_scan-begin', 'validation_scan-finished',
-      'native_result-begin', 'native_result-finished', 'complete']);
+    assert.deepEqual(events, ['native_result-begin', 'native_result-finished', 'complete']);
     assert.throws(() => captured.bindInput(true), /consumer rejected/);
     assert.equal(captured.bindInput(false), captured.observation);
     captured.close(); captured.close();
     assert.throws(() => captured.bindInput(false), { code: 'IssuerClosed' });
     assert.equal(events.filter(event => event === 'close').length, 1);
     const sourceRefused: string[] = [];
-    const sourceLimits = {...limits, maxSourceRows: 2};
+    const sourceLimits = {...limits, maxSourceRows: 1};
     const prepareSourceRefusal = (verify: Verify) => {
       const same = factory(sourceRefused, 'success')(verify);
       return {...same, port: {...same.port,
@@ -136,7 +134,6 @@ test('native coordinator requires both exact settled receipts and revokes failed
           sourceLimits.maxSourceRows = 3;
           return same.port.acceptMetadata(...args);
         },
-        nativeSql() { assert.fail('Source overflow must precede native filtering'); },
       }};
     };
     await assert.rejects(runNativeQuery(grant, prepareSourceRefusal, sourceLimits), error => {
@@ -147,8 +144,7 @@ test('native coordinator requires both exact settled receipts and revokes failed
     assert.deepEqual(sourceRefused.slice(-2), ['attempt-abort', 'close']);
     assert(!sourceRefused.includes('native_result-begin'));
     assert(!sourceRefused.includes('complete'));
-    for (const mode of ['foreign-validation_scan', 'foreign-native_result',
-      'cancel-validation_scan', 'cancel-native_result', 'completion-failure', 'async-completion']) {
+    for (const mode of ['foreign-native_result', 'cancel-native_result', 'completion-failure', 'async-completion']) {
       const failed: string[] = [];
       const controller = new AbortController();
       await assert.rejects(runNativeQuery(grant, factory(failed, mode, controller), limits, controller.signal), error => {
@@ -161,7 +157,6 @@ test('native coordinator requires both exact settled receipts and revokes failed
       });
       assert.deepEqual(failed.slice(-2), ['attempt-abort', 'close']);
       if (mode.startsWith('foreign-') || mode.startsWith('cancel-')) assert(!failed.includes('complete'));
-      if (mode === 'cancel-validation_scan') assert(!failed.includes('native_result-begin'));
     }
     const failed: string[] = [];
     let failure: (Error & {cause: {primaryFailure: Error}}) | undefined;
@@ -181,7 +176,7 @@ test('native coordinator requires both exact settled receipts and revokes failed
     await (ended.recovery as Recovery).cleanup();
     assert.equal(failed.filter(event => event === 'close').length, 2);
     assert.equal(failed.filter(event => event === 'complete').length, 1);
-    assert.equal(failed.filter(event => event === 'validation_scan-begin').length, 1);
+    assert.equal(failed.filter(event => event === 'native_result-begin').length, 1);
 
     const dispatching = (open: (options: Parameters<OpenSource>[0]) => unknown) => {
       const ref = {runDefinitionCid: 'physical-source-cleanup'} as Parameters<ReturnType<typeof installNodeClientDispatchOwner>['operation']>[0];

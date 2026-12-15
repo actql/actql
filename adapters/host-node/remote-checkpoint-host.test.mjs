@@ -92,7 +92,7 @@ async function installedReadFixture(directory, outcome = 'allow') {
     'spec/local-check-environment.json'), 'utf8'));
   environment.host_policy_profile = base.host_policy_profile;
   // This installed adapter supports the bounded broad-receipt realization
-  // as well as native two-receipt acquisition. Do not infer that capability
+  // as well as native DuckDB acquisition. Do not infer that capability
   // from a native-only saved declaration.
   const processEvidence = await readFile(new URL(
     '../../spec/contracts/actql-query-process-evidence.json', import.meta.url), 'utf8');

@@ -26,12 +26,11 @@ pub fn strategy_fixture_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
 ) -> StrategyFixture {
   strategy_fixture_create_impl(
     environment_json, environment_cid, registry_json, values_json, fragment_json,
-    query_json, evidence_json, two_receipt_json, program_json, false,
+    query_json, evidence_json, program_json, false,
   )
 }
 
@@ -47,7 +46,6 @@ pub fn strategy_fixture_numeric_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
 ) -> StrategyFixture {
   strategy_fixture_create_impl(
@@ -58,7 +56,6 @@ pub fn strategy_fixture_numeric_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     numeric=true,
@@ -75,12 +72,11 @@ pub fn strategy_fixture_join_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
 ) -> StrategyFixture {
   strategy_fixture_create_impl(
     environment_json, environment_cid, registry_json, values_json, fragment_json,
-    query_json, evidence_json, two_receipt_json, program_json, true,
+    query_json, evidence_json, program_json, true,
   )
 }
 
@@ -96,7 +92,6 @@ pub fn strategy_fixture_sga_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
 ) -> StrategyFixture {
   strategy_fixture_create_impl(
@@ -107,7 +102,6 @@ pub fn strategy_fixture_sga_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     sga=true,
@@ -124,7 +118,6 @@ pub fn strategy_fixture_tea_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
 ) -> StrategyFixture {
   strategy_fixture_create_impl(
@@ -135,7 +128,6 @@ pub fn strategy_fixture_tea_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     tea=true,
@@ -152,7 +144,6 @@ pub fn strategy_fixture_tea_sequence_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
 ) -> StrategyFixture {
   strategy_fixture_create_impl(
@@ -163,7 +154,6 @@ pub fn strategy_fixture_tea_sequence_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     tea=true,
@@ -181,7 +171,6 @@ pub fn strategy_fixture_veca_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
   ordered_json : String,
 ) -> StrategyFixture {
@@ -193,7 +182,6 @@ pub fn strategy_fixture_veca_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     veca=true,
@@ -211,7 +199,6 @@ pub fn strategy_fixture_veca_scored_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
   ordered_json : String,
   rows : Int32,
@@ -224,7 +211,6 @@ pub fn strategy_fixture_veca_scored_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     veca=true,
@@ -243,7 +229,6 @@ pub fn strategy_fixture_sga_sized_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
   rows : Int64,
 ) -> StrategyFixture {
@@ -255,7 +240,6 @@ pub fn strategy_fixture_sga_sized_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     sga=true,
@@ -273,7 +257,6 @@ pub fn strategy_fixture_sga_derived_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
   rows : Int64,
 ) -> StrategyFixture {
@@ -285,7 +268,6 @@ pub fn strategy_fixture_sga_derived_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     sga=true,
@@ -303,7 +285,6 @@ pub fn strategy_fixture_sga_components_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
 ) -> StrategyFixture {
   strategy_fixture_create_impl(
@@ -314,7 +295,6 @@ pub fn strategy_fixture_sga_components_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     sga=true,
@@ -332,7 +312,6 @@ pub fn strategy_fixture_sga_components_sized_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
   rows : Int64,
 ) -> StrategyFixture {
@@ -344,7 +323,6 @@ pub fn strategy_fixture_sga_components_sized_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     sga=true,
@@ -363,7 +341,6 @@ pub fn strategy_fixture_sga_reach_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
 ) -> StrategyFixture {
   strategy_fixture_create_impl(
@@ -374,7 +351,6 @@ pub fn strategy_fixture_sga_reach_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     sga=true,
@@ -392,7 +368,6 @@ pub fn strategy_fixture_sga_reach_sized_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
   rows : Int64,
 ) -> StrategyFixture {
@@ -404,7 +379,6 @@ pub fn strategy_fixture_sga_reach_sized_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     sga=true,
@@ -423,7 +397,6 @@ pub fn strategy_fixture_sga_traverse_sized_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
   rows : Int64,
 ) -> StrategyFixture {
@@ -435,7 +408,6 @@ pub fn strategy_fixture_sga_traverse_sized_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     sga=true,
@@ -454,7 +426,6 @@ pub fn strategy_fixture_sga_shortest_sized_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
   rows : Int64,
 ) -> StrategyFixture {
@@ -466,7 +437,6 @@ pub fn strategy_fixture_sga_shortest_sized_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     sga=true,
@@ -485,7 +455,6 @@ pub fn strategy_fixture_sga_traverse_paths_sized_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
   rows : Int64,
 ) -> StrategyFixture {
@@ -497,7 +466,6 @@ pub fn strategy_fixture_sga_traverse_paths_sized_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     sga=true,
@@ -516,7 +484,6 @@ fn strategy_fixture_create_impl(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
   join : Bool,
   multiple_resources~ : Bool = false,
@@ -564,7 +531,6 @@ fn strategy_fixture_create_impl(
       fragment_json,
       query_json,
       evidence_json,
-      two_receipt_json,
       100,
       _ => false,
       checked_override=Some(program),

@@ -211,7 +211,7 @@ fn execute_native_receipt(
 }
 
 ///|
-/// Execute the three physical commands required by one admitted native
+/// Execute the metadata and row commands required by one admitted native
 /// acquisition and commit through the portable Host's exact issuer. The
 /// caller retains the database and Host run for output binding and cleanup.
 fn execute_native_acquisition(
@@ -227,29 +227,15 @@ fn execute_native_acquisition(
   let result = match execute_native_metadata(run, database, limits) {
     Err(issue) => Err(issue)
     Ok(_) => {
-      let scan = @duckdb_host.native_host_scan(run)
-      match
-        execute_native_receipt(
-          run,
-          database,
-          limits,
-          @duckdb.ValidationScan,
-          @duckdb.native_scan_sql(scan),
-          [],
-        ) {
-        Err(issue) => Err(issue)
-        Ok(_) => {
-          let query = @duckdb.native_scan_query(scan)
-          execute_native_receipt(
-            run,
-            database,
-            limits,
-            @duckdb.NativeResult,
-            @duckdb.native_query_sql(query),
-            [@duckdb.native_query_parameter(query)],
-          )
-        }
-      }
+      let query = @duckdb.native_scan_query(@duckdb_host.native_host_scan(run))
+      execute_native_receipt(
+        run,
+        database,
+        limits,
+        @duckdb.NativeResult,
+        @duckdb.native_query_sql(query),
+        [@duckdb.native_query_parameter(query)],
+      )
     }
   }
   match result {

@@ -29,19 +29,17 @@ test('independent assembly validates hashes and holds every named boundary witho
       await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../bench/create-retained-source.mjs', import.meta.url)),
         database, workload, layout, '100']);
       const result = await runEquivalentObligations(fixture, database, directory);
-      assert.equal(result.validationRows, 100);
-      assert.deepEqual(result.acquisitionEvidenceMetadata.validationScan.receivedFields,
-        [...fixture.fields].sort());
-      assert.deepEqual(result.acquisitionEvidenceMetadata.nativeResult.receivedFields,
+      assert.equal(result.acquisitionEvidenceMetadata.actualAccess.receivedRows, result.stages[0].rows);
+      assert.deepEqual(result.acquisitionEvidenceMetadata.actualAccess.receivedFields,
         workload === workloads[2] ? [...fixture.fields].sort() : ['id']);
       assert(result.warmMs > 0 && result.warmMs <= result.executionMs);
       assert.equal(result.stages.at(-1)!.cid, fixture.identity().rowsCid);
       assert.equal(result.stages.length, workload === workloads[1] ? 5 : 4);
       for (const stage of result.stages) {
-        if (['capture', 'a', 'b', 'c'].includes(stage.stage)) {
+        if (['a', 'b', 'c'].includes(stage.stage)) {
           assert.equal(stage.comparisonDemand!.true_rows, stage.rows);
           assert.equal(stage.comparisonDemand!.rows,
-            stage.stage === 'capture' ? fixture.rows : fixture.cardinalities.capture);
+            fixture.cardinalities.capture);
         }
       }
       assert.equal(result.acceptanceEligible, false);
@@ -61,16 +59,16 @@ test('independent assembly validates hashes and holds every named boundary witho
       const captureColumns = workload === workloads[2]
         ? fixture.fields.length : 1;
       assert.equal(result.accounting.nativeSemanticRows,
-        fixture.rows + result.stages.reduce((sum, stage) => sum + stage.rows, 0) +
+        result.stages.reduce((sum, stage) => sum + stage.rows, 0) +
         2 * fixture.cardinalities.capture);
       assert.equal(result.accounting.nativeSemanticCells,
-        fixture.rows * fixture.fields.length + result.stages.reduce((sum, stage) =>
+        result.stages.reduce((sum, stage) =>
           sum + stage.rows * (stage.stage === 'count' ? 2 :
             fixture.workload === workloads[2] ? fixture.fields.length : 1), 0) +
         2 * fixture.cardinalities.capture * captureColumns);
       assert.equal(result.accounting.jsMaterializedCells,
         result.accounting.nativeSemanticCells);
-      assert.equal(result.accounting.identityPasses, result.stages.length + 1);
+      assert.equal(result.accounting.identityPasses, result.stages.length);
       assert.equal(result.accounting.retainedStoreBytes,
         result.stages.reduce((sum, stage) => sum + stage.bytes, 0));
       assert(result.accounting.nativeSemanticBytes > 0);
@@ -93,13 +91,18 @@ test('independent assembly validates hashes and holds every named boundary witho
       assert.equal(result.releasedExecutionLedger!.reserved_execution_bytes,
         '0');
       assert((await readdir(directory)).every(name => /^source-\d-[a-z0-9-]+.duckdb$/.test(name)));
-      if (i === 0 && layout === 'narrow') {
-        // Row zero is excluded by the acquisition predicate, but full scan
-        // validation must still reject its invalid known field.
+      if (i === 2 && layout === 'narrow') {
+        // Values outside the source predicate are outside receipt admission.
         const db = await DuckDBInstance.create(database);
         const connection = await db.connect();
         try { await connection.run("UPDATE records SET payload = 'Infinity'::DOUBLE WHERE id = 0"); }
         finally { connection.closeSync(); db.closeSync(); }
+        const filtered = await runEquivalentObligations(fixture, database, directory);
+        assert.equal(filtered.stages[0].cid, result.stages[0].cid);
+        const invalid = await DuckDBInstance.create(database);
+        const writer = await invalid.connect();
+        try { await writer.run("UPDATE records SET payload = 'Infinity'::DOUBLE WHERE id > 0"); }
+        finally { writer.closeSync(); invalid.closeSync(); }
         await assert.rejects(runEquivalentObligations(fixture, database, directory));
         const signal = AbortSignal.abort(Error('cancel before start'));
         await assert.rejects(runEquivalentObligations(fixture, database, directory, signal), /cancel before start/);
@@ -107,7 +110,7 @@ test('independent assembly validates hashes and holds every named boundary witho
       }
     }
     // Observe a real second output writer, not an elapsed-time assumption:
-    // source validation and the first independently held result already exist.
+    // the first independently held result already exists.
     const fixture = retainedCase(workloads[2], 'narrow', 10000);
     const database = join(directory, 'cancel-source.duckdb');
     await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../bench/create-retained-source.mjs', import.meta.url)),

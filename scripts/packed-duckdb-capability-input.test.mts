@@ -5,7 +5,7 @@ import test from 'node:test';
 import {parse} from 'acorn';
 import {machineCid} from './actql-spec-family.mjs';
 
-test('packed DuckDB Source advertises the current native receipt contract without changing its selector', () => {
+test('packed DuckDB Source advertises the shared process-evidence contract without changing its selector', () => {
   const source = readFileSync(new URL('./test-node-client-package.mjs', import.meta.url), 'utf8');
   const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
   const assignments = ast.body.filter(node => node.type === 'ExpressionStatement' &&
@@ -23,7 +23,7 @@ test('packed DuckDB Source advertises the current native receipt contract withou
     source.slice(original.start, original.end) + '\nreturn sourceEnvironment.connector_capabilities;',
   ['sourceSelector'])(selector);
   // Independent authored canonical contract, not the runtime's selection output.
-  const contract = JSON.parse(readFileSync(new URL('../spec/contracts/actql-query-two-receipt.json', import.meta.url), 'utf8'));
+  const contract = JSON.parse(readFileSync(new URL('../spec/contracts/actql-query-process-evidence.json', import.meta.url), 'utf8'));
   const expected = machineCid(contract);
   assert.deepEqual(actual, [{...selector, capability_contract_cids: [expected]}]);
 });

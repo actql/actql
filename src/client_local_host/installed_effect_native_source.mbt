@@ -7,7 +7,7 @@ enum ClientInstalledEffectSourceInput {
     @execution.ExecutionCapacity?,
     @row_source_host.RowInputLimits?,
   )
-  InstalledEffectDuckDBSource(String, String, String, String, String, String)
+  InstalledEffectDuckDBSource(String, String, String, String, String)
 }
 
 ///|
@@ -26,14 +26,13 @@ pub fn prepare_installed_effect_duckdb_source_input(
   table : String,
   query_contract : String,
   evidence_contract : String,
-  two_receipt_contract : String,
 ) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue] {
   if source_ref.is_empty() || database_schema.is_empty() || table.is_empty() {
     return Err(Unsupported)
   }
   Ok(
     InstalledEffectDuckDBSource(
-      source_ref, database_schema, table, query_contract, evidence_contract, two_receipt_contract,
+      source_ref, database_schema, table, query_contract, evidence_contract,
     ),
   )
 }
@@ -175,7 +174,7 @@ fn prepare_installed_effect_source_inputs(
     }
     whole_sources.push(None)
     let duckdb_source_ref = match input {
-      InstalledEffectDuckDBSource(source_ref, _, _, _, _, _) => {
+      InstalledEffectDuckDBSource(source_ref, _, _, _, _) => {
         guard route is @sourceviews.QueryRoute(query) &&
           @planning.query_acquisition_source_evidence_facts(query)
           is Some(facts) &&
@@ -224,20 +223,13 @@ fn prepare_installed_effect_source_inputs(
         acquisitions.push(acquisition)
         captures.push(capacity)
       }
-      InstalledEffectDuckDBSource(
-        source_ref,
-        schema,
-        table,
-        query,
-        evidence,
-        receipts,
-      ) => {
+      InstalledEffectDuckDBSource(source_ref, schema, table, query, evidence) => {
         if @planning.query_requirement_source(requirement).0 != source_ref {
           return Err(ForeignOriginal)
         }
         let pending = match
           prepare_client_duckdb_capture_capacity(
-            requirement, schema, table, query, evidence, receipts,
+            requirement, schema, table, query, evidence,
           ) {
           Ok(value) => value
           Err(_) => return Err(Unsupported)

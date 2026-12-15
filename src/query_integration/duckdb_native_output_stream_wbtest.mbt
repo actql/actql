@@ -1,25 +1,6 @@
 ///|
-fn native_stream_scan(value : @duckdb.NativeReceiving) -> Unit {
-  receiving_metadata(value)
-  let scan = receiving_validation(value)
-  @duckdb.accept_native_receipt_chunk(value, scan, 3, [
-    input_cursor("[null,null,null]"),
-    input_cursor(
-      "[\"4008000000000000\",\"3ff0000000000000\",\"4000000000000000\"]",
-    ),
-  ]).unwrap()
-  @duckdb.finish_native_receipt(value, scan).unwrap()
-}
-
-///|
 test "native output streams under backpressure without retaining completed row batches" {
   let value = native_receiving_fixture()
-  @duckdb.stream_native_validation(
-    value,
-    receipt_wire_limits(),
-    native_demand_physical(),
-    3,
-  ).unwrap()
   @duckdb.stream_native_output(
     value,
     100,
@@ -28,7 +9,7 @@ test "native output streams under backpressure without retaining completed row b
     64,
     1,
   ).unwrap()
-  native_stream_scan(value)
+  receiving_metadata(value)
   let port = @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [
     ("id", @duckdb.Float64),
   ]).unwrap()
@@ -50,7 +31,6 @@ test "native output streams under backpressure without retaining completed row b
   text.write_string(tail)
   assert_eq(text.to_string(), "[{\"id\":3},{\"id\":2}]")
   assert_true(@duckdb.native_output_stream_matches(value, receipt))
-  assert_eq(@duckdb.native_validation_retained_rows(value), 0)
   let ids = @duckdb.identify_native_receipts(
     value,
     receipt_wire_limits(),
@@ -77,7 +57,7 @@ test "native output stream refuses undrained overwrite and undrained receipt com
       64,
       1,
     ).unwrap()
-    native_stream_scan(value)
+    receiving_metadata(value)
     let port = @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [
       ("id", @duckdb.Float64),
     ]).unwrap()
@@ -98,45 +78,29 @@ test "native output stream refuses undrained overwrite and undrained receipt com
 }
 
 ///|
-test "native output encoding failure cannot precede required demand failure or publish partial material" {
-  for demand_fails in [false, true] {
-    let value = native_receiving_fixture()
-    let demand = if demand_fails {
-      { ..native_demand_physical(), max_work: 0, }
-    } else {
-      native_demand_physical()
-    }
-    @duckdb.stream_native_validation(value, receipt_wire_limits(), demand, 3).unwrap()
-    @duckdb.stream_native_output(
-      value,
-      100,
-      native_retained_values(),
-      { ..receipt_wire_limits(), max_bytes: 1, },
-      64,
-      2,
-    ).unwrap()
-    native_stream_scan(value)
-    let port = @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [
-      ("id", @duckdb.Float64),
-    ]).unwrap()
-    @duckdb.accept_native_receipt_chunk(value, port, 2, [
-      input_cursor("[\"4008000000000000\",\"4000000000000000\"]"),
-    ]).unwrap()
-    while @duckdb.drain_native_output_row(value).unwrap() is Some(_) {
-      ()
-    }
-    @duckdb.finish_native_receipt(value, port).unwrap()
-    assert_true(@duckdb.finish_native_output_stream(value) is Ok(None))
-    let measured = @duckdb.measure_native_demand(value, demand)
-    if demand_fails {
-      assert_true(measured is Err(Operand(0, false, MeasurementWork)))
-    } else {
-      measured.unwrap() |> ignore
-      assert_true(
-        @duckdb.identify_native_receipts(value, receipt_wire_limits(), 5, 89)
-        is Err(Stream(_)),
-      )
-    }
-    assert_false(@duckdb.native_receiving_has_both(value))
+test "native output encoding failure cannot publish partial material" {
+  let value = native_receiving_fixture()
+  @duckdb.stream_native_output(
+    value,
+    100,
+    native_retained_values(),
+    { ..receipt_wire_limits(), max_bytes: 1, },
+    64,
+    2,
+  ).unwrap()
+  receiving_metadata(value)
+  let port = receiving_result(value)
+  @duckdb.accept_native_receipt_chunk(value, port, 2, [
+    input_cursor("[\"4008000000000000\",\"4000000000000000\"]"),
+  ]).unwrap()
+  while @duckdb.drain_native_output_row(value).unwrap() is Some(_) {
+    ()
   }
+  @duckdb.finish_native_receipt(value, port).unwrap()
+  assert_true(@duckdb.finish_native_output_stream(value) is Ok(None))
+  assert_true(
+    @duckdb.identify_native_receipts(value, receipt_wire_limits(), 2, 19)
+    is Err(Stream(_)),
+  )
+  assert_false(@duckdb.native_receiving_complete(value))
 }

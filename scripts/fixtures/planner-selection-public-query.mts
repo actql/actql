@@ -23,7 +23,7 @@ type Source = {database: string; schema: string; table: string; sourceRef: strin
 type PlannerCase = {
   name: string; nativeMilliseconds?: number | null; broadMilliseconds?: number | null;
   expectedCandidate?: CandidateName; expectedIndex?: number; expectedReason?: 'HostPreferred';
-  deferred?: boolean; withoutNativeCapability?: boolean; filter?: string; priority?: boolean;
+  deferred?: boolean; filter?: string; priority?: boolean;
   noEstimates?: boolean; foreignNativeEstimate?: boolean; denyRead?: boolean;
 };
 type PlanningInput = {source: Source; requirementCid: string};
@@ -58,8 +58,7 @@ type ReadObservation = {
   owner: {stage: string; input: string; program_source_cid: string};
   coverage: {complete: boolean; scope_cid: string};
   output: {row_count: number; rows_cid: string; contract_cid: string};
-  execution: Readonly<Record<string, unknown>>; evidence_contract_cid?: string;
-  accesses: Readonly<Record<string, string>>; actual_access?: unknown;
+  actual_access: unknown;
 };
 type HostEventDetail = {
   selection?: Selection; acquisition?: {selection: Selection; observation: ReadObservation};
@@ -85,8 +84,7 @@ type PlannerObservation = {mode: Mode; name: string; selection: Selection | unde
     sourceReadCommands: ProviderSnapshot['sourceReadCommands']; rows: DynamicRow[]; columns: ResultColumns}
 );
 
-const nativeEvidence = 'sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807';
-const broadEvidence = 'sha256:89c0591d1701b7d3de74749e555d02f9ccf43fe8abfb69fc6d904654a54161cf';
+const broadEvidence = 'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3';
 const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
 const cidPattern = /^sha256:[0-9a-f]{64}$/u;
 
@@ -109,7 +107,7 @@ const requirementCidFor = (item: PlannerCase) => item.filter === undefined
 const quantitiesFor = (name: CandidateName): EstimateQuantities => name === 'nativeQuery'
   ? {transferBytes: 137, retainedBytes: 103, moneyUnits: null}
   : {transferBytes: 421, retainedBytes: 303, moneyUnits: null};
-const workSlotsFor = (name: CandidateName) => Array.from({length: name === 'nativeQuery' ? 11 : 8}, (_, index) => index);
+const workSlotsFor = (name: CandidateName) => Array.from({length: name === 'nativeQuery' ? 7 : 8}, (_, index) => index);
 const durationFor = (item: PlannerCase, name: CandidateName) => name === 'nativeQuery' ? item.nativeMilliseconds : item.broadMilliseconds;
 const basisFor = (name: CandidateName) => `Independent finite ${name} fixture estimate, not a measurement`;
 
@@ -134,13 +132,11 @@ export const plannerSelectionCases: PlannerCase[] = [
     expectedCandidate: 'nativeQuery', expectedIndex: 0},
   {name: 'unknown-native', nativeMilliseconds: null, broadMilliseconds: 20,
     deferred: true},
-  {name: 'native-capability-missing', nativeMilliseconds: 1, broadMilliseconds: 20,
-    withoutNativeCapability: true, expectedCandidate: 'broadQuery', expectedIndex: 0},
   {name: 'unsupported-native-predicate', nativeMilliseconds: 1, broadMilliseconds: 20,
     filter: 'id + 1 > 2', expectedCandidate: 'broadQuery', expectedIndex: 0},
   {name: 'explicit-native-priority', priority: true,
     expectedCandidate: 'nativeQuery', expectedIndex: 0, expectedReason: 'HostPreferred'},
-  {name: 'only-eligible-no-estimates', withoutNativeCapability: true, noEstimates: true,
+  {name: 'only-eligible-no-estimates', filter: 'id + 1 > 2', noEstimates: true,
     expectedCandidate: 'broadQuery', expectedIndex: 0, expectedReason: 'HostPreferred'},
   {name: 'missing-estimates', noEstimates: true, deferred: true},
   {name: 'foreign-native-estimate', nativeMilliseconds: 1, broadMilliseconds: 20,
@@ -213,14 +209,7 @@ export async function installPlannerSelectionFixture({root, duckdb, environment,
   const source = {database, schema: 'main', table: 'records', sourceRef: 'connector://crm/main/r#v'};
   for (const item of plannerSelectionCases) {
     const sourceEnvironment = structuredClone(environment);
-    assert.ok(sourceEnvironment.connector_capabilities[0].capability_contract_cids.includes(nativeEvidence));
     assert.ok(sourceEnvironment.connector_capabilities[0].capability_contract_cids.includes(broadEvidence));
-    if (item.withoutNativeCapability) {
-      sourceEnvironment.connector_capabilities[0].capability_contract_cids =
-        sourceEnvironment.connector_capabilities[0].capability_contract_cids.filter(value => value !== nativeEvidence);
-      delete sourceEnvironment.evidence_bundle_cid;
-      sourceEnvironment.evidence_bundle_cid = cid(sourceEnvironment);
-    }
     const path = profiles[item.name] = resolve(root, `${item.name}.profile.json`);
     planning[item.name] = acquisitionPlanningFor(item, {source, requirementCid: requirementCidFor(item)});
     await writeFile(path, canonical({version: 'actql-installed-duckdb-source/0.1',
@@ -311,7 +300,7 @@ function assertSelection(selection: Selection | undefined, item: PlannerCase, so
   assert.equal(selection.reason, item.deferred ? 'Deferred' : item.expectedReason ?? 'EstimatedFastest');
   assert.equal(selection.selectedCandidate, item.expectedCandidate ?? null);
   assert.equal(selection.selectedIndex, item.expectedIndex ?? null);
-  const nativeEligible = !item.withoutNativeCapability && item.filter === undefined;
+  const nativeEligible = item.filter === undefined;
   const names: CandidateName[] = nativeEligible ? ['nativeQuery', 'broadQuery'] : ['broadQuery'];
   assert.equal(selection.nativeSupported, nativeEligible);
   assert.equal(selection.broadSupported, true);
@@ -365,8 +354,7 @@ function assertSelection(selection: Selection | undefined, item: PlannerCase, so
 function assertObservation(document: ReadObservation, selection: Selection, item: PlannerCase) {
   assert.ok(document && typeof document === 'object', 'retain the actual receipt-owner document');
   const native = item.expectedCandidate === 'nativeQuery';
-  assert.equal(document.version, native ? 'actql-query-two-receipt-observation/0.1'
-    : 'actql-query-observation/0.1');
+  assert.equal(document.version, 'actql-query-observation/0.1');
   assert.equal(document.requirement_cid, selection.requirementCid);
   assert.equal(document.source_ref, 'connector://crm/main/r#v');
   assert.equal(document.owner.stage, 'acquire');
@@ -378,30 +366,15 @@ function assertObservation(document: ReadObservation, selection: Selection, item
     'the acquired rows retain source order before the downstream sort');
   assert.match(document.output.contract_cid, cidPattern);
   assert.equal(document.retention, 'process');
-  if (native) {
-    assert.equal(document.evidence_contract_cid, nativeEvidence);
-    assert.deepEqual(Object.keys(document.accesses).sort(), ['native_result_cid', 'validation_scan_cid']);
-    for (const [role, rows, fields] of [
-      ['validation_scan', plannerSelectionRows, ['amount', 'id']],
-      ['native_result', acquisitionRows, ['id']],
-    ] as const) {
-      const receipt = {version: 'actql-query-receipt/0.1', ...document.execution,
-        requirement_cid: document.requirement_cid, snapshot: null,
-        scan_scope_cid: document.coverage.scope_cid, role,
-        received_rows_cid: cid(rows), received_rows: rows.length,
-        received_fields: fields, received_bytes: Buffer.byteLength(canonical(rows))};
-      assert.equal(document.accesses[`${role}_cid`], cid(receipt),
-        `${role} matches independently authored rows, schema and byte count`);
-    }
-  } else {
-    assert.deepEqual(document.actual_access, {
-      scope_cid: cid({version: 'actql-query-access-scope/0.1',
-        requirement_cid: document.requirement_cid,
-        received_fields: ['amount', 'id'], received_rows_cid: cid(plannerSelectionRows)}),
-      provider_scope_cid: null, received_rows: 4, received_fields: ['amount', 'id'],
-      received_bytes: Buffer.byteLength(canonical(plannerSelectionRows)),
-    });
-  }
+  const rows = native ? acquisitionRows : plannerSelectionRows;
+  const fields = native ? ['id'] : ['amount', 'id'];
+  assert.deepEqual(document.actual_access, {
+    scope_cid: cid({version: 'actql-query-access-scope/0.1',
+      requirement_cid: document.requirement_cid,
+      received_fields: fields, received_rows_cid: cid(rows)}),
+    provider_scope_cid: null, received_rows: rows.length, received_fields: fields,
+    received_bytes: Buffer.byteLength(canonical(rows)),
+  });
 }
 
 function assertSourceCommands(before: ProviderSnapshot, after: ProviderSnapshot, database: string, item: PlannerCase) {
@@ -527,14 +500,14 @@ export async function exercisePlannerSelectionPublicQuery({connect, openInstalle
     // output contract, while the actual receipt-owner shape changes.
     for (const mode of ['local', 'https'] as const) {
       const sameProgram = observations.filter(item => item.mode === mode &&
-        ['native-cheaper', 'broad-cheaper', 'equal-cost', 'native-capability-missing'].includes(item.name));
+        ['native-cheaper', 'broad-cheaper', 'equal-cost'].includes(item.name));
       assert.equal(new Set(sameProgram.map(item => item.selection!.requirementCid)).size, 1);
       assert.equal(new Set(sameProgram.map(item => (item as Extract<PlannerObservation, {acquisition: ReadObservation}>).acquisition.owner.program_source_cid)).size, 1);
       assert.equal(new Set(sameProgram.map(item => (item as Extract<PlannerObservation, {acquisition: ReadObservation}>).acquisition.output.contract_cid)).size, 1);
       assert.equal(new Set(sameProgram.map(item => (item as Extract<PlannerObservation, {acquisition: ReadObservation}>).acquisition.output.rows_cid)).size, 1,
         'pushing filter and projection into DuckDB preserves the acquired rows CID');
     }
-    assert.equal(observations.length, 22);
+    assert.equal(observations.length, plannerSelectionCases.length * 2);
     return observations;
   } finally { provider.restore(); }
 }

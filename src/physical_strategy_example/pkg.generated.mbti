@@ -67,9 +67,9 @@ pub fn application_retained_task_estimate_dispatch(Application, @physical_strate
 
 pub fn application_retained_task_estimate_dispatch_fixed(Application, @physical_strategy_host.CapturedDAG, Int64, Int64, Int64, Int64, Int64, FixedArray[Int64], FixedArray[Int64], Bool, Bool) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise
 
-pub fn application_select_acquisition(Application, String, String, String, Array[Int32]) -> ApplicationAcquisitionSelection raise
+pub fn application_select_acquisition(Application, String, String, Array[Int32]) -> ApplicationAcquisitionSelection raise
 
-pub fn application_select_acquisition__js(Application, String, String, String, FixedArray[Int32]) -> ApplicationAcquisitionSelection raise
+pub fn application_select_acquisition__js(Application, String, String, FixedArray[Int32]) -> ApplicationAcquisitionSelection raise
 
 pub fn application_strategy_dispatch(Application, @physical_strategy_host.CapturedDAG, Int64, Bool) -> @standard_host.StrategyHostDispatch raise
 
@@ -93,9 +93,9 @@ pub fn application_task_output_matches(@physical_strategy.CheckedTaskReference, 
 
 pub fn application_task_reference(Application, Int32) -> @physical_strategy.CheckedTaskReference raise
 
-pub fn prepare_application(String, String, String, String, String, String, String, String, String, String, String, String) -> Application raise
+pub fn prepare_application(String, String, String, String, String, String, String, String, String, String, String) -> Application raise
 
-pub fn prepare_application_with_data(String, String, String, String, String, String, String, String, String, String, String, String, @physical_task_manifest.DataProfile) -> Application raise
+pub fn prepare_application_with_data(String, String, String, String, String, String, String, String, String, String, String, @physical_task_manifest.DataProfile) -> Application raise
 
 // Errors
 

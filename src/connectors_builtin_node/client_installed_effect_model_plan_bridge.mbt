@@ -728,7 +728,6 @@ pub fn client_program_prepare_request_model_duckdb_component_capture_module(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  two_receipt_contract_body : String,
   transport_bytes : Int64,
   transport_execution_bytes : Int64,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
@@ -763,7 +762,6 @@ pub fn client_program_prepare_request_model_duckdb_component_capture_module(
     native_source_ref=Some(source_ref),
     native_database_schema=Some(database_schema),
     native_table=Some(table),
-    native_receipt_body=Some(two_receipt_contract_body),
     // Keep the optional sequence in this typed closure. JS forwards the
     // binder unchanged; it never unwraps/reboxes this original Option.
     component_factory=Some((capacity, prefix, suffix) => {
@@ -801,7 +799,6 @@ pub fn client_program_prepare_request_models_duckdb_component_capture_module(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  two_receipt_contract_body : String,
   transport_bytes : Int64,
   transport_execution_bytes : Int64,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
@@ -837,7 +834,6 @@ pub fn client_program_prepare_request_models_duckdb_component_capture_module(
     native_source_ref=Some(source_ref),
     native_database_schema=Some(database_schema),
     native_table=Some(table),
-    native_receipt_body=Some(two_receipt_contract_body),
     // Keep the optional sequence in this typed closure. JS forwards the
     // binder unchanged; it never unwraps/reboxes this original Option.
     components_factory=Some((index, capacity, prefix, suffix) => {

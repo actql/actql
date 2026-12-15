@@ -26,7 +26,7 @@ type InputRuntime = CoordinatesRuntime & Readonly<{
 type PlanRuntime = InputRuntime & Readonly<{
   clientProgramInstalledEffectRowSourceInputPrepare?(declaration: unknown, provider: unknown, inputLimits?: unknown): CoreResult;
   clientProgramInstalledEffectDuckDBSourceInputPrepare?(sourceRef: string, schema: string, table: string,
-    queryContract: string, evidenceContract: string, twoReceiptContract: string): CoreResult;
+    queryContract: string, evidenceContract: string): CoreResult;
 }>;
 type AcquiredRuntime = InputRuntime & QueryPreparation['moon'] & Readonly<{
   clientProgramInstalledEffectManagedPlanSource(plan: unknown, task: number): CoreResult;
@@ -58,7 +58,7 @@ type NativePlanSource = Readonly<{
   sourceRef: string;
   schema: string;
   table: string;
-  contracts: readonly [query: string, evidence: string, twoReceipt: string];
+  contracts: readonly [query: string, evidence: string];
 }>;
 type PlanInput = Readonly<{
   nativeSource?: NativePlanSource;

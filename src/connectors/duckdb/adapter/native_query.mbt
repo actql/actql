@@ -133,10 +133,8 @@ fn compile_native_filter_select_base(
     (!owned_prefix && @lower.node_count(preparation) != 2) {
     return Err(UnsupportedShape)
   }
-  // This native filter/select certificate validates the full scan's values,
-  // but does not yet validate SourceView key tuples across that scan. A filtered
-  // result cannot discharge those obligations. Broad capture keeps the original
-  // common input validator; no native provider execution is authorized here.
+  // The selected receipt cannot prove SourceView key uniqueness or ranking
+  // across the whole input. Those Sources require broad admission.
   if @lower.preparation_input_is_source_view(preparation, 0) &&
     (
       @lower.preparation_input_keys(preparation, 0) is Some(_) ||
@@ -202,9 +200,9 @@ fn compile_native_filter_select_base(
         Err(issue) => return Err(issue)
       }
   }
-  // An explicitly empty operation list keeps the existing two-receipt Query
+  // An explicitly empty operation list keeps the exact filter/select Query
   // proof for this prefix. A declared operation is admitted through the shared
-  // assessment even when the Source supports the two-receipt Query as well.
+  // assessment even when the Source supports the filter/select Query as well.
   if pushdown is Some((source, declaration)) &&
     !(declaration is Some(declared) &&
     @environment.pushdown_operation_count(declared.contract) == 0) {

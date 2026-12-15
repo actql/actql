@@ -5,7 +5,6 @@ test "native declared capacity includes both batches and every retained evidence
     metadata_work: 1,
     measurement: { max_work: 1, max_bytes: 1, max_nodes: 1, max_depth: 1, },
     completion: {
-      demand: { max_work: 1, max_bytes: 1, max_nodes: 1, max_depth: 1, },
       receipts: {
         max_columns: 1,
         max_order_work: 1,

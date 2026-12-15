@@ -1717,7 +1717,7 @@ function prepareRequestMockModelPlan(originals: HostStartupOriginals | undefined
         : model.control.prepareCheckedClientRequestModelProviderCaptureModule;
     const args = [parent, input, run.request, model.compiled, model.runDefinition, compilation,
       ...(native === undefined ? [original.declaration, original.provider, query, evidence]
-        : [native.sourceRef, native.schema, native.table, query, evidence, native.contracts[2]]),
+        : [native.sourceRef, native.schema, native.table, query, evidence]),
       original.transferBytes, original.executionBytes, installed.admission,
       retainedRelationOutput, run.queryTimePreparation];
     if (plain) args.push((_capacity: Parameters<ModelComponentConstructor>[0], prefix: Parameters<ModelComponentConstructor>[1],

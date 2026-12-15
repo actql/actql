@@ -11,12 +11,12 @@ import type {admitNativeDirectProduct} from './native-direct-product.mjs';
 type Native = ReturnType<typeof admitNativeDirectProduct>;
 type WorkloadCardinalities = {a: number; b: number; join?: number; count?: number; c?: number};
 type Ledger = Readonly<Record<string, number | string | bigint>>;
-type Equivalent = {status: string; comparator: string; caseId: string; missing: readonly string[]; validationRows: number;
+type Equivalent = {status: string; comparator: string; caseId: string; missing: readonly string[];
   capacity: {conformance: string; execution: {admittedBytes: number; limitBytes: number};
     independentRetention: {fileReservedBytes: number; limitBytes: number}};
   stages: {rows: number; cid: string; bytes: number}[];
   holding: {holdings: number; cleanupPending: boolean; activeReaders: number};
-  acquisitionEvidenceMetadata: Native['acquisitionEvidenceMetadata']; validationCid: string;
+  acquisitionEvidenceMetadata: Native['acquisitionEvidenceMetadata'];
   releasedRetentionLedger: Ledger; releasedExecutionLedger: Ledger};
 type PairInput = {fixture?: ReturnType<typeof retainedCase>; native?: Native; equivalent?: Equivalent;
   selectionProfile?: {admitted: boolean; targetCaseId?: string}};
@@ -46,7 +46,6 @@ export function admitNativeEquivalentPair({fixture, native, equivalent,
   assert.equal(equivalent.caseId, fixture.id);
   assert.deepEqual(equivalent.missing,
     ['matched process/cold timing boundaries']);
-  assert.equal(equivalent.validationRows, fixture.cardinalities.source);
   assert.equal(equivalent.capacity?.conformance, 'registered-fixture-bounded');
   assert(equivalent.capacity.execution.admittedBytes <=
     equivalent.capacity.execution.limitBytes);
@@ -70,14 +69,12 @@ export function admitNativeEquivalentPair({fixture, native, equivalent,
   assert(isDeepStrictEqual(native.acquisitionEvidenceMetadata,
     equivalent.acquisitionEvidenceMetadata),
   'NativeEquivalentAcquisitionEvidenceMismatch');
-  assert.equal(native.acquisitionEvidenceMetadata.validationScan.receivedRows,
-    fixture.cardinalities.source);
-  assert.equal(native.acquisitionEvidenceMetadata.validationScan.receivedRowsCid,
-    equivalent.validationCid);
-  assert.equal(native.acquisitionEvidenceMetadata.nativeResult.receivedRowsCid,
+  assert.equal(native.acquisitionEvidenceMetadata.actualAccess.receivedRows,
+    equivalent.stages[0].rows);
+  assert.equal(native.acquisitionEvidenceMetadata.actualAccess.receivedRowsCid,
     equivalent.stages[0].cid);
   const acquisition = native.record.acquisition;
-  assert.equal(acquisition.comparison_rows, fixture.cardinalities.source);
+  assert.equal(acquisition.comparison_rows, 0);
   for (const field of ['guard_work', 'guard_bytes', 'guard_nodes',
     'comparison_work', 'comparison_bytes', 'comparison_nodes'] as const) {
     integer(acquisition[field], `acquisition.${field}`);

@@ -64,7 +64,28 @@ const definitions = [
   {
     "path": "adapters/host-node/fixtures/two-source/two-source.environment.json",
     "original_cid": "sha256:8dddb2a590629efb451ee5c579798da0ec64a674980601b49a97ff6a79140505"
-  }
+  },
+  {
+    "path": "adapters/host-node/fixtures/query-amount-environment.json",
+    "original_cid": "sha256:568fd3a3c1f9fcca36ebe0e5471efa2dc09c6d07ef75f7d54833f82426aa1447"
+  },
+  {
+    "path": "scripts/fixtures/native-local-cli/source-environment.json",
+    "original_cid": "sha256:4ea01561b9ac9815baaf04a81cff8260c8a47c56f19828b5889cf45ec1436e78",
+    "canonical": true
+  },
+  {
+    "path": "src/platform_native/remote_resident_source_compute_tests/effect_completion_free_wbtest.mbt",
+    "original_cid": "sha256:afebeb63f2e0e48434bf005f65ab0af8a0c2704f0afb5a8c70df72e91b26e86e"
+  },
+  {
+    "path": "src/client_local_host/preparation_request_capture_body_js_wbtest.mbt",
+    "original_cid": "sha256:d6acdad2ae70ca27e13b5a4217ef8a1dec724ad75ac2ca03417152dad1468fee"
+  },
+  {
+    "path": "src/connectors_builtin_node/client_request_capture_plan_wbtest.mbt",
+    "original_cid": "sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60"
+  },
 ];
 const consumers = [
   "src/client_local_host/unfiltered_join_requirement_wbtest.mbt",
@@ -90,18 +111,25 @@ const consumers = [
   "adapters/host-node/fixtures/two-source/left.environment.json",
   "adapters/host-node/fixtures/two-source/right.environment.json",
   "adapters/host-node/fixtures/two-source/two-source.environment.json",
-  "scripts/legacy-task-run-material-fixtures.test.mjs"
+  "adapters/host-node/fixtures/query-amount-environment.json",
+  "scripts/fixtures/native-local-cli/source-environment.json",
+  "src/platform_native/remote_resident_source_compute_tests/effect_completion_free_wbtest.mbt",
+  "src/client_local_host/preparation_request_capture_body_js_wbtest.mbt",
+  "src/connectors_builtin_node/client_request_capture_plan_wbtest.mbt",
+  "scripts/legacy-task-run-material-fixtures.test.mts"
 ];
 const oldProcess = 'sha256:cdaab753fd3c01709fbd9ae32022a8462bc8200edf1e9c93d533a293989f8a3b';
 const oldReceipt = 'sha256:db7ce19477afd82a8488a9f64fd75697c850eaaccdc738995483cc138a06361a';
 const processCid = machineCid(JSON.parse(readFileSync('spec/contracts/actql-query-process-evidence.json', 'utf8')));
-const receiptCid = machineCid(JSON.parse(readFileSync('spec/contracts/actql-query-two-receipt.json', 'utf8')));
+const originalProcess = 'sha256:89c0591d1701b7d3de74749e555d02f9ccf43fe8abfb69fc6d904654a54161cf';
+const originalReceipt = 'sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807';
 // Also accept the exact pre-Bytes identities in the same two roles.
 const previousProcess = 'sha256:2e9959187141ac09be2f4684ac2d0dc7a2819059c6764b1a527b48e0cee6a08d';
 const previousReceipt = 'sha256:dcf4b1e2c8a078d96f9160a75a9f8279047e7448ea39b3b882588e18b9ab0929';
 const pins = new Map([
   [oldProcess, processCid], [previousProcess, processCid], [processCid, processCid],
-  [oldReceipt, receiptCid], [previousReceipt, receiptCid], [receiptCid, receiptCid],
+  [originalProcess, processCid],
+  [oldReceipt, processCid], [previousReceipt, processCid], [originalReceipt, processCid],
 ]);
 const namedBindings = [{
   "owner": "src/run_publication_host/client_local_normalization_wbtest.mbt",
@@ -193,9 +221,8 @@ function refresh(environment: QueryEnvironment, original: string) {
       assert(pins.has(pin), 'review unrecognized query capability instead of guessing its role');
       return pins.get(pin)!;
     });
-    assert.equal(new Set(contracts).size, contracts.length, 'one current identity per capability role');
     // The admitted member requires its current CIDs in strict lexical order.
-    capability.capability_contract_cids = contracts.sort();
+    capability.capability_contract_cids = [...new Set(contracts)].sort();
   }
   body.connector_capabilities.sort((a,b) => machineCid(a) < machineCid(b) ? -1 : machineCid(a) > machineCid(b) ? 1 : 0);
   const after = machineCid(body);
@@ -205,10 +232,11 @@ function refresh(environment: QueryEnvironment, original: string) {
   }
   return {...body, evidence_bundle_cid: after};
 }
-for (const {path, original_cid} of definitions) {
+for (const {path, original_cid, canonical} of definitions) {
   const text = texts.get(path)!;
   if (path.endsWith('.json')) {
-    texts.set(path, JSON.stringify(refresh(JSON.parse(text), original_cid), null, 2) + '\n');
+    const environment = refresh(JSON.parse(text), original_cid);
+    texts.set(path, canonical ? canonicalText(environment) : JSON.stringify(environment, null, 2) + '\n');
   } else {
     let count = 0;
     const updated = text.replace(/#\|(\{[^\n]+)/g, (line: string, wire: string) => {
@@ -249,7 +277,7 @@ for (const binding of namedBindings) {
 }
 for (const [path, original] of texts) {
   let text = original;
-  if (path === 'scripts/legacy-task-run-material-fixtures.test.mjs') {
+  if (path === 'scripts/legacy-task-run-material-fixtures.test.mts') {
     const current = (JSON.parse(texts.get('adapters/host-node/fixtures/two-source/two-source.environment.json')!) as Pick<QueryEnvironment, 'evidence_bundle_cid'>).evidence_bundle_cid;
     text = text.replace(/const currentCid = '[^']+';/, `const currentCid = '${current}';`);
   } else for (const [before, after] of replacements) text = text.replaceAll(before, after);

@@ -287,12 +287,6 @@ pub fn measure_fixed_compute_stream_demand(FixedCompute, FixedComputeStreamRecei
 
 pub fn measure_managed_fixed_compute_demand(FixedCompute, @execution_relation.ManagedOutputValueReceipt, Int32, @execution_relation.FixedInputGuardMeasureLimits, input_demand? : FixedImportDemand) -> Result[ManagedFixedComputeDemand, NativeDemandIssue]
 
-pub fn measure_native_demand(NativeReceiving, @execution_relation.FixedInputGuardMeasureLimits) -> Result[NativeDemandMeasurement, NativeDemandIssue]
-
-pub fn native_demand_matches(NativeDemandMeasurement, NativeReceiving) -> Bool
-
-pub fn native_demand_usage(NativeDemandMeasurement) -> NativeDemandUsage
-
 pub fn native_inner_join_input(NativeInnerJoin, Bool) -> Int32
 
 pub fn native_inner_join_output_limit(NativeInnerJoin) -> Int64?
@@ -327,7 +321,7 @@ pub fn native_receipt_field_count(NativeReceiptIdentities, NativeReceiptRole) ->
 
 pub fn native_receipts_match(NativeReceiptIdentities, NativeReceiving) -> Bool
 
-pub fn native_receiving_has_both(NativeReceiving) -> Bool
+pub fn native_receiving_complete(NativeReceiving) -> Bool
 
 pub fn native_receiving_measurement_usage(NativeReceiving) -> (Int32, Int32, Int32)
 
@@ -343,11 +337,7 @@ pub fn native_scan_metadata_sql(NativeScan) -> String
 
 pub fn native_scan_query(NativeScan) -> NativeQuery
 
-pub fn native_scan_sql(NativeScan) -> String
-
 pub fn native_source_order_matches(NativeSourceOrder, @sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared) -> Bool
-
-pub fn native_validation_retained_rows(NativeReceiving) -> Int32
 
 pub fn physical_batch_cell(PhysicalBatch, Int32, Int32) -> @value_admission.CheckedValue?
 
@@ -439,8 +429,6 @@ pub fn prepare_resident_query(FixedQuery, String, Int32) -> Result[ResidentQuery
 
 pub fn prepare_scan_output_receiver(NativeScan, Array[(String, PhysicalType)], PhysicalResultLimits, Int32) -> Result[PhysicalResult, PhysicalResultIssue]
 
-pub fn prepare_scan_validation_receiver(NativeScan, Array[(String, PhysicalType)], PhysicalResultLimits, Int32) -> Result[PhysicalResult, PhysicalResultIssue]
-
 pub fn prepare_value_mapping(PhysicalType, @value_contract.Contract) -> Result[ValueMapping, ValueIssue]
 
 pub fn receive_fixed_compute_chunk(FixedComputeReceiving, Int32, Array[@decode_core.Cursor]) -> Result[Unit, FixedComputeReceivingIssue]
@@ -502,8 +490,6 @@ pub fn reuse_fixed_import_identity(FixedImportStream, @execution_relation.Retain
 pub fn reuse_fixed_import_values(FixedImportStream) -> Bool
 
 pub fn stream_native_output(NativeReceiving, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int32, Int32) -> Result[Unit, NativeReceivingIssue]
-
-pub fn stream_native_validation(NativeReceiving, @execution_relation.RowWireLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32) -> Result[Unit, NativeReceivingIssue]
 
 pub fn transport_column_frame_depth() -> Int32
 
@@ -625,8 +611,6 @@ pub(all) enum NativeDemandIssue {
   Predicate(NativeValueIssue)
 }
 
-type NativeDemandMeasurement
-
 pub(all) struct NativeDemandUsage {
   rows : Int32
   field_bytes : Int64
@@ -686,7 +670,6 @@ type NativeReceiptPort
 
 #derive(Eq)
 pub(all) enum NativeReceiptRole {
-  ValidationScan
   NativeResult
 }
 

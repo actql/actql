@@ -16,10 +16,9 @@ import * as capturedModule from './captured-duckdb-source.mjs';
 
 const text = path => readFile(new URL(path, import.meta.url), 'utf8');
 const contracts = await Promise.all(['actql-query-acquisition.json',
-  'actql-query-process-evidence.json', 'actql-query-two-receipt.json']
+  'actql-query-process-evidence.json']
   .map(name => text(`../../spec/contracts/${name}`)));
-const nativeCapability = contentCid(JSON.parse(contracts[2]));
-const broadCapability = contentCid(JSON.parse(contracts[1]));
+const receiptCapability = contentCid(JSON.parse(contracts[1]));
 const aoa = JSON.parse(await text('../../spec/contracts/actql-aoa.json'));
 const registry = await text('../../spec/dependencies/aoa-pipeline-registry.json');
 const values = JSON.stringify(aoa.execution_contracts['REL.values']);
@@ -31,7 +30,7 @@ const program = await text('../connectors/duckdb/node/examples/program.json');
 const parameters = await text('../connectors/duckdb/node/examples/parameters.json');
 const preparedOwners = new WeakMap();
 
-async function requirement(capabilities = [nativeCapability, broadCapability], document = program) {
+async function requirement(capabilities = [receiptCapability], document = program) {
   const environmentBody = JSON.parse(await text('./fixtures/query-amount-environment.json'));
   environmentBody.connector_capabilities[0].capability_contract_cids = [...capabilities].sort();
   delete environmentBody.evidence_bundle_cid;
@@ -75,7 +74,7 @@ function choose(required, native, broad) {
 test('one real requirement compares Native and Broad and keeps the exact selected payload', async () => {
   const required = await requirement();
   const broad = estimate(8, 20n, [421n, 303n, undefined]);
-  const nativeWins = choose(required, estimate(11, 10n), broad);
+  const nativeWins = choose(required, estimate(7, 10n), broad);
   assert.equal(nativeWins.report.reason, 'EstimatedFastest');
   assert.equal(nativeWins.report.selectedCandidate, 'nativeQuery');
   assert.equal(nativeWins.report.selectedIndex, 0);
@@ -92,21 +91,21 @@ test('one real requirement compares Native and Broad and keeps the exact selecte
       retainedBytes: '303', moneyUnits: null},
   ]);
   // Only one complete duration changes; the requirement and Broad estimate stay identical.
-  const broadWins = choose(required, estimate(11, 30n), broad);
+  const broadWins = choose(required, estimate(7, 30n), broad);
   assert.equal(broadWins.report.selectedCandidate, 'broadQuery');
   assert.equal(broadWins.report.selectedIndex, 1);
   assert.equal(broadWins.native, undefined);
   assert.ok(broadWins.broad);
   assert.equal(broadWins.report.requirementCid, nativeWins.report.requirementCid);
   assert.deepEqual(broadWins.report.candidates[1], nativeWins.report.candidates[1]);
-  const tied = choose(required, estimate(11, 20n), broad);
+  const tied = choose(required, estimate(7, 20n), broad);
   assert.equal(tied.report.selectedCandidate, 'nativeQuery');
   assert.equal(tied.report.reason, 'EstimatedFastest');
 });
 
 test('unknown complete duration or missing physical work defers without an executable payload', async () => {
   const required = await requirement();
-  for (const native of [estimate(11, undefined), estimate(10, 1n)]) {
+  for (const native of [estimate(7, undefined), estimate(6, 1n)]) {
     const deferred = choose(required, native, estimate(8, 20n));
     assert.equal(deferred.report.status, 'deferred');
     assert.equal(deferred.report.reason, 'Deferred');
@@ -117,21 +116,8 @@ test('unknown complete duration or missing physical work defers without an execu
   }
 });
 
-test('capability evidence filters a cheaper candidate before the common cost comparison', async () => {
-  const required = await requirement([broadCapability]);
-  const choice = choose(required, estimate(11, 1n), estimate(8, 20n));
-  assert.equal(choice.report.nativeSupported, false);
-  assert.equal(choice.report.broadSupported, true);
-  assert.equal(choice.report.candidates.length, 1);
-  assert.equal(choice.report.selectedCandidate, 'broadQuery');
-  assert.equal(choice.report.selectedIndex, 0);
-  assert.equal(choice.native, undefined);
-  assert.ok(choice.broad);
-  assert.equal(choice.report.estimates.nativeQuery.estimates[0].milliseconds, '1');
-});
-
 test('an empty eligible inventory has no executable payload or cheapest-candidate claim', async () => {
-  const choice = choose(await requirement([]), estimate(11, 0n), estimate(8, 0n));
+  const choice = choose(await requirement([]), estimate(7, 0n), estimate(8, 0n));
   assert.equal(choice.report.status, 'no_candidates');
   assert.equal(choice.report.reason, 'NoCandidates');
   assert.deepEqual(choice.report.candidates, []);
@@ -140,31 +126,35 @@ test('an empty eligible inventory has no executable payload or cheapest-candidat
   assert.equal(choice.broad, undefined);
 });
 
-test('unsupported native compilation cannot win a cheap estimate with both capabilities advertised', async () => {
+function broadRequirement() {
   const document = JSON.parse(program);
   document.stages[0].steps[0].filter = 'id + 1 > $minimum';
-  const required = await requirement(undefined, JSON.stringify(document));
-  const choice = choose(required, estimate(11, 1n), estimate(8, 20n));
+  return requirement(undefined, JSON.stringify(document));
+}
+
+test('unsupported native compilation cannot win a cheap estimate under the same receipt contract', async () => {
+  const required = await broadRequirement();
+  const choice = choose(required, estimate(7, 1n), estimate(8, 20n));
   assert.equal(choice.report.nativeSupported, false);
   assert.equal(choice.report.selectedCandidate, 'broadQuery');
   assert.equal(choice.report.candidates.length, 1);
   assert.equal(choice.native, undefined);
   assert.ok(choice.broad);
-  assert.throws(() => choose(required, estimate(11, -1n), estimate(8, 20n)));
+  assert.throws(() => choose(required, estimate(7, -1n), estimate(8, 20n)));
 });
 
 test('malformed estimates do not silently remove a valid physical capability', async () => {
   const required = await requirement();
-  const duplicate = estimate(11, 10n);
+  const duplicate = estimate(7, 10n);
   duplicate.estimates.push({workSlots: [0], milliseconds: 1});
-  for (const invalid of [duplicate, estimate(11, -1n),
-    estimate(11, 1n, [-1n, undefined, undefined])]) {
+  for (const invalid of [duplicate, estimate(7, -1n),
+    estimate(7, 1n, [-1n, undefined, undefined])]) {
     assert.throws(() => choose(required, invalid, estimate(8, 20n)));
   }
-  assert.throws(() => choose(required, estimate(11, 10n), estimate(8, -1n)));
-  const broadOnly = await requirement([broadCapability]);
+  assert.throws(() => choose(required, estimate(7, 10n), estimate(8, -1n)));
+  const broadOnly = await broadRequirement();
   assert.throws(() => choose(broadOnly, duplicate, estimate(8, 20n)));
-  const missingDuration = estimate(11, 10n);
+  const missingDuration = estimate(7, 10n);
   delete missingDuration.estimates[0].milliseconds;
   assert.throws(() => choose(required, missingDuration, estimate(8, 20n)));
 });
@@ -195,8 +185,7 @@ test('mandatory resource information and current authorization precede any prior
     comparisons++;
     return moon.clientProgramSelectInstalledDuckDBAcquisition(...args);
   }};
-  for (const capabilities of [[nativeCapability, broadCapability], [broadCapability]]) {
-    const required = await requirement(capabilities);
+  for (const required of [await requirement(), await broadRequirement()]) {
     const options = await sourceOptions(required, observedMoon, 'allow');
     const incomplete = {...sourceLimits}; delete incomplete.memoryBytes;
     await assert.rejects(prepareCapturedDuckDBSource({...options, transportLimits: incomplete}),
@@ -254,7 +243,7 @@ test('a prepared source binds its immutable mandatory transport policy', async (
 });
 
 test('selected Broad acquisition contributes its original capacity without being relabeled Native', async () => {
-  const options = await sourceOptions(await requirement([broadCapability]), moon, 'allow');
+  const options = await sourceOptions(await broadRequirement(), moon, 'allow');
   const prepared = await prepareCapturedDuckDBSource(options);
   assert.equal(prepared.selection.selectedCandidate, 'broadQuery');
   assert.throws(() => capturedDuckDBNativeConfiguration(prepared),
@@ -295,7 +284,7 @@ test('one accounted Broad capture holds the original residual until confirmed cl
       return cleanupAllowed ? moon.clientBroadResidualCleanup(owner) :
         { $tag: 1, _0: false };
     }};
-    const options = await sourceOptions(await requirement([broadCapability]), observedMoon, 'allow');
+    const options = await sourceOptions(await broadRequirement(), observedMoon, 'allow');
     options.database = database;
     const preparedSource = await prepareCapturedDuckDBSource(options);
     assert.equal(preparedSource.selection.selectedCandidate, 'broadQuery');

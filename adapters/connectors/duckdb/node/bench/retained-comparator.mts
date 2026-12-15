@@ -180,10 +180,7 @@ export async function runRetainedComparator(fixture: Fixture, contracts: Paramet
     JSON.stringify(compute));
     const sum = (key: Domain) => acquisition[key] + compute.reduce((total, value) =>
       total + value[key], 0);
-    const receiptBytes = child.acquisition_evidence.receipts.reduce(
-      (total, receipt) => total + receipt.received_bytes,
-      0,
-    );
+    const receiptBytes = child.acquisition_evidence.observation.actual_access.received_bytes;
     const outputBytes = descriptors.reduce((total, value) =>
       total + value.bytes, 0);
     const inputs = child.completed.flatMap(task =>
@@ -220,11 +217,9 @@ export async function runRetainedComparator(fixture: Fixture, contracts: Paramet
       nativeSemanticCells: sum('nativeSemanticCells'),
       nativeSemanticBytes: sum('nativeSemanticBytes'),
       jsMaterializedCells: sum('jsMaterializedCells'),
-      identityPasses: 2 + descriptors.length,
+      identityPasses: 1 + descriptors.length,
       identityPreimageBytes: receiptBytes + outputBytes,
-      retainedStoreBytes:
-        child.acquisition_evidence.receipts[1].received_bytes +
-        outputBytes,
+      retainedStoreBytes: receiptBytes + outputBytes,
       measuredGuardWork,
       measuredGuardBytes,
       measuredGuardNodes,
@@ -278,7 +273,7 @@ export async function runRetainedComparator(fixture: Fixture, contracts: Paramet
       usage: usage(host.usage()), storage: result.storageUsage(), tasks: child.completed,
       explanation: child.explanation,
       plannerObservations: child.planner_observations,
-      includes: ['Host-preparation', 'child-start', 'acquisition', 'validation', 'Compute',
+      includes: ['Host-preparation', 'child-start', 'acquisition', 'Compute',
         'required-identities', 'independent-holding', 'child-exit'],
       excludes: ['build', 'source-setup', 'independent-oracle', 'fresh-reader'],
     };

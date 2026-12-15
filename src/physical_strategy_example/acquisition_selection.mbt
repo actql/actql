@@ -59,7 +59,6 @@ fn core_application_select_acquisition(
   app : Application,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   priority : Array[Int32],
 ) -> ApplicationAcquisitionSelection raise {
   guard app.data is Some(_) else {
@@ -81,7 +80,7 @@ fn core_application_select_acquisition(
   let native = @duckdb_query.duckdb_native_candidate(
     registration,
     preparation,
-    [{ work_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], milliseconds: None, }],
+    [{ work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: None, }],
     quantities,
     100,
   ).unwrap()
@@ -112,18 +111,13 @@ fn core_application_select_acquisition(
     contract(evidence_json),
     { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
   ).unwrap()
-  let receipts = @planning.admit_query_two_receipt_contract(
-    contracts,
-    contract(two_receipt_json),
-    { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
-  ).unwrap()
   let mut native_configuration = None
   let mut broad_configuration = None
   if outcome is Proposed(choice) {
     if @planning.acquisition_choice_payload(choice, native) is Some(_) {
       native_configuration = Some(
         @acquisition_host.configure_native_host(
-          receipts, requirement, choice, native, limits,
+          contracts, requirement, choice, native, limits,
         ),
       )
     } else if @planning.acquisition_choice_payload(choice, broad) is Some(_) {

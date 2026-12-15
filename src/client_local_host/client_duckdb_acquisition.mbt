@@ -29,12 +29,10 @@ pub fn prepare_client_duckdb_capture_capacity(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  two_receipt_contract_body : String,
 ) -> Result[ClientDuckDBCaptureCapacity, ClientDuckDBAcquisitionIssue] {
   match
     prepare_client_duckdb_acquisition_parts(
       requirement, database_schema, table, query_contract_body, evidence_contract_body,
-      two_receipt_contract_body,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -147,11 +145,9 @@ fn prepare_client_duckdb_acquisition_parts(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  two_receipt_contract_body : String,
 ) -> Result[
   (
     @planning.QueryEvidenceContracts,
-    @planning.QueryTwoReceiptContract,
     @duckdb_query.DuckDBQueryPreparation,
     @connector.CapabilityRegistry,
     @connector.CapabilityRegistration,
@@ -177,27 +173,10 @@ fn prepare_client_duckdb_acquisition_parts(
   ) catch {
     _ => return Err(InvalidContracts)
   }
-  let two_receipt_contract = @identity.from_json(
-    @json.parse(two_receipt_contract_body),
-    10000,
-    100,
-    100000,
-  ) catch {
-    _ => return Err(InvalidContracts)
-  }
   let contracts = match
     @planning.admit_query_evidence_contracts(
       query_contract,
       evidence_contract,
-      { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidContracts)
-  }
-  let receipts = match
-    @planning.admit_query_two_receipt_contract(
-      contracts,
-      two_receipt_contract,
       { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
     ) {
     Ok(value) => value
@@ -230,7 +209,7 @@ fn prepare_client_duckdb_acquisition_parts(
     is Some(registration) else {
     return Err(Registration)
   }
-  Ok((contracts, receipts, preparation, registry, registration))
+  Ok((contracts, preparation, registry, registration))
 }
 
 ///|
@@ -243,13 +222,11 @@ pub fn prepare_client_duckdb_acquisition(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  two_receipt_contract_body : String,
   limits~ : @duckdb_host.NativeHostLimits = client_duckdb_native_limits(),
 ) -> Result[@duckdb_host.NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
-  let (_, receipts, preparation, registry, registration) = match
+  let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
       requirement, database_schema, table, query_contract_body, evidence_contract_body,
-      two_receipt_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -258,7 +235,7 @@ pub fn prepare_client_duckdb_acquisition(
     is Ok(context) &&
     @duckdb_host.source_evidence_context_supports(
       context,
-      @planning.query_two_receipt_contract_cid(receipts),
+      @planning.query_evidence_contract_identity(),
     ) else {
     return Err(Candidate)
   }
@@ -266,7 +243,7 @@ pub fn prepare_client_duckdb_acquisition(
     @duckdb_query.duckdb_native_candidate(
       registration,
       preparation,
-      [{ work_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], milliseconds: None, }],
+      [{ work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: None, }],
       { transfer_bytes: None, retained_bytes: None, money_units: None, },
       100,
     ) {
@@ -286,7 +263,7 @@ pub fn prepare_client_duckdb_acquisition(
   Ok(
     configure_client_duckdb_native(
       requirement,
-      receipts,
+      contracts,
       choice,
       candidate,
       limits~,
@@ -297,7 +274,7 @@ pub fn prepare_client_duckdb_acquisition(
 ///|
 fn configure_client_duckdb_native(
   requirement : @planning.QueryRequirement,
-  receipts : @planning.QueryTwoReceiptContract,
+  contracts : @planning.QueryEvidenceContracts,
   choice : @planning.AcquisitionChoice[@planning.QueryRequirement],
   candidate : @planning.PreparedAcquisition[
     @planning.QueryRequirement,
@@ -306,7 +283,7 @@ fn configure_client_duckdb_native(
   limits~ : @duckdb_host.NativeHostLimits = client_duckdb_native_limits(),
 ) -> @duckdb_host.NativeHostConfiguration {
   @duckdb_host.configure_native_host(
-    receipts, requirement, choice, candidate, limits,
+    contracts, requirement, choice, candidate, limits,
   )
 }
 
@@ -342,7 +319,6 @@ fn client_duckdb_native_limits() -> @duckdb_host.NativeHostLimits {
     metadata_work: 10000,
     measurement,
     completion: {
-      demand: measurement,
       receipts: {
         max_columns: 10,
         max_order_work: 10000,
@@ -391,7 +367,6 @@ pub fn prepare_client_duckdb_broad_acquisition(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  two_receipt_contract_body : String,
 ) -> Result[@duckdb_host.BroadHostConfiguration, ClientDuckDBAcquisitionIssue] {
   guard @duckdb_host.prepare_native_source_evidence_context(requirement)
     is Ok(context) &&
@@ -401,10 +376,9 @@ pub fn prepare_client_duckdb_broad_acquisition(
     ) else {
     return Err(InvalidContracts)
   }
-  let (contracts, _, preparation, registry, registration) = match
+  let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
       requirement, database_schema, table, query_contract_body, evidence_contract_body,
-      two_receipt_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

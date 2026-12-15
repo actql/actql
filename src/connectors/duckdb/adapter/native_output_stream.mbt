@@ -138,7 +138,7 @@ pub fn finish_native_output_stream(
     return Err(InvalidState)
   }
   // No successful material is exposed after encoding/retention failure. Its
-  // saved issue is consumed after demand checks by normal receipt verification.
+  // saved issue is consumed by normal receipt verification.
   if stream.issue is Some(_) {
     return Ok(None)
   }
@@ -210,13 +210,5 @@ fn native_stream_digest(
     names,
     limits.max_columns,
     limits.max_order_work - width,
-  ).map(order => {
-    order,
-    columns: width,
-    cid,
-    bytes,
-    nodes,
-    rows,
-    work: width + @execution.row_wire_order_work(order),
-  })
+  ).map(order => { order, columns: width, cid, bytes, nodes, rows, })
 }

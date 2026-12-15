@@ -939,13 +939,12 @@ pub fn client_program_installed_effect_duckdb_source_input_prepare(
   table : String,
   query_contract : String,
   evidence_contract : String,
-  two_receipt_contract : String,
 ) -> Result[
   @client_local_host.ClientInstalledEffectSourceInput,
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
   @client_local_host.prepare_installed_effect_duckdb_source_input(
-    source_ref, database_schema, table, query_contract, evidence_contract, two_receipt_contract,
+    source_ref, database_schema, table, query_contract, evidence_contract,
   )
 }
 

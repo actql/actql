@@ -60,7 +60,6 @@ export async function prepareNativeDirectProduct({root, fixture, database,
     adoptedText: await text('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
     query: await text('spec/contracts/actql-query-acquisition.json'),
     evidence: await text('spec/contracts/actql-query-process-evidence.json'),
-    receipts: await text('spec/contracts/actql-query-two-receipt.json'),
   };
   const {input, limits, finalTask} = managedCaseConfiguration(
     fixture, contracts, database, directory,
@@ -76,7 +75,6 @@ export async function prepareNativeDirectProduct({root, fixture, database,
     'fragment.json': JSON.stringify(adopted.fragment),
     'query.json': input.query,
     'evidence.json': input.evidence,
-    'two-receipt.json': input.receipts,
   };
   for (const [name, content] of Object.entries(files)) {
     await writeFile(join(directory, name), content);

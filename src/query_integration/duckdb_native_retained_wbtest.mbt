@@ -8,12 +8,6 @@ fn native_retained_receive(
   attempt : @duckdb_query.DuckDBNativeAttempt,
 ) -> @execution.AdmittedOutputStreamReceipt raise {
   let limits = native_completion_limits()
-  @duckdb_query.stream_duckdb_native_validation(
-    attempt,
-    limits.receipts,
-    limits.demand,
-    3,
-  ).unwrap()
   @duckdb_query.stream_duckdb_native_output(
     attempt,
     100,
@@ -29,29 +23,18 @@ fn native_retained_receive(
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
   let text = StringBuilder()
-  for
-    (role, rows, cells) in [
-      (
-        @duckdb.ValidationScan,
-        3,
-        "[\"4008000000000000\",\"3ff0000000000000\",\"4000000000000000\"]",
-      ),
-      (@duckdb.NativeResult, 2, "[\"4008000000000000\",\"4000000000000000\"]"),
-    ] {
-    let port = @duckdb_query.begin_duckdb_native_receipt(attempt, role, [
-      ("id", @duckdb.Float64),
-    ]).unwrap()
-    @duckdb_query.accept_duckdb_native_chunk(attempt, port, rows, [
-      input_cursor(cells),
-    ]).unwrap()
-    if role == @duckdb.NativeResult {
-      while @duckdb_query.drain_duckdb_native_output(attempt).unwrap()
-            is Some(row) {
-        text.write_string(row)
-      }
-    }
-    @duckdb_query.finish_duckdb_native_receipt(attempt, port).unwrap()
+  let port = @duckdb_query.begin_duckdb_native_receipt(
+    attempt,
+    @duckdb.NativeResult,
+    [("id", @duckdb.Float64)],
+  ).unwrap()
+  @duckdb_query.accept_duckdb_native_chunk(attempt, port, 2, [
+    input_cursor("[\"4008000000000000\",\"4000000000000000\"]"),
+  ]).unwrap()
+  while @duckdb_query.drain_duckdb_native_output(attempt).unwrap() is Some(row) {
+    text.write_string(row)
   }
+  @duckdb_query.finish_duckdb_native_receipt(attempt, port).unwrap()
   let (receipt, tail) = @duckdb_query.finish_duckdb_native_output_stream(
       attempt,
     )

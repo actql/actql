@@ -73,7 +73,7 @@ reclassified as a passed performance gate by adding a planner helper.
 ## Installed DuckDB acquisition
 
 The installed Host connects two existing implementations for one checked
-`QueryRequirement`: DuckDB's native validation/query receipts, and a broad
+`QueryRequirement`: DuckDB's native query receipt, and a broad
 DuckDB receipt followed by the Local residual. They share one requirement and
 capability registry. The Host excludes a missing source capability contract or
 unsupported native compilation before calling `choose_acquisition_candidate`.
@@ -119,10 +119,9 @@ A provided candidate-evidence object has exactly these fields:
   nonnegative safe integer or `null`. They remain optional estimate facts,
   separate from the latency score, physical receipts and required limits.
 
-The native work inventory is, in order: session/catalog, validation scan,
-validation transfer, validation admission, SQL filter/select, native transfer,
-native admission, demand measurement, observation capture, retention and
-cleanup (slots 0–10). Broad acquisition uses session/catalog, source scan,
+The native work inventory is, in order: session/catalog, SQL filter/select,
+native transfer, native admission, observation capture, retention and cleanup
+(slots 0–6). Broad acquisition uses session/catalog, source scan,
 receipt transfer, receipt conversion, Local residual, observation capture,
 retention and cleanup (slots 0–7). A line spanning all slots is one bundled
 estimate, not a per-slot charge. An empty `candidates` object is a legitimate

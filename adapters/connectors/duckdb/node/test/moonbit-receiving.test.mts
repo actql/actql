@@ -16,19 +16,17 @@ import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.m
 
 import type {PhysicalScalar} from '../physical-values.mjs';
 
-type ReceiptRole = Parameters<NativeAcquisitionPort['beginReceipt']>[0];
 type ConformanceRuntime = Readonly<{
   create(): unknown;
   createGuarded(valueBytes: number, outputRows: number, nodes: number): unknown;
   sql(state: unknown, kind: number): string;
   parameter(state: unknown, kind: number, index: number): string;
   metadata(state: unknown, rows: number, fields: string, columns: string): boolean;
-  begin(state: unknown, role: number, fields: string): unknown;
+  begin(state: unknown, fields: string): unknown;
   accept(state: unknown, port: unknown, rows: number, columns: string): boolean;
   finish(state: unknown, port: unknown): boolean;
   cancel(state: unknown): void;
   ready(state: unknown): boolean;
-  demandUsage(state: unknown): string;
   receiptIdentities(state: unknown): string;
   broadCreate(nodes: number): unknown;
   broadSql(state: unknown, metadata: boolean): string;
@@ -48,7 +46,7 @@ const limits = { maxRows: 100, maxCells: 1000, maxTransportBytes: 100000,
   memoryBytes: 128 * 1024 * 1024, threads: 1 };
 
 function portFor(moon: ConformanceRuntime, state = moon.create()) {
-  const ports = new Map<ReceiptRole, unknown>();
+  let receipt: unknown;
   const events: string[] = [];
   let readView: object | undefined;
   let metadataRows = 0;
@@ -68,18 +66,17 @@ function portFor(moon: ConformanceRuntime, state = moon.create()) {
       owns(view);
       requireAccepted(moon.metadata(state, metadataRows, JSON.stringify(fields), JSON.stringify(metadataColumns)), 'metadata');
     },
-    validationSql: () => moon.sql(state, 1),
     nativeSql: () => { events.push('native'); return moon.sql(state, 2); },
     nativeParameters: () => [JSON.parse(moon.parameter(state, 1, 0)) as SourceParameters[number]],
-    beginReceipt(role, fields, view) {
-      owns(view); ports.set(role, moon.begin(state, role === 'validation_scan' ? 0 : 1, JSON.stringify(fields)));
+    beginReceipt(fields, view) {
+      owns(view); receipt = moon.begin(state, JSON.stringify(fields));
     },
-    acceptChunk(role, chunk, view) {
-      owns(view); events.push(role);
-      requireAccepted(moon.accept(state, ports.get(role), chunk.rowCount, JSON.stringify(chunk.columns)), role);
+    acceptChunk(chunk, view) {
+      owns(view); events.push('result-chunk');
+      requireAccepted(moon.accept(state, receipt, chunk.rowCount, JSON.stringify(chunk.columns)), 'result chunk');
     },
-    finishReceipt(role, view) {
-      owns(view); requireAccepted(moon.finish(state, ports.get(role)), `finish ${role}`);
+    finishReceipt(view) {
+      owns(view); requireAccepted(moon.finish(state, receipt), 'finish result');
     },
     abort(_error, view) { owns(view); moon.cancel(state); events.push('abort'); },
   };
@@ -114,7 +111,7 @@ function broadPortFor(moon: ConformanceRuntime, nodes = 9): {state: unknown; por
   } };
 }
 
-test('real Node callbacks use MoonBit admission before native filtering, including discarded invalid values', async () => {
+test('real Node callbacks admit every received value and preserve the selected row identity', async () => {
   await promisify(execFile)('moon', ['build', '--target', 'js', 'src/connectors/duckdb/conformance'], { cwd: root });
   const moon: ConformanceRuntime = await import(pathToFileURL(join(root, '_build/js/debug/build/connectors/duckdb/conformance/conformance.js')).href);
   // Reuse the engine's adopted fixed contract fixture, not an unadmitted newer
@@ -124,15 +121,15 @@ test('real Node callbacks use MoonBit admission before native filtering, includi
   await mkdir(base, { recursive: true });
   const directory = await mkdtemp(join(base, 'moon-receiving-'));
   try {
-    const cases: readonly (readonly [name: string, schema: string, insert: string | undefined, succeeds: boolean])[] = [
-      ['valid', 'CREATE TABLE records(id DOUBLE, amount DOUBLE)', 'INSERT INTO records VALUES (3,30),(1,NULL),(2,20)', true],
-      ['empty', 'CREATE TABLE records(id DOUBLE, amount DOUBLE)', undefined, true],
-      ['unused-invalid', 'CREATE TABLE records(id DOUBLE, amount DOUBLE)', "INSERT INTO records VALUES (3,30),(1,'Infinity'::DOUBLE)", false],
-      ['null-id', 'CREATE TABLE records(id DOUBLE, amount DOUBLE)', 'INSERT INTO records VALUES (NULL,30)', false],
-      ['integer-loss', 'CREATE TABLE records(id BIGINT, amount DOUBLE)', 'INSERT INTO records VALUES (9223372036854775807,30)', false],
-      ['view', 'CREATE VIEW records AS SELECT 3::DOUBLE AS id, 30::DOUBLE AS amount', undefined, false],
-    ];
-    for (const [name, schema, insert, succeeds] of cases) {
+    const cases = [
+      ['valid', 'CREATE TABLE records(id DOUBLE, amount DOUBLE)', 'INSERT INTO records VALUES (3,30),(1,NULL),(2,20)', true, '[{"id":3},{"id":2}]'],
+      ['empty', 'CREATE TABLE records(id DOUBLE, amount DOUBLE)', undefined, true, '[]'],
+      ['unused-invalid', 'CREATE TABLE records(id DOUBLE, amount DOUBLE)', "INSERT INTO records VALUES (3,30),(1,'Infinity'::DOUBLE)", false, '[{"id":3}]'],
+      ['null-id', 'CREATE TABLE records(id DOUBLE, amount DOUBLE)', 'INSERT INTO records VALUES (NULL,30)', false, '[]'],
+      ['selected-invalid', 'CREATE TABLE records(id DOUBLE, amount DOUBLE)', "INSERT INTO records VALUES ('Infinity'::DOUBLE,30)", false, null],
+      ['view', 'CREATE VIEW records AS SELECT 3::DOUBLE AS id, 30::DOUBLE AS amount', undefined, false, null],
+    ] as const;
+    for (const [name, schema, insert, broadSucceeds, nativePreimage] of cases) {
       const path = join(directory, `${name}.duckdb`);
       const db = await DuckDBInstance.create(path);
       const connection = await db.connect();
@@ -142,7 +139,7 @@ test('real Node callbacks use MoonBit admission before native filtering, includi
       const broadGrant = await authorizeLocalDatabase(path, fixtureSourceAccess);
       const broadRun = runBroadAcquisition(broadGrant, broad.port, limits);
       assert.equal(matchesSourceAcquisition(broadRun, broadGrant, broad.port, undefined), false);
-      if (succeeds) {
+      if (broadSucceeds) {
         const result = await broadRun;
         assert.equal(matchesSourceAcquisition(result, broadGrant, broad.port, result.value.readView), true);
         assert.equal(result.value.accepted === broad.state, true);
@@ -165,29 +162,21 @@ test('real Node callbacks use MoonBit admission before native filtering, includi
       await assert.rejects(runBroadAcquisition(await authorizeLocalDatabase(path, fixtureSourceAccess), broad.port, limits), /AttemptAlreadyStarted/);
       const received = portFor(moon);
       const run = runNativeAcquisition(await authorizeLocalDatabase(path, fixtureSourceAccess), received.port, limits);
-      if (succeeds) {
+      if (nativePreimage !== null) {
         await run;
         assert.equal(moon.ready(received.state), true, name);
         assert(received.events.includes('native'));
-        assert.deepEqual(JSON.parse(moon.demandUsage(received.state)), name === 'empty'
-          ? [0, 0, 0, 0, 0, 0, null]
-          : [3, 3, 2, 1, 0, 13, 1]);
-        // Fixed canonical row preimages, not reconstructed from returned values.
-        const preimages = name === 'empty' ? ['[]', '[]'] : [
-          '[{"amount":30,"id":3},{"amount":null,"id":1},{"amount":20,"id":2}]',
-          '[{"id":3},{"id":2}]',
-        ];
-        const digests = JSON.parse(moon.receiptIdentities(received.state)) as readonly (readonly [string, number, number, number])[];
-        for (let role = 0; role < 2; role++) {
-          assert.equal(digests[role][0], `sha256:${createHash('sha256').update(preimages[role]).digest('hex')}`);
-          assert.equal(digests[role][1], Buffer.byteLength(preimages[role]));
-          assert.equal(digests[role][2], name === 'empty' ? 1 : [10, 5][role]);
-          assert.equal(digests[role][3], name === 'empty' ? 0 : [3, 2][role]);
-        }
+        const count = (JSON.parse(nativePreimage) as unknown[]).length;
+        assert.deepEqual(JSON.parse(moon.receiptIdentities(received.state)), [[
+          'sha256:' + createHash('sha256').update(nativePreimage).digest('hex'),
+          Buffer.byteLength(nativePreimage),
+          count * 2 + 1,
+          count,
+        ]]);
       } else {
         await assert.rejects(run, /MoonBit rejected/, name);
         assert.equal(moon.ready(received.state), false, name);
-        assert(!received.events.includes('native'), name);
+        assert.equal(received.events.includes('native'), name !== 'view');
         assert.equal(received.events.at(-1), 'abort');
         assert.equal(moon.receiptIdentities(received.state), 'null');
       }
@@ -196,14 +185,14 @@ test('real Node callbacks use MoonBit admission before native filtering, includi
     const exhausted = broadPortFor(moon, 8);
     await assert.rejects(runBroadAcquisition(validGrant, exhausted.port, limits), /MoonBit rejected broad/);
     assert.equal(moon.broadIdentity(exhausted.state), 'null');
-    for (const [valueBytes, outputRows, nodes, nativeStarted] of [
-      [21, 100, 1000, false], // Discarded row's record with unused NULL needs 22 bytes.
-      [10000, 1, 1000, true], // Two native rows exceed the logical output ceiling.
-      [10000, 100, 9, true], // Three records + six scalars consume all measurement nodes.
+    for (const [valueBytes, outputRows, nodes] of [
+      [7, 100, 1000], // A returned record needs eight bytes.
+      [10000, 1, 1000], // Two returned rows exceed the logical output ceiling.
+      [10000, 100, 3], // Two records with one scalar each require four nodes.
     ] as const) {
       const received = portFor(moon, moon.createGuarded(valueBytes, outputRows, nodes));
       await assert.rejects(runNativeAcquisition(validGrant, received.port, limits), /MoonBit rejected finish/);
-      assert.equal(received.events.includes('native'), nativeStarted);
+      assert(received.events.includes('native'));
       assert.equal(received.events.at(-1), 'abort');
       assert.equal(moon.ready(received.state), false);
     }

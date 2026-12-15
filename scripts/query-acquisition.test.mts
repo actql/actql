@@ -179,6 +179,12 @@ test('query-time owner extends only the complete legacy owner and retains old ab
   });
   assert.equal(cid(currentValues), values.cid);
   stripped.dependencies.canonical_value_contract.cid = cid(currentValues);
+  assert.equal(stripped.semantics.source_validation,
+    'admit_all_received_rows_and_fields_before_any_local_filter_or_projection');
+  assert.equal(stripped.semantics.native,
+    'verify_exact_checked_operation_and_admit_returned_rows_without_requiring_unreceived_rows');
+  stripped.semantics.source_validation = previous.semantics.source_validation;
+  stripped.semantics.native = previous.semantics.native;
   assert.deepEqual(stripped, previous, 'all other complete legacy contract fields remain exact');
   assert.equal(Object.hasOwn(requirement.owner, 'run_definition_cid'), false);
   assert.ok(matches(previous.schemas.requirement, requirement));
@@ -245,18 +251,7 @@ test('current query fixtures change only declared containing-expression and evid
     restore(row.body, prior['query-process-evidence'][i].body,
       ['requirement_cid','actual_access/scope_cid']);
   }
-  const two = read('portability/corpus/query-two-receipt.json'), oldTwo = prior['query-two-receipt'];
-  restore(two.requirement.body, oldTwo.requirement.body, ['owner/program_source_cid']);
-  for (const [i, row] of two.receipts.entries()) {
-    assert.equal(cid(row.body), row.cid); restore(row.body, oldTwo.receipts[i].body, ['requirement_cid']);
-  }
-  for (const [i, row] of two.records.entries()) {
-    assert.equal(cid(row.body), row.cid); restore(row.body, oldTwo.records[i].body, ['requirement_cid','accesses']);
-  }
-  assert.equal(cid(two.observation.body), two.observation.cid);
-  restore(two.observation.body, oldTwo.observation.body, ['owner/program_source_cid',
-    'requirement_cid','accesses','evidence_contract_cid','coverage/source_validation_evidence_cid',
-    'coverage/filter_evidence_cid','coverage/select_evidence_cid']);
+
 });
 
 test('named query fixtures bind complete current bodies and expression identity', () => {
@@ -272,10 +267,10 @@ test('named query fixtures bind complete current bodies and expression identity'
   assert.equal(current.program_definition_cid, cid(current.program_definition));
   assert.equal(current.owner.program_source_cid, current.program_definition_cid);
   for (const name of ['query-acquisition-identities', 'query-process-evidence',
-    'query-two-receipt', 'query-time-acquisition-identities']) {
+    'query-time-acquisition-identities']) {
     const value = read(`portability/corpus/${name}.json`);
     const records = Array.isArray(value) ? value
-      : [value.requirement, ...value.receipts, ...value.records, value.observation];
+      : [value.requirement, ...value.records, value.observation];
     assert.ok(records.length > 0, name);
     for (const record of records) {
       assert.equal(cid(record.body), record.cid, name);
@@ -287,13 +282,17 @@ test('named query fixtures bind complete current bodies and expression identity'
 });
 
 for (const c of corpus.cases) test(c.id, () => {
-  const rows = structuredClone(corpus.rows);
+  const rows: {id: string | number; status: string; amount: string | number}[] = structuredClone(corpus.rows);
   if (c.mutation === 'invalid_unused') rows[1].amount = 'invalid';
+  if (c.mutation === 'invalid_returned') rows[0].id = 17;
   if (c.mutation === 'division_by_zero') rows[1].amount = 0;
   let outcome = 'complete', retained = false;
-  const received = c.strategy === 'native' ? 2 : 3;
+  const receivedRows = c.strategy === 'native'
+    ? rows.filter(row => row.status === 'open').map(({id}) => ({id})) : rows;
+  const received = receivedRows.length;
   if (received > (c.physical_rows ?? 100)) outcome = 'PhysicalBudget';
-  else if (rows.some(r => typeof r.id !== 'string' || typeof r.status !== 'string' || typeof r.amount !== 'number')) outcome = 'SourceAdmission';
+  else if (receivedRows.some(row => typeof row.id !== 'string' ||
+    ('amount' in row && (typeof row.status !== 'string' || typeof row.amount !== 'number')))) outcome = 'SourceAdmission';
   else if (c.mutation === 'division_by_zero' && rows.some(r => r.amount === 0)) outcome = 'ExpressionFailure';
   else if (2 > (c.logical_rows ?? 2)) outcome = 'LogicalGuard';
   else {
@@ -317,7 +316,7 @@ for (const c of corpus.cases) test(c.id, () => {
   }
   assert.equal(outcome,c.outcome);
   if (c.retained_observation) assert.equal(retained,true);
-  if (c.received_rows) assert.equal(received,c.received_rows);
+  if (c.received_rows !== undefined) assert.equal(received,c.received_rows);
 });
 
 const vectors = [requirement, observation('native'), observation('broad'),scanScope,

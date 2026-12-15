@@ -20,7 +20,7 @@ type Refusal = (error: Failure) => boolean;
 const root = new URL('../../../../../', import.meta.url);
 const run = promisify(execFile);
 const text = (path: string) => readFile(new URL(path, root), 'utf8');
-let contracts: {adoptedText: string; query: string; evidence: string; receipts: string};
+let contracts: {adoptedText: string; query: string; evidence: string};
 
 test.before(async () => {
   for (const target of [
@@ -44,7 +44,6 @@ test.before(async () => {
     evidence: await text(
       'spec/contracts/actql-query-process-evidence.json',
     ),
-    receipts: await text('spec/contracts/actql-query-two-receipt.json'),
   };
 });
 

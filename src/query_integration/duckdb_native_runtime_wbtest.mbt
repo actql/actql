@@ -37,14 +37,9 @@ fn native_runtime_setup(
 ) -> @acquisition_host.NativeHostConfiguration raise {
   let fixture = native_issuer_fixture()
   let (query, evidence) = query_evidence_test_bodies()
-  let dependencies = @planning.admit_query_evidence_contracts(
+  let contract = @planning.admit_query_evidence_contracts(
     query,
     evidence,
-    query_capture_limits(),
-  ).unwrap()
-  let contract = @planning.admit_query_two_receipt_contract(
-    dependencies,
-    query_two_receipt_test_body(),
     query_capture_limits(),
   ).unwrap()
   @duckdb_query.close_duckdb_native_issuer(fixture.issuer)

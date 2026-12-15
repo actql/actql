@@ -25,7 +25,7 @@ pub(all) enum NativeHostIssue {
 /// Trusted bootstrap, not ordinary Connector registration. The standard Node
 /// entry must install its settlement verifier without a Program-level override.
 pub fn start_native_host(
-  contract : @planning.QueryTwoReceiptContract,
+  contract : @planning.QueryEvidenceContracts,
   requirement : @planning.QueryRequirement,
   choice : @planning.AcquisitionChoice[@planning.QueryRequirement],
   candidate : @planning.PreparedAcquisition[
@@ -59,7 +59,7 @@ pub fn start_native_host(
   Ok({
     issuer,
     requirement,
-    capability_contract_cid: @planning.query_two_receipt_contract_cid(contract),
+    capability_contract_cid: @planning.query_evidence_contract_identity(),
     attempt,
     scan: @duckdb_query.duckdb_native_preparation_scan(
       @duckdb_query.duckdb_native_attempt_preparation(attempt),

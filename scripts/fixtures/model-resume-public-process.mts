@@ -469,8 +469,8 @@ if (acquired) {
   for (const capability of source.connector_capabilities) {
     capability.source_contract_cid = view.contract_cid;
     capability.source_view_contract_cid = view.contract_cid;
-    capability.capability_contract_cids.push('sha256:89c0591d1701b7d3de74749e555d02f9ccf43fe8abfb69fc6d904654a54161cf');
-    capability.capability_contract_cids.sort();
+    capability.capability_contract_cids = [...new Set([...capability.capability_contract_cids,
+      'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3'])].sort();
   }
   for (const snapshot of source.schema_snapshots) Object.assign(snapshot, {
     carrier_schema_contract_cid: schema.cid, source_contract_cid: view.contract_cid,

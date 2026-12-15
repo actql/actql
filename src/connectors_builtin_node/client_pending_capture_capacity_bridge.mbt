@@ -7,14 +7,12 @@ pub fn client_program_prepare_duckdb_capture_capacity(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  two_receipt_contract_body : String,
 ) -> Result[
   @client_local_host.ClientDuckDBCaptureCapacity,
   @client_local_host.ClientDuckDBAcquisitionIssue,
 ] {
   @client_local_host.prepare_client_duckdb_capture_capacity(
     requirement, database_schema, table, query_contract_body, evidence_contract_body,
-    two_receipt_contract_body,
   )
 }
 

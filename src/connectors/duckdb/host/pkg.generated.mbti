@@ -67,7 +67,7 @@ pub fn complete_native_host(NativeHostRun, @acquisition.DuckDBNativeCompletionLi
 
 pub fn configure_broad_host(@query_planning.QueryEvidenceContracts, @query_planning.QueryRequirement, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, @acquisition.DuckDBQueryPreparation], BroadHostLimits) -> BroadHostConfiguration
 
-pub fn configure_native_host(@query_planning.QueryTwoReceiptContract, @query_planning.QueryRequirement, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, @acquisition.DuckDBNativePreparation], NativeHostLimits) -> NativeHostConfiguration
+pub fn configure_native_host(@query_planning.QueryEvidenceContracts, @query_planning.QueryRequirement, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, @acquisition.DuckDBNativePreparation], NativeHostLimits) -> NativeHostConfiguration
 
 pub fn configured_broad_capacity(BroadHostConfiguration) -> NativeCapacity?
 
@@ -133,7 +133,7 @@ pub fn start_configured_broad_host(BroadHostConfiguration, String, (@acquisition
 
 pub fn start_configured_native_host(NativeHostConfiguration, String, (@acquisition.DuckDBNativeAttempt) -> Bool) -> Result[NativeHostRun, NativeHostIssue]
 
-pub fn start_native_host(@query_planning.QueryTwoReceiptContract, @query_planning.QueryRequirement, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, @acquisition.DuckDBNativePreparation], String, Int32, @adapter.PhysicalResultLimits, Int32, @execution_relation.FixedInputGuardMeasureLimits, (@acquisition.DuckDBNativeAttempt) -> Bool) -> Result[NativeHostRun, NativeHostIssue]
+pub fn start_native_host(@query_planning.QueryEvidenceContracts, @query_planning.QueryRequirement, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, @acquisition.DuckDBNativePreparation], String, Int32, @adapter.PhysicalResultLimits, Int32, @execution_relation.FixedInputGuardMeasureLimits, (@acquisition.DuckDBNativeAttempt) -> Bool) -> Result[NativeHostRun, NativeHostIssue]
 
 pub fn verify_native_host(NativeHostRun, @acquisition.DuckDBNativeObservation) -> Bool
 

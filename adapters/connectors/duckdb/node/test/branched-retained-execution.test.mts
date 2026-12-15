@@ -84,8 +84,6 @@ test('retained Relation forks execute bounded ranking and row transforms',
       await readFile(join(root, 'spec/contracts/actql-query-acquisition.json'),
         'utf8'),
       await readFile(join(root, 'spec/contracts/actql-query-process-evidence.json'),
-        'utf8'),
-      await readFile(join(root, 'spec/contracts/actql-query-two-receipt.json'),
         'utf8')];
     const analyticEnvironment = JSON.parse(args[0]) as Catalog;
     Object.assign(analyticEnvironment.host_policy_profile.capacity, {

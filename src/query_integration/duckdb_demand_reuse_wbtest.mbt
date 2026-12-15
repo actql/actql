@@ -1,15 +1,9 @@
 ///|
-/// The same native capture with no qualifying rows: validation sees only 1.
+/// The same native capture with one metadata row and an empty result receipt.
 fn empty_native_retained_receive(
   attempt : @duckdb_query.DuckDBNativeAttempt,
 ) -> @execution.AdmittedOutputStreamReceipt {
   let limits = native_completion_limits()
-  @duckdb_query.stream_duckdb_native_validation(
-    attempt,
-    limits.receipts,
-    limits.demand,
-    3,
-  ).unwrap()
   @duckdb_query.stream_duckdb_native_output(
     attempt,
     100,
@@ -24,17 +18,12 @@ fn empty_native_retained_receive(
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  for role in [@duckdb.ValidationScan, @duckdb.NativeResult] {
-    let port = @duckdb_query.begin_duckdb_native_receipt(attempt, role, [
-      ("id", @duckdb.Float64),
-    ]).unwrap()
-    if role == @duckdb.ValidationScan {
-      @duckdb_query.accept_duckdb_native_chunk(attempt, port, 1, [
-        input_cursor("[\"3ff0000000000000\"]"),
-      ]).unwrap()
-    }
-    @duckdb_query.finish_duckdb_native_receipt(attempt, port).unwrap()
-  }
+  let port = @duckdb_query.begin_duckdb_native_receipt(
+    attempt,
+    @duckdb.NativeResult,
+    [("id", @duckdb.Float64)],
+  ).unwrap()
+  @duckdb_query.finish_duckdb_native_receipt(attempt, port).unwrap()
   let (receipt, _) = @duckdb_query.finish_duckdb_native_output_stream(attempt)
     .unwrap()
     .unwrap()

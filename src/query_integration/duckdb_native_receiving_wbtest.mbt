@@ -1,4 +1,9 @@
 ///|
+fn native_demand_physical() -> @execution.FixedInputGuardMeasureLimits {
+  { max_work: 10000, max_bytes: 100000, max_nodes: 10000, max_depth: 100, }
+}
+
+///|
 fn native_receiving_fixture(
   max_rows~ : Int32 = 10,
   value_bytes~ : Int32 = 1000,
@@ -37,53 +42,47 @@ fn receiving_metadata(value : @duckdb.NativeReceiving) -> Unit {
 }
 
 ///|
-fn receiving_validation(
+fn receiving_result(
   value : @duckdb.NativeReceiving,
 ) -> @duckdb.NativeReceiptPort {
-  @duckdb.begin_native_receipt(value, @duckdb.ValidationScan, [
-    ("amount", @duckdb.Float64),
+  @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [
     ("id", @duckdb.Float64),
   ]).unwrap()
 }
 
 ///|
-test "native receiving owns both roles and preserves aggregate receipt ceilings" {
+test "native receiving enforces the row ceiling across result chunks" {
   for (limit, succeeds) in [(5, true), (4, false)] {
     let value = native_receiving_fixture(max_rows=limit)
     receiving_metadata(value)
-    let validation = receiving_validation(value)
-    @duckdb.accept_native_receipt_chunk(value, validation, 3, [
-      input_cursor("[null,null,null]"),
+    let native = receiving_result(value)
+    @duckdb.accept_native_receipt_chunk(value, native, 3, [
       input_cursor(
         "[\"4008000000000000\",\"3ff0000000000000\",\"4000000000000000\"]",
       ),
     ]).unwrap()
-    assert_false(@duckdb.native_receiving_has_both(value))
-    @duckdb.finish_native_receipt(value, validation).unwrap()
-    let native = @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [
-      ("id", @duckdb.Float64),
-    ]).unwrap()
+    assert_false(@duckdb.native_receiving_complete(value))
     let accepted = @duckdb.accept_native_receipt_chunk(value, native, 2, [
       input_cursor("[\"4008000000000000\",\"4000000000000000\"]"),
     ])
     if succeeds {
       assert_true(accepted is Ok(_))
       @duckdb.finish_native_receipt(value, native).unwrap()
-      assert_true(@duckdb.native_receiving_has_both(value))
+      assert_true(@duckdb.native_receiving_complete(value))
       @duckdb.abort_native_receiving(value)
-      assert_false(@duckdb.native_receiving_has_both(value))
+      assert_false(@duckdb.native_receiving_complete(value))
     } else {
       assert_true(accepted is Err(Values(RowLimit)))
       assert_true(
         @duckdb.finish_native_receipt(value, native) is Err(InvalidState),
       )
-      assert_false(@duckdb.native_receiving_has_both(value))
+      assert_false(@duckdb.native_receiving_complete(value))
     }
   }
 }
 
 ///|
-test "native receiving rejects views missing metadata early native and foreign receipts" {
+test "native receiving rejects views, results before metadata, and foreign receipts" {
   for kind in ["VIEW", "LOCAL TEMPORARY", "base table"] {
     let value = native_receiving_fixture()
     assert_true(
@@ -96,7 +95,7 @@ test "native receiving rejects views missing metadata early native and foreign r
       is Err(NotBaseTable),
     )
     assert_true(
-      @duckdb.begin_native_receipt(value, @duckdb.ValidationScan, [])
+      @duckdb.begin_native_receipt(value, @duckdb.NativeResult, [])
       is Err(InvalidState),
     )
   }
@@ -109,13 +108,10 @@ test "native receiving rejects views missing metadata early native and foreign r
   let right = native_receiving_fixture()
   receiving_metadata(left)
   receiving_metadata(right)
-  let foreign = receiving_validation(left)
-  let own = receiving_validation(right)
+  let foreign = receiving_result(left)
+  let own = receiving_result(right)
   assert_true(
-    @duckdb.accept_native_receipt_chunk(right, foreign, 0, [
-      input_cursor("[]"),
-      input_cursor("[]"),
-    ])
+    @duckdb.accept_native_receipt_chunk(right, foreign, 0, [input_cursor("[]")])
     is Err(ForeignReceipt),
   )
   assert_true(@duckdb.finish_native_receipt(right, own) is Err(InvalidState))
@@ -124,14 +120,13 @@ test "native receiving rejects views missing metadata early native and foreign r
 }
 
 ///|
-test "invalid unused scan values abort before native and empty receipts still finish separately" {
+test "invalid returned values abort and empty results finish" {
   let value = native_receiving_fixture()
   receiving_metadata(value)
-  let validation = receiving_validation(value)
+  let result = receiving_result(value)
   assert_true(
-    @duckdb.accept_native_receipt_chunk(value, validation, 1, [
+    @duckdb.accept_native_receipt_chunk(value, result, 1, [
       input_cursor("[false]"),
-      input_cursor("[\"3ff0000000000000\"]"),
     ])
     is Err(Values(Cell(0, 0, _))),
   )
@@ -143,15 +138,7 @@ test "invalid unused scan values abort before native and empty receipts still fi
   )
   let empty = native_receiving_fixture(max_rows=0)
   receiving_metadata(empty)
-  let scan = receiving_validation(empty)
-  @duckdb.accept_native_receipt_chunk(empty, scan, 0, [
-    input_cursor("[]"),
-    input_cursor("[]"),
-  ]).unwrap()
-  @duckdb.finish_native_receipt(empty, scan).unwrap()
-  let output = @duckdb.begin_native_receipt(empty, @duckdb.NativeResult, [
-    ("id", @duckdb.Float64),
-  ]).unwrap()
+  let output = receiving_result(empty)
   @duckdb.finish_native_receipt(empty, output).unwrap()
-  assert_true(@duckdb.native_receiving_has_both(empty))
+  assert_true(@duckdb.native_receiving_complete(empty))
 }

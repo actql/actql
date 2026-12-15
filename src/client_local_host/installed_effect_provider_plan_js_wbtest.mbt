@@ -276,7 +276,6 @@ fn effect_native_source_plan_fixture(
     "records",
     capture_parent_contract(loader, "actql-query-acquisition.json"),
     capture_parent_contract(loader, "actql-query-process-evidence.json"),
-    capture_parent_contract(loader, "actql-query-two-receipt.json"),
   ).unwrap()
   prepare_installed_effect_managed_source_plan(
     base.prepared,
@@ -461,7 +460,7 @@ test "Effect Source alternatives preserve original Row slot and reject absent or
     is Err(ForeignOriginal),
   )
   let foreign = prepare_installed_effect_duckdb_source_input(
-    "connector://foreign/records", "main", "records", "{}", "{}", "{}",
+    "connector://foreign/records", "main", "records", "{}", "{}",
   ).unwrap()
   assert_true(
     effect_native_source_plan_fixture(base, inputs=Some([foreign]))
@@ -507,7 +506,6 @@ test "Effect mixed native and Row captures preserve checked occurrence order and
     "records",
     capture_parent_contract(loader, "actql-query-acquisition.json"),
     capture_parent_contract(loader, "actql-query-process-evidence.json"),
-    capture_parent_contract(loader, "actql-query-two-receipt.json"),
   ).unwrap()
   let row = prepare_installed_effect_row_source_input(
     base.declarations[0],

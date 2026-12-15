@@ -440,10 +440,9 @@ Host-configured cancellation grace period, the owning Host may terminate its
 Run's process; actual process exit settles execution resources, while retained
 files and unconfirmed deletion keep separate cleanup responsibilities.
 
-Full-source known-field validation, including values later filtered out, remains
-required by the current acquisition contract. Native validation must preserve
-failure precedence as well as rejection. Moving validation to the execution
-side does not change its scope or permit trusting a bare success Boolean.
+Acquisition validates every received value. A broad receipt covers the entire
+received input before local filtering. Native pushdown validates the received
+result and uses live read-view provenance to bind it to the checked operation.
 
 ## Fusion and selection
 
@@ -468,7 +467,7 @@ start does not trigger an automatic fallback retry.
 
 | Boundary | Required fact | Current physical work to replace |
 | --- | --- | --- |
-| Source read view | Exact acquisition attempt and scan contract | Two-receipt full validation scan exported to control |
+| Source read view | Exact acquisition attempt and read view | One admitted receipt for the selected acquisition |
 | Physical admission | Every required value satisfies its schema | All received batches retained before final guards |
 | Native output | Required result/value bounds and ordered identity | Result exported again and converted to admitted rows |
 | Canonical row identity | Exact existing ordered preimage | Hash traversal of retained complete batches |
@@ -930,26 +929,12 @@ Unreported transfer quota becomes `uncertain_transfer_bytes`, not confirmed
 either. Planning/attempt/holding counters are consumed quota counters, while
 uncertain traffic remains separately visible from measured transfer volume.
 
-Configured native acquisition fixes validation-scan hashing and demand budgets
-before receiving metadata. Each admitted chunk is measured and hashed, then
-discarded; only bounded accounting and the final digest survive. Both receipt
-identities still use their exact canonical typed-row preimages. Validation
-record measurement shares its cumulative allowance with native output, while
-operand-demand measurement has its own fixed allowance. Neither can be reset
-after discarding the scan.
-
-Value-guard, demand and digest errors remain deferred to their established
-validation boundaries. A later physical value error must not be hidden by an
-earlier deferred guard failure. This removes retained validation batches, not
-the required full-source validation scan, transport into the executing adapter,
-or the independent native-output holding obligation.
-
-The retained native-output receiver drains one admitted physical batch into
-bounded canonical text and releases that batch before accepting another. It
-does not expose row-backed materialization as an implicit fallback. Both
-receipt digests remain subject to their combined budgets, and output encoding
-failures remain deferred until the preceding physical, value and demand checks
-have run. Failed streams expose no successful content receipt.
+Configured native acquisition fixes its metadata, result and encoding budgets
+before reading. The retained native-output receiver drains one admitted
+physical batch into bounded canonical text and releases that batch before
+accepting another. The result receipt uses its exact canonical typed-row
+preimage and the cumulative receipt budget. Failed streams expose no
+successful content receipt.
 
 Before native capture, the installed Store must bind a live independent holding
 to that exact receiver's content receipt. The normal acquisition issuer still

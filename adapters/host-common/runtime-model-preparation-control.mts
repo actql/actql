@@ -84,7 +84,7 @@ type CommonModelPreparationBindings = Readonly<{
   clientProgramPrepareRequestModelDuckDBComponentCaptureModule(parent: unknown, input: unknown,
     request: unknown, compiled: unknown, definition: unknown, compilation: unknown, sourceRef: string,
     databaseSchema: string, table: string, queryContractBody: string, evidenceContractBody: string,
-    twoReceiptContractBody: string, transportBytes: bigint, transportExecutionBytes: bigint,
+    transportBytes: bigint, transportExecutionBytes: bigint,
     contracts: unknown, retainedOutput: boolean, queryTime: unknown,
     construct: (_arg0: unknown, _arg1: unknown, _arg2: (_arg0: unknown) => unknown) => unknown): unknown;
   clientProgramPrepareRequestModelProviderCaptureModule(parent: unknown, input: unknown,
@@ -134,7 +134,7 @@ type CommonModelPreparationBindings = Readonly<{
   clientProgramPrepareRequestModelsDuckDBComponentCaptureModule(parent: unknown, input: unknown,
     request: unknown, compiled: unknown, definition: unknown, compilation: unknown, sourceRef: string,
     databaseSchema: string, table: string, queryContractBody: string, evidenceContractBody: string,
-    twoReceiptContractBody: string, transportBytes: bigint, transportExecutionBytes: bigint,
+    transportBytes: bigint, transportExecutionBytes: bigint,
     contracts: unknown, retainedOutput: boolean, queryTime: unknown,
     construct: (_arg0: number, _arg1: unknown, _arg2: unknown, _arg3: (_arg0: unknown) => unknown) => unknown): unknown;
   clientProgramPrepareRequestModelsProviderComponentCaptureModule(parent: unknown, input: unknown,

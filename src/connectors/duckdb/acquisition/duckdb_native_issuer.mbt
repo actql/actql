@@ -1,8 +1,8 @@
 ///|
-/// Host-local two-receipt authority. The trusted transport verifier must bind
-/// both actual SQL receipts to this exact attempt and one settled read view.
+/// Host-local authority. The trusted transport verifier must bind
+/// the actual query receipt to this exact attempt and one settled read view.
 struct DuckDBNativeIssuer {
-  _contract : @planning.QueryTwoReceiptContract
+  _contract : @planning.QueryEvidenceContracts
   requirement : @planning.QueryRequirement
   name : String
   attempts : @planning.IssuerCounter
@@ -26,18 +26,12 @@ priv struct DuckDBNativeAuthority {
 struct DuckDBNativeRecords {
   authority : DuckDBNativeAuthority
   measurement : DuckDBNativeMeasurement
-  scope : String
-  receipt_documents : Array[@encode.EncodedDocument]
-  receipt_cids : Array[String]
-  documents : Array[@encode.EncodedDocument]
-  cids : Array[String]
-  bytes : Int32
-  nodes : Int32
+  artifacts : @planning.QueryRecordArtifacts
 }
 
 ///|
 pub fn prepare_duckdb_native_issuer(
-  contract : @planning.QueryTwoReceiptContract,
+  contract : @planning.QueryEvidenceContracts,
   requirement : @planning.QueryRequirement,
   process_nonce : String,
   max_nonce_chars : Int32,
@@ -155,18 +149,12 @@ pub fn issue_duckdb_native_records(
     limits.max_depth < 0 {
     return Err(InvalidLimits)
   }
-  let (_, scan_bytes, _, _) = @duckdb.native_receipt_digest(
-    measurement.receipts,
-    @duckdb.ValidationScan,
-  )
   let (_, output_bytes, _, _) = @duckdb.native_receipt_digest(
     measurement.receipts,
     @duckdb.NativeResult,
   )
-  // Both immutable receipt sets are retained. No output copy is constructed or
-  // charged here; future materialization must account for its own capacity.
-  if scan_bytes > max_retained_wire_bytes ||
-    output_bytes > max_retained_wire_bytes - scan_bytes {
+  // No output copy is constructed or charged here.
+  if output_bytes > max_retained_wire_bytes {
     abort_duckdb_native_attempt(attempt)
     return Err(Encoding(@encode.OutputLimit))
   }
@@ -217,21 +205,5 @@ pub fn duckdb_native_record_at(
   records : DuckDBNativeRecords,
   index : Int32,
 ) -> (@encode.EncodedDocument, String)? {
-  guard records.documents.get(index) is Some(document) &&
-    records.cids.get(index) is Some(cid) else {
-    return None
-  }
-  Some((document, cid))
-}
-
-///|
-pub fn duckdb_native_receipt_at(
-  records : DuckDBNativeRecords,
-  index : Int32,
-) -> (@encode.EncodedDocument, String)? {
-  guard records.receipt_documents.get(index) is Some(document) &&
-    records.receipt_cids.get(index) is Some(cid) else {
-    return None
-  }
-  Some((document, cid))
+  @planning.query_record_artifact_at(records.artifacts, index)
 }

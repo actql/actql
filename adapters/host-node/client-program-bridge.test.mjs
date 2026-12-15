@@ -221,11 +221,10 @@ async function checkedFixture() {
 
 test('checked acquired source and downstream task emit their input ports',
   async t => {
-    const [queryContract, evidenceContract, twoReceiptContract] =
+    const [queryContract, evidenceContract] =
       await Promise.all([
         'actql-query-acquisition.json',
         'actql-query-process-evidence.json',
-        'actql-query-two-receipt.json',
       ].map(name => readFile(new URL(`../../spec/contracts/${name}`,
         import.meta.url), 'utf8')));
     const source = await readFile(new URL(
@@ -254,8 +253,7 @@ test('checked acquired source and downstream task emit their input ports',
     }];
     environmentBody.connector_capabilities = [{...sourceSelector,
       capability_contract_cids: [
-        machineCid(JSON.parse(evidenceContract)),
-        machineCid(JSON.parse(twoReceiptContract))].sort(),
+        machineCid(JSON.parse(evidenceContract))],
     }];
     delete environmentBody.evidence_bundle_cid;
     environmentBody.evidence_bundle_cid = machineCid(environmentBody);
@@ -323,8 +321,7 @@ test('checked acquired source and downstream task emit their input ports',
       moon.clientProgramQueryRequirementSourceContractCid(requirement),
       'sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3');
     const nativeOutcome = moon.clientProgramPrepareDuckDBAcquisition(
-      requirement, 'main', 'records', queryContract, evidenceContract,
-      twoReceiptContract);
+      requirement, 'main', 'records', queryContract, evidenceContract);
     assert.equal(nativeOutcome.$tag, 1, inspect(nativeOutcome, {depth: 12}));
     const nativeSetup = checked(nativeOutcome);
     await mkdir(scratch, {recursive: true});
@@ -707,8 +704,7 @@ test('checked acquired source and downstream task emit their input ports',
       await rm(directory, {recursive: true, force: true});
     }
     assert.throws(() => checked(moon.clientProgramPrepareDuckDBAcquisition(
-      requirement, 'main', 'records', '{}', evidenceContract,
-      twoReceiptContract)));
+      requirement, 'main', 'records', '{}', evidenceContract)));
     assert.throws(() => checked(
       moon.clientProgramPrepareLocalQueryRequirement(prepared, 1, 0,
         registry, JSON.stringify(aoa.execution_contracts['REL.values']),
