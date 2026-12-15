@@ -191,6 +191,8 @@ type PrivatePublicationEvidencePorts = Readonly<{
   consumeSelectedPhysicalHolding: ReturnType<typeof createPhysicalHoldingReaders>['consumeSelectedPhysicalHolding'];
   retainPhysicalHoldingReader: ReturnType<typeof createPhysicalHoldingReaders>['retainPhysicalHoldingReader'];
   confirmPhysicalHoldingDirectory(record: SelectedPhysicalHoldingRecord): Promise<unknown>;
+  // Physical preparation starts after confirmation has captured its binding.
+  initializeRawConfirmation?(): Promise<void>;
   materialRetentionCurrent(): Promise<unknown>;
   retainMaterialOperation(operation: Promise<unknown>): void;
   createPreparedObjectWriter(maxBytes: number): PreparedPrivateWriter;
@@ -201,7 +203,8 @@ export function createPrivatePublicationEvidence(
   configuration: Readonly<{storeAuthorityCid: string; maxObjectBytes: number; privateEvidenceKey?: Uint8Array}>,
   localContinuationEvidenceNames: readonly string[],
   {active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, consumeSelectedPhysicalHolding,
-    retainPhysicalHoldingReader, confirmPhysicalHoldingDirectory, materialRetentionCurrent, retainMaterialOperation,
+    retainPhysicalHoldingReader, confirmPhysicalHoldingDirectory, initializeRawConfirmation,
+    materialRetentionCurrent, retainMaterialOperation,
     createPreparedObjectWriter, exactUtf8WireMatches}: PrivatePublicationEvidencePorts,
 ) {
   // Private evidence uses the prepared-object and physical-holding custody
@@ -624,6 +627,7 @@ export function createPrivatePublicationEvidence(
   const confirmModelRawEvidence = async (binding: unknown) => {
     active();
     const original = validateModelRawBinding(binding);
+    if (initializeRawConfirmation !== undefined) await initializeRawConfirmation();
     const operation = materialRetentionCurrent().then(() => readModelRawEvidenceOriginal(original, true));
     retainMaterialOperation(operation.catch(() => {}));
     return operation;
@@ -641,6 +645,7 @@ export function createPrivatePublicationEvidence(
   const confirmLookupRawEvidence = async (binding: unknown) => {
     active();
     const original = validateModelRawBinding(binding);
+    if (initializeRawConfirmation !== undefined) await initializeRawConfirmation();
     const operation = materialRetentionCurrent().then(() =>
       readPrivateRawEvidenceOriginal(original, 'lookup', true));
     // The queue owns settlement ordering only. Keep the returned original API
