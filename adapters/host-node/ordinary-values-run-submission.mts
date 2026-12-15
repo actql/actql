@@ -135,6 +135,7 @@ type Installation = Readonly<{
   now(): string;
   observeAdmission?(ref: Reference, requestId: string): void;
   authorizeAdmission?(submission: Submission): void;
+  valuesAdmissionCommitted?(submission: Submission): void;
   debugProfile?(submission: Submission, intent: object): Readonly<{profile: string; current(): boolean}> | undefined;
   prepare(submission: Submission, installedPolicy: InstalledPolicy, original: NodeValuesSourceSubmissionOriginal,
     retained?: Omit<RetainedRun, 'saved'>): BoundPlan;
@@ -276,6 +277,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     } else {
       if (sourceFreePlanExecutionOwner(bound.plan)?.program !== originalProgram) throw unavailable();
       accepted = firstWrite(bound.plan, {...admission, compilation: bound.compilation});
+      original.valuesAdmissionCommitted?.(submission);
     }
     if (retained === undefined) original.observeAdmission?.(ref, prepared.request.requestId);
     const publication = original.completePublication?.(submission, accepted, {current, fundBody}, restored?.acceptedPublication);

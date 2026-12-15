@@ -4564,6 +4564,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientNodeSubmissionWorkCurrent(work: object, checkAccount: () => boolean): boolean;
       clientNodeSubmissionWorkSelectValuesAdmission(work: object, policy: object, prepared: object,
         intent: object, retained: boolean, observedAccount: boolean): void;
+      clientNodeSubmissionWorkValuesAdmissionCommitted(work: object): void;
       clientNodeSubmissionWorkValuesAdmitted(work: object): boolean;
       clientNodeSubmissionWorkPublicationAccountCurrent(work: object, checkAccount: () => boolean): boolean;
       clientNodeSubmissionWorkPublicationRefused(work: object): boolean;
@@ -5344,6 +5345,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       ...(originalSourceAdmission ? {authorizeAdmission(submission) {
         if (!currentSubmission(submission)) throw clientOperationError('ACTQL_E_ACCOUNT_DENIED');
       }} : {}),
+      valuesAdmissionCommitted(submission) {
+        submissionRuntime.clientNodeSubmissionWorkValuesAdmissionCommitted(requireSubmissionProgress(submission));
+      },
       authorizeStart(submission) {return currentSubmission(submission);},
       stopFacts(_ref, failureObserved, submission) {
         return {cancellationRequested: false, modelFenceRequired: false, modelFenced: false,

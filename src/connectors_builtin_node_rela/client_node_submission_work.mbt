@@ -205,6 +205,18 @@ pub fn client_node_submission_work_select_values_admission(
 }
 
 ///|
+#export_name("clientNodeSubmissionWorkValuesAdmissionCommitted")
+pub fn client_node_submission_work_values_admission_committed(
+  work : ClientNodeSubmissionWork,
+) -> Unit {
+  // A grant observed before the admission Write cannot authorize its return
+  // or the physical start. The next currentness check must read the Account.
+  if work.funding.values_admission is AdmittedValues {
+    work.funding.values_admission = ReuseWhenAdmitted
+  }
+}
+
+///|
 #export_name("clientNodeSubmissionWorkValuesAdmitted")
 pub fn client_node_submission_work_values_admitted(
   work : ClientNodeSubmissionWork,

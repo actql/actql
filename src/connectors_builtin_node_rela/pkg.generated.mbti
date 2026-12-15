@@ -335,6 +335,8 @@ pub fn client_node_submission_work_select_values_admission(ClientNodeSubmissionW
 
 pub fn client_node_submission_work_track(ClientNodeSubmissionWork, NodeRunRequestPromise) -> Unit
 
+pub fn client_node_submission_work_values_admission_committed(ClientNodeSubmissionWork) -> Unit
+
 pub fn client_node_submission_work_values_admitted(ClientNodeSubmissionWork) -> Bool
 
 pub fn client_node_valid_result_publication_extent(Double, Double, Double, Double) -> Bool
