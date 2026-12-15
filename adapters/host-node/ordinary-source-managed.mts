@@ -18,6 +18,7 @@ import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {retireNodeInferOriginalRead, finishNodeInferOriginalReadScopes} from './infer-operation.mjs';
 import {inferOriginalReadStartupCapacity} from './infer-original-installation.mjs';
 import {readInstalledModelExecution} from './installed-model.mjs';
+import {findInstalledSource} from './installed-source-inventory.mjs';
 
 import type {OrdinarySourceRun} from './ordinary-source-run-custody.mjs';
 import type {SourceProducerCustody} from './ordinary-source-producer-custody.mjs';
@@ -39,7 +40,7 @@ type RequestSnapshot = Readonly<{
 type StaticPlanLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number;
   acquiredPlanAuthorization?: Readonly<{connection: () => boolean; accountMetadata: () => unknown;
     retainEgress(assertCurrent: () => void): void}>}>;
-type StaticExplanationWires = Readonly<{plan: string; facts: string; context: string}>;
+type StaticExplanationWires = Readonly<{plan: string; facts: string; context: string; sourcePushdown?: string}>;
 type StaticExplanationVisitor<Value> = (wires: StaticExplanationWires, assertCurrent: () => void) => Value;
 type VerifyOriginalPolicy = (subject: unknown, options: Readonly<{signal: AbortSignal | undefined}>) => unknown;
 type StaticModelInstallation = Parameters<typeof readInstalledModelExecution>[2];
@@ -254,10 +255,15 @@ type Context = State['context'];
 type OriginalContracts = Readonly<{
   moon: Context['runtime']; admission: unknown; contracts?: Readonly<{values: string; expression: string; ordered: string}>;
 }>;
+type StaticSource = Readonly<{
+  admitsSource(sourceRef: string): boolean;
+  staticSourcePushdown?(prepared: object, selection: unknown, contracts: unknown, work: number): unknown;
+}>;
 type Originals = Readonly<{
   installation?: Readonly<{
     authorization?: Readonly<{observe?: unknown}>;
     sequenceContractOriginal?: OriginalContracts;
+    managedSourceProfile?: Parameters<typeof findInstalledSource<StaticSource>>[0];
   }>;
 }>;
 type Callbacks<Original extends Originals> = Readonly<{
@@ -902,6 +908,8 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
       ].map(function originalExplanationPort(name) {
         return Object.getOwnPropertyDescriptor(moon, name)?.value;
       });
+      const sourcePushdownWire = staticExplanation === undefined ? undefined
+        : Object.getOwnPropertyDescriptor(moon, 'clientProgramStaticSourcePushdownWire')?.value;
       if (explanationPorts !== undefined && explanationPorts.some(function missingExplanationPort(port) {
         return typeof port !== 'function';
       })) {
@@ -1232,13 +1240,27 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
             if (explanationPorts !== undefined) {
               return constructRequestDomain(state, function projectOriginalStaticExplanation() {
                 const [project, planWire, factsWire, contextWire] = explanationPorts;
+                const profile = originals.installation?.managedSourceProfile;
+                const selectSource = typeof sourcePushdownWire === 'function' && profile !== undefined
+                  ? (ref: string, original: object, selection: unknown, work: number) => {
+                    assertOriginal();
+                    const adapter = findInstalledSource(profile, ref);
+                    const proposal = adapter?.staticSourcePushdown?.(original, selection,
+                      originals.installation!.sequenceContractOriginal!.admission, work);
+                    assertOriginal();
+                    return proposal;
+                  }
+                  : undefined;
                 const projection = checked(Reflect.apply(project, moon, [state.parent, producer!.receipt,
                   staticPlan.maxWireBytes, staticPlan.maxNodes, staticPlan.maxDepth,
-                  maxWork, state.staticModelGraphs, debugEntryInstalled && !effectful && state.compilationFamily === 'pure']));
+                  maxWork, state.staticModelGraphs, debugEntryInstalled && !effectful && state.compilationFamily === 'pure',
+                  selectSource]));
                 assertOriginal();
                 return {plan: Reflect.apply(planWire, moon, [projection]),
                   facts: Reflect.apply(factsWire, moon, [projection]),
-                  context: Reflect.apply(contextWire, moon, [projection])};
+                  context: Reflect.apply(contextWire, moon, [projection]),
+                  ...(typeof sourcePushdownWire === 'function'
+                    ? {sourcePushdown: Reflect.apply(sourcePushdownWire, moon, [projection])} : {})};
               });
             }
             return constructRequestDomain(state, () => {

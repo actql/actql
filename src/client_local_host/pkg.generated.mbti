@@ -1715,7 +1715,7 @@ pub fn[I] request_prepared_static_effect_explanation_narrative(ClientRequestPrep
 
 pub fn[I] request_prepared_static_effect_explanation_wire(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, infers? : Array[@run_publication_host.ClientInferPlanGraph]) -> Result[String, ClientRequestStaticContextIssue]
 
-pub fn[I] request_prepared_static_explanation(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, Array[@run_publication_host.ClientInferPlanGraph], debug_entry_installed? : Bool, effect_debug_entry_installed? : Bool) -> Result[ClientRequestStaticEffectExplanation, ClientRequestStaticContextIssue]
+pub fn[I] request_prepared_static_explanation(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, Array[@run_publication_host.ClientInferPlanGraph], debug_entry_installed? : Bool, effect_debug_entry_installed? : Bool, source_pushdown? : ((@run_publication_host.PreparedClientProgram, Int32) -> @run_publication_host.ClientStaticSourcePushdown?)?) -> Result[ClientRequestStaticEffectExplanation, ClientRequestStaticContextIssue]
 
 pub fn[I] request_prepared_static_plan_view(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, infers? : Array[@run_publication_host.ClientInferPlanGraph], inspect_installed? : Bool, effect_debug_entry_installed? : Bool) -> String raise ClientRequestTerminalIssue
 
@@ -1922,6 +1922,8 @@ pub fn return_installed_task_continuation_capacity(InstalledTaskContinuationCapa
 pub fn return_logical_observation_record(ClientLogicalObservationRecord) -> Unit
 
 pub fn[I] return_request_original_explanation(ClientRequestOriginalExplanation[I]) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
+
+pub fn select_checked_installed_source_input(@run_publication_host.PreparedClientProgram, Int32, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
 pub fn select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, String, InstalledDuckDBPlanning?) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue]
 
@@ -2757,6 +2759,7 @@ pub struct ClientRequestStaticEffectExplanation {
   plan : String
   facts : String
   context : String
+  source_pushdown : String?
 }
 
 type ClientRequestWholeFileInput[I]

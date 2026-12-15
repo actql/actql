@@ -456,6 +456,9 @@ test('installed DuckDB leaves a failing conjunct before a downstream limit',
     const f = await fixture(t, 'local', {name: 'failing-conjunct',
       rows: [{id: 1, amount: 1}, {id: 0, amount: 0}],
       pushdownOperations: ['projection', 'filter', 'order_by', 'limit']}, false);
+    const explanation = await f.client.explain(JSON.stringify(program), {format: 'json'});
+    assert.equal(explanation.source_pushdown, undefined, 'no ordered candidate can skip the failing Filter');
+    assert.deepEqual(f.sourceCommands(), [], 'static explanation does not read the Source');
     const run = await f.client.startSource(JSON.stringify(program), {format: 'json',
       submissionRef: f.client.newSubmission({nonce: 'duckdb-failing-conjunct'})});
     const state = await run.wait({signal: AbortSignal.timeout(30_000)});

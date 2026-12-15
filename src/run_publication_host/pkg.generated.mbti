@@ -2296,6 +2296,10 @@ pub fn client_static_effect_explanation_logical_map(ClientStaticEffectExplanatio
 
 pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.CollectionConstructionExtent?
 
+pub fn client_static_source_pushdown(Int32, ArrayView[@check_environment.SourcePushdownStepDecision]) -> ClientStaticSourcePushdown
+
+pub fn client_static_source_pushdown_wire(ClientStaticPureExplanationOriginal, ClientStaticSourcePushdown, Int32, Int32, Int32, Int32) -> Result[String, ClientStaticExplanationSourceIssue]
+
 pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose[Mark], ClientSavedStatusOriginal, Mark, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, (Mark, Mark) -> Bool, read_only? : Bool, project_control? : Bool, confirm_unclaimed_start? : Bool, observe_current_time? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]] noraise
 
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
@@ -9404,6 +9408,8 @@ pub(all) struct ClientStaticPlanViewConstruction {
 }
 
 type ClientStaticPureExplanationOriginal
+
+type ClientStaticSourcePushdown
 
 pub(all) struct ClientStatusClock[Cause] {
   read : (ClientJournalPhysicalClock) -> Result[Int64, ClientStatusIssue[Cause]]

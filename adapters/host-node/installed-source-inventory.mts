@@ -342,10 +342,16 @@ export function createInstalledSourceInventoryLoader({loadInstalledSource,
   };
 }
 
-export function installedSourceFor<Member extends SourceSelector>(profile: SourceProfile<Member> | undefined,
+export function findInstalledSource<Member extends SourceSelector>(profile: SourceProfile<Member> | undefined,
   sourceRef: string) {
   const matches = (profile?.sources ?? (profile === undefined ? [] : [profile]))
     .filter(source => source.admitsSource(sourceRef));
-  if (matches.length !== 1) throw new Error('InstalledSourceProgramMismatch');
-  return matches[0];
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function installedSourceFor<Member extends SourceSelector>(profile: SourceProfile<Member> | undefined,
+  sourceRef: string) {
+  const selected = findInstalledSource(profile, sourceRef);
+  if (selected === undefined) throw new Error('InstalledSourceProgramMismatch');
+  return selected;
 }

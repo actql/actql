@@ -45,6 +45,8 @@ type Runtime = CaptureInput['moon'] & Readonly<{
   clientProgramRowSourceBeginWithPageLimits(run: unknown, maxBytes: number,
     maxNodes: number, maxDepth: number, maxPageRows: number, maxCaptureRows: number,
     referenceIssuer?: unknown): unknown;
+  clientProgramDuckDBStaticSourceOrder?(capacity: unknown, schema: string, table: string,
+    sqlBytes: number, work: number): unknown;
   clientProgramDuckDBWholeSourceSql(capacity: unknown, schema: string, table: string, maxBytes: number): unknown;
   clientProgramWholeSourceBorrowResponses(run: unknown, acquisition: unknown): unknown;
   clientProgramRowSourceBindResponseCleanup(borrow: unknown, cleanup: () => boolean): unknown;
@@ -386,6 +388,26 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       options.reportAcquisitionFailure?.(failure); throw failure;
     }
   };
+  function wholeSourceCapacity({preparedProgram, sourceSelection, installedContracts}: Readonly<{
+    preparedProgram: object; sourceSelection: unknown; installedContracts: unknown}>) {
+    current();
+    const declared = installedConnectors.find(entry => entry.source?.profileVersion === INSTALLED_DUCKDB_SOURCE_VERSION);
+    const registration = installation?.registration;
+    if (registration === undefined || registration !== declared?.registration || installation?.revision !== declared.revision) {
+      throw new TypeError('InstalledSourceRegistrationMismatch');
+    }
+    prepareWholeLimits();
+    if (moon.clientProgramSelectedSourceInputRef(sourceSelection) !== profile.sourceRef) throw new TypeError('InstalledSourceProgramMismatch');
+    const capacity = checked(moon.clientProgramPrepareDuckDBWholeSourceCapacity(preparedProgram,
+      sourceSelection, installedContracts, registration, wholeLimits!.maxRows, wholeLimits!.maxBytes, wholeLimits!.maxPageNodes, wholeLimits!.maxPageDepth, wholeLimits!.maxPageRows));
+    const facts = moon.clientProgramWholeSourceFacts(moon.clientProgramWholeSourceCapacityAcquisition(capacity));
+    const declaredCatalogs = catalogs.filter(catalog => catalog.source_views.some(view => view.contract_cid === facts?.[5]));
+    if (!Array.isArray(facts) || facts[0] !== profile.sourceRef || declaredCatalogs.length !== 1 ||
+        declaredCatalogs[0].connector_id !== moon.clientProgramDuckDBWholeSourceConnector(capacity)) {
+      throw new TypeError('InstalledSourcePreparationMismatch');
+    }
+    return capacity;
+  }
   const adapter = Object.freeze({
     realizationKey: 'duckdb-acquired',
     connectorRegistration: installation?.registration,
@@ -421,28 +443,19 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
         schema: profile.schema, table: profile.table, contracts: capacityContracts}),
       transferBytes: physical.transferBytes, executionBytes: physical.executionBytes});
     },
-    managedWholeSourceCapacity({preparedProgram, sourceSelection, installedContracts}: Readonly<{
-      preparedProgram: object; sourceSelection: unknown; installedContracts: unknown}>) {
-      current();
-      const declared = installedConnectors.find(entry => entry.source?.profileVersion === INSTALLED_DUCKDB_SOURCE_VERSION);
-      const registration = installation?.registration;
-      if (registration === undefined || registration !== declared?.registration || installation?.revision !== declared.revision) {
-        throw new TypeError('InstalledSourceRegistrationMismatch');
-      }
-      prepareWholeLimits();
-      if (moon.clientProgramSelectedSourceInputRef(sourceSelection) !== profile.sourceRef) throw new TypeError('InstalledSourceProgramMismatch');
-      const capacity = checked(moon.clientProgramPrepareDuckDBWholeSourceCapacity(preparedProgram,
-        sourceSelection, installedContracts, registration, wholeLimits!.maxRows, wholeLimits!.maxBytes, wholeLimits!.maxPageNodes, wholeLimits!.maxPageDepth, wholeLimits!.maxPageRows));
-      const facts = moon.clientProgramWholeSourceFacts(moon.clientProgramWholeSourceCapacityAcquisition(capacity));
-      const declaredCatalogs = catalogs.filter(catalog => catalog.source_views.some(view => view.contract_cid === facts?.[5]));
-      if (!Array.isArray(facts) || facts[0] !== profile.sourceRef || declaredCatalogs.length !== 1 ||
-          declaredCatalogs[0].connector_id !== moon.clientProgramDuckDBWholeSourceConnector(capacity)) {
-        throw new TypeError('InstalledSourcePreparationMismatch');
-      }
+    managedWholeSourceCapacity(facts: Parameters<typeof wholeSourceCapacity>[0]) {
+      const capacity = wholeSourceCapacity(facts);
       const selected: WholeCapacity = Object.freeze({capacity, wholeInput: true,
         transferBytes: wholePhysical.transferBytes, executionBytes: wholePhysical.executionBytes});
-      wholeCapacities.set(preparedProgram, selected);
+      wholeCapacities.set(facts.preparedProgram, selected);
       return selected;
+    },
+    staticSourcePushdown(preparedProgram: object, sourceSelection: unknown, installedContracts: unknown, work: number) {
+      const assess = moon.clientProgramDuckDBStaticSourceOrder;
+      if (assess === undefined) return undefined;
+      const capacity = wholeSourceCapacity({preparedProgram, sourceSelection, installedContracts});
+      return assess(capacity, profile.schema, profile.table,
+        profile.wholeSourceTransportLimits.maxSqlBytes, work);
     },
     retirePreparedSource(prepared: object) {
       const original = preparations.get(prepared);
