@@ -187,22 +187,38 @@ pub fn[T] append_managed_producer_bridge_wire(
       return Err(Wire(issue))
     }
   }
-  append_managed_producer_bridge_cells(bridge, schema, values)
+  append_managed_producer_bridge_cells(
+    bridge,
+    schema,
+    schema,
+    bridge.admitted.buffer.schema,
+    values,
+  )
 }
 
 ///|
-fn[T] append_managed_producer_bridge_cells(
+fn[T, C : AdmissionColumns] append_managed_producer_bridge_cells(
   bridge : ManagedProducerBridge[T],
   schema : @schema.Schema,
+  source_columns : C,
+  destination_columns : C,
   values : Array[@admitted.CheckedValue?],
 ) -> Result[Unit, ManagedProducerBridgeIssue] {
   let appended = if @schema.all_fields_required(schema) {
-    append_admitted_output_cells(bridge.admitted, values.length(), column => {
-      values[column]
-    })
+    append_admitted_buffer_cells_with_columns(
+      bridge.admitted.buffer,
+      destination_columns,
+      values.length(),
+      column => values[column],
+    )
   } else {
     let row = match
-      admit_relation_row(schema, values, bridge.admitted.buffer.budget.limits) {
+      admit_relation_row_with_columns(
+        schema,
+        source_columns,
+        values,
+        bridge.admitted.buffer.budget.limits,
+      ) {
       Ok(row) => row
       Err(issue) => {
         close_managed_producer_bridge(bridge)

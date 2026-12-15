@@ -193,3 +193,37 @@ test "provisional output rejection is atomic under exact ownership and resource 
   )
   assert_eq(reads, 0)
 }
+
+///|
+test "bound column descriptors still refuse a foreign checked cell" {
+  let owner = capture_fixture()
+  let limits : ValueLimits = {
+    max_nodes: 6,
+    max_text_bytes: 10,
+    max_depth: 2,
+    max_work: 16,
+  }
+  let output = prepare_admitted_output(owner, Step(1), 2, limits).unwrap()
+  let schema = output.buffer.schema
+  let columns = FixedArray::makei(@schema.field_count(schema), index => {
+    @schema.field_at(schema, index).unwrap()
+  })
+  let supplied = output_fixture_row(owner, 0)
+  let foreign = output_fixture_row(capture_fixture(), 1)
+  append_admitted_buffer_cells_with_columns(
+    output.buffer,
+    columns,
+    supplied.length(),
+    index => supplied.get(index),
+  ).unwrap()
+  assert_true(
+    append_admitted_buffer_cells_with_columns(
+      output.buffer,
+      columns,
+      foreign.length(),
+      index => foreign.get(index),
+    )
+    is Err(ForeignCheckedValue(1, 0)),
+  )
+  assert_true(finish_admitted_output(output) is Err(ClosedCapture))
+}

@@ -172,8 +172,28 @@ fn append_admitted_buffer(
 }
 
 ///|
+priv trait AdmissionColumns {
+  fn admission_column(Self, Int32) -> @schema.Field
+}
+
+///|
+impl AdmissionColumns for @schema.Schema with fn admission_column(self, index) {
+  @schema.field_at(self, index).unwrap()
+}
+
+///|
 fn append_admitted_buffer_cells(
   input : AdmittedRowBuffer,
+  width : Int32,
+  read : (Int32) -> @admitted.CheckedValue?,
+) -> Result[Unit, CaptureIssue] {
+  append_admitted_buffer_cells_with_columns(input, input.schema, width, read)
+}
+
+///|
+fn[C : AdmissionColumns] append_admitted_buffer_cells_with_columns(
+  input : AdmittedRowBuffer,
+  columns : C,
   width : Int32,
   read : (Int32) -> @admitted.CheckedValue?,
 ) -> Result[Unit, CaptureIssue] {
@@ -185,7 +205,7 @@ fn append_admitted_buffer_cells(
     return Err(ConditionalInputRequiresPresence)
   }
   input.reading = true
-  let result = append_admitted_row(input, width, read)
+  let result = append_admitted_row(input, columns, width, read)
   input.reading = false
   if result is Err(_) {
     revoke_admitted_buffer(input)
@@ -236,8 +256,9 @@ fn append_admitted_buffer_values(
 }
 
 ///|
-fn append_admitted_row(
+fn[C : AdmissionColumns] append_admitted_row(
   input : AdmittedRowBuffer,
+  columns : C,
   supplied_width : Int32,
   read : (Int32) -> @admitted.CheckedValue?,
 ) -> Result[Unit, CaptureIssue] {
@@ -253,7 +274,7 @@ fn append_admitted_row(
   }
   let row = []
   for column in 0..<width {
-    let field = @schema.field_at(input.schema, column).unwrap()
+    let field = columns.admission_column(column)
     guard read(column) is Some(checked) else { return Err(InvalidCheckedRow) }
     if !input.open {
       return Err(ClosedCapture)

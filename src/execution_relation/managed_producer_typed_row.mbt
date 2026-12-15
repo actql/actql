@@ -2,7 +2,17 @@
 priv struct ManagedProducerTypedRows {
   original : CompletedOutput
   positions : FixedArray[Int32]?
+  source_columns : FixedArray[@schema.Field]
+  destination_columns : FixedArray[@schema.Field]
   limits : RetainedRowDecodeLimits
+}
+
+///|
+impl AdmissionColumns for FixedArray[@schema.Field] with fn admission_column(
+  self,
+  index,
+) {
+  self[index]
 }
 
 ///|
@@ -76,15 +86,24 @@ pub fn[T] bind_managed_producer_typed_rows(
     }
   }
   let depth = limits.max_depth.to_int64()
+  let destination = bridge.admitted.buffer.schema
   // One bound row operation and its synchronous measuring writer and emit
   // cursor. Each open level may hold a wire frame and a pending emit frame.
   // Keys on the row use the ordered writer lane and retain no key Map.
+  // The two immutable column arrays reuse the same binding reservation.
+  // Flat schemas can allocate both a Field and an Unqualified name per slot;
+  // the contract and the name spelling remain owned by the existing schema.
+  let columns = width.to_int64() + @schema.field_count(destination).to_int64()
   guard preparation_representation_cost({
-      record_headers: 12L + 4L * depth + (if ordered { 0L } else { 2L }),
-      reference_slots: 16L + 8L * depth,
-      scalar_words: 20L +
+      record_headers: 14L +
+      4L * depth +
+      2L * columns +
+      (if ordered { 0L } else { 2L }),
+      reference_slots: 18L + 8L * depth + 4L * columns,
+      scalar_words: 22L +
       6L * depth +
-      (if ordered { 0L } else { width.to_int64() }),
+      (if ordered { 0L } else { width.to_int64() }) +
+      2L * columns,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })
@@ -109,7 +128,20 @@ pub fn[T] bind_managed_producer_typed_rows(
     }
     Some(positions)
   }
-  bridge.typed_rows = Some({ original, positions, limits, })
+  let source_columns = FixedArray::makei(width, column => {
+    @schema.field_at(schema, column).unwrap()
+  })
+  let destination_columns = FixedArray::makei(
+    @schema.field_count(destination),
+    column => @schema.field_at(destination, column).unwrap(),
+  )
+  bridge.typed_rows = Some({
+    original,
+    positions,
+    source_columns,
+    destination_columns,
+    limits,
+  })
   true
 }
 
@@ -241,8 +273,15 @@ pub fn[T] append_managed_producer_typed_row(
     return Err(Unavailable)
   }
   let schema = bridge.input.output.material.receipt.schema
-  match managed_producer_typed_cells(bridge, plan, table, row, schema) {
-    Some(values) => append_managed_producer_bridge_cells(bridge, schema, values)
+  match managed_producer_typed_cells(bridge, plan, table, row) {
+    Some(values) =>
+      append_managed_producer_bridge_cells(
+        bridge,
+        schema,
+        plan.source_columns,
+        plan.destination_columns,
+        values,
+      )
     None => {
       close_managed_producer_bridge(bridge)
       Err(Wire(InvalidShape))
@@ -256,9 +295,8 @@ fn[T] managed_producer_typed_cells(
   plan : ManagedProducerTypedRows,
   table : CompletedTable,
   row : Int32,
-  schema : @schema.Schema,
 ) -> Array[@admitted.CheckedValue?]? {
-  let width = @schema.field_count(schema)
+  let width = plan.source_columns.length()
   let reference_cells = match bridge.references {
     ExactRows => {
       guard bridge.input.output.material.receipt.reference_rows.get(row)
@@ -278,7 +316,7 @@ fn[T] managed_producer_typed_cells(
   }
   let result = []
   for index in 0..<width {
-    let field = @schema.field_at(schema, index).unwrap()
+    let field = plan.source_columns[index]
     let column = match plan.positions {
       Some(positions) => positions[index]
       None => index

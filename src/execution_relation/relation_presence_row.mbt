@@ -45,6 +45,16 @@ pub fn admit_relation_row(
   supplied : Array[@admitted.CheckedValue?],
   limits : ValueLimits,
 ) -> Result[AdmittedRelationRow, RelationPresenceIssue] {
+  admit_relation_row_with_columns(schema, schema, supplied, limits)
+}
+
+///|
+fn[C : AdmissionColumns] admit_relation_row_with_columns(
+  schema : @schema.Schema,
+  columns : C,
+  supplied : Array[@admitted.CheckedValue?],
+  limits : ValueLimits,
+) -> Result[AdmittedRelationRow, RelationPresenceIssue] {
   let budget = match value_budget(limits) {
     Ok(budget) => budget
     Err(_) => return Err(InvalidLimits)
@@ -58,7 +68,7 @@ pub fn admit_relation_row(
   }
   let cells = []
   for column in 0..<width {
-    let field = @schema.field_at(schema, column).unwrap()
+    let field = columns.admission_column(column)
     if !charge_text(budget, @schema.reference_name(field.name)) {
       return Err(Limit)
     }
