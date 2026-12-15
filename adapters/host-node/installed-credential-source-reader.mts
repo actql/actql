@@ -61,7 +61,6 @@ type Response = Readonly<{body: ArrayBufferView; statusCode?: number;
   retryAfter?: readonly [string, number]}>;
 type Custody = Readonly<{retain(response: Response | undefined): void}>;
 type Described = Parameters<typeof ownHttpRequest>[0] & Readonly<{responseHeaders?: unknown}>;
-type Decoded = Readonly<{done?: unknown; rows?: unknown; rowsWire?: unknown; projectedPage?: unknown; rowCount?: unknown}>;
 
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
 const positive = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0 && (value as number) <= 2147483647;
@@ -160,9 +159,9 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
   const retainResponse = ownMethod<boolean>(runtime, 'clientInstalledSourceResponsesRetain');
   const lastResponse = ownMethod<Response | undefined>(runtime, 'clientInstalledSourceResponsesLast');
   const clearResponses = ownMethod<void>(runtime, 'clientInstalledSourceResponsesClear');
-  const newSettlement = ownMethod(runtime, 'clientInstalledSourceResponseSettlementNew', !managedSequence);
+  const newSettlement = ownMethod(runtime, 'clientInstalledSourceResponseSettlementNew');
   const recordCharge = ownMethod<void>(runtime, 'clientInstalledSourceResponseSettlementRecord', !managedSequence);
-  const settledRows = ownMethod<number>(runtime, 'clientInstalledSourceResponseSettlementRows', !managedSequence);
+  const settledRows = ownMethod<number>(runtime, 'clientInstalledSourceResponseSettlementRows');
   const settleResponse = ownMethod<Promise<Readonly<{ok: boolean; cause?: unknown}>>>(
     runtime, 'clientInstalledSourceResponseSettle', !managedSequence);
   const drivePages = ownMethod<Promise<Readonly<{ok: boolean; cause?: unknown}>>>(
@@ -240,9 +239,9 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
       let rootPurpose: Purpose | undefined;
       let transportFailure: unknown, hadTransportFailure = false, cleanupRunning = false, primary: unknown;
       let unconfirmedCharge: Readonly<{body: ArrayBufferView | undefined; cause: unknown}> | undefined;
-      let responses = newResponses(managedSequence), responseCount = 0, responseBytes = 0n, rowCount = 0;
+      let responses = newResponses(managedSequence), responseCount = 0, responseBytes = 0n;
       let provider: unknown, fetchPage: Method<Described | null | undefined> | undefined,
-        decodePage: Method<Decoded | null> | undefined, runSequence: Method | undefined,
+        decodePage: Method | undefined, runSequence: Method | undefined,
         providerRetire: Method | undefined, responseCapacity: Method | undefined, providerRetired = false;
       let nativePrepared = false, responseStreamQuote = streamQuote;
       let onError: Method | undefined, setupFailure: unknown, setupFailed = false;
@@ -447,41 +446,16 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
         }
         return {response, charge} as {response: Response; charge: unknown};
       }
-      function decodedPage(page: Decoded | null, allowBorrow: boolean) {
-        if (page === null || typeof page !== 'object') fail('InvalidInstalledSourceDecodedPage');
-        // Capture the projected data once, before consumption can change the
-        // DTO or another getter can select different data.
-        const done = sync(page.done);
-        const array = Object.hasOwn(page, 'rows');
-        const wire = Object.hasOwn(page, 'rowsWire');
-        const projected = Object.hasOwn(page, 'projectedPage');
-        const representations = Number(array) + Number(wire) + Number(projected);
-        if (typeof done !== 'boolean') fail('InvalidInstalledSourceDecodedPage');
-        if (allowBorrow && representations === 0) return {done, consume: undefined} as const;
-        if (representations !== 1) fail('InvalidInstalledSourceDecodedPage');
-        const rows = sync(projected ? page.projectedPage : wire ? page.rowsWire : page.rows);
-        const count = wire || projected ? sync(page.rowCount) : Array.isArray(rows) ? sync(rows.length) : undefined;
-        if (projected ? rows === null || typeof rows !== 'object' || consumeProjectedPage === undefined ||
-            !Number.isSafeInteger(count) || (count as number) < 0
-          : wire ? typeof rows !== 'string' || consumePageWire === undefined ||
-            !Number.isSafeInteger(count) || (count as number) < 0 : !Array.isArray(rows)) fail('InvalidInstalledSourceDecodedPage');
-        const consumer = (projected ? consumeProjectedPage : wire ? consumePageWire : consumePage)!;
-        return {
-          done, count: count as number, projected,
-          async consume(charge: unknown) {
-            return Reflect.apply(consumer, selected, [rows, Object.freeze({charge})]);
-          },
-        };
-      }
       async function readStandard(initialAuthorization: unknown, credential: Credential,
-        _purpose: 'read' | 'installation-metadata') {
+        readPurpose: 'read' | 'installation-metadata') {
         const initial = ownInvocationAuthorization(initialAuthorization, credential.control);
         if ((invocationScopeFields(initial.scope, credential.control) as {operation?: unknown}).operation !== operation || selected!.operation !== undefined && selected!.operation !== operation) {
           fail('ForeignInstalledSourceReaderAuthorization');
         }
+        const settlement = newSettlement(responses, readPurpose);
         const result = await Reflect.apply(drivePages!, runtime, [maxResponses, async (attempt: number, index: number) => {
           await verify();
-          const described = callProjection(fetchPage, provider, [Object.freeze({pageIndex:index,rowCount,receivedBodyBytes:responseBytes})]);
+          const described = callProjection(fetchPage, provider, [Object.freeze({pageIndex:index,rowCount:settledRows(settlement),receivedBodyBytes:responseBytes})]);
           const request = described === null || typeof described !== 'object' || types.isProxy(described)
             ? undefined : ownHttpRequest(described, undefined, validation);
           const responseHeaders = ownResponseHeaderNames(described?.responseHeaders ?? [], validation?.responseHeaderNames);
@@ -519,26 +493,18 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
               checkTotal();
               await Reflect.apply(consumeObservation!, selected, [charge]);
             },
-            async consume() {
-              const page = callProjection(decodePage, provider, [response,
-                Object.freeze({pageIndex:index,rowCount,receivedBodyBytes})]);
-              const decoded = decodedPage(page, false);
-              checkTotal();
-              const admitted = await decoded.consume!(charge);
-              if (decoded.projected && admitted !== decoded.count) fail('InvalidInstalledSourceDecodedPage');
-              rowCount += decoded.count!;
-              await verify();
-              return decoded.done;
-            },
+            delivery: {settlement, project: () => callProjection(decodePage, provider, [response,
+              Object.freeze({pageIndex:index,rowCount:settledRows(settlement),receivedBodyBytes})]),
+              sync, receiver: selected, consumePage, consumePageWire, consumeProjectedPage, charge, check: checkTotal, verify},
           };
         }, (delay: bigint) => waitForTimer(Number(delay), undefined, {signal})]);
         if (!result.ok) throw result.cause;
-        return Object.freeze({pages: responseCount, rowCount});
+        return Object.freeze({pages: responseCount, rowCount: settledRows(settlement)});
       }
       async function readManagedSequence(initialAuthorization: unknown, _credential: Credential,
         readPurpose: 'read' | 'installation-metadata') {
         let active = true, pending: Promise<unknown> | undefined, failure: unknown, failed = false;
-        const settlement = newSettlement!(responses, readPurpose);
+        const settlement = newSettlement(responses, readPurpose);
         const current = () => {
           if (!active || !readPending) fail('InstalledSourceReadChildClosed');
           signal!.throwIfAborted();check();
@@ -737,14 +703,8 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
                   acknowledgeRetry() {
                     return settle('retry', noRows, consumeOriginal);
                   },
-                  async consume() {
-                    current();
-                    const decoded = decodedPage(projectResponse() as Decoded | null, true);
-                    if (decoded.consume !== undefined) {
-                      await settle(decoded.projected ? 'projected' : 'page', () => decoded.count, decoded.consume);
-                    }
-                    return decoded.done;
-                  },
+                  delivery: {settlement, project: projectResponse, sync, receiver: selected, consumePage,
+                    consumePageWire, consumeProjectedPage, check: current, verify},
                 };
               }, (delay: bigint) => waitForTimer(Number(delay), undefined, {signal})]);
               if (!result.ok) throw result.cause;
@@ -790,7 +750,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
           if (sequenceFailed) throw sequenceFailure;
           if (failed) throw failure;
           await settle('pending', noRows, consumeOriginal);await verify();
-          return Object.freeze({pages: responseCount, rowCount: settledRows!(settlement)});
+          return Object.freeze({pages: responseCount, rowCount: settledRows(settlement)});
         } finally {active = false;}
       }
       // Mode was fixed at installation; bind the existing processing body to
