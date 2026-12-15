@@ -363,10 +363,7 @@ pub fn issued_native_metadata(
 ///|
 #export_name("issuedNativeBegin")
 pub fn issued_native_begin(value : IssuedNativeFixture, names : String) -> Bool {
-  @acquisition_host.begin_native_host_receipt(
-    value.host,
-    fields(names),
-  )
+  @acquisition_host.begin_native_host_receipt(value.host, fields(names))
   is Ok(_)
 }
 
