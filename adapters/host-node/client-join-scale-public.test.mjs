@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import {before,test} from 'node:test';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 const root=resolve(process.env.ACTQL_CORE??fileURLToPath(new URL('../../',import.meta.url)));
 let open,connect,coherence,assertCurrent;
 before(async()=>{
@@ -88,42 +90,91 @@ test('durable Local waits for and reopens a saved 100000-row captured result', a
  }
 });
 
-test('durable Local reports the original publication capacity refusal after reopening', async () => {
- const directory = await mkdtemp(join(tmpdir(), 'actql-public-publication-capacity-'));
- const retainedBytes = 96 * 1024 * 1024;
- const installation = {mode: 'local', owner: 'local', durability: 'durable',
-  installation: {directory, requestMemory: {retainedBytes, executionBytes: 512 * 1024 * 1024}}};
- const program = capturedResultProgram(180, Array.from({length: 15}, (_, index) => `c${index}`));
- let client;
- let completed = false;
+function retainedPublication(directory) {
+ const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+ const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
  try {
-  client = await connect(installation);
-  const run = await client.startSource(JSON.stringify(program), {format: 'json'});
-  const status = await run.wait({signal: AbortSignal.timeout(120000)});
-  assert.equal(status.status, 'failed');
-  assert.equal(status.result_available, false);
-  assert.equal(status.control.physical_stop, 'confirmed');
-  assert.equal(status.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
-  const refusal = /^Publication capacity exceeded: retained_bytes limit \(requested (\d+) additional bytes, (\d+) bytes available, limit (\d+) bytes\)$/u.exec(status.terminal_error.message);
-  assert.ok(refusal, status.terminal_error.message);
-  const [, requested, available, limit] = refusal;
-  assert.ok(Number(requested) > Number(available));
-  assert.equal(Number(limit), retainedBytes);
-  const ref = run.ref;
-  await client.close();
-  client = undefined;
-  client = await connect(installation);
-  const restored = await client.attach(ref);
-  assert.deepEqual(restored.ref, ref);
-  assert.deepEqual(await restored.status(), status);
-  completed = true;
+  return {
+   records: journal.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+     WHERE namespace IN ('public_index', 'committed_result', 'publication_payload',
+       'publication_payload_allocation', 'publication_contract', 'result_schema')
+     ORDER BY namespace, record_key`).all(),
+   reservations: journal.prepare(`SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
+     WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all(),
+  };
  } finally {
-  if (client) await client.close();
-  assertCurrent(coherence);
-  if (completed) await rm(directory, {recursive: true, force: true});
-  else console.error(JSON.stringify({failedPublicationCapacityStateDir: directory}));
+  journal.close();
  }
-});
+}
+
+for (const {retainedBytes, succeeds} of [
+ {retainedBytes: 96 * 1024 * 1024, succeeds: true},
+ {retainedBytes: 72 * 1024 * 1024, succeeds: false},
+]) {
+ test(succeeds ? 'durable Local reopens a Result within the retained capacity after sealed publication'
+  : 'durable Local retains a real retained-capacity refusal after reopening', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-public-publication-capacity-'));
+  const installation = {mode: 'local', owner: 'local', durability: 'durable',
+   installation: {directory, requestMemory: {retainedBytes, executionBytes: 512 * 1024 * 1024}}};
+  const fields = Array.from({length: 15}, (_, index) => `c${index}`);
+  const program = capturedResultProgram(180, fields);
+  let client;
+  let completed = false;
+  let siblingRef;
+  let siblingPublication;
+  try {
+   client = await connect(installation);
+   if (!succeeds) {
+    const sibling = await client.startSource("SELECT 'retained' AS label |> RESULT answer", {format: 'aql'});
+    assert.equal((await sibling.wait({signal: AbortSignal.timeout(120000)})).status, 'succeeded');
+    siblingRef = sibling.ref;
+    siblingPublication = retainedPublication(directory);
+    assert.equal(siblingPublication.records.filter(row => row.namespace === 'public_index').length, 1);
+    assert.equal(siblingPublication.reservations.length, 1);
+   }
+   const run = await client.startSource(JSON.stringify(program), {format: 'json'});
+   const status = await run.wait({signal: AbortSignal.timeout(120000)});
+   assert.equal(status.status, succeeds ? 'succeeded' : 'failed');
+   assert.equal(status.result_available, succeeds);
+   if (!succeeds) assert.deepEqual(retainedPublication(directory), siblingPublication);
+   const ref = run.ref;
+   await client.close();
+   client = undefined;
+   client = await connect(installation);
+   const restored = await client.attach(ref);
+   assert.deepEqual(restored.ref, ref);
+   if (succeeds) {
+    const expected = Object.fromEntries(fields.map(name => [name, 1]));
+    let count = 0;
+    for await (const row of restored.result('answer').rows()) {
+     assert.deepEqual(row, expected);
+     count++;
+    }
+    assert.equal(count, 18000);
+   } else {
+    assert.equal(status.control.physical_stop, 'confirmed');
+    assert.equal(status.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+    const refusal = /dimension=retained_bytes; requested_delta=(\d+); remaining=(\d+); policy=(\d+);/u
+     .exec(status.terminal_error.message);
+    assert.ok(refusal, status.terminal_error.message);
+    const [, requested, available, limit] = refusal;
+    assert.ok(Number(requested) > Number(available));
+    assert.equal(Number(limit), retainedBytes);
+    assert.deepEqual(await restored.status(), status);
+    assert.deepEqual(retainedPublication(directory), siblingPublication);
+    await assert.rejects(restored.result('answer').all(), {code: 'ResultUnavailable'});
+    const preserved = await client.attach(siblingRef);
+    assert.deepEqual(await preserved.result('answer').all(), [{label: 'retained'}]);
+   }
+   completed = true;
+  } finally {
+   if (client) await client.close();
+   assertCurrent(coherence);
+   if (completed) await rm(directory, {recursive: true, force: true});
+   else console.error(JSON.stringify({failedPublicationCapacityStateDir: directory}));
+  }
+ });
+}
 
 function equalityJoinProgram({count, width, cardinality, duplicate = false, last = false, leftKeys = 100}) {
  const keys = (as, size) => ({

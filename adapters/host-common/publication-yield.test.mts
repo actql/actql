@@ -201,85 +201,44 @@ test('embeddings without setImmediate retain the existing asynchronous timer fal
   assert.equal(f.counts.yields,0);assert.equal(f.counts.timers,2);assert.equal(cancelled,1);
 });
 
-function snapshotFixture(t: TestContext,
-  {pending = 3, advance, finish, inspect = identity, onYield, immediate = true}: YieldFixtureOptions = {}) {
-  const publication=Object.freeze({original:'publication'}),output=Object.freeze({original:'output'});
-  const snapshot=Object.freeze({original:'snapshot'}),result=Object.freeze({original:'snapshot result'});
-  const counts={begin:0,advance:0,finish:0,cancel:0,yields:0,timers:0};
-  const moon={
-    strategyPublicationWorkQuantum: () => 4096,
-    clientProgramBeginSnapshot(actualPublication: unknown, actualOutput: unknown) {
-      assert.strictEqual(this,moon);assert.strictEqual(actualPublication,publication);
-      assert.strictEqual(actualOutput,output);counts.begin++;return ok(snapshot);
-    },
-    clientProgramAdvanceSnapshot(value: unknown, quantum: number) {
-      assert.strictEqual(this,moon);assert.strictEqual(value,snapshot);assert.equal(quantum,4096);
-      counts.advance++;return ok(advance ? advance(counts.advance) : [counts.advance > pending, 256]);
-    },
-    clientProgramFinishSnapshot(value: unknown) {
-      assert.strictEqual(this,moon);assert.strictEqual(value,snapshot);counts.finish++;
-      return ok(finish ? finish() : result);
-    },
-    clientProgramCancelSnapshot(value: unknown) {
-      assert.strictEqual(this,moon);assert.strictEqual(value,snapshot);counts.cancel++;
+test('Program publication registers replay from the original export and issued artifact', async () => {
+  const publication = Object.freeze({original: 'publication'});
+  const output = Object.freeze({original: 'output'});
+  const artifact = Object.freeze({name: 'result_artifact'});
+  const artifactToken = Object.freeze({original: 'artifact'});
+  const opaqueSnapshot = Object.freeze({original: 'snapshot'});
+  const snapshot = Object.freeze({kind: 'captured-result-snapshot' as const});
+  let registrations = 0;
+  const moon = {
+    clientProgramRegisterReplayedSnapshot(actualPublication: unknown, actualOutput: unknown, actualArtifact: unknown) {
+      assert.strictEqual(actualPublication, publication);
+      assert.strictEqual(actualOutput, output);
+      assert.strictEqual(actualArtifact, artifactToken);
+      registrations++;
+      return ok(opaqueSnapshot);
     },
   };
   const {snapshotControls} = createCapturedPublicationControls(moon as unknown as CaptureBindings, {
-    inspectSnapshot: inspect,
-  } as unknown as CapturePorts);
-  return {counts, result,
-    run: (signal?: AbortSignal) => observeYields(t, counts, {onYield, immediate}, () =>
-      snapshotControls.admitCompletedResultSnapshot(output, {maxLogicalWireBytes: limits.maxWireBytes,
-        maxLogicalWireNodes: limits.maxNodes, maxLogicalWireDepth: limits.maxDepth}, signal, publication))};
-}
-
-test('Program snapshot yields bounded quanta by event-loop turns without delay timers',async t=>{
-  let anotherTurn=false;setImmediate(()=>{anotherTurn=true;});
-  const f=snapshotFixture(t, {advance:n=>{
-    if(n>1)assert(anotherTurn,'A queued Host turn must run before the next snapshot quantum');
-    return [n===4,256];
-  }});
-  assert.strictEqual(await f.run(),f.result);
-  assert.deepEqual(f.counts,{begin:1,advance:4,finish:1,cancel:0,yields:3,timers:0});
-});
-
-test('Program snapshot preserves long finite polling without accumulating delay timers',async t=>{
-  const f=snapshotFixture(t, {pending:2036});assert.strictEqual(await f.run(),f.result);
-  assert.deepEqual(f.counts,{begin:1,advance:2037,finish:1,cancel:0,yields:2036,timers:0});
-});
-
-test('Program snapshot abort after a yielded turn cancels the same original once',async t=>{
-  const abort=new AbortController(),reason=new Error('original snapshot stop');
-  const f=snapshotFixture(t, {onYield:()=>abort.abort(reason)});
-  await assert.rejects(f.run(abort.signal),error=>error===reason);
-  assert.deepEqual(f.counts,{begin:1,advance:1,finish:0,cancel:1,yields:1,timers:0});
-});
-
-test('Program snapshot keeps original advance finish and inspection failures',async t=>{
-  const reason=new Error('original snapshot failure');
-  for(const options of [{advance:()=>{throw reason;}},
-    {pending:0,finish:()=>{throw reason;}},{pending:0,inspect:()=>{throw reason;}}]) {
-    const f=snapshotFixture(t, options);await assert.rejects(f.run(),error=>error===reason);
-    assert.equal(f.counts.cancel,1);assert.equal(f.counts.yields,0);assert.equal(f.counts.timers,0);
-  }
-});
-
-test('Program snapshot refuses malformed progress before another quantum or finish',async t=>{
-  for(const progress of [[],[1,256],[false,-1],[false,0.5],[true,NaN]]) {
-    const f=snapshotFixture(t, {advance:()=>progress});
-    await assert.rejects(f.run(),/Invalid original snapshot progress/);
-    assert.deepEqual(f.counts,{begin:1,advance:1,finish:0,cancel:1,yields:0,timers:0});
-  }
-});
-
-test('Program snapshot already complete does not yield or cancel',async t=>{
-  const f=snapshotFixture(t, {pending:0});assert.strictEqual(await f.run(),f.result);
-  assert.deepEqual(f.counts,{begin:1,advance:1,finish:1,cancel:0,yields:0,timers:0});
-});
-
-test('Program snapshot keeps the asynchronous timer fallback without setImmediate',async t=>{
-  const f=snapshotFixture(t, {pending:2,immediate:false});assert.strictEqual(await f.run(),f.result);
-  assert.deepEqual(f.counts,{begin:1,advance:3,finish:1,cancel:0,yields:0,timers:2});
+    token(value) {
+      assert.strictEqual(value, artifact);
+      return artifactToken;
+    },
+    inspectSnapshot(value) {
+      assert.strictEqual(value, opaqueSnapshot);
+      return snapshot;
+    },
+  } as CapturePorts);
+  const outputLimits = {maxLogicalWireBytes: limits.maxWireBytes,
+    maxLogicalWireNodes: limits.maxNodes, maxLogicalWireDepth: limits.maxDepth};
+  const abort = new AbortController();
+  const reason = new Error('Result replay stopped');
+  abort.abort(reason);
+  await assert.rejects(snapshotControls.admitCompletedResultSnapshot(output, outputLimits,
+    abort.signal, publication, artifact), error => error === reason);
+  assert.equal(registrations, 0);
+  assert.strictEqual(await snapshotControls.admitCompletedResultSnapshot(output, outputLimits,
+    undefined, publication, artifact), snapshot);
+  assert.equal(registrations, 1);
 });
 
 // The private Local run/finalization turns retain their precise timer and

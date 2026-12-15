@@ -1042,6 +1042,15 @@ pub fn ClientCheckpointReviewOriginal::prepare_exit(
 }
 
 ///|
+/// Select the exact waiting Checkpoint for retiring its Review when the same
+/// answer Write instead confirms expiry.
+pub fn ClientEffectResolutionAttestationOriginal::waiting_checkpoint(
+  self : Self,
+) -> @checkpoint.SealedCheckpoint? {
+  self.original.active().map(value => value.1.artifact)
+}
+
+///|
 /// Plan the answer after signing, at the original Write's trusted time.
 pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_decision(
   self : Self,

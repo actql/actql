@@ -80,3 +80,57 @@ test('lookup raw Store rejects changed physical bytes before reserving a writer'
   assert.equal(await f.store.confirmLookupRawEvidence(original), undefined);
   f.pass();
 });
+
+for (const {name, confirm} of [
+  {name: 'model_raw_response', confirm: 'confirmModelRawEvidence'},
+  {name: 'lookup_raw_response', confirm: 'confirmLookupRawEvidence'},
+] as const) {
+  test(`${name} confirmation reads the original descriptor and ciphertext once`, async t => {
+    const f = await fixture(t);
+    const original = binding();
+    const record = await preparePrivatePublicationHolding(f.store,
+      {...original, name}, transport).commit();
+    const selected = readBinding(original);
+    const publication = join(f.directory, 'publication');
+    const directory = join(publication, 'physical-holdings');
+    const holding = join(directory, `${original.holdingCid.slice(7)}.json`);
+    const payloads = new Map(record.objects.map(object => [
+      join(publication, 'objects', object.cid.slice(7)), 0,
+    ]));
+    let holdingReads = 0;
+    let acknowledgements = 0;
+    const originalOpen = fs.open;
+    const open = t.mock.method(fs, 'open', async (...args: Parameters<typeof originalOpen>) => {
+      const [file] = args;
+      const handle = await originalOpen(...args);
+      if (file === holding) holdingReads++;
+      if (typeof file === 'string' && payloads.has(file)) {
+        payloads.set(file, (payloads.get(file) ?? 0) + 1);
+      }
+      if (file === directory) {
+        const sync = handle.sync.bind(handle);
+        handle.sync = async () => {
+          await sync();
+          acknowledgements++;
+        };
+      }
+      return handle;
+    });
+    syncBuiltinESMExports();
+    try {
+      const confirmation = f.store[confirm](selected);
+      selected.wire = '{"descriptor":"later change"}';
+      const observed = await confirmation;
+      assert.deepEqual(observed?.bytes, transport);
+      assert.deepEqual(observed?.record, record);
+      assert.deepEqual([...payloads.values()], [1, 1]);
+      assert.equal(holdingReads, 1);
+      assert.equal(acknowledgements, 1);
+    } finally {
+      open.mock.restore();
+      syncBuiltinESMExports();
+    }
+    await assert.rejects(f.store[confirm](selected), {code: 'PublicationPrivateEvidenceConflict'});
+    f.pass();
+  });
+}

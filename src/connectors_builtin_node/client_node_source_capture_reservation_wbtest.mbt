@@ -360,24 +360,29 @@ extern "js" fn with_source_capture_file_fixture(
 test "Source capture reads its original object name and refuses a symbolic link" {
   let run_id = "d504cd47-c25c-40a4-9c1a-c51dfdad4808"
   let key = Bytes::make(32, b'\x11')
-  let wire =
+  let ordinary = "{\"values\":[\"e\u0301\",null,17]}"
+  let rows =
     #|{"occurrence":0,"rows":[["é",null,"17"],["é",true,"-4"]]}
-  let body = @utf8.encode(wire)
-  let (holding, ciphertext) = seal_node_source_capture(run_id, key, wire, _ => {
-    true
-  }).unwrap()
-  let reads : Array[Result[Bytes, @node_journal.HostError]] = []
-  with_source_capture_file_fixture(
-    holding.object_cid[7:].to_owned(),
-    ciphertext,
-    store => {
-      reads.push(read_node_source_capture_file(store, holding, key, _ => true))
-    },
-  )
-  assert_eq(reads.length(), 2)
-  assert_eq(reads[0].unwrap(), body)
-  assert_eq(holding.semantic_cid, "sha256:" + @sha.hex(body))
-  assert_true(reads[1] is Err(_))
+  for wire in [ordinary, rows] {
+    let body = @utf8.encode(wire)
+    let (holding, ciphertext) = seal_node_source_capture(run_id, key, wire, _ => {
+      true
+    }).unwrap()
+    let reads : Array[Result[Bytes, @node_journal.HostError]] = []
+    with_source_capture_file_fixture(
+      holding.object_cid[7:].to_owned(),
+      ciphertext,
+      store => {
+        reads.push(
+          read_node_source_capture_file(store, holding, key, _ => true),
+        )
+      },
+    )
+    assert_eq(reads.length(), 2)
+    assert_eq(reads[0].unwrap(), body)
+    assert_eq(holding.semantic_cid, "sha256:" + @sha.hex(body))
+    assert_true(reads[1] is Err(_))
+  }
 }
 
 ///|

@@ -1,43 +1,36 @@
 ///|
-pub struct NodeSavedEffectStream {
+priv struct NodeSavedEffectStream {
   scopeCid : String
   streamCid : String
   entries : Array[@effect.EffectLedgerEntry]
 }
 
 ///|
-pub struct NodeSavedEffectInventory {
+priv struct NodeSavedEffectInventory {
   streams : FixedArray[NodeSavedEffectStream]
   limited : Bool
 }
 
 ///|
-pub struct NodeSavedEffectPosition {
+priv struct NodeSavedEffectPosition {
   generation : String
   revision : Int32
   entryCid : String
 }
 
 ///|
-pub struct NodeSavedEffectHistoryEntry {
+priv struct NodeSavedEffectHistoryEntry {
   revision : Int32
   entryCid : String
   entryJson : String
 }
 
 ///|
-pub struct NodeSavedEffectSnapshot {
-  revision : Int32
-  state : String
-}
-
-///|
 #external
-pub type NodeSavedEffectHistoryReply
+priv type NodeSavedEffectHistoryReply
 
 ///|
-#export_name("clientNodeSavedEffectInventory")
-pub fn client_node_saved_effect_inventory(
+fn client_node_saved_effect_inventory(
   saved : @publication_host.ClientLocalSavedRunOriginal,
   max_wire_bytes : Int32,
 ) -> NodeSavedEffectInventory {
@@ -75,10 +68,9 @@ pub fn client_node_saved_effect_inventory(
 }
 
 ///|
-#export_name("clientNodeSavedEffectSnapshot")
-pub fn client_node_saved_effect_snapshot(
+fn client_node_saved_effect_snapshot(
   stream : NodeSavedEffectStream,
-) -> NodeSavedEffectSnapshot {
+) -> NodeSavedEffectObservationSnapshot {
   let revision = stream.entries.length()
   let state = match stream.entries[revision - 1].state {
     @effect.Prepared => "prepared"
@@ -88,7 +80,7 @@ pub fn client_node_saved_effect_snapshot(
     @effect.Failed => "failed"
     @effect.Unknown => "unknown"
   }
-  { revision, state, }
+  node_saved_effect_observation_snapshot(revision, state)
 }
 
 ///|
@@ -107,8 +99,7 @@ extern "js" fn node_saved_effect_history_problem(
 ) -> NodeSavedEffectHistoryReply = "kind => ({kind})"
 
 ///|
-#export_name("clientNodeSavedEffectHistory")
-pub fn client_node_saved_effect_history(
+fn client_node_saved_effect_history(
   stream : NodeSavedEffectStream,
   previous : NodeSavedEffectPosition?,
   max_entries : Int32,
@@ -164,5 +155,107 @@ pub fn client_node_saved_effect_history(
     stream.entries[revision - 1].cid,
     previous,
     FixedArray::from_array(entries),
+  )
+}
+
+///|
+#external
+pub type NodeSavedEffectObservationAuthorize
+
+///|
+#external
+pub type NodeSavedEffectObservationSource
+
+///|
+#external
+priv type NodeSavedEffectObservationSnapshot
+
+///|
+extern "js" fn node_saved_effect_observation_snapshot(
+  revision : Int32,
+  state : String,
+) -> NodeSavedEffectObservationSnapshot =
+  #|(revision, state) => ({revision, value: {state}})
+
+///|
+extern "js" fn node_saved_effect_formal_source(
+  scope_cid : String,
+  stream_cid : String,
+  authorize : NodeSavedEffectObservationAuthorize,
+  read_snapshot : () -> NodeSavedEffectObservationSnapshot,
+  read_page : (NodeSavedEffectPosition?, Int32, Int32) -> NodeSavedEffectHistoryReply,
+) -> NodeSavedEffectObservationSource =
+  #|(scopeCid, streamCid, authorize, readSnapshot, readPage) => ({
+  #|  owner: {kind: 'effect', scopeCid, streamCid}, authorize, readSnapshot,
+  #|  history: 'formal',
+  #|  readPage: ({after, maxEntries, maxWireBytes}) => readPage(after ?? undefined, maxEntries, maxWireBytes),
+  #|})
+
+///|
+extern "js" fn node_saved_effect_snapshot_source(
+  scope_cid : String,
+  stream_cid : String,
+  authorize : NodeSavedEffectObservationAuthorize,
+  read_snapshot : () -> NodeSavedEffectObservationSnapshot,
+) -> NodeSavedEffectObservationSource =
+  #|(scopeCid, streamCid, authorize, readSnapshot) => ({
+  #|  owner: {kind: 'effect', scopeCid, streamCid}, authorize, readSnapshot, history: 'not_provided',
+  #|})
+
+///|
+extern "js" fn node_saved_effect_observation_problem(
+  authorize : NodeSavedEffectObservationAuthorize,
+) -> NodeSavedEffectObservationSource =
+  #|authorize => ({kind: 'problem', ownerKind: 'effect', problem: 'limit_exceeded', authorize})
+
+///|
+fn node_saved_effect_observation_sources(
+  inventory : NodeSavedEffectInventory,
+  authorize : NodeSavedEffectObservationAuthorize,
+  signed : Bool,
+) -> FixedArray[NodeSavedEffectObservationSource] {
+  let sources = Array(capacity=inventory.streams.length())
+  for stream in inventory.streams {
+    let snapshot = () => client_node_saved_effect_snapshot(stream)
+    let source = if signed {
+      node_saved_effect_formal_source(
+        stream.scopeCid,
+        stream.streamCid,
+        authorize,
+        snapshot,
+        (after, max_entries, max_wire_bytes) => {
+          client_node_saved_effect_history(
+            stream, after, max_entries, max_wire_bytes,
+          )
+        },
+      )
+    } else {
+      node_saved_effect_snapshot_source(
+        stream.scopeCid,
+        stream.streamCid,
+        authorize,
+        snapshot,
+      )
+    }
+    sources.push(source)
+  }
+  if inventory.limited {
+    sources.push(node_saved_effect_observation_problem(authorize))
+  }
+  FixedArray::from_array(sources)
+}
+
+///|
+#export_name("clientNodeSavedEffectObservationSources")
+pub fn client_node_saved_effect_observation_sources(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  max_wire_bytes : Int32,
+  authorize : NodeSavedEffectObservationAuthorize,
+  signed : Bool,
+) -> FixedArray[NodeSavedEffectObservationSource] {
+  node_saved_effect_observation_sources(
+    client_node_saved_effect_inventory(saved, max_wire_bytes),
+    authorize,
+    signed,
   )
 }

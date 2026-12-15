@@ -502,6 +502,12 @@ fn other_namespaces() -> Array[Namespace] {
       "Node Effect Checkpoint first write",
     ),
     namespace_row(
+      "expired_checkpoint_review",
+      Run,
+      "Checkpoint CID",
+      "Checkpoint expiry Write",
+    ),
+    namespace_row(
       "client_cancellable_save",
       Run,
       "Run CID",
@@ -557,7 +563,7 @@ fn other_namespaces() -> Array[Namespace] {
       "publication_result_staging",
       ArtifactIndex,
       "Result material generation CID",
-      "Native Result staging and publication recovery",
+      "Result staging and publication recovery",
     ),
     namespace_row(
       "metadata_deletion_fences",

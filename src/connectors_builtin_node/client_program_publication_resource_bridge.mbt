@@ -35,7 +35,11 @@ pub fn client_program_reserve_publication(
   @client_local_host.ClientProgramPublication,
   @client_local_host.ClientClosedValuesPreparationIssue,
 ] {
-  @client_local_host.reserve_program_publication(owner, prepared)
+  @client_local_host.reserve_program_publication(
+    owner,
+    prepared,
+    sealed_replay=true,
+  )
 }
 
 ///|
@@ -221,22 +225,39 @@ pub fn client_program_cancel_validation(
 }
 
 ///|
-#export_name("clientProgramBeginSnapshot")
-pub fn client_program_begin_snapshot(
+#export_name("clientProgramRegisterReplayedSnapshot")
+pub fn client_program_register_replayed_snapshot(
   publication : @client_local_host.ClientProgramPublication,
   output : StrategyHostOutputExport,
+  artifact : @publication.PublicationContract,
 ) -> Result[
-  @client_local_host.ClientProgramSnapshot,
+  @publication.CapturedResultSnapshot,
   @client_local_host.ClientClosedValuesPreparationIssue,
 ] {
-  @client_local_host.begin_program_snapshot(publication, output.core)
+  guard output.core.result_fields() is Ok(fields) &&
+    output.core.content_bytes() is Ok(bytes) &&
+    @client_local_host.sealed_capture_row_bound(
+      output.core,
+      fields,
+      bytes.to_int64(),
+    )
+    is Some(row_bytes) else {
+    return Err(Policy)
+  }
+  @client_local_host.register_program_replayed_snapshot(
+    publication,
+    output.core,
+    artifact,
+    row_bytes,
+    stream_wire=true,
+  )
 }
 
 ///|
 #export_name("clientProgramSnapshotCapacityFailure")
 pub fn client_program_snapshot_capacity_failure(
   result : Result[
-    @client_local_host.ClientProgramSnapshot,
+    @publication.CapturedResultSnapshot,
     @client_local_host.ClientClosedValuesPreparationIssue,
   ],
 ) -> @resources.PublicationByteRefusal? {
@@ -244,37 +265,6 @@ pub fn client_program_snapshot_capacity_failure(
     Err(PublicationCapacityExceeded(refusal)) => Some(refusal)
     _ => None
   }
-}
-
-///|
-#export_name("clientProgramAdvanceSnapshot")
-pub fn client_program_advance_snapshot(
-  snapshot : @client_local_host.ClientProgramSnapshot,
-  quantum : Int32,
-) -> Result[
-  (Bool, Int32),
-  @client_local_host.ClientClosedValuesPreparationIssue,
-] {
-  @client_local_host.advance_program_snapshot(snapshot, quantum)
-}
-
-///|
-#export_name("clientProgramFinishSnapshot")
-pub fn client_program_finish_snapshot(
-  snapshot : @client_local_host.ClientProgramSnapshot,
-) -> Result[
-  @publication.CapturedResultSnapshot,
-  @client_local_host.ClientClosedValuesPreparationIssue,
-] {
-  @client_local_host.finish_program_snapshot(snapshot)
-}
-
-///|
-#export_name("clientProgramCancelSnapshot")
-pub fn client_program_cancel_snapshot(
-  snapshot : @client_local_host.ClientProgramSnapshot,
-) -> Unit {
-  @client_local_host.cancel_program_snapshot(snapshot)
 }
 
 ///|
