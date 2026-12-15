@@ -10,13 +10,14 @@ fn retained_input_cid(fill : String) -> String {
 ///|
 fn retained_input_run(
   run_id : String,
+  document~ : String = retained_input_program,
 ) -> (
   PreparedClientProgram,
   ClientTaskCompilation,
   @publication.RunPublicationAdmission,
   @publication.PublicationContract,
 ) raise {
-  let prepared = multi_source_prepared(retained_input_program)
+  let prepared = multi_source_prepared(document)
   let compilation = issue_prepared_client_task_compilation(
     prepared,
     run_materials_manifests(),
@@ -170,6 +171,52 @@ test "retained input resolves the original Source to checked consumer port" {
   // Issuing a checked edge is not installing a retained physical input.
   assert_true(
     prepare_client_task_input_binding(prepared, 1) is Err(UnsupportedTask),
+  )
+}
+
+///|
+test "retained transfer selects the checked producer for each JOIN receiving port" {
+  let (prepared, compilation, admission, definition) = retained_input_run(
+    "retained-join",
+    document=multi_source_program,
+  )
+  let consumer = @strategy.graph_stage_operation_task(
+    prepared_client_graph(prepared),
+    2,
+    0,
+  ).unwrap()
+  let ports = []
+  for input in 0..<2 {
+    let edge = prepare_client_retained_input_edge(
+      prepared, compilation, admission, definition, consumer, input,
+    ).unwrap()
+    let expected = client_retained_input_edge_projection(edge)
+    let selected = prepare_client_retained_input_edge_by_port(
+      prepared,
+      compilation,
+      admission,
+      definition,
+      consumer,
+      expected[7],
+    ).unwrap()
+    assert_eq(client_retained_input_edge_projection(selected), expected)
+    let source = issue_prepared_client_task_fragment(
+      prepared,
+      input,
+      client_standard_values_sequence_limits(),
+      1000000,
+      100000,
+      100,
+    ).unwrap()
+    assert_eq(expected[1], client_task_fragment_node_id(source))
+    ports.push(expected[7])
+  }
+  assert_not_eq(ports[0], ports[1])
+  assert_true(
+    prepare_client_retained_input_edge_by_port(
+      prepared, compilation, admission, definition, consumer, "foreign",
+    )
+    is Err(MissingEdge),
   )
 }
 

@@ -61,11 +61,6 @@ fn resident_prepared_task_index(
   task_key : String,
 ) -> Int32? {
   let graph = @host.prepared_client_graph(prepared)
-  if @host.prepared_client_acquisition_count(prepared) != 1 ||
-    @host.prepared_client_result_count(prepared) != 1 ||
-    !resident_linear_graph(graph) {
-    return None
-  }
   for task in 0..<@strategy.graph_task_count(graph) {
     guard @host.issue_prepared_client_task_fragment(
         prepared,
@@ -87,6 +82,19 @@ fn resident_prepared_task_index(
 
 ///|
 fn resident_linear_task_index(
+  materials : @host.ClientRunMaterials,
+  request : @remote.DispatchRequest,
+) -> Int32? {
+  if @host.prepared_client_acquisition_count(materials.prepared) != 1 ||
+    @host.prepared_client_result_count(materials.prepared) != 1 ||
+    !resident_linear_graph(@host.prepared_client_graph(materials.prepared)) {
+    return None
+  }
+  resident_checked_task_index(materials, request)
+}
+
+///|
+fn resident_checked_task_index(
   materials : @host.ClientRunMaterials,
   request : @remote.DispatchRequest,
 ) -> Int32? {
