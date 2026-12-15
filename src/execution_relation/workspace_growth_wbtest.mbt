@@ -11,10 +11,12 @@ fn working_growth_fixture(
     output_origin: None,
     slots: 0,
     logical: 0L,
+    value_nodes: 0L,
     text: 0L,
     text_peak: 0L,
     slot_peak: 0,
     logical_peak: 0L,
+    value_node_peak: 0L,
     funded: 0L,
     used: 0L,
     retained_funded: 0L,
@@ -164,7 +166,14 @@ test "unmetered workspace keeps explicit retained quotes separate from output me
     Ok(())
   })
   assert_true(
-    grow_workspace(growth, 5, 10L, text=Some(20L), retained=Some(100L)),
+    grow_workspace(
+      growth,
+      5,
+      10L,
+      value_nodes=Some(10L),
+      text=Some(20L),
+      retained=Some(100L),
+    ),
   )
   assert_eq((growth.used, growth.retained_outputs), (904L, None))
   assert_true(grow_workspace(growth, 5, 10L, retained=Some(200L)))
@@ -188,7 +197,14 @@ test "unchanged workspace quote retains invalid busy failed and retained decreas
       retained_outputs: Some(0L),
     }
     assert_true(
-      grow_workspace(growth, 5, 10L, text=Some(20L), retained=Some(100L)),
+      grow_workspace(
+        growth,
+        5,
+        10L,
+        value_nodes=Some(10L),
+        text=Some(20L),
+        retained=Some(100L),
+      ),
     )
     growth.busy = condition == 0
     growth.failed = condition == 1

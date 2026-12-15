@@ -38,6 +38,7 @@ typedef duckdb_state (*actql_duckdb_prepare_fn)(
 typedef void (*actql_duckdb_destroy_prepare_fn)(duckdb_prepared_statement *);
 typedef const char *(*actql_duckdb_prepare_error_fn)(duckdb_prepared_statement);
 typedef idx_t (*actql_duckdb_nparams_fn)(duckdb_prepared_statement);
+typedef duckdb_state (*actql_duckdb_clear_bindings_fn)(duckdb_prepared_statement);
 typedef duckdb_state (*actql_duckdb_bind_null_fn)(
   duckdb_prepared_statement, idx_t
 );
@@ -109,6 +110,7 @@ typedef struct {
   actql_duckdb_destroy_prepare_fn destroy_prepare;
   actql_duckdb_prepare_error_fn prepare_error;
   actql_duckdb_nparams_fn nparams;
+  actql_duckdb_clear_bindings_fn clear_bindings;
   actql_duckdb_bind_null_fn bind_null;
   actql_duckdb_bind_boolean_fn bind_boolean;
   actql_duckdb_bind_double_fn bind_double;
@@ -400,14 +402,9 @@ static void actql_native_duckdb_database_finalize(void *value) {
   database->library = NULL;
 }
 
-static bool actql_native_duckdb_stream_query_close_internal(
+static void actql_native_duckdb_release_stream_result(
   actql_native_duckdb_stream *query
 ) {
-  bool was_open = query->opened;
-  bool had_resources = query->chunk != NULL ||
-    query->result_created ||
-    query->statement != NULL;
-  if (!was_open && !had_resources) return false;
   if (query->chunk != NULL) {
     query->database->library->destroy_data_chunk(&query->chunk);
     query->chunk = NULL;
@@ -416,6 +413,32 @@ static bool actql_native_duckdb_stream_query_close_internal(
     query->database->library->destroy_result(&query->result);
     query->result_created = false;
   }
+}
+
+static void actql_native_duckdb_release_stream_fields(
+  actql_native_duckdb_stream *query
+) {
+  free(query->types);
+  free(query->storage_types);
+  free(query->decimal_widths);
+  free(query->decimal_scales);
+  free(query->fields_json);
+  query->types = NULL;
+  query->storage_types = NULL;
+  query->decimal_widths = NULL;
+  query->decimal_scales = NULL;
+  query->fields_json = NULL;
+}
+
+static bool actql_native_duckdb_stream_query_close_internal(
+  actql_native_duckdb_stream *query
+) {
+  bool was_open = query->opened;
+  bool had_resources = query->chunk != NULL ||
+    query->result_created ||
+    query->statement != NULL;
+  if (!was_open && !had_resources) return false;
+  actql_native_duckdb_release_stream_result(query);
   if (query->statement != NULL) {
     query->database->library->destroy_prepare(&query->statement);
     query->statement = NULL;
@@ -434,17 +457,8 @@ static bool actql_native_duckdb_stream_query_close_internal(
 static void actql_native_duckdb_stream_query_finalize(void *value) {
   actql_native_duckdb_stream *query = value;
   actql_native_duckdb_stream_query_close_internal(query);
-  free(query->types);
-  free(query->storage_types);
-  free(query->decimal_widths);
-  free(query->decimal_scales);
-  free(query->fields_json);
+  actql_native_duckdb_release_stream_fields(query);
   free(query->error);
-  query->types = NULL;
-  query->storage_types = NULL;
-  query->decimal_widths = NULL;
-  query->decimal_scales = NULL;
-  query->fields_json = NULL;
   query->error = NULL;
   moonbit_decref(query->database);
   query->database = NULL;
@@ -497,6 +511,7 @@ static actql_native_duckdb_library *actql_native_duckdb_load_library_path(
       !ACTQL_LOAD(library, destroy_prepare, "duckdb_destroy_prepare") ||
       !ACTQL_LOAD(library, prepare_error, "duckdb_prepare_error") ||
       !ACTQL_LOAD(library, nparams, "duckdb_nparams") ||
+      !ACTQL_LOAD(library, clear_bindings, "duckdb_clear_bindings") ||
       !ACTQL_LOAD(library, bind_null, "duckdb_bind_null") ||
       !ACTQL_LOAD(library, bind_boolean, "duckdb_bind_boolean") ||
       !ACTQL_LOAD(library, bind_double, "duckdb_bind_double") ||
@@ -1483,6 +1498,19 @@ int32_t actql_native_duckdb_stream_query_execute(
   actql_native_duckdb_stream *query
 ) {
   return actql_native_duckdb_execute_stream(query);
+}
+
+int32_t actql_native_duckdb_stream_query_reset(
+  actql_native_duckdb_stream *query
+) {
+  actql_native_duckdb_release_stream_result(query);
+  actql_native_duckdb_release_stream_fields(query);
+  query->chunk_offset = 0;
+  query->column_count = 0;
+  query->executed = false;
+  return actql_native_duckdb_stream_bound(
+    query, query->database->library->clear_bindings(query->statement)
+  );
 }
 
 int32_t actql_native_duckdb_stream_query_ready(
