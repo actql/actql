@@ -195,3 +195,186 @@ pub fn client_node_prepare_managed_compute_with_inventory(
     }
   }
 }
+
+///|
+#external
+priv type NodeManagedComputeCursor
+
+///|
+#external
+priv type NodeManagedComputeCursorStep
+
+///|
+extern "js" fn managed_compute_cursor(
+  record : NodeManagedComputeOriginal,
+) -> NodeManagedComputeCursor = "record => (record.computeLiveRuns ?? [])[Symbol.iterator]()"
+
+///|
+extern "js" fn NodeManagedComputeCursor::next(
+  self : Self,
+) -> NodeManagedComputeCursorStep = "cursor => cursor.next()"
+
+///|
+extern "js" fn NodeManagedComputeCursorStep::done(self : Self) -> Bool = "step => step.done"
+
+///|
+extern "js" fn NodeManagedComputeCursorStep::run(
+  self : Self,
+) -> NodeManagedComputeOriginal = "step => step.value"
+
+///|
+extern "js" fn NodeManagedComputeOriginal::kind(self : Self) -> String = "run => run.preparationKind"
+
+///|
+extern "js" fn NodeManagedComputeOriginal::truthy(self : Self) -> Bool = "Boolean"
+
+///|
+extern "js" fn NodeManagedComputeOriginal::mark_closed(self : Self) -> Unit = "run => { run.closed = true; run.preAdmissionRefusal = undefined; }"
+
+///|
+pub(all) struct NodeManagedComputeShutdownPorts {
+  close_capture : (NodeManagedComputeOriginal) -> @js_async.Promise[
+    NodeManagedComputeOriginal,
+  ]
+  close_content : (NodeManagedComputeOriginal) -> @js_async.Promise[
+    NodeManagedComputeOriginal,
+  ]
+  content_pending : (NodeManagedComputeOriginal) -> Bool
+  finish_retirement : (NodeManagedComputeOriginal) -> Unit
+  retire_plan : (NodeManagedComputeOriginal) -> Unit
+  finish_scope : (NodeManagedComputeOriginal) -> Unit
+  retire_value : (NodeManagedComputeOriginal, NodeManagedComputeOriginal) -> Unit
+  cleanup_admission : (NodeManagedComputeOriginal, NodeManagedComputeOriginal) -> Unit
+}
+
+///|
+async fn close_managed_compute_capture_frames(
+  record : NodeManagedComputeOriginal,
+  ports : NodeManagedComputeShutdownPorts,
+) -> Result[Unit, @node_journal.HostError] {
+  let cursor = managed_compute_cursor(record)
+  let pending = node_publication_coded_error(
+    "EffectCaptureResourceCleanupPending",
+  )
+  while true {
+    let step = cursor.next()
+    if step.done() {
+      break
+    }
+    let run = step.run()
+    if run.kind() != "effect-capture-recovery" || run.closed() {
+      continue
+    }
+    if run.field("selecting").truthy() {
+      return Err(pending)
+    }
+    let resources = run.field("resources")
+    if resources.missing() {
+      return Err(pending)
+    }
+    match
+      @node_journal.await_value(
+        () => (ports.close_capture)(resources),
+        cause => cause,
+        pending,
+      ) {
+      Ok(observed) =>
+        if !@node_journal.is_true(observed) {
+          return Err(pending)
+        }
+      Err(cause) => return Err(cause)
+    }
+  }
+  Ok(())
+}
+
+///|
+async fn close_managed_compute_runs(
+  record : NodeManagedComputeOriginal,
+  ports : NodeManagedComputeShutdownPorts,
+) -> Result[Unit, @node_journal.HostError] {
+  // Start the second pass only after capture frames settle. The cursor
+  // stays on the live set across awaits, including deletion of a finished Run.
+  let cursor = managed_compute_cursor(record)
+  let pending = node_publication_coded_error(
+    "InstalledContentPhysicalCleanupPending",
+  )
+  while true {
+    let step = cursor.next()
+    if step.done() {
+      break
+    }
+    let run = step.run()
+    if run.kind() == "effect-capture-recovery" {
+      continue
+    }
+    let content = run.field("contentCleanup")
+    if !content.missing() {
+      let closed = @node_journal.await_value(
+        () => (ports.close_content)(content),
+        cause => cause,
+        pending,
+      )
+      match closed {
+        Err(cause) => return Err(cause)
+        Ok(observed) => {
+          guard @node_journal.is_true(observed) else { return Err(pending) }
+          match @node_journal.attempt(() => (ports.content_pending)(content)) {
+            Ok(false) => ()
+            Ok(true) => return Err(pending)
+            Err(cause) => return Err(cause)
+          }
+        }
+      }
+    }
+    if @node_journal.attempt(() => {
+        if !run.field("finishRetirement").missing() {
+          (ports.finish_retirement)(run)
+        } else if !run.closed() {
+          let kind = run.kind()
+          if kind == "model-plan" ||
+            kind == "serialization-plan" ||
+            kind == "keyed-content-plan" ||
+            (
+              kind == "effect-plan" &&
+              (
+                run.field("preparationFunded").truthy() ||
+                !run.field("requestInput").missing()
+              )
+            ) {
+            (ports.retire_plan)(run.field("prepared"))
+          } else {
+            (ports.finish_scope)(run)
+            let value = run.field("value")
+            if !value.missing() {
+              (ports.retire_value)(run, value)
+            } else {
+              let admission = run.field("admission")
+              if !admission.missing() {
+                (ports.cleanup_admission)(run, admission)
+              }
+            }
+            run.mark_closed()
+          }
+        }
+      })
+      is Err(cause) {
+      return Err(cause)
+    }
+  }
+  Ok(())
+}
+
+///|
+#export_name("clientNodeCloseManagedRunInventory")
+pub fn client_node_close_managed_run_inventory(
+  record : NodeManagedComputeOriginal,
+  ports : NodeManagedComputeShutdownPorts,
+) -> @js_async.Promise[Unit] {
+  finish_node_lifecycle(() => {
+    match close_managed_compute_capture_frames(record, ports) {
+      Ok(_) => close_managed_compute_runs(record, ports)
+      Err(cause) => Err(cause)
+    }
+  })
+}

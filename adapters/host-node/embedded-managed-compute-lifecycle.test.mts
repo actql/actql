@@ -15,8 +15,18 @@ test('whole Source capacity facade captures the original method and receiver wit
 });
 
 type InstalledComputeRun = {value?: unknown; prepared: object; failure?: unknown};
-const {clientNodePrepareManagedComputeWithInventory} = await import(new URL(
+const {clientNodePrepareManagedComputeWithInventory, clientNodeCloseManagedRunInventory} = await import(new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as {
+  clientNodeCloseManagedRunInventory(record: object, ports: Readonly<{
+    close_capture(resource: Readonly<{name: string}>): Promise<unknown>;
+    close_content(resource: Readonly<{name: string}>): Promise<unknown>;
+    content_pending(resource: Readonly<{name: string}>): boolean;
+    finish_retirement(run: Readonly<{name: string}>): void;
+    retire_plan(prepared: Readonly<{name: string}>): void;
+    finish_scope(run: Readonly<{name: string}>): void;
+    retire_value(run: Readonly<{name: string}>, value: unknown): void;
+    cleanup_admission(run: Readonly<{name: string}>, admission: unknown): void;
+  }>): Promise<void>;
   clientNodePrepareManagedComputeWithInventory(record: object, installation: object,
     installedRuntime: object, runtime: object, prepared: object, request: object,
     manager: object, profile: object | undefined, ports: Readonly<{
@@ -105,4 +115,54 @@ test('Compute uses the last existing live slot and refuses a new original when t
   assert.equal(full.record.computeLiveRuns.size, 4096);
   assert.equal(full.record.computeRuns!.has(full.prepared), false);
   assert.equal(full.prepares(), 0);
+});
+
+test('Compute shutdown closes captures first and keeps the live order and branches of original children', async () => {
+  const events: string[] = [];
+  const closedContent = {name: 'closed content', closed: true, contentCleanup: {name: 'content'}};
+  const closedCapture = {preparationKind: 'effect-capture-recovery', closed: true, resources: {name: 'closed capture'}};
+  const readyCapture = {preparationKind: 'effect-capture-recovery', resources: {name: 'capture'}};
+  const finishing = {name: 'finishing', finishRetirement() {}};
+  const planned = {name: 'plan', preparationKind: 'model-plan', prepared: {name: 'plan original'}};
+  const computed = {name: 'compute', value: {}, preAdmissionRefusal: {}};
+  const admitted = {name: 'admission', admission: {}, preAdmissionRefusal: {}};
+  const live = new Set<object>([closedContent, finishing, computed, closedCapture, readyCapture, admitted]);
+  await clientNodeCloseManagedRunInventory({computeLiveRuns: live}, {
+    async close_capture(resource) {events.push(resource.name); return true;},
+    async close_content(resource) {events.push(resource.name); return true;},
+    content_pending(resource) {events.push(resource.name + ' checked'); return false;},
+    finish_retirement(run) {events.push(run.name); live.delete(run); live.add(planned);},
+    retire_plan(prepared) {events.push(prepared.name);},
+    finish_scope(run) {events.push(run.name + ' scope');},
+    retire_value(run, value) {assert.strictEqual(value, computed.value); events.push(run.name + ' retired');},
+    cleanup_admission(run, admission) {assert.strictEqual(admission, admitted.admission); events.push(run.name + ' returned');},
+  });
+  assert.deepEqual(events, ['capture', 'content', 'content checked', 'finishing', 'compute scope',
+    'compute retired', 'admission scope', 'admission returned', 'plan original']);
+  assert.deepEqual(computed, {name: 'compute', value: computed.value, closed: true, preAdmissionRefusal: undefined});
+  assert.deepEqual(admitted, {name: 'admission', admission: admitted.admission, closed: true, preAdmissionRefusal: undefined});
+});
+
+test('Compute shutdown preserves the original refusal and does not start later child cleanup', async () => {
+  const marker = new Error('original physical refusal');
+  const run = {preparationKind: 'effect-capture-recovery', resources: {name: 'capture'}};
+  const live = new Set([run, {preparationKind: 'keyed-content-plan', resources: {name: 'plan'}}]);
+  const unchanged = () => assert.fail('Do not close later children');
+  const refused = async () => {throw marker;};
+  const ports = {
+    close_capture: refused,
+    close_content: unchanged,
+    content_pending: unchanged,
+    finish_retirement: unchanged,
+    retire_plan: unchanged,
+    finish_scope: unchanged,
+    retire_value: unchanged,
+    cleanup_admission: unchanged,
+  };
+  await assert.rejects(clientNodeCloseManagedRunInventory({computeLiveRuns: live}, ports), error => error === marker);
+  assert(live.has(run));
+  await assert.rejects(clientNodeCloseManagedRunInventory({computeLiveRuns: live}, {
+    ...ports, close_capture: async () => false,
+  }), {code: 'EffectCaptureResourceCleanupPending'});
+  assert.equal(live.size, 2);
 });

@@ -724,6 +724,7 @@ type EmbeddedHostPreparation = Readonly<{
     contentPreparation: ContentPreparation) => EmbeddedComputeRun;
   prepareManagedModelRun: (runtime: PreparationRuntime, prepared: object, request: object, model: LocalModelPlan) => EmbeddedComputeRun;
   canRetireManagedPreparation: () => boolean;
+  closeManagedRunInventory(): Promise<void>;
   retireManagedComputeRun: (prepared: object) => (() => void) | undefined;
   assertUnadmittedSourceRequest: (runtime: PreparationRuntime, prepared: object, request: object) => void;
   managedComputePublicationPreparation: (runtime: PreparationRuntime, prepared: object) => {} | null | undefined;
@@ -10285,6 +10286,34 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     },
     canRetireManagedPreparation() {
       return typeof (sourceManaged ?? computeManaged)?.retireRun === 'function';
+    },
+    closeManagedRunInventory() {
+      // Startup can fail before a runtime can register any live child.
+      if (moon === undefined) return Promise.resolve();
+      type ContentCleanup = NonNullable<EmbeddedComputeRun['contentCleanup']>;
+      type CaptureResources = NonNullable<EffectCaptureFrame['resources']>;
+      const runtime = moon as BootstrapRuntime & Readonly<{
+        clientNodeCloseManagedRunInventory(record: EmbeddedPreparationRecord, ports: Readonly<{
+          close_capture(resources: CaptureResources): Promise<unknown>;
+          close_content(cleanup: ContentCleanup): Promise<unknown>;
+          content_pending(cleanup: ContentCleanup): boolean;
+          finish_retirement(run: EmbeddedComputeRun): void;
+          retire_plan(prepared: object): void;
+          finish_scope(run: EmbeddedComputeRun): void;
+          retire_value(run: EmbeddedComputeRun, value: unknown): void;
+          cleanup_admission(run: EmbeddedComputeRun, admission: unknown): void;
+        }>): Promise<void>;
+      }>;
+      return runtime.clientNodeCloseManagedRunInventory(record, {
+        close_capture: resources => resources.close(),
+        close_content: cleanup => cleanup.close(),
+        content_pending: cleanup => cleanup.cleanupPending(),
+        finish_retirement: run => {run.finishRetirement!();},
+        retire_plan: prepared => {preparation.retireManagedComputeRun(prepared)?.();},
+        finish_scope: run => {finishInstalledEffectModelScope(run, true, checked);},
+        retire_value: (run, value) => {checked(Reflect.apply(run.retire!, run.runtime, [value]));},
+        cleanup_admission: (run, admission) => {checked(Reflect.apply(run.cleanup!, run.runtime, [admission]));},
+      });
     },
     retireManagedComputeRun(prepared: object) {
       const runs = record.computeRuns, liveRuns = record.computeLiveRuns;
