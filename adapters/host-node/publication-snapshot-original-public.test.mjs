@@ -8,23 +8,40 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime, assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
-const root=fileURLToPath(new URL('../../',import.meta.url));
-const hookKey=Symbol.for('actql.test.snapshot-original');
-let open,coherence,loader;
-before(async()=>{
- coherence=await verifyLocalSourceRuntime(root);
- const target=new URL('../../packages/local-node/adapters/host-common/runtime-captured-publication-control.mjs',import.meta.url).href;
- loader=registerHooks({load(url,context,next){
-  const loaded=next(url,context);if(url!==target)return loaded;
-  const original=String(loaded.source);
-  const begin = /\bmoon\.clientProgramBeginSnapshot\(/gu;
-  assert.equal([...original.matchAll(begin)].length, 1, 'one typed snapshot issuer call');
-  const source = original.replace(begin, `await globalThis[Symbol.for('actql.test.snapshot-original')].begin(moon, `);
-  console.log(JSON.stringify({testInstrumentation:'snapshot-original-negative',path:target,originalSha256:createHash('sha256').update(original).digest('hex'),instrumentedSha256:createHash('sha256').update(source).digest('hex')}));
-  return {...loaded,source};
- }});
- ({open}=await import('../../packages/node/index.mjs'));
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const hookName = 'actql.test.snapshot-original';
+const hookKey = Symbol.for(hookName);
+let open, coherence, loader;
+
+before(async () => {
+  coherence = await verifyLocalSourceRuntime(root);
+  const target = new URL('../../packages/local-node/adapters/host-common/runtime-captured-publication-control.mjs', import.meta.url);
+  const original = new URL(target);
+  original.searchParams.set('original', 'publication-owner-test');
+  loader = registerHooks({load(url, context, next) {
+    const loaded = next(url, context);
+    if (url !== target.href) return loaded;
+
+    const source = `
+      import {createCapturedPublicationControls as original} from ${JSON.stringify(original.href)};
+      export function createCapturedPublicationControls(moon, ports) {
+        const controls = original(moon, ports);
+        const admit = controls.snapshotControls.admitCompletedResultSnapshot;
+        return {...controls, snapshotControls: {...controls.snapshotControls,
+          admitCompletedResultSnapshot(output, limits, signal, publication, artifact) {
+            return globalThis[Symbol.for(${JSON.stringify(hookName)})].admit(
+              moon, admit, output, limits, signal, publication, artifact);
+          },
+        }};
+      }
+    `;
+    console.log(JSON.stringify({testInstrumentation: 'snapshot-original-negative', path: target.href,
+      originalSha256: createHash('sha256').update(loaded.source).digest('hex'),
+      instrumentedSha256: createHash('sha256').update(source).digest('hex')}));
+    return {...loaded, source};
+  }});
+  ({open} = await import('../../packages/node/index.mjs'));
 });
 
 // Actual Core originals from two simultaneous public submissions. The loader
@@ -35,28 +52,35 @@ test('two live equal-CID outputs cannot cross original publication owners', {tim
  const stateDir=await mkdtemp(join(tmpdir(),'actql-snapshot-original-'));
  let db=await open({stateDir}),success=false,first,releaseFirst;
  const held=new Promise(resolve=>{releaseFirst=resolve;});let calls=0,foreignRejected=0;
- globalThis[hookKey]={
-  async begin(moon,publication,output){
-   calls++;
-   const schema=checked(moon.strategyHostOutputExportResultSchemaCid(output));
-   const relation=checked(moon.strategyHostOutputExportLogicalRelationCid(output));
-   if (first === undefined) {
-    const result = moon.clientProgramBeginSnapshot(publication, output);
-    checked(result);
-    first = {publication, output, schema, relation};
-    await held;
-    return result;
-   }
-   assert.notEqual(publication,first.publication);assert.notEqual(output,first.output);
-   assert.equal(schema,first.schema);assert.equal(relation,first.relation);
-   try{
-    const foreign=moon.clientProgramBeginSnapshot(publication,first.output);
-    if(!runtimeIsError(foreign))moon.clientProgramCancelSnapshot(checked(foreign));
-    assert.equal(runtimeIsError(foreign),true,'same schema/CID is not original Run authority');foreignRejected++;
-    // Foreign rejection must not consume this owner's exact Result occurrence.
-    const own=moon.clientProgramBeginSnapshot(publication,output);checked(own);return own;
-   }finally{releaseFirst();}
-  },
+ globalThis[hookKey] = {
+   async admit(moon, admit, output, limits, signal, publication, artifact) {
+     calls++;
+     assert.ok(publication, 'the public Run must reach managed snapshot registration');
+     assert.ok(artifact, 'registration receives the artifact issued by the completed output');
+     const schema = checked(moon.strategyHostOutputExportResultSchemaCid(output));
+     const relation = checked(moon.strategyHostOutputExportLogicalRelationCid(output));
+     if (first === undefined) {
+       const admitted = admit(output, limits, signal, publication, artifact);
+       first = {publication, output, artifact, schema, relation, admitted};
+       const snapshot = await admitted;
+       await held;
+       return snapshot;
+     }
+     try {
+       await first.admitted;
+       assert.notEqual(publication, first.publication);
+       assert.notEqual(output, first.output);
+       assert.equal(schema, first.schema);
+       assert.equal(relation, first.relation);
+       await assert.rejects(admit(first.output, limits, signal, publication, first.artifact),
+         {code: 'MoonBitHostFailure'}, 'equal schema and relation CIDs do not grant original Run authority');
+       foreignRejected++;
+       // The refusal must leave this owner's original Result occurrence available.
+       return await admit(output, limits, signal, publication, artifact);
+     } finally {
+       releaseFirst();
+     }
+   },
  };
  try{
   const count=1000;

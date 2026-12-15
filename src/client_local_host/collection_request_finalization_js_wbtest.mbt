@@ -2032,6 +2032,11 @@ test "collection original Request snapshot refuses occupied retention" {
 }
 
 ///|
+test "sealed Result replay refuses occupied retention without reopening the occurrence" {
+  collection_request_publication_case(9999, true, sealed_replay=true)
+}
+
+///|
 test "collection original Request publishes 9999 with explicit finite work" {
   collection_request_publication_case(
     9999,
@@ -2116,6 +2121,7 @@ test "small original Request actual demand is unchanged by larger finite memory 
 fn collection_request_publication_case(
   count : Int32,
   occupied : Bool,
+  sealed_replay~ : Bool = false,
   source_free_max_work~ : Int32? = None,
   expect_work_refusal~ : Bool = false,
   initial_limits~ : @resources.LedgerLimits? = None,
@@ -3333,7 +3339,8 @@ fn collection_request_publication_case(
     " limitE=" +
     caps.execution_bytes.to_string(),
   )
-  let publication = match reserve_program_publication(run, prepared) {
+  let publication = match
+    reserve_program_publication(run, prepared, sealed_replay~) {
     Ok(value) => value
     Err(issue) => {
       let family = match issue {
@@ -3445,17 +3452,32 @@ fn collection_request_publication_case(
     8192,
     64,
   ).unwrap()
-  stream
-  .issue_artifact(
-    run.publication_invocation.unwrap(),
-    retention,
-    65536,
-    8192,
-    64,
-  )
-  .unwrap()
-  |> ignore
+  let artifact = stream
+    .issue_artifact(
+      run.publication_invocation.unwrap(),
+      retention,
+      65536,
+      8192,
+      64,
+    )
+    .unwrap()
   if occupied {
+    let start = () => {
+      if sealed_replay {
+        let fields = stream.result_fields().unwrap()
+        let bytes = stream.content_bytes().unwrap().to_int64()
+        let row_bytes = sealed_capture_row_bound(stream, fields, bytes).unwrap()
+        register_program_replayed_snapshot(
+          publication,
+          stream,
+          artifact,
+          row_bytes,
+          stream_wire=true,
+        ).map(_ => ())
+      } else {
+        begin_program_snapshot(publication, stream).map(_ => ())
+      }
+    }
     let usage = @resources.ledger_usage(parent.ledger)
     let blocker = @resources.reserve_capacity(
       parent.ledger,
@@ -3463,7 +3485,7 @@ fn collection_request_publication_case(
       0L,
     ).unwrap()
     assert_true(
-      begin_program_snapshot(publication, stream)
+      start()
       is Err(
         PublicationCapacityExceeded(
           { dimension: RetentionLimit, available: 0L, .. },
@@ -3477,7 +3499,7 @@ fn collection_request_publication_case(
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     // Failed constructor admission consumed the occurrence; releasing a
     // different reservation cannot authorize a retry or issue a snapshot.
-    assert_true(begin_program_snapshot(publication, stream) is Err(WrongPhase))
+    assert_true(start() is Err(WrongPhase))
   } else {
     let snapshot = begin_program_snapshot(publication, stream).unwrap()
     let mut done = false

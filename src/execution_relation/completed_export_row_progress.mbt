@@ -321,6 +321,7 @@ fn advance_completed_export_row_frame(
               frames: [SteppedTextNext(name, 0)],
               workspace: cursor.workspace,
               workspace_failed: false,
+              reference_unavailable: false,
             })
           }
         }
@@ -338,6 +339,8 @@ fn advance_completed_export_row_frame(
       MeasureName(measure) | MeasureCell(measure) =>
         match advance_stepped_measure_result(measure, stream.budget) {
           SteppedMeasureContinue => ()
+          SteppedMeasureLimit if measure.reference_unavailable =>
+            return Some(Unavailable)
           SteppedMeasureLimit | SteppedMeasureWorkspaceLimit =>
             return Some(Admission(CaptureLimit))
           SteppedMeasureComplete => {

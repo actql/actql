@@ -16,7 +16,7 @@ import {projectEffectApplication, projectEffectPreflightFailure} from '../host-c
 import {applyRecoveredEffectSet, authorizeCapturedEffectSet, isEffectApplyPreflightRejection, effectApplyPreflightFailureObservation}
   from './effect-run-apply.mjs';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
-import {PayloadAreaStartRefused} from './client-values-payload-storage.mjs';
+import {EffectSourceReplayUnavailable, PayloadAreaStartRefused} from './client-values-payload-storage.mjs';
 import {isEffectCaptureRecoveryRefusal} from './effect-run-recovery.mjs';
 import {assertEffectTargetReadBinding, isEffectTargetReadRefusal} from
   './effect-target-read-continuation.mjs';
@@ -770,6 +770,9 @@ export function createInstalledEffectSite({environmentWire,
         if (contentOwner !== undefined) capturedFacts.contentOwner = contentOwner;
         stage = await prepareCaptured(Object.freeze(capturedFacts));
       } catch (error) {
+        if (error instanceof EffectSourceReplayUnavailable) {
+          return Object.freeze({status: 'needs_reconciliation' as const, primaryFailure: error});
+        }
         if (error instanceof PayloadAreaStartRefused) {
           return Object.freeze({status: 'failed_without_effect_dispatch' as const});
         }
