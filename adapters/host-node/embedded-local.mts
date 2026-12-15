@@ -9221,37 +9221,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     // decode custody still needs the original Store open for failed schemas
     // and retained result owners, and SAME live Run capacity before its parent
     // can retire. Never close Store/Journal first to manufacture their ACK.
-    for (const run of record.computeLiveRuns ?? []) {
-      if (run.preparationKind !== 'effect-capture-recovery' || run.closed) continue;
-      if (run.selecting || run.resources === undefined || await run.resources.close() !== true) {
-        throw clientOperationError('EffectCaptureResourceCleanupPending');
-      }
-    }
-    for (const run of record.computeLiveRuns ?? []) {
-      if (run.preparationKind === 'effect-capture-recovery') continue;
-      if (run.contentCleanup !== undefined) {
-        if (await run.contentCleanup.close() !== true || run.contentCleanup.cleanupPending()) {
-          throw clientOperationError('InstalledContentPhysicalCleanupPending');
-        }
-      }
-      if (run.finishRetirement !== undefined) {run.finishRetirement(); continue;}
-      if (run.closed) continue;
-      if (run.preparationKind === 'model-plan' || run.preparationKind === 'serialization-plan' ||
-          run.preparationKind === 'keyed-content-plan' ||
-          run.preparationKind === 'effect-plan' && (run.preparationFunded || run.requestInput !== undefined)) {
-        const finish = preparation.retireManagedComputeRun(run.prepared!);
-        finish?.();
-        continue;
-      }
-      // Dispatch has closed its actual children before this initial duty.
-      // Source-free Runs on either joint Source/Compute or Compute-only
-      // installations retire before their same parent service can close.
-      finishInstalledEffectModelScope(run, true, checked);
-      if (run.value !== undefined) checked(Reflect.apply(run.retire!, run.runtime, [run.value]));
-      else if (run.admission !== undefined) checked(Reflect.apply(run.cleanup!, run.runtime, [run.admission]));
-      run.closed = true;
-      run.preAdmissionRefusal = undefined;
-    }
+    if (moon !== undefined) await preparation.closeManagedRunInventory();
     if (sourceManaged !== undefined) {
       const observation = await Reflect.apply(sourceManagedClose!, sourceManaged, []);
       const pending = observation !== null && typeof observation === 'object'
