@@ -8,8 +8,6 @@ import {
 }
 
 // Values
-pub fn open_exclusive_host_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
-
 pub fn open_host_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 
 // Errors
@@ -32,8 +30,7 @@ pub fn LocalJournalSqlite::observe_evidence_usage(Self, String, @run_publication
 pub fn LocalJournalSqlite::observe_header(Self, @run_publication_host.ClientJournalPhysicalReadTarget) -> Result[@run_publication_host.ClientJournalPhysicalHeader?, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::observe_publication_evidence_usage(Self, String, @run_publication_host.ClientJournalPhysicalInventory) -> Result[@run_publication_host.ClientJournalPhysicalInventory, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::observe_schema(Self, @run_publication_host.ClientJournalPhysicalSchema) -> Result[Int32, LocalJournalSqliteIssue]
-pub fn LocalJournalSqlite::open(String, Bool, Int32, exclusive? : Bool) -> Result[Self, LocalJournalSqliteIssue]
-pub fn LocalJournalSqlite::publication_owner_current(Self) -> Bool
+pub fn LocalJournalSqlite::open(String, Bool, Int32) -> Result[Self, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::read_body_batch(Self, @run_publication_host.ClientJournalPhysicalBodyBatch) -> Result[@run_publication_host.ClientJournalPhysicalBodyBatchResult[LocalJournalSqliteIssue], LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::read_capacity(Self, @run_publication_host.ClientJournalPhysicalKey) -> Result[@run_publication_host.ClientJournalPhysicalCapacity?, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::read_exact_body(Self, @run_publication_host.ClientJournalPhysicalReadTarget, @run_publication_host.ClientJournalPhysicalHeader) -> Result[@run_publication_host.ClientJournalPhysicalRow, LocalJournalSqliteIssue]

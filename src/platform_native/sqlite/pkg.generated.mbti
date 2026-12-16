@@ -58,7 +58,6 @@ pub fn Database::inspect_local_publication_catalog(Self) -> Result[Unit, NativeS
 pub fn Database::inspection_status(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::install_client_read_evidence_schema(Self, Int64) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::install_client_run_definition_schema(Self, Int64) -> Result[Unit, NativeSqliteIssue]
-pub fn Database::local_publication_owner_current(Self) -> Bool
 pub fn Database::lookup_claim_ordinal(Self, String, String) -> Result[Int64?, NativeSqliteIssue]
 pub fn Database::match_local_journal_singleton(Self, String, String, Int64, Bytes) -> Result[Bool, NativeSqliteIssue]
 pub fn Database::matches_original_store_operation(Self, NativeStoreOperationOriginal) -> Bool
@@ -151,7 +150,6 @@ pub(all) struct NativeJournalValue {
 
 pub(all) struct NativeLocalJournalConnection {
   close : () -> Unit
-  publication_owner_current : () -> Bool
   catalog_initialize : () -> Result[Unit, NativeSqliteIssue]
   catalog_read : () -> Result[Int64, NativeSqliteIssue]
   data_version : () -> Result[UInt32, NativeSqliteIssue]

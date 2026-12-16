@@ -17,7 +17,6 @@ pub(all) enum LocalJournalSqliteIssue {
 struct LocalJournalSqlite {
   database : @sqlite.Database
   mut in_write : Bool
-  mut publication_owner : Bool
   mut closed : Bool
 }
 
@@ -28,65 +27,22 @@ pub fn LocalJournalSqlite::open(
   path : String,
   fresh : Bool,
   busy_timeout_ms : Int32,
-  exclusive~ : Bool = false,
 ) -> Result[LocalJournalSqlite, LocalJournalSqliteIssue] {
   guard @binding.open_local_journal(path) is Some(database) else {
     return Err(ConnectionUnavailable)
   }
-  let journal = {
-    database,
-    in_write: false,
-    publication_owner: false,
-    closed: false,
-  }
-  let configuration_issue : Ref[LocalJournalSqliteIssue?] = Ref(None)
-  let execute = sql => {
-    if database.exec(sql) {
-      true
-    } else {
-      configuration_issue.val = Some(journal.statement_issue())
-      false
-    }
-  }
-  let observe = (sql, _, expected) => {
-    match journal.checked_profile_value(sql, expected) {
-      Ok(matches) => matches
-      Err(issue) => {
-        configuration_issue.val = Some(issue)
-        false
-      }
-    }
-  }
-  if !execute("PRAGMA busy_timeout = " + busy_timeout_ms.to_string()) ||
+  let journal = { database, in_write: false, closed: false, }
+  if !database.exec("PRAGMA busy_timeout = " + busy_timeout_ms.to_string()) ||
     !@batch.configure_local_sqlite_connection(
       fresh,
-      observe,
-      execute,
+      (sql, _, expected) => journal.profile_value_matches(sql, expected),
+      sql => database.exec(sql),
       foreign_keys_in_sql=true,
-      exclusive~,
     ) {
     database.close()
-    return Err(configuration_issue.val.unwrap_or(ProfileUnavailable))
-  }
-  if exclusive {
-    // SQLite retains the exclusive file lock after this short transaction.
-    // Do not create an owner database or leave a Write open around file I/O.
-    if !database.begin_immediate() || !database.rollback() {
-      let failure = journal.statement_issue()
-      database.close()
-      return Err(failure)
-    }
-    journal.publication_owner = true
+    return Err(ProfileUnavailable)
   }
   Ok(journal)
-}
-
-///|
-/// Observe the adopted Local connection that still holds SQLite's exclusive lock.
-pub fn LocalJournalSqlite::publication_owner_current(
-  self : LocalJournalSqlite,
-) -> Bool {
-  !self.closed && self.publication_owner
 }
 
 ///|
@@ -96,7 +52,6 @@ pub fn LocalJournalSqlite::close(self : LocalJournalSqlite) -> Unit {
   }
   self.database.close()
   self.in_write = false
-  self.publication_owner = false
   self.closed = true
 }
 
@@ -178,11 +133,11 @@ fn LocalJournalSqlite::step_row(
 }
 
 ///|
-fn LocalJournalSqlite::checked_profile_value(
+fn LocalJournalSqlite::profile_value_matches(
   self : LocalJournalSqlite,
   sql : String,
   expected : String,
-) -> Result[Bool, LocalJournalSqliteIssue] {
+) -> Bool {
   self.with_statement(sql, [], statement => {
     guard self.step_row(statement) is Ok(true) else { return Ok(false) }
     let matches = match statement.column(0) {
@@ -192,15 +147,7 @@ fn LocalJournalSqlite::checked_profile_value(
     }
     Ok(matches && self.step_row(statement) is Ok(false))
   })
-}
-
-///|
-fn LocalJournalSqlite::profile_value_matches(
-  self : LocalJournalSqlite,
-  sql : String,
-  expected : String,
-) -> Bool {
-  self.checked_profile_value(sql, expected) is Ok(true)
+  is Ok(true)
 }
 
 ///|
