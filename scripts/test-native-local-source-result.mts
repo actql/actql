@@ -229,10 +229,10 @@ async function installedDistinctSourceFixture(
   joinStep.select = {id: 'left.id', left_amount: 'left.amount', right_amount: 'right.amount'};
   program.stages[2].results.rows.fields = ['id', 'left_amount', 'right_amount'];
   const amount = {type: 'number', nullable: true};
-  const expectedResults = selected.expectedResults.map(expected => expected.resultName === 'answer'
+  const expectedResults: ExpectedResult[] = selected.expectedResults.map(expected => expected.resultName === 'answer'
     ? {...expected, rows: [{id: 3, left_amount: reversed ? 93 : 31, right_amount: reversed ? 31 : 93}],
       columns: ['id', 'left_amount', 'right_amount'], schema: {...expected.schema, left_amount: amount, right_amount: amount}}
-    : {...expected, rows: databaseRows[reversed ? 'other-records.duckdb' : 'records.duckdb'],
+    : {...expected, rows: [...databaseRows[reversed ? 'other-records.duckdb' : 'records.duckdb']],
       columns: ['id', 'amount'], schema: {...expected.schema, amount}});
   return {...selected, sourceOriginal, environment: configured, readPolicyCid, expectedResults, databaseRows, program};
 }
@@ -391,12 +391,11 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     // Rows with id 1 are retained by the earlier Results. Only id 3 survives
     // the right side of the checked JOIN, so its public answer stays fixed.
     const left = distinct.databaseRows['records.duckdb'];
-    while (left.length < sourceRows) {
-      left.push({id: 1, amount: 11});
-      for (const result of distinct.expectedResults) {
-        if (result.resultName === 'earlier' || result.resultName === 'earlier_alias') {
-          result.rows.push({id: 1, amount: 11});
-        }
+    const extraRows = Array.from({length: sourceRows - left.length}, () => ({id: 1, amount: 11}));
+    left.push(...extraRows);
+    for (const result of distinct.expectedResults) {
+      if (result.resultName === 'earlier' || result.resultName === 'earlier_alias') {
+        result.rows.push(...extraRows);
       }
     }
   }
