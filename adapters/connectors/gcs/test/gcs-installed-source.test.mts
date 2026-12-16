@@ -400,18 +400,22 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
 for (const [scenario, outcome] of [
   ['complete', 'publishes the standard GCS listing across pages'],
   ['cancel', 'stops the standard GCS listing while the second page is held'],
-  ['largest', 'publishes 38 rows within the listing evidence envelope'],
-  ['overflow', 'refuses 48 rows after reading both pages and retires the listing Ledger'],
+  [38, 'publishes 38 rows within the listing evidence envelope'],
+  ...Array.from({length: 10}, (_, offset) => {
+    const rows = 39 + offset;
+    return [rows, `refuses ${rows} rows after reading both pages and retires the listing Ledger`] as const;
+  }),
 ] as const) {
 test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   const token = 'local-gcs-fixture-token';
-  const largeListing = scenario === 'largest' || scenario === 'overflow';
-  const value = await fixture(t, {token, largeListing});
+  const rowCount = typeof scenario === 'number' ? scenario : undefined;
+  const exceedsEvidence = rowCount !== undefined && rowCount >= 39;
+  const value = await fixture(t, {token, largeListing: rowCount !== undefined});
   const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
   const requests: (string | null)[] = [];
   const bytesSent: number[] = [];
   const usages: Array<() => Usage> = [];
-  if (scenario === 'overflow') {
+  if (exceedsEvidence) {
     observeListingUsage = usage => usages.push(usage);
     t.after(() => {observeListingUsage = undefined;});
   }
@@ -434,11 +438,12 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
       held.resolve();
       return;
     }
-    const pageRows = scenario === 'largest' ? 19 : 24;
-    const items = largeListing
-      ? Array.from({length: pageRows}, (_, index) => ({...item,
-        name: name + String(index + (cursor === null ? 0 : pageRows)).padStart(2, '0')}))
-      : [item];
+    const firstPageRows = rowCount === undefined ? 1 : Math.ceil(rowCount / 2);
+    const start = cursor === null ? 0 : firstPageRows;
+    const end = cursor === null ? firstPageRows : (rowCount ?? 1);
+    const items = rowCount === undefined ? [item] : Array.from({length: end - start}, (_, index) => ({
+      ...item, name: name + String(start + index).padStart(2, '0'),
+    }));
     const body = JSON.stringify({kind: 'storage#objects', items,
       ...(cursor === null ? {nextPageToken: 'next'} : {})});
     bytesSent.push(Buffer.byteLength(body));
@@ -467,7 +472,7 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     await new Promise<void>(resolve => provider.close(() => resolve()));
   });
   const client = await connectFixture(t, entrance, value);
-  const listing = largeListing ? 'LIST_FILES(docs.files)'
+  const listing = rowCount !== undefined ? 'LIST_FILES(docs.files)'
     : `LIST_FILES(docs.files, paths => ARRAY<STRING>['${name}'])`;
   const sql = `SELECT f.name, f.media_type FROM ${listing} AS f |> RESULT files`;
   const run = await client.startSource(sql, {format: 'sql'});
@@ -486,12 +491,13 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     return;
   }
   const terminal = await run.wait({signal});
-  if (scenario === 'overflow') {
+  if (exceedsEvidence) {
     assert.equal(terminal.status, 'failed', inspect(terminal, {depth: 8}));
     assert.equal(terminal.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
     assert.equal(terminal.control?.physical_stop, 'confirmed');
     assert.equal(terminal.result_availability.files?.state, 'unavailable');
     assert.deepEqual(requests, [null, 'next']);
+    assert.equal(bytesSent.length, 2);
     assert.equal(usages.length, 1);
     const usage = usages[0]();
     t.diagnostic(inspect(usage));
@@ -501,7 +507,7 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     return;
   }
   assert.equal(terminal.status, 'succeeded', inspect(terminal, {depth: 8}));
-  const expected = scenario === 'largest' ? Array.from({length: 38}, (_, index) => ({
+  const expected = rowCount !== undefined ? Array.from({length: rowCount}, (_, index) => ({
     name: name + String(index).padStart(2, '0'), media_type: 'application/pdf',
   })) : [{name, media_type: 'application/pdf'}];
   assert.deepEqual(await run.result('files').all(), expected);
