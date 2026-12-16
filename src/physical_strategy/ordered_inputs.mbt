@@ -3,7 +3,6 @@ fn ordered_data_inputs_complete(
   input_counts : Array[Int32],
   data : Array[DataEdge],
   supplied_slots~ : Array[LocalInputSlot] = [],
-  deferred_slot~ : LocalInputSlot? = None,
   captured_prefix~ : Int32 = 1,
 ) -> Bool {
   if input_counts.is_empty() ||
@@ -30,17 +29,6 @@ fn ordered_data_inputs_complete(
     inputs[edge.input] = true
   }
   for input in supplied_slots {
-    if input.consumer < captured_prefix ||
-      input.consumer >= input_counts.length() {
-      return false
-    }
-    let inputs = seen[input.consumer]
-    if input.input < 0 || input.input >= inputs.length() || inputs[input.input] {
-      return false
-    }
-    inputs[input.input] = true
-  }
-  if deferred_slot is Some(input) {
     if input.consumer < captured_prefix ||
       input.consumer >= input_counts.length() {
       return false
@@ -78,9 +66,7 @@ pub fn graph_ordered_inputs_complete(graph : CheckedDAG) -> Bool {
 // Plan-only coordinates from the SAME checked Direct requests. Inline Sources
 // beside an imported Unit have no produced data edge yet. Recording that exact
 // original input obligation is not a live supplied read or a completed task.
-fn graph_keyed_model_direct_plan_slots(
-  graph : CheckedDAG,
-) -> Array[LocalInputSlot]? {
+fn graph_direct_plan_slots(graph : CheckedDAG) -> Array[LocalInputSlot]? {
   let slots = graph.supplied_slots.copy()
   let identity = @checked.source_identity(graph.program)
   for index in 0..<@checked.source_execution_count(graph.program) {
@@ -141,10 +127,186 @@ fn graph_keyed_model_direct_plan_slots(
 }
 
 ///|
-/// Plan completeness only. The existing Direct-prefix constructor may retain a
-/// downstream keyed request before Model input. Its exact checked request and
-/// upstream key port describe a future producer, not startup CapturedRows.
-/// Never insert these requirements into the graph's live supplied inventory.
+/// Locate a future keyed response using the checked request and its original
+/// JOIN ports. A plan slot describes work still to be done; only a live,
+/// sealed lookup can supply rows to the receiving task.
+fn graph_keyed_plan_input(
+  graph : CheckedDAG,
+  check : @checked.SourceExecution,
+  binding : @checked.KeyedExecution,
+) -> LocalInputSlot? {
+  let subject = @checked.source_execution_subject(check)
+  let stage = subject.stage
+  let step = @acquisition.keyed_join_step(binding.join)
+  guard graph_stage_operation_task(graph, stage, step) is Some(consumer) &&
+    consumer >= graph.captured_prefix &&
+    graph.owners.get(consumer) is Some(owner) else {
+    return None
+  }
+  let prepared = @lower.bound_preparation(owner)
+  let pipeline = @lower.pipeline(prepared)
+  let identity = @checked.source_identity(graph.program)
+  let left = @acquisition.keyed_join_left(binding.join)
+  guard physical_equal(subject.owner, identity) &&
+    binding.stage == stage &&
+    subject.input == @acquisition.keyed_join_input(binding.join) &&
+    @lower.node_at(prepared, step) is Some(join) &&
+    @lower.node_input_target(join, 0) == Some(left) &&
+    @pipeline.lookup(
+      pipeline,
+      @acquisition.declaration(subject.source).input_name,
+    )
+    is Some(@pipeline.Input(source_input)) &&
+    @lower.node_input_target(join, 1) == Some(@pipeline.Input(source_input)) &&
+    @context.program_identity_stage_requests(identity, stage) is Some(requests) &&
+    @acquisition.pipeline_request_at(requests, subject.input)
+    is Some(@acquisition.Keyed(mode, request)) &&
+    subject.request is @acquisition.Keyed(original_mode, original_request) &&
+    physical_equal(mode, original_mode) &&
+    physical_equal(request, original_request) &&
+    physical_equal(@acquisition.keyed_join_request(binding.join), request) else {
+    return None
+  }
+  let selected = graph.selected_steps[consumer]
+  let left_operation = selected.map(step => (step, 0))
+  let left_complete = match left {
+    @pipeline.Step(upstream) =>
+      upstream >= 0 &&
+      upstream < step &&
+      @lower.node_at(prepared, upstream) is Some(_) &&
+      graph_stage_operation_task(graph, stage, upstream)
+      .map(producer => {
+        producer == consumer ||
+        graph.data.any(edge => {
+          edge.producer == producer &&
+          edge.consumer == consumer &&
+          edge.input == 0 &&
+          edge.operation_input == left_operation &&
+          edge.target == left
+        })
+      })
+      .unwrap_or(false)
+    @pipeline.Input(input) => {
+      let port = if selected is Some(_) { 0 } else { input }
+      match
+        (
+          @pipeline.input_at(pipeline, input),
+          @pipeline.input_producer(pipeline, input),
+          @checked.unit_input_completeness(graph.program, stage, input),
+        ) {
+        (Some((name, _)), Some(producer), Some(completeness)) =>
+          match completeness.binding {
+            @checked.Imported(interface, original) =>
+              physical_equal(original, producer) &&
+              interface.input_name == name &&
+              graph.data.any(edge => {
+                edge.consumer == consumer &&
+                edge.input == port &&
+                edge.operation_input == left_operation &&
+                edge.target == @pipeline.producer_target(producer) &&
+                graph.owners
+                .get(edge.producer)
+                .map(owner => {
+                  physical_equal(
+                    @pipeline.producer_pipeline(producer),
+                    @lower.pipeline(@lower.bound_preparation(owner)),
+                  )
+                })
+                .unwrap_or(false)
+              })
+            _ => false
+          }
+        _ => false
+      }
+    }
+  }
+  guard left_complete else { return None }
+  Some({
+    consumer,
+    input: if selected is Some(_) {
+      1
+    } else {
+      source_input
+    },
+    source_input,
+    operation_input: selected.map(step => (step, 1)),
+  })
+}
+
+///|
+fn retain_keyed_plan_slot(
+  slots : Array[LocalInputSlot],
+  slot : LocalInputSlot,
+) -> Bool {
+  let mut existing = false
+  for actual in slots {
+    if actual.consumer == slot.consumer && actual.input == slot.input {
+      if existing ||
+        actual.source_input != slot.source_input ||
+        actual.operation_input != slot.operation_input {
+        return false
+      }
+      existing = true
+    }
+  }
+  if !existing {
+    slots.push(slot)
+  }
+  true
+}
+
+///|
+/// Validate the input obligations of a task Plan. Keep the actual supplied
+/// inventory unchanged so the execution boundary still needs the live read.
+pub fn graph_plan_inputs_complete(graph : CheckedDAG) -> Bool {
+  if graph_ordered_inputs_complete(graph) {
+    return true
+  }
+  let mut planned : Array[LocalInputSlot]? = None
+  let keyed_ports : Set[(Int32, Int32)] = Set([])
+  for index in 0..<@checked.source_execution_count(graph.program) {
+    let check = @checked.source_execution_at(graph.program, index).unwrap()
+    guard @checked.source_execution_kind(check)
+      is @checked.KeyedRequest(binding) else {
+      continue
+    }
+    let stage = @checked.source_execution_subject(check).stage
+    let step = @acquisition.keyed_join_step(binding.join)
+    guard graph_stage_operation_task(graph, stage, step) is Some(task) else {
+      return false
+    }
+    if task < graph.captured_prefix {
+      continue
+    }
+    let slots = match planned {
+      Some(slots) => slots
+      None => {
+        guard graph_direct_plan_slots(graph) is Some(slots) else {
+          return false
+        }
+        planned = Some(slots)
+        slots
+      }
+    }
+    guard graph_keyed_plan_input(graph, check, binding) is Some(slot) &&
+      !keyed_ports.contains((slot.consumer, slot.input)) &&
+      retain_keyed_plan_slot(slots, slot) else {
+      return false
+    }
+    keyed_ports.insert((slot.consumer, slot.input))
+  }
+  guard planned is Some(slots) else { return false }
+  ordered_data_inputs_complete(
+    graph.input_counts,
+    graph.data,
+    supplied_slots=slots,
+    captured_prefix=graph.captured_prefix,
+  )
+}
+
+///|
+/// The Model resume path still borrows a single live keyed port from the
+/// original task. Keep those additional restrictions local to that path.
 fn graph_keyed_model_plan_input(
   graph : CheckedDAG,
   consumer : Int32,
@@ -183,126 +345,37 @@ fn graph_keyed_model_plan_input(
     }
   }
   let prepared = @lower.bound_preparation(graph.owners[consumer])
-  let pipeline = @lower.pipeline(prepared)
-  guard @checked.unit_pipeline(graph.program, stage) is Some(original_pipeline) &&
-    physical_equal(pipeline, original_pipeline) &&
-    @lower.node_at(prepared, model_step) is Some(model) &&
+  guard @lower.node_at(prepared, model_step) is Some(model) &&
     @lower.payload(model) is @lower.Infer(_) else {
     return None
   }
-  let identity = @checked.source_identity(graph.program)
-  let mut deferred : LocalInputSlot? = None
+  let mut deferred = None
   for index in 0..<@checked.source_execution_count(graph.program) {
     let check = @checked.source_execution_at(graph.program, index).unwrap()
-    let subject = @checked.source_execution_subject(check)
-    if subject.stage != stage {
+    if @checked.source_execution_subject(check).stage != stage {
       continue
     }
     guard @checked.source_execution_kind(check)
       is @checked.KeyedRequest(binding) else {
       continue
     }
-    let step = @acquisition.keyed_join_step(binding.join)
-    let left = @acquisition.keyed_join_left(binding.join)
-    let left_complete = match left {
-      @pipeline.Step(upstream) =>
-        upstream >= 0 &&
-        upstream < step &&
-        @lower.node_at(prepared, upstream) is Some(_)
-      @pipeline.Input(input) => {
-        // A genuine imported Result needs no preceding operation. Its ONE
-        // checked input port must still point to the exact producer/edge;
-        // two Source ancestors do not create two consumer input ports.
-        let incoming = graph.data.filter(edge => {
-          edge.consumer == consumer && edge.input == input
-        })
-        match
-          (
-            @pipeline.input_at(pipeline, input),
-            @pipeline.input_producer(pipeline, input),
-            @checked.unit_input_completeness(graph.program, stage, input),
-          ) {
-          (Some((name, _)), Some(producer), Some(completeness)) =>
-            match completeness.binding {
-              @checked.Imported(interface, original) =>
-                physical_equal(original, producer) &&
-                interface.input_name == name &&
-                incoming.length() == 1 &&
-                incoming[0].target == @pipeline.producer_target(producer) &&
-                graph.owners
-                .get(incoming[0].producer)
-                .map(owner => {
-                  physical_equal(
-                    @pipeline.producer_pipeline(producer),
-                    @lower.pipeline(@lower.bound_preparation(owner)),
-                  )
-                })
-                .unwrap_or(false)
-              _ => false
-            }
-          _ => false
-        }
-      }
-    }
-    guard left_complete &&
-      physical_equal(subject.owner, identity) &&
-      binding.stage == stage &&
-      subject.input == @acquisition.keyed_join_input(binding.join) &&
-      step < model_step &&
-      @lower.node_at(prepared, step) is Some(join) &&
-      @lower.node_input_target(join, 0) == Some(left) &&
-      @pipeline.lookup(
-        pipeline,
-        @acquisition.declaration(subject.source).input_name,
-      )
-      is Some(@pipeline.Input(source_input)) &&
-      @lower.node_input_target(join, 1) == Some(@pipeline.Input(source_input)) &&
-      @context.program_identity_stage_requests(identity, stage)
-      is Some(requests) &&
-      @acquisition.pipeline_request_at(requests, subject.input)
-      is Some(@acquisition.Keyed(mode, request)) &&
-      subject.request is @acquisition.Keyed(original_mode, original_request) &&
-      physical_equal(mode, original_mode) &&
-      physical_equal(request, original_request) &&
-      physical_equal(@acquisition.keyed_join_request(binding.join), request) else {
+    guard deferred is None &&
+      @acquisition.keyed_join_step(binding.join) < model_step &&
+      graph_keyed_plan_input(graph, check, binding) is Some(slot) &&
+      slot.consumer == consumer else {
       return None
     }
-    if deferred is Some(_) {
-      return None
-    }
-    // Source request ordinals exclude imported Result ports. Resolve the
-    // original declared name into the pipeline before marking its plan slot.
-    deferred = Some({
-      consumer,
-      input: source_input,
-      source_input,
-      operation_input: None,
-    })
+    deferred = Some(slot)
   }
-  // This is the existing single-keyed producer/factory's construction scope.
-  // More requests need their own original producer connection, never a count
-  // inferred from aliases, sample rows or a caller-authored URI.
   guard deferred is Some(slot) &&
-    graph_keyed_model_direct_plan_slots(graph) is Some(planned_sources) else {
-    return None
-  }
-  let existing = planned_sources.filter(actual => {
-    actual.consumer == slot.consumer && actual.input == slot.input
-  })
-  if existing.length() > 1 ||
-    existing.any(actual => {
-      actual.source_input != slot.source_input ||
-      actual.operation_input != slot.operation_input
-    }) {
-    return None
-  }
-  guard ordered_data_inputs_complete(
-    graph.input_counts,
-    graph.data,
-    supplied_slots=planned_sources,
-    deferred_slot=if existing.is_empty() { deferred } else { None },
-    captured_prefix=graph.captured_prefix,
-  ) else {
+    graph_direct_plan_slots(graph) is Some(slots) &&
+    retain_keyed_plan_slot(slots, slot) &&
+    ordered_data_inputs_complete(
+      graph.input_counts,
+      graph.data,
+      supplied_slots=slots,
+      captured_prefix=graph.captured_prefix,
+    ) else {
     return None
   }
   Some(slot)

@@ -85,6 +85,8 @@ pub fn graph_keyed_model_plan_inputs_complete(CheckedDAG, Int32, Int32) -> Bool
 
 pub fn graph_ordered_inputs_complete(CheckedDAG) -> Bool
 
+pub fn graph_plan_inputs_complete(CheckedDAG) -> Bool
+
 pub fn graph_program(CheckedDAG) -> @program_check.CheckedProgram
 
 pub fn graph_program_definition_cid(CheckedDAG) -> String

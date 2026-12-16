@@ -24,6 +24,81 @@ extern "js" fn deferred_keyed_foreign_program(
   #|(graph, foreign) => ({...graph, program: foreign.program})
 
 ///|
+test "read-only keyed Source retains an original plan input" {
+  let environment = client_program_check_environment(
+    deferred_keyed_model_input(0),
+    deferred_keyed_model_input(4),
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+  ).unwrap()
+  let (read_sql, _) = deferred_keyed_model_input(2)
+    .split_once("|> INFER")
+    .unwrap()
+  let read_sql = read_sql.to_owned() + "|> RESULT answer"
+  let publication = deferred_keyed_model_input(1)
+  let report = client_program_check_source(
+    read_sql,
+    "sql",
+    environment,
+    publication,
+    None,
+    None,
+    "ctx:" + "a".repeat(64),
+    "rev:" + "b".repeat(64),
+    None,
+    None,
+    "corr:keyed-read",
+    "bound_input",
+    None,
+  )
+  assert_true(report.contains("\"verdict\":\"verified\""), msg=report)
+  let outcome = client_program_prepare_source_computation_with_parameters(
+    read_sql,
+    "sql",
+    environment,
+    publication,
+    None,
+    None,
+    true,
+    [],
+  )
+  let prepared = client_program_preparation_ready(
+    client_program_source_computation_pure(outcome).unwrap(),
+  ).unwrap()
+  let graph = @publication_host.prepared_client_graph(prepared)
+  assert_false(@strategy.graph_ordered_inputs_complete(graph))
+  assert_true(@strategy.graph_plan_inputs_complete(graph))
+  assert_false(
+    @strategy.graph_plan_inputs_complete(deferred_keyed_missing_edge(graph)),
+  )
+  let source_slots = graph.supplied_slots_count()
+  let manifests = client_prepare_installed_compilation_manifests().unwrap()
+  let sequence = @publication_host.prepared_client_values_sequence_limits(
+    prepared,
+  )
+  @publication_host.measure_prepared_client_pure_compilation_construction(
+    prepared, manifests, sequence, 1000, 10000, 1000000, 100000, 100,
+  ).unwrap()
+  |> ignore
+  @publication_host.issue_prepared_client_task_plan_graph(
+    prepared, sequence, 1000000, 100000, 100,
+  ).unwrap()
+  |> ignore
+  let compiled = client_program_compile_local_tasks(prepared).unwrap()
+  assert_eq(@publication_host.client_task_compilation_result_names(compiled), [
+    "answer",
+  ])
+  assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 2)
+  assert_eq(graph.supplied_slots_count(), source_slots)
+  assert_false(@strategy.graph_ordered_inputs_complete(graph))
+}
+
+///|
 fn deferred_keyed_model_fixture() -> (
   @publication_host.PreparedClientEffectComputation,
   @publication_host.ClientInferOccurrence,

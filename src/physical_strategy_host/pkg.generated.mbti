@@ -714,6 +714,8 @@ pub fn graph_keyed_model_plan_inputs_complete(@physical_strategy.CheckedDAG, Int
 
 pub fn graph_ordered_inputs_complete(@physical_strategy.CheckedDAG) -> Bool
 
+pub fn graph_plan_inputs_complete(@physical_strategy.CheckedDAG) -> Bool
+
 pub fn graph_program(@physical_strategy.CheckedDAG) -> @program_check.CheckedProgram
 
 pub fn graph_program_definition_cid(@physical_strategy.CheckedDAG) -> String
