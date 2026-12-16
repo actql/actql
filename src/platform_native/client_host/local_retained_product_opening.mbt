@@ -19,6 +19,7 @@ struct NativeLocalRetainedProductOpening {
   diagnostic_ceiling : Int32
   resources : NativeLocalJournalOriginalResources
   journal_open : NativeLocalJournalOpen
+  root_opener : @filesystem.LocalRootOpener?
   acquisition : NativeLocalAdoptionOpenFailure
   crypto : @crypto.Library
   shared : Bool
@@ -39,6 +40,7 @@ pub fn prepare_native_local_retained_product_opening(
   crypto : @crypto.Library,
   metadata_retained : Int64,
   journal_open~ : NativeLocalJournalOpen,
+  root_opener? : @filesystem.LocalRootOpener,
   shared~ : Bool = false,
 ) -> NativeLocalRetainedProductOpening {
   {
@@ -48,6 +50,7 @@ pub fn prepare_native_local_retained_product_opening(
       host, pair, read, metadata_retained,
     ),
     journal_open,
+    root_opener,
     acquisition: new_local_adoption_open_failure(),
     crypto,
     shared,
@@ -79,7 +82,10 @@ fn NativeLocalRetainedProductOpening::observe_physical(
   self : NativeLocalRetainedProductOpening,
 ) -> Result[NativeLocalRetainedProductPhysical, NativeLocalAdoptionIssue] {
   let custody = Some(self.acquisition)
-  let opening = CurrentOriginalReadRoots(self.diagnostic_ceiling)
+  let opening = CurrentOriginalReadRoots(
+    self.diagnostic_ceiling,
+    self.root_opener,
+  )
   let state_name = @host.client_local_journal_state_directory()
   let state_path = self.parent_path + "/" + state_name
   let source_path = self.parent_path + "/source"

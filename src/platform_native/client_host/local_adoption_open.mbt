@@ -34,7 +34,7 @@ fn begin_native_local_host_adoption_original(
   if canonical_journal &&
     (
       journal_open is None ||
-      !(root_opening is CurrentOriginalReadRoots(_)) ||
+      !(root_opening is CurrentOriginalReadRoots(_, _)) ||
       state_name != @host.client_local_journal_state_directory()
     ) {
     return Err(InvalidInput)

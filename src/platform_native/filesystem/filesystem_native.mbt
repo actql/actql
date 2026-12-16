@@ -7,24 +7,6 @@ type Root
 type Lock
 
 ///|
-fn valid_object_name(name : String) -> Bool {
-  if name.length() == 0 || name.length() > 128 || name == "." || name == ".." {
-    return false
-  }
-  for character in name.iter() {
-    if !((character >= 'a' && character <= 'z') ||
-      (character >= 'A' && character <= 'Z') ||
-      (character >= '0' && character <= '9') ||
-      character == '-' ||
-      character == '_' ||
-      character == '.') {
-      return false
-    }
-  }
-  true
-}
-
-///|
 /// Bounded writer that owns its staging and committed names until cleanup.
 type Writer
 

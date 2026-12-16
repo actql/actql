@@ -1,0 +1,54 @@
+///|
+extern "js" fn new_root() -> String =
+  #| () => {
+  #|   const fs = process.getBuiltinModule('node:fs');
+  #|   const path = process.getBuiltinModule('node:path');
+  #|   return fs.mkdtempSync(path.join(process.getBuiltinModule('node:os').tmpdir(), 'actql-local-root-'));
+  #| }
+
+///|
+extern "js" fn remove_root(path : String) -> Unit =
+  #| path => process.getBuiltinModule('node:fs').rmSync(path, { recursive: true })
+
+///|
+test "Local filesystem preserves owner identity, seal and cold read through Node primitives" {
+  let path = new_root()
+  defer remove_root(path)
+  let primitives = node_local_filesystem()
+  let root = @filesystem.open_managed_local_root(
+    primitives,
+    path,
+    private=true,
+    diagnostic_ceiling=128,
+  ).unwrap()
+  let directory = root.create_directory("results").unwrap()
+  let results = root.open_child("results").unwrap()
+  let writer = results.create_writer_with_custody("result-stage", 6L).unwrap()
+  assert_true(results.create_writer("result-stage", 6L) is Err(Conflict))
+  writer.append(b"42\n").unwrap()
+  writer.append(b"41\n").unwrap()
+  assert_true(writer.append(b"!") is Err(CapacityExceeded))
+  let generation = writer.seal("payload").unwrap()
+  assert_eq(generation.size, 6L)
+  assert_true(results.inspect_generation("result-stage") is Ok(None))
+  results.close().unwrap()
+  root.close().unwrap()
+
+  let root = @filesystem.open_managed_local_root(
+    primitives,
+    path,
+    private=true,
+    diagnostic_ceiling=128,
+  ).unwrap()
+  let results = root.open_child("results").unwrap()
+  assert_eq(results.private_ownership().unwrap(), directory)
+  let reader = results.open_reader("payload", generation).unwrap()
+  assert_eq(reader.next(3).unwrap().bytes, b"42\n")
+  assert_eq(reader.next(3).unwrap().bytes, b"41\n")
+  assert_true(reader.next(3).unwrap().eof)
+  reader.finish().unwrap()
+  results.reclaim_generation("payload", generation).unwrap()
+  results.close().unwrap()
+  assert_true(root.remove_directory("results", directory).unwrap())
+  root.close().unwrap()
+}

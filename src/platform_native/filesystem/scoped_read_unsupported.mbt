@@ -29,6 +29,7 @@ pub fn open_private_root_in_current_read_context_with_custody(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::open_child_with_custody(
   _self : Root,
   _name : String,
@@ -37,6 +38,7 @@ pub fn Root::open_child_with_custody(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::require_current_original_read(
   _self : Root,
 ) -> Result[Unit, NativeFilesystemIssue] {

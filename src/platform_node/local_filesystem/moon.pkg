@@ -1,0 +1,7 @@
+supported_targets = "js"
+
+import {
+  "actql/actql/physical_operations" @physical,
+  "actql/actql/platform_native/filesystem",
+  "moonbitlang/core/string",
+}

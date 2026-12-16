@@ -4,7 +4,29 @@
 // acquired Root and its children retain the actual entered context themselves.
 priv enum NativeLocalAdoptionRootOpening {
   LegacyPrivateRoots
-  CurrentOriginalReadRoots(Int32)
+  CurrentOriginalReadRoots(Int32, @filesystem.LocalRootOpener?)
+}
+
+///|
+fn open_local_current_read_root(
+  path : String,
+  ceiling : Int32,
+  private : Bool,
+  opener : @filesystem.LocalRootOpener?,
+) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure] {
+  match opener {
+    Some(open) => open(path, private, ceiling)
+    None =>
+      if private {
+        @filesystem.open_private_root_in_current_read_context_with_custody(
+          path, ceiling,
+        )
+      } else {
+        @filesystem.open_root_in_current_read_context_with_custody(
+          path, ceiling,
+        )
+      }
+  }
 }
 
 ///|
@@ -51,6 +73,7 @@ pub fn begin_existing_native_local_host_adoption_in_current_read_context_with_cu
   account_id : String,
   crypto : @crypto.Library,
   diagnostic_ceiling : Int32,
+  root_opener? : @filesystem.LocalRootOpener,
   configuration_files~ : Array[String] = [],
   managed_root_path~ : String? = None,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure] {
@@ -61,7 +84,7 @@ pub fn begin_existing_native_local_host_adoption_in_current_read_context_with_cu
     source_name,
     account_id,
     crypto,
-    CurrentOriginalReadRoots(diagnostic_ceiling),
+    CurrentOriginalReadRoots(diagnostic_ceiling, root_opener),
     configuration_files~,
     managed_root_path~,
   )
@@ -80,6 +103,7 @@ pub fn begin_native_local_host_adoption_in_current_read_context_with_custody(
   account_id : String,
   crypto : @crypto.Library,
   diagnostic_ceiling : Int32,
+  root_opener? : @filesystem.LocalRootOpener,
   configuration_files~ : Array[String] = [],
   managed_root_path~ : String? = None,
   existing_only~ : Bool = false,
@@ -91,7 +115,7 @@ pub fn begin_native_local_host_adoption_in_current_read_context_with_custody(
     source_name,
     account_id,
     crypto,
-    CurrentOriginalReadRoots(diagnostic_ceiling),
+    CurrentOriginalReadRoots(diagnostic_ceiling, root_opener),
     existing_only~,
     configuration_files~,
     managed_root_path~,

@@ -1,20 +1,4 @@
 ///|
-// An ordinary path's basename, not an internal Store object identifier. Keep
-// exact Unicode and whitespace; the actual filesystem decides its name limit.
-// Traversal, separators and NUL cannot name one child of this original Root.
-fn valid_file_component(name : String) -> Bool {
-  if name.is_empty() || name == "." || name == ".." {
-    return false
-  }
-  for character in name.iter() {
-    if character == '/' || character.to_int() == 0 {
-      return false
-    }
-  }
-  true
-}
-
-///|
 /// Seal to one ordinary basename through the same exclusive link, original
 /// generation and pending-cleanup path. This never replaces an existing name.
 pub fn Writer::seal_file(

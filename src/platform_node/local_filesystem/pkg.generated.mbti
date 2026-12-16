@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/platform_node/local_filesystem"
+
+import {
+  "actql/actql/platform_native/filesystem",
+}
+
+// Values
+pub fn node_local_filesystem() -> @filesystem.LocalFilesystemPrimitives
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

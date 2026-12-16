@@ -116,7 +116,7 @@ test "scoped root opening cannot omit its original failed-acquisition carrier" {
     local_adoption_open_private_root(
       path,
       None,
-      root_opening=CurrentOriginalReadRoots(128),
+      root_opening=CurrentOriginalReadRoots(128, None),
     )
     is Err(InvalidInput),
   )

@@ -1,16 +1,20 @@
 ///|
+#cfg(not(target="js"))
 type Root
 
 ///|
 type Lock
 
 ///|
+#cfg(not(target="js"))
 type Writer
 
 ///|
+#cfg(not(target="js"))
 type Reader
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::close(_self : Root) -> Result[Unit, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }
@@ -49,6 +53,7 @@ pub fn open_private_root_with_custody(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::private_ownership(
   _self : Root,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
@@ -56,6 +61,7 @@ pub fn Root::private_ownership(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::bootstrap_parent_ownership(
   _self : Root,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
@@ -86,6 +92,7 @@ pub fn Lock::close(_self : Lock) -> Bool {
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::create_writer(
   _self : Root,
   staging_name : String,
@@ -97,6 +104,7 @@ pub fn Root::create_writer(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Writer::append(
   _self : Writer,
   chunk : Bytes,
@@ -108,6 +116,7 @@ pub fn Writer::append(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Writer::seal(
   _self : Writer,
   final_name : String,
@@ -117,6 +126,7 @@ pub fn Writer::seal(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Writer::adopt_name(
   _self : Writer,
   _target : Root,
@@ -126,6 +136,7 @@ pub fn Writer::adopt_name(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::create_directory(
   _self : Root,
   _name : String,
@@ -136,6 +147,7 @@ pub fn Root::create_directory(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::inspect_directory(
   _self : Root,
   _name : String,
@@ -144,6 +156,7 @@ pub fn Root::inspect_directory(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::remove_directory(
   _self : Root,
   _name : String,
@@ -153,6 +166,7 @@ pub fn Root::remove_directory(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::open_child(
   _self : Root,
   _name : String,
@@ -161,31 +175,37 @@ pub fn Root::open_child(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Writer::cancel(_self : Writer) -> Result[Unit, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Writer::written(_self : Writer) -> Int64 {
   0L
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Writer::is_sealed(_self : Writer) -> Bool {
   false
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Writer::cleanup_pending(_self : Writer) -> Bool {
   false
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Writer::ownership(_self : Writer) -> NativeFileOwnership {
   { device: 0UL, inode: 0UL, }
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::verify_generation(
   _self : Root,
   name : String,
@@ -197,6 +217,7 @@ pub fn Root::verify_generation(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::inspect_generation(
   _self : Root,
   _name : String,
@@ -205,6 +226,7 @@ pub fn Root::inspect_generation(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::sync_directory(
   _self : Root,
 ) -> Result[Unit, NativeFilesystemIssue] {
@@ -212,6 +234,7 @@ pub fn Root::sync_directory(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::reclaim_generation(
   _self : Root,
   name : String,
@@ -223,6 +246,7 @@ pub fn Root::reclaim_generation(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::open_reader(
   _self : Root,
   name : String,
@@ -234,6 +258,7 @@ pub fn Root::open_reader(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::open_reader_with_custody(
   _self : Root,
   _name : String,
@@ -243,6 +268,7 @@ pub fn Root::open_reader_with_custody(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Reader::next(
   _self : Reader,
   max_bytes : Int32,
@@ -252,11 +278,13 @@ pub fn Reader::next(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Reader::finish(_self : Reader) -> Result[Unit, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Reader::close(_self : Reader) -> Result[Unit, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }

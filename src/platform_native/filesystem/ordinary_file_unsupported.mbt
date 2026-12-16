@@ -1,4 +1,5 @@
 ///|
+#cfg(not(target="js"))
 pub fn Writer::seal_file(
   _self : Writer,
   _name : String,
@@ -7,6 +8,7 @@ pub fn Writer::seal_file(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::inspect_file_generation(
   _self : Root,
   _name : String,
@@ -15,6 +17,7 @@ pub fn Root::inspect_file_generation(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::verify_file_generation(
   _self : Root,
   _name : String,
@@ -24,6 +27,7 @@ pub fn Root::verify_file_generation(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::open_file_reader_with_custody(
   _self : Root,
   _name : String,

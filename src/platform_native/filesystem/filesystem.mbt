@@ -151,3 +151,10 @@ pub fn NativeLockOpenFailure::retry_cleanup(
     Err(issue) => Err(issue)
   }
 }
+
+///|
+/// Physical Root constructor selected by the installed environment.
+pub type LocalRootOpener = (String, Bool, Int32) -> Result[
+  Root,
+  NativeRootOpenFailure,
+]

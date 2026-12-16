@@ -1,4 +1,5 @@
 ///|
+#cfg(not(target="js"))
 pub fn Writer::close_retaining_files(
   _self : Writer,
 ) -> Result[Unit, NativeFilesystemIssue] {
@@ -6,6 +7,7 @@ pub fn Writer::close_retaining_files(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::create_writer_with_custody(
   _self : Root,
   _staging_name : String,
