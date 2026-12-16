@@ -124,6 +124,7 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
         retained_output=false,
         provider_factory=native_request_provider_factory,
         runtime_admission=true,
+        admitted_compute_rows=Some(source.dispatch.capacity.max_rows),
       )
     },
     manifests=native_request_manifests,

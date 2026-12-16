@@ -49,6 +49,7 @@ pub fn prepare_installed_managed_capture_plan(
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   runtime_admission~ : Bool = false,
+  admitted_compute_rows~ : Int32? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_managed_capture_plan_owned(
     prepared,
@@ -65,6 +66,7 @@ pub fn prepare_installed_managed_capture_plan(
     provider_factory~,
     query_time~,
     runtime_admission~,
+    admitted_compute_rows~,
   )
 }
 
@@ -90,6 +92,7 @@ fn prepare_installed_managed_capture_plan_owned(
   model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
   runtime_admission~ : Bool = false,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
+  admitted_compute_rows~ : Int32? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   let identity = @publication_host.prepared_client_identity(prepared)
   if identity.program_definition_cid !=
@@ -218,6 +221,7 @@ fn prepare_installed_managed_capture_plan_owned(
       runtime_admission~,
       physical_graph=Some(physical_graph),
       whole_capacities=whole_sources,
+      admitted_compute_rows~,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value

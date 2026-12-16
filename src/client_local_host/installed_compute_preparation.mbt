@@ -42,6 +42,7 @@ fn prepare_installed_compute_preparation(
     (@row_source_host.RowDeclaration, ClientInstalledWholeSourceCapacity)?,
   ] = [],
   whole_capacities~ : Array[ClientInstalledWholeSourceCapacity] = [],
+  admitted_compute_rows~ : Int32? = None,
 ) -> Result[ClientInstalledComputePreparation, ClientInstalledManagedRunIssue] {
   let graph = physical_graph.unwrap_or(installed_managed_owner_graph(owner))
   let (compute_sequences, capacity_plan, local_capacity) = match source_free {
@@ -62,12 +63,16 @@ fn prepare_installed_compute_preparation(
       for task in first..<sequences.length() {
         tail.push(sequences[task])
       }
-      let mut max_rows = match owner {
-        Pure(prepared) =>
-          @publication_host.prepared_client_values_max_rows(prepared)
-        Effect(_) =>
-          @publication_host.client_standard_values_sequence_limits().max_rows
-      }
+      // A funded receipt can admit the full wire row domain. The installed
+      // Compute bound still governs the receiving Plan and its publication.
+      let mut max_rows = admitted_compute_rows.unwrap_or(
+        match owner {
+          Pure(prepared) =>
+            @publication_host.prepared_client_values_max_rows(prepared)
+          Effect(_) =>
+            @publication_host.client_standard_values_sequence_limits().max_rows
+        },
+      )
       // The same Source policy also bounds its receiving Compute. Preserve
       // that original input envelope before quoting and configuring this Plan.
       for capture in captures {

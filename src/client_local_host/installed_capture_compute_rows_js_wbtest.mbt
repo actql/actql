@@ -58,6 +58,34 @@ test "captured Source row bounds survive into the same Compute configuration" {
     owned_wire_bytes: 0L,
   }).unwrap()
   assert_true(compute.capacity_plan.metadata_retained_bytes >= row_index_floor)
+  // Funded receipts do not supply a predeclared input row count. The
+  // installed Compute envelope still applies to their final publication.
+  let funded = {
+    ..capture,
+    kind: FundedDuckDBCapture,
+    acquisition: None,
+    provider: None,
+  }
+  for installed_rows in [101, 1001] {
+    let compute = prepare_installed_compute_preparation(
+      Pure(prepared),
+      None,
+      sequences,
+      [funded],
+      [0L],
+      [0L],
+      true,
+      _ => [],
+      runtime_admission=true,
+      admitted_compute_rows=Some(installed_rows),
+    ).unwrap()
+    let publication = client_node_publication_limits_original(
+      1000000,
+      compute.capacity_plan,
+    ).unwrap()
+    assert_eq(compute.configuration.capacity.max_rows, installed_rows)
+    assert_eq(publication.max_rows, installed_rows)
+  }
   // A Source envelope does not change the unrelated Values default.
   assert_eq(
     @publication_host.client_standard_values_sequence_limits().max_rows,
