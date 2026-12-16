@@ -5,8 +5,8 @@ pub(all) enum NativeRootGuardIssue {
 }
 
 ///|
-/// A static eligibility witness for the byte limits of this comparison's bound
-/// right operand and predicate result. Metadata and returned rows are admitted
+/// A static eligibility witness for the byte limits of the comparison's
+/// operands and predicate result. Metadata and returned rows are admitted
 /// separately. No source row is read to create this witness.
 struct NativeRootGuard {
   query : NativeQuery
@@ -19,6 +19,8 @@ struct NativeRootGuard {
 /// or arithmetic. Its root is true (4 bytes), false (5), or null (4). A bound
 /// NULL RHS makes the comparison root NULL for every admitted input value.
 /// Measure the bound right operand once in its canonical wire representation.
+/// The left field may be evaluated even when its row never reaches admission.
+/// Prove its bound from the checked domain before selecting this realization.
 /// A ceiling violation makes only this native realization ineligible.
 pub fn prepare_native_root_guard(
   query : NativeQuery,
@@ -41,6 +43,17 @@ pub fn prepare_native_root_guard(
     @encode.finish_measurement_usage(writer) |> ignore
   } catch {
     _ => return Err(UnsupportedCeiling)
+  }
+  if query.predicate_field is Some((_, contract)) {
+    // Nullable scalar domains also contain "null", which fits both bounds.
+    let field_bound = match contract.shape {
+      @contract.Number => @encode.canonical_number_wire_byte_bound()
+      @contract.Boolean => "false".length()
+      _ => return Err(UnsupportedCeiling)
+    }
+    if field_bound > max_value_bytes {
+      return Err(UnsupportedCeiling)
+    }
   }
   Ok({ query, ceiling: max_value_bytes, bound, })
 }

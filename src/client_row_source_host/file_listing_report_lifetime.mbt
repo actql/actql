@@ -4,6 +4,7 @@
 // still decide availability. It is allocated only under the Source envelope.
 priv struct RowListingReports {
   mut rows : Array[@publication.CompletedFileListingReportRow]?
+  mut wire_bytes : Int32
   mut scan : @execution.CapturedRows?
   empty : @publication.CompletedFileListingReportRow
   mut original_configuration : RowHostConfiguration?
@@ -13,6 +14,7 @@ priv struct RowListingReports {
 fn new_row_listing_reports() -> RowListingReports {
   {
     rows: Some([]),
+    wire_bytes: 0,
     scan: None,
     original_configuration: None,
     // This invalid data sentinel only severs non-JS backing references before
@@ -37,6 +39,18 @@ fn row_read_listing_reports(read : RowSourceRead) -> RowListingReports? {
 }
 
 ///|
+fn row_run_listing_reports(run : RowRun) -> RowListingReports? {
+  match run.configuration {
+    DirectConfiguration(
+      { listing_rows: Some(ReportListingRows(_, reports)), .. },
+    ) => Some(reports)
+    InputConfiguration(_) =>
+      run.input_progress.bind(progress => progress.listing_report)
+    _ => None
+  }
+}
+
+///|
 // Validate every admitted report, even for excluded rows. Original cells are
 // never replaced in the duplicate Map. Only the checked input append receives
 // a separate seven-reference copy with its projected media cell.
@@ -55,6 +69,14 @@ fn append_row_listing_report(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let wire_bytes = match
+    @publication.advance_completed_file_listing_report_bytes(
+      reports.wire_bytes,
+      report,
+    ) {
+    Ok(bytes) => bytes
+    Err(_) => return Err(ListingLimit("source_evidence"))
+  }
   let input_cells = cells.copy()
   input_cells[media] = Some(projected)
   match
@@ -68,6 +90,7 @@ fn append_row_listing_report(
     Err(issue) => return Err(issue)
   }
   rows.push(report)
+  reports.wire_bytes = wire_bytes
   Ok(())
 }
 
@@ -94,6 +117,32 @@ fn finish_row_listing_reports(
 }
 
 ///|
+fn row_run_transport_cleanup_confirmed(
+  run : RowRun,
+  physical : RowPhysical,
+) -> Bool {
+  match physical.cleanup_confirmed {
+    Some(confirm) => confirm()
+    None => physical.provider_capacity is None || !run.response_borrowed
+  }
+}
+
+///|
+fn advance_closed_row_listing_report_cleanup(
+  run : RowRun,
+  quantum : Int32,
+) -> Bool {
+  guard row_run_listing_reports(run) is Some(reports) && reports.rows is Some(_) else {
+    return true
+  }
+  guard run.physical is Some(physical) &&
+    row_run_transport_cleanup_confirmed(run, physical) else {
+    return false
+  }
+  reclaim_row_listing_reports(reports, quantum)
+}
+
+///|
 // Called only after the existing Row child/transport cleanup confirms. Cancel,
 // terminal listing or callback return cannot call this as retirement. Remove
 // each owned record before shrinking so non-JS backing retains no old value.
@@ -115,6 +164,7 @@ fn reclaim_row_listing_reports(
     return false
   }
   reports.scan = None
+  reports.wire_bytes = 0
   reports.original_configuration = None
   reports.rows = None
   true

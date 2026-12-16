@@ -6,6 +6,7 @@ struct ClientInstalledWholeSourceCapacity {
   original : @sourceviews.SourceAcquisition
   acquisition : @row_source_host.RowInputAcquisition
   provider : @execution.ExecutionCapacity?
+  listing_report : Bool
   complete : @execution.ExecutionCapacity
   serialization : @publication_host.ClientSerializationPlanGraph?
 }
@@ -261,6 +262,7 @@ pub fn prepare_installed_whole_source_capacity(
   limits : @row_source_host.RowInputLimits,
   provider : @execution.ExecutionCapacity?,
   serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
+  listing_report~ : @execution.ExecutionCapacity? = None,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   prepare_installed_whole_source_capacity_original(
     prepared,
@@ -270,6 +272,7 @@ pub fn prepare_installed_whole_source_capacity(
     limits,
     provider,
     serialization~,
+    listing_report~,
   )
 }
 
@@ -319,6 +322,7 @@ fn prepare_installed_whole_source_capacity_original(
   provider : @execution.ExecutionCapacity?,
   serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
   input_only~ : Bool = false,
+  listing_report~ : @execution.ExecutionCapacity? = None,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   let stage = @sourceviews.declaration(
       @sourceviews.mode_input(@sourceviews.source_acquisition_mode(original)),
@@ -451,8 +455,15 @@ fn prepare_installed_whole_source_capacity_original(
     Err(_) => return Err(Unsupported)
   }
 
+  let listing_report = listing_report is Some(_) &&
+    @row_source_host.row_input_acquisition_is_listing(acquisition)
   match
-    installed_whole_source_capture_capacity(original, acquisition, provider) {
+    installed_whole_source_capture_capacity(
+      original,
+      acquisition,
+      provider,
+      listing_report~,
+    ) {
     Some(value) => Ok({ ..value, serialization, })
     None => Err(Unsupported)
   }
@@ -650,15 +661,27 @@ pub fn installed_whole_source_capture_capacity(
   original : @sourceviews.SourceAcquisition,
   acquisition : @row_source_host.RowInputAcquisition,
   provider : @execution.ExecutionCapacity?,
+  listing_report~ : Bool = false,
 ) -> ClientInstalledWholeSourceCapacity? {
   guard @row_source_host.row_input_acquisition_matches_source(
       acquisition, original,
     ) &&
-    @row_source_host.row_input_acquisition_capacity(acquisition, provider)
+    @row_source_host.row_input_acquisition_capacity(
+      acquisition,
+      provider,
+      listing_report~,
+    )
     is Some(complete) else {
     return None
   }
-  Some({ original, acquisition, provider, complete, serialization: None, })
+  Some({
+    original,
+    acquisition,
+    provider,
+    listing_report,
+    complete,
+    serialization: None,
+  })
 }
 
 ///|
@@ -898,6 +921,7 @@ pub fn start_installed_whole_source_read_rows(
       ledger,
       transfer_bytes,
       execution_bytes,
+      listing_report=selected.listing_report,
     ),
   )
 }

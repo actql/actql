@@ -132,8 +132,9 @@ test('same managed service reader demand supplies original whole page bounds wit
     });
     reader = bound.createSourceReader({implementation,operation:'rest:read',preparePageReader:noIo});
     const moon = {...original.moon, clientProgramPrepareWholeSourceCapacity(...args) {
+      // An ordinary managed reader carries no file-listing report quote.
       assert.deepEqual(args,[preparedProgram,sourceSelection,declaration.declaration,installedContracts,
-        reader.capacity,4,256,64,6,2,3]);
+        reader.capacity,4,256,64,6,2,3,undefined]);
       quotedBounds = {maxNodes:args[7], maxDepth:args[8]};
       return ok(capacity);
     }};

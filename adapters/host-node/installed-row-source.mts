@@ -68,10 +68,10 @@ type SourceMoon = ReadAuthority['moon'] & Preparation['moon'] & Acquisition['moo
   clientProgramInstalledProviderRowCaptureCapacityMatches(capacity: unknown, acquisition: unknown, provider: unknown): boolean;
   clientProgramPrepareWholeSourceCapacity(prepared: unknown, selection: unknown, declaration: unknown, contracts: unknown,
     provider: unknown, maxRows: number, maxPageBytes: number, maxNodes: number, maxDepth: number,
-    maxPageRows: number, maxPages: number): unknown;
+    maxPageRows: number, maxPages: number, listingReport?: unknown): unknown;
   clientProgramPrepareWholeSerializationSourceCapacity?(prepared: unknown, selection: unknown, declaration: unknown, contracts: unknown,
     provider: unknown, maxRows: number, maxPageBytes: number, maxNodes: number, maxDepth: number,
-    maxPageRows: number, maxPages: number, serialization: unknown): unknown;
+    maxPageRows: number, maxPages: number, serialization: unknown, listingReport?: unknown): unknown;
   clientProgramWholeSourceCapacityMatches(capacity: unknown, acquisition: unknown, provider: unknown): boolean;
   clientProgramInstalledListingRowCaptureCapacity(acquisition: unknown, reportCapacity: unknown): unknown;
   clientProgramInstalledRowInputPolicy(maxRows: number, maxPageBytes: number, maxNodes: number,
@@ -340,6 +340,7 @@ export async function createInstalledRowSource<Publication extends object = obje
   }
   if (listingReportCapacity !== undefined &&
       (typeof moon?.clientProgramInstalledListingRowCaptureCapacity !== 'function' ||
+        typeof moon?.clientProgramInstalledSourceReadStartListingRows !== 'function' ||
         typeof moon?.clientProgramRowSourceStartListingAccounted !== 'function')) {
     fail('InstalledListingSourceUnavailable');
   }
@@ -452,13 +453,14 @@ export async function createInstalledRowSource<Publication extends object = obje
     return acquisition;
   }
   const providerSiteCurrent = originalReader === undefined ? undefined : site.referenceCurrent;
+  const managedRowRead = originalReader !== undefined || prepareSourceRead !== undefined ||
+    listingReportCapacity !== undefined;
   function managedProviderCaptureCapacity(requirement: unknown) {
     if (originalReader === undefined) {
-      if (typeof prepareSourceRead !== 'function') fail('InstalledSourceCapacityUnavailable');
-      // A Host-backed original read uses the same checked Row acquisition,
-      // without pretending to have a provider reader or a second Run budget.
       const acquisition = prepareOriginalAcquisition(requirement);
-      const capacity = moon.clientProgramInstalledRowCaptureCapacity(acquisition);
+      const capacity = listingReportCapacity !== undefined && moon.clientProgramRowSourceIsListing(acquisition)
+        ? moon.clientProgramInstalledListingRowCaptureCapacity(acquisition, listingReportCapacity)
+        : moon.clientProgramInstalledRowCaptureCapacity(acquisition);
       if (capacity === undefined) fail('InstalledSourceCapacityUnavailable');
       const transport = readTransports === undefined ? defaultReadTransport
         : readTransport(moon.clientProgramQueryRequirementSourceRef(requirement));
@@ -475,7 +477,7 @@ export async function createInstalledRowSource<Publication extends object = obje
   }
   function managedWholeSourceCapacity({preparedProgram, sourceSelection, installedContracts, serialization}: WholeCapacityOptions) {
     if (originalReader === undefined) {
-      if (typeof prepareSourceRead !== 'function') fail('InstalledSourceCapacityUnavailable');
+      if (!managedRowRead) fail('InstalledSourceCapacityUnavailable');
     } else if (typeof providerSiteCurrent !== 'function' ||
         Reflect.apply(providerSiteCurrent, site, []) !== true) fail('InstalledSourceReaderNotCurrent');
     const selectedPageLimits = managedPageLimits ?? pageLimits;
@@ -485,8 +487,8 @@ export async function createInstalledRowSource<Publication extends object = obje
     const content = moon.clientProgramPrepareWholeSerializationSourceCapacity;
     if (serialization !== undefined && typeof content !== 'function') fail('InstalledSourceCapacityUnavailable');
     const capacity = checked(serialization === undefined
-      ? moon.clientProgramPrepareWholeSourceCapacity(...args)
-      : content!(...args, serialization));
+      ? moon.clientProgramPrepareWholeSourceCapacity(...args, listingReportCapacity)
+      : content!(...args, serialization, listingReportCapacity));
     const transport = readTransports === undefined ? defaultReadTransport
       : readTransport(moon.clientProgramSelectedSourceInputRef(sourceSelection));
     return Object.freeze({capacity, wholeInput: true, ...transport});
@@ -505,6 +507,12 @@ export async function createInstalledRowSource<Publication extends object = obje
         fail('InstalledSourcePreparationMismatch');
       }
       return owner.providerCaptureCapacity;
+    }
+    if (!owner.wholeInput && owner.originalRead !== undefined && listingReportCapacity !== undefined &&
+        moon.clientProgramRowSourceIsListing(owner.acquisition) &&
+        moon.clientProgramInstalledProviderRowCaptureCapacityMatches(
+          owner.providerCaptureCapacity, owner.acquisition, listingReportCapacity) !== true) {
+      fail('InstalledSourcePreparationMismatch');
     }
     if (owner.providerCaptureCapacity !== undefined) return owner.providerCaptureCapacity;
     return listingReportCapacity !== undefined &&
@@ -541,7 +549,7 @@ export async function createInstalledRowSource<Publication extends object = obje
   const {prepare, prepareRetained} = createInstalledRowSourcePreparation({
     moon, declaration, sourceRefs, site, physicalTarget: physicalTarget as PhysicalTarget, cidPattern, immutableTargets, currentPhysicalTargetGeneration,
     sourceAccess, preparations, preparingSourceReads, reauthorizingPreparations, valueCid,
-    ordinaryRecoveryBinding, directReadIdentity, currentRead, originalReader, prepareSourceRead, decideRead,
+    ordinaryRecoveryBinding, directReadIdentity, currentRead, originalReader, prepareSourceRead, managedRowRead, decideRead,
     prepareOriginalAcquisition});
 
   const {open, openCapture} = createInstalledRowSourceAcquisition({
@@ -574,10 +582,7 @@ export async function createInstalledRowSource<Publication extends object = obje
       context: authorization.context}),
     sourceAccess,
     sourceReadAccesses,
-    ...(originalReader !== undefined || typeof prepareSourceRead === 'function'
-      ? {managedCaptureCapacity: managedProviderCaptureCapacity} : {}),
-    ...(originalReader !== undefined || typeof prepareSourceRead === 'function'
-      ? {managedWholeSourceCapacity} : {}),
+    ...(managedRowRead ? {managedCaptureCapacity: managedProviderCaptureCapacity, managedWholeSourceCapacity} : {}),
       managedEffectPlanSelection(selection?: object, sourceRef?: string) {
         // This entry selects the common original acquisition constructor.
         // A compatibility preparer/policy or earlier physical callback cannot
