@@ -100,8 +100,7 @@ export async function openOrdinaryValuesPublisher(
       const {maxObjects, maxObjectBytes} = selected;
       const child = bindCombinedKeyedRawPublication({directory, storeAuthorityCid: authorityCid,
         privateEvidenceKey: selected.privateEvidenceKey, maxObjects, maxObjectBytes, capacityBytes: selected.capacityBytes},
-      rawObjects, assertOwnerCurrent, runtime.clientNodeAdmitsPhysicalHoldingNamespace,
-      prepared.directoryBootstrap?.readDirectory,
+      rawObjects, assertOwnerCurrent, runtime.clientNodeAdmitsPhysicalHoldingNamespace, undefined,
       () => original.store.read(rows => rows.namespaceUsage('publication_payload') ?? {bytes: 0n, objects: 0n}));
       payloadChildren.add(child.close);
       return child;
