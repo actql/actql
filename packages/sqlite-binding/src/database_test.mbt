@@ -82,3 +82,29 @@ test "the SQLite binding delivers each row before evaluating a later failing row
   assert_false(select.step())
   assert_eq(db.errcode(), 1)
 }
+
+///|
+test "Local opens only the selected Journal and reopens committed data" {
+  let path = @env.get_env_var("ACTQL_SQLITE_TEST_JOURNAL_PATH").unwrap()
+  assert_true(@sqlite_binding.open_local_journal(path + ".missing") is None)
+  let initialized = @sqlite_binding.open(path).unwrap()
+  assert_true(initialized.exec("CREATE TABLE records (value INTEGER) STRICT"))
+  initialized.close()
+
+  let original = @sqlite_binding.open_local_journal(path).unwrap()
+  assert_true(original.begin_immediate())
+  assert_true(original.exec("INSERT INTO records VALUES (42)"))
+  assert_true(original.commit())
+  assert_true(original.begin_immediate())
+  assert_true(original.exec("INSERT INTO records VALUES (43)"))
+  assert_true(original.rollback())
+  original.close()
+
+  let reopened = @sqlite_binding.open_local_journal(path).unwrap()
+  defer reopened.close()
+  let selected = reopened.prepare("SELECT value FROM records").unwrap()
+  defer selected.finalize()
+  assert_true(selected.step())
+  assert_eq(selected.column_int(0), 42)
+  assert_false(selected.step())
+}

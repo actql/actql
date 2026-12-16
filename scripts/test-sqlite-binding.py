@@ -87,7 +87,12 @@ def check_native_link(workspace):
 
 
 def build_and_test(workspace, target, sqlite_archive):
-    env = {**os.environ, "ACTQL_SQLITE_TEST_SOURCE_ID": ""}
+    journal = workspace / "journal #?%2F café.sqlite3"
+    env = {
+        **os.environ,
+        "ACTQL_SQLITE_TEST_SOURCE_ID": "",
+        "ACTQL_SQLITE_TEST_JOURNAL_PATH": str(journal),
+    }
     package = stage_binding(workspace)
     if target == "native":
         link_native(workspace, package, sqlite_archive, env)
@@ -96,8 +101,10 @@ def build_and_test(workspace, target, sqlite_archive):
         "--package", "actql/sqlite_binding", "--file", "database_test.mbt",
     ], cwd=workspace, env=env, capture=True).decode()
     print(result, end="", flush=True)
-    if "Total tests: 3, passed: 3, failed: 0." not in result:
-        raise ValueError("Expected all three SQLite binding tests to pass")
+    if "Total tests: 4, passed: 4, failed: 0." not in result:
+        raise ValueError("Expected all four SQLite binding tests to pass")
+    if journal.with_name(journal.name + ".missing").exists():
+        raise ValueError("Opening a missing Journal created a database file")
     if target == "native":
         check_native_link(workspace)
 
