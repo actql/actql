@@ -161,23 +161,27 @@ fn Store::recover_expired_publication_entry(
   self
   .require_publication_delivery_available(read, namespace_id, scope, definition)
   .bind(_ => {
+    // The existing Run Definition locator requires an active SQLite Read.
+    // Return it before the exact physical reclamation enters its own Write.
     let (run, original_policy) = match
-      database(self.database.client_run_definition_key(definition)).bind(key => {
-        guard key is Some(key) else { return Err(StateCollision) }
-        database(
-          read_publication_bounded_row(
-            read,
-            "client_runs",
-            key,
-            self.max_record_bytes.to_int64(),
-          ),
-        ).bind(row => {
-          decode_store_recovery_run(self, read, row, Some(quote)).bind(decoded => {
-            if @run_host.client_request_scope_cid(decoded.0.request) == key {
-              Ok(decoded)
-            } else {
-              Err(StateCollision)
-            }
+      self.with_canonical_publication_snapshot(() => {
+        database(self.database.client_run_definition_key(definition)).bind(key => {
+          guard key is Some(key) else { return Err(StateCollision) }
+          database(
+            read_publication_bounded_row(
+              read,
+              "client_runs",
+              key,
+              self.max_record_bytes.to_int64(),
+            ),
+          ).bind(row => {
+            decode_store_recovery_run(self, read, row, Some(quote)).bind(decoded => {
+              if @run_host.client_request_scope_cid(decoded.0.request) == key {
+                Ok(decoded)
+              } else {
+                Err(StateCollision)
+              }
+            })
           })
         })
       }) {
