@@ -1249,11 +1249,7 @@ fn LocalCommandPreparationOriginal::read_command(
           ) {
           Ok(_) => {
             observation.private_results_recovered = true
-            capture.recover_expired_published_results_in_original_read(
-              store,
-              namespace_id,
-              local_utc_now(),
-            )
+            self.maintain_observed_publication_store(capture)
             capture.recover_unselected_expired_effect_reviews_in_original_read(
               store,
               namespace_id,

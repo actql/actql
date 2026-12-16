@@ -689,7 +689,9 @@ test "Node Published Result retirement retains an active delivery and recovers t
   assert_eq(reclaim(journal, head, attempt, false, false).unwrap(), false)
   assert_true(reclaim(journal, head, attempt, true, false) is Err(_))
   clear_effect_retirement_test_marker(
-    database, NODE_EFFECT_CUSTODY_NAMESPACE, original.payload.key,
+    database,
+    NODE_EFFECT_CUSTODY_NAMESPACE,
+    original.payload.key,
   )
   let allocation_namespace = @payload.publication_payload_allocation_namespace()
   let allocation_body = @payload.encode_publication_payload_allocation(

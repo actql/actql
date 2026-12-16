@@ -408,6 +408,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
         }
         if result is Ok(value) {
           observed.val = Some(value.evidence)
+          self.maintain_observed_publication_store(capture)
         }
         result
       })

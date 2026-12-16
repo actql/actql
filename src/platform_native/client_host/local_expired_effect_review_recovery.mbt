@@ -13,6 +13,7 @@ pub fn NativeLocalJournalCapture::recover_expired_published_results_in_original_
   namespace_id : String,
   observed_at : String,
 ) -> Unit {
+  guard self.retain_effect_journal_route_controls() is Ok(_) else { return }
   let _ = self.with_borrowed_journal_in_original_read(
     () => Err(OriginalResourceScopePending),
     (host, _, _, borrowed) => {
