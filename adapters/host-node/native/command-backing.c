@@ -13,10 +13,20 @@
 typedef enum {
     HANDLE_BACKING, HANDLE_EXTENT, HANDLE_LOAN, HANDLE_VIEW, HANDLE_DOMAIN,
     HANDLE_PROJECTION
+#ifdef ACTQL_NODE_SELECTED_COMPONENTS
+    , HANDLE_COMPONENT_OWNER, HANDLE_COMPONENT_MEMBER, HANDLE_SQLITE_LIBRARY,
+    HANDLE_ROOT_ACQUISITION, HANDLE_ROOT, HANDLE_FILE_WITNESS
+#endif
 } backing_handle_kind;
 
 typedef struct {
     void *original;
+#ifdef ACTQL_NODE_SELECTED_COMPONENTS
+    backing_handle_kind kind;
+    napi_ref component_owner_ref;
+    napi_ref retained;
+    void *component_owner;
+#endif
 } backing_handle;
 
 static const napi_type_tag handle_tags[] = {
@@ -26,7 +36,19 @@ static const napi_type_tag handle_tags[] = {
     { UINT64_C(0x31fa9360f4664a89), UINT64_C(0x8e06d71dde1c3bba) },
     { UINT64_C(0x79b3bdeff9e84c8f), UINT64_C(0xb117297f42fdafb3) },
     { UINT64_C(0x665d181782644981), UINT64_C(0xab010ac5a40f1a44) },
+#ifdef ACTQL_NODE_SELECTED_COMPONENTS
+    { UINT64_C(0x5c6764382504491f), UINT64_C(0xa39747bdddf99ca0) },
+    { UINT64_C(0xcd8211aba27e47d3), UINT64_C(0xaa76a19f43b6cb1d) },
+    { UINT64_C(0xea03ff1bbb1746a8), UINT64_C(0x948f73ee06bbf7aa) },
+    { UINT64_C(0xb61f2473c1bc495a), UINT64_C(0xa0833f355c96dc85) },
+    { UINT64_C(0x649ba8f28517493b), UINT64_C(0x85c8fe73cf668842) },
+    { UINT64_C(0x9ca5f950ad30411c), UINT64_C(0x80107d0d0e6f49d3) },
+#endif
 };
+
+#ifdef ACTQL_NODE_SELECTED_COMPONENTS
+#include "command-component-owner.h"
+#endif
 
 static napi_value invalid_argument(napi_env env) {
     napi_throw_type_error(env, NULL, "Invalid command backing argument");
@@ -55,13 +77,20 @@ static bool read_recipe(napi_env env, napi_value value, const unsigned char **ou
     return true;
 }
 
-static bool read_handle(napi_env env, napi_value value, backing_handle_kind kind,
-                        void **out) {
+static backing_handle *get_handle(napi_env env, napi_value value,
+                                  backing_handle_kind kind) {
     bool matches = false;
     void *payload = NULL;
     if (napi_check_object_type_tag(env, value, &handle_tags[kind], &matches) != napi_ok ||
-        !matches || napi_unwrap(env, value, &payload) != napi_ok || !payload) return false;
-    *out = ((backing_handle *)payload)->original;
+        !matches || napi_unwrap(env, value, &payload) != napi_ok) return NULL;
+    return payload;
+}
+
+static bool read_handle(napi_env env, napi_value value, backing_handle_kind kind,
+                        void **out) {
+    backing_handle *handle = get_handle(env, value, kind);
+    if (!handle) return false;
+    *out = handle->original;
     return *out != NULL;
 }
 
@@ -71,7 +100,20 @@ static void drop_reference(napi_env env, void *payload, void *hint) {
     backing_handle *handle = payload;
     /* Drop only the wrapper reference. Physical ownership is acknowledged
      * separately by the original C operation. */
-    if (handle->original) moonbit_decref(handle->original);
+    if (handle->original) {
+#ifdef ACTQL_NODE_SELECTED_COMPONENTS
+        if (handle->kind == HANDLE_COMPONENT_OWNER) {
+            /* Close only an owner with every attempted module release already
+             * acknowledged. A missing acknowledgment retains the original. */
+            (void)actql_node_command_component_owner_close(handle->original);
+        } else
+#endif
+            moonbit_decref(handle->original);
+    }
+#ifdef ACTQL_NODE_SELECTED_COMPONENTS
+    if (handle->component_owner_ref)
+        (void)napi_delete_reference(env, handle->component_owner_ref);
+#endif
     free(handle);
 }
 
@@ -86,6 +128,12 @@ static napi_value prepare_handle(napi_env env, backing_handle_kind kind,
         return NULL;
     }
     handle->original = NULL;
+#ifdef ACTQL_NODE_SELECTED_COMPONENTS
+    handle->kind = kind;
+    handle->component_owner_ref = NULL;
+    handle->retained = NULL;
+    handle->component_owner = NULL;
+#endif
     if (napi_wrap(env, value, handle, drop_reference, NULL, NULL) != napi_ok) {
         free(handle);
         return NULL;
@@ -504,6 +552,11 @@ INVENTORY_OPERATION(read_cleanup_snapshot, HANDLE_DOMAIN, 16, actql_bootstrap_re
 
 #undef INVENTORY_OPERATION
 
+#ifdef ACTQL_NODE_SELECTED_COMPONENTS
+#include "command-component-files.inc"
+#include "command-sqlite-library.inc"
+#endif
+
 #define OPERATION(name) {#name, NULL, name, NULL, NULL, NULL, napi_default, NULL}
 
 NAPI_MODULE_INIT() {
@@ -530,6 +583,16 @@ NAPI_MODULE_INIT() {
         OPERATION(root_control_close), OPERATION(root_control_maximum), OPERATION(root_control_generation),
         OPERATION(root_control_available), OPERATION(root_control_finish), OPERATION(root_control_prepare),
         OPERATION(root_control_extend), OPERATION(root_control_quote), OPERATION(root_control_scope),
+#ifdef ACTQL_NODE_SELECTED_COMPONENTS
+        OPERATION(component_owner_open), OPERATION(component_owner_close),
+        OPERATION(sqlite_load_component), OPERATION(sqlite_library_status),
+        OPERATION(sqlite_library_close),
+        OPERATION(component_root_acquire), OPERATION(component_root_acquisition_status),
+        OPERATION(component_root_take_original), OPERATION(component_root_close),
+        OPERATION(component_file_observe), OPERATION(component_file_kind),
+        OPERATION(component_file_release), OPERATION(component_member_observe),
+        OPERATION(component_member_bind), OPERATION(component_member_release),
+#endif
     };
     if (napi_define_properties(env, exports, sizeof(operations) / sizeof(operations[0]),
                                operations) != napi_ok) return NULL;
