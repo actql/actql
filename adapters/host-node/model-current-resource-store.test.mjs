@@ -16,6 +16,8 @@ import {prepareCombinedWorkspacePublication} from './fixtures/workspace-combined
 import {selectOriginalInferResourceCodecAcquisition, selectOriginalInferStoreBootstrapAcquisition}
   from './infer-operation.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
+import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
+  from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 
 const cid = c => `sha256:${c.repeat(64)}`;
 const digest = wire => `sha256:${createHash('sha256').update(wire).digest('hex')}`;
@@ -209,7 +211,11 @@ for (const operation of ['Model input', 'retirement']) {
       await rm(directory, {recursive: true});
     });
 
+    const acquisitions = observeStoreOwnerAcquisitions(t.mock);
     const {journal, publisher} = await open();
+    assert.equal(acquisitions.length, 1);
+    const [originalOwner] = acquisitions;
+    const publication = join(directory, 'publication');
     const pending = join(directory, 'checkpoints', 'private-store', 'pending');
     await mkdir(pending, {recursive: true, mode: 0o700});
     const opendir = fs.opendirSync;
@@ -253,6 +259,9 @@ for (const operation of ['Model input', 'retirement']) {
       assert.equal(opened.length, 1, 'the other entrance cannot acquire a replacement directory');
       assert.equal(uses, 0);
       await assert.rejects(journal.close(), {code: 'PublicationStoreCleanupPending'});
+      assert.equal(originalOwner.isOpen, true);
+      assertStoreOwnerHeld(publication);
+      assert.deepEqual(acquisitions, [originalOwner]);
       assert.equal(handle.readSync(), null);
       assert.equal(closeAttempts.length, 2);
       assert.ok(closeAttempts.every(attempt => attempt === handle));
@@ -263,8 +272,11 @@ for (const operation of ['Model input', 'retirement']) {
       assert.equal(closeAttempts.length, 3);
       assert.equal(closeAttempts[2], handle);
       assert.throws(() => handle.readSync(), {code: 'ERR_DIR_CLOSED'});
+      assert.equal(originalOwner.isOpen, false);
 
       const reopened = await open();
+      assert.equal(acquisitions.length, 2);
+      assert.notStrictEqual(acquisitions[1], originalOwner);
       assert.equal(await use(reopened.publisher), 1);
       assert.equal(opened.length, 2);
       assert.throws(() => opened[1].handle.readSync(), {code: 'ERR_DIR_CLOSED'});
