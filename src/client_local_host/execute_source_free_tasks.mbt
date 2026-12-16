@@ -402,6 +402,63 @@ fn execute_local_tasks_guarded(
     LocalValuesExecutionIssue,
   ])? = None,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
+  let scope = match
+    prepare_local_tasks_guarded(
+      setup,
+      finalization_quantum,
+      max_finalization_rounds,
+      require_current,
+      first~,
+      drive_task~,
+      cleanup_ready~,
+      retained_effect~,
+      whole_source~,
+      on_first_compute_yield~,
+      captured_source~,
+      prepare_whole_task~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  for _ in @strategy.host_task_steps(first, scope.count) {
+    match (scope.advance)() {
+      Ok(true) => ()
+      Ok(false) => break
+      Err(issue) => return Err(issue)
+    }
+  }
+  (scope.finish)()
+}
+
+///|
+/// The original task table stays live across advances and Result selection.
+priv struct LocalValuesTaskExecutionScope {
+  count : Int32
+  advance : () -> Result[Bool, LocalValuesExecutionFailure]
+  finish : () -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
+}
+
+///|
+fn prepare_local_tasks_guarded(
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
+  require_current : () -> Bool,
+  first~ : Int32,
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ])? = None,
+  cleanup_ready~ : (() -> Bool)? = None,
+  retained_effect~ : @strategy.CapturedEffectRunDAG? = None,
+  whole_source~ : ClientInstalledManagedCapturePlan? = None,
+  on_first_compute_yield~ : (() -> Unit)? = None,
+  captured_source~ : ClientInstalledManagedCapturePlan? = None,
+  prepare_whole_task~ : ((Int32, LocalWholeTaskPreparation) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ])? = None,
+) -> Result[LocalValuesTaskExecutionScope, LocalValuesExecutionFailure] {
   if finalization_quantum <= 0 || max_finalization_rounds <= 0 {
     return Err(failed_local_values_execution(InvalidLimits))
   }
@@ -437,12 +494,12 @@ fn execute_local_tasks_guarded(
   }
   let reject = fn(
     issue : LocalValuesExecutionIssue,
-  ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
+  ) -> LocalValuesExecutionFailure {
     available.val = false
-    Err(LocalValuesExecutionFailure::{ issue, cleanup, cleaned: cleanup(), })
+    { issue, cleanup, cleaned: cleanup(), }
   }
   if !current() {
-    return reject(Fenced)
+    return Err(reject(Fenced))
   }
   let continuation = retained_effect is Some(original) &&
     physical_equal(@strategy.captured_effect_run_dag(original), run) &&
@@ -463,17 +520,17 @@ fn execute_local_tasks_guarded(
         @strategy.next_captured_task(run) != Some(first)
       )
     ) {
-    return reject(UnsupportedGraph)
+    return Err(reject(UnsupportedGraph))
   }
   guard @builtin.configured_local_module(
       @builtin.configured_host_modules(setup),
     )
     is Some(installed) else {
-    return reject(MissingLocalModule)
+    return Err(reject(MissingLocalModule))
   }
-  for _ in @strategy.host_task_steps(first, count) {
+  let advance = fn() -> Result[Bool, LocalValuesExecutionFailure] {
     if !current() {
-      return reject(Fenced)
+      return Err(reject(Fenced))
     }
     // This entry starts the exact managed candidate below. The installed
     // fallback estimator belongs to the legacy prepare-next-task boundary;
@@ -481,19 +538,19 @@ fn execute_local_tasks_guarded(
     // The retained Model can have completed intermediate tasks already. None
     // only ends dispatch here; the original Result output is still required.
     if continuation && @strategy.next_captured_task(run) is None {
-      break
+      return Ok(false)
     }
     guard @strategy.next_captured_task(run) is Some(index) &&
       index >= first &&
       index < count &&
       tasks[index] is None &&
       @strategy.graph_task_owner(graph, index) is Some(_) else {
-      return reject(UnsupportedGraph)
+      return Err(reject(UnsupportedGraph))
     }
     // Carrier snapshots remain with their existing physical Store owner.
     // This entry does not turn a missing Carrier custody into row storage.
     if @local_driver.local_dispatch_next_carrier_path(installed) {
-      return reject(UnsupportedGraph)
+      return Err(reject(UnsupportedGraph))
     }
     if supplied_whole && prepare_whole_task is Some(prepare) {
       let original : LocalWholeTaskPreparation = {
@@ -504,10 +561,10 @@ fn execute_local_tasks_guarded(
       }
       match prepare(index, original) {
         Ok(_) => ()
-        Err(issue) => return reject(issue)
+        Err(issue) => return Err(reject(issue))
       }
       if !current() || @strategy.next_captured_task(run) != Some(index) {
-        return reject(Fenced)
+        return Err(reject(Fenced))
       }
     }
     let producers = @strategy.captured_next_managed_producers(run)
@@ -543,7 +600,7 @@ fn execute_local_tasks_guarded(
         producer < count &&
         tasks[producer] is Some(task) &&
         task.completed is Some(output) else {
-        return reject(MissingOutput)
+        return Err(reject(MissingOutput))
       }
       inputs.push(@local_driver.local_managed_relation_output(output))
     }
@@ -555,18 +612,18 @@ fn execute_local_tasks_guarded(
         ),
       ) {
       Ok(value) => value
-      Err(_) => return reject(Driver(Configuration(InvalidLimits)))
+      Err(_) => return Err(reject(Driver(Configuration(InvalidLimits))))
     }
     let prepared = match
       @local_driver.prepare_local_managed_dispatch_with_outputs(
         installed, inputs, obligations, 0L,
       ) {
       Ok(Some(value)) => value
-      Ok(None) => return reject(UnsupportedGraph)
-      Err(issue) => return reject(Driver(issue))
+      Ok(None) => return Err(reject(UnsupportedGraph))
+      Err(issue) => return Err(reject(Driver(issue)))
     }
     if !current() {
-      return reject(Fenced)
+      return Err(reject(Fenced))
     }
     // The same original Source-free Host has one selected Local module.
     // Commit its actual managed candidate only after preparing this next
@@ -580,13 +637,13 @@ fn execute_local_tasks_guarded(
           @local_driver.local_dispatch_registration(installed),
         ) {
         Ok(_) => ()
-        Err(issue) => return reject(Driver(Execution(issue)))
+        Err(issue) => return Err(reject(Driver(Execution(issue))))
       }
     }
     let operations = match
       @local_driver.start_local_managed_dispatch_node(prepared) {
       Ok(value) => value
-      Err(issue) => return reject(Driver(issue))
+      Err(issue) => return Err(reject(Driver(issue)))
     }
     // Retain actual operations before the next current callback can fail.
     let task : LocalValuesTaskExecution = {
@@ -596,14 +653,14 @@ fn execute_local_tasks_guarded(
     }
     tasks[index] = Some(task)
     if !current() {
-      return reject(Fenced)
+      return Err(reject(Fenced))
     }
     if !operations.retained_inputs.is_empty() {
-      return reject(UnsupportedGraph)
+      return Err(reject(UnsupportedGraph))
     }
     for transfer in operations.inputs {
       if !current() {
-        return reject(Fenced)
+        return Err(reject(Fenced))
       }
       let input = @execution.managed_producer_read_input_index(transfer.input)
       guard input >= 0 &&
@@ -614,7 +671,7 @@ fn execute_local_tasks_guarded(
           transfer.input,
           @execution.managed_completed_reference(output),
         ) else {
-        return reject(MissingOutput)
+        return Err(reject(MissingOutput))
       }
       // Borrow the immutable predecessor in the original transfer slices.
       // A durable observation follows its own completed-work budget.
@@ -622,7 +679,7 @@ fn execute_local_tasks_guarded(
       if rows > 0 {
         match (producer.operations.transfer_original_row)(transfer, None) {
           Ok(_) => ()
-          Err(issue) => return reject(Driver(issue))
+          Err(issue) => return Err(reject(Driver(issue)))
         }
       }
       let transfer_quantum = if supplied_whole {
@@ -637,29 +694,29 @@ fn execute_local_tasks_guarded(
           match
             (producer.operations.transfer_original_row)(transfer, Some(row)) {
             Ok(_) => ()
-            Err(issue) => return reject(Driver(issue))
+            Err(issue) => return Err(reject(Driver(issue)))
           }
         }
         if !available.val {
-          return reject(Fenced)
+          return Err(reject(Fenced))
         }
         if end < rows && end - observed_at >= whole_file_current_work() {
           if !current() {
-            return reject(Fenced)
+            return Err(reject(Fenced))
           }
           observed_at = end
         }
         continue end
       }
       if !current() {
-        return reject(Fenced)
+        return Err(reject(Fenced))
       }
       match (transfer.finish)() {
         Ok(_) => ()
-        Err(issue) => return reject(Driver(issue))
+        Err(issue) => return Err(reject(Driver(issue)))
       }
       if !current() {
-        return reject(Fenced)
+        return Err(reject(Fenced))
       }
     }
     // The selected Host may advance this one task across physical pauses.
@@ -702,7 +759,7 @@ fn execute_local_tasks_guarded(
     }
     match executed {
       Ok(_) => ()
-      Err(issue) => return reject(issue)
+      Err(issue) => return Err(reject(issue))
     }
     match
       (operations.prepare_finalization)(
@@ -711,22 +768,22 @@ fn execute_local_tasks_guarded(
         retained,
       ) {
       Ok(_) => ()
-      Err(issue) => return reject(Driver(issue))
+      Err(issue) => return Err(reject(Driver(issue)))
     }
     if !current() {
-      return reject(Fenced)
+      return Err(reject(Fenced))
     }
     let mut complete = false
     // Whole File work can observe a durable cancellation between slices.
     // The ordinary Values path keeps its synchronous local stop checks.
     for round in 0..<max_finalization_rounds {
       if supplied_whole && round > 0 && !current() {
-        return reject(Fenced)
+        return Err(reject(Fenced))
       }
       let progress = match
         (operations.advance_finalization)(finalization_quantum) {
         Ok(value) => value
-        Err(issue) => return reject(Driver(issue))
+        Err(issue) => return Err(reject(Driver(issue)))
       }
       if progress.complete {
         complete = true
@@ -737,25 +794,25 @@ fn execute_local_tasks_guarded(
       }
     }
     if !current() {
-      return reject(Fenced)
+      return Err(reject(Fenced))
     }
     if !complete {
-      return reject(FinalizationLimit)
+      return Err(reject(FinalizationLimit))
     }
     match (operations.settle)() {
       Ok(_) => task.settled = true
-      Err(issue) => return reject(Driver(issue))
+      Err(issue) => return Err(reject(Driver(issue)))
     }
     if !current() {
-      return reject(Fenced)
+      return Err(reject(Fenced))
     }
     task.completed = match
       (operations.complete)(index, operations.storage_bytes, retained) {
       Ok(value) => Some(value)
-      Err(issue) => return reject(Driver(issue))
+      Err(issue) => return Err(reject(Driver(issue)))
     }
     if !current() {
-      return reject(Fenced)
+      return Err(reject(Fenced))
     }
     if !continuation && !operations.inputs.is_empty() {
       @strategy.acknowledge_captured_local_relation_copies(
@@ -779,40 +836,44 @@ fn execute_local_tasks_guarded(
         }
       }
     }
+    Ok(true)
   }
-  if @strategy.next_captured_task(run) is Some(_) {
-    return reject(UnsupportedGraph)
-  }
-  let result = match retained_effect {
-    None => @strategy.graph_result_task(graph, 0).unwrap_or(count - 1)
-    Some(original) =>
-      // A Model introduces its own retained Result root. The Effect's primary
-      // output is selected from its checked source ports, not that Model root.
-      @strategy.captured_effect_run_source_at(original, 0)
-      .map(@strategy.checked_effect_source_task)
-      .unwrap_or(-1)
-  }
-  guard result >= 0 &&
-    result < count &&
-    tasks[result] is Some(primary) &&
-    primary.completed is Some(completed) else {
-    return reject(MissingOutput)
-  }
-  let lookup = fn(task : Int32) {
-    guard tasks.get(task) is Some(Some(original)) &&
-      original.completed is Some(output) else {
-      return None
+  let finish = fn() -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
+    if @strategy.next_captured_task(run) is Some(_) {
+      return Err(reject(UnsupportedGraph))
     }
-    Some((original.operations, output))
+    let result = match retained_effect {
+      None => @strategy.graph_result_task(graph, 0).unwrap_or(count - 1)
+      Some(original) =>
+        // A Model introduces its own retained Result root. The Effect's primary
+        // output is selected from its checked source ports, not that Model root.
+        @strategy.captured_effect_run_source_at(original, 0)
+        .map(@strategy.checked_effect_source_task)
+        .unwrap_or(-1)
+    }
+    guard result >= 0 &&
+      result < count &&
+      tasks[result] is Some(primary) &&
+      primary.completed is Some(completed) else {
+      return Err(reject(MissingOutput))
+    }
+    let lookup = fn(task : Int32) {
+      guard tasks.get(task) is Some(Some(original)) &&
+        original.completed is Some(output) else {
+        return None
+      }
+      Some((original.operations, output))
+    }
+    Ok({
+      run,
+      operations: primary.operations,
+      completed,
+      available,
+      require_current,
+      tasks: Some((lookup, cleanup)),
+    })
   }
-  Ok({
-    run,
-    operations: primary.operations,
-    completed,
-    available,
-    require_current,
-    tasks: Some((lookup, cleanup)),
-  })
+  Ok({ count, advance, finish, })
 }
 
 ///|
