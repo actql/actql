@@ -239,7 +239,8 @@ for (const receiver of initialControlPolicyModules) {
   const initialControl = outputs.get(receiver);
   if (initialControl === undefined) continue;
   const built = compiledDirectory === undefined
-    ? join(inputs.coreRoot ?? root, '_build/js/release/build', initialControlPackage, initialControlPackage + '.js')
+    ? join(inputs.coreRoot ?? root, '_build/js/release/build/actql/actql',
+      initialControlPackage, initialControlPackage + '.js')
     : join(compiledDirectory, 'js/release/build',
       inputs.runtimeInputs!.find(entry => entry.package === initialControlPackage)!.compiledFile);
   outputs.set(receiver, linkInitialControlReceiver(initialControl, built));

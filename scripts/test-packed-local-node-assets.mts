@@ -51,7 +51,8 @@ run('npm', ['install', '--ignore-scripts', '--no-save', ...artifacts,
 const moduleRoot = join(root, 'node_modules/@actql/local-node');
 // The hosted consumer may have the packed artifact without its producer's build tree.
 run('moon', ['build', '--target', 'js', '--release', '--frozen', 'src/' + initialControlPackage], repository);
-const startupSource = join(build, 'js/release/build', initialControlPackage, initialControlPackage + '.js');
+const startupSource = join(build, 'js/release/build/actql/actql',
+  initialControlPackage, initialControlPackage + '.js');
 for (const receiver of initialControlPolicyModules) {
   assert.deepEqual(await readFile(join(moduleRoot, receiver)),
     linkInitialControlReceiver(readFileSync(join(repository, receiver)), startupSource),
