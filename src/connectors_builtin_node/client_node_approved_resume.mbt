@@ -103,20 +103,22 @@ extern "js" fn node_approved_resume_catch(
 pub fn client_launch_node_approved_effect(
   previous : NodeApprovedResumeSettlement,
   begin : () -> NodeApprovedResumeSettlement,
-) -> NodeApprovedResumeSettlement {
-  node_approved_resume_then(previous, begin, _ => begin())
+  retain : (NodeApprovedResumeSettlement) -> Unit,
+) -> Unit {
+  retain(node_approved_resume_then(previous, begin, _ => begin()))
 }
 
 ///|
 struct NodeApprovedEffectLease {
   mut expires_ms : Int64?
   mut preparing : Bool
+  mut workspace_retained : Bool
 }
 
 ///|
 #export_name("clientCreateNodeApprovedEffectLease")
 pub fn client_create_node_approved_effect_lease() -> NodeApprovedEffectLease {
-  { expires_ms: None, preparing: false, }
+  { expires_ms: None, preparing: false, workspace_retained: false, }
 }
 
 ///|
@@ -164,6 +166,25 @@ pub fn NodeApprovedEffectLease::client_finish_node_approved_effect_preparation(
   self : NodeApprovedEffectLease,
 ) -> Unit {
   self.preparing = false
+}
+
+///|
+#export_name("clientRetainNodeApprovedEffectWorkspace")
+pub fn NodeApprovedEffectLease::retain_workspace(self : Self) -> Unit {
+  self.workspace_retained = true
+}
+
+///|
+#export_name("clientCloseNodeApprovedEffectWorkspace")
+pub fn NodeApprovedEffectLease::close_workspace(
+  self : Self,
+  stop_timer : () -> Unit,
+  release : () -> Unit,
+) -> Unit {
+  stop_timer()
+  if !self.workspace_retained {
+    release()
+  }
 }
 
 ///|
@@ -442,4 +463,90 @@ pub fn NodeApprovedReadFlight::client_node_approved_read_commit_timed_out(
   self : NodeApprovedReadFlight,
 ) -> Bool {
   self.commit_timed_out
+}
+
+///|
+extern "js" fn throw_node_effect_resume_selection(
+  cause : @node_journal.HostError,
+) -> ClientNodeEffectResumeSelection? = "cause => { throw cause; }"
+
+///|
+#export_name("clientRequireNodeApprovedEffectSelection")
+pub fn client_require_node_approved_effect_selection(
+  selected : Result[
+    ClientNodeEffectResumeSelection?,
+    ClientNodeEffectResolutionIssue,
+  ],
+  denied : () -> @node_journal.HostError,
+) -> ClientNodeEffectResumeSelection? {
+  match selected {
+    Ok(value) => value
+    Err(ResumeAuthorizationChanged) =>
+      throw_node_effect_resume_selection(denied())
+    Err(issue) =>
+      throw_node_effect_resume_selection(reconciliation_failure(issue))
+  }
+}
+
+///|
+pub(all) struct NodeApprovedEffectSelectionPorts {
+  settle_revoked : (ClientNodeEffectRevalidation) -> @js_async.Promise[
+    NodeQueryValue,
+  ]
+  observe_revoked : (ClientNodeEffectResumeAdmissionInput) -> @js_async.Promise[
+    Unit,
+  ]
+  start : (ClientNodeEffectOpenedResume) -> @js_async.Promise[NodeQueryValue]
+}
+
+///|
+extern "js" fn approved_effect_revocation_reply(
+  receipt : NodeQueryValue,
+) -> NodeQueryValue = "receipt => ({ status: 'failed', receipt })"
+
+///|
+#export_name("clientDriveNodeApprovedEffectSelection")
+pub fn client_drive_node_approved_effect_selection(
+  selected : ClientNodeEffectResumeSelection?,
+  ports : NodeApprovedEffectSelectionPorts,
+) -> @js_async.Promise[NodeQueryValue] {
+  @js_async.Promise::from_async(() => {
+    try {
+      if selected is Some({ revoked: Some(original), .. }) {
+        let receipt = await_effect_restore_port(() => {
+          (ports.settle_revoked)(original)
+        })
+        if original.stop_input is Some(input) {
+          await_effect_restore_port(() => (ports.observe_revoked)(input))
+        }
+        return approved_effect_revocation_reply(receipt)
+      }
+      if selected is Some({ opened: Some(original), .. }) {
+        return await_effect_restore_port(() => (ports.start)(original))
+      }
+      absent_node_query_value()
+    } catch {
+      NodeEffectRestoreHostFailure(cause) => reject_node_query(cause)
+    }
+  })
+}
+
+///|
+#export_name("clientRequireNodeApprovedEffectClaim")
+pub fn client_require_node_approved_effect_claim(
+  intent : String,
+  claimant : String,
+  generation : Double,
+  expected_intent : String,
+  expected_claimant : String,
+  expected_generation : Double,
+  current : () -> Unit,
+  refuse : () -> Unit,
+) -> Unit {
+  current()
+  if intent != expected_intent ||
+    claimant != expected_claimant ||
+    generation != expected_generation {
+    refuse()
+  }
 }

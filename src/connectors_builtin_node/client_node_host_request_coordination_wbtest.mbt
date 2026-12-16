@@ -107,12 +107,11 @@ async test "retained replay shares preparation and reobserves live dispatch" {
 
 ///|
 async test "recorded Effect reconciliation registers one operation per live Run" {
-  let owner = client_node_run_request_flights_open()
+  let owner = client_own_node_effect_reconciliation()
   let started = Ref(0)
   let registered = Ref(0)
   let reconcile = () => {
-    client_node_reconcile_recorded_effect(
-      owner,
+    owner.reconcile_recorded(
       "run",
       () => {
         started.val += 1
@@ -131,4 +130,106 @@ async test "recorded Effect reconciliation registers one operation per live Run"
   coordination_observe_promise(later).wait()
   assert_eq(started.val, 2)
   assert_eq(registered.val, 2)
+}
+
+///|
+async test "recorded Effect cleanup retries the pending child before releasing its parent" {
+  let cleanup = client_own_node_recorded_effect_cleanup()
+  let order : Array[String] = []
+  let pending = Ref(true)
+  cleanup.retain_child({
+    release: () => {
+      @js_async.Promise::from_async(() => {
+        order.push("parent")
+        absent_node_query_value()
+      })
+    },
+    pending: () => false,
+  })
+  cleanup.retain_child({
+    release: () => {
+      @js_async.Promise::from_async(() => {
+        order.push("child")
+        absent_node_query_value()
+      })
+    },
+    pending: () => pending.val,
+  })
+  let close = () => cleanup.close(() => order.push("preparation"))
+  let failed = @node_journal.await_value(close, _ => true, false)
+  assert_true(failed is Err(true))
+  assert_true(cleanup.pending())
+  assert_eq(order, ["child"])
+  pending.val = false
+  close().wait() |> ignore
+  assert_false(cleanup.pending())
+  assert_eq(order, ["child", "child", "parent", "preparation"])
+}
+
+///|
+extern "js" fn coordination_effect_reference() -> NodeEffectResumeReference = "() => Object.freeze({})"
+
+///|
+async test "recorded Effect table read checks original identity and loads generations once" {
+  let source = coordination_effect_reference()
+  let artifact = coordination_effect_reference()
+  let other = coordination_effect_reference()
+  let owner = client_own_node_effect_table_source_read([
+    { source, artifact, holding_cid: "holding", },
+  ])
+  let reads = Ref(0)
+  let loads = Ref(0)
+  let checks = Ref(0)
+  let limit = Ref(7L)
+  let ports : NodeEffectTableSourceReadPorts = {
+    assert_current: () => checks.val += 1,
+    generations: () => {
+      loads.val += 1
+      [
+        {
+          holding_cid: "holding",
+          generation: {
+            directory_name: "directory",
+            directory: { device: 1UL, inode: 2UL, },
+            file_name: "file",
+            file: { device: 1UL, inode: 3UL, size: 7L, },
+            digest: "sha256:original",
+          },
+        },
+      ]
+    },
+    max_bytes: () => limit.val,
+    unavailable: () => {
+      @node_journal.coded_error("HostEffectResultPublicationUnavailable")
+    },
+    read: plan => {
+      @js_async.Promise::from_async(() => {
+        reads.val += 1
+        assert_eq(plan.bytes, 7.0)
+        assert_eq(plan.max_read_bytes, 14.0)
+        assert_eq(plan.window_bytes, 16384)
+        assert_eq(plan.digest, "original")
+        absent_node_query_value()
+      })
+    },
+  }
+  let foreign = @node_journal.await_value(
+    () => owner.read(source, other, ports),
+    _ => true,
+    false,
+  )
+  assert_true(foreign is Err(true))
+  assert_eq(loads.val, 0)
+  owner.read(source, artifact, ports).wait() |> ignore
+  owner.read(source, artifact, ports).wait() |> ignore
+  limit.val = 6L
+  let limited = @node_journal.await_value(
+    () => owner.read(source, artifact, ports),
+    _ => true,
+    false,
+  )
+  assert_true(limited is Err(true))
+  assert_eq(loads.val, 1)
+  assert_eq(reads.val, 2)
+  assert_eq(checks.val, 6)
 }
