@@ -6951,7 +6951,7 @@ pub fn client_recheck_node_query_original(() -> Bool, NodeQueryValue, () -> Node
 
 pub fn client_reclaim_node_aborted_result_payload(@journal.Journal, ClientNodeValuesResultPayload, NodeEffectRetirementFiles, NodeEffectRetirementDirectory, FixedArray[Double], FixedArray[Double], () -> Unit) -> Result[Unit, @journal.HostError]
 
-pub fn client_reclaim_node_expired_published_results(NodeExpiredPublishedResults, (Int64) -> Bool, (String) -> Bool, () -> Unit, ((NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Unit) -> Unit, (@journal.HostError) -> Unit) -> Int32
+pub fn client_reclaim_node_expired_published_results(NodeExpiredPublishedResults, (Int64) -> Bool, (String) -> Bool, () -> Unit, () -> NodePublishedResultRetirementReader, (@js_async.Promise[Unit]) -> Unit, (@journal.HostError) -> Unit) -> Int32
 
 pub fn client_reclaim_node_root_file(NodeEffectRetirementDirectory, String, UInt64, UInt64, Int64) -> Int32
 
@@ -11360,6 +11360,11 @@ pub(all) struct NodePublishedResultRetirementPorts {
   page : (String) -> NodePublicationRetirementPage
   retire : (String) -> Unit
   report : (String?, @journal.HostError) -> Unit
+}
+
+pub(all) struct NodePublishedResultRetirementReader {
+  with_reclamation : ((NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Unit) -> Unit
+  close : () -> @js_async.Promise[Bool]
 }
 
 pub(all) struct NodeQueryAttachPorts {

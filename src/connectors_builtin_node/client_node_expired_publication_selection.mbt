@@ -173,6 +173,14 @@ pub fn client_select_node_expired_published_results(
 }
 
 ///|
+pub(all) struct NodePublishedResultRetirementReader {
+  with_reclamation : (
+    (NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Unit,
+  ) -> Unit
+  close : () -> @js_async.Promise[Bool]
+}
+
+///|
 /// Physical work begins only after the selection Read has returned.
 #export_name("clientReclaimNodeExpiredPublishedResults")
 pub fn client_reclaim_node_expired_published_results(
@@ -180,14 +188,26 @@ pub fn client_reclaim_node_expired_published_results(
   fund_body : (Int64) -> Bool,
   idle : (String) -> Bool,
   current : () -> Unit,
-  with_files : (
-    (NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Unit,
-  ) -> Unit,
+  prepare : () -> NodePublishedResultRetirementReader,
+  retain : (@js_async.Promise[Unit]) -> Unit,
   report : (@node_journal.HostError) -> Unit,
 ) -> Int32 {
   guard !selected.originals.is_empty() else { return 0 }
+  let reader = prepare()
+  defer retain(
+    @js_async.Promise::from_async(() => {
+      let pending = node_publication_coded_error(
+        "PublicationStoreCleanupPending",
+      )
+      match @node_journal.await_value(reader.close, cause => cause, pending) {
+        Ok(true) => ()
+        Ok(false) => report(pending)
+        Err(cause) => report(cause)
+      }
+    }),
+  )
   let mut reclaimed = 0
-  with_files((files, root) => {
+  (reader.with_reclamation)((files, root) => {
     for original in selected.originals {
       match
         reclaim_node_expired_result_payload(

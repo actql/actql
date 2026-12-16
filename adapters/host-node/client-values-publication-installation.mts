@@ -179,7 +179,8 @@ type Runtime = Readonly<{
     fundSubmission: SavedFunding['submission'], fundRun: SavedFunding['run'],
     fundTask: SavedFunding['construction'], fundNested: SavedFunding['nested'], current: () => void): unknown;
   clientReclaimNodeExpiredPublishedResults(selected: object, fund: SavedFunding['body'], idle: (generation: string) => boolean,
-    current: () => void, withFiles: PayloadReader['withReclamation'], report: (cause: unknown) => void): number;
+    current: () => void, prepare: () => Readonly<{with_reclamation: PayloadReader['withReclamation'];
+      close: PayloadReader['close']}>, retain: (work: Promise<void>) => void, report: (cause: unknown) => void): number;
   clientCommitNodeResumedEffectPublication(draft: object, opened: object, receipts: object, store: object,
     schemas: readonly string[], scoped: ScopedFacts, bindPayload: BindResumedEffectPayload, clock: () => bigint,
     limits: Readonly<{wire_bytes: number; nodes: number; depth: number}>,
@@ -670,7 +671,8 @@ export function bindNodeValuesPublicationInstallation(
       return Object.freeze(observeStoredPublication(ref, authorizedCurrent, fund, consume, authorityInScope));
     },
     reclaimExpiredResults(ref: RunReference, at: string, fund: SavedFunding, current: () => undefined,
-      idle: () => boolean, withFiles: PayloadReader['withReclamation'], report: (cause: unknown) => void) {
+      idle: () => boolean, prepareReader: () => PayloadReader, retain: (work: Promise<void>) => void,
+      report: (cause: unknown) => void) {
       const selected = journal.withPublisherInstallation(moon, (installation, policy) => {
         if (policy === undefined) throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
         return checked(runtime.clientSelectNodeExpiredPublishedResults(scopedJournal, installation, original,
@@ -678,7 +680,10 @@ export function bindNodeValuesPublicationInstallation(
           originalPhysicalWords, at, fund.body, fund.submission, fund.run, fund.construction, fund.nested, current)) as
           object & Readonly<{then?: never}>;
       });
-      return runtime.clientReclaimNodeExpiredPublishedResults(selected, fund.body, idle, current, withFiles, report);
+      return runtime.clientReclaimNodeExpiredPublishedResults(selected, fund.body, idle, current, () => {
+        const reader = prepareReader();
+        return {with_reclamation: reader.withReclamation, close: reader.close};
+      }, retain, report);
     },
     describeResultWire(ref: RunReference, cancelled: () => boolean, fund: SavedFunding,
       operation: WireLimits & Readonly<{

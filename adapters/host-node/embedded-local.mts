@@ -8416,17 +8416,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             local.journal.scopedFacts, scope.namespaceId, scope.authorityScopeCid, after,
             bindNodeJournalReadFunding(workspace, work).body, effectRetirementCurrent)) as object & SynchronousRuntimeData),
           retire: (definition: string) => withModelRetirementWork(definition, work => {
-            const reader = local.publisher.preparePayloadReader(effectRetirementCurrent);
-            const report = (cause: unknown) => diagnostic('published_result_retirement_failed', {ref: work.ref, cause});
-            try {
-              publication.reclaimExpiredResults(work.ref, at, bindNodeJournalReadFunding(workspace, work),
-                effectRetirementCurrent, () => publicationRuntime.clientNodePublishedDeliveryIdle(publishedDeliveryOwners, definition),
-                reader.withReclamation, report);
-            } finally {
-              resumeOperations.retain(reader.close().then(closed => {
-                if (!closed) throw clientOperationError('PublicationStoreCleanupPending');
-              }).catch(report));
-            }
+            publication.reclaimExpiredResults(work.ref, at, bindNodeJournalReadFunding(workspace, work),
+              effectRetirementCurrent, () => publicationRuntime.clientNodePublishedDeliveryIdle(publishedDeliveryOwners, definition),
+              () => local.publisher.preparePayloadReader(effectRetirementCurrent),
+              pending => { resumeOperations.retain(pending); },
+              cause => diagnostic('published_result_retirement_failed', {ref: work.ref, cause}));
           }),
           report: (definition: string | undefined, cause: unknown) => diagnostic('published_result_retirement_failed',
             definition === undefined ? {cause} : {ref: {...scope, runDefinitionCid: definition}, cause}),
