@@ -4,17 +4,16 @@ import {ownInvocationContext, ownInvocationAuthorization, invocationBindingsMatc
   invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {observeHubSpotAccount, HUBSPOT_ACCOUNT_DETAILS_OPERATION} from './hubspot-account-read.mjs';
+import type {HubSpotAccountRuntime} from './hubspot-account-read.mjs';
 import {HUBSPOT_PROPERTIES_READ_OPERATION} from './hubspot-object-read.mjs';
 import type {HubSpotInvocation, HubSpotObservationCause, HubSpotResourceCall, HubSpotResourceInput, HubSpotResponse}
   from './hubspot-account-read.mjs';
 
-type Native = Readonly<{
+type Native = HubSpotAccountRuntime & Readonly<{
   hubspotProjectProperties(bytes: Uint8Array, originalObjectType: string, maxBytes: number, maxNodes: number,
     maxDepth: number, maxProperties: number, maxNameUnits: number): unknown;
   hubspotRecheckPropertyCatalog(original: unknown, current: unknown, maxProperties: number): unknown;
   hubspotPropertyCatalogObjectType(catalog: unknown): string;
-  hubspotRecheckAccountIdentityJson(bytes: Uint8Array, originalPortalId: string, maxBytes: number, maxNodes: number,
-    maxDepth: number): string;
   hubspotRecordReadBody(request: unknown): string;
   hubspotRecordReadObjectType(request: unknown): string;
   hubspotRecheckRecordReadRequest(request: unknown, current: unknown, maxProperties: number): unknown;
@@ -37,7 +36,8 @@ const fail: (code: string) => never = code => {throw Object.assign(new Error(cod
 const segment = (value: string) => encodeURIComponent(value).replace(/[!'()*]/gu,
   unit => `%${unit.charCodeAt(0).toString(16).toUpperCase()}`);
 const exports = ['hubspotProjectProperties', 'hubspotRecheckPropertyCatalog',
-  'hubspotPropertyCatalogObjectType', 'hubspotRecheckAccountIdentityJson',
+  'hubspotPropertyCatalogObjectType', 'hubspotProjectBoundAccountIdentity',
+  'hubspotValidateAccountObservation', 'hubspotRunAccountObservation',
   'hubspotRecordReadBody', 'hubspotRecordReadObjectType',
   'hubspotRecheckRecordReadRequest', 'hubspotProjectRecordRead'] as const;
 const limitFields = ['maxResponseBytes', 'maxRequestBytes', 'maxNodes', 'maxDepth',

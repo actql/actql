@@ -8,12 +8,11 @@ import {ownInvocationContext, ownInvocationAuthorization, invocationBindingsMatc
   invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {observeHubSpotAccount, HUBSPOT_ACCOUNT_DETAILS_OPERATION} from './hubspot-account-read.mjs';
+import type {HubSpotAccountRuntime} from './hubspot-account-read.mjs';
 import type {HubSpotInvocation, HubSpotObservationCause, HubSpotResourceCall, HubSpotResourceInput, HubSpotResponse}
   from './hubspot-account-read.mjs';
 
-type Native = Readonly<{
-  hubspotRecheckAccountIdentityJson(bytes: Uint8Array, originalPortalId: string, maxBytes: number, maxNodes: number,
-    maxDepth: number): string;
+type Native = HubSpotAccountRuntime & Readonly<{
   hubspotProjectProperties(bytes: Uint8Array, originalObjectType: string, maxBytes: number, maxNodes: number,
     maxDepth: number, maxProperties: number, maxNameUnits: number): unknown;
   hubspotRecheckPropertyCatalog(original: unknown, current: unknown, maxProperties: number): unknown;
@@ -38,7 +37,8 @@ export const HUBSPOT_PROPERTIES_READ_OPERATION = 'hubspot:properties:read';
 export const HUBSPOT_OBJECT_LIST_OPERATION = 'hubspot:objects:list';
 const positive = (value: number) => Number.isSafeInteger(value) && value > 0 && value < 2147483647;
 const fail: (code: string) => never = code => { throw Object.assign(new Error(code), {code}); };
-const exports = ['hubspotRecheckAccountIdentityJson', 'hubspotProjectProperties',
+const exports = ['hubspotProjectBoundAccountIdentity',
+  'hubspotValidateAccountObservation', 'hubspotRunAccountObservation', 'hubspotProjectProperties',
   'hubspotRecheckPropertyCatalog', 'hubspotPropertyCatalogObjectType',
   'hubspotProjectObjectPage', 'hubspotObjectPageRowsWire', 'hubspotObjectPageProgress'] as const;
 const limitFields = ['maxResponseBytes', 'maxNodes', 'maxDepth', 'maxProperties',
