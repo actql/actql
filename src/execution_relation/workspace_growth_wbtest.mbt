@@ -36,6 +36,89 @@ fn working_growth_fixture(
 }
 
 ///|
+fn count_workspace_row_quotes(rows : Int32) -> Int32 raise {
+  let calls = Ref(0)
+  let requests : Array[Int64] = []
+  let growth = {
+    ..working_growth_fixture(bytes => {
+      requests.push(bytes)
+      Ok(())
+    }),
+    initial_live: 0L,
+    live_ceiling: 1048576L,
+    retained_outputs: Some(0L),
+  }
+  let quote = (growth, slots, logical, nodes, text, measured, retained) => {
+    calls.val += 1
+    workspace_required_bytes(
+      growth, slots, logical, nodes, text, measured, retained,
+    )
+  }
+  for row in 1..<=rows {
+    let retained = row.to_int64() * 64L
+    for value in 0..<3 {
+      assert_true(
+        grow_workspace(
+          growth,
+          5,
+          0L,
+          measured=Some(value.to_int64() * 24L),
+          retained=Some(retained),
+          quote~,
+        ),
+      )
+    }
+  }
+  assert_eq(growth.retained_outputs, Some(rows.to_int64() * 64L))
+  assert_eq(requests.length(), calls.val)
+  calls.val
+}
+
+///|
+test "workspace rows only run the exact quote on each funded page boundary" {
+  assert_eq(count_workspace_row_quotes(100), 1)
+  assert_eq(count_workspace_row_quotes(1000), 4)
+  assert_eq(count_workspace_row_quotes(10000), 40)
+}
+
+///|
+test "workspace funding proof preserves prepaid credit and a one byte refusal" {
+  for remaining in [0L, 1L] {
+    let requests : Array[Int64] = []
+    let growth = working_growth_fixture(bytes => {
+      requests.push(bytes)
+      Err(WorkspaceBudgetUnavailable)
+    })
+    // Both generic sectors are still prepaid. The exact quote uses that
+    // credit against the measured value and only needs the Text backing.
+    growth.funded = 32L - remaining
+    assert_eq(
+      grow_workspace(growth, 4, 0L, text=Some(32L), measured=Some(4L)),
+      remaining == 0L,
+    )
+    if remaining == 0L {
+      assert_eq(requests, [])
+      assert_eq((growth.measured, growth.text), (4L, 32L))
+    } else {
+      assert_eq(requests, [32L])
+      assert_eq((growth.measured, growth.text), (0L, 0L))
+      assert_true(growth.failed)
+    }
+  }
+}
+
+///|
+test "workspace funding proof preserves overflow in unused prepaid backing" {
+  let growth = {
+    ..working_growth_fixture(_ => abort("overflow must precede reservation")),
+    initial_live: 9223372036854775807L,
+  }
+  assert_false(grow_workspace(growth, 0, 0L))
+  assert_true(growth.failed)
+  assert_eq(growth.funded, 0L)
+}
+
+///|
 test "working growth reserves actual slots before mutation and retains funding through release" {
   let requests : Array[Int64] = []
   let growth = working_growth_fixture(bytes => {
