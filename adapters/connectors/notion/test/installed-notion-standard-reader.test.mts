@@ -136,11 +136,10 @@ async function loaderFixture({changeAfterRead = false, implementationFailure, re
     notionUserListSchemaWire() {assert.equal(this, provider);events.push('schema');return {$tag: 1, _0: 'schema'};},
     notionUserListRelationFactsWire() {assert.equal(this, provider);return 'facts';},
     notionUserListColumnNames() {assert.equal(this, provider);return ['id', 'name'];},
-    notionUserListRowsWire() {assert.fail('No page in constructor scope');},
-    notionUserListMetadata() {assert.fail('No page');},
-    notionUserListPrepareIdentityProgress() {assert.fail('No page');},
-    notionUserListTrackPageIdentities() {assert.fail('No page');},
-    notionProjectUserList() {assert.fail('No page');},
+    notionUserListStartReader() {assert.fail('No page in constructor scope');},
+    notionUserListNextRequest() {assert.fail('No page');},
+    notionUserListCheckTargetBytes() {assert.fail('No page');},
+    notionUserListAcceptPage() {assert.fail('No page');},
   };
   const site = {async close() {assert.equal(this, site);events.push('site.close');}};
   let readerInput:ReaderInput|undefined, implementationInput:ImplementationInput|undefined;

@@ -110,6 +110,16 @@ test('Notion aggregate raw bound charges and retains the exact offending body',a
   assert.equal(f.state.charges,2);assert.deepEqual(f.state.rows,[one]);f.row!.assertNoCapture();
 });
 
+test('Notion measures the encoded continuation target before the second send', async t => {
+  const f = await userListFixture(t);
+  const limits = {...f.options.limits, maxTargetBytes: Buffer.byteLength(originalPaths[0])};
+  await assert.rejects(f.create({limits}).read(),
+    (error: NotionFixtureCause) => error.cause?.code === 'NotionUserListTargetLimit');
+  assert.deepEqual(f.state.requests.map(request => request.path), originalPaths.slice(0, 1));
+  assert.equal(f.state.charges, 1);
+  f.row!.assertNoCapture();
+});
+
 test('Notion malformed pages inconsistent cursors and restricted responses never become empty success',async t=>{
   for(const mode of ['status','error','cursor','cell','bytes']){
     const f=await userListFixture(t);
@@ -163,8 +173,8 @@ test('Notion cancellation and escaped raw or copied handles cannot manufacture r
 test('Notion original reader snapshots functions selection and limits before the secret await',async t=>{
   const f=await userListFixture(t),moon={...f.options.moon},limits={...f.options.limits};
   const options={...f.options,moon,limits,names:[...f.options.names]};let reads=0;
-  const project=moon.notionProjectUserList;
-  Object.defineProperty(moon,'notionProjectUserList',{get(){reads++;return reads===1?project:()=>{throw new Error('second read');};}});
+  const project=moon.notionUserListAcceptPage;
+  Object.defineProperty(moon,'notionUserListAcceptPage',{get(){reads++;return reads===1?project:()=>{throw new Error('second read');};}});
   f.state.resolved=()=>{limits.maxPages=1;options.names[0]='foreign';options.current=()=>{throw new Error('replaced current');};};
   const reader=f.create(options),result=await reader.read();reader.requestStop();assert.equal(reads,1);assert.equal(result.rowCount,2);
   assert.deepEqual(f.state.requests.map(x=>x.path),originalPaths);assert.deepEqual(f.state.rows,[one,two]);

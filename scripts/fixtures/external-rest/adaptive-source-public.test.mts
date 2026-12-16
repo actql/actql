@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {mkdir, writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {createServer} from 'node:https';
+import {userInfo} from 'node:os';
+import {dirname, join} from 'node:path';
 import {performance} from 'node:perf_hooks';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {connect, createInstalledConnectorTable} from '@actql/local-node';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import {connect as connectRemote} from '@actql/sdk';
 import {installedNotionFixture} from '../../../adapters/connectors/notion/test/installed-notion.fixture.mjs';
 import {installedSlackChannelsFixture} from '../../../adapters/connectors/slack/test/installed-slack-channels.fixture.mjs';
 import {userListFixture, userListReadLimits} from '../../../adapters/connectors/slack/test/user-list-read.fixture.mjs';
 import {canonicalJson} from '../../../adapters/host-node/local-account-config.mjs';
+import {fixtureCertificates} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {writeRestConnector} from '../../connector-authoring.mjs';
 import {externalRestConfiguration} from './configuration.mjs';
 import {externalRestDefinition, externalRestProgram} from './provider.fixture.mjs';
@@ -297,13 +303,13 @@ test('the public Slack users Source fits a small input beneath large configured 
 async function readInstalledList(t: TestContext, fixture: Readonly<{
   root: string; profile: Readonly<{connectorId: string}>; state: Readonly<{secret: string}>;
 }>, connector: string, resource: string, fields: string[],
-requestMemory?: HostInstallation['requestMemory']) {
+requestMemory?: HostInstallation['requestMemory'], open: typeof connectFixture = connectFixture) {
   const authorization = canonicalJson({...accountBase, entries: [
     ...accountBase.entries, account('vendor-read', `${connector}:${fixture.profile.connectorId}`, 'read', resource),
   ]});
   const sourceProfilePath = join(fixture.root, 'public-source.json');
   await writeFile(sourceProfilePath, JSON.stringify({...fixture.profile, accountConfigurationWire: authorization}));
-  const client = await connectFixture(t, {
+  const client = await open(t, {
     directory: join(fixture.root, 'public-state'), sourceProfilePath,
     authorization: {accountConfiguration: authorization},
     resolveSourceSecret: async () => fixture.state.secret,
@@ -318,16 +324,49 @@ requestMemory?: HostInstallation['requestMemory']) {
   return run.result('rows').all();
 }
 
-test('the public Notion users Source follows the continuation flag and projects person email', async t => {
-  const fixture = await installedNotionFixture(t);
-  assert.deepEqual(await readInstalledList(t, fixture, 'notion', 'users', ['id', 'email']), [
-    {id: 'U1', email: 'one@example.test'}, {id: 'U2', email: null},
-  ]);
-  assert.deepEqual(fixture.state.requests.map(request => [request.method, request.path, request.notionVersion]), [
-    ['GET', '/v1/users?page_size=10', '2026-03-11'],
-    ['GET', '/v1/users?page_size=10&start_cursor=opaque%2B%2F%3D%20cursor', '2026-03-11'],
-  ]);
-});
+async function connectNotionHttps(t: TestContext, installation: HostInstallation) {
+  const {directory} = installation;
+  assert(directory);
+  const certRoot = join(dirname(directory), 'public-host-tls');
+  await mkdir(certRoot, {recursive: true});
+  const {key, cert, ca} = await fixtureCertificates(certRoot);
+  const host = await openInstalledRemoteHttpHost({...installation, directory,
+    authenticate: value => value === 'Bearer notion-list-fixture' ? userInfo().username : undefined});
+  const defaults = getCACertificates('default');
+  setDefaultCACertificates([...defaults, ca.toString('utf8')]);
+  const server = createServer({key, cert}, host.handler);
+  let client: Awaited<ReturnType<typeof connectRemote>> | undefined;
+  t.after(async () => {
+    try {
+      await client?.close();
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      try { await host.close(); } finally { setDefaultCACertificates(defaults); }
+    }
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  client = await connectRemote({mode: 'remote', endpoint: `https://127.0.0.1:${address.port}/`,
+    token: 'notion-list-fixture', durability: 'durable'});
+  return client;
+}
+
+for (const [entrance, open] of [['Local', connectFixture], ['HTTPS', connectNotionHttps]] as const) {
+  test(`the public ${entrance} Notion users Source follows the continuation flag and projects person email`, async t => {
+    const fixture = await installedNotionFixture(t);
+    const rows = await readInstalledList(t, fixture, 'notion', 'users', ['id', 'email'], undefined, open);
+    assert.deepEqual(rows, [{id: 'U1', email: 'one@example.test'}, {id: 'U2', email: null}]);
+    assert.deepEqual(fixture.state.requests.map(request => [request.method, request.path, request.notionVersion]), [
+      ['GET', '/v1/users?page_size=10', '2026-03-11'],
+      ['GET', '/v1/users?page_size=10&start_cursor=opaque%2B%2F%3D%20cursor', '2026-03-11'],
+    ]);
+  });
+}
 
 function rateLimitedSlackCatalog(fixture: Awaited<ReturnType<typeof installedSlackChannelsFixture>>) {
   Object.assign(fixture.profile.limits, {maxPages: 100, maxResponseBytes: 1_000_000,

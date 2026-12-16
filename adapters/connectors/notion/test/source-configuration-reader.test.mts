@@ -11,6 +11,7 @@ import {parse} from 'acorn';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {captureRestReadOriginals} from '../../../host-node/rest-read-original.mjs';
+import {notionUserListReaderPorts} from '../site/user-list-read.mjs';
 import {captureInstalledSourceServices} from '../../../host-node/installed-host-services.mjs';
 
 import type {Node as SyntaxNode} from 'acorn';
@@ -81,7 +82,7 @@ function fixture(role:Role, {textFailure, mutateMethods = false, badMethod, noCa
       [code.slice(declaration.start, declaration.end)] : [];
   }).join('\n');
   const ports = {createHash, isAbsolute, types, nodeTypes: types, canonicalJson, checked,
-    captureInstalledSourceServices, captureRestReadOriginals, installedJsonSourceReaderLimitNames: readerLimits,
+    captureInstalledSourceServices, captureRestReadOriginals, notionUserListReaderPorts, installedJsonSourceReaderLimitNames: readerLimits,
     readSourceProfileJson(path:string) {
       directJson++; assert(allowDirect, 'original supplied JSON reader was ignored');
       assert.equal(path, profile.siteProfilePath); return site;
@@ -95,8 +96,7 @@ function fixture(role:Role, {textFailure, mutateMethods = false, badMethod, noCa
   const functions:SlicedSource = new Function(...Object.keys(ports), bodies +
     `\nreturn {identity: installed${cap}SourceIdentityParts, load: loadInstalled${cap}Source};`)(...Object.values(ports));
   const provider = Object.fromEntries(['notionUserListSchemaWire', 'notionUserListRelationFactsWire',
-    'notionUserListColumnNames', 'notionProjectUserList', 'notionUserListMetadata',
-    'notionUserListRowsWire', 'notionUserListPrepareIdentityProgress', 'notionUserListTrackPageIdentities',
+    'notionUserListColumnNames', ...notionUserListReaderPorts,
     'slackListDeclarations', 'slackListColumnNames', 'slackListSchemaWire', 'slackListRelationFactsWire',
     'slackMessageSchemaWire', 'slackMessageRelationFactsWire', 'slackMessageColumnNames'].map(name =>
     [name, () => name === 'notionUserListColumnNames' ? ['id'] : (() => {throw stop;})()]));
