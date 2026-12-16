@@ -36,9 +36,7 @@ async function fixture(t, metadata = {maxWireBytes: 271, maxLedgerEntries: 0},
   assert.equal(Buffer.byteLength(wire), 271);
   await writeFile(path, wire);
   const evidence = openContinuationEvidence({stateDirectory: state,
-    key: Buffer.alloc(32, 7), keyId, contractControl: control,
-    preparation: () => ({status: 'run_created', runStatus: 'needs_reconciliation'}),
-    isTerminalRunOutcome: () => false});
+    key: Buffer.alloc(32, 7), keyId, contractControl: control});
   t.after(async () => {
     await evidence.close();
     // No actual invalidation receipt exists. Keep the Core parked/pending

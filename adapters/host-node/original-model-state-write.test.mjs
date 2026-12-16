@@ -34,9 +34,7 @@ async function fixture(t) {
   const before = Buffer.from(JSON.stringify(ledger));
   await writeFile(path, before);
   const evidence = openContinuationEvidence({stateDirectory: state,
-    key, keyId, contractControl: control,
-    preparation: () => ({status: 'run_created', runStatus: 'needs_reconciliation'}),
-    isTerminalRunOutcome: () => false});
+    key, keyId, contractControl: control});
   let successful = false;
   t.after(async () => {
     await evidence.close();

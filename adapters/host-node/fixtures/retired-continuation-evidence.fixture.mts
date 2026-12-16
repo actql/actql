@@ -18,8 +18,6 @@ type EvidenceName = (typeof NAMES)[number];
 type RetainCleanup = (cleanup: Readonly<{status(): Readonly<{pending: boolean}>}>) => unknown;
 type EvidenceOptions = Readonly<{stateDirectory: string; key: Uint8Array; keyId: string;
   contractControl?: unknown;
-  preparation(id: string): Readonly<{status: string; runStatus?: unknown}> | undefined;
-  isTerminalRunOutcome(outcome: unknown): boolean;
   busyTimeoutMs?: number; store?: Readonly<Record<string, unknown>>}>;
 type EvidenceInput = Readonly<{name: string; wire: string}>;
 type EvidenceReadLimits = Readonly<{maxBytes?: number}>;
@@ -51,14 +49,9 @@ const holdingCidOf = (prepareAttemptId: string, name: string, semanticCid: strin
 // a plaintext of `maxBytes` can occupy in the private Store.
 const envelopeBound = (maxBytes: number) => Math.ceil(maxBytes / 3) * 4 + 256;
 
-// `preparation(id)` returns undefined when the journal has no preparation,
-// else {status, runStatus}. The journal supplies its Core-owned outcome
-// classifier; this storage port owns no Run state vocabulary.
 export function openContinuationEvidence({stateDirectory, key, keyId,
-  contractControl, preparation, isTerminalRunOutcome, busyTimeoutMs = 60_000, store: storeOptions}: EvidenceOptions) {
-  if (!(key instanceof Uint8Array) || key.byteLength !== 32 ||
-      typeof keyId !== 'string' || typeof preparation !== 'function' ||
-      typeof isTerminalRunOutcome !== 'function') {
+  contractControl, busyTimeoutMs = 60_000, store: storeOptions}: EvidenceOptions) {
+  if (!(key instanceof Uint8Array) || key.byteLength !== 32 || typeof keyId !== 'string') {
     fail('InvalidContinuationEvidencePort');
   }
   const ledgers = join(stateDirectory, 'attempts');
@@ -301,16 +294,6 @@ export function openContinuationEvidence({stateDirectory, key, keyId,
       .map(name => name.slice(0, -'.json'.length)).sort();
   }
 
-  function needed(ledger: Ledger) {
-    const current = preparation(ledger.prepare_attempt_id);
-    if (current === undefined) return ledger.abandoned !== true;
-    if (current.status === 'ended') return false;
-    if (current.status === 'run_created') {
-      return !isTerminalRunOutcome(current.runStatus);
-    }
-    return true;
-  }
-
   const reference = (prepareAttemptId: string, name: string, wire: string) => {
     if (!NAMES.includes(name as EvidenceName) || typeof wire !== 'string') {
       fail('InvalidContinuationEvidence');
@@ -470,46 +453,6 @@ export function openContinuationEvidence({stateDirectory, key, keyId,
     async listOriginalModelMetadata(acquisition: unknown) {
       selectOriginalInferMetadataAcquisition(acquisition);
       return listLedgers(acquisition);
-    },
-
-    // Retire every holding whose continuation has no remaining need. A failed
-    // deletion stays `retiring` in the ledger and in the Store's durable
-    // deletion record; the next call (or Store recovery) retries it.
-    async settle() {
-      const retired: string[] = [];
-      const pending: {prepare_attempt_id: string; holding_cid: string; code: string}[] = [];
-      for (const id of await listLedgers()) {
-        const ledger = await readLedger(id);
-        // A terminal Run, abandonment or missing journal row does not prove
-        // release of original Model state needed by retained Results,
-        // reconciliation or pending cleanup. The exact original Owner's
-        // release observation is not connected here yet; keep this role.
-        // This holding does not own or settle the Model/Ledger token itself.
-        const releasable = ledger!.holdings.filter(item =>
-          item.name !== 'invocation_request' &&
-          item.name !== 'original_model_state' && item.state !== 'retired');
-        if (releasable.length === 0 || needed(ledger!)) continue;
-        for (const item of releasable) item.state = 'retiring';
-        await writeLedger(ledger!);
-        await withStore(async (store, keep) => {
-          for (const item of releasable) {
-            const result = await store.retirePhysicalHolding(item.holding_cid);
-            if (result.deleted) {
-              item.state = 'retired';
-              delete item.cleanup_error;
-              retired.push(item.holding_cid);
-            } else {
-              keep(result.cleanup);
-              item.cleanup_error = (result.cleanup.status().errors.at(-1) as PhysicalFailure | null | undefined)?.code ??
-                'PrivateEvidenceDeletionPending';
-              pending.push({prepare_attempt_id: id,
-                holding_cid: item.holding_cid, code: item.cleanup_error});
-            }
-          }
-        });
-        await writeLedger(ledger!);
-      }
-      return Object.freeze({retired, pending});
     },
 
     // Release this process's Store owner if one is still retained. Waiting
