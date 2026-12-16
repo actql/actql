@@ -46,24 +46,38 @@ fn NativeLocalJournalReadQueries::prepare_submitted_copy(
 }
 
 ///|
-// Both callers charge the selected byte-copy envelope including its header.
-// Only the physical request always reserves room for the trailing byte.
+// Both callers charge the owned copy and its header. The Native C copy adds
+// its terminator to the physical span. The JS binding copies into JS memory.
 fn NativeLocalJournalReadQueries::journal_body_copy_working(
   self : NativeLocalJournalReadQueries,
   body_bytes : Int64,
   logical_terminator : Bool,
 ) -> (Int64, Int64, Int64)? {
+  let terminator = if logical_terminator { 1L } else { 0L }
+  if !@resources.has_managed_allocator_placement() {
+    guard @execution.checked_preparation_add_product(body_bytes, terminator, 1L)
+      is Some(wire_bytes) &&
+      @execution.preparation_representation_cost({
+        record_headers: 1L,
+        reference_slots: 0L,
+        scalar_words: 0L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: wire_bytes,
+      })
+      is Some(retained) &&
+      @execution.checked_preparation_add_product(0L, retained, 2L)
+      is Some(execution) else {
+      return None
+    }
+    return Some((retained, execution, 0L))
+  }
   guard self.original.read.physical_copy_buffer_extent(body_bytes)
     is Some(physical) else {
     return None
   }
   guard @execution.checked_preparation_add_product(
       physical - 1L,
-      if logical_terminator {
-        1L
-      } else {
-        0L
-      },
+      terminator,
       1L,
     )
     is Some(retained) &&

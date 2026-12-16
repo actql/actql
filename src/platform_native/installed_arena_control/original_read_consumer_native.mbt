@@ -404,6 +404,11 @@ fn InstalledArenaHost::prepare_original_read_absolute_construction(
   // Non-grant policy/current check -> real same-domain acquisition -> SAME
   // child window publication. The original Read reservation grows only after
   // this actual backing exists; constructor geometry is never a logical sum.
+  let placement = if @resources.has_managed_allocator_placement() {
+    contiguous_bytes
+  } else {
+    0L
+  }
   match
     read.domain.backing.prepare_backed_original_read_working(
       self,
@@ -411,7 +416,7 @@ fn InstalledArenaHost::prepare_original_read_absolute_construction(
       read,
       other_retained + retained,
       other_execution + execution,
-      contiguous_bytes,
+      placement,
     ) {
     Err(issue) => {
       view.scope = ConsumerScopeCleanupOnly
