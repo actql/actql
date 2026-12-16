@@ -82,6 +82,55 @@ test "workspace rows only run the exact quote on each funded page boundary" {
 }
 
 ///|
+test "workspace growth replaces the retained counter only on a successful increase" {
+  let requests : Array[(Int64, Int64)] = []
+  let refuse = Ref(false)
+  let growth = {
+    ..working_growth_fixture(_ => Err(WorkspaceUnavailable)),
+    initial_live: 0L,
+    live_ceiling: 128L,
+    retained_outputs: Some(0L),
+    reserve_retained: Some((execution, retained) => {
+      requests.push((execution, retained))
+      if refuse.val {
+        Err(WorkspaceBudgetUnavailable)
+      } else {
+        Ok(())
+      }
+    }),
+  }
+  let zero = growth.retained_outputs
+  for _ in 0..<16 {
+    assert_true(grow_workspace(growth, 0, 0L))
+    assert_true(physical_equal(growth.retained_outputs, zero))
+  }
+  assert_eq(requests, [])
+  assert_true(grow_workspace(growth, 0, 0L, retained=Some(128L)))
+  assert_eq(growth.retained_outputs, Some(128L))
+  let funded = growth.retained_outputs
+  assert_false(physical_equal(funded, zero))
+  for _ in 0..<16 {
+    assert_true(grow_workspace(growth, 0, 0L, retained=Some(128L)))
+    assert_true(physical_equal(growth.retained_outputs, funded))
+  }
+  assert_eq(requests, [(128L, 16384L)])
+  refuse.val = true
+  assert_false(grow_workspace(growth, 0, 0L, retained=Some(129L)))
+  assert_true(physical_equal(growth.retained_outputs, funded))
+  assert_eq(requests, [(128L, 16384L), (129L, 16384L)])
+  assert_eq((growth.funded, growth.retained_funded), (128L, 16384L))
+
+  let rewind = { ..growth, failed: false, }
+  assert_false(grow_workspace(rewind, 0, 0L, retained=Some(127L)))
+  assert_true(physical_equal(rewind.retained_outputs, funded))
+  assert_eq(requests.length(), 2)
+
+  let unmetered = working_growth_fixture(_ => Ok(()))
+  assert_true(grow_workspace(unmetered, 0, 0L, retained=Some(7L)))
+  assert_true(unmetered.retained_outputs is None)
+}
+
+///|
 test "workspace funding proof preserves prepaid credit and a one byte refusal" {
   for remaining in [0L, 1L] {
     let requests : Array[Int64] = []

@@ -4,9 +4,19 @@ fn bounded_binding_rows_source(
   id_nullable~ : Bool = false,
   distinct~ : Bool = false,
   unused_payload~ : Bool = false,
+  wide_input~ : Bool = false,
   top_k_source~ : Bool = false,
   top_k_by_source~ : Bool = false,
 ) -> (@lower.BoundPrepared, CompletedOutput) raise {
+  let extra = if wide_input {
+    Array::makei(8, index => {
+      ",\"extra" +
+      index.to_string() +
+      "\":{\"type\":\"number\",\"nullable\":false}"
+    }).join("")
+  } else {
+    ""
+  }
   let text = "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":" +
     (if id_nullable { "true" } else { "false" }) +
     (if unused_payload {
@@ -16,7 +26,9 @@ fn bounded_binding_rows_source(
     } else if distinct {
       "},\"tag\":{\"type\":\"string\",\"nullable\":true}}"
     } else {
-      "},\"left\":{\"type\":\"vector\",\"dimensions\":2,\"nullable\":false},\"right\":{\"type\":\"vector\",\"dimensions\":2,\"nullable\":false}}"
+      "},\"left\":{\"type\":\"vector\",\"dimensions\":2,\"nullable\":false},\"right\":{\"type\":\"vector\",\"dimensions\":2,\"nullable\":false}" +
+      extra +
+      "}"
     }) +
     ",\"rows\":" +
     rows +
@@ -204,6 +216,7 @@ fn bounded_binding_rows_fixture(
   dedupe~ : Bool = false,
   distinct_keyed~ : Bool = false,
   unused_payload~ : Bool = false,
+  wide_input~ : Bool = false,
   derive_scalar~ : Bool = false,
   derive_text~ : Bool = false,
   compare_text~ : Bool = false,
@@ -229,6 +242,7 @@ fn bounded_binding_rows_fixture(
       compare_text ||
       membership_text,
     unused_payload~,
+    wide_input~,
     top_k_source=top_k,
     top_k_by_source=top_k_by || top_k_by_empty,
   )
@@ -3176,7 +3190,7 @@ test "keyed take stops inside selected output retention" {
         _ => fail("keyed take finished before selected retention")
       }
       measuring = execution.state.phase is ChargeOutputRow &&
-        execution.state.output_charge_measure is Some(_)
+        !binding_output_measure_idle(execution.state)
     }
   }
   assert_true(measuring)
@@ -3207,7 +3221,7 @@ test "keyed take stops inside unpublished output capture" {
         _ => fail("keyed take finished before output capture")
       }
       measuring = execution.state.phase is ChargeCaptureRow &&
-        execution.state.capture_charge_measure is Some(_)
+        !binding_output_measure_idle(execution.state)
     }
   }
   assert_true(measuring)
@@ -3272,6 +3286,133 @@ test "keyed take retains the selected long value at exact limits" {
     assert_true(terminal)
     assert_true(cleanup_bounded_binding_rows(execution).unwrap())
     assert_true(producer_read_available(input))
+  }
+}
+
+///|
+test "stepped output and capture reuse a cursor and release the completed value" {
+  let (execution, _) = bounded_binding_rows_keyed_take_fixture(
+    100000,
+    long_text_selected=true,
+  )
+  let mut original : SteppedValueMeasure? = None
+  let mut output_values = 0
+  let mut capture_values = 0
+  for _ in 0..<1000 {
+    let state = execution.state
+    let previous_frame = match state.output_charge_measure {
+      Some(cursor) if !cursor.frames.is_empty() =>
+        Some(cursor.frames.exact_view())
+      _ => None
+    }
+    match advance_bounded_binding_rows(execution, 1).unwrap() {
+      BoundedBindingRowsContinue(..) =>
+        if state.output_charge_measure is Some(cursor) {
+          match original {
+            Some(first) => assert_true(physical_equal(first, cursor))
+            None => original = Some(cursor)
+          }
+          if cursor.frames.is_empty() {
+            assert_eq(cursor.frames.capacity(), 1)
+            if previous_frame is Some(frames) {
+              assert_true(frames[0] is SteppedScalar(0L))
+              if state.phase is ChargeOutputRow {
+                output_values += 1
+              } else if state.phase is ChargeCaptureRow {
+                capture_values += 1
+              }
+            }
+          }
+        }
+      BoundedBindingRowsComplete(output, ..) => {
+        assert_eq(completed_row_count(output), 1)
+        assert_true(completed_cell(output, 0, 0) is Some(Number(1.0)))
+        assert_true(
+          completed_cell(output, 0, 1) is Some(Text(value)) &&
+          value == String::make(4096, 'a'),
+        )
+        assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+        assert_true(state.output_charge_measure is None)
+        assert_eq(original.unwrap().frames.capacity(), 0)
+        break
+      }
+      _ => fail("stepped output failed to complete")
+    }
+  }
+  assert_true(output_values > 0)
+  assert_true(capture_values > 0)
+  assert_true(execution.state.output_charge_measure is None)
+}
+
+///|
+test "stopped and refused output cursors are released before another execution" {
+  let mut previous : SteppedValueMeasure? = None
+  for (cancel, refuse) in [(true, false), (false, true), (false, false)] {
+    let (execution, input) = bounded_binding_rows_keyed_take_fixture(
+      100000,
+      long_text_selected=true,
+    )
+    let mut terminal = false
+    let mut original : SteppedValueMeasure? = None
+    let mut frame_before_stop = None
+    for _ in 0..<1000 {
+      match advance_bounded_binding_rows(execution, 1).unwrap() {
+        BoundedBindingRowsContinue(..) =>
+          if original is None &&
+            execution.state.phase is ChargeOutputRow &&
+            execution.state.output_charge_measure is Some(cursor) &&
+            !cursor.frames.is_empty() {
+            if previous is Some(prior) {
+              assert_false(physical_equal(prior, cursor))
+            }
+            original = Some(cursor)
+            if cancel || refuse {
+              frame_before_stop = Some(cursor.frames.exact_view())
+            }
+            if cancel {
+              assert_true(@bounded.request_cancel(execution.state.engine))
+            }
+            if refuse {
+              // Exhaust the budget after starting a value so refusal exercises an
+              // in-flight cursor, regardless of any earlier rejected phase.
+              let budget = execution.state.output_values
+              budget.work = budget.limits.max_work
+            }
+          }
+        BoundedBindingRowsStopped(_, ..) => {
+          assert_true(cancel)
+          terminal = true
+          break
+        }
+        BoundedBindingRowsFailed(Rows(RowLimit), ..) => {
+          assert_false(cancel)
+          assert_true(refuse)
+          terminal = true
+          break
+        }
+        BoundedBindingRowsComplete(output, ..) => {
+          assert_false(cancel)
+          assert_false(refuse)
+          assert_eq(completed_row_count(output), 1)
+          terminal = true
+          break
+        }
+        _ => fail("unexpected outcome during output measurement")
+      }
+    }
+    assert_true(terminal)
+    guard original is Some(cursor) else {
+      fail("the execution ended before starting its output measurement")
+    }
+    assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+    assert_true(execution.state.output_charge_measure is None)
+    assert_eq(execution.state.workspace.live, 0)
+    assert_eq(cursor.frames.capacity(), 0)
+    if frame_before_stop is Some(frames) {
+      assert_true(frames[0] is SteppedScalar(0L))
+    }
+    assert_true(producer_read_available(input))
+    previous = Some(cursor)
   }
 }
 
@@ -3384,6 +3525,233 @@ test "bounded binding input reuses one cursor without retaining prior values" {
   assert_true(completed)
   assert_true(cleanup_bounded_binding_rows(execution).unwrap())
   assert_true(producer_read_available(input))
+}
+
+///|
+fn counted_binding_input_fixture(
+  descriptions : Array[(Int32, Int32)],
+  source_live : Ref[Bool],
+  max_entries~ : Int32 = 10000,
+  wide_input~ : Bool = true,
+  requests~ : Array[(Int64, Int64)] = [],
+) -> (@bounded.Control, BoundedBindingRowsExecution, ProducerRead) raise {
+  let extra = if wide_input {
+    Array::makei(8, index => {
+      ",\"extra" + index.to_string() + "\":" + index.to_string()
+    }).join("")
+  } else {
+    ""
+  }
+  let rows = "[{\"id\":null,\"left\":[1,2],\"right\":[3,4]" +
+    extra +
+    "},{\"id\":2,\"left\":[2,1],\"right\":[4,3]" +
+    extra +
+    "}]"
+  let (control, execution, input) = bounded_binding_rows_fixture(
+    rows,
+    filter=true,
+    id_nullable=true,
+    wide_input~,
+    max_entries~,
+    source_current=Some(_ => source_live.val),
+    constrain=Some(generated => {
+      bind_generated_workspace_growth(
+        generated,
+        compute_test_limits(),
+        536870912L,
+        _ => Ok(()),
+        meter_retained_outputs=true,
+        reserve_retained=Some((execution, retained) => {
+          requests.push((execution, retained))
+          Ok(())
+        }),
+      ).unwrap()
+    }),
+  )
+  let (session, token) = @bounded.start(
+    control,
+    execution.state,
+    (state, quantum, reader) => {
+      bounded_binding_rows_step(
+        state,
+        quantum,
+        reader,
+        observe_input=Some(row => descriptions.push((row.row, row.width))),
+      )
+    },
+    cleanup_bounded_binding_rows_state,
+    _ => {
+      execution.state.live.val = false
+      true
+    },
+  )
+  (control, { ..execution, session, token: Some(token), }, input)
+}
+
+///|
+test "wide binding retention describes each input row once across one-step polls" {
+  let descriptions = []
+  let requests = []
+  let (_, execution, input) = counted_binding_input_fixture(
+    descriptions,
+    Ref(true),
+    requests~,
+  )
+  let mut resumes = 0
+  let mut result = None
+  for _ in 0..<2000 {
+    let active = execution.state.input_logical
+    let described = descriptions.length()
+    match advance_bounded_binding_rows(execution, 1).unwrap() {
+      BoundedBindingRowsContinue(..) =>
+        if active is Some(cursor) {
+          resumes += 1
+          assert_eq(descriptions.length(), described)
+          if execution.state.input_logical is Some(next) {
+            assert_true(physical_equal(next.row, cursor.row))
+          }
+        }
+      BoundedBindingRowsComplete(output, progress~, work~) => {
+        assert_eq((progress, work), (1L, 531L))
+        result = Some(output)
+        break
+      }
+      _ => fail("wide input retention did not complete")
+    }
+  }
+  assert_true(resumes > 2)
+  assert_eq(descriptions, [(0, 11), (1, 11)])
+  let output = result.unwrap()
+  assert_eq(completed_row_count(output), 1)
+  assert_eq(completed_column_count(output), 11)
+  for index in 0..<8 {
+    assert_true(
+      completed_cell(output, 0, index) is Some(Number(value)) &&
+      value == index.to_double(),
+    )
+  }
+  assert_true(completed_cell(output, 0, 8) is Some(Number(2.0)))
+  guard completed_cell(output, 0, 9) is Some(Captured(@admitted.Vector(left))) &&
+    completed_cell(output, 0, 10) is Some(Captured(@admitted.Vector(right))) else {
+    fail("expected the two retained vectors")
+  }
+  assert_eq(@admitted.elements(left), [2.0, 1.0])
+  assert_eq(@admitted.elements(right), [4.0, 3.0])
+  assert_eq(execution.state.workspace.peak, 102)
+  assert_eq(requests, [(16384L, 0L), (16384L, 16384L)])
+  assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+  assert_true(producer_read_available(input))
+}
+
+///|
+test "narrow binding retention keeps the single-step row path" {
+  let descriptions = []
+  let (_, execution, input) = counted_binding_input_fixture(
+    descriptions,
+    Ref(true),
+    wide_input=false,
+  )
+  let mut result = None
+  for _ in 0..<500 {
+    match advance_bounded_binding_rows(execution, 1).unwrap() {
+      BoundedBindingRowsContinue(..) =>
+        assert_true(execution.state.input_logical is None)
+      BoundedBindingRowsComplete(output, ..) => {
+        result = Some(output)
+        break
+      }
+      _ => fail("narrow input retention did not complete")
+    }
+  }
+  assert_eq(descriptions, [(0, 3), (1, 3)])
+  assert_eq(completed_row_count(result.unwrap()), 1)
+  assert_true(producer_read_available(input))
+  assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+}
+
+///|
+test "wide borrowed binding retention stops or rejects before resuming an unavailable input" {
+  for cancel in [true, false] {
+    let descriptions = []
+    let source_live = Ref(true)
+    let (control, execution, _) = counted_binding_input_fixture(
+      descriptions, source_live,
+    )
+    for _ in 0..<500 {
+      if execution.state.input_logical is Some(_) {
+        break
+      }
+      assert_true(
+        advance_bounded_binding_rows(execution, 1).unwrap()
+        is BoundedBindingRowsContinue(..),
+      )
+    }
+    assert_true(execution.state.input_logical is Some(_))
+    assert_eq(descriptions, [(0, 11)])
+    if cancel {
+      assert_true(@bounded.request_cancel(control))
+    } else {
+      source_live.val = false
+    }
+    let outcome = advance_bounded_binding_rows(execution, 1).unwrap()
+    if cancel {
+      assert_true(outcome is BoundedBindingRowsStopped(@bounded.Cancelled, ..))
+    } else {
+      assert_true(outcome is BoundedBindingRowsFailed(InvalidExecution, ..))
+    }
+    assert_eq(descriptions, [(0, 11)])
+    assert_eq(execution.state.input_row, 0)
+    assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+    assert_true(execution.state.input_logical is None)
+    assert_eq(execution.state.workspace.live, 0)
+  }
+}
+
+///|
+test "wide binding retention refuses the same input row one slot below its peak" {
+  for limit in [56, 57] {
+    let descriptions = []
+    let requests = []
+    let (control, execution, _) = counted_binding_input_fixture(
+      descriptions,
+      Ref(true),
+      max_entries=limit,
+      requests~,
+    )
+    let mut reached_boundary = false
+    for _ in 0..<400 {
+      match advance_bounded_binding_rows(execution, 1).unwrap() {
+        BoundedBindingRowsContinue(..) =>
+          if execution.state.input_row == 2 {
+            assert_eq(limit, 57)
+            reached_boundary = true
+            break
+          }
+        BoundedBindingRowsFailed(Rows(RowLimit), progress~, work~) => {
+          assert_eq(limit, 56)
+          assert_true(execution.state.phase is RetainInputs)
+          assert_eq(execution.state.input_row, 1)
+          assert_eq((progress, work), (0L, 282L))
+          reached_boundary = true
+          break
+        }
+        _ => fail("wide input missed its workspace boundary")
+      }
+    }
+    assert_true(reached_boundary)
+    assert_eq(descriptions, [(0, 11), (1, 11)])
+    assert_eq(execution.state.workspace.peak, limit)
+    assert_eq(requests, [])
+    if limit == 57 {
+      assert_true(@bounded.request_cancel(control))
+      assert_true(
+        advance_bounded_binding_rows(execution, 1).unwrap()
+        is BoundedBindingRowsStopped(@bounded.Cancelled, ..),
+      )
+    }
+    assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+    assert_eq(execution.state.workspace.live, 0)
+  }
 }
 
 ///|

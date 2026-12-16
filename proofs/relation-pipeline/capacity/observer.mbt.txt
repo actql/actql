@@ -53,8 +53,7 @@ fn capacity_observe(state : BoundedBindingRowsState, event : String) -> Unit {
     state.unique_keys.map(@lower.unique_key_count).unwrap_or(0)
   let measure_frames = state.charge_measure.map(c => c.frames.length()).unwrap_or(0) +
     state.sort_measure.map(c => c.frames.length()).unwrap_or(0) +
-    state.output_charge_measure.map(c => c.frames.length()).unwrap_or(0) +
-    state.capture_charge_measure.map(c => c.frames.length()).unwrap_or(0)
+    state.output_charge_measure.map(c => c.frames.length()).unwrap_or(0)
   println("ACTQL_PIPELINE_FAULT:{\"kind\":\"capacity observation\",\"event\":\"" + event +
     "\",\"n\":" + n.to_string() + ",\"w\":" + w.to_string() +
     ",\"live\":" + state.workspace.live.to_string() +
