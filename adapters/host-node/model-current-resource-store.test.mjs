@@ -195,6 +195,80 @@ test('combined Model Store respects the selected directory entry allowance', asy
   await assert.rejects(stat(cleanup), {code: 'ENOENT'});
 });
 
+for (const boundary of ['open', 'stat']) {
+  test(`combined Model Store rechecks Scope after evidence key ${boundary}`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'actql-model-store-current-'));
+    const configuration = {directory, capacityBytes: 65536, maxObjectBytes: 16384, maxObjects: 8,
+      maxContractNodes: 4096, maxContractDepth: 64};
+    const {journal, openPublisher} = prepareCombinedWorkspacePublication(configuration);
+    t.after(async () => {
+      assert.equal((await journal.close()).pending, false);
+      await rm(directory, {recursive: true});
+    });
+    const publisher = await openPublisher();
+    const bounds = {maxWireBytes: 4096, maxDirectoryEntries: 8};
+    const original = await currentResourceFixture(moon, runtimeCore(moon).publicationControl, 'meta', {
+      storeBootstrap: bounds,
+      metadataAcquisition: {metadata: {maxWireBytes: 1024, maxLedgerEntries: 8},
+        directory: {maxWireBytes: 1024, maxDirectoryEntries: 8}, retainedBytes: 7000n, workspaceBytes: 3000n},
+    });
+    const park = original.operation.parkOriginalResources();
+    const acquisition = original.operation.originalMetadataAcquisition(park);
+    const current = () => assert.deepEqual(selectOriginalInferStoreBootstrapAcquisition(
+      acquisition, 'model-meta', original.runDefinition.identity), bounds);
+    const filename = join(directory, 'checkpoints', 'private-evidence.key');
+    const before = await stat(filename, {bigint: true});
+    const open = fs.promises.open;
+    let selected, stopped, opens = 0, uses = 0;
+    const hook = t.mock.method(fs.promises, 'open', async (path, ...args) => {
+      const physical = await open(path, ...args);
+      if (path === filename) {
+        opens++;
+        if (selected === undefined) {
+          selected = physical;
+          async function stopScope() {
+            stopped = assert.rejects(original.operation.close(), {code: 'MoonBitHostFailure'});
+            await stopped;
+          }
+          if (boundary === 'open') await stopScope();
+          else {
+            const stat = physical.stat.bind(physical);
+            physical.stat = async (...options) => {
+              const fact = await stat(...options);
+              await stopScope();
+              return fact;
+            };
+          }
+        }
+      }
+      return physical;
+    });
+    syncBuiltinESMExports();
+    try {
+      const borrow = publisher.bindModelResourceCutEvidenceKey(undefined);
+      const unavailable = {code: 'InferOriginalMetadataAcquisitionUnavailable'};
+      await assert.rejects(borrow(bounds, current, () => ++uses), unavailable);
+      assert.ok(stopped, 'the original Scope stops while its acquired file is open');
+      assert.equal(selected.fd, -1);
+      await assert.rejects(borrow(bounds, current, () => ++uses), unavailable);
+      assert.equal(opens, 1, 'the stopped Scope cannot acquire a replacement file');
+      assert.equal(uses, 0);
+      assert.equal(original.sends(), 0);
+      assert.equal(original.operation.cleanupPending(), true);
+      assert.strictEqual(original.operation.originalResourceParkCurrent(park), park);
+      const after = await stat(filename, {bigint: true});
+      assert.equal(after.ino, before.ino);
+      assert.equal(after.mtimeNs, before.mtimeNs);
+    } finally {
+      hook.mock.restore();
+      syncBuiltinESMExports();
+      if (selected?.fd >= 0) await selected.close();
+    }
+    assert.equal(await publisher.withCheckpointEvidenceKey(() => true), true);
+    assert.equal((await journal.close()).pending, false);
+  });
+}
+
 for (const operation of ['Model input', 'retirement']) {
   test(`combined ${operation} keeps the failed recovery directory close with its Publisher`, async t => {
     const directory = await mkdtemp(join(tmpdir(), 'actql-model-recovery-directory-close-'));
