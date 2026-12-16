@@ -34,12 +34,6 @@ pub fn hubspot_http_update_request(String, String, String, String, Int32, () -> 
 
 pub fn hubspot_managed_http_capacity(HubSpotManagedHttpRead, Double, Bytes, String, String, Double) -> JsHubSpotHttpValue
 
-pub fn hubspot_managed_http_check_rows(HubSpotManagedHttpRead, @catalog.ObjectPage) -> Unit
-
-pub fn hubspot_managed_http_page_result(@catalog.ObjectPage, String) -> JsHubSpotHttpValue
-
-pub fn hubspot_managed_http_property_catalog(HubSpotManagedHttpRead, Bytes, @catalog.PropertyCatalog) -> Result[Unit, @catalog.PropertyIssue]
-
 pub fn hubspot_managed_http_read_current(HubSpotManagedHttpRead) -> Unit
 
 pub fn hubspot_mapping_source(String, String, String) -> @catalog.MappingSource
@@ -54,7 +48,7 @@ pub fn hubspot_object_schema_wire(@catalog.PropertyCatalog, Array[String], Int32
 
 pub fn hubspot_object_schema_wire__js(@catalog.PropertyCatalog, FixedArray[String], Int32, Int32, Int32, Int32, Int32) -> Result[String, @catalog.ObjectPageIssue]
 
-pub fn hubspot_open_managed_http_read(@catalog.PropertyCatalog, String, FixedArray[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> HubSpotManagedHttpRead
+pub fn hubspot_open_managed_http_read(@catalog.PropertyCatalog, String, String, FixedArray[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> HubSpotManagedHttpRead
 
 pub fn hubspot_open_property_http_read(@catalog.PropertyCatalog, String, Int32, Int32, Int32, Int32, Int32) -> HubSpotPropertyHttpRead
 
@@ -89,6 +83,8 @@ pub fn hubspot_prepare_write_body__js(@catalog.PropertyCatalog, FixedArray[Strin
 pub fn hubspot_project_bound_account_identity(Bytes, String, Int32, Int32, Int32) -> JsHubSpotHttpValue
 
 pub fn hubspot_project_http_update(@catalog.RecordBatchRequest, Double, Bytes, Int32, Int32, Int32, Int32, () -> JsHubSpotHttpValue) -> JsHubSpotHttpValue
+
+pub fn hubspot_project_managed_http_response(HubSpotManagedHttpRead, String, Int32, Bool, () -> Double, () -> Bytes) -> JsHubSpotHttpValue
 
 pub fn hubspot_project_object_page(Bytes, @catalog.PropertyCatalog, Array[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ObjectPage, @catalog.ObjectPageIssue]
 
@@ -191,6 +187,10 @@ pub(all) struct HubSpotAccountObservationPorts {
 
 pub struct HubSpotManagedHttpRead {
   budget : @connector_io.HttpReadBudget
+  original : @catalog.PropertyCatalog
+  original_portal_id : String
+  page_limits : @catalog.ObjectPageLimits
+  wire_limits : (Int32, Int32, Int32)
   selected : FixedArray[String]
   object_type : String
   object_segment : String
