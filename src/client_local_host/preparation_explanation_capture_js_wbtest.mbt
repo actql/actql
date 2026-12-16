@@ -56,6 +56,45 @@ fn original_explanation_capture_fixture(
 }
 
 ///|
+test "a single Values result has the same Plan and Facts before and after adoption" {
+  let text =
+    #|{"version":"actql/0.1","id":"static-values","stages":[{"id":"a","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":1}]},"as":"v"}],"results":{"r":{"from":"v","fields":["n"]}}}],"results":{"out":{"from":{"stage":"a","result":"r"}}}}
+  let (parent, input, prepared) = request_program_body_fixture(text~)
+  let manifests = request_program_module_manifests()
+  assert_false(
+    @publication_host.prepared_client_requires_task_compilation(prepared),
+  )
+  let plan = request_prepared_static_plan_view(
+    parent, input, manifests, 65536, 8192, 64,
+  )
+  let explanation = request_prepared_static_explanation(
+    parent,
+    input,
+    manifests,
+    65536,
+    8192,
+    64,
+    1000000,
+    [],
+  ).unwrap()
+  assert_eq(plan, explanation.plan)
+  abort_request_preparation_after_cleanup(parent).unwrap()
+  let (_, run, prepared, compiled, definition) = original_explanation_capture_fixture(
+    text~,
+  )
+  let capture = capture_installed_managed_run_explanation(
+    run, prepared, compiled, definition, 65536, 8192, 64,
+  ).unwrap()
+  let (saved_plan, saved_facts) = installed_original_explanation_capture_wires(
+    capture,
+  ).unwrap()
+  assert_eq(plan, saved_plan)
+  assert_eq(explanation.facts, saved_facts)
+  return_installed_original_explanation_capture(capture).unwrap() |> ignore
+  retire_installed_managed_run(run).unwrap()
+}
+
+///|
 test "first Facts capture borrows SAME adopted preparation and retains original Plan through disposal" {
   let calls = Ref(0)
   let (parent, run, prepared, compiled, definition) = original_explanation_capture_fixture(current=() => {

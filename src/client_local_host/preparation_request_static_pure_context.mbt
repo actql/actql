@@ -278,6 +278,49 @@ fn[I, T] with_request_static_pure_explanation(
 }
 
 ///|
+fn issue_request_static_pure_compilation(
+  prepared : @publication_host.PreparedClientProgram,
+  manifests : @publication_host.ClientCompilationManifests,
+  limits : (Int32, Int32, Int32),
+  infers : Array[@publication_host.ClientInferPlanGraph],
+) -> @publication_host.ClientRunCompilation? {
+  let (bytes, nodes, depth) = limits
+  let sequence = @publication_host.prepared_client_values_sequence_limits(
+    prepared,
+  )
+  if infers.is_empty() &&
+    !@publication_host.prepared_client_requires_task_compilation(prepared) {
+    return @publication_host.issue_prepared_client_values_compilation(
+        prepared, manifests, sequence, 1000, 1000, bytes, nodes, depth,
+      )
+      .to_option()
+      .map(value => @publication_host.Values(value))
+  }
+  let selected = match infers.length() {
+    0 =>
+      @publication_host.issue_prepared_client_task_compilation(
+        prepared, manifests, sequence, 1000, 1000, bytes, nodes, depth,
+      )
+    1 =>
+      @publication_host.issue_prepared_client_infer_compilation(
+        prepared,
+        infers[0],
+        manifests,
+        1000,
+        1000,
+        bytes,
+        nodes,
+        depth,
+      )
+    _ =>
+      @publication_host.issue_prepared_client_multi_infer_compilation(
+        prepared, infers, manifests, sequence, 1000, 1000, bytes, nodes, depth,
+      )
+  }
+  selected.to_option().map(value => @publication_host.Tasks(value))
+}
+
+///|
 fn[I] prepare_static_pure_explanation_facets(
   owner : ClientRequestPreparation[I],
   input : I,
@@ -364,38 +407,14 @@ fn[I] prepare_static_pure_explanation_facets(
       Ok(_) => ()
     }
     guard current() else { return Err(Preparation(ForeignOriginal)) }
-    let compiled = if owner.program_compilation is Some(original) {
-      original
-    } else {
-      let sequence = @publication_host.prepared_client_values_sequence_limits(
-        prepared,
-      )
-      let issued = match infers.length() {
-        0 =>
-          @publication_host.issue_prepared_client_task_compilation(
-            prepared, manifests, sequence, 1000, 1000, bytes, nodes, depth,
-          )
-        1 =>
-          @publication_host.issue_prepared_client_infer_compilation(
-            prepared,
-            infers[0],
-            manifests,
-            1000,
-            1000,
-            bytes,
-            nodes,
-            depth,
-          )
-        _ =>
-          @publication_host.issue_prepared_client_multi_infer_compilation(
-            prepared, infers, manifests, sequence, 1000, 1000, bytes, nodes, depth,
-          )
-      }
-      match issued {
-        Err(_) => return Err(Preparation(Policy))
-        Ok(value) => @publication_host.Tasks(value)
-      }
+    let compilation = match owner.program_compilation {
+      Some(_) as original => original
+      None =>
+        issue_request_static_pure_compilation(
+          prepared, manifests, bounded, infers,
+        )
     }
+    guard compilation is Some(compiled) else { return Err(Preparation(Policy)) }
     let (debug_entry, probe_work) = if debug_entry_installed &&
       infers.is_empty() &&
       max_work > 1 {
