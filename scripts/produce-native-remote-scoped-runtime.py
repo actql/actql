@@ -43,6 +43,7 @@ RUNTIME_ORIGINALS = {Path(path).name: identity for path, identity in STOCK_RUNTI
                      if path.startswith('lib/runtime/')}
 RUNTIME_NAMES = frozenset(Path(name).stem for name in RUNTIME_ORIGINALS)
 SQLITE_BINDING_ROOT = ROOT / 'packages/sqlite-binding'
+PINNED_SQLITE_STUB = SQLITE_BINDING_ROOT / 'vendor/sqlite/stub.c'
 SQLITE_COMPONENT_ROOT = ROOT / 'packages/python-local-runtime/native/sqlite-component'
 PINNED_SQLITE_PACKAGES = frozenset(('actql/sqlite_binding', 'mizchi/sqlite',
                                     'moonbitlang/x/encoding', 'moonbitlang/x/unicode'))
@@ -544,7 +545,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
             elif not final:
                 # Preserve the actual source, including relative include layout.
                 sqlite_binding = (pinned_sqlite_archive is not None and
-                                  resolved == SQLITE_BINDING_ROOT / 'vendor/sqlite/stub.c')
+                                  resolved == PINNED_SQLITE_STUB)
                 if not sqlite_binding and not under(resolved, ROOT / 'src'):
                     raise ValueError('Foreign FFI source')
                 # The Read component ABI uses ordinary memory. Keep its
@@ -662,8 +663,11 @@ def canonical_c_arguments(arguments: list[str], emission: Path | None = None) ->
     if emission is not None:
         arguments = selected_path_arguments(arguments, emission)
     selected = []
+    pinned_stub_relative = './' + str(PINNED_SQLITE_STUB.relative_to(ROOT))
     for p in arguments:
-        if p.startswith('-I./.toolchains/'):
+        if p == pinned_stub_relative:
+            selected.append(str(PINNED_SQLITE_STUB))
+        elif p.startswith('-I./.toolchains/'):
             selected.append('-I' + str((ROOT / p[2:]).resolve()))
         elif (p.startswith('./src/') and p.endswith('.c')) or p.startswith('./.toolchains/'):
             selected.append(str((ROOT / p).resolve()))
