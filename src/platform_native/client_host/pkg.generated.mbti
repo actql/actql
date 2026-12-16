@@ -1384,6 +1384,7 @@ pub fn NativeLocalJournalCapture::retain_observed_run_state_in_original_read(Sel
 pub fn NativeLocalJournalCapture::retain_publication_policy_in_original_read(Self, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::retain_recovered_cancelled_effect_save_in_original_read(Self, NativeLocalPublisherBinding, NativeClientOriginalRunSelection, Array[String], String) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::retain_recovered_cancelled_save_in_original_read(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.PreparedClientProgram, String) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
+pub fn[Output, Failure] NativeLocalJournalCapture::run_original_local_values(Self, NativeLocalHostConnection, NativeLocalRunPolicyBinding, @run_publication_host.PreparedClientProgram, NativeLocalValuesRunSelection, NativeLocalValuesRunPorts[Output, Failure]) -> Result[Output, Failure]
 pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, Int32) -> Result[NativeLocalRuntimeSubmission, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(Self, NativeClientWorkFirstStart, String, String, () -> String, () -> Bool, (NativeMockEffectReview) -> Unit, @publication_store.Store, @run_publication_host.ClientEffectRunMaterials, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[String], Array[String], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectPreviewIdentity, String, String, String, String, Int32, Int32, Int32, snapshots? : Array[@actql/actql/run_publication.CapturedResultSnapshot]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeLocalJournalCapture::saved_run_plan_reply_in_original_read(Self, NativeClientSavedRunPlan, String) -> Result[String, NativeLocalAdoptionIssue]
@@ -1873,6 +1874,81 @@ pub(all) enum NativeLocalStoreOperationIssue {
   StoreOperationResources(@installed_arena_control.InstalledArenaLocalHostResourcesIssue)
   StoreOperationExecution(@installed_arena_control.InstalledArenaRetainedExecutionIssue)
   StoreOperationSqlite(@sqlite.NativeSqliteIssue)
+}
+
+pub(all) enum NativeLocalValuesExecutionPublicationIssue {
+  Generation(NativeLocalPublisherBindingIssue)
+  BusinessEntry(NativeLocalStoreOperationIssue)
+  BusinessReturn(NativeLocalStoreOperationIssue)
+  Preparation(NativeOriginalValuesPublicationPreparationIssue)
+  ConfirmedIndexOnly
+  CancelUnconfirmed
+  Commit(@actql/actql/platform_native/run_publication.NativeRunPublicationIssue)
+  CancelledTerminal(NativeLocalAdoptionIssue)
+  TerminalMissing
+  TerminalObservation(NativeLocalObservedRunStateIssue)
+}
+
+pub(all) enum NativeLocalValuesPublicationStage {
+  BoundPublisher(NativeLocalPublisherBinding)
+  ResultContexts(Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext])
+  BusinessEntered(Bool)
+  RetainedService(@actql/actql/platform_native/run_publication.NativeRunPublicationService)
+  PreparedSave(@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication)
+  CommitEntered
+  CommitObserved(@actql/actql/platform_native/run_publication.NativeLocalPublicationAcknowledgement)
+  ObservedReceipt(NativeLocalObservedRunState)
+}
+
+pub(all) struct NativeLocalValuesRunDefinition {
+  compiled : @run_publication_host.ClientCompiledRun
+  definition : @actql/actql/run_publication.PublicationContract
+  retention : @actql/actql/run_publication.PublicationContract
+}
+
+pub(all) enum NativeLocalValuesRunIssue {
+  PolicyPreparation(NativeLocalAdoptionIssue)
+  RetentionUnavailable
+  CompiledRunUnavailable
+  ResultPolicyUnavailable
+  DefinitionUnavailable
+  Acceptance(NativeLocalAdoptionIssue)
+  Authority
+  RetainPolicy(NativeLocalAdoptionIssue)
+  CancellationInstallation
+  CancellationBinding(NativeLocalAdoptionIssue)
+  Publisher(NativeLocalPublisherBindingIssue)
+  Publication(NativeLocalValuesExecutionPublicationIssue)
+}
+
+pub(all) struct NativeLocalValuesRunPorts[Output, Failure] {
+  clock : () -> Double
+  issue_time : String
+  publication_time : () -> String
+  compile : (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.ClientRunCompilation, Failure]
+  adopt : (NativeLocalValuesRunDefinition) -> Result[Unit, Failure]
+  observe : () -> Result[Output, Failure]
+  selection_current : (() -> Bool)?
+  open_store : () -> Result[(NativeLocalStoreOperation, @publication_store.Store), Failure]
+  before_publisher : (() -> Result[Unit, Failure])?
+  open_work : (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[NativeClientValuesWork, Failure]
+  authoring : () -> Result[@actql/actql/run_publication.RunEvidenceValue, Failure]
+  retain : (NativeLocalValuesPublicationStage) -> Unit
+  finish : (NativeClientSubmittedIntentRecord, NativeClientSavedRunState) -> Result[Output, Failure]
+  refuse : (NativeLocalValuesRunIssue) -> Failure
+}
+
+pub(all) struct NativeLocalValuesRunSelection {
+  reference : NativeClientSubmissionReference
+  attempt : String
+  preparation : NativeClientSubmittedPreparation
+  request : @run_publication_host.ClientRequestIdentity
+  namespace_id : String
+  result_policy_cid : String
+  result_policy_wire : String
+  result_payload_bytes : Int64
+  installation_name : String
+  sdk_policy : NativeLocalRunPolicyBinding?
 }
 
 type NativeLocalVerifiedProductIdentity

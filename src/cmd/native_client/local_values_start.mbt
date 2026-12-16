@@ -25,15 +25,38 @@ fn local_retain_values_policy_originals(
   admitted_current~ : Bool = false,
 ) -> Unit raise ClientStop {
   let retained = if admitted_current {
-    original.capture.retain_admitted_values_policy_in_original_read(
-      settings.principal, settings.connection, original.scope,
-      request, prepared, compiled, definition,
-    ).unwrap_or_else(() => stop("LocalSubmissionAuthorizationDenied"))
+    original.capture
+    .retain_admitted_values_policy_in_original_read(
+      settings.principal,
+      settings.connection,
+      original.scope,
+      request,
+      prepared,
+      compiled,
+      definition,
+    )
+    .unwrap_or_else(() => stop("LocalSubmissionAuthorizationDenied"))
   } else {
     original.capture.retain_publication_policy_in_original_read(
-      settings.principal, settings.connection, request, prepared, compiled, definition,
+      settings.principal,
+      settings.connection,
+      request,
+      prepared,
+      compiled,
+      definition,
     )
   }
+  local_require_values_policy_originals(original, retained)
+}
+
+///|
+fn local_require_values_policy_originals(
+  original : LocalCommandBusinessPreparation,
+  retained : Result[
+    @local_host.NativeClientRunRecord,
+    @local_host.NativeLocalAdoptionIssue,
+  ],
+) -> Unit raise ClientStop {
   let retained = local_business_policy_result(original, retained)
   match retained {
     Ok(_) => ()

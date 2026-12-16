@@ -1,8 +1,268 @@
 ///|
+fn local_run_ordinary_values(
+  selection : LocalCommandBusinessPreparation,
+  settings : LocalHostSettings,
+  sqlite : @local_sqlite.Library,
+  policy : @local_host.NativeLocalRunPolicyBinding,
+  run : LocalRunInstallation,
+  prepared : @run_host.PreparedClientProgram,
+  request : @run_host.ClientRequestIdentity,
+  reference : @local_host.NativeClientSubmissionReference,
+  attempt : String,
+  observe : () -> String raise ClientStop,
+) -> String raise ClientStop {
+  guard selection.original.business is Some(business) else {
+    stop("LocalBusinessOriginalUnavailable")
+  }
+  let installed = run.source_free.unwrap_or_else(() => {
+    stop("LocalValuesInstallationRequired")
+  })
+  let installation_name = settings.run_file.unwrap_or_else(() => {
+    stop("LocalRunInstallationRequired")
+  })
+  let publication_timed = Ref(false)
+  defer (if publication_timed.val { native_timing_end(3) })
+  let commit_timed = Ref(false)
+  defer (if commit_timed.val { native_timing_end(4) })
+  let saved = selection.capture.run_original_local_values(
+    selection.host,
+    policy,
+    prepared,
+    {
+      reference,
+      attempt,
+      preparation: selection.preparation,
+      request,
+      namespace_id: run.namespace_id,
+      result_policy_cid: installed.result_policy_cid,
+      result_policy_wire: installed.result_policy_wire,
+      result_payload_bytes: run.result_payload_bytes,
+      installation_name,
+      sdk_policy: selection.configuration
+      .adopted_sdk()
+      .map(value => value.policy),
+    },
+    {
+      clock: () => @env.now().to_double(),
+      issue_time: local_utc_now(),
+      publication_time: local_utc_now,
+      compile: retention => {
+        Ok(selection.request_compilation({ ..run, retention, })) catch {
+          ClientStop(_) as issue => Err(issue)
+        }
+      },
+      adopt: admitted => {
+        Ok(
+          selection.adopt_request_run(
+            request,
+            admitted.compiled,
+            admitted.definition,
+          ),
+        ) catch {
+          ClientStop(_) as issue => Err(issue)
+        }
+      },
+      observe: () => {
+        Ok(observe()) catch {
+          ClientStop(_) as issue => Err(issue)
+        }
+      },
+      selection_current: Some(() => {
+        selection.selection_current(
+          selection.host,
+          settings,
+          selection.environment,
+        )
+      }),
+      open_store: () => {
+        try {
+          let managed = local_host_result(
+            selection.capture.managed_root_path_in_original_read(),
+          ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
+          let store = selection.open_store(sqlite, managed, run)
+          let operation = business.operation.unwrap_or_else(() => {
+            stop("LocalBusinessOriginalUnavailable")
+          })
+          Ok((operation, store))
+        } catch {
+          ClientStop(_) as issue => Err(issue)
+        }
+      },
+      before_publisher: Some(() => {
+        native_timing_begin(3)
+        publication_timed.val = true
+        if business.publication_publisher is Some(_) ||
+          business.publication_retired ||
+          !selection.current(selection.host, settings, selection.environment) {
+          return Err(ClientStop("LocalBusinessOriginalUnavailable"))
+        }
+        try {
+          local_values_publication_payload_limit(run) |> ignore
+          Ok(())
+        } catch {
+          ClientStop(_) as issue => Err(issue)
+        }
+      }),
+      open_work: (admitted, _, _) => {
+        Ok(
+          selection.open_values_work(
+            { ..run, retention: admitted.retention, },
+            admitted.compiled,
+            admitted.definition,
+            request,
+            reference,
+          ),
+        ) catch {
+          ClientStop(_) as issue => Err(issue)
+        }
+      },
+      authoring: () => {
+        Ok(selection.publication_authoring(prepared)) catch {
+          ClientStop(_) as issue => Err(issue)
+        }
+      },
+      retain: stage => {
+        match stage {
+          BoundPublisher(publisher) =>
+            business.publication_publisher = Some(publisher)
+          ResultContexts(contexts) =>
+            business.publication_results = Some(contexts)
+          BusinessEntered(entered) => business.active = entered
+          RetainedService(service) =>
+            business._retained_publication_service = Some(service)
+          PreparedSave(pending) => business.publication_pending = Some(pending)
+          CommitEntered => {
+            native_timing_begin(4)
+            commit_timed.val = true
+            business.publication_attempted = true
+          }
+          CommitObserved(acknowledgement) =>
+            match acknowledgement {
+              Published(value) => {
+                business.publication_result = Some(value)
+                native_publication_commit_race_barrier()
+              }
+              RecordedIndexOnly(value) =>
+                business.publication_result = Some(value)
+              SaveCancellationConfirmed => {
+                business.publication_attempted = false
+                business.publication_pending = None
+              }
+              SaveCancellationCleanupPending =>
+                business.publication_attempted = false
+              SaveOutcomeUnconfirmed(issue) =>
+                business._retained_publication_commit_failure = Some(issue)
+            }
+          ObservedReceipt(receipt) =>
+            business.run_receipt_original = Some(FreshRunReceipt(receipt))
+        }
+      },
+      finish: (_, saved) => Ok(saved.wire()),
+      refuse: issue => {
+        match issue {
+          PolicyPreparation(original) | Acceptance(original) => {
+            let message = if issue is Acceptance(_) {
+              "LocalRunAdmissionUnavailable"
+            } else {
+              "LocalRunPolicyPreparationUnavailable"
+            }
+            let failed : Result[Unit, @local_host.NativeLocalAdoptionIssue] = Err(
+              original,
+            )
+            try {
+              local_business_policy_result(selection, failed) |> ignore
+              ClientStop(message)
+            } catch {
+              ClientStop(_) as failure => failure
+            }
+          }
+          RetentionUnavailable => ClientStop("LocalResultRetentionUnavailable")
+          CompiledRunUnavailable => ClientStop("LocalCompiledRunNotReady")
+          ResultPolicyUnavailable =>
+            ClientStop("LocalValuesResultPolicyNotAdmitted")
+          DefinitionUnavailable => ClientStop("LocalRunDefinitionNotReady")
+          Authority => ClientStop("LocalSubmissionAuthorizationDenied")
+          RetainPolicy(original) =>
+            try {
+              local_require_values_policy_originals(selection, Err(original))
+              ClientStop("LocalResultPolicyOriginalsUnavailable")
+            } catch {
+              ClientStop(_) as failure => failure
+            }
+          CancellationInstallation =>
+            ClientStop("LocalPublicationBindingUnavailable")
+          CancellationBinding(original) => {
+            let failed : Result[Unit, @local_host.NativeLocalAdoptionIssue] = Err(
+              original,
+            )
+            try {
+              local_host_result(failed)
+              ClientStop("LocalPublicationBindingUnavailable")
+            } catch {
+              ClientStop(_) as failure => failure
+            }
+          }
+          Publisher(original) => {
+            local_report_publisher_binding_issue(original)
+            ClientStop("LocalPublisherAuthorityUnavailable")
+          }
+          Publication(issue) => {
+            let message = match issue {
+              Generation(_) => "LocalGenerationUnavailable"
+              BusinessEntry(_) => "LocalBusinessScopeUnavailable"
+              BusinessReturn(_) => "LocalBusinessScopeReturnPending"
+              Preparation(Limits) => "LocalValuesPublicationLimit"
+              Preparation(Invocation(_)) =>
+                "LocalValuesPublicationEvidenceUnavailable"
+              Preparation(Service(original)) => {
+                business.publication_failure = Some(original)
+                "LocalPublicationAuthorityUnavailable"
+              }
+              Preparation(Prepare(original)) => {
+                business.publication_failure = Some(original)
+                local_publication_failure_tags(original, native_timing_amount)
+                if original is Publication(captured) {
+                  local_captured_publication_command_diagnostic(captured)
+                }
+                local_values_publication_failure_message(original)
+              }
+              ConfirmedIndexOnly => "LocalPublicationNeedsReconciliation"
+              CancelUnconfirmed => "LocalPublicationCleanupPending"
+              Commit(original) => {
+                local_publication_commit_failure_tags(
+                  original, native_timing_amount,
+                )
+                "LocalPublicationNeedsReconciliation"
+              }
+              CancelledTerminal(_) => "LocalCancellationNeedsReconciliation"
+              TerminalObservation(Journal(@local_host.AuthorizationDenied)) if business.publication_publisher
+                is Some(publisher) &&
+                publisher.current() &&
+                selection.current(
+                  selection.host,
+                  settings,
+                  selection.environment,
+                ) => "LocalRunStateUnavailable"
+              TerminalMissing | TerminalObservation(_) =>
+                "LocalRunStateNeedsReconciliation"
+            }
+            ClientStop(message)
+          }
+        }
+      },
+    },
+  )
+  match saved {
+    Ok(value) => value
+    Err(issue) => raise issue
+  }
+}
+
+///|
 // The selected caller retains every original child before a fallible call.
 // The outer command closes them after its borrowed callback returns; an
 // application exception must not run Store/Compute cleanup in the wrong scope.
-fn local_execute_original_publish_values(
+fn local_execute_original_publish_model_values(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
   run : LocalRunInstallation,
@@ -18,6 +278,7 @@ fn local_execute_original_publish_values(
   defer native_timing_end(3)
   guard selection.original.business is Some(business) &&
     business.operation is Some(operation) &&
+    business.model_run is Some(model) &&
     business.store is Some(original_store) &&
     physical_equal(original_store, store) &&
     business.publication_publisher is None &&
@@ -25,9 +286,7 @@ fn local_execute_original_publish_values(
     selection.current(selection.host, settings, selection.environment) else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  if business.model_run is Some(_) {
-    selection.prepare_configured_model_works(business, request, run, store)
-  }
+  selection.prepare_configured_model_works(business, request, run, store)
   let installed = run.source_free.unwrap_or_else(() => {
     stop("LocalValuesInstallationRequired")
   })
@@ -43,19 +302,6 @@ fn local_execute_original_publish_values(
     }
   }
   business.publication_publisher = Some(publisher)
-  if business.model_run is None {
-    business.publication_results = Some(
-      publisher
-      .original_values_result_contexts(
-        compiled,
-        run.retention,
-        installed.result_policy_cid,
-        [],
-        run.result_payload_bytes,
-      )
-      .unwrap_or_else(() => stop("LocalGenerationUnavailable")),
-    )
-  }
   let authoring = selection.publication_authoring(prepared)
   let now = local_utc_now()
   let intent : @local_publication.NativeRunPublicationIntent = {
@@ -83,40 +329,35 @@ fn local_execute_original_publish_values(
   let work = selection.open_values_work(
     run, compiled, definition, request, reference,
   )
-  let model_leader = if business.model_run is Some(model) {
-    guard business.model_work.get(0) is Some(leader) else {
-      stop("LocalOriginalModelUnavailable")
-    }
-    selection.original.require_model_step(
-      leader.prepare_model_run_observation(business.model_work, model.graphs),
-    )
-    while !selection.original.require_model_step(leader.advance_observation()) {
-
-    }
-    let inputs = match work.bind_model_publication(leader) {
-      Ok(value) => value
-      Err(issue) => {
-        business.publication_failure = Some(issue)
-        stop("LocalValuesPublicationEvidenceUnavailable")
-      }
-    }
-    business.publication_results = Some(
-      selection.with_model_driver_read(business, () => {
-        publisher
-        .original_values_result_contexts(
-          compiled,
-          run.retention,
-          installed.result_policy_cid,
-          inputs,
-          run.result_payload_bytes,
-        )
-        .unwrap_or_else(() => stop("LocalGenerationUnavailable"))
-      }),
-    )
-    Some(leader)
-  } else {
-    None
+  guard business.model_work.get(0) is Some(leader) else {
+    stop("LocalOriginalModelUnavailable")
   }
+  selection.original.require_model_step(
+    leader.prepare_model_run_observation(business.model_work, model.graphs),
+  )
+  while !selection.original.require_model_step(leader.advance_observation()) {
+
+  }
+  let inputs = match work.bind_model_publication(leader) {
+    Ok(value) => value
+    Err(issue) => {
+      business.publication_failure = Some(issue)
+      stop("LocalValuesPublicationEvidenceUnavailable")
+    }
+  }
+  business.publication_results = Some(
+    selection.with_model_driver_read(business, () => {
+      publisher
+      .original_values_result_contexts(
+        compiled,
+        run.retention,
+        installed.result_policy_cid,
+        inputs,
+        run.result_payload_bytes,
+      )
+      .unwrap_or_else(() => stop("LocalGenerationUnavailable"))
+    }),
+  )
   let results = business.publication_results.unwrap_or_else(() => {
     stop("LocalResultPublicationNotReady")
   })
@@ -130,7 +371,7 @@ fn local_execute_original_publish_values(
       intent,
       occurrence,
       payload_limit,
-      model_leader~,
+      model_leader=Some(leader),
       retain_service=Some(service => {
         business._retained_publication_service = Some(service)
       }),
@@ -150,7 +391,7 @@ fn local_execute_original_publish_values(
         operation,
         publisher,
         compiled,
-        model=model_leader,
+        model=Some(leader),
       )
     Err(Prepare(issue)) => {
       business.publication_failure = Some(issue)
@@ -174,7 +415,7 @@ fn local_execute_original_publish_values(
     evidence_entries,
     compiled,
     terminal=Some(terminal),
-    model=model_leader,
+    model=Some(leader),
   )
 }
 

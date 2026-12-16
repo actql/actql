@@ -387,6 +387,14 @@ fn local_submission_start(
       crypto,
       business=Some(business),
     ).unwrap_or_else(() => stop("LocalRunPolicyOriginalUnavailable"))
+    if source_free &&
+      model is None &&
+      local_terminal_serialization_occurrence(prepared) is None {
+      return local_run_ordinary_values(
+        business, settings, sqlite, policy_binding, run, prepared, request, reference,
+        attempt, observe_original,
+      )
+    }
     let (run, now, until) = match
       local_business_policy_result(
         business,
@@ -481,7 +489,12 @@ fn local_submission_start(
         stop("LocalSubmissionAuthorizationDenied")
       }
       local_retain_values_policy_originals(
-        business, settings, request, prepared, compiled, definition,
+        business,
+        settings,
+        request,
+        prepared,
+        compiled,
+        definition,
         admitted_current=true,
       )
     } else {
@@ -536,7 +549,7 @@ fn local_submission_start(
         attempt, store,
       )
     } else if source_free {
-      local_execute_original_publish_values(
+      local_execute_original_publish_model_values(
         business, settings, run, compiled, definition, prepared, request, reference,
         attempt, store,
       )
