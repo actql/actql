@@ -1947,7 +1947,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       async () => {
         const project = join(root, 'relation-equality-capacity');
         const {configuration} = await prepareNativeNumericOperator({project, assets: numericAssets,
-          libraries: numericLibraries, runtimeWire, maxRows: 50000, maxArtifactRows: null, includeSqlResult: true});
+          libraries: numericLibraries, runtimeWire, maxRows: 50000, maxArtifactRows: null, additionalResultNames: ['answer']});
         const configuredCli: Cli = (args, cwd) => cli([...configuration, ...args], cwd);
         await configuredCli(['adopt', '--initialize-signing', '--json'], project);
         const file = 'relation-equality-capacity.json';
