@@ -868,15 +868,14 @@ fn native_business_journal_loan_case(
     if !bind {
       assert_true(
         @publication_store.open_original_local_store_with_custody(
-          library,
-          bridge,
+          @publication_store.CombinedJournal(combined),
+          Some(bridge),
           @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap() +
           "/store",
           "sha256:" + "1".repeat(64),
           -1L,
           8L,
           4096L,
-          combined_journal=Some(combined),
         )
         is Err(RefusedBeforeAcquisition(InvalidConfiguration)),
       )
@@ -1706,15 +1705,16 @@ fn saved_result_chunk_fixture(
       })
       operation.activate().unwrap()
       @publication_store.open_original_local_store_with_custody(
-        library,
-        operation.sqlite_original().unwrap(),
+        @publication_store.CombinedJournal(
+          operation.combined_journal_original().unwrap(),
+        ),
+        Some(operation.sqlite_original().unwrap()),
         path,
         authority,
         65536L,
         8L,
         65536L,
         root_ownership=Some(ownership),
-        combined_journal=Some(operation.combined_journal_original().unwrap()),
       ).unwrap()
     })
     .unwrap()

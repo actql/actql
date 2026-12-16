@@ -1606,7 +1606,13 @@ test "native visibility insert reconciles a reply lost before or after the write
     )
     assert_true(store.close().unwrap())
     let reopened = open_store_owned_with_custody(
-      library, root, authority, 512L, 8L, 65536L, true,
+      StandaloneJournal(library),
+      root,
+      authority,
+      512L,
+      8L,
+      65536L,
+      true,
     ).unwrap()
     assert_eq(read(reopened) is Some(_), after)
     let recovered = commit_native_fixture(reopened, fixture).unwrap()
@@ -3432,7 +3438,13 @@ test "Native original Store restoration refuses missing marker and database with
   let child = root.open_child(name).unwrap()
   let authority = native_payload_cid("existing-store-authority")
   guard open_store_owned_with_custody(
-      library, selected, authority, 64L, 8L, 65536L, true,
+      StandaloneJournal(library),
+      selected,
+      authority,
+      64L,
+      8L,
+      65536L,
+      true,
     )
     is Err(CleanupRequired(failure)) else {
     fail("missing Store format marker must retain its open failure")
@@ -3457,7 +3469,13 @@ test "Native original Store restoration refuses missing marker and database with
     .unwrap()
     .unwrap()
   guard open_store_owned_with_custody(
-      library, selected, authority, 64L, 8L, 65536L, true,
+      StandaloneJournal(library),
+      selected,
+      authority,
+      64L,
+      8L,
+      65536L,
+      true,
     )
     is Err(CleanupRequired(failure)) else {
     fail("missing Store database must retain its open failure")
@@ -3494,7 +3512,13 @@ test "Native original Store restoration reuses durable payload and exact databas
   let custody = original.custody_location().unwrap()
   assert_true(original.close().unwrap())
   let restored = open_store_owned_with_custody(
-    library, selected, authority, 16L, 8L, 65536L, true,
+    StandaloneJournal(library),
+    selected,
+    authority,
+    16L,
+    8L,
+    65536L,
+    true,
   ).unwrap()
   assert_eq(restored.custody_location().unwrap(), custody)
   assert_eq(
@@ -3714,7 +3738,9 @@ test "Native cancelled save proof survives reopen and loses preallocation status
   let open_combined = (database : @sqlite.Database) => {
     let original = state.inspect_generation(name).unwrap().unwrap()
     open_store_owned_with_custody(
-      library,
+      CombinedJournal(
+        (database, state, { device: original.device, inode: original.inode, }),
+      ),
       root + "/results",
       authority,
       4096L,
@@ -3722,9 +3748,6 @@ test "Native cancelled save proof survives reopen and loses preallocation status
       65536L,
       false,
       root_ownership=Some(expected_root),
-      combined_journal=Some(
-        (database, state, { device: original.device, inode: original.inode, }),
-      ),
     ).unwrap()
   }
   let database = library.open_database(path, 65536L).unwrap()
@@ -3818,7 +3841,9 @@ fn native_result_staging_test_store(
   let database = library.open_database(root + "/state/" + name, 65536L).unwrap()
   let original = state.inspect_generation(name).unwrap().unwrap()
   let store = open_store_owned_with_custody(
-    library,
+    CombinedJournal(
+      (database, state, { device: original.device, inode: original.inode, }),
+    ),
     root + "/results",
     authority,
     capacity,
@@ -3826,9 +3851,6 @@ fn native_result_staging_test_store(
     65536L,
     false,
     root_ownership=Some(output_root),
-    combined_journal=Some(
-      (database, state, { device: original.device, inode: original.inode, }),
-    ),
   ).unwrap()
   (store, database, state, authority, fixture, library, root)
 }
@@ -3848,7 +3870,9 @@ fn reopen_native_result_staging_test_store(
     .open_existing_database(root + "/state/" + name, 65536L)
     .unwrap()
   let store = open_store_owned_with_custody(
-    library,
+    CombinedJournal(
+      (database, state, { device: journal.device, inode: journal.inode, }),
+    ),
     root + "/results",
     authority,
     capacity,
@@ -3856,9 +3880,6 @@ fn reopen_native_result_staging_test_store(
     65536L,
     true,
     root_ownership=Some(output_root),
-    combined_journal=Some(
-      (database, state, { device: journal.device, inode: journal.inode, }),
-    ),
   ).unwrap()
   (store, database)
 }

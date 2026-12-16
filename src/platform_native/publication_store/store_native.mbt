@@ -623,11 +623,11 @@ pub fn Store::retry_pending_result_delivery_cleanup(
 }
 
 ///|
-/// The fixed Native coordinator supplies this original before any Root or DB
-/// work. Absence is never projected into the generic unscoped open entrance.
+/// Open the selected Local Store. The combined case borrows the already
+/// admitted Journal; a Native construction scope may accompany that Journal.
 pub fn open_original_local_store_with_custody(
-  library : @sqlite.Library,
-  original : @sqlite.NativeStoreOperationOriginal,
+  journal : NativePublicationStoreJournal,
+  original : @sqlite.NativeStoreOperationOriginal?,
   root_path : String,
   authority_cid : String,
   capacity_bytes : Int64,
@@ -636,11 +636,6 @@ pub fn open_original_local_store_with_custody(
   existing~ : Bool = false,
   diagnostic_ceiling~ : Int32? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
-  combined_journal~ : (
-    @sqlite.Database,
-    @filesystem.Root,
-    @filesystem.NativeFileOwnership,
-  )? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
@@ -649,21 +644,27 @@ pub fn open_original_local_store_with_custody(
     max_record_bytes > 2147483647L {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
-  if (combined_journal is Some(_) && root_ownership is None) ||
-    (entrance is Some(_) && combined_journal is None) {
-    return Err(RefusedBeforeAcquisition(InvalidConfiguration))
+  match journal {
+    CombinedJournal((database, _, _)) if root_ownership is None ||
+      (original is None && !database.uses_pinned_local_journal()) =>
+      return Err(RefusedBeforeAcquisition(InvalidConfiguration))
+    StandaloneJournal(_) if entrance is Some(_) || original is None =>
+      return Err(RefusedBeforeAcquisition(InvalidConfiguration))
+    _ => ()
   }
-  match original.enter_store() {
-    Err(issue) =>
-      return Err(
-        CleanupRequired(
-          store_open_failure(Database(issue), operation_original=Some(original)),
-        ),
-      )
-    Ok(_) => ()
+  if original is Some(scope) {
+    match scope.enter_store() {
+      Err(issue) =>
+        return Err(
+          CleanupRequired(
+            store_open_failure(Database(issue), operation_original=Some(scope)),
+          ),
+        )
+      Ok(_) => ()
+    }
   }
   let result = open_store_owned_with_custody(
-    library,
+    journal,
     root_path,
     authority_cid,
     capacity_bytes,
@@ -671,11 +672,11 @@ pub fn open_original_local_store_with_custody(
     max_record_bytes,
     existing,
     diagnostic_ceiling~,
-    operation_original=Some(original),
+    operation_original=original,
     root_ownership~,
-    combined_journal~,
     entrance~,
   )
+  guard original is Some(original) else { return result }
   // Every failed constructor is retained before attempting the return scope.
   if result is Err(CleanupRequired(failure)) {
     failure.operation_original = Some(original)
@@ -1284,7 +1285,7 @@ pub fn open_store_with_custody(
   diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   open_store_owned_with_custody(
-    library,
+    StandaloneJournal(library),
     root_path,
     authority_cid,
     capacity_bytes,
@@ -1322,7 +1323,7 @@ pub fn require_combined_publication_layout(
 
 ///|
 fn open_store_owned_with_custody(
-  library : @sqlite.Library,
+  journal : NativePublicationStoreJournal,
   root_path : String,
   authority_cid : String,
   capacity_bytes : Int64,
@@ -1332,11 +1333,6 @@ fn open_store_owned_with_custody(
   diagnostic_ceiling~ : Int32? = None,
   operation_original~ : @sqlite.NativeStoreOperationOriginal? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
-  combined_journal~ : (
-    @sqlite.Database,
-    @filesystem.Root,
-    @filesystem.NativeFileOwnership,
-  )? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
@@ -1348,6 +1344,7 @@ fn open_store_owned_with_custody(
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(RefusedBeforeAcquisition(Filesystem(@filesystem.InvalidLimit)))
   }
+  let combined = journal is CombinedJournal(_)
   let root = match
     @filesystem.open_root_with_custody(root_path, diagnostic_ceiling~) {
     Ok(value) => value
@@ -1371,7 +1368,7 @@ fn open_store_owned_with_custody(
       return Err(CleanupRequired(store_open_failure(issue, root=Some(root))))
     }
   }
-  if combined_journal is None {
+  if !combined {
     match admit_store_format(root, root_path, false, existing_only~) {
       Ok(_) => ()
       Err(issue) =>
@@ -1402,7 +1399,7 @@ fn open_store_owned_with_custody(
           )
       }
   }
-  let format = if combined_journal is Some(_) {
+  let format = if combined {
     require_combined_publication_layout(root, root_path)
   } else {
     admit_store_format(root, root_path, true, existing_only~)
@@ -1416,46 +1413,46 @@ fn open_store_owned_with_custody(
         ),
       )
   }
-  let journal_name = if combined_journal is Some(_) {
+  let journal_name = if combined {
     @run_host.client_local_journal_database_filename()
   } else {
     ".actql-publication.sqlite3"
   }
-  let (database, original_identity) = if combined_journal
-    is Some((database, _, ownership)) {
-    (database, Some(ownership))
-  } else {
-    let journal_path = root_path + "/" + journal_name
-    let selected = if operation_original is Some(original) {
-      library.open_original_local_store_database_with_custody(
-        original,
-        journal_path,
-        max_record_bytes,
-        existing=existing_only,
-      )
-    } else if existing_only {
-      library.open_existing_database_with_custody(
-        journal_path, max_record_bytes,
-      )
-    } else {
-      library.open_database_with_custody(journal_path, max_record_bytes)
-    }
-    match selected {
-      Ok(value) => (value, None)
-      Err(failure) =>
-        return Err(
-          CleanupRequired(
-            store_open_failure(
-              Database(failure.issue()),
-              root=Some(root),
-              lock=Some(lock),
-              failed_database=Some(failure),
-            ),
-          ),
+  let (database, borrowed_journal_root, original_identity) = match journal {
+    CombinedJournal((database, journal_root, ownership)) =>
+      (database, Some(journal_root), Some(ownership))
+    StandaloneJournal(library) => {
+      let journal_path = root_path + "/" + journal_name
+      let selected = if operation_original is Some(original) {
+        library.open_original_local_store_database_with_custody(
+          original,
+          journal_path,
+          max_record_bytes,
+          existing=existing_only,
         )
+      } else if existing_only {
+        library.open_existing_database_with_custody(
+          journal_path, max_record_bytes,
+        )
+      } else {
+        library.open_database_with_custody(journal_path, max_record_bytes)
+      }
+      match selected {
+        Ok(value) => (value, None, None)
+        Err(failure) =>
+          return Err(
+            CleanupRequired(
+              store_open_failure(
+                Database(failure.issue()),
+                root=Some(root),
+                lock=Some(lock),
+                failed_database=Some(failure),
+              ),
+            ),
+          )
+      }
     }
   }
-  let borrowed_journal_root = combined_journal.map(value => value.1)
   let journal_root = borrowed_journal_root.unwrap_or(root)
   let owned_database = if borrowed_journal_root is None {
     Some(database)
@@ -1494,7 +1491,7 @@ fn open_store_owned_with_custody(
       ),
     )
   }
-  if combined_journal is Some(_) &&
+  if combined &&
     operation_original is Some(original) &&
     !database.matches_original_store_operation(original) {
     match database.bind_original_store_operation(original) {
@@ -1529,7 +1526,7 @@ fn open_store_owned_with_custody(
     authority_cid,
     journal_identity,
     borrowed_journal_root,
-    canonical_publication: combined_journal is Some(_),
+    canonical_publication: combined,
     publication_stamp_owner: None,
     capacity_bytes,
     max_objects,

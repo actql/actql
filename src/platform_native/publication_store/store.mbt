@@ -161,3 +161,13 @@ pub(all) struct NativePublicationCommit {
 
 ///|
 pub type NativeCommittedResult = @publication.StoredCommittedResult
+
+///|
+/// Local publication borrows the already selected Run Journal. Only a
+/// standalone Store acquires its own legacy SQLite connection.
+pub(all) enum NativePublicationStoreJournal {
+  StandaloneJournal(@sqlite.Library)
+  CombinedJournal(
+    (@sqlite.Database, @filesystem.Root, @filesystem.NativeFileOwnership),
+  )
+}

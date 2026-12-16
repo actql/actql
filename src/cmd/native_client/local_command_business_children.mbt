@@ -123,8 +123,8 @@ fn LocalCommandBusinessPreparation::open_values_work(
 }
 
 ///|
-// The fixed coordinator and the original Library select the existing Store
-// constructor. Neither failure nor missing original falls back to open_store.
+// The fixed coordinator supplies the Write scope around the already open
+// combined Journal. The Store does not open a second SQLite connection.
 fn LocalCommandBusinessPreparation::open_store(
   self : LocalCommandBusinessPreparation,
   library : @local_sqlite.Library,
@@ -145,7 +145,7 @@ fn LocalCommandBusinessPreparation::open_store(
 ///|
 fn LocalCommandPreparationOriginal::open_business_store(
   self : LocalCommandPreparationOriginal,
-  library : @local_sqlite.Library,
+  _library : @local_sqlite.Library,
   managed : String,
   run : LocalRunInstallation,
   expected_managed : @run_host.ClientLocalOriginalManagedRoot,
@@ -179,8 +179,8 @@ fn LocalCommandPreparationOriginal::open_business_store(
   )
   match
     @local_store.open_original_local_store_with_custody(
-      library,
-      original,
+      @local_store.CombinedJournal(combined),
+      Some(original),
       path,
       run.store_authority_cid,
       run.store_capacity_bytes,
@@ -189,7 +189,6 @@ fn LocalCommandPreparationOriginal::open_business_store(
       existing=true,
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       root_ownership=Some(root_ownership),
-      combined_journal=Some(combined),
       entrance=self.publication_entrance,
     ) {
     Ok(store) => {

@@ -114,7 +114,7 @@ fn LocalCommandPreparationOriginal::open_run_observation_root(
 ///|
 fn LocalCommandPreparationOriginal::open_run_observation_store(
   self : LocalCommandPreparationOriginal,
-  library : @local_sqlite.Library,
+  _library : @local_sqlite.Library,
   managed : String,
   run : LocalRunInstallation,
 ) -> @local_store.Store raise ClientStop {
@@ -171,8 +171,8 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
   }
   match
     @local_store.open_original_local_store_with_custody(
-      library,
-      bridge,
+      @local_store.CombinedJournal(combined),
+      Some(bridge),
       path,
       run.store_authority_cid,
       run.store_capacity_bytes,
@@ -181,7 +181,6 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
       existing=true,
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       root_ownership=Some(ownership),
-      combined_journal=Some(combined),
       entrance=self.publication_entrance,
     ) {
     Ok(store) => {

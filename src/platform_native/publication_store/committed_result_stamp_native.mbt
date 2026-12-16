@@ -6,6 +6,21 @@ priv struct NativePublicationStampOwner {
 }
 
 ///|
+#cfg(target="native")
+extern "C" fn publication_result_timing_count_ffi(tag : Int32) -> Unit = "actql_native_timing_count"
+
+///|
+#cfg(target="native")
+let publication_result_counter : ((Int32) -> Unit)? = Some(
+  publication_result_timing_count_ffi,
+)
+
+///|
+// Native timing is an optional diagnostic and does not fund the Read.
+#cfg(not(target="native"))
+let publication_result_counter : ((Int32) -> Unit)? = None
+
+///|
 fn native_publication_result_timing_count(tag : Int32) -> Unit {
   if publication_result_counter is Some(count) {
     count(tag)

@@ -724,8 +724,8 @@ pub fn Store::matches_original_operation(
 
 ///|
 pub fn open_original_local_store_with_custody(
-  _library : @sqlite.Library,
-  _original : @sqlite.NativeStoreOperationOriginal,
+  _journal : NativePublicationStoreJournal,
+  _original : @sqlite.NativeStoreOperationOriginal?,
   _root_path : String,
   _authority_cid : String,
   _capacity_bytes : Int64,
@@ -734,17 +734,11 @@ pub fn open_original_local_store_with_custody(
   existing~ : Bool = false,
   diagnostic_ceiling~ : Int32? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
-  combined_journal~ : (
-    @sqlite.Database,
-    @filesystem.Root,
-    @filesystem.NativeFileOwnership,
-  )? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   ignore(existing)
   ignore(diagnostic_ceiling)
   ignore(root_ownership)
-  ignore(combined_journal)
   ignore(entrance)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }

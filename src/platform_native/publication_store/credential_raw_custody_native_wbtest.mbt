@@ -77,7 +77,13 @@ test "Native raw descriptor and original rejected response survive saved ACK fai
   assert_eq(custody.confirm().unwrap().status, 401)
   store.close().unwrap() |> ignore
   let reopened = open_store_owned_with_custody(
-    sqlite, root, authority, 65536L, 8L, 65536L, true,
+    StandaloneJournal(sqlite),
+    root,
+    authority,
+    65536L,
+    8L,
+    65536L,
+    true,
   ).unwrap()
   let (grant, original_use) = raw_test_credentials()
   let restored = reopened
@@ -172,7 +178,13 @@ test "Native raw descriptor cleanup failure retains original capacity across reo
   store.allocation_failure.val = None
   store.close().unwrap() |> ignore
   let reopened = open_store_owned_with_custody(
-    sqlite, root, authority, 65536L, 8L, 65536L, true,
+    StandaloneJournal(sqlite),
+    root,
+    authority,
+    65536L,
+    8L,
+    65536L,
+    true,
   ).unwrap()
   let (grant, original_use) = raw_test_credentials()
   let restored = reopened

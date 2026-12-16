@@ -328,7 +328,7 @@ test "Native generated Content issues and reopens only under its verified Store 
   )
   assert_false(custody.matches_generated_confirmed(candidate))
   let reopened = open_store_owned_with_custody(
-    library,
+    StandaloneJournal(library),
     store_path,
     authority,
     18L,
@@ -450,7 +450,13 @@ fn native_content_physical_case_1(library : @sqlite.Library) -> Unit raise {
   assert_true(store.close().captured_content_stage("Content stage 10"))
   assert_false(custody.matches_confirmed(original))
   let reopened = open_store_owned_with_custody(
-    library, path, authority, 64L, 8L, 65536L, true,
+    StandaloneJournal(library),
+    path,
+    authority,
+    64L,
+    8L,
+    65536L,
+    true,
   ).captured_content_stage("Content stage 11")
   let restored = reopened
     .prepare_captured_content_custody(equal_candidate, holding)
@@ -916,7 +922,7 @@ test "Native unpublished generated Content retires its exact sealed file and quo
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
   assert_true(store.close().unwrap())
   let reopened = open_store_owned_with_custody(
-    library,
+    StandaloneJournal(library),
     store_path,
     authority,
     18L,

@@ -53,8 +53,6 @@ options(
     "delivery_start_native.mbt": [ "native" ],
     "delivery_terminal_native.mbt": [ "native" ],
     "committed_result_stamp_native.mbt": [ "native" ],
-    "publication_timing_native.mbt": [ "native" ],
-    "publication_timing_portable.mbt": [ "not", "native" ],
     "publication_construction_native.mbt": [ "native" ],
     "captured_content_custody_native.mbt": [ "native" ],
     "captured_content_capacity_native.mbt": [ "native" ],

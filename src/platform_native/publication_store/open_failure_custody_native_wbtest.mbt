@@ -48,7 +48,7 @@ test "publication root mismatch retains only descriptor cleanup before any datab
   let foreign = parents.private_ownership().unwrap()
   parents.close().unwrap()
   let opened = open_store_owned_with_custody(
-    library,
+    StandaloneJournal(library),
     path,
     native_payload_cid("store-open-foreign-root"),
     128L,
@@ -110,7 +110,7 @@ test "Store preparation cleanup keeps original Root and lock while database clos
   failure.retry_cleanup().unwrap()
   assert_true(failure.issue() is StateCollision)
   let restored = open_store_owned_with_custody(
-    library,
+    StandaloneJournal(library),
     path,
     native_payload_cid("store-open-pending-authority"),
     128L,
@@ -148,7 +148,7 @@ test "existing Store failed-open custody refuses missing schema without repair" 
   original.root.close().unwrap()
   let failure = match
     open_store_owned_with_custody(
-      library,
+      StandaloneJournal(library),
       path,
       authority,
       128L,
@@ -254,7 +254,7 @@ test "Native Store entrance rejects a reopened directory with different ownershi
     parent, authority, "results", store_path, owner,
   ).unwrap()
   let opened = open_store_owned_with_custody(
-    library,
+    StandaloneJournal(library),
     store_path,
     native_payload_cid("publication-entrance-foreign"),
     128L,
@@ -295,7 +295,7 @@ test "Native Store entrance hands the same held flock to the Store until close" 
     is Err(@filesystem.Lock(_)),
   )
   let store = open_store_owned_with_custody(
-    library,
+    StandaloneJournal(library),
     store_path,
     native_payload_cid("publication-entrance"),
     128L,

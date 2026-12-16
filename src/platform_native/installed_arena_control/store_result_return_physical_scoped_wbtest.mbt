@@ -478,21 +478,20 @@ fn combined_result_manifest_work(
   let authority = store_result_payload_cid("combined-manifest-authority")
   let open_store = () => {
     @store.open_original_local_store_with_custody(
-      library,
-      original,
-      path + "/store",
-      authority,
-      256L,
-      8L,
-      65536L,
-      root_ownership=Some(store_ownership),
-      combined_journal=Some(
+      @store.CombinedJournal(
         (
           database,
           journal_root,
           { device: generation.device, inode: generation.inode, },
         ),
       ),
+      Some(original),
+      path + "/store",
+      authority,
+      256L,
+      8L,
+      65536L,
+      root_ownership=Some(store_ownership),
     )
   }
   let close_journal = fn() raise {
@@ -763,8 +762,8 @@ fn store_result_return_work(
 ) -> Bool raise {
   let authority = store_result_payload_cid("formal-return-authority")
   let store = @store.open_original_local_store_with_custody(
-    library,
-    original,
+    @store.StandaloneJournal(library),
+    Some(original),
     path,
     authority,
     256L,

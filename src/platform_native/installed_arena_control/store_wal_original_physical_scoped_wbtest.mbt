@@ -184,8 +184,8 @@ fn store_wal_payload_work(
 ) -> Bool {
   let authority = "sha256:" + "1".repeat(64)
   let store = @store.open_original_local_store_with_custody(
-    library,
-    original,
+    @store.StandaloneJournal(library),
+    Some(original),
     path,
     authority,
     128L,
@@ -421,8 +421,8 @@ fn effect_source_cleanup_work(
   let token = "effect-source-cleanup"
   let authority = store_result_payload_cid(token + "-store")
   let store = @store.open_original_local_store_with_custody(
-    library,
-    original,
+    @store.StandaloneJournal(library),
+    Some(original),
     path,
     authority,
     256L,
@@ -721,8 +721,8 @@ fn store_failed_open_original_work(
     // Cleanup must keep the Database DATA alias through a second lost return.
     let failure = match
       @store.open_original_local_store_with_custody(
-        library,
-        original,
+        @store.StandaloneJournal(library),
+        Some(original),
         path,
         "sha256:" + "1".repeat(64),
         128L,
@@ -820,8 +820,8 @@ fn store_failed_open_original_work(
   } else if probe == 5 {
     let authority = "sha256:" + "1".repeat(64)
     let store = @store.open_original_local_store_with_custody(
-      library,
-      original,
+      @store.StandaloneJournal(library),
+      Some(original),
       path,
       authority,
       128L,
@@ -876,8 +876,8 @@ fn store_failed_open_original_work(
     receiver.normal_entries == normal_before
   } else {
     let store = @store.open_original_local_store_with_custody(
-      library,
-      original,
+      @store.StandaloneJournal(library),
+      Some(original),
       path,
       "sha256:" + "1".repeat(64),
       128L,
@@ -956,8 +956,8 @@ fn store_writer_return_work(
 ) -> Bool raise {
   let authority = "sha256:" + "1".repeat(64)
   let store = @store.open_original_local_store_with_custody(
-    library,
-    original,
+    @store.StandaloneJournal(library),
+    Some(original),
     path,
     authority,
     128L,
