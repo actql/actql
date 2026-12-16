@@ -17,14 +17,26 @@ fn store_open_custody_fixture(name : String) -> (@sqlite.Library, String) {
 
 ///|
 #borrow(database)
-extern "C" fn store_open_fail_close(
-  database : @sqlite.Database,
+extern "C" fn legacy_store_open_fail_close(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|
+fn store_open_fail_close(database : @sqlite.Database, failures : Int32) -> Unit {
+  legacy_store_open_fail_close(database.legacy_fixture_database(), failures)
+}
+
+///|
 #borrow(database)
-extern "C" fn store_open_drop_capacity(database : @sqlite.Database) -> Bool = "actql_native_sqlite_test_drop_capacity"
+extern "C" fn legacy_store_open_drop_capacity(
+  database : @sqlite.LegacyDatabase,
+) -> Bool = "actql_native_sqlite_test_drop_capacity"
+
+///|
+fn store_open_drop_capacity(database : @sqlite.Database) -> Bool {
+  legacy_store_open_drop_capacity(database.legacy_fixture_database())
+}
 
 ///|
 test "publication root mismatch retains only descriptor cleanup before any database access" {

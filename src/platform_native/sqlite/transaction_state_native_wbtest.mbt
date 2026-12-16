@@ -1,28 +1,28 @@
 ///|
 #borrow(database)
 extern "C" fn state_test_fail_commit(
-  database : Database,
+  database : LegacyDatabase,
   count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit"
 
 ///|
 #borrow(database)
 extern "C" fn state_test_lose_commit_reply(
-  database : Database,
+  database : LegacyDatabase,
   count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 
 ///|
 #borrow(database)
 extern "C" fn state_test_fail_rollback(
-  database : Database,
+  database : LegacyDatabase,
   count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_rollback"
 
 ///|
 #borrow(database)
 extern "C" fn state_test_fail_inspection(
-  database : Database,
+  database : LegacyDatabase,
   count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_transaction_state"
 
@@ -55,12 +55,12 @@ test "commit refusal keeps private transaction rows distinct from durable origin
   let database = library.open_database_with_custody(selected, 1024L).unwrap()
   database.begin_immediate().unwrap()
   database.insert("original", "input", b"private").unwrap() |> ignore
-  state_test_fail_commit(database, 1)
+  state_test_fail_commit(database.legacy_handle(), 1)
   let primary = match database.transaction_step(Commit) {
     Err(failure) => failure
     Ok(_) => abort("expected COMMIT refusal")
   }
-  state_test_fail_rollback(database, 1)
+  state_test_fail_rollback(database.legacy_handle(), 1)
   let cleanup = match database.transaction_step(Rollback) {
     Err(failure) => failure
     Ok(_) => abort("expected rollback refusal")
@@ -96,7 +96,7 @@ test "lost commit reply preserves fence and autocommit without proving any Run o
   let database = library.open_database_with_custody(selected, 1024L).unwrap()
   database.begin_immediate().unwrap()
   database.insert("original", "input", b"saved\x00\xff").unwrap() |> ignore
-  state_test_lose_commit_reply(database, 1)
+  state_test_lose_commit_reply(database.legacy_handle(), 1)
   let observed = database.observe_transaction_step(Commit)
   match observed.result {
     Err(failure) => {
@@ -140,7 +140,7 @@ test "confirmed COMMIT retains an unavailable state observation separately" {
   assert_true(began.result is Ok(_))
   assert_true(began.state is Some(Ok(ActiveSqliteTransaction)))
   database.insert("original", "input", b"saved").unwrap() |> ignore
-  state_test_fail_inspection(database, 1)
+  state_test_fail_inspection(database.legacy_handle(), 1)
   let committed = database.observe_transaction_step(Commit)
   assert_true(committed.result is Ok(_))
   assert_true(committed.state is Some(Err(Physical(_))))
@@ -160,7 +160,7 @@ test "failed state inspection cannot lend the original fenced connection" {
     .open_database_with_custody(path + "/state-observe.sqlite3", 1024L)
     .unwrap()
   database.fence_transactions()
-  state_test_fail_inspection(database, 2)
+  state_test_fail_inspection(database.legacy_handle(), 2)
   assert_true(database.transaction_state() is Err(Physical(_)))
   assert_true(database.prepare_lookup_read() is Err(Physical(_)))
   assert_true(database.transaction_state() is Ok(NoActiveSqliteTransaction))
@@ -201,7 +201,7 @@ test "real SQLite BEGIN BUSY keeps its code and no candidate transaction" {
 ///|
 #borrow(database)
 extern "C" fn state_test_stage_deferred_constraint(
-  database : Database,
+  database : LegacyDatabase,
 ) -> Int32 = "actql_native_sqlite_test_stage_deferred_constraint"
 
 ///|
@@ -214,7 +214,7 @@ test "real deferred COMMIT rejection preserves the extended code across rollback
     .unwrap()
   database.begin_immediate().unwrap()
   database.insert("original", "input", b"private").unwrap() |> ignore
-  assert_eq(state_test_stage_deferred_constraint(database), 0)
+  assert_eq(state_test_stage_deferred_constraint(database.legacy_handle()), 0)
   let primary = match database.transaction_step(Commit) {
     Err(failure) => failure
     Ok(_) => abort("expected a real deferred constraint refusal")

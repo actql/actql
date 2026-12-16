@@ -267,10 +267,6 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     ) {
     return Err(InvalidInput)
   }
-  let library = match original.host.borrow_local_host_sqlite(original.pair) {
-    Err(issue) => return Err(OriginalResources(issue))
-    Ok(value) => value
-  }
   let canonical = self.session.canonical_journal is Some(_)
   let (file, selection, custody_cid) = match
     original.stage(@arena.HostRead, fn() {
@@ -359,48 +355,19 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     match
       original.stage(@arena.HostSqlite, fn() {
         let opening : Result[@sqlite.Database, NativeLocalAdoptionIssue] = if canonical {
-          let shared_wal_bytes = match
-            original.host.select_local_host_journal_shared_wal(original.pair) {
-            Ok(value) => value
-            Err(issue) => return Err(OriginalResources(issue))
-          }
-          match
-            library.open_owned_shared_journal_with_custody(
-              database_path,
-              ownership,
-              @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
-              shared_wal_bytes,
-              existing=!first,
-            ) {
-            Ok(database) => Ok(database)
-            Err(failure) => {
-              self.opening_physical_failure = Some(failure)
-              Err(Physical(failure.issue()))
-            }
-          }
-        } else if self.command_preparation_journal {
-          let selected = if first {
-            library.initialize_owned_journal_database_with_custody(
-              database_path, ownership, 131072L,
-            )
-          } else {
-            library.open_existing_journal_database_with_custody(
-              database_path, 131072L,
-            )
-          }
-          match selected {
-            Ok(database) => Ok(database)
-            Err(failure) => {
-              self.opening_physical_failure = Some(failure)
-              Err(Physical(failure.issue()))
-            }
-          }
+          open_pinned_local_journal(
+            database_path,
+            first,
+            @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+          ).map_err(issue => Physical(issue))
         } else {
-          (if first {
-            library.initialize_owned_database(database_path, ownership, 131072L)
-          } else {
-            library.open_existing_database(database_path, 131072L)
-          }).map_err(issue => Physical(issue))
+          match original.host.borrow_local_host_sqlite(original.pair) {
+            Ok(library) =>
+              self.open_legacy_journal_database(
+                library, database_path, ownership, first,
+              )
+            Err(issue) => Err(OriginalResources(issue))
+          }
         }
         match opening {
           Err(issue) => Err(issue)
@@ -733,4 +700,38 @@ fn NativeLocalJournalOriginalResources::close_unopened_session(
     },
     cleanup=true,
   )
+}
+
+///|
+fn NativeLocalJournalCapture::open_legacy_journal_database(
+  self : NativeLocalJournalCapture,
+  library : @sqlite.Library,
+  database_path : String,
+  ownership : @filesystem.NativeFileOwnership,
+  first : Bool,
+) -> Result[@sqlite.Database, NativeLocalAdoptionIssue] {
+  if self.command_preparation_journal {
+    let selected = if first {
+      library.initialize_owned_journal_database_with_custody(
+        database_path, ownership, 131072L,
+      )
+    } else {
+      library.open_existing_journal_database_with_custody(
+        database_path, 131072L,
+      )
+    }
+    match selected {
+      Ok(database) => Ok(database)
+      Err(failure) => {
+        self.opening_physical_failure = Some(failure)
+        Err(Physical(failure.issue()))
+      }
+    }
+  } else {
+    (if first {
+      library.initialize_owned_database(database_path, ownership, 131072L)
+    } else {
+      library.open_existing_database(database_path, 131072L)
+    }).map_err(issue => Physical(issue))
+  }
 }

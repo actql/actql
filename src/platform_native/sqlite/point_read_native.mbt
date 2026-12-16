@@ -5,6 +5,17 @@ fn Database::read_point(
   key : String,
   read : @batch.PointRead,
 ) -> Result[NativeJournalHeader, NativeSqliteIssue] {
+  if self is Pinned(journal) {
+    guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
+      return Err(InvalidName)
+    }
+    return journal
+      .observe_header(@host.ReadKey({ namespace_name: scope, key, }))
+      .map(header => {
+        revision: header.revision,
+        body_bytes: header.body_bytes,
+      })
+  }
   let scope_bytes = @utf8.encode(scope)
   let key_bytes = @utf8.encode(key)
   guard valid_name(scope_bytes) && valid_name(key_bytes) else {
@@ -18,10 +29,10 @@ fn Database::read_point(
     }
     let header = self.cursor_header(0, metadata_only)
     let storage_is_blob = read is @batch.PointBody(_) ||
-      cursor_integer_ffi(self, 2) == 1L
+      cursor_integer_ffi(self.legacy_handle(), 2) == 1L
     match
       read.validate_row(
-        cursor_body_limit_ffi(self),
+        cursor_body_limit_ffi(self.legacy_handle()),
         header.revision,
         header.body_bytes,
         storage_is_blob,
@@ -35,7 +46,12 @@ fn Database::read_point(
       Err(@batch.PointBodyTooLarge) => return Err(BodyTooLarge)
     }
     if !metadata_only {
-      let code = cursor_copy_ffi(self, -1, 1, header.body_bytes.to_int())
+      let code = cursor_copy_ffi(
+        self.legacy_handle(),
+        -1,
+        1,
+        header.body_bytes.to_int(),
+      )
       if code != 0 {
         return Err(operation_issue(self, code))
       }
@@ -51,11 +67,24 @@ fn Database::read_point_value(
   key : String,
   read : @batch.PointRead,
 ) -> Result[NativeJournalValue, NativeSqliteIssue] {
+  if self is Pinned(journal) {
+    guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
+      return Err(InvalidName)
+    }
+    let target = @host.ReadKey({ namespace_name: scope, key, })
+    let observed = match read {
+      @batch.PointBody(limit) => journal.read_body(target, limit)
+      @batch.PointOriginal(revision, body_bytes) =>
+        journal.read_original(target, { key, revision, body_bytes, })
+      _ => Err(Physical("journal copy requires a body selection"))
+    }
+    return observed.map(row => { revision: row.revision, body: row.body, })
+  }
   self
   .read_point(scope, key, read)
   .map(header => {
     revision: header.revision,
-    body: database_result_body_ffi(self),
+    body: database_result_body_ffi(self.legacy_handle()),
   })
 }
 

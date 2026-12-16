@@ -13,16 +13,21 @@ import {
 // Types and methods
 type LocalJournalSqlite
 pub fn LocalJournalSqlite::capacity_usage(Self, String) -> Result[@run_publication_host.ClientJournalPhysicalCapacity, LocalJournalSqliteIssue]
+pub fn LocalJournalSqlite::claim_ordinal(Self, @run_publication_host.ClientJournalPhysicalKey, Int64) -> Result[(Int64, Bool), LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::close(Self) -> Unit
+pub fn LocalJournalSqlite::database_usage(Self) -> Result[(Int64, Int64, Int64), LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::find_run_definition_key(Self, String) -> Result[String?, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::grow_capacity(Self, @run_publication_host.ClientJournalPhysicalCapacityScope, @run_publication_host.ClientJournalPhysicalKey, @run_publication_host.ClientJournalPhysicalCapacity, @run_publication_host.ClientJournalPhysicalCapacity, @run_publication_host.ClientJournalPhysicalCapacity, Int64) -> Result[Unit, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::initialize_combined_catalog(Self) -> Result[Unit, LocalJournalSqliteIssue]
+pub fn LocalJournalSqlite::lookup_claim_ordinal(Self, @run_publication_host.ClientJournalPhysicalKey) -> Result[Int64?, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::match_exact_rows(Self, FixedArray[@run_publication_host.ClientJournalPhysicalExactRow]) -> Result[Bool, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::mutate_record(Self, @sqlite_journal_batch.RecordMutation, @run_publication_host.ClientJournalPhysicalKey, Bytes, Int64) -> Result[Int64, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::observe_combined_catalog(Self) -> Result[Int64, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::observe_data_version(Self) -> Result[UInt32, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::observe_evidence_usage(Self, String, @run_publication_host.ClientJournalPhysicalInventory) -> Result[@run_publication_host.ClientJournalPhysicalInventory, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::observe_header(Self, @run_publication_host.ClientJournalPhysicalReadTarget) -> Result[@run_publication_host.ClientJournalPhysicalHeader?, LocalJournalSqliteIssue]
+pub fn LocalJournalSqlite::observe_publication_evidence_usage(Self, String, @run_publication_host.ClientJournalPhysicalInventory) -> Result[@run_publication_host.ClientJournalPhysicalInventory, LocalJournalSqliteIssue]
+pub fn LocalJournalSqlite::observe_schema(Self, @run_publication_host.ClientJournalPhysicalSchema) -> Result[Int32, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::open(String, Bool, Int32) -> Result[Self, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::read_body_batch(Self, @run_publication_host.ClientJournalPhysicalBodyBatch) -> Result[@run_publication_host.ClientJournalPhysicalBodyBatchResult[LocalJournalSqliteIssue], LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::read_capacity(Self, @run_publication_host.ClientJournalPhysicalKey) -> Result[@run_publication_host.ClientJournalPhysicalCapacity?, LocalJournalSqliteIssue]
@@ -31,6 +36,8 @@ pub fn LocalJournalSqlite::read_row(Self, @run_publication_host.ClientJournalPhy
 pub fn LocalJournalSqlite::release_exact_capacity(Self, @run_publication_host.ClientJournalPhysicalKey, @run_publication_host.ClientJournalPhysicalCapacity) -> Result[Bool, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::reserve_capacity(Self, @run_publication_host.ClientJournalPhysicalKey, @run_publication_host.ClientJournalPhysicalCapacity, @run_publication_host.ClientJournalPhysicalCapacity, Int64) -> Result[Bool, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::stage_run_mutations(Self, FixedArray[@run_publication_host.ClientJournalPhysicalExactRow], FixedArray[@run_publication_host.ClientJournalPhysicalMutation], Int64) -> Result[Unit, LocalJournalSqliteIssue]
+pub fn LocalJournalSqlite::submitted_name_census(Self) -> Result[Int64, LocalJournalSqliteIssue]
+pub fn LocalJournalSqlite::transaction_active(Self) -> Result[Bool, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::transaction_step(Self, @run_publication_host.ClientJournalPhysicalTransactionStep) -> @run_publication_host.ClientJournalPhysicalTransactionObservation[LocalJournalSqliteIssue]
 
 pub(all) enum LocalJournalSqliteIssue {

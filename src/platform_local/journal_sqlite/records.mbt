@@ -111,16 +111,47 @@ pub fn LocalJournalSqlite::read_row(
   target : @host.ClientJournalPhysicalReadTarget,
   max_body_bytes : Int64,
 ) -> Result[@host.ClientJournalPhysicalRow?, LocalJournalSqliteIssue] {
-  self
-  .observe_header(target)
-  .bind(header => {
-    match header {
-      None => Ok(None)
-      Some(original) if original.body_bytes <= max_body_bytes =>
-        self.read_exact_body(target, original).map(row => Some(row))
-      Some(_) => Err(BodyTooLarge)
-    }
-  })
+  let (key, sql) = match target {
+    @host.ReadKey(key) => (key, @batch.bounded_point_row_sql())
+    @host.ReadAfter(key) => (key, @batch.bounded_scan_row_sql())
+  }
+  self.with_statement(
+    sql,
+    [
+      journal_text(key.namespace_name),
+      journal_text(key.key),
+      @sqlite.Int64(max_body_bytes),
+    ],
+    statement => {
+      match self.step_row(statement) {
+        Ok(false) => return Ok(None)
+        Err(issue) => return Err(issue)
+        Ok(true) => ()
+      }
+      guard statement.column(0) is @sqlite.Text(raw_key) &&
+        raw_key.length() > 0 &&
+        raw_key.length() <= 512 &&
+        statement.column(1) is @sqlite.Int64(revision) &&
+        revision >= 0L &&
+        statement.column(2) is @sqlite.Int64(body_bytes) &&
+        body_bytes >= 0L &&
+        body_bytes <= 2147483647L &&
+        statement.column(3) is @sqlite.Int64(1L) else {
+        return Err(RowUnavailable)
+      }
+      if body_bytes > max_body_bytes {
+        return Err(BodyTooLarge)
+      }
+      guard statement.column(4) is @sqlite.Blob(body) &&
+        body.length().to_int64() == body_bytes else {
+        return Err(RowUnavailable)
+      }
+      let name = @utf8.decode(raw_key[:]) catch {
+        _ => return Err(RowUnavailable)
+      }
+      Ok(Some({ key: name, revision, body, }))
+    },
+  )
 }
 
 ///|

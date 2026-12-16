@@ -2,6 +2,8 @@ supported_targets = "native"
 
 import {
   "actql/actql/capacity_arithmetic" @arithmetic,
+  "actql/actql/platform_local/journal_sqlite" @pinned,
+  "actql/actql/sqlite_journal_batch" @batch,
   "actql/actql/effect_program_binding" @effect_binding,
   "actql/actql/platform_native/installed_arena_control" @arena,
   "actql/actql/platform_native/host_bootstrap" @bootstrap,

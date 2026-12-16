@@ -536,10 +536,18 @@ test "initial stamp cleanup waits for exact consumer release and returns its ori
 
 ///|
 #borrow(database)
-extern "C" fn initial_catalog_lookup_fault(
-  database : @sqlite.Database,
+extern "C" fn legacy_initial_catalog_lookup_fault(
+  database : @sqlite.LegacyDatabase,
   kind : Int32,
 ) -> Unit = "actql_native_sqlite_test_lookup_fault"
+
+///|
+fn initial_catalog_lookup_fault(
+  database : @sqlite.Database,
+  kind : Int32,
+) -> Unit {
+  legacy_initial_catalog_lookup_fault(database.legacy_fixture_database(), kind)
+}
 
 ///|
 test "lost exact cleanup commit reply retains the same nominal operation and reservation" {

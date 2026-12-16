@@ -227,10 +227,18 @@ test "one signing operation refuses expiry revocation foreign scope and autocomm
 
 ///|
 #borrow(db)
-extern "C" fn signing_claim_lose_commit_reply(
-  db : @sqlite.Database,
+extern "C" fn legacy_signing_claim_lose_commit_reply(
+  db : @sqlite.LegacyDatabase,
   count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
+
+///|
+fn signing_claim_lose_commit_reply(
+  db : @sqlite.Database,
+  count : Int32,
+) -> Unit {
+  legacy_signing_claim_lose_commit_reply(db.legacy_fixture_database(), count)
+}
 
 ///|
 test "one signing operation lost commit ACK reopens history without another claim or new use" {

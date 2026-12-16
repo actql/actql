@@ -31,10 +31,21 @@ extern "C" fn store_wal_prepare_original(
 
 ///|
 #borrow(database, receiver)
-extern "C" fn store_wal_matches_original_receiver(
-  database : @sqlite.Database,
+extern "C" fn legacy_store_wal_matches_original_receiver(
+  database : @sqlite.LegacyDatabase,
   receiver : StoreWalReceiver,
 ) -> Bool = "actql_native_sqlite_database_matches_store_receiver"
+
+///|
+fn store_wal_matches_original_receiver(
+  database : @sqlite.Database,
+  receiver : StoreWalReceiver,
+) -> Bool {
+  legacy_store_wal_matches_original_receiver(
+    database.legacy_fixture_database(),
+    receiver,
+  )
+}
 
 ///|
 fn store_wal_entered(receiver : StoreWalReceiver) -> Bool {

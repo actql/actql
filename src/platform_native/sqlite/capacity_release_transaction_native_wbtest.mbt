@@ -201,7 +201,7 @@ test "fenced caller transaction refuses capacity changes but retains original ro
 ///|
 #borrow(database)
 extern "C" fn capacity_test_finish_fault(
-  database : Database,
+  database : LegacyDatabase,
   commit_fault : Int32,
   rollback_fault : Int32,
 ) -> Unit = "actql_native_sqlite_test_capacity_finish_fault"
@@ -216,7 +216,7 @@ test "capacity COMMIT preserves the actual extended code across failed rollback"
     .unwrap()
 
   // Stage a deferred foreign key violation, then fail the original rollback.
-  capacity_test_finish_fault(database, 3, 1)
+  capacity_test_finish_fault(database.legacy_handle(), 3, 1)
   guard database.reserve_capacity("original", "input", 8L, 1L, 64L, 2L)
     is Err(Physical(primary)) else {
     abort("the unconfirmed capacity change cannot return an ACK")
@@ -257,7 +257,7 @@ test "capacity release loses the reply after real COMMIT and cannot return false
   assert_true(
     database.reserve_capacity("original", "other", 3L, 1L, 64L, 2L).unwrap(),
   )
-  capacity_test_finish_fault(database, 2, 0)
+  capacity_test_finish_fault(database.legacy_handle(), 2, 0)
   guard database.release_capacity("original", "held", 8L, 1L)
     is Err(Physical(primary)) else {
     abort("the release cannot acknowledge a lost reply")
@@ -291,7 +291,7 @@ test "ordinal capacity exhaustion preserves the primary when cleanup is unconfir
   assert_true(
     database.claim_ordinal_action("original", "first", 1L) is Ok(Fresh(1L)),
   )
-  capacity_test_finish_fault(database, 0, 1)
+  capacity_test_finish_fault(database.legacy_handle(), 0, 1)
   guard database.claim_ordinal_action("original", "second", 1L)
     is Err(Physical(primary)) else {
     abort("the unconfirmed rollback cannot return an ordinary capacity denial")
@@ -313,7 +313,7 @@ test "ordinal capacity exhaustion preserves the primary when cleanup is unconfir
 
 ///|
 #borrow(database)
-extern "C" fn capacity_test_refuse_insert(database : Database) -> Int32 = "actql_native_sqlite_test_refuse_capacity_insert"
+extern "C" fn capacity_test_refuse_insert(database : LegacyDatabase) -> Int32 = "actql_native_sqlite_test_refuse_capacity_insert"
 
 ///|
 test "real capacity body refusal keeps its whole SQLite reason after failed rollback" {
@@ -324,8 +324,8 @@ test "real capacity body refusal keeps its whole SQLite reason after failed roll
     let library = load_library(sqlite, diagnostic_ceiling=Some(ceiling)).unwrap()
     let selected = path + "/capacity-trigger-\{ceiling}.sqlite3"
     let database = library.open_database_with_custody(selected, 64L).unwrap()
-    assert_eq(capacity_test_refuse_insert(database), 0)
-    capacity_test_finish_fault(database, 0, 1)
+    assert_eq(capacity_test_refuse_insert(database.legacy_handle()), 0)
+    capacity_test_finish_fault(database.legacy_handle(), 0, 1)
     guard database.reserve_capacity("original", "input", 8L, 1L, 64L, 2L)
       is Err(Physical(primary)) else {
       abort("original capacity statement refusal lost")

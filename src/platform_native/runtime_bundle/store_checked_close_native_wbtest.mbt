@@ -1,15 +1,31 @@
 ///|
 #borrow(database)
-extern "C" fn bundle_close_fail_database(
-  database : @sqlite.Database,
+extern "C" fn legacy_bundle_close_fail_database(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|
-#borrow(database)
-extern "C" fn bundle_close_database_attempts(
+fn bundle_close_fail_database(
   database : @sqlite.Database,
+  failures : Int32,
+) -> Unit {
+  legacy_bundle_close_fail_database(
+    database.legacy_fixture_database(),
+    failures,
+  )
+}
+
+///|
+#borrow(database)
+extern "C" fn legacy_bundle_close_database_attempts(
+  database : @sqlite.LegacyDatabase,
 ) -> Int32 = "actql_native_sqlite_test_checked_close_count"
+
+///|
+fn bundle_close_database_attempts(database : @sqlite.Database) -> Int32 {
+  legacy_bundle_close_database_attempts(database.legacy_fixture_database())
+}
 
 ///|
 #borrow(lock)

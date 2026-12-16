@@ -6,9 +6,17 @@ pub const BATCH_SLOTS : Int32 = 32
 
 pub const EXACT_BINDINGS_PER_ROW : Int32 = 4
 
+pub const LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT : Int32 = 4096
+
 pub const NATIVE_BUSY_TIMEOUT_MS : Int32 = 5000
 
 pub const PUBLICATION_INDEX_NAMESPACE : String = "public_index"
+
+pub const READ_JOURNAL_EVIDENCE_FOR_REQUEST : String = "SELECT length(body) FROM main.actql_records INDEXED BY actql_client_read_evidence_request WHERE namespace = 'client_local_read_evidence' AND (CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END) = ?1 COLLATE BINARY LIMIT ?2"
+
+pub const READ_JOURNAL_EVIDENCE_FOR_SCOPE : String = "SELECT length(body) FROM main.actql_records INDEXED BY actql_publication_read_evidence_scope WHERE namespace = 'client_local_read_evidence' AND (json_extract((CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END), '$.logical_request_scope_cid')) = ?1 COLLATE BINARY LIMIT ?2"
+
+pub const READ_RUN_DEFINITION_OWNER : String = "SELECT record_key, revision, length(body) FROM main.actql_records INDEXED BY actql_client_run_definition_unique WHERE namespace = 'client_runs' AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.run_definition_cid') = ?1"
 
 pub const SQLITE_DELETE_CAPACITY_USAGE : String = "DELETE FROM main.actql_capacity_usage WHERE namespace = ?1 AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4"
 
@@ -33,6 +41,10 @@ pub const SQLITE_REPLACE_RESERVATION : String = "UPDATE main.actql_capacity SET 
 pub const SQLITE_REPLACE_STORE_USAGE : String = "UPDATE main.actql_store_usage SET reservations = ?5, records = ?6, payload_bytes = ?7 WHERE singleton = ?1 AND reservations = ?2 AND records IS ?3 AND payload_bytes IS ?4"
 
 pub const SUBMISSION_NAMES_NAMESPACE : String = "client_submission_names"
+
+pub fn bounded_point_row_sql() -> String
+
+pub fn bounded_scan_row_sql() -> String
 
 pub fn buffered_point_copy_sql(Bool) -> String
 

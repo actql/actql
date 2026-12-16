@@ -503,18 +503,37 @@ test "Native named current deny and foreign physical authority leave original ro
 
 ///|
 #borrow(database)
-extern "C" fn named_test_scan_refusal(
-  database : @sqlite.Database,
+extern "C" fn legacy_named_test_scan_refusal(
+  database : @sqlite.LegacyDatabase,
   refuse : Bool,
 ) -> Unit = "actql_native_client_test_submission_name_scan_refusal"
 
 ///|
-#borrow(database)
-extern "C" fn named_test_drop_trigger(database : @sqlite.Database) -> Bool = "actql_native_client_test_submission_name_drop_trigger"
+fn named_test_scan_refusal(database : @sqlite.Database, refuse : Bool) -> Unit {
+  legacy_named_test_scan_refusal(database.legacy_fixture_database(), refuse)
+}
 
 ///|
 #borrow(database)
-extern "C" fn named_test_replace_trigger(database : @sqlite.Database) -> Bool = "actql_native_client_test_submission_name_replace_trigger"
+extern "C" fn legacy_named_test_drop_trigger(
+  database : @sqlite.LegacyDatabase,
+) -> Bool = "actql_native_client_test_submission_name_drop_trigger"
+
+///|
+fn named_test_drop_trigger(database : @sqlite.Database) -> Bool {
+  legacy_named_test_drop_trigger(database.legacy_fixture_database())
+}
+
+///|
+#borrow(database)
+extern "C" fn legacy_named_test_replace_trigger(
+  database : @sqlite.LegacyDatabase,
+) -> Bool = "actql_native_client_test_submission_name_replace_trigger"
+
+///|
+fn named_test_replace_trigger(database : @sqlite.Database) -> Bool {
+  legacy_named_test_replace_trigger(database.legacy_fixture_database())
+}
 
 ///|
 test "Native ordinary named lookup has no name-wide scan while startup retains the full audit" {

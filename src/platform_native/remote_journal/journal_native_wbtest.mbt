@@ -22,14 +22,32 @@ extern "C" fn test_file_bytes(path : Bytes, length : Int32) -> Bytes = "actql_na
 
 ///|
 #borrow(database)
-extern "C" fn test_fail_inspection_close(
-  database : @sqlite.Database,
+extern "C" fn legacy_test_fail_inspection_close(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|
+fn test_fail_inspection_close(
+  database : @sqlite.Database,
+  failures : Int32,
+) -> Unit {
+  legacy_test_fail_inspection_close(
+    database.legacy_fixture_database(),
+    failures,
+  )
+}
+
+///|
 #borrow(database)
-extern "C" fn test_checked_close_count(database : @sqlite.Database) -> Int32 = "actql_native_sqlite_test_checked_close_count"
+extern "C" fn legacy_test_checked_close_count(
+  database : @sqlite.LegacyDatabase,
+) -> Int32 = "actql_native_sqlite_test_checked_close_count"
+
+///|
+fn test_checked_close_count(database : @sqlite.Database) -> Int32 {
+  legacy_test_checked_close_count(database.legacy_fixture_database())
+}
 
 ///|
 fn test_source_bytes(path : String) -> Array[Bytes] {
@@ -1608,10 +1626,18 @@ test "native cancellation persistence failure rolls back the startable admission
 
 ///|
 #borrow(database)
-extern "C" fn test_fail_cancel_commit(
-  database : @sqlite.Database,
+extern "C" fn legacy_test_fail_cancel_commit(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit"
+
+///|
+fn test_fail_cancel_commit(
+  database : @sqlite.Database,
+  failures : Int32,
+) -> Unit {
+  legacy_test_fail_cancel_commit(database.legacy_fixture_database(), failures)
+}
 
 ///|
 test "native cancellation commit failure keeps responsibility retryable" {
@@ -1663,10 +1689,21 @@ test "native cancellation commit failure keeps responsibility retryable" {
 
 ///|
 #borrow(database)
-extern "C" fn test_fail_cancel_commit_reply(
-  database : @sqlite.Database,
+extern "C" fn legacy_test_fail_cancel_commit_reply(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
+
+///|
+fn test_fail_cancel_commit_reply(
+  database : @sqlite.Database,
+  failures : Int32,
+) -> Unit {
+  legacy_test_fail_cancel_commit_reply(
+    database.legacy_fixture_database(),
+    failures,
+  )
+}
 
 ///|
 test "native cancellation lost commit reply reuses its terminal record" {
@@ -1786,10 +1823,21 @@ test "native cancellation preserves completed execution and rejects stale bindin
 
 ///|
 #borrow(database)
-extern "C" fn fail_original_site_rollback(
-  database : @sqlite.Database,
+extern "C" fn legacy_fail_original_site_rollback(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_rollback"
+
+///|
+fn fail_original_site_rollback(
+  database : @sqlite.Database,
+  failures : Int32,
+) -> Unit {
+  legacy_fail_original_site_rollback(
+    database.legacy_fixture_database(),
+    failures,
+  )
+}
 
 ///|
 test "Native Site normal lookup and duplicate acceptance refuse a private uncertain row" {

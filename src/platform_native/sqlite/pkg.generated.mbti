@@ -3,12 +3,11 @@ package "actql/actql/platform_native/sqlite"
 
 import {
   "actql/actql/platform_native/filesystem",
+  "actql/actql/run_publication_host",
   "actql/actql/sqlite_journal_batch",
 }
 
 // Values
-pub fn configure_selected_journal_profile(Bool, (Bytes, Bytes) -> Bool, (Bytes) -> Bool) -> Bool
-
 pub fn command_domain_necessary_bytes(Int64, Int64) -> Int64?
 
 pub fn configure_selected_journal_profile(Bool, (Bytes, Bytes) -> Bool, (Bytes) -> Bool) -> Bool
@@ -140,6 +139,33 @@ pub(all) struct NativeJournalHeader {
 pub(all) struct NativeJournalValue {
   revision : Int64
   body : Bytes
+}
+
+pub(all) struct NativeLocalJournalConnection {
+  close : () -> Unit
+  catalog_initialize : () -> Result[Unit, NativeSqliteIssue]
+  catalog_read : () -> Result[Int64, NativeSqliteIssue]
+  data_version : () -> Result[UInt32, NativeSqliteIssue]
+  match_exact_rows : (FixedArray[@run_publication_host.ClientJournalPhysicalExactRow]) -> Result[Bool, NativeSqliteIssue]
+  transaction_active : () -> Result[Bool, NativeSqliteIssue]
+  transaction_step : (@run_publication_host.ClientJournalPhysicalTransactionStep) -> @run_publication_host.ClientJournalPhysicalTransactionObservation[NativeSqliteIssue]
+  observe_header : (@run_publication_host.ClientJournalPhysicalReadTarget) -> Result[@run_publication_host.ClientJournalPhysicalHeader?, NativeSqliteIssue]
+  read_row : (@run_publication_host.ClientJournalPhysicalReadTarget, Int64) -> Result[@run_publication_host.ClientJournalPhysicalRow?, NativeSqliteIssue]
+  read_exact_body : (@run_publication_host.ClientJournalPhysicalReadTarget, @run_publication_host.ClientJournalPhysicalHeader) -> Result[@run_publication_host.ClientJournalPhysicalRow, NativeSqliteIssue]
+  mutate_record : (@sqlite_journal_batch.RecordMutation, @run_publication_host.ClientJournalPhysicalKey, Bytes, Int64) -> Result[Int64, NativeSqliteIssue]
+  read_capacity : (@run_publication_host.ClientJournalPhysicalKey) -> Result[@run_publication_host.ClientJournalPhysicalCapacity?, NativeSqliteIssue]
+  capacity_usage : (String) -> Result[@run_publication_host.ClientJournalPhysicalCapacity, NativeSqliteIssue]
+  reserve_capacity : (@run_publication_host.ClientJournalPhysicalKey, @run_publication_host.ClientJournalPhysicalCapacity, @run_publication_host.ClientJournalPhysicalCapacity) -> Result[Bool, NativeSqliteIssue]
+  release_capacity : (@run_publication_host.ClientJournalPhysicalKey, @run_publication_host.ClientJournalPhysicalCapacity) -> Result[Bool, NativeSqliteIssue]
+  grow_capacity : (@run_publication_host.ClientJournalPhysicalCapacityScope, @run_publication_host.ClientJournalPhysicalKey, @run_publication_host.ClientJournalPhysicalCapacity, @run_publication_host.ClientJournalPhysicalCapacity, @run_publication_host.ClientJournalPhysicalCapacity) -> Result[Unit, NativeSqliteIssue]
+  read_body_batch : (@run_publication_host.ClientJournalPhysicalBodyBatch) -> Result[@run_publication_host.ClientJournalPhysicalBodyBatchResult[NativeSqliteIssue], NativeSqliteIssue]
+  find_run_definition_key : (String) -> Result[String?, NativeSqliteIssue]
+  observe_evidence_usage : (Bool, String, @run_publication_host.ClientJournalPhysicalInventory) -> Result[@run_publication_host.ClientJournalPhysicalInventory, NativeSqliteIssue]
+  observe_schema : (@run_publication_host.ClientJournalPhysicalSchema) -> Result[Int32, NativeSqliteIssue]
+  submitted_name_census : () -> Result[Int64, NativeSqliteIssue]
+  lookup_claim_ordinal : (@run_publication_host.ClientJournalPhysicalKey) -> Result[Int64?, NativeSqliteIssue]
+  claim_ordinal : (@run_publication_host.ClientJournalPhysicalKey, Int64) -> Result[(Int64, Bool), NativeSqliteIssue]
+  database_usage : () -> Result[NativeDatabaseUsage, NativeSqliteIssue]
 }
 
 type NativeLookupRead

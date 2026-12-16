@@ -212,7 +212,8 @@ export async function produceNativeCliLinuxLocal(options: Options, {execute = ex
         encoding: 'utf8', timeout: 15000, maxBuffer: 65536}).trim()), plan.clang, 'Native must resolve the selected real clang');
     }
     execute(step.command, step.args, {cwd: sourceRoot, env: {...environment,
-      ...(step.phase === 'artifact' ? {C_INCLUDE_PATH: plan.directories.include} : {})},
+      ...(step.phase === 'artifact' ? {C_INCLUDE_PATH: plan.directories.include,
+        ACTQL_NATIVE_CLI_SQLITE_ARCHIVE: plan.sqliteArchive} : {})},
     timeout: step.timeoutMs, stdio: 'inherit'});
   }
   clean(); verifyInputs();

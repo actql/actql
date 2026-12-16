@@ -1,6 +1,6 @@
 ///|
 #borrow(database)
-extern "C" fn scan_test_refusal_ffi(database : Database) -> Bool = "actql_native_sqlite_record_cursor_test_refusal"
+extern "C" fn scan_test_refusal_ffi(database : LegacyDatabase) -> Bool = "actql_native_sqlite_record_cursor_test_refusal"
 
 ///|
 fn Database::scan_row(
@@ -19,16 +19,16 @@ fn Database::scan_row(
     Err(issue) => return Err(issue)
   }
   let observe = selection.observes_only()
-  let key_bytes = cursor_extent_ffi(self, 0)
+  let key_bytes = cursor_extent_ffi(self.legacy_handle(), 0)
   let header = self.cursor_header(1, observe)
   match
     selection.validate_row(
-      cursor_body_limit_ffi(self),
+      cursor_body_limit_ffi(self.legacy_handle()),
       key_bytes,
       header.revision,
       header.body_bytes,
-      cursor_integer_ffi(self, 3) == 1L,
-      expected_key is None || cursor_integer_ffi(self, 4) == 1L,
+      cursor_integer_ffi(self.legacy_handle(), 3) == 1L,
+      expected_key is None || cursor_integer_ffi(self.legacy_handle(), 4) == 1L,
     ) {
     Ok(_) => ()
     Err(@batch.InvalidScanRecord) =>
@@ -37,7 +37,7 @@ fn Database::scan_row(
     Err(@batch.ScanBodyTooLarge) => return Err(BodyTooLarge)
   }
   let code = cursor_copy_ffi(
-    self,
+    self.legacy_handle(),
     key_bytes,
     2,
     if observe {
@@ -61,6 +61,15 @@ fn Database::scan_record(
   expected_key : String?,
   scan : @batch.Scan,
 ) -> Result[(String, NativeJournalHeader), NativeSqliteIssue] {
+  if self is Pinned(journal) {
+    let original = journal.observe_scan_header(scope, after_key)
+    return original.map(header => {
+      (
+        header.key,
+        { revision: header.revision, body_bytes: header.body_bytes, },
+      )
+    })
+  }
   let namespace_name = @utf8.encode(scope)
   let after = @utf8.encode(after_key)
   let expected_key = expected_key.map(key => @utf8.encode(key))
@@ -71,8 +80,8 @@ fn Database::scan_record(
     return Err(InvalidName)
   }
   if scope == @batch.SUBMISSION_NAMES_NAMESPACE &&
-    database_ready_ffi(self) &&
-    scan_test_refusal_ffi(self) {
+    database_ready_ffi(self.legacy_handle()) &&
+    scan_test_refusal_ffi(self.legacy_handle()) {
     return Err(operation_issue(self, -1))
   }
   let header = match
@@ -82,7 +91,7 @@ fn Database::scan_record(
     Ok(header) => header
     Err(issue) => return Err(issue)
   }
-  let key = @utf8.decode(database_result_key_ffi(self)) catch {
+  let key = @utf8.decode(database_result_key_ffi(self.legacy_handle())) catch {
     _ => return Err(Physical("invalid stored journal key"))
   }
   Ok((key, header))
@@ -96,11 +105,37 @@ fn Database::scan_entry(
   expected_key : String?,
   scan : @batch.Scan,
 ) -> Result[NativeJournalEntry, NativeSqliteIssue] {
+  if self is Pinned(journal) {
+    guard valid_name(@utf8.encode(scope)) &&
+      @utf8.encode(after_key).length() <= 512 else {
+      return Err(InvalidName)
+    }
+    let target = @host.ReadAfter({ namespace_name: scope, key: after_key, })
+    let observed = match scan {
+      @batch.Read(limit) => journal.read_body(target, limit)
+      @batch.CopyOriginal(revision, body_bytes) =>
+        match expected_key {
+          Some(key) if valid_name(@utf8.encode(key)) =>
+            journal.read_original(target, { key, revision, body_bytes, })
+          _ => Err(InvalidName)
+        }
+      @batch.Observe => Err(Physical("scanned copy requires a body selection"))
+    }
+    return observed.map(row => {
+      key: row.key,
+      revision: row.revision,
+      body: row.body,
+    })
+  }
   self
   .scan_record(scope, after_key, expected_key, scan)
   .map(selected => {
     let (key, header) = selected
-    { key, revision: header.revision, body: database_result_body_ffi(self), }
+    {
+      key,
+      revision: header.revision,
+      body: database_result_body_ffi(self.legacy_handle()),
+    }
   })
 }
 

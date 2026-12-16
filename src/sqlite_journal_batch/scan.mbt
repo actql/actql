@@ -120,3 +120,11 @@ pub fn Scan::validate_selected(
     _ => Ok(())
   }
 }
+
+///|
+const BOUNDED_BODY_ROW_PROJECTION : String = "SELECT CASE WHEN length(CAST(record_key AS BLOB)) <= 512 THEN record_key END, revision, length(body), typeof(body) = 'blob', CASE WHEN typeof(body) = 'blob' AND length(body) <= ?3 THEN body END"
+
+///|
+pub fn bounded_scan_row_sql() -> String {
+  BOUNDED_BODY_ROW_PROJECTION + " " + BUFFERED_SCAN_NEXT
+}

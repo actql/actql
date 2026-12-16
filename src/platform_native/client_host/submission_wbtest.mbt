@@ -1,12 +1,29 @@
 ///|
 #borrow(database, namespace_bytes, key)
-extern "C" fn submitted_test_remove_record(
-  database : @sqlite.Database,
+extern "C" fn legacy_submitted_test_remove_record(
+  database : @sqlite.LegacyDatabase,
   namespace_bytes : Bytes,
   namespace_length : Int32,
   key : Bytes,
   key_length : Int32,
 ) -> Bool = "actql_native_sqlite_test_remove_journal_record"
+
+///|
+fn submitted_test_remove_record(
+  database : @sqlite.Database,
+  namespace_bytes : Bytes,
+  namespace_length : Int32,
+  key : Bytes,
+  key_length : Int32,
+) -> Bool {
+  legacy_submitted_test_remove_record(
+    database.legacy_fixture_database(),
+    namespace_bytes,
+    namespace_length,
+    key,
+    key_length,
+  )
+}
 
 ///|
 fn submitted_test_setup(
@@ -41,11 +58,24 @@ fn submitted_test_setup(
 
 ///|
 #borrow(database)
-extern "C" fn submitted_test_fail_commit_after(
-  database : @sqlite.Database,
+extern "C" fn legacy_submitted_test_fail_commit_after(
+  database : @sqlite.LegacyDatabase,
   skip : Int32,
   reply_lost : Bool,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_after"
+
+///|
+fn submitted_test_fail_commit_after(
+  database : @sqlite.Database,
+  skip : Int32,
+  reply_lost : Bool,
+) -> Unit {
+  legacy_submitted_test_fail_commit_after(
+    database.legacy_fixture_database(),
+    skip,
+    reply_lost,
+  )
+}
 
 ///|
 test "Native original Submission commit and reply-loss remain distinct across reopen" {

@@ -1,16 +1,35 @@
 ///|
 #borrow(database)
-extern "C" fn client_test_fail_commit(
-  database : @sqlite.Database,
+extern "C" fn legacy_client_test_fail_commit(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit"
 
 ///|
-#borrow(database)
-extern "C" fn client_test_fail_commit_reply(
+fn client_test_fail_commit(
   database : @sqlite.Database,
   failures : Int32,
+) -> Unit {
+  legacy_client_test_fail_commit(database.legacy_fixture_database(), failures)
+}
+
+///|
+#borrow(database)
+extern "C" fn legacy_client_test_fail_commit_reply(
+  database : @sqlite.LegacyDatabase,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
+
+///|
+fn client_test_fail_commit_reply(
+  database : @sqlite.Database,
+  failures : Int32,
+) -> Unit {
+  legacy_client_test_fail_commit_reply(
+    database.legacy_fixture_database(),
+    failures,
+  )
+}
 
 ///|
 test "Native epoch commit uncertainty fences the existing Run adapter and rewrapping" {

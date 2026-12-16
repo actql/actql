@@ -337,3 +337,86 @@ pub fn Database::grow_key_capacity_in_transaction(
   )
   self.apply_key_capacity_growth(scope, key, previous, next, valid_limits)
 }
+
+///|
+/// The original Local Journal lends this one connection to its Journal and
+/// publication Store views. Every callback operates on that same connection.
+pub(all) struct NativeLocalJournalConnection {
+  close : () -> Unit
+  catalog_initialize : () -> Result[Unit, NativeSqliteIssue]
+  catalog_read : () -> Result[Int64, NativeSqliteIssue]
+  data_version : () -> Result[UInt32, NativeSqliteIssue]
+  match_exact_rows : (FixedArray[@host.ClientJournalPhysicalExactRow]) -> Result[
+    Bool,
+    NativeSqliteIssue,
+  ]
+  transaction_active : () -> Result[Bool, NativeSqliteIssue]
+  transaction_step : (@host.ClientJournalPhysicalTransactionStep) -> @host.ClientJournalPhysicalTransactionObservation[
+    NativeSqliteIssue,
+  ]
+  observe_header : (@host.ClientJournalPhysicalReadTarget) -> Result[
+    @host.ClientJournalPhysicalHeader?,
+    NativeSqliteIssue,
+  ]
+  read_row : (@host.ClientJournalPhysicalReadTarget, Int64) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    NativeSqliteIssue,
+  ]
+  read_exact_body : (
+    @host.ClientJournalPhysicalReadTarget,
+    @host.ClientJournalPhysicalHeader,
+  ) -> Result[@host.ClientJournalPhysicalRow, NativeSqliteIssue]
+  mutate_record : (
+    @batch.RecordMutation,
+    @host.ClientJournalPhysicalKey,
+    Bytes,
+    Int64,
+  ) -> Result[Int64, NativeSqliteIssue]
+  read_capacity : (@host.ClientJournalPhysicalKey) -> Result[
+    @host.ClientJournalPhysicalCapacity?,
+    NativeSqliteIssue,
+  ]
+  capacity_usage : (String) -> Result[
+    @host.ClientJournalPhysicalCapacity,
+    NativeSqliteIssue,
+  ]
+  reserve_capacity : (
+    @host.ClientJournalPhysicalKey,
+    @host.ClientJournalPhysicalCapacity,
+    @host.ClientJournalPhysicalCapacity,
+  ) -> Result[Bool, NativeSqliteIssue]
+  release_capacity : (
+    @host.ClientJournalPhysicalKey,
+    @host.ClientJournalPhysicalCapacity,
+  ) -> Result[Bool, NativeSqliteIssue]
+  grow_capacity : (
+    @host.ClientJournalPhysicalCapacityScope,
+    @host.ClientJournalPhysicalKey,
+    @host.ClientJournalPhysicalCapacity,
+    @host.ClientJournalPhysicalCapacity,
+    @host.ClientJournalPhysicalCapacity,
+  ) -> Result[Unit, NativeSqliteIssue]
+  read_body_batch : (@host.ClientJournalPhysicalBodyBatch) -> Result[
+    @host.ClientJournalPhysicalBodyBatchResult[NativeSqliteIssue],
+    NativeSqliteIssue,
+  ]
+  find_run_definition_key : (String) -> Result[String?, NativeSqliteIssue]
+  observe_evidence_usage : (Bool, String, @host.ClientJournalPhysicalInventory) -> Result[
+    @host.ClientJournalPhysicalInventory,
+    NativeSqliteIssue,
+  ]
+  observe_schema : (@host.ClientJournalPhysicalSchema) -> Result[
+    Int32,
+    NativeSqliteIssue,
+  ]
+  submitted_name_census : () -> Result[Int64, NativeSqliteIssue]
+  lookup_claim_ordinal : (@host.ClientJournalPhysicalKey) -> Result[
+    Int64?,
+    NativeSqliteIssue,
+  ]
+  claim_ordinal : (@host.ClientJournalPhysicalKey, Int64) -> Result[
+    (Int64, Bool),
+    NativeSqliteIssue,
+  ]
+  database_usage : () -> Result[NativeDatabaseUsage, NativeSqliteIssue]
+}

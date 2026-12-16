@@ -310,7 +310,7 @@ test "key growth uses one update and only an eligible initialization adds an ins
   grow("new", prior, 1L).unwrap()
   assert_true(grow("new", zero, 2L) is Err(Collision))
   assert_true(grow("absent", prior, 1L) is Err(Collision))
-  assert_eq(suppress_fresh_insert(database), 0)
+  assert_eq(suppress_fresh_insert(database.legacy_handle()), 0)
   assert_true(grow("suppressed", zero, 2L) is Err(Collision))
   assert_true(database.read_capacity("scope", "suppressed") is Err(NotFound))
   assert_eq(database.read_capacity("scope", "new").unwrap().reserved_bytes, 10L)

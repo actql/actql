@@ -268,3 +268,12 @@ pub fn LocalJournalSqlite::transaction_step(
   }
   { result, state: Some(Ok(state)), }
 }
+
+///|
+/// Observe transaction state without issuing SQL or changing the connection.
+pub fn LocalJournalSqlite::transaction_active(
+  self : LocalJournalSqlite,
+) -> Result[Bool, LocalJournalSqliteIssue] {
+  guard !self.closed else { return Err(ConnectionUnavailable) }
+  Ok(!self.database.get_autocommit())
+}

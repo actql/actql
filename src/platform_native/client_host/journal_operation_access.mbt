@@ -163,6 +163,19 @@ fn grow_journal_capacity_in_transaction(
   max_bytes : Int64,
   max_objects : Int64,
 ) -> Result[Unit, @sqlite.NativeSqliteIssue] {
+  if database.grow_pinned_capacity(
+      @host.SharedNamespace,
+      { namespace_name: table_name, key, },
+      {
+        reserved_bytes: previous.reserved_bytes,
+        reserved_objects: previous.reserved_objects,
+      },
+      { reserved_bytes: bytes, reserved_objects: objects, },
+      { reserved_bytes: max_bytes, reserved_objects: max_objects, },
+    )
+    is Some(result) {
+    return result
+  }
   let next_bytes = @arithmetic.checked_bounded_capacity_growth(
     previous.reserved_bytes,
     bytes,

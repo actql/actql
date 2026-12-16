@@ -1,0 +1,158 @@
+///|
+fn pinned_sqlite_issue(
+  issue : @pinned.LocalJournalSqliteIssue,
+) -> @sqlite.NativeSqliteIssue {
+  match issue {
+    @pinned.ConnectionUnavailable => DatabaseClosed
+    @pinned.ProfileUnavailable =>
+      Physical("Local Journal SQLite profile unavailable")
+    @pinned.OriginalChanged
+    | @pinned.MutationRefused(@batch.MutationCollision) => Collision
+    @pinned.BodyTooLarge
+    | @pinned.MutationRefused(@batch.MutationBodyTooLarge) => BodyTooLarge
+    @pinned.CapacityExceeded => CapacityExceeded
+    @pinned.StatementRejected(code, _) if @batch.sqlite_contention(code) => Busy
+    @pinned.StatementRejected(_, detail) =>
+      Physical(@utf8.decode_lossy(detail[:]))
+    @pinned.MutationRefused(@batch.MutationBusy) => Busy
+    @pinned.MutationRefused(_) => Physical("Local Journal mutation refused")
+    @pinned.RowUnavailable => Physical("invalid stored journal row")
+    @pinned.WriteUnavailable => Physical("Local Journal Write unavailable")
+  }
+}
+
+///|
+/// The file owner has already selected or exclusively created this file.
+fn open_pinned_local_journal(
+  path : String,
+  fresh : Bool,
+  max_body_bytes : Int64,
+) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue] {
+  @pinned.LocalJournalSqlite::open(path, fresh, @batch.NATIVE_BUSY_TIMEOUT_MS)
+  .map_err(pinned_sqlite_issue)
+  .map(database => {
+    let connection : @sqlite.NativeLocalJournalConnection = {
+      close: () => database.close(),
+      catalog_initialize: () => {
+        database.initialize_combined_catalog().map_err(pinned_sqlite_issue)
+      },
+      catalog_read: () => {
+        database.observe_combined_catalog().map_err(pinned_sqlite_issue)
+      },
+      data_version: () => {
+        database.observe_data_version().map_err(pinned_sqlite_issue)
+      },
+      match_exact_rows: rows => {
+        database.match_exact_rows(rows).map_err(pinned_sqlite_issue)
+      },
+      transaction_active: () => {
+        database.transaction_active().map_err(pinned_sqlite_issue)
+      },
+      transaction_step: step => {
+        let observed = database.transaction_step(step)
+        {
+          result: observed.result.map_err(failure => {
+            reply: failure.reply,
+            cause: pinned_sqlite_issue(failure.cause),
+          }),
+          state: observed.state.map(state => state.map_err(pinned_sqlite_issue)),
+        }
+      },
+      observe_header: target => {
+        database.observe_header(target).map_err(pinned_sqlite_issue)
+      },
+      read_row: (target, limit) => {
+        database.read_row(target, limit).map_err(pinned_sqlite_issue)
+      },
+      read_exact_body: (target, original) => {
+        database.read_exact_body(target, original).map_err(pinned_sqlite_issue)
+      },
+      mutate_record: (mutation, target, body, limit) => {
+        database
+        .mutate_record(mutation, target, body, limit)
+        .map_err(pinned_sqlite_issue)
+      },
+      read_capacity: key => {
+        database.read_capacity(key).map_err(pinned_sqlite_issue)
+      },
+      capacity_usage: scope => {
+        database.capacity_usage(scope).map_err(pinned_sqlite_issue)
+      },
+      reserve_capacity: (key, amount, maximum) => {
+        database
+        .reserve_capacity(
+          key,
+          amount,
+          maximum,
+          @batch.LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT.to_int64(),
+        )
+        .map_err(pinned_sqlite_issue)
+      },
+      release_capacity: (key, amount) => {
+        database
+        .release_exact_capacity(key, amount)
+        .map_err(pinned_sqlite_issue)
+      },
+      grow_capacity: (scope, key, previous, amount, maximum) => {
+        database
+        .grow_capacity(
+          scope,
+          key,
+          previous,
+          amount,
+          maximum,
+          @batch.LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT.to_int64(),
+        )
+        .map_err(pinned_sqlite_issue)
+      },
+      read_body_batch: batch => {
+        database
+        .read_body_batch(batch)
+        .map_err(pinned_sqlite_issue)
+        .map(observed => {
+          match observed {
+            @host.BodyRows(rows) =>
+              @host.BodyRows(rows.map(row => row.map_err(pinned_sqlite_issue)))
+            @host.ResponseTooSmall(required) => @host.ResponseTooSmall(required)
+            @host.ExactRowsChanged => @host.ExactRowsChanged
+            @host.BodyWindowUnfunded => @host.BodyWindowUnfunded
+          }
+        })
+      },
+      find_run_definition_key: key => {
+        database.find_run_definition_key(key).map_err(pinned_sqlite_issue)
+      },
+      observe_evidence_usage: (publication, key, maximum) => {
+        let observed = if publication {
+          database.observe_publication_evidence_usage(key, maximum)
+        } else {
+          database.observe_evidence_usage(key, maximum)
+        }
+        observed.map_err(pinned_sqlite_issue)
+      },
+      observe_schema: kind => {
+        database.observe_schema(kind).map_err(pinned_sqlite_issue)
+      },
+      submitted_name_census: () => {
+        database.submitted_name_census().map_err(pinned_sqlite_issue)
+      },
+      lookup_claim_ordinal: key => {
+        database.lookup_claim_ordinal(key).map_err(pinned_sqlite_issue)
+      },
+      claim_ordinal: (key, maximum) => {
+        database.claim_ordinal(key, maximum).map_err(pinned_sqlite_issue)
+      },
+      database_usage: () => {
+        database
+        .database_usage()
+        .map_err(pinned_sqlite_issue)
+        .map(amount => {
+          record_count: amount.0,
+          body_bytes: amount.1,
+          reservation_count: amount.2,
+        })
+      },
+    }
+    @sqlite.use_pinned_local_journal(connection, max_body_bytes)
+  })
+}

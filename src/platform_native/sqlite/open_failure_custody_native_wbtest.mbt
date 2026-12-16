@@ -15,15 +15,18 @@ fn open_failure_fixture() -> (Library, @filesystem.Root, String) {
 
 ///|
 #borrow(database)
-extern "C" fn fail_open_cleanup(database : Database) -> Unit = "actql_native_sqlite_test_failed_open_cleanup"
+extern "C" fn fail_open_cleanup(database : LegacyDatabase) -> Unit = "actql_native_sqlite_test_failed_open_cleanup"
 
 ///|
 #borrow(database)
-extern "C" fn fail_open_close(database : Database, failures : Int32) -> Unit = "actql_native_sqlite_test_fail_close"
+extern "C" fn fail_open_close(
+  database : LegacyDatabase,
+  failures : Int32,
+) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|
 #borrow(database)
-extern "C" fn open_cleanup_close_count(database : Database) -> Int32 = "actql_native_sqlite_test_checked_close_count"
+extern "C" fn open_cleanup_close_count(database : LegacyDatabase) -> Int32 = "actql_native_sqlite_test_checked_close_count"
 
 ///|
 test "failed SQLite open retains original handle and diagnosis through cleanup retry" {
@@ -34,8 +37,8 @@ test "failed SQLite open retains original handle and diagnosis through cleanup r
   assert_true(
     original.reserve_capacity("original", "holding", 7L, 1L, 32L, 2L).unwrap(),
   )
-  fail_open_close(original, 2)
-  fail_open_cleanup(original)
+  fail_open_close(original.legacy_handle(), 2)
+  fail_open_cleanup(original.legacy_handle())
   let failure = match sqlite_open_result_with_custody(original) {
     Err(value) => value
     Ok(_) => {
@@ -51,12 +54,12 @@ test "failed SQLite open retains original handle and diagnosis through cleanup r
   }
   assert_true(failure.retry_cleanup() is Err(Physical(_)))
   assert_true(physical_equal(failure.database.unwrap(), original))
-  assert_eq(open_cleanup_close_count(original), 1)
+  assert_eq(open_cleanup_close_count(original.legacy_handle()), 1)
   failure.retry_cleanup().unwrap()
   assert_true(failure.database is None)
-  assert_eq(open_cleanup_close_count(original), 2)
+  assert_eq(open_cleanup_close_count(original.legacy_handle()), 2)
   failure.retry_cleanup().unwrap()
-  assert_eq(open_cleanup_close_count(original), 2)
+  assert_eq(open_cleanup_close_count(original.legacy_handle()), 2)
   match failure.issue() {
     DatabaseOpen(message) =>
       assert_eq(message, "injected original database open failure")

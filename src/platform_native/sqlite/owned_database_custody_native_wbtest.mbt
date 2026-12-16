@@ -65,9 +65,9 @@ test "owned initialization failure keeps exact partial handle without schema rep
   failure.retry_cleanup().unwrap()
   assert_true(failure.database is None)
   assert_true(failure.issue() is DatabaseOpen(_))
-  assert_eq(open_cleanup_close_count(handle), 0)
+  assert_eq(open_cleanup_close_count(handle.legacy_handle()), 0)
   failure.retry_cleanup().unwrap()
-  assert_eq(open_cleanup_close_count(handle), 0)
+  assert_eq(open_cleanup_close_count(handle.legacy_handle()), 0)
   assert_eq(
     root.inspect_generation("owned-custody-foreign.sqlite3").unwrap(),
     before,
@@ -92,8 +92,8 @@ test "owned initialized handle retains same failed-open cleanup across injected 
   database.insert("original", "input", b"retained").unwrap() |> ignore
   // Inject on the actual handle created by the owned initialization path.
   // Two failures leave one pending after the existing failed-open attempt.
-  fail_open_close(database, 2)
-  fail_open_cleanup(database)
+  fail_open_close(database.legacy_handle(), 2)
+  fail_open_cleanup(database.legacy_handle())
   let failure = match sqlite_open_result_with_custody(database) {
     Err(failure) => failure
     Ok(_) => {
@@ -110,9 +110,9 @@ test "owned initialized handle retains same failed-open cleanup across injected 
   )
   failure.retry_cleanup().unwrap()
   assert_true(failure.database is None)
-  assert_eq(open_cleanup_close_count(database), 2)
+  assert_eq(open_cleanup_close_count(database.legacy_handle()), 2)
   failure.retry_cleanup().unwrap()
-  assert_eq(open_cleanup_close_count(database), 2)
+  assert_eq(open_cleanup_close_count(database.legacy_handle()), 2)
   assert_true(
     failure.issue() is DatabaseOpen("injected original database open failure"),
   )

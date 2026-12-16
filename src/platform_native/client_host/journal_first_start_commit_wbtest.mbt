@@ -100,17 +100,36 @@ test "Journal first-start lost COMMIT reply retains the durable claim without a 
 
 ///|
 #borrow(database)
-extern "C" fn journal_test_refuse_rollback(
-  database : @sqlite.Database,
+extern "C" fn legacy_journal_test_refuse_rollback(
+  database : @sqlite.LegacyDatabase,
   count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_rollback"
 
 ///|
-#borrow(database)
-extern "C" fn journal_test_refuse_transaction_state(
+fn journal_test_refuse_rollback(
   database : @sqlite.Database,
   count : Int32,
+) -> Unit {
+  legacy_journal_test_refuse_rollback(database.legacy_fixture_database(), count)
+}
+
+///|
+#borrow(database)
+extern "C" fn legacy_journal_test_refuse_transaction_state(
+  database : @sqlite.LegacyDatabase,
+  count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_transaction_state"
+
+///|
+fn journal_test_refuse_transaction_state(
+  database : @sqlite.Database,
+  count : Int32,
+) -> Unit {
+  legacy_journal_test_refuse_transaction_state(
+    database.legacy_fixture_database(),
+    count,
+  )
+}
 
 ///|
 test "Journal retains its body refusal and the actual rollback refusal on the same connection" {

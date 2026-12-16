@@ -1,10 +1,16 @@
 ///|
 #borrow(database)
-extern "C" fn lookup_test_fault(database : Database, kind : Int32) -> Unit = "actql_native_sqlite_test_lookup_fault"
+extern "C" fn lookup_test_fault(
+  database : LegacyDatabase,
+  kind : Int32,
+) -> Unit = "actql_native_sqlite_test_lookup_fault"
 
 ///|
 #borrow(database)
-extern "C" fn lookup_test_count(database : Database, kind : Int32) -> Int32 = "actql_native_sqlite_test_lookup_count"
+extern "C" fn lookup_test_count(
+  database : LegacyDatabase,
+  kind : Int32,
+) -> Int32 = "actql_native_sqlite_test_lookup_count"
 
 ///|
 fn lookup_ready(database : Database) -> NativeLookupRead {
@@ -25,7 +31,7 @@ test "fenced lost COMMIT lends one pinned original payload generation and reserv
   .reserve_capacity_in_transaction("原", "held", 8L, 1L, 64L, 2L)
   .unwrap()
   |> ignore
-  usage_test_lose_commit_reply(database, 1)
+  usage_test_lose_commit_reply(database.legacy_handle(), 1)
   assert_true(database.commit() is Err(Physical(_)))
   database.fence_transactions()
   let snapshot = lookup_ready(database)
@@ -65,8 +71,8 @@ test "fenced lost COMMIT lends one pinned original payload generation and reserv
     database.compare_exchange("原", "😀", 1L, b"forbidden") is Err(_),
   )
   assert_true(snapshot.require_current() is Err(Physical(_)))
-  assert_eq(lookup_test_count(database, 1), 1)
-  assert_eq(lookup_test_count(database, 2), 1)
+  assert_eq(lookup_test_count(database.legacy_handle(), 1), 1)
+  assert_eq(lookup_test_count(database.legacy_handle(), 2), 1)
   assert_eq(writer.read("原", "😀").unwrap().body, b"later")
   writer.close_checked().unwrap()
   database.close_checked().unwrap()
@@ -85,8 +91,8 @@ test "prior active uncertain write refuses read acquisition without rollback or 
   assert_true(database.prepare_lookup_read() is Err(Physical(_)))
   assert_true(database.transaction_state() is Ok(ActiveSqliteTransaction))
   assert_eq(database.read("原", "row").unwrap().body, b"private")
-  assert_eq(lookup_test_count(database, 1), 0)
-  assert_eq(lookup_test_count(database, 2), 0)
+  assert_eq(lookup_test_count(database.legacy_handle(), 1), 0)
+  assert_eq(lookup_test_count(database.legacy_handle(), 2), 0)
   database.close_checked().unwrap()
 }
 
@@ -98,7 +104,7 @@ test "lost read start retains same pending child and cleanup never repeats BEGIN
     .unwrap()
   database.insert("原", "row", b"saved").unwrap() |> ignore
   database.fence_transactions()
-  lookup_test_fault(database, 1)
+  lookup_test_fault(database.legacy_handle(), 1)
   let child = match database.prepare_lookup_read().unwrap() {
     PendingLookupRead(child, _) => child
     ReadyLookupRead(_) => abort("lost start cannot publish readiness")
@@ -110,8 +116,8 @@ test "lost read start retains same pending child and cleanup never repeats BEGIN
   child.retry_cleanup().unwrap()
   child.retry_cleanup().unwrap()
   assert_true(child.finish() is Err(Physical(_)))
-  assert_eq(lookup_test_count(database, 1), 1)
-  assert_eq(lookup_test_count(database, 2), 1)
+  assert_eq(lookup_test_count(database.legacy_handle(), 1), 1)
+  assert_eq(lookup_test_count(database.legacy_handle(), 2), 1)
   assert_true(database.transaction_fenced())
   database.close_checked().unwrap()
 }
@@ -125,13 +131,13 @@ test "lost read stop is drained on original attempt and cannot complete earlier 
   database.fence_transactions()
   let child = lookup_ready(database)
   assert_eq(child.database_usage().unwrap().record_count, 0L)
-  lookup_test_fault(database, 2)
+  lookup_test_fault(database.legacy_handle(), 2)
   assert_true(child.finish() is Err(Physical(_)))
   assert_true(database.transaction_state() is Ok(NoActiveSqliteTransaction))
   assert_true(database.close_checked() is Err(_))
   assert_true(database.prepare_lookup_read() is Err(Physical(_)))
   child.retry_cleanup().unwrap()
-  assert_eq(lookup_test_count(database, 2), 1)
+  assert_eq(lookup_test_count(database.legacy_handle(), 2), 1)
   assert_true(child.finish() is Err(Physical(_)))
   assert_true(database.transaction_fenced())
   database.close_checked().unwrap()
@@ -145,13 +151,13 @@ test "known pre-stop refusal retains child capacity and only cleanup can retry o
     .unwrap()
   database.fence_transactions()
   let child = lookup_ready(database)
-  lookup_test_fault(database, 3)
+  lookup_test_fault(database.legacy_handle(), 3)
   assert_true(child.finish() is Err(Physical(_)))
   assert_true(database.transaction_state() is Ok(ActiveSqliteTransaction))
   assert_true(database.close_checked() is Err(_))
   assert_true(child.database_usage() is Err(Physical(_)))
   child.retry_cleanup().unwrap()
-  assert_eq(lookup_test_count(database, 2), 1)
+  assert_eq(lookup_test_count(database.legacy_handle(), 2), 1)
   assert_true(child.finish() is Err(Physical(_)))
   database.close_checked().unwrap()
 }
@@ -175,8 +181,8 @@ test "foreign and retired snapshot aliases cannot authorize another connection o
   old.retry_cleanup().unwrap()
   fresh.require_current().unwrap()
   fresh.finish().unwrap()
-  assert_eq(lookup_test_count(database, 1), 2)
-  assert_eq(lookup_test_count(database, 2), 2)
+  assert_eq(lookup_test_count(database.legacy_handle(), 1), 2)
+  assert_eq(lookup_test_count(database.legacy_handle(), 2), 2)
   foreign.close_checked().unwrap()
   database.close_checked().unwrap()
 }
@@ -189,13 +195,13 @@ test "current loss invalidates observation while same read child retains physica
     .unwrap()
   database.fence_transactions()
   let child = lookup_ready(database)
-  lookup_test_fault(database, 4)
+  lookup_test_fault(database.legacy_handle(), 4)
   assert_true(child.database_usage() is Err(Physical(_)))
   assert_true(child.finish() is Err(Physical(_)))
   assert_true(database.close_checked() is Err(_))
   child.retry_cleanup().unwrap()
-  assert_eq(lookup_test_count(database, 2), 1)
-  lookup_test_fault(database, 5)
+  assert_eq(lookup_test_count(database.legacy_handle(), 2), 1)
+  lookup_test_fault(database.legacy_handle(), 5)
   assert_true(child.finish() is Err(Physical(_)))
   assert_true(database.transaction_fenced())
   database.close_checked().unwrap()
@@ -208,7 +214,7 @@ test "partial construction before BEGIN retains original child until no-active c
     .open_database(root + "/lookup-partial.sqlite3", 64L)
     .unwrap()
   database.fence_transactions()
-  lookup_test_fault(database, 6)
+  lookup_test_fault(database.legacy_handle(), 6)
   let child = match database.prepare_lookup_read().unwrap() {
     PendingLookupRead(child, _) => child
     ReadyLookupRead(_) =>
@@ -219,8 +225,8 @@ test "partial construction before BEGIN retains original child until no-active c
   assert_true(database.prepare_lookup_read() is Err(Physical(_)))
   assert_true(child.finish() is Err(Physical(_)))
   child.retry_cleanup().unwrap()
-  assert_eq(lookup_test_count(database, 1), 0)
-  assert_eq(lookup_test_count(database, 2), 0)
+  assert_eq(lookup_test_count(database.legacy_handle(), 1), 0)
+  assert_eq(lookup_test_count(database.legacy_handle(), 2), 0)
   assert_true(database.transaction_fenced())
   database.close_checked().unwrap()
 }
@@ -233,14 +239,14 @@ test "stop ACK without final current cannot publish completion or regain readine
     .unwrap()
   database.fence_transactions()
   let child = lookup_ready(database)
-  lookup_test_fault(database, 7)
+  lookup_test_fault(database.legacy_handle(), 7)
   assert_true(child.finish() is Err(Physical(_)))
   assert_true(database.transaction_state() is Ok(NoActiveSqliteTransaction))
   child.retry_cleanup().unwrap()
-  lookup_test_fault(database, 5)
+  lookup_test_fault(database.legacy_handle(), 5)
   assert_true(child.finish() is Err(Physical(_)))
-  assert_eq(lookup_test_count(database, 1), 1)
-  assert_eq(lookup_test_count(database, 2), 1)
+  assert_eq(lookup_test_count(database.legacy_handle(), 1), 1)
+  assert_eq(lookup_test_count(database.legacy_handle(), 2), 1)
   assert_true(database.transaction_fenced())
   database.close_checked().unwrap()
 }

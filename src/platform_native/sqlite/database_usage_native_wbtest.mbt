@@ -57,7 +57,7 @@ test "database usage observes all physical namespaces and byte lengths without c
 ///|
 #borrow(database)
 extern "C" fn usage_test_lose_commit_reply(
-  database : Database,
+  database : LegacyDatabase,
   count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 
@@ -95,7 +95,7 @@ test "private usage is not durable and lost commit is reconciled by original loo
   .unwrap()
   |> ignore
   database.insert("原", "row", b"saved").unwrap() |> ignore
-  usage_test_lose_commit_reply(database, 1)
+  usage_test_lose_commit_reply(database.legacy_handle(), 1)
   assert_true(database.commit() is Err(Physical(_)))
   assert_true(database.transaction_state() is Ok(NoActiveSqliteTransaction))
   let committed = database.database_usage().unwrap()
@@ -119,7 +119,7 @@ test "metadata query failure is neither missing reservation nor empty database" 
     .open_database(root + "/usage-query-failure.sqlite3", 64L)
     .unwrap()
   database.insert("原", "row", b"unchanged").unwrap() |> ignore
-  assert_true(test_drop_capacity(database))
+  assert_true(test_drop_capacity(database.legacy_handle()))
   assert_true(database.read_capacity("原", "missing") is Err(Physical(_)))
   assert_true(database.database_usage() is Err(Physical(_)))
   assert_eq(database.read("原", "row").unwrap().body, b"unchanged")

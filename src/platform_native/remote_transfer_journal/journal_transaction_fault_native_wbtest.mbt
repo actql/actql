@@ -1,16 +1,38 @@
 ///|
 #borrow(database)
-extern "C" fn fail_original_transfer_commit(
-  database : @sqlite.Database,
+extern "C" fn legacy_fail_original_transfer_commit(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit"
 
 ///|
-#borrow(database)
-extern "C" fn fail_original_transfer_rollback(
+fn fail_original_transfer_commit(
   database : @sqlite.Database,
   failures : Int32,
+) -> Unit {
+  legacy_fail_original_transfer_commit(
+    database.legacy_fixture_database(),
+    failures,
+  )
+}
+
+///|
+#borrow(database)
+extern "C" fn legacy_fail_original_transfer_rollback(
+  database : @sqlite.LegacyDatabase,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_rollback"
+
+///|
+fn fail_original_transfer_rollback(
+  database : @sqlite.Database,
+  failures : Int32,
+) -> Unit {
+  legacy_fail_original_transfer_rollback(
+    database.legacy_fixture_database(),
+    failures,
+  )
+}
 
 ///|
 test "Native transfer normal lookup and duplicate acceptance refuse a private uncertain row" {
@@ -56,10 +78,21 @@ test "Native transfer normal lookup and duplicate acceptance refuse a private un
 
 ///|
 #borrow(database)
-extern "C" fn lose_original_transfer_commit_reply(
-  database : @sqlite.Database,
+extern "C" fn legacy_lose_original_transfer_commit_reply(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
+
+///|
+fn lose_original_transfer_commit_reply(
+  database : @sqlite.Database,
+  failures : Int32,
+) -> Unit {
+  legacy_lose_original_transfer_commit_reply(
+    database.legacy_fixture_database(),
+    failures,
+  )
+}
 
 ///|
 test "Native transfer lost COMMIT reply only admits the exact original recovery observation" {

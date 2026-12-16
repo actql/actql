@@ -10,7 +10,7 @@ fn existing_database_fixture() -> (Library, @filesystem.Root, String) {
 
 ///|
 #borrow(database)
-extern "C" fn test_drop_capacity(database : Database) -> Bool = "actql_native_sqlite_test_drop_capacity"
+extern "C" fn test_drop_capacity(database : LegacyDatabase) -> Bool = "actql_native_sqlite_test_drop_capacity"
 
 ///|
 test "Native existing journal open refuses lost schema without repair" {
@@ -18,7 +18,7 @@ test "Native existing journal open refuses lost schema without repair" {
   let selected = path + "/existing-schema-lost.sqlite3"
   let original = library.open_database(selected, 1024L).unwrap()
   original.insert("original", "input", b"unchanged").unwrap() |> ignore
-  assert_true(test_drop_capacity(original))
+  assert_true(test_drop_capacity(original.legacy_handle()))
   original.close_checked().unwrap()
   assert_true(
     library.open_existing_database(selected, 1024L) is Err(DatabaseOpen(_)),

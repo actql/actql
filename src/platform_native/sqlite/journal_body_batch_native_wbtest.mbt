@@ -103,7 +103,7 @@ test "native Journal batch uses one statement and caps before selected body copi
   }
   assert_true(empty_rows[0] is Ok(Some({ revision: 0L, body: b"", })))
   database.close_checked().unwrap()
-  assert_eq(test_readback_close_count(database), 1)
+  assert_eq(test_readback_close_count(database.legacy_handle()), 1)
 }
 
 ///|
@@ -146,8 +146,8 @@ test "native Journal batch reads pending original rows within the caller's trans
   assert_true(restored[0] is Ok(Some({ revision: 0L, body: b"old", })))
   independent.close_checked().unwrap()
   database.close_checked().unwrap()
-  assert_eq(test_readback_close_count(independent), 1)
-  assert_eq(test_readback_close_count(database), 1)
+  assert_eq(test_readback_close_count(independent.legacy_handle()), 1)
+  assert_eq(test_readback_close_count(database.legacy_handle()), 1)
 }
 
 ///|
@@ -157,7 +157,7 @@ test "native Journal batch stops at malformed stored bodies before returning a s
     .open_database(root + "/journal-batch-corrupt.sqlite3", 256L)
     .unwrap()
   database.insert("rows", "bad", b"text").unwrap() |> ignore
-  assert_true(observed_scan_body_text(database))
+  assert_true(observed_scan_body_text(database.legacy_handle()))
   database.insert("rows", "B", b"BBB").unwrap() |> ignore
   database.insert("rows", "é", b"e").unwrap() |> ignore
   let targets : Array[NativeJournalBatchTarget] = [

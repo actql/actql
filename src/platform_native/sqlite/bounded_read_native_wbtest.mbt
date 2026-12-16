@@ -1,6 +1,6 @@
 ///|
 #borrow(database)
-extern "C" fn bounded_readback_empty(database : Database) -> Bool = "actql_native_sqlite_test_result_storage_empty"
+extern "C" fn bounded_readback_empty(database : LegacyDatabase) -> Bool = "actql_native_sqlite_test_result_storage_empty"
 
 ///|
 test "bounded read exact bytes refuse before readback copy without changing original" {
@@ -13,11 +13,11 @@ test "bounded read exact bytes refuse before readback copy without changing orig
   let returned = database.read_with_body_limit("original", "input", 5L).unwrap()
   assert_eq(returned.revision, 0L)
   assert_eq(returned.body, body)
-  assert_false(bounded_readback_empty(database))
+  assert_false(bounded_readback_empty(database.legacy_handle()))
   assert_true(
     database.read_with_body_limit("original", "input", 4L) is Err(BodyTooLarge),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   assert_eq(returned.body, body)
   assert_eq(database.read("original", "input").unwrap().body, body)
   database.close_checked().unwrap()
@@ -34,7 +34,7 @@ test "bounded scan refuses first row without copying key body or skipping it" {
   assert_true(
     database.scan_after_with_body_limit("original", "", 4L) is Err(BodyTooLarge),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   let first = database.scan_after_with_body_limit("original", "", 5L).unwrap()
   assert_eq(first.key, "a")
   assert_eq(first.revision, 0L)
@@ -45,7 +45,7 @@ test "bounded scan refuses first row without copying key body or skipping it" {
   assert_true(
     database.scan_after_with_body_limit("original", "b", 0L) is Err(NotFound),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   database.close_checked().unwrap()
 }
 
@@ -105,7 +105,7 @@ test "bounded zero permits empty bodies but never a nonempty one" {
     database.scan_after_with_body_limit("original", "a", 0L)
     is Err(BodyTooLarge),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   database.close_checked().unwrap()
 }
 
@@ -124,7 +124,7 @@ test "bounded read never raises original database bound or changes its refusal" 
   assert_true(
     database.scan_after_with_body_limit("original", "", 64L) is Err(Physical(_)),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   database.close_checked().unwrap()
 }
 
@@ -188,7 +188,7 @@ test "observed scan copies exact extent without raising legacy read limits" {
     .unwrap()
   assert_eq(row.body, b"12345")
   assert_true(database.scan_after("original", "") is Err(Physical(_)))
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   assert_true(
     database.scan_exact_body_extent("original", "", key, {
       revision: 0L,
@@ -196,12 +196,12 @@ test "observed scan copies exact extent without raising legacy read limits" {
     })
     is Err(Collision),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   assert_true(
     database.scan_exact_body_extent("original", "", "b", header)
     is Err(Collision),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   database.close_checked().unwrap()
 }
 
@@ -218,7 +218,7 @@ test "observed scan refuses newly inserted predecessor instead of skipping it" {
     database.scan_exact_body_extent("original", "", key, header)
     is Err(Collision),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   assert_eq(database.scan_after("original", "").unwrap().key, "a")
   database.close_checked().unwrap()
 }
@@ -238,7 +238,7 @@ test "observed scan refuses stale revision and preserves transaction rollback" {
     database.scan_exact_body_extent("original", "", key, header)
     is Err(Collision),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   database.rollback().unwrap()
   assert_eq(
     database.scan_exact_body_extent("original", "", key, header).unwrap().body,
@@ -249,7 +249,7 @@ test "observed scan refuses stale revision and preserves transaction rollback" {
 
 ///|
 #borrow(database)
-extern "C" fn observed_scan_body_text(database : Database) -> Bool = "actql_native_sqlite_test_body_text"
+extern "C" fn observed_scan_body_text(database : LegacyDatabase) -> Bool = "actql_native_sqlite_test_body_text"
 
 ///|
 test "observed scan rejects changed storage type before copying body" {
@@ -259,16 +259,16 @@ test "observed scan rejects changed storage type before copying body" {
     .unwrap()
   database.insert("original", "a", b"old").unwrap() |> ignore
   let (key, header) = database.observe_scan_body_extent("original", "").unwrap()
-  assert_true(observed_scan_body_text(database))
+  assert_true(observed_scan_body_text(database.legacy_handle()))
   assert_true(
     database.scan_exact_body_extent("original", "", key, header)
     is Err(Physical(_)),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   assert_true(
     database.observe_scan_body_extent("original", "") is Err(Physical(_)),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   database.close_checked().unwrap()
 }
 
@@ -290,10 +290,10 @@ test "point query preserves independent statement reuse and original extent admi
   assert_true(
     database.read_with_body_limit("rows", "a", 2L) is Err(BodyTooLarge),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   assert_eq(database.scan_after("rows", "").unwrap().key, "a")
   assert_true(database.read("rows", "長") is Err(Physical(_)))
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   assert_true(database.read("rows", "missing") is Err(NotFound))
   if measured {
     assert_eq(scan_sql_prepares(1) - before, 2L)
@@ -301,7 +301,7 @@ test "point query preserves independent statement reuse and original extent admi
   assert_true(database.read_header("rows", "長") is Err(Physical(_)))
   let header = database.observe_body_extent("rows", "長").unwrap()
   assert_eq(header.body_bytes, 5L)
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   assert_eq(
     database.read_exact_body_extent("rows", "長", header).unwrap().body,
     b"12345",
@@ -310,13 +310,13 @@ test "point query preserves independent statement reuse and original extent admi
     database.read_exact_body_extent("rows", "長", { ..header, body_bytes: 4L, })
     is Err(Collision),
   )
-  assert_true(bounded_readback_empty(database))
-  assert_true(observed_scan_body_text(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
+  assert_true(observed_scan_body_text(database.legacy_handle()))
   assert_true(database.observe_body_extent("rows", "長") is Err(Physical(_)))
   assert_true(
     database.read_exact_body_extent("rows", "長", header) is Err(Collision),
   )
-  assert_true(bounded_readback_empty(database))
+  assert_true(bounded_readback_empty(database.legacy_handle()))
   database.close_checked().unwrap()
 }
 

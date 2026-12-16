@@ -429,10 +429,21 @@ test "native publication capacity rejects before payload allocation" {
 
 ///|
 #borrow(database)
-extern "C" fn test_payload_admission_lose_commit_reply(
-  database : @sqlite.Database,
+extern "C" fn legacy_test_payload_admission_lose_commit_reply(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
+
+///|
+fn test_payload_admission_lose_commit_reply(
+  database : @sqlite.Database,
+  failures : Int32,
+) -> Unit {
+  legacy_test_payload_admission_lose_commit_reply(
+    database.legacy_fixture_database(),
+    failures,
+  )
+}
 
 ///|
 test "native publication keeps original quota and rows after an initial COMMIT reply is lost" {
@@ -508,25 +519,54 @@ test "native publication keeps original quota and rows after an initial COMMIT r
 
 ///|
 #borrow(database)
-extern "C" fn terminal_test_fail_commit(
-  database : @sqlite.Database,
+extern "C" fn legacy_terminal_test_fail_commit(
+  database : @sqlite.LegacyDatabase,
   skip : Int32,
   reply_lost : Bool,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_after"
 
 ///|
-#borrow(database)
-extern "C" fn terminal_test_lookup_fault(
+fn terminal_test_fail_commit(
   database : @sqlite.Database,
+  skip : Int32,
+  reply_lost : Bool,
+) -> Unit {
+  legacy_terminal_test_fail_commit(
+    database.legacy_fixture_database(),
+    skip,
+    reply_lost,
+  )
+}
+
+///|
+#borrow(database)
+extern "C" fn legacy_terminal_test_lookup_fault(
+  database : @sqlite.LegacyDatabase,
   kind : Int32,
 ) -> Unit = "actql_native_sqlite_test_lookup_fault"
 
 ///|
-#borrow(database)
-extern "C" fn terminal_test_lookup_count(
+fn terminal_test_lookup_fault(
   database : @sqlite.Database,
   kind : Int32,
+) -> Unit {
+  legacy_terminal_test_lookup_fault(database.legacy_fixture_database(), kind)
+}
+
+///|
+#borrow(database)
+extern "C" fn legacy_terminal_test_lookup_count(
+  database : @sqlite.LegacyDatabase,
+  kind : Int32,
 ) -> Int32 = "actql_native_sqlite_test_lookup_count"
+
+///|
+fn terminal_test_lookup_count(
+  database : @sqlite.Database,
+  kind : Int32,
+) -> Int32 {
+  legacy_terminal_test_lookup_count(database.legacy_fixture_database(), kind)
+}
 
 ///|
 test "native terminal commit confirms only the exact original with a returned lookup" {
@@ -1520,10 +1560,15 @@ fn commit_native_fixture(
 
 ///|
 #borrow(database)
-extern "C" fn lose_index_insert_reply(
-  database : @sqlite.Database,
+extern "C" fn legacy_lose_index_insert_reply(
+  database : @sqlite.LegacyDatabase,
   after : Int32,
 ) -> Unit = "actql_native_sqlite_test_lose_index_insert_reply"
+
+///|
+fn lose_index_insert_reply(database : @sqlite.Database, after : Int32) -> Unit {
+  legacy_lose_index_insert_reply(database.legacy_fixture_database(), after)
+}
 
 ///|
 test "native visibility insert reconciles a reply lost before or after the write" {

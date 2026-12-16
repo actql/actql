@@ -1,8 +1,15 @@
 ///|
 #borrow(database)
-extern "C" fn local_owned_roots_checked_close_count(
-  database : @sqlite.Database,
+extern "C" fn legacy_local_owned_roots_checked_close_count(
+  database : @sqlite.LegacyDatabase,
 ) -> Int32 = "actql_native_sqlite_test_checked_close_count"
+
+///|
+fn local_owned_roots_checked_close_count(database : @sqlite.Database) -> Int32 {
+  legacy_local_owned_roots_checked_close_count(
+    database.legacy_fixture_database(),
+  )
+}
 
 ///|
 #borrow(root)

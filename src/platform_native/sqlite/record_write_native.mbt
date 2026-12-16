@@ -1,7 +1,7 @@
 ///|
 #borrow(database, sql, scope, key, body, reply)
 extern "C" fn record_write_ffi(
-  database : Database,
+  database : LegacyDatabase,
   sql : Bytes,
   sql_length : Int32,
   scope : Bytes,
@@ -19,15 +19,17 @@ extern "C" fn record_write_ffi(
 
 ///|
 #borrow(database)
-extern "C" fn record_write_clear_result_ffi(database : Database) -> Unit = "actql_native_sqlite_record_write_clear_result"
+extern "C" fn record_write_clear_result_ffi(database : LegacyDatabase) -> Unit = "actql_native_sqlite_record_write_clear_result"
 
 ///|
 #borrow(database)
-extern "C" fn record_write_lookup_generation_ffi(database : Database) -> Int64 = "actql_native_sqlite_record_write_lookup_generation"
+extern "C" fn record_write_lookup_generation_ffi(
+  database : LegacyDatabase,
+) -> Int64 = "actql_native_sqlite_record_write_lookup_generation"
 
 ///|
 #borrow(database)
-extern "C" fn record_write_autocommit_ffi(database : Database) -> Bool = "actql_native_sqlite_record_write_autocommit"
+extern "C" fn record_write_autocommit_ffi(database : LegacyDatabase) -> Bool = "actql_native_sqlite_record_write_autocommit"
 
 ///|
 fn Database::write_record(
@@ -38,21 +40,42 @@ fn Database::write_record(
   mutation : @batch.RecordMutation,
   extent : Int64?,
 ) -> Result[Int64, NativeSqliteIssue] {
+  if self is Pinned(journal) {
+    guard valid_name(@utf8.encode(namespace_name)) &&
+      valid_name(@utf8.encode(key)) else {
+      return Err(InvalidName)
+    }
+    if journal.fenced {
+      return Err(Physical("Local Journal transaction is fenced"))
+    }
+    journal.note_mutation_attempt()
+    return (journal.connection.mutate_record)(
+      mutation,
+      { namespace_name, key, },
+      body,
+      extent.unwrap_or(journal.max_body_bytes),
+    )
+  }
   let scope = @utf8.encode(namespace_name)
   let key = @utf8.encode(key)
   guard valid_name(scope) && valid_name(key) else { return Err(InvalidName) }
-  guard database_ready_ffi(self) else { return Err(DatabaseClosed) }
-  guard record_write_lookup_generation_ffi(self) == 0L else {
+  guard database_ready_ffi(self.legacy_handle()) else {
+    return Err(DatabaseClosed)
+  }
+  guard record_write_lookup_generation_ffi(self.legacy_handle()) == 0L else {
     return Err(operation_issue(self, -1))
   }
-  record_write_clear_result_ffi(self)
+  record_write_clear_result_ffi(self.legacy_handle())
   if mutation is @batch.RemoveRecord(_) &&
-    (database_transaction_fenced_ffi(self) || record_write_autocommit_ffi(self)) {
+    (
+      database_transaction_fenced_ffi(self.legacy_handle()) ||
+      record_write_autocommit_ffi(self.legacy_handle())
+    ) {
     return Err(BodyTooLarge)
   }
   let maximum = match extent {
     Some(bytes) => bytes
-    None => cursor_body_limit_ffi(self)
+    None => cursor_body_limit_ffi(self.legacy_handle())
   }
   match mutation.admit(maximum, body.length().to_int64()) {
     Ok(_) => ()
@@ -63,7 +86,7 @@ fn Database::write_record(
   let selected = mutation.select()
   let reply = FixedArray::make(5, 0L)
   record_write_ffi(
-    self,
+    self.legacy_handle(),
     selected.sql,
     selected.sql.length(),
     scope,

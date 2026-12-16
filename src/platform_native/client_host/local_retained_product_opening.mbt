@@ -231,39 +231,19 @@ pub fn NativeLocalRetainedProductOpening::observe(
       resources.stage(@arena.HostRead, () => self.observe_physical()),
     )
     self.physical = Some(physical)
-    let library = retained_product_value(
-      resources.host
-      .borrow_local_host_sqlite(resources.pair)
-      .map_err(issue => OriginalResources(issue)),
-    )
     let filename = @host.client_local_journal_database_filename()
     let database = retained_product_value(
       resources.stage(@arena.HostSqlite, () => {
-        let shared_wal_bytes = match
-          resources.host.select_local_host_journal_shared_wal(resources.pair) {
-          Ok(bytes) => bytes
-          Err(issue) => return Err(OriginalResources(issue))
-        }
-        match
-          library.open_owned_shared_journal_with_custody(
-            physical.state_path + "/" + filename,
-            {
-              device: physical.database.device,
-              inode: physical.database.inode,
-            },
-            @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
-            shared_wal_bytes,
-            existing=true,
-          ) {
-          Ok(database) => {
-            self.db = Some(database)
-            Ok(database)
-          }
-          Err(failure) => {
-            self.db_failure = Some(failure)
-            Err(Physical(failure.issue()))
-          }
-        }
+        open_pinned_local_journal(
+          physical.state_path + "/" + filename,
+          false,
+          @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+        )
+        .map(database => {
+          self.db = Some(database)
+          database
+        })
+        .map_err(issue => Physical(issue))
       }),
     )
     let selected = retained_product_value(

@@ -314,10 +314,15 @@ test "Native Local configuration loss after journal adoption never restores remo
 
 ///|
 #borrow(database)
-extern "C" fn local_test_fail_close(
-  database : @sqlite.Database,
+extern "C" fn legacy_local_test_fail_close(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
+
+///|
+fn local_test_fail_close(database : @sqlite.Database, failures : Int32) -> Unit {
+  legacy_local_test_fail_close(database.legacy_fixture_database(), failures)
+}
 
 ///|
 test "Native Local close failure fences access and retains the same lock until cleanup succeeds" {

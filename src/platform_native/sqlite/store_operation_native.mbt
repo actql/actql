@@ -255,13 +255,13 @@ pub fn NativeStoreOperationOriginal::pending_scope(
 ///|
 #borrow(database)
 extern "C" fn database_enter_store_sql_ffi(
-  database : Database,
+  database : LegacyDatabase,
   cleanup_allowed : Int32,
 ) -> Int32 = "actql_native_sqlite_database_enter_store_sql"
 
 ///|
 #borrow(database)
-extern "C" fn database_leave_store_sql_ffi(database : Database) -> Int32 = "actql_native_sqlite_database_leave_store_sql"
+extern "C" fn database_leave_store_sql_ffi(database : LegacyDatabase) -> Int32 = "actql_native_sqlite_database_leave_store_sql"
 
 ///|
 /// The actual result and any later routing failure remain distinct. Returned
@@ -271,8 +271,11 @@ fn[T] Database::with_original_store_sql(
   cleanup_allowed : Bool,
   call : () -> Result[T, NativeSqliteIssue],
 ) -> Result[T, NativeSqliteIssue] {
+  if self is Pinned(_) {
+    return call()
+  }
   let before = database_enter_store_sql_ffi(
-    self,
+    self.legacy_handle(),
     if cleanup_allowed {
       1
     } else {
@@ -283,7 +286,7 @@ fn[T] Database::with_original_store_sql(
     return Err(OperationRoutingBefore(before))
   }
   let result = call()
-  let after = database_leave_store_sql_ffi(self)
+  let after = database_leave_store_sql_ffi(self.legacy_handle())
   if after != 0 {
     return Err(
       OperationRoutingAfter(
@@ -308,7 +311,7 @@ extern "C" fn open_original_store_database_ffi(
   max_body_bytes : Int64,
   existing : Int32,
   busy_timeout_ms : Int32,
-) -> Database = "actql_native_sqlite_open_original_store_database"
+) -> LegacyDatabase = "actql_native_sqlite_open_original_store_database"
 
 ///|
 #borrow(original)
@@ -395,11 +398,15 @@ pub fn NativeStoreOperationOriginal::leave_inspection_sql(
 
 ///|
 #borrow(database)
-extern "C" fn database_has_store_operation_ffi(database : Database) -> Bool = "actql_native_sqlite_database_has_store_operation"
+extern "C" fn database_has_store_operation_ffi(
+  database : LegacyDatabase,
+) -> Bool = "actql_native_sqlite_database_has_store_operation"
 
 ///|
 #borrow(database)
-extern "C" fn database_fence_original_store_ffi(database : Database) -> Unit = "actql_native_sqlite_database_fence_original_store"
+extern "C" fn database_fence_original_store_ffi(
+  database : LegacyDatabase,
+) -> Unit = "actql_native_sqlite_database_fence_original_store"
 
 ///|
 /// Fixed coordinator original and one Database only. The failed-open carrier
@@ -415,32 +422,34 @@ pub fn Library::open_original_local_store_database_with_custody(
     return Err({ original_issue: InvalidLimit, database: None, })
   }
   let encoded = @utf8.encode(path)
-  let database = open_original_store_database_ffi(
-    self,
-    original,
-    encoded,
-    encoded.length(),
-    max_body_bytes,
-    if existing {
-      1
-    } else {
-      0
-    },
-    @batch.NATIVE_BUSY_TIMEOUT_MS,
+  let database = Legacy(
+    open_original_store_database_ffi(
+      self,
+      original,
+      encoded,
+      encoded.length(),
+      max_body_bytes,
+      if existing {
+        1
+      } else {
+        0
+      },
+      @batch.NATIVE_BUSY_TIMEOUT_MS,
+    ),
   )
   capture_original_database_open(original, database)
 }
 
 ///|
 #borrow(database)
-extern "C" fn original_database_acquired_ffi(database : Database) -> Bool = "actql_native_sqlite_database_acquired"
+extern "C" fn original_database_acquired_ffi(database : LegacyDatabase) -> Bool = "actql_native_sqlite_database_acquired"
 
 ///|
 fn capture_original_database_open(
   original : NativeStoreOperationOriginal,
   database : Database,
 ) -> Result[Database, NativeSqliteOpenFailure] {
-  let result = if original_database_acquired_ffi(database) {
+  let result = if original_database_acquired_ffi(database.legacy_handle()) {
     sqlite_open_result_with_custody(database)
   } else {
     Err({ original_issue: OperationRoutingBefore(-1), database: None, })
@@ -473,7 +482,7 @@ extern "C" fn open_original_remote_database_ffi(
   max_body_bytes : Int64,
   existing : Int32,
   busy_timeout_ms : Int32,
-) -> Database = "actql_native_sqlite_open_original_remote_database"
+) -> LegacyDatabase = "actql_native_sqlite_open_original_remote_database"
 
 ///|
 /// The trusted Remote coordinator supplies its same original Library/scope.
@@ -492,18 +501,20 @@ pub fn Library::open_original_remote_database_with_custody(
   let encoded = @utf8.encode(path)
   capture_original_database_open(
     original,
-    open_original_remote_database_ffi(
-      self,
-      original,
-      encoded,
-      encoded.length(),
-      max_body_bytes,
-      if existing {
-        1
-      } else {
-        0
-      },
-      @batch.NATIVE_BUSY_TIMEOUT_MS,
+    Legacy(
+      open_original_remote_database_ffi(
+        self,
+        original,
+        encoded,
+        encoded.length(),
+        max_body_bytes,
+        if existing {
+          1
+        } else {
+          0
+        },
+        @batch.NATIVE_BUSY_TIMEOUT_MS,
+      ),
     ),
   )
 }
@@ -524,7 +535,10 @@ pub fn NativeSqliteOpenFailure::borrow_original_database_cleanup(
 ) -> Result[Database?, NativeSqliteIssue] {
   match self.database {
     Some(database) =>
-      if database_matches_store_operation_ffi(database, original) {
+      if database_matches_store_operation_ffi(
+          database.legacy_handle(),
+          original,
+        ) {
         Ok(Some(database))
       } else {
         Err(OperationRoutingBefore(-1))
@@ -556,7 +570,7 @@ pub fn NativeStoreOperationOriginal::enter_cleanup_work(
 ///|
 #borrow(database, original)
 extern "C" fn database_matches_store_operation_ffi(
-  database : Database,
+  database : LegacyDatabase,
   original : NativeStoreOperationOriginal,
 ) -> Bool = "actql_native_sqlite_database_matches_store_operation"
 
@@ -567,7 +581,11 @@ pub fn Database::matches_original_store_operation(
   self : Database,
   original : NativeStoreOperationOriginal,
 ) -> Bool {
-  database_matches_store_operation_ffi(self, original)
+  if self is Pinned(journal) {
+    return journal.store_original is Some(bound) &&
+      physical_equal(bound, original)
+  }
+  database_matches_store_operation_ffi(self.legacy_handle(), original)
 }
 
 ///|
@@ -581,7 +599,7 @@ pub fn Database::insert_original_store_cleanup(
   key : String,
   body : Bytes,
 ) -> Result[Int64, NativeSqliteIssue] {
-  if !database_matches_store_operation_ffi(self, original) {
+  if !self.matches_original_store_operation(original) {
     return Err(OperationRoutingBefore(-1))
   }
   self.with_original_store_sql(true, fn() {
@@ -592,7 +610,7 @@ pub fn Database::insert_original_store_cleanup(
 ///|
 #borrow(database, original)
 extern "C" fn bind_database_store_operation_ffi(
-  database : Database,
+  database : LegacyDatabase,
   original : NativeStoreOperationOriginal,
 ) -> Int32 = "actql_native_sqlite_bind_database_store_operation"
 
@@ -603,5 +621,17 @@ pub fn Database::bind_original_store_operation(
   self : Database,
   original : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(bind_database_store_operation_ffi(self, original))
+  if self is Pinned(journal) {
+    guard !journal.fenced && journal.store_original is None else {
+      return Err(OperationRoutingBefore(-1))
+    }
+    guard (journal.connection.transaction_active)() is Ok(false) else {
+      return Err(OperationRoutingBefore(-1))
+    }
+    journal.store_original = Some(original)
+    return Ok(())
+  }
+  store_operation_result(
+    bind_database_store_operation_ffi(self.legacy_handle(), original),
+  )
 }

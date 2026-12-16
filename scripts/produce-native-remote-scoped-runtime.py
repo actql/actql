@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import runpy
 import shlex
 import subprocess
 import sys
@@ -41,6 +42,10 @@ CRYPTO_CUSTODY_DEFINE = 'ACTQL_CRYPTO_NATIVE_READ_CUSTODY'
 RUNTIME_ORIGINALS = {Path(path).name: identity for path, identity in STOCK_RUNTIME['inputs'].items()
                      if path.startswith('lib/runtime/')}
 RUNTIME_NAMES = frozenset(Path(name).stem for name in RUNTIME_ORIGINALS)
+SQLITE_BINDING_ROOT = ROOT / 'packages/sqlite-binding'
+SQLITE_COMPONENT_ROOT = ROOT / 'packages/python-local-runtime/native/sqlite-component'
+PINNED_SQLITE_PACKAGES = frozenset(('actql/sqlite_binding', 'mizchi/sqlite',
+                                    'moonbitlang/x/encoding', 'moonbitlang/x/unicode'))
 RELEASE_UTF_OBJECTS = frozenset(('moonbit_simdutf.o', 'simdutf.o'))
 
 
@@ -195,6 +200,35 @@ def original(path: Path) -> dict[str, object]:
         raise ValueError('Original build input unavailable: ' + str(path))
     data = path.read_bytes()
     return {'path': str(path), 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+
+
+def compile_pinned_journal_sqlite(run, destination: Path, clang: Path, archiver: Path,
+                                  sdk: Path | None, supplied_archive: Path):
+    recipe_file = SQLITE_COMPONENT_ROOT / 'source.json'
+    prepare_file = SQLITE_COMPONENT_ROOT / 'prepare.py'
+    recipe = json.loads(recipe_file.read_text())
+    sqlite = recipe['upstream']
+    unpack = runpy.run_path(str(prepare_file))['read_upstream']
+    supplied_archive = supplied_archive.resolve(strict=True)
+    archive_original = original(supplied_archive)
+    compiled = destination / 'sqlite-binding'
+    compiled.mkdir()
+    files = unpack(supplied_archive, sqlite)
+    if original(supplied_archive) != archive_original:
+        raise ValueError('Selected SQLite archive changed during extraction')
+    for name, contents in files.items():
+        (compiled / name).write_bytes(contents)
+    object_file = compiled / 'sqlite3.o'
+    archive_file = compiled / 'libsqlite3.a'
+    target_flags = ['-isysroot', str(sdk), '-mmacosx-version-min=11.0'] if sdk else []
+    compile_flags = ['-D' + definition for definition in recipe['static_defines']]
+    run([str(clang), *target_flags, recipe['optimization'], *compile_flags,
+         '-c', str(compiled / 'sqlite3.c'), '-o', str(object_file)])
+    run([str(archiver), 'rcs', str(archive_file), str(object_file)])
+    return archive_file, {
+        supplied_archive, recipe_file, prepare_file, compiled / 'sqlite3.c',
+        compiled / 'sqlite3.h', object_file, archive_file,
+    }
 
 
 def stock_runtime_record(target: str) -> dict[str, object]:
@@ -357,7 +391,8 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                  local_control_header: Path | None = None,
                  target: str = 'darwin-arm64',
                  stock_file_control_bytes: int | None = None,
-                 require_split_core: bool = False) -> list[list[str]]:
+                 require_split_core: bool = False,
+                 pinned_sqlite_archive: Path | None = None) -> list[list[str]]:
     """Keep the actual pinned dry-run closure; reject other targets/entries."""
     entry_package = selected_entry(entry)
     if target not in ('darwin-arm64', 'linux-x64'):
@@ -448,7 +483,9 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                 raise ValueError('Foreign Moon compiler target')
             if parts[1] == 'build-package':
                 package = parts[parts.index('-pkg') + 1]
-                if not package.startswith('actql/actql/') or package in modules:
+                allowed = package.startswith('actql/actql/') or (
+                    pinned_sqlite_archive is not None and package in PINNED_SQLITE_PACKAGES)
+                if not allowed or package in modules:
                     raise ValueError('Duplicate or foreign generated package')
                 modules.add(package)
             else:
@@ -478,6 +515,9 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                     split_final = True
                 if entry == LOCAL_ENTRY:
                     parts = local_initial_entry_arguments(parts, moon_home, emission, split_core=split_final)
+                if pinned_sqlite_archive is not None:
+                    parts = [part for part in parts if part != '-lsqlite3']
+                    parts.append(str(pinned_sqlite_archive))
                 if any(p == '-rdynamic' or 'exported_symbol' in p or 'export-dynamic' in p for p in parts):
                     raise ValueError('Duplicate or foreign component exports')
                 if entry in (ENTRY, LOCAL_ENTRY, BUNDLE_ENTRY):
@@ -503,12 +543,17 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                     compile_runtime_objects.add(output_path)
             elif not final:
                 # Preserve the actual source, including relative include layout.
-                if not under(resolved, ROOT / 'src'):
+                sqlite_binding = (pinned_sqlite_archive is not None and
+                                  resolved == SQLITE_BINDING_ROOT / 'vendor/sqlite/stub.c')
+                if not sqlite_binding and not under(resolved, ROOT / 'src'):
                     raise ValueError('Foreign FFI source')
                 # The Read component ABI uses ordinary memory. Keep its
                 # headers separate from the original compiler/runtime headers.
-                provider_arguments = ['-I' + str(command_include),
-                    '-DACTQL_SCOPED_READ_ALLOCATOR', '-DACTQL_RUNTIME_MANAGED_VALUES=1']
+                if sqlite_binding:
+                    provider_arguments = ['-I' + str(pinned_sqlite_archive.parent)]
+                else:
+                    provider_arguments = ['-I' + str(command_include),
+                        '-DACTQL_SCOPED_READ_ALLOCATOR', '-DACTQL_RUNTIME_MANAGED_VALUES=1']
                 if resolved.resolve() == (ROOT / 'src/platform_native/host_bootstrap/bootstrap_stub.c').resolve():
                     providers += 1
                     parts.append('-D' + LOCAL_MEMORY_DEFINE)
@@ -752,6 +797,27 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     moon_arguments = moon_build_arguments(moon_home, emission, entry)
     dry = run(moon_arguments + ['--dry-run'], capture=True)
     (destination / 'moon-dry-run.txt').write_text(dry)
+    pinned_sqlite = None
+    sqlite_inputs = set()
+    built_packages = {
+        parts[parts.index('-pkg') + 1]
+        for line in dry.splitlines()
+        if (parts := shlex.split(line))[:2] == ['moonc', 'build-package']
+    }
+    if 'mizchi/sqlite' in built_packages:
+        sqlite_gitlink = run(
+            ['git', 'rev-parse', f'{source}:packages/sqlite-binding/vendor/sqlite'], capture=True).strip()
+        sqlite_head = run(
+            ['git', '-C', str(SQLITE_BINDING_ROOT / 'vendor/sqlite'), 'rev-parse', 'HEAD'], capture=True).strip()
+        sqlite_status = run(
+            ['git', '-C', str(SQLITE_BINDING_ROOT / 'vendor/sqlite'), 'status', '--porcelain'], capture=True)
+        if sqlite_head != sqlite_gitlink or sqlite_status.strip():
+            raise ValueError('Pinned Local Journal requires the selected clean SQLite fork')
+        source_archive = os.environ.get('ACTQL_NATIVE_CLI_SQLITE_ARCHIVE')
+        if not source_archive:
+            raise ValueError('Pinned Local Journal requires the original SQLite archive')
+        pinned_sqlite, sqlite_inputs = compile_pinned_journal_sqlite(
+            run, destination, clang, original_ar, sdk, Path(source_archive))
     commands = commands_for(dry, moon_home, emission, command_include, clang, sdk,
                             cc_driver=cc_driver, ar_driver=ar_driver, entry=entry, source_sha=source,
                             package_version=package_version,
@@ -762,7 +828,8 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
                             local_control_header=(Path(resident_control['header']['path'])
                                                   if resident_control and entry == LOCAL_ENTRY else None), target=target,
                             stock_file_control_bytes=(resident_control['selected']['stockFileControlBytes']
-                                if target == 'linux-x64' else None), require_split_core=True)
+                                if target == 'linux-x64' else None), require_split_core=True,
+                            pinned_sqlite_archive=pinned_sqlite)
     (destination / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
     originals = [selected_path_arguments(
                     [p.replace('$MOON_HOME', str(moon_home)) for p in shlex.split(line)],
@@ -782,7 +849,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     cc_plan.write_text(json.dumps({'steps': c_steps, 'emission': str(emission),
         'allocator_inputs': command_header_inputs
             + ([resident_control['recipe'], resident_control['header']] if resident_control else [])
-            + command_include_inputs}, indent=2) + '\n')
+            + command_include_inputs + [original(path) for path in sorted(sqlite_inputs)]}, indent=2) + '\n')
     # Preserve all selected package sources, the original pinned Core and FFI
     # include closure, and the exact runtime recipe. Source SHA alone cannot
     # stand in for the separately installed compiler/runtime/Core inputs.
@@ -809,8 +876,21 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         if node is None:
             raise ValueError('Explicit package version needs the selected build-time Node parser')
         paths.update((ROOT / 'scripts/release-version.mjs', ROOT / 'scripts/python_release_cohort.py', Path(node).resolve()))
+    paths.update(sqlite_inputs)
+    if pinned_sqlite is not None:
+        paths.update((
+            SQLITE_BINDING_ROOT / 'moon.mod',
+            SQLITE_BINDING_ROOT / 'vendor/sqlite/moon.mod',
+        ))
+    sqlite_modules = {
+        'mizchi/sqlite': SQLITE_BINDING_ROOT / 'vendor/sqlite',
+        'actql/sqlite_binding': SQLITE_BINDING_ROOT / 'src',
+        'moonbitlang/x/encoding': ROOT / '.mooncakes/moonbitlang/x/encoding',
+        'moonbitlang/x/unicode': ROOT / '.mooncakes/moonbitlang/x/unicode',
+    }
     for package in packages:
-        paths.update(p for p in (ROOT / 'src' / package).iterdir()
+        directory = sqlite_modules.get(package, ROOT / 'src' / package)
+        paths.update(p for p in directory.iterdir()
                      if p.is_file() and p.suffix in ('.mbt', '.pkg', '.c', '.h', '.inc'))
     for directory in (moon_home / 'include', moon_home / 'lib/runtime',
                       moon_home / 'lib/core/_build/native/release/bundle'):

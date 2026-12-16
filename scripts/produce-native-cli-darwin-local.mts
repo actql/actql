@@ -175,7 +175,8 @@ export async function produceNativeCliDarwinLocal(options: Options, {execute = e
       assert.deepEqual(original(join(plan.directories.sqlite, 'source/sqlite3.h'), 16 * 1024 * 1024).identity, header);
     }
     execute(step.command, step.args, {cwd: sourceRoot, env: {...environment,
-      ...(step.phase === 'artifact' ? {C_INCLUDE_PATH: plan.directories.include} : {})}, timeout: step.timeoutMs, stdio: 'inherit'});
+      ...(step.phase === 'artifact' ? {C_INCLUDE_PATH: plan.directories.include,
+        ACTQL_NATIVE_CLI_SQLITE_ARCHIVE: plan.sqliteArchive} : {})}, timeout: step.timeoutMs, stdio: 'inherit'});
   }
   clean(); checkInputs(); checkTools();
   assert.deepEqual(original(join(plan.directories.include, 'sqlite3.h'), 16 * 1024 * 1024).identity, header);

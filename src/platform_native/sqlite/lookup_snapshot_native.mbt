@@ -12,30 +12,33 @@ struct NativeLookupRead {
 
 ///|
 #borrow(database)
-extern "C" fn lookup_claim_ffi(database : Database) -> Int64 = "actql_native_sqlite_lookup_claim"
+extern "C" fn lookup_claim_ffi(database : LegacyDatabase) -> Int64 = "actql_native_sqlite_lookup_claim"
 
 ///|
 #borrow(database)
 extern "C" fn lookup_start_ffi(
-  database : Database,
+  database : LegacyDatabase,
   generation : Int64,
 ) -> Int32 = "actql_native_sqlite_lookup_start"
 
 ///|
 #borrow(database)
 extern "C" fn lookup_current_ffi(
-  database : Database,
+  database : LegacyDatabase,
   generation : Int64,
 ) -> Bool = "actql_native_sqlite_lookup_current"
 
 ///|
 #borrow(database)
-extern "C" fn lookup_stop_ffi(database : Database, generation : Int64) -> Int32 = "actql_native_sqlite_lookup_stop"
+extern "C" fn lookup_stop_ffi(
+  database : LegacyDatabase,
+  generation : Int64,
+) -> Int32 = "actql_native_sqlite_lookup_stop"
 
 ///|
 #borrow(database)
 extern "C" fn lookup_stopped_current_ffi(
-  database : Database,
+  database : LegacyDatabase,
   generation : Int64,
 ) -> Bool = "actql_native_sqlite_lookup_stopped_current"
 
@@ -53,16 +56,38 @@ pub fn Database::prepare_lookup_read(
     retired: false,
     completed: false,
   }
+  if self is Pinned(journal) {
+    guard journal.fenced &&
+      !journal.lookup_active &&
+      (journal.connection.transaction_active)() is Ok(false) else {
+      return Err(
+        Physical("original fenced Database cannot lend a read snapshot"),
+      )
+    }
+    journal.lookup_active = true
+    let begun = (journal.connection.transaction_step)(@host.BeginDeferred)
+    match (begun.result, begun.state) {
+      (Ok(_), Some(Ok(@host.ActiveTransaction))) => {
+        child.ready = true
+        return Ok(ReadyLookupRead(child))
+      }
+      (Err(failure), _) => return Ok(PendingLookupRead(child, failure.cause))
+      _ =>
+        return Ok(
+          PendingLookupRead(child, Physical("lookup Read did not begin")),
+        )
+    }
+  }
   let acquired = self.with_original_store_sql(true, fn() {
-    let generation = lookup_claim_ffi(self)
+    let generation = lookup_claim_ffi(self.legacy_handle())
     if generation <= 0L {
       return Err(
         Physical("original fenced Database cannot lend a read snapshot"),
       )
     }
     child.generation = generation
-    let code = lookup_start_ffi(self, generation)
-    if code == 0 && lookup_current_ffi(self, generation) {
+    let code = lookup_start_ffi(self.legacy_handle(), generation)
+    if code == 0 && lookup_current_ffi(self.legacy_handle(), generation) {
       child.ready = true
       Ok(ReadyLookupRead(child))
     } else {
@@ -104,9 +129,19 @@ pub fn NativeLookupRead::require_current(
 fn NativeLookupRead::require_current_in_original_sql(
   self : NativeLookupRead,
 ) -> Result[Unit, NativeSqliteIssue] {
+  if self.database is Pinned(journal) {
+    guard self.ready &&
+      !self.retired &&
+      journal.lookup_active &&
+      (journal.connection.transaction_active)() is Ok(true) else {
+      self.ready = false
+      return Err(Physical("original read snapshot is not current"))
+    }
+    return Ok(())
+  }
   if !self.ready ||
     self.retired ||
-    !lookup_current_ffi(self.database, self.generation) {
+    !lookup_current_ffi(self.database.legacy_handle(), self.generation) {
     self.ready = false
     Err(Physical("original read snapshot is not current"))
   } else {
@@ -128,7 +163,13 @@ pub fn NativeLookupRead::finish(
     .require_current_in_original_sql()
     .bind(_ => self.stop_read_snapshot())
     .bind(_ => {
-      if !lookup_stopped_current_ffi(self.database, self.generation) {
+      if self.database is Pinned(_) {
+        return Ok(())
+      }
+      if !lookup_stopped_current_ffi(
+          self.database.legacy_handle(),
+          self.generation,
+        ) {
         return Err(
           Physical("read snapshot stopped without a current observation"),
         )
@@ -159,7 +200,33 @@ fn NativeLookupRead::stop_read_snapshot(
   self : NativeLookupRead,
 ) -> Result[Unit, NativeSqliteIssue] {
   self.ready = false
-  let code = lookup_stop_ffi(self.database, self.generation)
+  if self.database is Pinned(journal) {
+    guard journal.lookup_active else {
+      return Err(Physical("original read snapshot is not current"))
+    }
+    match (journal.connection.transaction_active)() {
+      Err(issue) => return Err(issue)
+      Ok(false) => ()
+      Ok(true) => {
+        let stopped = (journal.connection.transaction_step)(@host.Rollback)
+        match stopped.state {
+          Some(Ok(@host.NoActiveTransaction)) => {
+            journal.lookup_active = false
+            self.retired = true
+            return stopped.result.map_err(failure => failure.cause)
+          }
+          _ =>
+            return stopped.result
+              .map_err(failure => failure.cause)
+              .bind(_ => Err(Physical("original read snapshot remains active")))
+        }
+      }
+    }
+    journal.lookup_active = false
+    self.retired = true
+    return Ok(())
+  }
+  let code = lookup_stop_ffi(self.database.legacy_handle(), self.generation)
   if code != 0 {
     return Err(operation_issue(self.database, code))
   }

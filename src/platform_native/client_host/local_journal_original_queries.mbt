@@ -60,10 +60,21 @@ fn[T] NativeLocalJournalOriginalResources::query_while_read(
 
 ///|
 #borrow(database, receiver)
-extern "C" fn journal_database_matches_store_receiver_ffi(
-  database : @sqlite.Database,
+extern "C" fn legacy_journal_database_matches_store_receiver_ffi(
+  database : @sqlite.LegacyDatabase,
   receiver : NativeLocalStoreOperationReceiver,
 ) -> Bool = "actql_native_sqlite_database_matches_store_receiver"
+
+///|
+fn journal_database_matches_store_receiver_ffi(
+  database : @sqlite.Database,
+  receiver : NativeLocalStoreOperationReceiver,
+) -> Bool {
+  legacy_journal_database_matches_store_receiver_ffi(
+    database.legacy_fixture_database(),
+    receiver,
+  )
+}
 
 ///|
 fn[T] NativeLocalJournalReadQueries::query(
@@ -74,7 +85,13 @@ fn[T] NativeLocalJournalReadQueries::query(
   if self.failure is Some(_) && !rollback {
     return Err(@sqlite.Busy)
   }
-  if self.original.store_operation is Some(receiver) &&
+  if self.database.uses_pinned_local_journal() &&
+    self.original.bound_journal_route(self.database) is Some(route) &&
+    self.original.has_combined_journal_read(self.database, route) {
+    return Ok(query())
+  }
+  if !self.database.uses_pinned_local_journal() &&
+    self.original.store_operation is Some(receiver) &&
     receiver.phase == StoreRouteRead &&
     journal_database_matches_store_receiver_ffi(self.database, receiver) {
     // The SAME bound Database brackets every SQL call below. Applying the

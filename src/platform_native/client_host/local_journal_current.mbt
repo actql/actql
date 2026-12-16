@@ -34,19 +34,13 @@ fn NativeLocalHostConnection::check_binding_sqlite_fence(
 }
 
 ///|
-#borrow(database)
-extern "C" fn original_sqlite_transaction_fenced_ffi(
-  database : @sqlite.Database,
-) -> Bool = "actql_native_sqlite_database_transaction_fenced"
-
-///|
 // The original pair already entered HostSqlite. The physical getter checks
 // that same Library and reads only its fence bit; a second bridge entry here
 // would report a fenced database while the bridge is idle or in its callback.
 fn NativeLocalHostConnection::check_binding_fence_in_original_sqlite(
   self : NativeLocalHostConnection,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  if original_sqlite_transaction_fenced_ffi(self.database) {
+  if self.database.original_transaction_fenced() {
     Err(Fenced)
   } else {
     Ok(())

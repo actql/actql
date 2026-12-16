@@ -12,7 +12,7 @@ test "caller claim refuses autocommit without consuming the original ordinal" {
 
 ///|
 #borrow(database)
-extern "C" fn suppress_fresh_insert(database : Database) -> Int32 = "actql_native_sqlite_test_suppress_fresh_insert"
+extern "C" fn suppress_fresh_insert(database : LegacyDatabase) -> Int32 = "actql_native_sqlite_test_suppress_fresh_insert"
 
 ///|
 test "a suppressed fresh record requires rollback of the earlier caller write" {
@@ -20,7 +20,7 @@ test "a suppressed fresh record requires rollback of the earlier caller write" {
     "suppressed-fresh-record",
   )
   database.insert("control", "run", b"original").unwrap() |> ignore
-  assert_eq(suppress_fresh_insert(database), 0)
+  assert_eq(suppress_fresh_insert(database.legacy_handle()), 0)
   database.begin_immediate().unwrap()
   assert_eq(
     database.compare_exchange("control", "run", 0L, b"tentative").unwrap(),
@@ -53,7 +53,7 @@ test "suppressed capacity and claim inserts cannot acknowledge new ownership" {
   assert_true(
     database.claim_ordinal_action("uses", "first", 2L) is Ok(Fresh(1L)),
   )
-  assert_eq(suppress_fresh_insert(database), 0)
+  assert_eq(suppress_fresh_insert(database.legacy_handle()), 0)
   assert_true(
     database.reserve_capacity("files", "suppressed", 8L, 1L, 16L, 2L)
     is Err(Physical("capacity insert did not affect exactly one row")),

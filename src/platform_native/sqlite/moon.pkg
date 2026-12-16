@@ -5,6 +5,7 @@ import {
   "actql/actql/sqlite_journal_batch" @batch,
   "moonbitlang/core/encoding/utf8",
   "actql/actql/platform_native/filesystem",
+  "actql/actql/run_publication_host" @host,
 }
 
 import {
@@ -15,6 +16,7 @@ options(
   "native-stub": [ "sqlite_stub.c" ],
   targets: {
     "sqlite_native.mbt": [ "native" ],
+    "pinned_journal_native.mbt": [ "native" ],
     "catalog_native.mbt": [ "native" ],
     "record_scan_native.mbt": [ "native" ],
     "record_read_cursor_native.mbt": [ "native" ],

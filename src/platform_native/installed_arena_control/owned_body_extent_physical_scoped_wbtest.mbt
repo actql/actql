@@ -1,13 +1,25 @@
 ///|
 #borrow(database)
-extern "C" fn extent_result_storage_empty(database : @sqlite.Database) -> Bool = "actql_native_sqlite_test_result_storage_empty"
+extern "C" fn legacy_extent_result_storage_empty(
+  database : @sqlite.LegacyDatabase,
+) -> Bool = "actql_native_sqlite_test_result_storage_empty"
+
+///|
+fn extent_result_storage_empty(database : @sqlite.Database) -> Bool {
+  legacy_extent_result_storage_empty(database.legacy_fixture_database())
+}
 
 ///|
 #borrow(database)
-extern "C" fn extent_fail_close(
-  database : @sqlite.Database,
+extern "C" fn legacy_extent_fail_close(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
+
+///|
+fn extent_fail_close(database : @sqlite.Database, failures : Int32) -> Unit {
+  legacy_extent_fail_close(database.legacy_fixture_database(), failures)
+}
 
 ///|
 fn owned_extent_case_0(library : @sqlite.Library, path : String) -> Unit raise {

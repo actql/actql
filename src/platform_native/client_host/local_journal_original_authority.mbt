@@ -322,7 +322,12 @@ fn NativeLocalJournalOriginalResources::has_combined_journal_read(
   active.phase == StoreRouteRead &&
   !active.cleanup &&
   active.ready &&
-  journal_database_matches_store_receiver_ffi(database, active)
+  (if database.uses_pinned_local_journal() {
+    route.bridge is Some(bridge) &&
+    database.matches_original_store_operation(bridge)
+  } else {
+    journal_database_matches_store_receiver_ffi(database, active)
+  })
 }
 
 ///|

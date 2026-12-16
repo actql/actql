@@ -1,6 +1,13 @@
 ///|
 #borrow(database)
-extern "C" fn catalog_readback_empty(database : @sqlite.Database) -> Bool = "actql_native_sqlite_test_result_storage_empty"
+extern "C" fn legacy_catalog_readback_empty(
+  database : @sqlite.LegacyDatabase,
+) -> Bool = "actql_native_sqlite_test_result_storage_empty"
+
+///|
+fn catalog_readback_empty(database : @sqlite.Database) -> Bool {
+  legacy_catalog_readback_empty(database.legacy_fixture_database())
+}
 
 ///|
 test "bounded current catalog exact bytes and refusal preserve original custody" {

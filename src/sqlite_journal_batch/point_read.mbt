@@ -116,3 +116,10 @@ pub fn PointRead::validate_row(
     }
   }
 }
+
+///|
+/// Buffers only a body within the existing copy budget, in the same statement
+/// that selects the key and its geometry.
+pub fn bounded_point_row_sql() -> String {
+  BOUNDED_BODY_ROW_PROJECTION + " FROM main.actql_records" + POINT_TARGET
+}

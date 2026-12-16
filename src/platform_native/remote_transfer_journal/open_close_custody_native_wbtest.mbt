@@ -12,10 +12,21 @@ fn transfer_journal_custody_library() -> (@sqlite.Library, String) {
 
 ///|
 #borrow(database)
-extern "C" fn transfer_journal_fail_close(
-  database : @sqlite.Database,
+extern "C" fn legacy_transfer_journal_fail_close(
+  database : @sqlite.LegacyDatabase,
   failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
+
+///|
+fn transfer_journal_fail_close(
+  database : @sqlite.Database,
+  failures : Int32,
+) -> Unit {
+  legacy_transfer_journal_fail_close(
+    database.legacy_fixture_database(),
+    failures,
+  )
+}
 
 ///|
 test "Transfer Journal validation refusal has no acquired SQLite child" {

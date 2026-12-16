@@ -2,15 +2,45 @@
 // Private physical ports borrow the SAME opaque SQLite holder. No raw pointer,
 // JSON database identity, permission or independent SQLite library is issued.
 #borrow(database)
-extern "C" fn submission_name_install_ffi(database : @sqlite.Database) -> Bool = "actql_native_client_submission_name_install"
+extern "C" fn legacy_submission_name_install_ffi(
+  database : @sqlite.LegacyDatabase,
+) -> Bool = "actql_native_client_submission_name_install"
+
+///|
+fn submission_name_install_ffi(database : @sqlite.Database) -> Bool {
+  if database.uses_pinned_local_journal() {
+    return false
+  }
+  legacy_submission_name_install_ffi(database.legacy_fixture_database())
+}
 
 ///|
 #borrow(database)
-extern "C" fn submission_name_schema_ffi(database : @sqlite.Database) -> Int32 = "actql_native_client_submission_name_schema"
+extern "C" fn legacy_submission_name_schema_ffi(
+  database : @sqlite.LegacyDatabase,
+) -> Int32 = "actql_native_client_submission_name_schema"
+
+///|
+fn submission_name_schema_ffi(database : @sqlite.Database) -> Int32 {
+  if database.pinned_submitted_name_schema() is Some(observed) {
+    return observed.unwrap_or(-1)
+  }
+  legacy_submission_name_schema_ffi(database.legacy_fixture_database())
+}
 
 ///|
 #borrow(database)
-extern "C" fn submission_name_census_ffi(database : @sqlite.Database) -> Int64 = "actql_native_client_submission_name_census"
+extern "C" fn legacy_submission_name_census_ffi(
+  database : @sqlite.LegacyDatabase,
+) -> Int64 = "actql_native_client_submission_name_census"
+
+///|
+fn submission_name_census_ffi(database : @sqlite.Database) -> Int64 {
+  if database.pinned_submitted_name_census() is Some(observed) {
+    return observed.unwrap_or(-1L)
+  }
+  legacy_submission_name_census_ffi(database.legacy_fixture_database())
+}
 
 ///|
 // A retained count belongs to the original INSERT/DELETE triggers. Issuance is

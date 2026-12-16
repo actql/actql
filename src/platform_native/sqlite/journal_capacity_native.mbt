@@ -1,23 +1,25 @@
 ///|
 #borrow(database)
-extern "C" fn journal_reservation_limit_ffi(database : Database) -> Int64 = "actql_native_sqlite_journal_reservation_limit"
+extern "C" fn journal_reservation_limit_ffi(database : LegacyDatabase) -> Int64 = "actql_native_sqlite_journal_reservation_limit"
 
 ///|
 #borrow(database, table)
 extern "C" fn read_journal_namespace_usage_ffi(
-  database : Database,
+  database : LegacyDatabase,
   table : Bytes,
   length : Int32,
 ) -> Int32 = "actql_native_sqlite_read_journal_namespace_usage"
 
 ///|
 #borrow(database)
-extern "C" fn read_journal_capacity_store_ffi(database : Database) -> Int32 = "actql_native_sqlite_read_journal_capacity_store"
+extern "C" fn read_journal_capacity_store_ffi(
+  database : LegacyDatabase,
+) -> Int32 = "actql_native_sqlite_read_journal_capacity_store"
 
 ///|
 #borrow(database, table, values, reply)
 extern "C" fn insert_journal_namespace_usage_ffi(
-  database : Database,
+  database : LegacyDatabase,
   table : Bytes,
   length : Int32,
   values : FixedArray[Int64],
@@ -27,7 +29,7 @@ extern "C" fn insert_journal_namespace_usage_ffi(
 ///|
 #borrow(database, table, values, reply)
 extern "C" fn replace_journal_namespace_usage_ffi(
-  database : Database,
+  database : LegacyDatabase,
   table : Bytes,
   length : Int32,
   values : FixedArray[Int64],
@@ -37,7 +39,7 @@ extern "C" fn replace_journal_namespace_usage_ffi(
 ///|
 #borrow(database, table, values, reply)
 extern "C" fn remove_journal_namespace_usage_ffi(
-  database : Database,
+  database : LegacyDatabase,
   table : Bytes,
   length : Int32,
   values : FixedArray[Int64],
@@ -47,7 +49,7 @@ extern "C" fn remove_journal_namespace_usage_ffi(
 ///|
 #borrow(database, reply)
 extern "C" fn write_journal_capacity_store_ffi(
-  database : Database,
+  database : LegacyDatabase,
   previous : Int64,
   next : Int64,
   reply : FixedArray[Int64],
@@ -88,7 +90,7 @@ fn Database::write_journal_namespace_usage(
     @arithmetic.journal_namespace_usage_write(original.0, updated.0) {
     @arithmetic.InsertNamespaceUsage =>
       insert_journal_namespace_usage_ffi(
-        self,
+        self.legacy_handle(),
         table,
         table.length(),
         [updated.0, updated.1, updated.2],
@@ -96,7 +98,7 @@ fn Database::write_journal_namespace_usage(
       )
     @arithmetic.ReplaceNamespaceUsage =>
       replace_journal_namespace_usage_ffi(
-        self,
+        self.legacy_handle(),
         table,
         table.length(),
         [original.0, original.1, original.2, updated.0, updated.1, updated.2],
@@ -104,7 +106,7 @@ fn Database::write_journal_namespace_usage(
       )
     @arithmetic.RemoveNamespaceUsage =>
       remove_journal_namespace_usage_ffi(
-        self,
+        self.legacy_handle(),
         table,
         table.length(),
         [original.0, original.1, original.2],
@@ -119,10 +121,21 @@ fn Database::canonical_namespace_totals(
   self : Database,
   table : Bytes,
 ) -> Result[(Int64, Int64, Int64), Int32] {
-  match read_journal_namespace_usage_ffi(self, table, table.length()) {
+  match
+    read_journal_namespace_usage_ffi(
+      self.legacy_handle(),
+      table,
+      table.length(),
+    ) {
     0 => {
       let (bytes, objects) = self.capacity_result()
-      Ok((database_result_reservation_count_ffi(self), bytes, objects))
+      Ok(
+        (
+          database_result_reservation_count_ffi(self.legacy_handle()),
+          bytes,
+          objects,
+        ),
+      )
     }
     code => Err(code)
   }
@@ -133,11 +146,11 @@ fn Database::canonical_store_count(
   self : Database,
   namespace_count : Int64,
 ) -> Result[Int64, Int32] {
-  let code = read_journal_capacity_store_ffi(self)
+  let code = read_journal_capacity_store_ffi(self.legacy_handle())
   if code != 0 {
     return Err(code)
   }
-  let count = database_result_reservation_count_ffi(self)
+  let count = database_result_reservation_count_ffi(self.legacy_handle())
   if count < namespace_count {
     Err(2)
   } else {
@@ -237,7 +250,10 @@ fn Database::change_canonical_journal_reservation(
   }
   if store is Some((previous_count, next_count)) {
     let scope = write_journal_capacity_store_ffi(
-      self, previous_count, next_count, reply,
+      self.legacy_handle(),
+      previous_count,
+      next_count,
+      reply,
     )
     return journal_usage_write_result(scope, reply)
   }
