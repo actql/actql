@@ -20,23 +20,28 @@ pub fn ResidentSourceCompute::prepare_result_publication(
     return Err(Unavailable)
   }
   let graph = @strategy.captured_dag_graph(self.run)
+  let count = @strategy.graph_result_count(graph)
+  if count < 1 || results.length() != count {
+    return Err(Publication(Prepare(InvalidCapturedRun)))
+  }
   let converted : Array[@execution.CompletedOutput?] = []
-  for result in 0..<@strategy.graph_result_count(graph) {
+  let by_task : Map[Int32, @execution.CompletedOutput?] = Map([])
+  for result in 0..<count {
     guard @strategy.graph_result_task(graph, result) is Some(task) else {
       return Err(Unavailable)
     }
-    match
-      @duckdb_native.read_native_standard_task_output(
-        self.compute,
-        task,
-        limits.max_rows,
-        limits.values,
-        limits.payload_wire,
-        limits.max_batch_bytes,
-      ) {
-      Ok(output) => converted.push(Some(output))
-      Err(issue) => return Err(Output(issue))
+    let output = match by_task.get(task) {
+      Some(output) => output
+      None =>
+        match self.read_publication_task_output(task, limits) {
+          Ok(output) => {
+            by_task[task] = output
+            output
+          }
+          Err(issue) => return Err(Output(issue))
+        }
     }
+    converted.push(output)
   }
   @native_publication.prepare_captured_effect_free_run_publication_native(
     service,

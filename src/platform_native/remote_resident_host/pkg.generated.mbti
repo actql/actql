@@ -64,13 +64,15 @@ pub fn install_resident_effect_retained_compute_executor(@run_publication_host.C
 
 pub fn install_resident_retained_compute_executor(@run_publication_host.ClientRunMaterials, ResidentSourceComputeConfiguration, @remote_standard_host.NativeRemoteRetainedTaskInput, @remote_transfer_client.NativeRemoteDestinationMaterialUse, @remote_site_protocol.DispatchRequest, @remote_standard_host.NativeRemoteStandardRowCodec, @remote_standard_host.NativeRemoteStandardTransferSourceLimits, @remote_standard_host.NativeRemoteRetainedInputCurrent, @remote_standard_host.NativeRemoteStandardTaskLimits, observe_failure? : (ResidentSourceComputeIssue) -> Unit, release_retired_input? : (() -> Bool)?) -> Result[@remote_standard_host.NativeRemoteStandardTaskExecutor, ResidentSourceComputeIssue]
 
+pub fn issue_resident_source_publication_invocation(@run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, Array[ResidentSourcePublicationObservation], String, String, String, Int32, Int32, Int32) -> Result[(Array[@actql/actql/run_publication.RunEvidenceValue], Array[String], String, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract), @actql/actql/run_publication.RunEvidenceValueIssue]
+
 pub fn open_resident_effect_retained_compute(@run_publication_host.ClientEffectRunMaterials, ResidentSourceComputeConfiguration, @remote_standard_host.NativeRemoteRetainedTaskInput, @remote_transfer_client.NativeRemoteDestinationMaterialUse, @remote_site_protocol.DispatchRequest, @remote_standard_host.NativeRemoteStandardRowCodec, @remote_standard_host.NativeRemoteStandardTransferSourceLimits, @remote_standard_host.NativeRemoteRetainedInputCurrent, observe? : (ResidentSourceComputeEvent) -> Bool) -> Result[ResidentSourceCompute, (ResidentSourceComputeIssue, @remote_standard_host.NativeRemoteStandardInputFailure)]
 
 pub fn open_resident_effect_source_compute(@run_publication_host.PreparedClientEffectRun, ResidentSourceComputeConfiguration, String, observe? : (ResidentSourceComputeEvent) -> Bool, acquisition_limits? : @host.NativeHostLimits, materials? : @run_publication_host.ClientEffectRunMaterials, selected_registration? : String) -> Result[ResidentSourceCompute, (ResidentSourceComputeIssue, @remote_standard_host.NativeRemoteStandardInputFailure)]
 
 pub fn open_resident_retained_compute(@run_publication_host.PreparedClientProgram, ResidentSourceComputeConfiguration, @remote_standard_host.NativeRemoteRetainedTaskInput, @remote_transfer_client.NativeRemoteDestinationMaterialUse, @remote_site_protocol.DispatchRequest, @remote_standard_host.NativeRemoteStandardRowCodec, @remote_standard_host.NativeRemoteStandardTransferSourceLimits, @remote_standard_host.NativeRemoteRetainedInputCurrent, observe? : (ResidentSourceComputeEvent) -> Bool) -> Result[ResidentSourceCompute, (ResidentSourceComputeIssue, @remote_standard_host.NativeRemoteStandardInputFailure)]
 
-pub fn open_resident_source_compute(@run_publication_host.PreparedClientProgram, ResidentSourceComputeConfiguration, String, observe? : (ResidentSourceComputeEvent) -> Bool) -> Result[ResidentSourceCompute, (ResidentSourceComputeIssue, @remote_standard_host.NativeRemoteStandardInputFailure)]
+pub fn open_resident_source_compute(@run_publication_host.PreparedClientProgram, ResidentSourceComputeConfiguration, String, observe? : (ResidentSourceComputeEvent) -> Bool, inputs? : ResidentPreparedSourceInputs, authorize_source? : (String) -> Bool) -> Result[ResidentSourceCompute, (ResidentSourceComputeIssue, @remote_standard_host.NativeRemoteStandardInputFailure)]
 
 pub fn plan_resident_output(ResidentExecuted, @remote_journal.Journal, String, String, Int32, @remote_site_protocol.RemotePollOutput) -> Result[@remote_site_protocol.RemoteOutputPlan, ResidentOutputIssue]
 
@@ -101,6 +103,8 @@ pub fn prepare_resident_saved_cancelled_receiver_cleanup(@remote_journal.Journal
 pub fn prepare_resident_saved_input_cleanup(@remote_journal.Journal, @remote_transfer_journal.Journal, @filesystem.Root?, ResidentRunAdmission, @remote_site_protocol.DispatchRequest, Int64, () -> Bool, recorded_source? : @actql/actql/run_publication.RecordedRunPublication?) -> Result[(() -> Bool)?, ResidentHostIssue]
 
 pub fn prepare_resident_saved_output(@remote_journal.Journal, @execution_site.ExecutionSite, ResidentRunAdmission, @remote_resident_site.ResidentSiteDelegation, String, String, () -> String, () -> Bool) -> Result[ResidentSavedOutput, ResidentHostIssue]
+
+pub fn prepare_resident_source_inputs(@run_publication_host.PreparedClientProgram, ResidentSourceComputeConfiguration, Array[ResidentSourceConfiguration], requirements? : Array[@query_planning.QueryRequirement]) -> Result[ResidentPreparedSourceInputs, ResidentSourceComputeIssue]
 
 pub fn reclaim_resident_dispatch_output_intents(@remote_journal.Journal, @publication_store.Store, @remote_site_protocol.DispatchRequest) -> Result[Int32, ResidentOutputIssue]
 
@@ -656,6 +660,8 @@ pub(all) enum ResidentOutputIssue {
   OutputReportPending(@remote_site_protocol.RemoteOutputReportCustody, @remote_journal.NativeRemoteJournalIssue)
 }
 
+type ResidentPreparedSourceInputs
+
 pub struct ResidentRetainedConsumer {
   handoff : ResidentRetainedTransfer
   producer_journal : @remote_journal.Journal
@@ -793,13 +799,14 @@ pub fn ResidentSourceCompute::prepare_effect_result_export(Self, @physical_strat
 pub fn ResidentSourceCompute::prepare_effect_review_checkpoint(Self, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @run_publication_host.ClientRequestIdentity, ResidentEffectCaptureCustody, ResidentEffectPreviewCustody, String, String, String, @checkpoint_runtime.WireLimits) -> Result[ResidentEffectReviewCheckpoint, ResidentEffectReviewCheckpointIssue]
 pub fn ResidentSourceCompute::prepare_effect_review_retention(Self, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, ResidentEffectResultCapture, @actql/actql/run_publication.PublicationContract, @physical_strategy_host.CapturedEffectPreviewInputs, @actql/actql/run_publication.PublicationContract, String, String, String, @signature.Library, Bytes, String, String, String, @checkpoint_runtime.WireLimits) -> Result[ResidentEffectReviewRetention, ResidentEffectReviewRetentionIssue]
 pub fn ResidentSourceCompute::prepare_local_effect_capture_context(Self, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientRequestIdentity, String, String, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.RunEvidenceValue, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, Int32, Int32, () -> Bool) -> Result[ResidentLocalEffectCaptureContext, ResidentLocalEffectCaptureIssue]
-pub fn ResidentSourceCompute::prepare_result_export(Self, @run_publication_host.PublicationOutputExportLimits) -> Result[@run_publication_host.PublicationOutputExport, ResidentSourceComputeIssue]
+pub fn ResidentSourceCompute::prepare_result_export(Self, @run_publication_host.PublicationOutputExportLimits, result? : Int32) -> Result[@run_publication_host.PublicationOutputExport, ResidentSourceComputeIssue]
 pub fn ResidentSourceCompute::prepare_result_publication(Self, @actql/actql/platform_native/run_publication.NativeRunPublicationService, @actql/actql/platform_native/run_publication.NativeEffectFreeRunContext, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits) -> Result[@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, ResidentSourceResultPublicationIssue]
 pub fn ResidentSourceCompute::prepare_source_export(Self, @run_publication_host.PublicationOutputExportLimits) -> Result[@execution_relation.CompletedOutputExport, ResidentSourceComputeIssue]
 pub fn ResidentSourceCompute::read_effect_proposals(Self, @physical_strategy_host.CapturedEffectInputs, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, Int32, Int32, Int32, (Int32, String, String) -> Result[Unit, Unit]) -> Result[Int32, ResidentEffectProposalIssue]
 pub fn ResidentSourceCompute::request_for_effect_review(Self, @physical_strategy_host.CapturedEffectInputs) -> @run_publication_host.ClientRequestIdentity?
 pub fn ResidentSourceCompute::retain_effect_source_custody(Self, @publication_store.Store, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @actql/actql/run_publication.CapturedEffectSourceArtifact, @publication_payload.PublicationPayloadRequest) -> Result[ResidentEffectSourceCustody, ResidentEffectSourceCustodyFailure]
-pub fn ResidentSourceCompute::source_publication_observation(Self, String, String, @run_publication_host.PublicationOutputExportLimits) -> Result[ResidentSourcePublicationObservation, ResidentSourcePublicationObservationIssue]
+pub fn ResidentSourceCompute::source_publication_observation(Self, String, String, @run_publication_host.PublicationOutputExportLimits, task? : Int32) -> Result[ResidentSourcePublicationObservation, ResidentSourcePublicationObservationIssue]
+pub fn ResidentSourceCompute::source_publication_observations(Self, String, String, @run_publication_host.PublicationOutputExportLimits) -> Result[Array[ResidentSourcePublicationObservation], ResidentSourcePublicationObservationIssue]
 pub fn ResidentSourceCompute::usage(Self) -> @physical_resources.LedgerUsage
 pub fn ResidentSourceCompute::verify_effect_preview_plan(Self, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectPreviewInputs, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, Int32, Int32) -> Result[@physical_strategy_host.CapturedEffectPlanProof, ResidentEffectPreviewPlanIssue]
 

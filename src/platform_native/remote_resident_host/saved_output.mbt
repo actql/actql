@@ -50,21 +50,13 @@ pub fn prepare_resident_saved_output(
   let graph = @host.prepared_client_graph(materials.prepared)
   guard materials.compilation is @host.Tasks(compilation) &&
     admission.source is Some((source_ref, source_contract)) &&
-    resident_linear_graph(graph) &&
-    resident_linear_task_index(materials, request) is Some(task) &&
+    !@strategy.graph_program_has_effects(graph) &&
+    resident_linear_task_graph(graph) &&
+    resident_checked_task_index(materials, request) is Some(task) &&
     task > 0 &&
     @host.prepared_client_acquisition_count(materials.prepared) == 1 &&
-    @host.prepared_client_result_count(materials.prepared) == 1 &&
-    @strategy.graph_result_task(graph, 0) == Some(task) &&
     @strategy.graph_task_target(graph, 0) is None &&
     @strategy.graph_task_target(graph, task) is Some(_) &&
-    @host.bind_client_task_run(
-      materials.prepared,
-      compilation,
-      materials.admission,
-      materials.run_definition,
-    )
-    is Ok(_) &&
     @host.prepared_client_source_evidence_facts(materials.prepared, 0, 0)
     is Some(facts) else {
     return Err(Refused(@resident.UnsupportedTask))
@@ -120,26 +112,41 @@ pub fn prepare_resident_saved_output(
   if !current() {
     return Err(Refused(@resident.NotCurrent))
   }
+  let result_tasks : Array[Int32] = []
+  for index in 0..<@strategy.graph_result_count(graph) {
+    guard @strategy.graph_result_task(graph, index) is Some(producer) else {
+      return Err(Refused(@resident.UnsupportedTask))
+    }
+    result_tasks.push(producer)
+  }
   let inventory = match
     @publication.prepare_checked_publication_inventory(
       @host.prepared_client_identity(materials.prepared).program_definition_cid,
       @host.client_task_compilation_result_names(compilation),
-      [0],
+      result_tasks,
     ) {
     Ok(value) => value
     Err(_) => return Err(Refused(@resident.UnsupportedTask))
   }
-  let result_definition = match
-    @publication.checked_publication_inventory_definition_cid(inventory, 0) {
-    Ok(value) => value
-    Err(_) => return Err(Refused(@resident.UnsupportedTask))
+  let definitions : Array[String] = []
+  for index, producer in result_tasks {
+    if producer == task {
+      guard @publication.checked_publication_inventory_definition_cid(inventory, index)
+        is Ok(result_definition) else {
+        return Err(Refused(@resident.UnsupportedTask))
+      }
+      definitions.push(result_definition)
+    }
+  }
+  if definitions.is_empty() {
+    return Err(Refused(@resident.UnsupportedTask))
   }
   prepare_saved_output_custody(
     journal,
     request,
     intent_key,
     delegation.coordinator_authority,
-    result_definition,
+    definitions,
     current,
   )
 }
@@ -199,7 +206,7 @@ pub fn prepare_resident_recorded_output(
     request,
     intent_key,
     delegation.coordinator_authority,
-    @publication.recorded_run_publication_result_cid(recorded),
+    [@publication.recorded_run_publication_result_cid(recorded)],
     current,
   )
 }
@@ -249,7 +256,7 @@ fn prepare_saved_output_custody(
   request : @remote.DispatchRequest,
   intent_key : String,
   authority : String,
-  result_definition : String,
+  result_definitions : Array[String],
   current : () -> Bool,
 ) -> Result[ResidentSavedOutput, ResidentHostIssue] {
   if !current() {
@@ -282,7 +289,7 @@ fn prepare_saved_output_custody(
   let selection = @remote.remote_output_intent_projection(
     @remote.remote_poll_output_intent(output),
   )
-  if selection.result_definition_cid != result_definition ||
+  if !result_definitions.contains(selection.result_definition_cid) ||
     selection.coordinator_authority != authority {
     return Err(Protocol(@remote.DispatchIdentityMismatch))
   }
@@ -295,6 +302,16 @@ fn prepare_saved_output_custody(
     guard output_intent_matches_dispatch(body, request) else { continue }
     guard output_intent_request(key, body) is Some(candidate) else {
       return Err(Protocol(@remote.InvalidDispatch))
+    }
+    if @payload.publication_payload_request_result_definition(candidate) !=
+      selection.result_definition_cid ||
+      @payload.publication_payload_request_attempt(candidate) !=
+      selection.publication_attempt_cid ||
+      @payload.publication_payload_request_store_authority(candidate) !=
+      selection.store_authority_cid ||
+      @payload.publication_payload_request_ordering_evidence(candidate) !=
+      selection.ordering_evidence_cid {
+      continue
     }
     if payload is Some(_) {
       return Err(Protocol(@remote.DispatchIdentityMismatch))

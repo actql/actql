@@ -327,6 +327,302 @@ test "resident captured Source reaches its exact second Compute and Named Result
 }
 
 ///|
+let resident_source_join_document : String =
+  #|{"version":"actql/0.1","id":"resident-source-occurrences","results":{"answer":{"from":{"stage":"join_sources","result":"rows"}},"before_join":{"from":{"stage":"left","result":"rows"}}},"stages":[{"id":"left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"captured"}]},{"id":"right","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"captured"}]},{"id":"join_sources","inputs":{"left_rows":{"result":{"stage":"left","result":"rows"}},"right_rows":{"result":{"stage":"right","result":"rows"}}},"results":{"rows":{"fields":["id"],"from":"ordered"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"asc"}]}]}]}
+
+///|
+test "resident joins two checked captures of one installed Source" {
+  guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
+    return
+  }
+  let library = @duckdb.load_library(library_path).unwrap()
+  let name = "source-occurrences-" + @env.now().to_string() + ".duckdb"
+  let path = root_path + "/" + name
+  let root = @filesystem.open_root(root_path).unwrap()
+  resident_compute_database(library, path)
+  let prepared = resident_compute_prepared(document=resident_source_join_document)
+  let graph = @host.prepared_client_graph(prepared)
+  assert_eq(@strategy.graph_captured_prefix(graph), 2)
+  let configuration = resident_compute_configuration(library, path)
+  let foreign_limits = {
+    ..configuration.source,
+    ledger: { ..configuration.source.ledger, attempts: 1, },
+  }
+  assert_true(
+    @resident.prepare_resident_source_inputs(prepared, configuration, [
+      foreign_limits,
+    ])
+    is Err(Source(ForeignInput)),
+  )
+  let inputs = @resident.prepare_resident_source_inputs(
+    prepared,
+    configuration,
+    [configuration.source],
+  ).unwrap()
+  let denied_at = Ref(0)
+  let (denied, pending) = @resident.open_resident_source_compute(
+    prepared,
+    configuration,
+    name + "-denied",
+    inputs~,
+    authorize_source=_ => {
+      denied_at.val += 1
+      denied_at.val == 1
+    },
+  ).unwrap_err()
+  assert_true(denied is ObservationUnrecorded(AcquisitionEntered))
+  assert_eq(denied_at.val, 2)
+  assert_true(
+    @output.retry_native_remote_standard_input_failure_cleanup(pending),
+  )
+  assert_true(
+    @output.retry_native_remote_standard_input_failure_cleanup(pending),
+  )
+  let entries = []
+  let owner = resident_compute_open(prepared, configuration, name, inputs~, authorize_source=source => {
+    entries.push(source)
+    true
+  })
+  assert_eq(entries, [
+    configuration.source.source_ref,
+    configuration.source.source_ref,
+  ])
+  assert_eq(owner.usage().attempts, 2)
+  let authority = "sha256:" + "a".repeat(64)
+  let at = "2026-10-05T00:00:01.000Z"
+  let limits = resident_compute_limits()
+  let first = owner
+    .source_publication_observation(authority, at, limits, task=0)
+    .unwrap()
+  let second = owner
+    .source_publication_observation(authority, at, limits, task=1)
+    .unwrap()
+  let first = @resident.resident_source_publication_observation_values(first)
+  let second = @resident.resident_source_publication_observation_values(second)
+  assert_eq(first.2, second.2)
+  assert_not_eq(
+    @publication.run_evidence_value_identity(first.1),
+    @publication.run_evidence_value_identity(second.1),
+  )
+  assert_true(
+    owner.source_publication_observation(authority, at, limits)
+    is Err(Unavailable),
+  )
+  assert_true(
+    owner.source_publication_observation(authority, at, limits, task=2)
+    is Err(Unavailable),
+  )
+  resident_compute_reclaim(root, name)
+  for task in 2..<@strategy.graph_task_count(graph) {
+    assert_eq(owner.execute_task(task).unwrap().task, task)
+  }
+  let output = owner.prepare_result_export(resident_compute_limits()).unwrap()
+  let body = StringBuilder()
+  while output.next().unwrap() is Some(chunk) {
+    body.write_string(chunk)
+  }
+  body.write_string(output.finish().unwrap())
+  assert_eq(body.to_string(), "[{\"id\":2},{\"id\":3}]")
+  output.cancel()
+  let earlier = owner
+    .prepare_result_export(resident_compute_limits(), result=1)
+    .unwrap()
+  let earlier_body = StringBuilder()
+  while earlier.next().unwrap() is Some(chunk) {
+    earlier_body.write_string(chunk)
+  }
+  earlier_body.write_string(earlier.finish().unwrap())
+  assert_eq(earlier_body.to_string(), "[{\"id\":1},{\"id\":2},{\"id\":3}]")
+  earlier.cancel()
+  let (_, compiled, definition, _) = retained_compute_run(prepared)
+  let authority = retained_compute_cid("a")
+  let began = "2026-10-10T00:00:01.000Z"
+  let ended = "2026-10-10T00:00:02.000Z"
+  let originals = owner
+    .source_publication_observations(
+      authority,
+      ended,
+      resident_compute_limits(),
+    )
+    .unwrap()
+  assert_eq(originals.length(), 2)
+  let issue = selected => {
+    @resident.issue_resident_source_publication_invocation(
+      compiled, definition, selected, authority, began, ended, 1000000, 100000, 100,
+    )
+  }
+  let admitted = match issue(originals) {
+    Ok(value) => value
+    Err(reason) =>
+      fail("checked Source publication: " + @debug.to_string(reason))
+  }
+  assert_eq(admitted.0.length(), 2)
+  assert_eq(admitted.1.length(), 2)
+  assert_true(admitted.1[0] != admitted.1[1])
+  assert_true(
+    issue([originals[1], originals[0]])
+    is Err(@publication.RunEvidenceReferenceMismatch("source_task")),
+  )
+  assert_true(issue([originals[0]]) is Err(_))
+  assert_eq(entries.length(), 2)
+  assert_true(owner.close())
+  assert_eq(owner.usage().held_bytes, 0L)
+  assert_eq(owner.usage().reserved_execution_bytes, 0L)
+}
+
+///|
+test "resident shares one checked capture across two receiving ports" {
+  guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
+    return
+  }
+  let library = @duckdb.load_library(library_path).unwrap()
+  let name = "source-self-join-" + @env.now().to_string() + ".duckdb"
+  let path = root_path + "/" + name
+  let root = @filesystem.open_root(root_path).unwrap()
+  resident_compute_database(library, path)
+  let document =
+    #|{"version":"actql/0.1","id":"resident-source-self-join","results":{"answer":{"from":{"stage":"joined","result":"rows"}}},"stages":[{"id":"acquire","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"captured"}]},{"id":"joined","inputs":{"left_rows":{"result":{"stage":"acquire","result":"rows"}},"right_rows":{"result":{"stage":"acquire","result":"rows"}}},"results":{"rows":{"fields":["id"],"from":"ordered"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"asc"}]}]}]}
+  let prepared = resident_compute_prepared(document~)
+  let graph = @host.prepared_client_graph(prepared)
+  assert_eq(@strategy.graph_captured_prefix(graph), 1)
+  let owner = resident_compute_open(
+    prepared,
+    resident_compute_configuration(library, path),
+    name,
+  )
+  assert_eq(owner.usage().attempts, 1)
+  resident_compute_reclaim(root, name)
+  for task in 1..<@strategy.graph_task_count(graph) {
+    assert_eq(owner.execute_task(task).unwrap().task, task)
+  }
+  let output = owner.prepare_result_export(resident_compute_limits()).unwrap()
+  let body = StringBuilder()
+  while output.next().unwrap() is Some(chunk) {
+    body.write_string(chunk)
+  }
+  body.write_string(output.finish().unwrap())
+  assert_eq(body.to_string(), "[{\"id\":1},{\"id\":2},{\"id\":3}]")
+  output.cancel()
+  assert_true(owner.close())
+  assert_eq(owner.usage().held_bytes, 0L)
+  assert_eq(owner.usage().reserved_execution_bytes, 0L)
+}
+
+///|
+test "resident executes successive joins over three checked Source captures" {
+  guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
+    return
+  }
+  let library = @duckdb.load_library(library_path).unwrap()
+  let name = "three-source-joins-" + @env.now().to_string() + ".duckdb"
+  let path = root_path + "/" + name
+  let root = @filesystem.open_root(root_path).unwrap()
+  resident_compute_database(library, path)
+  let document =
+    #|{"version":"actql/0.1","id":"resident-three-source-joins",
+    #|"results":{"answer":{"from":{"stage":"final_join","result":"rows"}}},
+    #|"stages":[
+    #|{"id":"first","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"captured"}]},
+    #|{"id":"second","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 1","as":"filtered"},{"select":["id"],"as":"captured"}]},
+    #|{"id":"third","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 2","as":"filtered"},{"select":["id"],"as":"captured"}]},
+    #|{"id":"first_join","inputs":{"left_rows":{"result":{"stage":"first","result":"rows"}},"right_rows":{"result":{"stage":"second","result":"rows"}}},"results":{"rows":{"fields":["id"],"from":"joined"}},"steps":[{"as":"joined","from":"left_rows","join":{"kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"with":"right_rows"}}]},
+    #|{"id":"final_join","inputs":{"left_rows":{"result":{"stage":"first_join","result":"rows"}},"right_rows":{"result":{"stage":"third","result":"rows"}}},"results":{"rows":{"fields":["id"],"from":"ordered"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"asc"}]}]}]}
+  let prepared = resident_compute_prepared(document~)
+  let graph = @host.prepared_client_graph(prepared)
+  let acquired = @strategy.graph_captured_prefix(graph)
+  assert_eq(acquired, 3)
+  let tasks = @strategy.graph_task_count(graph)
+  let configuration = resident_compute_configuration(library, path)
+  // One Local and one DuckDB offer for each checked Compute task.
+  let configuration = {
+    ..configuration,
+    search: { ..configuration.search, max_offers: 2 * (tasks - acquired), },
+  }
+  let authorized = []
+  let owner = resident_compute_open(prepared, configuration, name, authorize_source=source => {
+    authorized.push(source)
+    source == configuration.source.source_ref
+  })
+  assert_eq(authorized.length(), 3)
+  assert_eq(owner.usage().attempts, 3)
+  resident_compute_reclaim(root, name)
+  for task in acquired..<tasks {
+    assert_eq(owner.execute_task(task).unwrap().task, task)
+  }
+  let output = owner.prepare_result_export(resident_compute_limits()).unwrap()
+  let body = StringBuilder()
+  while output.next().unwrap() is Some(chunk) {
+    body.write_string(chunk)
+  }
+  body.write_string(output.finish().unwrap())
+  assert_eq(body.to_string(), "[{\"id\":3}]")
+  output.cancel()
+  assert_true(owner.close())
+  assert_eq(owner.usage().held_bytes, 0L)
+  assert_eq(owner.usage().reserved_execution_bytes, 0L)
+}
+
+///|
+test "resident keeps the full shared Source when one branch takes one row" {
+  guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
+    return
+  }
+  let library = @duckdb.load_library(library_path).unwrap()
+  let name = "source-branch-take-" + @env.now().to_string() + ".duckdb"
+  let path = root_path + "/" + name
+  let root = @filesystem.open_root(root_path).unwrap()
+  resident_compute_database(library, path)
+  let document =
+    #|{"version":"actql/0.1","id":"resident-source-branch-take",
+    #|"results":{"answer":{"from":{"stage":"branches","result":"rows"}}},
+    #|"stages":[
+    #|{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"filter":"id > 0","as":"filtered"},{"select":["id"],"as":"captured"}]},
+    #|{"id":"branches","inputs":{"original":{"result":{"stage":"capture","result":"rows"}}},"results":{"rows":{"fields":["id","branch"],"from":"ordered"}},"steps":[
+    #|{"from":"original","sort":[{"id":"desc"}],"as":"descending"},
+    #|{"from":"descending","take":1,"as":"taken"},
+    #|{"from":"original","derive":{"branch":{"literal":"full"}},"as":"full"},
+    #|{"from":"taken","derive":{"branch":{"literal":"limited"}},"as":"limited"},
+    #|{"from":"full","append":{"with":"limited"},"as":"joined"},
+    #|{"from":"joined","sort":[{"branch":"asc"},{"id":"asc"}],"as":"ordered"}]}]}
+  let prepared = resident_compute_prepared(document~)
+  let graph = @host.prepared_client_graph(prepared)
+  let acquired = @strategy.graph_captured_prefix(graph)
+  assert_eq(acquired, 1)
+  let tasks = @strategy.graph_task_count(graph)
+  let configuration = resident_compute_configuration(library, path)
+  let configuration = {
+    ..configuration,
+    search: {
+      ..configuration.search,
+      max_offers: 2 * (tasks - acquired),
+      max_revisions: tasks - acquired,
+    },
+  }
+  let owner = resident_compute_open(prepared, configuration, name)
+  assert_eq(owner.usage().attempts, 1)
+  resident_compute_reclaim(root, name)
+  for task in acquired..<tasks {
+    assert_eq(resident_compute_execute(owner, task~).task, task)
+  }
+  let output = owner.prepare_result_export(resident_compute_limits()).unwrap()
+  let body = StringBuilder()
+  while output.next().unwrap() is Some(chunk) {
+    body.write_string(chunk)
+  }
+  body.write_string(output.finish().unwrap())
+  assert_eq(
+    body.to_string(),
+    (
+      #|[{"branch":"full","id":1},{"branch":"full","id":2},{"branch":"full","id":3},{"branch":"limited","id":3}]
+    ),
+  )
+  output.cancel()
+  assert_true(owner.close())
+  assert_eq(owner.usage().held_bytes, 0L)
+  assert_eq(owner.usage().reserved_execution_bytes, 0L)
+}
+
+///|
 test "resident captured Source cancellation closes input without starting Compute" {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     return
@@ -485,8 +781,17 @@ fn resident_compute_open(
   prepared : @host.PreparedClientProgram,
   config : @resident.ResidentSourceComputeConfiguration,
   occurrence : String,
+  inputs? : @resident.ResidentPreparedSourceInputs,
+  authorize_source? : (String) -> Bool,
 ) -> @resident.ResidentSourceCompute raise {
-  match @resident.open_resident_source_compute(prepared, config, occurrence) {
+  match
+    @resident.open_resident_source_compute(
+      prepared,
+      config,
+      occurrence,
+      inputs?,
+      authorize_source?,
+    ) {
     Ok(owner) => owner
     Err((issue, cleanup)) => {
       assert_true(
@@ -509,6 +814,9 @@ fn resident_compute_open(
         ForeignEffectMaterials => "foreign Effect review materials"
         EffectInput(_) => "Effect retained input"
         Run(_) => "captured Run"
+        Dispatch(InvalidConfiguration) => "standard dispatch configuration"
+        Dispatch(NoStrategy) => "standard dispatch has no admissible strategy"
+        Dispatch(Run(Physical(_))) => "standard dispatch physical capacity"
         Dispatch(_) => "standard dispatch"
         Compute(_) => "Native compute open"
         Export(_) => "export"
@@ -525,11 +833,13 @@ fn resident_compute_open(
 ///|
 fn resident_compute_execute(
   owner : @resident.ResidentSourceCompute,
+  task~ : Int32 = 1,
 ) -> @duckdb_native.NativeStandardStrategyTaskCompletion raise {
-  match owner.execute_task(1) {
+  match owner.execute_task(task) {
     Ok(value) => value
     Err(issue) => {
       let label = match issue {
+        Compute(Dispatch(Search(RevisionLimit))) => "dispatch revision limit"
         Compute(Dispatch(_)) => "dispatch"
         Compute(Local(_)) => "Local"
         Compute(DuckDB(Start(Physical(ImportRows)))) => "DuckDB import rows"
@@ -565,7 +875,7 @@ fn resident_compute_execute(
         _ => "unavailable"
       }
       ignore(owner.close())
-      fail("resident consumer failed: " + label)
+      fail("resident consumer \{task} failed: " + label)
     }
   }
 }

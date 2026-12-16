@@ -21,13 +21,12 @@ pub fn prepare_client_task_input_binding(
     return Err(UnsupportedTask)
   }
   let body = if task < prepared_client_acquisition_count(prepared) {
-    // The initial resident composition supports exactly one checked Source.
-    // Other acquisition shapes must install their actual held-input binding;
-    // they are never collapsed into one dispatch because they share a Site.
-    if prepared_client_acquisition_count(prepared) != 1 || task != 0 {
-      return Err(UnsupportedTask)
-    }
-    guard prepared_client_source_evidence_facts(prepared, 0, 0) is Some(facts) else {
+    guard select_client_direct_acquisition_occurrences(prepared, 1000000)
+      is Ok(occurrences) &&
+      client_direct_acquisition_task_coordinates(occurrences, task)
+      is Some((stage, source_index)) &&
+      prepared_client_source_evidence_facts(prepared, stage, source_index)
+      is Some(facts) else {
       return Err(UnsupportedTask)
     }
     let fields = @planning.query_source_evidence_fact_values(facts)

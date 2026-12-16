@@ -13,6 +13,15 @@ test "Direct occurrence selection retains the original two captured tasks" {
   )
   assert_eq(client_direct_acquisition_occurrence_at(selected, -1), None)
   assert_eq(client_direct_acquisition_occurrence_at(selected, 2), None)
+  assert_eq(
+    client_direct_acquisition_task_coordinates(selected, 0),
+    Some((0, 0)),
+  )
+  assert_eq(
+    client_direct_acquisition_task_coordinates(selected, 1),
+    Some((1, 0)),
+  )
+  assert_eq(client_direct_acquisition_task_coordinates(selected, 2), None)
   assert_true(
     client_direct_acquisition_occurrences_match_program(selected, prepared),
   )
@@ -33,6 +42,25 @@ test "Direct occurrence selection retains the original two captured tasks" {
       @checked.source_execution_count(@strategy.graph_program(prepared.graph)),
     )
     is Err(WorkLimit),
+  )
+}
+
+///|
+test "acquisition dispatch binds the Source of each original checked task" {
+  let prepared = multi_source_prepared(pure_three_source_document)
+  let first = prepare_client_task_input_binding(prepared, 0).unwrap()
+  let second = prepare_client_task_input_binding(prepared, 1).unwrap()
+  let third = prepare_client_task_input_binding(prepared, 2).unwrap()
+  assert_not_eq(
+    @remote.remote_input_binding_body(first),
+    @remote.remote_input_binding_body(second),
+  )
+  assert_eq(
+    @remote.remote_input_binding_body(first),
+    @remote.remote_input_binding_body(third),
+  )
+  assert_true(
+    prepare_client_task_input_binding(prepared, 3) is Err(UnsupportedTask),
   )
 }
 

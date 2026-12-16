@@ -1,7 +1,7 @@
 ///|
-/// Trusted Native configuration for a checked single-input linear task
-/// graph. Source paths never come from Program inputs. The common standard
-/// Host selects and executes the suffix; this adapter does not parse a plan.
+/// Trusted Native configuration for the checked Run and its default Source.
+/// Source paths come from installed bindings. The common standard Host
+/// selects and executes the checked computation.
 pub(all) struct ResidentSourceComputeConfiguration {
   source : ResidentSourceConfiguration
   installed_contracts : @local.ClientInstalledSequenceContracts
@@ -55,7 +55,7 @@ pub(all) enum ResidentSourceComputeEvent {
 struct ResidentSourceCompute {
   close_source : () -> Bool
   capture : @query.CapturedInputSource?
-  acquired_source : ResidentAcquiredSourceCapture?
+  acquired_sources : Array[ResidentAcquiredSourceCapture]
   effect_source : ResidentEffectSourceCapture?
   effect_retained : ResidentEffectRetainedCapture?
   effect_materials : (
@@ -77,8 +77,10 @@ struct ResidentSourceCompute {
 
 ///|
 priv struct ResidentAcquiredSourceCapture {
+  task : Int32
   requirement : @planning.QueryRequirement
   capture : @duckdb_host.NativeHostSourceCapture
+  source : @query.CapturedInputSource
 }
 
 ///|
@@ -107,9 +109,8 @@ fn resident_source_owner_supported(owner : ResidentSourceOwner) -> Bool {
   let graph = resident_source_owner_graph(owner)
   match owner {
     Pure(prepared) =>
-      resident_linear_graph(graph) &&
-      @host.prepared_client_acquisition_count(prepared) == 1 &&
-      @host.prepared_client_result_count(prepared) == 1
+      !@strategy.graph_program_has_effects(graph) &&
+      @host.prepared_client_acquisition_count(prepared) > 0
     Effect(run) =>
       resident_linear_computation_graph(graph) &&
       @strategy.graph_captured_prefix(graph) == 1 &&
@@ -203,13 +204,15 @@ fn resident_source_owner_sequences(
 ///|
 /// Native composition entry, called only after existing Host admission,
 /// current Source authority/lifetime checks and the exclusive acquisition
-/// start claim. Opening this owner acquires exactly once; retries use the same
-/// owner, never this constructor. It grants no remote dispatch authority.
+/// start claim. Each checked Source occurrence is acquired once and belongs to
+/// this owner. Retries use the same owner and this grants no dispatch authority.
 pub fn open_resident_source_compute(
   prepared : @host.PreparedClientProgram,
   configuration : ResidentSourceComputeConfiguration,
   occurrence : String,
   observe? : (ResidentSourceComputeEvent) -> Bool,
+  inputs? : ResidentPreparedSourceInputs,
+  authorize_source? : (String) -> Bool,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -221,6 +224,8 @@ pub fn open_resident_source_compute(
     observe,
     None,
     None,
+    inputs~,
+    authorize_source~,
   )
 }
 
@@ -266,6 +271,8 @@ fn open_resident_source_compute_owned(
     @host.PreparedClientEffectRun,
   )?,
   selected_registration~ : String? = None,
+  inputs~ : ResidentPreparedSourceInputs? = None,
+  authorize_source~ : ((String) -> Bool)? = None,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -295,48 +302,48 @@ fn open_resident_source_compute_owned(
   if !resident_source_owner_supported(prepared) {
     return reject(UnsupportedGraph, () => true)
   }
-  let source = configuration.source
-  let requirement = match
-    resident_source_owner_requirement(prepared, configuration) {
-    Ok(value) => value
-    Err(issue) => return reject(Source(issue), () => true)
+  let originals = match (prepared, inputs) {
+    (Pure(original), Some(bound)) => {
+      if !physical_equal(original, bound.prepared) ||
+        !physical_equal(configuration, bound.configuration) {
+        return reject(Source(ForeignInput), () => true)
+      }
+      bound.inputs
+    }
+    (Pure(original), None) =>
+      match
+        prepare_resident_source_inputs(original, configuration, [
+          configuration.source,
+        ]) {
+        Ok(value) => value.inputs
+        Err(issue) => return reject(issue, () => true)
+      }
+    (Effect(_), None) => {
+      let requirement = match
+        resident_source_owner_requirement(prepared, configuration) {
+        Ok(value) => value
+        Err(issue) => return reject(Source(issue), () => true)
+      }
+      [{ task: 0, requirement, source: configuration.source, }]
+    }
+    (Effect(_), Some(_)) => return reject(Source(ForeignInput), () => true)
   }
-  match
-    require_resident_source_identity(
-      requirement,
-      source.source_ref,
-      source.source_contract_cid,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return reject(Source(issue), () => true)
+  if originals.length() > 1 && authorize_source is None {
+    return reject(ObservationUnrecorded(AcquisitionEntered), () => true)
   }
-  let setup = match
-    @local.prepare_client_duckdb_acquisition(
-      requirement,
-      source.database_schema,
-      source.table,
-      source.query_contract_body,
-      source.evidence_contract_body,
-      limits?=acquisition_limits,
-    ) {
-    Ok(value) => value
-    Err(issue) => return reject(Source(Acquisition(issue)), () => true)
-  }
-  let physical = match
-    @duckdb_native.prepare_native_read_only_source_binding(
-      setup,
-      source.database_path,
-      source.memory_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return reject(Source(Binding(issue)), () => true)
+  let physical = []
+  for input in originals {
+    match prepare_resident_physical_source_input(input, acquisition_limits) {
+      Ok(value) => physical.push(value)
+      Err(issue) => return reject(issue, () => true)
+    }
   }
   guard resident_source_owner_sequences(prepared, configuration)
     is Some(generated) &&
     generated.length() == @strategy.graph_task_count(graph) else {
     return reject(UnsupportedGraph, () => true)
   }
-  let ledger = match @resources.create_ledger(source.ledger) {
+  let ledger = match @resources.create_ledger(configuration.source.ledger) {
     Ok(value) => value
     Err(issue) => return reject(Capacity(issue), () => true)
   }
@@ -347,88 +354,69 @@ fn open_resident_source_compute_owned(
     Ok(value) => value
     Err(issue) => return reject(issue, () => true)
   }
-  guard @duckdb_host.configured_native_capacity(setup) is Some(capacity) else {
-    return reject(UnsupportedGraph, () => true)
+  let opened : Array[ResidentOpenedSourceInput] = []
+  let close_sources = () => {
+    let mut closed = true
+    for index = opened.length() - 1; index >= 0; index = index - 1 {
+      if !(opened[index].close)() {
+        closed = false
+      }
+    }
+    closed
   }
-  if source.memory_bytes > 9223372036854775807L - capacity.execution_bytes {
-    return reject(Capacity(InvalidCharge), () => true)
+  let close_before_run = () => {
+    let mut closed = true
+    for index = opened.length() - 1; index >= 0; index = index - 1 {
+      let value = opened[index]
+      if !(value.close)() ||
+        (
+          @resources.holding_available(ledger, value.holding) &&
+          @resources.release_allocation(ledger, value.holding) is Err(_)
+        ) {
+        closed = false
+      }
+    }
+    closed
   }
-  // Receiver scratch and the live native database share this reservation. It
-  // remains open until physical Source cleanup, including while consumers run.
-  let reservation = match
-    @resources.reserve_attempt(
-      ledger,
-      0L,
-      capacity.retained_bytes,
-      capacity.execution_bytes + source.memory_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return reject(Capacity(issue), () => true)
+  for input in physical {
+    let nonce = if physical.length() == 1 {
+      occurrence
+    } else {
+      @sha.hex(@utf8.encode(occurrence + ":" + input.original.task.to_string()))
+    }
+    let allowed = () => {
+      if observe is Some(record) && !record(AcquisitionEntered) {
+        return false
+      }
+      authorize_source is None ||
+      (
+        authorize_source is Some(check) &&
+        check(input.original.source.source_ref)
+      )
+    }
+    match open_resident_physical_source_input(input, ledger, nonce, allowed) {
+      Ok(value) => opened.push(value)
+      Err((issue, close_failed_source)) =>
+        return reject(issue, () => {
+          let closed = close_failed_source()
+          close_before_run() && closed
+        })
+    }
   }
-  // The original current/entry observer precedes actual database opening.
-  // Refusal returns this unused reservation without physical acquisition.
-  if observe is Some(record) && !record(AcquisitionEntered) {
-    return reject(ObservationUnrecorded(AcquisitionEntered), () => {
-      !@resources.reservation_open(reservation) ||
-      @resources.settle_reservation(ledger, reservation) is Ok(_)
-    })
-  }
-  // Once possible physical Source use begins, failure and cleanup must not
-  // refund the original attempt. Preparation alone never spends it.
-  match @resources.consume_reserved_attempt(ledger, reservation) {
-    Ok(_) => ()
-    Err(issue) =>
-      return reject(Capacity(issue), () => {
-        !@resources.reservation_open(reservation) ||
-        @resources.settle_reservation(ledger, reservation) is Ok(_)
-      })
-  }
-  let acquisition = match
-    @duckdb_native.open_native_read_only_source_acquisition(
-      physical,
-      setup,
-      source.library,
-      occurrence,
-    ) {
-    Ok(value) => value
-    Err(issue) =>
-      return reject(Acquisition(issue), () => {
-        !@resources.reservation_open(reservation) ||
-        @resources.settle_reservation(ledger, reservation) is Ok(_)
-      })
-  }
-  let close_source = () => {
-    @duckdb_native.close_native_acquisition_runtime(acquisition)
-    !@resources.reservation_open(reservation) ||
-    @resources.settle_reservation(ledger, reservation) is Ok(_)
-  }
-  match @duckdb_native.execute_native_acquisition_runtime(acquisition) {
-    Ok(_) => ()
-    Err(issue) => return reject(Execution(issue), close_source)
-  }
-  guard @duckdb_native.native_acquisition_runtime_source_capture(acquisition)
-    is Ok(capture) &&
-    @duckdb_host.native_host_source_capture_source(capture) is Ok(captured) else {
-    return reject(Capture, close_source)
-  }
-  let holding = match
-    @resources.retain_allocation(ledger, reservation, capacity.retained_bytes) {
-    Ok(value) => value
-    Err(issue) => return reject(Capacity(issue), close_source)
-  }
+  let first = opened[0]
   let owner = match
     open_resident_captured_compute(
       prepared,
       configuration,
-      Some(captured),
+      opened.map(value => (value.evidence.task, value.evidence.source)),
       ledger,
-      holding,
+      opened.map(value => (value.evidence.task, value.holding)),
       dispatch_preparation,
       estimates,
-      close_source,
+      close_sources,
       observe,
       selected_registration~,
-      acquired_source=Some({ requirement, capture, }),
+      acquired_sources=opened.map(value => value.evidence),
       effect_materials~,
       effect_source=match prepared {
         Pure(_) => None
@@ -436,8 +424,8 @@ fn open_resident_source_compute_owned(
           Some({
             bound,
             owner: @host.prepared_client_effect_run_computation(bound),
-            requirement,
-            capture,
+            requirement: first.evidence.requirement,
+            capture: first.evidence.capture,
           })
       },
     ) {
@@ -499,32 +487,51 @@ pub fn ResidentSourceCompute::execute_task(
 pub fn ResidentSourceCompute::prepare_result_export(
   self : ResidentSourceCompute,
   limits : @host.PublicationOutputExportLimits,
+  result~ : Int32 = 0,
 ) -> Result[@host.PublicationOutputExport, ResidentSourceComputeIssue] {
   if self.stopping {
     return Err(Unavailable)
   }
-  guard @strategy.graph_result_task(@strategy.captured_dag_graph(self.run), 0)
+  guard @strategy.graph_result_task(
+      @strategy.captured_dag_graph(self.run),
+      result,
+    )
     is Some(task) else {
     return Err(Unavailable)
   }
-  let output = match
-    @duckdb_native.read_native_standard_task_output(
-      self.compute,
-      task,
-      limits.max_rows,
-      limits.values,
-      limits.payload_wire,
-      limits.max_batch_bytes,
-    ) {
+  let output = match self.read_publication_task_output(task, limits) {
     Ok(value) => value
     Err(_) => return Err(Unavailable)
   }
   @host.prepare_captured_result_publication_export(
     self.run,
-    0,
+    result,
     limits,
-    converted_output=output,
+    converted_output?=output,
   ).map_err(issue => Export(issue))
+}
+
+///|
+fn ResidentSourceCompute::read_publication_task_output(
+  self : ResidentSourceCompute,
+  task : Int32,
+  limits : @host.PublicationOutputExportLimits,
+) -> Result[
+  @execution.CompletedOutput?,
+  @duckdb_native.NativeStandardRunPublicationIssue,
+] {
+  if task < @strategy.captured_compute_first_task(self.run) {
+    // The common exporter borrows the original captured Source for this port.
+    return Ok(None)
+  }
+  @duckdb_native.read_native_standard_task_output(
+    self.compute,
+    task,
+    limits.max_rows,
+    limits.values,
+    limits.payload_wire,
+    limits.max_batch_bytes,
+  ).map(output => Some(output))
 }
 
 ///|
@@ -687,9 +694,9 @@ pub fn ResidentSourceCompute::close(self : ResidentSourceCompute) -> Bool {
 fn open_resident_captured_compute(
   prepared : ResidentSourceOwner,
   configuration : ResidentSourceComputeConfiguration,
-  captured : @query.CapturedInputSource?,
+  captured : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
-  holding : @resources.Holding,
+  holdings : Array[(Int32, @resources.Holding)],
   dispatch_preparation : @standard.StrategyDispatchPreparation,
   estimates : Array[@standard.DispatchEstimateProfile],
   close_source : () -> Bool,
@@ -700,7 +707,7 @@ fn open_resident_captured_compute(
     Int32,
   )? = None,
   effect_source~ : ResidentEffectSourceCapture? = None,
-  acquired_source~ : ResidentAcquiredSourceCapture? = None,
+  acquired_sources~ : Array[ResidentAcquiredSourceCapture] = [],
   effect_retained~ : ResidentEffectRetainedCapture? = None,
   effect_materials~ : (
     @host.ClientEffectRunMaterials,
@@ -729,21 +736,26 @@ fn open_resident_captured_compute(
     if closed {
       source_closed.val = true
     }
-    closed &&
-    (
-      !@resources.holding_available(ledger, holding) ||
-      @resources.release_allocation(ledger, holding) is Ok(_)
-    )
+    let mut released = closed
+    if closed {
+      for (_, holding) in holdings {
+        if @resources.holding_available(ledger, holding) &&
+          @resources.release_allocation(ledger, holding) is Err(_) {
+          released = false
+        }
+      }
+    }
+    released
   }
   let opened : Result[
     (@strategy.CapturedDAG, @strategy.CapturedEffectRunDAG?),
     @host.ClientRunOpenIssue,
   ] = match (prepared, captured, retained_input) {
-    (Pure(_), Some(source), None) =>
-      @strategy.open_captured_dag(graph, source, ledger)
+    (Pure(_), _, None) =>
+      @strategy.open_multi_captured_dag(graph, captured, ledger)
       .map(run => (run, None))
       .map_err(issue => Run(issue))
-    (Pure(_), None, Some((projection, output, wire_bytes))) =>
+    (Pure(_), [], Some((projection, output, wire_bytes))) =>
       @strategy.open_retained_task_dag(
         projection,
         output,
@@ -752,7 +764,7 @@ fn open_resident_captured_compute(
       )
       .map(run => (run, None))
       .map_err(issue => Run(issue))
-    (Effect(bound), Some(source), None) =>
+    (Effect(bound), [(_, source)], None) =>
       @strategy.open_captured_effect_run_dag(
         @host.prepared_client_effect_run_graph(bound),
         source,
@@ -760,7 +772,7 @@ fn open_resident_captured_compute(
       )
       .map(run => (@strategy.captured_effect_run_dag(run), Some(run)))
       .map_err(issue => Run(issue))
-    (Effect(bound), None, Some((projection, output, wire_bytes))) =>
+    (Effect(bound), [], Some((projection, output, wire_bytes))) =>
       @strategy.open_retained_effect_task_dag(
         @host.prepared_client_effect_run_graph(bound),
         projection,
@@ -776,12 +788,17 @@ fn open_resident_captured_compute(
     Ok(value) => value
     Err(issue) => return reject(Run(issue), close_unbound)
   }
-  match
-    @strategy.retain_captured_task_allocation(run, 0, holding, release_confirmed=() => {
-      source_closed.val
-    }) {
-    Ok(_) => ()
-    Err(issue) => return reject(Capacity(issue), close_unbound)
+  for (task, holding) in holdings {
+    match
+      @strategy.retain_captured_task_allocation(run, task, holding, release_confirmed=() => {
+        source_closed.val
+      }) {
+      Ok(_) => ()
+      Err(issue) => {
+        @strategy.stop_captured_dag(run)
+        return reject(Capacity(issue), close_unbound)
+      }
+    }
   }
   let close_run = () => {
     @strategy.stop_captured_dag(run)
@@ -831,8 +848,11 @@ fn open_resident_captured_compute(
     effect_retained,
     effect_materials,
     close_source,
-    capture: captured,
-    acquired_source,
+    capture: match captured {
+      [(_, capture)] => Some(capture)
+      _ => None
+    },
+    acquired_sources,
     run,
     compute,
     stopping: false,

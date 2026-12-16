@@ -152,6 +152,7 @@ fn local_publisher_journal_issue_code(
     return "Bounded"
   }
   match issue {
+    RuntimeBinding(issue) => local_runtime_binding_issue(issue)
     CustodyLost => "CustodyLost"
     CapacityExceeded => "CapacityExceeded"
     AuthorizationDenied => "AuthorizationDenied"

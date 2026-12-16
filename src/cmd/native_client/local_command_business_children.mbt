@@ -541,7 +541,9 @@ fn LocalCommandPreparationOriginal::close_business_children(
   if business.values_work is Some(_) ||
     business.values_failure is Some(_) ||
     business.file_work is Some(_) ||
-    business.file_failure is Some(_) {
+    business.file_failure is Some(_) ||
+    business.resident_work is Some(_) ||
+    business.resident_failure is Some(_) {
     guard self.host is Some(host) &&
       business.execution is Some(execution) &&
       business.operation is Some(_) &&
@@ -552,6 +554,20 @@ fn LocalCommandPreparationOriginal::close_business_children(
     match business.enter_children_cleanup(host) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
+    }
+    if business.resident_work is Some(work) {
+      if !work.close() {
+        return Err(CommandBusinessChildren)
+      }
+      business.resident_work = None
+    }
+    if business.resident_failure is Some(failure) {
+      if !@native_remote.retry_native_remote_standard_input_failure_cleanup(
+          failure,
+        ) {
+        return Err(CommandBusinessChildren)
+      }
+      business.resident_failure = None
     }
     if business.file_work is Some(work) {
       if !work.close() {

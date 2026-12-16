@@ -4,12 +4,16 @@
 fn NativeLocalValuesOriginalAccess::bind_publication(
   self : NativeLocalValuesOriginalAccess,
   binding : String,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
-  self.in_original_read((operations, current) => {
-    self.host.journal
-    .bind_publication(self.request, binding, current, operations)
-    .map_err(issue => Journal(issue))
-  })
+  self.in_original_read(
+    (operations, current) => {
+      self.host.journal
+      .bind_publication(self.request, binding, current, operations)
+      .map_err(issue => Journal(issue))
+    },
+    source~,
+  )
 }
 
 ///|
@@ -37,6 +41,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
   atomic_publication~ : Bool = false,
   terminal~ : NativeAtomicValuesTerminal? = None,
   recheck_values_account~ : Bool = false,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> NativeClientPublicationFenceResult {
   let receiver = self.operation.receiver
   guard receiver.domain is StoreBusinessDomain(execution) &&
@@ -94,7 +99,8 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
         self.connection,
         @host.client_request_authority_scope_cid(self.request),
       )
-      is Ok(true)
+      is Ok(true) &&
+      self.source_allowed_in_original_read(source, capture, host, material)
     }
     if terminal is Some(terminal) &&
       !terminal.read_allowed(host, self.request, material) {

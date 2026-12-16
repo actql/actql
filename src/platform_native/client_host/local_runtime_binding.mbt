@@ -132,10 +132,10 @@ let local_runtime_environment_max_depth = 64
 // Compare the admitted checking data without replacing the packaged runtime.
 // The established capacity policy and the scoped Model projection are checked
 // separately. The remaining original Environment members stay identical.
-fn local_runtime_capacity_environment_context(
+fn local_runtime_capacity_environment_original(
   wire : String,
   model~ : NativeLocalRuntimeModelProjection = PreserveModels,
-) -> String? {
+) -> @canonical.CanonicalValue? {
   let source = match
     @source.parse_json_bytes_preserving(@utf8.encode(wire), {
       max_input_bytes: local_runtime_environment_max_bytes,
@@ -172,8 +172,22 @@ fn local_runtime_capacity_environment_context(
       is Some(context) else {
       return None
     }
-    Some(@canonical.stringify_value(context, 65536, 8192, 64))
+    Some(context)
   } catch {
+    _ => None
+  }
+}
+
+///|
+fn local_runtime_capacity_environment_context(
+  wire : String,
+  model~ : NativeLocalRuntimeModelProjection = PreserveModels,
+) -> String? {
+  guard local_runtime_capacity_environment_original(wire, model~)
+    is Some(context) else {
+    return None
+  }
+  Some(@canonical.stringify_value(context, 65536, 8192, 64)) catch {
     _ => None
   }
 }
@@ -201,6 +215,7 @@ fn fund_local_runtime_configured_environment(
   original : String,
   installed : String,
   operations : NativeClientJournalOperationAccess,
+  source~ : Bool = false,
 ) -> Bool {
   let limit = local_runtime_environment_max_bytes
   let text = Int32::max(original.length(), installed.length())
@@ -210,6 +225,8 @@ fn fund_local_runtime_configured_environment(
   let bytes = Int32::min(limit, 3 * text)
   let nodes = Int32::min(local_runtime_environment_max_nodes, bytes)
   let depth = Int32::min(local_runtime_environment_max_depth, nodes)
+  let canonical_copies = if source { 2L } else { 1L }
+  let source_index_nodes = if source { nodes.to_int64() } else { 0L }
   guard native_model_http_configuration_parse(
       bytes,
       limit,
@@ -227,22 +244,31 @@ fn fund_local_runtime_configured_environment(
     @execution.compose_preparation_representation([
       parser,
       {
-        record_headers: canonical.retained.record_headers +
+        record_headers: canonical_copies * canonical.retained.record_headers +
         canonical.scratch.record_headers,
-        reference_slots: canonical.retained.reference_slots +
+        reference_slots: canonical_copies * canonical.retained.reference_slots +
         canonical.scratch.reference_slots,
-        scalar_words: canonical.retained.scalar_words +
+        scalar_words: canonical_copies * canonical.retained.scalar_words +
         canonical.scratch.scalar_words,
-        owned_utf16_units: canonical.retained_utf16_units +
+        owned_utf16_units: canonical_copies * canonical.retained_utf16_units +
         canonical.scratch_utf16_units,
         owned_wire_bytes: 0L,
       },
       {
-        // Three root projections share the existing values and keys.
-        record_headers: writer.record_headers + 64L + 3L * nodes.to_int64(),
-        reference_slots: writer.reference_slots + 96L + 9L * nodes.to_int64(),
-        scalar_words: writer.scalar_words + 64L,
-        owned_utf16_units: writer.owned_utf16_units + 2L * limit.to_int64(),
+        // Root projections share the existing values and keys. A Source
+        // comparison also indexes canonical member identities on one section.
+        record_headers: writer.record_headers +
+        64L +
+        3L * nodes.to_int64() +
+        4L * source_index_nodes,
+        reference_slots: writer.reference_slots +
+        96L +
+        9L * nodes.to_int64() +
+        12L * source_index_nodes,
+        scalar_words: writer.scalar_words + 64L + 4L * source_index_nodes,
+        owned_utf16_units: writer.owned_utf16_units +
+        2L * limit.to_int64() +
+        71L * source_index_nodes,
         owned_wire_bytes: 3L * text.to_int64() + limit.to_int64(),
       },
     ])
@@ -301,7 +327,7 @@ priv struct NativeLocalRuntimeBindingAccess {
 
 ///|
 // Only the three closed Runtime binding callers use this synchronous frame.
-// Retain one exact principal/connection projection and at most the three
+// Retain one exact principal/connection projection and the bounded
 // constructor selections, not an Allow shared with another operation. Every
 // getter still observes original lifetime; the caller owns its full entry and
 // return fences. Cutting these references is not a physical cleanup ACK.
@@ -371,10 +397,9 @@ fn[T] with_local_runtime_binding_frame(
         }
       }
       let value = (source.selected)(name)
-      // The actual Runtime constructor names exactly three files. Do not
-      // impose a new name restriction if a future caller asks for another;
-      // simply avoid retaining additional selections in this frame.
-      if selected.length() < 3 {
+      // The Runtime constructor selects its three originals and, for a
+      // configured Source environment, the already adopted Source file.
+      if selected.length() < 4 {
         selected.push((name, value))
       }
       value
@@ -507,12 +532,13 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
       original_assets.fragment != assets.fragment ||
       original_assets.ordered != assets.ordered ||
       original_assets.result_policy != assets.result_policy {
-      return Err(CustodyLost)
+      return Err(RuntimeBinding(InstalledAssetsMismatch))
     }
     if original_assets.environment != assets.environment {
       let authored = original_assets.environment
       let installed = assets.environment
-      let compatible = match self.session.settings.model_providers {
+      let providers = self.session.settings.model_providers
+      let compatible = match providers {
         None =>
           local_runtime_capacity_environment_compatible(authored, installed)
         Some(providers) => {
@@ -527,7 +553,54 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
         }
       }
       if !compatible {
-        return Err(CustodyLost)
+        guard self.session.resident_source is Some(source) else {
+          return Err(RuntimeBinding(EnvironmentMismatch))
+        }
+        guard !files.any(file => file.name == source.name) &&
+          (access.selected)(source.name) is Ok(selected) &&
+          selected.body == source.body else {
+          return Err(RuntimeBinding(SourceOriginalChanged))
+        }
+        guard fund_local_runtime_configured_environment(
+          authored,
+          installed,
+          operations,
+          source=true,
+        ) else {
+          return Err(CapacityExceeded)
+        }
+        let authored_model = providers
+          .map(value => SelectConfiguredModels(value))
+          .unwrap_or(PreserveModels)
+        let packaged_model = if providers is Some(_) {
+          RequireEmptyPackagedModels
+        } else {
+          PreserveModels
+        }
+        guard local_runtime_capacity_environment_original(
+            authored,
+            model=authored_model,
+          )
+          is Some(authored) &&
+          local_runtime_capacity_environment_original(
+            installed,
+            model=packaged_model,
+          )
+          is Some(installed) else {
+          return Err(RuntimeBinding(EnvironmentMismatch))
+        }
+        let source_compatible = local_runtime_source_environment_compatible(
+          authored,
+          installed,
+          source.source_ref,
+          source.source_contract_cid,
+        ) catch {
+          _ => false
+        }
+        if !source_compatible {
+          return Err(RuntimeBinding(EnvironmentMismatch))
+        }
+        files.push(selected)
       }
     }
     None

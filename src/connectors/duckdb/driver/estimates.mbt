@@ -192,7 +192,8 @@ fn estimate_duckdb_configuration(
   task : Int32,
   quantities : @host.TaskEstimateQuantities,
 ) -> Result[Array[@strategy.TaskOffer], DuckDBEstimateIssue] {
-  guard task > 0 && configuration.schedules.get(task - 1) is Some(schedule) else {
+  let slot = duckdb_dispatch_task_slot(installed, task)
+  guard configuration.schedules.get(slot) is Some(schedule) else {
     return Err(InvalidConfiguration)
   }
   if duckdb_dispatch_rejection(installed, task) is Some(_) {
@@ -214,7 +215,7 @@ fn estimate_duckdb_configuration(
       task,
       installed.registration,
       lines,
-      configuration.capacities[task - 1],
+      configuration.capacities[slot],
       configuration.max_work,
       retained_output?=installed.retained_output,
     ) {
@@ -228,7 +229,7 @@ fn estimate_duckdb_configuration(
   // The task envelope holds completion metadata and the independent file.
   // A resident DB copy is checked against its separate shared allocation;
   // adding that copy to task retention would count the same storage twice.
-  let capacity = configuration.capacities[task - 1]
+  let capacity = configuration.capacities[slot]
   guard @compute.duckdb_resident_table_allowance(installed.limits.execution)
     is Some(copy_bytes) else {
     return Err(InvalidConfiguration)
@@ -236,7 +237,7 @@ fn estimate_duckdb_configuration(
   for resident in installed.resident_estimates {
     let lines = match
       @cost.evaluate_rate_schedule(
-        resident.schedules[task - 1],
+        resident.schedules[slot],
         quantities.rows,
         quantities.wire_bytes,
         quantities.pairs,
@@ -299,7 +300,10 @@ fn[T] duckdb_managed_estimate_lines(
   task : Int32,
   inputs : Array[@execution.ManagedProducerRead[T]],
 ) -> Result[Array[@cost.SerialEstimateLine], DuckDBEstimateIssue] {
-  guard task > 0 else { return Err(InvalidConfiguration) }
+  let slot = duckdb_dispatch_task_slot(installed, task)
+  guard slot >= 0 && slot < installed.sequences.length() else {
+    return Err(InvalidConfiguration)
+  }
   guard installed.estimate_configuration is Some(configuration) else {
     return Ok([
       {
@@ -308,7 +312,7 @@ fn[T] duckdb_managed_estimate_lines(
       },
     ])
   }
-  guard configuration.schedules.get(task - 1) is Some(schedule) else {
+  guard configuration.schedules.get(slot) is Some(schedule) else {
     return Err(InvalidConfiguration)
   }
   let quantities = @host.managed_task_estimate_quantities(inputs)

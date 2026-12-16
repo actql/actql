@@ -193,8 +193,8 @@ pub fn client_program_read_capture_input_inventory(
             let requirement = match
               @client_local_host.prepare_capture_input_query_requirement(
                 prepared,
-                stage,
-                input,
+                direct,
+                slot,
                 contracts,
                 if uses_native_query(adapter) {
                   Some(source_ref)
