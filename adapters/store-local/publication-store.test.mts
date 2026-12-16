@@ -50,7 +50,7 @@ type StoreConfiguration = {directory: string};
 const fixtureStores = new Map<string, Set<Store>>();
 async function openLocalPublicationStore<Configuration extends StoreConfiguration>(
   configuration: Configuration,
-  ...arguments_: [control: OpenStore[1], ...options: [OpenStore[2]?, OpenStore[3]?, OpenStore[4]?, OpenStore[5]?]]
+  ...arguments_: [control: OpenStore[1], ...options: [OpenStore[2]?, OpenStore[3]?]]
 ) {
   const store = await openActualLocalPublicationStore(configuration, ...arguments_);
   const directory = resolve(configuration.directory);
