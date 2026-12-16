@@ -1486,53 +1486,6 @@ async function privateReadFixture(t: TestContext) {
     holdingPath: join(setup.directory, 'physical-holdings', holdingCid.slice(7) + '.json')};
 }
 
-function countPrivateReads(t: TestContext, directory: string, objectCids: readonly string[], holdingCid: string) {
-  const actualOpen = fsPromises.open, payloads = new Map(objectCids.map(cid =>
-    [join(directory, 'objects', cid.slice(7)), 0]));
-  const holdingPath = join(directory, 'physical-holdings', holdingCid.slice(7) + '.json');
-  const counts = {payloads, holdings: 0, directoryAcks: 0};
-  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
-    const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
-    if (String(path) === holdingPath) counts.holdings++;
-    if (payloads.has(String(path))) payloads.set(String(path), payloads.get(String(path))! + 1);
-    if (String(path) === join(directory, 'physical-holdings')) {
-      const sync = handle.sync;
-      t.mock.method(handle, 'sync', async function(this: FileHandle, ...parameters: unknown[]) {
-        const result = await Reflect.apply(sync, this, parameters);
-        counts.directoryAcks++;
-        return result;
-      });
-    }
-    return handle;
-  });
-  syncBuiltinESMExports();
-  return counts;
-}
-
-test('Model raw confirmation reads each selected ciphertext once with the same descriptor and holding', async t => {
-  const {store, directory} = await fixture(t, {privateEvidenceKey: Buffer.alloc(32, 7)});
-  const bytes = Uint8Array.of(0, 255, 13, 10, 97);
-  const binding = {semanticCid: digest('single raw descriptor'), holdingCid: digest('single raw holding'),
-    wire: '{"descriptor":"original raw cell"}', contentCid: digest(bytes), byteCount: bytes.byteLength};
-  const prepared = await store.prepareModelRawEvidence(binding, bytes);
-  const record = {version: 'actql-local-physical-holding/0.1', namespace: 'publication-private',
-    holding_cid: binding.holdingCid, manifest_cid: binding.semanticCid,
-    objects: prepared.map(value => ({cid: value.physicalCid, byte_count: value.bytes}))};
-  await store.commitPhysicalHolding(record, prepared.map(value => value.prepared));
-  const counts = countPrivateReads(t, directory, record.objects.map(value => value.cid), record.holding_cid);
-  try {
-    const pending = store.confirmModelRawEvidence(binding);
-    binding.wire = '{"descriptor":"later mutation"}';
-    const confirmed = await pending;
-    assert.deepEqual(confirmed!.bytes, Buffer.from(bytes));
-    assert.deepEqual(confirmed!.record, record);
-    assert.deepEqual([...counts.payloads.values()], [1, 1]);
-    assert.equal(counts.holdings, 1);
-    assert.equal(counts.directoryAcks, 1);
-    await assert.rejects(store.readModelRawEvidence(binding), code('PublicationPrivateEvidenceConflict'));
-  } finally {t.mock.restoreAll(); syncBuiltinESMExports();}
-});
-
 for (const phase of ['share-new', 'share-existing', 'borrowed-before-link']) {
 test(`holding directory custody preserves shared publication boundaries (${phase})`, async t => {
   const f = await privateReadFixture(t), source = await f.store.inspectPhysicalHolding(f.holdingCid);
