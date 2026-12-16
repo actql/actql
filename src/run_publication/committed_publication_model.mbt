@@ -296,12 +296,27 @@ pub fn CommittedPublicationHead::maintenance_run_definition(
   authority_scope_cid : String,
   limits : CommittedPublicationLimits,
 ) -> String? {
+  match head.maintenance_locator(key, namespace_id, limits) {
+    Some((scope, definition)) if scope == authority_scope_cid =>
+      Some(definition)
+    _ => None
+  }
+}
+
+///|
+/// Recover the scope and Run references of an exact key for Store maintenance.
+/// The calling Store still has to bind the retained Run and its originals.
+pub fn CommittedPublicationHead::maintenance_locator(
+  head : Self,
+  key : String,
+  namespace_id : String,
+  limits : CommittedPublicationLimits,
+) -> (String, String)? {
   let root = head.root
   guard root.namespace_id == namespace_id &&
-    root.authority_scope_cid == authority_scope_cid &&
     publication_index_scope_storage_key(
       namespace_id,
-      authority_scope_cid,
+      root.authority_scope_cid,
       root.run_definition_cid,
       limits.wire_bytes,
       limits.nodes,
@@ -310,7 +325,7 @@ pub fn CommittedPublicationHead::maintenance_run_definition(
     Ok(key) else {
     return None
   }
-  Some(root.run_definition_cid)
+  Some((root.authority_scope_cid, root.run_definition_cid))
 }
 
 ///|

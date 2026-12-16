@@ -10158,6 +10158,7 @@ type ClientWholeModelTerminalRecorder
 type CommittedReadContext
 pub fn CommittedReadContext::prepare_publication(Self, @run_publication.PublicationCommitStoreRows, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.CommittedPublicationPlan, @run_publication.CommittedPublicationIssue]
 pub fn CommittedReadContext::publication_request(Self) -> @run_publication.PublicationRequestContext
+pub fn[E] CommittedReadContext::select_maintenance_result(Self, @run_publication.CommittedPublicationHead, String, Bytes, (String, String) -> Result[Bytes?, E], @run_publication.CommittedPublicationLimits, (@run_publication.CommittedPublicationIssue) -> E) -> Result[@run_publication.CommittedResultSelection, E]
 
 type LocalSDKDeliveryDeletionFence
 pub fn LocalSDKDeliveryDeletionFence::body(Self, Bool) -> Bytes

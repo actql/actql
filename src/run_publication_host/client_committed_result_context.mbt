@@ -190,6 +190,44 @@ pub fn CommittedReadContext::publication_request(
 }
 
 ///|
+/// Verify the exact saved Run's retention before the Store retires a payload.
+/// The saved write context carries the original policy; this path issues no read grant.
+pub fn[E] CommittedReadContext::select_maintenance_result(
+  self : Self,
+  head : @publication.CommittedPublicationHead,
+  name : String,
+  body : Bytes,
+  read : (String, String) -> Result[Bytes?, E],
+  limits : @publication.CommittedPublicationLimits,
+  invalid : (@publication.CommittedPublicationIssue) -> E,
+) -> Result[@publication.CommittedResultSelection, E] {
+  guard self.effect_retention is Some(retention) && retention() is Ok(original) else {
+    return Err(invalid(CommittedPublicationRetention))
+  }
+  @publication.select_stored_committed_result(
+    head,
+    self.request,
+    self.identity,
+    name,
+    body,
+    read,
+    _ => Ok(None),
+    limits,
+    invalid,
+  ).bind(selected => {
+    if selected.matches_retention(
+        original,
+        limits,
+        data_policy_cid=selected.material().effective_data_policy_cid,
+      ) {
+      Ok(selected)
+    } else {
+      Err(invalid(CommittedPublicationRetention))
+    }
+  })
+}
+
+///|
 pub fn AdmittedCommittedResult::selected(
   self : AdmittedCommittedResult,
 ) -> @publication.CommittedResultSelection {
