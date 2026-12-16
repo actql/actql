@@ -23,8 +23,14 @@ extern "js" fn target_request_wire(
   #|(method, path) => Object.freeze({method, path})
 
 ///|
-#export_name("sheetsGridHttpRequest")
-pub fn sheets_grid_http_request(
+extern "js" fn source_target_request_wire(
+  verb : String,
+  path : String,
+) -> SheetsReadRequestWire =
+  #|(method, path) => ({method, path, query: [], headers: [["accept", "application/json"]], responseHeaders: []})
+
+///|
+fn sheets_grid_http_request(
   spreadsheet_id : String,
   body : String,
 ) -> SheetsReadRequestWire {

@@ -22,7 +22,10 @@ test('actual Sheets callback codec retains full grid duplicate rows blanks formu
   const p=prepare(),request=p.fetchPage(frame);
   const expected={dataFilters:[{gridRange:{sheetId:0,startRowIndex:0,endRowIndex:4,startColumnIndex:0,endColumnIndex:3}}],includeGridData:true};
   assert.deepEqual(JSON.parse(request.body),expected);
-  assert.deepEqual(p.decodePage(response({},request.body),frame),{rows:expectedRows,done:true});
+  const page=p.decodePage(response({},request.body),frame);
+  assert.equal(page.done,true);
+  assert.equal(page.rowCount,expectedRows.length);
+  assert.deepEqual(JSON.parse(page.rowsWire),expectedRows);
 });
 
 test('actual Sheets callback codec refuses cell errors foreign spreadsheet and excess row extent before page delivery',()=>{

@@ -1,8 +1,7 @@
-import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
 // Physical Sheets I/O only. The provider MoonBit projects typed cells and
 // acknowledgements; the common Effect owner decides approval and settlement.
-import {prepareSheetsTargetRequest} from './sheets-grid-pages.mjs';
-import type {prepareSheetsGridPages, prepareSheetsRangeTargetPages} from './sheets-grid-pages.mjs';
+import {checkedSheetsSourcePage, prepareSheetsTargetRequest} from './sheets-grid-pages.mjs';
+import type {prepareSheetsGridPages} from './sheets-grid-pages.mjs';
 import type {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 export {prepareSheetsTargetRequest} from './sheets-grid-pages.mjs';
 import {invokeScopedCredentialOperation} from
@@ -15,12 +14,15 @@ import {prepareOwnedSheetsClearRequest, ownedSheetsClearRequestCid,
   ownedSheetsClearOutcome} from './sheets-clear-request.mjs';
 
 type GridInput = Parameters<typeof prepareSheetsGridPages>[0];
-type TargetInput = Parameters<typeof prepareSheetsRangeTargetPages>[0];
-type GridRuntime = Pick<GridInput['moon'], 'sheetsGridRequestJson'>;
-type TargetRuntime = TargetInput['moon'];
 type Range = GridInput['range'];
 type Columns = GridInput['columns'];
 type CodecLimits = readonly [bytes: number, nodes: number, depth: number, cells: number];
+type Coordinates = readonly [sheetId: number, startRow: number, endRow: number, startColumn: number, endColumn: number];
+type GridRuntime = Readonly<{sheetsGridRequest(schema: string, ...args: [...Coordinates, ...CodecLimits]): unknown}>;
+type TargetRuntime = Parameters<typeof prepareSheetsTargetRequest>[0] & Readonly<{
+  sheetsTargetResponse(accepted: boolean, status: () => number | undefined, response: () => Buffer,
+    spreadsheetId: string, schema: () => string, ...args: [...Coordinates, appendSheetId: number, ...CodecLimits]): unknown;
+}>;
 type Response = Awaited<ReturnType<typeof callHttpsCredentialResource>>;
 type ReadResponse = Pick<Response, 'accepted' | 'body' | 'statusCode'>;
 type Observation = Readonly<{statusCode: number; body: Buffer}>;
@@ -73,8 +75,8 @@ const decoded = <T,>(wire: string): T => {
 };
 
 export function checkSheetsGridConfiguration(moon: GridRuntime, columns: Columns, range: Range) {
-  return decoded<{body: string}>(moon.sheetsGridRequestJson(JSON.stringify(columns),
-    ...rangeArgs(range), ...codecLimits(SHEETS_LIMITS.maxRequestBytes))).body;
+  checkedSheetsSourcePage(moon.sheetsGridRequest(JSON.stringify(columns),
+    ...rangeArgs(range), ...codecLimits(SHEETS_LIMITS.maxRequestBytes)));
 }
 
 async function exchange({authorization, credential, callResource, operation,
@@ -88,14 +90,12 @@ async function exchange({authorization, credential, callResource, operation,
 
 export function projectSheetsTarget({moon, spreadsheetId, columns, range,
   appendSheetId, response}: TargetProject & Readonly<{response: ReadResponse}>) {
-  if (!acceptedCredentialResponse(response)) {
-    fail('SheetsTargetUnverified');
-  }
   try {
-    decoded(moon.sheetsTargetJson(response.body, spreadsheetId,
-      JSON.stringify(columns), ...rangeArgs(range), appendSheetId,
+    checkedSheetsSourcePage(moon.sheetsTargetResponse(response.accepted, () => response.statusCode,
+      () => response.body, spreadsheetId, () => JSON.stringify(columns), ...rangeArgs(range), appendSheetId,
       ...codecLimits(SHEETS_LIMITS.maxResponseBytes)));
   } catch (cause) {
+    if ((cause as {code?: string} | null)?.code === 'SheetsTargetUnverified') throw cause;
     throw refusedEffectPreparation(cause);
   }
 }
