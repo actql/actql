@@ -42,7 +42,8 @@ import {ExecutionAuthorizationError, missingAuthorizationGate} from './authoriza
 import {projectTaskObservation, projectTaskLogicalObservation} from './task-observation.mjs';
 import {ledgerUsageSnapshotHasPendingResources} from './ledger-usage.mjs';
 
-import type {SynchronousRuntimeData} from './runtime-result.mjs';
+import {StrategyHostError, type SynchronousRuntimeData} from './runtime-result.mjs';
+export {StrategyHostError} from './runtime-result.mjs';
 import type {StrategyPreflightOwner, StrategyPreflightReject} from './runtime-execution-control.mjs';
 import type {withManagedOutputRows} from '../store-local/managed-memory-representations.mjs';
 
@@ -291,17 +292,6 @@ type InstalledExecution = Readonly<{
   effectPhysicalSource(task: number): PhysicalSource | undefined;
   close(): Promise<void> | undefined;
 }>;
-
-export class StrategyHostError extends Error {
-  declare code: string;
-  declare primaryFailure?: unknown;
-  declare primaryDiagnostic?: unknown;
-  declare cleanupErrors: readonly unknown[];
-  declare cleanupPending?: boolean;
-  declare cleanupHandle?: unknown;
-
-  constructor(code: string) { super(code); this.code = code; }
-}
 
 const active = new WeakSet<object>();
 const releasedPreflightSetups = new WeakSet<object>();

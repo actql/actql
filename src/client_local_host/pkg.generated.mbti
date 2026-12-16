@@ -1125,6 +1125,8 @@ pub fn open_installed_model_source_free_compute(ClientInstalledManagedRun, Clien
 
 pub fn open_installed_model_whole_source_compute(ClientInstalledManagedRun, ClientInstalledManagedModelPlan, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @execution_query.CapturedInputSource) -> (@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedDAG, Array[@execution_relation.GeneratedSequence]) raise ClientInstalledCaptureHostIssue
 
+pub fn open_local_materializing_tasks(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], () -> Bool) -> LocalValuesTaskExecutionScope[() -> Bool]
+
 pub fn open_multi_captured_local_host(@run_publication_host.PreparedClientProgram, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
 pub fn open_multi_captured_local_retained_host(@run_publication_host.PreparedClientProgram, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
@@ -3104,6 +3106,10 @@ pub(all) enum LocalComputePreparationIssue {
 
 type LocalComputeRates
 
+type LocalComputeTaskPlan
+pub fn LocalComputeTaskPlan::index(Self) -> Int32
+pub fn LocalComputeTaskPlan::start(Self) -> Result[LocalValuesPreparedTask?, LocalValuesExecutionFailure]
+
 type LocalEffectTaskExecution
 pub fn LocalEffectTaskExecution::advance(Self, Int32, () -> Bool) -> Result[Bool, LocalValuesExecutionIssue]
 pub fn LocalEffectTaskExecution::close(Self) -> Bool
@@ -3155,6 +3161,10 @@ pub(all) enum LocalValuesExecutionIssue {
   MissingOutput
 }
 
+type LocalValuesPreparedTask
+pub fn LocalValuesPreparedTask::advance_compute(Self, Int32) -> Result[@driver.LocalComputeAdvance, @driver.LocalDispatchIssue]
+pub fn LocalValuesPreparedTask::complete(Self) -> Result[Unit, LocalValuesExecutionFailure]
+
 pub struct LocalValuesResultExport {
   stream : @run_publication_host.PublicationOutputExport
   bridge : @execution_relation.ManagedPublicationBridge[Int32]?
@@ -3172,6 +3182,12 @@ pub(all) enum LocalValuesResultExportIssue {
   Selection(@run_publication_host.ClientResultTransformationIssue)
   Preparation(ClientClosedValuesPreparationIssue)
 }
+
+type LocalValuesTaskExecutionScope[Output]
+pub fn[Output] LocalValuesTaskExecutionScope::fail(Self[Output], LocalValuesExecutionIssue) -> LocalValuesExecutionFailure
+pub fn[Output] LocalValuesTaskExecutionScope::finish(Self[Output]) -> Result[Output, LocalValuesExecutionFailure]
+pub fn[Output] LocalValuesTaskExecutionScope::prepare(Self[Output]) -> Result[LocalComputeTaskPlan?, LocalValuesExecutionFailure]
+pub fn[Output] LocalValuesTaskExecutionScope::steps(Self[Output]) -> Iter[Int32]
 
 type LocalWholeNamedResultPreparation
 pub fn LocalWholeNamedResultPreparation::advance(Self, Int32) -> Result[(Bool, Int32), LocalValuesResultExportIssue]

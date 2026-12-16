@@ -11,7 +11,8 @@ declare module '*connectors-workers/strategy.generated.mjs' {
 }
 
 declare module '*_build/workers/modules/fixture.mjs' {
-  type Runtime = import('./finite.mjs').WorkersRuntime;
+  type Runtime = import('./finite.mjs').WorkersRuntime &
+    Parameters<typeof import('../connectors-workers/strategy.generated.mjs').installStrategyContributions>[0];
   type Finite = typeof import('./finite.mjs').bindWorkersFiniteHost;
   type Open = Parameters<Runtime['workersFiniteOpen']>;
   type Handle<Kind extends string> = import('../../packages/run-host-core/workers-finite.d.ts').WorkersFiniteHandle<Kind>;

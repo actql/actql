@@ -219,6 +219,28 @@ pub(all) struct LocalManagedAdvance {
 }
 
 ///|
+pub(all) enum LocalComputeAdvance {
+  ComputeComplete
+  ComputeYield
+  ComputePaused
+}
+
+///|
+pub fn local_compute_advance(
+  observation : LocalManagedAdvance,
+) -> LocalComputeAdvance {
+  if observation.await_io ||
+    observation.waiting ||
+    observation.settlement is Some(_) {
+    ComputePaused
+  } else if observation.complete {
+    ComputeComplete
+  } else {
+    ComputeYield
+  }
+}
+
+///|
 /// Primitive Host-facing operations on the same family-owned snapshot handle.
 /// File custody remains with the installed Store; no Graph payload is exposed.
 pub struct LocalManagedSnapshot {
@@ -339,14 +361,11 @@ fn run_local_managed_compute(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    if observation.await_io ||
-      observation.waiting ||
-      observation.settlement is Some(_) {
+    match local_compute_advance(observation) {
       // The synchronous driver cannot supply asynchronous custody.
-      return Err(Configuration(InputUnavailable))
-    }
-    if observation.complete {
-      return Ok(true)
+      ComputePaused => return Err(Configuration(InputUnavailable))
+      ComputeComplete => return Ok(true)
+      ComputeYield => ()
     }
     if observe is Some(call) {
       observe = None

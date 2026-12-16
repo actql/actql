@@ -192,8 +192,6 @@ export const conformanceModules = [
 // test connectors and retains the same explicitly reviewed portable controls.
 export const finiteRuntimeModules = [
   '_build/workers/modules/bridge.mjs',
-  'adapters/connectors-workers/strategy.generated.mjs',
-  'adapters/local-node/strategy-bundle.mjs',
   'adapters/local-node/managed-advance-diagnostic.mjs',
   'adapters/local-node/retained-input.mjs',
   'adapters/local-node/retained-store.mjs',
@@ -206,7 +204,6 @@ export const finiteRuntimeModules = [
   'adapters/store-local/row-frames.mjs',
   'adapters/host-common/execution-sites.mjs',
   'adapters/host-common/managed-site-transfer.mjs',
-  'adapters/host-common/strategy.mjs',
   'adapters/host-common/task-observation.mjs',
   'adapters/host-common/authorization-gate.mjs',
   'adapters/host-common/managed-failure.mjs',

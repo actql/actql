@@ -11,6 +11,13 @@ priv type PreparationReferences
 priv type ExecutionReferences
 
 ///|
+priv struct WorkersFiniteOriginalRun {
+  authorization : WorkersFiniteJsValue
+  mut release : (() -> Bool)?
+  mut released : Bool
+}
+
+///|
 extern "js" fn new_preparation_references() -> PreparationReferences = "() => new WeakSet()"
 
 ///|
@@ -32,16 +39,16 @@ extern "js" fn new_execution_references() -> ExecutionReferences = "() => new We
 extern "js" fn register_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-  authorization : WorkersFiniteJsValue,
-) -> Unit = "(references, setup, authorization) => { references.set(setup, authorization); }"
+  original : WorkersFiniteOriginalRun,
+) -> Unit = "(references, setup, original) => { references.set(setup, original); }"
 
 ///|
 extern "js" fn lookup_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-  some : (WorkersFiniteJsValue) -> WorkersFiniteJsValue?,
-  none : () -> WorkersFiniteJsValue?,
-) -> WorkersFiniteJsValue? =
+  some : (WorkersFiniteOriginalRun) -> WorkersFiniteOriginalRun?,
+  none : () -> WorkersFiniteOriginalRun?,
+) -> WorkersFiniteOriginalRun? =
   #|(references, setup, some, none) => {
   #|  const execution = references.get(setup);
   #|  return execution === undefined ? none() : some(execution);
@@ -51,7 +58,7 @@ extern "js" fn lookup_execution(
 fn find_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-) -> WorkersFiniteJsValue? {
+) -> WorkersFiniteOriginalRun? {
   lookup_execution(references, setup, execution => Some(execution), () => None)
 }
 
@@ -150,7 +157,11 @@ pub fn workers_finite_open_owned_run(
     Err(_) => finite_type_error("InvalidWorkersFiniteInstallation")
   }
   let setup = open()
-  register_execution(owner.executions, setup, authorization)
+  register_execution(owner.executions, setup, {
+    authorization,
+    release: None,
+    released: false,
+  })
   setup
 }
 
@@ -176,7 +187,10 @@ pub fn workers_finite_start_owned_run(
 ) -> Unit {
   require_protected_finite_gate(authorization)
   match find_execution(owner.executions, setup) {
-    Some(original) if same_finite_reference(original, authorization) => {
+    Some(original) if same_finite_reference(
+        original.authorization,
+        authorization,
+      ) => {
       if !finite_callable(consumer) {
         finite_type_error("A scoped consumer is required")
       }
@@ -187,3 +201,35 @@ pub fn workers_finite_start_owned_run(
     _ => finite_type_error("InvalidWorkersFiniteInstallation")
   }
 }
+
+///|
+#export_name("workersFiniteReleaseOriginal")
+pub fn workers_finite_release_original(
+  owner : WorkersFiniteRunOwner,
+  setup : WorkersFiniteJsValue,
+) -> Bool {
+  match find_execution(owner.executions, setup) {
+    Some(original) if !original.released && original.release is Some(release) => {
+      original.released = release()
+      original.released
+    }
+    Some(original) => original.released
+    None => false
+  }
+}
+
+///|
+#export_name("workersFiniteOriginalReleased")
+pub fn workers_finite_original_released(
+  owner : WorkersFiniteRunOwner,
+  setup : WorkersFiniteJsValue,
+) -> Bool {
+  find_execution(owner.executions, setup)
+  .map(original => original.released)
+  .unwrap_or(false)
+}
+
+///|
+fn finite_host_reference(
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+) -> WorkersFiniteJsValue = "%identity"

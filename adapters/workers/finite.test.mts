@@ -21,7 +21,9 @@ const bindWorkersFiniteHost = bindOriginalWorkersFiniteHost as unknown as
   (runtime: object, configuration: unknown) => FixtureHost;
 
 const {workersFiniteRunOwner, workersFiniteRememberPreparation, workersFiniteOpenOwnedRun,
-  workersFiniteStartOwnedRun, workersFiniteCheckUsage, workersFiniteFinishExecution} = instantiate({hashSeed: 0});
+  workersFiniteStartOwnedRun, workersFiniteCheckUsage, workersFiniteFinishExecution,
+  workersFiniteDriveOriginal, workersFiniteReleaseOriginal, workersFiniteOriginalCleanup,
+  workersFiniteOriginalFailureIssue} = instantiate({hashSeed: 0});
 
 function fixture() {
   const bounds = {max_nodes: 10, max_text_bytes: 100, max_depth: 10, max_work: 1000};
@@ -52,9 +54,11 @@ function fixture() {
     }]));
   Object.assign(runtime, {workersFiniteRunOwner, workersFiniteRememberPreparation,
     workersFiniteOpenOwnedRun, workersFiniteStartOwnedRun, workersFiniteCheckUsage, workersFiniteFinishExecution,
+    workersFiniteDriveOriginal, workersFiniteReleaseOriginal, workersFiniteOriginalCleanup, workersFiniteOriginalFailureIssue,
     workersFiniteTemplate: () => ({}), workersFiniteCompiledPlan: () => ({}),
     strategyRemoteManagedOutputEvidenceKind: () => 'fixture-only',
     strategyHostAuthorizeActivation() {}, strategyHostRequireActivation() {},
+    strategyModule_local_Registration: () => ({}), strategyHostRegistrationSelectionKey: () => 'local',
     strategyPublicationContractIdentity: (definition: {identity?: string}) => definition.identity ?? 'original-run',
     strategyHostUsage: (setup: object) => ({setup}), strategyHostProgramDefinitionCid() {}});
   const authorization = {authorize() {}, cover() {}, isProtectedSite: (site: string) => site === 'in-process-default'};

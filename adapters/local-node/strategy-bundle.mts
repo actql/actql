@@ -2,6 +2,7 @@
 // MoonBit; this wrapper never evaluates an expression or synthesizes a result.
 import {checkedLocalManagedAdvance} from './managed-advance-diagnostic.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
+import {yieldToHost} from '../host-common/task-observation.mjs';
 import {readLocalRetainedInput} from './retained-input.mjs';
 import {localComputeFaultInjection, localRetainedStore,
   localSnapshotStore, localExecutionPauseHandler, localExecutionBeforePrepare} from './retained-store.mjs';
@@ -119,8 +120,6 @@ type LocalOutput = ReturnType<typeof prepareLocalRetainedOutput>;
 type Snapshot = ReturnType<typeof prepareLocalCarrierSnapshot>;
 type SnapshotDiagnostic = Awaited<ReturnType<Snapshot['roundtrip']>>;
 
-const yieldToHost = () => new Promise<void>(resolve =>
-  typeof setImmediate === 'function' ? setImmediate(resolve) : setTimeout(resolve, 0));
 const managedWorkQuantum = 256;
 const managedFinalizationQuantum = 32;
 

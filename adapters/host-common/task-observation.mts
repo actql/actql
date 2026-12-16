@@ -1,6 +1,9 @@
 // Optional copied facts, not task completion authority or live output access.
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 
+export const yieldToHost = () => new Promise<void>(resolve =>
+  typeof setImmediate === 'function' ? setImmediate(resolve) : setTimeout(resolve, 0));
+
 type Phase = 'before' | 'settled';
 type TaskFacts = Readonly<{event: string; task: number; durationMs: number | undefined}>;
 type Observer = Readonly<{

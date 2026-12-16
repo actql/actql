@@ -420,13 +420,16 @@ export function prepareExecutionSitePolicy({
 }
 
 export function prepareSingleExecutionSitePolicy() {
-  const site = createInProcessExecutionSite({
+  return prepareExecutionSitePolicy({sites: [defaultInProcessExecutionSite()]});
+}
+
+export function defaultInProcessExecutionSite() {
+  return createInProcessExecutionSite({
     key: 'in-process-default',
     generation: 0,
     runtimeRevision: 'actql-in-process-site/0.1',
     maxConcurrentOperations: 1,
   });
-  return prepareExecutionSitePolicy({sites: [site]});
 }
 
 export function installExecutionSites(policy: object, contributions: readonly PlacementContribution[], suppliedControl: unknown) {

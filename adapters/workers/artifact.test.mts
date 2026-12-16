@@ -301,8 +301,11 @@ test('completed Local output custody is portable in both Workers profiles', asyn
 test('public finite Host excludes the former Workers runner and conformance modules', async t => {
   const artifact = await buildFiniteRuntime();
   const modules = Object.keys(artifact.metafile.inputs);
-  assert.ok(modules.includes('adapters/local-node/strategy-bundle.mjs'));
-  assert.ok(modules.includes('adapters/local-node/carrier-snapshot.mjs'));
+  for (const removed of ['adapters/connectors-workers/strategy.generated.mjs',
+    'adapters/host-common/strategy.mjs', 'adapters/local-node/strategy-bundle.mjs',
+    'adapters/local-node/carrier-snapshot.mjs']) {
+    assert.ok(!modules.includes(removed), removed);
+  }
   assert.ok(!modules.includes('adapters/host-common/local-js-host.mjs'));
   assert.ok(modules.includes('adapters/host-common/task-observation.mjs'));
   assert.ok(!modules.includes('adapters/host-common/scoped-strategy.mjs'));

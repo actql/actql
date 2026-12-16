@@ -86,7 +86,32 @@ pub fn execute_source_free_local_tasks_guarded(
   ])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
-  execute_local_tasks_guarded(
+  open_source_free_local_tasks_guarded(
+    setup,
+    finalization_quantum,
+    max_finalization_rounds,
+    require_current,
+    drive_task~,
+    cleanup_ready~,
+  ).bind(drive_local_task_execution_scope)
+}
+
+///|
+fn open_source_free_local_tasks_guarded(
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
+  require_current : () -> Bool,
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ])? = None,
+  cleanup_ready~ : (() -> Bool)? = None,
+) -> Result[
+  LocalValuesTaskExecutionScope[LocalValuesExecution],
+  LocalValuesExecutionFailure,
+] {
+  prepare_local_tasks_guarded(
     setup,
     finalization_quantum,
     max_finalization_rounds,
@@ -402,40 +427,147 @@ fn execute_local_tasks_guarded(
     LocalValuesExecutionIssue,
   ])? = None,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
-  let scope = match
-    prepare_local_tasks_guarded(
-      setup,
-      finalization_quantum,
-      max_finalization_rounds,
-      require_current,
-      first~,
-      drive_task~,
-      cleanup_ready~,
-      retained_effect~,
-      whole_source~,
-      on_first_compute_yield~,
-      captured_source~,
-      prepare_whole_task~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  for _ in @strategy.host_task_steps(first, scope.count) {
-    match (scope.advance)() {
+  prepare_local_tasks_guarded(
+    setup,
+    finalization_quantum,
+    max_finalization_rounds,
+    require_current,
+    first~,
+    drive_task~,
+    cleanup_ready~,
+    retained_effect~,
+    whole_source~,
+    on_first_compute_yield~,
+    captured_source~,
+    prepare_whole_task~,
+  ).bind(drive_local_task_execution_scope)
+}
+
+///|
+fn drive_local_task_execution_scope(
+  scope : LocalValuesTaskExecutionScope[LocalValuesExecution],
+) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
+  for _ in scope.steps() {
+    match scope.advance() {
       Ok(true) => ()
       Ok(false) => break
       Err(issue) => return Err(issue)
     }
   }
-  (scope.finish)()
+  scope.finish()
 }
 
 ///|
 /// The original task table stays live across advances and Result selection.
-priv struct LocalValuesTaskExecutionScope {
+struct LocalValuesTaskExecutionScope[Output] {
+  run : @strategy.CapturedDAG
+  first : Int32
   count : Int32
-  advance : () -> Result[Bool, LocalValuesExecutionFailure]
-  finish : () -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
+  prepare_original : (Int32?) -> Result[
+    LocalComputeTaskPlan?,
+    LocalValuesExecutionFailure,
+  ]
+  finish_original : () -> Result[Output, LocalValuesExecutionFailure]
+  refuse_original : (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure
+}
+
+///|
+struct LocalComputeTaskPlan {
+  index : Int32
+  start_original : () -> Result[
+    LocalValuesPreparedTask?,
+    LocalValuesExecutionFailure,
+  ]
+}
+
+///|
+/// The exact started operation stays in the task table throughout Compute.
+/// Hosts may drive its physical steps before completing the original Task.
+struct LocalValuesPreparedTask {
+  advance_compute_original : (Int32) -> Result[
+    @local_driver.LocalComputeAdvance,
+    @local_driver.LocalDispatchIssue,
+  ]
+  drive_native : () -> Result[Unit, LocalValuesExecutionFailure]
+  finalize_native : () -> Result[Unit, LocalValuesExecutionFailure]
+}
+
+///|
+pub fn[Output] LocalValuesTaskExecutionScope::steps(
+  self : Self[Output],
+) -> Iter[Int32] {
+  @strategy.host_task_steps(self.first, self.count)
+}
+
+///|
+fn[Output] LocalValuesTaskExecutionScope::advance(
+  self : Self[Output],
+) -> Result[Bool, LocalValuesExecutionFailure] {
+  match
+    self
+    .prepare()
+    .bind(plan => {
+      match plan {
+        Some(value) => value.start()
+        None => Ok(None)
+      }
+    }) {
+    Ok(None) => Ok(false)
+    Ok(Some(task)) =>
+      (task.drive_native)().bind(_ => task.complete()).map(_ => true)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+/// Select the next original DAG task before the installed capability prepares
+/// that exact task's physical operands. Both callers start this same plan.
+pub fn[Output] LocalValuesTaskExecutionScope::prepare(
+  self : Self[Output],
+) -> Result[LocalComputeTaskPlan?, LocalValuesExecutionFailure] {
+  (self.prepare_original)(@strategy.next_captured_task(self.run))
+}
+
+///|
+pub fn LocalComputeTaskPlan::index(self : Self) -> Int32 {
+  self.index
+}
+
+///|
+pub fn LocalComputeTaskPlan::start(
+  self : Self,
+) -> Result[LocalValuesPreparedTask?, LocalValuesExecutionFailure] {
+  (self.start_original)()
+}
+
+///|
+pub fn LocalValuesPreparedTask::advance_compute(
+  self : Self,
+  quantum : Int32,
+) -> Result[@local_driver.LocalComputeAdvance, @local_driver.LocalDispatchIssue] {
+  (self.advance_compute_original)(quantum)
+}
+
+///|
+pub fn LocalValuesPreparedTask::complete(
+  self : Self,
+) -> Result[Unit, LocalValuesExecutionFailure] {
+  (self.finalize_native)()
+}
+
+///|
+pub fn[Output] LocalValuesTaskExecutionScope::finish(
+  self : Self[Output],
+) -> Result[Output, LocalValuesExecutionFailure] {
+  (self.finish_original)()
+}
+
+///|
+pub fn[Output] LocalValuesTaskExecutionScope::fail(
+  self : Self[Output],
+  issue : LocalValuesExecutionIssue,
+) -> LocalValuesExecutionFailure {
+  (self.refuse_original)(issue)
 }
 
 ///|
@@ -458,7 +590,10 @@ fn prepare_local_tasks_guarded(
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
-) -> Result[LocalValuesTaskExecutionScope, LocalValuesExecutionFailure] {
+) -> Result[
+  LocalValuesTaskExecutionScope[LocalValuesExecution],
+  LocalValuesExecutionFailure,
+] {
   if finalization_quantum <= 0 || max_finalization_rounds <= 0 {
     return Err(failed_local_values_execution(InvalidLimits))
   }
@@ -528,7 +663,9 @@ fn prepare_local_tasks_guarded(
     is Some(installed) else {
     return Err(reject(MissingLocalModule))
   }
-  let advance = fn() -> Result[Bool, LocalValuesExecutionFailure] {
+  let start_original = fn(
+    expected : Int32?,
+  ) -> Result[LocalValuesPreparedTask?, LocalValuesExecutionFailure] {
     if !current() {
       return Err(reject(Fenced))
     }
@@ -538,9 +675,10 @@ fn prepare_local_tasks_guarded(
     // The retained Model can have completed intermediate tasks already. None
     // only ends dispatch here; the original Result output is still required.
     if continuation && @strategy.next_captured_task(run) is None {
-      return Ok(false)
+      return Ok(None)
     }
     guard @strategy.next_captured_task(run) is Some(index) &&
+      (expected is None || expected == Some(index)) &&
       index >= first &&
       index < count &&
       tasks[index] is None &&
@@ -721,124 +859,156 @@ fn prepare_local_tasks_guarded(
     }
     // The selected Host may advance this one task across physical pauses.
     // Finalization below still requires these operations' actual completion.
-    let executed = match drive_task {
-      None if supplied_whole =>
-        match
-          @local_driver.execute_local_managed_dispatch_guarded(
+    let drive_native = () => {
+      let executed = match drive_task {
+        None if supplied_whole =>
+          match
+            @local_driver.execute_local_managed_dispatch_guarded(
+              operations,
+              current,
+              on_first_yield=on_first_compute_yield,
+            ) {
+            Err(issue) => Err(Driver(issue))
+            Ok(true) if current() => Ok(())
+            Ok(_) => Err(Fenced)
+          }
+        None =>
+          match (operations.execute)() {
+            Err(issue) => Err(Driver(issue))
+            Ok(_) => if current() { Ok(()) } else { Err(Fenced) }
+          }
+        Some(drive) => {
+          let fenced = Ref(false)
+          let enter = () => {
+            fenced.val = fenced.val || !current()
+            !fenced.val
+          }
+          let guarded = @local_driver.guard_local_managed_compute_entry(
             operations,
-            current,
-            on_first_yield=on_first_compute_yield,
-          ) {
-          Err(issue) => Err(Driver(issue))
-          Ok(true) if current() => Ok(())
-          Ok(_) => Err(Fenced)
-        }
-      None =>
-        match (operations.execute)() {
-          Err(issue) => Err(Driver(issue))
-          Ok(_) => if current() { Ok(()) } else { Err(Fenced) }
-        }
-      Some(drive) => {
-        let fenced = Ref(false)
-        let enter = () => {
-          fenced.val = fenced.val || !current()
-          !fenced.val
-        }
-        let guarded = @local_driver.guard_local_managed_compute_entry(
-          operations,
-          enter,
-          observe_synchronous=supplied_whole,
-        )
-        let driven = drive(index, guarded)
-        if fenced.val || (driven is Ok(_) && !current()) {
-          Err(Fenced)
-        } else {
-          driven
-        }
-      }
-    }
-    match executed {
-      Ok(_) => ()
-      Err(issue) => return Err(reject(issue))
-    }
-    match
-      (operations.prepare_finalization)(
-        index,
-        operations.storage_bytes,
-        retained,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(reject(Driver(issue)))
-    }
-    if !current() {
-      return Err(reject(Fenced))
-    }
-    let mut complete = false
-    // Whole File work can observe a durable cancellation between slices.
-    // The ordinary Values path keeps its synchronous local stop checks.
-    for round in 0..<max_finalization_rounds {
-      if supplied_whole && round > 0 && !current() {
-        return Err(reject(Fenced))
-      }
-      let progress = match
-        (operations.advance_finalization)(finalization_quantum) {
-        Ok(value) => value
-        Err(issue) => return Err(reject(Driver(issue)))
-      }
-      if progress.complete {
-        complete = true
-        break
-      }
-      if progress.work <= 0L {
-        break
-      }
-    }
-    if !current() {
-      return Err(reject(Fenced))
-    }
-    if !complete {
-      return Err(reject(FinalizationLimit))
-    }
-    match (operations.settle)() {
-      Ok(_) => task.settled = true
-      Err(issue) => return Err(reject(Driver(issue)))
-    }
-    if !current() {
-      return Err(reject(Fenced))
-    }
-    task.completed = match
-      (operations.complete)(index, operations.storage_bytes, retained) {
-      Ok(value) => Some(value)
-      Err(issue) => return Err(reject(Driver(issue)))
-    }
-    if !current() {
-      return Err(reject(Fenced))
-    }
-    if !continuation && !operations.inputs.is_empty() {
-      @strategy.acknowledge_captured_local_relation_copies(
-        run,
-        index,
-        operations.inputs,
-        transfer => transfer.input,
-      )
-      // Completion acknowledges this consumer. Keep the established Model
-      // restoration lifetimes and every physical cleanup that is still pending.
-      for producer in producers {
-        if tasks.get(producer) is Some(Some(original)) &&
-          original.completed is Some(output) &&
-          @strategy.close_consumed_captured_local_producer(
-            run, producer, output,
-          ) {
-          (original.operations.close)()
-          if finish_local_values_task_cleanup(original) {
-            tasks[producer] = None
+            enter,
+            observe_synchronous=supplied_whole,
+          )
+          let driven = drive(index, guarded)
+          if fenced.val || (driven is Ok(_) && !current()) {
+            Err(Fenced)
+          } else {
+            driven
           }
         }
       }
+      executed.map_err(reject)
     }
-    Ok(true)
+    let begin_finalization_original = fn() -> Result[
+      Unit,
+      LocalValuesExecutionFailure,
+    ] {
+      match
+        (operations.prepare_finalization)(
+          index,
+          operations.storage_bytes,
+          retained,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(reject(Driver(issue)))
+      }
+      if !current() {
+        return Err(reject(Fenced))
+      }
+      Ok(())
+    }
+    let advance_finalization_original = () => {
+      (operations.advance_finalization)(finalization_quantum).map_err(issue => {
+        reject(Driver(issue))
+      })
+    }
+    let commit_original = fn() -> Result[Unit, LocalValuesExecutionFailure] {
+      match (operations.settle)() {
+        Ok(_) => task.settled = true
+        Err(issue) => return Err(reject(Driver(issue)))
+      }
+      if !current() {
+        return Err(reject(Fenced))
+      }
+      task.completed = match
+        (operations.complete)(index, operations.storage_bytes, retained) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(reject(Driver(issue)))
+      }
+      if !current() {
+        return Err(reject(Fenced))
+      }
+      if !continuation && !operations.inputs.is_empty() {
+        @strategy.acknowledge_captured_local_relation_copies(
+          run,
+          index,
+          operations.inputs,
+          transfer => transfer.input,
+        )
+        // Completion acknowledges this consumer. Keep the established Model
+        // restoration lifetimes and every physical cleanup that is still pending.
+        for producer in producers {
+          if tasks.get(producer) is Some(Some(original)) &&
+            original.completed is Some(output) &&
+            @strategy.close_consumed_captured_local_producer(
+              run, producer, output,
+            ) {
+            (original.operations.close)()
+            if finish_local_values_task_cleanup(original) {
+              tasks[producer] = None
+            }
+          }
+        }
+      }
+      Ok(())
+    }
+    let finalize_native = fn() -> Result[Unit, LocalValuesExecutionFailure] {
+      if begin_finalization_original() is Err(issue) {
+        return Err(issue)
+      }
+      let mut complete = false
+      // Whole File work can observe a durable cancellation between slices.
+      // The ordinary Values path keeps its synchronous local stop checks.
+      for round in 0..<max_finalization_rounds {
+        if supplied_whole && round > 0 && !current() {
+          return Err(reject(Fenced))
+        }
+        let progress = match advance_finalization_original() {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        if progress.complete {
+          complete = true
+          break
+        }
+        if progress.work <= 0L {
+          break
+        }
+      }
+      if !current() {
+        return Err(reject(Fenced))
+      }
+      if !complete {
+        return Err(reject(FinalizationLimit))
+      }
+      commit_original()
+    }
+    Ok(
+      Some({
+        advance_compute_original: quantum => {
+          if !current() {
+            return Err(Execution(Stopped))
+          }
+          (operations.advance)(quantum).map(@local_driver.local_compute_advance)
+        },
+        drive_native,
+        finalize_native,
+      }),
+    )
   }
-  let finish = fn() -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
+  let finish_original = fn() -> Result[
+    LocalValuesExecution,
+    LocalValuesExecutionFailure,
+  ] {
     if @strategy.next_captured_task(run) is Some(_) {
       return Err(reject(UnsupportedGraph))
     }
@@ -873,7 +1043,24 @@ fn prepare_local_tasks_guarded(
       tasks: Some((lookup, cleanup)),
     })
   }
-  Ok({ count, advance, finish, })
+  Ok({
+    run,
+    first,
+    count,
+    prepare_original: expected => {
+      if !current() {
+        return Err(reject(Fenced))
+      }
+      match expected {
+        Some(index) =>
+          Ok(Some({ index, start_original: () => start_original(expected), }))
+        None if continuation => Ok(None)
+        None => Err(reject(UnsupportedGraph))
+      }
+    },
+    finish_original,
+    refuse_original: reject,
+  })
 }
 
 ///|

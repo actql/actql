@@ -42,6 +42,8 @@ pub fn install_local_dispatch_estimates(LocalDispatchModule, LocalEstimateModule
 
 pub fn install_local_task_rates(LocalDispatchModule, Int64, Int64, Int64, Int64, Int32, Int32) -> Result[Unit, LocalEstimateIssue]
 
+pub fn local_compute_advance(LocalManagedAdvance) -> LocalComputeAdvance
+
 pub fn[E] local_compute_contribution(LocalDispatchModule, (LocalDispatchIssue) -> E, (LocalEstimateIssue) -> E) -> @physical_host_dispatch.ComputeContribution[Unit, E]
 
 pub fn local_dispatch_next_carrier_path(LocalDispatchModule) -> Bool
@@ -131,6 +133,12 @@ pub fn[T] with_local_managed_continuation_relation(LocalManagedDispatchOperation
 // Errors
 
 // Types and methods
+pub(all) enum LocalComputeAdvance {
+  ComputeComplete
+  ComputeYield
+  ComputePaused
+}
+
 pub(all) struct LocalComputeConfiguration {
   sequences : Array[@execution_relation.GeneratedSequence]
   managed_providers : Array[@local.ManagedProvider]

@@ -11,7 +11,22 @@ export type SynchronousResultCheck = (result: unknown) => SynchronousRuntimeData
 export function checked(result: unknown): unknown {
   if (runtimeIsOk(result)) return runtimeField(result, 0);
   if (runtimeIsError(result)) {
-    throw Object.assign(new Error('MoonBitHostFailure', {cause: runtimeField(result, 0)}), {code: 'MoonBitHostFailure'});
+    throw moonBitHostFailure(runtimeField(result, 0));
   }
   throw Object.assign(new Error('InvalidHostRuntimeResult'), {code: 'InvalidHostRuntimeResult'});
+}
+
+export function moonBitHostFailure(cause: unknown): Error {
+  return Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'});
+}
+
+export class StrategyHostError extends Error {
+  declare code: string;
+  declare primaryFailure?: unknown;
+  declare primaryDiagnostic?: unknown;
+  declare cleanupErrors: readonly unknown[];
+  declare cleanupPending?: boolean;
+  declare cleanupHandle?: unknown;
+
+  constructor(code: string) { super(code); this.code = code; }
 }

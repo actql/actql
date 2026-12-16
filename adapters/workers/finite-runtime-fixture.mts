@@ -198,21 +198,12 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
   directClose = false, pendingClose = false, hashSeed = 0, durableRecords = false, restoreMaterials = false, exportMeasurement = false}: CaseInput = {}) {
   const moon = instantiate({hashSeed});
   if (durableRecords) return durableRecordCase(moon);
-  let allowRelease = false, attempts = 0, releaseObservations = 0;
+  let allowRelease = false, releaseObservations = 0;
   const runtime = pendingClose ? {
     ...moon,
-    strategyModule_local_Dispatch(setup: object, task: object) {
-      attempts++;
-      const reply = moon.strategyModule_local_Dispatch(setup, task) as {$tag: number;
-        _0: {cleanup_refresh(): boolean}};
-      if (reply.$tag !== 1) return reply;
-      const original = reply._0;
-      const refresh = original.cleanup_refresh.bind(original);
-      Object.assign(original, {cleanup_refresh() {
-        releaseObservations++;
-        return allowRelease && refresh();
-      }});
-      return reply;
+    workersFiniteReleaseOriginal(...args: Parameters<Runtime['workersFiniteReleaseOriginal']>) {
+      releaseObservations++;
+      return allowRelease && moon.workersFiniteReleaseOriginal(...args);
     },
   } : moon;
   const host = bindWorkersFiniteHost(runtime, configuration(moon, maxRows));
@@ -341,7 +332,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
       const cleanup = (error as ScopedStrategyFailure).cleanupHandle;
       if (!cleanup) throw new Error('MissingFiniteCleanupHandle', {cause: error});
       const before = cleanup.status().pending;
-      const startsBefore = attempts, consumedBefore = consumed;
+      const startsBefore = Number(usage()[1]), consumedBefore = consumed;
       const releaseBefore = releaseObservations;
       allowRelease = true;
       const first = cleanup.retry(), concurrent = cleanup.retry();
@@ -349,7 +340,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
       const reclaimed = await first;
       await concurrent;
       closeRecovery = {before, reclaimed, pending: cleanup.status().pending, sameRetry,
-        startsBefore, attempts, consumedBefore, consumed, releasedOnRetry: releaseObservations > releaseBefore};
+        startsBefore, attempts: Number(usage()[1]), consumedBefore, consumed, releasedOnRetry: releaseObservations > releaseBefore};
     }
     if (!setup) duplicateOpen = refusal(() => host.open(preparation, owner, authorization));
   } finally {

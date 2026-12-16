@@ -1,14 +1,16 @@
-import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
-import {checked} from '../host-common/runtime-result.mjs';
+import {runtimeField, runtimeOptionalField} from '../host-common/compiler-binding.generated.mjs';
+import {checked, moonBitHostFailure, StrategyHostError} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {runInstalledStrategy} from '../host-common/strategy.mjs';
+import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
+import {executionSiteDescription, defaultInProcessExecutionSite} from '../host-common/execution-sites.mjs';
+import {storeCompletedResultPublicationPayload} from '../host-common/durable-result-payload.mjs';
+import {yieldToHost} from '../host-common/task-observation.mjs';
+import type {ExecutionSiteHostCleanup} from '../host-common/execution-sites.mjs';
 import type {ScopedStrategyFailure} from '../host-common/scoped-strategy.mjs';
-import {installStrategyContributions} from '../connectors-workers/strategy.generated.mjs';
 
 import type {WorkersFiniteAuthorization, WorkersFiniteConfiguration, WorkersFiniteCore, WorkersFiniteExecution,
   WorkersFiniteHandle, WorkersFiniteHost, WorkersFiniteLedger, WorkersFiniteOriginal,
   WorkersFinitePreparation, WorkersFiniteSetup} from '../../packages/run-host-core/workers-finite.js';
-import type {SynchronousResultCheck} from '../host-common/runtime-result.mjs';
 import type {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
 
 type Configuration = WorkersFiniteConfiguration;
@@ -27,10 +29,15 @@ type Definition = WorkersFiniteOriginal['definition'];
 type Result<Value> = Readonly<{$tag: 1; _0: Value} | {$tag: 0; _0: unknown}>;
 type Pair<First, Second> = Readonly<{_0: First; _1: Second}>;
 type Materials = Pair<Program, Compilation> & Readonly<{_2: Admission; _3: Definition}>;
-type Strategy = Parameters<typeof runInstalledStrategy>[0];
-type CurrentAuthorization = NonNullable<Strategy['runtime']['authorization']>;
+type CurrentAuthorization = ReturnType<typeof createAuthorizationGate>;
 type GateRuntime = NonNullable<NonNullable<Parameters<typeof createAuthorizationGate>[0]>['runtime']>;
 type FiniteRunOwner = Opaque<'finite-run-owner'>;
+type OriginalFailure = Opaque<'finite-original-failure'>;
+type OriginalDrive = Readonly<{$tag: 0; _0: readonly Pair<number, number>[]} |
+  {$tag: 1; _0: OriginalFailure; _1?: unknown}>;
+type PayloadStore = Parameters<typeof storeCompletedResultPublicationPayload>[0];
+type PayloadLimits = Parameters<typeof storeCompletedResultPublicationPayload>[4];
+type PayloadPublication = Parameters<typeof storeCompletedResultPublicationPayload>[5];
 
 type FiniteAbi = Readonly<{
   workersFiniteEnvironment(wire: string, cid: string, expressions: Configuration['environment']['expressions'],
@@ -61,6 +68,13 @@ type FiniteAbi = Readonly<{
   workersFiniteStartOwnedRun(owner: FiniteRunOwner, setup: WorkersFiniteSetup,
     authorization: WorkersFiniteAuthorization, consumer: unknown): void;
   workersFiniteCheckUsage(owner: FiniteRunOwner, setup: WorkersFiniteSetup): void;
+  workersFiniteDriveOriginal(owner: FiniteRunOwner, setup: WorkersFiniteSetup,
+    current: () => boolean, authorize: (task: number) => Promise<void>, now: () => number,
+    yieldTurn: () => Promise<void>): Promise<OriginalDrive>;
+  workersFiniteReleaseOriginal(owner: FiniteRunOwner, setup: WorkersFiniteSetup): boolean;
+  workersFiniteOriginalCleanup(owner: FiniteRunOwner, setup: WorkersFiniteSetup,
+    failure: OriginalFailure | undefined, release: () => boolean): ExecutionSiteHostCleanup;
+  workersFiniteOriginalFailureIssue(failure: OriginalFailure): unknown;
   workersFiniteFinishExecution<Value>(
     ready: boolean, consume: () => Promise<Value>, executionFailure: () => unknown,
     stop: () => Promise<void> | undefined, reclaim: () => Promise<boolean>,
@@ -72,8 +86,10 @@ type FiniteAbi = Readonly<{
   strategyHostAuthorizeActivation: unknown;
   strategyHostRequireActivation: unknown;
   strategyHostProgramDefinitionCid: unknown;
+  strategyModule_local_Registration(setup: unknown): object;
+  strategyHostRegistrationSelectionKey(registration: object): string;
 }>;
-export type WorkersRuntime = FiniteAbi & GateRuntime & Parameters<typeof installStrategyContributions>[0];
+export type WorkersRuntime = FiniteAbi & GateRuntime;
 
 type ValueRule = (value: unknown) => boolean;
 interface Shape {readonly [member: string]: ValueRule | Shape}
@@ -148,9 +164,12 @@ const requiredExports = ['workersFiniteEnvironment', 'workersFiniteContracts',
   'workersFiniteTemplate', 'workersFiniteCompiledPlan', 'workersFiniteOpen',
   'workersFiniteAdmitMaterials', 'workersFiniteLedger', 'strategyPublicationContractIdentity',
   'strategyHostAuthorizeActivation', 'strategyHostRequireActivation',
-  'strategyHostUsage', 'strategyHostProgramDefinitionCid', 'workersFiniteRunOwner',
+  'strategyHostUsage', 'strategyHostProgramDefinitionCid', 'strategyModule_local_Registration',
+  'strategyHostRegistrationSelectionKey', 'workersFiniteRunOwner',
   'workersFiniteRememberPreparation', 'workersFiniteOpenOwnedRun',
-  'workersFiniteStartOwnedRun', 'workersFiniteCheckUsage', 'workersFiniteFinishExecution'] as const;
+  'workersFiniteStartOwnedRun', 'workersFiniteCheckUsage', 'workersFiniteFinishExecution',
+  'workersFiniteDriveOriginal',
+  'workersFiniteReleaseOriginal', 'workersFiniteOriginalCleanup', 'workersFiniteOriginalFailureIssue'] as const;
 
 // Trusted invocation-scoped installation, never request JSON. Preparation and original Run
 // admission MUST share this runtime/link unit. No separately built package's
@@ -172,6 +191,7 @@ export function bindWorkersFiniteHost(runtime: WorkersRuntime, configuration: Co
   const capacity = Object.freeze({...selected.capacity, common_fragment: undefined});
   const core = runtimeCore(moon);
   const owner = moon.workersFiniteRunOwner();
+  const site = executionSiteDescription(defaultInProcessExecutionSite());
   const retainPreparation = (program: Program, compilation: Compilation) => {
     const preparation = Object.freeze({program, compilation,
       template: moon.workersFiniteTemplate(compilation),
@@ -216,33 +236,95 @@ export function bindWorkersFiniteHost(runtime: WorkersRuntime, configuration: Co
           fragments === undefined ? undefined : runtimeField(fragments, 1) as Ordered | undefined,
           selected.fragments?.limits)) as WorkersFiniteSetup);
     },
-    // Current authorization is checked by the original strategy immediately
-    // before activation on its actual selected Site and exact Program subject.
-    // No Site override, fallback, auto-retry or cross-request recovery exists.
     withExecution<Value>(setup: WorkersFiniteSetup, authorization: WorkersFiniteAuthorization,
       consume: (execution: WorkersFiniteExecution) => Value | Promise<Value>, signal?: AbortSignal) {
       moon.workersFiniteStartOwnedRun(owner, setup, authorization, consume);
-      return runInstalledStrategy({
-        setup, runtime: {core,
-          contributions: installStrategyContributions(moon, setup, checked as SynchronousResultCheck, {}),
-          authorization: authorization as CurrentAuthorization},
-        control: {signal},
-      }).then(report => moon.workersFiniteFinishExecution(
-        report.status === 'host-tasks-completed',
-        async () => consume(report as WorkersFiniteExecution),
-        () => new Error('Workers strategy failed', {cause: report.failure}),
-        () => report.close(),
-        () => report.cleanup(),
-        () => report.cleanupPending(),
+      const firstTask = core.nextTask(setup) === 0 ? 0 : 1;
+      const subjectCid = core.programDefinitionCid?.(setup);
+      const resource = moon.strategyHostRegistrationSelectionKey(moon.strategyModule_local_Registration(setup)) ?? 'installed-strategy';
+      const authorize = async (task: number) => {
+        signal?.throwIfAborted();
+        const decision = await (authorization as CurrentAuthorization).authorize('activation',
+          Object.freeze({connection: site.key, resource, operation: 'write'}), {subjectCid, signal});
+        if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);
+        signal?.throwIfAborted();
+        if (core.authorizeActivation?.(setup, task, decision.runtimeDecision) !== true) {
+          throw new StrategyHostError('ActivationGrantRejected');
+        }
+      };
+      return moon.workersFiniteDriveOriginal(owner, setup, () => !signal?.aborted, authorize,
+        () => performance.now(), yieldToHost).then(outcome => {
+        const ready = outcome.$tag === 0;
+        const release = () => moon.workersFiniteReleaseOriginal(owner, setup);
+        const cleanup = moon.workersFiniteOriginalCleanup(owner, setup, ready ? undefined : outcome._0, release);
+        return moon.workersFiniteFinishExecution(
+        ready,
+        async () => {
+          if (!ready) throw new Error('Workers strategy failed');
+          const resultInventory = core.resultInventory(setup);
+          return consume(Object.freeze<WorkersFiniteExecution>({
+            status: 'host-tasks-completed',
+            completed: Object.freeze(outcome._0.map(value => Object.freeze({
+              task: runtimeField(value, 0), taskElapsedMilliseconds: runtimeField(value, 1), executionSite: site,
+            }))),
+            resultInventory: Object.freeze(resultInventory.map(({name, task}) => Object.freeze({name, task}))),
+            usage: () => core.usage(setup),
+            output: task => {
+              if (cleanup.closed()) throw new StrategyHostError('ReleasedStrategy');
+              if (!Number.isSafeInteger(task) || task < firstTask || task >= core.count(setup)) {
+                throw new StrategyHostError('InvalidStrategyTask');
+              }
+              return core.output(setup, task) as WorkersFiniteHandle<'output'> | undefined;
+            },
+            async storePublicationResult(result, store, publication, readSignal) {
+              if (cleanup.closed()) throw new StrategyHostError('ReleasedStrategy');
+              const plan = publication as PayloadPublication & Readonly<{
+                outputLimits: PayloadLimits; contractLimits: PayloadPublication['limits']; transformation?: unknown;
+                resultProgress?: Parameters<typeof core.outputExportControl.beginResult>[6];
+              }>;
+              if (!Number.isSafeInteger(result) || result < 0 || result >= resultInventory.length ||
+                  plan === null || typeof plan !== 'object' || plan.outputLimits === undefined ||
+                  plan.contractLimits === undefined || plan.runDefinition === undefined || plan.invocation === undefined ||
+                  plan.retention === undefined || plan.evidenceContext === undefined ||
+                  typeof core.outputExportControl?.beginResult !== 'function' ||
+                  typeof core.publicationControl?.issueResultArtifact !== 'function') {
+                throw new StrategyHostError('InvalidResultPublicationExport');
+              }
+              const occurrence = resultInventory[result];
+              const definition = occurrence.definitionContract as Readonly<{name: string; identity: string; wire: string}> | undefined;
+              if (definition == null || typeof definition.name !== 'string' ||
+                  typeof definition.identity !== 'string' || typeof definition.wire !== 'string') {
+                throw new StrategyHostError('MissingResultDefinitionContract');
+              }
+              const stored = await storeCompletedResultPublicationPayload(store as PayloadStore,
+                core.outputExportControl, setup, result, plan.outputLimits, {
+                  control: core.publicationControl, runDefinition: plan.runDefinition,
+                  definition,
+                  invocation: plan.invocation, retention: plan.retention, evidenceContext: plan.evidenceContext,
+                  limits: plan.contractLimits,
+                }, readSignal, (host, index, limits) =>
+                  core.outputExportControl.beginResult(host, index, limits, undefined, plan.transformation, readSignal, plan.resultProgress));
+              return Object.freeze({...stored, occurrence: Object.freeze({name: occurrence.name,
+                task: occurrence.task, definition: occurrence.definitionContract})});
+            },
+          }));
+        },
+        () => new Error('Workers strategy failed', {cause: ready ? undefined :
+          runtimeOptionalField(outcome._1, 0) ?? (signal?.aborted ? signal.reason :
+            moonBitHostFailure(moon.workersFiniteOriginalFailureIssue(outcome._0)))}),
+        () => { if (cleanup.beginClose() && ready) release(); return undefined; },
+        cleanup.reclaim,
+        cleanup.pending,
         () => new Error('Unconfirmed resource cleanup'),
-        (failures, pending) => {
+        (failures, hasPending) => {
           const failure: ScopedStrategyFailure = new AggregateError(failures, 'Workers invocation failed');
-          if (pending) failure.cleanupHandle = Object.freeze({
-            status: () => ({pending: report.cleanupPending()}), retry: () => report.cleanup(),
+          if (hasPending) failure.cleanupHandle = Object.freeze({
+            status: () => ({pending: cleanup.pending()}), retry: cleanup.reclaim,
           });
           return failure;
         },
-      )).then(reply => {
+        );
+      }).then(reply => {
         if (reply.$tag === 1) return reply._0;
         throw reply._0;
       });

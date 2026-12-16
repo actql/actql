@@ -26344,6 +26344,13 @@ priv type PreparationReferences
 priv type ExecutionReferences
 
 ///|
+priv struct WorkersFiniteOriginalRun {
+  authorization : WorkersFiniteJsValue
+  mut release : (() -> Bool)?
+  mut released : Bool
+}
+
+///|
 extern "js" fn new_preparation_references() -> PreparationReferences = "() => new WeakSet()"
 
 ///|
@@ -26365,16 +26372,16 @@ extern "js" fn new_execution_references() -> ExecutionReferences = "() => new We
 extern "js" fn register_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-  authorization : WorkersFiniteJsValue,
-) -> Unit = "(references, setup, authorization) => { references.set(setup, authorization); }"
+  original : WorkersFiniteOriginalRun,
+) -> Unit = "(references, setup, original) => { references.set(setup, original); }"
 
 ///|
 extern "js" fn lookup_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-  some : (WorkersFiniteJsValue) -> WorkersFiniteJsValue?,
-  none : () -> WorkersFiniteJsValue?,
-) -> WorkersFiniteJsValue? =
+  some : (WorkersFiniteOriginalRun) -> WorkersFiniteOriginalRun?,
+  none : () -> WorkersFiniteOriginalRun?,
+) -> WorkersFiniteOriginalRun? =
   #|(references, setup, some, none) => {
   #|  const execution = references.get(setup);
   #|  return execution === undefined ? none() : some(execution);
@@ -26384,7 +26391,7 @@ extern "js" fn lookup_execution(
 fn find_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-) -> WorkersFiniteJsValue? {
+) -> WorkersFiniteOriginalRun? {
   lookup_execution(references, setup, execution => Some(execution), () => None)
 }
 
@@ -26483,7 +26490,11 @@ pub fn workers_finite_open_owned_run(
     Err(_) => finite_type_error("InvalidWorkersFiniteInstallation")
   }
   let setup = open()
-  register_execution(owner.executions, setup, authorization)
+  register_execution(owner.executions, setup, {
+    authorization,
+    release: None,
+    released: false,
+  })
   setup
 }
 
@@ -26509,7 +26520,10 @@ pub fn workers_finite_start_owned_run(
 ) -> Unit {
   require_protected_finite_gate(authorization)
   match find_execution(owner.executions, setup) {
-    Some(original) if same_finite_reference(original, authorization) => {
+    Some(original) if same_finite_reference(
+        original.authorization,
+        authorization,
+      ) => {
       if !finite_callable(consumer) {
         finite_type_error("A scoped consumer is required")
       }
@@ -26522,9 +26536,166 @@ pub fn workers_finite_start_owned_run(
 }
 
 ///|
+#export_name("workersFiniteReleaseOriginal")
+pub fn workers_finite_release_original(
+  owner : WorkersFiniteRunOwner,
+  setup : WorkersFiniteJsValue,
+) -> Bool {
+  match find_execution(owner.executions, setup) {
+    Some(original) if !original.released && original.release is Some(release) => {
+      original.released = release()
+      original.released
+    }
+    Some(original) => original.released
+    None => false
+  }
+}
+
+///|
+#export_name("workersFiniteOriginalReleased")
+pub fn workers_finite_original_released(
+  owner : WorkersFiniteRunOwner,
+  setup : WorkersFiniteJsValue,
+) -> Bool {
+  find_execution(owner.executions, setup)
+  .map(original => original.released)
+  .unwrap_or(false)
+}
+
+///|
+fn finite_host_reference(
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+) -> WorkersFiniteJsValue = "%identity"
+
+///|
 fn scoped_failure_value(
   value : @publication_js.JsDeliveryValue,
 ) -> WorkersFiniteJsValue = "%identity"
+
+///|
+pub(all) enum WorkersFiniteDriveOutcome {
+  Finished(FixedArray[(Int32, Double)])
+  Refused(@client.LocalValuesExecutionFailure, WorkersFiniteJsValue?)
+}
+
+///|
+async fn readied_finite_task(
+  task : @client.LocalValuesPreparedTask,
+  scope : @client.LocalValuesTaskExecutionScope[() -> Bool],
+  current : () -> Bool,
+  yield_turn : () -> @js_async.Promise[Unit],
+) -> Result[Unit, @client.LocalValuesExecutionFailure] noraise {
+  while true {
+    if !current() {
+      return Err(scope.fail(Fenced))
+    }
+    match task.advance_compute(256) {
+      Ok(ComputeComplete) => break
+      Ok(ComputePaused) =>
+        return Err(scope.fail(Driver(Configuration(InputUnavailable))))
+      Ok(ComputeYield) => ()
+      Err(issue) => return Err(scope.fail(Driver(issue)))
+    }
+    if @publication_js.observe_js_operation(yield_turn) is Err(_) {
+      return Err(scope.fail(Fenced))
+    }
+  }
+  if !current() {
+    return Err(scope.fail(Fenced))
+  }
+  task.complete()
+}
+
+///|
+/// Drive the already admitted compute owner. Only authorization and the
+/// physical scheduling turn are borrowed from the surrounding JS environment.
+#export_name("workersFiniteDriveOriginal")
+pub fn workers_finite_drive_original(
+  owner : WorkersFiniteRunOwner,
+  host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  current : () -> Bool,
+  authorize : (Int32) -> @js_async.Promise[Unit],
+  now : () -> Double,
+  yield_turn : () -> @js_async.Promise[Unit],
+) -> @js_async.Promise[WorkersFiniteDriveOutcome] {
+  @js_async.Promise::from_async(() => {
+    let original = find_execution(owner.executions, finite_host_reference(host)).unwrap()
+    strategy_host_require_activation(host)
+    let scope = @client.open_local_materializing_tasks(host, current)
+    let completed : Array[(Int32, Double)] = []
+    for _ in scope.steps() {
+      let plan = match scope.prepare() {
+        Ok(Some(value)) => value
+        Ok(None) => break
+        Err(issue) => return Refused(issue, None)
+      }
+      let index = plan.index()
+      if @publication_js.observe_js_operation(() => authorize(index))
+        is Err(issue) {
+        return Refused(scope.fail(Fenced), Some(scoped_failure_value(issue)))
+      }
+      let entered = now()
+      let task = match plan.start() {
+        Ok(Some(value)) => value
+        Ok(None) => break
+        Err(issue) => return Refused(issue, None)
+      }
+      if readied_finite_task(task, scope, current, yield_turn) is Err(issue) {
+        return Refused(issue, None)
+      }
+      completed.push((index, now() - entered))
+    }
+    match scope.finish() {
+      Ok(value) => {
+        original.release = Some(value)
+        Finished(FixedArray::from_array(completed[:]))
+      }
+      Err(issue) => Refused(issue, None)
+    }
+  })
+}
+
+///|
+extern "js" fn bind_finite_original_recovery(
+  cleanup : @publication_js.JsHostCleanup,
+  pending : () -> Bool,
+  retry : () -> Bool,
+) -> @publication_js.JsHostCleanup =
+  #|(cleanup, pending, retry) => {
+  #|  cleanup.rememberRecovery({status: () => ({pending: pending()}), retry});
+  #|  return cleanup;
+  #|}
+
+///|
+#export_name("workersFiniteOriginalCleanup")
+pub fn workers_finite_original_cleanup(
+  owner : WorkersFiniteRunOwner,
+  setup : WorkersFiniteJsValue,
+  failure : @client.LocalValuesExecutionFailure?,
+  release : () -> Bool,
+) -> @publication_js.JsHostCleanup {
+  let (pending, retry) = match failure {
+    None => (() => !workers_finite_original_released(owner, setup), release)
+    Some(issue) =>
+      (
+        () => @client.local_values_execution_failure_cleanup_pending(issue),
+        () => @client.retry_local_values_execution_failure_cleanup(issue),
+      )
+  }
+  bind_finite_original_recovery(
+    @publication_js.open_js_host_cleanup(),
+    pending,
+    retry,
+  )
+}
+
+///|
+#export_name("workersFiniteOriginalFailureIssue")
+pub fn workers_finite_original_failure_issue(
+  failure : @client.LocalValuesExecutionFailure,
+) -> @client.LocalValuesExecutionIssue {
+  @client.local_values_execution_failure_issue(failure)
+}
 
 ///|
 #export_name("workersFiniteFinishExecution")
