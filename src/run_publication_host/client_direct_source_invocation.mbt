@@ -407,3 +407,157 @@ pub fn prepare_client_effect_source_unit_inputs(
     run_definition_cid: @publication.publication_contract_identity(definition),
   })
 }
+
+///|
+/// Complete the original Source inventory for a Pure Run whose keyed Source
+/// depends on a predecessor. The typed observation must already be bound to
+/// the pending consumer. No receipt is created from a checked plan alone.
+pub fn issue_client_compiled_selected_keyed_invocation(
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  run : @strategy.CapturedDAG,
+  captures : Array[@query.CapturedInputSource],
+  identities : Array[@query.CapturedSourceRelationIdentity],
+  originals : Array[ClientDirectSourceOriginal],
+  sources : Array[@publication.RunEvidenceValue],
+  inputs : Array[@publication.RunEvidenceValue],
+  keyed : ClientKeyedLookupObservation,
+  authority_scope_cid : String,
+  data_policy_cid : String,
+  capture_started_at : String,
+  capture_completed_at : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.PublicationContract),
+  @publication.RunEvidenceValueIssue,
+] {
+  let prepared = compiled.owner
+  let lookup = keyed.lookup
+  guard compiled.compilation is Tasks(compilation) &&
+    compilation.infers.is_empty() &&
+    compilation.serialization is None &&
+    bind_client_task_run(prepared, compilation, compiled.admission, definition)
+    is Ok(_) &&
+    client_keyed_acquisition_matches_program(lookup.left.acquisition, prepared) &&
+    lookup.left.selected is Some((original_run, consumer, step)) &&
+    physical_equal(original_run, run) &&
+    @strategy.next_captured_task(run) == Some(consumer) &&
+    lookup.read is Some(read) else {
+    return Err(@publication.RunEvidenceReferenceMismatch("task_run"))
+  }
+  let occurrences = match
+    select_client_direct_acquisition_occurrences(prepared, max_nodes) {
+    Ok(value) => value
+    Err(_) =>
+      return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
+  }
+  let checked = @strategy.graph_program(prepared.graph)
+  let count = @checked.source_execution_count(checked)
+  if count > max_nodes {
+    return Err(@publication.RunEvidenceInvalidLimits)
+  }
+  let mut selections = 0
+  let mut keyed_checks = 0
+  for index in 0..<count {
+    let check = @checked.source_execution_at(checked, index).unwrap()
+    match @checked.source_execution_kind(check) {
+      @checked.HostCombination => selections += 1
+      @checked.KeyedRequest(_) => {
+        if !physical_equal(check, lookup.left.acquisition.check) {
+          return Err(
+            @publication.RunEvidenceReferenceMismatch("source_coverage"),
+          )
+        }
+        keyed_checks += 1
+      }
+      _ => ()
+    }
+  }
+  if keyed_checks != 1 || selections != captures.length() + 1 {
+    return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
+  }
+  match
+    prepare_client_direct_source_inputs(
+      prepared,
+      occurrences,
+      captures,
+      identities,
+      originals,
+      sources,
+      inputs,
+      authority_scope_cid,
+      data_policy_cid,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      preconsumer=true,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  for index, capture in captures {
+    let (_, _, task) = client_direct_acquisition_occurrence_at(
+      occurrences, index,
+    ).unwrap()
+    let admitted = match originals[index] {
+      QuerySourceOriginal(_) =>
+        @strategy.captured_task_source_matches(run, task, capture)
+      WholeSourceOriginal(acquisition) => {
+        guard @acquisition.source_acquisition_input(acquisition)
+          is @pipeline.Input(port) else {
+          return Err(@publication.RunEvidenceReferenceMismatch("source_task"))
+        }
+        @strategy.captured_source_input_original_matches(
+          run,
+          task,
+          port,
+          capture,
+          after_completion=true,
+        )
+      }
+    }
+    if !admitted {
+      return Err(@publication.RunEvidenceReferenceMismatch("source_task"))
+    }
+  }
+  guard @strategy.graph_task_selected_step(
+      @strategy.captured_dag_graph(run),
+      consumer,
+    ) ==
+    Some(step) &&
+    @strategy.captured_effect_keyed_supplied_input_matches(
+      run, consumer, 1, read,
+    ) &&
+    client_keyed_lookup_observation_originals(keyed) is Some((input, source, _)) &&
+    @planning.keyed_source_evidence_facts(lookup.left.acquisition.facts)
+    is Some(facts) &&
+    @publication.admit_completed_source_observation_binding(
+      source,
+      input,
+      facts.source_ref,
+      facts.source_contract_cid,
+      authority_scope_cid,
+      facts.source_data_policy_cid,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    )
+    is Ok(_) &&
+    @strategy.next_captured_task(run) == Some(consumer) else {
+    return Err(@publication.RunEvidenceReferenceMismatch("source_evidence"))
+  }
+  let evidence = sources.map(@publication.run_evidence_value_identity)
+  evidence.push(@publication.run_evidence_value_identity(source))
+  issue_client_captured_observation_from_template(
+    client_task_compilation_template(compilation),
+    evidence,
+    data_policy_cid,
+    capture_started_at,
+    capture_completed_at,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}

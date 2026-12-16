@@ -417,8 +417,12 @@ pub fn prepare_client_keyed_selected_left_read(
   max_entries : Int32,
   max_name_bytes : Int32,
 ) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
+  let graph = @strategy.captured_dag_graph(run)
   guard acquisition.program is KeyedPure(program) &&
-    physical_equal(@strategy.captured_dag_graph(run), program.graph) &&
+    (
+      physical_equal(graph, program.graph) ||
+      @strategy.source_inputs_dag_matches_original(graph, program.graph)
+    ) &&
     client_keyed_acquisition_coordinates(acquisition) is Some((_, task, step)) &&
     @strategy.graph_task_selected_step(program.graph, task) == Some(step) &&
     program.graph

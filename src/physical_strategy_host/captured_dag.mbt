@@ -233,12 +233,13 @@ pub fn open_source_inputs_dag(
   graph : CheckedDAG,
   sources : Array[@query.CapturedInputSource],
   ledger : @resources.Ledger,
+  defer_selected_keyed~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
   let (reads, _) = match source_inputs_original_reads(graph, sources) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if reads.length() != graph.supplied_slots_count() {
+  if !defer_selected_keyed && reads.length() != graph.supplied_slots_count() {
     return Err(ForeignCapture)
   }
   let completed_sources = []
@@ -262,6 +263,7 @@ pub fn open_source_inputs_dag(
     [],
     supplied_reads=reads,
     retained_source_tasks=completed_sources,
+    defer_selected_keyed~,
   ).map(run => {
     run.ordered_source_attempt = ordered_source
     run

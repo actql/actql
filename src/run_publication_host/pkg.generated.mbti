@@ -2820,6 +2820,8 @@ pub fn issue_client_compiled_multi_task_invocation(ClientCompiledRun, @run_publi
 
 pub fn issue_client_compiled_run_definition(ClientCompiledRun, String, String, String, String, body_work? : ((Int32) -> Bool)?) -> Result[@run_publication.PublicationContract, ClientCompiledRunIssue]
 
+pub fn issue_client_compiled_selected_keyed_invocation(ClientCompiledRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], ClientKeyedLookupObservation, String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
+
 pub fn issue_client_compiled_source_free_invocation(ClientCompiledRun, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_compiled_source_free_task_invocation(ClientCompiledRun, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
