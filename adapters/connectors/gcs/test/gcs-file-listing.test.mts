@@ -5,7 +5,8 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
-import {readGcsFileListing, GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
+import {GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
+import {runGcsFileListingFixture} from './gcs-file-listing.fixture.mjs';
 import * as driver from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 
 const root = new URL('../../../../', import.meta.url);
@@ -28,7 +29,7 @@ async function loadCommon() {
 }
 const fixtureHttpControl = registerCredentialHttpAdmission(Object.freeze({}), await loadCommon());
 
-type ListingOptions = Parameters<typeof readGcsFileListing>[0];
+type ListingOptions = Parameters<typeof runGcsFileListingFixture>[0];
 type Mutable<T> = {-readonly [Key in keyof T]: T[Key]};
 type Ticket = {bytes: Buffer};
 type Selection = Parameters<ListingOptions['resourceFor']>[0];
@@ -92,7 +93,7 @@ test('opaque prefix listing retains exact query bytes, original page charge and 
   const name = prefix + 'file.csv';
   const {options, state} = fixture([{kind: 'storage#objects', items: [{...metadata, name}]}]);
   options.target.prefix = prefix;
-  await readGcsFileListing(options);
+  await runGcsFileListingFixture(options);
   assert.equal(state.calls.length, 1);
   assert.equal(state.charges.length, 1);
   assert.equal(state.calls[0].operations.get(GCS_FILE_LIST_OPERATION)!.path,
@@ -106,7 +107,7 @@ test('opaque prefix listing retains exact query bytes, original page charge and 
 
 test('GCS listing retains empty continuation pages, exact keys and string generations', async () => {
   const {options, state} = fixture();
-  await readGcsFileListing(options);
+  await runGcsFileListingFixture(options);
   assert.deepEqual(state.tokens, [undefined, 'empty', 'terminal']);
   assert.equal(state.calls.length, 3);
   assert.deepEqual(state.envelopes.map(value => value.items.length), [0, 1, 0]);
@@ -137,7 +138,7 @@ test('GCS file listing hands its original attempt to the transport before a lost
     state.calls.push(call);
     throw new Error('LostGcsListingResponse');
   };
-  await assert.rejects(readGcsFileListing(options), /LostGcsListingResponse/u);
+  await assert.rejects(runGcsFileListingFixture(options), /LostGcsListingResponse/u);
   assert.equal(debits, 1);
   assert.equal(state.calls.length, 1);
   assert.deepEqual(state.charges, []);
@@ -151,7 +152,7 @@ test('flat GCS listing refuses unexpected prefix pages without partial admission
     resources.push(target);
     return {$fixtureResource: target};
   };
-  await assert.rejects(readGcsFileListing(options), {code: 'InvalidGcsFileListingPage'});
+  await assert.rejects(runGcsFileListingFixture(options), {code: 'InvalidGcsFileListingPage'});
   assert.equal(state.calls.length, 1);
   assert.equal(state.charges.length, 1);
   assert.equal(state.envelopes.length, 0);
@@ -175,7 +176,7 @@ test('JSON object names retain legal controls in original listing metadata and R
     originals.push(target);
     return {$fixtureResource: target};
   };
-  await readGcsFileListing(options);
+  await runGcsFileListingFixture(options);
   assert.deepEqual(originals, names.map(objectName => ({bucket: 'actql-fixture', objectName})));
   assert.deepEqual(state.envelopes[0].items.map(row => [row.name, row.path]),
     names.map(name => [name, name]));
@@ -188,7 +189,7 @@ test('CR and LF in original listing metadata retain charges without Resource adm
     const {options, state} = fixture([{kind: 'storage#objects', items: [{...metadata, name}]}]);
     let resources = 0;
     options.resourceFor = () => { resources++; assert.fail('Invalid object name'); };
-    await assert.rejects(readGcsFileListing(options), {code: 'GcsFileListingMetadataMismatch'});
+    await assert.rejects(runGcsFileListingFixture(options), {code: 'GcsFileListingMetadataMismatch'});
     assert.equal(state.calls.length, 1);
     assert.equal(state.charges.length, 1);
     assert.equal(JSON.parse(state.charges[0].bytes.toString('utf8')).items[0].name, name);
@@ -202,7 +203,7 @@ test('flat GCS listing accepts empty prefixes but follows an empty continuation 
     {kind: 'storage#objects', items: [], prefixes: [], nextPageToken: 'empty'},
     {kind: 'storage#objects', items: [], prefixes: []},
   ]);
-  await readGcsFileListing(options);
+  await runGcsFileListingFixture(options);
   assert.equal(state.calls.length, 2);
   assert.equal(state.charges.length, 2);
   assert.deepEqual(state.tokens, [undefined, 'empty']);
@@ -226,7 +227,7 @@ for (const [name, changed] of [
 ] as const) {
   test(`GCS ${name} retains charge and rejects before common admission`, async () => {
     const {options, state} = fixture([{kind: 'storage#objects', items: [{...metadata, ...changed}]}]);
-    await assert.rejects(readGcsFileListing(options), {code: 'GcsFileListingMetadataMismatch'});
+    await assert.rejects(runGcsFileListingFixture(options), {code: 'GcsFileListingMetadataMismatch'});
     assert.equal(state.calls.length, 1); assert.equal(state.charges.length, 1);
     assert.equal(state.envelopes.length, 0);
   });
@@ -237,7 +238,7 @@ test('a common request refusal prevents the next physical send without local cur
   options.listing.beginRequest = async token => {
     if (token !== undefined) throw Object.assign(new Error('CommonListingLimit'), {code: 'CommonListingLimit'});
   };
-  await assert.rejects(readGcsFileListing(options), {code: 'CommonListingLimit'});
+  await assert.rejects(runGcsFileListingFixture(options), {code: 'CommonListingLimit'});
   assert.equal(state.calls.length, 1); assert.equal(state.envelopes.length, 1);
 });
 
@@ -247,7 +248,7 @@ test('rejected provider body is charged before status interpretation', async () 
     state.calls.push(call);
     return {accepted: false, statusCode: 403, headers: [], body: Buffer.from('denied')};
   };
-  await assert.rejects(readGcsFileListing(options), {code: 'GcsFileListingRejected'});
+  await assert.rejects(runGcsFileListingFixture(options), {code: 'GcsFileListingRejected'});
   assert.equal(state.charges[0].bytes.toString(), 'denied');
   assert.equal(state.envelopes.length, 0);
 });
@@ -256,7 +257,7 @@ test('authorization binding changes stop before a second credential invocation',
   const {options, state} = fixture();
   options.authorizationFor = async index => ({grant: {}, useId: `use-${index}`,
     scope: index === 0 ? scope : {...scope, taskAttempt: 'different'}});
-  await assert.rejects(readGcsFileListing(options), {code: 'InvalidGcsFileListingAuthorization'});
+  await assert.rejects(runGcsFileListingFixture(options), {code: 'InvalidGcsFileListingAuthorization'});
   assert.equal(state.calls.length, 1); assert.equal(state.envelopes.length, 1);
 });
 
@@ -270,7 +271,7 @@ test('caller mutation across await cannot redirect installed bucket, prefix or l
     options.credential.journal = {foreign: true};
     return response;
   };
-  await readGcsFileListing(options);
+  await runGcsFileListingFixture(options);
   assert.equal(state.calls.length, 3);
   assert.ok(state.calls.every(call => call.journal.fixture === true));
 });
@@ -282,7 +283,7 @@ test('positive physical work followed by cancellation retains charge without adm
   options.chargePage = bytes => {
     const ticket = charge(bytes); controller.abort(new Error('FixtureCancelled')); return ticket;
   };
-  await assert.rejects(readGcsFileListing(options), /FixtureCancelled/u);
+  await assert.rejects(runGcsFileListingFixture(options), /FixtureCancelled/u);
   assert.equal(state.calls.length, 1); assert.equal(state.charges.length, 1);
   assert.equal(state.envelopes.length, 0);
 });

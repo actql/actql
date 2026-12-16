@@ -112,7 +112,7 @@ pub fn gcs_object_target_observation__js(@catalog.ObjectMutationBinding, String,
 
 pub fn gcs_object_timestamp(String) -> String?
 
-pub fn gcs_run_file_listing(String, String, JsGcsListingValue, Bool, GcsFileListingPorts) -> @js_async.Promise[JsGcsListingValue]
+pub fn gcs_run_file_listing(JsGcsListingValue, (JsGcsListingValue) -> GcsFileListingPorts) -> @js_async.Promise[JsGcsListingValue]
 
 pub fn gcs_upload_binding(@catalog.ObjectCollectionBinding, String, Array[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ObjectUploadBinding, @catalog.ObjectUploadIssue]
 
@@ -149,8 +149,6 @@ pub fn gcs_upload_response_projection(@catalog.ObjectUploadBinding, @catalog.Obj
 pub fn gcs_upload_target_observation(@catalog.ObjectUploadBinding, String, Int32, Bytes, Array[(String, String)]) -> Result[@catalog.ObjectUploadObservation, @catalog.ObjectUploadIssue]
 
 pub fn gcs_upload_target_observation__js(@catalog.ObjectUploadBinding, String, Int32, Bytes, FixedArray[(String, String)]) -> Result[@catalog.ObjectUploadObservation, @catalog.ObjectUploadIssue]
-
-pub fn gcs_validate_file_listing(JsGcsListingValue, JsGcsListingValue, JsGcsListingValue, Bool, JsGcsListingValue, FixedArray[JsGcsListingValue]) -> Unit
 
 // Errors
 

@@ -7,7 +7,8 @@ import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {readSourceProfileJson} from '../../../host-node/source-profile-json.mjs';
 import {checkInstalledGcsSourceProfile as checkProfile, prepareGcsSourceDeclarationInputs,
   GCS_REGISTRATION, GCS_REVISION} from './gcs-source-declaration.mjs';
-import {readGcsFileListing, GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
+import {bindGcsFileListingPorts, GCS_FILE_LIST_OPERATION,
+  type GcsFileListingDriver, type GcsFileListingInput} from '../site/gcs-file-listing.mjs';
 import {readGcsObjects} from '../site/gcs-object-listing.mjs';
 import {readGcsKeyedContent} from '../site/gcs-keyed-content.mjs';
 import {gcsUploadCatalogDeclaration} from './gcs-upload-declaration.mjs';
@@ -17,11 +18,10 @@ import {prepareGcsCollectionTarget, gcsCollectionUploadMapping,
 type Inputs = ReturnType<typeof prepareGcsSourceDeclarationInputs>;
 type Preliminary = Parameters<Inputs['deriveFinalViews']>[0];
 type Declaration = Preliminary & Readonly<{catalog_cid: string}>;
-type FilePage = Parameters<typeof readGcsFileListing>[0];
 type ObjectPage = Parameters<typeof readGcsObjects>[0];
 type ContentPage = Parameters<typeof readGcsKeyedContent>[0];
 type Provider = Parameters<typeof prepareGcsCollectionTarget>[0] & Parameters<typeof gcsUploadCatalogDeclaration>[0] &
-  ObjectPage['moon'] & FilePage['driver'] & NonNullable<FilePage['moon']> & NonNullable<ContentPage['moon']>;
+  ObjectPage['moon'] & GcsFileListingDriver & NonNullable<GcsFileListingInput['moon']> & NonNullable<ContentPage['moon']>;
 type Moon = Readonly<{
   clientProgramGcsSourceFactsConstructionCapacity(viewCount: number, scopeCid: string, versionCid: string,
     listingSchemaCid: string, contentSchemaCid: string, limits: bigint[]): unknown;
@@ -41,7 +41,7 @@ type Reader = (path: string, options: Readonly<{maxBytes: number}>) => unknown;
 type Secret = (context: Readonly<Record<string, unknown>>, signal?: AbortSignal) => unknown;
 type CleanupError = {code?: unknown; cleanupHandle?: unknown; cleanupPending?: unknown} | null | undefined;
 type ReadRequest =
-  | (Pick<FilePage, 'listing' | 'authorizationFor' | 'chargePage' | 'signal' |
+  | (Pick<GcsFileListingInput, 'listing' | 'authorizationFor' | 'chargePage' | 'signal' |
     'beginPhysicalAttempt'> & {resource: 'files'})
   | (Omit<ObjectPage, 'moon' | 'target' | 'limits' | 'credential' | 'callResource' | 'resourceFor'> & {resource: 'objects'})
   | (Omit<ContentPage, 'moon' | 'limits' | 'credential' | 'callResource' | 'resolveResource'> & {
@@ -284,14 +284,14 @@ export async function loadInstalledGcsSource(profile: unknown, {root, principalI
             maxRequestBytes: limits.maxRequestBytes, maxTimeMs: limits.maxDurationMs,
             maxPages: limits.maxPages, maxRows: limits.maxListingItems},
           credential: site.credential, callResource: site.callResource, resourceFor});
-        if (options.resource === 'files') return readGcsFileListing({driver: providerMoon!, moon: providerMoon,
+        if (options.resource === 'files') return providerMoon!.gcsRunFileListing({moon: providerMoon,
           target: {bucket: installed.bucket, prefix: installed.prefix},
           limits: {maxPageBytes: limits.maxPageBytes, maxPageItems: limits.maxPageItems,
             maxRequestBytes: limits.maxRequestBytes, maxTimeMs: limits.maxDurationMs},
           credential: site.credential, callResource: site.callResource, resourceFor,
           listing: options.listing, authorizationFor: options.authorizationFor,
           chargePage: options.chargePage, beginPhysicalAttempt: options.beginPhysicalAttempt,
-          signal: options.signal});
+          signal: options.signal}, bindGcsFileListingPorts);
         if (options.resource !== 'contents' || typeof options.capturedResourcePath !== 'function' ||
             typeof options.captureContent !== 'function') fail('InstalledContentCaptureUnavailable');
         return readGcsKeyedContent({...options, moon: providerMoon, credential: site.credential,

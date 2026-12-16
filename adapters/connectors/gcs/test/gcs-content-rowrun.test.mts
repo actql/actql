@@ -20,7 +20,7 @@ import {openCombinedWorkspaceContent} from '../../../host-node/fixtures/workspac
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {canonical, cid, token} from '../../../host-node/fixtures/file-listing-source.fixture.mjs';
 import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
-import {readGcsFileListing} from '../site/gcs-file-listing.mjs';
+import {runGcsFileListingFixture} from './gcs-file-listing.fixture.mjs';
 import {readGcsKeyedContent} from '../site/gcs-keyed-content.mjs';
 import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 
@@ -30,7 +30,7 @@ type OpenCapture = NonNullable<Adapter['openCapture']>;
 type OpenLookup = NonNullable<Adapter['openKeyedLookup']>;
 type KeyedContent = NonNullable<Parameters<OpenLookup>[0]['keyedContent']>;
 type Capture = NonNullable<KeyedContent['capture']>;
-type ListingRead = Parameters<typeof readGcsFileListing>[0];
+type ListingRead = Parameters<typeof runGcsFileListingFixture>[0];
 type KeyedRead = Parameters<typeof readGcsKeyedContent>[0];
 type ReadPage = NonNullable<SourceInput['readPages']>;
 type ListingDriverInput = Pick<ListingRead, 'listing' | 'authorizationFor' | 'chargePage' | 'signal'> & {resource: 'files'};
@@ -166,7 +166,7 @@ async function fixture(t: TestContext, {gzip = false, objectName = name} = {}) {
       state.operations.push([resource,operation]);return {grant:{},scope:scope(operation)};
     }} as unknown as SourceInput['site'],limits:{maxPages:4,maxPageBytes:8192,maxPageRows:3,maxCaptureRows:3},
     readPages:((options: ListingDriverInput | KeyedDriverInput)=>options.resource==='files'
-      ? readGcsFileListing({driver: provider, target:{bucket:profile.bucket,prefix:profile.prefix},
+      ? runGcsFileListingFixture({driver: provider, target:{bucket:profile.bucket,prefix:profile.prefix},
         limits:{maxPageBytes:8192,maxPageItems:3,maxRequestBytes:4096,maxTimeMs:5000},
         listing:options.listing,authorizationFor:options.authorizationFor,chargePage:options.chargePage,
         signal:options.signal,credential,callResource,resourceFor:target=>{

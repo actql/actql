@@ -33,9 +33,6 @@ extern "js" fn listing_truthy(value : JsGcsListingValue) -> Bool = "Boolean"
 extern "js" fn listing_missing(value : JsGcsListingValue) -> Bool = "value => value == null"
 
 ///|
-extern "js" fn listing_fail(code : String) -> Unit = "code => { throw Object.assign(new Error(code), {code}); }"
-
-///|
 extern "js" fn listing_error(code : String) -> JsGcsListingValue = "code => Object.assign(new Error(code), {code})"
 
 ///|
@@ -118,18 +115,19 @@ fn positive_listing_limit(value : Double) -> Bool {
 }
 
 ///|
-#export_name("gcsValidateFileListing")
-pub fn gcs_validate_file_listing(
-  target : JsGcsListingValue,
-  credential : JsGcsListingValue,
-  raw_limits : JsGcsListingValue,
-  normalize_timestamps : Bool,
-  timestamp_projection : JsGcsListingValue,
-  ports : FixedArray[JsGcsListingValue],
-) -> Unit {
+fn file_listing_input(
+  input : JsGcsListingValue,
+) -> Result[(String, String, GcsFileListingLimits, Bool), JsGcsListingValue] {
+  let target = listing_field(input, "target")
   let bucket = listing_field(target, "bucket")
   let prefix = listing_field(target, "prefix")
+  let credential = listing_field(input, "credential")
+  let raw_limits = listing_field(input, "limits")
   let limits = file_listing_limits(raw_limits)
+  let listing = listing_field(input, "listing")
+  let runtime = listing_field(input, "moon")
+  let normalize_timestamps = !absent_listing_field(runtime)
+  let call_resource = listing_field(input, "callResource")
   if !listing_object(target) ||
     !listing_string(bucket) ||
     !listing_string(prefix) ||
@@ -145,10 +143,30 @@ pub fn gcs_validate_file_listing(
     !positive_listing_limit(limits.request_bytes) ||
     !positive_listing_limit(limits.time_ms) ||
     limits.time_ms > 2147483647.0 ||
-    !ports.iter().all(listing_callback) ||
-    (normalize_timestamps && !listing_callback(timestamp_projection)) {
-    listing_fail("InvalidGcsFileListing")
+    ![
+      listing_field(listing, "beginRequest"),
+      listing_field(listing, "consumePage"),
+      listing_field(input, "authorizationFor"),
+      listing_field(input, "chargePage"),
+      listing_field(input, "resourceFor"),
+    ]
+    .iter()
+    .all(listing_callback) ||
+    (!absent_listing_field(call_resource) && !listing_callback(call_resource)) ||
+    (
+      normalize_timestamps &&
+      !listing_callback(listing_field(runtime, "gcsObjectTimestamp"))
+    ) {
+    return Err(listing_error("InvalidGcsFileListing"))
   }
+  Ok(
+    (
+      listing_to_string(bucket),
+      listing_to_string(prefix),
+      limits,
+      normalize_timestamps,
+    ),
+  )
 }
 
 ///|
@@ -371,14 +389,19 @@ fn check_gcs_file_listing_scope(
 ///|
 #export_name("gcsRunFileListing")
 pub fn gcs_run_file_listing(
-  bucket : String,
-  prefix : String,
-  original_limits : JsGcsListingValue,
-  normalize_timestamps : Bool,
-  ports : GcsFileListingPorts,
+  input : JsGcsListingValue,
+  bind_ports : (JsGcsListingValue) -> GcsFileListingPorts,
 ) -> @js_async.Promise[JsGcsListingValue] {
   @js_async.Promise::from_async(() => {
-    let limits = file_listing_limits(original_limits)
+    let (bucket, prefix, limits, normalize_timestamps) = match
+      file_listing_input(input) {
+      Ok(value) => value
+      Err(error) => return listing_reject(error)
+    }
+    let ports = match check_file_listing_port(() => bind_ports(input)) {
+      Ok(value) => value
+      Err(error) => return listing_reject(error)
+    }
     let path = "/storage/v1/b/" + encode_file_listing_bucket(bucket) + "/o"
     let next = Ref(None)
     let first_scope = Ref(None)

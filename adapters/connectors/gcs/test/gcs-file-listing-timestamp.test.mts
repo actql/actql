@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as moon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
-import {readGcsFileListing, GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
+import {GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
+import {runGcsFileListingFixture} from './gcs-file-listing.fixture.mjs';
 import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 
 // Actual portable GCS projection and transport; HTTP, Account, issuer and
 // listing ports are explicit fixtures, not physical funding or live GCS.
-type ListingOptions = Parameters<typeof readGcsFileListing>[0];
+type ListingOptions = Parameters<typeof runGcsFileListingFixture>[0];
 type FixtureOptions = Omit<ListingOptions, 'moon'> & {moon: ListingOptions['moon']};
 type ListedResource = Parameters<ListingOptions['resourceFor']>[0];
 type ListedPage = {
@@ -61,7 +62,7 @@ for (const [reported, expected] of [
   test(`ordinary GCS listing canonicalizes ${reported} without changing its original observation`, async () => {
     const f = fixture(reported);
     assert.equal(moon.gcsObjectTimestamp(reported), expected);
-    await readGcsFileListing(f.options);
+    await runGcsFileListingFixture(f.options);
     assert.equal(f.state.sends, 1); assert.equal(f.state.charges.length, 1);
     assert.equal(JSON.parse(f.state.charges[0].toString('utf8')).items[0].updated, reported);
     assert.deepEqual(f.state.resources, [{bucket: 'fixture-bucket', objectName: 'in/a.csv'}]);
@@ -79,7 +80,7 @@ for (const reported of ['2026-02-29T00:00:00Z', '2026-10-17T00:00:60Z',
   test(`invalid GCS listing time ${reported} retains its charge and admits no Resource`, async () => {
     const f = fixture(reported);
     assert.equal(moon.gcsObjectTimestamp(reported), undefined);
-    await assert.rejects(readGcsFileListing(f.options), {code: 'GcsFileListingMetadataMismatch'});
+    await assert.rejects(runGcsFileListingFixture(f.options), {code: 'GcsFileListingMetadataMismatch'});
     assert.equal(f.state.sends, 1); assert.equal(f.state.charges.length, 1);
     assert.strictEqual(f.state.charges[0], f.raw);
     assert.deepEqual(f.state.resources, []); assert.deepEqual(f.state.pages, []);
@@ -88,14 +89,14 @@ for (const reported of ['2026-02-29T00:00:00Z', '2026-10-17T00:00:60Z',
 
 test('missing selected GCS timestamp supplier refuses before an HTTP operation', async () => {
   const f = fixture('2026-10-17T00:00:00.1Z', Object.freeze({}) as NonNullable<ListingOptions['moon']>);
-  await assert.rejects(readGcsFileListing(f.options), {code: 'InvalidGcsFileListing'});
+  await assert.rejects(runGcsFileListingFixture(f.options), {code: 'InvalidGcsFileListing'});
   assert.equal(f.state.sends, 0); assert.equal(f.state.charges.length, 0);
 });
 
 test('explicit historical source-only listing retains its original physical spelling', async () => {
   const f = fixture('2026-10-17T00:00:00.1Z');
   f.options.moon = undefined;
-  await readGcsFileListing(f.options);
+  await runGcsFileListingFixture(f.options);
   assert.equal(f.state.pages[0].items[0].modified_at, '2026-10-17T00:00:00.1Z');
   assert.equal(f.state.sends, 1); assert.equal(f.state.charges.length, 1);
 });
