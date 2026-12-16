@@ -1,0 +1,278 @@
+///|
+pub(all) struct InstalledArenaPinnedLocalReadProfile {
+  host_bytes : Int64
+  host_limits : @resources.LedgerLimits
+  host_control_bytes : Int64
+  journal_wal_bytes : Int64
+  read_bytes : Int64
+  read_limits : @resources.LedgerLimits
+  read_budget : InstalledArenaOriginalReadBudget
+  journal_bytes : Int64
+  journal_limits : @resources.LedgerLimits
+  consumer_retained : Int64
+  consumer_execution : Int64
+}
+
+///|
+pub(all) enum InstalledArenaPinnedLocalReadIssue {
+  Bootstrap(@bootstrap.NativeBootstrapIssue)
+  Domain(@bootstrap.NativeBackedExecutionIssue)
+  Read(InstalledArenaOriginalReadIssue)
+  Resources(InstalledArenaLocalHostResourcesIssue)
+}
+
+///|
+/// Retains partial acquisition on behalf of the installed adapter. The
+/// registered Host, domains, Read and pair remain their existing owners.
+struct InstalledArenaPinnedLocalRead {
+  host : InstalledArenaHost
+  mut backing : InstalledArenaBackingBorrow?
+  mut backing_entered : Bool
+  mut read_domain : InstalledArenaDomain?
+  mut journal_domain : InstalledArenaDomain?
+  mut read : InstalledArenaOriginalRead?
+  mut pair : InstalledArenaLocalHostResources?
+  mut ready : Bool
+}
+
+///|
+pub(all) enum InstalledArenaPinnedLocalReadFailure {
+  Refused(InstalledArenaPinnedLocalReadIssue)
+  CleanupPending(
+    InstalledArenaPinnedLocalRead,
+    InstalledArenaPinnedLocalReadIssue,
+    InstalledArenaPinnedLocalReadIssue,
+  )
+}
+
+///|
+priv suberror PinnedLocalReadStop {
+  PinnedLocalReadStop(InstalledArenaPinnedLocalReadIssue)
+}
+
+///|
+fn[T] pinned_local_read_require(
+  result : Result[T, InstalledArenaPinnedLocalReadIssue],
+) -> T raise PinnedLocalReadStop {
+  match result {
+    Ok(value) => value
+    Err(issue) => raise PinnedLocalReadStop(issue)
+  }
+}
+
+///|
+/// A failed startup returns an original only if it still needs to be closed.
+pub fn open_installed_arena_pinned_local_read(
+  source : String,
+  recipe : Bytes,
+  profile : InstalledArenaPinnedLocalReadProfile,
+) -> Result[InstalledArenaPinnedLocalRead, InstalledArenaPinnedLocalReadFailure] {
+  let host = match
+    prepare_installed_arena_host(
+      source,
+      recipe,
+      1L,
+      profile.host_bytes,
+      profile.host_limits,
+      profile.host_control_bytes,
+      journal_shared_wal_bytes=profile.journal_wal_bytes,
+    ) {
+    Ok(host) => host
+    Err(issue) => return Err(Refused(Bootstrap(issue)))
+  }
+  let original : InstalledArenaPinnedLocalRead = {
+    host,
+    backing: None,
+    backing_entered: false,
+    read_domain: None,
+    journal_domain: None,
+    read: None,
+    pair: None,
+    ready: false,
+  }
+  match original.acquire(profile) {
+    Ok(_) => Ok(original)
+    Err(primary) =>
+      match original.close() {
+        Ok(_) => Err(Refused(primary))
+        Err(cleanup) => Err(CleanupPending(original, primary, cleanup))
+      }
+  }
+}
+
+///|
+fn InstalledArenaPinnedLocalRead::acquire(
+  self : Self,
+  profile : InstalledArenaPinnedLocalReadProfile,
+) -> Result[Unit, InstalledArenaPinnedLocalReadIssue] {
+  let host = self.host
+  try {
+    pinned_local_read_require(host.acquire().map_err(issue => Bootstrap(issue)))
+    let scope = pinned_local_read_require(
+      host.borrow_backing().map_err(issue => Bootstrap(issue)),
+    )
+    self.backing = Some(scope)
+    pinned_local_read_require(
+      host.enter_backing_borrow_scope(scope).map_err(issue => Bootstrap(issue)),
+    )
+    self.backing_entered = true
+    let read_domain = self.acquire_domain(
+      scope,
+      profile.read_bytes,
+      profile.read_limits,
+      is_journal=false,
+    )
+    let journal_domain = self.acquire_domain(
+      scope,
+      profile.journal_bytes,
+      profile.journal_limits,
+      is_journal=true,
+    )
+    pinned_local_read_require(self.release_backing())
+    pinned_local_read_require(
+      host.prepare_domain_read(read_domain).map_err(issue => Domain(issue)),
+    )
+    pinned_local_read_require(
+      host.prepare_domain_read(journal_domain).map_err(issue => Domain(issue)),
+    )
+    let read = match
+      pinned_local_read_require(
+        host
+        .prepare_domain_original_read(read_domain, profile.read_budget)
+        .map_err(issue => Read(issue)),
+      ) {
+      ReadyOriginalRead(read) => read
+      PendingOriginalRead(read, issue) => {
+        self.read = Some(read)
+        raise PinnedLocalReadStop(Read(issue))
+      }
+    }
+    self.read = Some(read)
+    let pair = pinned_local_read_require(
+      host
+      .bind_local_host_pinned_resources(read, journal_domain)
+      .map_err(issue => Resources(issue)),
+    )
+    self.pair = Some(pair)
+    let _ = pinned_local_read_require(
+      host
+      .prepare_local_host_read_consumer(
+        pair,
+        profile.consumer_retained,
+        Int64::min(
+          profile.consumer_execution,
+          profile.read_budget.read_execution,
+        ),
+      )
+      .map_err(issue => Resources(issue)),
+    )
+    self.ready = true
+    Ok(())
+  } catch {
+    PinnedLocalReadStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn InstalledArenaPinnedLocalRead::acquire_domain(
+  self : Self,
+  scope : InstalledArenaBackingBorrow,
+  bytes : Int64,
+  limits : @resources.LedgerLimits,
+  is_journal~ : Bool,
+) -> InstalledArenaDomain raise PinnedLocalReadStop {
+  let (domain, failure) = match
+    pinned_local_read_require(
+      self.host
+      .prepare_domain_in_process(scope, bytes, limits)
+      .map_err(issue => Domain(issue)),
+    ) {
+    PreparedDomain(domain) => (domain, None)
+    PendingDomain(domain, issue) => (domain, Some(issue))
+  }
+  if is_journal {
+    self.journal_domain = Some(domain)
+  } else {
+    self.read_domain = Some(domain)
+  }
+  if failure is Some(issue) {
+    raise PinnedLocalReadStop(Domain(issue))
+  }
+  pinned_local_read_require(
+    self.host.transfer_domain(domain).map_err(issue => Domain(issue)),
+  )
+  domain
+}
+
+///|
+fn InstalledArenaPinnedLocalRead::release_backing(
+  self : Self,
+) -> Result[Unit, InstalledArenaPinnedLocalReadIssue] {
+  guard self.backing is Some(scope) else { return Ok(()) }
+  if self.backing_entered {
+    match self.host.leave_backing_borrow_scope(scope) {
+      Err(issue) => return Err(Bootstrap(issue))
+      Ok(_) => self.backing_entered = false
+    }
+  }
+  match self.host.return_backing_borrow(scope) {
+    Err(issue) => Err(Bootstrap(issue))
+    Ok(_) => {
+      self.backing = None
+      Ok(())
+    }
+  }
+}
+
+///|
+pub fn InstalledArenaPinnedLocalRead::originals(
+  self : Self,
+) -> (
+  InstalledArenaHost,
+  InstalledArenaOriginalRead,
+  InstalledArenaLocalHostResources,
+)? {
+  if self.ready && self.read is Some(read) && self.pair is Some(pair) {
+    Some((self.host, read, pair))
+  } else {
+    None
+  }
+}
+
+///|
+/// The Runtime and Journal must first acknowledge their actual close.
+pub fn InstalledArenaPinnedLocalRead::close(
+  self : Self,
+) -> Result[Unit, InstalledArenaPinnedLocalReadIssue] {
+  self.ready = false
+  let host = self.host
+  try {
+    pinned_local_read_require(self.release_backing())
+    if self.pair is Some(pair) {
+      pinned_local_read_require(
+        host.close_local_host_resources(pair).map_err(issue => Resources(issue)),
+      )
+      self.pair = None
+      self.read = None
+    } else if self.read is Some(read) {
+      pinned_local_read_require(
+        host.close_domain_original_read(read).map_err(issue => Read(issue)),
+      )
+      self.read = None
+    }
+    for domain in [self.read_domain, self.journal_domain] {
+      if domain is Some(domain) {
+        pinned_local_read_require(
+          host
+          .close_domain_after_owner_ack(domain)
+          .map_err(issue => Domain(issue)),
+        )
+      }
+    }
+    self.read_domain = None
+    self.journal_domain = None
+    host.try_close().map_err(issue => Bootstrap(issue))
+  } catch {
+    PinnedLocalReadStop(issue) => Err(issue)
+  }
+}

@@ -26,9 +26,7 @@ extern "js" fn PhysicalFileFailure::code(self : Self) -> String = "self => self?
 extern "js" fn PhysicalFileFailure::message(self : Self) -> String = "self => String(self?.message ?? self)"
 
 ///|
-fn[T] observe_file_operation(
-  perform : () -> T,
-) -> Result[T, PhysicalFileFailure] {
+fn[T] observe_local_io(perform : () -> T) -> Result[T, PhysicalFileFailure] {
   let value = Ref(None)
   let observed = physical_file_attempt(() => value.val = Some(perform()))
   if observed.failed() {
@@ -176,79 +174,80 @@ fn physical_create_failure(
 ///|
 /// The Node Local adapter supplies physical operations. Loading the common
 /// Host and using it in a Worker does not import this package.
+#export_name("nodeLocalFilesystem")
 pub fn node_local_filesystem() -> @filesystem.LocalFilesystemPrimitives {
   {
     real_path: path => {
-      observe_file_operation(() => realpath(path)).map_err(error => {
+      observe_local_io(() => realpath(path)).map_err(error => {
         RootOpen(error.message())
       })
     },
     open_read: path => {
-      observe_file_operation(() => file_open_read(path)).map_err(error => {
+      observe_local_io(() => file_open_read(path)).map_err(error => {
         Read(error.message())
       })
     },
     descriptor_info: descriptor => {
-      observe_file_operation(() => descriptor_stat(descriptor))
+      observe_local_io(() => descriptor_stat(descriptor))
       .map_err(error => @filesystem.Read(error.message()))
       .bind(project_file_stat)
     },
     name_info: path => {
-      match observe_file_operation(() => name_stat(path)) {
+      match observe_local_io(() => name_stat(path)) {
         Ok(stat) => project_file_stat(stat).map(value => Some(value))
         Err(error) if error.code() == "ENOENT" => Ok(None)
         Err(error) => Err(Read(error.message()))
       }
     },
     sync: descriptor => {
-      observe_file_operation(() => sync_descriptor(descriptor)).map_err(error => {
+      observe_local_io(() => sync_descriptor(descriptor)).map_err(error => {
         Seal(error.message())
       })
     },
     sync_directory: path => {
-      observe_file_operation(() => sync_named_directory(path)).map_err(error => {
+      observe_local_io(() => sync_named_directory(path)).map_err(error => {
         Cleanup(error.message())
       })
     },
     read_at: (descriptor, position, size) => {
-      observe_file_operation(() => {
+      observe_local_io(() => {
         file_read_at(descriptor, position.to_double(), size)
       }).map_err(error => @filesystem.Read(error.message()))
     },
     close: descriptor => {
-      observe_file_operation(() => close_descriptor(descriptor)).map_err(error => {
+      observe_local_io(() => close_descriptor(descriptor)).map_err(error => {
         Cleanup(error.message())
       })
     },
     create_exclusive: (path, mode) => {
-      observe_file_operation(() => file_open_exclusive(path, mode)).map_err(
+      observe_local_io(() => file_open_exclusive(path, mode)).map_err(
         physical_create_failure,
       )
     },
     write_at: (descriptor, position, bytes, offset, amount) => {
-      observe_file_operation(() => {
+      observe_local_io(() => {
         file_write_at(descriptor, bytes, offset, amount, position.to_double())
       }).map_err(error => Write(error.message()))
     },
     link_exclusive: (from, to) => {
-      observe_file_operation(() => link_name(from, to)).map_err(
+      observe_local_io(() => link_name(from, to)).map_err(
         physical_create_failure,
       )
     },
     unlink: path => {
-      match observe_file_operation(() => remove_file(path)) {
+      match observe_local_io(() => remove_file(path)) {
         Ok(_) => Ok(())
         Err(error) if error.code() == "ENOENT" => Ok(())
         Err(error) => Err(Cleanup(error.message()))
       }
     },
     mkdir: (path, mode) => {
-      observe_file_operation(() => make_directory(path, mode)).map_err(
+      observe_local_io(() => make_directory(path, mode)).map_err(
         physical_create_failure,
       )
     },
     rmdir: path => {
-      match observe_file_operation(() => remove_directory(path)) {
+      match observe_local_io(() => remove_directory(path)) {
         Ok(_) => Ok(true)
         Err(error) if error.code() == "ENOENT" => Ok(true)
         Err(error) if error.code() == "ENOTEMPTY" || error.code() == "EEXIST" =>

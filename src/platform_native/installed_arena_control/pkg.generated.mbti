@@ -121,6 +121,8 @@ pub fn observe_installed_sqlite_lookup_reply(InstalledArenaHost, InstalledArenaS
 
 pub fn observe_installed_sqlite_transaction_state_reply(InstalledArenaHost, InstalledArenaSqliteDatabase) -> InstalledArenaSqliteDatabaseReply
 
+pub fn open_installed_arena_pinned_local_read(String, Bytes, InstalledArenaPinnedLocalReadProfile) -> Result[InstalledArenaPinnedLocalRead, InstalledArenaPinnedLocalReadFailure]
+
 pub fn open_installed_arena_read_crypto_library_reply(InstalledArenaHost, InstalledArenaLocalHostResources, InstalledArenaOriginalRead, InstalledArenaCryptoComponent) -> InstalledArenaReadCryptoReply
 
 pub fn operate_installed_arena_channel_ledger_reply(InstalledArenaHost, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain], @physical_resources.ImportedChildLedger, Int32, Int64, Int64) -> InstalledArenaChannelLedgerReply
@@ -286,6 +288,7 @@ pub fn InstalledArenaHost::admit_live_channel(Self, InstalledArenaDomain, @host_
 pub fn InstalledArenaHost::allocate(Self, Int64) -> Result[InstalledArenaAllocation, @host_bootstrap.NativeBootstrapIssue]
 pub fn InstalledArenaHost::bind_live_channel_child(Self, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[Self, InstalledArenaDomain], Int32) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::bind_live_channel_vm(Self, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[Self, InstalledArenaDomain], Int64, Int64, Int64) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
+pub fn InstalledArenaHost::bind_local_host_pinned_resources(Self, InstalledArenaOriginalRead, InstalledArenaDomain) -> Result[InstalledArenaLocalHostResources, InstalledArenaLocalHostResourcesIssue]
 pub fn InstalledArenaHost::bind_local_host_resources(Self, InstalledArenaOriginalRead, InstalledArenaSqliteLibrary) -> Result[InstalledArenaLocalHostResources, InstalledArenaLocalHostResourcesIssue]
 pub fn InstalledArenaHost::borrow(Self, InstalledArenaAllocation) -> Result[InstalledArenaBorrow, @host_bootstrap.NativeBootstrapIssue]
 pub fn InstalledArenaHost::borrow_backing(Self) -> Result[InstalledArenaBackingBorrow, @host_bootstrap.NativeBootstrapIssue]
@@ -530,6 +533,36 @@ pub fn InstalledArenaOriginalReadReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaOriginalReadReply::original_domain(Self) -> InstalledArenaDomain
 pub fn InstalledArenaOriginalReadReply::original_host(Self) -> InstalledArenaHost
 pub fn InstalledArenaOriginalReadReply::original_read(Self) -> InstalledArenaOriginalRead?
+
+type InstalledArenaPinnedLocalRead
+pub fn InstalledArenaPinnedLocalRead::close(Self) -> Result[Unit, InstalledArenaPinnedLocalReadIssue]
+pub fn InstalledArenaPinnedLocalRead::originals(Self) -> (InstalledArenaHost, InstalledArenaOriginalRead, InstalledArenaLocalHostResources)?
+
+pub(all) enum InstalledArenaPinnedLocalReadFailure {
+  Refused(InstalledArenaPinnedLocalReadIssue)
+  CleanupPending(InstalledArenaPinnedLocalRead, InstalledArenaPinnedLocalReadIssue, InstalledArenaPinnedLocalReadIssue)
+}
+
+pub(all) enum InstalledArenaPinnedLocalReadIssue {
+  Bootstrap(@host_bootstrap.NativeBootstrapIssue)
+  Domain(@host_bootstrap.NativeBackedExecutionIssue)
+  Read(InstalledArenaOriginalReadIssue)
+  Resources(InstalledArenaLocalHostResourcesIssue)
+}
+
+pub(all) struct InstalledArenaPinnedLocalReadProfile {
+  host_bytes : Int64
+  host_limits : @physical_resources.LedgerLimits
+  host_control_bytes : Int64
+  journal_wal_bytes : Int64
+  read_bytes : Int64
+  read_limits : @physical_resources.LedgerLimits
+  read_budget : InstalledArenaOriginalReadBudget
+  journal_bytes : Int64
+  journal_limits : @physical_resources.LedgerLimits
+  consumer_retained : Int64
+  consumer_execution : Int64
+}
 
 type InstalledArenaProcess
 

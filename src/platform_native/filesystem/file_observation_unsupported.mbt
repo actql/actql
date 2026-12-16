@@ -1,4 +1,5 @@
 ///|
+#cfg(not(target="js"))
 type NativeFileObservation
 
 ///|
@@ -11,6 +12,7 @@ pub fn Writer::replace_observed_file(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::observe_file(
   _self : Root,
   _name : String,
@@ -19,6 +21,7 @@ pub fn Root::observe_file(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeFileObservation::generation(
   _self : NativeFileObservation,
 ) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
@@ -26,6 +29,7 @@ pub fn NativeFileObservation::generation(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeFileObservation::mode(
   _self : NativeFileObservation,
 ) -> Result[Int32, NativeFilesystemIssue] {
@@ -33,6 +37,7 @@ pub fn NativeFileObservation::mode(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeFileObservation::check_current(
   _self : NativeFileObservation,
 ) -> Result[Unit, NativeFilesystemIssue] {
@@ -40,6 +45,7 @@ pub fn NativeFileObservation::check_current(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeFileObservation::open_reader_with_custody(
   _self : NativeFileObservation,
 ) -> Result[Reader, NativeReaderOpenFailure] {
@@ -47,6 +53,7 @@ pub fn NativeFileObservation::open_reader_with_custody(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeFileObservation::check_reader(
   _self : NativeFileObservation,
   _reader : Reader,

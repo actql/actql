@@ -4,6 +4,10 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/client_local_preparation" @local,
+  "actql/actql/platform_native/client_host" @installed_host,
+  "actql/actql/platform_native/filesystem" @local_filesystem,
+  "actql/actql/platform_native/installed_arena_control" @installed_arena,
+  "actql/actql/platform_native/signature" @local_crypto,
   "actql/actql/client_source_publication" @source_publication,
   "actql/actql/run_publication_host" @host,
   "actql/actql/checkpoint_runtime" @checkpoint,

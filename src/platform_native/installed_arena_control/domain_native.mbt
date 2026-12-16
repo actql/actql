@@ -267,7 +267,7 @@ pub fn InstalledArenaHost::require_domain_current(
     resources.closing &&
     (
       physical_equal(resources.read.domain, record) ||
-      physical_equal(resources.sqlite.domain, record)
+      physical_equal(resources.sqlite_domain, record)
     ) {
     return Err(@bootstrap.Bootstrap(@bootstrap.Closing))
   }
@@ -357,7 +357,7 @@ pub fn InstalledArenaHost::close_domain_after_owner_ack(
     !resources.closed &&
     (
       physical_equal(resources.read.domain, record) ||
-      physical_equal(resources.sqlite.domain, record)
+      physical_equal(resources.sqlite_domain, record)
     ) {
     return Err(@bootstrap.Bootstrap(@bootstrap.ReadersPending))
   }

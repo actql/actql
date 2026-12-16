@@ -65,7 +65,7 @@ pub fn operate_installed_local_host_resources_reply(
   {
     operation: tag,
     read: original.read,
-    sqlite: original.sqlite,
+    sqlite: original.sqlite.unwrap(),
     original: Some(original),
     issue: match result {
       Ok(_) => None
@@ -178,7 +178,7 @@ pub fn claim_installed_local_host_read_reply(
   {
     operation: 9,
     read: original.read,
-    sqlite: original.sqlite,
+    sqlite: original.sqlite.unwrap(),
     original: Some(original),
     issue,
   }

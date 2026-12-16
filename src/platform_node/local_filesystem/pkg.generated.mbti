@@ -3,10 +3,16 @@ package "actql/actql/platform_node/local_filesystem"
 
 import {
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/signature",
+  "actql/actql/platform_native/sqlite",
 }
 
 // Values
+pub fn node_local_crypto() -> @signature.LocalCryptoPrimitives
+
 pub fn node_local_filesystem() -> @filesystem.LocalFilesystemPrimitives
+
+pub fn open_node_local_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 
 // Errors
 

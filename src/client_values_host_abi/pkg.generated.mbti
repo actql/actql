@@ -7,6 +7,11 @@ import {
   "actql/actql/decode_core",
   "actql/actql/host_observation",
   "actql/actql/logical_request_scope",
+  "actql/actql/platform_native/client_host",
+  "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/installed_arena_control",
+  "actql/actql/platform_native/signature",
+  "actql/actql/platform_native/sqlite",
   "actql/actql/program_check",
   "actql/actql/remote_site_protocol",
   "actql/actql/run_publication",
@@ -20,9 +25,13 @@ import {
 // Values
 pub fn client_bind_result_access_clock() -> (String, String?) -> Bool
 
+pub fn client_close_installed_local_runtime(InstalledLocalRuntime) -> Result[Unit, InstalledLocalRuntimeIssue]
+
 pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
 pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
+
+pub fn client_open_installed_local_runtime(@installed_arena_control.InstalledArenaPinnedLocalReadProfile, InstalledLocalRuntimeSelection, @filesystem.LocalFilesystemPrimitives, @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_values_host_admit_captured_result_snapshot(@run_publication.PublicationContract, @run_publication.PublicationContract, String, Array[String], Int32, Int32, Int32) -> Result[@run_publication.CapturedResultSnapshot, @run_publication.CapturedRunIssuanceIssue]
 
@@ -903,6 +912,29 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
   MissingResult
   Root(@run_publication_host.ClientDirectResultRootIssue)
   Schema(@run_publication_host.ClientTaskOutputSchemaIssue)
+}
+
+type InstalledLocalRuntime
+
+pub(all) enum InstalledLocalRuntimeFailure {
+  Refused(InstalledLocalRuntimeIssue)
+  CleanupPending(InstalledLocalRuntime, InstalledLocalRuntimeIssue, InstalledLocalRuntimeIssue)
+}
+
+pub(all) enum InstalledLocalRuntimeIssue {
+  Read(@installed_arena_control.InstalledArenaPinnedLocalReadIssue)
+  Runtime(@client_host.NativeLocalPackagedRuntimeIssue)
+  Crypto(@signature.NativeSignatureIssue)
+  Adoption(@client_host.NativeLocalAdoptionIssue)
+}
+
+pub(all) struct InstalledLocalRuntimeSelection {
+  root : String
+  source : String
+  platform : String
+  manifest : String
+  diagnostic_ceiling : Int32
+  state_parent : String
 }
 
 type JsTaskKeys

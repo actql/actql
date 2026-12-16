@@ -431,6 +431,7 @@ pub fn open_native_local_packaged_runtime_in_original_read(
   manifest_sha256 : String,
   diagnostic_ceiling : Int32,
   command_preparation~ : Bool = false,
+  root_opener? : @filesystem.LocalRootOpener,
 ) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue] {
   guard original_read is Some((host, original)) else {
     return Err(Refused(OriginalReadUnavailable))
@@ -451,8 +452,8 @@ pub fn open_native_local_packaged_runtime_in_original_read(
   let runtime = local_runtime_empty(original_read, command_preparation~)
   runtime.read_scope_entered = true
   let result = match
-    @filesystem.open_root_in_current_read_context_with_custody(
-      root_path, diagnostic_ceiling,
+    open_local_current_read_root(
+      root_path, diagnostic_ceiling, false, root_opener,
     ) {
     Ok(root) =>
       local_runtime_capture(
@@ -465,6 +466,23 @@ pub fn open_native_local_packaged_runtime_in_original_read(
     }
   }
   local_runtime_finish_open(runtime, result)
+}
+
+///|
+/// Use the selected manifest digest as the startup recipe. Runtime opening
+/// still checks the actual manifest against this digest.
+pub fn open_native_local_packaged_read_with_pinned_journal(
+  source_sha : String,
+  manifest_sha256 : String,
+  profile : @arena.InstalledArenaPinnedLocalReadProfile,
+) -> Result[
+  @arena.InstalledArenaPinnedLocalRead,
+  @arena.InstalledArenaPinnedLocalReadFailure,
+] {
+  guard epoch_hex_bytes(manifest_sha256) is Some(recipe) else {
+    return Err(Refused(Bootstrap(@bootstrap.Unavailable)))
+  }
+  @arena.open_installed_arena_pinned_local_read(source_sha, recipe, profile)
 }
 
 ///|
@@ -482,6 +500,7 @@ pub fn open_native_local_packaged_runtime_in_original_host_resources(
   platform : String,
   manifest_sha256 : String,
   diagnostic_ceiling : Int32,
+  root_opener? : @filesystem.LocalRootOpener,
 ) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue] {
   guard original is Some((host, read, resources)) else {
     return Err(Refused(OriginalReadUnavailable))
@@ -503,8 +522,8 @@ pub fn open_native_local_packaged_runtime_in_original_host_resources(
   )
   runtime.read_scope_entered = true
   let result = match
-    @filesystem.open_root_in_current_read_context_with_custody(
-      root_path, diagnostic_ceiling,
+    open_local_current_read_root(
+      root_path, diagnostic_ceiling, false, root_opener,
     ) {
     Ok(root) =>
       local_runtime_capture(

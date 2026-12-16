@@ -4,7 +4,8 @@
 struct InstalledArenaLocalHostResources {
   host : InstalledArenaHost
   read : InstalledArenaOriginalRead
-  sqlite : InstalledArenaSqliteLibrary
+  sqlite : InstalledArenaSqliteLibrary?
+  sqlite_domain : InstalledArenaDomain
   mut active : InstalledArenaLocalHostPhase?
   mut sqlite_context_retired : Bool
   mut closing : Bool
@@ -34,8 +35,8 @@ fn InstalledArenaHost::original_local_host_resources(
     !(self.local_host_resources is Some(original) &&
     physical_equal(original, record)) ||
     !physical_equal(record.read.domain.host, self) ||
-    !physical_equal(record.sqlite.domain.host, self) ||
-    physical_equal(record.read.domain, record.sqlite.domain) {
+    !physical_equal(record.sqlite_domain.host, self) ||
+    physical_equal(record.read.domain, record.sqlite_domain) {
     return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)))
   }
   Ok(())
@@ -53,24 +54,52 @@ pub fn InstalledArenaHost::bind_local_host_resources(
   InstalledArenaLocalHostResources,
   InstalledArenaLocalHostResourcesIssue,
 ] {
+  self.bind_local_host_journal_domain(read, sqlite.domain, Some(sqlite))
+}
+
+///|
+/// The fixed Journal opens its own connection in this original SQLite
+/// phase. The connection does not require the legacy dynamic Library.
+pub fn InstalledArenaHost::bind_local_host_pinned_resources(
+  self : InstalledArenaHost,
+  read : InstalledArenaOriginalRead,
+  sqlite_domain : InstalledArenaDomain,
+) -> Result[
+  InstalledArenaLocalHostResources,
+  InstalledArenaLocalHostResourcesIssue,
+] {
+  self.bind_local_host_journal_domain(read, sqlite_domain, None)
+}
+
+///|
+fn InstalledArenaHost::bind_local_host_journal_domain(
+  self : InstalledArenaHost,
+  read : InstalledArenaOriginalRead,
+  sqlite_domain : InstalledArenaDomain,
+  sqlite : InstalledArenaSqliteLibrary?,
+) -> Result[
+  InstalledArenaLocalHostResources,
+  InstalledArenaLocalHostResourcesIssue,
+] {
   if self.local_host_resources is Some(_) {
     return Err(Domain(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed)))
   }
-  if physical_equal(read.domain, sqlite.domain) {
+  if physical_equal(read.domain, sqlite_domain) {
     return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)))
   }
   match self.require_domain_original_read_current(read) {
     Err(issue) => return Err(Read(issue))
     Ok(_) => ()
   }
-  match self.current_sqlite_library(sqlite) {
-    Err(issue) => return Err(Sqlite(issue))
+  match self.require_local_host_journal_current(sqlite_domain, sqlite) {
+    Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   let record : InstalledArenaLocalHostResources = {
     host: self,
     read,
     sqlite,
+    sqlite_domain,
     active: None,
     sqlite_context_retired: false,
     closing: false,
@@ -78,6 +107,23 @@ pub fn InstalledArenaHost::bind_local_host_resources(
   }
   self.local_host_resources = Some(record)
   Ok(record)
+}
+
+///|
+fn InstalledArenaHost::require_local_host_journal_current(
+  self : InstalledArenaHost,
+  domain : InstalledArenaDomain,
+  sqlite : InstalledArenaSqliteLibrary?,
+) -> Result[Unit, InstalledArenaLocalHostResourcesIssue] {
+  match sqlite {
+    Some(original) =>
+      self
+      .current_sqlite_library(original)
+      .map(_ => ())
+      .map_err(issue => Sqlite(issue))
+    None =>
+      self.require_domain_read_current(domain).map_err(issue => Domain(issue))
+  }
 }
 
 ///|
@@ -101,11 +147,7 @@ pub fn InstalledArenaHost::require_local_host_resources_current(
     Err(issue) => return Err(Read(issue))
     Ok(_) => ()
   }
-  match self.current_sqlite_library(record.sqlite) {
-    Err(issue) => return Err(Sqlite(issue))
-    Ok(_) => ()
-  }
-  Ok(())
+  self.require_local_host_journal_current(record.sqlite_domain, record.sqlite)
 }
 
 ///|
@@ -138,7 +180,7 @@ pub fn InstalledArenaHost::enter_local_host_phase(
       }
     }
     HostSqlite =>
-      match self.enter_domain_read(record.sqlite.domain) {
+      match self.enter_domain_read(record.sqlite_domain) {
         Err(issue) => return Err(Domain(issue))
         Ok(_) => ()
       }
@@ -191,7 +233,7 @@ pub fn InstalledArenaHost::enter_local_host_cleanup(
       if record.sqlite_context_retired {
         return Err(Domain(@bootstrap.Bootstrap(@bootstrap.Closing)))
       }
-      match self.enter_domain_read_cleanup(record.sqlite.domain) {
+      match self.enter_domain_read_cleanup(record.sqlite_domain) {
         Err(issue) => return Err(Domain(issue))
         Ok(_) => ()
       }
@@ -227,7 +269,7 @@ pub fn InstalledArenaHost::leave_local_host_phase(
       }
     }
     HostSqlite =>
-      match self.leave_domain_read(record.sqlite.domain) {
+      match self.leave_domain_read(record.sqlite_domain) {
         Err(issue) => return Err(Domain(issue))
         Ok(_) => ()
       }
@@ -265,7 +307,10 @@ pub fn InstalledArenaHost::borrow_local_host_sqlite(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  self.current_sqlite_library(record.sqlite).map_err(issue => Sqlite(issue))
+  guard record.sqlite is Some(sqlite) else {
+    return Err(Sqlite(Library(@sqlite.UnsupportedTarget)))
+  }
+  self.current_sqlite_library(sqlite).map_err(issue => Sqlite(issue))
 }
 
 ///|
@@ -288,12 +333,14 @@ pub fn InstalledArenaHost::close_local_host_resources(
   if record.active is Some(_) {
     return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending)))
   }
-  match self.close_sqlite_library(record.sqlite) {
-    Err(issue) => return Err(Sqlite(issue))
-    Ok(_) => ()
+  if record.sqlite is Some(sqlite) {
+    match self.close_sqlite_library(sqlite) {
+      Err(issue) => return Err(Sqlite(issue))
+      Ok(_) => ()
+    }
   }
   if !record.sqlite_context_retired {
-    match self.close_domain_read(record.sqlite.domain) {
+    match self.close_domain_read(record.sqlite_domain) {
       Err(issue) => return Err(Domain(issue))
       Ok(_) => record.sqlite_context_retired = true
     }
