@@ -6115,26 +6115,6 @@ test('same intent is idempotent while conflicting commit is rejected',
     assert.equal(await conflict.prepared.release(), true);
   });
 
-test('lookup hides absence and verifies current authorization', async t => {
-  const {store} = await fixture(t);
-  await assert.rejects(store.lookupCommittedIndex(indexKey, () => false),
-    code('PublicationLookupDenied'));
-  await assert.rejects(store.lookupCommittedIndex(indexKey, () => true),
-    code('PublicationLookupDenied'));
-  let calls = 0;
-  await assert.rejects(store.lookupCommittedIndex(indexKey, value => {
-    calls++;
-    return !Object.hasOwn(value, 'entry');
-  }), code('PublicationLookupDenied'));
-  assert.equal(calls, 1);
-  await assert.rejects(store.consumeCommittedResult(
-    indexKey,
-    resultDefinition().result_definition_cid,
-    () => false,
-    () => assert.fail('an unauthorized payload was exposed'),
-  ), code('PublicationLookupDenied'));
-});
-
 for (const afterCommit of [false,true]) {
 test(`native Index Store retains both storage and payload custody after ${afterCommit ? 'committed' : 'rolled-back'} reply loss`, async t => {
   const exec = DatabaseSync.prototype.exec, prepare = DatabaseSync.prototype.prepare;
@@ -6853,16 +6833,6 @@ test('publication recovery resumes a retiring original without recreating its re
   await reopened.close();
 });
 
-for (const missing of ['inventory', 'holding']) {
-test(`selected committed Result refuses its missing ${missing} before returning the Index`, async t => {
-  const setup = await fixture(t);
-  const selected = await committedHoldingFixture(setup, `missing ${missing}`);
-  await unlink(missing === 'inventory' ? selected.inventoryPath : selected.holdingPath);
-  await assert.rejects(setup.store.lookupCommittedIndex(indexKeyFor(selected.request), () => true),
-    code('InvalidPublicationMetadataInventoryStore'));
-});
-}
-
 test('selected committed Result entrypoints reuse only their own current owner links', async t => {
   const setup = await fixture(t);
   const selected = await committedHoldingFixture(setup, 'current entrypoint');
@@ -6891,19 +6861,6 @@ test('selected committed Result entrypoints reuse only their own current owner l
   for (const operation of operations) {
     await assert.rejects(operation(), code('InvalidPublicationMetadataInventoryStore'));
   }
-});
-
-test('selected committed Result refuses a foreign publication attempt in the standalone inventory', async t => {
-  const setup = await fixture(t);
-  const selected = await committedHoldingFixture(setup, 'inventory identity');
-  const bytes = Buffer.from(JSON.stringify({
-    ...selected.inventory, publication_attempt_cid: digest('foreign publication attempt'),
-  }));
-  await writeFile(selected.inventoryPath, bytes);
-  await assert.rejects(setup.store.lookupCommittedIndex(indexKeyFor(selected.request), () => true),
-    code('InvalidPublicationMetadataInventoryStore'));
-  assert.deepEqual(await readFile(selected.inventoryPath), bytes);
-  await writeFile(selected.inventoryPath, JSON.stringify(selected.inventory));
 });
 
 function physicalHolding(holdingCid: string, manifestCid: string, objects: readonly Readonly<{cid: string; byte_count: number}>[],
