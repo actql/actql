@@ -1003,7 +1003,8 @@ fn prepare_client_local_sequences_owned(
                 // one cumulative semantic counter; provider control work is distinct.
                 max_work: semantic_work,
               }
-              let ordered = @lower.kernel_body(kernel) is @lower.OrderedBindings(_)
+              let ordered = @lower.kernel_body(kernel)
+                is @lower.OrderedBindings(_)
               let request = match
                 @lower.prepare_fragment_request(
                   fragment,
