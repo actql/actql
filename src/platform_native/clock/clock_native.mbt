@@ -17,13 +17,13 @@ extern "C" fn clock_read_ffi(
 ) -> Int32 = "actql_native_clock_read"
 
 ///|
-pub fn read(monotonic : Bool) -> Result[@physical.PhysicalTime, Int32] {
-  let result = FixedArray::make(2, 0L)
-  let status = clock_read_ffi(monotonic, result)
+fn read_physical_clock(monotonic : Bool) -> Result[PhysicalClockReading, Int32] {
+  let words = FixedArray::make(2, 0L)
+  let status = clock_read_ffi(monotonic, words)
   if status < 0 {
     Err(-status)
   } else {
-    Ok({ seconds: result[0], nanoseconds: result[1].to_int(), })
+    Ok({ seconds: words[0], ticks: words[1], ticks_per_second: 1_000_000_000L, })
   }
 }
 

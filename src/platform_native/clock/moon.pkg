@@ -1,9 +1,15 @@
-supported_targets = "native"
+supported_targets = "js+native"
 
 import {
   "actql/actql/physical_operations" @physical,
 }
 
+#cfg(target="js")
+import {
+  "moonbitlang/core/env",
+}
+
 options(
   "native-stub": [ "clock_stub.c" ],
+  targets: { "clock_native.mbt": [ "native" ], "clock_js.mbt": [ "js" ] },
 )
