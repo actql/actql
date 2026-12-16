@@ -484,29 +484,6 @@ pub fn client_assert_node_source_read_claim(
 ///|
 /// Fence the protected Source read in a Write. Unknown commit stays a
 /// refusal. Only a confirmed successor can be used by the provider.
-#export_name("clientEnterNodeSourceRead")
-pub fn client_enter_node_source_read(
-  journal : @node_journal.Journal,
-  opened : ClientNodeTargetReadResume,
-  access : ClientNodeEffectJournalAccess,
-  clock : () -> Int64,
-) -> Result[ClientNodeTargetReadResume, ClientNodeEffectResolutionIssue] {
-  advance_node_source_read(journal, opened, access, clock, None)
-}
-
-///|
-#export_name("clientRenewNodeSourceRead")
-pub fn client_renew_node_source_read(
-  journal : @node_journal.Journal,
-  opened : ClientNodeTargetReadResume,
-  access : ClientNodeEffectJournalAccess,
-  clock : () -> Int64,
-  lease_ms : Int64,
-) -> Result[ClientNodeTargetReadResume, ClientNodeEffectResolutionIssue] {
-  advance_node_source_read(journal, opened, access, clock, Some(lease_ms))
-}
-
-///|
 fn advance_node_source_read(
   journal : @node_journal.Journal,
   opened : ClientNodeTargetReadResume,
