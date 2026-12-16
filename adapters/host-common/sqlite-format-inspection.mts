@@ -3,7 +3,7 @@
 // exclusively owned original with no WAL can be inspected immutably in place.
 import {DatabaseSync} from 'node:sqlite';
 import type {DatabaseSyncOptions} from 'node:sqlite';
-import type {BigIntStats, Dir, Dirent} from 'node:fs';
+import type {BigIntStats} from 'node:fs';
 import {closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync,
   openSync, opendirSync, readSync, realpathSync, rmSync, writeSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -37,64 +37,9 @@ const sameFile = (left: BigIntStats, right: BigIntStats) => ['dev', 'ino', 'size
 // Keep complete names, including unrelated entries, for the currentness fence.
 // A ceiling is an inspection support bound, not a file-format restriction or
 // capacity grant. The same actual Dir owns one lookahead and its close duty.
-export function inspectJournalDirectory(directory: string, {maxEntries = 100_000,
-  unavailableCode = 'JournalDirectoryInspectionUnavailable',
-  cleanupCode = 'JournalDirectoryInspectionCleanupPending'}: DirectoryOptions = {}) {
-  if (!Number.isSafeInteger(maxEntries) || maxEntries < 1) {
-    throw Object.assign(new Error('InvalidJournalDirectoryInspectionConfiguration'),
-      {code: 'InvalidJournalDirectoryInspectionConfiguration'});
-  }
-  let original: Dir | undefined = opendirSync(directory, {bufferSize: 1});
-  let originalClose: Dir['closeSync'] | undefined, failed = false, primary: unknown;
-  const captureClose = () => {
-    if (originalClose !== undefined) return;
-    const selected = original!.closeSync;
-    if (typeof selected !== 'function') throw new TypeError('JournalDirectoryCloseUnavailable');
-    originalClose = selected;
-  };
-  const close = () => {
-    if (original === undefined) return;
-    captureClose();
-    if (Reflect.apply(originalClose!, original, []) !== undefined) {
-      throw new TypeError('JournalDirectoryCleanupPending');
-    }
-    original = originalClose = undefined;
-  };
-  let entries: string[] | undefined;
-  try {
-    captureClose();
-    const read = original!.readSync;
-    if (typeof read !== 'function') throw new TypeError('JournalDirectoryReadUnavailable');
-    entries = [];
-    for (;;) {
-      const entry: Dirent | null = Reflect.apply(read, original, []);
-      if (entry === null) break;
-      if (entries.length === maxEntries) {
-        throw Object.assign(new Error(unavailableCode), {code: unavailableCode});
-      }
-      entries.push(entry.name);
-    }
-    entries.sort();
-  } catch (cause) { failed = true; primary = cause; }
-  try { close(); }
-  catch (cause) {
-    const first = cause;
-    let latest = cause;
-    const status = () => Object.freeze({pending: original !== undefined,
-      errors: Object.freeze(first === latest ? [first] : [first, latest])});
-    const retry = () => {
-      try { close(); } catch (error) { latest = error; }
-      return status();
-    };
-    const carrier = Object.assign(new Error(cleanupCode, {cause: failed ? primary : cause}), {
-      code: cleanupCode, primaryFailure: failed ? primary : cause,
-      cleanupHandle: Object.freeze({status, retry}),
-    });
-    Object.defineProperty(carrier, 'cleanupPending', {get: () => status().pending});
-    throw carrier;
-  }
-  if (failed) throw primary;
-  return entries!;
+export function inspectJournalDirectory(directory: string, options?: DirectoryOptions) {
+  return nodeSqliteConnectionRuntime().clientInspectSqliteJournalDirectory(options,
+    () => opendirSync(directory, {bufferSize: 1}));
 }
 
 export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
