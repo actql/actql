@@ -453,10 +453,16 @@ fn client_keyed_plan_test_text(
 }
 
 ///|
+fn pure_keyed_test_document() -> String {
+  (
+    #|{"version":"actql/0.1","id":"pure-keyed-source","stages":[{"id":"first","inputs":{"remote":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"filter":"id <> ''"},{"select":["id","mime","text","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","mime","text","version"]}}},{"id":"second","inputs":{"remote":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"filter":"id <> ''"},{"select":["id","mime","text","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","mime","text","version"]}}},{"id":"main","inputs":{"first":{"result":{"stage":"first","result":"rows"}},"second":{"result":{"stage":"second","result":"rows"}},"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},"steps":[{"from":"first","join":{"with":"second","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"left_joined"},{"from":"left_joined","join":{"with":"remote","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","text"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  )
+}
+
+///|
 test "read-only keyed Source is planned before its keys or response exist" {
   let (environment, _) = client_keyed_plan_test_environment()
-  let document =
-    #|{"version":"actql/0.1","id":"keyed-read-plan","stages":[{"id":"first","inputs":{"remote":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"filter":"id <> ''"},{"select":["id","mime","text","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","mime","text","version"]}}},{"id":"second","inputs":{"remote":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"filter":"id <> ''"},{"select":["id","mime","text","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","mime","text","version"]}}},{"id":"main","inputs":{"first":{"result":{"stage":"first","result":"rows"}},"second":{"result":{"stage":"second","result":"rows"}},"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},"steps":[{"from":"first","join":{"with":"second","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"} },"as":"left_joined"},{"from":"left_joined","join":{"with":"remote","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","text"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let document = pure_keyed_test_document()
   let prepared = match
     prepare_effect_free_client_program(
       document,
@@ -475,9 +481,14 @@ test "read-only keyed Source is planned before its keys or response exist" {
     Err(_) => fail("read-only keyed Source preparation")
   }
   let graph = prepared_client_graph(prepared)
-  let live_slots = graph.supplied_slots_count()
   assert_eq(prepared_client_acquisition_count(prepared), 2)
-  assert_false(@strategy.graph_ordered_inputs_complete(graph))
+  let consumer = @strategy.graph_stage_operation_task(graph, 2, 1).unwrap()
+  assert_eq(graph.supplied_slots_count(), 1)
+  let slot = graph.supplied_slots_at(0).unwrap()
+  assert_eq(slot.consumer, consumer)
+  assert_eq(slot.input, 1)
+  assert_eq(slot.operation_input, Some((1, 1)))
+  assert_true(@strategy.graph_selected_keyed_source_slot(graph, slot))
   assert_true(@strategy.graph_plan_inputs_complete(graph))
   let plan = issue_prepared_client_task_plan_graph(
     prepared,
@@ -488,8 +499,7 @@ test "read-only keyed Source is planned before its keys or response exist" {
   ).unwrap()
   assert_eq(plan.result_plans.length(), 1)
   assert_eq(client_result_plan_name(plan.result_plans[0]), "answer")
-  assert_eq(graph.supplied_slots_count(), live_slots)
-  assert_false(@strategy.graph_ordered_inputs_complete(graph))
+  assert_eq(graph.supplied_slots_count(), 1)
 }
 
 ///|
@@ -643,8 +653,7 @@ test "pure keyed Source uses the same DAG with whole inputs" {
 ///|
 fn pure_keyed_selected_source(whole~ : Bool) -> Unit raise {
   let (environment, _) = client_keyed_plan_test_environment()
-  let document =
-    #|{"version":"actql/0.1","id":"pure-keyed-source","stages":[{"id":"first","inputs":{"remote":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"filter":"id <> ''"},{"select":["id","mime","text","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","mime","text","version"]}}},{"id":"second","inputs":{"remote":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"filter":"id <> ''"},{"select":["id","mime","text","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","mime","text","version"]}}},{"id":"main","inputs":{"first":{"result":{"stage":"first","result":"rows"}},"second":{"result":{"stage":"second","result":"rows"}},"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},"steps":[{"from":"first","join":{"with":"second","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"} },"as":"left_joined"},{"from":"left_joined","join":{"with":"remote","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","text"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let document = pure_keyed_test_document()
   let prepared = prepare_effect_free_client_program(
     document,
     Json,
@@ -673,7 +682,9 @@ fn pure_keyed_selected_source(whole~ : Bool) -> Unit raise {
     ordered,
   ).unwrap()
   let execution = string_try_number_execution_limits()
-  let row_wire = "{\"id\":\"shared\",\"mime\":\"text/plain\",\"text\":\"source\",\"version\":\"v1\"}"
+  let row_wire = (stage : Int32) => {
+    "{\"id\":\"shared\",\"mime\":\"text/plain\",\"text\":\"source \{stage}\",\"version\":\"v1\"}"
+  }
   let ledger = @resources.create_ledger({
     planning_work: 1000000,
     attempts: 32,
@@ -701,7 +712,7 @@ fn pure_keyed_selected_source(whole~ : Bool) -> Unit raise {
       let rows = @execution.capture_input(
         owner,
         input,
-        [scalar_profile_cursor(row_wire)],
+        [scalar_profile_cursor(row_wire(task))],
         max_rows=1,
         execution.rows.input_values,
       ).unwrap()
@@ -753,7 +764,7 @@ fn pure_keyed_selected_source(whole~ : Bool) -> Unit raise {
       )
       let receipt = @query.admit_query_receipt(
         sequence,
-        [scalar_profile_cursor(row_wire)],
+        [scalar_profile_cursor(row_wire(stage))],
         1,
         execution.rows.input_values,
       ).unwrap()
@@ -943,7 +954,15 @@ fn pure_keyed_selected_source(whole~ : Bool) -> Unit raise {
   let (operations, completed) = execute(first, left_inputs)
   let original = (operations.publication_output)(completed).unwrap()
   assert_eq((operations.output_rows)(), 1)
+  assert_true(
+    @execution.completed_cell(original, 0, 1)
+    is Some(@execution.Text("source 1")),
+  )
   assert_eq(@strategy.next_captured_task(run), Some(consumer))
+  assert_true(
+    @strategy.captured_supplied_task_input(run, consumer, input_index=1)
+    is Err(NotReady),
+  )
   @strategy.retain_captured_selected_keyed_producer(
     run, consumer, 1, completed, original, 100, 1000,
   ).unwrap()
