@@ -193,6 +193,9 @@ fn prepare_local_requirements_result(
     compute_sequences,
     @publication_host.prepared_client_values_max_rows(prepared),
     scalar_values=first == 0,
+    meter_unbounded_inner_join=runtime_admission &&
+      first == 0 &&
+      @publication_host.prepared_client_meters_inner_join(prepared),
     graph=Some(graph),
     graph_offset=first,
   )

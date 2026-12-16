@@ -138,5 +138,10 @@ fn selected_join_execution(
         }
       },
     ),
-  )
+  ).map(owner => {
+    owner.cleanup_continuation = Some(() => {
+      @execution.bounded_join_cleanup_continuation(active)
+    })
+    owner
+  })
 }

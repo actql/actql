@@ -392,7 +392,7 @@ test('DuckDB quotes its actual pending capture and physical transport without se
     clientProgramPrepareDuckDBCaptureCapacity(value, schema, table, ...contracts) {
       assert.strictEqual(value, requirement); assert.equal(schema, 'main'); assert.equal(table, 'four_rows');
       assert.deepEqual(contracts.map(body => JSON.parse(body).version),
-        ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1', 'actql-query-two-receipt-contract/0.1']);
+        ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
       calls.push('pending'); return pending;
     },
     clientProgramInstalledPendingDuckDBCaptureCapacity(value) {assert.strictEqual(value, pending); calls.push('typed-capacity'); return capacity;},
@@ -409,7 +409,7 @@ test('DuckDB quotes its actual pending capture and physical transport without se
     [profile.sourceRef, profile.schema, profile.table]);
   assert(Object.isFrozen(selection)); assert(Object.isFrozen(native)); assert(Object.isFrozen(native.contracts));
   assert.deepEqual(native.contracts.map(body => JSON.parse(body).version),
-    ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1', 'actql-query-two-receipt-contract/0.1']);
+    ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
   assert.equal(Object.hasOwn(selection, 'declaration'), false);
   assert.equal(Object.hasOwn(selection, 'provider'), false);
   assert.deepEqual(calls, [], 'selecting inert native inputs prepares no Query or capture');
@@ -470,7 +470,7 @@ test('DuckDB bound recovery keeps the original preparation and selected installa
   const originalContracts = forwardedContracts;
   assert.equal(Object.isFrozen(originalContracts), true);
   assert.deepEqual(originalContracts.map(body => JSON.parse(body).version),
-    ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1', 'actql-query-two-receipt-contract/0.1']);
+    ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
   assert.throws(() => adapter.ordinaryRecoveryBinding({...prepared}), /InstalledSourcePreparationMismatch/);
   await adapter.prepare({preparedProgram, requestIdentity: request, managedRun: parent, occurrence: {task: 1}});
   assert.equal(getters, 1);
@@ -756,7 +756,8 @@ test('DuckDB readonly metadata and explicit retained capture keep original bindi
     clientProgramQueryRequirementSourceRef(value) {assert.equal(value, requirement); return profile.sourceRef;},
     clientProgramPrepareDuckDBCaptureCapacity(value, schema, table, ...contracts) {
       assert.equal(value, requirement); assert.deepEqual([schema, table], [profile.schema, profile.table]);
-      assert.equal(contracts.length, 3); assert(contracts.every(value => typeof value === 'string'));
+      assert.deepEqual(contracts.map(body => JSON.parse(body).version),
+        ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
       capacities++; return {$tag: 1, _0: pendingCapture};
     },
     clientProgramInstalledPendingDuckDBCaptureCapacity(value) {

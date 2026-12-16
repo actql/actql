@@ -73,7 +73,7 @@ import {installNodeEffectCompiler} from './client-effect-compiler.mjs';
 import type {EffectDefinitionPreparation, EffectExecutionFacts, EffectResultPolicy} from './client-effect-run.mjs';
 import {runCapturedEffectComputation} from './entry.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
-import {matchesAcquiredEffectRefusal, selectAcquiredEffectSources} from './acquired-effect-sources.mjs';
+import {matchesAcquiredEffectRefusal, selectAcquiredEffectSources, type NativePlanSource} from './acquired-effect-sources.mjs';
 import {withLocalExecutionPauseHandler} from '../local-node/retained-store.mjs';
 import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
@@ -409,9 +409,7 @@ type CaptureInventoryRuntime = Readonly<{
       SourceCapacity | undefined): readonly CaptureCapacity[];
 }>;
 type MockModelSourceSelection = Readonly<{
-  nativeSource?: Readonly<{
-    sourceRef: string; schema: string; table: string; contracts: readonly [string, string, string];
-  }>;
+  nativeSource?: NativePlanSource;
   declaration?: unknown; provider?: unknown; transferBytes: bigint; executionBytes: bigint;
 }>;
 type MockModelSourceAdapter = Readonly<{
@@ -3406,6 +3404,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     clientNodeHasDurableModelPreparation(controller: boolean, host: boolean): boolean;
     clientNodeRouteModelOccurrences(occurrences: readonly unknown[], single: (occurrence: unknown) => void,
       group: (occurrences: readonly unknown[]) => void): void;
+    clientNodePrepareCombinedModelSelection(occurrences: readonly unknown[], acquisitionCount: number,
+      readCoordinates: () => ModelSourceCoordinates | undefined,
+      single: (occurrence: unknown, coordinates: ModelSourceCoordinates | undefined) => void,
+      group: (occurrences: readonly unknown[], coordinates: ModelSourceCoordinates | undefined) => void,
+      readSelection: () => EmbeddedInferSelection | undefined): EmbeddedInferSelection | undefined;
     clientNodeReuseModelSelection(selection: EmbeddedInferSelection | undefined, occurrence: unknown,
       retain: boolean, coordinates: ModelSourceCoordinates | undefined): boolean;
     clientNodeSelectModelGroup(selection: EmbeddedInferSelection | undefined, occurrences: readonly unknown[],
@@ -4979,21 +4982,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     function prepareCombinedModelSelection(prepared: object, acquisitionCount: number) {
       const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
-      if (occurrences.length === 0) return undefined;
-      const coordinates = preparation.managedModelSourceCoordinates(moon, prepared);
-      if (coordinates !== undefined && coordinates.length !== acquisitionCount) {
-        throw clientOperationError('InstalledSourcePreparationMismatch');
-      }
-      if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0], true, coordinates);
-      else prepareComposedInferSelection(prepared, occurrences, coordinates);
-      const selection = inferSelections.get(prepared);
-      if (selection === undefined) {
-        throw clientOperationError('InstalledModelOperationalAdmissionUnavailable');
-      }
-      if (selection.egressFailure !== undefined) {
-        throw clientOperationError('ClientProgramUnsupported', selection.egressFailure);
-      }
-      return selection;
+      return modelPreparation.clientNodePrepareCombinedModelSelection(occurrences, acquisitionCount,
+        () => preparation.managedModelSourceCoordinates(moon, prepared),
+        (occurrence, coordinates) => {prepareInferSelection(prepared, occurrence, true, coordinates);},
+        (originals, coordinates) => prepareComposedInferSelection(prepared, originals, coordinates),
+        () => inferSelections.get(prepared));
     }
     function recordUnstartedRunRefusal(submission: object,
         ref: WireRunRef, record: (fund: ReturnType<typeof bindNodeJournalReadFunding>) => unknown) {

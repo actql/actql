@@ -1,13 +1,9 @@
 ///|
-/// The full validation scan and native projection address the same owned query
-/// and physical table. This handle grants neither source permission nor a read
-/// view: the Host must execute both commands on one authorized transaction.
+/// The catalog check and the selected native query refer to one owned table.
+/// The Host owns permission and the transaction used for both commands.
 struct NativeScan {
   query : NativeQuery
-  sql : String
-  input_schema : @schema.Schema
   output_schema : @schema.Schema
-  predicate_column : Int32?
 }
 
 ///|
@@ -20,38 +16,15 @@ pub fn prepare_native_scan(
     return Err(InvalidLimits)
   }
   let prepared = @lower.bound_preparation(query.owner)
-  guard @lower.preparation_input_schema(prepared, 0) is Some(input_schema) else {
-    return Err(UnsupportedShape)
-  }
   guard @lower.preparation_schema_at(prepared, @pipeline.Step(1))
     is Some(output_schema) else {
     return Err(UnsupportedShape)
   }
-  let sql = match
-    compile_scan_sql(
-      input_schema,
-      query.database_schema,
-      query.table,
-      max_columns,
-      max_sql_bytes,
-    ) {
-    Ok(sql) => sql
-    Err(issue) => return Err(issue)
+  if @schema.field_count(output_schema) > max_columns ||
+    native_query_sql(query).length() > max_sql_bytes {
+    return Err(Limit)
   }
-  let mut predicate_column = None
-  if query.predicate_field is Some(name) {
-    for i in 0..<@schema.field_count(input_schema) {
-      if @schema.field_at(input_schema, i).unwrap().name ==
-        @schema.Unqualified(name) {
-        predicate_column = Some(i)
-        break
-      }
-    }
-    if predicate_column is None {
-      return Err(UnsupportedField)
-    }
-  }
-  Ok({ query, sql, input_schema, output_schema, predicate_column, })
+  Ok({ query, output_schema, })
 }
 
 ///|
@@ -102,11 +75,6 @@ pub fn native_scan_query(scan : NativeScan) -> NativeQuery {
 }
 
 ///|
-pub fn native_scan_sql(scan : NativeScan) -> String {
-  scan.sql
-}
-
-///|
 /// Catalog-only verification command; it does not export source rows.
 pub fn native_scan_metadata_sql(_scan : NativeScan) -> String {
   source_table_metadata_sql()
@@ -124,16 +92,6 @@ pub fn native_scan_metadata_parameter(
   }
   // Physical catalog names are Host identifiers, not ActQL scalar literals.
   Some({ id: "VARCHAR", decimal: None, value: ScalarText(value), })
-}
-
-///|
-pub fn prepare_scan_validation_receiver(
-  scan : NativeScan,
-  fields : Array[(String, PhysicalType)],
-  limits : PhysicalResultLimits,
-  max_metadata_work : Int32,
-) -> Result[PhysicalResult, PhysicalResultIssue] {
-  prepare_physical_result(scan.input_schema, fields, limits, max_metadata_work)
 }
 
 ///|

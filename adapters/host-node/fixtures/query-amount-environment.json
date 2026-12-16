@@ -7,7 +7,7 @@
       "source_view_contract_cid": "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
       "read_mode": "snapshot",
       "capability_contract_cids": [
-        "sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807"
+        "sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3"
       ]
     }
   ],
@@ -299,5 +299,5 @@
     }
   ],
   "version": "actql-check-environment/0.1",
-  "evidence_bundle_cid": "sha256:568fd3a3c1f9fcca36ebe0e5471efa2dc09c6d07ef75f7d54833f82426aa1447"
+  "evidence_bundle_cid": "sha256:b02d666b47279c7b0e76ed467f8b0e708dd3887878ba515264018876c5f44009"
 }

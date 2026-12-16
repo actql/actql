@@ -75,7 +75,6 @@ pub(all) struct NativeRemoteApplicationFiles {
   fragment : String
   query : String
   evidence : String
-  two_receipt : String
 }
 
 pub(all) enum NativeRemoteApplicationLoadIssue {

@@ -1225,6 +1225,46 @@ pub fn node_model_route_occurrences(
 }
 
 ///|
+#export_name("clientNodePrepareCombinedModelSelection")
+pub fn node_model_prepare_combined_selection(
+  occurrences : FixedArray[NodeModelPreparationValue],
+  acquisition_count : Int32,
+  read_coordinates : () -> NodeModelPreparationValue,
+  single : (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit,
+  group : (FixedArray[NodeModelPreparationValue], NodeModelPreparationValue) -> Unit,
+  read_selection : () -> NodeModelPreparationValue,
+) -> NodeModelPreparationValue {
+  if occurrences.length() == 0 {
+    return model_preparation_undefined()
+  }
+  let coordinates = read_coordinates()
+  if !coordinates.missing() && coordinates.items().length() != acquisition_count {
+    return model_preparation_error("InstalledSourcePreparationMismatch")
+  }
+  node_model_route_occurrences(
+    occurrences,
+    occurrence => single(occurrence, coordinates),
+    originals => group(originals, coordinates),
+  )
+  let selection = read_selection()
+  if selection.missing() {
+    return model_preparation_error(
+      "InstalledModelOperationalAdmissionUnavailable",
+    )
+  }
+  let failure = selection.field("egressFailure")
+  if !failure.missing() {
+    return model_preparation_unsupported(failure)
+  }
+  selection
+}
+
+///|
+extern "js" fn model_preparation_unsupported(
+  cause : NodeModelPreparationValue,
+) -> NodeModelPreparationValue = "cause => { throw Object.assign(new Error('ClientProgramUnsupported', {cause}), {code: 'ClientProgramUnsupported'}); }"
+
+///|
 #export_name("clientNodeWithModelStep")
 pub fn node_model_with_step(
   selected : NodeModelPreparationValue,

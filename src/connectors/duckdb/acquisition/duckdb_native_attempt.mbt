@@ -3,7 +3,6 @@ pub(all) enum DuckDBNativeAttemptIssue {
   ForeignChoice
   InvalidState
   Receiving(@duckdb.NativeReceivingIssue)
-  Demand(@duckdb.NativeDemandIssue)
   Receipts(@duckdb.NativeReceiptIdentityIssue)
 }
 
@@ -37,7 +36,6 @@ struct DuckDBNativeMeasurement {
   preparation : DuckDBNativePreparation
   authority : DuckDBNativeAuthority?
   receiver : @duckdb.NativeReceiving
-  demand : @duckdb.NativeDemandMeasurement
   receipts : @duckdb.NativeReceiptIdentities
 }
 
@@ -96,26 +94,6 @@ pub fn duckdb_native_attempt_preparation(
 }
 
 ///|
-/// Configure data-side validation accounting before receipt work. This changes
-/// physical retention only; the issuer still checks exact transport and proofs.
-pub fn stream_duckdb_native_validation(
-  attempt : DuckDBNativeAttempt,
-  wire : @execution.RowWireLimits,
-  demand : @execution.FixedInputGuardMeasureLimits,
-  max_chunk_rows : Int32,
-) -> Result[Unit, DuckDBNativeAttemptIssue] {
-  if !(attempt.state is Receiving) {
-    return Err(InvalidState)
-  }
-  @duckdb.stream_native_validation(
-    attempt.receiver,
-    wire,
-    demand,
-    max_chunk_rows,
-  ).map_err(issue => Receiving(issue))
-}
-
-///|
 pub fn abort_duckdb_native_attempt(attempt : DuckDBNativeAttempt) -> Unit {
   if attempt.state is Captured(_) {
     return
@@ -158,11 +136,10 @@ pub fn admit_duckdb_native_metadata(
 ///|
 pub fn begin_duckdb_native_receipt(
   attempt : DuckDBNativeAttempt,
-  role : @duckdb.NativeReceiptRole,
   fields : Array[(String, @duckdb.PhysicalType)],
 ) -> Result[@duckdb.NativeReceiptPort, DuckDBNativeAttemptIssue] {
   native_attempt_receive(attempt, () => {
-    @duckdb.begin_native_receipt(attempt.receiver, role, fields)
+    @duckdb.begin_native_receipt(attempt.receiver, fields)
   })
 }
 
@@ -196,7 +173,7 @@ pub fn settle_duckdb_native_transport(
   attempt : DuckDBNativeAttempt,
 ) -> Result[Unit, DuckDBNativeAttemptIssue] {
   if !(attempt.state is Receiving) ||
-    !@duckdb.native_receiving_has_both(attempt.receiver) {
+    !@duckdb.native_receiving_complete(attempt.receiver) {
     abort_duckdb_native_attempt(attempt)
     return Err(InvalidState)
   }
@@ -209,7 +186,6 @@ pub fn settle_duckdb_native_transport(
 /// replay. Separate physical allowances do not waive common acquisition guards.
 pub fn measure_duckdb_native_attempt(
   attempt : DuckDBNativeAttempt,
-  demand_limits : @execution.FixedInputGuardMeasureLimits,
   wire_limits : @execution.RowWireLimits,
   max_received_rows : Int32,
   max_received_bytes : Int32,
@@ -217,14 +193,6 @@ pub fn measure_duckdb_native_attempt(
   if !(attempt.state is Settled) {
     abort_duckdb_native_attempt(attempt)
     return Err(InvalidState)
-  }
-  let demand = match
-    @duckdb.measure_native_demand(attempt.receiver, demand_limits) {
-    Ok(value) => value
-    Err(issue) => {
-      abort_duckdb_native_attempt(attempt)
-      return Err(Demand(issue))
-    }
   }
   let receipts = match
     @duckdb.identify_native_receipts(
@@ -243,7 +211,6 @@ pub fn measure_duckdb_native_attempt(
     preparation: attempt.preparation,
     authority: attempt.authority,
     receiver: attempt.receiver,
-    demand,
     receipts,
   }
   attempt.state = Measured(result)
@@ -270,21 +237,12 @@ pub fn duckdb_native_measurement_matches(
   physical_equal(measurement.receiver, attempt.receiver) &&
   same_authority &&
   physical_equal(issued, measurement) &&
-  @duckdb.native_demand_matches(measurement.demand, attempt.receiver) &&
   @duckdb.native_receipts_match(measurement.receipts, attempt.receiver)
-}
-
-///|
-pub fn duckdb_native_measured_demand(
-  measurement : DuckDBNativeMeasurement,
-) -> @duckdb.NativeDemandUsage {
-  @duckdb.native_demand_usage(measurement.demand)
 }
 
 ///|
 pub fn duckdb_native_measured_receipt(
   measurement : DuckDBNativeMeasurement,
-  role : @duckdb.NativeReceiptRole,
 ) -> (String, Int32, Int32, Int32) {
-  @duckdb.native_receipt_digest(measurement.receipts, role)
+  @duckdb.native_receipt_digest(measurement.receipts)
 }

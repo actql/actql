@@ -25,7 +25,7 @@ const evidence = (): EstimateFixture => ({inputConditions: {requirementCid: 'sha
   source: {database: '/fixture/source.duckdb', schema: 'main', table: 'records',
     sourceRef: 'connector://fixture/records#v'}},
 unit: 'milliseconds', basis: 'Independently supplied finite test estimate; not a measurement',
-estimates: [{workSlots: Array.from({length: 11}, (_, index) => index), milliseconds: 10}],
+estimates: [{workSlots: Array.from({length: 7}, (_, index) => index), milliseconds: 10}],
 quantities: {transferBytes: 137, retainedBytes: 103, moneyUnits: null}});
 
 test('Host selection policy is explicit and never inherits a compatibility estimate', () => {

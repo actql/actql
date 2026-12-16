@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, readdir, writeFile} from
   'node:fs/promises';
 import {join} from 'node:path';
@@ -41,19 +40,17 @@ for (const name of ['values.json', 'values.environment.json']) {
     await readFile(join(repository, 'packages/sdk/fixtures', name)));
 }
 const sourceFixture = await residentSourceEnvironment(repository);
-await writeFile(join(installation, 'source.two-receipt.environment.json'), sourceFixture.wire);
-const ordinarySource = JSON.parse(sourceFixture.wire);
-const ordinaryReceipt = machineCid(JSON.parse(await readFile(
+const source = JSON.parse(sourceFixture.wire);
+const receipt = machineCid(JSON.parse(await readFile(
   join(repository, 'spec/contracts/actql-query-process-evidence.json'), 'utf8')));
-assert.equal(ordinarySource.connector_capabilities.length, 1);
-const capability = ordinarySource.connector_capabilities[0];
-assert.equal(capability.capability_contract_cids.includes(ordinaryReceipt), false);
-capability.capability_contract_cids.push(ordinaryReceipt);
-capability.capability_contract_cids.sort();
-delete ordinarySource.evidence_bundle_cid;
-ordinarySource.evidence_bundle_cid = `sha256:${createHash('sha256')
-  .update(canonicalText(ordinarySource)).digest('hex')}`;
-await writeFile(join(installation, 'source.environment.json'), canonicalText(ordinarySource));
+assert.equal(source.connector_capabilities.length, 1);
+assert(source.connector_capabilities[0].capability_contract_cids.includes(receipt));
+await writeFile(join(installation, 'source.environment.json'), sourceFixture.wire);
+source.connector_capabilities[0].capability_contract_cids =
+  source.connector_capabilities[0].capability_contract_cids.filter((cid: string) => cid !== receipt);
+delete source.evidence_bundle_cid;
+source.evidence_bundle_cid = machineCid(source);
+await writeFile(join(installation, 'source.query-only.environment.json'), canonicalText(source));
 await writeFile(join(installation, 'result-delivery-acceptance.mjs'),
   await readFile(join(repository, 'scripts/fixtures/result-delivery-acceptance.mjs')));
 await writeFile(join(installation, 'smoke.mjs'), `
@@ -197,12 +194,12 @@ function checkSourceReceipts(filename, ordinary) {
       assert.deepEqual(capture.steps[0].filter, ordinary ? undefined : {literal: true});
     }
     console.log('Packed Run Host Source facts and task binding:',
-      ordinary ? 'ordinary receipt' : 'two receipts', text,
+      ordinary ? 'declared receipt' : 'Query-only Source', text,
       JSON.parse(plans.compiledPlan).compiled_plan_cid);
   }
 }
 checkSourceReceipts('source.environment.json', true);
-checkSourceReceipts('source.two-receipt.environment.json', false);
+checkSourceReceipts('source.query-only.environment.json', false);
 `);
 process.stdout.write(run(process.execPath, ['smoke.mjs'], installation));
 console.log('packed portable Run Host admission, row inspection and Result delivery passed');

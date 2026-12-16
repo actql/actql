@@ -26,10 +26,10 @@ do not extend that claim to joins or grouping. Relative row order and duplicates
 must survive chunking; no ActQL total-order witness is created and
 `source_order_cid` remains null.
 
-The native two-receipt baseline transfers the entire validation scan plus the
-selected result. It is not a transfer-saving optimization, and total execution
-time superiority or inferiority has not been established. Both receipts,
-validation, conversion and retention belong in candidate costs.
+Native pushdown transfers the selected result once. Candidate costs still
+include metadata, engine execution, receipt admission, conversion and
+retention. A broad acquisition transfers and validates the full input needed
+for the Local residual.
 
 Install and exercise the real database transport:
 
@@ -100,38 +100,28 @@ separately cover those product boundaries. The transport's result chunks remain
 provisional until both the transport cleanup and the receiving semantic checks
 have succeeded.
 
-`runNativeAcquisition` sequences catalog metadata, validation scan and native
-query on the same read-only transaction. Its port must supply MoonBit-generated
+`runNativeAcquisition` sequences catalog metadata and the native query in the
+same read-only transaction. Its port must supply MoonBit-generated
 commands and perform the actual metadata, value and guard checks. A failed or
 cancelled run aborts provisional receivers and cannot restart the same port.
 The real native-read test uses generated SQL with a lifecycle test double for
-these receiving callbacks; it verifies sequencing, two separate transport
-measurements, empty receipts and cleanup, not full MoonBit admission or evidence
-issuance. Integrating those callbacks and the two-receipt capture verifier remains
-required for end-to-end acquisition conformance.
+these receiving callbacks; it verifies sequencing, receipt measurements, empty
+results and cleanup. The standard Host tests also cover MoonBit admission and
+the shared capture verifier.
 
 The additional MoonBit receiving conformance test builds
 `connectors/duckdb/conformance`, a
 JS-only fixed test fixture using public checked entrances. It calls the portable
 `NativeReceiving` and physical value-admission implementation in the same process
-as Neo. It rejects discarded invalid scan values, nullability violations,
-lossy integers and views before native filtering, and covers empty results.
+as Neo. It covers metadata mismatches, returned nullability violations, lossy
+integers and empty results.
 The fixture exports no completion constructor or evidence issuer; it is not a
 general Host entry point. Receiving applies explicit per-record canonical byte
-and native output-row ceilings with a cumulative physical measurement budget
-across both receipts. `measure_native_demand` then measures retained operands
-under an explicit additional physical budget. For the restricted eager
-comparison it obtains exact true/false/NULL counts from operand nullness and SQL
-output counts, without Local predicate replay. The returned measurement must
-match the exact live receiver; it is not a substitute for SQL/read-view evidence.
-Selected fragment/consumer contracts, product completion and capture still
-require their product integration. The original lifecycle-double test remains
-useful for injecting receiver failures independently of semantic validation.
-
-The receiving fixture also hashes the retained validation/native row sequences
-in MoonBit and compares them with fixed independent canonical preimages. Receipt
-bytes count typed row JSON, not transport frames. These owned digests are not
-process-evidence records and do not grant capture authority.
+and native output-row ceilings with a cumulative physical measurement budget.
+The receiving fixture hashes the result once in MoonBit and compares the digest
+with a fixed canonical preimage. Receipt bytes count typed row JSON. Transport
+frame sizes are accounted for separately. The standard Host binds the receipt
+to the exact live read view before issuing process evidence.
 
 `runBroadAcquisition` executes catalog metadata and the complete known-column
 scan in one read-only transaction. Its MoonBit `BroadReceiving` port admits
@@ -414,24 +404,18 @@ the old immutable values may still be held in memory. Selected consumer capacity
 enforcement and trusted completion remain separate from successful reception.
 
 On the MoonBit side, `duckdb_native_candidate` uses the common acquisition
-comparison with eleven disjoint work slots (`duckdb_native_work_at`), including
-both actual row transfers. `prepare_duckdb_native_attempt` accepts only the exact
-selected typed candidate and binds its common acquisition guards. Its metadata,
-receipt and measurement operations preserve the receiver's full-scan checks and
-one-shot failure semantics. `measure_duckdb_native_attempt` requires settled
-transport and produces owned diagnostic measurements, not execution records or a
-captured observation.
+comparison. The estimate covers one native result transfer, catalog access,
+admission and retention. `prepare_duckdb_native_attempt` binds the selected
+candidate and the shared guards. The receiver checks the metadata and each row
+returned by that query, then measures the exact receipt after settlement.
 
-The portable native issuer starts with `admit_query_two_receipt_contract` and
-`prepare_duckdb_native_issuer`, then binds authority before access through
-`prepare_issued_duckdb_native_attempt`. After exact live transport verification,
-`issue_duckdb_native_records` checks retention and emits both receipts and all
-three records atomically. `capture_duckdb_native_query` creates the separate
-two-receipt observation; `verify_duckdb_native_observation` requires its live
-issuer, exact attempt and issued-set handles. Portable tests compare all preimages
-and aggregate artifact boundaries against independent expectations. The real Node
-conformance bridge supplies settlement provenance to that same issuer. The
-standard native Host entry uses that same issuer. The native producer/consumer bridge
+The native issuer admits the common process-evidence contract and binds the
+exact read view before accessing the source. The observation's `actual_access`
+describes the one received row sequence. Verification requires the live issuer,
+attempt and issued-set handles. Broad reads retain their original input
+receipt and validate every received value before filtering.
+
+The native producer/consumer bridge
 uses `complete_duckdb_native_output` with an internally installed verifier. The
 document/CID is not an alternative success constructor.
 
@@ -468,7 +452,7 @@ requirement.
 With the pinned MoonBit toolchain on `PATH`, run
 `npm run build:host --prefix adapters/connectors/duckdb/node`. Trusted MoonBit application
 preparation uses `@connectors/duckdb/host.configure_native_host` with its exact requirement,
-selected native candidate, admitted two-receipt contract and explicit limits.
+selected native candidate, admitted common process-evidence contract and explicit limits.
 Pass that opaque configuration to the Node entry; do not serialize it or import
 fixed conformance setup into an application:
 
@@ -660,7 +644,7 @@ charged, and unknown cleanup remains unknown in every affected candidate.
 
 For native acquisition charged to the same graph ledger, use
 `runStrategyNativeHostQuery(grant, ownedConfiguration, ledger, transportLimits, signal)`.
-It reserves before source opening, charges metadata and both receipts, and returns
+It reserves before source opening, charges metadata and the result receipt, and returns
 `usage`, declared `physicalCapacity`, `document()`, `openDAG(checkedGraph)` and
 `close()`. `openDAG` transfers the retained capture into a matching graph once;
 it does not accept serialized graph authority. The accounted entry deliberately
@@ -791,9 +775,9 @@ A bundle can cover several slots once. It is not counted again as separate
 breakdown lines. Already consumed acquisition traffic is shown in the ledger;
 remaining-task estimates do not manufacture an estimate for acquisition time.
 `available_root_statistics` reports the live capture's already measured final
-row count and canonical row-wire bytes, or null after root revocation. This is
-not the validation-scan size or the Node transport-frame size and is not a guard
-exemption. Reading it performs no additional source access or expression replay.
+row count and canonical row-wire bytes, or null after root revocation. The
+transport frame limit still applies. Reading these statistics performs no
+additional source access or expression replay.
 
 For bounded conditional comparison, configure `physical_strategy.configure_strategy_search`
 before starting tasks, prepare owned estimates with `prepare_task_offer`, and call

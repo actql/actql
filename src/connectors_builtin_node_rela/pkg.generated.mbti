@@ -2440,11 +2440,11 @@ pub fn client_program_prepare_and_adopt_request_capture(@client_local_host.Clien
 
 pub fn client_program_prepare_captured_source_identity_scan(@execution_query.CapturedInputSource) -> Result[@execution_query.CapturedSourceIdentityScan, @execution_query.CapturedSourceIdentityScanIssue]
 
-pub fn client_program_prepare_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
 
-pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.BroadHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.BroadHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
 
-pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@client_local_host.ClientDuckDBCaptureCapacity, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String) -> Result[@client_local_host.ClientDuckDBCaptureCapacity, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_prepare_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
 
@@ -3072,6 +3072,8 @@ pub fn client_program_result_count(@run_publication_host.PreparedClientProgram) 
 
 pub fn client_program_result_name(@run_publication_host.PreparedClientProgram, Int32) -> String?
 
+pub fn client_program_result_payload_quote(@run_publication_host.PreparedClientProgram?, String, Bool, Double) -> Double
+
 pub fn client_program_result_plan_cid(@run_publication_host.ClientResultPlanIdentity) -> String
 
 pub fn client_program_result_plan_name(@run_publication_host.ClientResultPlanIdentity) -> String
@@ -3382,7 +3384,7 @@ pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityPr
 
 pub fn client_program_select_installed_chat_transport(@check_environment.NormalizedPublicModelTask, @run_publication.RunEvidenceValue, String, String, String, String, String) -> (String, String, String, String, String, (String, String)?)?
 
-pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, String, @client_local_host.InstalledDuckDBPlanning?) -> Result[@client_local_host.InstalledDuckDBAcquisition, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, @client_local_host.InstalledDuckDBPlanning?) -> Result[@client_local_host.InstalledDuckDBAcquisition, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -3817,6 +3819,8 @@ pub fn node_model_keep_selection(NodeModelPreparationValue, Bool, (NodeModelPrep
 pub fn node_model_observe_egress(NodeModelPreparationValue, Bool, NodeModelPreparationValue, () -> NodeModelPreparationValue, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
 pub fn node_model_physical_original_current(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> Bool
+
+pub fn node_model_prepare_combined_selection(FixedArray[NodeModelPreparationValue], Int32, () -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit, (FixedArray[NodeModelPreparationValue], NodeModelPreparationValue) -> Unit, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
 pub fn node_model_prepare_durable_binding(Bool, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
 

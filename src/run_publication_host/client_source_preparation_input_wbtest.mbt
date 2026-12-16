@@ -7,7 +7,7 @@ fn source_original_input_fixture(
 ) -> (ClientSourceInput, @source_publication.PreparedPublishedQueryEnvironment) {
   let environment = admit_client_check_environment(
     local_update_source_environment,
-    "sha256:949cc11385ce3efa9c7f77467a9adc1dceedcf15e68d951b0c313bc9e8fab1f7",
+    "sha256:c387c9959f27e37205561e7f8adf933ec5b66e16db115994e5365baafa73033e",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

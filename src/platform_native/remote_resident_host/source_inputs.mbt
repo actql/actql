@@ -136,7 +136,6 @@ fn prepare_resident_physical_source_input(
       source.table,
       source.query_contract_body,
       source.evidence_contract_body,
-      source.two_receipt_contract_body,
       limits?,
     ) {
     Ok(value) => value

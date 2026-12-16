@@ -859,7 +859,6 @@ pub(all) struct ResidentSourceConfiguration {
   table : String
   query_contract_body : String
   evidence_contract_body : String
-  two_receipt_contract_body : String
   fragment_contract_body : String
   ledger : @physical_resources.LedgerLimits
 }

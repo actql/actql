@@ -88,7 +88,7 @@ for (const selected of ['nativeQuery', 'broadQuery']) {
     assert.equal(f.calls.filter(call => call.selection).length, 4);
     for (const {selection} of f.calls) {
       assert.deepEqual(selection.slice(1, 5), ['/fixture.db', 'main', 'records', sourceRef]);
-      assert.notEqual(selection[8], undefined, 'the original checked priority reaches Common selection');
+      assert.notEqual(selection[7], undefined, 'the original checked priority reaches Common selection');
     }
   });
 }

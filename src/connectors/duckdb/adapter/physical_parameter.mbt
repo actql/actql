@@ -17,6 +17,20 @@ priv enum ParameterValue {
 }
 
 ///|
+fn emit_parameter_wire_value(
+  value : ParameterValue,
+  writer : @encode.Writer,
+) -> Unit raise @encode.EncodeFailure {
+  match value {
+    Admitted(value) => @admitted.emit_wire_value(value, writer)
+    Null => @encode.null_value(writer)
+    ScalarNumber(value) => @encode.number_value(writer, value)
+    ScalarBoolean(value) => @encode.bool_value(writer, value)
+    ScalarText(value) => @encode.string_value(writer, value)
+  }
+}
+
+///|
 /// Connector-owned physical projection of one already admitted parameter.
 /// Environment adapters consume this value but do not reinterpret logical
 /// ActQL values or repeat their admission rules.

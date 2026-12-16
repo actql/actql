@@ -8,7 +8,7 @@ pub(all) enum ResidentSourcePublicationObservationIssue {
 
 ///|
 /// Evidence from one actual, still retained acquisition. Original requirement,
-/// schema validation and two-receipt custody remain with the existing Source
+/// schema validation and result receipt custody remain with the existing Source
 /// owner. This is neither a public Result nor a durable restoration handle.
 struct ResidentSourcePublicationObservation {
   evidence : @publication.RunEvidenceValue

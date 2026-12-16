@@ -338,14 +338,14 @@ type RetainedOutput<Owner extends {cleanupHandle: unknown}> = Owner & {
 type LocalNativeStoreUsage = ReturnType<RetainedStore['status']>;
 type RetainedCapture<Owner extends {cleanupHandle: unknown; storageUsage: unknown}> =
   Omit<RetainedOutput<Owner>, 'storageUsage'> & {storageUsage(): LocalNativeStoreUsage};
-type NativeReceipt = Readonly<{
-  role: string; issuer: unknown; attempt: unknown; read_view: unknown; requirement_cid: string;
+type NativeEvidenceRecord = Readonly<{
+  role: string; issuer: string; attempt: string; requirement_cid: string;
+  actual_access: unknown; output: unknown;
 }>;
-type NativeEvidenceRecord = NativeReceipt & Readonly<{accesses: unknown; output: unknown}>;
 type NativeEvidence = Readonly<{
-  receipts: readonly NativeReceipt[]; records: readonly NativeEvidenceRecord[];
-  observation: Readonly<{execution: NativeReceipt; requirement_cid: string;
-    accesses: Record<string, string>; coverage: Record<string, string>; output: unknown}>;
+  records: readonly NativeEvidenceRecord[];
+  observation: Readonly<{requirement_cid: string; actual_access: unknown;
+    coverage: Record<string, string>; output: unknown}>;
 }>;
 type RejectedExecution = Execution & {failure: NodeFixtureError};
 type NodeFixtureError = Error & {
@@ -922,8 +922,7 @@ test('standard native and broad Node Hosts own verification through real capture
   );
   const args = [JSON.parse(catalog[1]), catalog[2], ...contracts,
     await readFile(join(root, 'spec/contracts/actql-query-acquisition.json'), 'utf8'),
-    await readFile(join(root, 'spec/contracts/actql-query-process-evidence.json'), 'utf8'),
-    await readFile(join(root, 'spec/contracts/actql-query-two-receipt.json'), 'utf8')];
+    await readFile(join(root, 'spec/contracts/actql-query-process-evidence.json'), 'utf8')];
   const analyticEnvironment = JSON.parse(args[0]);
   Object.assign(analyticEnvironment.host_policy_profile.capacity, {
     max_analytic_frame_memberships: 10000,
@@ -947,15 +946,21 @@ test('standard native and broad Node Hosts own verification through real capture
   await mkdir(base, { recursive: true });
   const directory = await mkdtemp(join(base, 'standard-host-'));
   try {
-    for (const kind of ['valid', 'empty', 'invalid-unused']) {
+    for (const kind of ['valid', 'empty', 'invalid-unused', 'invalid-result', 'invalid-filtered']) {
       const path = join(directory, `${kind}.duckdb`);
       const db = await DuckDBInstance.create(path);
       const connection = await db.connect();
       try {
         await connection.run('CREATE TABLE records(id DOUBLE, amount DOUBLE)');
-        if (kind !== 'empty') await connection.run(kind === 'invalid-unused'
-          ? "INSERT INTO records VALUES (3,30),(1,'Infinity'::DOUBLE)"
-          : 'INSERT INTO records VALUES (3,30),(1,NULL),(2,20),(3,30)');
+        if (kind === 'invalid-unused') {
+          await connection.run("INSERT INTO records VALUES (3,30),(1,'Infinity'::DOUBLE)");
+        } else if (kind === 'invalid-result') {
+          await connection.run("INSERT INTO records VALUES (3,30),('Infinity'::DOUBLE,30)");
+        } else if (kind === 'invalid-filtered') {
+          await connection.run("INSERT INTO records VALUES (3,30),('-Infinity'::DOUBLE,0)");
+        } else if (kind === 'valid') {
+          await connection.run('INSERT INTO records VALUES (3,30),(1,NULL),(2,20),(3,30)');
+        }
       } finally { connection.closeSync(); db.closeSync(); }
       const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
       if (process.env.ACTQL_STANDARD_HOST_GRAPH_CASE !== undefined ||
@@ -969,13 +974,26 @@ test('standard native and broad Node Hosts own verification through real capture
       for (const strategy of ['native', 'broad']) {
         const native = strategy === 'native';
         const create = (count: number) => native ? fixture.issuedNativeCreate(...args, count, () => true)
-          : fixture.issuedBroadCreate(...args.slice(0, -1), count, () => true);
+          : fixture.issuedBroadCreate(...args, count, () => true);
         const configure = native ? fixture.issuedNativeConfiguration : fixture.issuedBroadConfiguration;
         const close = native ? fixture.issuedNativeClose : fixture.issuedBroadClose;
         const execute = native ? runNativeHostQuery : runBroadHostQuery;
         const prepared = create(100);
         const setup = configure(prepared);
         close(prepared); // unused test issuer is not the product issuer
+        if (kind === 'invalid-filtered' || kind === 'invalid-unused') {
+          if (native) {
+            const captured = await runNativeHostQuery(grant, setup, limits);
+            try {
+              const {output} = JSON.parse(captured.document());
+              assert.equal(output.row_count, 1);
+              assert.equal(output.rows_cid, hash([{id: 3}]));
+            } finally { captured.close(); }
+          } else {
+            await assert.rejects(runBroadHostQuery(grant, setup, limits), {code: 'MoonBitHostFailure'});
+          }
+          continue;
+        }
         if (native) {
           const retention = { parentDirectory: directory, maxFrameBytes: 4096,
             wire: { max_bytes: 100000, max_nodes: 10000, max_depth: 100, max_columns: 10, max_order_work: 10000 } };
@@ -984,7 +1002,7 @@ test('standard native and broad Node Hosts own verification through real capture
             assert.equal(error?.cleanupHandle?.status().pending ?? false, false);
             throw error;
           });
-          if (kind === 'invalid-unused') {
+          if (kind === 'invalid-result') {
             await assert.rejects(executeRetained(), { code: 'MoonBitHostFailure' });
           } else {
             if (kind === 'valid') {
@@ -1054,7 +1072,7 @@ test('standard native and broad Node Hosts own verification through real capture
             assert.equal(fixture.issuedNativeRetainedInput(prepared, heldOutput), undefined);
           }
         }
-        if (kind === 'invalid-unused') {
+        if (kind === 'invalid-result') {
           await assert.rejects(execute(grant, setup, limits), error => {
             assert.equal((error as NodeFixtureError).code, 'MoonBitHostFailure');
             assert((error as NodeFixtureError).cause); // Preserve the typed admission failure, not a JS bridge error.
@@ -1070,29 +1088,32 @@ test('standard native and broad Node Hosts own verification through real capture
         if (native) {
           const evidence = (captured as NativeDirectCapture).evidence() as NativeEvidence;
           assert(Object.isFrozen(evidence));
-          assert.deepEqual(evidence.receipts.map(value => value.role),
-            ['validation_scan', 'native_result']);
           assert.deepEqual(evidence.records.map(value => value.role),
             ['source_validation', 'filter', 'select']);
           assert.deepEqual(evidence.observation, observation);
-          assert.equal(evidence.observation.accesses.validation_scan_cid,
-            hash(evidence.receipts[0]));
-          assert.equal(evidence.observation.accesses.native_result_cid,
-            hash(evidence.receipts[1]));
+          const scope = canonical({
+            version: 'actql-query-access-scope/0.1',
+            requirement_cid: observation.requirement_cid,
+            received_fields: ['id'],
+            received_rows_cid: hash(expected),
+          });
+          assert.deepEqual(evidence.observation.actual_access, {
+            scope_cid: `sha256:${createHash('sha256').update(scope).digest('hex')}`,
+            provider_scope_cid: null, received_fields: ['id'],
+            received_rows: expected.length, received_bytes: Buffer.byteLength(canonical(expected)),
+          });
           assert.equal(evidence.observation.coverage.source_validation_evidence_cid,
             hash(evidence.records[0]));
           assert.equal(evidence.observation.coverage.filter_evidence_cid,
             hash(evidence.records[1]));
           assert.equal(evidence.observation.coverage.select_evidence_cid,
             hash(evidence.records[2]));
-          for (const item of [...evidence.receipts, ...evidence.records]) {
-            assert.equal(item.issuer, evidence.observation.execution.issuer);
-            assert.equal(item.attempt, evidence.observation.execution.attempt);
-            assert.equal(item.read_view, evidence.observation.execution.read_view);
-            assert.equal(item.requirement_cid, evidence.observation.requirement_cid);
-          }
+          const owner = evidence.records[0];
           for (const record of evidence.records) {
-            assert.deepEqual(record.accesses, evidence.observation.accesses);
+            assert.equal(record.issuer, owner.issuer);
+            assert.equal(record.attempt, owner.attempt);
+            assert.equal(record.requirement_cid, observation.requirement_cid);
+            assert.deepEqual(record.actual_access, evidence.observation.actual_access);
             assert.deepEqual(record.output, evidence.observation.output);
           }
         }
@@ -16139,8 +16160,7 @@ async function withAttemptAccountingSource(
   assert(catalog);
   const args = [JSON.parse(catalog[1]) as string, catalog[2], ...await pinnedEngineContracts(root),
     await readFile(join(root, 'spec/contracts/actql-query-acquisition.json'), 'utf8'),
-    await readFile(join(root, 'spec/contracts/actql-query-process-evidence.json'), 'utf8'),
-    await readFile(join(root, 'spec/contracts/actql-query-two-receipt.json'), 'utf8')];
+    await readFile(join(root, 'spec/contracts/actql-query-process-evidence.json'), 'utf8')];
   const stage = (id: string, producer: string, filter: string) => ({id,
     inputs: {x: {result: {stage: producer, result: 'r'}}},
     steps: [{filter}, {select: ['id'], as: 'out'}],
@@ -16219,7 +16239,7 @@ test('DuckDB Broad actual resource-start attempt accounting', async t => {
       withAttemptAccountingSource(async ({fixture, runtime, args, program, grant}) => {
         assert.equal(typeof runtime.clientBroadResidualPrepare, 'function');
         const budget = fixture.strategyFixtureAccounted(fixture.strategyFixtureCreate(...args, program));
-        const original = fixture.issuedBroadCreate(...args.slice(0, -1), 100, () => true);
+        const original = fixture.issuedBroadCreate(...args, 100, () => true);
         const setup = fixture.issuedBroadConfiguration(original);
         fixture.issuedBroadClose(original);
         const abort = new AbortController();

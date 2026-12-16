@@ -150,7 +150,6 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
   await loadDuckDBNativeRuntime();
   const capacityContracts = Object.freeze(await Promise.all([
     'actql-query-acquisition.json', 'actql-query-process-evidence.json',
-    'actql-query-two-receipt.json',
   ].map(name => {
     const path = new URL('../../spec/contracts/' + name, import.meta.url);
     return sourceInitialization === undefined ? readFile(path, 'utf8')

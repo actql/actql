@@ -15,7 +15,7 @@ fn InstalledDuckDBCandidate::name(self : Self) -> String {
 ///|
 fn InstalledDuckDBCandidate::slots(self : Self) -> Int32 {
   match self {
-    NativeQuery => 11
+    NativeQuery => 7
     BroadQuery => 8
   }
 }
@@ -266,7 +266,6 @@ pub fn select_installed_duckdb_acquisition(
   source_ref : String,
   query_contract : String,
   evidence_contract : String,
-  receipt_contract : String,
   planning : InstalledDuckDBPlanning?,
 ) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue] {
   let priority = planning.bind(value => value.priority)
@@ -298,8 +297,7 @@ pub fn select_installed_duckdb_acquisition(
   }
   let offers = match
     prepare_client_duckdb_acquisition_offers(
-      requirement, schema, table, query_contract, evidence_contract, receipt_contract,
-      native, broad,
+      requirement, schema, table, query_contract, evidence_contract, native, broad,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

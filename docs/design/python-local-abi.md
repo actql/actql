@@ -620,7 +620,7 @@ An interrupted or malformed configuration cannot silently invoke its constructor
 again. Its borrow keeps both the original Run and input alive until physical
 stop acknowledgement. Configuration readiness performs no physical database
 operation, reserves no Native workspace, and grants no read or completion
-authority. Native invocation, both receipt streams and the exact settled
+authority. Native invocation, the result receipt and the exact settled
 read-view callback remain separate from configuration readiness.
 
 One original Run handle reserves one Native configuration, and that
@@ -633,8 +633,8 @@ and the trusted physical read-view fact for that private handle. Another
 attempt, a Run activation permit or a fabricated completion cannot substitute.
 
 `actql_source_accept` admits one closed physical event at a time under the
-current read account: kind 1 metadata (`rows`, `fields`, `columns`), kinds 2/3
-ValidationScan/NativeResult begin (`fields`), kind 4 chunk (`rows`, `columns`),
+current read account: kind 1 metadata (`rows`, `fields`, `columns`), kind 3
+NativeResult begin (`fields`), kind 4 chunk (`rows`, `columns`),
 kind 5 receipt finish, and kind 6 completion. All envelopes also contain
 `read_account`; fields/columns use the existing bounded physical codecs.
 Existing Native Owners enforce receipt order, schema, counts, values, limits

@@ -181,7 +181,7 @@ test('protected Site activation refusals start no task and keep prior facts', as
     assert.equal(report.completed.length, 0, label);
     // The acquisition already happened and keeps its evidence; no task
     // reserved or started beyond it.
-    assert.equal(report.acquisition_evidence.receipts.length, 2, label);
+    assert(report.acquisition_evidence.observation.actual_access, label);
     assert(usage.attempts < baseline.usage.attempts, label);
     assert.equal(hostCalls, decide === undefined ? 0 : 1, label);
     assert.equal(gate.counters().coveredOperations, 0, label);
@@ -201,17 +201,16 @@ test('the captured Run refuses every realization start that the Host did not gra
   const input = await exampleInput(t);
   const moon = await import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
     `file://${root}/`).href);
-  const [programText, environmentText, parameterText, adoptedText, query, evidence, receipts] =
+  const [programText, environmentText, parameterText, adoptedText, query, evidence] =
     await Promise.all([input.program, input.environment, input.parameters,
       join(root, 'adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
       join(root, 'spec/contracts/actql-query-acquisition.json'),
-      join(root, 'spec/contracts/actql-query-process-evidence.json'),
-      join(root, 'spec/contracts/actql-query-two-receipt.json')].map(path => readFile(path, 'utf8')));
+      join(root, 'spec/contracts/actql-query-process-evidence.json')].map(path => readFile(path, 'utf8')));
   // DuckDB-only, Local-only and mixed realizations.
   for (const nativeMilliseconds of ['1', '20', '5']) {
     const plan = await prepareExampleText({ database: input.database,
       environmentCid: input.environmentCid, programText, environmentText, parameterText,
-      adoptedText, query, evidence, receipts, nativeMilliseconds,
+      adoptedText, query, evidence, nativeMilliseconds,
       authorization: await fixtureAuthorization(entries(input)) });
     const opened = await plan.open();
     try {
@@ -267,7 +266,7 @@ test('without an explicit account the example denies before any path read', asyn
     adoptedText: await readFile(join(root, 'adapters/connectors/duckdb/node/contracts/adopted-relation.json'), 'utf8'),
     query: await readFile(join(root, 'spec/contracts/actql-query-acquisition.json'), 'utf8'),
     evidence: await readFile(join(root, 'spec/contracts/actql-query-process-evidence.json'), 'utf8'),
-    receipts: await readFile(join(root, 'spec/contracts/actql-query-two-receipt.json'), 'utf8') });
+  });
   await assert.rejects(plan.open(), error => (error as ActivationFailure).runtimeCode === 'ACTQL_E_ACCOUNT_CONFIG_INVALID' &&
     (error as ActivationFailure).authorization.boundary === 'acquisition');
   // An explicit file allowing the source read runs the example.

@@ -60,7 +60,6 @@ pub fn native_captured_source(
             output,
             @duckdb.native_receipt_digest(
               material.observation.records.measurement.receipts,
-              @duckdb.NativeResult,
             ).1,
           ),
         )
@@ -101,7 +100,6 @@ pub fn native_retained_captured_source(
             output,
             @duckdb.native_receipt_digest(
               observation.records.measurement.receipts,
-              @duckdb.NativeResult,
             ).1,
           ),
         )

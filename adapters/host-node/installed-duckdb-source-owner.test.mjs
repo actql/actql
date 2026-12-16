@@ -158,9 +158,14 @@ test('builtin native constructor keeps original Environment contracts and pendin
   const context = beginInstalledSourceInitialization(f.services, f.installation, 'crm/main', f.baseWire);
   const environment = context.preparePublishedEnvironment(f.sourceWire);
   let canClose = false, closes = 0, nativeLoads = 0;
+  const contractsRead = [];
   const authorization = Object.freeze({close() {assert.equal(this, authorization); closes++; return canClose;}});
   const ports = {assertInstalledSourceConstruction, retainInstalledSourceConstruction,
-    closeInstalledSourceConstruction, readInstalledSourceAcquisitionContract,
+    closeInstalledSourceConstruction,
+    readInstalledSourceAcquisitionContract(original, path) {
+      contractsRead.push(path.pathname.split('/').at(-1));
+      return readInstalledSourceAcquisitionContract(original, path);
+    },
     loadDuckDBNativeRuntime() {nativeLoads++;}, checked: value => value,
     contentCid, duckDBPhysicalTarget, computePhysicalCapacity() {assert.fail('No Request capacity call');},
     capturedDuckDBRequirement() {assert.fail('No capture');}, capturedDuckDBPendingCapacity() {assert.fail('No capture');},
@@ -178,8 +183,9 @@ test('builtin native constructor keeps original Environment contracts and pendin
   assert.equal(nativeLoads, 1);
   assert(f.events.includes('compose'), 'the original common native Environment capacity stays in its construction quote');
   assert.equal(f.events.filter(event => event === 'check').length, 2, 'same Environment is not reissued');
+  assert.deepEqual(contractsRead, ['actql-query-acquisition.json', 'actql-query-process-evidence.json']);
   // Each small protocol file has its original FD lease, stat, body read and EOF read.
-  assert.equal(f.events.filter(event => event === 'io-finish').length, 12);
+  assert.equal(f.events.filter(event => event === 'io-finish').length, 4 * contractsRead.length);
   assert.equal(f.live.size, 0, 'all original protocol I/O operations have finished');
   assert.equal(retireInstalledSourceInitialization(f.services), false, 'adapter still owns the original gate');
   assert.throws(() => adapter.close(), /InstalledSourceAuthorizationCleanupPending/);

@@ -34,6 +34,7 @@ fn collect_node_cardinality_inputs(
 pub fn node_row_count_bound(
   node : PreparedNode,
   inputs : Array[Int32],
+  meter_unbounded_inner_join~ : Bool = false,
 ) -> Int32? {
   let count = inputs.length()
   guard count == node.input_targets.length() &&
@@ -41,7 +42,25 @@ pub fn node_row_count_bound(
     is Some(bounds) else {
     return None
   }
+  // An empty or singleton side cannot amplify the other input. Keep that
+  // geometric proof available to every downstream step.
+  if meter_unbounded_inner_join &&
+    node_meters_inner_join_output(node) &&
+    bounds.first > 1 &&
+    bounds.second > 1 {
+    return None
+  }
   node_row_count_bound_from_inputs(node, bounds)
+}
+
+///|
+/// With neither a uniqueness assertion nor a checked literal output guard,
+/// the bounded INNER JOIN charges each output on its original reservation.
+fn node_meters_inner_join_output(node : PreparedNode) -> Bool {
+  node.payload is InnerJoin(join) &&
+  @join.kind(join) is @join.Inner &&
+  @join.assertion(join) is None &&
+  !(@join.output_guard(join) is Some(@join.Literal(_)))
 }
 
 ///|
@@ -56,6 +75,11 @@ fn node_row_count_bound_from_inputs(
         @join.kind(join),
         @join.output_guard(join),
         inputs,
+        inner_assertion=if @join.kind(join) is @join.Inner {
+          @join.assertion(join)
+        } else {
+          None
+        },
       )
     CrossJoinRows(join) =>
       intrinsic_join_row_bound(
@@ -166,6 +190,31 @@ pub fn prepared_closed_row_bound(
   max_work : Int32,
   target_step~ : Int32? = None,
 ) -> (Int32, Int32)? {
+  prepared_row_inventory(prepared, max_work, target_step, false).map(result => {
+    (result.0, result.2)
+  })
+}
+
+///|
+/// Known upstream geometry is still useful when an unguarded INNER JOIN has
+/// no static output estimate. Return the largest proven extent, whether the
+/// JOIN's output is metered, the work spent visiting the original owner, and
+/// the bounds of its individual steps. A missing step bound here is caused by
+/// an admitted metered JOIN or an operation that depends on it.
+pub fn prepared_local_row_inventory(
+  prepared : Prepared,
+  max_work : Int32,
+) -> (Int32, Bool, Int32, Array[Int32?])? {
+  prepared_row_inventory(prepared, max_work, None, true)
+}
+
+///|
+fn prepared_row_inventory(
+  prepared : Prepared,
+  max_work : Int32,
+  target_step : Int32?,
+  meter_unbounded_inner_join : Bool,
+) -> (Int32, Bool, Int32, Array[Int32?])? {
   if target_step is Some(step) && (step < 0 || step >= node_count(prepared)) {
     return None
   }
@@ -177,8 +226,9 @@ pub fn prepared_closed_row_bound(
     return None
   }
   let mut remaining = max_work - count
-  let bounds : Array[Int32] = []
+  let bounds : Array[Int32?] = []
   let mut maximum = 0
+  let mut deferred = false
   for index in 0..<count {
     guard node_at(prepared, index) is Some(node) else { return None }
     let ports = node_input_count(node)
@@ -192,16 +242,29 @@ pub fn prepared_closed_row_bound(
         bounds.get(step) is Some(rows) else {
         return None
       }
-      inputs.push(rows)
+      if rows is Some(value) {
+        inputs.push(value)
+      }
     }
-    guard node_row_count_bound(node, inputs) is Some(rows) else { return None }
-    bounds.push(rows)
-    maximum = Int32::max(maximum, rows)
-    if target_step == Some(index) {
-      return Some((rows, max_work - remaining))
+    let bound = if inputs.length() == ports {
+      node_row_count_bound(node, inputs, meter_unbounded_inner_join~)
+    } else {
+      node_input_independent_row_count_bound(node)
     }
+    if bound is Some(rows) {
+      maximum = Int32::max(maximum, rows)
+      if target_step == Some(index) {
+        return Some((rows, false, max_work - remaining, bounds))
+      }
+    } else if meter_unbounded_inner_join &&
+      (node_meters_inner_join_output(node) || inputs.length() < ports) {
+      deferred = true
+    } else {
+      return None
+    }
+    bounds.push(bound)
   }
-  Some((maximum, max_work - remaining))
+  Some((maximum, deferred, max_work - remaining, bounds))
 }
 
 ///|
@@ -224,13 +287,15 @@ fn declared_join_row_bound(
 }
 
 ///|
-// Successful equijoin output cannot exceed every possible matching pair plus
-// the relevant unmatched side. These are bounds, not uniqueness assumptions.
-// Parameter guards can only reduce successful output, so need not be resolved.
+// Successful INNER output can use the checked cardinality assertion: the
+// JOIN validates the required key uniqueness before producing any pair.
+// Without that assertion each pair can match. The other kinds keep their
+// original unmatched-side bounds.
 fn intrinsic_join_row_bound(
   kind : @join.Kind,
   output_guard : @join.Guard?,
   inputs : NodeCardinalityInputs,
+  inner_assertion~ : @join.Cardinality? = None,
 ) -> Int32? {
   if inputs.count != 2 {
     return None
@@ -238,13 +303,24 @@ fn intrinsic_join_row_bound(
   let left = inputs.first.to_int64()
   let right = inputs.second.to_int64()
   let intrinsic = match kind {
-    @join.Inner => left * right
+    @join.Inner =>
+      match inner_assertion {
+        Some(@join.OneToOne) => Int64::min(left, right)
+        Some(@join.ManyToOne) => left
+        Some(@join.OneToMany) => right
+        None => left * right
+      }
     @join.Left => left * Int64::max(1L, right)
     @join.Right => Int64::max(1L, left) * right
     @join.Semi | @join.Anti => left
     // Full Join execution remains outside this specialization's supported
     // route; retain only its existing checked literal guard proof.
     @join.Full => return declared_join_row_bound(output_guard, 2)
+  }
+  let intrinsic = if kind is @join.Inner && (left == 0L || right == 0L) {
+    0L
+  } else {
+    intrinsic
   }
   let bound = match output_guard {
     Some(@join.Literal(rows)) if rows > 0L => Int64::min(intrinsic, rows)

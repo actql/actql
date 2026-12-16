@@ -943,20 +943,15 @@ test "single native Model retains original Request Query capacity without a Row 
     native_source_ref=Some(source_ref),
     native_database_schema=Some("main"),
     native_table=Some("records"),
-    native_receipt_body=Some(
-      capture_parent_contract(loader, "actql-query-two-receipt.json"),
-    ),
   )
   let after = @resources.preparation_capacity_working_extents(capacity, f.input).unwrap()
-  let legacy = request_model_material_body_bytes(3, index => {
+  let legacy = request_model_material_body_bytes(2, index => {
     capture_parent_contract(
       loader,
       if index == 0 {
         "actql-query-acquisition.json"
-      } else if index == 1 {
-        "actql-query-process-evidence.json"
       } else {
-        "actql-query-two-receipt.json"
+        "actql-query-process-evidence.json"
       },
     )
   }).unwrap()
@@ -3502,11 +3497,6 @@ fn request_captured_models_original_case(
       },
       native_database_schema=if native { Some("main") } else { None },
       native_table=if native { Some("records") } else { None },
-      native_receipt_body=if native {
-        Some(capture_parent_contract(loader, "actql-query-two-receipt.json"))
-      } else {
-        None
-      },
       providers=declared_provider.map(provider => {
         [Some(provider), Some(provider)]
       }),
