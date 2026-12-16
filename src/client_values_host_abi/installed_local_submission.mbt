@@ -26,7 +26,6 @@ priv struct InstalledLocalSubmission {
   mut contexts : Array[
     @local_publication.NativeCapturedResultPublicationContext,
   ]?
-  mut commit_uncertain : Bool
 }
 
 ///|
@@ -75,11 +74,9 @@ fn InstalledLocalSubmission::close(
   self : Self,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
   try {
-    if self.commit_uncertain {
-      return Err(PublicationUnavailable)
-    }
     if self.pending is Some(pending) {
-      guard pending.cancel() is Ok(true) else {
+      guard !pending.local_commit_requires_reconciliation() &&
+        pending.cancel() is Ok(true) else {
         return Err(PublicationUnavailable)
       }
       self.pending = None
@@ -337,6 +334,44 @@ fn installed_local_ready_reply(
 }
 
 ///|
+fn installed_local_observe_accepted_reply(
+  journal : @installed_host.NativeLocalJournalCapture,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  submitted : InstalledLocalSubmissionReference,
+  input : InstalledLocalSubmissionInput,
+  namespace_id : String,
+  scope : String,
+  now : Double,
+) -> Result[String?, InstalledLocalSubmissionIssue] {
+  let (principal, connection) = policy.subjects()
+  match
+    journal.lookup_submitted_intent_in_original_read(
+      principal,
+      connection,
+      scope,
+      submitted.reference,
+      now,
+    ) {
+    Ok(Submitted(record)) => {
+      guard @installed_host.native_client_submitted_run_admission(record)
+        is Some(admission) else {
+        return Ok(None)
+      }
+      let intent = @installed_host.native_client_submitted_intent(record)
+      if @host.client_submitted_intent_cid(intent) !=
+        @host.client_submitted_intent_cid(input.intent) {
+        return Err(InvalidInput)
+      }
+      installed_local_ready_reply(
+        admission, submitted, intent, namespace_id, scope, "already_satisfied",
+      ).map(value => Some(value))
+    }
+    Ok(_) => Ok(None)
+    Err(issue) => Err(Journal(issue))
+  }
+}
+
+///|
 fn InstalledLocalSubmission::adopt_run(
   self : Self,
   input : InstalledLocalSubmissionInput,
@@ -463,18 +498,34 @@ fn InstalledLocalSubmission::publish(
       is Ok(request) else {
       return Err(PublicationUnavailable)
     }
+    let observe_accepted = () => {
+      installed_local_observe_accepted_reply(
+        journal,
+        policy,
+        submitted,
+        input,
+        installation.namespace_id,
+        scope,
+        now,
+      ).bind(reply => {
+        match reply {
+          Some(value) => Ok(value)
+          None => Err(PublicationUnavailable)
+        }
+      })
+    }
     let candidate = require_installed_local_submission(
       journal
-      .prepare_run_policy_in_original_read(
+      .prepare_local_compiled_run_in_original_read(
         policy, reference, preparation, request, observed_at, now,
       )
       .map_err(issue => Journal(issue)),
     )
-    guard candidate is Pending(retention, issued_at) &&
-      @publication.result_retention_interval_state(retention, issued_at)
-      is Ok("available") &&
-      @publication.result_retention_available_until(retention) is Ok(until) else {
-      return Err(PublicationUnavailable)
+    let (retention, issued_at, until) = match candidate {
+      ObserveAcceptedRun => return observe_accepted()
+      RetentionUnavailable => return Err(PublicationUnavailable)
+      PrepareCompiledRun(retention, issued_at, until) =>
+        (retention, issued_at, until)
     }
     let account = require_installed_local_submission(
       journal.configuration_in_original_read().map_err(issue => Journal(issue)),
@@ -513,12 +564,23 @@ fn InstalledLocalSubmission::publish(
     )
     let accepted = require_installed_local_submission(
       journal
-      .accept_issued_policy_run_in_original_read(
-        policy, reference, preparation, request, compiled, definition, retention,
-        issued_at, now,
+      .accept_local_compiled_run_in_original_read(
+        policy,
+        reference,
+        preparation,
+        request,
+        compiled,
+        definition,
+        retention,
+        issued_at,
+        () => now,
       )
       .map_err(issue => Journal(issue)),
     )
+    let accepted = match accepted {
+      ObserveWinningRun => return observe_accepted()
+      AcceptedCompiledRun(accepted) => accepted
+    }
     guard @installed_host.native_client_submitted_run_admission(accepted)
       is Some(admitted) else {
       return Err(PublicationUnavailable)
@@ -641,6 +703,28 @@ fn InstalledLocalSubmission::publish(
       started_at: observed_at,
       committed_at: observed_at,
     }
+    let finish_cancelled = () => {
+      journal
+      .finish_cancelled_local_values_in_original_read(
+        publisher, reference, compiled,
+      )
+      .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+      .bind(_ => {
+        installed_local_ready_reply(
+          admitted,
+          submitted,
+          input.intent,
+          installation.namespace_id,
+          scope,
+          "recorded",
+        )
+      })
+    }
+    let return_original_read = () => {
+      operation
+      .return_business_to_original_read()
+      .map_err(issue => InstalledLocalSubmissionIssue::StoreOperation(issue))
+    }
     let (pending, terminal, evidence_entries) = match
       work.prepare_original_values_publication(
         publisher,
@@ -657,28 +741,26 @@ fn InstalledLocalSubmission::publish(
       }
       Err(Limits) => return Err(PublicationUnavailable)
       Err(Invocation(issue) | Service(issue)) => return Err(Publication(issue))
+      Err(issue) if issue.save_was_cancelled() =>
+        return return_original_read().bind(_ => finish_cancelled())
       Err(Prepare(issue)) => {
         self.preparation_failure = Some(issue)
         return Err(Publication(issue))
       }
     }
-    require_installed_local_submission(
-      operation
-      .return_business_to_original_read()
-      .map_err(issue => StoreOperation(issue)),
-    )
-    self.commit_uncertain = true
-    match pending.commit() {
-      Ok(result) if result.committed => {
-        self.commit_uncertain = false
+    require_installed_local_submission(return_original_read())
+    match pending.commit_original_local_save() {
+      Published(_) => self.pending = None
+      RecordedIndexOnly(_) => {
         self.pending = None
+        return Err(PublicationUnavailable)
       }
-      Err(SaveCancelled) => {
-        self.commit_uncertain = false
-        return Err(Commit(SaveCancelled))
+      SaveCancellationConfirmed => {
+        self.pending = None
+        return finish_cancelled()
       }
-      Err(issue) => return Err(Commit(issue))
-      Ok(_) => return Err(PublicationUnavailable)
+      SaveCancellationCleanupPending => return Err(Commit(SaveCancelled))
+      SaveOutcomeUnconfirmed(issue) => return Err(Commit(issue))
     }
     guard terminal.observe_publication(pending, evidence_entries)
       is Some(observed) else {
@@ -729,36 +811,22 @@ pub fn client_installed_local_submit(
         .authority_scope_cid_in_original_read(principal, connection)
         .map_err(issue => Journal(issue)),
       )
-      let original_lookup = require_installed_local_submission(
-        journal
-        .lookup_submitted_intent_in_original_read(
-          principal,
-          connection,
-          scope,
-          submitted.reference,
-          now,
-        )
-        .map_err(issue => Journal(issue)),
-      )
       guard policy.sdk_publication_store() is Some(installation) else {
         return Err(Configuration)
       }
-      if original_lookup is Submitted(record) &&
-        @installed_host.native_client_submitted_run_admission(record)
-        is Some(admission) {
-        let intent = @installed_host.native_client_submitted_intent(record)
-        guard @host.client_submitted_intent_cid(intent) ==
-          @host.client_submitted_intent_cid(input.intent) else {
-          return Err(InvalidInput)
-        }
-        return installed_local_ready_reply(
-          admission,
+      let existing = require_installed_local_submission(
+        installed_local_observe_accepted_reply(
+          journal,
+          policy,
           submitted,
-          intent,
+          input,
           installation.namespace_id,
           scope,
-          "already_satisfied",
-        )
+          now,
+        ),
+      )
+      if existing is Some(reply) {
+        return Ok(reply)
       }
       guard runtime.installed_assets() is Ok((assets, contracts)) else {
         return Err(Environment)
@@ -791,7 +859,6 @@ pub fn client_installed_local_submit(
         pending: None,
         preparation_failure: None,
         contexts: None,
-        commit_uncertain: false,
       }
       original.submission = Some(submission)
       require_installed_local_submission(

@@ -1089,6 +1089,17 @@ pub fn NativeLocalCheckpointSelection::checkpoint_id(Self) -> String
 pub fn NativeLocalCheckpointSelection::reference(Self) -> NativeClientSubmissionReference
 pub fn NativeLocalCheckpointSelection::request(Self) -> @run_publication_host.ClientRequestIdentity
 
+pub(all) enum NativeLocalCompiledRunAcceptance {
+  AcceptedCompiledRun(NativeClientSubmittedIntentRecord)
+  ObserveWinningRun
+}
+
+pub(all) enum NativeLocalCompiledRunPreparation {
+  ObserveAcceptedRun
+  RetentionUnavailable
+  PrepareCompiledRun(@actql/actql/run_publication.PublicationContract, String, String)
+}
+
 type NativeLocalCredentialIssuerBinding
 
 pub(all) enum NativeLocalCredentialIssuerIssue {
@@ -1292,8 +1303,7 @@ type NativeLocalInstalledEffectReviewer
 
 type NativeLocalJournalCapture
 pub fn NativeLocalJournalCapture::accept_issued_effect_policy_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, @actql/actql/run_publication.PublicationContract, String, Double, source_free? : Bool) -> Result[Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue], NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::accept_issued_policy_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, Double, managed? : @client_local_host.ClientInstalledManagedRun?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::accept_policy_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientLocalRunPolicyOriginal, Double, managed? : @client_local_host.ClientInstalledManagedRun?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::accept_local_compiled_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, () -> Double, managed? : @client_local_host.ClientInstalledManagedRun?) -> Result[NativeLocalCompiledRunAcceptance, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::accept_submitted_effect_material_original_in_original_read(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, Double, local_policy? : (NativeLocalRunPolicyBinding, @run_publication_host.ClientLocalRunPolicyOriginal)?, source_free_run_file? : String?) -> Result[Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::accept_submitted_run_in_original_read(Self, String, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, Double) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read(Self, NativeLocalPackagedRuntime, NativeModelHttpExecution, @run_publication_host.ClientInferOccurrence, @check_environment.Limits, Int32) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
@@ -1317,6 +1327,7 @@ pub fn NativeLocalJournalCapture::close(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::combined_cancellation_publication(Self, NativeClientSubmissionReference, String, String, Int64) -> Result[NativeClientCancellationPublication, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configuration_in_original_read(Self) -> Result[@execution_authorization.AdmittedAccountConfiguration, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::descriptor_cleanup_acknowledged(Self) -> Bool
+pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, model? : NativeClientMockModelWork?) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::finish_pending_original_scope(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::fund_saved_result_read_metadata(Self, Int64, Int64) -> Bool
 pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(Self, String, String, String, Double) -> Result[NativeClientSubmissionEpoch, NativeLocalAdoptionIssue]
@@ -1348,6 +1359,7 @@ pub fn NativeLocalJournalCapture::original_failure(Self) -> NativeLocalJournalOp
 pub fn NativeLocalJournalCapture::original_host(Self) -> NativeLocalHostConnection?
 pub fn NativeLocalJournalCapture::original_issue_family(Self) -> Int32
 pub fn NativeLocalJournalCapture::original_session(Self) -> NativeLocalAdoptionSession
+pub fn NativeLocalJournalCapture::prepare_local_compiled_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, String, Double) -> Result[NativeLocalCompiledRunPreparation, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(Self, String, Int32, Int32, NativeClientModelHttpPlan, @run_publication_host.ClientModelRawCaptureRegistration, Int64) -> Result[NativeClientModelHttpCall, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(Self, NativeModelHttpConfiguration, @run_publication_host.ClientInferOccurrence, @check_environment.ModelTaskLimits, original? : NativeModelHttpExecution?) -> Result[NativeModelHttpExecution, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, String, Double) -> Result[NativeLocalRunPolicyPreparation, NativeLocalAdoptionIssue]
@@ -1366,7 +1378,6 @@ pub fn NativeLocalJournalCapture::resolve_result_policy_original_in_original_rea
 pub fn NativeLocalJournalCapture::restore_preparation_raw_reader_in_original_read(Self, String, String, NativeLocalPreparationGrantReference, @publication_store.Store, String) -> Result[NativeLocalPreparationRawReader, NativeLocalPreparationRawReadIssue]
 pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Double, model_store? : (@publication_store.Store, String, NativeLocalStoreOperation)?) -> Result[Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::resume_original_read_after_preparation(Self) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::retain_cancelled_effect_free_save_in_original_read(Self, NativeLocalPublisherBinding, NativeClientSubmissionReference, @run_publication_host.ClientCompiledRun, String, model? : NativeClientMockModelWork?) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::retain_observed_run_state_in_original_read(Self, String, String, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, NativeLocalObservedRunState, Double) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::retain_publication_policy_in_original_read(Self, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::retain_recovered_cancelled_effect_save_in_original_read(Self, NativeLocalPublisherBinding, NativeClientOriginalRunSelection, Array[String], String) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue]
@@ -1923,6 +1934,7 @@ pub(all) enum NativeOriginalValuesPublicationPreparationIssue {
   Service(NativeClientValuesPublicationIssue)
   Prepare(NativeClientValuesPublicationIssue)
 }
+pub fn NativeOriginalValuesPublicationPreparationIssue::save_was_cancelled(Self) -> Bool
 
 pub(all) struct NativeRelationFileQuerySource {
   declaration : @client_row_source_host.RowDeclaration

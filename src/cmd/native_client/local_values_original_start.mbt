@@ -142,7 +142,7 @@ fn local_execute_original_publish_values(
       business.publication_failure = Some(issue)
       stop("LocalPublicationAuthorityUnavailable")
     }
-    Err(Prepare(Publication(Prepare(Output(_, SaveCancelled))))) =>
+    Err(issue) if issue.save_was_cancelled() =>
       return local_finish_original_cancelled_save(
         selection,
         reference,
@@ -207,18 +207,14 @@ fn local_commit_original_publication(
     native_timing_begin(4)
     defer native_timing_end(4)
     business.publication_attempted = true
-    let published = match pending.commit() {
-      Ok(value) => {
+    match pending.commit_original_local_save() {
+      Published(value) => business.publication_result = Some(value)
+      RecordedIndexOnly(value) => {
         business.publication_result = Some(value)
-        value
+        stop("LocalPublicationNeedsReconciliation")
       }
-      Err(SaveCancelled) => {
-        // An acknowledged rollback precedes this typed cancellation. A lost
-        // commit still uses the existing publication reconciliation path.
+      SaveCancellationConfirmed => {
         business.publication_attempted = false
-        if !(pending.cancel() is Ok(true)) {
-          stop("LocalPublicationCleanupPending")
-        }
         business.publication_pending = None
         return local_finish_original_cancelled_save(
           selection,
@@ -230,14 +226,15 @@ fn local_commit_original_publication(
           model~,
         )
       }
-      Err(issue) => {
+      SaveCancellationCleanupPending => {
+        business.publication_attempted = false
+        stop("LocalPublicationCleanupPending")
+      }
+      SaveOutcomeUnconfirmed(issue) => {
         business._retained_publication_commit_failure = Some(issue)
         local_publication_commit_failure_tags(issue, native_timing_amount)
         stop("LocalPublicationNeedsReconciliation")
       }
-    }
-    if !published.committed {
-      stop("LocalPublicationNeedsReconciliation")
     }
     native_publication_commit_race_barrier()
     let observed = match terminal {
@@ -319,11 +316,10 @@ fn local_finish_original_cancelled_save(
     business.terminal_content_custody = None
   }
   selection.capture
-  .retain_cancelled_effect_free_save_in_original_read(
+  .finish_cancelled_local_values_in_original_read(
     publisher,
     reference,
     compiled,
-    local_utc_now(),
     model~,
   )
   .unwrap_or_else(() => stop("LocalCancellationNeedsReconciliation"))

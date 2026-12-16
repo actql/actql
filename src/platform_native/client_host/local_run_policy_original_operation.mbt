@@ -213,9 +213,47 @@ pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(
 }
 
 ///|
+pub(all) enum NativeLocalCompiledRunPreparation {
+  ObserveAcceptedRun
+  RetentionUnavailable
+  PrepareCompiledRun(@publication.PublicationContract, String, String)
+}
+
+///|
+/// A previously admitted Run is observed under its original retention.
+/// Only a fresh candidate projects the original available-until endpoint.
+pub fn NativeLocalJournalCapture::prepare_local_compiled_run_in_original_read(
+  self : Self,
+  binding : NativeLocalRunPolicyBinding,
+  reference : NativeClientSubmissionReference,
+  preparation : NativeClientSubmittedPreparation,
+  request : @host.ClientRequestIdentity,
+  observed_at : String,
+  now : Double,
+) -> Result[NativeLocalCompiledRunPreparation, NativeLocalAdoptionIssue] {
+  self
+  .prepare_run_policy_in_original_read(
+    binding, reference, preparation, request, observed_at, now,
+  )
+  .map(candidate => {
+    match candidate {
+      Accepted(_) => ObserveAcceptedRun
+      Pending(retention, issued_at) =>
+        if @publication.result_retention_interval_state(retention, issued_at)
+          is Ok("available") &&
+          @publication.result_retention_available_until(retention) is Ok(until) {
+          PrepareCompiledRun(retention, issued_at, until)
+        } else {
+          RetentionUnavailable
+        }
+    }
+  })
+}
+
+///|
 /// Accept only the original checked Program and exact issued Policy packet.
 /// Routing does not issue authority, dispatch work or replace an unknown Run.
-pub fn NativeLocalJournalCapture::accept_policy_run_in_original_read(
+fn NativeLocalJournalCapture::accept_policy_run_in_original_read(
   self : NativeLocalJournalCapture,
   binding : NativeLocalRunPolicyBinding,
   reference : NativeClientSubmissionReference,
@@ -253,10 +291,16 @@ pub fn NativeLocalJournalCapture::accept_policy_run_in_original_read(
 }
 
 ///|
-/// Bind the original candidate packet through its existing Policy Owner and
-/// accept it under this capture. This is not another issuance or dispatch.
-pub fn NativeLocalJournalCapture::accept_issued_policy_run_in_original_read(
-  self : NativeLocalJournalCapture,
+pub(all) enum NativeLocalCompiledRunAcceptance {
+  AcceptedCompiledRun(NativeClientSubmittedIntentRecord)
+  ObserveWinningRun
+}
+
+///|
+/// A racing accept may only observe the saved Policy for the same request.
+/// No other failure permits a fresh candidate or another execution.
+pub fn NativeLocalJournalCapture::accept_local_compiled_run_in_original_read(
+  self : Self,
   binding : NativeLocalRunPolicyBinding,
   reference : NativeClientSubmissionReference,
   preparation : NativeClientSubmittedPreparation,
@@ -265,9 +309,9 @@ pub fn NativeLocalJournalCapture::accept_issued_policy_run_in_original_read(
   definition : @publication.PublicationContract,
   retention : @publication.PublicationContract,
   issued_at : String,
-  now : Double,
+  now : () -> Double,
   managed~ : @local.ClientInstalledManagedRun? = None,
-) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
+) -> Result[NativeLocalCompiledRunAcceptance, NativeLocalAdoptionIssue] {
   let original = match
     binding.issued_policy_original(
       reference, request, definition, retention, issued_at,
@@ -275,17 +319,25 @@ pub fn NativeLocalJournalCapture::accept_issued_policy_run_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  self.accept_policy_run_in_original_read(
-    binding,
-    reference,
-    preparation,
-    request,
-    compiled,
-    definition,
-    original,
-    now,
-    managed~,
-  )
+  match
+    self.accept_policy_run_in_original_read(
+      binding,
+      reference,
+      preparation,
+      request,
+      compiled,
+      definition,
+      original,
+      now(),
+      managed~,
+    ) {
+    Ok(accepted) => Ok(AcceptedCompiledRun(accepted))
+    Err(Journal(ForeignRun | ChangedIntent)) =>
+      self
+      .lookup_run_policy_in_original_read(binding, reference, request, now())
+      .map(_ => ObserveWinningRun)
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|

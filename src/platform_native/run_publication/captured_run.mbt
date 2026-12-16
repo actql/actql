@@ -64,6 +64,7 @@ struct NativePreparedCapturedRunPublication {
   reclaimed : Array[Bool]
   mut committed : NativeRunPublicationResult?
   mut cancelled : Bool
+  mut local_commit_unconfirmed : Bool
 }
 
 ///|
@@ -327,6 +328,7 @@ fn prepare_exported_effect_free_original_graph(
     reclaimed: Array::make(results.length(), false),
     committed: None,
     cancelled: false,
+    local_commit_unconfirmed: false,
   })
 }
 
@@ -366,6 +368,51 @@ pub fn NativePreparedCapturedRunPublication::commit(
       }
     }
   }
+}
+
+///|
+pub(all) enum NativeLocalPublicationAcknowledgement {
+  Published(NativeRunPublicationResult)
+  RecordedIndexOnly(NativeRunPublicationResult)
+  SaveCancellationConfirmed
+  SaveCancellationCleanupPending
+  SaveOutcomeUnconfirmed(NativeRunPublicationIssue)
+}
+
+///|
+/// Only a confirmed rollback can reclaim a cancelled local save. The same
+/// original remains attached across an unconfirmed COMMIT and must not be
+/// reclaimed or run again when the caller closes.
+pub fn NativePreparedCapturedRunPublication::commit_original_local_save(
+  self : Self,
+) -> NativeLocalPublicationAcknowledgement {
+  self.local_commit_unconfirmed = true
+  match self.commit() {
+    Ok(result) => {
+      self.local_commit_unconfirmed = false
+      if result.committed {
+        Published(result)
+      } else {
+        RecordedIndexOnly(result)
+      }
+    }
+    Err(SaveCancelled) => {
+      self.local_commit_unconfirmed = false
+      if self.cancel() is Ok(true) {
+        SaveCancellationConfirmed
+      } else {
+        SaveCancellationCleanupPending
+      }
+    }
+    Err(issue) => SaveOutcomeUnconfirmed(issue)
+  }
+}
+
+///|
+pub fn NativePreparedCapturedRunPublication::local_commit_requires_reconciliation(
+  self : Self,
+) -> Bool {
+  self.local_commit_unconfirmed
 }
 
 ///|

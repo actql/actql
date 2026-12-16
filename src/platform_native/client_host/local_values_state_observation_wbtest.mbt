@@ -551,7 +551,10 @@ fn observed_state_publication_case(
           store.open_payload_reader(generation).unwrap().close() is Ok(_),
         )
         cancel_requested.val = true
-        assert_true(pending.commit() is Err(@native_publication.SaveCancelled))
+        assert_true(
+          pending.commit_original_local_save() is SaveCancellationConfirmed,
+        )
+        assert_false(pending.local_commit_requires_reconciliation())
         assert_true(pending.cancel().unwrap())
         assert_true(observe() is None)
         assert_true(store.open_payload_reader(generation) is Err(_))
@@ -560,11 +563,17 @@ fn observed_state_publication_case(
         assert_true(work.execution is None)
         assert_false(@strategy.captured_task_retirement_pending(work.run))
         assert_true(
-          pending.commit() is Err(@native_publication.CommitFenceUnavailable),
+          pending.commit_original_local_save()
+          is SaveOutcomeUnconfirmed(CommitFenceUnavailable),
         )
+        assert_true(pending.local_commit_requires_reconciliation())
         assert_true(commit_reply_lost.val)
         assert_true(observe() is Some(_))
-        let recovered = pending.commit().unwrap()
+        guard pending.commit_original_local_save()
+          is RecordedIndexOnly(recovered) else {
+          abort("The original commit should recover its already recorded index")
+        }
+        assert_false(pending.local_commit_requires_reconciliation())
         assert_true(recovered.idempotent)
         assert_false(recovered.committed)
         assert_true(work.execution is None)

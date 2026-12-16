@@ -8,13 +8,15 @@ fn LocalCommandBusinessOriginal::close_publication_children(
   if self.publication_retired {
     return Ok(())
   }
-  if self.publication_attempted &&
+  let unconfirmed = match self.publication_pending {
+    Some(pending) => pending.local_commit_requires_reconciliation()
+    None => self.publication_attempted && self.publication_result is None
+  }
+  if unconfirmed ||
     (
-      self.publication_result is None ||
-      (
-        self.terminal_content_selected &&
-        !(self.publication_result is Some(result) && result.committed)
-      )
+      self.publication_attempted &&
+      self.terminal_content_selected &&
+      !(self.publication_result is Some(result) && result.committed)
     ) {
     // No reply proves that a durable commit did not happen. Keep the exact
     // occurrence, pending payloads, Store, Work and parent for reconciliation.

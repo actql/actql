@@ -387,10 +387,10 @@ fn local_submission_start(
       crypto,
       business=Some(business),
     ).unwrap_or_else(() => stop("LocalRunPolicyOriginalUnavailable"))
-    let (run, now) = match
+    let (run, now, until) = match
       local_business_policy_result(
         business,
-        capture.prepare_run_policy_in_original_read(
+        capture.prepare_local_compiled_run_in_original_read(
           policy_binding,
           reference,
           preparation,
@@ -399,20 +399,12 @@ fn local_submission_start(
           @env.now().to_double(),
         ),
       ) {
-      Ok(Accepted(_)) => return observe_original()
-      Ok(Pending(policy, issued_at)) =>
-        ({ ..run, retention: policy, }, issued_at)
+      Ok(ObserveAcceptedRun) => return observe_original()
+      Ok(PrepareCompiledRun(policy, issued_at, until)) =>
+        ({ ..run, retention: policy, }, issued_at, until)
+      Ok(RetentionUnavailable) => stop("LocalResultRetentionUnavailable")
       Err(_) => stop("LocalRunPolicyPreparationUnavailable")
     }
-    if !@publication.result_retention_intervals_valid(run.retention) ||
-      !(@publication.result_retention_interval_state(run.retention, now)
-      is Ok("available")) {
-      stop("LocalResultRetentionUnavailable")
-    }
-    let retention = @decode.open_object(
-      local_input_cursor(@publication.publication_contract_json(run.retention)),
-    ).unwrap_or_else(() => stop("InvalidLocalResultRetentionPolicy"))
-    let until = run_text(retention, "available_until")
     let compilation : @run_host.ClientRunCompilation = match model {
       Some(model) => @run_host.Tasks(model.compilation)
       None => business.request_compilation(run)
@@ -462,7 +454,7 @@ fn local_submission_start(
     }
     let accepted = local_business_policy_result(
       business,
-      capture.accept_issued_policy_run_in_original_read(
+      capture.accept_local_compiled_run_in_original_read(
         policy_binding,
         reference,
         preparation,
@@ -471,7 +463,7 @@ fn local_submission_start(
         definition,
         run.retention,
         now,
-        @env.now().to_double(),
+        () => @env.now().to_double(),
         managed=if installed_source {
           business.original.business.bind(owner => owner.request_run)
         } else {
@@ -480,23 +472,8 @@ fn local_submission_start(
       ),
     )
     match accepted {
-      Ok(_) => ()
-      // Another accepted observer wins the same request. Its immutable original
-      // is the only result to return; this candidate never begins physical work.
-      Err(ForeignRun | ChangedIntent) => {
-        let saved_policy = local_business_policy_result(
-          business,
-          capture.lookup_run_policy_in_original_read(
-            policy_binding,
-            reference,
-            request,
-            @env.now().to_double(),
-          ),
-        )
-        saved_policy.unwrap_or_else(() => stop("LocalRunAdmissionUnavailable"))
-        |> ignore
-        return observe_original()
-      }
+      Ok(AcceptedCompiledRun(_)) => ()
+      Ok(ObserveWinningRun) => return observe_original()
       Err(_) => stop("LocalRunAdmissionUnavailable")
     }
     if !current() {

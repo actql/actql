@@ -163,9 +163,19 @@ pub(all) struct NativeEffectfulSnapshotOutputContext {
   max_payload_bytes : Int64
 }
 
+pub(all) enum NativeLocalPublicationAcknowledgement {
+  Published(NativeRunPublicationResult)
+  RecordedIndexOnly(NativeRunPublicationResult)
+  SaveCancellationConfirmed
+  SaveCancellationCleanupPending
+  SaveOutcomeUnconfirmed(NativeRunPublicationIssue)
+}
+
 type NativePreparedCapturedRunPublication
 pub fn NativePreparedCapturedRunPublication::cancel(Self) -> Result[Bool, NativeCapturedRunPublicationCancellationIssue]
 pub fn NativePreparedCapturedRunPublication::commit(Self) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]
+pub fn NativePreparedCapturedRunPublication::commit_original_local_save(Self) -> NativeLocalPublicationAcknowledgement
+pub fn NativePreparedCapturedRunPublication::local_commit_requires_reconciliation(Self) -> Bool
 pub fn NativePreparedCapturedRunPublication::prepare_run_state_candidate(Self, String, Int32, Int32, Int32) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue]
 pub fn NativePreparedCapturedRunPublication::run_state_construction_limits(Self) -> (Int32, Int32, Int32)
 pub fn[T, E] NativePreparedCapturedRunPublication::with_run_state_candidate_in_read(Self, String, Int32, Int32, Int32, (@client_local_host.ClientProgramValidationReadDemand) -> Result[Unit, @client_local_host.ClientProgramValidationIssue], (NativeRunStateCandidate) -> Result[T, E]) -> Result[Result[T, E], NativeRunStateCandidateIssue]

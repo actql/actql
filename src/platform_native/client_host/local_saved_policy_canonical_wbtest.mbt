@@ -365,13 +365,26 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
         let definition = @host.issue_client_compiled_run_definition(
           compiled, "local", "saved-sdk-original", issued_at, valid_until,
         ).unwrap()
-        capture
-        .accept_issued_policy_run_in_original_read(
-          binding, reference, preparation, request, compiled, definition, retention,
-          issued_at, 1002.0,
+        assert_true(
+          capture.accept_local_compiled_run_in_original_read(
+            binding,
+            reference,
+            preparation,
+            request,
+            compiled,
+            definition,
+            retention,
+            issued_at,
+            () => 1002.0,
+          )
+          is Ok(AcceptedCompiledRun(_)),
         )
-        .unwrap()
-        |> ignore
+        assert_true(
+          capture.prepare_local_compiled_run_in_original_read(
+            binding, reference, preparation, request, "unused", 1003.0,
+          )
+          is Ok(ObserveAcceptedRun),
+        )
         let original = capture
           .lookup_run_policy_in_original_read(
             binding, reference, request, 1003.0,

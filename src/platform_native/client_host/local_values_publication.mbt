@@ -347,6 +347,15 @@ pub(all) enum NativeOriginalValuesPublicationPreparationIssue {
 }
 
 ///|
+/// This preparation outcome already reclaimed its private payloads. A
+/// preparation with pending cleanup must keep the original owner.
+pub fn NativeOriginalValuesPublicationPreparationIssue::save_was_cancelled(
+  self : Self,
+) -> Bool {
+  self is Prepare(Publication(Prepare(Output(_, SaveCancelled))))
+}
+
+///|
 /// Prepare ordinary Local publication through the existing captured-Run owner.
 /// Keep budget selection, the original invocation, and acquisition of the
 /// atomic terminal together for both entry points.

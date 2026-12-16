@@ -155,12 +155,11 @@ fn NativeClientRunJournal::confirmed_save_cancellation(
 /// Settle the original Effect-free save after the output producer has stopped.
 /// Reclamation retains the writer lock throughout both Journal observations.
 /// The terminal revision is written only by the same original Submission.
-pub fn NativeLocalJournalCapture::retain_cancelled_effect_free_save_in_original_read(
+pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
-  updated_at : String,
   model~ : NativeClientMockModelWork? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   guard @host.check_client_compiled_run_definition(
@@ -185,6 +184,10 @@ pub fn NativeLocalJournalCapture::retain_cancelled_effect_free_save_in_original_
       original.observation_original() is Some(_) else {
       return Err(CustodyLost)
     }
+  }
+  guard @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
+    is Some(updated_at) else {
+    return Err(Journal(CustodyLost))
   }
   self.retain_cancelled_save_in_original_read(
     publisher,
