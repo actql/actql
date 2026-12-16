@@ -6,6 +6,7 @@ import {parse} from 'acorn';
 import type {AnyNode, CallExpression, FunctionDeclaration, Identifier, Property, VariableDeclarator} from 'acorn';
 import * as compiledMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import type {HostInitializationFlightsRuntime} from './embedded-local.mjs';
+import './host-journal-runtime-ownership.fixture.mjs';
 
 const moon = compiledMoon as typeof compiledMoon & HostInitializationFlightsRuntime;
 
