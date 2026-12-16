@@ -36,6 +36,27 @@ test('initialization cleanup retries only the captured original close receiver',
   allow=true;assert.equal(failure.cleanupHandle.retry().pending,false);assert.equal(calls,3);
 });
 
+test('initialization can capture close after the original receiver lacked a callable method', () => {
+  let lookups = 0, calls = 0;
+  const database = {
+    get close() {
+      lookups++;
+      if (lookups === 1) return undefined;
+      return function (this: object) { assert.equal(this, database); calls++; };
+    },
+  };
+  const failure = retain(database);
+  const first = failure.cleanupErrors[0].error;
+  assert.ok(first instanceof TypeError);
+  assert.equal(first.message, 'SqliteInitializationCloseUnavailable');
+  assert.equal(Object.hasOwn(first, 'cause'), false);
+  assert.equal(failure.cleanupHandle.retry().pending, false);
+  assert.equal(failure.cleanupHandle.retry().pending, false);
+  assert.equal(failure.cleanupErrors[0].error, first);
+  assert.equal(lookups, 2);
+  assert.equal(calls, 1);
+});
+
 test('synchronous cleanup reentry only observes the existing close flight',()=>{
   let calls=0,allow=false,failure!: Failure,nested!: ReturnType<Failure['cleanupHandle']['retry']>;
   const database={close(){calls++;if(!allow)throw new Error('OriginalClosePending');

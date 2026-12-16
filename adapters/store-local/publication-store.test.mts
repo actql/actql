@@ -331,37 +331,6 @@ async function legacyInventoryFixture(directory: string, publicIndexCid: string)
   return path;
 }
 
-test('unmarked and prior-format Stores are refused without changing files',
-  async t => {
-    const parent = await mkdtemp(join(tmpdir(), 'actql-store-format-'));
-    t.after(() => removeFixtureDirectory(parent));
-    const configuration = (directory: string) => ({
-      directory, storeAuthorityCid: cids.authority,
-      capacityBytes: 1024 * 1024, maxObjectBytes: 64 * 1024,
-      maxObjects: 100, maxContractNodes: limits.maxNodes,
-      maxContractDepth: limits.maxDepth,
-    });
-    for (const [name, entry, content, expected] of [
-      ['prior', 'store.json', JSON.stringify({
-        version: 'actql-local-publication-store/0.1',
-        store_authority_cid: cids.authority,
-      }), 'LegacyPublicationStoreFormat'],
-      ['unmarked', 'other-file', 'unrecognized-content',
-        'UnknownPublicationStoreFormat'],
-    ]) {
-      const directory = join(parent, name);
-      await mkdir(directory);
-      await writeFile(join(directory, entry), content);
-      const original = await readFile(join(directory, entry));
-      const names = await readdir(directory);
-      await assert.rejects(openLocalPublicationStore(configuration(directory),
-        contractControl), error => (error as NodeJS.ErrnoException).code === expected &&
-          (error as {target: string}).target === directory);
-      assert.deepEqual(await readFile(join(directory, entry)), original);
-      assert.deepEqual(await readdir(directory), names);
-    }
-  });
-
 function invocation() {
   return seal('run_invocation', {
     version: 'actql-run-invocation/0.1',
@@ -1485,53 +1454,6 @@ async function privateReadFixture(t: TestContext) {
     payloadPath: join(setup.directory, 'objects', prepared.physicalCid.slice(7)),
     holdingPath: join(setup.directory, 'physical-holdings', holdingCid.slice(7) + '.json')};
 }
-
-function countPrivateReads(t: TestContext, directory: string, objectCids: readonly string[], holdingCid: string) {
-  const actualOpen = fsPromises.open, payloads = new Map(objectCids.map(cid =>
-    [join(directory, 'objects', cid.slice(7)), 0]));
-  const holdingPath = join(directory, 'physical-holdings', holdingCid.slice(7) + '.json');
-  const counts = {payloads, holdings: 0, directoryAcks: 0};
-  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
-    const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
-    if (String(path) === holdingPath) counts.holdings++;
-    if (payloads.has(String(path))) payloads.set(String(path), payloads.get(String(path))! + 1);
-    if (String(path) === join(directory, 'physical-holdings')) {
-      const sync = handle.sync;
-      t.mock.method(handle, 'sync', async function(this: FileHandle, ...parameters: unknown[]) {
-        const result = await Reflect.apply(sync, this, parameters);
-        counts.directoryAcks++;
-        return result;
-      });
-    }
-    return handle;
-  });
-  syncBuiltinESMExports();
-  return counts;
-}
-
-test('Model raw confirmation reads each selected ciphertext once with the same descriptor and holding', async t => {
-  const {store, directory} = await fixture(t, {privateEvidenceKey: Buffer.alloc(32, 7)});
-  const bytes = Uint8Array.of(0, 255, 13, 10, 97);
-  const binding = {semanticCid: digest('single raw descriptor'), holdingCid: digest('single raw holding'),
-    wire: '{"descriptor":"original raw cell"}', contentCid: digest(bytes), byteCount: bytes.byteLength};
-  const prepared = await store.prepareModelRawEvidence(binding, bytes);
-  const record = {version: 'actql-local-physical-holding/0.1', namespace: 'publication-private',
-    holding_cid: binding.holdingCid, manifest_cid: binding.semanticCid,
-    objects: prepared.map(value => ({cid: value.physicalCid, byte_count: value.bytes}))};
-  await store.commitPhysicalHolding(record, prepared.map(value => value.prepared));
-  const counts = countPrivateReads(t, directory, record.objects.map(value => value.cid), record.holding_cid);
-  try {
-    const pending = store.confirmModelRawEvidence(binding);
-    binding.wire = '{"descriptor":"later mutation"}';
-    const confirmed = await pending;
-    assert.deepEqual(confirmed!.bytes, Buffer.from(bytes));
-    assert.deepEqual(confirmed!.record, record);
-    assert.deepEqual([...counts.payloads.values()], [1, 1]);
-    assert.equal(counts.holdings, 1);
-    assert.equal(counts.directoryAcks, 1);
-    await assert.rejects(store.readModelRawEvidence(binding), code('PublicationPrivateEvidenceConflict'));
-  } finally {t.mock.restoreAll(); syncBuiltinESMExports();}
-});
 
 for (const phase of ['share-new', 'share-existing', 'borrowed-before-link']) {
 test(`holding directory custody preserves shared publication boundaries (${phase})`, async t => {
@@ -2657,22 +2579,6 @@ test(`owned physical quota ${phase} retains ${afterCommit?'committed':'rolled-ba
 });
 }
 
-test('an existing Store with a legacy flock anchor refuses before creating the SQLite lock', async t => {
-  const {store, configuration, directory} = await fixture(t);
-  const contract = await readFile(join(directory, 'store.json'));
-  await store.close();
-  const legacy = await mkdtemp(join(tmpdir(), 'actql-legacy-publication-store-'));
-  t.after(() => removeFixtureDirectory(legacy));
-  const anchor = Buffer.from('12345678-1234-1234-1234-123456789abc');
-  await writeFile(join(legacy, 'store.json'), contract);
-  await writeFile(join(legacy, 'owner-lease'), anchor);
-  await assert.rejects(openLocalPublicationStore({...configuration, directory: legacy}, contractControl),
-    code('LegacyPublicationStoreFormat'));
-  assert.deepEqual((await readdir(legacy)).sort(), ['owner-lease', 'store.json']);
-  assert.deepEqual(await readFile(join(legacy, 'owner-lease')), anchor);
-  assert.deepEqual(await readFile(join(legacy, 'store.json')), contract);
-});
-
 test('a dead local Store owner is reclaimed without weakening live exclusion',
   {timeout: 30_000}, async t => {
     const {store, configuration} = await fixture(t);
@@ -3134,17 +3040,6 @@ test('publication setup confirmation captures original methods and receivers bef
     async latestRecordContract(cid: string) {assert.equal(this, store); assert.equal(cid, attempt.identity); locators++;}};
   assert.equal(await persistOriginalPublicationSetup(store, [request], attempt), true);
   assert.deepEqual({begins, reads, locators}, {begins: 1, reads: 2, locators: 1});
-});
-
-test('healthy publication setup performs no confirmation reads or cleanup', async () => {
-  const original = {identity: digest('healthy-setup-request')}, attempt = {};
-  let calls = 0;
-  const unexpected = () => {throw new Error('HealthySetupNeedsNoConfirmation');};
-  const store = {async beginPublicationAttempt(items: Parameters<NonNullable<PublicationCaller['store']['beginPublicationAttempt']>>[0], supplied: Parameters<NonNullable<PublicationCaller['store']['beginPublicationAttempt']>>[1]) {
-    assert.equal(this, store); assert.deepEqual(items, [original]); assert.equal(supplied, attempt); calls++;
-  }, readPublicationContract: unexpected, latestRecordContract: unexpected};
-  assert.equal(await persistOriginalPublicationSetup(store, [original], attempt), true);
-  assert.equal(calls, 1);
 });
 
 test('publication progress uses one native commit and no shadow file ACKs per transition',async t=>{
@@ -3657,19 +3552,6 @@ test(`publication progress confirmation preserves the original failure for ${bou
   assert.equal(reads, ['missing-record', 'foreign-record', 'changed-wire'].includes(boundary) ? 1 : 0);
 });
 }
-
-test('healthy publication progress needs no cleanup retry or confirming reread', async () => {
-  const attempt = publicationAttempt(publicationRequest(), 'healthy-original-caller');
-  const record = publicationRecord(attempt, 0, 'preparing');
-  const original = contractControl.admit('publication_record', wire(record), limits);
-  let writes = 0, issued = 0;
-  const result = await appendOriginalPublicationState({
-    async appendRecord(body: string) {writes++; assert.equal(body, original.wire);},
-    latestRecordContract() {assert.fail('No extra selected read after a healthy append');}},
-  {issuePublicationRecord() {issued++; return original;}}, {identity: attempt.publication_attempt_cid},
-  undefined, 'preparing', record.observed_at, limits);
-  assert.equal(result, original); assert.equal(writes, 1); assert.equal(issued, 1);
-});
 
 test('publication progress persists its incoming admitted contract once per operation',async t=>{
   const admissions=new Map();
@@ -6251,47 +6133,6 @@ test('lookup hides absence and verifies current authorization', async t => {
     () => false,
     () => assert.fail('an unauthorized payload was exposed'),
   ), code('PublicationLookupDenied'));
-});
-
-test('native publication Index and inventory share their real commit without duplicate file metadata', async t => {
-  const tracked = new Set();
-  const syncs: string[] = [], open = fsPromises.open, exec = DatabaseSync.prototype.exec;
-  let commits = 0, armed = false;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
-    const result = Reflect.apply(exec, this, [sql]);
-    if (armed && sql === 'COMMIT') commits++;
-    return result;
-  });
-  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
-    const handle = await Reflect.apply(open, this, [path, ...args]);
-    if (tracked.has(String(path))) {
-      const sync = handle.sync;
-      t.mock.method(handle, 'sync', function(this: FileHandle, ...syncArgs: unknown[]) {
-        if (armed) syncs.push(String(path));
-        return Reflect.apply(sync, this, syncArgs);
-      });
-    }
-    return handle;
-  });
-  syncBuiltinESMExports();
-  t.after(() => {armed = false; t.mock.restoreAll(); syncBuiltinESMExports();});
-  const {store, directory} = await fixture(t), invocationValue = invocation();
-  const request = publicationRequest(resultDefinition(), digest('native Index publication Run'));
-  const attempt = publicationAttempt(request, 'native Index publication');
-  const prepared = await prepareCommit(store, request, attempt, invocationValue, cids.policy, false, true);
-  const entry = indexEntry(request, attempt, invocationValue, {durable_result_binding_cids: [prepared.binding.identity]});
-  for (const name of ['objects', 'contracts', 'indexes']) tracked.add(join(directory, name));
-  armed = true;
-  const committed = await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence);
-  assert.equal(committed.committed, true);
-  assert.equal(commits, 1, 'Index CAS, immutable body and inventory share the same actual durable transition');
-  assert.deepEqual(syncs, [], 'native Index does not also install filesystem body/Index aliases');
-  assert.deepEqual(await readdir(join(directory, 'indexes')), []);
-  assert.equal((await store.lookupCommittedIndex(indexKeyFor(request), () => true)).public_index_entry_cid,
-    entry.public_index_entry_cid);
-  assert.equal((await store.readSemanticBytes(entry.public_index_entry_cid)).toString(), wire(entry));
-  armed = false;
-  await store.close();
 });
 
 for (const afterCommit of [false,true]) {

@@ -26,6 +26,8 @@ pub fn original_token(RowInput, @decode_core.Cursor) -> BytesView?
 
 pub fn page_keys(Page) -> ArrayView[String]
 
+pub fn page_read_positive_limits(FixedArray[Double]) -> Array[Int32]?
+
 pub fn[B] public_failure(ListSpec[B], ListIssue, String) -> (String, ListIssue)
 
 pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?) -> Result[Page, ListIssue]
@@ -37,6 +39,10 @@ pub fn row_count(Page) -> Int32
 pub fn rows_wire(Page, ArrayView[String], Int32, Int32, Int32) -> Result[String, ListIssue]
 
 pub fn[B] schema_wire(ListSpec[B], Int32, Int32, Int32) -> Result[String, ListIssue]
+
+pub fn select_columns(ArrayView[String], ArrayView[String]) -> Result[Array[(String, Int32)], ListIssue]
+
+pub fn start_page_read(PageReadLimits) -> Result[PageRead, PageReadIssue]
 
 // Errors
 
@@ -100,6 +106,34 @@ pub struct Page {
 pub struct PageInput {
   root : @decode_core.ObjectView
   // private fields
+}
+
+pub struct PageRead {
+  // private fields
+}
+pub fn[Page, Issue] PageRead::consume_http_page(Self, Int32, Int32, Bool, () -> Double, (Int32) -> Result[Page, Issue], (Page) -> (Int32, ArrayView[String], String?), (Page) -> Result[String, Issue]) -> Result[(String, Int32, Bool), PageReadResponseIssue[Issue]]
+pub fn PageRead::request(Self, Int32, Int32) -> Result[(Int32, String?), PageReadIssue]
+
+pub(all) enum PageReadIssue {
+  InvalidBounds
+  PageLimit
+  RequestLimit
+  RowLimit
+  DuplicateKey
+  RepeatedCursor
+  RejectedResponse
+}
+
+pub(all) struct PageReadLimits {
+  max_pages : Int32
+  max_requests : Int32
+  max_rows : Int32
+  page_size : Int32
+}
+
+pub(all) enum PageReadResponseIssue[Issue] {
+  Read(PageReadIssue)
+  Codec(Issue)
 }
 
 pub(all) struct RequestSpec {

@@ -495,6 +495,33 @@ test "private head and selected Result match the live commit and preserve issued
     is Err(CommittedPublicationWire),
   )
   assert_eq(existing.val, rows.length() - 1)
+  let writes = Ref(0)
+  let staged : Map[(String, String), Bytes] = Map([])
+  let acknowledged = plan.commit(
+    issue => issue,
+    index_conflict,
+    stage => {
+      writes.val += 1
+      stage(
+        (namespace_name, key, body) => {
+          let selected = (namespace_name, key)
+          guard !staged.contains(selected) else {
+            return Err(CommittedPublicationOriginal)
+          }
+          staged[selected] = body
+          Ok(true)
+        },
+        (_, _, _) => abort("a new publication has no retained originals"),
+      ).unwrap()
+      Committed(CommitReported)
+    },
+    _ => {
+      abort("an acknowledged publication must not borrow a confirmation Read")
+    },
+  )
+  assert_true(acknowledged is Ok(CommitReported))
+  assert_eq(writes.val, 1)
+  assert_eq(staged, rows)
   for missing_result in [false, true] {
     let acknowledgement = plan.commit(
       issue => issue,
