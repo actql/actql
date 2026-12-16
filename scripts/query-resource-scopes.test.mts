@@ -21,13 +21,16 @@ function run(c: Example) {
   const fail = (issue: string) => ({...state, issue});
   if (c.missing_root_evidence) return fail('Unsupported');
   if (c.physical_stop) return fail('PhysicalBudget');
-  if ((c.mode==='local'||c.same_fragment) && scan.length>(c.local_rows??2)) return fail('LocalRows');
-  // This fixture fixes validation scan order, not logical total-order evidence.
-  for (const row of scan) {
-    if (Object.keys(row).sort().join(',')!=='amount,id' ||
-      Object.values(row).some(v=>typeof v!=='number'||!Number.isFinite(v)||Object.is(v,-0)))
-      return fail('SourceAdmission');
-    if (bytes(row)>c.bytes) return fail('ValueBytes');
+  const fullInput = c.mode === 'local' || c.same_fragment;
+  if (fullInput) {
+    if (scan.length > (c.local_rows ?? 2)) return fail('LocalRows');
+    for (const row of scan) {
+      if (Object.keys(row).sort().join(',') !== 'amount,id' ||
+          Object.values(row).some(v => typeof v !== 'number' || !Number.isFinite(v) || Object.is(v, -0))) {
+        return fail('SourceAdmission');
+      }
+      if (bytes(row) > c.bytes) return fail('ValueBytes');
+    }
   }
   const output=[];
   for (const row of scan) {
@@ -35,7 +38,11 @@ function run(c: Example) {
     const predicate=row.id>threshold;
     // Exact typed-wire sizes of the demanded scalar roots, independent of SQL representation.
     if ([row.id,threshold,predicate].some(v=>bytes(v)>c.bytes)) return fail('ValueBytes');
-    if (predicate) output.push({id:row.id});
+    if (predicate) {
+      const projected = {id: row.id};
+      if (bytes(projected) > c.bytes) return fail('ValueBytes');
+      output.push(projected);
+    }
   }
   if (output.length>c.rows) return fail('OutputRows');
   state.captured=true;state.output=output;

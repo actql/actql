@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
@@ -60,6 +61,7 @@ function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
   // Real pinned SDK/request/fixed transport and raw backing, Core owners and
   // persistence/receipt doubles. Not public admission or same-Ledger funding.
   const moon: Partial<Input['moon']> = {
+    clientProgramOwnNodeModelRawResponse,
     clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
     clientProgramModelStructuredRequestPlan(selected, actual, bytes, tokens, cost,
       duration, profile, installation, start, decodeSaved) {
@@ -434,6 +436,37 @@ test('explicit raw reconciliation reuses the original call without rewriting Unk
   await release(f);
   await assert.rejects(f.port.reconcileRaw(call),
     {message: 'OriginalRawReconciliationUnavailable'});
+});
+
+test('registered SDK save rejection without a reason becomes Unknown and can be reconciled without resending', async () => {
+  const receipt = {nominal: Symbol('reconfirmed original raw double')};
+  let originalCall: unknown;
+  let originalRaw: Raw | undefined;
+  const f = fixture({persistRaw(call, raw) {
+    if (originalCall === undefined) {
+      originalCall = call;
+      originalRaw = raw;
+      return Promise.reject();
+    }
+    assert.strictEqual(call, originalCall);
+    assert.strictEqual(raw, originalRaw);
+    return Promise.resolve({receipt, bytes: raw.body});
+  }});
+  const {_1: plan} = await planOf(f);
+  assert.ok(plan);
+  const call = plan.start(f.entry);
+  assert.ok(call);
+  await until(() => call.poll(), value => value.kind === 'unknown');
+  assert.equal(f.port.rawFailure(), undefined);
+  assert.equal(f.state.saves, 1);
+  const reconciliation = f.port.reconcileRaw(call);
+  assert.strictEqual(f.port.reconcileRaw(call), reconciliation);
+  assert.strictEqual((await reconciliation).receipt, receipt);
+  assert.equal(call.poll().kind, 'unknown');
+  assert.equal(plan.start(f.entry), undefined);
+  assert.equal(f.state.saves, 2);
+  assert.equal(f.state.calls, 1);
+  await release(f);
 });
 
 test('failed explicit raw reconciliation retains Unknown and cleanup responsibility without automatic retry', async () => {

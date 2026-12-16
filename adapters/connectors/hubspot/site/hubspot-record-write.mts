@@ -4,15 +4,14 @@ import {ownInvocationContext, ownInvocationAuthorization, invocationBindingsMatc
   invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {observeHubSpotAccount, HUBSPOT_ACCOUNT_DETAILS_OPERATION} from './hubspot-account-read.mjs';
+import type {HubSpotAccountRuntime} from './hubspot-account-read.mjs';
 import {HUBSPOT_PROPERTIES_READ_OPERATION} from './hubspot-object-read.mjs';
 import type {HubSpotInvocation, HubSpotObservationCause, HubSpotResourceCall, HubSpotResourceInput, HubSpotResponse}
   from './hubspot-account-read.mjs';
 
-type Native = Readonly<{
+type Native = HubSpotAccountRuntime & Readonly<{
   hubspotProjectProperties(bytes: Uint8Array, originalObjectType: string, maxBytes: number, maxNodes: number,
     maxDepth: number, maxProperties: number, maxNameUnits: number): unknown;
-  hubspotRecheckAccountIdentityJson(bytes: Uint8Array, originalPortalId: string, maxBytes: number, maxNodes: number,
-    maxDepth: number): string;
   hubspotRecordBatchBody(request: unknown): string;
   hubspotRecordBatchObjectType(request: unknown): string;
   hubspotRecordBatchEndpoint(request: unknown): string;
@@ -38,7 +37,8 @@ const positive = (value: number) => Number.isSafeInteger(value) && value > 0 && 
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
 const segment = (value: string) => encodeURIComponent(value).replace(/[!'()*]/gu,
   unit => `%${unit.charCodeAt(0).toString(16).toUpperCase()}`);
-const exports = ['hubspotProjectProperties', 'hubspotRecheckAccountIdentityJson',
+const exports = ['hubspotProjectProperties', 'hubspotProjectBoundAccountIdentity',
+  'hubspotValidateAccountObservation', 'hubspotRunAccountObservation',
   'hubspotRecordBatchBody', 'hubspotRecordBatchObjectType', 'hubspotRecordBatchEndpoint',
   'hubspotRecordBatchCount', 'hubspotRecheckRecordBatch'] as const;
 const limitFields = ['maxResponseBytes', 'maxRequestBytes', 'maxNodes', 'maxDepth',

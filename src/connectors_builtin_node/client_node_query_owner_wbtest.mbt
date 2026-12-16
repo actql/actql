@@ -12,6 +12,33 @@ extern "js" fn query_fixture_async_bool(
 ) -> @js_async.Promise[Bool] = "value => Promise.resolve(value)"
 
 ///|
+async test "retained attach checks the original authority before opening a query workspace" {
+  let operation = query_fixture_value()
+  let calls = []
+  let result = @node_journal.await_value(
+    () => {
+      client_run_node_query_attach(operation, true, {
+        check_abort: () => calls.push("check abort"),
+        authorize: original => {
+          calls.push("authorize original")
+          guard original is Some(value) && physical_equal(operation, value) else {
+            panic()
+          }
+          query_fixture_async_bool(false)
+        },
+        begin: () => panic(),
+        close: _ => panic(),
+        attach: _ => panic(),
+      })
+    },
+    cause => cause,
+    @node_journal.coded_error("unexpected attach outcome"),
+  )
+  guard result is Err(_) else { fail("expected retained attach refusal") }
+  assert_eq(calls, ["check abort", "authorize original"])
+}
+
+///|
 async test "query status releases readers in reverse order after retaining the original failure" {
   let calls = []
   let state = client_own_node_query_status(
@@ -107,7 +134,9 @@ async test "cold query debug admits one reopen and releases the original before 
 test "query metadata checks the selected generation before reusing the same object" {
   let owner = client_own_node_query_metadata()
   let checks = Ref(0)
-  let generation = () => {
+  let original_points = Ref(false)
+  let generation = points => {
+    original_points.val = physical_equal(points, owner.points)
     checks.val += 1
     false
   }
@@ -122,6 +151,7 @@ test "query metadata checks the selected generation before reusing the same obje
     client_node_query_metadata_current(owner, () => true, generation),
   )
   assert_eq(checks.val, 1)
+  assert_true(original_points.val)
   let measured : Array[String] = []
   let extent = client_node_query_explanation_extent(
     "aé",

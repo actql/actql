@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 // Actual pinned SDK with synthetic fetch, explicit Common/Plan/Entry/raw
 // doubles. No installed native capability, funded startup or Provider traffic.
 import test from 'node:test';
@@ -37,6 +38,7 @@ function fixture(change: {signal?: AbortSignal; probability?: unknown} = {}) {
   const counts = {children: 0, steps: 0, emitterRetires: 0, viewRetires: 0, plans: 0, sends: 0, saves: 0};
   const body = '{"answers":{"q0000000000":{"type":"noul","noul":0.25}}}';
   const moon: Runtime = {
+    clientProgramOwnNodeModelRawResponse,
     clientProgramModelResponseProfileTransportMatches:()=>true,
     clientProgramStartNativeDecisionProjection(p, r, ...limits) {
       assert.equal(p, provider); assert.equal(r, request);

@@ -1,11 +1,10 @@
 ///|
-test "native declared capacity includes both batches and every retained evidence document" {
+test "native declared capacity includes the result batch and every retained evidence document" {
   let limits : NativeHostLimits = {
     physical: { max_rows: 1, max_cells: 1, max_nodes: 1, max_text_bytes: 1, },
     metadata_work: 1,
     measurement: { max_work: 1, max_bytes: 1, max_nodes: 1, max_depth: 1, },
     completion: {
-      demand: { max_work: 1, max_bytes: 1, max_nodes: 1, max_depth: 1, },
       receipts: {
         max_columns: 1,
         max_order_work: 1,
@@ -39,20 +38,20 @@ test "native declared capacity includes both batches and every retained evidence
     },
   }
   let capacity = native_capacity(limits).unwrap()
-  // Thirteen retained structural allowances and nine text/wire allowances;
-  // fifteen temporary structural allowances and five temporary text allowances.
+  // Ten retained structural allowances and eight text/wire allowances;
+  // thirteen temporary structural allowances and four temporary text allowances.
   // Both also cover the same retained identity's H2/R2/W5=88 metadata bytes.
-  assert_eq(capacity.retained_bytes, 3488L)
-  assert_eq(capacity.execution_bytes, 3968L)
+  assert_eq(capacity.retained_bytes, 2712L)
+  assert_eq(capacity.execution_bytes, 3448L)
   let wider = native_capacity({
     ..limits,
     physical: { ..limits.physical, max_nodes: 2, },
   }).unwrap()
-  assert_eq(wider.retained_bytes, 4000L)
-  assert_eq(wider.execution_bytes, 3968L)
+  assert_eq(wider.retained_bytes, 2968L)
+  assert_eq(wider.execution_bytes, 3448L)
   let stream = retained_native_capacity(limits).unwrap()
   assert_eq(stream.retained_bytes, 2432L)
-  assert_eq(stream.execution_bytes, 5024L)
+  assert_eq(stream.execution_bytes, 3728L)
   let stream_wider = retained_native_capacity({
     ..limits,
     physical: { ..limits.physical, max_nodes: 1000000, max_rows: 1000000, },
@@ -60,7 +59,7 @@ test "native declared capacity includes both batches and every retained evidence
     output_rows: 1000000,
   }).unwrap()
   assert_eq(stream_wider.retained_bytes, stream.retained_bytes)
-  assert_eq(stream_wider.execution_bytes, 5320L)
+  assert_eq(stream_wider.execution_bytes, 5064L)
   let still_wider = retained_native_capacity({
     ..limits,
     physical: { ..limits.physical, max_nodes: 2000000, max_rows: 2000000, },

@@ -52,7 +52,7 @@ test('acquisition fixture retains its independently pinned identity', () => {
   const {evidence_bundle_cid: expected, ...body} = sourceEnvironment;
   assert.equal(machineCid(body), expected);
   assert.equal(expected,
-    'sha256:568fd3a3c1f9fcca36ebe0e5471efa2dc09c6d07ef75f7d54833f82426aa1447');
+    'sha256:b02d666b47279c7b0e76ed467f8b0e708dd3887878ba515264018876c5f44009');
 });
 
 const accountConfiguration = (outcome, operation, accountId) =>

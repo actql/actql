@@ -89,17 +89,3 @@ pub fn client_node_replay_retained_run(
   })
   owner.retain(key, promise, _ => ())
 }
-
-///|
-#export_name("clientNodeReconcileRecordedEffect")
-pub fn client_node_reconcile_recorded_effect(
-  owner : ClientNodeRunRequestFlights,
-  key : String,
-  reconcile : () -> NodeRunRequestPromise,
-  register : (NodeRunRequestPromise) -> Unit,
-) -> NodeRunRequestPromise {
-  match owner.flights.get(key) {
-    Some(active) => active
-    None => owner.retain(key, reconcile(), register)
-  }
-}

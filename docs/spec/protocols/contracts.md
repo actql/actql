@@ -170,12 +170,10 @@ or a caller's assertions about features.
 
 The acquisition issuer verifies the actual source schema against the checked
 Carrier contract and verifies each used capability against the selected
-member. Static capability membership is not completion evidence. For the
-DuckDB native two-receipt profile, the retained exact native observation
-proves the checked full-input validation and native result belong to the
-same completed acquisition. Its admitted two-receipt contract includes the
-acquisition and process-evidence dependencies. Schema and capability CIDs do
-not replace current read authorization, complete acquisition, or ordering
+member. Static capability membership is not completion evidence. The common
+process-evidence profile binds the actual received row sequence and selected
+output to the same completed acquisition. Schema and capability CIDs do not
+replace current read authorization, complete acquisition, or ordering
 observations. No second row traversal or payload hash is required.
 
 

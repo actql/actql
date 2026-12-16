@@ -20,7 +20,7 @@ import {
 // Values
 pub fn accept(@adapter.NativeReceiving, @adapter.NativeReceiptPort, Int32, String) -> Bool
 
-pub fn begin(@adapter.NativeReceiving, Int32, String) -> @adapter.NativeReceiptPort
+pub fn begin(@adapter.NativeReceiving, String) -> @adapter.NativeReceiptPort
 
 pub fn broad_accept(BroadFixture, Int32, String) -> Bool
 
@@ -47,8 +47,6 @@ pub fn cancel(@adapter.NativeReceiving) -> Unit
 pub fn create() -> @adapter.NativeReceiving
 
 pub fn create_guarded(Int32, Int32, Int32) -> @adapter.NativeReceiving
-
-pub fn demand_usage(@adapter.NativeReceiving) -> String
 
 pub fn finish(@adapter.NativeReceiving, @adapter.NativeReceiptPort) -> Bool
 
@@ -96,7 +94,7 @@ pub fn issued_native_accept(IssuedNativeFixture, Int32, String) -> Bool
 
 pub fn issued_native_attempt(IssuedNativeFixture) -> @acquisition.DuckDBNativeAttempt
 
-pub fn issued_native_begin(IssuedNativeFixture, Bool, String) -> Bool
+pub fn issued_native_begin(IssuedNativeFixture, String) -> Bool
 
 pub fn issued_native_bind(IssuedNativeFixture, @acquisition.DuckDBNativeObservation, Int32) -> String
 
@@ -108,7 +106,7 @@ pub fn issued_native_configuration(IssuedNativeFixture) -> @host.NativeHostConfi
 
 pub fn issued_native_consume_output(IssuedNativeFixture, @execution_relation.CompletedOutput, Int32) -> String
 
-pub fn issued_native_create(String, String, String, String, String, String, String, String, Int32, (@acquisition.DuckDBNativeAttempt) -> Bool) -> IssuedNativeFixture
+pub fn issued_native_create(String, String, String, String, String, String, String, Int32, (@acquisition.DuckDBNativeAttempt) -> Bool) -> IssuedNativeFixture
 
 pub fn issued_native_document(IssuedNativeFixture) -> String
 
@@ -312,7 +310,7 @@ pub fn strategy_fixture_consume(StrategyFixture, Int32, String) -> String
 
 pub fn strategy_fixture_costed_dispatch(StrategyFixture, Int64) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
+pub fn strategy_fixture_create(String, String, String, String, String, String, String, String) -> StrategyFixture
 
 pub fn strategy_fixture_dispatch(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
@@ -326,7 +324,7 @@ pub fn strategy_fixture_graph(StrategyFixture) -> @physical_strategy.CheckedDAG
 
 pub fn strategy_fixture_history_placement(StrategyFixture, Int32) -> String
 
-pub fn strategy_fixture_join_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
+pub fn strategy_fixture_join_create(String, String, String, String, String, String, String, String) -> StrategyFixture
 
 pub fn strategy_fixture_ledger(StrategyFixture) -> @physical_resources.Ledger
 
@@ -382,7 +380,7 @@ pub fn strategy_fixture_module_subset(StrategyFixture, Int32) -> @connectors_bui
 
 pub fn strategy_fixture_next(StrategyFixture) -> Int32
 
-pub fn strategy_fixture_numeric_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
+pub fn strategy_fixture_numeric_create(String, String, String, String, String, String, String, String) -> StrategyFixture
 
 pub fn strategy_fixture_open(StrategyFixture, @execution_query.CapturedInputSource) -> Bool
 
@@ -418,49 +416,49 @@ pub fn strategy_fixture_retained_row_limit(@actql/actql/connectors/local/driver.
 
 pub fn strategy_fixture_run(StrategyFixture) -> @physical_strategy_host.CapturedDAG
 
-pub fn strategy_fixture_sga_components_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
+pub fn strategy_fixture_sga_components_create(String, String, String, String, String, String, String, String) -> StrategyFixture
 
-pub fn strategy_fixture_sga_components_sized_create(String, String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
+pub fn strategy_fixture_sga_components_sized_create(String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
 
 pub fn strategy_fixture_sga_construction_limit_failure(@actql/actql/connectors/local/driver.LocalDispatchIssue) -> Bool
 
 pub fn strategy_fixture_sga_consumer_filter_arithmetic(@actql/actql/connectors/local/driver.LocalDispatchIssue) -> Bool
 
-pub fn strategy_fixture_sga_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
+pub fn strategy_fixture_sga_create(String, String, String, String, String, String, String, String) -> StrategyFixture
 
-pub fn strategy_fixture_sga_derived_create(String, String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
+pub fn strategy_fixture_sga_derived_create(String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
 
-pub fn strategy_fixture_sga_reach_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
+pub fn strategy_fixture_sga_reach_create(String, String, String, String, String, String, String, String) -> StrategyFixture
 
-pub fn strategy_fixture_sga_reach_sized_create(String, String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
+pub fn strategy_fixture_sga_reach_sized_create(String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
 
 pub fn strategy_fixture_sga_retained_node_limit(StrategyFixture, Int32) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
 pub fn strategy_fixture_sga_retained_subset(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_sga_shortest_sized_create(String, String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
+pub fn strategy_fixture_sga_shortest_sized_create(String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
 
-pub fn strategy_fixture_sga_sized_create(String, String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
+pub fn strategy_fixture_sga_sized_create(String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
 
 pub fn strategy_fixture_sga_subset(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_sga_traverse_paths_sized_create(String, String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
+pub fn strategy_fixture_sga_traverse_paths_sized_create(String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
 
-pub fn strategy_fixture_sga_traverse_sized_create(String, String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
+pub fn strategy_fixture_sga_traverse_sized_create(String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
 
 pub fn strategy_fixture_source_free_retained_subset(@run_publication_host.PreparedClientProgram, String, String, String, Int32, Int32) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
 pub fn strategy_fixture_task_step_count(StrategyFixture, Int32) -> Int32?
 
-pub fn strategy_fixture_tea_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
+pub fn strategy_fixture_tea_create(String, String, String, String, String, String, String, String) -> StrategyFixture
 
 pub fn strategy_fixture_tea_retained_subset(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_tea_sequence_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
+pub fn strategy_fixture_tea_sequence_create(String, String, String, String, String, String, String, String) -> StrategyFixture
 
 pub fn strategy_fixture_tea_subset(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_two_resources_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
+pub fn strategy_fixture_two_resources_create(String, String, String, String, String, String, String, String) -> StrategyFixture
 
 pub fn strategy_fixture_two_resources_dispatch(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
@@ -468,11 +466,11 @@ pub fn strategy_fixture_usage(StrategyFixture, Int32) -> Int64
 
 pub fn strategy_fixture_veca_consumer_filter_arithmetic(@actql/actql/connectors/local/driver.LocalDispatchIssue) -> Bool
 
-pub fn strategy_fixture_veca_create(String, String, String, String, String, String, String, String, String, String) -> StrategyFixture
+pub fn strategy_fixture_veca_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
 
 pub fn strategy_fixture_veca_retained_subset(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_veca_scored_create(String, String, String, String, String, String, String, String, String, String, Int32) -> StrategyFixture
+pub fn strategy_fixture_veca_scored_create(String, String, String, String, String, String, String, String, String, Int32) -> StrategyFixture
 
 pub fn strategy_fixture_veca_subset(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 

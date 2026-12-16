@@ -177,7 +177,6 @@ pub(all) struct NativeRemoteApplicationFiles {
   fragment : String
   query : String
   evidence : String
-  two_receipt : String
 }
 
 ///|
@@ -300,22 +299,17 @@ fn load_native_remote_application_internal(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let two_receipt = match
-    read_application_file(root, files.two_receipt, max_file_bytes, false) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   Ok(
     match data {
       None =>
         @application.prepare_application(
           program, environment, environment_cid, parameters, registry, values, fragment,
-          query, evidence, two_receipt, database_schema, table,
+          query, evidence, database_schema, table,
         )
       Some(profile) =>
         @application.prepare_application_with_data(
           program, environment, environment_cid, parameters, registry, values, fragment,
-          query, evidence, two_receipt, database_schema, table, profile,
+          query, evidence, database_schema, table, profile,
         )
     },
   ) catch {

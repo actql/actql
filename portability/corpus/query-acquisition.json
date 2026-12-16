@@ -16,7 +16,8 @@
   "cases": [
     {"id": "native", "strategy": "native", "received_rows": 2, "received_fields": ["id"], "outcome": "complete"},
     {"id": "broad", "strategy": "broad", "received_rows": 3, "received_fields": ["amount", "id", "status"], "outcome": "complete"},
-    {"id": "native-invalid-unused-field", "strategy": "native", "mutation": "invalid_unused", "outcome": "SourceAdmission"},
+    {"id": "native-invalid-discarded-field", "strategy": "native", "mutation": "invalid_unused", "outcome": "complete", "retained_observation": true},
+    {"id": "native-invalid-returned-field", "strategy": "native", "mutation": "invalid_returned", "outcome": "SourceAdmission"},
     {"id": "broad-invalid-unused-field", "strategy": "broad", "mutation": "invalid_unused", "outcome": "SourceAdmission"},
     {"id": "native-demanded-division", "strategy": "native", "mutation": "division_by_zero", "outcome": "ExpressionFailure"},
     {"id": "broad-demanded-division", "strategy": "broad", "mutation": "division_by_zero", "outcome": "ExpressionFailure"},

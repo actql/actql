@@ -284,7 +284,6 @@ type CaptureRun = Readonly<{identity: unknown; wire: string}>;
 type CaptureRunInput = Readonly<{identity?: unknown; wire?: unknown}> | null | undefined;
 type CaptureInodeField = 'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs';
 type CaptureCustodyObservation = Readonly<{wire: string; state: Pick<BigIntStats, CaptureInodeField>}>;
-type CaptureCustodyPage = Readonly<{after?: string; limit?: number}>;
 type RetireCaptureHolding = ReturnType<typeof createPhysicalHoldingLifecycle>['retirePhysicalHolding'];
 type CaptureCustodyCleanupFailure = PublicationStoreError & {
   cleanupPending: boolean;
@@ -402,37 +401,6 @@ export function createEffectCaptureCustodyRecords<Run extends CaptureRun>(
       lastConfirmedEffectCaptureCustody = {wire, state};
     });
   };
-  const listEffectCaptureCustodies = async ({after = '', limit = 100}: CaptureCustodyPage = {}) => {
-    active();
-    if (typeof after !== 'string' || after !== '' && !cidPattern.test(after) ||
-        !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
-      fail('InvalidEffectCaptureCustodyPage');
-    }
-    const names = await readdir(captureCustodyDirectory);
-    if (names.some(name => !/^[0-9a-f]{64}\.json$/u.test(name))) {
-      fail('InvalidEffectCaptureCustody');
-    }
-    const selected = names.sort().filter(name =>
-      `sha256:${name.slice(0, -5)}` > after).slice(0, limit);
-    const result: Run[] = [];
-    for (const name of selected) {
-      let value: unknown;
-      try {
-        value = JSON.parse((await readBounded(resolve(captureCustodyDirectory,
-          name), Math.min(configuration.maxObjectBytes, 16 * 1024 * 1024)))
-          .toString('utf8'));
-      } catch (error) {
-        if ((error as CodedCause)?.code === 'ENOENT') continue;
-        fail('InvalidEffectCaptureCustody', error);
-      }
-      const run = admitContract('run_definition', (value as {run_definition?: unknown}).run_definition);
-      if (`${cidHex(run.identity)}.json` !== name) {
-        fail('InvalidEffectCaptureCustody');
-      }
-      if (await readEffectCaptureCustodyOriginal(run) !== undefined) result.push(run);
-    }
-    return Object.freeze(result);
-  };
   const forgetEffectCaptureCustodyOriginal = async (run: Run) => {
     active();
     lastConfirmedEffectCaptureCustody = undefined;
@@ -473,7 +441,7 @@ export function createEffectCaptureCustodyRecords<Run extends CaptureRun>(
     return true;
   };
 
-  return {readEffectCaptureCustody, retainEffectCaptureCustody, listEffectCaptureCustodies,
+  return {readEffectCaptureCustody, retainEffectCaptureCustody,
     forgetEffectCaptureCustody, retireEffectCaptureCustody,
     clearEffectCaptureCustodyObservation() { lastConfirmedEffectCaptureCustody = undefined; }};
 }

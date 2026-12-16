@@ -585,7 +585,7 @@ test "retained Request intent refuses reentrant retention at its first current b
 test "retained Request intent continues native Effect Parameters Plan and retirement on one parent" {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
-    "sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60",
+    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

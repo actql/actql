@@ -36,7 +36,6 @@ function input(fixture: ReturnType<typeof retainedCase>) {
       report: {
         comparator: 'independent-obligation-assembly',
         caseId: fixture.id,
-        validationRows: fixture.cardinalities.source,
         stages: stages.map(([stage, rows], index) => ({
           stage,
           rows,

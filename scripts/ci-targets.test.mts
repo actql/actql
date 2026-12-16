@@ -1107,6 +1107,10 @@ test('documentation keeps required job names and real document checks without co
       }, {timeout: 100});
       assert.equal(enabled, ['select-targets', 'preflight', 'lint', 'spec', 'check'].includes(name), `${event}/${name}`);
     }
+    const anchorChecks = jobs.preflight.steps.filter(step =>
+      step.run === 'node scripts/check-client-mutation-anchors.mjs' &&
+      draftStepEnabled(step, selection.profile, event));
+    assert.equal(anchorChecks.length, event === 'pull_request' ? 1 : 0);
   }
   const enabled = (name: string) => jobs[name].steps.filter(step => draftStepEnabled(step, 'documentation'));
   for (const [name, requirements] of Object.entries({
@@ -1598,12 +1602,13 @@ test('Unrelated Draft cannot start product, packed, proof or backend jobs; final
   }
 });
 
-function draftStepEnabled(step: WorkflowStep, profile: string) {
+function draftStepEnabled(step: WorkflowStep, profile: string, event = 'pull_request') {
   if (!step.if) return true;
   const expression = step.if.replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
     .replace(/needs\.([a-z][a-z0-9-]*)/gu, (_, name) => `needs[${JSON.stringify(name)}]`);
-  return Function('needs', 'startsWith', `return (${expression});`)(
-    {'select-targets': {outputs: {profile}}}, (value: string, prefix: string) => value.startsWith(prefix));
+  return Function('needs', 'startsWith', 'github', `return (${expression});`)(
+    {'select-targets': {outputs: {profile}}}, (value: string, prefix: string) => value.startsWith(prefix),
+    {event_name: event});
 }
 test('Explorer components require original built assets and keep Draft preparation source-only', () => {
   const steps = jobs.lint.steps;

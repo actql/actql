@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {instantiate} from '../../_build/workers/modules/bridge.mjs';
 import {bindWorkersFiniteHost as bindOriginalWorkersFiniteHost} from './finite.mjs';
 
 // ABI-shape tests only. Real compilation/execution is in finite-runtime.test.mjs.
@@ -17,6 +18,9 @@ type FixtureHost = {
 // values. The negative controls intentionally pass invalid arguments.
 const bindWorkersFiniteHost = bindOriginalWorkersFiniteHost as unknown as
   (runtime: object, configuration: unknown) => FixtureHost;
+
+const {workersFiniteRunOwner, workersFiniteRememberPreparation, workersFiniteOpenOwnedRun,
+  workersFiniteStartOwnedRun, workersFiniteCheckUsage} = instantiate({hashSeed: 0});
 
 function fixture() {
   const bounds = {max_nodes: 10, max_text_bytes: 100, max_depth: 10, max_work: 1000};
@@ -45,7 +49,9 @@ function fixture() {
     .map(name => [`workersFinite${name}`, (...args: unknown[]) => {
       calls.push({name, args}); return ok({name});
     }]));
-  Object.assign(runtime, {workersFiniteTemplate: () => ({}), workersFiniteCompiledPlan: () => ({}),
+  Object.assign(runtime, {workersFiniteRunOwner, workersFiniteRememberPreparation,
+    workersFiniteOpenOwnedRun, workersFiniteStartOwnedRun, workersFiniteCheckUsage,
+    workersFiniteTemplate: () => ({}), workersFiniteCompiledPlan: () => ({}),
     strategyRemoteManagedOutputEvidenceKind: () => 'fixture-only',
     strategyHostAuthorizeActivation() {}, strategyHostRequireActivation() {},
     strategyPublicationContractIdentity: (definition: {identity?: string}) => definition.identity ?? 'original-run',

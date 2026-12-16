@@ -86,7 +86,7 @@ type FixtureMoon = typeof moonArtifact &
   clientProgramQueryRequirementSourceEvidenceFacts(requirement: unknown): unknown;
   clientProgramPrepareDuckDBSourceEvidenceContext(requirement: unknown): unknown;
   clientProgramPrepareDuckDBAcquisition(requirement: unknown, schema: string, table: string,
-    acquisition: string, evidence: string, receipts: string): unknown;
+    acquisition: string, evidence: string): unknown;
   clientProgramCapturedSourceMatches(prepared: unknown, source: unknown): boolean;
   clientProgramIdentifyCapturedSourceRelation(source: unknown): unknown;
   clientProgramCapturedSourceLogicalCid(identity: unknown): string;
@@ -136,7 +136,7 @@ type CapturePreparation = Pick<Parameters<typeof sourceFreeTaskPlan>[0],
   };
 type Budgets = {work: number; workspace: number};
 type IdRow = {id: number};
-type EvidenceBodies = [string, string, string];
+type EvidenceBodies = [string, string];
 type Captured = Awaited<ReturnType<typeof openCapturedRetained>>;
 type FixtureError = Error & {
   code?: string; execution: Execution; cleanupPending?: boolean;
@@ -433,7 +433,7 @@ async function retainedRun(document: string, use: FixtureUse, mode = 'success',
       ? 'adapters/host-node/fixtures/query-amount-environment.json'
       : 'packages/sdk/fixtures/values.environment.json'), 'utf8'));
     const evidenceBodies = captureRows ? await Promise.all(['actql-query-acquisition.json',
-      'actql-query-process-evidence.json', 'actql-query-two-receipt.json']
+      'actql-query-process-evidence.json']
       .map(name => readFile(join(root, 'spec/contracts', name), 'utf8'))) as EvidenceBodies : undefined;
     if (evidenceBodies !== undefined) {
       // The archived environment supplied one Native receipt capability for
@@ -442,7 +442,7 @@ async function retainedRun(document: string, use: FixtureUse, mode = 'success',
       const [capability] = body.connector_capabilities;
       assert.equal(capability.capability_contract_cids.length, 1);
       capability.capability_contract_cids = ['sha256:' + createHash('sha256')
-        .update(canonicalText(JSON.parse(evidenceBodies[2]))).digest('hex')];
+        .update(canonicalText(JSON.parse(evidenceBodies[1]))).digest('hex')];
     }
     if (evidenceBodies !== undefined || route.family === 'graph' || route.observeSchemaPreparation) {
       if (route.family === 'graph') Object.assign(body.host_policy_profile.capacity, {

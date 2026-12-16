@@ -27,13 +27,13 @@ pub fn query_record_document(
 ///|
 fn query_record_payload(
   requirement : QueryRequirement,
-  received : @execution.RowWireIdentity,
-  output : @execution.RowWireIdentity,
-  schema : @schema.Schema,
+  received : QueryReceiptMaterial,
+  output : QueryOutputIdentity,
+  count : Int32,
+  field_at : (Int32) -> String,
   limits : QueryMaterialLimits,
   budget : QueryMaterialBudget,
 ) -> Result[QueryRecordPayload, QueryRecordBuildIssue] {
-  let count = @schema.field_count(schema)
   if count > limits.max_fields {
     return Err(FieldLimit)
   }
@@ -43,7 +43,7 @@ fn query_record_payload(
   budget.work -= count
   let fields : Array[String] = []
   for i in 0..<count {
-    let name = @schema.reference_name(@schema.field_at(schema, i).unwrap().name)
+    let name = field_at(i)
     if name.length() > budget.work {
       return Err(WorkLimit)
     }
@@ -70,7 +70,7 @@ fn query_record_payload(
       }
       @encode.end_array(writer)
       @encode.key(writer, "received_rows_cid")
-      @encode.string_value(writer, @execution.row_wire_cid(received))
+      @encode.string_value(writer, received.rows_cid)
       @encode.key(writer, "requirement_cid")
       @encode.string_value(writer, requirement.cid)
       @encode.key(writer, "version")
@@ -85,15 +85,11 @@ fn query_record_payload(
       access: {
         scope_cid: access,
         provider_scope_cid: None,
-        received_rows: @execution.row_wire_usage(received).2,
+        received_rows: received.rows,
         received_fields: fields,
-        received_bytes: @execution.row_wire_usage(received).0,
+        received_bytes: received.bytes,
       },
-      output: {
-        contract_cid: requirement.output_contract_cid,
-        rows_cid: @execution.row_wire_cid(output),
-        row_count: @execution.row_wire_usage(output).2,
-      },
+      output,
     })
   } catch {
     issue => Err(Encoding(issue))

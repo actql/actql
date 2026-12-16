@@ -11,7 +11,7 @@ import {assertPartialEffectSeedExit} from './fixtures/effect-crash-evidence.mjs'
 import {referenceEffectManagedFixture} from './fixtures/reference-effect-managed.fixture.mjs';
 import {unusedNotionFixture} from './fixtures/unused-notion-source.fixture.mjs';
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
-import fsPromises, {access, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from
+import fsPromises, {access, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from
   'node:fs/promises';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:https';
@@ -25,7 +25,7 @@ import {fileURLToPath} from 'node:url';
 import {types as utilTypes} from 'node:util';
 import {errorMonitor} from 'node:events';
 import {connect, getSubmissionOutcome, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
-import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
+import {reviewBytesMatchCid, signedAnswer} from '../../packages/sdk/checkpoints.mjs';
 import {resumeControlOperationRef} from '../../packages/client-wire/index.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
@@ -34,7 +34,6 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {withFixtureConnector} from
   '../host-common/connector-manifest.fixture.mjs';
 import {canonicalJson} from './local-account-config.mjs';
-import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {exercisePublicQueryInput} from '../../scripts/fixtures/public-query-input.mjs';
 import {assertNoLegacyModelDatabases} from '../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {registerSqliteOpenRecorder, sqliteOpens} from './fixtures/sqlite-open-record.fixture.mjs';
@@ -91,14 +90,6 @@ async function installedReadFixture(directory, outcome = 'allow') {
   const base = JSON.parse(await readFile(join(repository,
     'spec/local-check-environment.json'), 'utf8'));
   environment.host_policy_profile = base.host_policy_profile;
-  // This installed adapter supports the bounded broad-receipt realization
-  // as well as native two-receipt acquisition. Do not infer that capability
-  // from a native-only saved declaration.
-  const processEvidence = await readFile(new URL(
-    '../../spec/contracts/actql-query-process-evidence.json', import.meta.url), 'utf8');
-  environment.connector_capabilities[0].capability_contract_cids.push(
-    machineCid(JSON.parse(processEvidence)));
-  environment.connector_capabilities[0].capability_contract_cids.sort();
   environment.evidence_bundle_cid = withoutCid(environment,
     'evidence_bundle_cid');
   const profilePath = join(directory, 'source-profile.json');
@@ -322,8 +313,7 @@ function firstHostCloseFailureDiagnostic(error) {
       'clockObservations', 'reservedObjects', 'preparedObjects', 'preparedSchemas',
       'reclaimableCustodies', 'resultDeletions', 'metadataDeletions',
       'uncommittedMetadataCleanups', 'physicalHoldingDeletions', 'resultReaders',
-      'physicalHoldingReaders', 'modelStorageBindingReaders',
-      'installationPublicationStorageBindingReaders', 'semanticReaders', 'physicalRecordWriters'];
+      'physicalHoldingReaders', 'semanticReaders', 'physicalRecordWriters'];
     return names.flatMap(name => {
       const count = own(resources, name);
       return Number.isSafeInteger(count) && count > 0 ? [{resource: name, count}] : [];
@@ -1953,29 +1943,44 @@ for (const account of ['inline Delegate', 'a live Account file', 'an Account fil
   });
 }
 
+const oldStoreMarker = ['publication/store.json',
+  canonicalJson({version: 'actql-local-publication-store/0.1', isolation: 'execution-namespace',
+    store_authority_cid: 'sha256:' + '0'.repeat(64)})];
 for (const transport of ['Local', 'HTTPS']) {
-  for (const [kind, path, bytes] of [
-    ['a standalone Store marker', 'publication/store.json',
-      canonicalJson({version: 'actql-local-publication-store/0.1', isolation: 'execution-namespace',
-        store_authority_cid: 'sha256:' + '0'.repeat(64)})],
-    ['an unrecognized file', 'unknown.bin', Buffer.from([0, 1, 255])],
+  for (const [kind, files, code] of [
+    ['a standalone Store marker', [oldStoreMarker], 'LocalAccountJournalOriginalUnavailable'],
+    ['an unrecognized file', [['unknown.bin', Buffer.from([0, 1, 255])]], 'LocalAccountJournalOriginalUnavailable'],
+    ['a standalone Store with a legacy owner lease', [oldStoreMarker,
+      ['publication/owner-lease', '12345678-1234-1234-1234-123456789abc']], 'LegacyPublicationStoreFormat'],
   ]) {
     test(`public ${transport} refuses ${kind} without changing the Host root`, async t => {
       const root = await mkdtemp(join(scratch, 'refused-host-root-'));
       t.after(() => rm(root, {recursive: true, force: true}));
-      const original = join(root, path);
-      await mkdir(dirname(original), {recursive: true});
-      await writeFile(original, bytes);
-      const snapshot = async () => ({
-        entries: (await readdir(root, {recursive: true})).sort(), bytes: await readFile(original),
-      });
+      for (const [path, bytes] of files) {
+        const original = join(root, path);
+        await mkdir(dirname(original), {recursive: true});
+        await writeFile(original, bytes);
+      }
+      const snapshot = async () => {
+        const paths = ['.', ...(await readdir(root, {recursive: true})).sort()];
+        return Promise.all(paths.map(async path => {
+          const original = join(root, path);
+          const stat = await lstat(original, {bigint: true});
+          return {path, dev: stat.dev, ino: stat.ino, mode: stat.mode, mtimeNs: stat.mtimeNs,
+            bytes: stat.isFile() ? await readFile(original) : undefined};
+        }));
+      };
       const before = await snapshot();
+      const recorder = registerSqliteOpenRecorder();
+      t.after(() => recorder.deregister());
+      const firstOpen = sqliteOpens.length;
       const authorization = {accountConfiguration: runAcceptanceConfiguration('allow')};
       const open = () => transport === 'Local'
         ? connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root, authorization}})
         : openInstalledRemoteHttpHost({directory: root, authorization, authenticate: () => owner});
       await assert.rejects(open(), error =>
-        (error.primaryFailure ?? error.cause ?? error).code === 'LocalAccountJournalOriginalUnavailable');
+        (error.primaryFailure ?? error.cause ?? error).code === code);
+      assert.deepEqual(sqliteOpens.slice(firstOpen), []);
       assert.deepEqual(await snapshot(), before);
     });
   }
@@ -2272,15 +2277,36 @@ test('HTTPS reopens the original Table Review and refuses its artifact and byte 
     const bytesCid = 'sha256:' + createHash('sha256').update(review.bytes).digest('hex');
     assert.equal(review.checkpointCid, checkpoint.checkpointCid);
     assert.equal(review.artifactCid, checkpoint.reviewProjectionCid);
+    assert.equal(await reviewBytesMatchCid(review.bytes, review.artifactCid), true);
     assert.notEqual(bytesCid, review.artifactCid);
     return {checkpoint, review, bytesCid};
   });
+  const custody = () => readTableJournal(directory, database => {
+    const entries = database.prepare(`SELECT record_key, revision, body FROM actql_records
+      WHERE namespace = 'effect_review_custody' ORDER BY record_key`).all();
+    return entries.map(({record_key, revision, body}) => ({
+      checkpointCid: record_key, revision, storedBytes: body.length,
+      storedDigest: createHash('sha256').update(body).digest('hex'),
+    }));
+  });
+  const before = custody();
+  assert.equal(before.length, 1);
+  assert.equal(before[0].checkpointCid, checkpoint.checkpointCid);
+  assert.ok(before[0].storedBytes > review.bytes.length);
   await withTableCatalogHost(t, directory, fixture, false, async as => {
     const reviewer = await as('reviewer-token');
     assert.deepEqual(await reviewer.reviewCheckpoint(checkpoint, {maxBytes: review.bytes.length}), review);
-    for (const cid of [bytesCid, review.artifactCid]) {
+    await assert.rejects(reviewer.reviewCheckpoint(checkpoint, {maxBytes: review.bytes.length - 1}),
+      {code: 'CheckpointReviewTooLarge'});
+    for (const cid of [bytesCid, review.artifactCid, checkpoint.requiredArtifact.cid]) {
       await assert.rejects(reviewer.reviewCheckpoint(cid), {code: 'CheckpointReviewDenied'});
     }
+    for (const cid of [bytesCid, checkpoint.requiredArtifact.cid]) {
+      await assert.rejects(reviewer.reviewCheckpoint({...checkpoint, reviewProjectionCid: cid}),
+        {code: 'ReviewIntegrityFailed'});
+    }
+    assert.deepEqual(await reviewer.reviewCheckpoint(checkpoint), review);
   });
+  assert.deepEqual(custody(), before, 'bounds and other artifact identities cannot replace the original holding');
   await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
 });

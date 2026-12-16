@@ -87,11 +87,10 @@ for (const [name, value] of [['registered_body', registry], ['registered_values'
 // Refresh only execution-contract inputs; authored Programs, Source identities,
 // requests, rows and failure expectations remain independent fixture evidence.
 const nativeSourceFixture = 'src/platform_native/remote_resident_source_compute_tests/';
-type QueryContractName = 'actql-query-acquisition' | 'actql-query-process-evidence' | 'actql-query-two-receipt';
+type QueryContractName = 'actql-query-acquisition' | 'actql-query-process-evidence';
 type NativeEnvironment = {evidence_bundle_cid: string;
   connector_capabilities: {capability_contract_cids: string[]}[]};
-const queryContracts = new Map<QueryContractName, unknown>((['actql-query-acquisition', 'actql-query-process-evidence',
-  'actql-query-two-receipt'] as const).map(name => [name, read(`spec/contracts/${name}.json`)]));
+const queryContracts = new Map<QueryContractName, unknown>((['actql-query-acquisition', 'actql-query-process-evidence'] as const).map(name => [name, read(`spec/contracts/${name}.json`)]));
 function nativeSourceEnvironment(text: string, name: string, advertisedContracts: readonly QueryContractName[]) {
   const pattern = new RegExp(`(let ${name} : String =\\s*\\n\\s*#\\|)([^\\n]+)`, 'g');
   const matches = [...text.matchAll(pattern)];
@@ -129,7 +128,7 @@ function nativeSourceContracts(path: string, prefix: string) {
   }
   if (path === nativeSourceFixture + 'source_fixture_wbtest.mbt' ||
       path === 'src/client_local_host/resident_source_query_regression_wbtest.mbt') {
-    body = nativeSourceEnvironment(body, prefix + '_environment', ['actql-query-two-receipt']).text;
+    body = nativeSourceEnvironment(body, prefix + '_environment', ['actql-query-process-evidence']).text;
   }
   return body;
 }
@@ -139,7 +138,6 @@ function nativeSourceAcquisitionContracts() {
   for (const [field, name] of [
     ['resident_compute_query_contract', 'actql-query-acquisition'],
     ['resident_compute_query_evidence_contract', 'actql-query-process-evidence'],
-    ['resident_compute_query_two_receipt_contract', 'actql-query-two-receipt'],
   ] as const) {
     const pattern = new RegExp(`(let ${field} : String =\\s*\\n\\s*#\\|)[^\\n]+`, 'g');
     assert.equal([...body.matchAll(pattern)].length, 1, `${path}: ${field}`);
@@ -147,7 +145,7 @@ function nativeSourceAcquisitionContracts() {
   }
   const environment = nativeSourceEnvironment(
     readFileSync(nativeSourceFixture + 'source_fixture_wbtest.mbt', 'utf8'),
-    'resident_effect_source_environment', ['actql-query-two-receipt']);
+    'resident_effect_source_environment', ['actql-query-process-evidence']);
   const shared = readFileSync(nativeSourceFixture + 'source_fixture_wbtest.mbt', 'utf8');
   const bundle = [...shared.matchAll(/let resident_effect_source_bundle_cid : String =\s*"([^"\n]+)"/g)];
   assert.equal(bundle.length, 1, `${path}: one original Environment bundle declaration`);
@@ -196,7 +194,7 @@ for (const [path, body] of [
   [nativeSourceFixture + 'source_compute_wbtest.mbt', nativeSourceAcquisitionContracts()],
   [nativeSourceFixture + 'effect_completion_free_wbtest.mbt', nativeSourceEnvironment(
     readFileSync(nativeSourceFixture + 'effect_completion_free_wbtest.mbt', 'utf8'),
-    'native_completion_free_environment', ['actql-query-process-evidence', 'actql-query-two-receipt']).text],
+    'native_completion_free_environment', ['actql-query-process-evidence']).text],
   ['src/platform_native/remote_standard_host/retained_task_source_wbtest.mbt',
     nativeSourceContracts('src/platform_native/remote_standard_host/retained_task_source_wbtest.mbt', 'retained_source')],
   ['src/client_local_host/content_recovery_contracts_wbtest.mbt',

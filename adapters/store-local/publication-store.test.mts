@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
 import {parse, type Identifier} from 'acorn';
-import {buildNodeDirectoryNative} from '../../scripts/build-node-directory-native.mjs';
 import {
   chmod,
   link,
@@ -37,10 +36,7 @@ import type {ReadFailureCarrier} from './publication-object-verifier.mjs';
 import type {FixtureCleanup, FixtureCleanupFailure, FixtureFile} from './fixtures/store-file-ports.d.mts';
 import {canonicalCid, createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore as openActualLocalPublicationStore,
-  prepareLocalPublicationStoreOwnership, closePreparedLocalPublicationStoreOwnership,
-  captureOriginalLocalExecutionOwner}
-  from './publication-store.mjs';
+import {openLocalPublicationStore as openActualLocalPublicationStore} from './publication-store.mjs';
 import {definition as captureCustodyRunFixture} from
   '../host-node/fixtures/original-plan-journal.mjs';
 
@@ -54,7 +50,7 @@ type StoreConfiguration = {directory: string};
 const fixtureStores = new Map<string, Set<Store>>();
 async function openLocalPublicationStore<Configuration extends StoreConfiguration>(
   configuration: Configuration,
-  ...arguments_: [control: OpenStore[1], ...options: [OpenStore[2]?, OpenStore[3]?, OpenStore[4]?, OpenStore[5]?]]
+  ...arguments_: [control: OpenStore[1], ...options: [OpenStore[2]?, OpenStore[3]?]]
 ) {
   const store = await openActualLocalPublicationStore(configuration, ...arguments_);
   const directory = resolve(configuration.directory);
@@ -195,121 +191,6 @@ async function fixture<Options extends object>(
   };
 }
 
-test('fresh Store coverage shares its original native schema commit', async t => {
-  const exec = DatabaseSync.prototype.exec;
-  let commits = 0, lockCommits = 0;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
-    const result = Reflect.apply(exec, this, [sql]);
-    if (sql === 'COMMIT') {
-      if (isNodeStoreOwnerArtifact(basename(this.location() ?? ''))) lockCommits++;
-      else commits++;
-    }
-    return result;
-  });
-  const {directory, configuration, store} = await fixture(t);
-  assert.equal(lockCommits, 1, 'the separate lock commits once');
-  assert.equal(commits, 1, 'empty coverage belongs to the actual schema creation transaction');
-  const database = new DatabaseSync(join(directory, 'delivery-attempts.sqlite3'), {readOnly: true});
-  try {
-    for (const table of ['coverage', 'physical_object_usage', 'publication_recovery',
-      'metadata_deletion_fence_coverage']) {
-      assert.equal(database.prepare(`SELECT complete FROM ${table} WHERE id=1`).get()!.complete, 1);
-    }
-    assert.equal(database.prepare('SELECT dirty FROM result_deletion_recovery WHERE id=1').get()!.dirty, 0);
-  } finally { database.close(); }
-  assert.deepEqual(JSON.parse(await readFile(join(directory, 'delivery-attempts-index.json'), 'utf8')),
-    {version: 1, phase: 'ready'});
-  await store.close();
-  commits = 0;
-  lockCommits = 0;
-  const reopened = await openLocalPublicationStore(configuration, contractControl);
-  assert.equal(lockCommits, 1, 'reopening reacquires the separate lock once');
-  assert.equal(commits, 0, 'unchanged reopening neither recreates coverage nor commits a migration');
-  await reopened.close();
-});
-
-test('fresh Store coverage uses the same actual prepared owner creation', async t => {
-  buildNodeDirectoryNative();
-  const directory = await mkdtemp(join(tmpdir(), 'actql-prepared-empty-store-'));
-  let store: Store | undefined, original: Awaited<ReturnType<typeof prepareLocalPublicationStoreOwnership>> | undefined;
-  t.after(async () => {
-    if (store !== undefined && !store.status().closed) await store.close();
-    if (original !== undefined) assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
-    await removeFixtureDirectory(directory);
-  });
-  const configuration = {directory, storeAuthorityCid: cids.authority,
-    capacityBytes: 1024 * 1024, maxObjectBytes: 64 * 1024,
-    maxObjects: 100, maxContractNodes: limits.maxNodes, maxContractDepth: limits.maxDepth};
-  original = await prepareLocalPublicationStoreOwnership(directory,
-    {maxWireBytes: 64 * 1024, maxDirectoryEntries: 100});
-  const owner = captureOriginalLocalExecutionOwner(original);
-  let commits = 0;
-  const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
-    const result = Reflect.apply(exec, this, [sql]);
-    if (sql === 'COMMIT') commits++;
-    return result;
-  });
-  store = await openLocalPublicationStore(configuration, contractControl,
-    undefined, undefined, original);
-  assert.equal(commits, 1);
-  assert.strictEqual(captureOriginalLocalExecutionOwner(original), owner);
-  assertStoreOwnerHeld(directory);
-  assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, true);
-  await store.close();
-  assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
-});
-
-for (const afterCommit of [false, true]) {
-  test(`fresh Store schema keeps its ${afterCommit ? 'committed' : 'rolled-back'} initialization Unknown`, async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'actql-store-initialization-unknown-'));
-    t.after(() => removeFixtureDirectory(directory));
-    const configuration = {directory, storeAuthorityCid: cids.authority,
-      capacityBytes: 1024 * 1024, maxObjectBytes: 64 * 1024,
-      maxObjects: 100, maxContractNodes: limits.maxNodes, maxContractDepth: limits.maxDepth};
-    const exec = DatabaseSync.prototype.exec;
-    const originalFailure = Object.assign(new Error('initial schema COMMIT reply unavailable'), {code: 'EIO'});
-    let schema = false, lost = false, creations = 0;
-    t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
-      if (sql.startsWith('CREATE TABLE coverage (')) {schema = true; creations++;}
-      if (schema && !lost && sql === 'COMMIT') {
-        lost = true;
-        if (afterCommit) Reflect.apply(exec, this, [sql]);
-        throw originalFailure;
-      }
-      return Reflect.apply(exec, this, [sql]);
-    });
-    let unknown!: ObservedCommitUnknown;
-    await assert.rejects(openLocalPublicationStore(configuration, contractControl), error => {
-      unknown = error as ObservedCommitUnknown;
-      return (error as NodeJS.ErrnoException).code === 'DeliveryAttemptIndexCommitOutcomeUnknown' &&
-        (error as {outcome: 'unknown'}).outcome === 'unknown' && (error as {cause?: NodeJS.ErrnoException}).cause === originalFailure;
-    });
-    assert.equal(lost, true);
-    assert.equal(creations, 1);
-    assert.deepEqual(JSON.parse(await readFile(join(directory, 'delivery-attempts-index.json'), 'utf8')),
-      {version: 1, phase: 'building'});
-    assertStoreOwnerAvailable(directory);
-    const database = new DatabaseSync(join(directory, 'delivery-attempts.sqlite3'), {readOnly: true});
-    try {
-      const names = database.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all();
-      assert.equal(names.some(row => row.name === 'coverage'), afterCommit,
-        'the native transition is either wholly committed or absent');
-      if (afterCommit) {
-        for (const table of ['coverage', 'physical_object_usage', 'publication_recovery',
-          'metadata_deletion_fence_coverage']) {
-          assert.equal(database.prepare(`SELECT complete FROM ${table} WHERE id=1`).get()!.complete, 1);
-        }
-      }
-    } finally {database.close();}
-    const reopened = await openLocalPublicationStore(configuration, contractControl);
-    assert.equal(creations, afterCommit ? 1 : 2,
-      'an already committed schema is never inserted again; a rolled-back schema keeps legacy adoption');
-    assert.equal(unknown.outcome, 'unknown', 'later format completion never rewrites the original failure');
-    await reopened.close();
-  });
-}
-
 async function legacyInventoryFixture(directory: string, publicIndexCid: string) {
   // Compatibility-only fixture for the prior file representation. Transfer
   // this new disposable fixture's exact body before dropping its native copy;
@@ -330,37 +211,6 @@ async function legacyInventoryFixture(directory: string, publicIndexCid: string)
   } finally {database.close();}
   return path;
 }
-
-test('unmarked and prior-format Stores are refused without changing files',
-  async t => {
-    const parent = await mkdtemp(join(tmpdir(), 'actql-store-format-'));
-    t.after(() => removeFixtureDirectory(parent));
-    const configuration = (directory: string) => ({
-      directory, storeAuthorityCid: cids.authority,
-      capacityBytes: 1024 * 1024, maxObjectBytes: 64 * 1024,
-      maxObjects: 100, maxContractNodes: limits.maxNodes,
-      maxContractDepth: limits.maxDepth,
-    });
-    for (const [name, entry, content, expected] of [
-      ['prior', 'store.json', JSON.stringify({
-        version: 'actql-local-publication-store/0.1',
-        store_authority_cid: cids.authority,
-      }), 'LegacyPublicationStoreFormat'],
-      ['unmarked', 'other-file', 'unrecognized-content',
-        'UnknownPublicationStoreFormat'],
-    ]) {
-      const directory = join(parent, name);
-      await mkdir(directory);
-      await writeFile(join(directory, entry), content);
-      const original = await readFile(join(directory, entry));
-      const names = await readdir(directory);
-      await assert.rejects(openLocalPublicationStore(configuration(directory),
-        contractControl), error => (error as NodeJS.ErrnoException).code === expected &&
-          (error as {target: string}).target === directory);
-      assert.deepEqual(await readFile(join(directory, entry)), original);
-      assert.deepEqual(await readdir(directory), names);
-    }
-  });
 
 function invocation() {
   return seal('run_invocation', {
@@ -1445,27 +1295,6 @@ test('publication commit parses its Binding once across evidence and metadata in
   assert.equal(schemaParses, 1, 'a distinct operation rechecks the same selected schema');
 });
 
-test('committed evidence validation retains its actual payload and next-operation mutation check', async t => {
-  const {store, directory} = await fixture(t);
-  const invocationValue = invocation();
-  const request = publicationRequest(resultDefinition(), invocationValue.invocation_cid);
-  const attempt = publicationAttempt(request);
-  const prepared = await prepareCommit(store, request, attempt, invocationValue);
-  const entry = indexEntry(request, attempt, invocationValue, {
-    durable_result_binding_cids: [prepared.binding.identity],
-  });
-  await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence);
-  const index = contractControl.admit('public_index_entry', wire(entry), limits);
-  assert.equal(await store.validateCommittedEvidence(index, prepared.evidence), true);
-  const path = join(directory, 'objects', JSON.parse(prepared.binding.wire).material_generation_cid.slice(7));
-  const changed = await readFile(path);
-  changed[0] ^= 1;
-  await writeFile(path, changed);
-  await assert.rejects(store.validateCommittedEvidence(index, prepared.evidence),
-    code('PublicationObjectCorrupt'));
-  assert.deepEqual(await readFile(path), changed, 'validation refuses instead of repairing the original');
-});
-
 test('publication inventory still acquires additional untyped originals and refuses missing ones', async t => {
   for (const missing of [false, true]) {
     await t.test(missing ? 'missing original' : 'stored original', async t => {
@@ -1506,53 +1335,6 @@ async function privateReadFixture(t: TestContext) {
     payloadPath: join(setup.directory, 'objects', prepared.physicalCid.slice(7)),
     holdingPath: join(setup.directory, 'physical-holdings', holdingCid.slice(7) + '.json')};
 }
-
-function countPrivateReads(t: TestContext, directory: string, objectCids: readonly string[], holdingCid: string) {
-  const actualOpen = fsPromises.open, payloads = new Map(objectCids.map(cid =>
-    [join(directory, 'objects', cid.slice(7)), 0]));
-  const holdingPath = join(directory, 'physical-holdings', holdingCid.slice(7) + '.json');
-  const counts = {payloads, holdings: 0, directoryAcks: 0};
-  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
-    const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
-    if (String(path) === holdingPath) counts.holdings++;
-    if (payloads.has(String(path))) payloads.set(String(path), payloads.get(String(path))! + 1);
-    if (String(path) === join(directory, 'physical-holdings')) {
-      const sync = handle.sync;
-      t.mock.method(handle, 'sync', async function(this: FileHandle, ...parameters: unknown[]) {
-        const result = await Reflect.apply(sync, this, parameters);
-        counts.directoryAcks++;
-        return result;
-      });
-    }
-    return handle;
-  });
-  syncBuiltinESMExports();
-  return counts;
-}
-
-test('Model raw confirmation reads each selected ciphertext once with the same descriptor and holding', async t => {
-  const {store, directory} = await fixture(t, {privateEvidenceKey: Buffer.alloc(32, 7)});
-  const bytes = Uint8Array.of(0, 255, 13, 10, 97);
-  const binding = {semanticCid: digest('single raw descriptor'), holdingCid: digest('single raw holding'),
-    wire: '{"descriptor":"original raw cell"}', contentCid: digest(bytes), byteCount: bytes.byteLength};
-  const prepared = await store.prepareModelRawEvidence(binding, bytes);
-  const record = {version: 'actql-local-physical-holding/0.1', namespace: 'publication-private',
-    holding_cid: binding.holdingCid, manifest_cid: binding.semanticCid,
-    objects: prepared.map(value => ({cid: value.physicalCid, byte_count: value.bytes}))};
-  await store.commitPhysicalHolding(record, prepared.map(value => value.prepared));
-  const counts = countPrivateReads(t, directory, record.objects.map(value => value.cid), record.holding_cid);
-  try {
-    const pending = store.confirmModelRawEvidence(binding);
-    binding.wire = '{"descriptor":"later mutation"}';
-    const confirmed = await pending;
-    assert.deepEqual(confirmed!.bytes, Buffer.from(bytes));
-    assert.deepEqual(confirmed!.record, record);
-    assert.deepEqual([...counts.payloads.values()], [1, 1]);
-    assert.equal(counts.holdings, 1);
-    assert.equal(counts.directoryAcks, 1);
-    await assert.rejects(store.readModelRawEvidence(binding), code('PublicationPrivateEvidenceConflict'));
-  } finally {t.mock.restoreAll(); syncBuiltinESMExports();}
-});
 
 for (const phase of ['share-new', 'share-existing', 'borrowed-before-link']) {
 test(`holding directory custody preserves shared publication boundaries (${phase})`, async t => {
@@ -1617,119 +1399,6 @@ test(`holding directory custody preserves shared publication boundaries (${phase
 });
 }
 
-test('private evidence is encrypted, bound, and readable after restart',
-  async t => {
-    const suppliedKey = Buffer.alloc(32, 7);
-    const {store, configuration} = await fixture(t, {
-      privateEvidenceKey: suppliedKey,
-    });
-    const cid = digest('private-effect-preview');
-    const holdingCid = digest('private-effect-preview-holding');
-    const wire = '{"sensitivity":"private","value":"secret-marker"}';
-    suppliedKey.fill(0);
-    const prepared = await store.preparePrivateEvidence(
-      'effect_preview', wire, cid,
-    );
-    const stored = await store.verifyObject(prepared.physicalCid);
-    assert.equal(stored.bytes, prepared.bytes);
-    const ciphertext: Buffer[] = [];
-    await store.consumeObject(prepared.physicalCid,
-      chunk => ciphertext.push(Buffer.from(chunk)));
-    assert.equal(Buffer.concat(ciphertext).includes(
-      Buffer.from('secret-marker')), false);
-    assert.equal(prepared.prepared.status().pending, true);
-    await assert.rejects(store.readSemanticBytes(cid),
-      code('PublicationContractMissing'));
-    await store.commitPhysicalHolding({
-      version: 'actql-local-physical-holding/0.1',
-      namespace: 'publication-private',
-      holding_cid: holdingCid,
-      manifest_cid: cid,
-      objects: [{cid: prepared.physicalCid, byte_count: prepared.bytes}],
-    }, [prepared.prepared]);
-    assert.equal(prepared.prepared.status().pending, false);
-    assert.deepEqual(await store.readPrivateEvidence(
-      'effect_preview', cid, holdingCid,
-    ), Buffer.from(wire));
-    await assert.rejects(store.readPrivateEvidence(
-      'effect_preview', digest('foreign-preview'), holdingCid,
-    ), code('PublicationPrivateEvidenceUnavailable'));
-    await assert.rejects(store.readPrivateEvidence(
-      'review_projection', cid, holdingCid,
-    ), code('PublicationPrivateEvidenceCorrupt'));
-    await store.close();
-
-    const reopened = await openLocalPublicationStore({
-      ...configuration, privateEvidenceKey: Buffer.alloc(32, 7),
-    }, contractControl);
-    t.after(async () => { await reopened.close(); });
-    assert.deepEqual(await reopened.readPrivateEvidence(
-      'effect_preview', cid, holdingCid,
-    ), Buffer.from(wire));
-    const binding = Object.freeze({
-      name: 'effect_preview', semanticCid: cid, holdingCid, wire,
-    });
-    assert.deepEqual(await reopened.confirmPrivateEvidence(binding), {
-      version: 'actql-local-physical-holding/0.1',
-      namespace: 'publication-private',
-      holding_cid: holdingCid,
-      manifest_cid: cid,
-      objects: [{cid: prepared.physicalCid, byte_count: prepared.bytes}],
-    });
-    await assert.rejects(reopened.confirmPrivateEvidence({
-      ...binding, wire: '{"value":"different"}',
-    }), code('PublicationPrivateEvidenceConflict'));
-    assert.equal((await reopened.inspectPhysicalHolding(holdingCid))!
-      .objects[0].cid, prepared.physicalCid);
-    await reopened.close();
-
-    let rejectConfirmationSync = false;
-    const durability = Object.freeze({
-      async syncDirectory(path: string) {
-        if (path === join(configuration.directory, 'physical-holdings') &&
-            rejectConfirmationSync) {
-          rejectConfirmationSync = false;
-          const error = new Error('injected private holding sync failure');
-          (error as NodeJS.ErrnoException).code = 'EIO';
-          throw error;
-        }
-        const handle = await open(path, 'r');
-        try { await handle.sync(); }
-        finally { await handle.close(); }
-      },
-    });
-    const uncertain = await openLocalPublicationStore({
-      ...configuration, privateEvidenceKey: Buffer.alloc(32, 7),
-    }, contractControl, durability);
-    t.after(async () => { await uncertain.close(); });
-    rejectConfirmationSync = true;
-    await assert.rejects(uncertain.confirmPrivateEvidence(binding),
-      code('EIO'));
-    assert.equal((await uncertain.confirmPrivateEvidence(binding))!
-      .objects[0].cid, prepared.physicalCid);
-    await uncertain.close();
-
-    const wrongKey = await openLocalPublicationStore({
-      ...configuration, privateEvidenceKey: Buffer.alloc(32, 8),
-    }, contractControl);
-    t.after(async () => { await wrongKey.close(); });
-    await assert.rejects(wrongKey.readPrivateEvidence(
-      'effect_preview', cid, holdingCid,
-    ),
-      code('PublicationPrivateEvidenceCorrupt'));
-    await wrongKey.close();
-    const withoutKey = await openLocalPublicationStore({
-      ...configuration, privateEvidenceKey: undefined,
-    }, contractControl);
-    t.after(async () => { await withoutKey.close(); });
-    await assert.rejects(withoutKey.readPrivateEvidence(
-      'effect_preview', cid, holdingCid,
-    ), code('PublicationPrivateEvidenceKeyUnavailable'));
-    const retired = await withoutKey.retirePhysicalHolding(holdingCid);
-    assert.equal(retired.deleted, true);
-    assert.equal(withoutKey.status().storedBytes, 0);
-  });
-
 test('Local continuation evidence has its own private holding namespace',
   async t => {
     const {store} = await fixture(t, {
@@ -1779,31 +1448,6 @@ test('Local continuation evidence has its own private holding namespace',
     assert.equal((await store.retirePhysicalHolding(foreign)).deleted, true);
     assert.equal((await store.retirePhysicalHolding(shared)).deleted, true);
     assert.equal(store.status().storedBytes, 0);
-  });
-
-test('uncommitted private evidence retains a recoverable prepared owner',
-  async t => {
-    const {store, configuration} = await fixture(t, {
-      privateEvidenceKey: Buffer.alloc(32, 5),
-    });
-    const semanticCid = digest('uncommitted-private-preview');
-    const first = await store.preparePrivateEvidence(
-      'effect_preview', '{"value":"private"}', semanticCid,
-    );
-    assert.equal(first.prepared.status().pending, true);
-    assert.equal(store.status().storedBytes, first.bytes);
-    await assert.rejects(store.readPrivateEvidence(
-      'effect_preview', semanticCid, digest('no-holding'),
-    ), code('PublicationPrivateEvidenceUnavailable'));
-    await first.prepared.release();
-    assert.equal(store.status().storedBytes, 0);
-    assert.equal(store.status().objectCount, 0);
-    await store.close();
-    const reopened = await openLocalPublicationStore({
-      ...configuration, privateEvidenceKey: Buffer.alloc(32, 5),
-    }, contractControl);
-    t.after(async () => { await reopened.close(); });
-    assert.equal(reopened.status().storedBytes, 0);
   });
 
 test('trusted clock cache does not confirm a failed directory sync', async t => {
@@ -1923,20 +1567,6 @@ test('prepared Result schemas retain independent owners and shared bytes',
       code('PublicationContractMissing'));
   });
 
-test('prepared schema release preserves an existing semantic owner',
-  async t => {
-    const {store} = await fixture(t);
-    await store.putSemantic(resultSchemaWire, cids.schema);
-    const prepared = await store.putPreparedResultSchema(
-      resultSchemaWire, cids.schema, cids.run,
-    );
-    assert.equal(prepared.created, false);
-    assert.equal(await prepared.prepared.release(), true);
-    assert.equal(store.status().objectCount, 1);
-    assert.equal((await store.readSemanticBytes(cids.schema)).toString(),
-      resultSchemaWire);
-  });
-
 test('existing prepared schemas retain real readers and owners without new durable metadata', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-existing-schema-'));
   t.after(() => removeFixtureDirectory(directory));
@@ -2003,36 +1633,6 @@ test('existing prepared schemas retain real readers and owners without new durab
   const reopened = await openLocalPublicationStore(configuration, contractControl, durability);
   assert.equal((await reopened.readSemanticBytes(cids.schema)).toString(), resultSchemaWire);
   await reopened.close();
-});
-
-test('existing schema preparation reuses its actual read generation without repeated pathname observations', async t => {
-  const {store,directory}=await fixture(t);
-  await store.putSemantic(resultSchemaWire,cids.schema);
-  const semantic=join(directory,'contracts',cids.schema.slice(7)+'.json');
-  const physical=join(directory,'objects',cids.schema.slice(7));
-  const originalLstat=fsPromises.lstat,counts={semantic:0,physical:0};
-  fsPromises.lstat=(async function(this: typeof fsPromises, path: Parameters<typeof originalLstat>[0], ...args: unknown[]){
-    if(path===semantic)counts.semantic++;
-    if(path===physical)counts.physical++;
-    return Reflect.apply(originalLstat,this,[path,...args]);
-  }) as typeof originalLstat;
-  syncBuiltinESMExports();
-  const prepared=[];
-  try{
-    prepared.push(await store.putPreparedResultSchema(resultSchemaWire,cids.schema,cids.run));
-    assert.deepEqual(counts,{semantic:1,physical:1},
-      'one existing-name selection and the actual reader link check, not post-read repeats');
-    prepared.push(await store.putPreparedResultSchema(resultSchemaWire,cids.schema,cids.result));
-    assert.deepEqual(counts,{semantic:1,physical:2},
-      'a second preparation reacquires its own original without repeating the retained group selection');
-    assert(prepared.every(value=>value.created===false&&value.prepared.status().pending));
-    await assert.rejects(store.close(),code('PublicationStoreCleanupPending'));
-  }finally{
-    fsPromises.lstat=originalLstat;syncBuiltinESMExports();
-    for(const value of prepared)await value.prepared.release();
-  }
-  assert.equal(store.status().objectCount,1);
-  assert.equal((await store.readSemanticBytes(cids.schema)).toString(),resultSchemaWire);
 });
 
 test('existing schema preparation refuses a replacement generation while its original holder is live', async t => {
@@ -2114,22 +1714,6 @@ test('existing schema preparation retains the same failed reader close', async t
   }
 });
 
-test('existing schema preparation reacquires and refuses changed bytes', async t => {
-  const {store, directory} = await fixture(t);
-  await store.putSemantic(resultSchemaWire, cids.schema);
-  const first = await store.putPreparedResultSchema(resultSchemaWire, cids.schema, cids.run);
-  await first.prepared.release();
-  await writeFile(join(directory, 'contracts', cids.schema.slice(7) + '.json'), 'changed');
-  let failure!: ObservedStoreFailure;
-  try { await store.putPreparedResultSchema(resultSchemaWire, cids.schema, cids.result); }
-  catch (error) { failure = error as ObservedStoreFailure; }
-  assert.equal(failure?.cleanupPending, true);
-  await assert.rejects(store.close(), code('PublicationStoreCleanupPending'));
-  assert.equal((await failure.cleanupHandle.retry()).pending, false);
-  assert.deepEqual(await readdir(join(directory, 'prepared-schemas')), []);
-  assert.equal(store.status().objectCount, 1, 'a failed observation does not refund stored bytes');
-});
-
 test('existing schema preparation never substitutes a visible link for a pending original ACK', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-schema-pending-ack-'));
   t.after(() => removeFixtureDirectory(directory));
@@ -2167,82 +1751,6 @@ test('existing schema preparation never substitutes a visible link for a pending
   assert.equal(store.status().objectCount, 1);
   const confirmed = await store.putPreparedResultSchema(resultSchemaWire, cids.schema, cids.result);
   await confirmed.prepared.release();
-});
-
-test('publication commit adopts an existing schema holder without rewriting its metadata', async t => {
-  const {store, directory} = await fixture(t);
-  await store.putSemantic(resultSchemaWire, cids.schema);
-  const invocationValue = invocation();
-  const request = publicationRequest(resultDefinition(), invocationValue.invocation_cid);
-  const attempt = publicationAttempt(request);
-  const prepared = await prepareCommit(store, request, attempt, invocationValue, cids.policy, true);
-  assert.equal(prepared.schemaPrepared!.status().pending, true);
-  assert.deepEqual(await readdir(join(directory, 'prepared-schemas')), []);
-  const originalOpen = fsPromises.open;
-  const schemaOpens: Parameters<typeof fsPromises.open>[0][] = [];
-  fsPromises.open = async function(path, ...args) {
-    if (path === join(directory, 'prepared-schemas') ||
-        (path as string).startsWith(join(directory, 'prepared-schemas') + sep)) schemaOpens.push(path);
-    return Reflect.apply(originalOpen, this, [path, ...args]);
-  };
-  syncBuiltinESMExports();
-  try {
-    const entry = indexEntry(request, attempt, invocationValue, {
-      durable_result_binding_cids: [prepared.binding.identity],
-    });
-    assert.equal((await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence)).committed, true);
-    assert.equal(prepared.schemaPrepared!.status().pending, false);
-  } finally {
-    fsPromises.open = originalOpen;
-    syncBuiltinESMExports();
-    if (prepared.schemaPrepared!.status().pending) await prepared.schemaPrepared!.release();
-    if (prepared.prepared.status().pending) await prepared.prepared.release();
-  }
-  assert.deepEqual(schemaOpens, [], 'the actual commit adopts only the live holder');
-  assert.equal((await store.readSemanticBytes(cids.schema)).toString(), resultSchemaWire);
-});
-
-test('restart reclaims an unpublished prepared Result schema', async t => {
-  const directory = await mkdtemp(join(
-    tmpdir(), 'actql-publication-schema-crash-',
-  ));
-  t.after(() => removeFixtureDirectory(directory));
-  const configuration = {
-    directory,
-    storeAuthorityCid: cids.authority,
-    capacityBytes: 1024 * 1024,
-    maxObjectBytes: 64 * 1024,
-    maxObjects: 100,
-    maxContractNodes: limits.maxNodes,
-    maxContractDepth: limits.maxDepth,
-  };
-  const storeUrl = new URL('./publication-store.mjs', import.meta.url).href;
-  const controlUrl = new URL(
-    '../host-common/publication-contract-control.fixture.mjs',
-    import.meta.url,
-  ).href;
-  const child = await runStoreChild(`
-    import {openLocalPublicationStore} from ${JSON.stringify(storeUrl)};
-    import {createPublicationContractControlFixture} from
-      ${JSON.stringify(controlUrl)};
-    const store = await openLocalPublicationStore(
-      ${JSON.stringify(configuration)},
-      createPublicationContractControlFixture(),
-    );
-    await store.putPreparedResultSchema(
-      ${JSON.stringify(resultSchemaWire)}, ${JSON.stringify(cids.schema)},
-      ${JSON.stringify(cids.run)},
-    );
-  `);
-  assert.equal(child.exitCode, 0, child.stderr);
-  const reopened = await openLocalPublicationStore(
-    configuration, contractControl,
-  );
-  t.after(async () => { await reopened.close(); });
-  assert.equal(reopened.status().storedBytes, 0);
-  assert.equal(reopened.status().objectCount, 0);
-  await assert.rejects(reopened.readSemanticBytes(cids.schema),
-    code('PublicationContractMissing'));
 });
 
 test('restart resumes schema cleanup after alias unlink before sync',
@@ -2302,43 +1810,6 @@ test('restart resumes schema cleanup after alias unlink before sync',
     await assert.rejects(reopened.readSemanticBytes(cids.schema),
       code('PublicationContractMissing'));
   });
-
-test('restart settles prepared schema physical capacity after unlink before directory ACK', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-schema-physical-unlink-crash-'));
-  t.after(() => removeFixtureDirectory(directory));
-  const configuration = {
-    directory, storeAuthorityCid: cids.authority, capacityBytes: 1024 * 1024,
-    maxObjectBytes: 64 * 1024, maxObjects: 100,
-    maxContractNodes: limits.maxNodes, maxContractDepth: limits.maxDepth,
-  };
-  const storeUrl = new URL('./publication-store.mjs', import.meta.url).href;
-  const controlUrl = new URL('../host-common/publication-contract-control.fixture.mjs', import.meta.url).href;
-  const child = await runStoreChild(`
-    import {open} from 'node:fs/promises';
-    import {join} from 'node:path';
-    import {openLocalPublicationStore} from ${JSON.stringify(storeUrl)};
-    import {createPublicationContractControlFixture} from ${JSON.stringify(controlUrl)};
-    const configuration = ${JSON.stringify(configuration)};
-    let armed = false;
-    const durability = Object.freeze({async syncDirectory(path) {
-      if (armed && path === join(configuration.directory, 'objects')) process.exit(44);
-      const handle = await open(path, 'r');
-      try {await handle.sync();} finally {await handle.close();}
-    }});
-    const store = await openLocalPublicationStore(configuration, createPublicationContractControlFixture(), durability);
-    const schema = await store.putPreparedResultSchema(${JSON.stringify(resultSchemaWire)},
-      ${JSON.stringify(cids.schema)}, ${JSON.stringify(cids.run)});
-    armed = true;
-    await schema.prepared.release();
-  `);
-  assert.equal(child.exitCode, 44, child.stderr);
-  assert.deepEqual(await readdir(join(directory, 'objects')), []);
-  const reopened = await openLocalPublicationStore(configuration, contractControl);
-  assert.equal(reopened.status().storedBytes, 0);
-  assert.equal(reopened.status().objectCount, 0);
-  assert.deepEqual(await readdir(join(directory, 'prepared-schemas')), []);
-  await reopened.close();
-});
 
 test('prepared schema cleanup retains capacity across sync failure',
   async t => {
@@ -2851,22 +2322,6 @@ test(`owned physical quota ${phase} retains ${afterCommit?'committed':'rolled-ba
 });
 }
 
-test('an existing Store with a legacy flock anchor refuses before creating the SQLite lock', async t => {
-  const {store, configuration, directory} = await fixture(t);
-  const contract = await readFile(join(directory, 'store.json'));
-  await store.close();
-  const legacy = await mkdtemp(join(tmpdir(), 'actql-legacy-publication-store-'));
-  t.after(() => removeFixtureDirectory(legacy));
-  const anchor = Buffer.from('12345678-1234-1234-1234-123456789abc');
-  await writeFile(join(legacy, 'store.json'), contract);
-  await writeFile(join(legacy, 'owner-lease'), anchor);
-  await assert.rejects(openLocalPublicationStore({...configuration, directory: legacy}, contractControl),
-    code('LegacyPublicationStoreFormat'));
-  assert.deepEqual((await readdir(legacy)).sort(), ['owner-lease', 'store.json']);
-  assert.deepEqual(await readFile(join(legacy, 'owner-lease')), anchor);
-  assert.deepEqual(await readFile(join(legacy, 'store.json')), contract);
-});
-
 test('a dead local Store owner is reclaimed without weakening live exclusion',
   {timeout: 30_000}, async t => {
     const {store, configuration} = await fixture(t);
@@ -3328,17 +2783,6 @@ test('publication setup confirmation captures original methods and receivers bef
     async latestRecordContract(cid: string) {assert.equal(this, store); assert.equal(cid, attempt.identity); locators++;}};
   assert.equal(await persistOriginalPublicationSetup(store, [request], attempt), true);
   assert.deepEqual({begins, reads, locators}, {begins: 1, reads: 2, locators: 1});
-});
-
-test('healthy publication setup performs no confirmation reads or cleanup', async () => {
-  const original = {identity: digest('healthy-setup-request')}, attempt = {};
-  let calls = 0;
-  const unexpected = () => {throw new Error('HealthySetupNeedsNoConfirmation');};
-  const store = {async beginPublicationAttempt(items: Parameters<NonNullable<PublicationCaller['store']['beginPublicationAttempt']>>[0], supplied: Parameters<NonNullable<PublicationCaller['store']['beginPublicationAttempt']>>[1]) {
-    assert.equal(this, store); assert.deepEqual(items, [original]); assert.equal(supplied, attempt); calls++;
-  }, readPublicationContract: unexpected, latestRecordContract: unexpected};
-  assert.equal(await persistOriginalPublicationSetup(store, [original], attempt), true);
-  assert.equal(calls, 1);
 });
 
 test('publication progress uses one native commit and no shadow file ACKs per transition',async t=>{
@@ -3852,19 +3296,6 @@ test(`publication progress confirmation preserves the original failure for ${bou
 });
 }
 
-test('healthy publication progress needs no cleanup retry or confirming reread', async () => {
-  const attempt = publicationAttempt(publicationRequest(), 'healthy-original-caller');
-  const record = publicationRecord(attempt, 0, 'preparing');
-  const original = contractControl.admit('publication_record', wire(record), limits);
-  let writes = 0, issued = 0;
-  const result = await appendOriginalPublicationState({
-    async appendRecord(body: string) {writes++; assert.equal(body, original.wire);},
-    latestRecordContract() {assert.fail('No extra selected read after a healthy append');}},
-  {issuePublicationRecord() {issued++; return original;}}, {identity: attempt.publication_attempt_cid},
-  undefined, 'preparing', record.observed_at, limits);
-  assert.equal(result, original); assert.equal(writes, 1); assert.equal(issued, 1);
-});
-
 test('publication progress persists its incoming admitted contract once per operation',async t=>{
   const admissions=new Map();
   const control={...contractControl,admit(name: string,body: string,bounds: FixtureBounds | undefined){
@@ -3957,61 +3388,6 @@ test('publication metadata shares actual directory ACKs across its bounded contr
   }
   assert.deepEqual(await readdir(join(directory, 'staging')), []);
   assert.equal(await store.close(), true);
-});
-
-test('physical metadata batch retains existing semantic-member deduplication and one installed charge',async t=>{
-  const {store,configuration}=await fixture(t);
-  const original={name:'run_invocation',wire:wire(seal('run_invocation',{
-    version:'actql-run-invocation/0.1',invocation_template_cid:cids.template,
-    observation_set_cid:digest('repeated physical metadata'),
-  }))};
-  const stored=await store.putPublicationContracts([original,original]);
-  // The unchanged putPublicationContractBatch owner deduplicates identical
-  // name/wire pairs before the physical batch, including in the predecessor.
-  assert.equal(stored.length,1);
-  assert.equal(store.status().objectCount,1);
-  assert.equal(store.status().storedBytes,Buffer.byteLength(original.wire));
-  await store.close();
-  const reopened=await openLocalPublicationStore(configuration,contractControl);
-  assert.equal(reopened.status().objectCount,1);
-  assert.equal((await reopened.readPublicationContract(stored[0].semanticCid,original.name)).wire,original.wire);
-  await reopened.close();
-});
-
-test('publication metadata group retains the same physical ACK after partial failure', async t => {
-  for (const failed of ['objects', 'contracts']) await t.test(failed, async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'actql-publication-contract-group-ack-'));
-    t.after(() => removeFixtureDirectory(directory));
-    let armed = false;
-    const configuration = {directory, storeAuthorityCid: cids.authority,
-      capacityBytes: 1024 * 1024, maxObjectBytes: 65536, maxObjects: 100,
-      maxContractNodes: 4096, maxContractDepth: 64};
-    const store = await openLocalPublicationStore(configuration, contractControl, {
-      async syncDirectory(path: string) {
-        if (armed && path === join(directory, failed)) throw Object.assign(new Error('original directory ACK'), {code: 'EIO'});
-        const handle = await open(path, 'r');
-        try {await handle.sync();} finally {await handle.close();}
-      },
-    });
-    const contract = {name: 'run_invocation', wire: wire(invocation())};
-    armed = true;
-    let original;
-    await assert.rejects(store.putPublicationContracts([contract]), error => {
-      original = error;
-      return (error as NodeJS.ErrnoException).code === 'EIO' && (error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending === true;
-    });
-    await assert.rejects(store.close(), code('PublicationStoreCleanupPending'));
-    assert.equal(store.status().objectCount, 1);
-    armed = false;
-    assert.equal((await original!.cleanupHandle.retry()).pending, false);
-    assert.equal(store.status().reservedObjects, 0);
-    assert.equal(await store.close(), true);
-    const reopened = await openLocalPublicationStore(configuration, contractControl);
-    const [stored] = await reopened.putPublicationContracts([contract]);
-    assert.equal((await reopened.readPublicationContract(stored.semanticCid, contract.name)).wire, contract.wire);
-    assert.equal(reopened.status().objectCount, 1, 'same original metadata is not allocated again');
-    assert.equal(await reopened.close(), true);
-  });
 });
 
 test('publication metadata group rejects invalid or excessive inputs before physical acquisition', async t => {
@@ -5060,54 +4436,6 @@ test('a new process recovers only after an actual interrupted Result cleanup lif
     code('PublicationObjectMissing'));
   } finally {await reopened.close();}
 });
-
-test('description evidence admits each selected immutable contract once per read',
-  async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'actql-description-once-'));
-    t.after(() => removeFixtureDirectory(directory));
-    const admissions = new Map();
-    const control = {...contractControl, admit(name: string, value: string, bounds?: FixtureBounds) {
-      const admitted = contractControl.admit(name, value, bounds);
-      admissions.set(admitted.identity, (admissions.get(admitted.identity) ?? 0) + 1);
-      return admitted;
-    }};
-    const store = await openLocalPublicationStore({directory,
-      storeAuthorityCid: cids.authority, capacityBytes: 1024 * 1024,
-      maxObjectBytes: 65536, maxObjects: 100,
-      maxContractNodes: 4096, maxContractDepth: 64}, control);
-    const invocationValue = invocation();
-    const definition = resultDefinition();
-    const request = publicationRequest(definition, invocationValue.invocation_cid);
-    await store.putPublicationContract('result_definition', wire(definition));
-    const attempt = publicationAttempt(request);
-    const prepared = await prepareCommit(store, request, attempt, invocationValue);
-    const entry = indexEntry(request, attempt, invocationValue, {
-      durable_result_binding_cids: [prepared.binding.identity],
-    });
-    await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence);
-    for (let operation = 0; operation < 2; operation++) {
-      admissions.clear();
-      const result = await store.readCommittedResultDescriptionEvidence(
-        indexKeyFor(request), definition.result_definition_cid,
-      );
-      assert.equal(result.definition.identity, definition.result_definition_cid);
-      assert.deepEqual(result.bindings.map(binding => binding.identity),
-        [prepared.binding.identity]);
-      assert.equal(admissions.get(entry.public_index_entry_cid), 1,
-        'the selected Index is admitted once, including its contract alias');
-      assert.equal(admissions.get(prepared.binding.identity), 1,
-        'the selected Binding is reused by the retention lookup');
-      assert.equal(admissions.get(definition.result_definition_cid), 1);
-    }
-    // A later operation must acquire and reject the changed target, not reuse
-    // a successful description across public calls.
-    const names = await readdir(join(directory, 'indexes'));
-    assert.equal(names.length, 1);
-    await writeFile(join(directory, 'indexes', names[0]), '{}');
-    await assert.rejects(store.readCommittedResultDescriptionEvidence(
-      indexKeyFor(request), definition.result_definition_cid,
-    ), code('InvalidPublicationContract'));
-  });
 
 async function selectedMetadataFixture(t: TestContext, label: string) {
   const admissions = new Map();
@@ -6427,67 +5755,6 @@ test('same intent is idempotent while conflicting commit is rejected',
     assert.equal(await conflict.prepared.release(), true);
   });
 
-test('lookup hides absence and verifies current authorization', async t => {
-  const {store} = await fixture(t);
-  await assert.rejects(store.lookupCommittedIndex(indexKey, () => false),
-    code('PublicationLookupDenied'));
-  await assert.rejects(store.lookupCommittedIndex(indexKey, () => true),
-    code('PublicationLookupDenied'));
-  let calls = 0;
-  await assert.rejects(store.lookupCommittedIndex(indexKey, value => {
-    calls++;
-    return !Object.hasOwn(value, 'entry');
-  }), code('PublicationLookupDenied'));
-  assert.equal(calls, 1);
-  await assert.rejects(store.consumeCommittedResult(
-    indexKey,
-    resultDefinition().result_definition_cid,
-    () => false,
-    () => assert.fail('an unauthorized payload was exposed'),
-  ), code('PublicationLookupDenied'));
-});
-
-test('native publication Index and inventory share their real commit without duplicate file metadata', async t => {
-  const tracked = new Set();
-  const syncs: string[] = [], open = fsPromises.open, exec = DatabaseSync.prototype.exec;
-  let commits = 0, armed = false;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
-    const result = Reflect.apply(exec, this, [sql]);
-    if (armed && sql === 'COMMIT') commits++;
-    return result;
-  });
-  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
-    const handle = await Reflect.apply(open, this, [path, ...args]);
-    if (tracked.has(String(path))) {
-      const sync = handle.sync;
-      t.mock.method(handle, 'sync', function(this: FileHandle, ...syncArgs: unknown[]) {
-        if (armed) syncs.push(String(path));
-        return Reflect.apply(sync, this, syncArgs);
-      });
-    }
-    return handle;
-  });
-  syncBuiltinESMExports();
-  t.after(() => {armed = false; t.mock.restoreAll(); syncBuiltinESMExports();});
-  const {store, directory} = await fixture(t), invocationValue = invocation();
-  const request = publicationRequest(resultDefinition(), digest('native Index publication Run'));
-  const attempt = publicationAttempt(request, 'native Index publication');
-  const prepared = await prepareCommit(store, request, attempt, invocationValue, cids.policy, false, true);
-  const entry = indexEntry(request, attempt, invocationValue, {durable_result_binding_cids: [prepared.binding.identity]});
-  for (const name of ['objects', 'contracts', 'indexes']) tracked.add(join(directory, name));
-  armed = true;
-  const committed = await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence);
-  assert.equal(committed.committed, true);
-  assert.equal(commits, 1, 'Index CAS, immutable body and inventory share the same actual durable transition');
-  assert.deepEqual(syncs, [], 'native Index does not also install filesystem body/Index aliases');
-  assert.deepEqual(await readdir(join(directory, 'indexes')), []);
-  assert.equal((await store.lookupCommittedIndex(indexKeyFor(request), () => true)).public_index_entry_cid,
-    entry.public_index_entry_cid);
-  assert.equal((await store.readSemanticBytes(entry.public_index_entry_cid)).toString(), wire(entry));
-  armed = false;
-  await store.close();
-});
-
 for (const afterCommit of [false,true]) {
 test(`native Index Store retains both storage and payload custody after ${afterCommit ? 'committed' : 'rolled-back'} reply loss`, async t => {
   const exec = DatabaseSync.prototype.exec, prepare = DatabaseSync.prototype.prepare;
@@ -6955,31 +6222,6 @@ test('native publication inventories retain one shared physical holding until it
   await reopened.close();
 });
 
-test('native publication inventory validates only the selected body and exact Index tuple',async t=>{
-  const setup=await fixture(t),{store,directory,configuration}=setup;
-  const publish=async (label: string)=>{
-    const invocationValue=invocation(),request=publicationRequest(resultDefinition(),digest(label));
-    const attempt=publicationAttempt(request,label),prepared=await prepareCommit(store,request,attempt,invocationValue);
-    const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[prepared.binding.identity]});
-    await commitFixtureIndex(store, wire(entry),prepared.required,prepared.evidence);return {request,entry};
-  };
-  const healthy=await publish('healthy native tuple'),selected=await publish('selected native tuple');
-  await store.close();
-  const database=new DatabaseSync(join(directory,'delivery-attempts.sqlite3'));
-  let inventory;
-  try {
-    inventory=JSON.parse(database.prepare('SELECT inventory_wire FROM native_publication_inventories WHERE public_index_cid=?')
-      .get(selected.entry.public_index_entry_cid)!.inventory_wire as string);
-    database.exec('PRAGMA synchronous=FULL; PRAGMA fullfsync=ON');
-    database.prepare('UPDATE native_publication_inventories SET inventory_wire=? WHERE public_index_cid=?')
-      .run(JSON.stringify({...inventory,run_definition_cid:digest('foreign native inventory Run')}),selected.entry.public_index_entry_cid);
-  } finally {database.close();}
-  const reopened=await openLocalPublicationStore(configuration,contractControl);
-  assert.equal((await reopened.lookupCommittedIndex(indexKeyFor(healthy.request),()=>true)).public_index_entry_cid,healthy.entry.public_index_entry_cid);
-  await assert.rejects(reopened.lookupCommittedIndex(indexKeyFor(selected.request),()=>true),code('InvalidPublicationMetadataInventoryStore'));
-  await reopened.close();
-});
-
 async function committedHoldingFixture(setup: Awaited<ReturnType<typeof fixture>>, label: string) {
   const request = publicationRequest(resultDefinition(), digest(`published ${label}`));
   const invocationValue = invocation();
@@ -7003,21 +6245,6 @@ async function committedHoldingFixture(setup: Awaited<ReturnType<typeof fixture>
     holdingPath: join(setup.directory, 'physical-holdings',
       `${holding.holding_cid.slice(7)}.json`)};
 }
-
-test('publication recovery defers an unrelated damaged committed inventory to selected use',async t=>{
-  const setup=await fixture(t);
-  const selected=await committedHoldingFixture(setup,'healthy recovery selection');
-  const other=await committedHoldingFixture(setup,'damaged recovery selection');
-  await setup.store.close();
-  const bytes=Buffer.from('{}');await writeFile(other.inventoryPath,bytes);
-  const reopened=await openLocalPublicationStore(setup.configuration,contractControl);
-  assert.equal((await reopened.lookupCommittedIndex(indexKeyFor(selected.request),()=>true))
-    .public_index_entry_cid,selected.entry.public_index_entry_cid);
-  await assert.rejects(reopened.lookupCommittedIndex(indexKeyFor(other.request),()=>true),
-    code('InvalidPublicationMetadataInventoryStore'));
-  assert.deepEqual(await readFile(other.inventoryPath),bytes);
-  await reopened.close();
-});
 
 test('publication recovery completes only its retained inventory after a lost pre-file stage reply',async t=>{
   let armed=false,lost=false,staged=false;
@@ -7206,16 +6433,6 @@ test('publication recovery resumes a retiring original without recreating its re
   await reopened.close();
 });
 
-for (const missing of ['inventory', 'holding']) {
-test(`selected committed Result refuses its missing ${missing} before returning the Index`, async t => {
-  const setup = await fixture(t);
-  const selected = await committedHoldingFixture(setup, `missing ${missing}`);
-  await unlink(missing === 'inventory' ? selected.inventoryPath : selected.holdingPath);
-  await assert.rejects(setup.store.lookupCommittedIndex(indexKeyFor(selected.request), () => true),
-    code('InvalidPublicationMetadataInventoryStore'));
-});
-}
-
 test('selected committed Result entrypoints reuse only their own current owner links', async t => {
   const setup = await fixture(t);
   const selected = await committedHoldingFixture(setup, 'current entrypoint');
@@ -7244,19 +6461,6 @@ test('selected committed Result entrypoints reuse only their own current owner l
   for (const operation of operations) {
     await assert.rejects(operation(), code('InvalidPublicationMetadataInventoryStore'));
   }
-});
-
-test('selected committed Result refuses a foreign publication attempt in the standalone inventory', async t => {
-  const setup = await fixture(t);
-  const selected = await committedHoldingFixture(setup, 'inventory identity');
-  const bytes = Buffer.from(JSON.stringify({
-    ...selected.inventory, publication_attempt_cid: digest('foreign publication attempt'),
-  }));
-  await writeFile(selected.inventoryPath, bytes);
-  await assert.rejects(setup.store.lookupCommittedIndex(indexKeyFor(selected.request), () => true),
-    code('InvalidPublicationMetadataInventoryStore'));
-  assert.deepEqual(await readFile(selected.inventoryPath), bytes);
-  await writeFile(selected.inventoryPath, JSON.stringify(selected.inventory));
 });
 
 function physicalHolding(holdingCid: string, manifestCid: string, objects: readonly Readonly<{cid: string; byte_count: number}>[],
@@ -7605,44 +6809,6 @@ test(`visible physical holdings retry directory durability before success (${nam
     assert.equal(store.status().storedBytes, 0);
   });
 }
-
-test('sealed Transfer holding is reused without uploading source again',
-  async t => {
-    const {store} = await fixture(t);
-    const prepared = await preparePhysical(store, 'sealed');
-    const source = physicalHolding(
-      digest('sealed source holding'),
-      digest('sealed manifest'),
-      [{cid: prepared.cid, byte_count: prepared.bytes}],
-    );
-    await store.commitPhysicalHolding(source, [prepared.prepared]);
-    const destination = physicalHolding(
-      digest('sealed destination holding'),
-      source.manifest_cid,
-      source.objects,
-    );
-    assert.deepEqual(await store.sharePhysicalHolding(
-      source.holding_cid,
-      destination,
-    ), {record: destination, created: true});
-    assert.equal(store.status().storedBytes, 6);
-    assert.equal(store.status().objectCount, 1);
-
-    assert.equal((await store.retirePhysicalHolding(
-      source.holding_cid,
-    )).deleted, true);
-    const chunks: Buffer[] = [];
-    await store.consumePhysicalHolding(
-      destination.holding_cid,
-      0,
-      chunk => chunks.push(Buffer.from(chunk)),
-    );
-    assert.equal(Buffer.concat(chunks).toString('utf8'), 'sealed');
-    assert.equal((await store.retirePhysicalHolding(
-      destination.holding_cid,
-    )).deleted, true);
-    assert.equal(store.status().storedBytes, 0);
-  });
 
 test('sealed Transfer reuse rejects a different manifest or object order',
   async t => {

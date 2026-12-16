@@ -98,7 +98,7 @@ test "original Sealed record feeds existing Result binding with fixed content an
       "\"result_fields\":[\"id\"]",
       "\"physical_sha256\":\"" + digest + "\"",
       "\"result_schema_cid\":\"sha256:1397f3486d94d87d6affa84e5258a36a23def0f068df837fa8aa746839d2c513\"",
-      "\"codec_contract_cid\":\"sha256:160f77d834848dcfe4249f6b204d915ce21275c78b7f7042edba8d0b4bd2156f\"",
+      "\"codec_contract_cid\":\"sha256:6eadfe22a64f7ef2f6bf0e761584796c20cce9f6821f6c405dfd8174d4e5567b\"",
       "\"material_generation_cid\":\"sha256:" + "c".repeat(64) + "\"",
       "\"store_authority_cid\":\"sha256:" + "b".repeat(64) + "\"",
     ] {

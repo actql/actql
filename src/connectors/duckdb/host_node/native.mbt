@@ -68,7 +68,6 @@ pub fn native_host_sql(
   let scan = @acquisition_host.native_host_scan(run.host)
   match kind {
     0 => @duckdb.native_scan_metadata_sql(scan)
-    1 => @duckdb.native_scan_sql(scan)
     2 => @duckdb.native_query_sql(@duckdb.native_scan_query(scan))
     _ => raise InvalidCommand
   }
@@ -147,17 +146,11 @@ pub fn native_host_metadata(
 #export_name("nativeHostBegin")
 pub fn native_host_begin(
   run : NativeNodeRun,
-  native : Bool,
   fields : String,
 ) -> Unit raise NodeHostFailure {
   match
     @acquisition_host.begin_native_host_receipt(
       run.host,
-      if native {
-        @duckdb.NativeResult
-      } else {
-        @duckdb.ValidationScan
-      },
       transport_fields(run.limits.transport, fields),
     ) {
     Ok(_) => ()
@@ -293,19 +286,6 @@ pub fn native_host_document(
 }
 
 ///|
-#export_name("nativeHostReceiptDocument")
-pub fn native_host_receipt_document(
-  observation : @duckdb_query.DuckDBNativeObservation,
-  index : Int32,
-) -> String raise NodeHostFailure {
-  guard @duckdb_query.duckdb_native_observation_receipt_at(observation, index)
-    is Some((document, _)) else {
-    raise InvalidCommand
-  }
-  @encode.document_text(document)
-}
-
-///|
 #export_name("nativeHostRecordDocument")
 pub fn native_host_record_document(
   observation : @duckdb_query.DuckDBNativeObservation,
@@ -319,8 +299,7 @@ pub fn native_host_record_document(
 }
 
 ///|
-/// Logical value-measurement usage for the captured validation and native
-/// receipts. These values are charges, not observed CPU or transport work.
+/// Logical value-measurement usage for the received result. These values are charges, not observed CPU or transport work.
 #export_name("nativeHostMeasurementUsage")
 pub fn native_host_measurement_usage(
   observation : @duckdb_query.DuckDBNativeObservation,
@@ -329,27 +308,6 @@ pub fn native_host_measurement_usage(
     observation,
   )
   [work, bytes, nodes]
-}
-
-///|
-/// Exact comparison demand for the captured validation occurrence.
-#export_name("nativeHostComparisonUsage")
-pub fn native_host_comparison_usage(
-  observation : @duckdb_query.DuckDBNativeObservation,
-) -> FixedArray[String] {
-  let usage = @duckdb_query.duckdb_native_observation_demand_usage(observation)
-  [
-    usage.rows.to_string(),
-    usage.field_bytes.to_string(),
-    usage.rhs_bytes.unwrap_or(-1).to_string(),
-    usage.true_rows.to_string(),
-    usage.false_rows.to_string(),
-    usage.null_rows.to_string(),
-    usage.predicate_bytes.to_string(),
-    usage.physical_work.to_string(),
-    usage.physical_bytes.to_string(),
-    usage.physical_nodes.to_string(),
-  ]
 }
 
 ///|

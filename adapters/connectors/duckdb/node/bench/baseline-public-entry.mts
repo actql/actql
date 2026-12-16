@@ -59,7 +59,6 @@ export async function baselinePublicEntry(baselineRoot: string): Promise<Baselin
   const [adoptedText, query, evidence, receipts] = await Promise.all([
     'adapters/connectors/duckdb/node/contracts/adopted-relation.json',
     'spec/contracts/actql-query-acquisition.json', 'spec/contracts/actql-query-process-evidence.json',
-    'spec/contracts/actql-query-two-receipt.json',
   ].map(text));
   const adopted = JSON.parse(adoptedText);
   return async ({database, program, environment, environmentCid, parameters,

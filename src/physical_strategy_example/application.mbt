@@ -34,7 +34,6 @@ fn core_prepare_application(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   database_schema : String,
   table : String,
 ) -> Application raise {
@@ -48,7 +47,6 @@ fn core_prepare_application(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     database_schema,
     table,
     None,
@@ -66,7 +64,6 @@ fn core_prepare_application_with_data(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   database_schema : String,
   table : String,
   data : DataProfile,
@@ -81,7 +78,6 @@ fn core_prepare_application_with_data(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     database_schema,
     table,
     Some(data),
@@ -99,7 +95,6 @@ fn prepare_application_internal(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   database_schema : String,
   table : String,
   data : DataProfile?,
@@ -190,7 +185,7 @@ fn prepare_application_internal(
   let candidate = @duckdb_query.duckdb_native_candidate(
     @connector.capability_registration_at(registry, 1).unwrap(),
     preparation,
-    [{ work_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], milliseconds: None, }],
+    [{ work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: None, }],
     { transfer_bytes: None, retained_bytes: None, money_units: None, },
     100,
   ).unwrap()
@@ -209,15 +204,10 @@ fn prepare_application_internal(
     contract(evidence_json),
     { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
   ).unwrap()
-  let receipts = @planning.admit_query_two_receipt_contract(
-    evidence,
-    contract(two_receipt_json),
-    { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
-  ).unwrap()
   {
     acquisition_preparation: preparation,
     acquisition: @acquisition_host.configure_native_host(
-      receipts,
+      evidence,
       requirement,
       choice,
       candidate,

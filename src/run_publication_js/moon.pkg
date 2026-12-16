@@ -2,5 +2,6 @@ supported_targets = "js"
 
 import {
   "actql/actql/run_publication" @publication,
+  "actql/actql/physical_strategy_host" @strategy_host,
   "moonbitlang/core/async/js_async",
 }

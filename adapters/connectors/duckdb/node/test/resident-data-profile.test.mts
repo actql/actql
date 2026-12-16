@@ -34,7 +34,7 @@ test('explicit data profiles select resident reuse with independent retained out
   const contracts = {adoptedText: await text('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
     query: await text('spec/contracts/actql-query-acquisition.json'),
     evidence: await text('spec/contracts/actql-query-process-evidence.json'),
-    receipts: await text('spec/contracts/actql-query-two-receipt.json')};
+  };
   const directory = await mkdtemp(join(tmpdir(), 'actql-resident-profile-'));
   try {
     const cases = workloads.map(workload => retainedCase(workload, 'narrow', 1000));

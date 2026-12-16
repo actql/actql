@@ -1,5 +1,5 @@
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {projectHubSpotAccountIdentity, HUBSPOT_ACCOUNT_DETAILS_OPERATION} from './hubspot-account-read.mjs';
+import {HUBSPOT_ACCOUNT_DETAILS_OPERATION} from './hubspot-account-read.mjs';
 import {HUBSPOT_OBJECT_LIST_OPERATION, HUBSPOT_PROPERTIES_READ_OPERATION} from './hubspot-object-read.mjs';
 import type {readHubSpotObjects} from './hubspot-object-read.mjs';
 import type {HubSpotResponse} from './hubspot-account-read.mjs';
@@ -18,7 +18,7 @@ type ReadChild<Value> = Readonly<{operation: Operation; prepare():
 type Context = Readonly<{signal: AbortSignal; readChild<Value>(options: ReadChild<Value>): Promise<Value>;
   consumeObservation(): Promise<void>; consumePageWire(wire: string, count: number): Promise<void>}>;
 type RunResult = Readonly<{ok: true} | {ok: false; error: unknown}>;
-type Native = Pick<ObjectRead['moon'], 'hubspotRecheckAccountIdentityJson' | 'hubspotProjectObjectPage' |
+type Native = Pick<ObjectRead['moon'], 'hubspotProjectBoundAccountIdentity' | 'hubspotProjectObjectPage' |
   'hubspotObjectPageRowsWire'> & Readonly<{
   hubspotOpenManagedHttpRead(original: unknown, objectType: string, selected: readonly string[],
     maxRequests: number, maxPages: number, maxRows: number, perPage: number, maxColumns: number,
@@ -43,7 +43,7 @@ type Options = Pick<ObjectRead, 'originalPortalId' | 'originalCatalog' | 'object
 type Sequence = Readonly<{responseCapacity(bytes: number, body: Uint8Array, path: string, receivedBytes: bigint,
   responseCount: number): unknown; read(context: Context): Promise<void>; retire(): boolean}>;
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
-const names = ['hubspotRecheckAccountIdentityJson', 'hubspotProjectObjectPage', 'hubspotObjectPageRowsWire',
+const names = ['hubspotProjectBoundAccountIdentity', 'hubspotProjectObjectPage', 'hubspotObjectPageRowsWire',
   'hubspotOpenManagedHttpRead', 'hubspotManagedHttpReadCurrent', 'hubspotManagedHttpCapacity',
   'hubspotManagedHttpPropertyCatalog', 'hubspotManagedHttpCheckRows', 'hubspotManagedHttpPageResult',
   'hubspotRequireHttpReadStatus', 'hubspotRunManagedHttpRead', 'hubspotRetireManagedHttpRead'] as const;
@@ -65,7 +65,8 @@ export function prepareHubSpotManagedSequence({moon, originalPortalId, originalC
   };
   const projectors = Object.freeze({
     [HUBSPOT_ACCOUNT_DETAILS_OPERATION]: (body: Uint8Array) =>
-      projectHubSpotAccountIdentity({moon: provider, body, originalPortalId, limits}),
+      provider.hubspotProjectBoundAccountIdentity(body, originalPortalId,
+        limits.maxResponseBytes, limits.maxNodes, limits.maxDepth),
     [HUBSPOT_PROPERTIES_READ_OPERATION]: (body: Uint8Array) =>
       checked(provider.hubspotManagedHttpPropertyCatalog(read, body, originalCatalog)),
     [HUBSPOT_OBJECT_LIST_OPERATION]: (body: Uint8Array, pageRows: number) => {

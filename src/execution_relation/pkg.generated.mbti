@@ -519,6 +519,8 @@ pub fn cleanup_supplied_key_validation(SuppliedKeyValidation) -> Result[Bool, @b
 
 pub fn cleanup_supplied_score_validation(SuppliedScoreValidation) -> Result[Bool, @bounded_execution.Issue]
 
+pub fn[T] close_consumed_managed_output(ManagedCompletedOutput[T]) -> Unit
+
 pub fn[T] close_managed_producer_bridge(ManagedProducerBridge[T]) -> Unit
 
 pub fn[T] close_managed_publication_bridge(ManagedPublicationBridge[T]) -> Unit

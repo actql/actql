@@ -50,12 +50,9 @@ function fixture({implementationFailure,sourceFailure,foreignCapacity=false}: Op
     calendarListOperation(){assert.equal(this,provider);return 'calendar:calendars:list';},
     calendarListSchemaWire(){assert.equal(this,provider);events.push('schema');return ok('original-schema');},
     calendarListRelationFactsWire(){assert.equal(this,provider);return'original-facts';},
-    calendarProjectCalendarList(){assert.fail('No response in construction scope');},
-    calendarListRowsWire(){assert.fail('No response');},
-    calendarStartListRead(){assert.fail('No read in construction scope');},
+    calendarOpenListRead(){assert.fail('No read in construction scope');},
     calendarListHttpRequest(){assert.fail('No request');},
-    calendarListPageRows(){assert.fail('No response');},
-    calendarListAcceptPage(){assert.fail('No response');},
+    calendarListResponseWire(){assert.fail('No response in construction scope');},
   };
   const implementation=Object.freeze({capacity,runAcquisitionLimits:acquisition});
   const authorization={context:{contextCid:'original-context'}},site={},reader=Object.freeze({capacity:foreignCapacity?{}:capacity});

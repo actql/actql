@@ -99,6 +99,163 @@ pub struct ClientNodeDirectModelRecovery {
 }
 
 ///|
+#external
+pub type ClientNodeDirectModelInputReceipt
+
+///|
+#external
+pub type ClientNodeDirectModelInputHandle
+
+///|
+extern "js" fn node_direct_model_input_receipt(
+  owner_id : String,
+  cid : String,
+  run_id : String,
+  definition_cid : String,
+) -> ClientNodeDirectModelInputReceipt = "(ownerId, cid, runId, runDefinitionCid) => ({ownerId, cid, runId, runDefinitionCid})"
+
+///|
+extern "js" fn erase_node_direct_model_input(body : Bytes) -> Unit = "body => { body.fill(0); }"
+
+///|
+extern "js" fn no_node_direct_model_recovery_failure() -> @node_journal.HostError = "() => undefined"
+
+///|
+pub(all) struct ClientNodeDirectModelRecoveryWork {
+  run_id : String
+  locations : FixedArray[@model.ModelScopeIndexLocation]
+  read_input : (ClientNodeDirectModelInputReceipt) -> @js_async.Promise[Bytes]
+  retain_input : (String, ClientNodeDirectModelInputReceipt, Bytes) -> ClientNodeDirectModelInputHandle
+  release_input : (ClientNodeDirectModelInputHandle) -> Unit
+  report_input_failure : (@node_journal.HostError) -> Unit
+  run : (FixedArray[ClientNodeDirectModelInputHandle]) -> @js_async.Promise[
+    Unit,
+  ]
+}
+
+///|
+pub(all) struct ClientNodeDirectModelRecoveryPorts {
+  begin : () -> Unit
+  prepare : () -> ClientNodeDirectModelRecoveryWork?
+  close : (@node_journal.HostError) -> Unit
+}
+
+///|
+async fn retain_node_direct_model_inputs(
+  work : ClientNodeDirectModelRecoveryWork,
+  definition_cid : String,
+  held : Array[ClientNodeDirectModelInputHandle],
+  unavailable : @node_journal.HostError,
+) -> Result[Unit, @node_journal.HostError] {
+  let owner_id = "model-" + work.run_id
+  for location in work.locations {
+    let receipt = node_direct_model_input_receipt(
+      owner_id,
+      location.input_cid,
+      work.run_id,
+      definition_cid,
+    )
+    match
+      @node_journal.await_value(
+        () => (work.read_input)(receipt),
+        cause => cause,
+        unavailable,
+      ) {
+      Err(cause) => return Err(cause)
+      Ok(body) => {
+        let retained = @node_journal.attempt(() => {
+          (work.retain_input)(location.scope_cid, receipt, body)
+        })
+        if retained is Ok(input) {
+          held.push(input)
+        }
+        if @node_journal.attempt(() => erase_node_direct_model_input(body))
+          is Err(cause) {
+          return Err(cause)
+        }
+        if retained is Err(cause) {
+          return Err(cause)
+        }
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
+async fn run_node_direct_model_recovery_work(
+  work : ClientNodeDirectModelRecoveryWork,
+  definition_cid : String,
+  held : Array[ClientNodeDirectModelInputHandle],
+  closed_with : Ref[@node_journal.HostError],
+) -> Result[Unit, @node_journal.HostError] {
+  let unavailable = node_publication_coded_error(
+    "ClientModelRecoveryOriginalUnavailable",
+  )
+  // A refused original read leaves the saved Run observable. Physical
+  // dispatch cannot open until every indexed input has been authenticated.
+  let result = match
+    retain_node_direct_model_inputs(work, definition_cid, held, unavailable) {
+    Err(cause) => {
+      closed_with.val = cause
+      @node_journal.attempt(() => (work.report_input_failure)(cause))
+    }
+    Ok(_) =>
+      @node_journal.await_action(
+        () => (work.run)(FixedArray::from_array(held)),
+        cause => cause,
+        unavailable,
+      )
+  }
+  if result is Err(cause) {
+    closed_with.val = cause
+  }
+  result
+}
+
+///|
+#export_name("clientRunNodeDirectModelRecovery")
+pub fn client_run_node_direct_model_recovery(
+  definition_cid : String,
+  ports : ClientNodeDirectModelRecoveryPorts,
+) -> @js_async.Promise[Unit] {
+  let opened = @node_journal.attempt(ports.begin)
+  finish_node_lifecycle(() => {
+    if opened is Err(cause) {
+      return Err(cause)
+    }
+    let closed_with = Ref(no_node_direct_model_recovery_failure())
+    let mut work = None
+    let held = []
+    let result = match @node_journal.attempt(ports.prepare) {
+      Err(cause) => {
+        closed_with.val = cause
+        Err(cause)
+      }
+      Ok(None) => Ok(())
+      Ok(Some(prepared)) => {
+        work = Some(prepared)
+        run_node_direct_model_recovery_work(
+          prepared, definition_cid, held, closed_with,
+        )
+      }
+    }
+    if work is Some(work) {
+      for input in held {
+        if @node_journal.attempt(() => (work.release_input)(input))
+          is Err(cause) {
+          return Err(cause)
+        }
+      }
+    }
+    if @node_journal.attempt(() => (ports.close)(closed_with.val)) is Err(cause) {
+      return Err(cause)
+    }
+    result
+  })
+}
+
+///|
 #export_name("clientReadNodeDirectModelRecovery")
 pub fn client_read_node_direct_model_recovery(
   saved : @publication_host.ClientLocalSavedRunOriginal,

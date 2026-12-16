@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
@@ -17,6 +18,7 @@ const endpoint = 'https://fixture.invalid/chat';
 const limits = {maxBytes: 128, maxChunkBytes: 128, maxChunks: 4,
   maxHeaderBytes: 128, observedHeaders: ['content-type']};
 const moon = {
+  clientProgramOwnNodeModelRawResponse,
   clientProgramModelRequestPreflight: (...[advance, cleanup]:
     Parameters<Moon['clientProgramModelRequestPreflight']>) => ({advance, cleanup}),
   clientProgramModelStructuredRequestPlan: (...args:

@@ -57,9 +57,24 @@ type RegisteredPreflight = Omit<StructuredInput, 'installation' | 'checked' | 'n
   installation: Readonly<{sdk: {package_name: unknown; version: unknown; interface: unknown; lock_artifact_cid: unknown};
     endpoint: unknown; build_artifact_cid: unknown}>;
 }>;
+type RawOwner = Readonly<{
+  bindCall(call: unknown): void;
+  save(available: boolean, persist: () => ReturnType<PersistRaw>, confirm?: (saved: SavedRaw) => void): void;
+  response(): unknown;
+  failed(): boolean;
+  failure(): unknown;
+  fail(cause: unknown, preserve: boolean): void;
+  saveStarted(): boolean;
+  busy(): boolean;
+  reconcile(original: unknown, raw: () => RawObservation | undefined,
+    persist: (raw: RawObservation) => ReturnType<PersistRaw>): Promise<SavedRaw>;
+  readReconciledUsage(original: unknown, quantum: number, read: (value: unknown) => unknown): unknown;
+  retire(): void;
+}>;
 // Unchecked views of the existing consumed Common calls. These signatures do
 // not admit an original, validate a result, or replace any runtime guard.
 interface ModelRuntime {
+  clientProgramOwnNodeModelRawResponse(sdk: boolean, structured: boolean, wake: () => void): RawOwner;
   clientProgramModelAsyncNativeDecisionRequestPlan?(request: unknown, original: unknown,
     provider: unknown, bytes: bigint, tokens: bigint, costUnits: bigint, durationMs: bigint,
     profile: unknown, installation: unknown, probability: unknown, start: StartOriginal): unknown;
@@ -241,7 +256,8 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
   readReportedResponse?: ReportedResponse) {
   const deferredRaw = rawCaptureBinder !== undefined;
   const structured = responseMode === 'saved-sdk';
-  if (typeof fetch !== 'function' || needsCredential && !deferredRaw ||
+  if (typeof moon?.clientProgramOwnNodeModelRawResponse !== 'function' ||
+      typeof fetch !== 'function' || needsCredential && !deferredRaw ||
       (deferredRaw ? typeof rawCaptureBinder !== 'function' ||
         persistRaw !== undefined || cleanupRaw !== undefined ||
         preparation !== undefined || preparationProgress === undefined
@@ -255,14 +271,7 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
   }
   let plan: unknown;
   let call: unknown;
-  let response: unknown;
   let selectedResponse: unknown;
-  let saving: Promise<void> | undefined;
-  let reconciling: Promise<SavedRaw> | undefined;
-  let reconciliationPending = false;
-  let reconciled: unknown;
-  let saveStarted = false;
-  let failure: unknown;
   let startUnknown = false;
   let preparationTerminal = false;
   let retired = false;
@@ -270,6 +279,9 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
   const wake = () => {
     try { notify!(); } catch { /* Wake is not execution or persistence evidence. */ }
   };
+  const rawOwner = moon.clientProgramOwnNodeModelRawResponse(true, structured, wake);
+  const persist = (raw: RawObservation) => structured
+    ? persistRaw!(call, raw, true) : persistRaw!(call, raw);
   const readDecoded: ReadDecoded | undefined = structured ? (original, receipt, bytes) => {
     if (retired || original !== call || pollSdkDecode(preparation).kind !== 'ready') {
       return undefined;
@@ -299,7 +311,8 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
     // Only the unused SDK projection is dropped. Saved/raw observations and
     // the same Store/Entry cleanup obligation remain owned independently.
     if (!structured && !retired && preparation !== undefined) retireSdkDecodedResult(preparation);
-    if (response !== undefined && failure === undefined && !startUnknown) {
+    const response = rawOwner.response();
+    if (response !== undefined && !rawOwner.failed() && !startUnknown) {
       try {
         if (selectedResponse !== undefined) return selectedResponse;
         if (structured) {
@@ -315,34 +328,18 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
       catch (error) {
         // Late binding loss does not erase saved raw custody or recreate Entry.
         // Retain the primary failure and let the original Model hold Unknown.
-        failure = error;
+        rawOwner.fail(error, false);
       }
     }
-    if (failure !== undefined || startUnknown) return moon.clientProgramModelPhysicalUnknown();
+    if (rawOwner.failed() || startUnknown) return moon.clientProgramModelPhysicalUnknown();
     if (retired) {
       throw Object.assign(new TypeError('ForeignSdkPreparation'), {code: 'ForeignSdkPreparation'});
     }
     const observed = pollSdkTransport(preparation);
     const raw = sdkTransportRawObservation(preparation);
-    if (raw !== undefined && !saveStarted) {
-      saveStarted = true;
-      // The installed persistence port must use this exact original call and
-      // raw backing, reconfirm Store bytes, and return its nominal saved view.
-      // No SDK decoded defaults supply Common's answer or usage observations.
-      saving = Promise.resolve().then(() => structured
-        ? persistRaw!(call, raw, true) : persistRaw!(call, raw)).then(saved => {
-        if (structured) {
-          confirmSavedSdkTransportResponse(preparation, raw, saved);
-          response = saved;
-        } else {
-          response = saved.response;
-          if (response === undefined) throw new TypeError('MissingSavedRawChat');
-        }
-      }).catch(error => {
-        failure = error;
-      }).finally(() => { saving = undefined; wake(); });
-    }
-    if (saveStarted) return moon.clientProgramModelPhysicalPending();
+    rawOwner.save(raw !== undefined, () => persist(raw!), saved =>
+      confirmSavedSdkTransportResponse(preparation, raw!, saved));
+    if (rawOwner.saveStarted()) return moon.clientProgramModelPhysicalPending();
     return observed.kind === 'unknown'
       ? moon.clientProgramModelPhysicalUnknown()
       : moon.clientProgramModelPhysicalPending();
@@ -376,11 +373,11 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
       try { progressSdkOriginalIoCleanup(preparation); }
       catch { /* Full original cleanup must still settle this duty. */ }
     }
-    if (saving !== undefined || reconciliationPending) return false;
+    if (rawOwner.busy()) return false;
     // Every attempted raw save retains its original port until cleanup,
     // including a successful save's local aliases. This does not erase the
     // parent's durable receipt/custody. Failed commit/cleanup stays pending.
-    if (saveStarted || failure !== undefined || deferredRaw && rawBound) {
+    if (rawOwner.saveStarted() || rawOwner.failure() !== undefined || deferredRaw && rawBound) {
       try {
         if (cleanupRaw!(call) !== true) return false;
       } catch { return false; }
@@ -390,10 +387,8 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
       try { if (preparationProgress.cleanup() !== true) return false; }
       catch { return false; }
     }
-    response = undefined;
+    rawOwner.retire();
     selectedResponse = undefined;
-    reconciled = undefined;
-    reconciling = undefined;
     call = undefined;
     plan = undefined;
     // Escaped preflight/call closures must not keep the factory's original
@@ -429,6 +424,7 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
     if (!rawBound) { startUnknown = true; return undefined; }
     call = moon.clientProgramModelPhysicalCallForRequest(entry, request, poll, cancel, cleanup);
     if (call === undefined) { startUnknown = true; return undefined; }
+    rawOwner.bindCall(call);
     // Exact fixed transport only, immediately after Common's final gate. No
     // await, notification, user callback or request rebuilding occurs here.
     try { startSdkTransport(preparation); }
@@ -502,43 +498,12 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
   }, cleanup);
   return Object.freeze({preflight,
     reconcileRaw(original: unknown) {
-      // An explicit parent request only. Reuse the same observed transport
-      // backing and persistence port, never re-enter the physical operation.
-      // The saved view is returned for Common's reconciliation/usage reader;
-      // it does not replace a terminal Unknown or issue answer/send authority.
-      if (retired || call === undefined || original !== call ||
-          !saveStarted || failure === undefined || saving !== undefined) {
-        return Promise.reject(new TypeError('OriginalRawReconciliationUnavailable'));
-      }
-      if (reconciling !== undefined) return reconciling;
-      const raw = sdkTransportRawObservation(preparation);
-      if (raw === undefined) {
-        return Promise.reject(new TypeError('MissingOriginalRawObservation'));
-      }
-      // This private initial physical shape owns one stable reconfirmation
-      // Promise/view, including failure. Further recovery requires an explicit
-      // owner-funded token/lifetime; it is not a language-level retry ban.
-      reconciliationPending = true;
-      reconciling = Promise.resolve().then(() => structured
-        ? persistRaw!(call, raw, true) : persistRaw!(call, raw))
-        .then(saved => {
-          if (structured) return saved;
-          if (saved?.response === undefined) throw new TypeError('MissingSavedRawChat');
-          reconciled = saved.response;
-          return saved;
-        }).finally(() => { reconciliationPending = false; wake(); });
-      return reconciling;
+      return rawOwner.reconcile(original, () => sdkTransportRawObservation(preparation), persist);
     },
     readReconciledUsage(original: unknown, quantum: number) {
-      if (retired || original !== call || reconciled === undefined ||
-          !Number.isInteger(quantum) || quantum < 1 || quantum > 2_147_483_647) {
-        throw new TypeError('OriginalRawUsageUnavailable');
-      }
-      return checked!(moon.clientProgramReadReconciledInferRawUsage(
-        original, reconciled, quantum));
+      return rawOwner.readReconciledUsage(original, quantum, value =>
+        checked!(moon.clientProgramReadReconciledInferRawUsage(original, value, quantum)));
     },
-    // Private retained responsibility for the parent owner, never a public
-    // success/result or authority. A failed save is not automatically retried.
-    rawFailure: () => failure,
+    rawFailure: rawOwner.failure,
   });
 }

@@ -3,18 +3,12 @@
 // captured Program or an installed-package qualification.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp, readFile, rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {openInstalledEffectCheckpointAuthorization, withCombinedEffectDecision} from './client-checkpoints.mjs';
 import * as checkpoint from '../../_build/js/release/build/checkpoint_runtime_node/checkpoint_runtime_node.js';
-import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
-import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
-import {readContinuationLedgerBounded} from './bounded-continuation-metadata.mjs';
 import {reviewBytesMatchCid} from '../../packages/sdk/checkpoints.mjs';
 import {vectors, canonicalText, hash, C, originalRun} from '../../scripts/fixtures/effect-review-projection-vectors.mjs';
 
@@ -104,39 +98,6 @@ test('Effect authorization hands the original sealed Review to its Checkpoint ow
   assert.equal(bytes.toString('utf8'), canonicalText(expected));
   assert.notEqual('sha256:' + createHash('sha256').update(bytes).digest('hex'), body.review_projection_cid);
   assert.equal(await reviewBytesMatchCid(bytes, body.review_projection_cid), true);
-});
-
-test('same review holding keeps byte and artifact identities separate through retirement',async t=>{
-  const root=await mkdtemp(join(tmpdir(),'actql-a-review-holding-'));
-  await createPrivateEvidenceKey(root);const key=await loadPrivateEvidenceKey(root);
-  let ended=false,evidence;
-  const open=()=>openContinuationEvidence({stateDirectory:root,...key,contractControl:control,
-    preparation:()=>ended?{status:'ended'}:undefined,isTerminalRunOutcome:()=>false});
-  evidence=open();t.after(async()=>{
-    await evidence.close();
-    if(process.env.ACTQL_TEST_PRESERVE_SCRATCH==='1')t.diagnostic('Original review holding retained: '+root);
-    else await rm(root,{recursive:true,force:true});
-  });
-  const vector=vectors[0],item={name:'review_projection',wire:vector.reviewWire,artifactCid:vector.cid};
-  const [storageCid]=await evidence.hold('same-original',originalRun,[item]);
-  assert.notEqual(storageCid,vector.cid);
-  const ledgerPath=join(root,'attempts/same-original.json');
-  const metadata=await readFile(ledgerPath);
-  const admitted=await readContinuationLedgerBounded(ledgerPath,'same-original',
-    {maxWireBytes:metadata.length,maxLedgerEntries:1},undefined,control);
-  assert.equal(admitted.holdings[0].artifact_cid,vector.cid);
-  await assert.rejects(readContinuationLedgerBounded(ledgerPath,'same-original',
-    {maxWireBytes:metadata.length,maxLedgerEntries:0},undefined,control),{code:'ContinuationLedgerEntriesLimit'});
-  await assert.rejects(evidence.hold('same-original',originalRun,[{...item,artifactCid:C('9')}]),{code:'PrivateEvidenceConflict'});
-  await assert.rejects(evidence.hold('same-original',originalRun,[{...item,name:'captured_input'}]),{code:'InvalidContinuationEvidence'});
-  await evidence.close();evidence=open();const opened=await evidence.open('same-original');
-  assert.equal(opened.requestCid,originalRun);
-  assert.equal((await opened.artifactBytes('review_projection',vector.cid,{maxBytes:65536})).toString('utf8'),vector.reviewWire);
-  assert.equal((await opened.bytes('review_projection',storageCid)).toString('utf8'),vector.reviewWire);
-  await assert.rejects(opened.bytes('review_projection',vector.cid),{code:'ContinuationEvidenceNotHeld'});
-  await assert.rejects(opened.artifactBytes('review_projection',C('9')),{code:'ContinuationEvidenceNotHeld'});
-  ended=true;await evidence.settle();
-  await assert.rejects(opened.artifactBytes('review_projection',vector.cid),{code:'ContinuationEvidenceRetired'});
 });
 
 test('copied and foreign Preview DATA cannot reach the Common projection issuer',()=>{

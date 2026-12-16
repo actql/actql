@@ -251,6 +251,11 @@ fn retain_node_original_model_state_at(
   @node_journal.HostError,
   @node_journal.HostError,
 ] {
+  if files.original_file_close is Some(_) {
+    return Unavailable(
+      node_publication_coded_error("PublicationStoreCleanupPending"),
+    )
+  }
   if files.state is EvidenceFilesCleanupPending {
     return Unavailable(node_model_evidence_file_failure())
   }
@@ -300,9 +305,23 @@ fn retain_node_original_model_state_at(
       }
       guard seal_node_private_evidence_bytes(key, aad, body, extent~)
         is Some(envelope) &&
-        envelope.length() == bytes &&
-        write.stage(target.key, envelope) is Ok(reference) &&
-        write.seal() is Ok(_) else {
+        envelope.length() == bytes else {
+        @node_journal.abort_write(unavailable)
+        return None
+      }
+      let reference = match write.stage(target.key, envelope) {
+        Ok(reference) => reference
+        Err(cause) => {
+          let failure = if files.original_file_close is Some(_) {
+            cause
+          } else {
+            unavailable
+          }
+          @node_journal.abort_write(failure)
+          return None
+        }
+      }
+      guard write.seal() is Ok(_) else {
         @node_journal.abort_write(unavailable)
         return None
       }

@@ -6,7 +6,7 @@ export type DuckDBPlanningRuntime = Readonly<{
   clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
   clientProgramSelectInstalledDuckDBAcquisition(requirement: unknown,
     database: string, schema: string, table: string, sourceRef: string,
-    query: string, evidence: string, receipt: string, policy: unknown): unknown;
+    query: string, evidence: string, policy: unknown): unknown;
   clientProgramInstalledDuckDBSelectionDocument(result: unknown): string;
   clientProgramInstalledDuckDBDispatch(result: unknown): Readonly<
     {code: string} | {acquisition: unknown; broad: boolean}>;
@@ -43,7 +43,7 @@ export function selectInstalledDuckDBAcquisition({moon, requirement, source, con
   moon: DuckDBPlanningRuntime;
   requirement: unknown;
   source: Readonly<{database: string; schema: string; table: string; sourceRef: string}>;
-  contracts: readonly [string, string, string];
+  contracts: readonly [string, string];
   policy?: unknown;
 }) {
   const result = checked(moon.clientProgramSelectInstalledDuckDBAcquisition(requirement,

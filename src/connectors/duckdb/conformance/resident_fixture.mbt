@@ -10,7 +10,6 @@ pub fn strategy_fixture_two_resources_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   program_json : String,
 ) -> StrategyFixture {
   strategy_fixture_create_impl(
@@ -21,7 +20,6 @@ pub fn strategy_fixture_two_resources_create(
     fragment_json,
     query_json,
     evidence_json,
-    two_receipt_json,
     program_json,
     false,
     multiple_resources=true,

@@ -1,7 +1,6 @@
-import {lstat, mkdir, readdir} from 'node:fs/promises';
+import {lstat, mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
-import {cidPattern, exactKeys, fail, readBounded, retainStoreOpeningFailure} from './publication-store-io.mjs';
+import {fail, retainStoreOpeningFailure} from './publication-store-io.mjs';
 import {storeBootstrapAcquisition} from './publication-store-bootstrap.mjs';
 import {acquireStoreOwnership} from './publication-store-ownership.mjs';
 
@@ -11,10 +10,8 @@ type Observer = () => unknown;
 type CleanupStatus = Readonly<{pending: boolean; adopted: boolean}>;
 type PreparedOwnership = {
   root: string;
-  fresh: boolean;
   ownership: StoreOwnership | undefined;
   phase: 'prepared' | 'adopting' | 'adopted' | 'closed';
-  directoryBootstrap: ReturnType<typeof storeBootstrapAcquisition> | undefined;
   dependency: unknown;
   dependencyStatus: Observer | undefined;
   closing: boolean;
@@ -84,31 +81,10 @@ export function originalLocalExecutionOwnerStopped(original: unknown, receipt: u
   assertOriginalPreparedLocalPublicationStoreOwnership(original, entry.root);
   return entry.recoveryReady === true && entry.ownership!.priorExecutionStopped(receipt as Parameters<StoreOwnership['priorExecutionStopped']>[0]);
 }
-// Only this actual prepared Owner can select first private-key setup. An
-// absent key/path or caller flag cannot make an existing Store never-adopted.
-export async function assertOriginalPreparedLocalPublicationStoreFirstInitialization(original: unknown, directory: string) {
-  assertOriginalPreparedLocalPublicationStoreOwnership(original, directory);
-  const entry = originalPreparedStoreOwnership(original);
-  await entry.ownership!.assertCurrent();
-  assertOriginalPreparedLocalPublicationStoreOwnership(original, directory);
-  if (!entry.fresh || entry.phase !== 'prepared') {
-    fail('PublicationStoreFirstInitializationUnavailable');
-  }
-}
-export function prepareLocalPublicationStoreOwnership(directory: unknown, bounds?: unknown,
-  dependency?: unknown, directoryInspection?: unknown) {
-  return prepareOwnership(directory, bounds, dependency, directoryInspection, 'legacy-format');
-}
-
-// The canonical owner supplies exclusion for the two databases. Admission
-// and first initialization come from the bound state and database originals.
-export function prepareCanonicalLocalPublicationOwnership(directory: string, bounds: unknown,
+// The owner supplies exclusion. The bound state and database originals
+// decide admission and first initialization.
+export async function prepareCanonicalLocalPublicationOwnership(directory: string, bounds: unknown,
   dependency: unknown) {
-  return prepareOwnership(directory, bounds, dependency, undefined, 'canonical');
-}
-
-async function prepareOwnership(directory: unknown, bounds: unknown, dependency: unknown,
-  directoryInspection: unknown, selection: 'legacy-format' | 'canonical') {
   if (typeof directory !== 'string' || directory.length === 0) fail('InvalidPublicationStoreConfiguration');
   // Capture before any acquisition/callback. The actual Root supplies its
   // original close-only observation, never a replacement DB or public flag.
@@ -120,15 +96,7 @@ async function prepareOwnership(directory: unknown, bounds: unknown, dependency:
   }
   const dependencyStatus: Observer | undefined = dependencyProperty?.value;
   const root = resolve(directory);
-  if (bounds === undefined && directoryInspection !== undefined) {
-    fail('InvalidPublicationStoreBootstrapBounds');
-  }
-  // Ordinary installed Hosts move this same exclusion before their Journal
-  // without selecting a resource recipe or changing their existing intake.
-  // Selected operational callers still supply their explicit finite bounds.
-  const bootstrap = bounds === undefined ? Object.freeze({
-    readDirectory: readdir, readMetadata: (path: string) => readBounded(path, 4096),
-  }) : storeBootstrapAcquisition(bounds, 4096, directoryInspection);
+  if (bounds !== undefined) storeBootstrapAcquisition(bounds, 4096);
   try {
     const state = await lstat(root);
     if (!state.isDirectory() || state.isSymbolicLink()) fail('UnknownPublicationStoreFormat');
@@ -136,41 +104,14 @@ async function prepareOwnership(directory: unknown, bounds: unknown, dependency:
     if ((cause as {code?: unknown} | null | undefined)?.code !== 'ENOENT') throw cause;
     await mkdir(root, {recursive: true, mode: 0o700});
   }
-  let fresh = false;
-  const contractPath = resolve(root, 'store.json');
-  const readContract = async () => {
-    const contract = JSON.parse(await bootstrap.readMetadata(contractPath) as unknown as string) as unknown;
-    if (!exactKeys(contract, ['version', 'isolation', 'store_authority_cid']) ||
-        contract.version !== 'actql-local-publication-store/0.1' ||
-        contract.isolation !== 'execution-namespace' || !cidPattern.test(contract.store_authority_cid as string)) {
-      fail('UnknownPublicationStoreFormat');
-    }
-  };
-  if (selection === 'legacy-format') {
-    const names = (await bootstrap.readDirectory(root)).filter(name => !isNodeStoreOwnerArtifact(name));
-    fresh = names.length === 0;
-    if (!fresh) {
-      if (!names.includes('store.json')) fail('UnknownPublicationStoreFormat');
-      await readContract();
-    }
-  }
   const original: object = Object.freeze(Object.create(null));
-  const entry: PreparedOwnership = {root, fresh, ownership: undefined, phase: 'prepared',
-    directoryBootstrap: directoryInspection === undefined ? undefined : bootstrap,
+  const entry: PreparedOwnership = {root, ownership: undefined, phase: 'prepared',
     dependency, dependencyStatus,
     closing: false, releaseFlight: undefined, cleanupFlight: undefined,
     child: undefined, childStatus: undefined, childRetry: undefined, unknownChild: false};
   preparedStoreOwnerships.set(original, entry);
   entry.ownership = await acquireStoreOwnership(root);
   try {
-    // Another opener may have initialized and closed between the scan and
-    // our acquisition. A newly visible Store cannot authorize first setup.
-    if (entry.fresh) {
-      let published = false;
-      try { await lstat(contractPath); published = true; }
-      catch (cause) {if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause;}
-      if (published) {await readContract(); entry.fresh = false;}
-    }
     entry.ownership.assertCurrent();
   } catch (cause) {
     entry.closing = true;

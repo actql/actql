@@ -320,3 +320,179 @@ pub fn client_node_submission_funding_return(
     None => funding.release(close)
   }
 }
+
+///|
+#external
+pub type NodeSubmissionAuthorizationGate
+
+///|
+#external
+pub type NodeSubmissionAuthorizationDecision
+
+///|
+#external
+pub type NodeSubmissionAuthorizationProblem
+
+///|
+pub(all) struct NodeSubmissionAuthorizationPorts {
+  supports_debug : () -> Bool
+  work : () -> ClientNodeSubmissionWork
+  prepared_kind : () -> String
+  effect_original : () -> @publication_host.ClientRequestIdentity?
+  values_original : () -> @publication_host.ClientRequestIdentity?
+  open_gate : () -> @js_async.Promise[NodeSubmissionAuthorizationGate]
+  subject : (@publication_host.ClientRequestIdentity) -> String
+  authorize : (
+    ClientNodeSubmissionWork,
+    NodeSubmissionAuthorizationGate,
+    String,
+  ) -> @js_async.Promise[NodeSubmissionAuthorizationDecision]
+  refusal_code : (NodeSubmissionAuthorizationDecision) -> NodeRunRequestValue
+}
+
+///|
+extern "js" fn node_submission_authorization_dispatch(
+  decision : NodeSubmissionAuthorizationDecision,
+) -> Bool = "decision => decision.action === 'dispatch'"
+
+///|
+extern "js" fn node_submission_authorization_close(
+  gate : NodeSubmissionAuthorizationGate,
+) -> () -> Unit = "gate => gate.close"
+
+///|
+extern "js" fn node_submission_authorization_release_decisions(
+  gate : NodeSubmissionAuthorizationGate,
+) -> Unit = "gate => { gate.releaseSettledDecisions(); }"
+
+///|
+extern "js" fn node_submission_authorization_check_account(
+  gate : NodeSubmissionAuthorizationGate,
+  decision : NodeSubmissionAuthorizationDecision,
+) -> Unit = "(gate, decision) => { gate.assertAccountCurrent(decision); }"
+
+///|
+extern "js" fn no_submission_authorization_problem() -> NodeSubmissionAuthorizationProblem = "() => undefined"
+
+///|
+extern "js" fn node_submission_authorization_problem(
+  code : String,
+) -> NodeSubmissionAuthorizationProblem = "code => ({code, classification: 'operation_failed'})"
+
+///|
+fn submission_authorization_code(value : NodeRunRequestValue) -> String = "%identity"
+
+///|
+extern "js" fn reject_submission_authorization(
+  cause : @node_journal.HostError,
+) -> NodeSubmissionAuthorizationProblem = "cause => Promise.reject(cause)"
+
+///|
+priv suberror NodeSubmissionAuthorizationFailure {
+  NodeSubmissionAuthorizationHostFailure(@node_journal.HostError)
+}
+
+///|
+fn[T] submission_authorization_step(
+  action : () -> T,
+) -> T raise NodeSubmissionAuthorizationFailure {
+  match @node_journal.attempt(action) {
+    Ok(value) => value
+    Err(cause) => raise NodeSubmissionAuthorizationHostFailure(cause)
+  }
+}
+
+///|
+#export_name("clientNodeAuthorizePreparedSubmission")
+pub fn client_node_authorize_prepared_submission(
+  intent : @publication_host.ClientSubmittedIntent,
+  debug_enabled : Bool,
+  has_decider : Bool,
+  model_preparation_before_write : Bool,
+  ports : NodeSubmissionAuthorizationPorts,
+) -> @js_async.Promise[NodeSubmissionAuthorizationProblem] {
+  @js_async.Promise::from_async(() => {
+    try {
+      if @publication_host.client_submitted_intent_execution_profile(intent)
+        is @publication_host.Debug {
+        if !debug_enabled {
+          return node_submission_authorization_problem(
+            "ClientExecutionProfileUnsupported",
+          )
+        }
+        if !submission_authorization_step(ports.supports_debug) {
+          return node_submission_authorization_problem(
+            "ClientProgramUnsupported",
+          )
+        }
+      }
+      if !has_decider && !model_preparation_before_write {
+        return no_submission_authorization_problem()
+      }
+      let work = submission_authorization_step(ports.work)
+      let original = if submission_authorization_step(ports.prepared_kind) ==
+        "effectful" {
+        submission_authorization_step(ports.effect_original)
+      } else {
+        submission_authorization_step(ports.values_original)
+      }
+      guard original is Some(original) else {
+        return reject_submission_authorization(
+          @node_journal.coded_error("ClientProgramNeedsInputs"),
+        )
+      }
+      let unavailable = @node_journal.coded_error(
+        "ACTQL_E_DELEGATION_UNAVAILABLE",
+      )
+      let gate = match
+        @node_journal.await_value(ports.open_gate, cause => cause, unavailable) {
+        Ok(gate) => gate
+        Err(cause) => return reject_submission_authorization(cause)
+      }
+      client_node_submission_work_retain_decision(
+        work,
+        node_submission_authorization_close(gate),
+      )
+      let subject = submission_authorization_step(() => {
+        (ports.subject)(original)
+      })
+      let decision = @node_journal.await_value(
+        () => (ports.authorize)(work, gate, subject),
+        cause => cause,
+        unavailable,
+      )
+      // Keep the original decision for live Account checks and release its
+      // completed cache before returning either the permit or the refusal.
+      submission_authorization_step(() => {
+        node_submission_authorization_release_decisions(gate)
+      })
+      let decision = match decision {
+        Ok(decision) => decision
+        Err(cause) => return reject_submission_authorization(cause)
+      }
+      if !node_submission_authorization_dispatch(decision) {
+        let code = submission_authorization_step(() => {
+          (ports.refusal_code)(decision)
+        })
+        return node_submission_authorization_problem(
+          if node_run_request_missing(code) {
+            "ACTQL_E_DELEGATION_UNAVAILABLE"
+          } else {
+            submission_authorization_code(code)
+          },
+        )
+      }
+      client_node_submission_work_preparation_current(work, () => {
+        node_submission_authorization_check_account(gate, decision)
+      })
+      no_submission_authorization_problem()
+    } catch {
+      NodeSubmissionAuthorizationHostFailure(cause) =>
+        reject_submission_authorization(cause)
+      _ =>
+        reject_submission_authorization(
+          @node_journal.coded_error("ACTQL_E_DELEGATION_UNAVAILABLE"),
+        )
+    }
+  })
+}

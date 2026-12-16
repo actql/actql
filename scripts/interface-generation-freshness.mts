@@ -35,7 +35,7 @@ export function interfaceGenerationFreshness(root: string) {
     'expression-fragment-registration.mjs', 'lowering-registry-vectors.mjs', 'native-cli-default-assets.mjs',
     'catalog-body-dependencies.mjs', 'check-stage-semantics.mjs',
     'compilation-manifests.mjs', 'current-timestamp-expression-contract.mjs', 'decimal-division-exact-contract.mjs', 'query-acquisition-contract.mjs',
-    'query-process-evidence.mjs', 'query-two-receipt.mjs',
+    'query-process-evidence.mjs',
     'query-resource-scopes.mjs', 'check-query-evidence-fixtures.mjs',
     'fixed-compute-capacity.mjs', 'managed-runtime-vectors.mjs'];
   assert.equal(new Set(generators).size, generators.length, 'Duplicate generation freshness check');

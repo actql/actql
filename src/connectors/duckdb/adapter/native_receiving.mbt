@@ -1,11 +1,4 @@
 ///|
-#derive(Eq)
-pub(all) enum NativeReceiptRole {
-  ValidationScan
-  NativeResult
-}
-
-///|
 pub(all) enum NativeReceivingIssue {
   InvalidLimits
   InvalidState
@@ -13,22 +6,21 @@ pub(all) enum NativeReceivingIssue {
   NotBaseTable
   InvalidMetadata
   Values(PhysicalResultIssue)
-  Guard(NativeReceiptRole, Int32, Int32, NativeValueIssue)
+  Guard(Int32, Int32, NativeValueIssue)
   Stream(@execution.OutputStreamIssue)
 }
 
 ///|
 priv enum ReceivingPhase {
   Metadata
-  ReadyValidation
-  Reading(NativeReceiptRole, PhysicalResult)
+  Reading(PhysicalResult)
   ReadyNative
   Received
   Failed
 }
 
 ///|
-/// Provisional, Host-owned receiving state. Finishing both receipts is not
+/// Provisional, Host-owned receiving state. Finishing the receipt is not
 /// execution evidence: native semantics, guards, retention and read-view binding
 /// must still succeed before a separate issuer may construct capture evidence.
 struct NativeReceiving {
@@ -38,18 +30,14 @@ struct NativeReceiving {
   initial_measurement : @execution.FixedInputGuardMeasureLimits
   measurement : NativeValueBudget
   mut phase : ReceivingPhase
-  mut validation : PhysicalResult?
   mut native : PhysicalResult?
-  validation_batches : Array[PhysicalBatch]
   native_batches : Array[PhysicalBatch]
-  mut validation_stream : NativeValidationStream?
   mut output_stream : NativeOutputStream?
 }
 
 ///|
 struct NativeReceiptPort {
   owner : NativeReceiving
-  role : NativeReceiptRole
   result : PhysicalResult
 }
 
@@ -87,17 +75,14 @@ pub fn prepare_native_receiving(
       depth: measurement.max_depth,
     },
     phase: Metadata,
-    validation: None,
     native: None,
-    validation_batches: [],
     native_batches: [],
-    validation_stream: None,
     output_stream: None,
   })
 }
 
 ///|
-/// Logical top-level value measurement charged while admitting both receipts.
+/// Logical top-level value measurement charged while admitting the receipt.
 /// This is neither predicate demand nor observed physical CPU work.
 pub fn native_receiving_measurement_usage(
   value : NativeReceiving,
@@ -112,15 +97,10 @@ pub fn native_receiving_measurement_usage(
 ///|
 pub fn abort_native_receiving(value : NativeReceiving) -> Unit {
   value.phase = Failed
-  if value.validation is Some(result) {
-    cancel_physical_result(result)
-  }
   if value.native is Some(result) {
     cancel_physical_result(result)
   }
-  value.validation_batches.clear()
   value.native_batches.clear()
-  value.validation_stream = None
   if value.output_stream is Some(stream) {
     @execution.cancel_admitted_output_stream(stream.admitted) |> ignore
     stream.pending = None
@@ -145,69 +125,38 @@ pub fn admit_native_table_metadata(
     Err(InvalidMetadata) => return Err(InvalidMetadata)
     Err(NotBaseTable) => return Err(NotBaseTable)
   }
-  value.phase = ReadyValidation
+  value.phase = ReadyNative
   Ok(())
 }
 
 ///|
 pub fn begin_native_receipt(
   value : NativeReceiving,
-  role : NativeReceiptRole,
   fields : Array[(String, PhysicalType)],
 ) -> Result[NativeReceiptPort, NativeReceivingIssue] {
-  let ready = match (value.phase, role) {
-    (Failed, _) => return Err(InvalidState)
-    (ReadyValidation, ValidationScan) | (ReadyNative, NativeResult) => true
-    _ => false
+  if value.phase is Failed {
+    return Err(InvalidState)
   }
-  if !ready {
+  guard value.phase is ReadyNative else {
     abort_native_receiving(value)
     return Err(InvalidState)
   }
-  let limits = match value.validation {
-    None => value.limits
-    Some(prior) => {
-      let (rows, cells, nodes, bytes) = physical_result_usage(prior)
-      {
-        max_rows: value.limits.max_rows - rows,
-        max_cells: value.limits.max_cells - cells,
-        max_nodes: value.limits.max_nodes - nodes,
-        max_text_bytes: value.limits.max_text_bytes - bytes,
-      }
-    }
-  }
   let result = match
-    (match role {
-      ValidationScan =>
-        prepare_scan_validation_receiver(
-          value.scan,
-          fields,
-          limits,
-          value.metadata_work,
-        )
-      NativeResult =>
-        prepare_scan_output_receiver(
-          value.scan,
-          fields,
-          limits,
-          value.metadata_work,
-        )
-    }) {
+    prepare_scan_output_receiver(
+      value.scan,
+      fields,
+      value.limits,
+      value.metadata_work,
+    ) {
     Ok(result) => result
     Err(issue) => {
       abort_native_receiving(value)
       return Err(Values(issue))
     }
   }
-  match role {
-    ValidationScan => value.validation = Some(result)
-    NativeResult => value.native = Some(result)
-  }
-  value.phase = Reading(role, result)
-  if role == ValidationScan && value.validation_stream is Some(stream) {
-    start_validation_digest(stream, result)
-  }
-  Ok({ owner: value, role, result, })
+  value.native = Some(result)
+  value.phase = Reading(result)
+  Ok({ owner: value, result, })
 }
 
 ///|
@@ -219,9 +168,7 @@ fn check_receipt_port(
     abort_native_receiving(value)
     return Err(ForeignReceipt)
   }
-  guard value.phase is Reading(role, result) &&
-    role == port.role &&
-    physical_equal(result, port.result) else {
+  guard value.phase is Reading(result) && physical_equal(result, port.result) else {
     abort_native_receiving(value)
     return Err(InvalidState)
   }
@@ -239,13 +186,7 @@ pub fn accept_native_receipt_chunk(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  if port.role == ValidationScan &&
-    value.validation_stream is Some(stream) &&
-    row_count > stream.max_chunk_rows {
-    abort_native_receiving(value)
-    return Err(Values(RowLimit))
-  }
-  if port.role == NativeResult && value.output_stream is Some(stream) {
+  if value.output_stream is Some(stream) {
     if stream.pending is Some(_) || row_count > stream.max_chunk_rows {
       abort_native_receiving(value)
       return Err(InvalidState)
@@ -261,20 +202,12 @@ pub fn accept_native_receipt_chunk(
   // Positive batches are bounded by the cumulative row ceiling. Empty chunks
   // do not create unbounded retained container roots.
   if row_count > 0 {
-    match port.role {
-      ValidationScan =>
-        match value.validation_stream {
-          Some(stream) => consume_validation_batch(value, stream, batch)
-          None => value.validation_batches.push(batch)
-        }
-      NativeResult =>
-        match value.output_stream {
-          Some(stream) => {
-            stream.pending = Some(batch)
-            stream.offset = 0
-          }
-          None => value.native_batches.push(batch)
-        }
+    match value.output_stream {
+      Some(stream) => {
+        stream.pending = Some(batch)
+        stream.offset = 0
+      }
+      None => value.native_batches.push(batch)
     }
   }
   Ok(())
@@ -289,9 +222,7 @@ pub fn finish_native_receipt(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  if port.role == NativeResult &&
-    value.output_stream is Some(stream) &&
-    stream.pending is Some(_) {
+  if value.output_stream is Some(stream) && stream.pending is Some(_) {
     abort_native_receiving(value)
     return Err(InvalidState)
   }
@@ -302,10 +233,7 @@ pub fn finish_native_receipt(
       return Err(issue)
     }
   }
-  if port.role == ValidationScan && value.validation_stream is Some(stream) {
-    finish_validation_digest(stream, port.result)
-  }
-  if port.role == NativeResult && value.output_stream is Some(stream) {
+  if value.output_stream is Some(stream) {
     if stream.issue is None {
       match @execution.finish_admitted_output_stream(stream.admitted) {
         Ok((receipt, tail)) => {
@@ -317,10 +245,7 @@ pub fn finish_native_receipt(
     }
   }
   cancel_physical_result(port.result)
-  value.phase = match port.role {
-    ValidationScan => ReadyNative
-    NativeResult => Received
-  }
+  value.phase = Received
   Ok(())
 }
 
@@ -330,6 +255,6 @@ pub fn native_receiving_scan(value : NativeReceiving) -> NativeScan {
 }
 
 ///|
-pub fn native_receiving_has_both(value : NativeReceiving) -> Bool {
+pub fn native_receiving_complete(value : NativeReceiving) -> Bool {
   value.phase is Received
 }

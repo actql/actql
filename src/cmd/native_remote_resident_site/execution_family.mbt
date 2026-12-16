@@ -315,7 +315,6 @@ fn resident_effect_acquisition_limits() -> @acquisition_host.NativeHostLimits {
     metadata_work: 10000,
     measurement,
     completion: {
-      demand: measurement,
       receipts: {
         max_columns: 10,
         max_order_work: 10000,

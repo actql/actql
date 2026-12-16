@@ -9,7 +9,6 @@ fn pending_capture_capacity(
     "records",
     @identity.stringify_value(query, 100000, 10000, 100),
     @identity.stringify_value(evidence, 100000, 10000, 100),
-    @identity.stringify_value(query_two_receipt_test_body(), 100000, 10000, 100),
   ).unwrap()
 }
 

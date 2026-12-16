@@ -21,6 +21,8 @@ pub fn binding_same(Binding, Binding) -> Bool
 
 pub fn[P, E, T] cancel_retention_port(RetentionPort[P, E, T]) -> Bool
 
+pub fn[E, T] close_retained_generation(Retained[E, T]) -> Unit
+
 pub fn[E, T] complete(Retained[E, T]) -> Result[Completed[E, T], Issue]
 
 pub fn complete_receipt(Binding, Measure) -> Result[Receipt, Issue]

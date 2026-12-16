@@ -312,14 +312,14 @@ test('namespace observations require immutable original document revision bindin
 // Independently computed with Python hashlib over the declared compact JSON
 // preimages and the committed environment fixture CID, never product output.
 const emptyNamespaceRevisions = [
-  ['queries', 'sha256:75e9df802e0372c10d61683a27e2d5d3c3bf50c12ab5b2b99971fd1d3768a6f8'],
-  ['other', 'sha256:5857947c10a2ce81b4ff2369c1f28ea513a4e6802395794fc7525b6486d53720'],
-  ['queries:v2', 'sha256:ee7eb08edad281acaaf1daa901e2d74d876fbef24071375ce11125e22d3b1b6b'],
-  ['queries/nested', 'sha256:7a3064bd6581726390875d16bf4068e41715626a6c6e6b48258d1f99e63e490d'],
+  ['queries', 'sha256:46d5debb388e3462392ba74e33625003dc618e684dc474c341df90a97bb4e3a6'],
+  ['other', 'sha256:a5097c3a0a1095ce5a6cacb97fff93d670adc7c7d5b8a10eefdc797a121b2028'],
+  ['queries:v2', 'sha256:feedd25c6d6069614b79108261bb5600e3caea44a8e74a864089b72c9c99efeb'],
+  ['queries/nested', 'sha256:e5816c85ee7426255a463db9656dc959d8bd863e0e9d32baed8a01678d92c13f'],
 ];
 test('empty namespace revisions match independent fixed preimages', async t => {
   assert.equal(wire.evidence_bundle_cid,
-    'sha256:568fd3a3c1f9fcca36ebe0e5471efa2dc09c6d07ef75f7d54833f82426aa1447');
+    'sha256:b02d666b47279c7b0e76ed467f8b0e708dd3887878ba515264018876c5f44009');
   for (const [name, expected] of emptyNamespaceRevisions) {
     const gate = await authorization(t, {name}), selected = publication([], [], {name}), original = binding();
     const observation = await observeSourceAliasNamespace(selected, gate, original);

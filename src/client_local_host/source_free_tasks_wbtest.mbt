@@ -84,6 +84,15 @@ test "the original eight-task public UNION quotes every original input and execu
   }
   assert_eq(execution.rows().unwrap(), ["{\"n\":1}", "{\"n\":2}"])
   assert_eq(@resources.ledger_usage(ledger).attempts, 8)
+  assert_eq(@resources.ledger_usage(ledger).holdings, 1)
+  let (lookup, _) = execution.tasks.unwrap()
+  let live_outputs = []
+  for task in 0..<@strategy.graph_task_count(graph) {
+    if lookup(task) is Some(_) {
+      live_outputs.push(task)
+    }
+  }
+  assert_eq(live_outputs, [7])
   let rows : @execution.RetainedRowDecodeLimits = {
     max_bytes: 100,
     max_nodes: 20,
@@ -335,4 +344,52 @@ test "an expired source-free original refuses before dispatch" {
   assert_true(retry_local_values_execution_failure_cleanup(failure))
   assert_eq(@resources.ledger_usage(ledger).attempts, 0)
   assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
+}
+
+///|
+test "a shared predecessor lasts through both branches and both named Results stay live" {
+  let prepared = single_installed_prepared(
+    document=(
+      #|{"version":"actql/0.1","id":"local-branch-lifetimes","stages":[{"id":"common","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1},{"id":2}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}}},{"id":"left","inputs":{"r":{"result":{"stage":"common","result":"rows"}}},"steps":[{"from":"r","filter":"id = 1"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"right","inputs":{"r":{"result":{"stage":"common","result":"rows"}}},"steps":[{"from":"r","filter":"id = 2"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"left":{"from":{"stage":"left","result":"rows"}},"right":{"from":{"stage":"right","result":"rows"}}}}
+    ),
+  )
+  let assets = @publication_host.client_local_product_assets()
+  let contracts = prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let original = prepare_source_free_runtime_requirements(
+    prepared,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let ledger = @resources.create_ledger(original.maximum_limits()).unwrap()
+  let setup = open_source_free_local_retained_host_on_ledger(
+    prepared,
+    ledger,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+    requirements=Some(original),
+  ).unwrap()
+  let execution = execute_source_free_local_tasks_guarded(setup, 64, 100000, () => {
+    true
+  }).unwrap()
+  let graph = @publication_host.prepared_client_graph(prepared)
+  assert_eq(@strategy.graph_result_count(graph), 2)
+  let (lookup, _) = execution.tasks.unwrap()
+  let left = @strategy.graph_result_task(graph, 0).unwrap()
+  let right = @strategy.graph_result_task(graph, 1).unwrap()
+  assert_true(left != right)
+  assert_eq((lookup(left).unwrap().0.output_row)(0).unwrap(), "{\"id\":1}")
+  assert_eq((lookup(right).unwrap().0.output_row)(0).unwrap(), "{\"id\":2}")
+  assert_true(lookup(0) is None)
+  assert_eq(@resources.ledger_usage(ledger).holdings, 2)
+  assert_true(execution.close())
+  assert_eq(@resources.ledger_usage(ledger).holdings, 0)
 }
