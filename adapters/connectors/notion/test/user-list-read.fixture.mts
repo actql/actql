@@ -19,14 +19,16 @@ import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures
 import {callHttpsCredentialResource,openHttpsCredentialBinding,closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 import {signRemoteCredentialGrant} from '../../../site-node/remote-credential-signature.mjs';
-import {prepareNotionUserListPages,NOTION_USER_LIST_OPERATION} from '../site/user-list-read.mjs';
+import {prepareNotionUserListPages,NOTION_USER_LIST_OPERATION,NOTION_USER_LIST_REQUEST} from '../site/user-list-read.mjs';
+import {captureRestReadOriginals} from '../../../host-node/rest-read-original.mjs';
+import {notionUserListReadWire} from '../site/user-list-read-wire.generated.mjs';
 
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import type {TestContext} from 'node:test';
 import type {remoteCredentialControl} from '../../../host-common/remote-credential-control.mjs';
 import type {ledgerUsageSnapshot} from '../../../host-common/ledger-usage.mjs';
-import type {NotionCursorBindings,NotionPageLimits,NotionSynchronousProjection,NotionUserListBindings} from '../site/user-list-read.mjs';
+import type {NotionPageLimits,NotionSynchronousProjection,NotionUserListBindings} from '../site/user-list-read.mjs';
 import type {CatalogDeclaredSource,CommonCatalogBindings,NotionCatalogBindings} from './catalog-bindings.fixture.mjs';
 import type {NotionFixtureCause} from './property-item-read.fixture.mjs';
 
@@ -52,7 +54,7 @@ type UserReaderOptions = {
   consumePage(rows:UserRow[],output:PageConsumption):unknown;
 };
 type VerifiedTransport = ()=>boolean;
-type Common = CommonCatalogBindings & NotionCursorBindings & GateRuntime &
+type Common = CommonCatalogBindings & GateRuntime &
   Parameters<typeof remoteCredentialControl>[0] & {
     clientPrepareInstalledSequenceContracts(registry:string,values:string,fragment:string,ordered:string):unknown;
     clientProgramPrepareLocalQueryRequirement(program:unknown,task:number,step:number,contracts:unknown,
@@ -94,6 +96,11 @@ const repo=new URL('../../../../',import.meta.url).pathname;
 const control=runtimeCore(common).remoteCredentialControl;
 const cid=(c:string)=>`sha256:${c.repeat(64)}`;
 const read = (name:string) => readFile(join(process.env.ACTQL_TEST_CONTRACT_ROOT ?? repo, name), 'utf8');
+export function notionUserListRequestFixture(limits: NotionPageLimits) {
+  return captureRestReadOriginals(common).project(notionUserListReadWire,
+    NOTION_USER_LIST_REQUEST.pagination.parameter, {...limits, maxDeclarationBytes: 4096, maxDeclarationNodes: 256});
+}
+
 export const userListReadLimits=Object.freeze({maxResponseBytes:8192,maxTotalResponseBytes:24576,
   maxNodes:512,maxDepth:16,maxRows:10,maxTotalRows:20,maxPages:4,pageSize:10,
   maxCursorBytes:128,maxIdentityBytes:128,maxTargetBytes:1024,
@@ -243,7 +250,7 @@ export async function userListFixture(t:Pick<TestContext,'after'|'diagnostic'>,{
     });
     const factory=createInstalledCredentialSourceReader({capacity:{},originalSite,assertCurrent() {},operation:NOTION_USER_LIST_OPERATION,
       maxResponses:bound.maxPages,maxResponseBytes:bound.maxResponseBytes,maxSecretBytes:128,
-      preparePageReader:({columns}:{columns:readonly string[]},applySynchronousProjection:NotionSynchronousProjection)=>prepareNotionUserListPages({moon:selected.moon,common,names:columns,limits:bound},applySynchronousProjection)});
+      preparePageReader:({columns}:{columns:readonly string[]},applySynchronousProjection:NotionSynchronousProjection)=>prepareNotionUserListPages({moon:selected.moon,names:columns,limits:bound,request:notionUserListRequestFixture(bound)},applySynchronousProjection)});
     factories.push(factory);
     // This fixture intentionally passes missing callbacks to test Host admission.
     const reader=factory.prepare({originalAuthorization:selected.initialAuthorization,resource:'users',columns:selected.names,signal:selected.signal,

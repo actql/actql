@@ -159,13 +159,17 @@ pub fn notion_start_read_row(@catalog.NotionDataSourceReadContracts, @catalog.Or
 
 pub fn notion_start_read_row_property_request(@catalog.NotionReadRow, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.NotionPropertyItemRequest, @catalog.NotionPropertyItemIssue]
 
+pub fn notion_user_list_accept_page(NotionUserListReader, Int32, Int32, Int64, Bool, () -> Double, Bytes) -> Result[(String, Int32, Bool), (String, @catalog.NotionUserListIssue?)]
+
+pub fn notion_user_list_check_target_bytes(NotionUserListReader, Int32) -> Result[Unit, String]
+
 pub fn notion_user_list_column_names() -> Array[String]
 
 pub fn notion_user_list_column_names__js() -> FixedArray[String]
 
 pub fn notion_user_list_metadata(@declared_list.Page, Int32, Int32, Int32) -> Result[(Int32, Bool, String), @catalog.NotionUserListIssue]
 
-pub fn notion_user_list_prepare_identity_progress(Int32) -> Result[@catalog.NotionUserListIdentityProgress, @catalog.NotionUserListIssue]
+pub fn notion_user_list_next_request(NotionUserListReader, Int32, Int32) -> Result[(Int32, Int32, String?), String]
 
 pub fn notion_user_list_relation_facts_wire() -> String
 
@@ -175,11 +179,12 @@ pub fn notion_user_list_rows_wire__js(@declared_list.Page, FixedArray[String], I
 
 pub fn notion_user_list_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.NotionUserListIssue]
 
-pub fn notion_user_list_track_page_identities(@catalog.NotionUserListIdentityProgress, @declared_list.Page) -> Result[Unit, String]
+pub fn notion_user_list_start_reader(FixedArray[String], FixedArray[Double], Double) -> Result[NotionUserListReader, String]
 
 // Errors
 
 // Types and methods
+type NotionUserListReader
 
 // Type aliases
 

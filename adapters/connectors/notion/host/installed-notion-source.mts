@@ -9,12 +9,12 @@ import {captureConfigurationReaders} from '../../../host-node/source-profile-jso
 import {installFinitePageSource} from '../../../host-node/installed-finite-page-source.mjs';
 import {createInstalledRowSource} from '../../../host-node/installed-row-source.mjs';
 import {captureInstalledSourceServices} from '../../../host-node/installed-host-services.mjs';
-import {prepareNotionUserListPages,NOTION_USER_LIST_OPERATION,NOTION_USER_LIST_REQUEST} from '../site/user-list-read.mjs';
+import {prepareNotionUserListPages,notionUserListReaderPorts,NOTION_USER_LIST_OPERATION,NOTION_USER_LIST_REQUEST} from '../site/user-list-read.mjs';
 import {captureRestReadOriginals,restReadOriginalControlUnits,restReadTransportConstructionUnits}
   from '../../../host-node/rest-read-original.mjs';
 import {notionUserListReadWire} from '../site/user-list-read-wire.generated.mjs';
 import type {RestReadOriginal} from '../../../host-node/rest-read-original.mjs';
-import type {NotionCursorBindings, NotionPageLimits, NotionSynchronousProjection, NotionUserListBindings} from '../site/user-list-read.mjs';
+import type {NotionPageLimits, NotionSynchronousProjection, NotionUserListBindings} from '../site/user-list-read.mjs';
 import type {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
 
 export const INSTALLED_NOTION_SOURCE_VERSION='actql-installed-notion-source/0.1';
@@ -27,8 +27,7 @@ const readLimitKeys=['maxResponseBytes','maxTotalResponseBytes','maxNodes','maxD
   'maxValueNodes','maxValueTextBytes','maxRowsWireBytes','maxRowsWireNodes','maxRowsWireDepth'] as const;
 const limitKeys=[...readLimitKeys,'maxDeclarationBytes','maxDeclarationNodes','maxSecretBytes','maxCaBytes'] as const;
 const providerNames=['notionUserListSchemaWire','notionUserListRelationFactsWire','notionUserListColumnNames',
-  'notionUserListRowsWire','notionUserListMetadata','notionProjectUserList',
-  'notionUserListPrepareIdentityProgress','notionUserListTrackPageIdentities'] as const;
+  ...notionUserListReaderPorts] as const;
 type Limits = NotionPageLimits & Readonly<Record<typeof limitKeys[number], number>>;
 type Site = Readonly<Record<Exclude<typeof siteKeys[number], 'siteGeneration'>, string> &
   {siteGeneration: number; caPath?: string}>;
@@ -52,7 +51,7 @@ type Services = {
   (method: 'openRowSite', input: Readonly<Record<string, unknown>>): Promise<Opened>;
   (method: 'createSourceReader', input: Readonly<Record<string, unknown>>): Reader;
 };
-type LoadOptions = Readonly<{moon?: RowSourceInput['moon'] & NotionCursorBindings; providerMoon?: Partial<Provider>;
+type LoadOptions = Readonly<{moon?: RowSourceInput['moon']; providerMoon?: Partial<Provider>;
   runtimeBundleCid?: string; resolveSecret?: unknown; configurationReader?: unknown;
   sourceInitialization?: unknown; installationServices?: unknown; installation?: unknown}>;
 type Selection = Readonly<{resource: string; columns: readonly string[]}>;
@@ -160,9 +159,8 @@ export async function loadInstalledNotionSource(profile: unknown,{moon,providerM
     project(){return originals.project(notionUserListReadWire,NOTION_USER_LIST_REQUEST.pagination.parameter,limits);},
   })]) as RestReadOriginal;
   const transportUnits=restReadTransportConstructionUnits(request);
-  // Six captured Common methods and their namespace reference live alongside
-  // the reader's existing fields. Cover the method capture vector, original
-  // call vector, and result observation in the same request workspace.
+  // Retain the existing reader allowance across the MoonBit reader and its
+  // bound methods, cursor and identity owners. HTTP limits are unchanged.
   const cursorBindings=7n, captureVector=1n+6n, advanceCallVector=1n+6n;
   transportUnits[0]+=cursorBindings;
   transportUnits[3]+=cursorBindings+captureVector+advanceCallVector;
@@ -185,7 +183,7 @@ export async function loadInstalledNotionSource(profile: unknown,{moon,providerM
     implementation,NOTION_USER_LIST_OPERATION,
     function preparePageReader({resource:selected,columns}: Selection,applySynchronousProjection: NotionSynchronousProjection){
       if(selected!==resource)fail('UndeclaredNotionResource');
-      return prepareNotionUserListPages({moon:provider,common:moon,names:columns,limits,request},applySynchronousProjection);
+      return prepareNotionUserListPages({moon:provider,names:columns,limits,request},applySynchronousProjection);
     },
     'InstalledNotionReaderImplementationMismatch',
     function publish({authorization,site}: Opened,providerReader: Reader){
