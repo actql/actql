@@ -637,6 +637,14 @@ fn prepare_client_restored_serialization_sequence(
 }
 
 ///|
+priv struct LocalSequenceFragmentInventory {
+  sequence : @lower.PreparedSequence
+  acquiring : Bool
+  rows : Int64
+  contexts : Array[@execution.FragmentRuntimeContext]
+}
+
+///|
 fn prepare_client_local_sequences_owned(
   prepared : ClientLocalSequenceOwner,
   installed_contracts : ClientInstalledSequenceContracts,
@@ -657,6 +665,7 @@ fn prepare_client_local_sequences_owned(
     @publication_host.ClientRequestIdentity,
   )? = None,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
+  observe_fragments~ : ((Int32) -> Unit)? = None,
 ) -> Result[Array[@execution.GeneratedSequence], ClientInstalledManagedRunIssue] {
   guard client_local_sequence_selection_matches(
     installed_contracts, values_body, fragment_body, ordered_body,
@@ -709,6 +718,7 @@ fn prepare_client_local_sequences_owned(
     return Err(Unsupported)
   }
   let generated = []
+  let inventories : Array[LocalSequenceFragmentInventory] = []
   let composed_boundaries = match prepared {
     Effect(value) =>
       @publication_host.prepared_client_effect_infer_occurrences(value).unwrap_or([],
@@ -894,154 +904,176 @@ fn prepare_client_local_sequences_owned(
       Ok(value) => value
       Err(issue) => return Err(Sequence(issue))
     }
-    let contexts : Array[@execution.FragmentRuntimeContext] = []
-    for step in 0..<@lower.sequence_count(sequence) {
-      guard @lower.sequence_step(sequence, step) is Some(operation) else {
-        return Err(Unsupported)
+    // A split physical task can use the same checked pipeline with a
+    // different input domain. Share only the exact lowering and compatible
+    // acquisition/Compute profile. Runtime budgets are made per sequence.
+    let mut original = None
+    for inventory in inventories {
+      if physical_equal(inventory.sequence, sequence) &&
+        inventory.acquiring == acquiring &&
+        inventory.rows == fragment_rows {
+        original = Some(inventory.contexts)
+        break
       }
-      match operation {
-        @lower.RowStep(kernel) => {
-          let required = match @lower.kernel_body(kernel) {
-            @lower.SnapshotMap(_)
-            | @lower.OrderedBindings(_)
-            | @lower.Filter(_)
-            | @lower.AssertAll(_) => true
-            @lower.Groups(group) => {
-              let mut found = false
-              for aggregate = 0
-                  aggregate < @lower.group_aggregate_count(group)
-                  aggregate = aggregate + 1 {
-                if @lower.group_aggregate_requires_expression_context(
-                    @lower.group_aggregate_at(group, aggregate).unwrap(),
-                  ) {
-                  found = true
-                }
-              }
-              found
-            }
-            @lower.AnalyticRows(analytic) =>
-              @lower.analytic_requires_expression_context(analytic)
-            _ => false
-          }
-          if !required {
-            continue
-          }
-          guard fragment_contract is Some(contract) else {
+    }
+    let contexts = match original {
+      Some(contexts) => contexts
+      None => {
+        let contexts : Array[@execution.FragmentRuntimeContext] = []
+        for step in 0..<@lower.sequence_count(sequence) {
+          guard @lower.sequence_step(sequence, step) is Some(operation) else {
             return Err(Unsupported)
           }
-          let fragment = match
-            @lower.prepare_fragment_pipeline(sequence, step, {
-              max_roots: 100,
-              max_pointer_bytes: 10000,
-              max_work: preparation_work,
-            }) {
-            Ok(value) => value
-            Err(@lower.RootWorkLimit) =>
-              return Err(RuntimeFragmentWorkLimit(step, preparation_work))
-            Err(_) => return Err(Unsupported)
-          }
-          // Work covers measuring every value these rows admit, with a small
-          // constant per byte. Live values are charged in the execution
-          // capacity (264 units each): an acquisition stage's residual
-          // evaluates the whole capture at once (up to 500 KB, the most one
-          // acquisition captures), while a compute stage keeps one
-          // evaluation's bound so several tasks fit the Run's budget.
-          // Compute uses the same finite row/measurement profile as its
-          // installed consumer. Acquisition keeps its independently selected
-          // query guard; neither path obtains storage or an execution grant.
-          let (value_bytes, semantic_work) = if acquiring {
-            (10000, 10000000L)
-          } else {
-            let (values, _, measurement) = client_local_execution_limits(
-              source_free_max_work~,
-            )
-            (
-              Int32::min(
-                client_local_import_limits_for_rows(
-                  client_local_default_row_profile(),
-                  values,
-                ).row.max_bytes,
-                measurement.max_bytes,
-              ),
-              values.max_work.to_int64(),
-            )
-          }
-          let logical : @lower.FragmentRowLimits = {
-            max_input_rows: fragment_rows,
-            max_value_bytes: value_bytes.to_int64(),
-            max_live_value_bytes: if acquiring {
-              500000L
-            } else {
-              100000L
-            },
-            // Same selected value-weight allowance. The fragment still owns
-            // one cumulative semantic counter; provider control work is distinct.
-            max_work: semantic_work,
-          }
-          let ordered = @lower.kernel_body(kernel) is @lower.OrderedBindings(_)
-          let request = match
-            @lower.prepare_fragment_request(
-              fragment,
-              fragment_rows,
-              if acquiring {
-                value_bytes.to_int64()
-              } else {
-                local_materialization_policy.relation_wire_bytes.to_int64()
-              },
-              row_limits=if ordered {
-                Some(
-                  if acquiring {
-                    logical
-                  } else {
-                    {
-                      ..logical,
-                      max_value_bytes: local_materialization_policy.relation_wire_bytes.to_int64(),
-                      max_live_value_bytes: local_materialization_policy.execution_bytes,
+          match operation {
+            @lower.RowStep(kernel) => {
+              let required = match @lower.kernel_body(kernel) {
+                @lower.SnapshotMap(_)
+                | @lower.OrderedBindings(_)
+                | @lower.Filter(_)
+                | @lower.AssertAll(_) => true
+                @lower.Groups(group) => {
+                  let mut found = false
+                  for aggregate = 0
+                      aggregate < @lower.group_aggregate_count(group)
+                      aggregate = aggregate + 1 {
+                    if @lower.group_aggregate_requires_expression_context(
+                        @lower.group_aggregate_at(group, aggregate).unwrap(),
+                      ) {
+                      found = true
                     }
-                  },
+                  }
+                  found
+                }
+                @lower.AnalyticRows(analytic) =>
+                  @lower.analytic_requires_expression_context(analytic)
+                _ => false
+              }
+              if !required {
+                continue
+              }
+              guard fragment_contract is Some(contract) else {
+                return Err(Unsupported)
+              }
+              let fragment = match
+                @lower.prepare_fragment_pipeline(sequence, step, {
+                  max_roots: 100,
+                  max_pointer_bytes: 10000,
+                  max_work: preparation_work,
+                }) {
+                Ok(value) => value
+                Err(@lower.RootWorkLimit) =>
+                  return Err(RuntimeFragmentWorkLimit(step, preparation_work))
+                Err(_) => return Err(Unsupported)
+              }
+              // Work covers measuring every value these rows admit, with a small
+              // constant per byte. Live values are charged in the execution
+              // capacity (264 units each): an acquisition stage's residual
+              // evaluates the whole capture at once (up to 500 KB, the most one
+              // acquisition captures), while a compute stage keeps one
+              // evaluation's bound so several tasks fit the Run's budget.
+              // Compute uses the same finite row/measurement profile as its
+              // installed consumer. Acquisition keeps its independently selected
+              // query guard; neither path obtains storage or an execution grant.
+              let (value_bytes, semantic_work) = if acquiring {
+                (10000, 10000000L)
+              } else {
+                let (values, _, measurement) = client_local_execution_limits(
+                  source_free_max_work~,
                 )
-              } else {
-                None
-              },
-            ) {
-            Ok(value) => value
-            Err(_) => return Err(Unsupported)
+                (
+                  Int32::min(
+                    client_local_import_limits_for_rows(
+                      client_local_default_row_profile(),
+                      values,
+                    ).row.max_bytes,
+                    measurement.max_bytes,
+                  ),
+                  values.max_work.to_int64(),
+                )
+              }
+              let logical : @lower.FragmentRowLimits = {
+                max_input_rows: fragment_rows,
+                max_value_bytes: value_bytes.to_int64(),
+                max_live_value_bytes: if acquiring {
+                  500000L
+                } else {
+                  100000L
+                },
+                // Same selected value-weight allowance. The fragment still owns
+                // one cumulative semantic counter; provider control work is distinct.
+                max_work: semantic_work,
+              }
+              let ordered = @lower.kernel_body(kernel) is @lower.OrderedBindings(_)
+              let request = match
+                @lower.prepare_fragment_request(
+                  fragment,
+                  fragment_rows,
+                  if acquiring {
+                    value_bytes.to_int64()
+                  } else {
+                    local_materialization_policy.relation_wire_bytes.to_int64()
+                  },
+                  row_limits=if ordered {
+                    Some(
+                      if acquiring {
+                        logical
+                      } else {
+                        {
+                          ..logical,
+                          max_value_bytes: local_materialization_policy.relation_wire_bytes.to_int64(),
+                          max_live_value_bytes: local_materialization_policy.execution_bytes,
+                        }
+                      },
+                    )
+                  } else {
+                    None
+                  },
+                ) {
+                Ok(value) => value
+                Err(_) => return Err(Unsupported)
+              }
+              let context = match
+                @execution.prepare_runtime_fragment(
+                  request,
+                  contract,
+                  {
+                    max_roots: 100,
+                    max_nodes: physical.max_body_nodes,
+                    max_work: preparation_work,
+                    max_text_bytes: compilation_limits
+                    .map(original => original.max_wire_bytes)
+                    .unwrap_or(10000),
+                    max_links: physical.max_body_nodes,
+                  },
+                  physical,
+                  logical,
+                  ordered=if ordered { ordered_contract } else { None },
+                  // Preserve the existing runtime body profile independently of
+                  // the wider same-Request artifact codec. The fixed constructor
+                  // raises this floor to its actual checked Fragment extent.
+                  runtime_body_floor=if compilation_limits is Some(_) {
+                    Some({
+                      max_body_bytes: 100000,
+                      max_body_nodes: 10000,
+                      max_body_depth: 100,
+                    })
+                  } else {
+                    None
+                  },
+                ) {
+                Ok(value) => value
+                Err(_) => return Err(Unsupported)
+              }
+              contexts.push(context)
+            }
+            _ => ()
           }
-          let context = match
-            @execution.prepare_runtime_fragment(
-              request,
-              contract,
-              {
-                max_roots: 100,
-                max_nodes: physical.max_body_nodes,
-                max_work: preparation_work,
-                max_text_bytes: compilation_limits
-                .map(original => original.max_wire_bytes)
-                .unwrap_or(10000),
-                max_links: physical.max_body_nodes,
-              },
-              physical,
-              logical,
-              ordered=if ordered { ordered_contract } else { None },
-              // Preserve the existing runtime body profile independently of
-              // the wider same-Request artifact codec. The fixed constructor
-              // raises this floor to its actual checked Fragment extent.
-              runtime_body_floor=if compilation_limits is Some(_) {
-                Some({
-                  max_body_bytes: 100000,
-                  max_body_nodes: 10000,
-                  max_body_depth: 100,
-                })
-              } else {
-                None
-              },
-            ) {
-            Ok(value) => value
-            Err(_) => return Err(Unsupported)
-          }
-          contexts.push(context)
         }
-        _ => ()
+        if observe_fragments is Some(observe) {
+          observe(contexts.length())
+        }
+        inventories.push({ sequence, acquiring, rows: fragment_rows, contexts, })
+        contexts
       }
     }
     let outcome = if infer_suffix is Some((suffix_task, boundary)) &&

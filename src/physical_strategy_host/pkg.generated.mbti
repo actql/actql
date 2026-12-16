@@ -34,6 +34,8 @@ pub fn abort_captured_managed_transfer(CapturedDAG, ManagedTransfer, Bool) -> Re
 
 pub fn abort_resident_transfer(CapturedDAG, ResidentTransfer) -> Result[Unit, RunIssue]
 
+pub fn[T, R] acknowledge_captured_local_relation_copies(CapturedDAG, Int32, FixedArray[R], (R) -> @execution_relation.ManagedProducerRead[T]) -> Unit
+
 pub fn acknowledge_captured_relation_sample_start(CapturedDAG, CapturedTaskBoundaryHooks, String, String, Int32) -> Result[Unit, CapturedTaskControlIssue]
 
 pub fn admit_operational_estimate_sidecar_json(String, PolicyRequest, PolicyCandidateSet, String, String, Int64) -> Result[OperationalEstimateSidecar, SearchIssue]
@@ -619,6 +621,8 @@ pub fn cleanup_captured_effect_command_key_validation(CapturedEffectCommandKeyVa
 pub fn close_captured_effect_source_port(CapturedEffectInputs, Int32) -> Bool
 
 pub fn close_captured_task_output(CapturedDAG, Int32) -> Unit
+
+pub fn[T] close_consumed_captured_local_producer(CapturedDAG, Int32, @execution_relation.ManagedCompletedOutput[T]) -> Bool
 
 pub fn close_resident_environment(CapturedDAG, ResidentEnvironment) -> Result[Unit, @physical_resources.LedgerIssue]
 

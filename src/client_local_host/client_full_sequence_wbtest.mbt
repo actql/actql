@@ -92,3 +92,111 @@ test "Local generated execution consumes the original compilation full sequence"
     is None,
   )
 }
+
+///|
+test "split Local tasks prepare each original Fragment once and retain just the result" {
+  let assets = @publication_host.client_local_product_assets()
+  let installed = prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  for count in [10, 20, 50] {
+    let steps = [
+      (
+        #|{"as":"a","values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]}}
+      ),
+      (
+        #|{"as":"b","values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":2}]}}
+      ),
+      (
+        #|{"from":"a","append":{"with":"b"},"as":"s0"}
+      ),
+    ]
+    let mut field = "id"
+    for index in 1..<=count {
+      let input = index - 1
+      if index % 2 == 1 {
+        steps.push(
+          "{\"from\":\"s\{input}\",\"derive\":{\"n\{index}\":\"\{field} + 1\"},\"as\":\"s\{index}\"}",
+        )
+        field = "n\{index}"
+      } else {
+        steps.push(
+          "{\"from\":\"s\{input}\",\"filter\":\"\{field} >= 0\",\"as\":\"s\{index}\"}",
+        )
+      }
+    }
+    let operations = steps.join(",")
+    let program = "{\"version\":\"actql/0.1\",\"id\":\"fragment-generation-count\",\"stages\":[{\"id\":\"source\",\"inputs\":{},\"steps\":[\{operations}],\"results\":{\"rows\":{\"from\":\"s\{count}\",\"fields\":[\"\{field}\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"source\",\"result\":\"rows\"}}}}"
+    let prepared = single_installed_prepared(document=program)
+    let graph = @publication_host.prepared_client_graph(prepared)
+    assert_eq(@strategy.graph_task_count(graph), count + 3)
+    let mut created = 0
+    let sequences = prepare_client_local_sequences_owned(
+      Pure(prepared),
+      installed,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      observe_fragments=Some(fragments => created += fragments),
+    ).unwrap()
+    assert_eq(sequences.length(), @strategy.graph_task_count(graph))
+    assert_eq(created, count)
+    let requirements = prepare_source_free_runtime_requirements(
+      prepared,
+      installed,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+    ).unwrap()
+    let ledger = @resources.create_ledger(requirements.maximum_limits()).unwrap()
+    let setup = open_source_free_local_retained_host_on_ledger(
+      prepared,
+      ledger,
+      installed,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      requirements=Some(requirements),
+    ).unwrap()
+    let mut peak_holdings = 0
+    let result = execute_source_free_local_tasks_guarded(setup, 64, 100000, () => {
+      peak_holdings = Int32::max(
+        peak_holdings,
+        @resources.ledger_usage(ledger).holdings,
+      )
+      true
+    }).unwrap()
+    let rows = result.rows().unwrap()
+    assert_eq(rows.length(), 2)
+    for row in 0..<rows.length() {
+      let seed = row + 1
+      let expected : Map[String, Json] = {
+        "id": Json::number(seed.to_double()),
+      }
+      for index = 1; index <= count; index = index + 2 {
+        expected["n\{index}"] = Json::number(
+          (seed + (index + 1) / 2).to_double(),
+        )
+      }
+      assert_eq(@json.parse(rows[row]), Json::object(expected))
+    }
+    let (lookup, _) = result.tasks.unwrap()
+    let final_task = @strategy.graph_result_task(graph, 0).unwrap()
+    let live = []
+    for task in 0..<@strategy.graph_task_count(graph) {
+      if lookup(task) is Some(_) {
+        live.push(task)
+      }
+    }
+    assert_eq(live, [final_task])
+    // APPEND briefly owns its output alongside both inputs. Later tasks
+    // each own an output alongside a single input.
+    assert_eq(peak_holdings, 3)
+    assert_eq(@resources.ledger_usage(ledger).holdings, 1)
+    assert_true(result.close())
+    assert_eq(@resources.ledger_usage(ledger).holdings, 0)
+  }
+}
