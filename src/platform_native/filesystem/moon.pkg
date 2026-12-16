@@ -34,8 +34,7 @@ options(
   targets: {
     "effective_account.mbt": [ "js", "native" ],
     "effective_account_native.mbt": [ "native" ],
-    "effective_account_js.mbt": [ "js" ],
-    "effective_account_test.mbt": [ "js", "native" ],
+    "effective_account_test.mbt": [ "native" ],
     "writer_custody_native.mbt": [ "native" ],
     "writer_custody_unsupported.mbt": [ "not", "native" ],
     "writer_custody_native_wbtest.mbt": [ "native" ],

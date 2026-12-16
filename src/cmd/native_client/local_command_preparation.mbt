@@ -1481,6 +1481,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         canonical_journal=true,
         resident_source~,
         retained_sdk_read~,
+        read_effective_account=@local_filesystem.read_native_effective_account,
         retained_product=self.retained_product,
         initialization~,
       )

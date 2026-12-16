@@ -14,6 +14,7 @@ fn open_native_local_saved_account(
   source_body : Bytes,
   custody : NativeLocalAdoptionOpenFailure?,
   construction : ((@authorization.AccountConfigurationConstruction) -> Bool)?,
+  read_effective_account : (Bytes) -> Int32,
 ) -> Result[NativeLocalSavedAccountOriginal, NativeLocalAdoptionIssue] {
   guard custody is Some(owner) else { return Err(InvalidInput) }
   let root = match local_adoption_open_child(parent, "account", custody) {
@@ -46,7 +47,8 @@ fn open_native_local_saved_account(
     !prepare(local_account_file_read_construction(256L, true)) {
     return Err(ConfigurationLimit)
   }
-  guard @filesystem.read_effective_account_name(256) is Some(principal) else {
+  guard @filesystem.read_effective_account_name(256, read_effective_account)
+    is Some(principal) else {
     return Err(ForeignAccount)
   }
   Ok({ root, ownership, generation, body, principal, })

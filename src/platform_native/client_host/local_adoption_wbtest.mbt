@@ -17,6 +17,7 @@ test "Native Saved checks the effective actor and the same live Account through 
     b"owner",
     Some(custody),
     None,
+    @filesystem.read_native_effective_account,
   ).unwrap()
   assert_eq(
     account.principal,

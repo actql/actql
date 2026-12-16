@@ -20,6 +20,7 @@ fn begin_native_local_host_adoption_original(
   canonical_journal~ : Bool = false,
   resident_source~ : NativeLocalRuntimeSourceOriginal? = None,
   retained_sdk_read~ : Bool = false,
+  read_effective_account? : (Bytes) -> Int32,
   retained_product~ : NativeLocalRetainedProductOpening? = None,
   initialization~ : NativeLocalJournalInitialization = WithOperationCustody,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionIssue] {
@@ -269,9 +270,12 @@ fn begin_native_local_host_adoption_original(
     return Err(SourceChanged)
   }
   let saved_account = if standard_saved_account {
+    guard read_effective_account is Some(read) else {
+      return Err(ForeignAccount)
+    }
     match
       open_native_local_saved_account(
-        parent, source_name, source_body, custody, construction,
+        parent, source_name, source_body, custody, construction, read,
       ) {
       Ok(account) => Some(account)
       Err(issue) => return Err(issue)

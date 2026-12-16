@@ -244,6 +244,7 @@ fn[T] canonical_saved_policy_read(
           construction~,
           canonical_journal=true,
           retained_sdk_read=existing && effect_files is None,
+          read_effective_account=@filesystem.read_native_effective_account,
           retained_product=retained,
           initialization=if effect_files is None {
             SharedGenesis

@@ -195,6 +195,7 @@ pub fn NativeLocalAdoptionCapture::open(
   canonical_journal~ : Bool = false,
   resident_source~ : NativeLocalRuntimeSourceOriginal? = None,
   retained_sdk_read~ : Bool = false,
+  read_effective_account? : (Bytes) -> Int32,
   retained_product~ : NativeLocalRetainedProductOpening? = None,
   initialization~ : NativeLocalJournalInitialization = WithOperationCustody,
 ) -> NativeLocalAdoptionCaptureReply {
@@ -240,6 +241,7 @@ pub fn NativeLocalAdoptionCapture::open(
         canonical_journal~,
         resident_source~,
         retained_sdk_read~,
+        read_effective_account?,
         retained_product~,
         initialization~,
       ) {
