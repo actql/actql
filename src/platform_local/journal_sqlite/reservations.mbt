@@ -210,7 +210,8 @@ fn LocalJournalSqlite::change_reservation(
       return Err(CapacityExceeded)
     }
     let delta = successor.0 - original.0
-    let count = if delta != 0L {
+    let shared_replacement = namespace_limit is Some(_) && previous is Some(_)
+    let count = if delta != 0L || shared_replacement {
       match self.read_store_reservations() {
         Ok(count) if count >= original.0 => count
         Ok(_) => return Err(OriginalChanged)
@@ -219,7 +220,7 @@ fn LocalJournalSqlite::change_reservation(
     } else {
       0L
     }
-    if delta > 0L &&
+    if (delta > 0L || shared_replacement) &&
       !@arithmetic.journal_reservation_fits(
         (count, 0L),
         (delta, 0L),
@@ -347,37 +348,33 @@ pub fn LocalJournalSqlite::grow_capacity(
     ),
   )
   guard next.0 >= 0L && next.1 >= 0L else { return Err(CapacityExceeded) }
-  match scope {
-    @host.SharedNamespace => {
-      if expected != (0L, 0L) {
-        match self.release_exact_capacity(key, previous) {
-          Ok(true) => ()
-          Ok(false) => return Err(OriginalChanged)
-          Err(issue) => return Err(issue)
-        }
+  if scope is @host.PerKey &&
+    (amount.reserved_bytes <= 0L || amount.reserved_objects <= 0L) {
+    return Err(CapacityExceeded)
+  }
+  self
+  .read_reservation(key)
+  .bind(original => {
+    let namespace_limit = match scope {
+      @host.SharedNamespace => {
+        let required = if expected == (0L, 0L) { None } else { Some(expected) }
+        guard original == required else { return Err(OriginalChanged) }
+        Some((maximum.reserved_bytes, maximum.reserved_objects))
       }
-      self
-      .reserve_capacity(
-        key,
-        { reserved_bytes: next.0, reserved_objects: next.1, },
-        maximum,
-        store_limit,
-      )
-      .bind(inserted => if inserted { Ok(()) } else { Err(OriginalChanged) })
-    }
-    @host.PerKey => {
-      guard amount.reserved_bytes > 0L && amount.reserved_objects > 0L else {
-        return Err(CapacityExceeded)
-      }
-      self
-      .read_reservation(key)
-      .bind(original => {
+      @host.PerKey => {
         guard original == Some(expected) ||
           (original is None && expected == (0L, 0L)) else {
           return Err(OriginalChanged)
         }
-        self.change_reservation(key, original, Some(next), None, store_limit)
-      })
+        None
+      }
     }
-  }
+    self.change_reservation(
+      key,
+      original,
+      Some(next),
+      namespace_limit,
+      store_limit,
+    )
+  })
 }
