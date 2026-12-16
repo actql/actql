@@ -1,37 +1,33 @@
 ///|
 fn pinned_sqlite_issue(
-  issue : @pinned.LocalJournalSqliteIssue,
-) -> @sqlite.NativeSqliteIssue {
+  issue : LocalJournalSqliteIssue,
+) -> @host_sqlite.NativeSqliteIssue {
   match issue {
-    @pinned.ConnectionUnavailable => DatabaseClosed
-    @pinned.ProfileUnavailable =>
-      Physical("Local Journal SQLite profile unavailable")
-    @pinned.OriginalChanged
-    | @pinned.MutationRefused(@batch.MutationCollision) => Collision
-    @pinned.BodyTooLarge
-    | @pinned.MutationRefused(@batch.MutationBodyTooLarge) => BodyTooLarge
-    @pinned.CapacityExceeded => CapacityExceeded
-    @pinned.StatementRejected(code, _) if @batch.sqlite_contention(code) => Busy
-    @pinned.StatementRejected(_, detail) =>
-      Physical(@utf8.decode_lossy(detail[:]))
-    @pinned.MutationRefused(@batch.MutationBusy) => Busy
-    @pinned.MutationRefused(_) => Physical("Local Journal mutation refused")
-    @pinned.RowUnavailable => Physical("invalid stored journal row")
-    @pinned.WriteUnavailable => Physical("Local Journal Write unavailable")
+    ConnectionUnavailable => DatabaseClosed
+    ProfileUnavailable => Physical("Local Journal SQLite profile unavailable")
+    OriginalChanged | MutationRefused(@batch.MutationCollision) => Collision
+    BodyTooLarge | MutationRefused(@batch.MutationBodyTooLarge) => BodyTooLarge
+    CapacityExceeded => CapacityExceeded
+    StatementRejected(code, _) if @batch.sqlite_contention(code) => Busy
+    StatementRejected(_, detail) => Physical(@utf8.decode_lossy(detail[:]))
+    MutationRefused(@batch.MutationBusy) => Busy
+    MutationRefused(_) => Physical("Local Journal mutation refused")
+    RowUnavailable => Physical("invalid stored journal row")
+    WriteUnavailable => Physical("Local Journal Write unavailable")
   }
 }
 
 ///|
 /// The file owner has already selected or exclusively created this file.
-pub fn open(
+pub fn open_host_journal(
   path : String,
   fresh : Bool,
   max_body_bytes : Int64,
-) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue] {
-  @pinned.LocalJournalSqlite::open(path, fresh, @batch.NATIVE_BUSY_TIMEOUT_MS)
+) -> Result[@host_sqlite.Database, @host_sqlite.NativeSqliteIssue] {
+  LocalJournalSqlite::open(path, fresh, @batch.NATIVE_BUSY_TIMEOUT_MS)
   .map_err(pinned_sqlite_issue)
   .map(database => {
-    let connection : @sqlite.NativeLocalJournalConnection = {
+    let connection : @host_sqlite.NativeLocalJournalConnection = {
       close: () => database.close(),
       catalog_initialize: () => {
         database.initialize_combined_catalog().map_err(pinned_sqlite_issue)
@@ -155,6 +151,6 @@ pub fn open(
         })
       },
     }
-    @sqlite.use_pinned_local_journal(connection, max_body_bytes)
+    @host_sqlite.use_pinned_local_journal(connection, max_body_bytes)
   })
 }

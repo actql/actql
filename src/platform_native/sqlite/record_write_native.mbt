@@ -32,7 +32,7 @@ extern "C" fn record_write_lookup_generation_ffi(
 extern "C" fn record_write_autocommit_ffi(database : LegacyDatabase) -> Bool = "actql_native_sqlite_record_write_autocommit"
 
 ///|
-fn Database::write_record(
+fn Database::legacy_write_record(
   self : Database,
   namespace_name : String,
   key : String,
@@ -40,22 +40,6 @@ fn Database::write_record(
   mutation : @batch.RecordMutation,
   extent : Int64?,
 ) -> Result[Int64, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard valid_name(@utf8.encode(namespace_name)) &&
-      valid_name(@utf8.encode(key)) else {
-      return Err(InvalidName)
-    }
-    if journal.fenced {
-      return Err(Physical("Local Journal transaction is fenced"))
-    }
-    journal.note_mutation_attempt()
-    return (journal.connection.mutate_record)(
-      mutation,
-      { namespace_name, key, },
-      body,
-      extent.unwrap_or(journal.max_body_bytes),
-    )
-  }
   let scope = @utf8.encode(namespace_name)
   let key = @utf8.encode(key)
   guard valid_name(scope) && valid_name(key) else { return Err(InvalidName) }
@@ -135,80 +119,4 @@ fn Database::write_diagnostic(
       _ => message
     },
   )
-}
-
-///|
-pub fn Database::insert(
-  self : Database,
-  scope : String,
-  key : String,
-  body : Bytes,
-) -> Result[Int64, NativeSqliteIssue] {
-  self.with_original_store_sql(false, () => {
-    self.insert_in_scope(scope, key, body)
-  })
-}
-
-///|
-fn Database::insert_in_scope(
-  self : Database,
-  scope : String,
-  key : String,
-  body : Bytes,
-) -> Result[Int64, NativeSqliteIssue] {
-  self.write_record(scope, key, body, @batch.InsertRecord, None)
-}
-
-///|
-pub fn Database::compare_exchange(
-  self : Database,
-  scope : String,
-  key : String,
-  expected_revision : Int64,
-  body : Bytes,
-) -> Result[Int64, NativeSqliteIssue] {
-  self.with_original_store_sql(true, () => {
-    if expected_revision < 0L {
-      guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
-        return Err(InvalidName)
-      }
-      return Err(Collision)
-    }
-    self.write_record(
-      scope,
-      key,
-      body,
-      @batch.ReplaceRecord(expected_revision),
-      None,
-    )
-  })
-}
-
-///|
-/// Remove the exact original row in the caller's own active Write, without
-/// acknowledging its COMMIT or changing its reservation.
-pub fn Database::remove_exact(
-  self : Database,
-  scope : String,
-  key : String,
-  expected_revision : Int64,
-  expected_body : Bytes,
-) -> Result[Unit, NativeSqliteIssue] {
-  self.with_original_store_sql(true, () => {
-    if expected_revision < 0L {
-      guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
-        return Err(InvalidName)
-      }
-      return Err(Collision)
-    }
-    self
-    .write_record(
-      scope,
-      key,
-      expected_body,
-      @batch.RemoveRecord(expected_revision),
-      None,
-    )
-    .map(_ => ())
-  })
 }

@@ -10,19 +10,19 @@ pub fn command_domain_necessary_bytes(
 }
 
 ///|
-struct Database {
+priv struct LegacyDatabase {
   unsupported : Unit
 }
 
 ///|
-pub fn Database::client_run_definition_schema(
+fn Database::legacy_client_run_definition_schema(
   _self : Database,
 ) -> Result[Int32, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
 
 ///|
-pub fn Database::install_client_run_definition_schema(
+fn Database::legacy_install_client_run_definition_schema(
   _self : Database,
   _max_inspect_rows : Int64,
 ) -> Result[Unit, NativeSqliteIssue] {
@@ -35,7 +35,7 @@ pub fn Library::open_inspection_database(
   _path : String,
   _max_body_bytes : Int64,
 ) -> Database {
-  { unsupported: (), }
+  Legacy({ unsupported: (), })
 }
 
 ///|
@@ -44,19 +44,21 @@ pub fn Library::open_journal_inspection_database(
   _path : String,
   _max_body_bytes : Int64,
 ) -> Database {
-  { unsupported: (), }
+  Legacy({ unsupported: (), })
 }
 
 ///|
 pub fn Database::inspection_status(
   self : Database,
 ) -> Result[Unit, NativeSqliteIssue] {
-  ignore(self.unsupported)
+  if self is Legacy(original) {
+    ignore(original.unsupported)
+  }
   Err(UnsupportedTarget)
 }
 
 ///|
-pub fn Database::close_checked(
+fn Database::legacy_close_checked(
   _self : Database,
 ) -> Result[Unit, NativeSqliteIssue] {
   Err(UnsupportedTarget)
@@ -209,14 +211,14 @@ pub fn Library::open_owned_shared_journal_with_custody(
 }
 
 ///|
-pub fn Database::initialize_local_journal_catalog(
+fn Database::legacy_initialize_local_journal_catalog(
   _self : Database,
 ) -> Result[Unit, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
 
 ///|
-pub fn Database::read_local_journal_catalog(
+fn Database::legacy_read_local_journal_catalog(
   _self : Database,
 ) -> Result[Int64, NativeSqliteIssue] {
   Err(UnsupportedTarget)
@@ -244,7 +246,7 @@ pub fn Database::inspect_local_publication_catalog(
 }
 
 ///|
-pub fn Database::match_local_journal_singleton(
+fn Database::legacy_match_local_journal_singleton(
   _self : Database,
   _namespace_name : String,
   _key : String,
@@ -255,7 +257,7 @@ pub fn Database::match_local_journal_singleton(
 }
 
 ///|
-pub fn Database::transaction_step(
+fn Database::legacy_transaction_step(
   _self : Database,
   step : NativeSqliteTransactionStep,
 ) -> Result[Unit, NativeSqliteTransactionFailure] {
@@ -263,7 +265,7 @@ pub fn Database::transaction_step(
 }
 
 ///|
-pub fn Database::observe_transaction_step(
+fn Database::legacy_observe_transaction_step(
   self : Database,
   step : NativeSqliteTransactionStep,
 ) -> NativeSqliteTransactionObservation {
@@ -271,124 +273,31 @@ pub fn Database::observe_transaction_step(
 }
 
 ///|
-pub fn Database::transaction_state(
+fn Database::legacy_transaction_state(
   _self : Database,
 ) -> Result[NativeSqliteTransactionState, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
 
 ///|
-pub fn Database::read_data_version(
+fn Database::legacy_read_data_version(
   _self : Database,
 ) -> Result[(Int64, Int64), NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
 
 ///|
-pub fn Database::read(
-  _self : Database,
-  scope : String,
-  key : String,
-) -> Result[NativeJournalValue, NativeSqliteIssue] {
-  ignore(scope)
-  ignore(key)
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::scan_after(
-  _self : Database,
-  scope : String,
-  after_key : String,
-) -> Result[NativeJournalEntry, NativeSqliteIssue] {
-  ignore(scope)
-  ignore(after_key)
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::insert(
-  _self : Database,
-  scope : String,
-  key : String,
-  body : Bytes,
-) -> Result[Int64, NativeSqliteIssue] {
-  ignore(scope)
-  ignore(key)
-  ignore(body)
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::compare_exchange(
-  _self : Database,
-  scope : String,
-  key : String,
-  expected_revision : Int64,
-  body : Bytes,
-) -> Result[Int64, NativeSqliteIssue] {
-  ignore(scope)
-  ignore(key)
-  ignore(expected_revision)
-  ignore(body)
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::begin_immediate(
-  _self : Database,
-) -> Result[Unit, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::commit(_self : Database) -> Result[Unit, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::rollback(_self : Database) -> Result[Unit, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::fence_transactions(_self : Database) -> Unit {
+fn Database::legacy_fence_transactions(_self : Database) -> Unit {
   ()
 }
 
 ///|
-pub fn Database::transaction_fenced(_self : Database) -> Bool {
+fn Database::legacy_transaction_fenced(_self : Database) -> Bool {
   true
 }
 
 ///|
-pub fn Database::reserve_capacity(
-  _self : Database,
-  _scope : String,
-  _key : String,
-  _reserved_bytes : Int64,
-  _reserved_objects : Int64,
-  _max_bytes : Int64,
-  _max_objects : Int64,
-) -> Result[Bool, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::reserve_capacity_in_transaction(
-  _self : Database,
-  _scope : String,
-  _key : String,
-  _reserved_bytes : Int64,
-  _reserved_objects : Int64,
-  _max_bytes : Int64,
-  _max_objects : Int64,
-) -> Result[Bool, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-fn Database::apply_key_capacity_growth(
+fn Database::legacy_apply_key_capacity_growth(
   _self : Database,
   _scope : String,
   _key : String,
@@ -400,62 +309,7 @@ fn Database::apply_key_capacity_growth(
 }
 
 ///|
-pub fn Database::release_capacity(
-  _self : Database,
-  _scope : String,
-  _key : String,
-  _reserved_bytes : Int64,
-  _reserved_objects : Int64,
-) -> Result[Bool, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::release_capacity_in_transaction(
-  _self : Database,
-  _scope : String,
-  _key : String,
-  _reserved_bytes : Int64,
-  _reserved_objects : Int64,
-) -> Result[Bool, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::claim_ordinal(
-  _self : Database,
-  scope : String,
-  key : String,
-  max_claims : Int64,
-) -> Result[Int64, NativeSqliteIssue] {
-  ignore(scope)
-  ignore(key)
-  ignore(max_claims)
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::claim_ordinal_action(
-  _self : Database,
-  _scope : String,
-  _key : String,
-  _max_claims : Int64,
-) -> Result[NativeOrdinalClaim, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::claim_ordinal_action_in_transaction(
-  _self : Database,
-  _scope : String,
-  _key : String,
-  _max_claims : Int64,
-) -> Result[NativeOrdinalClaim, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::lookup_claim_ordinal(
+fn Database::legacy_lookup_claim_ordinal(
   _self : Database,
   _scope : String,
   _key : String,
@@ -464,7 +318,7 @@ pub fn Database::lookup_claim_ordinal(
 }
 
 ///|
-pub fn Database::capacity_usage(
+fn Database::legacy_capacity_usage(
   _self : Database,
   _scope : String,
 ) -> Result[NativeCapacityUsage, NativeSqliteIssue] {
@@ -472,7 +326,7 @@ pub fn Database::capacity_usage(
 }
 
 ///|
-pub fn Database::close(_self : Database) -> Unit {
+fn Database::legacy_close(_self : Database) -> Unit {
 
 }
 
@@ -483,38 +337,7 @@ fn retain_native_import() -> Unit {
 }
 
 ///|
-pub fn Database::remove_exact(
-  _self : Database,
-  _scope : String,
-  _key : String,
-  _expected_revision : Int64,
-  _expected_body : Bytes,
-) -> Result[Unit, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::read_with_body_limit(
-  _self : Database,
-  _scope : String,
-  _key : String,
-  _max_body_bytes : Int64,
-) -> Result[NativeJournalValue, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::scan_after_with_body_limit(
-  _self : Database,
-  _scope : String,
-  _after_key : String,
-  _max_body_bytes : Int64,
-) -> Result[NativeJournalEntry, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::read_capacity(
+fn Database::legacy_read_capacity(
   _self : Database,
   _scope : String,
   _key : String,
@@ -523,14 +346,14 @@ pub fn Database::read_capacity(
 }
 
 ///|
-pub fn Database::client_read_evidence_schema(
+fn Database::legacy_client_read_evidence_schema(
   _self : Database,
 ) -> Result[Int32, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
 
 ///|
-pub fn Database::install_client_read_evidence_schema(
+fn Database::legacy_install_client_read_evidence_schema(
   _self : Database,
   _max_inspect_rows : Int64,
 ) -> Result[Unit, NativeSqliteIssue] {
@@ -538,7 +361,7 @@ pub fn Database::install_client_read_evidence_schema(
 }
 
 ///|
-pub fn Database::client_read_evidence_usage(
+fn Database::legacy_client_read_evidence_usage(
   _self : Database,
   _request_wire : String,
   _max_entries : Int64,
@@ -548,7 +371,7 @@ pub fn Database::client_read_evidence_usage(
 }
 
 ///|
-pub fn Database::publication_read_evidence_scope_usage(
+fn Database::legacy_publication_read_evidence_scope_usage(
   _self : Database,
   _scope_cid : String,
   _max_entries : Int64,
@@ -558,25 +381,9 @@ pub fn Database::publication_read_evidence_scope_usage(
 }
 
 ///|
-pub fn Database::database_usage(
+fn Database::legacy_database_usage(
   _self : Database,
 ) -> Result[NativeDatabaseUsage, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::read_header(
-  _self : Database,
-  _scope : String,
-  _key : String,
-) -> Result[NativeJournalHeader, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Database::begin_deferred(
-  _self : Database,
-) -> Result[Unit, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -599,16 +406,112 @@ pub fn Library::open_existing_local_store_database_with_custody(
 }
 
 ///|
-pub fn Database::retained_data_current(
+fn Database::legacy_retained_data_current(
   _self : Database,
 ) -> Result[Unit, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
 
 ///|
-pub fn Database::client_run_definition_key(
+fn Database::legacy_client_run_definition_key(
   _self : Database,
   _definition_cid : String,
 ) -> Result[String?, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+fn legacy_original_transaction_fenced(_legacy : LegacyDatabase) -> Bool {
+  false
+}
+
+///|
+fn Database::legacy_read_point(
+  _self : Database,
+  _scope : String,
+  _key : String,
+  _read : @batch.PointRead,
+) -> Result[NativeJournalHeader, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+fn Database::legacy_read_point_value(
+  _self : Database,
+  _scope : String,
+  _key : String,
+  _read : @batch.PointRead,
+) -> Result[NativeJournalValue, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+fn Database::legacy_scan_record(
+  _self : Database,
+  _scope : String,
+  _after_key : String,
+  _expected_key : String?,
+  _scan : @batch.Scan,
+) -> Result[(String, NativeJournalHeader), NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+fn Database::legacy_scan_entry(
+  _self : Database,
+  _scope : String,
+  _after_key : String,
+  _expected_key : String?,
+  _scan : @batch.Scan,
+) -> Result[NativeJournalEntry, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+fn Database::legacy_reserve_capacity_transaction(
+  _self : Database,
+  _scope : String,
+  _key : String,
+  _reserved_bytes : Int64,
+  _reserved_objects : Int64,
+  _max_bytes : Int64,
+  _max_objects : Int64,
+  _caller_transaction : Bool,
+) -> Result[Bool, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+fn Database::legacy_release_capacity_transaction(
+  _self : Database,
+  _scope : String,
+  _key : String,
+  _reserved_bytes : Int64,
+  _reserved_objects : Int64,
+  _caller_transaction : Bool,
+) -> Result[Bool, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+fn Database::legacy_claim_ordinal_owned(
+  _self : Database,
+  _scope : String,
+  _key : String,
+  _max_claims : Int64,
+  _caller_transaction : Bool,
+) -> Result[NativeOrdinalClaim, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+fn Database::legacy_write_record(
+  _self : Database,
+  _namespace_name : String,
+  _key : String,
+  _body : Bytes,
+  _mutation : @batch.RecordMutation,
+  _extent : Int64?,
+) -> Result[Int64, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }

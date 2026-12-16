@@ -1,21 +1,10 @@
 ///|
-fn Database::read_point(
+fn Database::legacy_read_point(
   self : Database,
   scope : String,
   key : String,
   read : @batch.PointRead,
 ) -> Result[NativeJournalHeader, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
-      return Err(InvalidName)
-    }
-    return journal
-      .observe_header(@host.ReadKey({ namespace_name: scope, key, }))
-      .map(header => {
-        revision: header.revision,
-        body_bytes: header.body_bytes,
-      })
-  }
   let scope_bytes = @utf8.encode(scope)
   let key_bytes = @utf8.encode(key)
   guard valid_name(scope_bytes) && valid_name(key_bytes) else {
@@ -61,103 +50,16 @@ fn Database::read_point(
 }
 
 ///|
-fn Database::read_point_value(
+fn Database::legacy_read_point_value(
   self : Database,
   scope : String,
   key : String,
   read : @batch.PointRead,
 ) -> Result[NativeJournalValue, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
-      return Err(InvalidName)
-    }
-    let target = @host.ReadKey({ namespace_name: scope, key, })
-    let observed = match read {
-      @batch.PointBody(limit) => journal.read_body(target, limit)
-      @batch.PointOriginal(revision, body_bytes) =>
-        journal.read_original(target, { key, revision, body_bytes, })
-      _ => Err(Physical("journal copy requires a body selection"))
-    }
-    return observed.map(row => { revision: row.revision, body: row.body, })
-  }
   self
   .read_point(scope, key, read)
   .map(header => {
     revision: header.revision,
     body: database_result_body_ffi(self.legacy_handle()),
-  })
-}
-
-///|
-pub fn Database::read(
-  self : Database,
-  scope : String,
-  key : String,
-) -> Result[NativeJournalValue, NativeSqliteIssue] {
-  self.with_original_store_sql(true, () => {
-    self.read_point_value(scope, key, @batch.PointBody(None))
-  })
-}
-
-///|
-/// Observe a row's revision and length within the original database ceiling.
-pub fn Database::read_header(
-  self : Database,
-  scope : String,
-  key : String,
-) -> Result[NativeJournalHeader, NativeSqliteIssue] {
-  self.with_original_store_sql(true, () => {
-    self.read_point(scope, key, @batch.PointHeader)
-  })
-}
-
-///|
-/// Apply the caller's ceiling before the copies. The database's own ceiling
-/// still applies, and the caller remains responsible for SQLite's backing.
-pub fn Database::read_with_body_limit(
-  self : Database,
-  scope : String,
-  key : String,
-  max_body_bytes : Int64,
-) -> Result[NativeJournalValue, NativeSqliteIssue] {
-  self.with_original_store_sql(true, () => {
-    guard max_body_bytes >= 0L else { return Err(InvalidLimit) }
-    self.read_point_value(scope, key, @batch.PointBody(Some(max_body_bytes)))
-  })
-}
-
-///|
-/// Observe the next copy's required extent without copying its body. The
-/// observation supplies neither backing nor authority.
-pub fn Database::observe_body_extent(
-  self : Database,
-  scope : String,
-  key : String,
-) -> Result[NativeJournalHeader, NativeSqliteIssue] {
-  self.with_original_store_sql(true, () => {
-    self.read_point(scope, key, @batch.PointExtent)
-  })
-}
-
-///|
-/// The copied row must still match the observed revision, storage type and
-/// extent. Its caller owns both copies and the original SQLite backing.
-pub fn Database::read_exact_body_extent(
-  self : Database,
-  scope : String,
-  key : String,
-  original : NativeJournalHeader,
-) -> Result[NativeJournalValue, NativeSqliteIssue] {
-  guard original.revision >= 0L &&
-    original.body_bytes >= 0L &&
-    original.body_bytes <= 2147483647L else {
-    return Err(InvalidLimit)
-  }
-  self.with_original_store_sql(true, () => {
-    self.read_point_value(
-      scope,
-      key,
-      @batch.PointOriginal(original.revision, original.body_bytes),
-    )
   })
 }

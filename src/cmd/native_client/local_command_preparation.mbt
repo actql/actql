@@ -1479,7 +1479,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         operator_host~,
         construction~,
         canonical_journal=true,
-        journal_open=Some(@native_journal.open),
+        journal_open=Some(@local_journal.open_host_journal),
         resident_source~,
         retained_sdk_read~,
         read_effective_account=@local_filesystem.read_native_effective_account,

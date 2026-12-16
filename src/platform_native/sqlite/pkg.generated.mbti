@@ -18,6 +18,8 @@ pub fn load_library(String, diagnostic_ceiling? : Int32?) -> Result[Library, Nat
 
 pub fn publication_construction_block_bound(Int32, Int32, Int32) -> Int64
 
+pub fn use_pinned_local_journal(NativeLocalJournalConnection, Int64) -> Database
+
 // Errors
 
 // Types and methods
@@ -46,6 +48,7 @@ pub fn Database::diagnostic_ceiling(Self) -> Int32?
 pub fn Database::enter_store_operation(Self, NativeStoreOperationOriginal?, cleanup_work? : Bool, final_close? : Bool) -> Result[NativeStoreWrite, NativeSqliteIssue]
 pub fn Database::fence_transactions(Self) -> Unit
 pub fn Database::grow_key_capacity_in_transaction(Self, String, String, NativeCapacityUsage, Int64, Int64, Int64, Int64) -> Result[Unit, NativeSqliteIssue]
+pub fn Database::grow_pinned_capacity(Self, @run_publication_host.ClientJournalPhysicalCapacityScope, @run_publication_host.ClientJournalPhysicalKey, @run_publication_host.ClientJournalPhysicalCapacity, @run_publication_host.ClientJournalPhysicalCapacity, @run_publication_host.ClientJournalPhysicalCapacity) -> Result[Unit, NativeSqliteIssue]?
 pub fn Database::initialize_local_journal_catalog(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::initialize_local_publication_catalog(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::insert(Self, String, String, Bytes) -> Result[Int64, NativeSqliteIssue]
@@ -61,7 +64,10 @@ pub fn Database::matches_original_store_operation(Self, NativeStoreOperationOrig
 pub fn Database::observe_body_extent(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]
 pub fn Database::observe_scan_body_extent(Self, String, String) -> Result[(String, NativeJournalHeader), NativeSqliteIssue]
 pub fn Database::observe_transaction_step(Self, NativeSqliteTransactionStep) -> NativeSqliteTransactionObservation
+pub fn Database::original_transaction_fenced(Self) -> Bool
 pub fn Database::owns_lookup_read(Self, NativeLookupRead) -> Bool
+pub fn Database::pinned_submitted_name_census(Self) -> Result[Int64, NativeSqliteIssue]?
+pub fn Database::pinned_submitted_name_schema(Self) -> Result[Int32, NativeSqliteIssue]?
 pub fn Database::prepare_lookup_read(Self) -> Result[NativeLookupReadAcquisition, NativeSqliteIssue]
 pub fn Database::publication_read_evidence_scope_usage(Self, String, Int64, Int64) -> Result[(Int64, Int64), NativeSqliteIssue]
 pub fn Database::read(Self, String, String) -> Result[NativeJournalValue, NativeSqliteIssue]
@@ -87,6 +93,7 @@ pub fn Database::scan_exact_body_extent(Self, String, String, String, NativeJour
 pub fn Database::transaction_fenced(Self) -> Bool
 pub fn Database::transaction_state(Self) -> Result[NativeSqliteTransactionState, NativeSqliteIssue]
 pub fn Database::transaction_step(Self, NativeSqliteTransactionStep) -> Result[Unit, NativeSqliteTransactionFailure]
+pub fn Database::uses_pinned_local_journal(Self) -> Bool
 
 type Library
 pub fn Library::close_checked(Self) -> Result[Unit, NativeSqliteIssue]

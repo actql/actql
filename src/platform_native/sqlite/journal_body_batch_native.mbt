@@ -186,10 +186,7 @@ fn Database::collect_original_journal_batch(
 }
 
 ///|
-/// Execute one ordered, physically scoped SQLite SELECT. Selection, input
-/// funding and response geometry are supplied by the caller. SQLite's actual
-/// finalizer and scope return must both succeed before a result is usable.
-pub fn Database::read_original_journal_batch(
+fn Database::legacy_read_original_journal_batch(
   self : Database,
   targets : Array[NativeJournalBatchTarget],
   guards : Array[NativeJournalBatchGuard],
@@ -197,69 +194,6 @@ pub fn Database::read_original_journal_batch(
   base_bytes : Int64,
   slot_bytes : Int64,
 ) -> Result[NativeJournalBatchResult, NativeSqliteIssue] {
-  if targets.length() > @batch.BATCH_SLOTS ||
-    guards.length() > @batch.BATCH_SLOTS ||
-    maximum < 0L ||
-    base_bytes < 0L ||
-    base_bytes > 2147483647L ||
-    slot_bytes < 0L ||
-    slot_bytes > 2147483647L {
-    return Err(InvalidLimit)
-  }
-  if self is Pinned(journal) {
-    for target in targets {
-      guard valid_name(@utf8.encode(target.namespace_name)) &&
-        valid_name(@utf8.encode(target.key)) else {
-        return Err(InvalidName)
-      }
-    }
-    for guard_row in guards {
-      guard valid_name(@utf8.encode(guard_row.namespace_name)) &&
-        valid_name(@utf8.encode(guard_row.key)) else {
-        return Err(InvalidName)
-      }
-    }
-    let exact : FixedArray[@host.ClientJournalPhysicalExactRow] = FixedArray::makei(
-      guards.length(),
-      index => {
-        let { namespace_name, key, revision, body, } = guards[index]
-        { namespace_name, row: { key, revision, body, }, }
-      },
-    )
-    let selected : FixedArray[@host.ClientJournalPhysicalBodyTarget] = FixedArray::makei(
-      targets.length(),
-      index => {
-        let { namespace_name, key, max_body_bytes, } = targets[index]
-        { key: { namespace_name, key, }, max_body_bytes, }
-      },
-    )
-    return (journal.connection.read_body_batch)({
-      exact,
-      targets: selected,
-      max_response_bytes: maximum,
-    }).bind(result => {
-      match result {
-        @host.BodyRows(rows) =>
-          Ok(
-            NativeJournalBatchRows(
-              Array::makei(rows.length(), index => {
-                let row = rows[index]
-                row.map(value => {
-                  value.map(item => {
-                    revision: item.revision,
-                    body: item.body,
-                  })
-                })
-              }),
-            ),
-          )
-        @host.ResponseTooSmall(required) =>
-          Ok(NativeJournalBatchResponseTooSmall(required))
-        @host.ExactRowsChanged => Ok(NativeJournalBatchExactRowsChanged)
-        @host.BodyWindowUnfunded => Err(BodyTooLarge)
-      }
-    })
-  }
   self.with_original_store_sql(true, fn() {
     let sql = @utf8.encode(@batch.select(targets.length(), guards.length()))
     let setup = journal_batch_prepare_ffi(

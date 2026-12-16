@@ -1491,7 +1491,7 @@ fn native_mock_original_journal_body(
     .open(
       product=Some(product),
       canonical_journal=true,
-      journal_open=Some(@native_journal.open),
+      journal_open=Some(@local_journal.open_host_journal),
     )
     .issue()
     is None,

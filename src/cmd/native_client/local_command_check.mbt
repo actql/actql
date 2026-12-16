@@ -303,7 +303,7 @@ fn LocalCommandPreparationOriginal::retained_product_settings(
     read,
     crypto,
     self.metadata_retained,
-    journal_open=@native_journal.open,
+    journal_open=@local_journal.open_host_journal,
     shared~,
   )
   self.retained_product = Some(original)

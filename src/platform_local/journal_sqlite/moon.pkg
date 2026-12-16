@@ -3,6 +3,7 @@ supported_targets = "native+js"
 import {
   "actql/sqlite_binding" @binding,
   "mizchi/sqlite",
+  "actql/actql/platform_native/sqlite" @host_sqlite,
   "actql/actql/sqlite_journal_batch" @batch,
   "actql/actql/run_publication_host" @host,
   "actql/actql/capacity_arithmetic" @arithmetic,

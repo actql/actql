@@ -1,5 +1,5 @@
 ///|
-pub fn Database::read_original_journal_batch(
+fn Database::legacy_read_original_journal_batch(
   _self : Database,
   _targets : Array[NativeJournalBatchTarget],
   _guards : Array[NativeJournalBatchGuard],

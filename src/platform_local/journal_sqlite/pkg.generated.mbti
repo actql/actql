@@ -2,11 +2,13 @@
 package "actql/actql/platform_local/journal_sqlite"
 
 import {
+  "actql/actql/platform_native/sqlite",
   "actql/actql/run_publication_host",
   "actql/actql/sqlite_journal_batch",
 }
 
 // Values
+pub fn open_host_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 
 // Errors
 

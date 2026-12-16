@@ -143,17 +143,6 @@ pub fn NativeStoreOperationOriginal::enter_cleanup_work(
 }
 
 ///|
-pub fn Database::insert_original_store_cleanup(
-  _self : Database,
-  _original : NativeStoreOperationOriginal,
-  _scope : String,
-  _key : String,
-  _body : Bytes,
-) -> Result[Int64, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn NativeStoreOperationOriginal::pending_scope(
   _self : NativeStoreOperationOriginal,
 ) -> Result[Bool, NativeSqliteIssue] {
@@ -181,7 +170,7 @@ pub fn NativeSqliteOpenFailure::borrow_original_database_cleanup(
 }
 
 ///|
-pub fn Database::matches_original_store_operation(
+fn Database::legacy_matches_original_store_operation(
   _self : Database,
   _original : NativeStoreOperationOriginal,
 ) -> Bool {
@@ -189,7 +178,7 @@ pub fn Database::matches_original_store_operation(
 }
 
 ///|
-pub fn Database::bind_original_store_operation(
+fn Database::legacy_bind_original_store_operation(
   _self : Database,
   _original : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
@@ -203,4 +192,13 @@ pub fn publication_construction_block_bound(
   _bytes : Int32,
 ) -> Int64 {
   -1L
+}
+
+///|
+fn[T] Database::with_legacy_store_sql(
+  _self : Database,
+  _cleanup_allowed : Bool,
+  _call : () -> Result[T, NativeSqliteIssue],
+) -> Result[T, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
 }

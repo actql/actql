@@ -190,7 +190,7 @@ fn[T] canonical_saved_policy_read(
       fixture.read,
       crypto,
       0L,
-      journal_open=@native_journal.open,
+      journal_open=@local_journal.open_host_journal,
     )
     match (effect_files, original.observe().unwrap()) {
       (None, @host.SdkProduct)
@@ -244,7 +244,7 @@ fn[T] canonical_saved_policy_read(
           product~,
           construction~,
           canonical_journal=true,
-          journal_open=Some(@native_journal.open),
+          journal_open=Some(@local_journal.open_host_journal),
           retained_sdk_read=existing && effect_files is None,
           read_effective_account=@filesystem.read_native_effective_account,
           retained_product=retained,

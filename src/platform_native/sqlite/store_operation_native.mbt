@@ -264,16 +264,11 @@ extern "C" fn database_enter_store_sql_ffi(
 extern "C" fn database_leave_store_sql_ffi(database : LegacyDatabase) -> Int32 = "actql_native_sqlite_database_leave_store_sql"
 
 ///|
-/// The actual result and any later routing failure remain distinct. Returned
-/// values keep their SQL-domain aliases; scope leave is not their retirement.
-fn[T] Database::with_original_store_sql(
+fn[T] Database::with_legacy_store_sql(
   self : Database,
   cleanup_allowed : Bool,
   call : () -> Result[T, NativeSqliteIssue],
 ) -> Result[T, NativeSqliteIssue] {
-  if self is Pinned(_) {
-    return call()
-  }
   let before = database_enter_store_sql_ffi(
     self.legacy_handle(),
     if cleanup_allowed {
@@ -575,36 +570,11 @@ extern "C" fn database_matches_store_operation_ffi(
 ) -> Bool = "actql_native_sqlite_database_matches_store_operation"
 
 ///|
-/// Original association only, including the existing process/thread fence.
-/// This neither enters a scope nor proves Library currentness or a close ACK.
-pub fn Database::matches_original_store_operation(
+fn Database::legacy_matches_original_store_operation(
   self : Database,
   original : NativeStoreOperationOriginal,
 ) -> Bool {
-  if self is Pinned(journal) {
-    return journal.store_original is Some(bound) &&
-      physical_equal(bound, original)
-  }
   database_matches_store_operation_ffi(self.legacy_handle(), original)
-}
-
-///|
-/// The Store supplies an already-owned allocation identity or terminal custody
-/// record. Fresh claims/reservations keep the ordinary insert entrance. The
-/// same bound original and actual SQL frame remain mandatory on this path.
-pub fn Database::insert_original_store_cleanup(
-  self : Database,
-  original : NativeStoreOperationOriginal,
-  scope : String,
-  key : String,
-  body : Bytes,
-) -> Result[Int64, NativeSqliteIssue] {
-  if !self.matches_original_store_operation(original) {
-    return Err(OperationRoutingBefore(-1))
-  }
-  self.with_original_store_sql(true, fn() {
-    self.insert_in_scope(scope, key, body)
-  })
 }
 
 ///|
@@ -615,22 +585,10 @@ extern "C" fn bind_database_store_operation_ffi(
 ) -> Int32 = "actql_native_sqlite_bind_database_store_operation"
 
 ///|
-/// Bind the already-open Database once to the same activated original Read
-/// operation. This performs no SQL, callback, open, grant or physical ACK.
-pub fn Database::bind_original_store_operation(
+fn Database::legacy_bind_original_store_operation(
   self : Database,
   original : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard !journal.fenced && journal.store_original is None else {
-      return Err(OperationRoutingBefore(-1))
-    }
-    guard (journal.connection.transaction_active)() is Ok(false) else {
-      return Err(OperationRoutingBefore(-1))
-    }
-    journal.store_original = Some(original)
-    return Ok(())
-  }
   store_operation_result(
     bind_database_store_operation_ffi(self.legacy_handle(), original),
   )

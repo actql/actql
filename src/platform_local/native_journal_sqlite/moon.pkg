@@ -1,9 +1,0 @@
-supported_targets = "native"
-
-import {
-  "actql/actql/platform_local/journal_sqlite" @pinned,
-  "actql/actql/platform_native/sqlite",
-  "actql/actql/run_publication_host" @host,
-  "actql/actql/sqlite_journal_batch" @batch,
-  "moonbitlang/core/encoding/utf8",
-}

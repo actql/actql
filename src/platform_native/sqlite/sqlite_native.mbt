@@ -5,12 +5,6 @@ type Library
 type LegacyDatabase
 
 ///|
-enum Database {
-  Legacy(LegacyDatabase)
-  Pinned(PinnedJournal)
-}
-
-///|
 fn Database::legacy_handle(self : Database) -> LegacyDatabase {
   match self {
     Legacy(handle) => handle
@@ -49,14 +43,9 @@ extern "C" fn client_read_evidence_usage_ffi(
 ) -> Int32 = "actql_native_client_read_evidence_usage"
 
 ///|
-/// Zero is absent and one is the exact supported physical index. Neither is
-/// request admission, authority, available capacity or a transaction ACK.
-pub fn Database::client_read_evidence_schema(
+fn Database::legacy_client_read_evidence_schema(
   self : Database,
 ) -> Result[Int32, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    return (journal.connection.observe_schema)(@host.ReadEvidenceSchema)
-  }
   self.with_original_store_sql(false, fn() {
     match client_read_evidence_schema_ffi(self.legacy_handle()) {
       0 => Ok(0)
@@ -67,15 +56,10 @@ pub fn Database::client_read_evidence_schema(
 }
 
 ///|
-/// Explicit caller-owned maintenance transaction only. The complete table
-/// work bound is separate from supplied memory and typed Journal admission.
-pub fn Database::install_client_read_evidence_schema(
+fn Database::legacy_install_client_read_evidence_schema(
   self : Database,
   max_inspect_rows : Int64,
 ) -> Result[Unit, NativeSqliteIssue] {
-  if self is Pinned(_) {
-    return Err(Physical("the combined Journal indexes belong to its catalog"))
-  }
   if max_inspect_rows < 0L || max_inspect_rows > 536870912L {
     return Err(InvalidLimit)
   }
@@ -93,24 +77,12 @@ pub fn Database::install_client_read_evidence_schema(
 }
 
 ///|
-/// Bounded selected-request (entries, body bytes) in the same active caller
-/// transaction. Copies no body and changes no reservation, row or transaction.
-/// The coordinator admits the exact physical schema once at the relevant
-/// operation entry; no intervening external callback or schema change is valid.
-/// The exact request wire comes from its existing identity Owner; this lookup
-/// does not authenticate it or infer a fresh holding from a missing index.
-pub fn Database::client_read_evidence_usage(
+fn Database::legacy_client_read_evidence_usage(
   self : Database,
   request_wire : String,
   max_entries : Int64,
   max_body_bytes : Int64,
 ) -> Result[(Int64, Int64), NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    return (journal.connection.observe_evidence_usage)(false, request_wire, {
-      rows: max_entries,
-      body_bytes: max_body_bytes,
-    }).map(value => (value.rows, value.body_bytes))
-  }
   let request = @utf8.encode(request_wire)
   if request.length() < 1 ||
     request.length() > 4096 ||
@@ -152,20 +124,12 @@ extern "C" fn publication_read_evidence_scope_usage_ffi(
 ) -> Int32 = "actql_native_publication_read_evidence_scope_usage"
 
 ///|
-/// Count only extent metadata for the original logical Request scope inside
-/// the current bound Publication Write. The caller chooses capacity and ACK.
-pub fn Database::publication_read_evidence_scope_usage(
+fn Database::legacy_publication_read_evidence_scope_usage(
   self : Database,
   scope_cid : String,
   max_entries : Int64,
   max_body_bytes : Int64,
 ) -> Result[(Int64, Int64), NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    return (journal.connection.observe_evidence_usage)(true, scope_cid, {
-      rows: max_entries,
-      body_bytes: max_body_bytes,
-    }).map(value => (value.rows, value.body_bytes))
-  }
   let scope = @utf8.encode(scope_cid)
   if scope.length() != 71 ||
     max_entries < 0L ||
@@ -209,15 +173,9 @@ extern "C" fn client_run_definition_install_ffi(
 ) -> Int32 = "actql_native_client_run_definition_install"
 
 ///|
-/// Inspect the physical Run-definition uniqueness format on this Database.
-/// Zero is legacy absence; one is the exact supported index. Neither grants
-/// authority, validates a Run body or acknowledges a transaction.
-pub fn Database::client_run_definition_schema(
+fn Database::legacy_client_run_definition_schema(
   self : Database,
 ) -> Result[Int32, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    return (journal.connection.observe_schema)(@host.RunDefinitionSchema)
-  }
   self.with_original_store_sql(false, fn() {
     match client_run_definition_schema_ffi(self.legacy_handle()) {
       0 => Ok(0)
@@ -228,16 +186,10 @@ pub fn Database::client_run_definition_schema(
 }
 
 ///|
-/// Install only in the caller's existing transaction after its authorization
-/// and row admission. The streaming whole-table work bound supplies no heap,
-/// authority, durable quota or COMMIT acknowledgement.
-pub fn Database::install_client_run_definition_schema(
+fn Database::legacy_install_client_run_definition_schema(
   self : Database,
   max_inspect_rows : Int64,
 ) -> Result[Unit, NativeSqliteIssue] {
-  if self is Pinned(_) {
-    return Err(Physical("the combined Journal indexes belong to its catalog"))
-  }
   if max_inspect_rows < 0L || max_inspect_rows > 536870912L {
     return Err(InvalidLimit)
   }
@@ -259,20 +211,10 @@ extern "C" fn client_run_definition_key_ffi(
 ) -> Int32 = "actql_native_client_run_definition_key"
 
 ///|
-/// Bounded locator in this caller's existing transaction and already admitted
-/// exact physical definition index. The Journal must read/authenticate the
-/// target Run before classifying a collision. None authenticates no absence
-/// outside this snapshot. No body, schema scan, mutation or ACK is produced.
-pub fn Database::client_run_definition_key(
+fn Database::legacy_client_run_definition_key(
   self : Database,
   definition_cid : String,
 ) -> Result[String?, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard valid_name(@utf8.encode(definition_cid)) else {
-      return Err(InvalidName)
-    }
-    return (journal.connection.find_run_definition_key)(definition_cid)
-  }
   let definition = @utf8.encode(definition_cid)
   if !valid_name(definition) {
     return Err(InvalidName)
@@ -739,11 +681,6 @@ fn decode_diagnostic(bytes : Bytes) -> String {
 }
 
 ///|
-fn valid_name(bytes : Bytes) -> Bool {
-  bytes.length() > 0 && bytes.length() <= 512
-}
-
-///|
 fn operation_issue(database : Database, code : Int32) -> NativeSqliteIssue {
   match code {
     1 => NotFound
@@ -922,22 +859,9 @@ extern "C" fn database_retained_data_current_ffi(
 ) -> Int32 = "actql_native_sqlite_database_retained_data_current"
 
 ///|
-/// Cheap original Database/Library and idle-route lifetime only. The caller
-/// retains its actual Host/capture and distinct authority checks. This does
-/// not enter Read/SQL, invoke a callback, observe rows or acknowledge cleanup.
-pub fn Database::retained_data_current(
+fn Database::legacy_retained_data_current(
   self : Database,
 ) -> Result[Unit, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard !journal.fenced else { return Err(Busy) }
-    return (journal.connection.transaction_active)().bind(active => {
-      if active {
-        Err(Busy)
-      } else {
-        Ok(())
-      }
-    })
-  }
   match database_retained_data_current_ffi(self.legacy_handle()) {
     0 => Ok(())
     1 => Err(DatabaseClosed)
@@ -1254,14 +1178,9 @@ pub fn Library::open_owned_shared_journal_with_custody(
 }
 
 ///|
-/// Install the generated catalog and zero ordinary usage row in the original
-/// initial Write. The caller still owns installation seed rows and COMMIT.
-pub fn Database::initialize_local_journal_catalog(
+fn Database::legacy_initialize_local_journal_catalog(
   self : Database,
 ) -> Result[Unit, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    return (journal.connection.catalog_initialize)()
-  }
   self.with_original_store_sql(false, fn() {
     match self.run_local_catalog(0, true) {
       0 => Ok(())
@@ -1271,14 +1190,9 @@ pub fn Database::initialize_local_journal_catalog(
 }
 
 ///|
-/// Observe the generated catalog and the actual ordinary reservation count in
-/// the caller's original Read after its first SQLite data-version observation.
-pub fn Database::read_local_journal_catalog(
+fn Database::legacy_read_local_journal_catalog(
   self : Database,
 ) -> Result[Int64, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    return (journal.connection.catalog_read)()
-  }
   self.with_original_store_sql(true, fn() {
     match self.run_local_catalog(0, false) {
       0 => Ok(database_result_reservation_count_ffi(self.legacy_handle()))
@@ -1327,20 +1241,13 @@ pub fn Database::inspect_local_publication_catalog(
 }
 
 ///|
-/// Compare the complete singleton within the canonical catalog Read. The
-/// known body stays borrowed and no retained body escapes from SQLite.
-pub fn Database::match_local_journal_singleton(
+fn Database::legacy_match_local_journal_singleton(
   self : Database,
   namespace_name : String,
   key : String,
   revision : Int64,
   body : Bytes,
 ) -> Result[Bool, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    return (journal.connection.match_exact_rows)([
-      { namespace_name, row: { key, revision, body, }, },
-    ])
-  }
   let namespace_name = @utf8.encode(namespace_name)
   let key = @utf8.encode(key)
   self.with_original_store_sql(true, fn() {
@@ -1482,17 +1389,9 @@ pub fn Database::inspection_status(
 }
 
 ///|
-/// Failure leaves the physical owner intact. A retry never reopens SQLite or
-/// repeats inspection/initialization; success is idempotent.
-pub fn Database::close_checked(
+fn Database::legacy_close_checked(
   self : Database,
 ) -> Result[Unit, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard !journal.lookup_active else { return Err(Busy) }
-    (journal.connection.close)()
-    journal.store_original = None
-    return Ok(())
-  }
   self.with_original_store_sql(true, fn() {
     if close_checked_ffi(self.legacy_handle()) {
       Ok(())
@@ -1531,10 +1430,7 @@ fn Database::transaction_step_result(
 }
 
 ///|
-/// Execute a fixed transaction step on this same Database. Keep the original
-/// SQLite result across a later routing failure without reading a mutable
-/// error code after cleanup or issuing any new SQL.
-pub fn Database::transaction_step(
+fn Database::legacy_transaction_step(
   self : Database,
   step : NativeSqliteTransactionStep,
 ) -> Result[Unit, NativeSqliteTransactionFailure] {
@@ -1542,7 +1438,7 @@ pub fn Database::transaction_step(
 }
 
 ///|
-pub fn Database::observe_transaction_step(
+fn Database::legacy_observe_transaction_step(
   self : Database,
   step : NativeSqliteTransactionStep,
 ) -> NativeSqliteTransactionObservation {
@@ -1560,13 +1456,6 @@ fn Database::run_transaction_step(
   step : NativeSqliteTransactionStep,
   observe : ((Result[NativeSqliteTransactionState, NativeSqliteIssue]) -> Unit)?,
 ) -> Result[Unit, NativeSqliteTransactionFailure] {
-  if self is Pinned(journal) {
-    let observed = journal.transaction_step(step)
-    if observe is Some(capture) && observed.state is Some(state) {
-      capture(state)
-    }
-    return observed.result
-  }
   let mut code = -1
   let result = self.with_original_store_sql(true, fn() {
     code = self.transaction_step_code(step)
@@ -1592,39 +1481,7 @@ fn Database::run_transaction_step(
 }
 
 ///|
-/// Start a deferred physical snapshot on this same connection, without a
-/// write or COMMIT. The caller must explicitly stop the original transaction.
-pub fn Database::begin_deferred(
-  self : Database,
-) -> Result[Unit, NativeSqliteIssue] {
-  self.transaction_step(BeginDeferred).map_err(failure => failure.issue)
-}
-
-///|
-/// Begin one physical SQLite transaction for an adapter operation that must
-/// install several already prepared records atomically.
-pub fn Database::begin_immediate(
-  self : Database,
-) -> Result[Unit, NativeSqliteIssue] {
-  self.transaction_step(BeginImmediate).map_err(failure => failure.issue)
-}
-
-///|
-/// Commit the current physical transaction. Application state must still be
-/// committed separately by the portable owner after this succeeds.
-pub fn Database::commit(self : Database) -> Result[Unit, NativeSqliteIssue] {
-  self.transaction_step(Commit).map_err(failure => failure.issue)
-}
-
-///|
-/// Share an adapter's uncertain transaction outcome with other adapters on
-/// this same physical handle. This does not classify the durable outcome or
-/// authorize a replacement connection. There is no in-place fence reset.
-pub fn Database::fence_transactions(self : Database) -> Unit {
-  if self is Pinned(journal) {
-    journal.fenced = true
-    return
-  }
+fn Database::legacy_fence_transactions(self : Database) -> Unit {
   if !database_has_store_operation_ffi(self.legacy_handle()) {
     database_fence_transactions_ffi(self.legacy_handle())
     return
@@ -1634,10 +1491,7 @@ pub fn Database::fence_transactions(self : Database) -> Unit {
 }
 
 ///|
-pub fn Database::transaction_fenced(self : Database) -> Bool {
-  if self is Pinned(journal) {
-    return journal.fenced
-  }
+fn Database::legacy_transaction_fenced(self : Database) -> Bool {
   let before = database_enter_store_sql_ffi(self.legacy_handle(), 1)
   if before != 0 {
     return true
@@ -1648,7 +1502,7 @@ pub fn Database::transaction_fenced(self : Database) -> Bool {
 }
 
 ///|
-pub fn Database::transaction_state(
+fn Database::legacy_transaction_state(
   self : Database,
 ) -> Result[NativeSqliteTransactionState, NativeSqliteIssue] {
   self.with_original_store_sql(true, () => self.read_transaction_state())
@@ -1667,17 +1521,9 @@ extern "C" fn database_journal_write_attempt_ffi(
 ) -> Int64 = "actql_native_sqlite_database_journal_write_attempt"
 
 ///|
-/// The signed SQLite data_version and physical DML attempt observed inside the
-/// same transaction. The second scalar certifies no durable outcome.
-/// The caller owns the original transaction and the ordering of this access.
-pub fn Database::read_data_version(
+fn Database::legacy_read_data_version(
   self : Database,
 ) -> Result[(Int64, Int64), NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    return (journal.connection.data_version)().map(version => {
-      (version.to_int64(), journal.mutation_attempt)
-    })
-  }
   self.with_original_store_sql(true, () => {
     let code = database_read_data_version_ffi(self.legacy_handle())
     if code == 0 {
@@ -1697,15 +1543,6 @@ pub fn Database::read_data_version(
 fn Database::read_transaction_state(
   self : Database,
 ) -> Result[NativeSqliteTransactionState, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    return (journal.connection.transaction_active)().map(active => {
-      if active {
-        ActiveSqliteTransaction
-      } else {
-        NoActiveSqliteTransaction
-      }
-    })
-  }
   match database_transaction_state_ffi(self.legacy_handle()) {
     0 => Ok(NoActiveSqliteTransaction)
     1 => Ok(ActiveSqliteTransaction)
@@ -1715,48 +1552,7 @@ fn Database::read_transaction_state(
 }
 
 ///|
-/// Roll back the current physical transaction after a failed adapter step.
-pub fn Database::rollback(self : Database) -> Result[Unit, NativeSqliteIssue] {
-  self.transaction_step(Rollback).map_err(failure => failure.issue)
-}
-
-///|
-/// Atomically installs one exact reservation when both scope limits permit it.
-/// Repeating the same key and quantities is idempotent and returns false.
-pub fn Database::reserve_capacity(
-  self : Database,
-  scope : String,
-  key : String,
-  reserved_bytes : Int64,
-  reserved_objects : Int64,
-  max_bytes : Int64,
-  max_objects : Int64,
-) -> Result[Bool, NativeSqliteIssue] {
-  self.reserve_capacity_transaction(
-    scope, key, reserved_bytes, reserved_objects, max_bytes, max_objects, false,
-  )
-}
-
-///|
-/// Add an exact reservation to the caller's active transaction. This operation
-/// never commits or rolls back; the caller must finish or retain that obligation.
-/// Calling it outside a transaction is refused before any reservation is added.
-pub fn Database::reserve_capacity_in_transaction(
-  self : Database,
-  scope : String,
-  key : String,
-  reserved_bytes : Int64,
-  reserved_objects : Int64,
-  max_bytes : Int64,
-  max_objects : Int64,
-) -> Result[Bool, NativeSqliteIssue] {
-  self.reserve_capacity_transaction(
-    scope, key, reserved_bytes, reserved_objects, max_bytes, max_objects, true,
-  )
-}
-
-///|
-fn Database::apply_key_capacity_growth(
+fn Database::legacy_apply_key_capacity_growth(
   self : Database,
   scope : String,
   key : String,
@@ -1764,29 +1560,6 @@ fn Database::apply_key_capacity_growth(
   next : (Int64, Int64),
   valid_limits : Bool,
 ) -> Result[Unit, NativeSqliteIssue] {
-  if self is Pinned(_) {
-    guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
-      return Err(InvalidName)
-    }
-    guard valid_limits else { return Err(InvalidLimit) }
-    guard next.0 >= 0L && next.1 >= 0L else { return Err(CapacityExceeded) }
-    let amount : @host.ClientJournalPhysicalCapacity = {
-      reserved_bytes: next.0 - previous.reserved_bytes,
-      reserved_objects: next.1 - previous.reserved_objects,
-    }
-    return self
-      .grow_pinned_capacity(
-        @host.PerKey,
-        { namespace_name: scope, key, },
-        {
-          reserved_bytes: previous.reserved_bytes,
-          reserved_objects: previous.reserved_objects,
-        },
-        amount,
-        { reserved_bytes: next.0, reserved_objects: next.1, },
-      )
-      .unwrap()
-  }
   self.with_original_store_sql(false, fn() {
     let scope_bytes = @utf8.encode(scope)
     let key_bytes = @utf8.encode(key)
@@ -1873,7 +1646,7 @@ fn Database::apply_key_capacity_growth(
 }
 
 ///|
-fn Database::reserve_capacity_transaction(
+fn Database::legacy_reserve_capacity_transaction(
   self : Database,
   scope : String,
   key : String,
@@ -1883,24 +1656,6 @@ fn Database::reserve_capacity_transaction(
   max_objects : Int64,
   caller_transaction : Bool,
 ) -> Result[Bool, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
-      return Err(InvalidName)
-    }
-    guard reserved_bytes >= 0L &&
-      reserved_objects >= 0L &&
-      max_bytes >= 0L &&
-      max_objects >= 0L else {
-      return Err(InvalidLimit)
-    }
-    return self.with_pinned_capacity_write(journal, caller_transaction, () => {
-      (journal.connection.reserve_capacity)(
-        { namespace_name: scope, key, },
-        { reserved_bytes, reserved_objects, },
-        { reserved_bytes: max_bytes, reserved_objects: max_objects, },
-      )
-    })
-  }
   self.with_original_store_sql(false, fn() {
     let scope_bytes = @utf8.encode(scope)
     let key_bytes = @utf8.encode(key)
@@ -1993,37 +1748,7 @@ fn Database::reserve_capacity_transaction(
 }
 
 ///|
-/// Atomically releases only the exact reservation. A missing reservation is
-/// idempotent and returns false; a mismatched reservation is a collision.
-pub fn Database::release_capacity(
-  self : Database,
-  scope : String,
-  key : String,
-  reserved_bytes : Int64,
-  reserved_objects : Int64,
-) -> Result[Bool, NativeSqliteIssue] {
-  self.release_capacity_transaction(
-    scope, key, reserved_bytes, reserved_objects, false,
-  )
-}
-
-///|
-/// Release the exact original reservation in the caller's active transaction.
-/// Never commits, rolls back or supplies a physical cleanup/admission ACK.
-pub fn Database::release_capacity_in_transaction(
-  self : Database,
-  scope : String,
-  key : String,
-  reserved_bytes : Int64,
-  reserved_objects : Int64,
-) -> Result[Bool, NativeSqliteIssue] {
-  self.release_capacity_transaction(
-    scope, key, reserved_bytes, reserved_objects, true,
-  )
-}
-
-///|
-fn Database::release_capacity_transaction(
+fn Database::legacy_release_capacity_transaction(
   self : Database,
   scope : String,
   key : String,
@@ -2031,20 +1756,6 @@ fn Database::release_capacity_transaction(
   reserved_objects : Int64,
   caller_transaction : Bool,
 ) -> Result[Bool, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
-      return Err(InvalidName)
-    }
-    guard reserved_bytes >= 0L && reserved_objects >= 0L else {
-      return Err(InvalidLimit)
-    }
-    return self.with_pinned_capacity_write(journal, caller_transaction, () => {
-      (journal.connection.release_capacity)({ namespace_name: scope, key, }, {
-        reserved_bytes,
-        reserved_objects,
-      })
-    })
-  }
   self.with_original_store_sql(true, fn() {
     let scope_bytes = @utf8.encode(scope)
     let key_bytes = @utf8.encode(key)
@@ -2117,43 +1828,11 @@ fn Database::release_capacity_transaction(
 }
 
 ///|
-/// Atomically assigns a stable one-based ordinal under a bounded namespace.
-/// Repeating the same key returns its original ordinal without consuming a
-/// second claim.
-pub fn Database::claim_ordinal(
-  self : Database,
-  scope : String,
-  key : String,
-  max_claims : Int64,
-) -> Result[Int64, NativeSqliteIssue] {
-  self
-  .claim_ordinal_action(scope, key, max_claims)
-  .map(action => {
-    match action {
-      Fresh(ordinal) | Retained(ordinal) => ordinal
-    }
-  })
-}
-
-///|
-/// Read an already stored claim without assigning an ordinal, reserving
-/// capacity or changing the caller's transaction. Absence is not evidence of
-/// nonexecution or permission to claim again. The caller separately checks the
-/// original grant/use binding, current authority, expiry and cleanup custody.
-pub fn Database::lookup_claim_ordinal(
+fn Database::legacy_lookup_claim_ordinal(
   self : Database,
   scope : String,
   key : String,
 ) -> Result[Int64?, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
-      return Err(InvalidName)
-    }
-    return (journal.connection.lookup_claim_ordinal)({
-      namespace_name: scope,
-      key,
-    })
-  }
   self.with_original_store_sql(true, fn() {
     let scope_bytes = @utf8.encode(scope)
     let key_bytes = @utf8.encode(key)
@@ -2183,51 +1862,13 @@ pub fn Database::lookup_claim_ordinal(
 }
 
 ///|
-/// Preserve the existing transaction's new/original result. A retained claim
-/// must not be promoted to a fresh send when its separate use record is lost.
-pub fn Database::claim_ordinal_action(
-  self : Database,
-  scope : String,
-  key : String,
-  max_claims : Int64,
-) -> Result[NativeOrdinalClaim, NativeSqliteIssue] {
-  self.claim_ordinal_owned(scope, key, max_claims, false)
-}
-
-///|
-/// Assign or observe the same bounded ordinal inside the caller's active TX.
-/// Does not begin, commit or roll back that TX, including on refusal. The caller
-/// must atomically persist its original use and retain uncertain commit custody.
-/// No transaction/fenced handle refuses; this is storage, not use permission.
-pub fn Database::claim_ordinal_action_in_transaction(
-  self : Database,
-  scope : String,
-  key : String,
-  max_claims : Int64,
-) -> Result[NativeOrdinalClaim, NativeSqliteIssue] {
-  self.claim_ordinal_owned(scope, key, max_claims, true)
-}
-
-///|
-fn Database::claim_ordinal_owned(
+fn Database::legacy_claim_ordinal_owned(
   self : Database,
   scope : String,
   key : String,
   max_claims : Int64,
   caller_transaction : Bool,
 ) -> Result[NativeOrdinalClaim, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
-      return Err(InvalidName)
-    }
-    guard max_claims >= 1L else { return Err(InvalidLimit) }
-    return self.with_pinned_capacity_write(journal, caller_transaction, () => {
-      (journal.connection.claim_ordinal)(
-        { namespace_name: scope, key, },
-        max_claims,
-      ).map(claim => if claim.1 { Fresh(claim.0) } else { Retained(claim.0) })
-    })
-  }
   self.with_original_store_sql(false, fn() {
     let scope_bytes = @utf8.encode(scope)
     let key_bytes = @utf8.encode(key)
@@ -2412,29 +2053,11 @@ fn Database::finish_capacity_failure(
 }
 
 ///|
-/// Lookup only: neither a missing reservation nor its retained amounts permit
-/// another reserve, physical launch, release or mutation.
-pub fn Database::read_capacity(
+fn Database::legacy_read_capacity(
   self : Database,
   scope : String,
   key : String,
 ) -> Result[NativeCapacityUsage, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard valid_name(@utf8.encode(scope)) && valid_name(@utf8.encode(key)) else {
-      return Err(InvalidName)
-    }
-    return (journal.connection.read_capacity)({ namespace_name: scope, key, }).bind(amount => {
-        match amount {
-          Some(value) =>
-            Ok({
-              reserved_bytes: value.reserved_bytes,
-              reserved_objects: value.reserved_objects,
-            })
-          None => Err(NotFound)
-        }
-      },
-    )
-  }
   self.with_original_store_sql(true, fn() {
     let scope_bytes = @utf8.encode(scope)
     let key_bytes = @utf8.encode(key)
@@ -2462,15 +2085,9 @@ pub fn Database::read_capacity(
 }
 
 ///|
-/// Physical totals only, in the same connection's current SQLite view. A
-/// caller-owned transaction may include uncommitted rows; this is no durable
-/// publication fact and never completes the caller's transaction.
-pub fn Database::database_usage(
+fn Database::legacy_database_usage(
   self : Database,
 ) -> Result[NativeDatabaseUsage, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    return (journal.connection.database_usage)()
-  }
   self.with_original_store_sql(true, fn() {
     let code = database_usage_ffi(self.legacy_handle())
     if code == 0 {
@@ -2488,17 +2105,10 @@ pub fn Database::database_usage(
 }
 
 ///|
-pub fn Database::capacity_usage(
+fn Database::legacy_capacity_usage(
   self : Database,
   scope : String,
 ) -> Result[NativeCapacityUsage, NativeSqliteIssue] {
-  if self is Pinned(journal) {
-    guard valid_name(@utf8.encode(scope)) else { return Err(InvalidName) }
-    return (journal.connection.capacity_usage)(scope).map(value => {
-      reserved_bytes: value.reserved_bytes,
-      reserved_objects: value.reserved_objects,
-    })
-  }
   self.with_original_store_sql(true, fn() {
     let scope_bytes = @utf8.encode(scope)
     if !valid_name(scope_bytes) {
@@ -2531,14 +2141,15 @@ pub fn Database::capacity_usage(
 }
 
 ///|
-pub fn Database::close(self : Database) -> Unit {
-  if self is Pinned(_) {
-    ignore(self.close_checked())
-    return
-  }
+fn Database::legacy_close(self : Database) -> Unit {
   if database_has_store_operation_ffi(self.legacy_handle()) {
     ignore(self.close_checked())
   } else {
     close_database_ffi(self.legacy_handle())
   }
+}
+
+///|
+fn legacy_original_transaction_fenced(legacy : LegacyDatabase) -> Bool {
+  database_transaction_fenced_ffi(legacy)
 }

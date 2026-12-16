@@ -72,7 +72,7 @@ import {
 
 import {
   "actql/actql/publication_payload" @payload,
-  "actql/actql/platform_local/native_journal_sqlite" @native_journal,
+  "actql/actql/platform_local/journal_sqlite" @local_journal,
   "moonbitlang/core/async",
   "moonbitlang/core/json",
 } for "wbtest"
