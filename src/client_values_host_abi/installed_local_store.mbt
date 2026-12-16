@@ -72,6 +72,7 @@ fn InstalledLocalStoreAccess::open(
         installation.store_objects,
         installation.store_record_bytes,
         existing=true,
+        preserve_abandoned_results=execution is None,
         root_ownership=Some({ device: root.device, inode: root.inode, }),
         root_opener~,
       ) {

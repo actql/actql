@@ -432,6 +432,19 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
       )
     }
     if local_sdk_product_command_requested(matches) {
+      if operation == "read" {
+        if first {
+          stop("LocalOriginalRunUnavailable")
+        }
+        let input_root = optional(matches, "input-root").unwrap_or_else(() => {
+          @env.current_dir().unwrap_or_else(() => {
+            stop("LocalDocumentRootUnavailable")
+          })
+        })
+        return self.execute_adopted_reference_read(
+          configuration_root, runtime, input_root, selected_child,
+        )
+      }
       if operation == "adopt" {
         return self.execute_sdk_product_adoption(
           location,

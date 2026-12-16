@@ -183,6 +183,7 @@ fn LocalCommandPreparationOriginal::open_business_store(
       run.store_objects,
       run.store_record_bytes,
       existing=true,
+      preserve_abandoned_results=business.profile.kind is SavedResultRead,
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       root_ownership=Some(root_ownership),
       entrance=self.publication_entrance,

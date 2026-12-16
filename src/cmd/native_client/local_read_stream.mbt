@@ -52,6 +52,166 @@ fn local_result_row_frame_limit(max_output : Int64) -> Int32 {
 }
 
 ///|
+/// Read the existing SDK Product by the same full reference accepted by its
+/// attach operation. The delivery attempt stays on the original Result owner.
+async fn LocalCommandPreparationOriginal::execute_adopted_reference_read(
+  self : Self,
+  parent : String,
+  runtime : LocalPackagedRuntime,
+  input_root : String,
+  child : @argparse.Matches,
+) -> String raise ClientStop {
+  let format = local_result_format(child)
+  if format == "arrow" {
+    stop("LocalArrowResultRequiresResultCommand")
+  }
+  let result_name = required(child, "result-name")
+  let attempt_id = required(child, "attempt-id")
+  let purpose = optional(child, "purpose")
+  let max_output = optional(child, "max-output-bytes").map(text => {
+    let value : Int64 = @string.from_str(text) catch {
+      _ => stop("invalid integer option --max-output-bytes")
+    }
+    if value <= 0L {
+      stop("invalid integer option --max-output-bytes")
+    }
+    value
+  })
+  guard result_name.length() <= 128 &&
+    attempt_id.length() <= 256 &&
+    !(purpose is Some(value) && value.length() > 256) &&
+    !(max_output is Some(value) && value > 536870912L) else {
+    stop("InvalidLocalReadSelection")
+  }
+  guard self.native_storage.publication_snapshot_bytes is Some(_) &&
+    self.native_storage.journal_shared_wal_bytes > 0L else {
+    stop("LocalPublicationOriginalStorageUnavailable")
+  }
+  let quote = local_host_metadata_price(
+    local_host_metadata_units(9L, 42L, 5L, 2L * parent.length().to_int64()),
+  )
+  command_preparation_result(
+    self.prepare_host_metadata(quote, quote),
+    stage=Some("adopted-result-metadata"),
+  )
+  let roles = @run_host.client_local_product_sdk_settings()
+  self.prepare_sdk_product_journal(parent, parent + "/source", roles, false)
+  self.prepare_publication_entrance(parent)
+  self.read_saved_stdout((_, capture) => {
+    let reference = json_file(input_root, required(child, "ref-file"), 4096L)
+    guard wire_run_ref_shape(reference) &&
+      reference is Object(fields) &&
+      json_text(fields, "namespaceId") is Some(namespace_id) &&
+      json_text(fields, "authorityScopeCid") is Some(scope) &&
+      json_text(fields, "runDefinitionCid") is Some(definition_cid) else {
+      stop("LocalOriginalRunReferenceMismatch")
+    }
+    let adopted = self.adopted_result_settings(capture, roles, runtime)
+    guard adopted.run.namespace_id == namespace_id else {
+      stop("LocalOriginalRunReferenceMismatch")
+    }
+    let (principal, connection) = adopted.policy.subjects()
+    let (original, _) = local_result_host_value(
+      capture.lookup_retained_sdk_run_in_original_read(
+        principal, connection, namespace_id, scope, definition_cid,
+      ),
+      "saved Run",
+    )
+    if optional(child, "submission-ref-file") is Some(path) {
+      let supplied = @local_host.admit_native_client_submission_reference(
+        text_file(input_root, path, 4096L),
+      ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
+      if @local_host.native_client_submission_reference_wire(supplied) !=
+        @local_host.native_client_submission_reference_wire(
+          original.reference(),
+        ) {
+        stop("LocalOriginalRunReferenceMismatch")
+      }
+    }
+    guard self.host is Some(physical) &&
+      self.pair is Some(pair) &&
+      physical.borrow_local_host_sqlite(pair) is Ok(sqlite) &&
+      self.business is Some(business) &&
+      business.profile.kind is SavedResultRead &&
+      business.operation is Some(operation) else {
+      stop("LocalReadOriginalCustodyUnavailable")
+    }
+    let binding = local_requested_saved_read_binding(
+      self,
+      capture,
+      adopted.policy,
+      original,
+      namespace_id,
+      result_name,
+    )
+    let parameters = binding.disclosure_parameters() |> local_result_read_value
+    if max_output is Some(limit) && limit > parameters.max_output_bytes {
+      stop(local_read_issue(SelectionMismatch) + " attempt-id=" + attempt_id)
+    }
+    command_preparation_result(
+      operation.activate().map_err(issue => CommandStoreOperation(issue)),
+    )
+    let store = self.open_business_store(
+      sqlite,
+      parent,
+      adopted.run,
+      adopted.managed,
+    )
+    {
+      binding,
+      run: original,
+      store,
+      namespace_id,
+      request: {
+        principal_id: principal,
+        purpose: purpose.unwrap_or(parameters.purpose),
+        result_name,
+        attempt_id,
+        format,
+        chunk_bytes: 16384,
+        max_output_bytes: max_output,
+        limits: { wire_bytes: 65536, nodes: 8192, depth: 64, },
+      },
+      max_row_bytes: local_result_row_frame_limit(
+        max_output.unwrap_or(parameters.max_output_bytes),
+      ),
+    }
+  })
+}
+
+///|
+fn local_requested_saved_read_binding(
+  owner : LocalCommandPreparationOriginal,
+  capture : @local_host.NativeLocalJournalCapture,
+  policy : @local_host.NativeLocalRunPolicyBinding,
+  original : @local_host.NativeClientOriginalRunSelection,
+  namespace_id : String,
+  result_name : String,
+) -> @local_host.NativeLocalReadPolicyBinding raise ClientStop {
+  match
+    capture.bind_requested_original_result_read_in_original_read(
+      policy,
+      original,
+      None,
+      namespace_id,
+      result_name,
+      @env.now().to_double(),
+      (r, e) => {
+        match owner.prepare_host_metadata(r, e) {
+          Ok(_) => true
+          Err(issue) => {
+            owner.retain_primary(issue)
+            false
+          }
+        }
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => stop(local_read_issue(issue))
+  }
+}
+
+///|
 // Payload and metadata lookup remain separate operations. An existing attempt
 // is never reopened, even after a lost start reply or uncertain sink ACK.
 fn prepare_local_saved_read(
@@ -145,27 +305,14 @@ fn prepare_local_saved_read(
     selected.namespace_id,
     stream_delivery=true,
   )
-  let binding = match
-    capture.bind_requested_original_result_read_in_original_read(
-      policy,
-      original,
-      None,
-      selected.namespace_id,
-      result_name,
-      @env.now().to_double(),
-      (r, e) => {
-        match owner.prepare_host_metadata(r, e) {
-          Ok(_) => true
-          Err(issue) => {
-            owner.retain_primary(issue)
-            false
-          }
-        }
-      },
-    ) {
-    Ok(value) => value
-    Err(issue) => stop(local_read_issue(issue))
-  }
+  let binding = local_requested_saved_read_binding(
+    owner,
+    capture,
+    policy,
+    original,
+    selected.namespace_id,
+    result_name,
+  )
   let parameters = binding.disclosure_parameters() |> local_result_read_value
   if max_output > parameters.max_output_bytes {
     stop(local_read_issue(SelectionMismatch) + " attempt-id=" + attempt_id)
