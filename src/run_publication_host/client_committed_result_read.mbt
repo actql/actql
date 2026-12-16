@@ -27,6 +27,11 @@ pub fn committed_result_matches_payload_original(
   let request = @payload.publication_payload_record_request(record)
   @payload.publication_payload_record_state(record)
   is (Sealed | Reclaiming | Reclaimed) &&
+  @payload.publication_payload_record_generation(record) is Some(generation) &&
+  generation.size == material.byte_count &&
+  @payload.publication_payload_record_ownership(record) is Some(_) &&
+  @payload.publication_payload_record_opaque_generation(record) is None &&
+  @payload.publication_payload_record_opaque_ownership(record) is None &&
   @payload.publication_payload_request_store_authority(request) ==
   material.store_authority_cid &&
   @payload.publication_payload_request_attempt(request) == attempt_cid &&

@@ -59,10 +59,32 @@ pub fn[E] observe_local_node_values_run_availability(
       })
       continue
     }
-    let observed = match
-      read_node_values_sdk_payload_original(owner, view, material, read) {
+    let availability = match
+      @publication.result_read_availability(
+        manifest,
+        name,
+        materials.retention,
+        at,
+      ) {
       Ok(value) => value
-      Err(issue) => return Err(issue)
+      Err(_) => return Err(ChangedOriginal)
+    }
+    let reclaimed_binding = if availability == "delete_due" {
+      match observe_node_values_reclaimed_binding(owner, view, material, read) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+    } else {
+      None
+    }
+    let (binding, byte_count, observed) = match reclaimed_binding {
+      Some(binding) => (binding, material.byte_count, None)
+      None =>
+        match
+          read_node_values_sdk_payload_original(owner, view, material, read) {
+          Ok(value) => (value.binding, value.generation.size, Some(value))
+          Err(issue) => return Err(issue)
+        }
     }
     let schema_key = material.result_schema_cid
     let schema = match
@@ -86,36 +108,34 @@ pub fn[E] observe_local_node_values_run_availability(
       result_fields: material.result_fields,
       result_schema_wire: schema,
       row_count: material.row_count,
-      byte_count: observed.generation.size,
+      byte_count,
       physical_sha256: material.physical_sha256,
     }
     guard @publication.validate_durable_result_binding_facts(
-        observed.binding,
-        facts,
-        65536,
-        8192,
-        64,
+        binding, facts, 65536, 8192, 64,
       )
       is Ok(_) &&
       @publication.result_retention_clock_contract_cid(materials.retention)
       is Ok(clock) else {
       return Err(ChangedOriginal)
     }
-    let payload_name = @payload.publication_payload_object_name(
-      @payload.publication_payload_record_request(observed.record),
-    )
-    if !generation_current(
-        @payload.publication_payload_allocation_name(observed.allocation),
-        observed.directory,
-        payload_name,
-        observed.generation,
-      ) {
-      observations.push({
-        name,
-        state: @publication.Unknown,
-        reason: @publication.StoreQueryFailed,
-      })
-      continue
+    if observed is Some(observed) {
+      let payload_name = @payload.publication_payload_object_name(
+        @payload.publication_payload_record_request(observed.record),
+      )
+      if !generation_current(
+          @payload.publication_payload_allocation_name(observed.allocation),
+          observed.directory,
+          payload_name,
+          observed.generation,
+        ) {
+        observations.push({
+          name,
+          state: @publication.Unknown,
+          reason: @publication.StoreQueryFailed,
+        })
+        continue
+      }
     }
     if !trusted_clock(clock) {
       observations.push({
@@ -125,20 +145,14 @@ pub fn[E] observe_local_node_values_run_availability(
       })
       continue
     }
-    match
-      @publication.result_read_availability(
-        manifest,
-        name,
-        materials.retention,
-        at,
-      ) {
-      Ok("available") =>
+    match availability {
+      "available" =>
         observations.push({
           name,
           state: @publication.Available,
           reason: @publication.ConfirmedPresent,
         })
-      Ok("retention_expired" | "delete_due") =>
+      "retention_expired" | "delete_due" =>
         observations.push({
           name,
           state: @publication.Unavailable,
@@ -161,4 +175,44 @@ pub fn[E] observe_local_node_values_run_availability(
     Ok(wire) => Ok((wire, manifest))
     Err(_) => Err(ChangedOriginal)
   }
+}
+
+///|
+/// A reclaimed generation is an exact status observation only. It cannot
+/// open a payload reader, and it never substitutes for a sealed live file.
+fn[E] observe_node_values_reclaimed_binding(
+  owner : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  material : @publication.CommittedResultRead,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
+) -> Result[@publication.PublicationContract?, LocalSDKReadPayloadCodecIssue[E]] {
+  let key = material.material_generation_cid
+  let row = match
+    read(
+      @payload.PUBLICATION_PAYLOAD_NAMESPACE,
+      key,
+      @payload.publication_payload_record_transport_bytes,
+    ) {
+    Err(issue) => return Err(Observation(issue))
+    Ok(Some(row)) if row.key == key => row
+    Ok(_) => return Err(ChangedOriginal)
+  }
+  guard @payload.admit_observed_publication_payload_record(
+      key,
+      row.revision,
+      row.body,
+    )
+    is Ok(durable) &&
+    @payload.restore_durable_publication_payload_record(durable) is Ok(record) else {
+    return Err(ChangedOriginal)
+  }
+  if !(@payload.publication_payload_record_state(record) is Reclaimed) {
+    return Ok(None)
+  }
+  guard select_local_sdk_payload_binding(owner, view, material)
+    is Ok((attempt, binding)) &&
+    @host.committed_result_matches_payload_original(material, attempt, record) else {
+    return Err(ChangedOriginal)
+  }
+  Ok(Some(binding))
 }

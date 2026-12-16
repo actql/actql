@@ -4393,6 +4393,21 @@ test "expired Native publication reclaims only the selected sealed Result" {
   let before = "2026-09-21T23:59:59.999Z"
   let due = "2026-09-22T00:00:00.000Z"
   let attempt = identity(fixture.attempt)
+  let original : NativeCommittedResult = {
+    public_index_entry: fixture.index,
+    result_manifest: fixture.manifest,
+    retention: fixture.retentions[0],
+    binding: fixture.bindings[0],
+    read: selected.material(),
+  }
+  fn reclaimed_status(original : NativeCommittedResult, at : String) -> Bool {
+    store
+    .with_read(rows => {
+      Ok(confirm_reclaimed_result_status(rows, original, "answer", at))
+    })
+    .unwrap()
+  }
+  assert_false(reclaimed_status(original, due))
   assert_true(retry(exact_result, attempt, before) is Ok(false))
   database.begin_journal_write().unwrap()
   assert_true(retry(exact_result, attempt, due) is Err(CleanupPending))
@@ -4430,7 +4445,19 @@ test "expired Native publication reclaims only the selected sealed Result" {
     .unwrap()
   assert_eq(pending.reserved_bytes, reserved.reserved_bytes)
   assert_eq(pending.reserved_objects, reserved.reserved_objects)
+  assert_false(reclaimed_status(original, due))
   assert_true(retry(exact_result, attempt, due) is Ok(true))
+  assert_true(reclaimed_status(original, due))
+  assert_false(reclaimed_status(original, before))
+  assert_false(
+    reclaimed_status(
+      {
+        ..original,
+        read: { ..original.read, physical_sha256: "a".repeat(64), },
+      },
+      due,
+    ),
+  )
   assert_true(store.root.inspect_generation(info.object_name).unwrap() is None)
   assert_true(
     database.read(RESULT_STAGING_NAMESPACE, generation) is Err(@sqlite.NotFound),
