@@ -1,0 +1,170 @@
+///|
+fn journal_text(value : String) -> @sqlite.SqlValue {
+  @sqlite.Text(@utf8.encode(value))
+}
+
+///|
+pub fn LocalJournalSqlite::observe_header(
+  self : LocalJournalSqlite,
+  target : @host.ClientJournalPhysicalReadTarget,
+) -> Result[@host.ClientJournalPhysicalHeader?, LocalJournalSqliteIssue] {
+  let (selection, original, after) = match target {
+    @host.ReadKey(original) => (@batch.PointExtent.select(), original, false)
+    @host.ReadAfter(original) =>
+      (@batch.Observe.select(original.namespace_name), original, true)
+  }
+  self.with_statement(
+    selection.sql,
+    [journal_text(original.namespace_name), journal_text(original.key)],
+    statement => {
+      match self.step_row(statement) {
+        Ok(false) => return Ok(None)
+        Err(issue) => return Err(issue)
+        Ok(true) => ()
+      }
+      let base = if after { 1 } else { 0 }
+      guard statement.column(base) is @sqlite.Int64(revision) &&
+        statement.column(base + 1) is @sqlite.Int64(body_bytes) else {
+        return Err(RowUnavailable)
+      }
+      let storage_is_blob = statement.column(base + 2) is @sqlite.Int64(1L)
+      let key = if after {
+        guard statement.column(0) is @sqlite.Text(raw_key) &&
+          @batch.Observe.validate_row(
+            2147483647L,
+            raw_key.length(),
+            revision,
+            body_bytes,
+            storage_is_blob,
+            true,
+          )
+          is Ok(_) else {
+          return Err(RowUnavailable)
+        }
+        @utf8.decode(raw_key[:]) catch {
+          _ => return Err(RowUnavailable)
+        }
+      } else {
+        guard @batch.PointExtent.validate_row(
+            2147483647L, revision, body_bytes, storage_is_blob,
+          )
+          is Ok(_) else {
+          return Err(RowUnavailable)
+        }
+        original.key
+      }
+      Ok(Some({ key, revision, body_bytes, }))
+    },
+  )
+}
+
+///|
+/// The SQL bounds the copy to the admitted extent before the binding can
+/// materialize the BLOB. A new predecessor invalidates a scanned original.
+pub fn LocalJournalSqlite::read_exact_body(
+  self : LocalJournalSqlite,
+  target : @host.ClientJournalPhysicalReadTarget,
+  original : @host.ClientJournalPhysicalHeader,
+) -> Result[@host.ClientJournalPhysicalRow, LocalJournalSqliteIssue] {
+  let (sql, parameters) = match target {
+    @host.ReadKey(key) => {
+      guard key.key == original.key else { return Err(OriginalChanged) }
+      (
+        @batch.buffered_point_copy_sql(false),
+        [
+          journal_text(key.namespace_name),
+          journal_text(key.key),
+          @sqlite.Int64(original.revision),
+          @sqlite.Int64(original.body_bytes),
+        ],
+      )
+    }
+    @host.ReadAfter(key) =>
+      (
+        @batch.buffered_scan_copy_sql(),
+        [
+          journal_text(key.namespace_name),
+          journal_text(key.key),
+          journal_text(original.key),
+          @sqlite.Int64(original.revision),
+          @sqlite.Int64(original.body_bytes),
+        ],
+      )
+  }
+  self.with_statement(sql, parameters, statement => {
+    match self.step_row(statement) {
+      Ok(false) => return Err(OriginalChanged)
+      Err(issue) => return Err(issue)
+      Ok(true) => ()
+    }
+    guard statement.column(0) is @sqlite.Blob(body) &&
+      body.length().to_int64() == original.body_bytes else {
+      return Err(OriginalChanged)
+    }
+    Ok({ key: original.key, revision: original.revision, body, })
+  })
+}
+
+///|
+pub fn LocalJournalSqlite::read_row(
+  self : LocalJournalSqlite,
+  target : @host.ClientJournalPhysicalReadTarget,
+  max_body_bytes : Int64,
+) -> Result[@host.ClientJournalPhysicalRow?, LocalJournalSqliteIssue] {
+  self
+  .observe_header(target)
+  .bind(header => {
+    match header {
+      None => Ok(None)
+      Some(original) if original.body_bytes <= max_body_bytes =>
+        self.read_exact_body(target, original).map(row => Some(row))
+      Some(_) => Err(BodyTooLarge)
+    }
+  })
+}
+
+///|
+pub fn LocalJournalSqlite::mutate_record(
+  self : LocalJournalSqlite,
+  mutation : @batch.RecordMutation,
+  target : @host.ClientJournalPhysicalKey,
+  body : Bytes,
+  max_body_bytes : Int64,
+) -> Result[Int64, LocalJournalSqliteIssue] {
+  if mutation.admit(max_body_bytes, body.length().to_int64()) is Err(issue) {
+    return Err(MutationRefused(issue))
+  }
+  let selected = mutation.select()
+  let sql = @utf8.decode(selected.sql[:]) catch {
+    _ => return Err(RowUnavailable)
+  }
+  let parameters = [
+    journal_text(target.namespace_name),
+    journal_text(target.key),
+  ]
+  match mutation {
+    @batch.InsertRecord => parameters.push(@sqlite.Blob(body))
+    @batch.ReplaceRecord(revision) => {
+      parameters.push(@sqlite.Blob(body))
+      parameters.push(@sqlite.Int64(revision))
+    }
+    @batch.RemoveRecord(revision) => {
+      parameters.push(@sqlite.Int64(revision))
+      parameters.push(@sqlite.Blob(body))
+    }
+  }
+  self.with_statement(sql, parameters, statement => {
+    let issued = statement.execute()
+    let status = if issued { 101 } else { self.database.extended_errcode() }
+    let changes = if issued { self.database.changes().to_int64() } else { 0L }
+    // The Node binding reads changes through a scalar statement. Its zero on
+    // error must not become a successful observation of a CAS miss.
+    let count_status = self.database.errcode()
+    if issued && count_status != 0 && count_status != 101 {
+      return Err(self.statement_issue())
+    }
+    mutation
+    .outcome(status, 0, changes, true, false)
+    .map_err(issue => MutationRefused(issue))
+  })
+}

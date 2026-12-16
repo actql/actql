@@ -12,6 +12,7 @@ packages/local-node/src/connectors/
 target/
 .toolchains/
 .moon/
+.mooncakes/
 /packages/run-host-core/dist/
 /packages/coordinator-core/dist/
 /packages/transfer-core/dist/

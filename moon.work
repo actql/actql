@@ -1,0 +1,5 @@
+members = [
+  ".",
+  "./packages/sqlite-binding",
+  "./packages/sqlite-binding/vendor/sqlite",
+]

@@ -10,6 +10,11 @@ preferred_target = "js"
 
 supported_targets = "+js+wasm+native"
 
+import {
+  "actql/sqlite_binding@0.0.1",
+  "mizchi/sqlite@0.3.2",
+}
+
 // The pinned test linker chooses CJS before applying module flags. Keep the
 // existing Node imports and import.meta boundary in one ESM artifact.
 
