@@ -252,22 +252,23 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     assert.equal(connected.adoptionCid, adoption.adoptionCid);
     const submission = success<JsonObject>(invoke(['new-submission', '--request-id', 'original-source-result']));
     await writeFile(join(root, 'original-submission.json'), JSON.stringify(submission));
-    const startArgs = ['start', '--program-file', selected.programName, '--submission-ref-file',
+    const command = multipleResults ? ['run', '--format', 'aql-json', '--json'] : ['start'];
+    const executionArgs = [...command, '--program-file', selected.programName, '--submission-ref-file',
       'original-submission.json', '--operation-attempt-id', 'first-start'];
     let committedTerminal: string | undefined;
     let published: {kind: string; ref: JsonObject; resultNames: string[]} | undefined;
     if (multipleResults) {
-      const stopped = await stopNativePublicationAtCommit(executable, localArgs(startArgs), root, {
+      const stopped = await stopNativePublicationAtCommit(executable, localArgs(executionArgs), root, {
         ...process.env, PATH: '',
       }, 15000, () => { committedTerminal = inspectCommittedSourceRun(hostJournal); });
       assert(stopped.pid !== undefined && stopped.pid > 0);
       assert.throws(() => process.kill(stopped.pid!, 0), {code: 'ESRCH'});
-      commands.push({command: [executable, ...localArgs(startArgs)], pid: stopped.pid,
+      commands.push({command: [executable, ...localArgs(executionArgs)], pid: stopped.pid,
         status: null, signal: 'SIGKILL', stdout: stopped.stdout, stderr: stopped.stderr,
         error: null, exitObservedAbsent: true});
       checks.push('The producer stops after the shared Write reports success and before acknowledgement');
     } else {
-      const first = invoke(startArgs);
+      const first = invoke(executionArgs);
       assert.equal(first.status, 0, first.stderr);
       published = JSON.parse(first.stdout) as NonNullable<typeof published>;
       assert.equal(published.kind, 'local_run_published');
