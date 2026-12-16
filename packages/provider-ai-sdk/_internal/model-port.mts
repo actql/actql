@@ -61,6 +61,7 @@ type RawOwner = Readonly<{
   bindCall(call: unknown): void;
   save(available: boolean, persist: () => ReturnType<PersistRaw>, confirm?: (saved: SavedRaw) => void): void;
   response(): unknown;
+  failed(): boolean;
   failure(): unknown;
   fail(cause: unknown, preserve: boolean): void;
   saveStarted(): boolean;
@@ -311,7 +312,7 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
     // the same Store/Entry cleanup obligation remain owned independently.
     if (!structured && !retired && preparation !== undefined) retireSdkDecodedResult(preparation);
     const response = rawOwner.response();
-    if (response !== undefined && rawOwner.failure() === undefined && !startUnknown) {
+    if (response !== undefined && !rawOwner.failed() && !startUnknown) {
       try {
         if (selectedResponse !== undefined) return selectedResponse;
         if (structured) {
@@ -330,7 +331,7 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
         rawOwner.fail(error, false);
       }
     }
-    if (rawOwner.failure() !== undefined || startUnknown) return moon.clientProgramModelPhysicalUnknown();
+    if (rawOwner.failed() || startUnknown) return moon.clientProgramModelPhysicalUnknown();
     if (retired) {
       throw Object.assign(new TypeError('ForeignSdkPreparation'), {code: 'ForeignSdkPreparation'});
     }

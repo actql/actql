@@ -25,6 +25,7 @@ type RawOwner = Readonly<{
   bindCall(call: unknown): void;
   save(available: boolean, persist: () => ReturnType<PersistRaw>, confirm?: (saved: SavedRaw) => void): void;
   response(): unknown;
+  failed(): boolean;
   failure(): unknown;
   fail(cause: unknown, preserve: boolean): void;
   saveStarted(): boolean;
@@ -153,7 +154,7 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
   const pollResponse = () => {
     const response = rawOwner.response();
     if (response !== undefined) return moon.clientProgramModelPhysicalSavedChat(response);
-    if (rawOwner.failure() !== undefined) return unknown();
+    if (rawOwner.failed()) return unknown();
     if (retired) fail('ForeignHTTPChatCall');
     rawOwner.save(raw !== undefined, () => persistRaw!(call, raw!));
     return moon.clientProgramModelPhysicalPending();

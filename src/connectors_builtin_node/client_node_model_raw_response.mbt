@@ -60,6 +60,7 @@ priv struct NodeModelRawResponse {
   mut call : NodeModelRawValue
   mut save : NodeModelRawSave
   mut response : NodeModelRawValue
+  mut failed : Bool
   mut failure : NodeModelRawValue
   mut reconciliation : @js_async.Promise[NodeModelRawValue]?
   mut reconciliation_pending : Bool
@@ -129,7 +130,7 @@ fn save_node_model_raw_response(
         owner.response = owner.saved_response(saved)
       }
     },
-    failure => owner.failure = failure,
+    failure => fail_node_model_raw_response(owner, failure, false),
     () => {
       owner.save = Settled
       release()
@@ -143,6 +144,8 @@ fn fail_node_model_raw_response(
   failure : NodeModelRawValue,
   preserve : Bool,
 ) -> Unit {
+  // A JavaScript rejection may carry no reason.
+  owner.failed = true
   if !preserve || owner.failure.nullish() {
     owner.failure = failure
   }
@@ -166,7 +169,7 @@ fn reconcile_node_model_raw_response(
     owner.call.missing() ||
     !original.same(owner.call) ||
     !(owner.save is Settled) ||
-    owner.failure.missing() ||
+    !owner.failed ||
     (!owner.sdk && raw.missing()) {
     return if owner.sdk {
       node_model_raw_refused("OriginalRawReconciliationUnavailable", true)
@@ -244,6 +247,7 @@ extern "js" fn node_model_raw_response_port(
     (NodeModelRawValue) -> Unit,
   ) -> Unit,
   response : () -> NodeModelRawValue,
+  failed : () -> Bool,
   failure : () -> NodeModelRawValue,
   fail : (NodeModelRawValue, Bool) -> Unit,
   save_started : () -> Bool,
@@ -260,8 +264,8 @@ extern "js" fn node_model_raw_response_port(
   ) -> NodeModelRawValue,
   retire : () -> Unit,
 ) -> NodeModelRawResponsePort =
-  #|(bindCall, save, response, failure, fail, saveStarted, busy, reconcile, readReconciledUsage, retire) =>
-  #|  Object.freeze({bindCall, save, response, failure, fail, saveStarted, busy, reconcile, readReconciledUsage, retire})
+  #|(bindCall, save, response, failed, failure, fail, saveStarted, busy, reconcile, readReconciledUsage, retire) =>
+  #|  Object.freeze({bindCall, save, response, failed, failure, fail, saveStarted, busy, reconcile, readReconciledUsage, retire})
 
 ///|
 #export_name("clientProgramOwnNodeModelRawResponse")
@@ -277,6 +281,7 @@ pub fn client_program_own_node_model_raw_response(
     call: absent,
     save: Unobserved,
     response: absent,
+    failed: false,
     failure: absent,
     reconciliation: None,
     reconciliation_pending: false,
@@ -289,6 +294,7 @@ pub fn client_program_own_node_model_raw_response(
       save_node_model_raw_response(owner, available, persist, confirm, release)
     },
     () => owner.response,
+    () => owner.failed,
     () => owner.failure,
     (failure, preserve) => {
       fail_node_model_raw_response(owner, failure, preserve)
