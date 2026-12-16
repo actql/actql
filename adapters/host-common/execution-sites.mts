@@ -59,6 +59,12 @@ export type ExecutionSiteHostCleanup = Readonly<{
   beginClose(): boolean;
   closed(): boolean;
   reclaim(): Promise<boolean>;
+  failed(): boolean;
+  failure(): unknown;
+  drive<Contribution>(run: () => Promise<void>, checkpoint: () => boolean, stop: () => void,
+    contributions: readonly Contribution[], finish: (entry: Contribution) => Promise<void>,
+    runFault: (reason: unknown) => void, stopFault: (reason: unknown) => void,
+    finishFault: (entry: Contribution, reason: unknown) => void): Promise<void>;
 }>;
 
 // This is the existing normalized JS control from runtime-core. Opaque views

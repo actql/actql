@@ -27,6 +27,7 @@ import {
   "actql/actql/stage_results",
   "actql/actql/value_admission",
   "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -683,6 +684,8 @@ pub fn data_edge_operation_input(@physical_strategy.DataEdge) -> (Int32, Int32)?
 pub fn data_edge_producer(@physical_strategy.DataEdge) -> Int32
 
 pub fn data_edge_target(@physical_strategy.DataEdge) -> @pipeline_typing.Target
+
+pub async fn[Contribution, Failure] drive_host_execution(@ref.Ref[Failure?], FixedArray[Contribution], HostExecutionPorts[Contribution, Failure]) -> Unit noraise
 
 pub fn execute_captured_synchronous_task(CapturedDAG, Int32, @connector_sdk.SynchronousCompute) -> Result[Unit, RunIssue]
 
@@ -1608,6 +1611,16 @@ pub(all) enum HostCleanupRuntimeAction {
   HostCleanupPending
   HostCleanupFailed
   HostCleanupFinished
+}
+
+pub(all) struct HostExecutionPorts[Contribution, Failure] {
+  run : async () -> Result[Unit, Failure] noraise
+  checkpoint_pending : () -> Bool
+  stop : () -> Result[Unit, Failure]
+  finish : async (Contribution) -> Result[Unit, Failure] noraise
+  run_fault : (Failure) -> Unit
+  stop_fault : (Failure) -> Unit
+  finish_fault : (Contribution, Failure) -> Unit
 }
 
 #derive(Eq, @debug.Debug)

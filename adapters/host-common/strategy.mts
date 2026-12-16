@@ -803,8 +803,6 @@ export async function runInstalledStrategy({
   const managedOutputs = new Map<number, ManagedOutput>();
   const publicationOutputs = new Map<number, unknown>();
   let refreshingCompletedScratch = false;
-  let failed = false;
-  let failure: unknown;
   let checkpointPause: object | undefined;
   let closeResult: Promise<void> | undefined;
   const rememberCleanup: RememberCleanup = (error, releaseOwner) => {
@@ -814,11 +812,6 @@ export async function runInstalledStrategy({
     } else if (releaseOwner) {
       cleanupOwner.rememberUnconfirmed(releaseOwner);
     }
-  };
-  const rememberFailure: RememberCleanup = (error, releaseOwner) => {
-    if (!failed) failure = error;
-    failed = true;
-    rememberCleanup(error, releaseOwner);
   };
   const rememberOwnedReleaseFailure = (error: unknown, owner?: CloseOwner) => {
     rememberCleanup(error, owner);
@@ -841,7 +834,7 @@ export async function runInstalledStrategy({
   // Borrow only a completed physical record already retained by this Host.
   // The receiving Core Result pin still checks its exact occurrence/material.
   const managedPhysicalSource = (task: number) => {
-    if (cleanupOwner.closed() || failed || !Number.isSafeInteger(task) || task < 0 || task >= core.count(setup)) {
+    if (cleanupOwner.closed() || cleanupOwner.failed() || !Number.isSafeInteger(task) || task < 0 || task >= core.count(setup)) {
       throw new StrategyHostError('InvalidEffectPhysicalSource');
     }
     const source = managedOutputs.get(task);
@@ -861,7 +854,7 @@ export async function runInstalledStrategy({
     if (phase !== 'runnable') throw new StrategyHostError('InstalledTaskControllerNotRunnable');
   };
   let firstTask = 1;
-  try {
+  const runTasks = async () => {
     const count = core.count(setup);
     if (awaitRunnable !== undefined && !core.finished(setup)) await awaitRunnable();
     if (core.nextTask?.(setup) === 0) firstTask = 0;
@@ -1071,8 +1064,6 @@ export async function runInstalledStrategy({
             rememberCleanup(error, result);
             cleanupOwner.rememberUnconfirmed(siteOperation);
           }
-          try { core.stop(setup); }
-          catch (error) { rememberCleanup(error, core); }
           break;
         }
         const connectorOwnedOutput = Boolean(managed || result?.close);
@@ -1270,20 +1261,16 @@ export async function runInstalledStrategy({
     if (checkpointPause === undefined && !core.finished(setup)) {
       throw new StrategyHostError('StrategyNotComplete');
     }
-  } catch (error) {
-    rememberFailure(error);
-    try { core.stop(setup); }
-    catch (stopError) { rememberCleanup(stopError, core); }
+  };
+  try {
+    await cleanupOwner.drive(runTasks, () => checkpointPause !== undefined,
+      () => { core.stop(setup); }, [...installed.values()], async entry => { await entry.finish?.(); },
+      error => rememberCleanup(error), error => rememberCleanup(error, core),
+      (entry, error) => rememberCleanup(error, entry));
   } finally {
-    for (const entry of installed.values()) {
-      try { await entry.finish?.(); }
-      catch (error) {
-        if (checkpointPause !== undefined) rememberCleanup(error, entry);
-        else rememberFailure(error, entry);
-      }
-    }
     active.delete(setup);
   }
+  const failed = cleanupOwner.failed();
   const runFinished = failed || checkpointPause !== undefined ? false : core.finished(setup);
   const outcome = checkpointPause !== undefined && !failed ? undefined
     : strategyAction.outcome(executionSiteHostTaskRunOutcome(siteInstallation, failed, runFinished));
@@ -1363,7 +1350,7 @@ export async function runInstalledStrategy({
     status: checkpointPause !== undefined && !failed ? 'host-tasks-waiting'
       : outcome === 'HostTasksFailed' ? 'host-tasks-failed' : 'host-tasks-completed',
     ...(checkpointPause === undefined ? {} : {checkpoint: checkpointPause}),
-    failure,
+    failure: cleanupOwner.failure(),
     completed: Object.freeze(completed),
     candidateExclusions: Object.freeze(candidateExclusions),
     candidateComparisons: Object.freeze(candidateComparisons),

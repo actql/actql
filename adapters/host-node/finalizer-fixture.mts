@@ -1,8 +1,10 @@
 // Portable protocol fixture. Real semantic completion is tested separately.
+import {instantiate} from '../../_build/workers/modules/bridge.mjs';
 import {runInstalledStrategy} from '../host-common/strategy.mjs';
 import {createExecutionSiteControlFixture} from
   '../host-common/execution-site-control.fixture.mjs';
 import {withScopedStrategy} from '../host-common/scoped-strategy.mjs';
+import type {ExecutionSiteHostCleanup} from '../host-common/execution-sites.mjs';
 import type {ScopedStrategyFailure} from '../host-common/scoped-strategy.mjs';
 
 // The lifecycle fixture uses only the dispatch, output and close ports.
@@ -12,7 +14,8 @@ type FailureView = Readonly<{
   cleanupHandle?: ScopedStrategyFailure['cleanupHandle'];
 }>;
 
-const siteControl = createExecutionSiteControlFixture();
+const moon = instantiate({hashSeed: 0}) as unknown as {strategyHostOpenCleanup(): ExecutionSiteHostCleanup};
+const siteControl = {...createExecutionSiteControlFixture(), openHostCleanup: moon.strategyHostOpenCleanup};
 export async function finalizerCase(kind: string, scoped = false) {
   const first = kind === 'undefined' ? undefined : kind === 'null' ? null : new Error('first');
   const registration = {}, setup = {};

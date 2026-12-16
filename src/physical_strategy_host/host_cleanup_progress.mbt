@@ -200,6 +200,45 @@ pub(all) enum HostCleanupFault[Failure] {
 }
 
 ///|
+pub(all) struct HostExecutionPorts[Contribution, Failure] {
+  run : async () -> Result[Unit, Failure] noraise
+  checkpoint_pending : () -> Bool
+  stop : () -> Result[Unit, Failure]
+  finish : async (Contribution) -> Result[Unit, Failure] noraise
+  run_fault : (Failure) -> Unit
+  stop_fault : (Failure) -> Unit
+  finish_fault : (Contribution, Failure) -> Unit
+}
+
+///|
+/// Finish each original contribution after the last task or a stop. A
+/// committed wait keeps its outcome when a contribution cannot yet finish.
+/// The first execution fault stays the primary cause even if several physical
+/// owners still need cleanup.
+pub async fn[Contribution, Failure] drive_host_execution(
+  primary : Ref[Failure?],
+  contributions : FixedArray[Contribution],
+  ports : HostExecutionPorts[Contribution, Failure],
+) -> Unit noraise {
+  if (ports.run)() is Err(issue) {
+    primary.val = Some(issue)
+    (ports.run_fault)(issue)
+  }
+  let waiting = (ports.checkpoint_pending)()
+  if (waiting || primary.val is Some(_)) && (ports.stop)() is Err(issue) {
+    (ports.stop_fault)(issue)
+  }
+  for contribution in contributions {
+    if (ports.finish)(contribution) is Err(issue) {
+      if !waiting && primary.val is None {
+        primary.val = Some(issue)
+      }
+      (ports.finish_fault)(contribution, issue)
+    }
+  }
+}
+
+///|
 /// Each recovery is visited at most once in this pass. The second wave
 /// handles new responsibilities reported while physical closes were awaited.
 /// A later invocation can retry the same unresolved owners.

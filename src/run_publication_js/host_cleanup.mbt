@@ -65,10 +65,14 @@ priv struct JsHostCleanupOwner {
     JsDeliveryValue,
   ]
   references : CleanupReferences
+  primary : Ref[JsDeliveryValue?]
   mut next_key : Int32
   mut closed : Bool
   mut in_flight : @js_async.Promise[Bool]?
 }
+
+///|
+extern "js" fn no_host_execution_failure() -> JsDeliveryValue = "() => undefined"
 
 ///|
 fn JsHostCleanupOwner::key(self : Self, original : JsDeliveryValue) -> Int32 {
@@ -152,15 +156,28 @@ extern "js" fn bind_host_cleanup(
   begin_close : () -> Bool,
   closed : () -> Bool,
   reclaim : () -> @js_async.Promise[Bool],
+  failed : () -> Bool,
+  failure : () -> JsDeliveryValue,
+  drive : (
+    () -> @js_async.Promise[Unit],
+    () -> Bool,
+    () -> Unit,
+    FixedArray[JsDeliveryValue],
+    (JsDeliveryValue) -> @js_async.Promise[Unit],
+    (JsDeliveryValue) -> Unit,
+    (JsDeliveryValue) -> Unit,
+    (JsDeliveryValue, JsDeliveryValue) -> Unit,
+  ) -> @js_async.Promise[Unit],
 ) -> JsHostCleanup =
-  #|(rememberRecovery, rememberUnconfirmed, rememberClose, forgetClose, closes, pending, beginClose, closed, reclaim) =>
-  #|  Object.freeze({rememberRecovery, rememberUnconfirmed, rememberClose, forgetClose, closes, pending, beginClose, closed, reclaim})
+  #|(rememberRecovery, rememberUnconfirmed, rememberClose, forgetClose, closes, pending, beginClose, closed, reclaim, failed, failure, drive) =>
+  #|  Object.freeze({rememberRecovery, rememberUnconfirmed, rememberClose, forgetClose, closes, pending, beginClose, closed, reclaim, failed, failure, drive})
 
 ///|
 pub fn open_js_host_cleanup() -> JsHostCleanup {
   let owner : JsHostCleanupOwner = {
     inventory: @strategy_host.host_cleanup_inventory(),
     references: cleanup_references(),
+    primary: Ref(None),
     next_key: 0,
     closed: false,
     in_flight: None,
@@ -183,5 +200,29 @@ pub fn open_js_host_cleanup() -> JsHostCleanup {
     },
     () => owner.closed,
     () => owner.reclaim(),
+    () => owner.primary.val is Some(_),
+    () => owner.primary.val.unwrap_or_else(no_host_execution_failure),
+    (
+      run,
+      checkpoint,
+      stop,
+      entries,
+      finish,
+      run_fault,
+      stop_fault,
+      finish_fault,
+    ) => {
+      @js_async.Promise::from_async(() => {
+        @strategy_host.drive_host_execution(owner.primary, entries, {
+          run: () => observe_js_operation(run),
+          checkpoint_pending: checkpoint,
+          stop: () => observe_js_call(stop),
+          finish: entry => observe_js_operation(() => finish(entry)),
+          run_fault,
+          stop_fault,
+          finish_fault,
+        })
+      })
+    },
   )
 }
