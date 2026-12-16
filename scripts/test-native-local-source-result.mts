@@ -173,11 +173,13 @@ export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifac
   const catalog = configured.connector_catalogs.find(value => value.connector_id === 'crm/main');
   assert(catalog, 'Use the checked catalog for the installed Source');
   const sourceInstallation = source.native.source;
-  const twoReceipt = JSON.parse(await readFile(join(repository, 'spec/contracts/actql-query-two-receipt.json'), 'utf8'));
-  Object.assign(sourceInstallation.contracts, {query: asset('query'), evidence: asset('query-evidence'),
-    two_receipt: canonicalText(twoReceipt)});
+  const {fragment, registry, values} = sourceInstallation.contracts;
+  assert(fragment && registry && values, 'The original Source installation supplies the remaining contract bodies');
+  const query = asset('query'), evidence = asset('query-evidence');
+  sourceInstallation.contracts = {query, evidence, fragment, registry, values};
+  const evidenceCid = nativeFixtureContractCid(JSON.parse(evidence));
   const capabilities = configured.connector_capabilities.map(capability => capability.source_ref === sourceInstallation.source_ref
-    ? {...capability, capability_contract_cids: [nativeFixtureContractCid(twoReceipt)]}
+    ? {...capability, capability_contract_cids: [evidenceCid]}
     : capability);
   const environment = {...originalEnvironment,
     connector_catalogs: [...installed.connector_catalogs, catalog],
