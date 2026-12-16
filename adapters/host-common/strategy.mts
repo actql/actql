@@ -854,15 +854,16 @@ export async function runInstalledStrategy({
     if (phase !== 'runnable') throw new StrategyHostError('InstalledTaskControllerNotRunnable');
   };
   let firstTask = 1;
-  const runTasks = async () => {
-    const count = core.count(setup);
-    if (awaitRunnable !== undefined && !core.finished(setup)) await awaitRunnable();
-    if (core.nextTask?.(setup) === 0) firstTask = 0;
-    // Captured Acquisition starts at task one; a checked source-free root
-    // starts at task zero and uses the same managed task lifecycle.
-    for (let step = firstTask; step < count; step++) {
+  const tasks = {
+    async begin(): Promise<readonly [number, number]> {
+      const count = core.count(setup);
+      if (awaitRunnable !== undefined && !core.finished(setup)) await awaitRunnable();
+      if (core.nextTask?.(setup) === 0) firstTask = 0;
+      return [firstTask, count];
+    },
+    async advance(first: boolean): Promise<boolean> {
       signal?.throwIfAborted();
-      if (awaitRunnable !== undefined && step !== firstTask && !core.finished(setup)) await awaitRunnable();
+      if (awaitRunnable !== undefined && !first && !core.finished(setup)) await awaitRunnable();
       for (const entry of installed.values()) {
         signal?.throwIfAborted();
         await entry.beforeNext?.(managedPhysicalSource);
@@ -946,7 +947,7 @@ export async function runInstalledStrategy({
         }
       }
       const task = managed ? managed.task : core.next(setup, observeFailure);
-      if (task == null) break;
+      if (task == null) return false;
       const index = managed ? (task as PreparedTask).task : core.task!(task);
       const entry = managed ? managed.entry : installed.get(core.registration!(task));
       if (!entry || (managed && typeof entry.runPrepared !== 'function')) {
@@ -1064,7 +1065,7 @@ export async function runInstalledStrategy({
             rememberCleanup(error, result);
             cleanupOwner.rememberUnconfirmed(siteOperation);
           }
-          break;
+          return false;
         }
         const connectorOwnedOutput = Boolean(managed || result?.close);
         const managedBindingClaimed = result?.completed != null ||
@@ -1257,13 +1258,12 @@ export async function runInstalledStrategy({
           managedOutputs.delete(producer);
         }
       }
-    }
-    if (checkpointPause === undefined && !core.finished(setup)) {
-      throw new StrategyHostError('StrategyNotComplete');
-    }
+      return true;
+    },
   };
   try {
-    await cleanupOwner.drive(runTasks, () => checkpointPause !== undefined,
+    await cleanupOwner.drive(tasks.begin, tasks.advance, () => checkpointPause !== undefined,
+      () => { if (!core.finished(setup)) throw new StrategyHostError('StrategyNotComplete'); },
       () => { core.stop(setup); }, [...installed.values()], async entry => { await entry.finish?.(); },
       error => rememberCleanup(error), error => rememberCleanup(error, core),
       (entry, error) => rememberCleanup(error, entry));

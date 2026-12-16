@@ -159,8 +159,10 @@ extern "js" fn bind_host_cleanup(
   failed : () -> Bool,
   failure : () -> JsDeliveryValue,
   drive : (
-    () -> @js_async.Promise[Unit],
+    () -> @js_async.Promise[FixedArray[Int32]],
+    (Bool) -> @js_async.Promise[Bool],
     () -> Bool,
+    () -> Unit,
     () -> Unit,
     FixedArray[JsDeliveryValue],
     (JsDeliveryValue) -> @js_async.Promise[Unit],
@@ -203,8 +205,10 @@ pub fn open_js_host_cleanup() -> JsHostCleanup {
     () => owner.primary.val is Some(_),
     () => owner.primary.val.unwrap_or_else(no_host_execution_failure),
     (
-      run,
+      begin,
+      advance,
       checkpoint,
+      confirm_completion,
       stop,
       entries,
       finish,
@@ -214,8 +218,12 @@ pub fn open_js_host_cleanup() -> JsHostCleanup {
     ) => {
       @js_async.Promise::from_async(() => {
         @strategy_host.drive_host_execution(owner.primary, entries, {
-          run: () => observe_js_operation(run),
+          begin: () => {
+            observe_js_operation(begin).map(bounds => (bounds[0], bounds[1]))
+          },
+          advance: first => observe_js_operation(() => advance(first)),
           checkpoint_pending: checkpoint,
+          confirm_completion: () => observe_js_call(confirm_completion),
           stop: () => observe_js_call(stop),
           finish: entry => observe_js_operation(() => finish(entry)),
           run_fault,

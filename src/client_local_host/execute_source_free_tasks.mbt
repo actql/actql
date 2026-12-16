@@ -471,7 +471,7 @@ fn execute_local_tasks_guarded(
     is Some(installed) else {
     return reject(MissingLocalModule)
   }
-  for _ in first..<count {
+  for _ in @strategy.host_task_steps(first, count) {
     if !current() {
       return reject(Fenced)
     }

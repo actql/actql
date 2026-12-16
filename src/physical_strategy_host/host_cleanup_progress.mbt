@@ -201,13 +201,52 @@ pub(all) enum HostCleanupFault[Failure] {
 
 ///|
 pub(all) struct HostExecutionPorts[Contribution, Failure] {
-  run : async () -> Result[Unit, Failure] noraise
+  begin : async () -> Result[(Int32, Int32), Failure] noraise
+  advance : async (Bool) -> Result[Bool, Failure] noraise
   checkpoint_pending : () -> Bool
+  confirm_completion : () -> Result[Unit, Failure]
   stop : () -> Result[Unit, Failure]
   finish : async (Contribution) -> Result[Unit, Failure] noraise
   run_fault : (Failure) -> Unit
   stop_fault : (Failure) -> Unit
   finish_fault : (Contribution, Failure) -> Unit
+}
+
+///|
+/// Walk the original graph's bounded task slots from its captured prefix.
+/// The original DAG selects the next task within this traversal.
+pub fn host_task_steps(first : Int32, count : Int32) -> Iter[Int32] {
+  let mut index = first
+  Iter(() => {
+    if index >= count {
+      return None
+    }
+    let step = index
+    index += 1
+    Some(step)
+  })
+}
+
+///|
+async fn[Contribution, Failure] advance_host_tasks(
+  ports : HostExecutionPorts[Contribution, Failure],
+) -> Result[Unit, Failure] noraise {
+  let (first, count) = match (ports.begin)() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  for step in host_task_steps(first, count) {
+    match (ports.advance)(step == first) {
+      Ok(true) => ()
+      Ok(false) => break
+      Err(issue) => return Err(issue)
+    }
+  }
+  if (ports.checkpoint_pending)() {
+    Ok(())
+  } else {
+    (ports.confirm_completion)()
+  }
 }
 
 ///|
@@ -220,7 +259,7 @@ pub async fn[Contribution, Failure] drive_host_execution(
   contributions : FixedArray[Contribution],
   ports : HostExecutionPorts[Contribution, Failure],
 ) -> Unit noraise {
-  if (ports.run)() is Err(issue) {
+  if advance_host_tasks(ports) is Err(issue) {
     primary.val = Some(issue)
     (ports.run_fault)(issue)
   }

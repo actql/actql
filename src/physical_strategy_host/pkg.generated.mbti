@@ -775,6 +775,8 @@ pub fn host_cleanup_runtime_action_code(HostCleanupRuntimeAction) -> Int32
 
 pub fn host_task_run_outcome_code(HostTaskRunOutcome) -> Int32
 
+pub fn host_task_steps(Int32, Int32) -> Iter[Int32]
+
 pub fn host_task_success_action_code(HostTaskSuccessAction) -> Int32
 
 pub fn host_task_success_site_operation_settled(HostTaskSuccessProgress) -> Bool
@@ -1614,8 +1616,10 @@ pub(all) enum HostCleanupRuntimeAction {
 }
 
 pub(all) struct HostExecutionPorts[Contribution, Failure] {
-  run : async () -> Result[Unit, Failure] noraise
+  begin : async () -> Result[(Int32, Int32), Failure] noraise
+  advance : async (Bool) -> Result[Bool, Failure] noraise
   checkpoint_pending : () -> Bool
+  confirm_completion : () -> Result[Unit, Failure]
   stop : () -> Result[Unit, Failure]
   finish : async (Contribution) -> Result[Unit, Failure] noraise
   run_fault : (Failure) -> Unit
