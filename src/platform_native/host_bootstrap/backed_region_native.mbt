@@ -23,7 +23,7 @@ struct NativeBackedExecutionLoan[T, C] {
   region : NativeBackedExecutionRegion[T, C]
   child : C
   accounting : @resources.BackedExecutionDelegation[NativeHostBootstrap[T], C]
-  physical : PhysicalRegionLoan
+  physical : PhysicalRegionLoan?
   mut physical_returned : Bool
   mut settled : Bool
   mut view : NativeBackedExecutionView[T, C]?
@@ -52,9 +52,12 @@ pub fn[T, C] NativeHostBootstrap::issue_backed_region(
     allocation.physical_retired {
     return Err(Bootstrap(ForeignOriginal))
   }
-  let status = extent_status_ffi(allocation.extent)
-  if status != 0 {
-    return Err(Bootstrap(Physical(status)))
+  if allocation.extent is Some(extent) &&
+    native_backing_operations is Some(operations) {
+    let status = (operations.extent_status)(extent)
+    if status != 0 {
+      return Err(Bootstrap(Physical(status)))
+    }
   }
   let accounting = match
     @resources.issue_backed_execution_region(
@@ -143,6 +146,19 @@ fn[T, C] NativeHostBootstrap::lend_region_original(
     region.loans.length() >= self.supplier.limits.attempts {
     return Err(Bootstrap(Unavailable))
   }
+  let physical_backing = match self.backing {
+    Some(backing) => {
+      guard region.allocation.extent is Some(allocated) &&
+        native_region_operations is Some(operations) else {
+        return Err(Bootstrap(Unavailable))
+      }
+      Some((backing, allocated, operations))
+    }
+    None => {
+      guard in_process else { return Err(Bootstrap(Unavailable)) }
+      None
+    }
+  }
   let accounting = match
     @resources.reserve_backed_execution_delegation(
       region.accounting,
@@ -157,18 +173,21 @@ fn[T, C] NativeHostBootstrap::lend_region_original(
     Err(issue) => return Err(Accounting(issue))
     Ok(value) => value
   }
-  let lend = if in_process {
-    lend_region_in_process_ffi
-  } else {
-    lend_region_ffi
-  }
-  let physical = lend(
-    self.backing,
-    region.allocation.extent,
-    extent.offset,
-    extent.length,
-    access == @resources.ExclusiveWrite,
-  )
+  let physical = physical_backing.map(fn(selected) {
+    let (backing, allocated, operations) = selected
+    let lend = if in_process {
+      operations.lend_in_process
+    } else {
+      operations.lend
+    }
+    lend(
+      backing,
+      allocated,
+      extent.offset,
+      extent.length,
+      access == @resources.ExclusiveWrite,
+    )
+  })
   let loan : NativeBackedExecutionLoan[T, C] = {
     region,
     child,
@@ -181,9 +200,11 @@ fn[T, C] NativeHostBootstrap::lend_region_original(
     transport: None,
   }
   region.loans.push(loan)
-  let status = region_status_ffi(physical)
-  if status != 0 {
-    return Ok(Pending(loan, Bootstrap(Physical(status))))
+  if physical_backing is Some((_, _, operations)) && physical is Some(physical) {
+    let status = (operations.status)(physical)
+    if status != 0 {
+      return Ok(Pending(loan, Bootstrap(Physical(status))))
+    }
   }
   Ok(Lent(loan))
 }
@@ -243,13 +264,16 @@ pub fn[T, C] NativeHostBootstrap::settle_backed_region_after_owner_ack(
     return Err(Bootstrap(ReadersPending))
   }
   if !loan.physical_returned {
-    let status = return_region_ffi(
-      self.backing,
-      loan.region.allocation.extent,
-      loan.physical,
-    )
-    if status != 0 {
-      return Err(Bootstrap(Physical(status)))
+    if loan.physical is Some(physical) {
+      guard self.backing is Some(backing) &&
+        loan.region.allocation.extent is Some(extent) &&
+        native_region_operations is Some(operations) else {
+        return Err(Bootstrap(Unavailable))
+      }
+      let status = (operations.release)(backing, extent, physical)
+      if status != 0 {
+        return Err(Bootstrap(Physical(status)))
+      }
     }
     loan.physical_returned = true
   }

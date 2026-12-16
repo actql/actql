@@ -20,7 +20,7 @@ pub(all) struct NativeBackedExtentTransport {
 ///|
 struct NativeBackedExecutionView[T, C] {
   loan : NativeBackedExecutionLoan[T, C]
-  physical : PhysicalRegionView
+  physical : PhysicalRegionView?
   mut closed : Bool
   mut domain : NativeBackedExecutionDomain[T, C]?
   mut domain_attempted : Bool
@@ -53,9 +53,12 @@ fn[T, C] NativeHostBootstrap::require_region_child(
   if loan.region.closing {
     return Err(Bootstrap(Closing))
   }
-  let status = region_status_ffi(loan.physical)
-  if status != 0 {
-    return Err(Bootstrap(Physical(status)))
+  if loan.physical is Some(physical) &&
+    native_region_operations is Some(operations) {
+    let status = (operations.status)(physical)
+    if status != 0 {
+      return Err(Bootstrap(Physical(status)))
+    }
   }
   match
     @resources.check_backed_execution_delegation_current(
@@ -93,22 +96,24 @@ pub fn[T, C] NativeHostBootstrap::project_backed_extent(
     Err(issue) => return Err(Accounting(issue))
     Ok(value) => value
   }
-  let projection = project_region_ffi(
-    self.backing,
-    loan.region.allocation.extent,
-    loan.physical,
-  )
-  let status = projection_status_ffi(projection)
+  guard self.backing is Some(backing) &&
+    loan.region.allocation.extent is Some(allocated) &&
+    loan.physical is Some(physical) &&
+    native_region_operations is Some(operations) else {
+    return Err(Bootstrap(Unavailable))
+  }
+  let projection = (operations.project)(backing, allocated, physical)
+  let status = (operations.projection_status)(projection)
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
   }
-  let recipe = projection_recipe_ffi(projection)
-  let generation = projection_scalar_ffi(projection, 2)
-  let capacity = projection_scalar_ffi(projection, 3)
-  let offset = projection_scalar_ffi(projection, 4)
-  let length = projection_scalar_ffi(projection, 5)
-  let writable = projection_scalar_ffi(projection, 6)
-  let allocation_offset = projection_scalar_ffi(projection, 7)
+  let recipe = (operations.projection_recipe)(projection)
+  let generation = (operations.projection_scalar)(projection, 2)
+  let capacity = (operations.projection_scalar)(projection, 3)
+  let offset = (operations.projection_scalar)(projection, 4)
+  let length = (operations.projection_scalar)(projection, 5)
+  let writable = (operations.projection_scalar)(projection, 6)
+  let allocation_offset = (operations.projection_scalar)(projection, 7)
   if generation != self.supplier.generation ||
     recipe != self.supplier.recipe ||
     capacity != self.supplier.bytes ||
@@ -123,8 +128,8 @@ pub fn[T, C] NativeHostBootstrap::project_backed_extent(
     source: self.supplier.source,
     recipe,
     generation,
-    device: projection_scalar_ffi(projection, 0),
-    inode: projection_scalar_ffi(projection, 1),
+    device: (operations.projection_scalar)(projection, 0),
+    inode: (operations.projection_scalar)(projection, 1),
     capacity,
     mapping_offset: offset,
     mapping_length: length,
@@ -189,26 +194,41 @@ fn[T, C] NativeHostBootstrap::bind_original_view(
     Err(issue) => return Err(Accounting(issue))
     Ok(value) => value
   }
-  loan.map_attempted = true
-  let physical = match fd {
-    Some(fd) =>
-      map_region_ffi(
-        self.backing,
-        loan.region.allocation.extent,
-        loan.physical,
-        fd,
-        extent.payload_offset,
-        extent.payload_length,
+  let physical = match loan.physical {
+    Some(physical) => {
+      guard self.backing is Some(backing) &&
+        loan.region.allocation.extent is Some(allocated) &&
+        native_region_operations is Some(operations) else {
+        return Err(Bootstrap(Unavailable))
+      }
+      Some(
+        match fd {
+          Some(fd) =>
+            (operations.map)(
+              backing,
+              allocated,
+              physical,
+              fd,
+              extent.payload_offset,
+              extent.payload_length,
+            )
+          None =>
+            (operations.view_in_process)(
+              backing,
+              allocated,
+              physical,
+              extent.payload_offset,
+              extent.payload_length,
+            )
+        },
       )
-    None =>
-      view_region_in_process_ffi(
-        self.backing,
-        loan.region.allocation.extent,
-        loan.physical,
-        extent.payload_offset,
-        extent.payload_length,
-      )
+    }
+    None => {
+      guard fd is None else { return Err(Bootstrap(Unavailable)) }
+      None
+    }
   }
+  loan.map_attempted = true
   let view : NativeBackedExecutionView[T, C] = {
     loan,
     physical,
@@ -217,9 +237,11 @@ fn[T, C] NativeHostBootstrap::bind_original_view(
     domain_attempted: false,
   }
   loan.view = Some(view)
-  let status = view_status_ffi(physical)
-  if status != 0 {
-    return Ok(PendingView(view, Bootstrap(Physical(status))))
+  if physical is Some(physical) && native_region_operations is Some(operations) {
+    let status = (operations.view_status)(physical)
+    if status != 0 {
+      return Ok(PendingView(view, Bootstrap(Physical(status))))
+    }
   }
   Ok(Mapped(view))
 }
@@ -247,14 +269,17 @@ pub fn[T, C] NativeHostBootstrap::close_backed_view(
   if view.domain is Some(domain) && !domain.closed {
     return Err(Bootstrap(ReadersPending))
   }
-  let status = close_region_view_ffi(
-    self.backing,
-    view.loan.region.allocation.extent,
-    view.loan.physical,
-    view.physical,
-  )
-  if status != 0 {
-    return Err(Bootstrap(Physical(status)))
+  if view.physical is Some(physical) {
+    guard self.backing is Some(backing) &&
+      view.loan.region.allocation.extent is Some(extent) &&
+      view.loan.physical is Some(loan) &&
+      native_region_operations is Some(operations) else {
+      return Err(Bootstrap(Unavailable))
+    }
+    let status = (operations.close_view)(backing, extent, loan, physical)
+    if status != 0 {
+      return Err(Bootstrap(Physical(status)))
+    }
   }
   view.closed = true
   Ok(())

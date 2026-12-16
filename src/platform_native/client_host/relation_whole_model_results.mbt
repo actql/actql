@@ -17,12 +17,6 @@ priv enum NativeWholeModelBindingStage {
 }
 
 ///|
-extern "C" fn native_model_dependency_failure(
-  stage : Int32,
-  reason : Int32,
-) -> Unit = "actql_native_model_dependency_failure"
-
-///|
 fn native_whole_model_binding_issue(
   stage : NativeWholeModelBindingStage,
   reason~ : Int32 = 0,

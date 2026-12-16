@@ -102,7 +102,7 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_region(
   }
   if !domain.transferred ||
     domain.read_use is Some(_) ||
-    domain.worker_transport.live_channel is Some(_) {
+    domain.worker_transport.unwrap().live_channel is Some(_) {
     return Err(Domain(Bootstrap(ReadersPending)))
   }
   self.capture_original_process_region(
@@ -141,10 +141,10 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
     pin_closed: false,
     retired: false,
   }
-  domain.worker_transport.process_region = Some(record)
+  domain.worker_transport.unwrap().process_region = Some(record)
   let physical = capture_process_region_ffi(
-    domain.view.physical,
-    domain.physical,
+    domain.view.physical.unwrap(),
+    domain.physical.unwrap(),
     descriptor,
   )
   record.physical = Some(physical)
@@ -192,7 +192,7 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(
     domain.read_attempted ||
     domain.read_retired ||
     domain.read_use is None ||
-    domain.worker_transport.process_region is Some(_) ||
+    domain.worker_transport.unwrap().process_region is Some(_) ||
     channel.child_binding_attempted ||
     channel.binding_attempted ||
     channel.admitted {
@@ -264,7 +264,7 @@ fn[T, C] NativeHostBootstrap::require_process_channel_current(
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
   }
-  let status = domain_status_ffi(process.domain.physical)
+  let status = domain_status_ffi(process.domain.physical.unwrap())
   if status != 0 {
     Err(Bootstrap(Physical(status)))
   } else {
@@ -382,7 +382,7 @@ fn[T, C] NativeHostBootstrap::original_process_region(
   if record.retired {
     return Ok(())
   }
-  if !(record.domain.worker_transport.process_region is Some(selected) &&
+  if !(record.domain.worker_transport.unwrap().process_region is Some(selected) &&
     physical_equal(selected, record)) {
     return Err(Domain(Bootstrap(ForeignOriginal)))
   }
@@ -477,7 +477,7 @@ pub fn[T, C] NativeHostBootstrap::abandon_prepared_process_region(
     Ok(_) => ()
   }
   record.retired = true
-  record.domain.worker_transport.process_region = None
+  record.domain.worker_transport.unwrap().process_region = None
   Ok(())
 }
 
@@ -546,6 +546,6 @@ pub fn[T, C] NativeHostBootstrap::retire_stopped_process_region(
   record.domain.closed = true
   record.domain.view.closed = true
   record.domain.view.domain = None
-  record.domain.worker_transport.process_region = None
+  record.domain.worker_transport.unwrap().process_region = None
   Ok(())
 }

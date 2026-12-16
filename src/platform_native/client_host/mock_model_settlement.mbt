@@ -325,14 +325,6 @@ pub fn NativeClientMockModelWork::advance_settlement_export(
 }
 
 ///|
-#borrow(wire)
-extern "C" fn native_model_confirmation_observation(
-  kind : Int32,
-  wire : String,
-  length : Int32,
-) -> Unit = "actql_native_model_confirmation_observation"
-
-///|
 /// Outer Read boundary only, after the original Model batch returned. Retain
 /// EACH original Store child before its first fallible persistence. A failure
 /// is sticky on this same record; it cannot resend, replace the child, infer

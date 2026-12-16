@@ -1,4 +1,14 @@
 ///|
+priv struct LocalRuntimeCommandMembers {
+  available : () -> Bool
+  read_current : (
+    NativeLocalPackagedRuntime,
+    @filesystem.NativeObservedComponentMember,
+  ) -> Bool
+  bind : (NativeLocalPackagedRuntime, @filesystem.NativeObservedComponentMember) -> Bool
+}
+
+///|
 // Physical projection of the existing filesystem Owner, not an authority or
 // compatibility issuer. Runtime capture owns each physical observation.
 struct NativeLocalPackagedRuntime {
@@ -99,9 +109,11 @@ fn local_runtime_read_begin(
     Ok(_) => {
       // The retained SQLite witness belongs to this Runtime and the physical
       // Read entered above, whether this is the consumer or the Journal's loan.
-      if !cleanup && runtime.original_read is Some(_) {
+      if !cleanup &&
+        runtime.original_read is Some(_) &&
+        local_runtime_command_members is Some(members) {
         guard runtime.command_sqlite_member is Some(sqlite) &&
-          local_runtime_member_read_current(runtime, sqlite) else {
+          (members.read_current)(runtime, sqlite) else {
           return local_runtime_read_finish(
             runtime,
             Err(OriginalReadUnavailable),
@@ -426,7 +438,8 @@ pub fn open_native_local_packaged_runtime_in_original_read(
   if !local_runtime_path_valid(root_path) || diagnostic_ceiling <= 0 {
     return Err(Refused(InvalidInput))
   }
-  if command_preparation && !local_runtime_command_original_available() {
+  if command_preparation &&
+    !(local_runtime_command_members is Some(members) && (members.available)()) {
     return Err(Refused(OriginalReadUnavailable))
   }
   match host.enter_domain_original_read(original) {
@@ -577,7 +590,9 @@ fn local_runtime_capture(
         "model-http" => 3
         _ => 0
       }
-      if runtime.original_read is Some(_) && command_kind != 0 {
+      if runtime.original_read is Some(_) &&
+        command_kind != 0 &&
+        local_runtime_command_members is Some(members) {
         let observation = runtime.witnesses[runtime.witnesses.length() - 1]
         let component = observation
           .command_component_member(
@@ -588,7 +603,7 @@ fn local_runtime_capture(
           )
           .map_err(issue => Physical(issue))
           |> local_runtime_result
-        if !local_runtime_bind_command_member(runtime, component) {
+        if !(members.bind)(runtime, component) {
           local_runtime_stop(Changed)
         }
         match command_kind {

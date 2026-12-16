@@ -1,19 +1,12 @@
 ///|
-// The ordinary native client uses its already selected command backing.
 enum CommandBackingPort {
   NativeCommandBacking
 }
 
 ///|
-fn default_command_backing_port() -> CommandBackingPort? {
-  Some(NativeCommandBacking)
-}
-
-///|
-priv type Backing
-
-///|
-priv type Extent
+let default_command_backing_port : CommandBackingPort? = Some(
+  NativeCommandBacking,
+)
 
 ///|
 #borrow(recipe)
@@ -77,9 +70,6 @@ extern "C" fn enter_scope_ffi(backing : Backing) -> Int32 = "actql_bootstrap_ent
 extern "C" fn leave_scope_ffi(backing : Backing) -> Int32 = "actql_bootstrap_leave_scope"
 
 ///|
-priv type PhysicalRegionLoan
-
-///|
 #borrow(backing, extent)
 extern "C" fn lend_region_in_process_ffi(
   backing : Backing,
@@ -100,9 +90,6 @@ extern "C" fn return_region_ffi(
   extent : Extent,
   loan : PhysicalRegionLoan,
 ) -> Int32 = "actql_bootstrap_return_region"
-
-///|
-priv type PhysicalRegionView
 
 ///|
 #borrow(backing, extent, loan)
@@ -126,9 +113,6 @@ extern "C" fn close_region_view_ffi(
   loan : PhysicalRegionLoan,
   view : PhysicalRegionView,
 ) -> Int32 = "actql_bootstrap_close_region_view"
-
-///|
-priv type PhysicalExtentDomain
 
 ///|
 #borrow(view)
@@ -320,9 +304,6 @@ extern "C" fn lend_region_ffi(
 ) -> PhysicalRegionLoan = "actql_bootstrap_lend_region"
 
 ///|
-priv type PhysicalRegionProjection
-
-///|
 #borrow(backing, extent, loan)
 extern "C" fn project_region_ffi(
   backing : Backing,
@@ -443,6 +424,84 @@ extern "C" fn finish_root_control_cohort_ffi(
 ) -> Int64 = "actql_bootstrap_finish_root_control_cohort"
 
 ///|
-fn command_copy_buffer_header_bytes_ffi(_port : CommandBackingPort) -> Int64 {
-  @resources.managed_byte_buffer_placement(0L)
-}
+let native_domain_operations : NativeDomainOperations? = Some({
+  inventory: domain_inventory_ffi,
+  cleanup_thread: cleanup_observation_thread_ffi,
+  cleanup_snapshot: read_cleanup_snapshot_ffi,
+  acquire: acquire_domain_ffi,
+  status: domain_status_ffi,
+  transfer: transfer_domain_ffi,
+  enter: enter_domain_ffi,
+  leave: leave_domain_ffi,
+  close: close_domain_ffi,
+})
+
+///|
+let native_read_operations : NativeReadOperations? = Some({
+  supported: read_context_supported_ffi,
+  prepare: prepare_read_context_ffi,
+  prepare_bounded: prepare_bounded_read_context_ffi,
+  status: read_context_status_ffi,
+  entered: read_context_entered_ffi,
+  unentered: read_context_unentered_ffi,
+  enter: enter_read_context_ffi,
+  leave: leave_read_context_ffi,
+  close: close_read_context_ffi,
+  cleanup_failed_entry: finish_failed_read_entry_cleanup_ffi,
+  scope: read_context_scope_ffi,
+  cleanup_scope: read_context_cleanup_scope_ffi,
+  working_status: checked_read_working_status_ffi,
+  request_control_scope: request_control_scope_ffi,
+})
+
+///|
+let native_root_control_operations : NativeRootControlOperations? = Some({
+  basis_maximum: root_control_basis_maximum_ffi,
+  quote: root_control_quote_ffi,
+  available: root_control_available_ffi,
+  prepare: prepare_root_control_ffi,
+  grow: extend_root_control_ffi,
+  enter: enter_root_control_ffi,
+  leave: leave_root_control_ffi,
+  close: close_root_control_ffi,
+  generation: root_control_generation_ffi,
+  finish_cohort: finish_root_control_cohort_ffi,
+})
+
+///|
+let native_backing_operations : NativeBackingOperations? = Some({
+  acquire: acquire_ffi,
+  acquire_fd: acquire_fd_ffi,
+  status: status_ffi,
+  control_bytes: control_bytes_ffi,
+  claim: claim_ffi,
+  round_bytes: rounded_bytes_ffi,
+  allocate: allocate_ffi,
+  allocate_domain: allocate_in_process_domain_ffi,
+  extent_status: extent_status_ffi,
+  retire: retire_ffi,
+  close: close_ffi,
+  enter: enter_scope_ffi,
+  leave: leave_scope_ffi,
+  control_clear: command_backing_control_scope_clear_ffi,
+  control_necessary_bytes: command_backing_control_necessary_bytes_ffi,
+  page_bytes: execution_domain_page_bytes_ffi,
+  read_context_bytes: read_context_layout_bytes_ffi,
+  extent_work: extent_work_ffi,
+})
+
+///|
+let native_region_operations : NativeRegionOperations? = Some({
+  lend: lend_region_ffi,
+  lend_in_process: lend_region_in_process_ffi,
+  status: region_status_ffi,
+  release: return_region_ffi,
+  view_in_process: view_region_in_process_ffi,
+  map: map_region_ffi,
+  view_status: view_status_ffi,
+  close_view: close_region_view_ffi,
+  project: project_region_ffi,
+  projection_status: projection_status_ffi,
+  projection_recipe: projection_recipe_ffi,
+  projection_scalar: projection_scalar_ffi,
+})

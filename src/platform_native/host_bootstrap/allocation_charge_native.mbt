@@ -15,7 +15,7 @@ pub fn[T] NativeHostBootstrap::allocation_charge(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let rounded = rounded_bytes_ffi(self.backing, bytes)
+  let rounded = rounded_bytes_ffi(self.backing.unwrap(), bytes)
   if rounded <= 0L {
     return Err(Unavailable)
   }

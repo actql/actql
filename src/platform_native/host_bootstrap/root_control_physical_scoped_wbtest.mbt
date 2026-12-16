@@ -40,8 +40,8 @@ test "actual root controls extend within fixed backing with retained aliases on 
   assert_eq(control.bytes, 2L * page)
   assert_true(host.enter_root_control(original, scope))
   first.val = Some(Bytes::make(32, 71))
-  let nested = enter_root_control_ffi(host.backing)
-  let outer_leave = leave_scope_ffi(host.backing)
+  let nested = enter_root_control_ffi(host.backing.unwrap())
+  let outer_leave = leave_scope_ffi(host.backing.unwrap())
   host.leave_root_control(original).unwrap()
   assert_true(nested != 0 && outer_leave != 0)
   assert_eq(scope.scopes, 1L)
@@ -159,18 +159,30 @@ test "Request control scope recognizes only the exact enclosing root and live ch
   host.transfer_backed_domain(original, domain, child).unwrap()
   host.leave_borrow_scope(original, scope).unwrap()
   host.prepare_backed_read_context(original, domain, child).unwrap()
-  assert_eq(request_control_scope_ffi(host.backing, domain.physical), 1)
+  assert_eq(
+    request_control_scope_ffi(host.backing.unwrap(), domain.physical.unwrap()),
+    1,
+  )
   host.enter_borrow_scope(original, scope).unwrap()
   let scalar_construction : NativeControlConstruction = {
     maximum_managed_request: @resources.managed_byte_buffer_placement(0L) + 33L,
     allocation_requests: 1L,
   }
   host.prepare_root_control(original, scope, scalar_construction).unwrap()
-  assert_eq(request_control_scope_ffi(host.backing, domain.physical), 0)
+  assert_eq(
+    request_control_scope_ffi(host.backing.unwrap(), domain.physical.unwrap()),
+    0,
+  )
   assert_true(host.enter_root_control(original, scope))
-  let own = request_control_scope_ffi(host.backing, domain.physical)
-  let wrong = request_control_scope_ffi(foreign.backing, domain.physical)
-  let nested_child = enter_read_context_ffi(domain.physical)
+  let own = request_control_scope_ffi(
+    host.backing.unwrap(),
+    domain.physical.unwrap(),
+  )
+  let wrong = request_control_scope_ffi(
+    foreign.backing.unwrap(),
+    domain.physical.unwrap(),
+  )
+  let nested_child = enter_read_context_ffi(domain.physical.unwrap())
   host.leave_root_control(original).unwrap()
   // Finish the scalar observation cohort before the existing read-bookkeeping
   // helper funds its own Result constructors on this same original control.
@@ -181,7 +193,10 @@ test "Request control scope recognizes only the exact enclosing root and live ch
   assert_false(domain.live_child_attempted)
   host.leave_borrow_scope(original, scope).unwrap()
   assert_eq(host.enter_backed_read_context(original, domain, child), Ok(()))
-  let child_active = request_control_scope_ffi(host.backing, domain.physical)
+  let child_active = request_control_scope_ffi(
+    host.backing.unwrap(),
+    domain.physical.unwrap(),
+  )
   host.leave_backed_read_context(original, domain, child).unwrap()
   assert_eq(child_active, 0)
   host.close_backed_read_context(original, domain, child).unwrap()
@@ -191,7 +206,10 @@ test "Request control scope recognizes only the exact enclosing root and live ch
   // observation demand again before entering the stale-child probe.
   host.extend_root_control(original, scope, scalar_construction).unwrap()
   assert_true(host.enter_root_control(original, scope))
-  let stale = request_control_scope_ffi(host.backing, domain.physical)
+  let stale = request_control_scope_ffi(
+    host.backing.unwrap(),
+    domain.physical.unwrap(),
+  )
   host.leave_root_control(original).unwrap()
   host.finish_root_control_cohort(original, scope).unwrap()
   host.leave_borrow_scope(original, scope).unwrap()
@@ -282,14 +300,17 @@ test "actual root cohort finish reconciles retired pages while escaped controls 
   let claim = control.claim
   let usage = host.usage()
   assert_eq(control.bytes, 4L * page)
-  let generation = root_control_generation_ffi(host.backing)
+  let generation = root_control_generation_ffi(host.backing.unwrap())
   assert_true(generation > 0L)
   assert_true(
-    finish_root_control_cohort_ffi(host.backing, generation + 1L) < 0L,
+    finish_root_control_cohort_ffi(host.backing.unwrap(), generation + 1L) < 0L,
   )
   assert_true(host.enter_root_control(original, scope))
   first.val = Some(Bytes::make(32, 71))
-  let active_finish = finish_root_control_cohort_ffi(host.backing, generation)
+  let active_finish = finish_root_control_cohort_ffi(
+    host.backing.unwrap(),
+    generation,
+  )
   host.leave_root_control(original).unwrap()
   assert_true(active_finish < 0L)
   host.finish_root_control_cohort(original, scope).unwrap()
@@ -304,7 +325,7 @@ test "actual root cohort finish reconciles retired pages while escaped controls 
   })
   .unwrap()
   assert_eq(control.bytes, 4L * page)
-  assert_true(root_control_generation_ffi(host.backing) > generation)
+  assert_true(root_control_generation_ffi(host.backing.unwrap()) > generation)
   assert_true(host.enter_root_control(original, scope))
   second.val = Some(Bytes::make(32, 72))
   host.leave_root_control(original).unwrap()
@@ -321,7 +342,9 @@ test "actual root cohort finish reconciles retired pages while escaped controls 
   assert_eq(control.bytes, page)
   // More actual cohorts than the initial window could retain simultaneously.
   // Physical retirement, not constructor-history reset, keeps the charge flat.
-  let mut previous_generation = root_control_generation_ffi(host.backing)
+  let mut previous_generation = root_control_generation_ffi(
+    host.backing.unwrap(),
+  )
   for _ in 0..<4 {
     host
     .extend_root_control(original, scope, {
@@ -329,7 +352,7 @@ test "actual root cohort finish reconciles retired pages while escaped controls 
       allocation_requests: 1L,
     })
     .unwrap()
-    let next_generation = root_control_generation_ffi(host.backing)
+    let next_generation = root_control_generation_ffi(host.backing.unwrap())
     assert_true(next_generation > previous_generation)
     previous_generation = next_generation
     assert_true(host.enter_root_control(original, scope))

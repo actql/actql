@@ -25,11 +25,13 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_domain_inventory(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if !domain.transferred {
+  guard domain.transferred &&
+    domain.physical is Some(physical) &&
+    native_domain_operations is Some(operations) else {
     return Err(Bootstrap(Unavailable))
   }
   let values = FixedArray::make(5, 0L)
-  let code = domain_inventory_ffi(domain.physical, values, 5)
+  let code = (operations.inventory)(physical, values, 5)
   if code != 0 {
     return Err(Bootstrap(Physical(code)))
   }

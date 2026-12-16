@@ -1,4 +1,18 @@
 ///|
+priv struct NativeRootControlOperations {
+  basis_maximum : (Backing) -> Int64
+  quote : (Backing, Int64, Int64, Int32) -> Int64
+  available : (Backing, Int64) -> Int32
+  prepare : (Backing, Int64, Int64) -> Int32
+  grow : (Backing, Int64, Int64) -> Int32
+  enter : (Backing) -> Int32
+  leave : (Backing) -> Int32
+  close : (Backing) -> Int32
+  generation : (Backing) -> Int64
+  finish_cohort : (Backing, Int64) -> Int64
+}
+
+///|
 // Source-owned control blocks, not SDK policy, caller byte grants or a new
 // constructor-proof gate. Initial fixed bookkeeping uses the Host/domain's
 // finite basis; larger actual work extends this same owned cohort before entry.
@@ -39,6 +53,10 @@ pub fn[T] NativeHostBootstrap::prepare_backed_read_control(
   if scope.scopes <= 0L {
     return Err(Unavailable)
   }
+  guard (native_root_control_operations, self.backing)
+    is (Some(operations), Some(backing)) else {
+    return Err(Unavailable)
+  }
   if self.root_control is Some(control) {
     guard control.scope is Some(selected) &&
       physical_equal(selected, scope) &&
@@ -50,7 +68,7 @@ pub fn[T] NativeHostBootstrap::prepare_backed_read_control(
       // Only the actual preceding finish can select another fixed block.
       // Its escaped aliases remain charged on this SAME claim; capacity and
       // physical acquisition still precede the next caller's entry.
-      let maximum = root_control_basis_maximum_ffi(self.backing)
+      let maximum = (operations.basis_maximum)(backing)
       return self.extend_root_control(original, scope, {
         maximum_managed_request: maximum,
         allocation_requests: 64L,
@@ -61,7 +79,7 @@ pub fn[T] NativeHostBootstrap::prepare_backed_read_control(
   if !self.children.is_empty() || !self.delegations.is_empty() {
     return Err(AlreadyConsumed)
   }
-  let maximum = root_control_basis_maximum_ffi(self.backing)
+  let maximum = (operations.basis_maximum)(backing)
   if maximum <= 0L {
     return Err(Unavailable)
   }
@@ -71,7 +89,7 @@ pub fn[T] NativeHostBootstrap::prepare_backed_read_control(
     maximum_managed_request: maximum,
     allocation_requests: 64L,
   }
-  let bytes = root_control_quote_ffi(self.backing, maximum, 64L, 1)
+  let bytes = (operations.quote)(backing, maximum, 64L, 1)
   if bytes <= 0L || bytes > self.supplier.control_envelope_bytes {
     return Err(Unavailable)
   }
@@ -139,8 +157,12 @@ fn[T] NativeHostBootstrap::prepare_root_control(
   if scope.scopes <= 0L || self.root_control is Some(_) {
     return Err(AlreadyConsumed)
   }
-  let bytes = root_control_quote_ffi(
-    self.backing,
+  guard (native_root_control_operations, self.backing)
+    is (Some(operations), Some(backing)) else {
+    return Err(Unavailable)
+  }
+  let bytes = (operations.quote)(
+    backing,
     construction.maximum_managed_request,
     construction.allocation_requests,
     1,
@@ -148,7 +170,7 @@ fn[T] NativeHostBootstrap::prepare_root_control(
   if bytes <= 0L {
     return Err(Unavailable)
   }
-  let status = root_control_available_ffi(self.backing, bytes)
+  let status = (operations.available)(backing, bytes)
   if status != 0 {
     return Err(Physical(status))
   }
@@ -171,8 +193,8 @@ fn[T] NativeHostBootstrap::prepare_root_control(
     closed: false,
   }
   self.root_control = Some(control)
-  let status = prepare_root_control_ffi(
-    self.backing,
+  let status = (operations.prepare)(
+    backing,
     construction.maximum_managed_request,
     construction.allocation_requests,
   )
@@ -210,8 +232,12 @@ fn[T] NativeHostBootstrap::extend_root_control(
     !control.reconciling else {
     return Err(Unavailable)
   }
-  let additional = root_control_quote_ffi(
-    self.backing,
+  guard (native_root_control_operations, self.backing)
+    is (Some(operations), Some(backing)) else {
+    return Err(Unavailable)
+  }
+  let additional = (operations.quote)(
+    backing,
     construction.maximum_managed_request,
     construction.allocation_requests,
     0,
@@ -219,7 +245,7 @@ fn[T] NativeHostBootstrap::extend_root_control(
   if additional <= 0L || additional > 9223372036854775807L - control.bytes {
     return Err(Unavailable)
   }
-  let status = root_control_available_ffi(self.backing, additional)
+  let status = (operations.available)(backing, additional)
   if status != 0 {
     return Err(Physical(status))
   }
@@ -234,8 +260,8 @@ fn[T] NativeHostBootstrap::extend_root_control(
     Err(issue) => return Err(Resource(issue))
     Ok(_) => control.bytes = bytes
   }
-  let status = extend_root_control_ffi(
-    self.backing,
+  let status = (operations.grow)(
+    backing,
     construction.maximum_managed_request,
     construction.allocation_requests,
   )
@@ -271,7 +297,11 @@ fn[T] NativeHostBootstrap::enter_root_control(
     !control.reconciling else {
     return false
   }
-  let status = enter_root_control_ffi(self.backing)
+  guard (native_root_control_operations, self.backing)
+    is (Some(operations), Some(backing)) else {
+    return false
+  }
+  let status = (operations.enter)(backing)
   if status == 0 {
     control.active = true
     true
@@ -289,7 +319,11 @@ fn[T] NativeHostBootstrap::leave_root_control(
   if !physical_equal(self.supplier.original, original) {
     return Err(ForeignOriginal)
   }
-  let status = leave_root_control_ffi(self.backing)
+  guard (native_root_control_operations, self.backing)
+    is (Some(operations), Some(backing)) else {
+    return Err(Unavailable)
+  }
+  let status = (operations.leave)(backing)
   if status == 0 {
     if self.root_control is Some(control) {
       control.active = false
@@ -322,8 +356,12 @@ fn[T] NativeHostBootstrap::close_root_control(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  guard (native_root_control_operations, self.backing)
+    is (Some(operations), Some(backing)) else {
+    return Err(Unavailable)
+  }
   if !control.physical_retired {
-    let status = close_root_control_ffi(self.backing)
+    let status = (operations.close)(backing)
     if status != 0 {
       return Err(Physical(status))
     }
@@ -366,15 +404,19 @@ fn[T] NativeHostBootstrap::finish_root_control_cohort(
     !control.reconciling else {
     return Err(Unavailable)
   }
+  guard (native_root_control_operations, self.backing)
+    is (Some(operations), Some(backing)) else {
+    return Err(Unavailable)
+  }
   control.reconciling = true
   defer {
     control.reconciling = false
   }
-  let generation = root_control_generation_ffi(self.backing)
+  let generation = (operations.generation)(backing)
   if generation <= 0L {
     return Err(Unavailable)
   }
-  let remaining = finish_root_control_cohort_ffi(self.backing, generation)
+  let remaining = (operations.finish_cohort)(backing, generation)
   if remaining <= 0L {
     // Any partial/unknown physical finish remains on this exact claim. The
     // original close path, never a fresh cohort, owns subsequent cleanup.
@@ -459,6 +501,10 @@ fn[T] NativeHostBootstrap::with_backed_read_bookkeeping(
   // Existing imported profiles keep their original entrance. The ordinary
   // Resident installs enclosing control before selecting its payload.
   guard self.root_control is Some(control) else { return action() }
+  guard (native_root_control_operations, self.backing)
+    is (Some(operations), Some(backing)) else {
+    return Err(Bootstrap(Unavailable))
+  }
   guard control.scope is Some(scope) &&
     (!control.closing || cleanup) &&
     !control.closed &&
@@ -475,7 +521,7 @@ fn[T] NativeHostBootstrap::with_backed_read_bookkeeping(
   }
   control.bookkeeping_pending = true
   if control.cohort_finished {
-    let maximum = root_control_basis_maximum_ffi(self.backing)
+    let maximum = (operations.basis_maximum)(backing)
     match
       self.extend_root_control(
         original,

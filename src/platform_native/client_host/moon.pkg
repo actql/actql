@@ -1,4 +1,4 @@
-supported_targets = "native"
+supported_targets = "native+js"
 
 import {
   "actql/actql/capacity_arithmetic" @arithmetic,
@@ -83,5 +83,13 @@ options(
     "local_adoption_binding_roots_native.mbt": [ "native" ],
     "local_journal_capture_roots_native.mbt": [ "native" ],
     "local_packaged_component_native.mbt": [ "native" ],
+    "local_packaged_component_js.mbt": [ "js" ],
+    "local_journal_legacy_receiver_native.mbt": [ "native" ],
+    "local_journal_legacy_receiver_js.mbt": [ "js" ],
+    "local_store_operation_bridge_native.mbt": [ "native" ],
+    "submission_name_inventory_native.mbt": [ "native" ],
+    "submission_name_inventory_js.mbt": [ "js" ],
+    "native_timings_native.mbt": [ "native" ],
+    "native_timings_js.mbt": [ "js" ],
   },
 )

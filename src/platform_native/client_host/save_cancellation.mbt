@@ -1,7 +1,4 @@
 ///|
-extern "C" fn native_save_header_race_barrier() -> Unit = "actql_native_save_header_race_barrier"
-
-///|
 /// Sample a fresh revision of the exact Run row during an admitted save.
 /// Only a changed revision requires reading and verifying the accepted head.
 fn NativeLocalStoreOperation::observe_save_cancellation(

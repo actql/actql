@@ -1,52 +1,82 @@
 ///|
-// Diagnostics remain separate from currentness, physical return and durable
-// acknowledgment. Counts describe these selected Native call sites only.
-extern "C" fn native_timing_begin(tag : Int32) -> Unit = "actql_native_timing_begin"
+// Optional diagnostics only. The absence of a recorder does not supply any
+// observation or participate in a currentness or durability decision.
+priv struct HostTimingObserver {
+  begin : (Int32) -> Unit
+  end : (Int32) -> Unit
+  count : (Int32) -> Unit
+  amount : (Int32, Int64) -> Unit
+  acceptance_enabled : () -> Bool
+  acceptance_identity : (Int32, Int32, String) -> Unit
+  acceptance_incomplete : () -> Unit
+  counter : (Int32) -> Int64
+  file_capacity : (@resources.Ledger, Int32, Int32, Int64, Int64, Int64, Int64) -> Unit
+  file_work : (Int32) -> Unit
+  file_compute_enabled : () -> Bool
+  model_dependency_failure : (Int32, Int32) -> Unit
+  model_confirmation : (Int32, String, Int32) -> Unit
+  save_header_barrier : () -> Unit
+}
 
 ///|
-extern "C" fn native_timing_end(tag : Int32) -> Unit = "actql_native_timing_end"
+fn native_timing_begin(tag : Int32) -> Unit {
+  if host_timing_observer is Some(observer) {
+    (observer.begin)(tag)
+  }
+}
 
 ///|
-extern "C" fn native_timing_count(tag : Int32) -> Unit = "actql_native_timing_count"
+fn native_timing_end(tag : Int32) -> Unit {
+  if host_timing_observer is Some(observer) {
+    (observer.end)(tag)
+  }
+}
 
 ///|
-extern "C" fn native_timing_amount(tag : Int32, amount : Int64) -> Unit = "actql_native_timing_amount"
+fn native_timing_count(tag : Int32) -> Unit {
+  if host_timing_observer is Some(observer) {
+    (observer.count)(tag)
+  }
+}
 
 ///|
-extern "C" fn native_acceptance_enabled() -> Bool = "actql_native_acceptance_enabled"
+fn native_timing_amount(tag : Int32, amount : Int64) -> Unit {
+  if host_timing_observer is Some(observer) {
+    (observer.amount)(tag, amount)
+  }
+}
 
 ///|
-#borrow(identity)
-extern "C" fn native_acceptance_identity_raw(
-  tag : Int32,
-  ordinal : Int32,
-  identity : String,
-  length : Int32,
-) -> Unit = "actql_native_acceptance_identity"
+fn native_acceptance_enabled() -> Bool {
+  host_timing_observer is Some(observer) && (observer.acceptance_enabled)()
+}
 
 ///|
-extern "C" fn native_acceptance_incomplete() -> Unit = "actql_native_acceptance_incomplete"
-
-///|
-// Borrow original CID DATA; the fixed C recorder validates and copies <=71
-// UTF16 units. No payload allocation, authority or cleanup ACK is introduced.
 fn native_acceptance_identity(
   tag : Int32,
   ordinal : Int32,
   identity : String,
 ) -> Unit {
-  native_acceptance_identity_raw(tag, ordinal, identity, identity.length())
+  if host_timing_observer is Some(observer) {
+    (observer.acceptance_identity)(tag, ordinal, identity)
+  }
 }
 
 ///|
-// Read-only diagnostic snapshot; -1 is unavailable, never zero work or current.
-extern "C" fn native_timing_counter_value(tag : Int32) -> Int64 = "actql_native_timing_counter_value"
+fn native_acceptance_incomplete() -> Unit {
+  if host_timing_observer is Some(observer) {
+    (observer.acceptance_incomplete)()
+  }
+}
 
 ///|
-// Lexical original File Work scope. This borrowed identity never leaves the
-// private recorder, never becomes a root, and is cleared by the caller defer.
-#borrow(ledger)
-extern "C" fn native_file_capacity_observation(
+fn native_timing_counter_value(tag : Int32) -> Int64 {
+  guard host_timing_observer is Some(observer) else { return -1L }
+  (observer.counter)(tag)
+}
+
+///|
+fn native_file_capacity_observation(
   ledger : @resources.Ledger,
   kind : Int32,
   serial : Int32,
@@ -54,15 +84,25 @@ extern "C" fn native_file_capacity_observation(
   capacity : Int64,
   limit : Int64,
   reserved : Int64,
-) -> Unit = "actql_resource_capacity_observation"
+) -> Unit {
+  if host_timing_observer is Some(observer) {
+    (observer.file_capacity)(
+      ledger, kind, serial, requested, capacity, limit, reserved,
+    )
+  }
+}
 
 ///|
-// Installed acceptance synchronization for the actual Work and bridge.
-// No condition or ACK from this recorder participates in the decision.
-extern "C" fn native_file_work_observe(stage : Int32) -> Unit = "actql_native_file_work_observe"
+fn native_file_work_observe(stage : Int32) -> Unit {
+  if host_timing_observer is Some(observer) {
+    (observer.file_work)(stage)
+  }
+}
 
 ///|
-extern "C" fn native_file_compute_observation_enabled() -> Bool = "actql_native_file_compute_observation_enabled"
+fn native_file_compute_observation_enabled() -> Bool {
+  host_timing_observer is Some(observer) && (observer.file_compute_enabled)()
+}
 
 ///|
 fn observe_whole_file_compute() -> Unit {
@@ -72,4 +112,29 @@ fn observe_whole_file_compute() -> Unit {
 ///|
 fn observe_whole_set_compute() -> Unit {
   native_file_work_observe(2)
+}
+
+///|
+fn native_model_dependency_failure(stage : Int32, reason : Int32) -> Unit {
+  if host_timing_observer is Some(observer) {
+    (observer.model_dependency_failure)(stage, reason)
+  }
+}
+
+///|
+fn native_model_confirmation_observation(
+  kind : Int32,
+  wire : String,
+  length : Int32,
+) -> Unit {
+  if host_timing_observer is Some(observer) {
+    (observer.model_confirmation)(kind, wire, length)
+  }
+}
+
+///|
+fn native_save_header_race_barrier() -> Unit {
+  if host_timing_observer is Some(observer) {
+    (observer.save_header_barrier)()
+  }
 }

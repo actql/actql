@@ -110,7 +110,7 @@ test "process channel binding rejects foreign holder and endpoint identities bef
     )
     is Err(Process(@executor.NotHeld)),
   )
-  assert_true(value.domain.worker_transport.process_region is None)
+  assert_true(value.domain.worker_transport.unwrap().process_region is None)
   assert_true(
     value.host.bind_prepared_process_channel_region(
       value.original,
@@ -121,7 +121,7 @@ test "process channel binding rejects foreign holder and endpoint identities bef
     )
     is Err(Domain(Bootstrap(Physical(-1)))),
   )
-  assert_true(value.domain.worker_transport.process_region is None)
+  assert_true(value.domain.worker_transport.unwrap().process_region is None)
   assert_true(fixture.borrowed.require_current(fixture.holder) is Ok(_))
   foreign_borrow.return_transport(foreign).unwrap()
   assert_true(foreign.cleanup())
@@ -173,11 +173,11 @@ test "unstarted process channel keeps generic refusal and requires transport res
   assert_true(record.channel is None && record.transport is None)
   assert_true(
     fixture.channel.retired &&
-    value.domain.worker_transport.live_channel is None,
+    value.domain.worker_transport.unwrap().live_channel is None,
   )
   assert_true(
     value.domain.read_use is None &&
-    value.domain.worker_transport.process_region is None,
+    value.domain.worker_transport.unwrap().process_region is None,
   )
   assert_false(value.domain.closed)
   process_fixture_finish(value)
@@ -217,11 +217,11 @@ test "same process child and scoped stop precede channel metadata and original r
   assert_true(value.domain.closed && value.domain.view.closed)
   assert_true(
     value.domain.view.domain is None &&
-    value.domain.worker_transport.process_region is None,
+    value.domain.worker_transport.unwrap().process_region is None,
   )
   assert_true(
     fixture.channel.retired &&
-    value.domain.worker_transport.live_channel is None,
+    value.domain.worker_transport.unwrap().live_channel is None,
   )
   assert_true(value.domain.read_use is None)
   assert_false(value.loan.physical_returned)
@@ -246,7 +246,7 @@ test "failed same-channel descriptor capture retains original unstarted carrier 
     _ => fail("bad original capture did not retain its partial carrier")
   }
   assert_true(
-    value.domain.worker_transport.process_region is Some(original) &&
+    value.domain.worker_transport.unwrap().process_region is Some(original) &&
     physical_equal(original, record),
   )
   assert_false(record.retired || record.pin_closed)
@@ -259,7 +259,7 @@ test "failed same-channel descriptor capture retains original unstarted carrier 
   assert_true(record.channel is None && record.transport is None)
   assert_true(
     value.domain.read_use is None &&
-    value.domain.worker_transport.process_region is None,
+    value.domain.worker_transport.unwrap().process_region is None,
   )
   process_fixture_finish(value)
 }
@@ -281,7 +281,7 @@ test "process channel excludes a parent read-context attempt without replacing i
     )
     is Err(Domain(Bootstrap(ReadersPending))),
   )
-  assert_true(value.domain.worker_transport.process_region is None)
+  assert_true(value.domain.worker_transport.unwrap().process_region is None)
   assert_true(
     fixture.channel.ledger_frame is Some(original) &&
     physical_equal(original, fixture.frame),

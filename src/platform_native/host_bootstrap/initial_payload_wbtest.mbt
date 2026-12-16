@@ -38,14 +38,14 @@ test "accounting remainder does not promise absence of other physical allocation
   let host = test_host(original)
   // Independent fault counter: physical occupancy not represented by a
   // Bootstrap child. It must not be inferred zero from logical usage.
-  let occupied = allocate_ffi(host.backing, test_page_bytes_ffi())
+  let occupied = allocate_ffi(host.backing.unwrap(), test_page_bytes_ffi())
   assert_eq(extent_status_ffi(occupied), 0)
   let candidate = host.initial_payload_capacity(original).unwrap()
   assert_true(host.allocate(original, candidate) is Err(Physical(_)))
   assert_eq(host.children.length(), 1)
   assert_false(host.children[0].released)
   assert_true(host.initial_payload_capacity(original) is Err(AlreadyConsumed))
-  assert_eq(retire_ffi(host.backing, occupied), 0)
+  assert_eq(retire_ffi(host.backing.unwrap(), occupied), 0)
   host.try_close(original).unwrap()
   assert_true(host.children.is_empty() && host.closed)
 }

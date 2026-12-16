@@ -7,20 +7,24 @@ priv struct NativeBackedWorkerTransport[T, C] {
 }
 
 ///|
-fn[T, C] new_backed_worker_transport() -> NativeBackedWorkerTransport[T, C] {
-  { process_region: None, live_channel: None, live_channel_attempted: false, }
+fn[T, C] new_backed_worker_transport() -> NativeBackedWorkerTransport[T, C]? {
+  Some({
+    process_region: None,
+    live_channel: None,
+    live_channel_attempted: false,
+  })
 }
 
 ///|
 fn[T, C] worker_transport_has_process_region(
-  transport : NativeBackedWorkerTransport[T, C],
+  transport : NativeBackedWorkerTransport[T, C]?,
 ) -> Bool {
-  transport.process_region is Some(_)
+  transport is Some(selected) && selected.process_region is Some(_)
 }
 
 ///|
 fn[T, C] worker_transport_has_live_channel(
-  transport : NativeBackedWorkerTransport[T, C],
+  transport : NativeBackedWorkerTransport[T, C]?,
 ) -> Bool {
-  transport.live_channel is Some(_)
+  transport is Some(selected) && selected.live_channel is Some(_)
 }

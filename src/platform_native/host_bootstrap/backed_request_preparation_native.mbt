@@ -35,7 +35,7 @@ pub fn[T, C, I] NativeHostBootstrap::prepare_backed_request_live_child(
 ] {
   // This record outlives the child allocator. Refuse before its one-shot
   // acquisition latch or any control can be allocated inside that child.
-  if request_control_scope_ffi(self.backing, domain.physical) != 1 {
+  if !self.request_control_scope_clear(domain) {
     return Err(Bootstrap(ReadersPending))
   }
   match self.require_backed_read_context_current(original, domain, child) {
@@ -74,7 +74,7 @@ pub fn[T, C, I] NativeHostBootstrap::prepare_backed_request_admission(
   if record.request_preparation is Some(_) {
     return Err(Domain(Bootstrap(AlreadyConsumed)))
   }
-  if request_control_scope_ffi(self.backing, record.domain.physical) != 1 {
+  if !self.request_control_scope_clear(record.domain) {
     return Err(Domain(Bootstrap(ReadersPending)))
   }
   let state : NativeBackedRequestPreparation[T, C, I] = {
@@ -296,7 +296,7 @@ fn[T, C, I] NativeHostBootstrap::close_backed_request_preparation_original(
     }
   }
   if !state.physical_retired {
-    if request_control_scope_ffi(self.backing, record.domain.physical) != 1 {
+    if !self.request_control_scope_clear(record.domain) {
       return Err(Domain(Bootstrap(ReadersPending)))
     }
     if state.report_required == Some(true) && state.frame is Some(frame) {
@@ -413,4 +413,18 @@ fn[T, C, I] NativeHostBootstrap::retire_refused_request_after_read_return(
   record.original = None
   record.retired = true
   Ok(())
+}
+
+///|
+// The selected native allocator must have the original parent Read scope
+// clear. With no allocator the original loan still identifies the owner.
+fn[T, C] NativeHostBootstrap::request_control_scope_clear(
+  self : NativeHostBootstrap[T],
+  domain : NativeBackedExecutionDomain[T, C],
+) -> Bool {
+  if (native_read_operations, self.backing, domain.physical)
+    is (Some(operations), Some(backing), Some(physical)) {
+    return (operations.request_control_scope)(backing, physical) == 1
+  }
+  physical_equal(domain.view.loan.region.owner, self)
 }

@@ -4,7 +4,7 @@ fn select_command_backing_port(
 ) -> CommandBackingPort? {
   match provided {
     Some(_) => provided
-    None => default_command_backing_port()
+    None => default_command_backing_port
   }
 }
 
@@ -13,10 +13,14 @@ fn select_command_backing_port(
 pub fn command_backing_control_scope_clear(
   physical_port? : CommandBackingPort,
 ) -> Bool {
-  guard select_command_backing_port(physical_port) is Some(port) else {
-    return false
+  let port = select_command_backing_port(physical_port)
+  match port {
+    None => true
+    Some(port) => {
+      guard native_backing_operations is Some(operations) else { return false }
+      (operations.control_clear)(port) == 1
+    }
   }
-  command_backing_control_scope_clear_ffi(port) == 1
 }
 
 ///|
@@ -25,10 +29,11 @@ pub fn command_backing_control_necessary_bytes(
   bytes : Int64,
   physical_port? : CommandBackingPort,
 ) -> Int64? {
-  guard select_command_backing_port(physical_port) is Some(port) else {
+  let port = select_command_backing_port(physical_port)
+  guard port is Some(port) && native_backing_operations is Some(operations) else {
     return None
   }
-  let control = command_backing_control_necessary_bytes_ffi(port, bytes)
+  let control = (operations.control_necessary_bytes)(port, bytes)
   if control > 0L {
     Some(control)
   } else {
@@ -56,7 +61,7 @@ struct NativeInstalledArenaSupplier[T] {
   original : T
   source : String
   recipe : Bytes
-  physical_port : CommandBackingPort
+  physical_port : CommandBackingPort?
   generation : Int64
   bytes : Int64
   limits : @resources.LedgerLimits
@@ -92,7 +97,8 @@ pub fn[T] prepare_installed_arena_supplier(
     control_envelope_bytes <= 0L {
     return Err(Unavailable)
   }
-  guard select_command_backing_port(physical_port) is Some(physical_port) else {
+  let physical_port = select_command_backing_port(physical_port)
+  if physical_port is Some(_) && native_backing_operations is None {
     return Err(Unavailable)
   }
   Ok({
@@ -116,7 +122,7 @@ struct NativeHostBootstrap[T] {
   capacity : @resources.SharedCapacity
   mut journal_shared_wal : @resources.CapacityReservation?
   mut journal_shared_wal_selected : Bool
-  backing : Backing
+  backing : Backing?
   mut control : @resources.SharedAllocation?
   mut root_control : NativeRootControl[T]?
   children : Array[NativeBootstrapAllocation[T]]
@@ -132,7 +138,9 @@ struct NativeHostBootstrap[T] {
 pub fn[T] NativeHostBootstrap::physical_control_scope_clear(
   self : NativeHostBootstrap[T],
 ) -> Bool {
-  command_backing_control_scope_clear(physical_port=self.supplier.physical_port)
+  command_backing_control_scope_clear(
+    physical_port?=self.supplier.physical_port,
+  )
 }
 
 ///|
@@ -141,7 +149,8 @@ pub fn[T] NativeHostBootstrap::physical_copy_buffer_extent(
   self : NativeHostBootstrap[T],
   bytes : Int64,
 ) -> Int64? {
-  let header = command_copy_buffer_header_bytes_ffi(self.supplier.physical_port)
+  guard self.backing is Some(_) else { return None }
+  let header = @resources.managed_byte_buffer_placement(0L)
   if bytes <= 0L || header <= 0L || bytes >= 9223372036854775807L - header {
     return None
   }
@@ -174,7 +183,7 @@ pub fn[T] NativeInstalledArenaSupplier::acquire_fd(
   original : T,
   fd : Int32,
 ) -> Result[NativeBootstrapAcquisition[T], NativeBootstrapIssue] {
-  if fd < 0 {
+  if fd < 0 || self.physical_port is None {
     return Err(Unavailable)
   }
   self.acquire_original(original, Some(fd))
@@ -221,17 +230,23 @@ fn[T] NativeInstalledArenaSupplier::acquire_original(
     }
     Ok(value) => value
   }
-  let backing = match fd {
-    None =>
-      acquire_ffi(self.physical_port, self.bytes, self.generation, self.recipe)
-    Some(fd) =>
-      acquire_fd_ffi(
-        self.physical_port,
-        fd,
-        self.bytes,
-        self.generation,
-        self.recipe,
-      )
+  let backing = match self.physical_port {
+    None => None
+    Some(port) =>
+      native_backing_operations.map(operations => {
+        match fd {
+          None =>
+            (operations.acquire)(port, self.bytes, self.generation, self.recipe)
+          Some(fd) =>
+            (operations.acquire_fd)(
+              port,
+              fd,
+              self.bytes,
+              self.generation,
+              self.recipe,
+            )
+        }
+      })
   }
   let host : NativeHostBootstrap[T] = {
     supplier: self,
@@ -249,11 +264,18 @@ fn[T] NativeInstalledArenaSupplier::acquire_original(
     physical_closed: false,
     closed: false,
   }
-  let status = status_ffi(backing)
-  if status != 0 {
-    return Ok(Pending(host, Physical(status)))
+  let control_bytes = if (native_backing_operations, backing)
+    is (Some(operations), Some(backing)) {
+    let status = (operations.status)(backing)
+    if status != 0 {
+      return Ok(Pending(host, Physical(status)))
+    }
+    (operations.control_bytes)(backing)
+  } else {
+    // A parent borrow still pins the logical capacity in managed memory.
+    // It has no additional native allocator control bytes.
+    0L
   }
-  let control_bytes = control_bytes_ffi(backing)
   match @resources.allocate_shared_capacity(capacity, control_bytes) {
     Err(issue) => Ok(Pending(host, Resource(issue)))
     Ok(control) => {
@@ -319,12 +341,18 @@ pub fn[T] NativeHostBootstrap::claim(
   if self.claimed {
     return Err(AlreadyConsumed)
   }
-  if status_ffi(self.backing) != 0 || self.control is None {
+  if self.control is None {
     return Err(Unavailable)
   }
-  let status = claim_ffi(self.backing, generation, recipe)
-  if status != 0 {
-    return Err(Physical(status))
+  if (native_backing_operations, self.backing)
+    is (Some(operations), Some(backing)) {
+    if (operations.status)(backing) != 0 {
+      return Err(Unavailable)
+    }
+    let status = (operations.claim)(backing, generation, recipe)
+    if status != 0 {
+      return Err(Physical(status))
+    }
   }
   self.claimed = true
   Ok(())
@@ -334,7 +362,7 @@ pub fn[T] NativeHostBootstrap::claim(
 struct NativeBootstrapAllocation[T] {
   owner : NativeHostBootstrap[T]
   allocation : @resources.SharedAllocation
-  extent : Extent
+  extent : Extent?
   mut physical_retired : Bool
   mut released : Bool
 }
@@ -381,7 +409,12 @@ fn[T] NativeHostBootstrap::allocate_original(
   if self.children.length() >= self.supplier.limits.attempts {
     return Err(Unavailable)
   }
-  let rounded = rounded_bytes_ffi(self.backing, bytes)
+  let rounded = if (native_backing_operations, self.backing)
+    is (Some(operations), Some(backing)) {
+    (operations.round_bytes)(backing, bytes)
+  } else {
+    bytes
+  }
   if rounded <= 0L {
     return Err(Unavailable)
   }
@@ -390,10 +423,17 @@ fn[T] NativeHostBootstrap::allocate_original(
     Err(issue) => return Err(Resource(issue))
     Ok(value) => value
   }
-  let extent = if domain_storage {
-    allocate_in_process_domain_ffi(self.backing, rounded)
+  let extent = if (native_backing_operations, self.backing)
+    is (Some(operations), Some(backing)) {
+    Some(
+      if domain_storage {
+        (operations.allocate_domain)(backing, rounded)
+      } else {
+        (operations.allocate)(backing, rounded)
+      },
+    )
   } else {
-    allocate_ffi(self.backing, rounded)
+    None
   }
   let child : NativeBootstrapAllocation[T] = {
     owner: self,
@@ -403,9 +443,11 @@ fn[T] NativeHostBootstrap::allocate_original(
     released: false,
   }
   self.children.push(child)
-  let status = extent_status_ffi(extent)
-  if status != 0 {
-    return Err(Physical(status))
+  if (native_backing_operations, extent) is (Some(operations), Some(extent)) {
+    let status = (operations.extent_status)(extent)
+    if status != 0 {
+      return Err(Physical(status))
+    }
   }
   Ok(child)
 }
@@ -440,9 +482,12 @@ pub fn[T] NativeHostBootstrap::retire(
     return Err(ReadersPending)
   }
   if !child.physical_retired {
-    let status = retire_ffi(self.backing, child.extent)
-    if status != 0 {
-      return Err(Physical(status))
+    if (native_backing_operations, self.backing, child.extent)
+      is (Some(operations), Some(backing), Some(extent)) {
+      let status = (operations.retire)(backing, extent)
+      if status != 0 {
+        return Err(Physical(status))
+      }
     }
     child.physical_retired = true
   }
@@ -511,9 +556,12 @@ pub fn[T] NativeHostBootstrap::enter_borrow_scope(
   if borrow.scopes == 9223372036854775807L {
     return Err(Unavailable)
   }
-  let status = enter_scope_ffi(self.backing)
-  if status != 0 {
-    return Err(Physical(status))
+  if (native_backing_operations, self.backing)
+    is (Some(operations), Some(backing)) {
+    let status = (operations.enter)(backing)
+    if status != 0 {
+      return Err(Physical(status))
+    }
   }
   borrow.scopes = borrow.scopes + 1L
   Ok(())
@@ -534,9 +582,12 @@ pub fn[T] NativeHostBootstrap::leave_borrow_scope(
   if borrow.returned || borrow.scopes == 0L {
     return Err(AlreadyConsumed)
   }
-  let status = leave_scope_ffi(self.backing)
-  if status != 0 {
-    return Err(Physical(status))
+  if (native_backing_operations, self.backing)
+    is (Some(operations), Some(backing)) {
+    let status = (operations.leave)(backing)
+    if status != 0 {
+      return Err(Physical(status))
+    }
   }
   borrow.scopes = borrow.scopes - 1L
   Ok(())
@@ -688,9 +739,12 @@ pub fn[T] NativeHostBootstrap::try_close(
     Ok(_) => ()
   }
   if !self.physical_closed {
-    let status = close_ffi(self.backing)
-    if status != 0 {
-      return Err(Physical(status))
+    if (native_backing_operations, self.backing)
+      is (Some(operations), Some(backing)) {
+      let status = (operations.close)(backing)
+      if status != 0 {
+        return Err(Physical(status))
+      }
     }
     self.physical_closed = true
   }
@@ -787,7 +841,12 @@ pub fn[T] NativeHostBootstrap::initial_payload_capacity(
     return Err(AlreadyConsumed)
   }
   guard self.control is Some(control) else { return Err(Unavailable) }
-  let actual = control_bytes_ffi(self.backing)
+  let actual = if (native_backing_operations, self.backing)
+    is (Some(operations), Some(backing)) {
+    (operations.control_bytes)(backing)
+  } else {
+    0L
+  }
   let allocation = @resources.shared_allocation_usage(control)
   let control_bytes = match self.root_control {
     None => 0L
@@ -810,8 +869,12 @@ pub fn[T] NativeHostBootstrap::initial_payload_capacity(
   // another allocation nor a child grant; its actual acquisition still checks
   // capacity and the C supplier. Other consumers may cause a later refusal.
   let next_control = if self.root_control is Some(_) {
-    let maximum = root_control_basis_maximum_ffi(self.backing)
-    let bytes = root_control_quote_ffi(self.backing, maximum, 64L, 0)
+    guard (native_root_control_operations, self.backing)
+      is (Some(operations), Some(backing)) else {
+      return Err(Unavailable)
+    }
+    let maximum = (operations.basis_maximum)(backing)
+    let bytes = (operations.quote)(backing, maximum, 64L, 0)
     if bytes <= 0L {
       return Err(Unavailable)
     }
@@ -825,7 +888,7 @@ pub fn[T] NativeHostBootstrap::initial_payload_capacity(
   let committed = actual + control_bytes
   let payload_boundary = committed + next_control
   let usage = self.capacity_usage()
-  if actual <= 0L ||
+  if (self.backing is Some(_) && actual <= 0L) ||
     allocation.bytes != actual ||
     allocation.retiring ||
     allocation.released ||

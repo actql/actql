@@ -23,11 +23,13 @@ pub fn[T] NativeHostBootstrap::observe_extent_work(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if borrow.scopes <= 0L {
+  guard borrow.scopes > 0L &&
+    self.backing is Some(backing) &&
+    native_backing_operations is Some(operations) else {
     return Err(Unavailable)
   }
   let values = FixedArray::make(5, 0L)
-  let code = extent_work_ffi(self.backing, values, 5)
+  let code = (operations.extent_work)(backing, values, 5)
   if code != 0 {
     return Err(Physical(code))
   }

@@ -59,21 +59,12 @@ fn[T] NativeLocalJournalOriginalResources::query_while_read(
 }
 
 ///|
-#borrow(database, receiver)
-extern "C" fn legacy_journal_database_matches_store_receiver_ffi(
-  database : @sqlite.LegacyDatabase,
-  receiver : NativeLocalStoreOperationReceiver,
-) -> Bool = "actql_native_sqlite_database_matches_store_receiver"
-
-///|
 fn journal_database_matches_store_receiver_ffi(
   database : @sqlite.Database,
   receiver : NativeLocalStoreOperationReceiver,
 ) -> Bool {
-  legacy_journal_database_matches_store_receiver_ffi(
-    database.legacy_fixture_database(),
-    receiver,
-  )
+  legacy_journal_receiver_matches is Some(matches) &&
+  matches(database, receiver)
 }
 
 ///|

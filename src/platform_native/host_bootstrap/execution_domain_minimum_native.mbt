@@ -8,11 +8,12 @@ pub fn execution_domain_necessary_bytes(
   payload_bytes : Int64,
   physical_port? : CommandBackingPort,
 ) -> Int64 {
-  guard select_command_backing_port(physical_port) is Some(port) else {
+  let port = select_command_backing_port(physical_port)
+  guard port is Some(port) && native_backing_operations is Some(operations) else {
     return -1L
   }
-  let page = execution_domain_page_bytes_ffi(port)
-  let context = read_context_layout_bytes_ffi(port)
+  let page = (operations.page_bytes)(port)
+  let context = (operations.read_context_bytes)(port)
   guard page > 0L &&
     context > 0L &&
     payload_bytes > 0L &&

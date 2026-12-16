@@ -1,45 +1,35 @@
 ///|
-// Private physical ports borrow the SAME opaque SQLite holder. No raw pointer,
-// JSON database identity, permission or independent SQLite library is issued.
-#borrow(database)
-extern "C" fn legacy_submission_name_install_ffi(
-  database : @sqlite.LegacyDatabase,
-) -> Bool = "actql_native_client_submission_name_install"
-
-///|
-fn submission_name_install_ffi(database : @sqlite.Database) -> Bool {
-  if database.uses_pinned_local_journal() {
-    return false
-  }
-  legacy_submission_name_install_ffi(database.legacy_fixture_database())
+priv struct LegacySubmittedNameCatalog {
+  install : (@sqlite.Database) -> Bool
+  schema : (@sqlite.Database) -> Int32
+  census : (@sqlite.Database) -> Int64
 }
 
 ///|
-#borrow(database)
-extern "C" fn legacy_submission_name_schema_ffi(
-  database : @sqlite.LegacyDatabase,
-) -> Int32 = "actql_native_client_submission_name_schema"
+fn submission_name_install_ffi(database : @sqlite.Database) -> Bool {
+  guard !database.uses_pinned_local_journal() &&
+    legacy_submitted_name_catalog is Some(catalog) else {
+    return false
+  }
+  (catalog.install)(database)
+}
 
 ///|
 fn submission_name_schema_ffi(database : @sqlite.Database) -> Int32 {
   if database.pinned_submitted_name_schema() is Some(observed) {
     return observed.unwrap_or(-1)
   }
-  legacy_submission_name_schema_ffi(database.legacy_fixture_database())
+  guard legacy_submitted_name_catalog is Some(catalog) else { return -1 }
+  (catalog.schema)(database)
 }
-
-///|
-#borrow(database)
-extern "C" fn legacy_submission_name_census_ffi(
-  database : @sqlite.LegacyDatabase,
-) -> Int64 = "actql_native_client_submission_name_census"
 
 ///|
 fn submission_name_census_ffi(database : @sqlite.Database) -> Int64 {
   if database.pinned_submitted_name_census() is Some(observed) {
     return observed.unwrap_or(-1L)
   }
-  legacy_submission_name_census_ffi(database.legacy_fixture_database())
+  guard legacy_submitted_name_catalog is Some(catalog) else { return -1L }
+  (catalog.census)(database)
 }
 
 ///|

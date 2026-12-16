@@ -34,18 +34,21 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_cleanup(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if !domain.read_attempted || domain.read_retired {
+  guard domain.read_attempted &&
+    !domain.read_retired &&
+    domain.physical is Some(physical) &&
+    native_domain_operations is Some(operations) else {
     return Err(Bootstrap(Unavailable))
   }
   if !self.physical_control_scope_clear() {
     return Err(Bootstrap(ReadersPending))
   }
-  let thread = cleanup_observation_thread_ffi(domain.physical)
+  let thread = (operations.cleanup_thread)(physical)
   if thread != 0 {
     return Err(Bootstrap(Physical(thread)))
   }
   let values = FixedArray::make(16, 0L)
-  let code = read_cleanup_snapshot_ffi(domain.physical, values, 16)
+  let code = (operations.cleanup_snapshot)(physical, values, 16)
   if code != 0 {
     return Err(Bootstrap(Physical(code)))
   }

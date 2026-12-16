@@ -26,6 +26,9 @@ pub fn[T, C] NativeHostBootstrap::original_backed_read_scope_matches(
     domain.read_use is None {
     return false
   }
-  read_context_cleanup_scope_ffi(domain.physical) ==
-  (if entered { 1 } else { 0 })
+  match domain.observe_original_read_placement(true) {
+    Ok(@resources.RetainedReadEntered) => entered
+    Ok(@resources.RetainedReadUnentered) => !entered
+    Err(_) => false
+  }
 }
