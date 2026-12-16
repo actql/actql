@@ -12,9 +12,12 @@ import {admitNativeArtifact} from './native-cli-release.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {platformKey} from '../packages/native-cli/bin/actql.mjs';
+import {admitInstalledLocalRuntime, readLocalRuntimeMember} from '../packages/native-cli/lib/local-runtime.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
 import {inspectNativeLocalJournal, assertNativeLocalJournalUnchanged} from './native-local-journal-observation.mjs';
 import {stopNativePublicationAtCommit} from './native-save-cancellation-scenario.mjs';
+import {nativeFiniteRunPolicyFixture, nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
+import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 
 import type {DuckDBInstance as DuckDbConstructor} from '@duckdb/node-api';
 import type {WireDeliveryAttempt, WireDeliveryRecord, WireHostReleaseReceipt} from '../packages/client-wire/publication.generated.js';
@@ -24,14 +27,17 @@ type JsonObject = Record<string, JsonValue>;
 type PublishedContract = {kind: string; cid: string; body: JsonObject};
 type Environment = JsonObject & {evidence_bundle_cid: string; contract_registry: PublishedContract[];
   connector_catalogs: {connector_id: string; contracts: PublishedContract[]}[];
+  connector_capabilities: (JsonObject & {source_ref: string; capability_contract_cids: string[]})[];
   schema_snapshots: {source_data_policy_cid: string}[]};
 type Expected = {rows: JsonObject[]; columns: string[]; schema: JsonObject; resultName: string;
   fixtureRows: {id: number; amount: number | null}[]};
-type SourceFixture = {native: {source: {source_ref: string; duckdb_library?: string;
+type SourceFixture = {native: {source: {source_ref: string; duckdb_library?: string; contracts: Record<string, string>;
   ledger: {retained_bytes: number; execution_bytes: number}}}};
-type RunFixture = {native: {run: {retention_policy_wire: string; result_payload_bytes: number}}};
+type RunFixture = {native: {run: {retention_policy_wire: string; result_payload_bytes: number;
+  store_name: string; store_authority_cid: string; source_free?: Record<string, string>}}};
 type ReadFixture = {native: {result_read: {data_policy_cids: string[]; result_names: string[];
-  formats: string[]; sink: string; max_bytes: number; max_uses: number}}};
+  formats: string[]; sink: string; max_bytes: number; max_uses: number; expires_at?: string;
+  run_policy_profile_cid?: string; run_file?: string; retention_file?: string; store_file?: string}}};
 type ArtifactInputs = {artifactDirectory: string; sourceSha: string; duckdbPackage: string;
   sqliteLibrary: string; cryptoLibrary: string; duckdbLibrary: string; multipleResults?: boolean};
 type ExpectedResult = Pick<Expected, 'rows' | 'columns' | 'schema' | 'resultName'> & {unordered?: boolean};
@@ -117,9 +123,68 @@ export async function inspectNativeLocalSourceFixture(multipleResults = false) {
     inputs: names.map((name, index) => ({name, bytes: bytes[index].length, sha256: hash(bytes[index])}))};
 }
 
-const permission = (entry_id: string, resource: string, operation: string) => ({entry_id, outcome: 'allow',
+const permission = (entry_id: string, resource: string, operation: string | readonly string[]) => ({entry_id, outcome: 'allow',
   principal: {any_of: ['operator']}, connection: {any_of: ['cli']},
-  resource: {any_of: [resource]}, operation: {any_of: [operation]}, exclusions: []});
+  resource: {any_of: [resource]}, operation: {any_of: typeof operation === 'string' ? [operation] : operation}, exclusions: []});
+
+export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root, managed, run, read, source, configured}: {
+  artifactDirectory: string; artifact: Awaited<ReturnType<typeof admitNativeArtifact>>;
+  root: string; managed: string; run: RunFixture; read: ReadFixture; source: SourceFixture; configured: Environment;
+}) {
+  const metadata = artifact.localRuntime;
+  assert(metadata, 'Ordinary Native Local run requires the selected runtime originals');
+  const {sourceSha, platform} = artifact;
+  const runtime = admitInstalledLocalRuntime({root: artifactDirectory,
+    expected: {sourceSha, platform, localRuntimeSha256: metadata.sha256}, metadata});
+  const asset = (role: string) => {
+    const selected = runtime.assets.find(member => member.role === role);
+    assert(selected, role);
+    return readLocalRuntimeMember(artifactDirectory, selected, 65536).toString('utf8');
+  };
+  const library = (role: string) => {
+    const selected = runtime.libraries.find(member => member.role === role);
+    assert(selected, role);
+    return join(artifactDirectory, selected.path);
+  };
+  const installed = verifyNativeLocalCheckEnvironmentOriginal(Buffer.from(asset('environment')));
+  const {evidence_bundle_cid: _, ...originalEnvironment} = installed;
+  const catalog = configured.connector_catalogs.find(value => value.connector_id === 'crm/main');
+  assert(catalog, 'Use the checked catalog for the installed Source');
+  const sourceInstallation = source.native.source;
+  const twoReceipt = JSON.parse(await readFile(join(repository, 'spec/contracts/actql-query-two-receipt.json'), 'utf8'));
+  Object.assign(sourceInstallation.contracts, {query: asset('query'), evidence: asset('query-evidence'),
+    two_receipt: canonicalText(twoReceipt)});
+  const capabilities = configured.connector_capabilities.map(capability => capability.source_ref === sourceInstallation.source_ref
+    ? {...capability, capability_contract_cids: [nativeFixtureContractCid(twoReceipt)]}
+    : capability);
+  const environment = {...originalEnvironment,
+    connector_catalogs: [...installed.connector_catalogs, catalog],
+    connector_capabilities: [...installed.connector_capabilities, ...capabilities],
+    contract_registry: [...installed.contract_registry, ...configured.contract_registry],
+    schema_snapshots: [...installed.schema_snapshots, ...configured.schema_snapshots],
+    source_views: configured.source_views};
+  const environmentCid = nativeFixtureContractCid(environment);
+  await writeFile(join(root, 'source-environment.json'), canonicalText({...environment, evidence_bundle_cid: environmentCid}));
+  const definition = run.native.run;
+  const resultPolicy = asset('result-policy');
+  const policyCid = nativeFixtureContractCid(JSON.parse(resultPolicy));
+  const {dependencies, profile, retainedPolicy} = nativeFiniteRunPolicyFixture(policyCid);
+  const store = JSON.stringify({version: 'actql-local-store-owner/0.1',
+    root: join(managed, definition.store_name), principalId: 'operator'});
+  definition.store_authority_cid = `sha256:${hash(store)}`;
+  definition.retention_policy_wire = canonicalText(retainedPolicy);
+  definition.source_free = {registry: asset('registry'), values: asset('values'), fragment: asset('fragment'),
+    ordered: asset('ordered'), result_policy_cid: policyCid, result_policy_wire: resultPolicy};
+  const selection = read.native.result_read;
+  delete selection.expires_at;
+  Object.assign(selection, {run_policy_profile_cid: nativeFixtureContractCid(profile), run_file: 'run-installation.json',
+    retention_file: 'retention.json', store_file: 'store.json'});
+  const files = {'profile.json': canonicalText(profile), 'retention.json': canonicalText(dependencies), 'store.json': store};
+  for (const [name, wire] of Object.entries(files)) await writeFile(join(root, name), wire);
+  await copyFile(join(artifactDirectory, metadata.path), join(root, 'runtime.json'));
+  return {files: [...Object.keys(files), 'runtime.json'], environmentCid, sqlite: library('sqlite'), crypto: library('crypto'),
+    runtime: JSON.stringify({root: artifactDirectory, sourceSha, platform, manifestSha256: metadata.sha256})};
+}
 
 // Read-only diagnostics of the existing journal, after each Native process has
 // exited. These records do not replace public lookup or grant/Store admission.
@@ -173,21 +238,24 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
   const selected = await inspectNativeLocalSourceFixture(multipleResults);
   const scratch = await createOwnedScratch({parent: '/private/tmp', prefix: 'actql-native-local-source-result-',
     label: 'Native CLI original Source/Result processes', digests: () => ['acceptance.json']});
-  const root = scratch.path, managed = join(root, 'managed');
+  const root = scratch.path;
+  const managed = multipleResults ? root : join(root, 'managed');
   const commands: Invocation[] = [], checks: string[] = [];
   const record: AcceptanceRecord = {sourceSha, artifact, artifactManifestSha256: hash(await readFile(join(artifactDirectory, 'artifact.json'))),
     inputs: selected.inputs, commands, checks, acceptance: false,
     scope: 'Native CLI artifact and original terminal cancellation lookup; no npm install, Effect, in-flight stop or full-holder release claim'};
-  const hostJournal = join(root, 'host', 'client.sqlite3');
+  const stateName = multipleResults ? localSqliteFormat.storeLocation.stateDirectory : 'host';
+  const hostJournal = join(root, stateName, localSqliteFormat.storeLocation.journalDatabaseFile);
   const snapshot = () => inspectNativeLocalJournal(hostJournal);
   const resultDirectory = join(managed, 'results');
   const resultNames = selected.expectedResults.map(expected => expected.resultName);
   const localArgs = (args: readonly string[]) =>
     ['--mode', 'local', '--config-root', root, '--config-file', 'actql.config.json', ...args];
+  const environment: NodeJS.ProcessEnv = {...process.env, PATH: ''};
   const invoke = (args: readonly string[]): Result => {
     const command = [executable, ...localArgs(args)];
     const result = spawnSync(command[0], command.slice(1), {cwd: root,
-      env: {...process.env, PATH: ''}, encoding: 'utf8', timeout: 15000, maxBuffer: 1048576});
+      env: environment, encoding: 'utf8', timeout: 15000, maxBuffer: 1048576});
     const observation = {command, pid: result.pid ?? null, status: result.status, signal: result.signal,
       error: result.error?.message ?? null, stdout: result.stdout, stderr: result.stderr, exitObservedAbsent: false};
     commands.push(observation);
@@ -209,32 +277,49 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     '--purpose', 'inspection', '--attempt-id', attempt];
   const lookup = () => success<Run>(invoke(['lookup-submission', '--submission-ref-file', 'original-submission.json']));
   try {
-    await mkdir(managed, {mode: 0o700});
-    for (const name of [selected.programName, 'source-environment.json', 'run-installation.json']) {
+    await mkdir(multipleResults ? resultDirectory : managed, {mode: 0o700});
+    for (const name of [selected.programName, 'source-environment.json']) {
       await copyFile(join(fixtures, name), join(root, name));
     }
+    const runInstallation = structuredClone(selected.runOriginal);
     const readInstallation = structuredClone(selected.readOriginal);
-    readInstallation.native.result_read.result_names = resultNames;
-    await writeFile(join(root, 'read-installation.json'), JSON.stringify(readInstallation));
     const installation = structuredClone(selected.sourceOriginal);
+    readInstallation.native.result_read.result_names = resultNames;
+    const finite = multipleResults
+      ? await writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root, managed, run: runInstallation,
+        read: readInstallation, source: installation, configured: selected.environment})
+      : undefined;
+    if (finite) {
+      environment.ACTQL_NATIVE_LOCAL_RUNTIME = finite.runtime;
+      await writeFile(join(root, 'run-installation.json'), canonicalText(runInstallation));
+    } else {
+      await copyFile(join(fixtures, 'run-installation.json'), join(root, 'run-installation.json'));
+    }
+    await writeFile(join(root, 'read-installation.json'), JSON.stringify(readInstallation));
     installation.native.source.duckdb_library = duckdbLibrary;
     await writeFile(join(root, 'source-installation.json'), JSON.stringify(installation) + '\r\n');
+    const accountEntries = [permission('submit', 'run', finite ? ['publish', 'submit'] : 'submit'),
+      permission('run-read', 'run', 'read'), permission('cancel', 'run', 'cancel'),
+      ...resultNames.map((name, index) => permission(`result-read-${index}`, `result/${name}`, 'read')),
+      permission('source-read', installation.native.source.source_ref, 'read')];
     await writeFile(join(root, 'account.json'), JSON.stringify({version: 'actql-execution-account-config/0.1',
-      account_id: 'operator', entries: [permission('submit', 'run', 'submit'), permission('run-read', 'run', 'read'),
-        permission('cancel', 'run', 'cancel'),
-        ...resultNames.map((name, index) => permission(`result-read-${index}`, `result/${name}`, 'read')),
-        permission('source-read', installation.native.source.source_ref, 'read')]}));
+      account_id: 'operator', entries: finite ? accountEntries.toSorted((left, right) => left.entry_id.localeCompare(right.entry_id)) : accountEntries}));
+    const files = ['source-installation.json', 'run-installation.json', 'read-installation.json'];
+    const libraries = {sqliteLibrary: finite?.sqlite ?? sqliteLibrary, cryptoLibrary: finite?.crypto ?? cryptoLibrary};
     await writeFile(join(root, 'actql.config.json'), JSON.stringify({version: 'actql-config/0.1', account_config: 'account.json',
-      native: {check_environment: {file: 'source-environment.json', evidence_bundle_cid: selected.environment.evidence_bundle_cid},
-        local: {account_id: 'operator', principal: 'operator', connection: 'cli', state_parent: root, state_name: 'host',
-          managed_root: managed, sqlite_library: sqliteLibrary, signature_library: cryptoLibrary,
+      native: {check_environment: {file: 'source-environment.json',
+        evidence_bundle_cid: finite?.environmentCid ?? selected.environment.evidence_bundle_cid},
+        local: {account_id: 'operator', principal: 'operator', connection: 'cli', state_parent: root, state_name: stateName,
+          managed_root: managed, sqlite_library: libraries.sqliteLibrary, signature_library: libraries.cryptoLibrary,
           submission_ttl_ms: 60000, journal_record_limit: 8, journal_snapshot_bytes: 8388608,
-          installation_files: ['source-installation.json', 'run-installation.json', 'read-installation.json'],
+          installation_files: finite ? [...files, ...finite.files].sort() : files,
+          ...(finite ? {run_policy_profile_file: 'profile.json'} : {}),
           source_file: 'source-installation.json', run_file: 'run-installation.json', read_file: 'read-installation.json'}}}));
     // Node creates only synthetic fixture data. All Program operations below
     // execute in the selected Native artifact with no command available in PATH.
     const {DuckDBInstance}: {DuckDBInstance: typeof DuckDbConstructor} = createRequire(import.meta.url)(duckdbPackage);
-    const database = await DuckDBInstance.create(join(managed, 'records.duckdb'));
+    const database = await DuckDBInstance.create(join(managed, 'records.duckdb'),
+      multipleResults ? {storage_compatibility_version: 'v1.0.0'} : undefined);
     try {
       const connection = await database.connect();
       try {
@@ -245,7 +330,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
         }
       } finally { connection.closeSync(); }
     } finally { database.closeSync(); }
-    record.setup = {duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary,
+    record.setup = {duckdbPackage, ...libraries, duckdbLibrary,
       databaseSha256: hash(await readFile(join(managed, 'records.duckdb')))};
     const adoption = success<{adoptionCid: string}>(invoke(['adopt', '--json']));
     const connected = success<{adoptionCid: string}>(invoke(['connect', '--json']));
@@ -258,9 +343,8 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     let committedTerminal: string | undefined;
     let published: {kind: string; ref: JsonObject; resultNames: string[]} | undefined;
     if (multipleResults) {
-      const stopped = await stopNativePublicationAtCommit(executable, localArgs(executionArgs), root, {
-        ...process.env, PATH: '',
-      }, 15000, () => { committedTerminal = inspectCommittedSourceRun(hostJournal); });
+      const stopped = await stopNativePublicationAtCommit(executable, localArgs(executionArgs), root, environment,
+        15000, () => { committedTerminal = inspectCommittedSourceRun(hostJournal); });
       assert(stopped.pid !== undefined && stopped.pid > 0);
       assert.throws(() => process.kill(stopped.pid!, 0), {code: 'ESRCH'});
       commands.push({command: [executable, ...localArgs(executionArgs)], pid: stopped.pid,
