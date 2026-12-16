@@ -64,9 +64,8 @@ test('managed profile pins quantities, current evidence wire and query-time owne
   // runtime output. Dependency and owner checks explain the current law without
   // requiring any former commit or reconstructing a historical schema.
   for (const [name, expected, dependencyNames] of [
-    ['actql-query-acquisition', 'sha256:160f77d834848dcfe4249f6b204d915ce21275c78b7f7042edba8d0b4bd2156f', ['canonical_value_contract', 'consumer_capacity']],
-    ['actql-query-process-evidence', 'sha256:89c0591d1701b7d3de74749e555d02f9ccf43fe8abfb69fc6d904654a54161cf', ['query_acquisition']],
-    ['actql-query-two-receipt', 'sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807', ['query_acquisition', 'process_evidence']],
+    ['actql-query-acquisition', 'sha256:6eadfe22a64f7ef2f6bf0e761584796c20cce9f6821f6c405dfd8174d4e5567b', ['canonical_value_contract', 'consumer_capacity']],
+    ['actql-query-process-evidence', 'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3', ['query_acquisition']],
   ] as const) {
     type Dependency = {path: string; cid: string; pointer: string};
     const current: {version: string; dependencies: Readonly<Record<string, Dependency>>;
@@ -84,7 +83,7 @@ test('managed profile pins quantities, current evidence wire and query-time owne
     }
     const ownerSchemas = name === 'actql-query-acquisition'
       ? ['requirement', 'completed_observation']
-      : name === 'actql-query-two-receipt' ? ['completed_observation'] : [];
+      : [];
     for (const key of ownerSchemas) {
       const owner = current.schemas[key].properties.owner;
       assert.deepEqual(owner, {

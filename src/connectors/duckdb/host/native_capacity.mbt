@@ -6,7 +6,7 @@ pub struct NativeCapacity {
 
 ///|
 /// Declared bounded receiver/receipt capacity, not allocator usage or RSS.
-/// Both validation and native batches remain represented after source cleanup.
+/// Admitted native result batches remain represented after source cleanup.
 pub fn configured_native_capacity(
   setup : NativeHostConfiguration,
 ) -> NativeCapacity? {
@@ -70,7 +70,6 @@ fn retained_native_capacity(l : NativeHostLimits) -> NativeCapacity? {
       l.transport.max_rows.to_int64() * 2L,
       l.transport.max_columns.to_int64() * 6L,
       l.measurement.max_depth.to_int64(),
-      c.demand.max_depth.to_int64(),
       c.receipts.max_depth.to_int64(),
       l.retention.max_depth.to_int64(),
       c.records.max_nodes.to_int64() * 2L,
@@ -123,9 +122,6 @@ fn native_capacity(l : NativeHostLimits) -> NativeCapacity? {
       l.physical.max_rows,
       l.physical.max_cells,
       l.physical.max_nodes,
-      l.physical.max_rows,
-      l.physical.max_cells,
-      l.physical.max_nodes,
       l.retention.max_nodes,
       l.output_rows,
       l.output_entries,
@@ -141,7 +137,6 @@ fn native_capacity(l : NativeHostLimits) -> NativeCapacity? {
   }
   for
     n in [
-      l.physical.max_text_bytes,
       l.physical.max_text_bytes,
       l.retention.max_text_bytes,
       l.output_name_bytes,
@@ -163,8 +158,6 @@ fn native_capacity(l : NativeHostLimits) -> NativeCapacity? {
       l.transport.max_columns,
       l.measurement.max_nodes,
       l.measurement.max_depth,
-      c.demand.max_nodes,
-      c.demand.max_depth,
       c.receipts.max_nodes,
       c.receipts.max_depth,
       c.receipts.max_columns,
@@ -184,7 +177,6 @@ fn native_capacity(l : NativeHostLimits) -> NativeCapacity? {
       l.transport.max_bytes,
       l.transport.max_text_bytes,
       l.measurement.max_bytes,
-      c.demand.max_bytes,
       c.receipts.max_bytes,
     ] {
     if n < 0 {

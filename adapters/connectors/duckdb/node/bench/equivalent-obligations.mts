@@ -68,7 +68,7 @@ type Accounting = {
 };
 type Report = {
   caseId: string; status: 'diagnostic-completed'; acceptanceEligible: false; comparator: 'independent-obligation-assembly';
-  executionMs: number; validationMs: number; warmMs: number; validationRows: number; validationCid: string;
+  executionMs: number; warmMs: number;
   stages: StageReport[]; acquisitionEvidenceMetadata: ReturnType<typeof equivalentAcquisitionMetadata>;
   holding: ReturnType<LocalRetainedStore['status']>; retentionLedger: LedgerReport; executionLedger: LedgerReport;
   accounting: Readonly<Accounting & {
@@ -233,7 +233,6 @@ export async function runEquivalentObligations(fixture: FixtureSelection, databa
       fields: Object.freeze([...names]),
       measurement: receipt._5, body, chunks, demands});
   }
-  let sourceValidation: Scan | undefined;
   async function stage(name: Stage, query: string, names: string[], inputs: Stage[]) {
     const before = performance.now(), ownBudget = budget();
     if (name !== 'capture') checked(moon.obligationExecutionTaskBegin(execution));
@@ -269,8 +268,7 @@ export async function runEquivalentObligations(fixture: FixtureSelection, databa
     const output = await scan(`SELECT ${list(names)} FROM bench_${name} ORDER BY rowid`, names,
       ownBudget, {retain: true, comparisons, outputReservation,
         records: name === 'capture'});
-    const demandInput = name === 'capture' ? sourceValidation
-      : ['a', 'b', 'c'].includes(name) ? completed.get(inputs[0]) : undefined;
+    const demandInput = ['a', 'b', 'c'].includes(name) ? completed.get(inputs[0]) : undefined;
     let demand: DemandUsage | undefined;
     if (demandInput) {
       assert(demandInput.run === run && demandInput.demands.has(name), 'missing exact input demand');
@@ -326,18 +324,10 @@ export async function runEquivalentObligations(fixture: FixtureSelection, databa
     connection = await instance.connect();
     signal.addEventListener('abort', interrupt, {once: true});
     await exec('BEGIN TRANSACTION'); transaction = true;
-    const validationStarted = performance.now();
-    const validation = await scan(`SELECT ${list(sourceFields)} FROM records ORDER BY rowid`,
-      sourceFields, budget(), {records: true, maxRows: l.sourceRows,
-        comparisons: [{consumer: 'capture', rhs: f.minimum,
-          chargeFieldResolution: false}]});
-    sourceValidation = validation;
-    const validationMs = performance.now() - validationStarted;
     const names = f.workload === workloads[2] ? sourceFields : ['id'];
     await stage('capture', `SELECT ${list(names)} FROM records WHERE id > ${f.minimum} ORDER BY rowid`, names, []);
     acquisitionEvidenceMetadata = equivalentAcquisitionMetadata(
       f,
-      validation as typeof validation & {cid: string},
       completed.get('capture') as Scan & {cid: string},
     );
     await stage('a', `SELECT ${list(names)} FROM bench_capture WHERE id >= 0 ORDER BY rowid`, names, ['capture']);
@@ -360,9 +350,9 @@ export async function runEquivalentObligations(fixture: FixtureSelection, databa
     const expected = f.identity(); // Independent oracle is not execution work.
     assert.equal(final!.cid, expected.rowsCid); assert.equal(final!.rows, expected.rows);
     report = {caseId: f.id, status: 'diagnostic-completed', acceptanceEligible: false,
-      comparator: 'independent-obligation-assembly', executionMs, validationMs,
+      comparator: 'independent-obligation-assembly', executionMs,
       warmMs,
-      validationRows: validation.rows, validationCid: validation.cid!, stages,
+      stages,
       acquisitionEvidenceMetadata,
       holding: store.status(), retentionLedger: ledgerReport(),
       executionLedger: executionLedgerReport(),
@@ -419,7 +409,6 @@ export async function runEquivalentObligations(fixture: FixtureSelection, databa
           assert.equal(store.status().cleanupPending, false);
         }
         completed.clear();
-        sourceValidation = undefined;
         checked(moon.obligationRetentionReleased(retention));
         if (report) report.releasedRetentionLedger = ledgerReport();
       }],

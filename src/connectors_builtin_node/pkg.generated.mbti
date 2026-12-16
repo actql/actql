@@ -2985,7 +2985,7 @@ pub fn client_program_installed_effect_dependency_sources_pin(@client_local_host
 
 pub fn client_program_installed_effect_dependency_text_retain(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, String) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn client_program_installed_effect_duckdb_source_input_prepare(String, String, String, String, String, String) -> Result[@client_local_host.ClientInstalledEffectSourceInput, @client_local_host.ClientInstalledManagedRunIssue]
+pub fn client_program_installed_effect_duckdb_source_input_prepare(String, String, String, String, String) -> Result[@client_local_host.ClientInstalledEffectSourceInput, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_installed_effect_funded_model_selection_count(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[Int32, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -4949,11 +4949,11 @@ pub fn client_program_prepare_composed_infer_segments(@run_publication_host.Prep
 
 pub fn client_program_prepare_content_effect_capture_ledger(@run_publication_host.PreparedClientEffectComputation, @client_local_host.ClientInstalledCaptureCapacity, Int64, Int64, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, @local.ManagedProvider) -> @physical_resources.Ledger?
 
-pub fn client_program_prepare_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
 
-pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.BroadHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.BroadHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
 
-pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@client_local_host.ClientDuckDBCaptureCapacity, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String) -> Result[@client_local_host.ClientDuckDBCaptureCapacity, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_prepare_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
 
@@ -5191,7 +5191,7 @@ pub fn client_program_prepare_request_model_component_capture_module__js(@client
 
 pub fn client_program_prepare_request_model_contract_materials(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, (Int32) -> String, Int32) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue]
 
-pub fn client_program_prepare_request_model_duckdb_component_capture_module(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, String, String, String, String, String, String, Int64, Int64, @client_local_host.ClientInstalledSequenceContracts, Bool, @run_publication_host.ClientQueryTimePreparation?, (@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, (@client_infer_host.Execution) -> Result[Unit, @client_infer_host.Issue]) -> @local.ManagedProvider) -> ClientNodeReply[@client_local_host.ClientInstalledManagedCapturePlan, ClientRequestProgramModuleBridgeIssue]
+pub fn client_program_prepare_request_model_duckdb_component_capture_module(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, String, String, String, String, String, Int64, Int64, @client_local_host.ClientInstalledSequenceContracts, Bool, @run_publication_host.ClientQueryTimePreparation?, (@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, (@client_infer_host.Execution) -> Result[Unit, @client_infer_host.Issue]) -> @local.ManagedProvider) -> ClientNodeReply[@client_local_host.ClientInstalledManagedCapturePlan, ClientRequestProgramModuleBridgeIssue]
 
 pub fn client_program_prepare_request_model_graph(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, @client_local_host.ClientInstalledSequenceContracts) -> ClientNodeReply[@run_publication_host.ClientInferPlanGraph, ClientRequestProgramModuleBridgeIssue]
 
@@ -5235,7 +5235,7 @@ pub fn client_program_prepare_request_models_compilation(@client_local_host.Clie
 
 pub fn client_program_prepare_request_models_compilation__js(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, FixedArray[@run_publication_host.ClientInferPlanGraph], @client_local_host.ClientInstalledSequenceContracts) -> ClientNodeReply[@run_publication_host.ClientTaskCompilation, ClientRequestProgramModuleBridgeIssue]
 
-pub fn client_program_prepare_request_models_duckdb_component_capture_module(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, String, String, String, String, String, String, Int64, Int64, @client_local_host.ClientInstalledSequenceContracts, Bool, @run_publication_host.ClientQueryTimePreparation?, (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, (@client_infer_host.Execution) -> Result[Unit, @client_infer_host.Issue]) -> @local.ManagedProvider) -> ClientNodeReply[@client_local_host.ClientInstalledManagedCapturePlan, ClientRequestProgramModuleBridgeIssue]
+pub fn client_program_prepare_request_models_duckdb_component_capture_module(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, String, String, String, String, String, Int64, Int64, @client_local_host.ClientInstalledSequenceContracts, Bool, @run_publication_host.ClientQueryTimePreparation?, (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, (@client_infer_host.Execution) -> Result[Unit, @client_infer_host.Issue]) -> @local.ManagedProvider) -> ClientNodeReply[@client_local_host.ClientInstalledManagedCapturePlan, ClientRequestProgramModuleBridgeIssue]
 
 pub fn client_program_prepare_request_models_provider_component_capture_module(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, Array[@client_row_source_host.RowDeclaration], Array[@execution_relation.ExecutionCapacity?], String, String, Array[Int64], Array[Int64], @client_local_host.ClientInstalledSequenceContracts, Bool, @run_publication_host.ClientQueryTimePreparation?, (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, (@client_infer_host.Execution) -> Result[Unit, @client_infer_host.Issue]) -> @local.ManagedProvider) -> ClientNodeReply[@client_local_host.ClientInstalledManagedCapturePlan, ClientRequestProgramModuleBridgeIssue]
 
@@ -6263,7 +6263,7 @@ pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityPr
 
 pub fn client_program_select_installed_chat_transport(@check_environment.NormalizedPublicModelTask, @run_publication.RunEvidenceValue, String, String, String, String, String) -> (String, String, String, String, String, (String, String)?)?
 
-pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, String, @client_local_host.InstalledDuckDBPlanning?) -> Result[@client_local_host.InstalledDuckDBAcquisition, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, @client_local_host.InstalledDuckDBPlanning?) -> Result[@client_local_host.InstalledDuckDBAcquisition, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledManagedRunIssue]
 

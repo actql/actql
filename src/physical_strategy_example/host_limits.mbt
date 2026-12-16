@@ -44,7 +44,6 @@ fn acquisition_limits(
     metadata_work: 10000,
     measurement: measurement(),
     completion: {
-      demand: measurement(),
       receipts: {
         max_columns: 10,
         max_order_work: 10000,
@@ -81,11 +80,11 @@ fn acquisition_limits(
     Some(data) =>
       {
         ..base,
-        // Validation scan and selected output share one cumulative receiver.
+        // Preserve the example's physical envelope for the selected receipt.
         physical: profile_physical(data, data.source_rows + data.task_rows),
         // Schema matching is independent of row count; keep its budget bounded.
         metadata_work: 100000,
-        // The two receipts share measurement usage, unlike a single retained
+        // A native result receipt includes the output measurement before it is retained as a
         // representation. Reserve their combined encoding budget before scan.
         measurement: {
           ..profile_measurement(data),
@@ -93,10 +92,6 @@ fn acquisition_limits(
         },
         completion: {
           ..base.completion,
-          demand: {
-            ..profile_measurement(data),
-            max_bytes: data.wire_bytes * 2,
-          },
           receipts: {
             ..base.completion.receipts,
             max_columns: data.columns,

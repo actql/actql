@@ -5,10 +5,9 @@ pub(all) enum NativeRootGuardIssue {
 }
 
 ///|
-/// A static eligibility witness for this exact compiled comparison. It proves
-/// only the final predicate byte ceiling, not demanded operand measurements,
-/// scan admission, execution, work,
-/// lifetime, source authority or completion. No row is evaluated to create it.
+/// A static eligibility witness for the byte limits of this comparison's bound
+/// right operand and predicate result. Metadata and returned rows are admitted
+/// separately. No source row is read to create this witness.
 struct NativeRootGuard {
   query : NativeQuery
   ceiling : Int32
@@ -19,8 +18,8 @@ struct NativeRootGuard {
 /// The compiler admits one eager primitive comparison, with no lazy branches
 /// or arithmetic. Its root is true (4 bytes), false (5), or null (4). A bound
 /// NULL RHS makes the comparison root NULL for every admitted input value.
-/// Smaller ceilings make this native realization ineligible, not the language
-/// or the separately offered Local residual. Do not retry after execution.
+/// Measure the bound right operand once in its canonical wire representation.
+/// A ceiling violation makes only this native realization ineligible.
 pub fn prepare_native_root_guard(
   query : NativeQuery,
   max_value_bytes : Int32,
@@ -35,6 +34,13 @@ pub fn prepare_native_root_guard(
   let bound = if query.predicate_field is None || null_rhs { 4 } else { 5 }
   if max_value_bytes < bound {
     return Err(UnsupportedCeiling)
+  }
+  try {
+    let writer = @encode.measuring_writer(max_value_bytes, 1, 1)
+    emit_parameter_wire_value(query.parameter.value, writer)
+    @encode.finish_measurement_usage(writer) |> ignore
+  } catch {
+    _ => return Err(UnsupportedCeiling)
   }
   Ok({ query, ceiling: max_value_bytes, bound, })
 }

@@ -64,8 +64,7 @@ pub fn stream_native_output(
 pub fn drain_native_output_row(
   value : NativeReceiving,
 ) -> Result[String?, NativeReceivingIssue] {
-  guard value.phase is Reading(NativeResult, _) &&
-    value.output_stream is Some(stream) else {
+  guard value.phase is Reading(_) && value.output_stream is Some(stream) else {
     return Err(InvalidState)
   }
   guard stream.pending is Some(batch) else { return Ok(None) }
@@ -103,17 +102,12 @@ pub fn drain_native_output_row(
     }
     if !charged {
       if value.measurement.work == 0 {
-        stream.guard_issue = Some(
-          Guard(NativeResult, stream.rows, -1, MeasurementWork),
-        )
+        stream.guard_issue = Some(Guard(stream.rows, -1, MeasurementWork))
       } else {
         value.measurement.work -= 1
         match measure_native_record(value.measurement, batch, row) {
           Ok(_) => ()
-          Err(issue) =>
-            stream.guard_issue = Some(
-              Guard(NativeResult, stream.rows, -1, issue),
-            )
+          Err(issue) => stream.guard_issue = Some(Guard(stream.rows, -1, issue))
         }
       }
     }
@@ -138,7 +132,7 @@ pub fn finish_native_output_stream(
     return Err(InvalidState)
   }
   // No successful material is exposed after encoding/retention failure. Its
-  // saved issue is consumed after demand checks by normal receipt verification.
+  // saved issue is consumed by normal receipt verification.
   if stream.issue is Some(_) {
     return Ok(None)
   }
@@ -210,13 +204,5 @@ fn native_stream_digest(
     names,
     limits.max_columns,
     limits.max_order_work - width,
-  ).map(order => {
-    order,
-    columns: width,
-    cid,
-    bytes,
-    nodes,
-    rows,
-    work: width + @execution.row_wire_order_work(order),
-  })
+  ).map(order => { order, columns: width, cid, bytes, nodes, rows, })
 }

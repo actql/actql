@@ -125,7 +125,6 @@ const contractRoot = new URL('../../spec/contracts/', import.meta.url);
 const contractFiles = [
   'actql-query-acquisition.json',
   'actql-query-process-evidence.json',
-  'actql-query-two-receipt.json',
 ] as const;
 const preparations = new WeakMap<object, Preparation | RetainedPreparation>();
 const transportLimitKeys = Object.freeze(['maxRows', 'maxCells', 'maxTransportBytes',

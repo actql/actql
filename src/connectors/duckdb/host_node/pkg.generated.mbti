@@ -419,15 +419,13 @@ pub fn native_host_accept(NativeNodeRun, Int32, String) -> Unit raise NodeHostFa
 
 pub fn native_host_attempt(NativeNodeRun) -> @acquisition.DuckDBNativeAttempt
 
-pub fn native_host_begin(NativeNodeRun, Bool, String) -> Unit raise NodeHostFailure
+pub fn native_host_begin(NativeNodeRun, String) -> Unit raise NodeHostFailure
 
 pub fn native_host_capacity(@host.NativeHostConfiguration, Bool) -> Int64 raise NodeHostFailure
 
 pub fn native_host_captured_source(NativeNodeRun, @acquisition.DuckDBNativeObservation) -> @execution_query.CapturedInputSource raise NodeHostFailure
 
 pub fn native_host_close(NativeNodeRun) -> Unit
-
-pub fn native_host_comparison_usage(@acquisition.DuckDBNativeObservation) -> FixedArray[String]
 
 pub fn native_host_complete(NativeNodeRun) -> @acquisition.DuckDBNativeObservation raise NodeHostFailure
 
@@ -458,8 +456,6 @@ pub fn native_host_physical_refresh(NativeNodeRun) -> Unit
 pub fn native_host_physical_settle(NativeNodeRun, Bool) -> Unit raise NodeHostFailure
 
 pub fn native_host_physical_start(NativeNodeRun) -> Unit raise NodeHostFailure
-
-pub fn native_host_receipt_document(@acquisition.DuckDBNativeObservation, Int32) -> String raise NodeHostFailure
 
 pub fn native_host_record_document(@acquisition.DuckDBNativeObservation, Int32) -> String raise NodeHostFailure
 

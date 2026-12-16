@@ -2,45 +2,6 @@
 // It exports no completion constructor, issuer, arbitrary owner or storage access.
 
 ///|
-#export_name("demandUsage")
-pub fn demand_usage(value : @duckdb.NativeReceiving) -> String {
-  let measured = match
-    @duckdb.measure_native_demand(value, {
-      max_work: 1000,
-      max_bytes: 10000,
-      max_nodes: 1000,
-      max_depth: 10,
-    }) {
-    Ok(value) => value
-    Err(_) => return "null"
-  }
-  let usage = @duckdb.native_demand_usage(measured)
-  try {
-    let writer = @encode.writer(1000, 100, 4)
-    @encode.begin_array(writer)
-    for
-      number in [
-        usage.rows.to_int64(),
-        usage.field_bytes,
-        usage.true_rows.to_int64(),
-        usage.false_rows.to_int64(),
-        usage.null_rows.to_int64(),
-        usage.predicate_bytes,
-      ] {
-      @encode.number_value(writer, number.to_double())
-    }
-    match usage.rhs_bytes {
-      Some(bytes) => @encode.number_value(writer, bytes.to_double())
-      None => @encode.null_value(writer)
-    }
-    @encode.end_array(writer)
-    @encode.finish(writer)
-  } catch {
-    _ => abort("fixture demand usage")
-  }
-}
-
-///|
 #export_name("receiptIdentities")
 pub fn receipt_identities(value : @duckdb.NativeReceiving) -> String {
   let receipts = match
@@ -62,17 +23,13 @@ pub fn receipt_identities(value : @duckdb.NativeReceiving) -> String {
   try {
     let writer = @encode.writer(1000, 100, 4)
     @encode.begin_array(writer)
-    for role in [@duckdb.ValidationScan, @duckdb.NativeResult] {
-      let (cid, bytes, nodes, rows) = @duckdb.native_receipt_digest(
-        receipts, role,
-      )
-      @encode.begin_array(writer)
-      @encode.string_value(writer, cid)
-      for number in [bytes, nodes, rows] {
-        @encode.number_value(writer, number.to_double())
-      }
-      @encode.end_array(writer)
+    let (cid, bytes, nodes, rows) = @duckdb.native_receipt_digest(receipts)
+    @encode.begin_array(writer)
+    @encode.string_value(writer, cid)
+    for number in [bytes, nodes, rows] {
+      @encode.number_value(writer, number.to_double())
     }
+    @encode.end_array(writer)
     @encode.end_array(writer)
     @encode.finish(writer)
   } catch {
@@ -175,7 +132,6 @@ pub fn sql(value : @duckdb.NativeReceiving, kind : Int32) -> String {
   let scan = @duckdb.native_receiving_scan(value)
   match kind {
     0 => @duckdb.native_scan_metadata_sql(scan)
-    1 => @duckdb.native_scan_sql(scan)
     _ => @duckdb.native_query_sql(@duckdb.native_scan_query(scan))
   }
 }
@@ -253,18 +209,9 @@ pub fn metadata(
 #export_name("begin")
 pub fn begin(
   value : @duckdb.NativeReceiving,
-  role : Int32,
   names : String,
 ) -> @duckdb.NativeReceiptPort {
-  @duckdb.begin_native_receipt(
-    value,
-    if role == 0 {
-      ValidationScan
-    } else {
-      NativeResult
-    },
-    fields(names),
-  ).unwrap()
+  @duckdb.begin_native_receipt(value, fields(names)).unwrap()
 }
 
 ///|
@@ -291,7 +238,7 @@ pub fn finish(
 ///|
 #export_name("ready")
 pub fn ready(value : @duckdb.NativeReceiving) -> Bool {
-  @duckdb.native_receiving_has_both(value)
+  @duckdb.native_receiving_complete(value)
 }
 
 ///|

@@ -12,7 +12,6 @@ pub(all) struct ResidentSourceConfiguration {
   table : String
   query_contract_body : String
   evidence_contract_body : String
-  two_receipt_contract_body : String
   fragment_contract_body : String
   ledger : @resources.LedgerLimits
 }
@@ -283,7 +282,6 @@ pub fn install_resident_acquisition_task_executor(
       source.table,
       source.query_contract_body,
       source.evidence_contract_body,
-      source.two_receipt_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Acquisition(issue))

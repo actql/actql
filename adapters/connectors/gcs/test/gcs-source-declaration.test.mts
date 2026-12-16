@@ -40,7 +40,7 @@ test('GCS two-view declaration binds current Query evidence and refuses old obje
   // The query-acquisition contract transition advanced the capability pin
   // on both Views without changing their Catalog identity.
   const declared = restore(moon, profile()).declared;
-  const queryEvidenceCid = 'sha256:89c0591d1701b7d3de74749e555d02f9ccf43fe8abfb69fc6d904654a54161cf';
+  const queryEvidenceCid = 'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3';
   assert.equal(declared.catalog_cid,
     'sha256:8f89f35c41829a021e74d721c0be3fb6b8512fb8fdc10e2647abc1c66eafc5cf');
   assert.deepEqual(declared.evidence_capabilities.map(wire => JSON.parse(wire).capability_contract_cids),

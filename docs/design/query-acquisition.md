@@ -44,13 +44,11 @@ does not satisfy durable Run, recovery, checkpoint or numeric-observation captur
 contracts. This allows the initial consumer experiment without inventing a future
 observation identity or weakening durable capture requirements.
 
-The source-wide admission rule is made explicit for this execution profile:
-known fields throughout the selected scan are checked before its filter, even
-when physical pushdown hides them from the Host. This preserves existing full-row
-admission rather than optimizing away invalid unused fields. A provider unable to
-attest that behavior needs a broad read; an unsupported backend is not repaired
-by attaching a coverage claim. It does not imply scanning unrelated source data
-outside the selected request.
+The Host validates the shape, types and nullability of everything it receives.
+Broad acquisition validates the full received input before filtering or
+projecting locally. Exact pushdown validates the returned result and requires
+live evidence that the source ran the checked operation on the owned read view.
+The source does not send a separate scan for validation.
 
 Aggregate absorption, shared scans, brought-in captured inputs, changes feeds,
 prefix demand, take and checkpoints are separate contracts. The entry is not a
@@ -117,9 +115,9 @@ promoted into a canonical acquisition guard. Native can succeed when that Local
 ceiling alone fails. This fixes a previously unspecified cross-realization
 boundary without discounting any limit of an actually selected fragment.
 It keeps backend choices out of acquisition identity and consumer budgets.
-Native common-guard enforcement requires exact measurements and trusted demand
-and full-admission evidence, not Local reevaluation or approximate SQL metrics.
-The existing receipt and observation representations remain unchanged.
+Native common-guard enforcement requires exact measurements, trusted execution
+evidence and received-row admission. It uses the existing common receipt and
+observation representations.
 
 ## Process evidence trust boundary
 
@@ -132,63 +130,31 @@ provenance and exact task ownership. Rehydration from JSON is outside this profi
 
 This is an explicit specialization of the previously abstract execution-evidence
 references, not an assertion that the earlier label-hash fixtures established
-authenticity. The original acquisition contract and its pins remain unchanged;
-the process-evidence contract pins that dependency separately. Host-private code
+authenticity. The process-evidence contract pins the shared acquisition
+contract. Host-private code
 implements issuance and admission, while the shared schema fixes the identity
 representation and the normative rules fix the trust boundary.
 
-Source order is independently unresolved by those earlier fixture labels. This
-profile uses null, preserving input-relative order without manufacturing a total
-order witness. Non-null order requirements need a different supported evidence
-profile. Native execution still needs full selected-scan validation provenance;
-receiving fewer rows or fields is not a reason to omit their required checks.
+Source order uses null in this profile, preserving input-relative order without
+manufacturing a total order witness. A Host-local adapter checks the source
+metadata, verifies that the native operation implements the checked query, and
+binds the one receipt and its retained output to the same owned read view.
+Returned rows and fields still undergo type, shape and budget checks.
 
-An authorized Host-local adapter may own that validation inside its source engine,
-provided it also owns the consistency and execution provenance linking validation
-to the query and retention. The shared contract defines that relationship, not a
-database-specific connection API. A read-only transaction can implement the read
-view; its identity remains private and is not a source snapshot token. Merely
-placing an external-provider driver in the Host does not establish this trust.
-
-The initial wire records describe one logical Host receipt. Internal engine
-validation plus a native result receipt fits. Exporting the full scan once and
-reusing it for residual evaluation fits with broad access. Exporting both a
-validation scan and a separate native result does not: it needs a multiple-access
-contract before capture, not concatenation or a receipt that hides one read.
-Resource accounting still distinguishes both transfers from engine scanning and
-retention. This clarifies the existing scope without changing record preimages
-or introducing database-specific fields; the strengthened interpretation has its
-own updated process-evidence contract pin.
-
-## Two-receipt Host-local specialization
-
-The [two-receipt profile](../spec/execution.md#query-two-receipt) explicitly
-represents one exported validation scan and one independently exported native
-result. It is a new execution-profile contract, not a widening of the old receipt
-scope or a change to canonical acquisition derivation. Both receipt bodies bind
-their role, complete typed-wire row content and counts to the same task and
-consistent read view. Three execution records reference both receipts; a distinct
-observation version references those records and the selected profile contract.
-This acyclic structure keeps role-specific access separate from the retained
-output even when their row contents coincide.
-
-Issuance follows full Host value admission and query/limit/retention success.
-The verifier requires live Host provenance and exact private read-view ownership;
-wire identifiers do not authenticate a session. Engine-specific consistency
-mechanisms and type conversion implementations stay inside the adapter. Physical
-receipt totals count both transfers once, while retention and engine work remain
-separate. Existing single-broad receipts remain unchanged. Supporting this
-profile requires its selected verifier and adapter implementation; the original
-single-receipt verifier cannot silently accept the new observation.
+A broad realization receives the complete input, validates it and applies the
+local residual. An exact native realization receives the selected result
+directly and records that sequence in the same `actual_access` field. Invalid
+values excluded at the source do not fail receipt admission. An invalid value
+received by the Host still fails, even if local evaluation would discard it.
 
 ## Current dependency bodies and historical identities
 
-The acquisition, process-evidence and two-receipt verifiers select complete
+The acquisition and process-evidence verifiers select complete
 canonical contract bodies, including their declared dependencies. The canonical
 ValueContract dependency therefore advances when its existing checked grammar
 changes, even when the query requirement and evidence record schemas do not.
-The selected process-evidence and two-receipt bodies must advance together with
-the original acquisition body. The ordered-row codec advertises that same
+The selected process-evidence body must advance together with the original
+acquisition body. The ordered-row codec advertises that same
 current acquisition contract; an older complete body is not an alias for it.
 
 Existing generators produce the machine contracts and projected filesystem-free

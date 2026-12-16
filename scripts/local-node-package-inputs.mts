@@ -71,7 +71,6 @@ const hostContracts = [
   'spec/local-check-environment.json',
   'spec/contracts/actql-query-acquisition.json',
   'spec/contracts/actql-query-process-evidence.json',
-  'spec/contracts/actql-query-two-receipt.json',
 ];
 const unique = <T,>(values: Iterable<T>) => Object.freeze([...new Set(values)]);
 

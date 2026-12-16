@@ -173,7 +173,6 @@ fn python_native_configuration(
     "records",
     @identity.stringify_value(query, 100000, 10000, 100),
     @identity.stringify_value(evidence, 100000, 10000, 100),
-    @identity.stringify_value(query_two_receipt_test_body(), 100000, 10000, 100),
     tuple,
     python_native_account(Allow),
     "sha256:" + "d".repeat(64),
@@ -436,7 +435,7 @@ test "Local Native Source does not invent missing registered receipt Capabilitie
 }
 
 ///|
-test "Native Source capability identifies the independently pinned current two-receipt contract" {
+test "Native Source capability identifies the independently pinned shared process-evidence contract" {
   let (plan, _, _) = python_native_plan("receipt-capability-control")
   let requirement = @client_local_host.prepare_local_query_requirement(
     @local_run.local_run_prepared(plan),
@@ -452,7 +451,7 @@ test "Native Source capability identifies the independently pinned current two-r
   ).unwrap()
   assert_true(
     @acquisition_host.source_evidence_context_supports(
-      context, "sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807",
+      context, "sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3",
     ),
   )
   assert_false(

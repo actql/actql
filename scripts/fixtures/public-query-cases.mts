@@ -144,8 +144,6 @@ export function configurePublicQueryEvidenceContracts(
   environment: {connector_capabilities: {capability_contract_cids?: string[]}[]},
 ) {
   environment.connector_capabilities[0].capability_contract_cids = [
-    'sha256:89c0591d1701b7d3de74749e555d02f9ccf43fe8abfb69fc6d904654a54161cf',
-    'sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807',
+    'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3',
   ];
-  environment.connector_capabilities[0].capability_contract_cids.sort();
 }

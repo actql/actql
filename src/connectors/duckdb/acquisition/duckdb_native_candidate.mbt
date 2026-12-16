@@ -1,16 +1,11 @@
 ///|
-/// Two-receipt work scopes. Validation and query transfers are distinct, even
-/// when the two row sets happen to be equal. Retention is not a receipt discount.
+/// Work scopes for the catalog check and the one native result.
 #derive(Eq, Debug)
 pub(all) enum DuckDBNativeWork {
   SessionAndCatalog
-  ValidationScan
-  ValidationTransfer
-  ValidationAdmission
   SqlFilterSelect
   NativeTransfer
   NativeAdmission
-  DemandMeasurement
   ObservationCapture
   Retention
   Cleanup
@@ -20,16 +15,12 @@ pub(all) enum DuckDBNativeWork {
 pub fn duckdb_native_work_at(index : Int32) -> DuckDBNativeWork? {
   match index {
     0 => Some(SessionAndCatalog)
-    1 => Some(ValidationScan)
-    2 => Some(ValidationTransfer)
-    3 => Some(ValidationAdmission)
-    4 => Some(SqlFilterSelect)
-    5 => Some(NativeTransfer)
-    6 => Some(NativeAdmission)
-    7 => Some(DemandMeasurement)
-    8 => Some(ObservationCapture)
-    9 => Some(Retention)
-    10 => Some(Cleanup)
+    1 => Some(SqlFilterSelect)
+    2 => Some(NativeTransfer)
+    3 => Some(NativeAdmission)
+    4 => Some(ObservationCapture)
+    5 => Some(Retention)
+    6 => Some(Cleanup)
     _ => None
   }
 }
@@ -72,7 +63,7 @@ pub fn duckdb_native_candidate(
     !@connector.valid_quantity(quantities.money_units) {
     return Err(Planning(NegativeQuantity))
   }
-  let duration = match @cost.assess_serial(11, estimates, max_entries) {
+  let duration = match @cost.assess_serial(7, estimates, max_entries) {
     Ok(duration) => duration
     Err(issue) => return Err(Planning(Cost(issue)))
   }

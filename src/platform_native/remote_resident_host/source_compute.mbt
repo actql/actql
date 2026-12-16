@@ -317,7 +317,6 @@ fn open_resident_source_compute_owned(
       source.table,
       source.query_contract_body,
       source.evidence_contract_body,
-      source.two_receipt_contract_body,
       limits?=acquisition_limits,
     ) {
     Ok(value) => value

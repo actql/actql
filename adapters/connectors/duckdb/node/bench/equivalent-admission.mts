@@ -13,7 +13,6 @@ export type RetainedAdmissionReport = CommonReport & {
 };
 export type EquivalentAdmissionReport = CommonReport & {
   stages?: readonly {stage: string; rows: number; cid?: string}[];
-  validationRows?: number;
   holding?: {holdings: number};
   capacity?: {
     conformance: string;
@@ -81,8 +80,7 @@ export function admitEquivalentObligationPair({
     stages.map(stage => [stage.stage, stage.rows]),
     expected,
   );
-  assert.equal(equivalent.report.validationRows,
-    fixture.cardinalities.source);
+  assert.equal(stages[0].rows, fixture.cardinalities.capture);
   assert.equal(holding.holdings, expected.length);
   assert.equal(capacity.conformance,
     'registered-fixture-bounded');

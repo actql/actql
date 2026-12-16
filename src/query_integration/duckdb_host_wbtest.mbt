@@ -5,14 +5,9 @@ fn host_native_fixture() -> (
 ) raise {
   let f = native_issuer_fixture()
   let (query, evidence) = query_evidence_test_bodies()
-  let dependencies = @planning.admit_query_evidence_contracts(
+  let contract = @planning.admit_query_evidence_contracts(
     query,
     evidence,
-    query_capture_limits(),
-  ).unwrap()
-  let contract = @planning.admit_query_two_receipt_contract(
-    dependencies,
-    query_two_receipt_test_body(),
     query_capture_limits(),
   ).unwrap()
   @duckdb_query.close_duckdb_native_issuer(f.issuer)
@@ -40,21 +35,11 @@ fn receive_host_native_fixture(run : @acquisition_host.NativeHostRun) -> Unit {
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  for
-    (role, rows, cells) in [
-      (
-        @duckdb.ValidationScan,
-        3,
-        "[\"4008000000000000\",\"3ff0000000000000\",\"4000000000000000\"]",
-      ),
-      (@duckdb.NativeResult, 2, "[\"4008000000000000\",\"4000000000000000\"]"),
-    ] {
-    @acquisition_host.begin_native_host_receipt(run, role, [
-      ("id", @duckdb.Float64),
-    ]).unwrap()
-    @acquisition_host.accept_native_host_chunk(run, rows, [input_cursor(cells)]).unwrap()
-    @acquisition_host.finish_native_host_receipt(run).unwrap()
-  }
+  @acquisition_host.begin_native_host_receipt(run, [("id", @duckdb.Float64)]).unwrap()
+  @acquisition_host.accept_native_host_chunk(run, 2, [
+    input_cursor("[\"4008000000000000\",\"4000000000000000\"]"),
+  ]).unwrap()
+  @acquisition_host.finish_native_host_receipt(run).unwrap()
 }
 
 ///|
@@ -141,17 +126,13 @@ test "product native Host rejects unverified transport and unfinished or replace
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  @acquisition_host.begin_native_host_receipt(
-    replaced,
-    @duckdb.ValidationScan,
-    [("id", @duckdb.Float64)],
-  ).unwrap()
+  @acquisition_host.begin_native_host_receipt(replaced, [
+    ("id", @duckdb.Float64),
+  ]).unwrap()
   assert_true(
-    @acquisition_host.begin_native_host_receipt(
-      replaced,
-      @duckdb.ValidationScan,
-      [("id", @duckdb.Float64)],
-    )
+    @acquisition_host.begin_native_host_receipt(replaced, [
+      ("id", @duckdb.Float64),
+    ])
     is Err(InvalidState),
   )
   assert_true(

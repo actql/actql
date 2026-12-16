@@ -72,9 +72,8 @@ const environment = JSON.parse(await readFile('source-environment.json',
   'utf8'));
 const base = JSON.parse(await readFile('base-environment.json', 'utf8'));
 environment.host_policy_profile = base.host_policy_profile;
-environment.connector_capabilities[0].capability_contract_cids.push(
-  'sha256:89c0591d1701b7d3de74749e555d02f9ccf43fe8abfb69fc6d904654a54161cf');
-environment.connector_capabilities[0].capability_contract_cids.sort();
+environment.connector_capabilities[0].capability_contract_cids = [...new Set([...environment.connector_capabilities[0].capability_contract_cids,
+      'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3'])].sort();
 delete environment.evidence_bundle_cid;
 environment.evidence_bundle_cid = 'sha256:' + createHash('sha256')
   .update(canonical(environment)).digest('hex');

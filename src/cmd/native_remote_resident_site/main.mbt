@@ -115,9 +115,6 @@ fn source_configuration(
     evidence_contract_body: load_text(
       engine_root, "query-evidence-contract.json", max_file_bytes,
     ),
-    two_receipt_contract_body: load_text(
-      engine_root, "query-two-receipt-contract.json", max_file_bytes,
-    ),
     fragment_contract_body: load_text(
       engine_root, "fragment.json", max_file_bytes,
     ),

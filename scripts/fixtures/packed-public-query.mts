@@ -1105,9 +1105,8 @@ DuckDBPreparedStatement.prototype.stream = function(...args: unknown[]) {
   if (/\bFROM\s+(?:"main"\.)?"records"(?=\s|$)/iu.test(preparedSql.get(this) ?? '')) {
     sourceReads++;
     // withSourceAcquisition opens one private connection/read view per owner.
-    // Native acquisition intentionally uses two row receipts in that same
-    // connection (validation_scan and native_result); count those transfers
-    // separately from repeated acquisition sessions.
+    // Count actual row transfers and acquisition sessions independently.
+    // Native acquisition reads its selected result once in the same view.
     const connection = preparedConnection.get(this);
     assert.ok(connection, 'source statement retains its actual native connection');
     if (!readSessions.has(connection)) readSessions.set(connection, ++sourceReadSessions);

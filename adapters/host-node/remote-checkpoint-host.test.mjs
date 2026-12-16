@@ -34,7 +34,6 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {withFixtureConnector} from
   '../host-common/connector-manifest.fixture.mjs';
 import {canonicalJson} from './local-account-config.mjs';
-import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {exercisePublicQueryInput} from '../../scripts/fixtures/public-query-input.mjs';
 import {assertNoLegacyModelDatabases} from '../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {registerSqliteOpenRecorder, sqliteOpens} from './fixtures/sqlite-open-record.fixture.mjs';
@@ -91,14 +90,6 @@ async function installedReadFixture(directory, outcome = 'allow') {
   const base = JSON.parse(await readFile(join(repository,
     'spec/local-check-environment.json'), 'utf8'));
   environment.host_policy_profile = base.host_policy_profile;
-  // This installed adapter supports the bounded broad-receipt realization
-  // as well as native two-receipt acquisition. Do not infer that capability
-  // from a native-only saved declaration.
-  const processEvidence = await readFile(new URL(
-    '../../spec/contracts/actql-query-process-evidence.json', import.meta.url), 'utf8');
-  environment.connector_capabilities[0].capability_contract_cids.push(
-    machineCid(JSON.parse(processEvidence)));
-  environment.connector_capabilities[0].capability_contract_cids.sort();
   environment.evidence_bundle_cid = withoutCid(environment,
     'evidence_bundle_cid');
   const profilePath = join(directory, 'source-profile.json');

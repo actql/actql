@@ -1,7 +1,7 @@
 ///|
 // Test-only command export. Native execution expectations are independently
 // specified by the real Node transport test, not inferred from these commands.
-test "DuckDB native two receipt transport fixture" {
+test "DuckDB native result transport fixture" {
   let (_, owner) = query_sequence_fixture(
     catalog=Some(query_amount_nullable_catalog()),
   )
@@ -17,7 +17,6 @@ test "DuckDB native two receipt transport fixture" {
   for
     (name, value) in [
       ("metadata", @duckdb.native_scan_metadata_sql(scan)),
-      ("validation", @duckdb.native_scan_sql(scan)),
       ("native", @duckdb.native_query_sql(query)),
     ] {
     @encode.key(writer, name)

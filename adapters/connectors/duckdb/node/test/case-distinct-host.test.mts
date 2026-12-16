@@ -49,7 +49,7 @@ test('case-distinct names preserve group order and exclude lossy resident storag
   const match = source.split('fn query_amount_nullable_catalog')[1].match(/query_catalog_from_wire\(\s*("(?:[^"\\]|\\.)*")/);
   const seed = JSON.parse(JSON.parse(match![1])) as Parameters<typeof typedCatalog>[0];
   const contracts = await pinnedEngineContracts(root);
-  const shared = await Promise.all(['actql-query-acquisition.json', 'actql-query-process-evidence.json', 'actql-query-two-receipt.json']
+  const shared = await Promise.all(['actql-query-acquisition.json', 'actql-query-process-evidence.json']
     .map(name => readFile(join(root, 'spec/contracts', name), 'utf8')));
   const output = (fields: readonly string[]) => ({ r: { from: 'out', fields } });
   const branch = (id: string) => ({ id, inputs: { x: { result: { stage: 'acquire', result: 'r' } } },
@@ -88,7 +88,7 @@ test('case-distinct names preserve group order and exclude lossy resident storag
       const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
       for (const placement of ['local', 'duckdb', 'resident']) {
         await write(true);
-        const f = moon.strategyFixtureJoinCreate(canonical(environment), environment.evidence_bundle_cid, ...(contracts as unknown as ContractWires), ...(shared as unknown as ContractWires), program);
+        const f = moon.strategyFixtureJoinCreate(canonical(environment), environment.evidence_bundle_cid, ...(contracts as unknown as ContractWires), ...(shared as [string, string]), program);
         const capture = await runNativeHostQuery(grant, moon.strategyFixtureAcquisition(f), limits);
         let execution;
         try {

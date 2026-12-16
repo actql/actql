@@ -48,7 +48,6 @@ test('100 rows: acknowledged resident completion survives formal request cancell
         ['adoptedText', 'adapters/connectors/duckdb/node/contracts/adopted-relation.json'],
         ['query', 'spec/contracts/actql-query-acquisition.json'],
         ['evidence', 'spec/contracts/actql-query-process-evidence.json'],
-        ['receipts', 'spec/contracts/actql-query-two-receipt.json'],
       ].map(async ([key, path]) => [key, await readFile(join(root, path), 'utf8')])));
       const config = managedCaseConfiguration(fixture, contracts as Parameters<typeof managedCaseConfiguration>[1], database, directory);
       const input = {...config.input, controlStore: true, resident: true, nativeMilliseconds: '1000'};

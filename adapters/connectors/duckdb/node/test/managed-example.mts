@@ -42,7 +42,6 @@ export async function exerciseManagedExample(database: string, environmentText: 
     adoptedText: await readFile(new URL('../contracts/adopted-relation.json', import.meta.url), 'utf8'),
     query: await readFile(new URL('spec/contracts/actql-query-acquisition.json', root), 'utf8'),
     evidence: await readFile(new URL('spec/contracts/actql-query-process-evidence.json', root), 'utf8'),
-    receipts: await readFile(new URL('spec/contracts/actql-query-two-receipt.json', root), 'utf8'),
   };
   // Invalid estimates are pure preparation errors, before either source access
   // or a process/Store reservation. No invented usage is needed to correct them.

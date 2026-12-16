@@ -73,7 +73,7 @@ import {installNodeEffectCompiler} from './client-effect-compiler.mjs';
 import type {EffectDefinitionPreparation, EffectExecutionFacts, EffectResultPolicy} from './client-effect-run.mjs';
 import {runCapturedEffectComputation} from './entry.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
-import {matchesAcquiredEffectRefusal, selectAcquiredEffectSources} from './acquired-effect-sources.mjs';
+import {matchesAcquiredEffectRefusal, selectAcquiredEffectSources, type NativePlanSource} from './acquired-effect-sources.mjs';
 import {withLocalExecutionPauseHandler} from '../local-node/retained-store.mjs';
 import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
@@ -409,9 +409,7 @@ type CaptureInventoryRuntime = Readonly<{
       SourceCapacity | undefined): readonly CaptureCapacity[];
 }>;
 type MockModelSourceSelection = Readonly<{
-  nativeSource?: Readonly<{
-    sourceRef: string; schema: string; table: string; contracts: readonly [string, string, string];
-  }>;
+  nativeSource?: NativePlanSource;
   declaration?: unknown; provider?: unknown; transferBytes: bigint; executionBytes: bigint;
 }>;
 type MockModelSourceAdapter = Readonly<{

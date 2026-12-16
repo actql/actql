@@ -4,7 +4,7 @@ pub(all) enum NativeReceiptIdentityIssue {
   InvalidLimits
   ReceiptRows
   ReceiptBytes
-  Wire(NativeReceiptRole, @execution.RowWireIssue)
+  Wire(@execution.RowWireIssue)
   Stream(@execution.OutputStreamIssue)
 }
 
@@ -16,7 +16,6 @@ priv struct ReceiptDigest {
   bytes : Int32
   nodes : Int32
   rows : Int32
-  work : Int32
 }
 
 ///|
@@ -24,7 +23,6 @@ priv struct ReceiptDigest {
 /// The owning reception must remain live; matching JSON/CIDs are insufficient.
 struct NativeReceiptIdentities {
   owner : NativeReceiving
-  validation : ReceiptDigest
   native : ReceiptDigest
 }
 
@@ -80,7 +78,6 @@ fn hash_native_receipt(
       bytes,
       nodes,
       rows: receiver.rows,
-      work: width + @execution.row_wire_order_work(order),
     })
   } catch {
     issue => Err(Encoding(issue))
@@ -88,8 +85,7 @@ fn hash_native_receipt(
 }
 
 ///|
-/// Hash both ordered typed-row arrays once in this operation. Wire byte/node/
-/// ordering limits span both hashes; canonical receipt ceilings are independent
+/// Hash the ordered typed-row array once. Its canonical receipt ceilings are independent
 /// of physical writer bounds and Node transport frames. Failure aborts reception.
 pub fn identify_native_receipts(
   value : NativeReceiving,
@@ -126,43 +122,25 @@ fn identify_native_receipts_impl(
     max_bytes < 0 {
     return Err(InvalidLimits)
   }
-  let scan = value.validation.unwrap()
   let output = value.native.unwrap()
-  if scan.rows > max_rows || output.rows > max_rows - scan.rows {
+  if output.rows > max_rows {
     return Err(ReceiptRows)
-  }
-  let validation = match
-    (match value.validation_stream {
-      Some(stream) => validation_stream_digest(stream, limits)
-      None => hash_native_receipt(scan, value.validation_batches, limits)
-    }) {
-    Ok(digest) => digest
-    Err(issue) => return Err(Wire(ValidationScan, issue))
-  }
-  if validation.bytes > max_bytes {
-    return Err(ReceiptBytes)
   }
   if value.output_stream is Some(stream) && stream.issue is Some(issue) {
     return Err(Stream(issue))
   }
-  let remaining = {
-    ..limits,
-    max_bytes: limits.max_bytes - validation.bytes,
-    max_nodes: limits.max_nodes - validation.nodes,
-    max_order_work: limits.max_order_work - validation.work,
-  }
   let native = match
     (match value.output_stream {
-      Some(_) => native_stream_digest(value, remaining)
-      None => hash_native_receipt(output, value.native_batches, remaining)
+      Some(_) => native_stream_digest(value, limits)
+      None => hash_native_receipt(output, value.native_batches, limits)
     }) {
     Ok(digest) => digest
-    Err(issue) => return Err(Wire(NativeResult, issue))
+    Err(issue) => return Err(Wire(issue))
   }
-  if native.bytes > max_bytes - validation.bytes {
+  if native.bytes > max_bytes {
     return Err(ReceiptBytes)
   }
-  Ok({ owner: value, validation, native, })
+  Ok({ owner: value, native, })
 }
 
 ///|
@@ -174,32 +152,19 @@ pub fn native_receipts_match(
 }
 
 ///|
-fn receipt_digest(
-  receipts : NativeReceiptIdentities,
-  role : NativeReceiptRole,
-) -> ReceiptDigest {
-  match role {
-    ValidationScan => receipts.validation
-    NativeResult => receipts.native
-  }
-}
-
-///|
 pub fn native_receipt_digest(
   receipts : NativeReceiptIdentities,
-  role : NativeReceiptRole,
 ) -> (String, Int32, Int32, Int32) {
-  let digest = receipt_digest(receipts, role)
+  let digest = receipts.native
   (digest.cid, digest.bytes, digest.nodes, digest.rows)
 }
 
 ///|
 pub fn native_receipt_field(
   receipts : NativeReceiptIdentities,
-  role : NativeReceiptRole,
   index : Int32,
 ) -> String? {
-  let digest = receipt_digest(receipts, role)
+  let digest = receipts.native
   if index < 0 || index >= digest.columns {
     return None
   }
@@ -207,9 +172,6 @@ pub fn native_receipt_field(
 }
 
 ///|
-pub fn native_receipt_field_count(
-  receipts : NativeReceiptIdentities,
-  role : NativeReceiptRole,
-) -> Int32 {
-  receipt_digest(receipts, role).columns
+pub fn native_receipt_field_count(receipts : NativeReceiptIdentities) -> Int32 {
+  receipts.native.columns
 }

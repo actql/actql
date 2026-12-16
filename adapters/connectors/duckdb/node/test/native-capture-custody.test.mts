@@ -75,7 +75,7 @@ async function fixture(t: TestContext) {
     .match(/query_catalog_from_wire\(\s*("(?:[^"\\]|\\.)*")\s*,\s*expected="([^"]+)"/);
   assert(catalog);
   const args: string[] = [JSON.parse(catalog[1]) as string, catalog[2], ...await pinnedEngineContracts(root),
-    ...await Promise.all(['actql-query-acquisition', 'actql-query-process-evidence', 'actql-query-two-receipt']
+    ...await Promise.all(['actql-query-acquisition', 'actql-query-process-evidence']
       .map(name => readFile(join(root, `spec/contracts/${name}.json`), 'utf8'))), program];
   await mkdir(join(root, '_build/duckdb-fixtures'), {recursive: true});
   const directory = await mkdtemp(join(root, '_build/duckdb-fixtures/native-custody-'));

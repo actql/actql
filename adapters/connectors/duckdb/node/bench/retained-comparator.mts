@@ -23,11 +23,12 @@ type Options = {
 };
 const semanticKeys = ['nativeSemanticRows', 'nativeSemanticCells',
   'nativeSemanticBytes', 'jsMaterializedCells'] as const;
-const logicalKeys = ['measuredGuardWork', 'measuredGuardBytes',
-  'measuredGuardNodes', 'reusedGuardWork', 'reusedGuardBytes',
-  'reusedGuardNodes', 'comparisonWork', 'comparisonBytes',
-  'comparisonNodes'] as const;
-type Domain = typeof semanticKeys[number] | typeof logicalKeys[number];
+const guardKeys = ['measuredGuardWork', 'measuredGuardBytes',
+  'measuredGuardNodes', 'reusedGuardWork', 'reusedGuardBytes', 'reusedGuardNodes'] as const;
+const comparisonKeys = ['comparisonWork', 'comparisonBytes', 'comparisonNodes'] as const;
+type AcquisitionDomain = typeof semanticKeys[number] | typeof guardKeys[number];
+type ComparisonDomain = typeof comparisonKeys[number];
+type Domain = AcquisitionDomain | ComparisonDomain;
 type InputPhase = {
   kind?: string; rows: number; fields?: readonly string[]; mode?: string; representation?: string;
   milliseconds: number; columns: number; fileBytes: number; parameterInsertRows?: number;
@@ -43,7 +44,7 @@ type CompletedTask = {task: number; taskElapsedMilliseconds?: number; outputRepr
   phases: TaskPhases; plannerObserverMilliseconds?: number;
   preparation: {imports: readonly unknown[]; environmentCreated?: boolean}};
 export type WorkerReport = {
-  status: string; completed: readonly CompletedTask[]; acquisition_diagnostics?: Record<Domain, number>;
+  status: string; completed: readonly CompletedTask[]; acquisition_diagnostics?: Record<AcquisitionDomain, number>;
   acquisition_evidence: AcquisitionEvidence;
   preparation_diagnostics?: {applicationPrepareCalls?: number};
   explanation?: unknown; planner_observations?: readonly PlannerObservation[];
@@ -172,18 +173,15 @@ export async function runRetainedComparator(fixture: Fixture, contracts: Paramet
     const warmMs = child.completed.reduce((sum, task) =>
       sum + warmTaskMilliseconds(task), 0);
     const acquisition = child.acquisition_diagnostics;
-    assert(acquisition && [...semanticKeys, ...logicalKeys].every(key =>
+    assert(acquisition && [...semanticKeys, ...guardKeys].every(key =>
       Number.isSafeInteger(acquisition[key]) && acquisition[key] >= 0));
     const compute = child.completed.map(task => task.phases);
-    assert(compute.every(value => value && [...semanticKeys, ...logicalKeys].every(key =>
+    assert(compute.every(value => value && [...semanticKeys, ...guardKeys, ...comparisonKeys].every(key =>
       Number.isSafeInteger(value[key]) && value[key] >= 0)),
     JSON.stringify(compute));
-    const sum = (key: Domain) => acquisition[key] + compute.reduce((total, value) =>
-      total + value[key], 0);
-    const receiptBytes = child.acquisition_evidence.receipts.reduce(
-      (total, receipt) => total + receipt.received_bytes,
-      0,
-    );
+    const computeTotal = (key: Domain) => compute.reduce((total, value) => total + value[key], 0);
+    const sum = (key: AcquisitionDomain) => acquisition[key] + computeTotal(key);
+    const receiptBytes = child.acquisition_evidence.observation.actual_access.received_bytes;
     const outputBytes = descriptors.reduce((total, value) =>
       total + value.bytes, 0);
     const inputs = child.completed.flatMap(task =>
@@ -220,11 +218,9 @@ export async function runRetainedComparator(fixture: Fixture, contracts: Paramet
       nativeSemanticCells: sum('nativeSemanticCells'),
       nativeSemanticBytes: sum('nativeSemanticBytes'),
       jsMaterializedCells: sum('jsMaterializedCells'),
-      identityPasses: 2 + descriptors.length,
+      identityPasses: 1 + descriptors.length,
       identityPreimageBytes: receiptBytes + outputBytes,
-      retainedStoreBytes:
-        child.acquisition_evidence.receipts[1].received_bytes +
-        outputBytes,
+      retainedStoreBytes: receiptBytes + outputBytes,
       measuredGuardWork,
       measuredGuardBytes,
       measuredGuardNodes,
@@ -234,9 +230,9 @@ export async function runRetainedComparator(fixture: Fixture, contracts: Paramet
       logicalGuardWork: measuredGuardWork + reusedGuardWork,
       logicalGuardBytes: measuredGuardBytes + reusedGuardBytes,
       logicalGuardNodes: measuredGuardNodes + reusedGuardNodes,
-      comparisonWork: sum('comparisonWork'),
-      comparisonBytes: sum('comparisonBytes'),
-      comparisonNodes: sum('comparisonNodes'),
+      comparisonWork: computeTotal('comparisonWork'),
+      comparisonBytes: computeTotal('comparisonBytes'),
+      comparisonNodes: computeTotal('comparisonNodes'),
       logicalCidPasses: inputs.reduce((total, value) =>
         total + (value.logicalCidPasses ?? 0), 0),
       physicalIntegrityPasses: inputs.reduce((total, value) =>
@@ -278,7 +274,7 @@ export async function runRetainedComparator(fixture: Fixture, contracts: Paramet
       usage: usage(host.usage()), storage: result.storageUsage(), tasks: child.completed,
       explanation: child.explanation,
       plannerObservations: child.planner_observations,
-      includes: ['Host-preparation', 'child-start', 'acquisition', 'validation', 'Compute',
+      includes: ['Host-preparation', 'child-start', 'acquisition', 'Compute',
         'required-identities', 'independent-holding', 'child-exit'],
       excludes: ['build', 'source-setup', 'independent-oracle', 'fresh-reader'],
     };

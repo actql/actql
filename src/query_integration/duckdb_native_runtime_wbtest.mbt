@@ -34,17 +34,15 @@ fn native_runtime_limits() -> @acquisition_host.NativeHostLimits {
 ///|
 fn native_runtime_setup(
   limits : @acquisition_host.NativeHostLimits,
+  ceiling~ : Int32 = 100,
+  filter~ : String = "id > $minimum",
+  supplied~ : String = "{\"minimum\":1}",
 ) -> @acquisition_host.NativeHostConfiguration raise {
-  let fixture = native_issuer_fixture()
+  let fixture = native_issuer_fixture(ceiling~, filter~, supplied~)
   let (query, evidence) = query_evidence_test_bodies()
-  let dependencies = @planning.admit_query_evidence_contracts(
+  let contract = @planning.admit_query_evidence_contracts(
     query,
     evidence,
-    query_capture_limits(),
-  ).unwrap()
-  let contract = @planning.admit_query_two_receipt_contract(
-    dependencies,
-    query_two_receipt_test_body(),
     query_capture_limits(),
   ).unwrap()
   @duckdb_query.close_duckdb_native_issuer(fixture.issuer)
@@ -68,7 +66,10 @@ test "native DuckDB executes the portable acquisition Host without Node" {
   native_runtime_command(
     database, "INSERT INTO records VALUES (3.0), (1.0), (2.0)",
   )
+  // The two returned rows fit. An additional read of all three source rows
+  // would exhaust the same physical row allowance before the result arrived.
   let limits = native_runtime_limits()
+  let limits = { ..limits, physical: { ..limits.physical, max_rows: 2, }, }
   let runtime = @native_host.start_native_acquisition_runtime(
     native_runtime_setup(limits),
     "native-runtime",
@@ -84,6 +85,43 @@ test "native DuckDB executes the portable acquisition Host without Node" {
   )
   @native_host.close_native_acquisition_runtime(runtime)
   @native_host.close_native_acquisition_runtime(runtime)
+}
+
+///|
+test "native acquisition accepts an exact comparison operand limit with an empty result" {
+  guard native_duckdb_test_library() is Some(path) else { return }
+  let library = @native_duckdb.load_library(path).unwrap()
+  for filter in ["id > $minimum", "id > 123456789"] {
+    for empty_source in [true, false] {
+      let database = library
+        .open_database(@native_duckdb.restricted_open_limits(134217728L))
+        .unwrap()
+      native_runtime_command(database, "CREATE TABLE records(id DOUBLE)")
+      if !empty_source {
+        native_runtime_command(database, "INSERT INTO records VALUES (1.0)")
+      }
+      let runtime = @native_host.start_native_acquisition_runtime(
+        native_runtime_setup(
+          native_runtime_limits(),
+          ceiling=9,
+          filter~,
+          supplied="{\"minimum\":123456789}",
+        ),
+        "native-runtime-empty-result",
+        database,
+      ).unwrap()
+      @native_host.execute_native_acquisition_runtime(runtime).unwrap()
+      |> ignore
+      let output = @native_host.native_acquisition_runtime_output(runtime).unwrap()
+      assert_eq(
+        @execution.admitted_output_row_count(
+          @duckdb_query.duckdb_native_output_rows(output).unwrap(),
+        ),
+        0,
+      )
+      @native_host.close_native_acquisition_runtime(runtime)
+    }
+  }
 }
 
 ///|

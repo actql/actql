@@ -12,9 +12,7 @@ const canonical = (value: unknown): string => Array.isArray(value)
     : JSON.stringify(value);
 const pins = [
   ['actql-query-process-evidence',
-    'sha256:89c0591d1701b7d3de74749e555d02f9ccf43fe8abfb69fc6d904654a54161cf'],
-  ['actql-query-two-receipt',
-    'sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807'],
+    'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3'],
 ];
 
 test('packed query capability pins identify the authoritative contract bodies', () => {
@@ -26,7 +24,7 @@ test('packed query capability pins identify the authoritative contract bodies', 
   }
 });
 
-test('packed query profile replaces obsolete capabilities with both current contracts', () => {
+test('packed query profile replaces obsolete capabilities with the shared process-evidence contract', () => {
   const environment = JSON.parse(readFileSync(new URL(
     '../adapters/host-node/fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
   const before = structuredClone(environment);
