@@ -320,6 +320,7 @@ struct ClientKeyedLeftRead {
   acquisition : ClientKeyedAcquisition
   source : @query.CapturedInputSource?
   composed : ClientComposedKeyedOriginal?
+  selected : (@strategy.CapturedDAG, Int32, Int32)?
   read : @execution.ProducerRead
   mut requests : Int64
   mut attempts : Int64
@@ -392,6 +393,7 @@ pub fn prepare_client_keyed_capture_left_read(
     acquisition,
     source: Some(source),
     composed: None,
+    selected: None,
     read,
     requests: 0L,
     attempts: 0L,
@@ -404,6 +406,58 @@ pub fn prepare_client_keyed_capture_left_read(
     assembly_started: false,
   })
   .map_err(issue => Read(issue))
+}
+
+///|
+/// Borrow the completed left producer on the already opened Pure Run. The
+/// acquisition, selected operation and receiving port must have one owner.
+pub fn prepare_client_keyed_selected_left_read(
+  acquisition : ClientKeyedAcquisition,
+  run : @strategy.CapturedDAG,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
+  guard acquisition.program is KeyedPure(program) &&
+    physical_equal(@strategy.captured_dag_graph(run), program.graph) &&
+    client_keyed_acquisition_coordinates(acquisition) is Some((_, task, step)) &&
+    @strategy.graph_task_selected_step(program.graph, task) == Some(step) &&
+    program.graph
+    .supplied_slots_iter()
+    .any(slot => {
+      slot.consumer == task &&
+      slot.operation_input == Some((step, 1)) &&
+      @strategy.graph_selected_keyed_source_slot(program.graph, slot)
+    }) else {
+    return Err(ForeignLeft)
+  }
+  guard @strategy.captured_task_input(run, task, max_entries, max_name_bytes)
+    is Ok(read) &&
+    @execution.producer_read_matches_operation_input(
+      read,
+      acquisition.owner,
+      step,
+      0,
+    ) &&
+    @execution.producer_read_available(read) &&
+    @strategy.next_captured_task(run) == Some(task) else {
+    return Err(ForeignLeft)
+  }
+  Ok({
+    acquisition,
+    source: None,
+    composed: None,
+    selected: Some((run, task, step)),
+    read,
+    requests: 0L,
+    attempts: 0L,
+    request_bytes: 0L,
+    response_bytes: 0L,
+    decoded_bytes: 0L,
+    started_ms: None,
+    observed_ms: 0L,
+    lookup_issue: None,
+    assembly_started: false,
+  })
 }
 
 ///|

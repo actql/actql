@@ -80,6 +80,8 @@ pub fn[T] bind_captured_effect_local_unit_result_managed_export(CapturedEffectLo
 
 pub fn bind_captured_effect_preview_inputs(CapturedEffectRunDAG, CapturedEffectInputs, @effect_program_binding.EffectProgramRunPreview, Int32) -> Result[CapturedEffectPreviewInputs, RunIssue]
 
+pub fn bind_captured_selected_keyed_input(CapturedDAG, Int32, Int32, @execution_relation.ProducerRead, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
+
 pub fn bind_checked_effect_run_dag(@physical_strategy.CheckedEffectComputationDAG, @effect_program_binding.EffectProgramRunCandidate) -> Result[@physical_strategy.CheckedEffectRunDAG, RunIssue]
 
 pub fn bind_operational_profile_template(String, PolicyRequest) -> Result[String, SearchIssue]
@@ -442,6 +444,8 @@ pub fn captured_result_output_set_pin_at(CapturedResultOutputSet, Int32) -> Capt
 
 pub fn captured_root_statistics(CapturedDAG) -> @execution_query.CapturedSourceStatistics?
 
+pub fn captured_selected_keyed_producer_available(CapturedDAG, Int32, @execution_relation.ProducerRead) -> Bool
+
 pub fn captured_source_free_outputs_can_retire(CapturedDAG) -> Bool
 
 pub fn captured_source_input_original_matches(CapturedDAG, Int32, Int32, @execution_query.CapturedInputSource, after_completion? : Bool) -> Bool
@@ -732,6 +736,8 @@ pub fn graph_result_occurrence(@physical_strategy.CheckedDAG, Int32) -> @executi
 
 pub fn graph_result_task(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
+pub fn graph_selected_keyed_source_slot(@physical_strategy.CheckedDAG, @physical_strategy.LocalInputSlot) -> Bool
+
 pub fn graph_source_free_inputs_complete(@physical_strategy.CheckedDAG) -> Bool
 
 pub fn graph_stage_operation_task(@physical_strategy.CheckedDAG, Int32, Int32) -> Int32?
@@ -796,7 +802,7 @@ pub fn open_captured_effect_keyed_source_run_dag(@physical_strategy.CheckedEffec
 
 pub fn open_captured_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, @execution_query.CapturedInputSource, @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows]) -> Result[CapturedEffectRunDAG, RunIssue]
 
-pub fn open_multi_captured_dag(@physical_strategy.CheckedDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows]) -> Result[CapturedDAG, RunIssue]
+pub fn open_multi_captured_dag(@physical_strategy.CheckedDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows], defer_selected_keyed? : Bool) -> Result[CapturedDAG, RunIssue]
 
 pub fn open_multi_captured_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows]) -> Result[CapturedEffectRunDAG, RunIssue]
 
@@ -1061,6 +1067,8 @@ pub fn retain_captured_completed_unit_result_input(CapturedCompletedUnitResultHa
 pub fn retain_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation) -> Result[Unit, CapturedEffectCommandKeyIssue]
 
 pub fn retain_captured_effect_local_unit_result_pending_inputs(CapturedEffectLocalResultExport, Int32, Int32) -> Result[Unit, CapturedEffectLocalResultExportIssue]
+
+pub fn[T] retain_captured_selected_keyed_producer(CapturedDAG, Int32, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, Int32, Int32) -> Result[@execution_relation.ProducerRead, RunIssue]
 
 pub fn retain_captured_task_allocation(CapturedDAG, Int32, @physical_resources.Holding, release_confirmed? : () -> Bool) -> Result[Unit, @physical_resources.LedgerIssue]
 

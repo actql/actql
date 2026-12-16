@@ -168,7 +168,11 @@ fn start_client_keyed_lookup_input_owned(
     max_nodes < 1 ||
     left.assembly_started ||
     left.lookup_issue is Some(_) ||
-    !client_keyed_left_available(left) {
+    !client_keyed_left_available(left) ||
+    (
+      left.selected is Some((run, _, _)) &&
+      !physical_equal(ledger, @strategy.captured_dag_ledger(run))
+    ) {
     return Err(Assembly("unavailable"))
   }
   let rows = @execution.producer_read_row_count(left.read)
@@ -1044,7 +1048,15 @@ fn keyed_lookup_supplied_read(
       () => {
         !state.closed &&
         state.left.lookup_issue is None &&
-        client_keyed_left_available(state.left) &&
+        (match state.left.selected {
+          Some((run, task, _)) =>
+            @strategy.captured_selected_keyed_producer_available(
+              run,
+              task,
+              state.left.read,
+            )
+          None => client_keyed_left_available(state.left)
+        }) &&
         state.known.all(entry => {
           entry.1
           .map(@execution.supplied_relation_read_available)
@@ -1107,6 +1119,31 @@ pub fn open_client_keyed_lookup_dag(
   @strategy.open_captured_dag(prepared.graph, source, ledger, supplied_reads=[
     (task, 1, read),
   ]).map_err(_ => Assembly("ForeignCapturedGraph"))
+}
+
+///|
+/// Install the completed lookup only on the pending task whose completed
+/// predecessor supplied the keys. This does not open a second Run.
+pub fn bind_client_keyed_selected_lookup_input(
+  run : @strategy.CapturedDAG,
+  lookup : ClientKeyedLookupInput,
+) -> Result[Unit, ClientKeyedRequestIssue] {
+  guard lookup.left.selected is Some((original, task, step)) &&
+    physical_equal(run, original) &&
+    physical_equal(lookup.ledger, @strategy.captured_dag_ledger(run)) else {
+    return Err(ForeignLeft)
+  }
+  let read = match finish_client_keyed_lookup_input(lookup) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  @strategy.bind_captured_selected_keyed_input(
+    run,
+    task,
+    step,
+    lookup.left.read,
+    read,
+  ).map_err(_ => Assembly("foreign_keyed_receiver"))
 }
 
 ///|

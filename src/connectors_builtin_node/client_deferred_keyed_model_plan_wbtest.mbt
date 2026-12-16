@@ -71,12 +71,32 @@ test "read-only keyed Source retains an original plan input" {
     client_program_source_computation_pure(outcome).unwrap(),
   ).unwrap()
   let graph = @publication_host.prepared_client_graph(prepared)
-  assert_false(@strategy.graph_ordered_inputs_complete(graph))
   assert_true(@strategy.graph_plan_inputs_complete(graph))
   assert_false(
     @strategy.graph_plan_inputs_complete(deferred_keyed_missing_edge(graph)),
   )
-  let source_slots = graph.supplied_slots_count()
+  let left = @strategy.graph_stage_operation_task(graph, 2, 0).unwrap()
+  let keyed = @strategy.graph_stage_operation_task(graph, 2, 1).unwrap()
+  assert_true(left != keyed)
+  assert_eq(@strategy.graph_task_selected_step(graph, left), Some(0))
+  assert_eq(@strategy.graph_task_selected_step(graph, keyed), Some(1))
+  let left_port = for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if @strategy.data_edge_producer(edge) == left &&
+      @strategy.data_edge_consumer(edge) == keyed &&
+      @strategy.data_edge_input(edge) == 0 {
+      break @strategy.data_edge_operation_input(edge)
+    }
+  } nobreak {
+    None
+  }
+  assert_eq(left_port, Some((1, 0)))
+  let slot = graph.supplied_slots_at(0).unwrap()
+  assert_eq(graph.supplied_slots_count(), 1)
+  assert_eq(slot.consumer, keyed)
+  assert_eq(slot.input, 1)
+  assert_eq(slot.operation_input, Some((1, 1)))
+  assert_true(@strategy.graph_selected_keyed_source_slot(graph, slot))
   let manifests = client_prepare_installed_compilation_manifests().unwrap()
   let sequence = @publication_host.prepared_client_values_sequence_limits(
     prepared,
@@ -94,8 +114,7 @@ test "read-only keyed Source retains an original plan input" {
     "answer",
   ])
   assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 2)
-  assert_eq(graph.supplied_slots_count(), source_slots)
-  assert_false(@strategy.graph_ordered_inputs_complete(graph))
+  assert_eq(graph.supplied_slots_count(), 1)
 }
 
 ///|

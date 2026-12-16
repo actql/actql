@@ -72,6 +72,7 @@ pub fn start_client_original_keyed_prefix_lookup(
     acquisition: keyed,
     source: Some(source),
     composed: None,
+    selected: None,
     read,
     requests: 0L,
     attempts: 0L,

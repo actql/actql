@@ -103,6 +103,8 @@ pub fn graph_result_occurrence(CheckedDAG, Int32) -> @execution_relation.Managed
 
 pub fn graph_result_task(CheckedDAG, Int32) -> Int32?
 
+pub fn graph_selected_keyed_source_slot(CheckedDAG, LocalInputSlot) -> Bool
+
 pub fn graph_stage_operation_task(CheckedDAG, Int32, Int32) -> Int32?
 
 pub fn graph_stage_target_task(CheckedDAG, Int32, @pipeline_typing.Target) -> Int32?
