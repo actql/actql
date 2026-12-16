@@ -8,7 +8,7 @@ pub type JsResultDeliveryRowReply
 
 ///|
 #external
-priv type JsDeliveryValue
+pub type JsDeliveryValue
 
 ///|
 priv suberror JsDeliveryRefusal {
@@ -70,6 +70,24 @@ async fn[T] delivery_await(action : () -> @js_async.Promise[T]) -> T {
   match result.val.unwrap() {
     Ok(value) => value
     Err(cause) => raise JsDeliveryRefusal(cause)
+  }
+}
+
+///|
+fn[T] observe_js_call(action : () -> T) -> Result[T, JsDeliveryValue] {
+  Ok(delivery_sync(action)) catch {
+    JsDeliveryRefusal(cause) => Err(cause)
+  }
+}
+
+///|
+/// Preserve the original thrown or rejected JavaScript value as an observation.
+pub async fn[T] observe_js_operation(
+  action : () -> @js_async.Promise[T],
+) -> Result[T, JsDeliveryValue] noraise {
+  Ok(delivery_await(action)) catch {
+    JsDeliveryRefusal(cause) => Err(cause)
+    issue => Err(delivery_value(issue))
   }
 }
 

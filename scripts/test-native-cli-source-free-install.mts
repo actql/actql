@@ -39,7 +39,8 @@ import {assertRelationEqualityRows, groupedCountCapacityProgram, groupedCountCap
   relationCountCapacityProgram, relationEqualityCapacityProgram, relationExecutionByteCapacityProgram}
   from './fixtures/relation-count-capacity.mjs';
 import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows,
-  groupedJoinDocument, groupedJoinLogicalResultCid, groupedJoinRows} from './fixtures/native-workerd-relations.mjs';
+  groupedJoinDocument, groupedJoinLogicalResultCid, groupedJoinRows,
+  valuesDeriveDocument, valuesDeriveLogicalResultCid, valuesDeriveRows} from './fixtures/native-workerd-relations.mjs';
 
 type WorkCounter = {tag: number; count: number};
 type SourceFreeInput = 'query-text' | 'program';
@@ -1786,6 +1787,9 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       runId: namedResults.runId, results: namedResults.results,
     }));
     await phase('run-and-query-files', () => observeNativeRunAndQueryFileOutputs({root, cli}));
+    await phase('Native and workerd VALUES derivation parity', () =>
+      observeNativeWorkerdRelation({root, cli}, 'values-derive',
+        valuesDeriveDocument, valuesDeriveRows, valuesDeriveLogicalResultCid));
     await phase('Native and workerd multi-task CROSS JOIN parity', () =>
       observeNativeWorkerdRelation({root, cli}, 'cross-join', crossJoinDocument, crossJoinRows, crossJoinLogicalResultCid));
     await phase('Native and workerd filtered, grouped equijoin parity', () =>

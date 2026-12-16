@@ -5,14 +5,14 @@
 pub(all) suberror WorkersFiniteFailure {
   InvalidInstallation
   UnsupportedProfile
-  Preparation(@publication_host.ClientProgramPreparationIssue)
-  Compilation(@publication_host.ClientValuesCompilationIssue)
-  TaskCompilation(@publication_host.ClientTaskCompilationIssue)
-  Materials(@publication_host.ClientValuesRunMaterialsIssue)
-  TaskMaterials(@publication_host.ClientTaskRunMaterialsIssue)
-  Binding(@publication_host.ClientValuesRunBindingIssue)
-  TaskBinding(@publication_host.ClientTaskRunBindingIssue)
-  Sequence(@publication_host.ClientTaskSequenceIssue)
+  Preparation(@host.ClientProgramPreparationIssue)
+  Compilation(@host.ClientValuesCompilationIssue)
+  TaskCompilation(@host.ClientTaskCompilationIssue)
+  Materials(@host.ClientValuesRunMaterialsIssue)
+  TaskMaterials(@host.ClientTaskRunMaterialsIssue)
+  Binding(@host.ClientValuesRunBindingIssue)
+  TaskBinding(@host.ClientTaskRunBindingIssue)
+  Sequence(@host.ClientTaskSequenceIssue)
   Registry(@execution.RegistryIssue)
   FragmentContract(@execution.FragmentContractIssue)
   OrderedContract(@execution.OrderedContractIssue)
@@ -28,31 +28,27 @@ pub(all) suberror WorkersFiniteFailure {
 
 ///|
 struct WorkersFiniteCompilation {
-  original : @publication_host.ClientRunCompilation
+  original : @host.ClientRunCompilation
   template : @publication.RunEvidenceValue
   compiled_plan : @publication.PublicationContract
 }
 
 ///|
 fn workers_finite_compilation(
-  original : @publication_host.ClientRunCompilation,
+  original : @host.ClientRunCompilation,
 ) -> WorkersFiniteCompilation raise WorkersFiniteFailure {
   match original {
     Values(value) =>
       {
         original,
-        template: @publication_host.client_values_compilation_template(value),
-        compiled_plan: @publication_host.client_values_compilation_compiled_plan(
-          value,
-        ),
+        template: @host.client_values_compilation_template(value),
+        compiled_plan: @host.client_values_compilation_compiled_plan(value),
       }
     Tasks(value) =>
       {
         original,
-        template: @publication_host.client_task_compilation_template(value),
-        compiled_plan: @publication_host.client_task_compilation_compiled_plan(
-          value,
-        ),
+        template: @host.client_task_compilation_template(value),
+        compiled_plan: @host.client_task_compilation_compiled_plan(value),
       }
     Effects(_) => raise UnsupportedProfile
   }
@@ -68,7 +64,7 @@ pub fn workers_finite_environment(
   numeric_profile_cid : String?,
 ) -> @checked.CheckEnvironment raise WorkersFiniteFailure {
   match
-    @publication_host.admit_client_check_environment(
+    @host.admit_client_check_environment(
       wire,
       cid,
       expressions,
@@ -155,9 +151,9 @@ pub fn workers_finite_fragment_contracts(
 pub fn workers_finite_manifests(
   grammar : String,
   barriers : String,
-) -> @publication_host.ClientCompilationManifests raise WorkersFiniteFailure {
+) -> @host.ClientCompilationManifests raise WorkersFiniteFailure {
   match
-    @publication_host.admit_client_compilation_manifests(
+    @host.admit_client_compilation_manifests(
       grammar, barriers, 100000, 10000, 100,
     ) {
     Ok(value) => value
@@ -167,12 +163,12 @@ pub fn workers_finite_manifests(
 
 ///|
 fn workers_finite_profile(
-  prepared : @publication_host.PreparedClientProgram,
+  prepared : @host.PreparedClientProgram,
 ) -> Unit raise WorkersFiniteFailure {
-  let graph = @publication_host.prepared_client_graph(prepared)
+  let graph = @host.prepared_client_graph(prepared)
   if !@strategy.graph_source_free_inputs_complete(graph) ||
     @strategy.graph_program_has_effects(graph) ||
-    @publication_host.prepared_client_result_count(prepared) != 1 {
+    @host.prepared_client_result_count(prepared) != 1 {
     raise UnsupportedProfile
   }
 }
@@ -184,14 +180,14 @@ fn workers_finite_profile(
 pub fn workers_finite_prepare(
   document : String,
   environment : @checked.CheckEnvironment,
-) -> @publication_host.PreparedClientProgram raise WorkersFiniteFailure {
+) -> @host.PreparedClientProgram raise WorkersFiniteFailure {
   let prepared = match
-    @publication_host.prepare_effect_free_client_program(
+    @host.prepare_effect_free_client_program(
       document,
       Json,
       environment,
       None,
-      @publication_host.client_standard_program_preparation_limits(),
+      @host.client_standard_program_preparation_limits(),
     ) {
     Ok(value) => value
     Err(issue) => raise Preparation(issue)
@@ -203,16 +199,16 @@ pub fn workers_finite_prepare(
 ///|
 #export_name("workersFiniteCompile")
 pub fn workers_finite_compile(
-  prepared : @publication_host.PreparedClientProgram,
-  manifests : @publication_host.ClientCompilationManifests,
+  prepared : @host.PreparedClientProgram,
+  manifests : @host.ClientCompilationManifests,
   sequence : @lower.SequenceLimits,
   max_work : Int32,
   max_entries : Int32,
 ) -> WorkersFiniteCompilation raise WorkersFiniteFailure {
   workers_finite_profile(prepared)
-  if @publication_host.client_run_uses_values_compilation(prepared) {
+  if @host.client_run_uses_values_compilation(prepared) {
     match
-      @publication_host.issue_prepared_client_values_compilation(
+      @host.issue_prepared_client_values_compilation(
         prepared, manifests, sequence, max_entries, max_work, 100000, 10000, 100,
       ) {
       Ok(value) => workers_finite_compilation(Values(value))
@@ -220,7 +216,7 @@ pub fn workers_finite_compile(
     }
   } else {
     match
-      @publication_host.issue_prepared_client_task_compilation(
+      @host.issue_prepared_client_task_compilation(
         prepared, manifests, sequence, max_entries, max_work, 100000, 10000, 100,
       ) {
       Ok(value) => workers_finite_compilation(Tasks(value))
@@ -238,26 +234,26 @@ pub fn workers_finite_admit_materials(
   expected_run_definition_cid : String,
   expressions : @context.ExpressionProfiles,
   operations : @context.PureOperationProfiles,
-  manifests : @publication_host.ClientCompilationManifests,
+  manifests : @host.ClientCompilationManifests,
   sequence : @lower.SequenceLimits,
   max_work : Int32,
   max_entries : Int32,
   numeric_profile_cid : String?,
 ) -> (
-  @publication_host.PreparedClientProgram,
+  @host.PreparedClientProgram,
   WorkersFiniteCompilation,
   @publication.RunPublicationAdmission,
   @publication.PublicationContract,
 ) raise WorkersFiniteFailure {
   let materials = match
-    @publication_host.admit_client_run_materials(
+    @host.admit_client_run_materials(
       body,
       expected_run_definition_cid,
       expressions,
       operations,
       manifests,
       {
-        preparation: @publication_host.client_standard_program_preparation_limits(),
+        preparation: @host.client_standard_program_preparation_limits(),
         sequence,
         max_sequence_steps: max_entries,
         max_sequence_work: max_work,
@@ -316,7 +312,7 @@ pub fn workers_finite_compiled_plan(
 /// The JS entry additionally requires a protected, same-runtime Account gate.
 #export_name("workersFiniteOpen")
 pub fn workers_finite_open(
-  prepared : @publication_host.PreparedClientProgram,
+  prepared : @host.PreparedClientProgram,
   compilation : WorkersFiniteCompilation,
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
@@ -341,25 +337,22 @@ pub fn workers_finite_open(
   match compilation.original {
     Values(value) =>
       match
-        @publication_host.bind_source_free_client_values_run(
+        @host.bind_source_free_client_values_run(
           prepared, value, admission, definition,
         ) {
         Ok(_) => ()
         Err(issue) => raise Binding(issue)
       }
     Tasks(value) =>
-      match
-        @publication_host.bind_client_task_run(
-          prepared, value, admission, definition,
-        ) {
+      match @host.bind_client_task_run(prepared, value, admission, definition) {
         Ok(_) => ()
         Err(issue) => raise TaskBinding(issue)
       }
     Effects(_) => raise UnsupportedProfile
   }
-  let graph = @publication_host.prepared_client_graph(prepared)
+  let graph = @host.prepared_client_graph(prepared)
   let sequences = match
-    @publication_host.prepare_client_task_runtime_sequences(
+    @host.prepare_client_task_runtime_sequences(
       prepared,
       contracts,
       fragment,
@@ -379,37 +372,19 @@ pub fn workers_finite_open(
     Err(Fragments(issue)) => raise Fragments(issue)
     Err(InvalidCapacity) => raise InvalidInstallation
   }
-  let task_count = sequences.length()
-  let declared = @builtin.local_compute_capability
-  guard @connector.prepare_capability_registry([declared], 1, max_work)
-    is Ok(registry) &&
-    @connector.capability_registration_for_key(registry, declared.name)
-    is Some(local_registration) else {
-    raise InvalidInstallation
-  }
-  let dispatch = match
-    @binding15.prepare_local_dispatch_plan(
-      graph,
-      registry,
-      local_registration,
-      sequences,
-      execution,
-      measurement,
-      max_work,
-      managed_capacity=capacity,
+  let (registry, dispatch) = match
+    @client.prepare_local_compute_dispatch(
+      graph, sequences, execution, measurement, capacity, max_work,
     ) {
     Ok(value) => value
-    Err(issue) => raise Local(issue)
+    Err(Registry) => raise InvalidInstallation
+    Err(Dispatch(issue)) => raise Local(issue)
   }
   let run = match @strategy.open_source_free_dag(graph, ledger) {
     Ok(value) => value
     Err(issue) => raise Run(issue)
   }
-  errdefer {
-    // No task has started. Keep charged planning facts in the original Ledger.
-    @strategy.stop_captured_dag(run)
-    @strategy.refresh_captured_retention(run)
-  }
+  errdefer @client.stop_unstarted_local_compute(run)
   match
     @client.bind_local_compute_host(
       run,
@@ -418,15 +393,8 @@ pub fn workers_finite_open(
       capacity,
       max_entries,
       max_work,
-      {
-        fixed_ms: milliseconds,
-        per_row_ms: 0L,
-        per_wire_byte_ms: 0L,
-        per_pair_ms: 0L,
-        schedule_work: max_work,
-        offer_work: max_work,
-      },
-      Some({ fractions: Array::make(task_count, Some(1000)), limits: search, }),
+      @client.local_compute_rates(milliseconds, max_work, max_work),
+      Some(search),
       issue => {
         @strategy.RunIssue::Implementation(WorkersFiniteFailure::Local(issue))
       },

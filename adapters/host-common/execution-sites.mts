@@ -17,7 +17,6 @@ type CleanupHandle = CoreHandle<'SiteCleanup'>;
 type FailureProgress = CoreHandle<'SiteFailureProgress'>;
 type RetainedCloseProgress = CoreHandle<'RetainedCloseProgress'>;
 type RetainedHoldingProgress = CoreHandle<'RetainedHoldingProgress'>;
-type HostCleanupProgress = CoreHandle<'HostCleanupProgress'>;
 type HostSuccessProgress = CoreHandle<'HostSuccessProgress'>;
 type Optional<Value> = Value | null | undefined;
 
@@ -48,6 +47,18 @@ type SitePlanningFacts = SiteTiming & Readonly<{
   transferBytes: readonly bigint[];
   retainedBytes: readonly bigint[];
   executionBytes: readonly bigint[];
+}>;
+
+export type ExecutionSiteHostCleanup = Readonly<{
+  rememberRecovery(handle: object): void;
+  rememberUnconfirmed(owner: object): void;
+  rememberClose(close: Promise<unknown>): void;
+  forgetClose(close: Promise<unknown>): void;
+  closes(): readonly Promise<unknown>[];
+  pending(): boolean;
+  beginClose(): boolean;
+  closed(): boolean;
+  reclaim(): Promise<boolean>;
 }>;
 
 // This is the existing normalized JS control from runtime-core. Opaque views
@@ -91,12 +102,7 @@ export type SiteControl = Readonly<{
   recordRetainedHoldingReleased(progress: RetainedHoldingProgress): boolean;
   retainedCloseAction(progress: RetainedCloseProgress): number;
   retainedHoldingAction(progress: RetainedHoldingProgress): number;
-  beginHostCleanup(): HostCleanupProgress;
-  recordHostCleanupRetry(progress: HostCleanupProgress): boolean;
-  recordHostCleanupClosesAwaited(progress: HostCleanupProgress): boolean;
-  hostCleanupAction(progress: HostCleanupProgress, closesPending: boolean, knownCleanupPending: boolean,
-    unconfirmedOwnership: boolean, cleanupFailed: boolean): number;
-  hostCleanupPending(closesPending: boolean, knownCleanupPending: boolean, unconfirmedOwnership: boolean): boolean;
+  openHostCleanup?(): ExecutionSiteHostCleanup;
   hostTaskRunOutcome(failed: boolean, runFinished: boolean): number;
   beginHostTaskSuccess(connectorOwnedOutput: boolean, managedBindingClaimed: boolean): HostSuccessProgress;
   recordHostTaskSiteCompletion(progress: HostSuccessProgress, ready: boolean): boolean;
@@ -228,9 +234,6 @@ const controlMethods = [
   'recordRetainedCloseFailed', 'recordRetainedCleanupAuthority',
   'recordRetainedCleanupStopped', 'recordRetainedHoldingReleased',
   'retainedCloseAction', 'retainedHoldingAction',
-  'beginHostCleanup', 'recordHostCleanupRetry',
-  'recordHostCleanupClosesAwaited', 'hostCleanupAction',
-  'hostCleanupPending',
   'hostTaskRunOutcome', 'beginHostTaskSuccess',
   'recordHostTaskSiteCompletion', 'recordHostTaskCommonCompletion',
   'recordHostTaskOutputRetained',
@@ -871,78 +874,10 @@ export function recordRetainedExecutionSiteHoldingReleased(holdingOwner: object)
   }
 }
 
-export function executionSiteHostCleanupAction(
-  installation: object,
-  progress: HostCleanupProgress,
-  closesPending: boolean,
-  knownCleanupPending: boolean,
-  unconfirmedOwnership: boolean,
-  cleanupFailed: boolean,
-) {
+export function openExecutionSiteHostCleanup(installation: object) {
   const state = installations.get(installation) ??
     fail('ForeignExecutionSiteInstallation');
-  const action = state.control.hostCleanupAction(
-    progress,
-    closesPending,
-    knownCleanupPending,
-    unconfirmedOwnership,
-    cleanupFailed,
-  );
-  if (!Number.isSafeInteger(action) || action < 0 || action > 4) {
-    fail('InvalidExecutionSiteHostCleanupAction');
-  }
-  return action;
-}
-
-export function beginExecutionSiteHostCleanup(installation: object) {
-  const state = installations.get(installation) ??
-    fail('ForeignExecutionSiteInstallation');
-  const progress = state.control.beginHostCleanup();
-  if (progress === undefined || progress === null) {
-    fail('InvalidExecutionSiteHostCleanupProgress');
-  }
-  return progress;
-}
-
-export function recordExecutionSiteHostCleanupRetry(
-  installation: object,
-  progress: HostCleanupProgress,
-) {
-  const state = installations.get(installation) ??
-    fail('ForeignExecutionSiteInstallation');
-  if (state.control.recordHostCleanupRetry(progress) !== true) {
-    fail('InvalidExecutionSiteHostCleanupProgress');
-  }
-}
-
-export function recordExecutionSiteHostCleanupClosesAwaited(
-  installation: object,
-  progress: HostCleanupProgress,
-) {
-  const state = installations.get(installation) ??
-    fail('ForeignExecutionSiteInstallation');
-  if (state.control.recordHostCleanupClosesAwaited(progress) !== true) {
-    fail('InvalidExecutionSiteHostCleanupProgress');
-  }
-}
-
-export function executionSiteHostCleanupPending(
-  installation: object,
-  closesPending: boolean,
-  knownCleanupPending: boolean,
-  unconfirmedOwnership: boolean,
-) {
-  const state = installations.get(installation) ??
-    fail('ForeignExecutionSiteInstallation');
-  const pending = state.control.hostCleanupPending(
-    closesPending,
-    knownCleanupPending,
-    unconfirmedOwnership,
-  );
-  if (typeof pending !== 'boolean') {
-    fail('InvalidExecutionSiteHostCleanupStatus');
-  }
-  return pending;
+  return state.control.openHostCleanup?.() ?? fail('InvalidExecutionSiteHostCleanupOwner');
 }
 
 export function executionSiteHostTaskRunOutcome(

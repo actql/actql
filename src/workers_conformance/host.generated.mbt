@@ -4708,53 +4708,9 @@ pub fn strategy_site_retained_close_action(
 }
 
 ///|
-#export_name("strategyHostBeginCleanupProgress")
-pub fn strategy_host_begin_cleanup_progress() -> @strategy.HostCleanupProgress {
-  @strategy.begin_host_cleanup_progress()
-}
-
-///|
-#export_name("strategyHostRecordCleanupRetry")
-pub fn strategy_host_record_cleanup_retry(
-  progress : @strategy.HostCleanupProgress,
-) -> Bool {
-  @strategy.record_host_cleanup_retry(progress)
-}
-
-///|
-#export_name("strategyHostRecordCleanupClosesAwaited")
-pub fn strategy_host_record_cleanup_closes_awaited(
-  progress : @strategy.HostCleanupProgress,
-) -> Bool {
-  @strategy.record_host_cleanup_closes_awaited(progress)
-}
-
-///|
-#export_name("strategyHostCleanupAction")
-pub fn strategy_host_cleanup_action(
-  progress : @strategy.HostCleanupProgress,
-  closes_pending : Bool,
-  known_cleanup_pending : Bool,
-  unconfirmed_ownership : Bool,
-  cleanup_failed : Bool,
-) -> Int32 {
-  @strategy.host_cleanup_runtime_action_code(
-    @strategy.prepare_host_cleanup_progress_step(
-      progress, closes_pending, known_cleanup_pending, unconfirmed_ownership, cleanup_failed,
-    ),
-  )
-}
-
-///|
-#export_name("strategyHostCleanupPending")
-pub fn strategy_host_cleanup_pending(
-  closes_pending : Bool,
-  known_cleanup_pending : Bool,
-  unconfirmed_ownership : Bool,
-) -> Bool {
-  @strategy.host_cleanup_pending(
-    closes_pending, known_cleanup_pending, unconfirmed_ownership,
-  )
+#export_name("strategyHostOpenCleanup")
+pub fn strategy_host_open_cleanup() -> @publication_js.JsHostCleanup {
+  @publication_js.open_js_host_cleanup()
 }
 
 ///|
@@ -17708,53 +17664,9 @@ pub fn async_strategy_site_retained_close_action(
 }
 
 ///|
-#export_name("asyncStrategyHostBeginCleanupProgress")
-pub fn async_strategy_host_begin_cleanup_progress() -> @strategy.HostCleanupProgress {
-  @strategy.begin_host_cleanup_progress()
-}
-
-///|
-#export_name("asyncStrategyHostRecordCleanupRetry")
-pub fn async_strategy_host_record_cleanup_retry(
-  progress : @strategy.HostCleanupProgress,
-) -> Bool {
-  @strategy.record_host_cleanup_retry(progress)
-}
-
-///|
-#export_name("asyncStrategyHostRecordCleanupClosesAwaited")
-pub fn async_strategy_host_record_cleanup_closes_awaited(
-  progress : @strategy.HostCleanupProgress,
-) -> Bool {
-  @strategy.record_host_cleanup_closes_awaited(progress)
-}
-
-///|
-#export_name("asyncStrategyHostCleanupAction")
-pub fn async_strategy_host_cleanup_action(
-  progress : @strategy.HostCleanupProgress,
-  closes_pending : Bool,
-  known_cleanup_pending : Bool,
-  unconfirmed_ownership : Bool,
-  cleanup_failed : Bool,
-) -> Int32 {
-  @strategy.host_cleanup_runtime_action_code(
-    @strategy.prepare_host_cleanup_progress_step(
-      progress, closes_pending, known_cleanup_pending, unconfirmed_ownership, cleanup_failed,
-    ),
-  )
-}
-
-///|
-#export_name("asyncStrategyHostCleanupPending")
-pub fn async_strategy_host_cleanup_pending(
-  closes_pending : Bool,
-  known_cleanup_pending : Bool,
-  unconfirmed_ownership : Bool,
-) -> Bool {
-  @strategy.host_cleanup_pending(
-    closes_pending, known_cleanup_pending, unconfirmed_ownership,
-  )
+#export_name("asyncStrategyHostOpenCleanup")
+pub fn async_strategy_host_open_cleanup() -> @publication_js.JsHostCleanup {
+  @publication_js.open_js_host_cleanup()
 }
 
 ///|
@@ -26377,37 +26289,19 @@ pub fn workers_finite_open(
     Err(Fragments(issue)) => raise Fragments(issue)
     Err(InvalidCapacity) => raise InvalidInstallation
   }
-  let task_count = sequences.length()
-  let declared = @builtin.local_compute_capability
-  guard @connector.prepare_capability_registry([declared], 1, max_work)
-    is Ok(registry) &&
-    @connector.capability_registration_for_key(registry, declared.name)
-    is Some(local_registration) else {
-    raise InvalidInstallation
-  }
-  let dispatch = match
-    @local_driver.prepare_local_dispatch_plan(
-      graph,
-      registry,
-      local_registration,
-      sequences,
-      execution,
-      measurement,
-      max_work,
-      managed_capacity=capacity,
+  let (registry, dispatch) = match
+    @client.prepare_local_compute_dispatch(
+      graph, sequences, execution, measurement, capacity, max_work,
     ) {
     Ok(value) => value
-    Err(issue) => raise Local(issue)
+    Err(Registry) => raise InvalidInstallation
+    Err(Dispatch(issue)) => raise Local(issue)
   }
   let run = match @strategy.open_source_free_dag(graph, ledger) {
     Ok(value) => value
     Err(issue) => raise Run(issue)
   }
-  errdefer {
-    // No task has started. Keep charged planning facts in the original Ledger.
-    @strategy.stop_captured_dag(run)
-    @strategy.refresh_captured_retention(run)
-  }
+  errdefer @client.stop_unstarted_local_compute(run)
   match
     @client.bind_local_compute_host(
       run,
@@ -26416,15 +26310,8 @@ pub fn workers_finite_open(
       capacity,
       max_entries,
       max_work,
-      {
-        fixed_ms: milliseconds,
-        per_row_ms: 0L,
-        per_wire_byte_ms: 0L,
-        per_pair_ms: 0L,
-        schedule_work: max_work,
-        offer_work: max_work,
-      },
-      Some({ fractions: Array::make(task_count, Some(1000)), limits: search, }),
+      @client.local_compute_rates(milliseconds, max_work, max_work),
+      Some(search),
       issue => {
         @strategy.RunIssue::Implementation(WorkersFiniteFailure::Local(issue))
       },
@@ -26478,16 +26365,16 @@ extern "js" fn new_execution_references() -> ExecutionReferences = "() => new We
 extern "js" fn register_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-  execution : WorkersFiniteExecutionOwner,
-) -> Unit = "(references, setup, execution) => { references.set(setup, execution); }"
+  authorization : WorkersFiniteJsValue,
+) -> Unit = "(references, setup, authorization) => { references.set(setup, authorization); }"
 
 ///|
 extern "js" fn lookup_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-  some : (WorkersFiniteExecutionOwner) -> WorkersFiniteExecutionOwner?,
-  none : () -> WorkersFiniteExecutionOwner?,
-) -> WorkersFiniteExecutionOwner? =
+  some : (WorkersFiniteJsValue) -> WorkersFiniteJsValue?,
+  none : () -> WorkersFiniteJsValue?,
+) -> WorkersFiniteJsValue? =
   #|(references, setup, some, none) => {
   #|  const execution = references.get(setup);
   #|  return execution === undefined ? none() : some(execution);
@@ -26497,7 +26384,7 @@ extern "js" fn lookup_execution(
 fn find_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-) -> WorkersFiniteExecutionOwner? {
+) -> WorkersFiniteJsValue? {
   lookup_execution(references, setup, execution => Some(execution), () => None)
 }
 
@@ -26532,15 +26419,9 @@ extern "js" fn finite_identity_is_string(value : String) -> Bool = "value => typ
 extern "js" fn finite_type_error(message : String) -> Unit = "message => { throw new TypeError(message); }"
 
 ///|
-priv struct WorkersFiniteExecutionOwner {
-  authorization : WorkersFiniteJsValue
-  mut started : Bool
-}
-
-///|
 pub struct WorkersFiniteRunOwner {
   priv preparations : PreparationReferences
-  priv mut definition_cid : String?
+  priv start : @publication_host.ClientInProcessRunStart
   priv executions : ExecutionReferences
 }
 
@@ -26549,7 +26430,7 @@ pub struct WorkersFiniteRunOwner {
 pub fn workers_finite_run_owner() -> WorkersFiniteRunOwner {
   {
     preparations: new_preparation_references(),
-    definition_cid: None,
+    start: @publication_host.client_in_process_run_start(),
     executions: new_execution_references(),
   }
 }
@@ -26592,21 +26473,17 @@ pub fn workers_finite_open_owned_run(
     finite_type_error("InvalidWorkersFiniteInstallation")
   }
   let identity = identify()
-  if !finite_identity_is_string(identity) || identity.is_empty() {
+  if !finite_identity_is_string(identity) {
     finite_type_error("InvalidWorkersFiniteInstallation")
   }
-  if owner.definition_cid is Some(prior) {
-    finite_type_error(
-      if prior == identity {
-        "WorkersFiniteRunAlreadyOpened"
-      } else {
-        "InvalidWorkersFiniteInstallation"
-      },
-    )
+  match owner.start.reserve(identity) {
+    Ok(ReserveDispatch) => ()
+    Ok(ReconcileReservedDispatch) =>
+      finite_type_error("WorkersFiniteRunAlreadyOpened")
+    Err(_) => finite_type_error("InvalidWorkersFiniteInstallation")
   }
-  owner.definition_cid = Some(identity)
   let setup = open()
-  register_execution(owner.executions, setup, { authorization, started: false, })
+  register_execution(owner.executions, setup, authorization)
   setup
 }
 
@@ -26632,20 +26509,60 @@ pub fn workers_finite_start_owned_run(
 ) -> Unit {
   require_protected_finite_gate(authorization)
   match find_execution(owner.executions, setup) {
-    Some(original) if same_finite_reference(
-        original.authorization,
-        authorization,
-      ) => {
+    Some(original) if same_finite_reference(original, authorization) => {
       if !finite_callable(consumer) {
         finite_type_error("A scoped consumer is required")
       }
-      if original.started {
+      if !owner.start.claim() {
         finite_type_error("WorkersFiniteExecutionAlreadyStarted")
       }
-      original.started = true
     }
     _ => finite_type_error("InvalidWorkersFiniteInstallation")
   }
+}
+
+///|
+fn scoped_failure_value(
+  value : @publication_js.JsDeliveryValue,
+) -> WorkersFiniteJsValue = "%identity"
+
+///|
+#export_name("workersFiniteFinishExecution")
+pub fn workers_finite_finish_execution(
+  ready : Bool,
+  consume : () -> @js_async.Promise[WorkersFiniteJsValue],
+  execution_failure : () -> WorkersFiniteJsValue,
+  stop : () -> @js_async.Promise[Unit],
+  reclaim : () -> @js_async.Promise[Bool],
+  cleanup_pending : () -> Bool,
+  pending_failure : () -> WorkersFiniteJsValue,
+  execution_error : (FixedArray[WorkersFiniteJsValue], Bool) -> WorkersFiniteJsValue,
+) -> @js_async.Promise[Result[WorkersFiniteJsValue, WorkersFiniteJsValue]] {
+  @js_async.Promise::from_async(() => {
+    @client.finish_client_compute_scope(
+      ready,
+      () => {
+        @publication_js.observe_js_operation(consume).map_err(
+          scoped_failure_value,
+        )
+      },
+      execution_failure,
+      () => {
+        @publication_js.observe_js_operation(stop).map_err(scoped_failure_value)
+      },
+      () => {
+        @publication_js.observe_js_operation(reclaim).map_err(
+          scoped_failure_value,
+        )
+      },
+      pending_failure,
+    ).map_err(errors => {
+      execution_error(
+        FixedArray::from_array(errors[:]),
+        @client.client_compute_requires_release(!cleanup_pending()),
+      )
+    })
+  })
 }
 
 // Handwritten execution-authorization adapter for the Node Host gate. All

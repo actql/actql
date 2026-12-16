@@ -21,7 +21,7 @@ type ExportControl = ReturnType<typeof runtimeCore>['outputExportControl'];
 type Measurement = ReturnType<ExportControl['measurement']>;
 type CaseInput = Readonly<{rows?: readonly unknown[]; nullable?: boolean; hashSeed?: number;
   outcome?: string; maxRows?: number; cancel?: boolean | 'preaborted' | 'immediate'; consumeFailure?: boolean;
-  directClose?: boolean; durableRecords?: boolean; restoreMaterials?: boolean; exportMeasurement?: boolean}>;
+  directClose?: boolean; pendingClose?: boolean; durableRecords?: boolean; restoreMaterials?: boolean; exportMeasurement?: boolean}>;
 
 export function finiteDocument(rows: readonly unknown[] = [{id: 1}, {id: 2}], nullable = false) {
   return JSON.stringify({version: 'actql/0.1', id: 'workers-finite',
@@ -195,11 +195,26 @@ function durableRecordCase(moon: Runtime) {
 
 export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false,
   outcome = 'allow', maxRows = 100, cancel = false, consumeFailure = false,
-  directClose = false, hashSeed = 0, durableRecords = false, restoreMaterials = false, exportMeasurement = false}: CaseInput = {}) {
+  directClose = false, pendingClose = false, hashSeed = 0, durableRecords = false, restoreMaterials = false, exportMeasurement = false}: CaseInput = {}) {
   const moon = instantiate({hashSeed});
   if (durableRecords) return durableRecordCase(moon);
-  const host = bindWorkersFiniteHost(moon, configuration(moon, maxRows));
-  const authorization = gate(moon, outcome);
+  let allowRelease = false, attempts = 0, releaseObservations = 0;
+  const runtime = pendingClose ? {
+    ...moon,
+    strategyModule_local_ManagedStart(selection: object) {
+      attempts++;
+      const reply = moon.strategyModule_local_ManagedStart(selection) as {$tag: number;
+        _0: {cleanup_refresh(): boolean}};
+      if (reply.$tag !== 1) return reply;
+      const original = reply._0;
+      return {...reply, _0: {...original, cleanup_refresh() {
+        releaseObservations++;
+        return allowRelease && original.cleanup_refresh();
+      }}};
+    },
+  } : moon;
+  const host = bindWorkersFiniteHost(runtime, configuration(moon, maxRows));
+  const authorization = gate(runtime, outcome);
   let preparation = host.prepare(finiteDocument(rows, nullable));
   const initial = preparation as Prepared;
   const original = moon.workersFiniteFixtureOriginal(initial.program, initial.compilation);
@@ -234,6 +249,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
   let saved: Report | undefined;
   let consumed = 0, phase = 'open', duplicateOpen, duplicateExecution, openedFinished;
   let result;
+  let closeRecovery;
   try {
     setup = host.open(preparation, owner, authorization);
     openedFinished = moon.strategyHostFinished(setup);
@@ -319,6 +335,20 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
       cleanupPending: !!(error as ScopedStrategyFailure).cleanupHandle?.status().pending, scopedUsage: usage(),
       outputAfterFailure: setup ? moon.strategyHostOutput(setup, 0) !== undefined : false,
       finishedAfterFailure: setup ? moon.strategyHostFinished(setup) : false};
+    if (pendingClose) {
+      const cleanup = (error as ScopedStrategyFailure).cleanupHandle;
+      if (!cleanup) throw new Error('MissingFiniteCleanupHandle', {cause: error});
+      const before = cleanup.status().pending;
+      const startsBefore = attempts, consumedBefore = consumed;
+      const releaseBefore = releaseObservations;
+      allowRelease = true;
+      const first = cleanup.retry(), concurrent = cleanup.retry();
+      const sameRetry = first === concurrent;
+      const reclaimed = await first;
+      await concurrent;
+      closeRecovery = {before, reclaimed, pending: cleanup.status().pending, sameRetry,
+        startsBefore, attempts, consumedBefore, consumed, releasedOnRetry: releaseObservations > releaseBefore};
+    }
     if (!setup) duplicateOpen = refusal(() => host.open(preparation, owner, authorization));
   } finally {
     if (setup) {
@@ -329,7 +359,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
   }
   let released = saved === undefined;
   if (saved) released = refusal(() => saved!.output(0)) === 'ReleasedStrategy';
-  return {...result, initialUsage, finalUsage: usage(), consumed, released,
+  return {...result, initialUsage, finalUsage: usage(), consumed, released, closeRecovery,
     duplicateOpen, duplicateExecution, openedFinished, materialsChecks, counters: authorization.counters(),
     authorizationResources: authorization.resourceUsage()};
 }

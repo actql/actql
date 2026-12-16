@@ -8,7 +8,7 @@ import {createInProcessExecutionSite, executionSiteStatus,
   prepareExecutionSitePolicy} from './execution-sites.mjs';
 
 const moon: unknown = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
+  '../../_build/js/release/build/actql/actql/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
 ).href);
 
 // The task driver is a protocol fixture; Site operations, holdings, close and

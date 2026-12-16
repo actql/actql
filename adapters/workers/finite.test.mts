@@ -20,7 +20,7 @@ const bindWorkersFiniteHost = bindOriginalWorkersFiniteHost as unknown as
   (runtime: object, configuration: unknown) => FixtureHost;
 
 const {workersFiniteRunOwner, workersFiniteRememberPreparation, workersFiniteOpenOwnedRun,
-  workersFiniteStartOwnedRun, workersFiniteCheckUsage} = instantiate({hashSeed: 0});
+  workersFiniteStartOwnedRun, workersFiniteCheckUsage, workersFiniteFinishExecution} = instantiate({hashSeed: 0});
 
 function fixture() {
   const bounds = {max_nodes: 10, max_text_bytes: 100, max_depth: 10, max_work: 1000};
@@ -50,7 +50,7 @@ function fixture() {
       calls.push({name, args}); return ok({name});
     }]));
   Object.assign(runtime, {workersFiniteRunOwner, workersFiniteRememberPreparation,
-    workersFiniteOpenOwnedRun, workersFiniteStartOwnedRun, workersFiniteCheckUsage,
+    workersFiniteOpenOwnedRun, workersFiniteStartOwnedRun, workersFiniteCheckUsage, workersFiniteFinishExecution,
     workersFiniteTemplate: () => ({}), workersFiniteCompiledPlan: () => ({}),
     strategyRemoteManagedOutputEvidenceKind: () => 'fixture-only',
     strategyHostAuthorizeActivation() {}, strategyHostRequireActivation() {},
@@ -230,4 +230,23 @@ test('materials admission uses frozen installation limits and refuses copied pre
   assert.throws(() => host.open(second.preparation, {...second, ledger}, authorization),
     /WorkersFiniteRunAlreadyOpened/);
   assert.throws(() => host.admitMaterials({}, 'original-run'), /InvalidWorkersFiniteMaterials/);
+});
+
+test('finite completion retains the original failures and pending cleanup without repeating consumption', async () => {
+  const consumerFailure = new Error('consumer');
+  const stopFailure = new Error('stop');
+  const releasePending = new Error('release pending');
+  const order: string[] = [];
+  const reply = await workersFiniteFinishExecution(true,
+    async () => { order.push('consume'); throw consumerFailure; },
+    () => assert.fail('the original Run finished'),
+    () => { order.push('stop'); throw stopFailure; },
+    async () => { order.push('cleanup'); return false; },
+    () => true,
+    () => releasePending,
+    (errors: unknown[], pending: boolean) => ({errors, pending}),
+  );
+  assert.deepEqual(order, ['consume', 'stop', 'cleanup']);
+  assert.equal(reply.$tag, 0);
+  assert.deepEqual(reply._0, {errors: [consumerFailure, stopFailure, releasePending], pending: true});
 });

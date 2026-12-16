@@ -259,7 +259,7 @@ pub fn bind_installed_source_read_effect_program(ClientInstalledSourceRead, @run
 
 pub fn bind_installed_source_read_program(ClientInstalledSourceRead, @run_publication_host.PreparedClientProgram) -> Result[Unit, ClientInstalledSourceReadIssue]
 
-pub fn bind_local_compute_host(@physical_strategy_host.CapturedDAG, @driver.LocalDispatchPreparation, @connector_sdk.CapabilityRegistry, @connector_sdk.FixedComputeCapacity, Int32, Int32, LocalComputeRates, LocalComputeSearch?, (@driver.LocalDispatchIssue) -> @physical_strategy_host.RunIssue, (@driver.LocalEstimateIssue) -> @physical_strategy_host.RunIssue, captured_effect? : @physical_strategy_host.CapturedEffectRunDAG?) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], LocalComputeHostIssue]
+pub fn bind_local_compute_host(@physical_strategy_host.CapturedDAG, @driver.LocalDispatchPreparation, @connector_sdk.CapabilityRegistry, @connector_sdk.FixedComputeCapacity, Int32, Int32, LocalComputeRates, @physical_strategy_host.SearchLimits?, (@driver.LocalDispatchIssue) -> @physical_strategy_host.RunIssue, (@driver.LocalEstimateIssue) -> @physical_strategy_host.RunIssue, captured_effect? : @physical_strategy_host.CapturedEffectRunDAG?) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], LocalComputeHostIssue]
 
 pub fn bind_program_model_publication_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG, @run_publication.RunEvidenceValue, @run_publication.PublicationContract, Array[String], String, whole_sources? : ClientWholeModelPublicationSources?) -> Result[Unit, ClientClosedValuesPreparationIssue]
 
@@ -374,6 +374,8 @@ pub fn[T] client_capture_input_inventory() -> ClientCaptureInputInventory[T]
 pub fn client_command_key_workspace_capacity(@execution_relation.GeneratedSequence, @run_publication_host.PublicationOutputExportLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_composed_source_root_control_bytes(@execution_relation.GeneratedSequence) -> Int64?
+
+pub fn client_compute_requires_release(Bool) -> Bool
 
 pub fn client_content_local_provider(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool, recovery? : ClientRetainedContentOutput?) -> @local.ManagedProvider?
 
@@ -622,6 +624,8 @@ pub fn export_client_whole_source_capture(@execution_query.CapturedInputSource, 
 pub fn export_original_client_infer_retained_input(@execution_relation.CompletedOutput, String, ClientInferInputMaterialization) -> Result[ClientInferRetainedInputExport, ClientInferRetainedInputIssue]
 
 pub fn failed_logical_observation_cleanup(ClientLogicalObservationIssue) -> ClientLogicalObservation?
+
+pub async fn[Value, Failure] finish_client_compute_scope(Bool, async () -> Result[Value, Failure] noraise, () -> Failure, async () -> Result[Unit, Failure] noraise, async () -> Result[Bool, Failure] noraise, () -> Failure) -> Result[Value, Array[Failure]] noraise
 
 pub fn[I, P] finish_effect_program_check_preparation(ClientProgramCheckPreparation[I, P]) -> @program_check.EffectComputationCandidate raise ClientProgramCheckPreparationIssue
 
@@ -1069,6 +1073,8 @@ pub fn[I] issue_request_serialization_journal_materials(ClientRequestPreparation
 
 pub fn[I] issue_request_whole_file_run_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
 
+pub fn local_compute_rates(Int64, Int32, Int32, per_row_ms? : Int64, per_wire_byte_ms? : Int64, per_pair_ms? : Int64) -> LocalComputeRates
+
 pub fn local_values_execution_failure_cleanup_pending(LocalValuesExecutionFailure) -> Bool
 
 pub fn local_values_execution_failure_issue(LocalValuesExecutionFailure) -> LocalValuesExecutionIssue
@@ -1316,6 +1322,8 @@ pub fn prepare_installed_sequence_contracts(String, String, String?, String?) ->
 pub fn prepare_installed_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, serialization? : @run_publication_host.ClientSerializationPlanGraph?, listing_report? : @execution_relation.ExecutionCapacity?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
 pub fn prepare_keyed_captured_local_installed_ledger(@run_publication_host.PreparedClientProgram, ClientInstalledCaptureCapacity, @run_publication_host.ClientKeyedAcquisition, @client_row_source_host.RowKeyedCapacity, Array[Int64], Array[Int64], Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, serialization? : (Int32, Int32, Int64, Int64)?, infer? : (Int32, Int32, Int64, Int64)?, captured_content? : Bool) -> @physical_resources.Ledger?
+
+pub fn prepare_local_compute_dispatch(@physical_strategy.CheckedDAG, Array[@execution_relation.GeneratedSequence], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @connector_sdk.FixedComputeCapacity, Int32, managed_providers? : Array[@local.ManagedProvider], inputs? : (@local.LocalImportLimits, Int64?)?, metadata? : @driver.LocalManagedMetadataLimits?, output? : (@local.LocalExportLimits, Int64?)?, work_policy? : @driver.LocalWorkPolicy) -> Result[(@connector_sdk.CapabilityRegistry, @driver.LocalDispatchPreparation), LocalComputePreparationIssue]
 
 pub fn prepare_local_query_occurrence_requirement(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, ClientInstalledSequenceContracts, String, String?, String?, duckdb_source_ref? : String?, invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
@@ -2050,6 +2058,8 @@ pub fn start_program_validation(ClientProgramValidation, max_workspace? : Int32?
 pub fn stepped_effect_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
 
 pub fn stepped_whole_source_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
+
+pub fn stop_unstarted_local_compute(@physical_strategy_host.CapturedDAG) -> Unit
 
 pub fn[I] supplement_request_computation_policies(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, Array[@program_check.HostRequestValuePolicyEvidence]) -> @program_check.CheckEnvironment raise ClientRequestTerminalIssue
 
@@ -3087,19 +3097,12 @@ pub(all) enum LocalComputeHostIssue {
   Planning(@physical_host_dispatch.AdaptiveEstimateIssue[@physical_strategy_host.RunIssue])
 }
 
-pub(all) struct LocalComputeRates {
-  fixed_ms : Int64
-  per_row_ms : Int64
-  per_wire_byte_ms : Int64
-  per_pair_ms : Int64
-  schedule_work : Int32
-  offer_work : Int32
+pub(all) enum LocalComputePreparationIssue {
+  Registry
+  Dispatch(@driver.LocalDispatchIssue)
 }
 
-pub(all) struct LocalComputeSearch {
-  fractions : Array[Int32?]
-  limits : @physical_strategy_host.SearchLimits
-}
+type LocalComputeRates
 
 type LocalEffectTaskExecution
 pub fn LocalEffectTaskExecution::advance(Self, Int32, () -> Bool) -> Result[Bool, LocalValuesExecutionIssue]

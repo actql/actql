@@ -72,8 +72,7 @@ test('metadata child regressions use the existing prepared Site gate with a boun
 
 const packages: Record<string, FixturePackage> = {
   'run-host-core': {builder: 'build-run-host-core-package', args: ['--runtime-only'],
-    sources: ['client_values_host_abi', 'checkpoint_runtime_node',
-      'connectors_workers_bridge'],
+    sources: ['client_values_host_abi', 'checkpoint_runtime_node'],
     destination: 'packages/run-host-core/dist/client_values_host_abi.js',
     stale: 'StaleRunHostCorePackage'},
   'coordinator-core': {builder: 'build-remote-coordinator-package', args: [],
@@ -207,7 +206,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   }
   for (const [name, item] of Object.entries(packages)) {
     for (const source of item.sources) {
-      if (source === 'connectors_workers_bridge') continue;
+      if (source === 'client_values_host_abi') continue;
       const path = name === 'sdk' ? workspaceSdkSource : `_build/js/release/build/actql/actql/${source}/${source.split('/').at(-1)}.js`;
       put(directory, path,
         `export function payload() { return ${JSON.stringify(version === name
@@ -216,7 +215,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   }
   // Exact audited MoonBit RC1 builtin declaration, with an independent tiny ABI.
   // This fixture tests producer scheduling, not execution conformance.
-  put(directory, '_build/js/release/build/actql/actql/connectors_workers_bridge/connectors_workers_bridge.js',
+  put(directory, '_build/js/release/build/actql/actql/client_values_host_abi/client_values_host_abi.js',
     `var _M0FPB12random__seed = () => {
   const cryptoObj = globalThis.crypto;
   if (cryptoObj != null && typeof cryptoObj.getRandomValues === "function") {
@@ -230,7 +229,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   }
   return Math.floor(Math.random() * 0x100000000) | 0; // Fallback to Math.random
 };
-function payload() { return 'fixture-connectors-workers-bridge'; }
+function payload() { return 'fixture-client_values_host_abi'; }
 export {payload};\n`);
   const wrappers = {
     'result-access.mjs': ["export {value} from '../../packages/client-wire/index.mjs';\n",

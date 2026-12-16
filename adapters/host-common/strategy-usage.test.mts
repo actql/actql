@@ -4,6 +4,10 @@ import {runtimeCore, ledgerUsageSnapshot, ledgerUsageDiagnostic, ledgerUsageHasP
 import {ledgerUsageFields} from './ledger-contract.generated.mjs';
 import {runInstalledStrategy} from './strategy.mjs';
 import {createExecutionSiteControlFixture} from './execution-site-control.fixture.mjs';
+import type {ExecutionSiteHostCleanup} from './execution-sites.mjs';
+
+const moon = await import(new URL('../../_build/js/release/build/actql/actql/connectors_builtin_node/connectors_builtin_node.js',
+  import.meta.url).href) as {strategyHostOpenCleanup(): ExecutionSiteHostCleanup};
 
 const camel = (name: typeof ledgerUsageFields[number]['name']) =>
   name.replace(/_([a-z])/gu, (_, letter) => letter.toUpperCase()) as keyof ReturnType<typeof ledgerUsageSnapshot>;
@@ -74,7 +78,7 @@ function completedCleanupFixture({waiting = false, stopFailure}: {waiting?: bool
   const events: string[] = [];
   let complete = false, selected = false, stopped = false, stops = 0;
   const core = {
-    siteControl: createExecutionSiteControlFixture(),
+    siteControl: {...createExecutionSiteControlFixture(), openHostCleanup: moon.strategyHostOpenCleanup},
     count: () => 2,
     next: () => selected ? undefined : (selected = true, {index: 1}),
     task: (value: Readonly<{index: number}>) => value.index,

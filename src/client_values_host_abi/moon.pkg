@@ -35,8 +35,19 @@ import {
   "moonbitlang/core/async/js_async",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
-}
-
-import {
+  "actql/actql/connectors_builtin" @builtin,
+  "actql/actql/physical_host_dispatch" @host_driver,
+  "actql/actql/connector_sdk" @connector,
+  "actql/actql/publication_payload" @payload,
   "actql/actql/execution_site" @site,
-} for "wbtest"
+  "actql/actql/remote_credential" @credential,
+  "actql/actql/remote_bundle" @bundle,
+  "actql/actql/physical_manifest" @manifest,
+  "actql/actql/connectors/local/driver" @binding15,
+  "actql/actql/effect_application" @effect,
+  "actql/actql/pipeline_check_context" @context,
+  "actql/actql/lowering_relation" @lower,
+  "actql/actql/canonical_json" @identity,
+  "actql/actql/execution_authorization" @authorization,
+  "moonbitlang/core/debug",
+}

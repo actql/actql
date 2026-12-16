@@ -32,16 +32,16 @@ extern "js" fn new_execution_references() -> ExecutionReferences = "() => new We
 extern "js" fn register_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-  execution : WorkersFiniteExecutionOwner,
-) -> Unit = "(references, setup, execution) => { references.set(setup, execution); }"
+  authorization : WorkersFiniteJsValue,
+) -> Unit = "(references, setup, authorization) => { references.set(setup, authorization); }"
 
 ///|
 extern "js" fn lookup_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-  some : (WorkersFiniteExecutionOwner) -> WorkersFiniteExecutionOwner?,
-  none : () -> WorkersFiniteExecutionOwner?,
-) -> WorkersFiniteExecutionOwner? =
+  some : (WorkersFiniteJsValue) -> WorkersFiniteJsValue?,
+  none : () -> WorkersFiniteJsValue?,
+) -> WorkersFiniteJsValue? =
   #|(references, setup, some, none) => {
   #|  const execution = references.get(setup);
   #|  return execution === undefined ? none() : some(execution);
@@ -51,7 +51,7 @@ extern "js" fn lookup_execution(
 fn find_execution(
   references : ExecutionReferences,
   setup : WorkersFiniteJsValue,
-) -> WorkersFiniteExecutionOwner? {
+) -> WorkersFiniteJsValue? {
   lookup_execution(references, setup, execution => Some(execution), () => None)
 }
 
@@ -86,15 +86,9 @@ extern "js" fn finite_identity_is_string(value : String) -> Bool = "value => typ
 extern "js" fn finite_type_error(message : String) -> Unit = "message => { throw new TypeError(message); }"
 
 ///|
-priv struct WorkersFiniteExecutionOwner {
-  authorization : WorkersFiniteJsValue
-  mut started : Bool
-}
-
-///|
 pub struct WorkersFiniteRunOwner {
   priv preparations : PreparationReferences
-  priv mut definition_cid : String?
+  priv start : @host.ClientInProcessRunStart
   priv executions : ExecutionReferences
 }
 
@@ -103,7 +97,7 @@ pub struct WorkersFiniteRunOwner {
 pub fn workers_finite_run_owner() -> WorkersFiniteRunOwner {
   {
     preparations: new_preparation_references(),
-    definition_cid: None,
+    start: @host.client_in_process_run_start(),
     executions: new_execution_references(),
   }
 }
@@ -146,21 +140,17 @@ pub fn workers_finite_open_owned_run(
     finite_type_error("InvalidWorkersFiniteInstallation")
   }
   let identity = identify()
-  if !finite_identity_is_string(identity) || identity.is_empty() {
+  if !finite_identity_is_string(identity) {
     finite_type_error("InvalidWorkersFiniteInstallation")
   }
-  if owner.definition_cid is Some(prior) {
-    finite_type_error(
-      if prior == identity {
-        "WorkersFiniteRunAlreadyOpened"
-      } else {
-        "InvalidWorkersFiniteInstallation"
-      },
-    )
+  match owner.start.reserve(identity) {
+    Ok(ReserveDispatch) => ()
+    Ok(ReconcileReservedDispatch) =>
+      finite_type_error("WorkersFiniteRunAlreadyOpened")
+    Err(_) => finite_type_error("InvalidWorkersFiniteInstallation")
   }
-  owner.definition_cid = Some(identity)
   let setup = open()
-  register_execution(owner.executions, setup, { authorization, started: false, })
+  register_execution(owner.executions, setup, authorization)
   setup
 }
 
@@ -186,17 +176,13 @@ pub fn workers_finite_start_owned_run(
 ) -> Unit {
   require_protected_finite_gate(authorization)
   match find_execution(owner.executions, setup) {
-    Some(original) if same_finite_reference(
-        original.authorization,
-        authorization,
-      ) => {
+    Some(original) if same_finite_reference(original, authorization) => {
       if !finite_callable(consumer) {
         finite_type_error("A scoped consumer is required")
       }
-      if original.started {
+      if !owner.start.claim() {
         finite_type_error("WorkersFiniteExecutionAlreadyStarted")
       }
-      original.started = true
     }
     _ => finite_type_error("InvalidWorkersFiniteInstallation")
   }

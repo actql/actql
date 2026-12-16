@@ -19,7 +19,11 @@ pub fn feed_durable_result_row_frames(@run_publication.DurableResultRowFrames, B
 
 pub fn journal_read_nonnegative_word64(Double, Double) -> Int64?
 
+pub async fn[T] observe_js_operation(() -> @js_async.Promise[T]) -> Result[T, JsDeliveryValue] noraise
+
 pub fn observe_result_delivery_sink_js(Int32, JsResultDeliverySinkReport) -> JsResultDeliverySinkProgress?
+
+pub fn open_js_host_cleanup() -> JsHostCleanup
 
 pub fn publish_completed_effect_js(JsCompletedEffectPublicationPorts) -> @js_async.Promise[@run_publication.ClientEffectPublication[JsEffectRunCompletionValue]]
 
@@ -48,6 +52,9 @@ pub type JsApprovedEffectExecution
 #external
 pub type JsCompletedEffectPublicationPorts
 
+#external
+pub type JsDeliveryValue
+
 type JsDurableResultRows
 
 #external
@@ -55,6 +62,9 @@ pub type JsEffectExecutionValue
 
 #external
 pub type JsEffectRunCompletionValue
+
+#external
+pub type JsHostCleanup
 
 #external
 pub type JsJournalReadFunding

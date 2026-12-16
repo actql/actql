@@ -5,8 +5,7 @@ import {sdkRuntimePackage} from './build-sdk-package.mjs';
 
 export function runtimePackageInputs(root: string) {
 return {
-  'run-host-core': {sources: ['client_values_host_abi', 'checkpoint_runtime_node',
-    'connectors_workers_bridge'],
+  'run-host-core': {sources: ['client_values_host_abi', 'checkpoint_runtime_node'],
     embeddedSources: [finiteRuntimeEntry],
     script: 'build-run-host-core-package', args: ['--runtime-only'],
     files: ['packages/run-host-core/dist/client_values_host_abi.js',

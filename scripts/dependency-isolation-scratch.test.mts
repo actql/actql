@@ -190,12 +190,12 @@ options(
   for (const name of ['strategy_cleanup_current_js_wbtest.mbt', 'row_stream_current_js_wbtest.mbt']) {
     put('src/query_integration/' + name, '// JS-only metadata fixture.\n');
   }
-  put('src/connectors_workers_bridge/moon.pkg',
+  put('src/client_values_host_abi/moon.pkg',
     'import { "actql/actql/connectors/local/driver" @local }');
   put('src/connectors_workers_async_bridge/moon.pkg',
     'import { "actql/actql/connectors/reference_compute/driver" @driver, "actql/actql/connectors/reference_compute" @compute }');
-  for (const file of ['bridge.generated.mbt', 'finite.mbt', 'finite_run_owner.mbt', 'authorization_bridge.mbt']) {
-    put(`src/connectors_workers_bridge/${file}`, '');
+  for (const file of ['bridge.generated.mbt', 'finite.mbt', 'finite_run_owner.mbt', 'finite_execution_scope.mbt', 'authorization_bridge.mbt']) {
+    put(`src/client_values_host_abi/${file}`, '');
   }
   put('src/connectors_workers_async_bridge/bridge.generated.mbt', '');
   const env = {...process.env};

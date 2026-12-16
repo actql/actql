@@ -1,3 +1,16 @@
+export const valuesDeriveDocument = JSON.stringify({
+  version: 'actql/0.1', id: 'native-local-example',
+  stages: [{
+    id: 'main', inputs: {}, steps: [
+      {values: {schema: {id: {type: 'number', nullable: false}}, rows: [{id: 2}, {id: 1}]}, as: 'items'},
+      {derive: {value: 'id + 40'}, as: 'computed'},
+    ], results: {rows: {from: 'computed', fields: ['value']}},
+  }],
+  results: {answer: {from: {stage: 'main', result: 'rows'}}},
+});
+export const valuesDeriveRows = [{value: 42}, {value: 41}];
+export const valuesDeriveLogicalResultCid = 'sha256:0de7c05cf267c414f68586ba2b66165c33b09a947d277e6c029a55d9e84aebcc';
+
 export const crossJoinDocument = JSON.stringify({
   version: 'actql/0.1', id: 'native-workerd-cross-join',
   stages: [

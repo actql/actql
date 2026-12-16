@@ -8,7 +8,7 @@ run('node',['scripts/workers-composition.mjs']);
 run('node',['scripts/workers-fixtures.mjs']);
 run('node',['scripts/portable-stdlib.mjs']);
 run('node',['--test','scripts/portable-stdlib.test.mjs']);
-run('moon',['build','--target','js','--release','src/connectors_workers_bridge']);
+run('moon',['build','--target','js','--release','src/client_values_host_abi']);
 run('moon',['build','--target','js','--release','src/connectors_workers_async_bridge']);
 run('moon',['build','--target','js','--release','src/workers_conformance']);
 prepareRuntimeModules();

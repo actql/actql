@@ -12,7 +12,8 @@ import {finiteExpressionConfiguration, finiteExpressionInput, finiteCountDocumen
 import {admitEnvironment, compileTasks, issueAllowedTaskRun, issueTaskRunDefinition,
   issueTaskRunMaterials, prepare, privateRunDefinition, taskExecutionShape} from '../../packages/run-host-core/index.mjs';
 import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows,
-  groupedJoinDocument, groupedJoinLogicalResultCid, groupedJoinRows} from '../../scripts/fixtures/native-workerd-relations.mjs';
+  groupedJoinDocument, groupedJoinLogicalResultCid, groupedJoinRows,
+  valuesDeriveDocument, valuesDeriveLogicalResultCid, valuesDeriveRows} from '../../scripts/fixtures/native-workerd-relations.mjs';
 
 type RuntimeFactory = typeof createWorkersFiniteRuntime;
 type OriginalMaterials = ReturnType<typeof finiteOriginalMaterials>;
@@ -153,6 +154,11 @@ async function consumeProductionTasks(name: string, document: string, taskCount:
   const input = {configuration, document, runDefinitionCid: privateRunDefinition(definition).cid,
     wire: issueTaskRunMaterials(prepared, compilation, admission, definition,
       {document, format: 'json', environment, environmentWire})};
+  return consumeProductionInput(name, input);
+}
+
+async function consumeProductionInput(name: string,
+  input: OriginalMaterials & Readonly<{document: string}>) {
   const root = new URL('../../', import.meta.url).pathname;
   const packageRoot = new URL('../../packages/run-host-core/', import.meta.url).pathname;
   const sourcefile = `production-${name}.mjs`;
@@ -187,6 +193,13 @@ async function consumeProductionTasks(name: string, document: string, taskCount:
     return await response.json();
   } finally { await runtime.dispose(); }
 }
+
+test('Native and workerd agree on VALUES derivation and its logical Result CID', async () => {
+  const input = finiteExpressionInput(valuesDeriveDocument);
+  assert.deepEqual(await consumeProductionInput('values-derive', {...input, document: valuesDeriveDocument}), {
+    rows: valuesDeriveRows, logicalResultCid: valuesDeriveLogicalResultCid, completedTasks: [0],
+  });
+});
 
 test('Native and workerd agree on ordered rows and logical Result CID for a multi-task CROSS JOIN', async () => {
   assert.deepEqual(await consumeProductionTasks('cross-join', crossJoinDocument, 4), {

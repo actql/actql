@@ -62,11 +62,7 @@ type CommonSiteBindings = {
   strategySiteRecordRetainedHoldingReleased: SiteControl['recordRetainedHoldingReleased'];
   strategySiteRetainedCloseAction: SiteControl['retainedCloseAction'];
   strategySiteRetainedHoldingAction: SiteControl['retainedHoldingAction'];
-  strategyHostBeginCleanupProgress: SiteControl['beginHostCleanup'];
-  strategyHostRecordCleanupRetry: SiteControl['recordHostCleanupRetry'];
-  strategyHostRecordCleanupClosesAwaited: SiteControl['recordHostCleanupClosesAwaited'];
-  strategyHostCleanupAction: SiteControl['hostCleanupAction'];
-  strategyHostCleanupPending: SiteControl['hostCleanupPending'];
+  strategyHostOpenCleanup: NonNullable<SiteControl['openHostCleanup']>;
   strategyHostTaskRunOutcome: SiteControl['hostTaskRunOutcome'];
   strategyHostBeginTaskSuccessProgress: SiteControl['beginHostTaskSuccess'];
   strategyHostRecordTaskSiteCompletion: SiteControl['recordHostTaskSiteCompletion'];
@@ -173,12 +169,7 @@ function createSiteControl(moon: CommonSiteBindings): RuntimeSiteControl {
       moon.strategySiteRecordRetainedHoldingReleased,
     retainedCloseAction: moon.strategySiteRetainedCloseAction,
     retainedHoldingAction: moon.strategySiteRetainedHoldingAction,
-    beginHostCleanup: moon.strategyHostBeginCleanupProgress,
-    recordHostCleanupRetry: moon.strategyHostRecordCleanupRetry,
-    recordHostCleanupClosesAwaited:
-      moon.strategyHostRecordCleanupClosesAwaited,
-    hostCleanupAction: moon.strategyHostCleanupAction,
-    hostCleanupPending: moon.strategyHostCleanupPending,
+    openHostCleanup: moon.strategyHostOpenCleanup,
     hostTaskRunOutcome: moon.strategyHostTaskRunOutcome,
     beginHostTaskSuccess: moon.strategyHostBeginTaskSuccessProgress,
     recordHostTaskSiteCompletion:

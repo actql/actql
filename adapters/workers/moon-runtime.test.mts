@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {adaptWorkersRuntime, checkPureRuntime} from './moon-runtime.mjs';
+import {adaptSharedHostRuntime, adaptWorkersRuntime, checkPureRuntime} from './moon-runtime.mjs';
 
-const raw = (name = 'connectors_workers_bridge') => readFileSync(new URL(
-  `../../_build/js/release/build/${name}/${name}.js`,
+const raw = (name = 'connectors_workers_async_bridge') => readFileSync(new URL(
+  `../../_build/js/release/build/actql/actql/${name}/${name}.js`,
   import.meta.url), 'utf8');
 
 test('only the exact pinned physical entropy builtin can be adapted', async () => {
   const source = raw();
   assert.throws(() => checkPureRuntime(source), /GeneratedRuntimeIO/);
-  const adapted = adaptWorkersRuntime(source);
+  const adapted = adaptWorkersRuntime(source, {adaptNextTurnScheduler: true});
   checkPureRuntime(adapted);
   assert.match(adapted, /instantiate\(\{hashSeed, scheduleNextTurn\}\)/);
   assert.throws(() => adaptWorkersRuntime(source.replace('Math.random()', 'Math.random() + 1')),
@@ -18,10 +18,12 @@ test('only the exact pinned physical entropy builtin can be adapted', async () =
   assert.throws(() => adaptWorkersRuntime('export const x = 1;'), /UnknownMoonExport/);
 });
 
-for (const name of ['connectors_workers_bridge', 'connectors_workers_async_bridge', 'workers_conformance']) {
+for (const name of ['client_values_host_abi', 'connectors_workers_async_bridge', 'workers_conformance']) {
   test(`${name} gets its physical hash seed from the Host`, async () => {
     const source = raw(name) + '\nexport {_M0FPB12random__seed as observeHashSeed};\n';
-    const adapted = adaptWorkersRuntime(source, {adaptNextTurnScheduler: name === 'workers_conformance'});
+    const adapted = name === 'client_values_host_abi'
+      ? adaptSharedHostRuntime(source)
+      : adaptWorkersRuntime(source, {adaptNextTurnScheduler: true});
     const {instantiate} = await import(`data:text/javascript;base64,${Buffer.from(adapted).toString('base64')}`);
     for (const seed of [-2147483648, 0, 2147483647]) {
       assert.equal(instantiate({hashSeed: seed}).observeHashSeed(), seed);
@@ -42,6 +44,11 @@ test('generated-runtime gate rejects unreviewed side channels without rejecting 
     'import("node:fs");',
     'new Function("return 1")();',
   ]) assert.throws(() => checkPureRuntime(source), /GeneratedRuntime(IO|Import)/, source);
+  for (const source of ['globalThis.crypto;', 'fetch("/");', 'process.exit(0);',
+    'Buffer.alloc(20);', 'import("node:fs");', 'const raw = performance;']) {
+    assert.throws(() => checkPureRuntime(source, true), /GeneratedRuntime(IO|Import)/, source);
+  }
+  checkPureRuntime('Date.now(); performance.now(); setTimeout(() => {}, 0);', true);
   checkPureRuntime('// fetch and process are documentation\nconst description = "node:fs";');
 });
 

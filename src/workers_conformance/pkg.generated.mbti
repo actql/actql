@@ -346,8 +346,6 @@ pub fn async_strategy_finish_result_delivery(@run_publication.ResultDeliverySeri
 
 pub fn async_strategy_grow_durable_result_row_frame_buffer(@run_publication.DurableResultRowFrames, Int32) -> Unit raise AsyncHostFailure
 
-pub fn async_strategy_host_begin_cleanup_progress() -> @physical_strategy_host.HostCleanupProgress
-
 pub fn async_strategy_host_begin_managed_failure_progress(Bool, Bool, Bool) -> @physical_strategy_host.ManagedFailureProgress
 
 pub fn async_strategy_host_begin_task_success_progress(Bool, Bool) -> @physical_strategy_host.HostTaskSuccessProgress
@@ -355,10 +353,6 @@ pub fn async_strategy_host_begin_task_success_progress(Bool, Bool) -> @physical_
 pub fn async_strategy_host_begin_transfer_progress(@physical_strategy_host.ManagedTransfer) -> @physical_strategy_host.ManagedTransferProgress
 
 pub fn async_strategy_host_carrier_managed_output_matches(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, @execution_relation.CarrierManagedCompletedOutput) -> Bool
-
-pub fn async_strategy_host_cleanup_action(@physical_strategy_host.HostCleanupProgress, Bool, Bool, Bool, Bool) -> Int32
-
-pub fn async_strategy_host_cleanup_pending(Bool, Bool, Bool) -> Bool
 
 pub fn async_strategy_host_close_outputs(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Unit
 
@@ -407,6 +401,8 @@ pub fn async_strategy_host_modules(@connectors_workers_async.ConfiguredComputeHo
 pub fn async_strategy_host_next(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @physical_host_dispatch.PreparedTaskDispatch? raise AsyncHostFailure
 
 pub fn async_strategy_host_next_task(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Int32
+
+pub fn async_strategy_host_open_cleanup() -> @run_publication_js.JsHostCleanup
 
 pub fn async_strategy_host_output(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> @execution_relation.CompletedOutput?
 
@@ -483,10 +479,6 @@ pub fn async_strategy_host_publication_inventory_name(@run_publication.CheckedPu
 pub fn async_strategy_host_publication_inventory_program_cid(@run_publication.CheckedPublicationInventory) -> String
 
 pub fn async_strategy_host_publication_inventory_task(@run_publication.CheckedPublicationInventory, Int32) -> Int32 raise AsyncHostFailure
-
-pub fn async_strategy_host_record_cleanup_closes_awaited(@physical_strategy_host.HostCleanupProgress) -> Bool
-
-pub fn async_strategy_host_record_cleanup_retry(@physical_strategy_host.HostCleanupProgress) -> Bool
 
 pub fn async_strategy_host_record_managed_failure_additional_closed(@physical_strategy_host.ManagedFailureProgress) -> Bool
 
@@ -2102,8 +2094,6 @@ pub fn strategy_grow_durable_result_row_frame_buffer(@run_publication.DurableRes
 
 pub fn strategy_host_authorize_activation(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, AuthorizationDecision) -> Bool
 
-pub fn strategy_host_begin_cleanup_progress() -> @physical_strategy_host.HostCleanupProgress
-
 pub fn strategy_host_begin_managed_failure_progress(Bool, Bool, Bool) -> @physical_strategy_host.ManagedFailureProgress
 
 pub fn strategy_host_begin_task_success_progress(Bool, Bool) -> @physical_strategy_host.HostTaskSuccessProgress
@@ -2111,10 +2101,6 @@ pub fn strategy_host_begin_task_success_progress(Bool, Bool) -> @physical_strate
 pub fn strategy_host_begin_transfer_progress(@physical_strategy_host.ManagedTransfer) -> @physical_strategy_host.ManagedTransferProgress
 
 pub fn strategy_host_carrier_managed_output_matches(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, @execution_relation.CarrierManagedCompletedOutput) -> Bool
-
-pub fn strategy_host_cleanup_action(@physical_strategy_host.HostCleanupProgress, Bool, Bool, Bool, Bool) -> Int32
-
-pub fn strategy_host_cleanup_pending(Bool, Bool, Bool) -> Bool
 
 pub fn strategy_host_close_outputs(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Unit
 
@@ -2163,6 +2149,8 @@ pub fn strategy_host_modules(@connectors_builtin.ConfiguredComputeHost[@physical
 pub fn strategy_host_next(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @physical_host_dispatch.PreparedTaskDispatch? raise NodeHostFailure
 
 pub fn strategy_host_next_task(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Int32
+
+pub fn strategy_host_open_cleanup() -> @run_publication_js.JsHostCleanup
 
 pub fn strategy_host_output(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> @execution_relation.CompletedOutput?
 
@@ -2239,10 +2227,6 @@ pub fn strategy_host_publication_inventory_name(@run_publication.CheckedPublicat
 pub fn strategy_host_publication_inventory_program_cid(@run_publication.CheckedPublicationInventory) -> String
 
 pub fn strategy_host_publication_inventory_task(@run_publication.CheckedPublicationInventory, Int32) -> Int32 raise NodeHostFailure
-
-pub fn strategy_host_record_cleanup_closes_awaited(@physical_strategy_host.HostCleanupProgress) -> Bool
-
-pub fn strategy_host_record_cleanup_retry(@physical_strategy_host.HostCleanupProgress) -> Bool
 
 pub fn strategy_host_record_managed_failure_additional_closed(@physical_strategy_host.ManagedFailureProgress) -> Bool
 
@@ -3453,6 +3437,8 @@ pub fn workers_finite_compiled_plan(WorkersFiniteCompilation) -> @run_publicatio
 pub fn workers_finite_contracts(String, String) -> @execution_relation.RegisteredRelationContracts raise WorkersFiniteFailure
 
 pub fn workers_finite_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, String?) -> @program_check.CheckEnvironment raise WorkersFiniteFailure
+
+pub fn workers_finite_finish_execution(Bool, () -> @js_async.Promise[WorkersFiniteJsValue], () -> WorkersFiniteJsValue, () -> @js_async.Promise[Unit], () -> @js_async.Promise[Bool], () -> Bool, () -> WorkersFiniteJsValue, (FixedArray[WorkersFiniteJsValue], Bool) -> WorkersFiniteJsValue) -> @js_async.Promise[Result[WorkersFiniteJsValue, WorkersFiniteJsValue]]
 
 pub fn workers_finite_fragment_contracts(@execution_relation.RegisteredRelationContracts, String, String?, @execution_relation.RegistryLimits) -> (@execution_relation.FragmentContract, @execution_relation.RegisteredOrderedContract?) raise WorkersFiniteFailure
 

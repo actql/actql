@@ -121,3 +121,152 @@ pub fn host_cleanup_pending(
 ) -> Bool {
   closes_pending || known_cleanup_pending || unconfirmed_ownership
 }
+
+///|
+/// Hold only the original ports. Environments project reference identity to
+/// keys and observe one physical port at a time.
+pub struct HostCleanupInventory[Handle, Close] {
+  known : Map[Int32, Handle]
+  closing : Map[Int32, Close]
+  unconfirmed : Map[Int32, Handle]
+}
+
+///|
+pub fn[Handle, Close] host_cleanup_inventory() -> HostCleanupInventory[
+  Handle,
+  Close,
+] {
+  { known: {}, closing: {}, unconfirmed: {}, }
+}
+
+///|
+pub fn[Handle, Close] HostCleanupInventory::remember_recovery(
+  self : Self[Handle, Close],
+  key : Int32,
+  handle : Handle,
+) -> Unit {
+  self.known[key] = handle
+}
+
+///|
+pub fn[Handle, Close] HostCleanupInventory::remember_unconfirmed(
+  self : Self[Handle, Close],
+  key : Int32,
+  owner : Handle,
+) -> Unit {
+  self.unconfirmed[key] = owner
+}
+
+///|
+pub fn[Handle, Close] HostCleanupInventory::remember_close(
+  self : Self[Handle, Close],
+  key : Int32,
+  closing : Close,
+) -> Unit {
+  self.closing[key] = closing
+}
+
+///|
+pub fn[Handle, Close] HostCleanupInventory::forget_close(
+  self : Self[Handle, Close],
+  key : Int32,
+) -> Unit {
+  self.closing.remove(key)
+}
+
+///|
+pub fn[Handle, Close] HostCleanupInventory::closes(
+  self : Self[Handle, Close],
+) -> Array[Close] {
+  self.closing.iter().map(pair => pair.1).collect()
+}
+
+///|
+pub fn[Handle, Close] HostCleanupInventory::pending(
+  self : Self[Handle, Close],
+  pending : (Handle) -> Bool,
+) -> Bool {
+  host_cleanup_pending(
+    !self.closing.is_empty(),
+    self.known.iter().any(pair => pending(pair.1)),
+    !self.unconfirmed.is_empty(),
+  )
+}
+
+///|
+pub(all) enum HostCleanupFault[Failure] {
+  Recovery(Array[Failure])
+  Close(Failure)
+}
+
+///|
+/// Each recovery is visited at most once in this pass. The second wave
+/// handles new responsibilities reported while physical closes were awaited.
+/// A later invocation can retry the same unresolved owners.
+pub async fn[Handle, Close, Failure] HostCleanupInventory::reclaim(
+  self : Self[Handle, Close],
+  pending : (Handle) -> Bool,
+  recover : async (Handle) -> Result[Bool, Failure] noraise,
+  await_closes : async (Array[Close]) -> Result[Unit, Failure] noraise,
+) -> Result[Bool, HostCleanupFault[Failure]] noraise {
+  let progress = begin_host_cleanup_progress()
+  let attempted : Set[Int32] = Set([])
+  let errors = []
+  for ;; {
+    match
+      prepare_host_cleanup_progress_step(
+        progress,
+        !self.closing.is_empty(),
+        self.known.iter().any(pair => pending(pair.1)),
+        !self.unconfirmed.is_empty(),
+        !errors.is_empty(),
+      ) {
+      HostCleanupRetryKnown => {
+        let original = self.known.iter().collect()
+        for entry in original {
+          let (key, handle) = entry
+          if !attempted.contains(key) {
+            attempted.insert(key)
+            match recover(handle) {
+              Ok(true) => self.known.remove(key)
+              Ok(false) => ()
+              Err(issue) => errors.push(issue)
+            }
+          }
+        }
+        ignore(record_host_cleanup_retry(progress))
+      }
+      HostCleanupAwaitCloses =>
+        match await_closes(self.closes()) {
+          Ok(_) => ignore(record_host_cleanup_closes_awaited(progress))
+          Err(issue) => return Err(Close(issue))
+        }
+      HostCleanupPending => return Ok(false)
+      HostCleanupFailed => return Err(Recovery(errors))
+      HostCleanupFinished => return Ok(true)
+    }
+  }
+}
+
+///|
+/// Native Local closes synchronously. Its original task table supplies a
+/// single reclaim observation for this pass, with no outstanding close wait.
+pub fn reclaim_local_host_cleanup(reclaim : () -> Bool) -> Bool {
+  let progress = begin_host_cleanup_progress()
+  let mut pending = true
+  for ;; {
+    match
+      prepare_host_cleanup_progress_step(progress, false, pending, false, false) {
+      HostCleanupRetryKnown => {
+        if !progress.initial_retry_done {
+          pending = !reclaim()
+        }
+        ignore(record_host_cleanup_retry(progress))
+      }
+      HostCleanupFinished => return true
+      HostCleanupPending => return false
+      HostCleanupAwaitCloses | HostCleanupFailed =>
+        abort("invalid local cleanup progress")
+    }
+  }
+}

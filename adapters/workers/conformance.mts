@@ -1,17 +1,20 @@
 // Test-only preparation and observations. Product Host does not import fixtures.
 import {instantiate} from '../../_build/workers/modules/fixture.mjs';
 import {checked, type SynchronousResultCheck} from '../host-common/runtime-result.mjs';
-import {bindWorkersHost} from './host.mjs';
+import {bindLocalJsHost} from '../host-common/local-js-host.mjs';
 import {runAsyncCase} from './async-conformance.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {withScopedStrategy, type ScopedStrategyConsumer, type ScopedStrategyFailure} from '../host-common/scoped-strategy.mjs';
 import {installStrategyContributions} from '../connectors-workers/strategy.generated.mjs';
 
+const installFixtureContributions: Parameters<typeof bindLocalJsHost<ReturnType<typeof instantiate>>>[1] =
+  (moon, setup, check, context) => installStrategyContributions(moon, setup, check as SynchronousResultCheck, context);
+
 // Exercise actual Local admission with cancellation at Host await boundaries.
 export async function cancellationCase(waiting = false) {
   const moon = instantiate({hashSeed: 0});
   const scenario = checked(moon.prepareWorkersScenario(['{"id":3}'],false,100,'id > 2'));
-  const setup = moon.workersScenarioHost(scenario), host = bindWorkersHost(moon);
+  const setup = moon.workersScenarioHost(scenario), host = bindLocalJsHost(moon, installFixtureContributions);
   const abort = new AbortController();
   const before = host.usage(setup);
   let consumed = 0, prepared = 0, finished = 0, resume: (() => void) | undefined;
@@ -44,7 +47,7 @@ type Report = Parameters<ScopedStrategyConsumer<unknown>>[0];
 type WorkerFailure = ScopedStrategyFailure & {errors?: {cause?: {code?: string; cause?: unknown}}[]};
 export async function runCase({rows, nullable = false, maxRows = 100, cancel = false, hashSeed = 0, consumeFailure = false, computeFilter = 'id > 2'}: CaseInput) {
   const fixture = instantiate({hashSeed});
-  const host = bindWorkersHost(fixture);
+  const host = bindLocalJsHost(fixture, installFixtureContributions);
   const scenario = checked(fixture.prepareWorkersScenario(rows.map(row => JSON.stringify(row)), nullable, maxRows, computeFilter));
   const setup = fixture.workersScenarioHost(scenario);
   const abort = new AbortController();

@@ -9,9 +9,7 @@ pub(all) suberror NodeHostFailure {
   Encoding(@encode.EncodeFailure)
   OutputExport(@execution.CompletedExportIssue)
   PublicationEvidence(@publication.ResultEvidenceIssuanceIssue)
-  ResultTransformation(
-    @publication_host.CapturedClientResultTransformationIssue,
-  )
+  ResultTransformation(@host.CapturedClientResultTransformationIssue)
   EffectIdentity(@effect.EffectIdentityIssue)
   EffectSetProgress(@effect.EffectSetProgressIssue)
   EffectFootprint(@effect.EffectFootprintIssue)
@@ -35,7 +33,7 @@ pub(all) suberror NodeHostFailure {
 /// Node may drive batches and persist bytes, but only MoonBit owns typed value
 /// interpretation, canonical ordering, admission, and the content receipt.
 struct StrategyHostOutputExport {
-  core : @publication_host.PublicationOutputExport
+  core : @host.PublicationOutputExport
   managed_import : @execution.ManagedPublicationBridge[Int32]?
 }
 
@@ -50,13 +48,13 @@ struct StrategyHostManagedResultImport {
   source_row_limits : @execution.RetainedRowDecodeLimits?
   occurrence : @execution.ManagedResultOccurrence
   definition : @publication.PublicationContract
-  limits : @publication_host.PublicationOutputExportLimits
+  limits : @host.PublicationOutputExportLimits
   mut open : Bool
 }
 
 ///|
 fn[T] strategy_publication_output_result(
-  result : Result[T, @publication_host.PublicationOutputExportIssue],
+  result : Result[T, @host.PublicationOutputExportIssue],
 ) -> T raise NodeHostFailure {
   match result {
     Ok(value) => value
@@ -2401,7 +2399,7 @@ pub fn strategy_result_serialization_contract_cid(
 ///|
 #export_name("clientPublicationCapacityFits")
 pub fn client_publication_capacity_fits(values : FixedArray[Int64]) -> Bool {
-  @publication_host.publication_capacity_preflight_fits(values)
+  @host.publication_capacity_preflight_fits(values)
 }
 
 ///|
@@ -3089,7 +3087,7 @@ pub fn strategy_host_output_export_begin(
 ) -> StrategyHostOutputExport raise NodeHostFailure {
   {
     core: strategy_publication_output_result(
-      @publication_host.prepare_publication_output_export(output, {
+      @host.prepare_publication_output_export(output, {
         max_result_fields: 0,
         max_result_mapping_work: 0,
         max_result_order_work: 0,
@@ -3224,7 +3222,7 @@ pub fn strategy_host_result_output_export_begin_converted(
   )
   {
     core: strategy_publication_output_result(
-      @publication_host.prepare_captured_result_publication_export(
+      @host.prepare_captured_result_publication_export(
         run,
         result,
         {
@@ -3440,7 +3438,7 @@ pub fn strategy_host_managed_result_import_finish(
     Err(_) => raise InvalidCommand
   }
   match
-    @publication_host.prepare_result_publication_export(
+    @host.prepare_result_publication_export(
       output,
       value.occurrence,
       value.definition,
@@ -3456,7 +3454,7 @@ pub fn strategy_host_managed_result_import_finish(
 
 ///|
 struct StrategyHostResultTransformation {
-  core : @publication_host.CapturedClientResultTransformation
+  core : @host.CapturedClientResultTransformation
   bridge : @execution.ManagedPublicationBridge[Int32]?
   mut open : Bool
 }
@@ -3489,12 +3487,12 @@ pub fn strategy_host_result_transformation_begin(
   max_schema_depth : Int32,
   max_batch_bytes : Int32,
   converted_output : @execution.CompletedOutput?,
-  selection : @publication_host.ClientResultTransformation?,
+  selection : @host.ClientResultTransformation?,
 ) -> StrategyHostResultTransformation raise NodeHostFailure {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(host),
   )
-  let limits : @publication_host.PublicationOutputExportLimits = {
+  let limits : @host.PublicationOutputExportLimits = {
     max_result_fields,
     max_result_mapping_work,
     max_result_order_work,
@@ -3530,7 +3528,7 @@ pub fn strategy_host_result_transformation_begin(
   }
   let started = match selection {
     Some(selection) =>
-      @publication_host.start_captured_client_result_transformation(
+      @host.start_captured_client_result_transformation(
         selection,
         run,
         result,
@@ -3538,7 +3536,7 @@ pub fn strategy_host_result_transformation_begin(
         converted_output?,
       )
     None =>
-      @publication_host.start_captured_result_publication_export(
+      @host.start_captured_result_publication_export(
         run,
         result,
         limits,
@@ -3555,7 +3553,7 @@ pub fn strategy_host_result_transformation_begin(
 #export_name("strategyHostManagedResultTransformationBegin")
 pub fn strategy_host_managed_result_transformation_begin(
   value : StrategyHostManagedResultImport,
-  selection : @publication_host.ClientResultTransformation?,
+  selection : @host.ClientResultTransformation?,
 ) -> StrategyHostResultTransformation raise NodeHostFailure {
   if !value.open {
     raise InvalidCommand
@@ -3567,7 +3565,7 @@ pub fn strategy_host_managed_result_transformation_begin(
   }
   let started = match selection {
     Some(selection) =>
-      @publication_host.start_captured_managed_result_transformation(
+      @host.start_captured_managed_result_transformation(
         selection,
         value.run,
         value.result,
@@ -3577,7 +3575,7 @@ pub fn strategy_host_managed_result_transformation_begin(
         value.limits,
       )
     None =>
-      @publication_host.start_captured_managed_result_publication_export(
+      @host.start_captured_managed_result_publication_export(
         value.run,
         value.result,
         value.output,
@@ -3664,7 +3662,7 @@ pub fn strategy_host_output_export_next(
 pub fn strategy_host_output_export_advance(
   value : StrategyHostOutputExport,
   quantum : Int32,
-) -> (String?, Bool, Int32, @publication_host.PublicationOutputExportIssue?) {
+) -> (String?, Bool, Int32, @host.PublicationOutputExportIssue?) {
   let (progress, work, issue) = value.core.advance(quantum, batch=true)
   match progress {
     Some(progress) => (progress.batch, progress.complete, work, None)
@@ -3857,7 +3855,7 @@ pub fn strategy_host_output_snapshot_begin(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> @publication_host.PublicationOutputSnapshotPreparation raise NodeHostFailure {
+) -> @host.PublicationOutputSnapshotPreparation raise NodeHostFailure {
   strategy_publication_output_result(
     value.core.start_captured_snapshot(max_wire_bytes, max_nodes, max_depth),
   )
@@ -3866,7 +3864,7 @@ pub fn strategy_host_output_snapshot_begin(
 ///|
 #export_name("strategyHostOutputSnapshotAdvance")
 pub fn strategy_host_output_snapshot_advance(
-  value : @publication_host.PublicationOutputSnapshotPreparation,
+  value : @host.PublicationOutputSnapshotPreparation,
   quantum : Int32,
 ) -> Bool raise NodeHostFailure {
   strategy_publication_output_result(value.advance(quantum)).0
@@ -3875,7 +3873,7 @@ pub fn strategy_host_output_snapshot_advance(
 ///|
 #export_name("strategyHostOutputSnapshotFinish")
 pub fn strategy_host_output_snapshot_finish(
-  value : @publication_host.PublicationOutputSnapshotPreparation,
+  value : @host.PublicationOutputSnapshotPreparation,
 ) -> @publication.CapturedResultSnapshot raise NodeHostFailure {
   strategy_publication_output_result(value.finish())
 }
@@ -3883,7 +3881,7 @@ pub fn strategy_host_output_snapshot_finish(
 ///|
 #export_name("strategyHostOutputSnapshotCancel")
 pub fn strategy_host_output_snapshot_cancel(
-  value : @publication_host.PublicationOutputSnapshotPreparation,
+  value : @host.PublicationOutputSnapshotPreparation,
 ) -> Unit {
   value.cancel()
 }
@@ -4708,53 +4706,9 @@ pub fn strategy_site_retained_close_action(
 }
 
 ///|
-#export_name("strategyHostBeginCleanupProgress")
-pub fn strategy_host_begin_cleanup_progress() -> @strategy.HostCleanupProgress {
-  @strategy.begin_host_cleanup_progress()
-}
-
-///|
-#export_name("strategyHostRecordCleanupRetry")
-pub fn strategy_host_record_cleanup_retry(
-  progress : @strategy.HostCleanupProgress,
-) -> Bool {
-  @strategy.record_host_cleanup_retry(progress)
-}
-
-///|
-#export_name("strategyHostRecordCleanupClosesAwaited")
-pub fn strategy_host_record_cleanup_closes_awaited(
-  progress : @strategy.HostCleanupProgress,
-) -> Bool {
-  @strategy.record_host_cleanup_closes_awaited(progress)
-}
-
-///|
-#export_name("strategyHostCleanupAction")
-pub fn strategy_host_cleanup_action(
-  progress : @strategy.HostCleanupProgress,
-  closes_pending : Bool,
-  known_cleanup_pending : Bool,
-  unconfirmed_ownership : Bool,
-  cleanup_failed : Bool,
-) -> Int32 {
-  @strategy.host_cleanup_runtime_action_code(
-    @strategy.prepare_host_cleanup_progress_step(
-      progress, closes_pending, known_cleanup_pending, unconfirmed_ownership, cleanup_failed,
-    ),
-  )
-}
-
-///|
-#export_name("strategyHostCleanupPending")
-pub fn strategy_host_cleanup_pending(
-  closes_pending : Bool,
-  known_cleanup_pending : Bool,
-  unconfirmed_ownership : Bool,
-) -> Bool {
-  @strategy.host_cleanup_pending(
-    closes_pending, known_cleanup_pending, unconfirmed_ownership,
-  )
+#export_name("strategyHostOpenCleanup")
+pub fn strategy_host_open_cleanup() -> @publication_js.JsHostCleanup {
+  @publication_js.open_js_host_cleanup()
 }
 
 ///|

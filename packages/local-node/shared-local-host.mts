@@ -1,4 +1,5 @@
 import {readFile} from 'node:fs/promises';
+import {randomBytes} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
@@ -38,10 +39,12 @@ export async function connectSharedLocal(options: Options) {
   const disk = new URL('./_build/js/release/build/platform_node/local_filesystem/local_filesystem.js',
     import.meta.url);
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
-  const [host, io, artifact, {authorizedLocalResultFrames}]: [HostPort, LocalIo, string, ResultFrames] = await Promise.all([
+  const [{instantiate}, io, artifact, {authorizedLocalResultFrames}]:
+    [{instantiate: (inputs: {hashSeed: number}) => HostPort}, LocalIo, string, ResultFrames] = await Promise.all([
     import(core.href), import(disk.href), readFile(new URL('artifact.json', runtime), 'utf8'),
     import(frames.href),
   ]);
+  const host = instantiate({hashSeed: randomBytes(4).readInt32LE()});
   const directory = resolve(options.installation?.directory ?? process.env.ACTQL_LOCAL_STATE_DIR ??
     resolve(homedir(), '.actql-node'));
   const original = requireHostReply(host.clientOpenInstalledLocalSdk(fileURLToPath(runtime).replace(/\/$/u, ''),

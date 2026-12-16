@@ -127,6 +127,18 @@ test('finite capacity refusal and consumer failure retain cleanup without a repl
   });
 });
 
+test('finite cleanup retries the original held output without repeating Compute or consumption', async () => {
+  await onBoth([{pendingClose: true}], value => {
+    assert.equal(value.status, 'failed');
+    assert.equal(value.cleanupPending, true);
+    assert.deepEqual(value.closeRecovery, {
+      before: true, reclaimed: true, pending: false, sameRetry: true,
+      startsBefore: 1, attempts: 1, consumedBefore: 1, consumed: 1, releasedOnRetry: true,
+    });
+    assert.deepEqual(value.finalUsage.slice(4), ['0', '0', '0', '0']);
+  });
+});
+
 test('canonical direct close releases retained finite task zero before scoped cleanup', async () => {
   await onBoth([{directClose: true}], value => {
     assert.equal(value.status, 'completed', JSON.stringify(value));

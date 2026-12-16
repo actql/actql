@@ -3,6 +3,7 @@ import {join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildSync} from 'esbuild';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
+import {adaptSharedHostRuntime} from '../adapters/workers/moon-runtime.mjs';
 
 import type {ExternalLocalNodePackageInputs} from './local-node-package-inputs.mjs';
 type LocalInputs = ReturnType<typeof localNodePackageInputs> & Partial<ExternalLocalNodePackageInputs>;
@@ -26,7 +27,9 @@ export function buildLocalNodeAssets({root = repository, inputs = localNodePacka
     }
   }
   for (const {name, source} of files) {
-  const built = buildSync({entryPoints: [source],
+  const built = name === 'client_values_host_abi/client_values_host_abi.js'
+    ? Buffer.from(adaptSharedHostRuntime(readFileSync(source, 'utf8')))
+    : buildSync({entryPoints: [source],
     bundle: true, minify: true, write: false, format: 'esm',
     platform: 'node', target: 'node22'}).outputFiles[0].contents;
   const destination = join(packageRoot, name);

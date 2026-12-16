@@ -1,7 +1,8 @@
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {withScopedStrategy} from '../host-common/scoped-strategy.mjs';
+import {runInstalledStrategy} from '../host-common/strategy.mjs';
+import type {ScopedStrategyFailure} from '../host-common/scoped-strategy.mjs';
 import {installStrategyContributions} from '../connectors-workers/strategy.generated.mjs';
 
 import type {WorkersFiniteAuthorization, WorkersFiniteConfiguration, WorkersFiniteCore, WorkersFiniteExecution,
@@ -26,8 +27,8 @@ type Definition = WorkersFiniteOriginal['definition'];
 type Result<Value> = Readonly<{$tag: 1; _0: Value} | {$tag: 0; _0: unknown}>;
 type Pair<First, Second> = Readonly<{_0: First; _1: Second}>;
 type Materials = Pair<Program, Compilation> & Readonly<{_2: Admission; _3: Definition}>;
-type ScopedStrategyArguments = Parameters<typeof withScopedStrategy>;
-type CurrentAuthorization = NonNullable<NonNullable<ScopedStrategyArguments[5]>['authorization']>;
+type Strategy = Parameters<typeof runInstalledStrategy>[0];
+type CurrentAuthorization = NonNullable<Strategy['runtime']['authorization']>;
 type GateRuntime = NonNullable<NonNullable<Parameters<typeof createAuthorizationGate>[0]>['runtime']>;
 type FiniteRunOwner = Opaque<'finite-run-owner'>;
 
@@ -60,6 +61,12 @@ type FiniteAbi = Readonly<{
   workersFiniteStartOwnedRun(owner: FiniteRunOwner, setup: WorkersFiniteSetup,
     authorization: WorkersFiniteAuthorization, consumer: unknown): void;
   workersFiniteCheckUsage(owner: FiniteRunOwner, setup: WorkersFiniteSetup): void;
+  workersFiniteFinishExecution<Value>(
+    ready: boolean, consume: () => Promise<Value>, executionFailure: () => unknown,
+    stop: () => Promise<void> | undefined, reclaim: () => Promise<boolean>,
+    cleanupPending: () => boolean, pendingFailure: () => unknown,
+    executionError: (failures: unknown[], pending: boolean) => unknown,
+  ): Promise<Result<Awaited<Value>>>;
   strategyPublicationContractIdentity(definition: Definition): string;
   strategyHostUsage(setup: object): bigint[];
   strategyHostAuthorizeActivation: unknown;
@@ -143,7 +150,7 @@ const requiredExports = ['workersFiniteEnvironment', 'workersFiniteContracts',
   'strategyHostAuthorizeActivation', 'strategyHostRequireActivation',
   'strategyHostUsage', 'strategyHostProgramDefinitionCid', 'workersFiniteRunOwner',
   'workersFiniteRememberPreparation', 'workersFiniteOpenOwnedRun',
-  'workersFiniteStartOwnedRun', 'workersFiniteCheckUsage'] as const;
+  'workersFiniteStartOwnedRun', 'workersFiniteCheckUsage', 'workersFiniteFinishExecution'] as const;
 
 // Trusted invocation-scoped installation, never request JSON. Preparation and original Run
 // admission MUST share this runtime/link unit. No separately built package's
@@ -215,9 +222,30 @@ export function bindWorkersFiniteHost(runtime: WorkersRuntime, configuration: Co
     withExecution<Value>(setup: WorkersFiniteSetup, authorization: WorkersFiniteAuthorization,
       consume: (execution: WorkersFiniteExecution) => Value | Promise<Value>, signal?: AbortSignal) {
       moon.workersFiniteStartOwnedRun(owner, setup, authorization, consume);
-      return withScopedStrategy<Value | Promise<Value>>(setup, core,
-        installStrategyContributions(moon, setup, checked as SynchronousResultCheck, {}),
-        consume as Parameters<typeof withScopedStrategy<Value | Promise<Value>>>[3], signal, {authorization: authorization as CurrentAuthorization});
+      return runInstalledStrategy({
+        setup, runtime: {core,
+          contributions: installStrategyContributions(moon, setup, checked as SynchronousResultCheck, {}),
+          authorization: authorization as CurrentAuthorization},
+        control: {signal},
+      }).then(report => moon.workersFiniteFinishExecution(
+        report.status === 'host-tasks-completed',
+        async () => consume(report as WorkersFiniteExecution),
+        () => new Error('Workers strategy failed', {cause: report.failure}),
+        () => report.close(),
+        () => report.cleanup(),
+        () => report.cleanupPending(),
+        () => new Error('Unconfirmed resource cleanup'),
+        (failures, pending) => {
+          const failure: ScopedStrategyFailure = new AggregateError(failures, 'Workers invocation failed');
+          if (pending) failure.cleanupHandle = Object.freeze({
+            status: () => ({pending: report.cleanupPending()}), retry: () => report.cleanup(),
+          });
+          return failure;
+        },
+      )).then(reply => {
+        if (reply.$tag === 1) return reply._0;
+        throw reply._0;
+      });
     },
     usage(setup) {
       moon.workersFiniteCheckUsage(owner, setup);

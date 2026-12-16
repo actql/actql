@@ -4703,53 +4703,9 @@ pub fn strategy_site_retained_close_action(
 }
 
 ///|
-#export_name("strategyHostBeginCleanupProgress")
-pub fn strategy_host_begin_cleanup_progress() -> @strategy.HostCleanupProgress {
-  @strategy.begin_host_cleanup_progress()
-}
-
-///|
-#export_name("strategyHostRecordCleanupRetry")
-pub fn strategy_host_record_cleanup_retry(
-  progress : @strategy.HostCleanupProgress,
-) -> Bool {
-  @strategy.record_host_cleanup_retry(progress)
-}
-
-///|
-#export_name("strategyHostRecordCleanupClosesAwaited")
-pub fn strategy_host_record_cleanup_closes_awaited(
-  progress : @strategy.HostCleanupProgress,
-) -> Bool {
-  @strategy.record_host_cleanup_closes_awaited(progress)
-}
-
-///|
-#export_name("strategyHostCleanupAction")
-pub fn strategy_host_cleanup_action(
-  progress : @strategy.HostCleanupProgress,
-  closes_pending : Bool,
-  known_cleanup_pending : Bool,
-  unconfirmed_ownership : Bool,
-  cleanup_failed : Bool,
-) -> Int32 {
-  @strategy.host_cleanup_runtime_action_code(
-    @strategy.prepare_host_cleanup_progress_step(
-      progress, closes_pending, known_cleanup_pending, unconfirmed_ownership, cleanup_failed,
-    ),
-  )
-}
-
-///|
-#export_name("strategyHostCleanupPending")
-pub fn strategy_host_cleanup_pending(
-  closes_pending : Bool,
-  known_cleanup_pending : Bool,
-  unconfirmed_ownership : Bool,
-) -> Bool {
-  @strategy.host_cleanup_pending(
-    closes_pending, known_cleanup_pending, unconfirmed_ownership,
-  )
+#export_name("strategyHostOpenCleanup")
+pub fn strategy_host_open_cleanup() -> @publication_js.JsHostCleanup {
+  @publication_js.open_js_host_cleanup()
 }
 
 ///|

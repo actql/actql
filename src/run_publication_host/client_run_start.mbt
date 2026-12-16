@@ -18,6 +18,87 @@ pub(all) enum ClientRunStartIssue {
 }
 
 ///|
+fn decide_client_run_reservation(
+  definition_cid : String,
+  reserved_definition : String?,
+) -> Result[ClientRunStartAction, ClientRunStartIssue] {
+  match reserved_definition {
+    None => Ok(ReserveDispatch)
+    Some(original) if original == definition_cid =>
+      Ok(ReconcileReservedDispatch)
+    Some(_) => Err(ForeignRunDefinition)
+  }
+}
+
+///|
+fn client_reserved_run_can_start(
+  action : ClientRunStartAction,
+  physically_unstarted : Bool,
+  cancellation_requested : Bool,
+  pre_start_failure_confirmed : Bool,
+) -> Bool {
+  action is ReconcileReservedDispatch &&
+  physically_unstarted &&
+  !cancellation_requested &&
+  !pre_start_failure_confirmed
+}
+
+///|
+/// Invoke the same start policy for an already admitted Run whose hosting
+/// owner lives only for one invocation. A charged open may consume the
+/// reservation even when setup fails. This issues no Run or authorization.
+struct ClientInProcessRunStart {
+  mut phase : ClientInProcessRunStartPhase
+}
+
+///|
+priv enum ClientInProcessRunStartPhase {
+  Unreserved
+  Reserved(String)
+  Started(String)
+}
+
+///|
+pub fn client_in_process_run_start() -> ClientInProcessRunStart {
+  { phase: Unreserved, }
+}
+
+///|
+pub fn ClientInProcessRunStart::reserve(
+  self : Self,
+  definition_cid : String,
+) -> Result[ClientRunStartAction, ClientRunStartIssue] {
+  if definition_cid.is_empty() {
+    return Err(ForeignRunDefinition)
+  }
+  let original = match self.phase {
+    Unreserved => None
+    Reserved(cid) | Started(cid) => Some(cid)
+  }
+  let action = decide_client_run_reservation(definition_cid, original)
+  if action is Ok(ReserveDispatch) {
+    self.phase = Reserved(definition_cid)
+  }
+  action
+}
+
+///|
+pub fn ClientInProcessRunStart::claim(self : Self) -> Bool {
+  let action = if self.phase is Unreserved {
+    ReserveDispatch
+  } else {
+    ReconcileReservedDispatch
+  }
+  let unstarted = self.phase is Reserved(_)
+  guard client_reserved_run_can_start(action, unstarted, false, false) &&
+    self.phase is Reserved(cid) else {
+    return false
+  }
+  self.phase = Started(cid)
+  true
+}
+
+///|
 /// Decide the start boundary from the exact retained request and Run. The
 /// adapter atomically persists ReserveDispatch before physical work. An
 /// existing reservation can only be reconciled, even when the caller resends
@@ -43,11 +124,14 @@ pub fn prepare_client_run_start(
     retained_run_definition_cid {
     return Err(ForeignRunDefinition)
   }
-  if dispatch_reserved {
-    Ok(ReconcileReservedDispatch)
-  } else {
-    Ok(ReserveDispatch)
-  }
+  decide_client_run_reservation(
+    retained_run_definition_cid,
+    if dispatch_reserved {
+      Some(retained_run_definition_cid)
+    } else {
+      None
+    },
+  )
 }
 
 ///|
@@ -71,13 +155,12 @@ pub fn prepare_client_run_physical_start(
       requested, retained, run_definition, retained_run_definition_cid, dispatch_reserved,
       current_authorization,
     ) {
-    Ok(ReconcileReservedDispatch) =>
+    Ok(action) =>
       Ok(
-        physically_unstarted &&
-        !cancellation_requested &&
-        !pre_start_failure_confirmed,
+        client_reserved_run_can_start(
+          action, physically_unstarted, cancellation_requested, pre_start_failure_confirmed,
+        ),
       )
-    Ok(ReserveDispatch) => Ok(false)
     Err(issue) => Err(issue)
   }
 }

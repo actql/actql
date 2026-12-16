@@ -61,7 +61,6 @@ type RetainedClose = {
   cleanupStopped: boolean;
 };
 type RetainedHolding = {close: RetainedClose; holdingReleased: boolean};
-type HostCleanup = {initialRetryDone: boolean; closesAwaited: boolean; finalRetryDone: boolean};
 type HostTaskSuccess = {
   connectorOwnedOutput: boolean;
   managedBindingClaimed: boolean;
@@ -396,50 +395,6 @@ export function createExecutionSiteControlFixture() {
       if (close.closeFailed) return 2;
       return 1;
     },
-    beginHostCleanup(): HostCleanup {
-      return {
-        initialRetryDone: false,
-        closesAwaited: false,
-        finalRetryDone: false,
-      };
-    },
-    recordHostCleanupRetry(progress: HostCleanup) {
-      if (!progress.initialRetryDone) {
-        progress.initialRetryDone = true;
-        return true;
-      }
-      if (!progress.finalRetryDone) {
-        progress.finalRetryDone = true;
-        return true;
-      }
-      return false;
-    },
-    recordHostCleanupClosesAwaited(progress: HostCleanup) {
-      if (!progress.initialRetryDone || progress.closesAwaited) return false;
-      progress.closesAwaited = true;
-      return true;
-    },
-    hostCleanupAction(
-      progress: HostCleanup,
-      closesPending: boolean,
-      knownCleanupPending: boolean,
-      unconfirmedOwnership: boolean,
-      cleanupFailed: boolean,
-    ) {
-      if (!progress.initialRetryDone) return 0;
-      if (closesPending && !progress.closesAwaited) return 1;
-      if (!progress.finalRetryDone) return 0;
-      if (cleanupFailed) return 3;
-      if (closesPending || knownCleanupPending || unconfirmedOwnership) {
-        return 2;
-      }
-      return 4;
-    },
-    hostCleanupPending: (
-      closesPending: boolean,
-      knownCleanupPending: boolean,
-      unconfirmedOwnership: boolean,
-    ) => closesPending || knownCleanupPending || unconfirmedOwnership,
     hostTaskRunOutcome(failed: boolean, runFinished: boolean) {
       if (failed) return 1;
       if (runFinished) return 0;

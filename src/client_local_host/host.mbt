@@ -57,8 +57,7 @@ fn client_local_export_limits(
 fn reject_client_local_run(
   run : @strategy.CapturedDAG,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
-  @strategy.stop_captured_dag(run)
-  @strategy.refresh_captured_retention(run)
+  stop_unstarted_local_compute(run)
   None
 }
 
@@ -618,30 +617,18 @@ fn prepare_client_local_configuration(
     Some(base) => provider_factory(base)
     None => return None
   }
-  let declared = @builtin.local_compute_capability
-  guard @connector.prepare_capability_registry([declared], 1, 100)
-    is Ok(registry) &&
-    @connector.capability_registration_for_key(registry, declared.name)
-    is Some(local_registration) else {
-    return None
-  }
-  let dispatch = match
-    @local_driver.prepare_local_dispatch_plan(
+  let (registry, dispatch) = match
+    prepare_local_compute_dispatch(
       graph,
-      registry,
-      local_registration,
       compute_sequences,
       capacity_plan.execution,
       capacity_plan.measurement,
+      capacity,
       100,
       work_policy~,
-      managed_capacity=capacity,
       managed_providers=providers,
       inputs=Some((capacity_plan.imports, Some(0L))),
       metadata=Some(capacity_plan.metadata),
-      // The explicit retained-output selection keeps the original row-file
-      // exporter and its full simultaneous backing. Default managed consumers
-      // do not select that separate exporter.
       output=if retained_output {
         Some((capacity_plan.exports, Some(0L)))
       } else {
@@ -716,18 +703,11 @@ fn bind_client_local_configuration(
     first_compute == 2 ||
     (first_compute == 0 && !@strategy.graph_program_has_effects(graph)) {
     let defaults = client_local_adaptive_search_limits()
-    let limits = if first_compute == 2 {
-      { ..defaults, max_revisions: 100, }
+    if first_compute == 2 {
+      Some({ ..defaults, max_revisions: 100, })
     } else {
-      defaults
+      Some(defaults)
     }
-    Some({
-      fractions: Array::make(
-        @strategy.graph_task_count(graph) - first_compute,
-        Some(1000),
-      ),
-      limits,
-    })
   } else {
     None
   }
@@ -739,14 +719,14 @@ fn bind_client_local_configuration(
       capacity,
       capacity_plan.dispatch_entries,
       capacity_plan.dispatch_name_bytes,
-      {
+      local_compute_rates(
         fixed_ms,
-        per_row_ms,
-        per_wire_byte_ms,
-        per_pair_ms,
-        schedule_work: 100,
+        100,
         offer_work,
-      },
+        per_row_ms~,
+        per_wire_byte_ms~,
+        per_pair_ms~,
+      ),
       search,
       client_local_dispatch_run_issue,
       client_local_estimate_run_issue,

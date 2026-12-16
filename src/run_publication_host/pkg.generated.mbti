@@ -1188,6 +1188,8 @@ pub fn client_first_file_effect_compilation_measurement(PreparedClientEffectComp
 
 pub fn client_host_connection_matches(String, String, (String, String), String, String, String, (String, String)?) -> Bool
 
+pub fn client_in_process_run_start() -> ClientInProcessRunStart
+
 pub fn client_infer_call_scope_artifact(ClientInferCallScope) -> @run_publication.RunEvidenceValue
 
 pub fn client_infer_call_scope_input(ClientInferCallScope) -> @execution_relation.CompletedOutput?
@@ -6194,6 +6196,10 @@ pub(all) enum ClientIdentityMaterialIssue {
   MissingStage
   Encoding
 }
+
+type ClientInProcessRunStart
+pub fn ClientInProcessRunStart::claim(Self) -> Bool
+pub fn ClientInProcessRunStart::reserve(Self, String) -> Result[ClientRunStartAction, ClientRunStartIssue]
 
 pub(all) enum ClientInferBoundTemplateIssue {
   InvalidLimits

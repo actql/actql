@@ -764,6 +764,8 @@ pub fn graph_with_completed_keyed_model_input(@physical_strategy.CheckedDAG, Int
 
 pub fn grow_task_execution_workspace(CapturedDAG, TaskExecution, Int64, retained? : Int64?) -> Result[Unit, @physical_resources.LedgerIssue]
 
+pub fn[Handle, Close] host_cleanup_inventory() -> HostCleanupInventory[Handle, Close]
+
 pub fn host_cleanup_pending(Bool, Bool, Bool) -> Bool
 
 pub fn host_cleanup_runtime_action_code(HostCleanupRuntimeAction) -> Int32
@@ -937,6 +939,8 @@ pub fn read_captured_paused_materialized_dependency_cell(CapturedPausedMateriali
 pub fn read_captured_task_boundary(CapturedDAG, CapturedTaskBoundaryHooks, CapturedTaskBoundaryPhase) -> Result[CapturedTaskBoundary?, CapturedTaskBoundaryIssue]
 
 pub fn read_captured_task_continuation(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32, visitor_backing? : Int64) -> Result[CapturedTaskContinuation, CapturedTaskContinuationIssue]
+
+pub fn reclaim_local_host_cleanup(() -> Bool) -> Bool
 
 pub fn record_captured_strategy_selection(CapturedDAG, Int32, StrategyRevision) -> Result[Unit, RunIssue]
 
@@ -1576,6 +1580,24 @@ pub(all) struct EmpiricalRanking {
   selected_position : Int32?
   reason : String
 }
+
+pub(all) enum HostCleanupFault[Failure] {
+  Recovery(Array[Failure])
+  Close(Failure)
+}
+
+pub struct HostCleanupInventory[Handle, Close] {
+  known : Map[Int32, Handle]
+  closing : Map[Int32, Close]
+  unconfirmed : Map[Int32, Handle]
+}
+pub fn[Handle, Close] HostCleanupInventory::closes(Self[Handle, Close]) -> Array[Close]
+pub fn[Handle, Close] HostCleanupInventory::forget_close(Self[Handle, Close], Int32) -> Unit
+pub fn[Handle, Close] HostCleanupInventory::pending(Self[Handle, Close], (Handle) -> Bool) -> Bool
+pub async fn[Handle, Close, Failure] HostCleanupInventory::reclaim(Self[Handle, Close], (Handle) -> Bool, async (Handle) -> Result[Bool, Failure] noraise, async (Array[Close]) -> Result[Unit, Failure] noraise) -> Result[Bool, HostCleanupFault[Failure]] noraise
+pub fn[Handle, Close] HostCleanupInventory::remember_close(Self[Handle, Close], Int32, Close) -> Unit
+pub fn[Handle, Close] HostCleanupInventory::remember_recovery(Self[Handle, Close], Int32, Handle) -> Unit
+pub fn[Handle, Close] HostCleanupInventory::remember_unconfirmed(Self[Handle, Close], Int32, Handle) -> Unit
 
 type HostCleanupProgress
 

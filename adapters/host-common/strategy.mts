@@ -4,21 +4,17 @@
 import {strategyAction} from './strategy-actions.mjs';
 import {bindExecutionSiteCandidate, classifyManagedExecutionSiteFallback,
   beginFailedExecutionSiteOperation,
-  beginExecutionSiteHostCleanup,
   beginExecutionSiteHostTaskSuccess,
   beginRetainedExecutionSiteClose,
   beginRetainedExecutionSiteHolding,
   executionSiteCandidate,
-  executionSiteDescription, executionSiteHostCleanupAction,
-  executionSiteHostCleanupPending, executionSiteHostTaskRunOutcome,
+  executionSiteDescription, executionSiteHostTaskRunOutcome,
   executionSiteHostTaskSuccessAction,
   executionSiteHostTaskSiteOperationSettled,
   executionSiteOperationAvailable,
   executionSitePlacements, failedExecutionSiteOperationAction,
-  installExecutionSites,
+  installExecutionSites, openExecutionSiteHostCleanup,
   prepareSingleExecutionSitePolicy, releaseExecutionSiteHolding,
-  recordExecutionSiteHostCleanupClosesAwaited,
-  recordExecutionSiteHostCleanupRetry,
   recordExecutionSiteHostTaskCommonCompletion,
   recordExecutionSiteHostTaskManagedBinding,
   recordExecutionSiteHostTaskOutputRetained,
@@ -726,11 +722,7 @@ export async function runInstalledStrategy({
     }
   };
   const coreSiteOutputs = coreOutputSiteOwner(core, setup, siteInstallation);
-  // A contribution that explicitly reports unconfirmed cleanup without a
-  // usable status authority cannot release its Site operation. There is no
-  // safe retry to invent, but the reservation and teardown responsibility
-  // must remain visible.
-  const unconfirmedSiteOperations = new Set<SiteOperation>();
+  const cleanupOwner = openExecutionSiteHostCleanup(siteInstallation);
   const settleSiteAfterFailure = (
     operation: SiteOperation,
     error: unknown,
@@ -771,7 +763,7 @@ export async function runInstalledStrategy({
     const failure = ownedStrategyFailure(error, 'StrategyExecutionFailed');
     if (typeof failureMember(upstream, 'status') !== 'function') {
       drive(false);
-      unconfirmedSiteOperations.add(operation);
+      cleanupOwner.rememberUnconfirmed(operation);
       failure.cleanupPending = true;
       return failure;
     }
@@ -810,24 +802,17 @@ export async function runInstalledStrategy({
   const outputs: ReturnType<typeof retainSiteResult>[] = [];
   const managedOutputs = new Map<number, ManagedOutput>();
   const publicationOutputs = new Map<number, unknown>();
-  const pendingCleanup = new Set<CleanupHandle>();
-  const pendingCloses = new Set<Promise<unknown>>();
-  // A release without a recovery handle has no safe implicit retry contract.
-  // Retain its owner and report unknown cleanup rather than forgetting it.
-  const unconfirmedRelease = new Set<object>();
-  let cleanupInFlight: Promise<boolean> | undefined;
   let refreshingCompletedScratch = false;
   let failed = false;
   let failure: unknown;
   let checkpointPause: object | undefined;
-  let closed = false;
   let closeResult: Promise<void> | undefined;
   const rememberCleanup: RememberCleanup = (error, releaseOwner) => {
     const handle = (error as {cleanupHandle?: CleanupHandle} | null | undefined)?.cleanupHandle;
     if (handle && typeof handle.status === 'function' && typeof handle.retry === 'function') {
-      pendingCleanup.add(handle);
+      cleanupOwner.rememberRecovery(handle);
     } else if (releaseOwner) {
-      unconfirmedRelease.add(releaseOwner);
+      cleanupOwner.rememberUnconfirmed(releaseOwner);
     }
   };
   const rememberFailure: RememberCleanup = (error, releaseOwner) => {
@@ -853,23 +838,10 @@ export async function runInstalledStrategy({
       throw error;
     }
   };
-  const knownCleanupPending = () => {
-    for (const handle of pendingCleanup) {
-      try { if (handle.status()!.pending) return true; }
-      catch { return true; }
-    }
-    return false;
-  };
-  const cleanupPending = () => executionSiteHostCleanupPending(
-    siteInstallation,
-    pendingCloses.size !== 0,
-    knownCleanupPending(),
-    unconfirmedRelease.size !== 0 || unconfirmedSiteOperations.size !== 0,
-  );
   // Borrow only a completed physical record already retained by this Host.
   // The receiving Core Result pin still checks its exact occurrence/material.
   const managedPhysicalSource = (task: number) => {
-    if (closed || failed || !Number.isSafeInteger(task) || task < 0 || task >= core.count(setup)) {
+    if (cleanupOwner.closed() || failed || !Number.isSafeInteger(task) || task < 0 || task >= core.count(setup)) {
       throw new StrategyHostError('InvalidEffectPhysicalSource');
     }
     const source = managedOutputs.get(task);
@@ -1097,7 +1069,7 @@ export async function runInstalledStrategy({
             // Cleanup trouble cannot erase an already committed Checkpoint.
             // Keep the physical responsibility visible on this waiting owner.
             rememberCleanup(error, result);
-            unconfirmedSiteOperations.add(siteOperation);
+            cleanupOwner.rememberUnconfirmed(siteOperation);
           }
           try { core.stop(setup); }
           catch (error) { rememberCleanup(error, core); }
@@ -1317,7 +1289,7 @@ export async function runInstalledStrategy({
     : strategyAction.outcome(executionSiteHostTaskRunOutcome(siteInstallation, failed, runFinished));
   if (outcome === 'HostTaskRunInvalid') throw new StrategyHostError('InvalidStrategyOutcome');
   function publicationResultExport(result: number, publication: ResultPublication, signal?: AbortSignal) {
-    if (closed) throw new StrategyHostError('ReleasedStrategy');
+    if (cleanupOwner.closed()) throw new StrategyHostError('ReleasedStrategy');
     if (!Number.isSafeInteger(result) || result < 0 ||
         result >= resultInventory.length ||
         publication === null || typeof publication !== 'object' ||
@@ -1400,7 +1372,7 @@ export async function runInstalledStrategy({
     publicationInventory,
     ...(preflight === undefined ? {} : {publicationPreflight: preflight}),
     async publishEffectFreeRun(store: unknown, publication: unknown, signal?: AbortSignal, publicationResource?: unknown) {
-      if (closed) throw new StrategyHostError('ReleasedStrategy');
+      if (cleanupOwner.closed()) throw new StrategyHostError('ReleasedStrategy');
       if (programHasEffects) {
         throw new StrategyHostError('EffectfulProgramRequiresEffectRun');
       }
@@ -1450,7 +1422,7 @@ export async function runInstalledStrategy({
         signal, selected.beginResult, publicationResource);
     },
     async refreshCompletedScratch() {
-      if (closed) throw new StrategyHostError('ReleasedStrategy');
+      if (cleanupOwner.closed()) throw new StrategyHostError('ReleasedStrategy');
       if (failed || !runFinished) throw new StrategyHostError('StrategyNotComplete');
       if (refreshingCompletedScratch) throw new StrategyHostError('StrategyScratchRefreshReentrant');
       refreshingCompletedScratch = true;
@@ -1461,68 +1433,14 @@ export async function runInstalledStrategy({
           if (refresh !== undefined) {
             if (typeof refresh !== 'function') throw new StrategyHostError('InvalidCompletedScratchRefresh');
             await Reflect.apply(refresh, owner, []);
-            if (closed) throw new StrategyHostError('ReleasedStrategy');
+            if (cleanupOwner.closed()) throw new StrategyHostError('ReleasedStrategy');
           }
         }
       } finally { refreshingCompletedScratch = false; }
     },
     usage: () => core.usage(setup),
-    cleanupPending,
-    cleanup() {
-      if (cleanupInFlight) return cleanupInFlight;
-      cleanupInFlight = (async () => {
-        // Attempt every independent recovery even when an earlier one fails.
-        // Only an explicit recovery handle authorizes retry; never run Compute.
-        const errors: unknown[] = [];
-        const attempted = new Set<CleanupHandle>();
-        const cleanupProgress = beginExecutionSiteHostCleanup(siteInstallation);
-        const retryKnown = async () => {
-          for (const handle of [...pendingCleanup]) {
-            if (attempted.has(handle)) continue;
-            attempted.add(handle);
-            try {
-              if (handle.status()!.pending) await handle.retry();
-              if (!handle.status()!.pending) pendingCleanup.delete(handle);
-            } catch (error) { errors.push(error); }
-          }
-        };
-        for (let step = 0; step < 8; step++) {
-          const action = strategyAction.cleanup(executionSiteHostCleanupAction(
-            siteInstallation,
-            cleanupProgress,
-            pendingCloses.size !== 0,
-            knownCleanupPending(),
-            unconfirmedRelease.size !== 0 ||
-              unconfirmedSiteOperations.size !== 0,
-            errors.length !== 0,
-          ));
-          if (action === 'HostCleanupRetryKnown') {
-            await retryKnown();
-            recordExecutionSiteHostCleanupRetry(
-              siteInstallation,
-              cleanupProgress,
-            );
-            continue;
-          }
-          if (action === 'HostCleanupAwaitCloses') {
-            await Promise.all([...pendingCloses]);
-            recordExecutionSiteHostCleanupClosesAwaited(
-              siteInstallation,
-              cleanupProgress,
-            );
-            continue;
-          }
-          if (action === 'HostCleanupPending') return false;
-          if (action === 'HostCleanupFailed') {
-            throw new AggregateError(errors, 'Strategy cleanup failed');
-          }
-          if (action === 'HostCleanupFinished') return true;
-          throw new StrategyHostError('InvalidStrategyCleanupProgress');
-        }
-        throw new StrategyHostError('StrategyCleanupDidNotConverge');
-      })().finally(() => { cleanupInFlight = undefined; });
-      return cleanupInFlight;
-    },
+    cleanupPending: () => cleanupOwner.pending(),
+    cleanup: () => cleanupOwner.reclaim(),
     explain(maxBytes = 65536, maxNodes = 10000) {
       for (const limit of [maxBytes, maxNodes]) {
         if (!Number.isSafeInteger(limit) || limit < 0 || limit > 2147483647) {
@@ -1532,7 +1450,7 @@ export async function runInstalledStrategy({
       return core.explain(setup, maxBytes, maxNodes);
     },
     output(task: number) {
-      if (closed) throw new StrategyHostError('ReleasedStrategy');
+      if (cleanupOwner.closed()) throw new StrategyHostError('ReleasedStrategy');
       if (!Number.isSafeInteger(task) ||
           task < (firstTask === 0 ? 0 : 1) || task >= core.count(setup)) {
         throw new StrategyHostError('InvalidStrategyTask');
@@ -1543,7 +1461,7 @@ export async function runInstalledStrategy({
     // MoonBit captured-source pin must still verify this exact generation
     // before any row import or Preview use; this handle grants no apply.
     effectPhysicalSource(task: number) {
-      if (closed || !programHasEffects || failed || !core.finished(setup) ||
+      if (cleanupOwner.closed() || !programHasEffects || failed || !core.finished(setup) ||
           !Number.isSafeInteger(task) || task < 0 ||
           task >= core.count(setup)) {
         throw new StrategyHostError('InvalidEffectPhysicalSource');
@@ -1551,8 +1469,7 @@ export async function runInstalledStrategy({
       return managedPhysicalSource(task);
     },
     close() {
-      if (closed) return closeResult;
-      closed = true;
+      if (!cleanupOwner.beginClose()) return closeResult;
       let closeFailed = false;
       let closeFailure: unknown;
       const releaseFailed = (error: unknown, owner: object) => {
@@ -1573,8 +1490,8 @@ export async function runInstalledStrategy({
         if (result != null && typeof (result as PromiseLike<unknown>).then === 'function') {
           const pending = Promise.resolve(result).then(
             () => {}, error => releaseFailed(error, transfers),
-          ).finally(() => pendingCloses.delete(pending));
-          pendingCloses.add(pending);
+          ).finally(() => cleanupOwner.forgetClose(pending));
+          cleanupOwner.rememberClose(pending);
         }
       } catch (error) { releaseFailed(error, transfers); }
       for (const output of outputs) {
@@ -1583,8 +1500,8 @@ export async function runInstalledStrategy({
           if (result != null && typeof (result as PromiseLike<unknown>).then === 'function') {
             const pending = Promise.resolve(result).then(
               () => {}, error => releaseFailed(error, output),
-            ).finally(() => pendingCloses.delete(pending));
-            pendingCloses.add(pending);
+            ).finally(() => cleanupOwner.forgetClose(pending));
+            cleanupOwner.rememberClose(pending);
           }
         } catch (error) { releaseFailed(error, output); }
       }
@@ -1592,8 +1509,9 @@ export async function runInstalledStrategy({
       publicationOutputs.clear();
       try { coreSiteOutputs.close(); }
       catch (error) { releaseFailed(error, coreSiteOutputs); }
-      if (pendingCloses.size) {
-        closeResult = Promise.all([...pendingCloses]).then(() => {
+      const closes = cleanupOwner.closes();
+      if (closes.length) {
+        closeResult = Promise.all(closes).then(() => {
           if (closeFailed) throw closeFailure;
         });
         // Older synchronous callers may ignore the return value. Responsibility

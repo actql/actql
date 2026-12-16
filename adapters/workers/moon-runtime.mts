@@ -18,7 +18,7 @@ export type WorkersRuntimeInputs = Readonly<{
   scheduleNextTurn?: (callback: () => void) => void;
 }>;
 
-type RuntimeAdaptation = Readonly<{adaptNextTurnScheduler?: boolean}>;
+type RuntimeAdaptation = Readonly<{adaptNextTurnScheduler?: boolean; sharedHost?: boolean}>;
 
 export function walk(node: unknown, visit: (node: AnyNode) => void) {
   if (!node || typeof node !== 'object') return;
@@ -30,16 +30,33 @@ export function walk(node: unknown, visit: (node: AnyNode) => void) {
   }
 }
 
-export function checkPureRuntime(source: string) {
+export function checkPureRuntime(source: string, sharedHost = false) {
   const ast = parse(source, {ecmaVersion:'latest', sourceType:'module'});
   const denied = new Set(['globalThis', 'fetch', 'process', 'require', 'crypto',
     'Date', 'performance', 'setTimeout', 'setInterval', 'WebSocket', 'XMLHttpRequest',
-    'eval', 'Function', 'WebAssembly', 'console']);
+    'eval', 'Function', 'WebAssembly', 'console', 'Buffer', 'Deno', 'Bun']);
+  // Web Crypto is available in both JS environments. Pinned hash-table
+  // entropy is still replaced by the caller's explicit seed before validation.
+  if (sharedHost) denied.delete('crypto');
+  const portableReferences = new Set<AnyNode>();
+  if (sharedHost) walk(ast, node => {
+    // These generated Local operations use only standard timers and clocks.
+    if (node.type === 'MemberExpression' && !node.computed) {
+      if (node.object.type === 'Identifier' && node.property.type === 'Identifier' &&
+          node.property.name === 'now' && ['Date', 'performance'].includes(node.object.name)) {
+        portableReferences.add(node.object);
+      }
+    }
+    if (node.type === 'CallExpression' && node.callee.type === 'Identifier' &&
+        node.callee.name === 'setTimeout') portableReferences.add(node.callee);
+  });
   walk(ast, node => {
     if (node.type === 'ImportDeclaration' || node.type === 'ImportExpression') {
       throw new Error('GeneratedRuntimeImport');
     }
-    if (node.type === 'Identifier' && denied.has(node.name)) throw new Error(`GeneratedRuntimeIO: ${node.name}`);
+    if (node.type === 'Identifier' && denied.has(node.name) && !portableReferences.has(node)) {
+      throw new Error(`GeneratedRuntimeIO: ${node.name}`);
+    }
     if (node.type === 'MemberExpression' && (node.object as {name?: unknown}).name === 'Math' &&
         ((node.property as {name?: unknown}).name === 'random' || (node.property as {value?: unknown}).value === 'random')) {
       throw new Error('GeneratedRuntimeIO: Math.random');
@@ -69,7 +86,7 @@ function nextTurnTimerEdit(ast: ReturnType<typeof parse>, source: string) {
     text: `const ${nextTurnTimer} = (_, callback) => scheduleNextTurn(callback);`};
 }
 
-export function adaptWorkersRuntime(source: string, {adaptNextTurnScheduler = false}: RuntimeAdaptation = {}) {
+export function adaptWorkersRuntime(source: string, {adaptNextTurnScheduler = false, sharedHost = false}: RuntimeAdaptation = {}) {
   const ast = parse(source, {ecmaVersion:'latest', sourceType:'module'});
   const exports: string[] = [], edits: {start: number; end: number; text: string}[] = [];
   if (adaptNextTurnScheduler) edits.push(nextTurnTimerEdit(ast, source));
@@ -92,7 +109,7 @@ export function adaptWorkersRuntime(source: string, {adaptNextTurnScheduler = fa
   for (const edit of edits.sort((a,b) => b.start-a.start)) {
     source = source.slice(0,edit.start)+edit.text+source.slice(edit.end);
   }
-  checkPureRuntime(source);
+  checkPureRuntime(source, sharedHost);
   return `// Generated from pinned MoonBit output; explicit physical hash seed.\n` +
     `export function instantiate({hashSeed, scheduleNextTurn}) {\n` +
     `if (!Number.isInteger(hashSeed) || hashSeed < -2147483648 || hashSeed > 2147483647) throw new TypeError('Invalid physical hash seed');\n` +
@@ -105,22 +122,29 @@ function prepareSelectedRuntimeModules(entries: readonly (readonly [string, stri
   mkdirSync(directory,{recursive:true});
   for (const [name,pkg,adaptation] of entries) {
     const source = readFileSync(`${root}_build/js/release/build/actql/actql/${pkg}/${pkg}.js`,'utf8');
-    writeFileSync(`${directory}/${name}.mjs`, adaptWorkersRuntime(source, adaptation));
+    writeFileSync(`${directory}/${name}.mjs`, adaptation?.sharedHost
+      ? adaptSharedHostRuntime(source) : adaptWorkersRuntime(source, adaptation));
   }
 }
 
-// Package production must not read or require a conformance/test runtime.
+// Local SDK and Workers wrap the same MoonBit linked application. Only the
+// supplied caller, entropy and physical ports distinguish runtime instances.
+export function adaptSharedHostRuntime(source: string) {
+  return adaptWorkersRuntime(source, {sharedHost: true});
+}
+
+// Worker production does not depend on either test-only numeric link unit.
 export const productionRuntimeModules = Object.freeze([
-  Object.freeze(['bridge', 'connectors_workers_bridge'] as const),
+  Object.freeze(['bridge', 'client_values_host_abi', {sharedHost: true}] as const),
 ]);
 export function prepareProductionRuntimeModule() {
   prepareSelectedRuntimeModules(productionRuntimeModules);
 }
 
 export function prepareRuntimeModules() {
-  prepareSelectedRuntimeModules([['bridge', 'connectors_workers_bridge'],
-    ['fixture', 'workers_conformance', {adaptNextTurnScheduler: true}],
-    ['async_bridge', 'connectors_workers_async_bridge']]);
+  prepareProductionRuntimeModule();
+  prepareSelectedRuntimeModules([['fixture', 'workers_conformance', {adaptNextTurnScheduler: true}],
+    ['async_bridge', 'connectors_workers_async_bridge', {adaptNextTurnScheduler: true}]]);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) prepareRuntimeModules();

@@ -13,23 +13,33 @@ fn close_local_values_tasks(
   run : @strategy.CapturedDAG,
   tasks : Array[LocalValuesTaskExecution?],
 ) -> Bool {
-  for index = tasks.length() - 1; index >= 0; index = index - 1 {
-    if tasks[index] is Some(task) {
-      (task.operations.close)()
-    }
-  }
-  @strategy.stop_captured_dag(run)
-  for index in 0..<@strategy.graph_task_count(@strategy.captured_dag_graph(run)) {
-    @strategy.close_captured_task_output(run, index)
-  }
-  @strategy.refresh_captured_retention(run)
-  let mut ready = true
-  for index = tasks.length() - 1; index >= 0; index = index - 1 {
-    if tasks[index] is Some(task) && !finish_local_values_task_cleanup(task) {
-      ready = false
-    }
-  }
-  ready
+  close_local_compute_scope(
+    false,
+    () => {
+      for index = tasks.length() - 1; index >= 0; index = index - 1 {
+        if tasks[index] is Some(task) {
+          (task.operations.close)()
+        }
+      }
+      @strategy.stop_captured_dag(run)
+      for
+        index in 0..<@strategy.graph_task_count(
+          @strategy.captured_dag_graph(run),
+        ) {
+        @strategy.close_captured_task_output(run, index)
+      }
+      @strategy.refresh_captured_retention(run)
+    },
+    () => {
+      let mut ready = true
+      for index = tasks.length() - 1; index >= 0; index = index - 1 {
+        if tasks[index] is Some(task) && !finish_local_values_task_cleanup(task) {
+          ready = false
+        }
+      }
+      ready
+    },
+  )
 }
 
 ///|

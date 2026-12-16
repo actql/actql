@@ -180,7 +180,6 @@ export const conformanceModules = [
   'packages/client-wire/publication.generated.js',
   'adapters/host-common/runtime-result.mjs',
   'adapters/host-common/result-output-limits.mjs',
-  'adapters/workers/host.mjs',
   'adapters/workers/finite.mjs',
   'adapters/host-common/local-js-host.mjs',
   'adapters/host-common/scoped-strategy.mjs',
@@ -189,7 +188,9 @@ export const conformanceModules = [
   'adapters/workers/conformance.mjs',
 ];
 
-export const hostModules = [
+// The public finite bundle excludes the conformance-only strategy shell and
+// test connectors and retains the same explicitly reviewed portable controls.
+export const finiteRuntimeModules = [
   '_build/workers/modules/bridge.mjs',
   'adapters/connectors-workers/strategy.generated.mjs',
   'adapters/local-node/strategy-bundle.mjs',
@@ -233,20 +234,13 @@ export const hostModules = [
   'packages/client-wire/publication.generated.js',
   'adapters/host-common/runtime-result.mjs',
   'adapters/host-common/result-output-limits.mjs',
-  'adapters/workers/host.mjs',
   'adapters/workers/finite.mjs',
-  'adapters/host-common/local-js-host.mjs',
-  'adapters/host-common/scoped-strategy.mjs',
+  'adapters/workers/finite-runtime.mjs',
 ];
 
 // Same audited product closure with an independent source-free test Owner.
 export const finiteConformanceModules = [...conformanceModules,
   'adapters/workers/finite-runtime-fixture.mjs'];
-
-// Public finite package entry: the same reviewed product closure, with no
-// fixture, reference Connector or test-only original Run issuer.
-export const finiteRuntimeModules = [...hostModules,
-  'adapters/workers/finite-runtime.mjs'];
 
 // The ordinary builder and source inventory share the authored entry. This
 // does not replace the reviewed module policy or emitted-artifact checks.

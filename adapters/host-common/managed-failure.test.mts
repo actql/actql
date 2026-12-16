@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as manifestControl from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+  '../../_build/js/release/build/actql/actql/connectors_builtin_node/connectors_builtin_node.js';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -85,7 +85,8 @@ const completedAdvance = (run: () => ManagedResult) => () => {
 
 const ok = (_0?: unknown) => ({$tag: 1, _0});
 const failed = (_0: unknown) => ({$tag: 0, _0});
-const siteControl = createExecutionSiteControlFixture();
+const siteControl = {...createExecutionSiteControlFixture(),
+  openHostCleanup: Reflect.get(manifestControl, 'strategyHostOpenCleanup')};
 type RepresentationArguments = Parameters<typeof createManagedPhysicalRepresentation>;
 const managedPhysicalRepresentation = (...arguments_: [RepresentationArguments[0], RepresentationArguments[1],
   RepresentationArguments[2], RepresentationArguments[3], RepresentationArguments[4]]) =>

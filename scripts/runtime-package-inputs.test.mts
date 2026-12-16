@@ -11,7 +11,7 @@ import {sourceInterfaceClosure} from './source-interface-closure.mjs';
 import {typescriptInterface, typescriptInterfaceClosure} from './typescript-interface-inventory.mjs';
 import {npmInterfaceRoots} from './distribution-interface-roots.mjs';
 import {assertInterfaceCoverage, javascriptInterface} from './interface-inventory.mjs';
-import {conformanceModules, finiteConformanceModules, hostModules, finiteRuntimeModules}
+import {conformanceModules, finiteConformanceModules, finiteRuntimeModules}
   from '../adapters/workers/artifact.mjs';
 
 import type {TestContext} from 'node:test';
@@ -96,8 +96,8 @@ test('ordinary bundled Workers sources and local Host assets remain in source co
   assert.equal(result.qualification, 'source-input-coverage-only');
   assert(result.modules.some(value => value.module === 'adapters/workers/finite-runtime.mjs'));
   assert(result.artifacts.some(value => value.module === '_build/workers/modules/bridge.mjs' &&
-    value.sourcePackages.includes('connectors_workers_bridge')));
-  const ordinary = new Set([...hostModules, ...finiteRuntimeModules]);
+    value.sourcePackages.includes('client_values_host_abi')));
+  const ordinary = new Set(finiteRuntimeModules);
   const conformanceOnly = new Set([...conformanceModules, ...finiteConformanceModules]
     .filter(module => !ordinary.has(module)));
   assert(!result.modules.some(value => conformanceOnly.has(value.module)));
