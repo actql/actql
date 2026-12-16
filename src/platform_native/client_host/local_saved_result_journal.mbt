@@ -189,7 +189,7 @@ pub fn[Cause] bind_native_saved_result_ports(
   store : @publication_store.Store,
   request : @host.ClientSavedResultReadRequest,
   max_row_bytes : Int32,
-  read : (@host.ClientSavedResultReadRequest, String) -> Result[
+  read : (String) -> Result[
     NativeSavedResultReadReply,
     @host.ClientSavedResultReadIssue[Cause],
   ],
@@ -219,7 +219,7 @@ pub fn[Cause] bind_native_saved_result_ports(
     {
       read_original: plan => {
         match plan {
-          @host.ReadSavedResult(request, at) => read(request, at)
+          @host.ReadSavedResult(at) => read(at)
           @host.ObserveSavedResultWrite(_, _) =>
             Err(SavedResultOriginalMismatch)
         }

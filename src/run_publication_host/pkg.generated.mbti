@@ -9031,7 +9031,7 @@ pub(all) struct ClientSavedResultReadMaterials {
 }
 
 pub(all) enum ClientSavedResultReadPlan[Mark] {
-  ReadSavedResult(ClientSavedResultReadRequest, String)
+  ReadSavedResult(String)
   ObserveSavedResultWrite(Mark?, FixedArray[ClientJournalPhysicalMutation])
 }
 

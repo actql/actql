@@ -262,7 +262,7 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
         Ok(at) => at
         Err(cause) => return Err(SavedResultClockFailure(cause))
       }
-      let view = match (journal.read_original)(ReadSavedResult(request, at)) {
+      let view = match (journal.read_original)(ReadSavedResult(at)) {
         Ok(view) => view
         Err(issue) => return Err(issue)
       }

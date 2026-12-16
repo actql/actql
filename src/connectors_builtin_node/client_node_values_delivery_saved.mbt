@@ -314,7 +314,7 @@ async fn drive_node_values_saved_result(
   let journal = bind_node_saved_result_journal(
     journal,
     plan => {
-      guard plan is @publication_host.ReadSavedResult(request, at) else {
+      guard plan is @publication_host.ReadSavedResult(at) else {
         return Err(SavedResultOriginalMismatch)
       }
       with_node_values_saved_result(

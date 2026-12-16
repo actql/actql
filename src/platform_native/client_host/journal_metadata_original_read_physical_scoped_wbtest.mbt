@@ -1820,7 +1820,7 @@ fn SavedResultChunkFixture::ports(
     self.store,
     self.request,
     64,
-    (_, _) => Err(@host.SavedResultOriginalMismatch),
+    _ => Err(@host.SavedResultOriginalMismatch),
     write => {
       capture
       .with_original_read(_ => write(capture))

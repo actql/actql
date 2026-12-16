@@ -170,7 +170,7 @@ async fn LocalCommandPreparationOriginal::deliver_saved_result(
     selected.store,
     request,
     selected.max_row_bytes,
-    (request, at) => {
+    at => {
       self
       .with_command_journal_read(
         capture,

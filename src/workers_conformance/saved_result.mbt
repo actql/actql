@@ -223,147 +223,151 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
   let at = "2026-09-18T00:30:00.000Z"
   let refused = Ref(false)
   let lose_attempt_return = Ref(mode is LoseTerminalReturn)
-  let journal : @publication_host.ClientSavedResultJournal[
+  fn journal_for(
+    request : @publication_host.ClientSavedResultReadRequest,
+  ) -> @publication_host.ClientSavedResultJournal[
     WorkersStatusMark,
     WorkersStatusStore,
     UInt32,
     String,
-  ] = {
-    read_original: plan => {
-      guard plan is ReadSavedResult(original, observed) && observed == at else {
-        abort("Unexpected opening plan")
-      }
-      store.trace.push("read")
-      store.trace.push("authorize")
-      if mode is DenyResult {
-        return Err(SavedResultAccessDenied)
-      }
-      let attempt = store.result_attempt(
-        @publication.delivery_attempt_storage_key(original.attempt_id),
-      )
-      let grant = match attempt {
-        FreshSavedResult => {
-          store.trace.push("grant")
-          selected
-          .issue_result_grant(
-            ["jsonl"],
-            {
-              principal_id: original.principal_id,
-              purpose: original.purpose,
-              data_ceiling_cid: ordering_test_cid("1"),
-              max_bytes: 64L,
-              max_uses: if mode is ReuseResultGrant {
-                2
-              } else {
-                1
-              },
-              expires_at: "2026-09-18T01:00:00.000Z",
-              authorization_context_cid: ordering_test_cid("2"),
-            },
-            ordering_test_cid("3"),
-            limits,
-          )
-          .unwrap()
+  ] {
+    {
+      read_original: plan => {
+        guard plan is ReadSavedResult(observed) && observed == at else {
+          abort("Unexpected opening plan")
         }
-        RetainedSavedResult(_, grant, _, _) => grant
-      }
-      @publication_host.prepare_client_saved_result_read(
-        original,
-        observed,
-        {
-          publication: root,
-          selected,
-          head,
-          grant,
-          read_evidence: b"read-evidence",
-          retained_evidence: None,
-          attempt,
-        },
-        store,
-        target => {
-          store.trace.push("usage")
-          Ok(store.rows.get(target.key))
-        },
-      ).map(admitted => {
-        original: SavedResultReadOriginal(admitted),
-        stamp: Some({ owner: store, version: store.version, }),
-      })
-    },
-    compare_exchange: (plan, evidence) => {
-      guard physical_equal(store, evidence) else { abort("Foreign evidence") }
-      let start = plan.mutations
-        .iter()
-        .any(change => {
-          change.target.namespace_name ==
-          @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE
-        })
-      store.trace.push(if start { "start" } else { "terminal" })
-      if !start && mode is ConflictingSuccessfulWrite {
-        return Conflict(SavedResultOriginalMismatch)
-      }
-      if !start &&
-        mode
-        is (RefuseFailureWrite
-        | RefuseMaterialFailureWrite
-        | UnavailableSuccessfulWrite
-        | AbortedSuccessfulWrite
-        | ConflictingSuccessfulRetry) &&
-        !refused.val {
-        refused.val = true
-        if mode is ConflictingSuccessfulRetry {
-          guard plan.mutations
-            .iter()
-            .find_first(change => {
-              change.target.namespace_name ==
-              @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE
-            })
-            is Some(change) &&
-            store.rows.get(change.target) is Some(row) else {
-            abort("Missing existing delivery head")
-          }
-          // Another writer advances the version while this write is refused.
-          store.rows[change.target] = { ..row, revision: row.revision + 1L, }
-          store.version += 1U
+        store.trace.push("read")
+        store.trace.push("authorize")
+        if mode is DenyResult {
+          return Err(SavedResultAccessDenied)
         }
-        let issue = @publication_host.SavedResultStorageFailure(
-          "write not issued",
+        let attempt = store.result_attempt(
+          @publication.delivery_attempt_storage_key(request.attempt_id),
         )
-        return if mode is AbortedSuccessfulWrite {
-          DefinitelyNotCommitted(issue)
-        } else {
-          Unavailable(issue)
+        let grant = match attempt {
+          FreshSavedResult => {
+            store.trace.push("grant")
+            selected
+            .issue_result_grant(
+              ["jsonl"],
+              {
+                principal_id: request.principal_id,
+                purpose: request.purpose,
+                data_ceiling_cid: ordering_test_cid("1"),
+                max_bytes: 64L,
+                max_uses: if mode is ReuseResultGrant {
+                  2
+                } else {
+                  1
+                },
+                expires_at: "2026-09-18T01:00:00.000Z",
+                authorization_context_cid: ordering_test_cid("2"),
+              },
+              ordering_test_cid("3"),
+              limits,
+            )
+            .unwrap()
+          }
+          RetainedSavedResult(_, grant, _, _) => grant
         }
-      }
-      guard store.apply_result_write(plan) else {
-        return Conflict(SavedResultOriginalMismatch)
-      }
-      if (start && mode is LoseStart) ||
-        (!start && mode is (LoseTerminal | LoseTerminalReturn)) {
-        OutcomeUnknown(Some(store.version), Some("commit reply lost"))
-      } else {
-        Committed(Some({ owner: store, version: store.version, }))
-      }
-    },
-    read_attempt: (attempt, plan, confirm) => {
-      store.trace.push("read-attempt")
-      guard plan is ObserveSavedResultWrite(Some(mark), mutations) &&
-        physical_equal(mark.owner, store) &&
-        mark.version + 1U == attempt &&
-        attempt == store.version else {
-        return Err(SavedResultOriginalMismatch)
-      }
-      let matched = confirm({
-        original: SavedResultWriteOriginal(
-          mutations.map(row => store.rows.get(row.target)),
-        ),
-        stamp: Some({ owner: store, version: store.version, }),
-      })
-      if lose_attempt_return.val {
-        Err(SavedResultStorageFailure("read return lost"))
-      } else {
-        Ok(matched)
-      }
-    },
+        @publication_host.prepare_client_saved_result_read(
+          request,
+          observed,
+          {
+            publication: root,
+            selected,
+            head,
+            grant,
+            read_evidence: b"read-evidence",
+            retained_evidence: None,
+            attempt,
+          },
+          store,
+          target => {
+            store.trace.push("usage")
+            Ok(store.rows.get(target.key))
+          },
+        ).map(admitted => {
+          original: SavedResultReadOriginal(admitted),
+          stamp: Some({ owner: store, version: store.version, }),
+        })
+      },
+      compare_exchange: (plan, evidence) => {
+        guard physical_equal(store, evidence) else { abort("Foreign evidence") }
+        let start = plan.mutations
+          .iter()
+          .any(change => {
+            change.target.namespace_name ==
+            @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE
+          })
+        store.trace.push(if start { "start" } else { "terminal" })
+        if !start && mode is ConflictingSuccessfulWrite {
+          return Conflict(SavedResultOriginalMismatch)
+        }
+        if !start &&
+          mode
+          is (RefuseFailureWrite
+          | RefuseMaterialFailureWrite
+          | UnavailableSuccessfulWrite
+          | AbortedSuccessfulWrite
+          | ConflictingSuccessfulRetry) &&
+          !refused.val {
+          refused.val = true
+          if mode is ConflictingSuccessfulRetry {
+            guard plan.mutations
+              .iter()
+              .find_first(change => {
+                change.target.namespace_name ==
+                @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE
+              })
+              is Some(change) &&
+              store.rows.get(change.target) is Some(row) else {
+              abort("Missing existing delivery head")
+            }
+            // Another writer advances the version while this write is refused.
+            store.rows[change.target] = { ..row, revision: row.revision + 1L, }
+            store.version += 1U
+          }
+          let issue = @publication_host.SavedResultStorageFailure(
+            "write not issued",
+          )
+          return if mode is AbortedSuccessfulWrite {
+            DefinitelyNotCommitted(issue)
+          } else {
+            Unavailable(issue)
+          }
+        }
+        guard store.apply_result_write(plan) else {
+          return Conflict(SavedResultOriginalMismatch)
+        }
+        if (start && mode is LoseStart) ||
+          (!start && mode is (LoseTerminal | LoseTerminalReturn)) {
+          OutcomeUnknown(Some(store.version), Some("commit reply lost"))
+        } else {
+          Committed(Some({ owner: store, version: store.version, }))
+        }
+      },
+      read_attempt: (attempt, plan, confirm) => {
+        store.trace.push("read-attempt")
+        guard plan is ObserveSavedResultWrite(Some(mark), mutations) &&
+          physical_equal(mark.owner, store) &&
+          mark.version + 1U == attempt &&
+          attempt == store.version else {
+          return Err(SavedResultOriginalMismatch)
+        }
+        let matched = confirm({
+          original: SavedResultWriteOriginal(
+            mutations.map(row => store.rows.get(row.target)),
+          ),
+          stamp: Some({ owner: store, version: store.version, }),
+        })
+        if lose_attempt_return.val {
+          Err(SavedResultStorageFailure("read return lost"))
+        } else {
+          Ok(matched)
+        }
+      },
+    }
   }
   let output : Array[String] = []
   let cancelled = Ref(false)
@@ -438,7 +442,7 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
   async fn deliver(request : @publication_host.ClientSavedResultReadRequest) {
     @publication_host.client_read_saved_result(
       request,
-      journal,
+      journal_for(request),
       material,
       sink,
       {

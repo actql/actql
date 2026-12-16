@@ -12,8 +12,9 @@ pub(all) struct ClientSavedResultReadRequest {
 }
 
 ///|
+/// The operation binds the Run and Result request before observing the clock.
 pub(all) enum ClientSavedResultReadPlan[Mark] {
-  ReadSavedResult(ClientSavedResultReadRequest, String)
+  ReadSavedResult(String)
   ObserveSavedResultWrite(Mark?, FixedArray[ClientJournalPhysicalMutation])
 }
 
