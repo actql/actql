@@ -6,13 +6,19 @@ pub fn configure_local_sqlite_connection(
   observe : (String, String, String) -> Bool,
   execute : (String) -> Bool,
   foreign_keys_in_sql~ : Bool = false,
+  exclusive~ : Bool = false,
 ) -> Bool {
   let synchronous = LOCAL_SQLITE_SYNCHRONOUS.to_string()
   let sync_sql = "PRAGMA main.synchronous = " + synchronous
+  let locking_mode = if exclusive {
+    "exclusive"
+  } else {
+    LOCAL_SQLITE_LOCKING_MODE
+  }
   observe(
-    "PRAGMA main.locking_mode = " + LOCAL_SQLITE_LOCKING_MODE,
+    "PRAGMA main.locking_mode = " + locking_mode,
     "locking_mode",
-    LOCAL_SQLITE_LOCKING_MODE,
+    locking_mode,
   ) &&
   execute(
     if foreign_keys_in_sql {

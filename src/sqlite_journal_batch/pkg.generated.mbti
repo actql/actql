@@ -60,7 +60,7 @@ pub fn checkpoint_linked_page_sql(String, String) -> (String, String)
 
 pub fn[E] collect(Array[Target], Int64, () -> Result[Bool, E], (Int32) -> Int64?, () -> Bytes?, (String) -> E) -> Result[BatchResult, E]
 
-pub fn configure_local_sqlite_connection(Bool, (String, String, String) -> Bool, (String) -> Bool, foreign_keys_in_sql? : Bool) -> Bool
+pub fn configure_local_sqlite_connection(Bool, (String, String, String) -> Bool, (String) -> Bool, foreign_keys_in_sql? : Bool, exclusive? : Bool) -> Bool
 
 pub fn exact_guard_blob_slots(Int32) -> Array[Int32]
 

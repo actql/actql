@@ -24,11 +24,37 @@ pub fn open_host_journal(
   fresh : Bool,
   max_body_bytes : Int64,
 ) -> Result[@host_sqlite.Database, @host_sqlite.NativeSqliteIssue] {
-  LocalJournalSqlite::open(path, fresh, @batch.NATIVE_BUSY_TIMEOUT_MS)
+  open_local_host_journal(path, fresh, max_body_bytes, false)
+}
+
+///|
+/// The publishing owner keeps the original SQLite lock until Journal close.
+pub fn open_exclusive_host_journal(
+  path : String,
+  fresh : Bool,
+  max_body_bytes : Int64,
+) -> Result[@host_sqlite.Database, @host_sqlite.NativeSqliteIssue] {
+  open_local_host_journal(path, fresh, max_body_bytes, true)
+}
+
+///|
+fn open_local_host_journal(
+  path : String,
+  fresh : Bool,
+  max_body_bytes : Int64,
+  exclusive : Bool,
+) -> Result[@host_sqlite.Database, @host_sqlite.NativeSqliteIssue] {
+  LocalJournalSqlite::open(
+    path,
+    fresh,
+    @batch.NATIVE_BUSY_TIMEOUT_MS,
+    exclusive~,
+  )
   .map_err(pinned_sqlite_issue)
   .map(database => {
     let connection : @host_sqlite.NativeLocalJournalConnection = {
       close: () => database.close(),
+      publication_owner_current: () => database.publication_owner_current(),
       catalog_initialize: () => {
         database.initialize_combined_catalog().map_err(pinned_sqlite_issue)
       },

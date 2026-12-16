@@ -735,7 +735,9 @@ pub fn open_original_local_store_with_custody(
   diagnostic_ceiling~ : Int32? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
+  root_opener? : @filesystem.LocalRootOpener,
 ) -> Result[Store, NativePublicationStoreOpenError] {
+  ignore(root_opener)
   ignore(existing)
   ignore(diagnostic_ceiling)
   ignore(root_ownership)

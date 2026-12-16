@@ -96,6 +96,12 @@ pub fn Database::uses_pinned_local_journal(self : Database) -> Bool {
 }
 
 ///|
+/// This same Local Journal still owns the physical publication exclusion.
+pub fn Database::local_publication_owner_current(self : Database) -> Bool {
+  self is Pinned(journal) && (journal.connection.publication_owner_current)()
+}
+
+///|
 pub fn Database::original_transaction_fenced(self : Database) -> Bool {
   match self {
     Pinned(journal) => journal.fenced

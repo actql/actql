@@ -1,7 +1,7 @@
 ///|
 struct Store {
   root : @filesystem.Root
-  lock : @filesystem.Lock
+  lock : @filesystem.Lock?
   database : @sqlite.Database
   operation_original : @sqlite.NativeStoreOperationOriginal?
   mut operation_body_active : Bool
@@ -272,6 +272,9 @@ fn Store::require_operation_ready(
   cleanup_work : Bool,
   physical_cleanup : Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  if self.lock is None && !self.database.local_publication_owner_current() {
+    return Err(InvalidConfiguration)
+  }
   if self.payload_admission_failure is Some(_) && !physical_cleanup {
     return Err(CleanupPending)
   }
@@ -282,7 +285,7 @@ fn Store::require_operation_ready(
   if self.operation_body_active || self.operation_return_pending {
     return Err(CleanupPending)
   }
-  if original is Some(_) {
+  if original is Some(_) || self.lock is None {
     if !cleanup_work && self.pending_result_delivery is Some(_) {
       return Err(CleanupPending)
     }
@@ -374,7 +377,7 @@ fn Store::enter_operation(
     self.database.enter_store_operation(original, cleanup_work~, final_close~) {
     Err(issue) => return Err(Database(issue))
     Ok(access) => {
-      if original is Some(_) {
+      if original is Some(_) || self.lock is None {
         self.operation_body_active = true
       }
       Ok(access)
@@ -387,12 +390,10 @@ fn[T] Store::finish_operation(
   self : Store,
   result : Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
+  self.operation_body_active = false
   match self.operation_original {
     None => result
-    Some(original) => {
-      self.operation_body_active = false
-      self.complete_original_return(original, result)
-    }
+    Some(original) => self.complete_original_return(original, result)
   }
 }
 
@@ -416,9 +417,7 @@ fn[T] Store::with_borrowed_read(
   call : (@sqlite.NativeStoreRead) -> Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
   guard read.belongs_to(self.database) &&
-    self.operation_original is Some(original) &&
-    read.matches_original_store_operation(original) &&
-    original.pending_scope() is Ok(true) else {
+    self.matches_publication_read_owner(read) else {
     return Err(InvalidConfiguration)
   }
   guard !self.borrowed_publication_read else { return Err(CleanupPending) }
@@ -455,13 +454,27 @@ pub fn NativePublicationRead::retained_data_current(
     store.pending_payload_verification is Some(_) {
     return Err(CleanupPending)
   }
-  guard store.operation_original is Some(original) &&
-    self.rows.matches_original_store_operation(original) &&
-    original.pending_scope() is Ok(true) &&
+  guard store.matches_publication_read_owner(self.rows) &&
     (!store.borrowed_publication_read || store.borrowed_journal_root is Some(_)) else {
     return Err(InvalidConfiguration)
   }
   Ok(())
+}
+
+///|
+fn Store::matches_publication_read_owner(
+  self : Store,
+  read : @sqlite.NativeStoreRead,
+) -> Bool {
+  match self.operation_original {
+    Some(original) =>
+      read.matches_original_store_operation(original) &&
+      original.pending_scope() is Ok(true)
+    None =>
+      self.lock is None &&
+      self.database.local_publication_owner_current() &&
+      read.belongs_to(self.database)
+  }
 }
 
 ///|
@@ -664,6 +677,7 @@ pub fn open_original_local_store_with_custody(
   diagnostic_ceiling~ : Int32? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
+  root_opener? : @filesystem.LocalRootOpener,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -702,6 +716,7 @@ pub fn open_original_local_store_with_custody(
     operation_original=original,
     root_ownership~,
     entrance~,
+    root_opener?,
   )
   guard original is Some(original) else { return result }
   // Every failed constructor is retained before attempting the return scope.
@@ -718,7 +733,7 @@ pub fn open_original_local_store_with_custody(
             operation_original=Some(original),
             operation_return_pending=true,
             root=Some(store.root),
-            lock=Some(store.lock),
+            lock=store.lock,
             database=if store.borrowed_journal_root is None {
               Some(store.database)
             } else {
@@ -1361,6 +1376,7 @@ fn open_store_owned_with_custody(
   operation_original~ : @sqlite.NativeStoreOperationOriginal? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
+  root_opener? : @filesystem.LocalRootOpener,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -1372,8 +1388,16 @@ fn open_store_owned_with_custody(
     return Err(RefusedBeforeAcquisition(Filesystem(@filesystem.InvalidLimit)))
   }
   let combined = journal is CombinedJournal(_)
-  let root = match
-    @filesystem.open_root_with_custody(root_path, diagnostic_ceiling~) {
+  let root_open = match root_opener {
+    Some(open) =>
+      open(
+        root_path,
+        root_ownership is Some(_),
+        diagnostic_ceiling.unwrap_or(4096),
+      )
+    None => @filesystem.open_root_with_custody(root_path, diagnostic_ceiling~)
+  }
+  let root = match root_open {
     Ok(value) => value
     Err(failure) =>
       return Err(
@@ -1405,15 +1429,17 @@ fn open_store_owned_with_custody(
   let lock = match entrance {
     Some(admitted) =>
       match admitted.take(root, root_path, root_ownership) {
-        Ok(lock) => lock
+        Ok(lock) => Some(lock)
         Err(issue) =>
           return Err(
             CleanupRequired(store_open_failure(issue, root=Some(root))),
           )
       }
+    None if journal is CombinedJournal((database, _, _)) &&
+      database.local_publication_owner_current() => None
     None =>
       match root.acquire_lock_with_custody(publication_store_lock_name) {
-        Ok(value) => value
+        Ok(value) => Some(value)
         Err(failure) =>
           return Err(
             CleanupRequired(
@@ -1435,9 +1461,7 @@ fn open_store_owned_with_custody(
     Ok(_) => ()
     Err(issue) =>
       return Err(
-        CleanupRequired(
-          store_open_failure(issue, root=Some(root), lock=Some(lock)),
-        ),
+        CleanupRequired(store_open_failure(issue, root=Some(root), lock~)),
       )
   }
   let journal_name = if combined {
@@ -1472,7 +1496,7 @@ fn open_store_owned_with_custody(
               store_open_failure(
                 Database(failure.issue()),
                 root=Some(root),
-                lock=Some(lock),
+                lock~,
                 failed_database=Some(failure),
               ),
             ),
@@ -1499,7 +1523,7 @@ fn open_store_owned_with_custody(
           store_open_failure(
             issue,
             root=Some(root),
-            lock=Some(lock),
+            lock~,
             database=owned_database,
           ),
         ),
@@ -1512,7 +1536,7 @@ fn open_store_owned_with_custody(
         store_open_failure(
           StateCollision,
           root=Some(root),
-          lock=Some(lock),
+          lock~,
           database=owned_database,
         ),
       ),
@@ -1526,11 +1550,7 @@ fn open_store_owned_with_custody(
       Err(issue) =>
         return Err(
           CleanupRequired(
-            store_open_failure(
-              Database(issue),
-              root=Some(root),
-              lock=Some(lock),
-            ),
+            store_open_failure(Database(issue), root=Some(root), lock~),
           ),
         )
     }
@@ -6812,9 +6832,11 @@ fn Store::close_in_scope(
       Err(issue) => return Err(Database(issue))
     }
   }
-  match self.lock.close_checked() {
-    Ok(_) => ()
-    Err(issue) => return Err(Filesystem(issue))
+  if self.lock is Some(lock) {
+    match lock.close_checked() {
+      Ok(_) => ()
+      Err(issue) => return Err(Filesystem(issue))
+    }
   }
   match self.root.close() {
     Ok(_) => ()
@@ -6875,10 +6897,14 @@ pub fn Store::journal_publication_current(
   self
   .require_retained_data_owner()
   .bind(_ => {
-    guard self.operation_original is Some(bridge) &&
-      self.owns_original_journal_loan(database, bridge) else {
-      return Err(InvalidConfiguration)
+    let original = match self.operation_original {
+      Some(bridge) => self.owns_original_journal_loan(database, bridge)
+      None =>
+        self.lock is None &&
+        physical_equal(database, self.database) &&
+        database.local_publication_owner_current()
     }
+    guard original else { return Err(InvalidConfiguration) }
     Ok(())
   })
 }
