@@ -51,7 +51,8 @@ export const focusedFixtureObjects = Object.freeze({
   'src/query_integration/query_guards_wbtest.mbt': 'c992de9d26f2063ca889dee98fe4c856f436b7a7',
   'src/query_integration/query_issuer_wbtest.mbt': '556be0502b1643899d5bfa9839c4327f9ba1cad5',
   'src/query_integration/query_material_wbtest.mbt': '06b9f70be63a31efcaf50a1c80303c155cd62a85',
-  'src/query_integration/query_program_catalog_wbtest.mbt': 'c7dcbdb96c858b8350aa07ecdce22ded33986c2a',
+  // The additional Boolean field contract is also an in-memory catalog.
+  'src/query_integration/query_program_catalog_wbtest.mbt': '48a3e9a582f20eb543b5799d35e73ddf0d98aef2',
   'src/query_integration/query_program_wbtest.mbt': 'ff3dee242156c116bcbe6ed4061f0297af031ded',
   'src/query_integration/query_retention_wbtest.mbt': '928c05e1908af98b98adcdc684f6b127aa712220',
   'src/query_integration/query_sequence_wbtest.mbt': 'bb9e6e8fd10e388d50241abb467f6c2575ae1ca0',

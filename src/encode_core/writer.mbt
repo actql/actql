@@ -778,12 +778,18 @@ pub fn canonical_small_integer_byte_count(value : Double) -> Int32? {
 }
 
 ///|
+/// Upper bound for the canonical UTF-8 spelling of an admitted binary64.
+/// The longest fixed spelling has a sign, "0.", five leading zeroes, and
+/// seventeen significant digits. Scientific notation uses fewer bytes.
+pub fn canonical_number_wire_byte_bound() -> Int32 {
+  25
+}
+
+///|
 /// Finite binary64 spelling only; NaN, infinities and negative zero are rejected.
 pub fn number_value(w : Writer, value : Double) -> Unit raise EncodeFailure {
   active(w)
-  // Same pinned <=25-unit binary64 decimal spelling as the existing writer
-  // construction inventory, before to_string performs that bounded work.
-  construction_work_step(w, 25)
+  construction_work_step(w, canonical_number_wire_byte_bound())
   if value.is_nan() ||
     value.is_inf() ||
     value.reinterpret_as_uint64() == 0x8000000000000000UL {

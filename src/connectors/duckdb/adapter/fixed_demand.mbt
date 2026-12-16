@@ -159,7 +159,7 @@ fn fixed_comparison_column(
   query : NativeQuery,
   budget : NativeValueBudget,
 ) -> Result[Int32, NativeDemandIssue] {
-  guard query.predicate_field is Some(predicate_field) else {
+  guard query.predicate_field is Some((predicate_field, _)) else {
     return Err(InvalidLayout)
   }
   let mut selected = None

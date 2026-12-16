@@ -26,7 +26,7 @@ struct NativeQuery {
   owner : @lower.BoundPrepared
   sql : String
   parameter : PhysicalParameter
-  predicate_field : String?
+  predicate_field : (String, @contract.Contract)?
   database_schema : String
   table : String
 }
@@ -195,8 +195,8 @@ fn compile_native_filter_select_base(
       }
     _ =>
       match native_query_comparison(expression) {
-        Ok((name, number, symbol, parameter)) =>
-          (Some((name, number, symbol)), parameter)
+        Ok((name, contract, symbol, parameter)) =>
+          (Some((name, contract, symbol)), parameter)
         Err(issue) => return Err(issue)
       }
   }
@@ -270,7 +270,8 @@ fn compile_native_filter_select_base(
       sql_text(output, " AS \"__actql_input\"")
     }
     sql_text(output, " WHERE ")
-    if comparison is Some((name, number, symbol)) {
+    if comparison is Some((name, contract, symbol)) {
+      let number = contract.shape is @contract.Number
       // Validated physical integers/floats must compare in the checked binary64
       // domain, not DuckDB's parameter-dependent integer comparison coercions.
       if number {
@@ -295,7 +296,7 @@ fn compile_native_filter_select_base(
       owner,
       sql: output.builder.to_string(),
       parameter,
-      predicate_field: comparison.map(item => item.0),
+      predicate_field: comparison.map(item => (item.0, item.1)),
       database_schema,
       table,
     })
@@ -308,7 +309,10 @@ fn compile_native_filter_select_base(
 ///|
 fn native_query_comparison(
   expression : @lower.Expression,
-) -> Result[(String, Bool, String, PhysicalParameter), NativeQueryIssue] {
+) -> Result[
+  (String, @contract.Contract, String, PhysicalParameter),
+  NativeQueryIssue,
+] {
   guard @lower.expression_body(expression)
     is @lower.Binary(operator, left, right) else {
     return Err(UnsupportedPredicate)
@@ -317,8 +321,9 @@ fn native_query_comparison(
     is @lower.Field(_, @relation.InputField(@schema.Unqualified(name))) else {
     return Err(UnsupportedPredicate)
   }
-  let number = @lower.expression_contract(left).shape is @contract.Number
-  let boolean = @lower.expression_contract(left).shape is @contract.Boolean
+  let contract = @lower.expression_contract(left)
+  let number = contract.shape is @contract.Number
+  let boolean = contract.shape is @contract.Boolean
   let symbol = match operator {
     Equal if number || boolean => " = "
     NotEqual if number => " <> "
@@ -368,7 +373,7 @@ fn native_query_comparison(
       }
     _ => return Err(UnsupportedPredicate)
   }
-  Ok((name, number, symbol, parameter))
+  Ok((name, contract, symbol, parameter))
 }
 
 ///|
