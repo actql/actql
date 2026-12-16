@@ -101,9 +101,13 @@ pub fn client_advance_node_model_cut_match(ClientNodeModelCutMatch, Int32) -> Re
 
 pub fn client_advance_node_original_model_retirement(ClientNodeOriginalModelRetirementSweep, @journal.Journal, () -> Unit, () -> ClientNodeOriginalModelRetirementFileLoan, (String, String?) -> String?, (String?, @journal.HostError) -> Unit) -> Int32
 
+pub fn client_advance_node_target_read_original(NodeTargetReadOriginal, @journal.Journal, ClientNodeEffectJournalAccess, () -> Int64, Int64?) -> Result[Unit, ClientNodeEffectResolutionIssue]
+
 pub fn client_assert_node_effect_run_current(NodeEffectRunCustody) -> Unit
 
 pub fn client_assert_node_query_debug_current(() -> Bool, () -> Bool) -> Bool
+
+pub fn client_assert_node_source_read_claim(ClientNodeSourceReadApproval, String, String, Double, String?, String?, Bool) -> Unit
 
 pub fn client_authorize_node_local_submission(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, AuthorizationAccount, String) -> Bool
 
@@ -374,6 +378,8 @@ pub fn client_credential_http_response_fits_limit(Int64, Int64) -> Bool
 pub fn client_credential_http_response_read_size(Int64, Int64, Int32) -> Int32
 
 pub fn client_credential_http_text_original_matches(FixedArray[String], String, String, String, String, String, String, String, Double, Double, String, String) -> Bool
+
+pub fn client_current_node_target_read_original(NodeTargetReadOriginal) -> ClientNodeTargetReadResume
 
 pub fn client_describe_node_approved_model_preparation(ClientNodeApprovedModelInput) -> ClientNodeApprovedModelPreparation
 
@@ -1084,6 +1090,8 @@ pub fn client_own_node_query_status(NodeQueryStatusPorts, Bool, Bool) -> NodeQue
 pub fn client_own_node_recorded_effect_cleanup() -> NodeRecordedEffectCleanup
 
 pub fn client_own_node_restored_source_requests() -> NodeRestoredSourceRequests
+
+pub fn client_own_node_target_read_original(ClientNodeTargetReadResume) -> NodeTargetReadOriginal
 
 pub fn client_persist_node_effect_review(NodeEffectRunCustody, NodeEffectHeldReview, Bool, Bool, (String, NodeEffectResumeReference, NodeEffectResumeReference) -> @js_async.Promise[NodeEffectResumeReference]) -> @js_async.Promise[NodeEffectResumeReference]
 
@@ -7131,6 +7139,8 @@ pub fn client_run_node_query_attach(NodeQueryValue, Bool, NodeQueryAttachPorts) 
 
 pub fn client_run_node_query_workspace(NodeQueryWorkspacePorts) -> @js_async.Promise[NodeQueryValue]
 
+pub fn client_run_node_target_read_workspace(NodeTargetReadWorkspacePorts) -> @js_async.Promise[NodeQueryValue]
+
 pub fn client_run_physical_start_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool) -> Int32
 
 pub fn client_run_physical_start_with_cancellation_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool, Bool) -> Int32
@@ -11522,6 +11532,17 @@ pub type NodeSubmissionWorkIndex
 
 #external
 pub type NodeSubmissionWorkPorts
+
+pub struct NodeTargetReadOriginal {
+  mut opened : ClientNodeTargetReadResume
+}
+
+pub(all) struct NodeTargetReadWorkspacePorts {
+  begin : () -> Unit
+  stop : () -> Unit
+  close : (@journal.HostError) -> Unit
+  run : (NodeApprovedReadFlight, () -> Unit) -> @js_async.Promise[NodeQueryValue]
+}
 
 pub(all) struct NodeUnfundedManagedComputeRetirementPorts {
   finish_scope : () -> Unit
