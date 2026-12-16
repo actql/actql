@@ -453,6 +453,56 @@ fn client_keyed_plan_test_text(
 }
 
 ///|
+fn pure_keyed_test_document() -> String {
+  (
+    #|{"version":"actql/0.1","id":"pure-keyed-source","stages":[{"id":"first","inputs":{"remote":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"filter":"id <> ''"},{"select":["id","mime","text","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","mime","text","version"]}}},{"id":"second","inputs":{"remote":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"filter":"id <> ''"},{"select":["id","mime","text","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","mime","text","version"]}}},{"id":"main","inputs":{"first":{"result":{"stage":"first","result":"rows"}},"second":{"result":{"stage":"second","result":"rows"}},"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},"steps":[{"from":"first","join":{"with":"second","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"left_joined"},{"from":"left_joined","join":{"with":"remote","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","text"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  )
+}
+
+///|
+test "read-only keyed Source is planned before its keys or response exist" {
+  let (environment, _) = client_keyed_plan_test_environment()
+  let document = pure_keyed_test_document()
+  let prepared = match
+    prepare_effect_free_client_program(
+      document,
+      Json,
+      environment,
+      None,
+      client_standard_program_preparation_limits(),
+    ) {
+    Ok(value) => value
+    Err(Check(issue)) => raise @checked.diagnostic_cause(issue)
+    Err(Syntax(issue)) => fail(@debug.to_string(issue))
+    Err(Graph(issue)) => fail(@debug.to_string(issue))
+    Err(Lowering(_)) => fail("read-only keyed Source lowering")
+    Err(Binding(_)) => fail("read-only keyed Source binding")
+    Err(NeedsInputs(_)) => fail("read-only keyed Source needs supplied input")
+    Err(_) => fail("read-only keyed Source preparation")
+  }
+  let graph = prepared_client_graph(prepared)
+  assert_eq(prepared_client_acquisition_count(prepared), 2)
+  let consumer = @strategy.graph_stage_operation_task(graph, 2, 1).unwrap()
+  assert_eq(graph.supplied_slots_count(), 1)
+  let slot = graph.supplied_slots_at(0).unwrap()
+  assert_eq(slot.consumer, consumer)
+  assert_eq(slot.input, 1)
+  assert_eq(slot.operation_input, Some((1, 1)))
+  assert_true(@strategy.graph_selected_keyed_source_slot(graph, slot))
+  assert_true(@strategy.graph_plan_inputs_complete(graph))
+  let plan = issue_prepared_client_task_plan_graph(
+    prepared,
+    client_standard_values_sequence_limits(),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  assert_eq(plan.result_plans.length(), 1)
+  assert_eq(client_result_plan_name(plan.result_plans[0]), "answer")
+  assert_eq(graph.supplied_slots_count(), 1)
+}
+
+///|
 // The original imported Result is already the left input. No dummy filter or
 // replacement Source is introduced to manufacture a preceding Step.
 test "keyed Model construction retains original imported Result as its direct left input" {
@@ -588,4 +638,538 @@ test "joined keyed Result graph refuses foreign owner and invalid original Model
     )
     is Err(UnsupportedGraph),
   )
+}
+
+///|
+test "pure keyed Source waits for the selected producer from both original captures" {
+  pure_keyed_selected_source(whole=false)
+}
+
+///|
+test "pure keyed Source uses the same DAG with whole inputs" {
+  pure_keyed_selected_source(whole=true)
+}
+
+///|
+fn pure_keyed_selected_source(whole~ : Bool) -> Unit raise {
+  let (environment, _) = client_keyed_plan_test_environment()
+  let document = pure_keyed_test_document()
+  let prepared = prepare_effect_free_client_program(
+    document,
+    Json,
+    environment,
+    None,
+    client_standard_program_preparation_limits(),
+  ).unwrap()
+  let graph = prepared.graph
+  assert_eq(@strategy.graph_captured_prefix(graph), 2)
+  let first = @strategy.graph_stage_operation_task(graph, 2, 0).unwrap()
+  let keyed = prepare_client_keyed_acquisition(
+    prepared,
+    2,
+    0,
+    1000000,
+    join_step=Some(1),
+  ).unwrap()
+  let (_, consumer, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
+  assert_true(first < consumer)
+  let fragment = Some(product_test_fragment_wire())
+  let ordered = Some(compiler_registered_ordered_wire())
+  let contracts = @local_query_time.prepare_installed_sequence_contracts(
+    compiler_registered_body_wire(),
+    compiler_registered_values_wire(),
+    fragment,
+    ordered,
+  ).unwrap()
+  let execution = string_try_number_execution_limits()
+  let row_wire = (stage : Int32) => {
+    "{\"id\":\"shared\",\"mime\":\"text/plain\",\"text\":\"source \{stage}\",\"version\":\"v1\"}"
+  }
+  let ledger = @resources.create_ledger({
+    planning_work: 1000000,
+    attempts: 32,
+    holdings: 32,
+    transfer_bytes: 2000000L,
+    retained_bytes: 200000000L,
+    execution_bytes: 268435456L,
+  }).unwrap()
+  let (open, captures, originals) = if whole {
+    let acquisitions = Array::makei(2, stage => {
+      prepare_client_source_acquisition(prepared, stage, 0).unwrap()
+    })
+    let physical = @strategy.prepare_source_inputs_dag(graph, acquisitions).unwrap()
+    let sources = acquisitions.mapi((task, acquisition) => {
+      let owner = @strategy.graph_task_owner(graph, task).unwrap()
+      let sequence = @lower.prepare_sequence_prefix(
+        owner,
+        0,
+        run_materials_limits().sequence,
+      ).unwrap()
+      guard @acquisition.source_acquisition_input(acquisition)
+        is @pipeline.Input(input) else {
+        abort("whole Source input")
+      }
+      let rows = @execution.capture_input(
+        owner,
+        input,
+        [scalar_profile_cursor(row_wire(task))],
+        max_rows=1,
+        execution.rows.input_values,
+      ).unwrap()
+      let read = @execution.prepare_supplied_relation_read(owner, input, rows, () => {
+        true
+      }).unwrap()
+      let port = @query.prepare_trusted_source_input_capture_port(
+        whole_source_capture_contracts(),
+        sequence,
+        acquisition,
+        @checked.source_identity(@strategy.graph_program(graph)),
+        4,
+        256,
+        fn(proof) {
+          if physical_equal(proof, read) {
+            Some((read, 64))
+          } else {
+            None
+          }
+        },
+      ).unwrap()
+      @query.capture_verified_source_input(port, read).unwrap()
+    })
+    (
+      defer_keyed => {
+        @strategy.open_source_inputs_dag(
+          physical,
+          sources,
+          ledger,
+          defer_selected_keyed=defer_keyed,
+        )
+      },
+      sources,
+      acquisitions.map(value => WholeSourceOriginal(value)),
+    )
+  } else {
+    let sources = Array::makei(2, stage => {
+      let requirement = @local_query_time.prepare_local_query_requirement(
+        prepared,
+        stage,
+        0,
+        contracts,
+        compiler_registered_values_wire(),
+        fragment,
+        ordered,
+      ).unwrap()
+      let sequence = @planning.query_material_owner(
+        @planning.query_requirement_material(requirement),
+      )
+      let receipt = @query.admit_query_receipt(
+        sequence,
+        [scalar_profile_cursor(row_wire(stage))],
+        1,
+        execution.rows.input_values,
+      ).unwrap()
+      let completed = @query.execute_query_receipt(sequence, receipt, execution).unwrap()
+      let target = @acquisition.query_acquisition_capture(
+        @query.query_sequence_requirement(sequence),
+      )
+      let output = @execution.completed_output(completed, target).unwrap()
+      let port = @query.prepare_trusted_capture_port(
+        sequence,
+        @planning.query_requirement_program(requirement),
+        fn(_ : Unit) { Some((output, 64)) },
+      ).unwrap()
+      (@query.capture_verified_source(port, ()).unwrap(), requirement)
+    })
+    (
+      defer_keyed => {
+        @strategy.open_multi_captured_dag(
+          graph,
+          sources.mapi((stage, value) => (stage, value.0)),
+          ledger,
+          defer_selected_keyed=defer_keyed,
+        )
+      },
+      sources.map(value => value.0),
+      sources.map(value => QuerySourceOriginal(value.1)),
+    )
+  }
+  assert_true(open(false) is Err(_))
+  let run = open(true).unwrap()
+  assert_eq(
+    @strategy.next_captured_task(run),
+    Some(if whole { 0 } else { first }),
+  )
+  assert_true(
+    prepare_client_keyed_selected_left_read(keyed, run, 100, 1000)
+    is Err(ForeignLeft),
+  )
+  let sequences = @local_query_time.prepare_client_local_sequences(
+    prepared,
+    contracts,
+    compiler_registered_values_wire(),
+    fragment,
+    ordered,
+  ).unwrap()
+  let compute = []
+  for task in @strategy.captured_compute_first_task(run)..<sequences.length() {
+    compute.push(sequences[task])
+  }
+  let registry = @connector.prepare_capability_registry(
+    [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
+    1,
+    100,
+  ).unwrap()
+  let registration = @connector.capability_registration_at(registry, 0).unwrap()
+  let installed = @local_driver.configure_local_compute(
+    @host_driver.open_dispatch_driver(run),
+    registry,
+    registration,
+    {
+      sequences: compute,
+      managed_providers: [],
+      managed_capacity: {
+        contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+        max_rows: 100,
+        max_value_bytes: 10000,
+        common_fragment: None,
+      },
+      execution,
+      measurement: {
+        max_work: 10000,
+        max_bytes: 20000,
+        max_nodes: 10000,
+        max_depth: 20,
+      },
+      max_work: 100000,
+    },
+  ).unwrap()
+  @local_driver.configure_local_retained_inputs(
+    installed,
+    {
+      max_rows: 100,
+      values: execution.rows.input_values,
+      wire: {
+        max_columns: 10,
+        max_order_work: 10000,
+        max_bytes: 20000,
+        max_nodes: 10000,
+        max_depth: 20,
+      },
+      row: {
+        max_bytes: 1024,
+        max_nodes: 32,
+        max_depth: 6,
+        max_text_bytes: 1024,
+      },
+      max_batch_bytes: 256,
+    },
+    None,
+  ).unwrap()
+  let completed_tasks : Array[
+    (
+      @local_driver.LocalManagedDispatchOperations[Int32],
+      @execution.ManagedCompletedOutput[Int32],
+    )?,
+  ] = Array::make(sequences.length(), None)
+  let execute = (task, outputs) => {
+    let producers = @strategy.captured_next_managed_producers(run)
+    let owner = @strategy.graph_task_owner(graph, task).unwrap()
+    let dispatch = @local_driver.prepare_local_managed_dispatch_with_outputs(
+        installed,
+        outputs,
+        @execution.process_managed_obligations(owner),
+        0L,
+      )
+      .unwrap()
+      .unwrap()
+    @strategy.select_captured_managed_registration(run, task, registration).unwrap()
+    let operations = @local_driver.start_local_managed_dispatch_node(dispatch).unwrap()
+    for transfer in operations.inputs {
+      let port = @execution.managed_producer_read_input_index(transfer.input)
+      let (sender, completed) = completed_tasks[producers[port]].unwrap()
+      for row in 0..<@execution.managed_completed_output_row_count(completed) {
+        (transfer.append)((sender.output_row)(row).unwrap()).unwrap()
+      }
+      (transfer.finish)().unwrap()
+    }
+    let mut complete = false
+    for _ in 0..<1000 {
+      match (operations.advance)(64) {
+        Ok(progress) => {
+          assert_false(progress.await_io, msg="task \{task} awaits input")
+          assert_false(progress.waiting, msg="task \{task} is waiting")
+          assert_true(
+            progress.settlement is None,
+            msg="task \{task} needs settlement",
+          )
+          if progress.complete {
+            complete = true
+            break
+          }
+        }
+        Err(@local_driver.Configuration(@connector.InputUnavailable)) =>
+          fail("task \{task}: input unavailable")
+        Err(@local_driver.Configuration(@connector.InvalidLimits)) =>
+          fail("task \{task}: invalid limits")
+        Err(@local_driver.Configuration(@connector.Execution(_))) =>
+          fail("task \{task}: sequence execution")
+        Err(@local_driver.Configuration(@connector.ComputeUnsupported)) =>
+          fail("task \{task}: compute unsupported")
+        Err(@local_driver.Configuration(_)) =>
+          fail("task \{task}: other configuration")
+        Err(_) => fail("task \{task}: execution failed")
+      }
+    }
+    assert_true(complete)
+    (operations.prepare_finalization)(0, operations.storage_bytes, () => true).unwrap()
+    for _ in 0..<100 {
+      if (operations.advance_finalization)(64).unwrap().complete {
+        break
+      }
+    }
+    (operations.settle)().unwrap()
+    let completed = (operations.complete)(0, operations.storage_bytes, () => {
+      true
+    }).unwrap()
+    completed_tasks[task] = Some((operations, completed))
+    (operations, completed)
+  }
+  if whole {
+    for task in 0..<2 {
+      execute(task, [@local_driver.local_managed_supplied_relation_input()])
+      |> ignore
+    }
+  }
+  let left_inputs = if whole {
+    [0, 1].map(task => {
+      let (_, completed) = completed_tasks[task].unwrap()
+      @local_driver.local_managed_relation_output(completed)
+    })
+  } else {
+    [
+      @local_driver.local_managed_captured_relation_input(),
+      @local_driver.local_managed_captured_relation_input(),
+    ]
+  }
+  let (operations, completed) = execute(first, left_inputs)
+  let original = (operations.publication_output)(completed).unwrap()
+  assert_eq((operations.output_rows)(), 1)
+  assert_true(
+    @execution.completed_cell(original, 0, 1)
+    is Some(@execution.Text("source 1")),
+  )
+  assert_eq(@strategy.next_captured_task(run), Some(consumer))
+  assert_true(
+    @strategy.captured_supplied_task_input(run, consumer, input_index=1)
+    is Err(NotReady),
+  )
+  @strategy.retain_captured_selected_keyed_producer(
+    run, consumer, 1, completed, original, 100, 1000,
+  ).unwrap()
+  |> ignore
+  let left = prepare_client_keyed_selected_left_read(keyed, run, 100, 1000).unwrap()
+  assert_eq(client_keyed_left_read_rows(left), Some(1))
+  let foreign = @resources.create_ledger(
+    @resources.ledger_admission_limits(ledger),
+  ).unwrap()
+  assert_true(
+    start_client_keyed_lookup_input(left, foreign, 4096, 10000) is Err(_),
+  )
+  let lookup = start_client_keyed_lookup_input(left, ledger, 4096, 10000).unwrap()
+  let other = open(true).unwrap()
+  assert_true(
+    bind_client_keyed_selected_lookup_input(other, lookup) is Err(ForeignLeft),
+  )
+  assert_true(bind_client_keyed_selected_lookup_input(run, lookup) is Err(_))
+  let preparation = start_client_keyed_lookup_request(lookup, 0).unwrap()
+  let request = for _ in 0..<100 {
+    match advance_client_keyed_lookup_request(lookup, preparation) {
+      ClientKeyedRequestComplete(value, ..) => break value
+      ClientKeyedRequestContinue(..) => ()
+      ClientKeyedRequestFailed(_, ..) => fail("original lookup request failed")
+    }
+  } nobreak {
+    fail("original lookup request did not complete")
+  }
+  assert_true(
+    client_keyed_request_wire(request, 4096, 1000, 32)
+    .unwrap()
+    .contains("shared"),
+  )
+  assert_eq(find_client_keyed_lookup_response(lookup, request).unwrap(), -1)
+  observe_client_keyed_request_attempt(request, 0L, 0L).unwrap()
+  observe_client_keyed_response(request, 64L, 64L, 1L).unwrap()
+  finish_client_keyed_request_io(request, 1L).unwrap()
+  let right = @query.keyed_response_input_index(keyed.owner, keyed.binding.join).unwrap()
+  let response = @execution.capture_input(
+    keyed.owner,
+    right,
+    [
+      scalar_profile_cursor(
+        "{\"id\":\"shared\",\"mime\":\"text/plain\",\"text\":\"right original\",\"version\":\"v1\"}",
+      ),
+    ],
+    max_rows=1,
+    execution.rows.input_values,
+  ).unwrap()
+  let right_read = @execution.prepare_supplied_relation_read(
+    keyed.owner,
+    right,
+    response,
+    () => true,
+  ).unwrap()
+  begin_client_keyed_lookup_response(lookup, request, right_read).unwrap()
+  for _ in 0..<100 {
+    if advance_client_keyed_lookup_input(lookup, 64).unwrap() {
+      break
+    }
+  }
+  let authority = "sha256:" + "a".repeat(64)
+  let policy = prepared_client_publication_data_policy_cid(prepared).unwrap()
+  let started = "2026-11-11T00:00:00.000Z"
+  let ended = "2026-11-11T00:00:01.000Z"
+  let observation = issue_client_keyed_lookup_observation(
+    lookup, authority, ended,
+  ).unwrap()
+  let wire : @execution.RowWireLimits = {
+    max_columns: 10,
+    max_order_work: 1000,
+    max_bytes: 10000,
+    max_nodes: 1000,
+    max_depth: 100,
+  }
+  let recorded = captures.mapi((task, capture) => {
+    let identity = @query.identify_captured_source_relation(
+      capture,
+      1,
+      execution.rows.input_values,
+      wire,
+      wire,
+      { max_fields: 10, max_bytes: 10000, max_nodes: 1000, max_depth: 100, },
+      1000,
+    ).unwrap()
+    let (logical, facts) = match originals[task] {
+      WholeSourceOriginal(acquisition) =>
+        (
+          issue_captured_whole_source_input_logical(
+            graph,
+            capture,
+            identity,
+            acquisition,
+            task~,
+          ).unwrap(),
+          @planning.source_acquisition_evidence_facts(acquisition).unwrap(),
+        )
+      QuerySourceOriginal(requirement) =>
+        (
+          issue_captured_source_input_logical(
+            graph,
+            capture,
+            identity,
+            requirement,
+            task~,
+          ).unwrap(),
+          @planning.query_requirement_source_evidence_facts(requirement).unwrap(),
+        )
+    }
+    let source = @publication.seal_completed_source_observation({
+      input: logical,
+      source_ref: facts.source_ref,
+      source_contract_cid: facts.source_contract_cid,
+      schema_evidence_cid: facts.carrier_schema_contract_cid,
+      capability_evidence_cid: "sha256:" + "b".repeat(64),
+      authority_scope_cid: authority,
+      source_data_policy_cid: facts.source_data_policy_cid,
+      data_classification: facts.data_classification,
+      source_view_contract_cid: facts.source_view_contract_cid,
+      observed_at: ended,
+      snapshot_ref: "direct-" + task.to_string(),
+    }).unwrap()
+    (identity, logical, source)
+  })
+  let compilation = issue_prepared_client_task_compilation(
+    prepared,
+    run_materials_manifests(),
+    client_standard_values_sequence_limits(),
+    1000,
+    1000,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  let compiled = issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    authority,
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = issue_client_compiled_run_definition(
+    compiled, "pure-keyed", "original-run", started, "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let issue = verified_run => {
+    issue_client_compiled_selected_keyed_invocation(
+      compiled,
+      definition,
+      verified_run,
+      captures,
+      recorded.map(value => value.0),
+      originals,
+      recorded.map(value => value.2),
+      recorded.map(value => value.1),
+      observation,
+      authority,
+      policy,
+      started,
+      ended,
+      1000000,
+      100000,
+      100,
+    )
+  }
+  assert_true(issue(run) is Err(_))
+  bind_client_keyed_selected_lookup_input(run, lookup).unwrap()
+  assert_true(bind_client_keyed_selected_lookup_input(run, lookup) is Err(_))
+  assert_true(issue(other) is Err(_))
+  let (original_observation, _) = issue(run).unwrap()
+  let body = parse_plan_identity_value(
+    @publication.run_evidence_value_json(original_observation),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  guard @canonical.object_field(body, "source_evidence_cids")
+    is Some(@canonical.Array(values)) else {
+    fail("missing Source observations")
+  }
+  let expected = recorded.map(value => {
+    @publication.run_evidence_value_identity(value.2)
+  })
+  expected.push(@publication.run_evidence_value_identity(observation.source))
+  let listed = @canonical.array_values(values)
+  assert_eq(listed.length(), expected.length())
+  for index, cid in expected {
+    assert_true(listed[index] is @canonical.String(actual) && actual == cid)
+  }
+  let read = @strategy.captured_supplied_task_input(
+    run,
+    consumer,
+    input_index=1,
+  ).unwrap()
+  assert_eq(@execution.supplied_relation_read_row_count(read), 1)
+  let (join, joined) = execute(consumer, [
+    @local_driver.local_managed_captured_relation_input(),
+    @local_driver.local_managed_supplied_relation_input(),
+  ])
+  let output = (join.publication_output)(joined).unwrap()
+  assert_eq(@execution.completed_row_count(output), 1)
+  assert_true(
+    @execution.completed_cell(output, 0, 1)
+    is Some(@execution.Text("right original")),
+  )
+  @strategy.stop_captured_dag(other)
+  stop_client_keyed_lookup_input(lookup)
+  assert_true(cleanup_client_keyed_lookup_input(lookup, 64).unwrap())
+  @strategy.stop_captured_dag(run)
+  @strategy.refresh_captured_retention(run)
 }

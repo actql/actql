@@ -85,6 +85,8 @@ pub fn graph_keyed_model_plan_inputs_complete(CheckedDAG, Int32, Int32) -> Bool
 
 pub fn graph_ordered_inputs_complete(CheckedDAG) -> Bool
 
+pub fn graph_plan_inputs_complete(CheckedDAG) -> Bool
+
 pub fn graph_program(CheckedDAG) -> @program_check.CheckedProgram
 
 pub fn graph_program_definition_cid(CheckedDAG) -> String
@@ -100,6 +102,8 @@ pub fn graph_result_name(CheckedDAG, Int32) -> String?
 pub fn graph_result_occurrence(CheckedDAG, Int32) -> @execution_relation.ManagedResultOccurrence?
 
 pub fn graph_result_task(CheckedDAG, Int32) -> Int32?
+
+pub fn graph_selected_keyed_source_slot(CheckedDAG, LocalInputSlot) -> Bool
 
 pub fn graph_stage_operation_task(CheckedDAG, Int32, Int32) -> Int32?
 

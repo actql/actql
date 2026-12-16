@@ -193,11 +193,12 @@ pub fn open_multi_captured_dag(
   sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
   supplied~ : Array[@execution.CapturedRows] = [],
+  defer_selected_keyed~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
   if graph.captured_prefix_value() < 1 || graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
   }
-  open_checked_dag(graph, sources, ledger, supplied)
+  open_checked_dag(graph, sources, ledger, supplied, defer_selected_keyed~)
 }
 
 ///|
@@ -232,12 +233,13 @@ pub fn open_source_inputs_dag(
   graph : CheckedDAG,
   sources : Array[@query.CapturedInputSource],
   ledger : @resources.Ledger,
+  defer_selected_keyed~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
   let (reads, _) = match source_inputs_original_reads(graph, sources) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if reads.length() != graph.supplied_slots_count() {
+  if !defer_selected_keyed && reads.length() != graph.supplied_slots_count() {
     return Err(ForeignCapture)
   }
   let completed_sources = []
@@ -261,6 +263,7 @@ pub fn open_source_inputs_dag(
     [],
     supplied_reads=reads,
     retained_source_tasks=completed_sources,
+    defer_selected_keyed~,
   ).map(run => {
     run.ordered_source_attempt = ordered_source
     run
@@ -722,6 +725,7 @@ fn open_checked_dag(
   retained_models~ : Array[(Int32, Int32, @execution.CompletedOutput)] = [],
   retained_source_tasks~ : Array[(Int32, @execution.CompletedOutput)] = [],
   deferred_keyed~ : (Int32, Int32)? = None,
+  defer_selected_keyed~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
   let count = graph.owners_count()
   if count == 0 {
@@ -870,7 +874,16 @@ fn open_checked_dag(
     .unwrap_or(false) {
     return Err(UnsupportedGraph)
   }
-  if supplied.length() + supplied_reads.length() != graph.supplied_slots_count() {
+  let deferred = if defer_selected_keyed {
+    graph
+    .supplied_slots_iter()
+    .filter(slot => @graph.graph_selected_keyed_source_slot(graph, slot))
+    .collect()
+  } else {
+    []
+  }
+  if supplied.length() + supplied_reads.length() !=
+    graph.supplied_slots_count() - deferred.length() {
     return Err(UnsupportedGraph)
   }
   let supplied_inputs : Array[Array[@execution.CapturedRows?]] = Array::makei(
@@ -935,6 +948,12 @@ fn open_checked_dag(
       return Err(ForeignCapture)
     }
     read_inputs[task][port] = Some(read)
+  }
+  for slot in deferred {
+    if supplied_inputs[slot.consumer][slot.input] is Some(_) ||
+      read_inputs[slot.consumer][slot.input] is Some(_) {
+      return Err(ForeignCapture)
+    }
   }
   for index in first_task..<count {
     let prepared = @lower.bound_preparation(graph.owners_at(index).unwrap())
@@ -2898,6 +2917,165 @@ pub fn open_source_inputs_effect_run_dag(
     captured.effect_dependency_outputs[dependency.task] = true
   }
   Ok({ checked, captured, })
+}
+
+///|
+fn captured_selected_keyed_slot(
+  graph : CheckedDAG,
+  task : Int32,
+  step : Int32,
+) -> LocalInputSlot? {
+  for slot in graph.supplied_slots_iter() {
+    if slot.consumer == task &&
+      slot.operation_input == Some((step, 1)) &&
+      @graph.graph_selected_keyed_source_slot(graph, slot) {
+      break Some(slot)
+    }
+  } nobreak {
+    None
+  }
+}
+
+///|
+/// Bind the original rows of a managed completion at the pending keyed
+/// task's left edge. Equal rows from another completion confer no access.
+pub fn[T] retain_captured_selected_keyed_producer(
+  run : CapturedDAG,
+  task : Int32,
+  step : Int32,
+  managed : @execution.ManagedCompletedOutput[T],
+  original : @execution.CompletedOutput,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> Result[@execution.ProducerRead, RunIssue] {
+  guard next_captured_task(run) == Some(task) &&
+    run.managed_selections[task] is None &&
+    !captured_task_activation_pending(run) &&
+    captured_selected_keyed_slot(run.graph, task, step) is Some(_) else {
+    return Err(NotReady)
+  }
+  let edge = for candidate in run.graph.data_iter() {
+    if candidate.consumer == task &&
+      candidate.input == 0 &&
+      candidate.operation_input == Some((step, 0)) {
+      break Some(candidate)
+    }
+  } nobreak {
+    None
+  }
+  guard edge is Some(edge) &&
+    @execution.managed_completed_output_original_occurrence(managed)
+    is Some(occurrence) &&
+    @execution.completed_output_occurrence_matches_original(
+      occurrence, original,
+    ) else {
+    return Err(ForeignCapture)
+  }
+  let live = () => {
+    @execution.completed_output_available(original) &&
+    @execution.managed_completed_output_available(managed) &&
+    captured_managed_task_output_matches(
+      run,
+      edge.producer,
+      edge.target,
+      managed,
+    )
+  }
+  guard live() &&
+    next_captured_task(run) == Some(task) &&
+    run.managed_selections[task] is None &&
+    !captured_task_activation_pending(run) else {
+    return Err(NotReady)
+  }
+  if run.inputs[task][0] is Some(read) {
+    guard @execution.producer_read_matches_completed_output(read, original) &&
+      @execution.producer_read_available(read) &&
+      next_captured_task(run) == Some(task) &&
+      run.inputs[task][0] is Some(current) &&
+      physical_equal(current, read) else {
+      return Err(ForeignCapture)
+    }
+    return Ok(read)
+  }
+  let read = match
+    prepare_captured_pending_data_edge_read(
+      run,
+      edge,
+      @execution.restrict_completed_output(original, live),
+      max_entries,
+      max_name_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard next_captured_task(run) == Some(task) &&
+    run.managed_selections[task] is None &&
+    !captured_task_activation_pending(run) &&
+    run.inputs[task][0] is None else {
+    return Err(NotReady)
+  }
+  run.inputs[task][0] = Some(read)
+  Ok(read)
+}
+
+///|
+/// The exact left input remains retained while its consumer is running.
+/// This check authorizes no new lookup or task activation.
+pub fn captured_selected_keyed_producer_available(
+  run : CapturedDAG,
+  task : Int32,
+  read : @execution.ProducerRead,
+) -> Bool {
+  let retained = () => {
+    !run.stopped &&
+    !captured_task_completed(run, task) &&
+    run.inputs.get(task).bind(ports => ports.get(0)).bind(value => value)
+    is Some(current) &&
+    physical_equal(current, read)
+  }
+  retained() && @execution.producer_read_available(read) && retained()
+}
+
+///|
+/// A keyed Source may supply its selected port while the same pending task
+/// still owns the original left input. The ordinary task consumes the read.
+pub fn bind_captured_selected_keyed_input(
+  run : CapturedDAG,
+  task : Int32,
+  step : Int32,
+  left : @execution.ProducerRead,
+  read : @execution.SuppliedRelationRead,
+) -> Result[Unit, RunIssue] {
+  guard next_captured_task(run) == Some(task) &&
+    run.managed_selections[task] is None &&
+    !captured_task_activation_pending(run) &&
+    run.graph.owners_at(task) is Some(owner) &&
+    run.inputs[task].get(0) is Some(Some(original_left)) &&
+    physical_equal(original_left, left) &&
+    @execution.producer_read_matches_operation_input(left, owner, step, 0) else {
+    return Err(NotReady)
+  }
+  guard captured_selected_keyed_slot(run.graph, task, step) is Some(slot) &&
+    run.supplied[task][slot.input] is None &&
+    run.supplied_reads[task][slot.input] is None &&
+    @execution.supplied_relation_read_matches_operation_input(
+      read, owner, step, 1,
+    ) else {
+    return Err(ForeignCapture)
+  }
+  // Both liveness checks can reenter the Host. Recheck the pending task
+  // before installing its borrowed input.
+  guard @execution.supplied_relation_read_available(read) &&
+    @execution.producer_read_available(left) &&
+    next_captured_task(run) == Some(task) &&
+    run.managed_selections[task] is None &&
+    !captured_task_activation_pending(run) &&
+    run.supplied_reads[task][slot.input] is None else {
+    return Err(NotReady)
+  }
+  retain_captured_original_supplied_read(run, task, slot.input, read)
+  run.generation += 1
+  Ok(())
 }
 
 ///|

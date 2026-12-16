@@ -209,25 +209,11 @@ fn measure_prepared_client_compilation_construction_owned(
     prepared_client_requires_task_compilation(value)
   let graph = value.graph
   let count = @strategy.graph_task_count(graph)
-  let mut planned_inputs = @strategy.graph_ordered_inputs_complete(graph)
-  if effect is Some(_) && !planned_inputs {
-    for component in components {
-      if physical_equal(component.owner, value) &&
-        @strategy.graph_keyed_model_plan_inputs_complete(
-          graph,
-          component.task,
-          component.source_ordinal,
-        ) {
-        planned_inputs = true
-        break
-      }
-    }
-  }
   if count == 0 ||
     count > max_nodes ||
     (@strategy.graph_result_count(graph) == 0 && effect is None) ||
     (@strategy.graph_program_has_effects(graph) && effect is None) ||
-    !planned_inputs {
+    !@strategy.graph_plan_inputs_complete(graph) {
     return Err(TaskGraph(UnsupportedGraph))
   }
   if effect is Some(original) &&

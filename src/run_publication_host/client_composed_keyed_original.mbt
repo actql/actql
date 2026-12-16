@@ -674,6 +674,16 @@ fn client_composed_keyed_original_current(
 
 ///|
 fn client_keyed_left_available(left : ClientKeyedLeftRead) -> Bool {
+  if left.selected is Some((run, task, step)) {
+    return @execution.producer_read_matches_operation_input(
+        left.read,
+        left.acquisition.owner,
+        step,
+        0,
+      ) &&
+      @execution.producer_read_available(left.read) &&
+      @strategy.next_captured_task(run) == Some(task)
+  }
   @execution.producer_read_available(left.read) &&
   (match (left.source, left.composed) {
     (Some(_), None) => true
@@ -1500,6 +1510,7 @@ pub fn prepare_client_original_composed_keyed_left(
     acquisition: keyed,
     source: None,
     composed: Some(original),
+    selected: None,
     read,
     requests: 0L,
     attempts: 0L,
@@ -1787,6 +1798,7 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
       acquisition: keyed,
       source: None,
       composed: Some(original),
+      selected: None,
       read,
       requests: 0L,
       attempts: 0L,

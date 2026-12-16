@@ -362,6 +362,8 @@ pub fn bind_client_keyed_declared_file_physical_source(ClientKeyedLookupInput, A
 
 pub fn bind_client_keyed_query_source_metadata(ClientKeyedLookupInput, Int32, @query_planning.QueryRequirement, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue]
 
+pub fn bind_client_keyed_selected_lookup_input(@physical_strategy_host.CapturedDAG, ClientKeyedLookupInput) -> Result[Unit, ClientKeyedRequestIssue]
+
 pub fn bind_client_keyed_whole_source_metadata(ClientKeyedLookupInput, Int32, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue]
 
 pub fn[Store, E] bind_client_local_adopted_host_material(Store, () -> Result[ClientLocalAdoptionCurrentObservation[Store], E]) -> Result[ClientLocalAdoptedHostMaterial[Store, E], ClientLocalAdoptedCurrentIssue[E]]
@@ -2818,6 +2820,8 @@ pub fn issue_client_compiled_multi_task_invocation(ClientCompiledRun, @run_publi
 
 pub fn issue_client_compiled_run_definition(ClientCompiledRun, String, String, String, String, body_work? : ((Int32) -> Bool)?) -> Result[@run_publication.PublicationContract, ClientCompiledRunIssue]
 
+pub fn issue_client_compiled_selected_keyed_invocation(ClientCompiledRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], ClientKeyedLookupObservation, String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
+
 pub fn issue_client_compiled_source_free_invocation(ClientCompiledRun, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_compiled_source_free_task_invocation(ClientCompiledRun, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
@@ -3425,6 +3429,8 @@ pub fn prepare_client_keyed_native_whole_source_evidence(ClientKeyedLookupInput,
 pub fn prepare_client_keyed_run_journal_activation(ClientKeyedNativeActivation, ClientCompiledRun, Int32) -> Result[ClientKeyedRunJournalWrite, ClientKeyedRequestIssue]
 
 pub fn prepare_client_keyed_run_journal_page(ClientKeyedNativeCapturedPage, ClientKeyedRequest, ClientKeyedRunJournalWrite, ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract, Int32) -> Result[ClientKeyedRunJournalWrite, ClientKeyedRequestIssue]
+
+pub fn prepare_client_keyed_selected_left_read(ClientKeyedAcquisition, @physical_strategy_host.CapturedDAG, Int32, Int32) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue]
 
 pub fn prepare_client_keyed_serialization_inputs(PreparedClientProgram, ClientKeyedLookupInput, @execution_query.CapturedInputSource, @physical_resources.Ledger, @execution_relation.GeneratedSequence) -> Result[(@execution_relation.ProducerRead, @execution_relation.SuppliedRelationRead), ClientKeyedRequestIssue]
 

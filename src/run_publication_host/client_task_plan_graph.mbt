@@ -190,20 +190,6 @@ fn issue_client_task_plan_graph(
     Some(component) => [component]
     None => infers
   }
-  let mut planned_inputs = @strategy.graph_ordered_inputs_complete(graph)
-  if !planned_inputs {
-    for component in components {
-      if physical_equal(component.owner, value) &&
-        @strategy.graph_keyed_model_plan_inputs_complete(
-          graph,
-          component.task,
-          component.source_ordinal,
-        ) {
-        planned_inputs = true
-        break
-      }
-    }
-  }
   if count == 0 ||
     count > max_nodes ||
     (
@@ -215,7 +201,7 @@ fn issue_client_task_plan_graph(
       )
     ) ||
     (@strategy.graph_program_has_effects(graph) && !effects) ||
-    !planned_inputs {
+    !@strategy.graph_plan_inputs_complete(graph) {
     return Err(UnsupportedGraph)
   }
   let fragments : Array[ClientTaskFragmentNode] = []

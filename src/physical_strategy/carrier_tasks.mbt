@@ -502,6 +502,7 @@ fn carrier_segment_prefix_end(
   let mut found_binary = false
   let mut found_external_input = false
   let mut nonlinear_relation_input = false
+  let mut deferred_keyed_input = false
   let mut prefer_fused_without_relation = false
   let mut all_selected = true
   for step in 0..<count {
@@ -578,6 +579,13 @@ fn carrier_segment_prefix_end(
         }
         Some(@pipeline.Input(source)) => {
           found_external_input = true
+          if input == 1 &&
+            @lower.payload(node) is @lower.InnerJoin(_) &&
+            @lower.node_input_target(node, 0) is Some(@pipeline.Step(_)) &&
+            @lower.node_accepts_managed_relation_view(node, input) &&
+            original_keyed_source_slot(graph, stage, source) is Some(_) {
+            deferred_keyed_input = true
+          }
           // A retained secondary Relation requires selected execution even
           // when an earlier Carrier transform or later MATCH prefers fusion.
           // Nearest already binds both Stage inputs in its fused provider;
@@ -627,6 +635,11 @@ fn carrier_segment_prefix_end(
   if all_selected &&
     found_carrier &&
     (!prefer_fused_without_relation || found_relation || carrier_transform) {
+    return Some(-1)
+  }
+  // A downstream lookup depends on a completed left operation. Give that
+  // producer its original output port before entering the keyed consumer.
+  if all_selected && deferred_keyed_input && found_relation && !found_carrier {
     return Some(-1)
   }
   // A non-linear Relation dependency cannot be realized by the fused provider.
@@ -1005,6 +1018,57 @@ fn original_data_edge(
 }
 
 ///|
+// The checked input census identifies the Source response by physical input
+// position. Its keyed request is not an earlier completed task or a live read.
+fn original_keyed_source_slot(
+  graph : CheckedDAG,
+  stage : Int32,
+  input : Int32,
+) -> LocalInputSlot? {
+  guard @checked.unit_input_completeness(graph.program, stage, input)
+    is Some(requirement) &&
+    requirement.binding is @checked.Source(response) else {
+    return None
+  }
+  let subject = @checked.source_execution_subject(response)
+  guard subject.stage == stage &&
+    physical_equal(subject.owner, @checked.source_identity(graph.program)) &&
+    subject.request is @acquisition.Keyed(mode, request) &&
+    @context.program_identity_stage_requests(subject.owner, stage)
+    is Some(requests) &&
+    @acquisition.pipeline_request_at(requests, subject.input)
+    is Some(@acquisition.Keyed(original_mode, original_request)) &&
+    physical_equal(mode, original_mode) &&
+    physical_equal(request, original_request) else {
+    return None
+  }
+  Some({ consumer: stage, input, source_input: input, operation_input: None, })
+}
+
+///|
+/// A physically selected JOIN reads this Source response only after its
+/// checked left producer is available. Ordinary Local supplied ports are
+/// excluded, even on the same task and with the same Relation schema.
+pub fn graph_selected_keyed_source_slot(
+  graph : CheckedDAG,
+  slot : LocalInputSlot,
+) -> Bool {
+  guard slot.input == 1 &&
+    slot.operation_input is Some((step, 1)) &&
+    graph_task_selected_step(graph, slot.consumer) == Some(step) &&
+    graph_task_unit_index(graph, slot.consumer) is Some(stage) &&
+    graph.owners.get(slot.consumer) is Some(owner) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
+    @lower.payload(node) is @lower.InnerJoin(_) &&
+    @lower.node_input_target(node, 1) ==
+    Some(@pipeline.Input(slot.source_input)) &&
+    original_keyed_source_slot(graph, stage, slot.source_input) is Some(_) else {
+    return false
+  }
+  true
+}
+
+///|
 fn original_supplied_slot(
   graph : CheckedDAG,
   stage : Int32,
@@ -1021,11 +1085,13 @@ fn original_supplied_slot(
   // original whole-key acquisition. This is a port requirement, not Local
   // completeness or permission to skip Source evidence/authorization. Keep
   // Direct acquisition roots out of this receiving-port inventory.
-  // Only the captured root can contain this initial keyed acquisition shape.
-  // Do not scan Source declarations on unrelated Compute ports: their input
-  // inventory and exact existing classification work remain unchanged.
-  if stage >= graph.captured_prefix ||
-    @pipeline.step_count(
+  // A downstream selected operation already has its original input census.
+  // Only the captured-prefix shape needs the older request scan below.
+  if stage >= graph.captured_prefix {
+    carrier_work(work)
+    return original_keyed_source_slot(graph, stage, input)
+  }
+  if @pipeline.step_count(
       @lower.pipeline(@lower.bound_preparation(graph.owners[stage])),
     ) <
     3 {
