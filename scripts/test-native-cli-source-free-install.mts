@@ -817,7 +817,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
   assert(Number.isSafeInteger(maxRows) && maxRows > 0 && maxRows <= 100000);
   assert.equal(typeof includeSqlResult, 'boolean');
   assert(Array.isArray(additionalResultNames));
-  const resultNames = ['answer0', ...(includeSqlResult ? ['answer'] : []), ...additionalResultNames];
+  const resultNames = ['answer0', ...(includeSqlResult ? ['main'] : []), ...additionalResultNames];
   assert(resultNames.every(name => /^[a-z][a-z0-9_]*$/u.test(name)));
   assert.equal(new Set(resultNames).size, resultNames.length);
   // These are the explicit finite acceptance fixtures, not a product limit.
@@ -869,7 +869,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
       entries: [permission('numeric-result', 'result/answer0', ['read']),
         ...additionalResultNames.toSorted().map(name => permission(`numeric-result-${name}`, `result/${name}`, ['read'])),
         permission('numeric-run', 'run', ['cancel', 'publish', 'read', 'submit']),
-        ...(includeSqlResult ? [permission('numeric-sql-result', 'result/answer', ['read'])] : [])]},
+        ...(includeSqlResult ? [permission('numeric-sql-result', 'result/main', ['read'])] : [])]},
     'environment.json': environment,
     'run.json': {version: 'actql-config/0.1', native: {run: {
       namespace_id: 'numeric', store_name: 'results', store_authority_cid: storeCid,
@@ -2008,7 +2008,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         binary, modelImage, environment,
         runtimeSha256: artifact.localRuntime!.sha256, assets: numericAssets, records,
         prepareProject: (project: string, additionalResultNames: readonly string[] = []) => prepareNativeNumericOperator({project, assets: numericAssets,
-          libraries: numericLibraries, runtimeWire, maxRows: 16, includeSqlResult: true, additionalResultNames}),
+          libraries: numericLibraries, runtimeWire, maxRows: 16, additionalResultNames: ['answer', ...additionalResultNames]}),
       };
       const standalone = await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-model'),
         referenceControl: requireModelTerminal});

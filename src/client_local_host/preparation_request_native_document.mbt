@@ -180,7 +180,7 @@ pub fn[I] prepare_request_native_document_check(
         publication,
         environment,
         None,
-        public_primary=false,
+        public_primary=true,
         binding_limits=Some(request_query_binding_limits(standard.checking)),
       ) catch {
         issue => raise QueryLowering(issue)
