@@ -4564,6 +4564,56 @@ test "published Result retirement position survives reopen and ignores malformed
 }
 
 ///|
+test "published Result retirement resumes in a separate process" {
+  guard @env.get_env_var("ACTQL_TEST_PUBLICATION_RETIREMENT_PHASE")
+    is Some(phase) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(path) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(root) else {
+    return
+  }
+  let authority = native_payload_cid("cross-process-publication-retirement")
+  let library = @sqlite.load_library(path).unwrap()
+  let store = open_store(library, root, authority, 64L, 8L, 65536L).unwrap()
+  let namespace_name = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
+  let first = "1".repeat(64)
+  let second = "2".repeat(64)
+  fn next(after : String) {
+    store.database.observe_scan_body_extent(namespace_name, after).unwrap().0
+  }
+  fn position() {
+    store
+    .with_read(read => store.read_expired_publication_position(read))
+    .unwrap()
+  }
+  fn save(prior : Int64?, next : String?) {
+    store
+    .with_write(write => {
+      store.save_expired_publication_position(write, prior, next)
+    })
+    .unwrap()
+  }
+  match phase {
+    "save" => {
+      ignore(store.database.insert(namespace_name, first, b"first").unwrap())
+      ignore(store.database.insert(namespace_name, second, b"second").unwrap())
+      assert_eq(position(), (None, ""))
+      assert_eq(next(""), first)
+      save(None, Some(first))
+    }
+    "resume" => {
+      let (revision, after) = position()
+      assert_eq(after, first)
+      assert_eq(next(after), second)
+      save(revision, None)
+      assert_eq(position(), (None, ""))
+      assert_eq(next(""), first)
+    }
+    _ => fail("invalid cross-process publication retirement phase")
+  }
+  assert_true(store.close().unwrap())
+}
+
+///|
 test "staged Result reservation grows at most twelve times and covered appends need no SQLite" {
   let label = "bounded-staging-growth"
   let capacity = 32L * 1024L * 1024L
