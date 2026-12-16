@@ -1366,13 +1366,16 @@ for(const rangeCommand of [true,'clear']){
     const moon={clientProgramInstalledSourceReaderPolicy:()=>[65536,100000,100],
       clientProgramResourceReferenceIssuer(admit,current){issuer={admit,current};return issuer;}};
     const native={sheetsRangeTargetHttpRequest,
+      sheetsOpenSourcePage:sheetsMoon.sheetsOpenSourcePage,
+      sheetsSourcePageRequest:sheetsMoon.sheetsSourcePageRequest,
       sheetsRangeReadConstructionCapacity(...args){assert.equal(this,native);calls.push('reader-quantity');
       assert.deepEqual(args,[Buffer.byteLength(JSON.stringify(site.columns)),1,0,0,1,0,1,200000,32]);return quantity;},
       sheetsRangeReferenceConstructionCapacity(...args){assert.equal(this,native);calls.push('reference-quantity');
         assert.deepEqual(args,[Buffer.byteLength(site.apiOrigin),Buffer.byteLength(site.spreadsheetId)]);return sourceQuantity;},
       sheetsRangeReferenceJson(){assert.equal(this,native);calls.push('reference');return target;},
       sheetsRangeFailureJson(){assert.fail('No failure projection');},
-      sheetsTargetJson(){assert.equal(this,native);calls.push('metadata');return '{"checked":true}';}};
+      sheetsSourceTargetResponse(...args){assert.equal(this,native);calls.push('metadata');
+        return sheetsMoon.sheetsSourceTargetResponse(...args);}};
     const runAcquisitionLimits={},implementation={capacity,runAcquisitionLimits},reader={capacity};
     const authorization={};
     const services={sourceReaderImplementationProfile(){assert.fail('No substituted policy');},openRowSite(){assert.fail('Original Site is a port');},
@@ -1395,7 +1398,10 @@ for(const rangeCommand of [true,'clear']){
     assert.deepEqual(calls,['reader-quantity','implementation','site','source-target-reserve','reference-quantity','reference','reader','adapter']);
     const page=selectedPage({resource:'range_target',columns:['target']},Reflect.apply);
     assert.equal(page.fetchPage({pageIndex:0,rowCount:0}).method,'GET');
-    assert.equal(page.decodePage({accepted:true,statusCode:200,body:new Uint8Array()}, {pageIndex:0,rowCount:0}).rows[0].target,target);
+    const metadataBody=Buffer.from(JSON.stringify({spreadsheetId:site.spreadsheetId,sheets:[{properties:{
+      sheetId:site.gridRange.sheetId,sheetType:'GRID',gridProperties:{rowCount:100,columnCount:1},
+    }}]}));
+    assert.equal(page.decodePage({accepted:true,statusCode:200,body:metadataBody}, {pageIndex:0,rowCount:0}).rows[0].target,target);
     assert.equal(issuer.admit('sheet_range',canonicalJson(target)),true);assert.equal(issuer.current(),true);
     assert.equal(result.close(),true);assert.equal(closed,1);assert.equal(issuer.current(),false);
     assert.equal(issuer.admit('sheet_range',canonicalJson(target)),false);

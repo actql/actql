@@ -45,7 +45,8 @@ type Common = RowSource['moon'] & Parameters<typeof rowSourceMapping>[0] & Reado
   clientProgramRowSourceDeclarationJson(declaration: unknown): string;
   clientProgramResourceReferenceIssuer(admits: (kind: string, wire: string) => boolean, current: () => boolean): unknown;
 }>;
-type Provider = Grid['moon'] & Target['moon'] & Parameters<typeof prepareSheetsAppend>[0]['moon'] &
+type Provider = Grid['moon'] & Target['moon'] & Parameters<typeof checkSheetsGridConfiguration>[0] &
+  Parameters<typeof checkSheetsTarget>[0]['moon'] & Parameters<typeof prepareSheetsAppend>[0]['moon'] &
   Parameters<typeof projectSheetsAppend>[0]['moon'] & Parameters<typeof sheetsRangeCommand>[2] &
   Parameters<typeof sheetsClearCommand>[2] & Parameters<typeof withSheetsRangeCommand>[2];
 type SourceMapping = Readonly<{target: string; field: string; null_behavior: 'reject'}>;
