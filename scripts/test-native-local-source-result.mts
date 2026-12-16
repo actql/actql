@@ -55,7 +55,10 @@ type Cancellation = {kind: string; history: string; ref: JsonObject; cancelRef: 
   recordedControlRevision: number};
 type ReadGrantUsage = {use_count: number; max_uses: number; delivery_attempt_cids: string[]};
 type RetainedBinding = {version: string; result_fields: string[]; row_count: number; result_schema_cid: string;
-  run_definition_cid: string; material_generation_cid: string};
+  run_definition_cid: string; result_definition_cid: string; material_generation_cid: string};
+type RetainedManifest = {result_manifest_cid: string; results: Record<string, {
+  result_artifact_cid: string; result_definition_cid: string; logical_result_cid: string;
+}>};
 type AcceptanceRecord = {sourceSha: string; artifact: Awaited<ReturnType<typeof admitNativeArtifact>>;
   artifactManifestSha256: string; inputs: Awaited<ReturnType<typeof inspectNativeLocalSourceFixture>>['inputs'];
   commands: Invocation[]; checks: string[]; acceptance: boolean; scope: string;
@@ -221,6 +224,21 @@ function inspectResultMetadata(path: string) {
       contracts: database.prepare("SELECT body FROM actql_records WHERE namespace = 'publication_contract' ORDER BY record_key")
         .all().map(row => JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')) as RetainedBinding),
     };
+  } finally { database.close(); }
+}
+
+function inspectNamedResultManifest(path: string, runDefinitionCid: string): RetainedManifest {
+  const database = new DatabaseSync(path, {readOnly: true});
+  try {
+    const manifests = database.prepare(`SELECT record_key, body FROM actql_records
+      WHERE namespace = 'publication_contract'
+      AND json_extract(CAST(body AS TEXT), '$.version') = 'actql-result-manifest/0.1'
+      AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?`).all(runDefinitionCid);
+    assert.equal(manifests.length, 1, 'All Named Results share one committed Manifest');
+    const [stored] = manifests;
+    const manifest: RetainedManifest = JSON.parse(Buffer.from(stored.body as Uint8Array).toString('utf8'));
+    assert.equal(manifest.result_manifest_cid, stored.record_key);
+    return manifest;
   } finally { database.close(); }
 }
 
@@ -420,9 +438,17 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
       checks.push('Cold startup retires only the committed staging rows; a subsequent lookup leaves the Journal unchanged');
     }
     assertNativeLocalJournalUnchanged(beforeReads, snapshot(), 'Metadata lookup must not issue grants or reserve/open payloads');
+    const manifest = multipleResults ? inspectNamedResultManifest(hostJournal, original.runDefinitionCid) : undefined;
+    if (manifest) {
+      assert.deepEqual(Object.keys(manifest.results).sort(), [...resultNames].sort());
+      assert.equal(new Set(Object.values(manifest.results).map(result => result.result_artifact_cid)).size,
+        resultNames.length);
+      assert.notEqual(manifest.results.answer.logical_result_cid, manifest.results.earlier.logical_result_cid);
+      assert.equal(manifest.results.earlier.logical_result_cid, manifest.results.earlier_alias.logical_result_cid);
+    }
     const delivered: Delivery[] = [];
     const readCases = [
-      ...selected.expectedResults.map(expected => ({
+      ...selected.expectedResults.toReversed().map(expected => ({
         expected,
         attempt: expected.resultName === 'answer' ? 'first-read' : `first-read-${expected.resultName}`,
       })),
@@ -445,10 +471,20 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
       assert.deepEqual(observed.ref, original.ref);
       assert.equal(observed.attempt.attempt_id, attempt);
       assert.equal(observed.attempt.run_definition_cid, original.runDefinitionCid);
+      assert.equal(observed.attempt.result_name, name);
       assert.equal(observed.record.state, 'succeeded');
       assert.equal(observed.record.confirmed_byte_count, Buffer.byteLength(payload.stdout));
       assert.equal(observed.record.delivered_sha256, hash(payload.stdout));
-      assert.equal(observed.hostReleaseReceipt!.result_delivery_receipt_cid, observed.record.result_delivery_receipt_cid);
+      const receipt = observed.hostReleaseReceipt;
+      assert(receipt);
+      assert.equal(receipt.result_delivery_receipt_cid, observed.record.result_delivery_receipt_cid);
+      assert.equal(receipt.result_name, name);
+      assert.equal(receipt.result_artifact_cid, observed.attempt.result_artifact_cid);
+      if (manifest) {
+        assert.equal(observed.attempt.result_manifest_cid, manifest.result_manifest_cid);
+        assert.equal(receipt.result_manifest_cid, manifest.result_manifest_cid);
+        assert.equal(receipt.result_artifact_cid, manifest.results[name].result_artifact_cid);
+      }
       const stable = snapshot();
       assert.deepEqual(success(invoke(find)), observed);
       refused(invoke(read), /LocalReadAttemptAlreadyStarted/u);
@@ -470,7 +506,9 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     }
     const bindings = contracts.filter(value => value.version === 'actql-durable-result-binding/0.1');
     for (const expected of selected.expectedResults) {
-      assert(bindings.some(binding => binding.row_count === expected.rows.length &&
+      const originalResult = manifest?.results[expected.resultName];
+      assert(bindings.some(binding => (!originalResult || binding.result_definition_cid === originalResult.result_definition_cid) &&
+        binding.row_count === expected.rows.length &&
         canonical(binding.result_fields) === canonical(expected.columns) &&
         binding.result_schema_cid === `sha256:${hash(canonical(expected.schema))}`), expected.resultName);
     }
