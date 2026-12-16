@@ -3329,6 +3329,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     return owner;
   }
   const publicationRuntime = moon as unknown as Readonly<{
+    clientNodePublishedDeliveryOwners(): object;
+    clientNodePublishedDeliveryIdle(owners: object, definition: string): boolean;
     clientNodeInspectValuesDeliveryAttempt: Parameters<typeof installNodeValuesDeliveryAttempt>[0]['inspect'];
     clientNodeDescribeInstalledValuesResult: Parameters<typeof installNodeValuesResultDescription>[0]['describe'];
     clientSelectNodeEffectResultPolicy(prepared: unknown, modelSelected: () => boolean,
@@ -4433,6 +4435,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const keyedJournal = local.journal.bindKeyedSourceJournal(BigInt(resultReadLimits.maxReadWireBytes));
     const workspace = preparation.resultReadWorkspace(moon);
     const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;
+    const publishedDeliveryOwners = publicationRuntime.clientNodePublishedDeliveryOwners();
     const currentAccount = () => observeInstalledAccount(moon, localAuthorization);
     const originalSourceAdmission = combinedSource || ordinaryProjectSource || projectSourceModel;
     const retainsOrdinarySource = originalSourceAdmission || local.retainedStandardSourceAdopted;
@@ -8116,6 +8119,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const modelRetirementRuntime = moon as typeof moon & Readonly<{
       clientStartNodeOriginalModelRetirement(): object;
+      clientReadNodePublicationRetirementPage(journal: typeof local.journal.scopedFacts, namespace: string,
+        scope: string, after: string, fund: ReturnType<typeof bindNodeJournalReadFunding>['body'],
+        current: () => undefined): unknown;
       clientListNodeSourceCaptureRecovery(journal: typeof local.journal.scopedFacts, after: string): unknown;
       clientSelectNodeSourceCaptureRecovery(loan: NodeSqliteRecordLoan, authorityScopeCid: string, runId: string,
         fund: ReturnType<typeof bindNodeJournalReadFunding>['body'],
@@ -8123,7 +8129,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       clientAdvanceNodeOriginalModelRetirement(sweep: object, journal: typeof local.journal.scopedFacts,
         current: () => void, prepare: () => object,
         retire: (definition: string, after: string | undefined) => string | undefined,
-        report: (definition: string | undefined, cause: unknown) => void): number;
+        report: (definition: string | undefined, cause: unknown) => void,
+        publication: Readonly<{page(after: string): object; retire(definition: string): void;
+          report(definition: string | undefined, cause: unknown): void}>): number;
     }>;
     const modelRetirement = modelRetirementRuntime.clientStartNodeOriginalModelRetirement();
     function withModelRetirementWork<Value>(runDefinitionCid: string,
@@ -8403,7 +8411,26 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             local.publisher.retireOriginalModelStatePage(saved, at, after, fund));
         }),
         (definition: string | undefined, cause: unknown) => diagnostic('model_original_retirement_failed',
-          definition === undefined ? {cause} : {ref: {...scope, runDefinitionCid: definition}, cause}));
+          definition === undefined ? {cause} : {ref: {...scope, runDefinitionCid: definition}, cause}), {
+          page: (after: string) => withModelRetirementWork('', work => checked(modelRetirementRuntime.clientReadNodePublicationRetirementPage(
+            local.journal.scopedFacts, scope.namespaceId, scope.authorityScopeCid, after,
+            bindNodeJournalReadFunding(workspace, work).body, effectRetirementCurrent)) as object & SynchronousRuntimeData),
+          retire: (definition: string) => withModelRetirementWork(definition, work => {
+            const reader = local.publisher.preparePayloadReader(effectRetirementCurrent);
+            const report = (cause: unknown) => diagnostic('published_result_retirement_failed', {ref: work.ref, cause});
+            try {
+              publication.reclaimExpiredResults(work.ref, at, bindNodeJournalReadFunding(workspace, work),
+                effectRetirementCurrent, () => publicationRuntime.clientNodePublishedDeliveryIdle(publishedDeliveryOwners, definition),
+                reader.withReclamation, report);
+            } finally {
+              resumeOperations.retain(reader.close().then(closed => {
+                if (!closed) throw clientOperationError('PublicationStoreCleanupPending');
+              }).catch(report));
+            }
+          }),
+          report: (definition: string | undefined, cause: unknown) => diagnostic('published_result_retirement_failed',
+            definition === undefined ? {cause} : {ref: {...scope, runDefinitionCid: definition}, cause}),
+        });
     }
     const effectRetirementPorts: EffectRetirementPorts = {
       current: effectRetirementCurrent,
@@ -8858,7 +8885,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         runtime: publicationRuntime,
         publication, authorization: selectedAuthorization, now,
         prepareReader: local.publisher.preparePayloadReader, workspace, limits, frameLimits,
-        payloadLimits,
+        payloadLimits, deliveryOwners: publishedDeliveryOwners,
       }),
       observe: diagnostic,
     } satisfies HttpHost['hostOperations'];

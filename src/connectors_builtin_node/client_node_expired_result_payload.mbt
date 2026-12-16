@@ -99,7 +99,7 @@ pub fn client_read_node_publication_retirement_page(
 ///|
 /// Reclaim a published generation only after the Store that admitted its
 /// original Result has returned any active delivery of that generation.
-pub fn reclaim_node_expired_result_payload(
+fn reclaim_node_expired_result_payload(
   journal : @node_journal.Journal,
   original : @publication_host.ClientCommittedResultRead,
   observed_at : String,
@@ -153,7 +153,14 @@ fn reclaim_selected_node_result_payload(
     return Err(pending)
   }
   fn can_reclaim(loan : @node_sqlite.SqliteRecordLoan) -> Bool {
-    idle(key) && loan.matches(staging_namespace, key, None)
+    idle(key) &&
+    loan.matches(staging_namespace, key, None) &&
+    loan.matches(NODE_EFFECT_CUSTODY_NAMESPACE, key, None) &&
+    loan.matches(
+      NODE_EFFECT_CUSTODY_NAMESPACE,
+      @publication.effect_source_custody_share_index_key(key),
+      None,
+    )
   }
   fn inspect(rows : @node_journal.ReadRows) {
     current()

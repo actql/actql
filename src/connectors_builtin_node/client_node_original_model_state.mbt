@@ -506,6 +506,14 @@ priv enum OriginalModelRetirementStep {
   PrepareFiles
   DiscoverRuns(String)
   RetireRun(ClientNodeDirectModelRecoveryPage, Int32, String?)
+  RetirePublished(NodePublicationRetirementPage, Int32)
+}
+
+///|
+pub(all) struct NodePublishedResultRetirementPorts {
+  page : (String) -> NodePublicationRetirementPage
+  retire : (String) -> Unit
+  report : (String?, @node_journal.HostError) -> Unit
 }
 
 ///|
@@ -536,7 +544,24 @@ pub fn client_advance_node_original_model_retirement(
   prepare : () -> ClientNodeOriginalModelRetirementFileLoan,
   retire : (String, String?) -> String?,
   report : (String?, @node_journal.HostError) -> Unit,
+  publication : NodePublishedResultRetirementPorts?,
 ) -> Int32 {
+  fn discover_published(
+    after : String,
+    otherwise : OriginalModelRetirementStep,
+  ) -> Int32 {
+    if publication is Some(ports) {
+      match @node_journal.attempt(() => (ports.page)(after)) {
+        Ok(page) => {
+          sweep.step = RetirePublished(page, 0)
+          return ORIGINAL_MODEL_RETIREMENT_YIELD_MS
+        }
+        Err(cause) => (ports.report)(None, cause)
+      }
+    }
+    sweep.step = otherwise
+    ORIGINAL_MODEL_RETIREMENT_IDLE_MS
+  }
   fn discover(after : String) -> Int32 {
     match
       @node_journal.attempt(current).bind(_ => {
@@ -560,7 +585,7 @@ pub fn client_advance_node_original_model_retirement(
           ORIGINAL_MODEL_RETIREMENT_YIELD_MS
         }
         Ok(OriginalModelCleanupRemaining) => ORIGINAL_MODEL_RETIREMENT_YIELD_MS
-        Ok(NoOriginalModelFiles) => ORIGINAL_MODEL_RETIREMENT_IDLE_MS
+        Ok(NoOriginalModelFiles) => discover_published("", PrepareFiles)
         Err(cause) => {
           report(None, cause)
           ORIGINAL_MODEL_RETIREMENT_IDLE_MS
@@ -587,12 +612,31 @@ pub fn client_advance_node_original_model_retirement(
       } else {
         match page.next {
           Some(after) => discover(after)
+          None => discover_published("", DiscoverRuns(""))
+        }
+      }
+    RetirePublished(page, index) => {
+      guard publication is Some(ports) else {
+        sweep.step = PrepareFiles
+        return ORIGINAL_MODEL_RETIREMENT_IDLE_MS
+      }
+      if index < page.run_definitions.length() {
+        let definition = page.run_definitions[index]
+        if @node_journal.attempt(() => (ports.retire)(definition)) is Err(cause) {
+          (ports.report)(Some(definition), cause)
+        }
+        sweep.step = RetirePublished(page, index + 1)
+        ORIGINAL_MODEL_RETIREMENT_YIELD_MS
+      } else {
+        match page.next {
+          Some(after) => discover_published(after, PrepareFiles)
           None => {
-            sweep.step = DiscoverRuns("")
+            sweep.step = PrepareFiles
             ORIGINAL_MODEL_RETIREMENT_IDLE_MS
           }
         }
       }
+    }
   }
 }
 

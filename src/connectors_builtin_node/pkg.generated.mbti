@@ -99,7 +99,7 @@ pub fn client_admits_node_local_checkpoint_signing(Bool, Bool, Bool, Bool, Bool,
 
 pub fn client_advance_node_model_cut_match(ClientNodeModelCutMatch, Int32) -> Result[ClientNodeModelCutMatch?, @journal.HostError]
 
-pub fn client_advance_node_original_model_retirement(ClientNodeOriginalModelRetirementSweep, @journal.Journal, () -> Unit, () -> ClientNodeOriginalModelRetirementFileLoan, (String, String?) -> String?, (String?, @journal.HostError) -> Unit) -> Int32
+pub fn client_advance_node_original_model_retirement(ClientNodeOriginalModelRetirementSweep, @journal.Journal, () -> Unit, () -> ClientNodeOriginalModelRetirementFileLoan, (String, String?) -> String?, (String?, @journal.HostError) -> Unit, NodePublishedResultRetirementPorts?) -> Int32
 
 pub fn client_advance_node_target_read_original(NodeTargetReadOriginal, @journal.Journal, ClientNodeEffectJournalAccess, () -> Int64, Int64?) -> Result[Unit, ClientNodeEffectResolutionIssue]
 
@@ -863,6 +863,8 @@ pub fn client_node_project_run_sample(@run_publication.ClientRunSamplePortSelect
 
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
 
+pub fn client_node_published_delivery_owners() -> NodePublishedDeliveryOwners
+
 pub fn client_node_query_debug_inspection(Bool, () -> Bool, () -> Bool, () -> Bool) -> NodeQueryDebugInspection
 
 pub fn client_node_query_explanation_extent(String, String?, String?, String?, String?, String?, String?, (String) -> Double) -> NodeQueryExplanationExtent
@@ -911,7 +913,7 @@ pub fn client_node_run_decider_subject(@run_publication_host.ClientRequestIdenti
 
 pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
 
-pub fn client_node_run_values_result_delivery(ExplorerHostValue, ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue) -> Unit, Int32, (ExplorerHostValue, () -> Int32, ((Int32) -> Int32) -> Int32, (() -> Int32) -> Bool) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue, @journal.HostError) -> Unit) -> @js_async.Promise[ExplorerHostValue]
+pub fn client_node_run_values_result_delivery(ExplorerHostValue, ExplorerHostValue, NodePublishedDeliveryOwners, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue) -> Unit, Int32, (ExplorerHostValue, () -> Int32, ((Int32) -> Int32) -> Int32, (() -> Int32) -> Bool) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue, @journal.HostError) -> Unit) -> @js_async.Promise[ExplorerHostValue]
 
 pub fn client_node_saved_effect_observation_sources(@run_publication_host.ClientLocalSavedRunOriginal, Int32, NodeSavedEffectObservationAuthorize, Bool) -> FixedArray[NodeSavedEffectObservationSource]
 
@@ -6949,6 +6951,8 @@ pub fn client_recheck_node_query_original(() -> Bool, NodeQueryValue, () -> Node
 
 pub fn client_reclaim_node_aborted_result_payload(@journal.Journal, ClientNodeValuesResultPayload, NodeEffectRetirementFiles, NodeEffectRetirementDirectory, FixedArray[Double], FixedArray[Double], () -> Unit) -> Result[Unit, @journal.HostError]
 
+pub fn client_reclaim_node_expired_published_results(NodeExpiredPublishedResults, (Int64) -> Bool, (String) -> Bool, () -> Unit, ((NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Unit) -> Unit, (@journal.HostError) -> Unit) -> Int32
+
 pub fn client_reclaim_node_root_file(NodeEffectRetirementDirectory, String, UInt64, UInt64, Int64) -> Int32
 
 pub fn client_reconcile_node_stopped_values(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, FixedArray[String], String, (Int64) -> Bool, () -> Unit, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[Unit, @journal.HostError]
@@ -7184,6 +7188,8 @@ pub fn client_select_node_effect_capture_retirement(@journal.Journal, String, Cl
 pub fn client_select_node_effect_result_policy(@run_publication_host.PreparedClientEffectComputation, () -> Bool, NodeInstalledPublicationValue) -> NodeInstalledPublicationValue
 
 pub fn client_select_node_evidence_key(ClientNodeLocalJournalInstallation?, String, Bool, (String, Int32) -> @js_async.Promise[Bytes], (String, Bytes) -> @js_async.Promise[Bytes], Bytes?, Bool) -> @js_async.Promise[Result[NodeContentKeySelection, @journal.HostError]]
+
+pub fn client_select_node_expired_published_results(@journal.Journal, ClientNodeLocalJournalInstallation, @run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, String, String, String, FixedArray[Double], String, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit) -> Result[NodeExpiredPublishedResults, @journal.HostError]
 
 pub fn client_select_node_local_account_subject(String, String?, AuthorizationAccount?, String?, String?, Bool, String?) -> Result[(ClientNodeLocalAccountSubject, (String) -> Int32), @run_publication_host.ClientLocalProductConfigurationIssue]
 
@@ -7560,8 +7566,6 @@ pub fn physical_representation_contracts(String, Array[Int32], Int32) -> Array[S
 pub fn physical_representation_contracts__js(String, FixedArray[Int32], Int32) -> FixedArray[String]
 
 pub fn read_ordinary_asset(Bool, Double, (Double) -> Double, (Double) -> Unit) -> Double
-
-pub fn reclaim_node_expired_result_payload(@journal.Journal, @run_publication_host.ClientCommittedResultRead, String, (Int64) -> Bool, (String) -> Bool, () -> Unit, NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Result[Bool, @journal.HostError]
 
 pub fn reference_compute_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch, () -> Bool) -> Unit raise NodeHostFailure
 
@@ -10959,6 +10963,8 @@ pub(all) struct NodeEffectTableSourceReadPorts {
   read : (NodeEffectTableSourceReadPlan) -> @js_async.Promise[NodeQueryValue]
 }
 
+type NodeExpiredPublishedResults
+
 #external
 pub type NodeExplorerSubmitClock
 
@@ -11346,6 +11352,15 @@ pub type NodePublicationSeal
 
 #external
 pub type NodePublicationStore
+
+type NodePublishedDeliveryOwners
+pub fn NodePublishedDeliveryOwners::client_node_published_delivery_idle(Self, String) -> Bool
+
+pub(all) struct NodePublishedResultRetirementPorts {
+  page : (String) -> NodePublicationRetirementPage
+  retire : (String) -> Unit
+  report : (String?, @journal.HostError) -> Unit
+}
 
 pub(all) struct NodeQueryAttachPorts {
   check_abort : () -> Unit

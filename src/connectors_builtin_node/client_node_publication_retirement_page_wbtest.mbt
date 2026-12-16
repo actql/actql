@@ -115,3 +115,37 @@ test "publication retirement discovery advances one scoped page without selectin
   assert_eq(bodies, 69)
   assert_eq(known_current, 4)
 }
+
+///|
+extern "js" fn test_publication_delivery_request(
+  definition : String,
+) -> ExplorerHostValue =
+  #|definition => Object.freeze({indexKey: Object.freeze({runDefinitionCid: definition})})
+
+///|
+extern "js" fn test_publication_delivery_close_pending(
+  pending : () -> Bool,
+) -> @node_journal.HostError =
+  #|pending => Object.assign(new Error("cleanup pending"), {cleanupHandle: {status: () => ({pending: pending()})}})
+
+///|
+test "publication retirement waits for the exact admitted delivery through its close" {
+  let owners = client_node_published_delivery_owners()
+  let first = publication_retirement_test_cid("selected delivery")
+  let other = publication_retirement_test_cid("other delivery")
+  assert_true(owners.client_node_published_delivery_idle(first))
+  let delivery = owners.begin(test_publication_delivery_request(first))
+  assert_false(owners.client_node_published_delivery_idle(first))
+  assert_true(owners.client_node_published_delivery_idle(other))
+  let pending = Ref(true)
+  delivery.pending_cleanup = Some(
+    test_publication_delivery_close_pending(() => pending.val),
+  )
+  assert_false(owners.client_node_published_delivery_idle(first))
+  pending.val = false
+  assert_true(owners.client_node_published_delivery_idle(first))
+  let another = owners.begin(test_publication_delivery_request(other))
+  assert_false(owners.client_node_published_delivery_idle(other))
+  owners.returned(another)
+  assert_true(owners.client_node_published_delivery_idle(other))
+}

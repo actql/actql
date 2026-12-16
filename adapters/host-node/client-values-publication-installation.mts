@@ -173,6 +173,13 @@ function capturedContract(value: unknown): ReturnType<FullPublicationControl['in
   return contract;
 }
 type Runtime = Readonly<{
+  clientSelectNodeExpiredPublishedResults(journal: ScopedFacts, installation: SelectedNodeJournalInstallation,
+    store: object, policy: object, namespace: string, scope: string, definition: string, authority: string,
+    physical: readonly number[], at: string, fundBody: SavedFunding['body'],
+    fundSubmission: SavedFunding['submission'], fundRun: SavedFunding['run'],
+    fundTask: SavedFunding['construction'], fundNested: SavedFunding['nested'], current: () => void): unknown;
+  clientReclaimNodeExpiredPublishedResults(selected: object, fund: SavedFunding['body'], idle: (generation: string) => boolean,
+    current: () => void, withFiles: PayloadReader['withReclamation'], report: (cause: unknown) => void): number;
   clientCommitNodeResumedEffectPublication(draft: object, opened: object, receipts: object, store: object,
     schemas: readonly string[], scoped: ScopedFacts, bindPayload: BindResumedEffectPayload, clock: () => bigint,
     limits: Readonly<{wire_bytes: number; nodes: number; depth: number}>,
@@ -661,6 +668,17 @@ export function bindNodeValuesPublicationInstallation(
         current: () => boolean, saved: object, store: object) => Value,
       authorityInScope?: () => string) {
       return Object.freeze(observeStoredPublication(ref, authorizedCurrent, fund, consume, authorityInScope));
+    },
+    reclaimExpiredResults(ref: RunReference, at: string, fund: SavedFunding, current: () => undefined,
+      idle: () => boolean, withFiles: PayloadReader['withReclamation'], report: (cause: unknown) => void) {
+      const selected = journal.withPublisherInstallation(moon, (installation, policy) => {
+        if (policy === undefined) throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
+        return checked(runtime.clientSelectNodeExpiredPublishedResults(scopedJournal, installation, original,
+          policy.original, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, savedAuthorityInScope(),
+          originalPhysicalWords, at, fund.body, fund.submission, fund.run, fund.construction, fund.nested, current)) as
+          object & Readonly<{then?: never}>;
+      });
+      return runtime.clientReclaimNodeExpiredPublishedResults(selected, fund.body, idle, current, withFiles, report);
     },
     describeResultWire(ref: RunReference, cancelled: () => boolean, fund: SavedFunding,
       operation: WireLimits & Readonly<{

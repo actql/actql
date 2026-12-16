@@ -75,7 +75,7 @@ export function installNodeValuesResultDescription({describe, read, authorizatio
 
 type SavedDeliveryRequest = Parameters<NodeResultDelivery>[0];
 type SavedDeliverySignal = Parameters<NodeResultDelivery>[2];
-type RunSavedDelivery = (input: SavedDeliveryRequest, signal: SavedDeliverySignal,
+type RunSavedDelivery = (input: SavedDeliveryRequest, signal: SavedDeliverySignal, owners: object,
   authorize: (request: SavedDeliveryRequest) => Promise<boolean>, begin: (request: SavedDeliveryRequest) => void,
   initialWindow: number, deliver: (request: SavedDeliveryRequest, window: () => number,
     resize: (prepare: (previous: number) => number) => number, funded: (fund: () => number) => boolean) => Promise<unknown>,
@@ -90,18 +90,19 @@ type NodeValuesResultDeliveryRuntime = Readonly<{
 }>;
 
 export function installNodeValuesResultDelivery({runtime, publication, authorization, now, prepareReader,
-  workspace, limits, frameLimits, payloadLimits}: Readonly<{
+  workspace, deliveryOwners, limits, frameLimits, payloadLimits}: Readonly<{
   runtime: NodeValuesResultDeliveryRuntime;
   publication: Pick<Publication, 'deliverSavedResult'>;
   authorization: ResultAuthorization;
   now(): string;
   prepareReader: (assertCurrent: () => undefined) => PayloadReader;
   workspace: DeliveryWorkspace;
+  deliveryOwners: object;
   limits: DeliveryLimits;
   frameLimits: FrameLimits;
   payloadLimits: Parameters<PayloadReader['start']>[1];
 }>): NodeResultDelivery {
-  return (input, sink, signal) => runtime.clientNodeRunValuesResultDelivery(input, signal,
+  return (input, sink, signal) => runtime.clientNodeRunValuesResultDelivery(input, signal, deliveryOwners,
     request => authorization.result(request, request), request => workspace.begin(request),
     payloadLimits.windowBytes, async (request, window, resize, funded) => {
       const checkCancellation = (): undefined => { signal?.throwIfAborted(); };

@@ -706,6 +706,25 @@ test "Node Published Result retirement retains an active delivery and recovers t
     1L,
     allocation_body,
   )
+  for
+    key in [
+      original.payload.key,
+      @publication.effect_source_custody_share_index_key(original.payload.key),
+    ] {
+    add_original_model_state_test_row(
+      database,
+      NODE_EFFECT_CUSTODY_NAMESPACE,
+      key,
+      b"held",
+    )
+    assert_true(reclaim(journal, head, attempt, true, false) is Err(_))
+    assert_true(effect_retirement_test_file_present(root, name))
+    clear_effect_retirement_test_marker(
+      database,
+      NODE_EFFECT_CUSTODY_NAMESPACE,
+      key,
+    )
+  }
   assert_true(reclaim(journal, head, cid("f"), true, false) is Err(_))
   assert_true(
     reclaim(
