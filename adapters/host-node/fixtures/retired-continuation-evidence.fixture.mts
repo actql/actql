@@ -14,8 +14,6 @@ type Ledger = Awaited<ReturnType<typeof readContinuationLedgerBounded>>;
 type Holding = Ledger['holdings'][number];
 
 type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-type StoreBindingEvidence = ReturnType<Store['originalModelStorageBindingEvidence']>;
-type ModelBinding = Readonly<{kind: 'model-original-storage-binding'; identity: string; wire: string}>;
 type EvidenceName = (typeof NAMES)[number];
 type RetainCleanup = (cleanup: Readonly<{status(): Readonly<{pending: boolean}>}>) => unknown;
 type EvidenceOptions = Readonly<{stateDirectory: string; key: Uint8Array; keyId: string;
@@ -23,10 +21,9 @@ type EvidenceOptions = Readonly<{stateDirectory: string; key: Uint8Array; keyId:
   preparation(id: string): Readonly<{status: string; runStatus?: unknown}> | undefined;
   isTerminalRunOutcome(outcome: unknown): boolean;
   busyTimeoutMs?: number; store?: Readonly<Record<string, unknown>>}>;
-type EvidenceInput = Readonly<{name: string; wire: string; artifactCid?: string}>;
+type EvidenceInput = Readonly<{name: string; wire: string}>;
 type EvidenceReadLimits = Readonly<{maxBytes?: number}>;
 type PhysicalHoldingObjects = Pick<NonNullable<Awaited<ReturnType<Store['inspectPhysicalHolding']>>>, 'objects'>;
-type ModelBindingOriginal = Readonly<{evidence: StoreBindingEvidence; handle: ModelBinding}>;
 const HOLDING_VERSION = 'actql-local-continuation-holding/0.1';
 const NAMES = Object.freeze(['captured_input', 'invocation_request',
   'prepared_invocation', 'review_projection', 'continuation_record',
@@ -325,32 +322,6 @@ export function openContinuationEvidence({stateDirectory, key, keyId,
       key_id: keyId});
   };
 
-  // The installation's same private Evidence custody survives individual
-  // Store open/close operations. Never keep a closed Store's graph alive in
-  // an escaped view, or treat a copied wire/CID as this nominal custody.
-  let originalModelBinding: ModelBindingOriginal | undefined;
-  async function observeOriginalModelBinding(acquisition?: unknown, ownerId?: string, requestCid?: string) {
-    return withStore(async store => {
-      const handle = await store.observeOriginalModelStorageBinding();
-      if (acquisition !== undefined) {
-        selectOriginalInferStoreBootstrapAcquisition(acquisition, ownerId, requestCid);
-      }
-      const evidence = store.originalModelStorageBindingEvidence(handle);
-      const body = JSON.parse(evidence.wire);
-      if (body.key_generation_cid !== keyId || body.private_namespace !== NAMESPACE) {
-        fail('PrivateEvidenceKeyMismatch');
-      }
-      if (originalModelBinding === undefined) {
-        originalModelBinding = {evidence, handle: Object.freeze({
-          kind: 'model-original-storage-binding', identity: evidence.identity,
-          wire: evidence.wire})};
-      } else if (evidence.wire !== originalModelBinding.evidence.wire) {
-        fail('OriginalModelStorageBindingChanged');
-      }
-      return originalModelBinding.handle;
-    }, acquisition, ownerId, requestCid);
-  }
-
   // Reuse the same Evidence Owner for both ordinary existing reads and the
   // selected original Model read. The latter never falls back on refusal.
   async function openEvidence(prepareAttemptId: string, acquisition?: unknown) {
@@ -416,24 +387,6 @@ export function openContinuationEvidence({stateDirectory, key, keyId,
           .filter(item => item.name === name && item.state === 'held')
           .map(item => item.semantic_cid)),
         bytes,
-        // A self-addressed review has a different identity from its complete
-        // encrypted plaintext bytes. This is only the same original holding's
-        // private association; the caller must still admit the review with
-        // Common and its sealed Checkpoint. It grants no arbitrary Store read.
-        async artifactBytes(name: string, artifactCid: string, options?: EvidenceReadLimits) {
-          if (name !== 'review_projection' ||
-              !/^sha256:[0-9a-f]{64}$/u.test(artifactCid)) {
-            fail('ContinuationEvidenceNotHeld');
-          }
-          const current = await readLedger(prepareAttemptId, acquisition);
-          if (current === undefined) fail('ContinuationEvidenceNotHeld');
-          sameKey(current);
-          if (current.request_cid !== ledger.request_cid) fail('ContinuationRequestMismatch');
-          const entries = current.holdings.filter(item => item.name === name &&
-            item.artifact_cid === artifactCid);
-          if (entries.length !== 1) fail('ContinuationEvidenceNotHeld');
-          return bytes(name, entries[0].semantic_cid, options);
-        },
         record: async (name: string, cid: string): Promise<unknown> => JSON.parse(
           (await bytes(name, cid)).toString('utf8')),
       });
@@ -441,41 +394,6 @@ export function openContinuationEvidence({stateDirectory, key, keyId,
 
   return Object.freeze({
     keyId,
-    observeOriginalModelStorageBinding: observeOriginalModelBinding,
-    async observeOriginalModelStorageBindingSelected(ownerId: string, requestCid: string, acquisition: unknown) {
-      // The original operation issues the acquisition for its current phase.
-      // This physical port neither manufactures a park nor replaces a missing
-      // nominal selection with the ordinary installation opening path.
-      selectOriginalInferStoreBootstrapAcquisition(acquisition, ownerId, requestCid);
-      if (typeof ownerId !== 'string' || typeof requestCid !== 'string') {
-        fail('InferOriginalMetadataAcquisitionUnavailable');
-      }
-      const handle = await observeOriginalModelBinding(acquisition, ownerId, requestCid);
-      selectOriginalInferStoreBootstrapAcquisition(acquisition, ownerId, requestCid);
-      return handle;
-    },
-    async originalModelStorageBindingEvidence(handle: unknown) {
-      if (originalModelBinding === undefined || handle !== originalModelBinding.handle) {
-        fail('ForeignOriginalModelStorageBinding');
-      }
-      // This checks the actual selected Store after its admission await.
-      // Nominal origin is required first; value equality is only a fence.
-      await observeOriginalModelBinding();
-      return originalModelBinding.evidence;
-    },
-    async originalModelStorageBindingEvidenceSelected(handle: unknown, ownerId: string, requestCid: string, acquisition: unknown) {
-      // Re-observe only this already-issued nominal binding using the same
-      // parked original's Store opening envelope. This is not the initial
-      // pre-park installation observation and cannot issue a new binding.
-      selectOriginalInferStoreBootstrapAcquisition(acquisition, ownerId, requestCid);
-      if (originalModelBinding === undefined || handle !== originalModelBinding.handle) {
-        fail('ForeignOriginalModelStorageBinding');
-      }
-      await observeOriginalModelBinding(acquisition, ownerId, requestCid);
-      selectOriginalInferStoreBootstrapAcquisition(acquisition, ownerId, requestCid);
-      return originalModelBinding.evidence;
-    },
-
     // The exact reference and holding of one evidence item of a continuation.
     reference,
 
@@ -483,15 +401,9 @@ export function openContinuationEvidence({stateDirectory, key, keyId,
     // semantic CIDs in order. The ledger names every holding before the
     // Store commits it, so a crash never leaves unowned evidence.
     async hold(prepareAttemptId: string, requestCid: string, items: readonly EvidenceInput[]) {
-      const entries = items.map(({name, wire, artifactCid}) => {
-        if (artifactCid !== undefined &&
-            (name !== 'review_projection' ||
-             !/^sha256:[0-9a-f]{64}$/u.test(artifactCid))) {
-          fail('InvalidContinuationEvidence');
-        }
-        return {...reference(prepareAttemptId, name, wire), state: 'held' as const,
-          ...(artifactCid === undefined ? {} : {artifact_cid: artifactCid})};
-      });
+      const entries = items.map(({name, wire}) => ({
+        ...reference(prepareAttemptId, name, wire), state: 'held' as const,
+      }));
       const ledger = await readLedger(prepareAttemptId) ?? {
         version: LEDGER_VERSION, prepare_attempt_id: prepareAttemptId,
         request_cid: requestCid, key_id: keyId, holdings: []};
@@ -502,7 +414,6 @@ export function openContinuationEvidence({stateDirectory, key, keyId,
           item.holding_cid === entry.holding_cid);
         if (existing === undefined) ledger.holdings.push(entry);
         else if (existing.state !== 'held') fail('ContinuationEvidenceRetired');
-        else if (existing.artifact_cid !== entry.artifact_cid) fail('PrivateEvidenceConflict');
       }
       await writeLedger(ledger);
       await withStore(async store => {

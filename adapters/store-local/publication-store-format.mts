@@ -113,63 +113,16 @@ export async function createStoreContract(root: string, storeContractPath: strin
   return createdStore;
 }
 
-type ModelEvidenceFields = Readonly<{identity: string; wire: string}>;
-type ModelStorageBindingHandle<Evidence extends ModelEvidenceFields> = Readonly<{
-  kind: 'model-original-storage-binding'; identity: Evidence['identity']; wire: Evidence['wire'];
-}>;
 type InstallationStorageBinding = Readonly<{
   handle: Readonly<{kind: 'installation-publication-storage-binding'}>;
   evidence: Readonly<{storeContractWire: string; storeAuthorityCid: string; keyGenerationCid: string;
     privateNamespace: 'publication-private'}>;
 }>;
-type ModelEvidenceIssuer<Evidence extends ModelEvidenceFields> = Readonly<{
-  sealRunEvidence(name: 'model_original_storage_binding', wire: string,
-    limits: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>): Evidence;
-}>;
-
-export function createOriginalStoreStorageBindings<Evidence extends ModelEvidenceFields>(
+export function createOriginalStoreStorageBindings(
   configuration: Readonly<{storeAuthorityCid: string; directory: string}>,
-  storeContractPath: string, storeContractBytes: Buffer, contractControl: ModelEvidenceIssuer<Evidence>,
+  storeContractPath: string, storeContractBytes: Buffer,
   active: () => unknown, privateEvidenceKey: () => Uint8Array,
 ) {
-  // One bounded semantic view per actual Store admission. The escaped handle
-  // carries no key/path and must be presented to this same live Store owner.
-  let originalModelStorageBinding: Readonly<{evidence: Evidence; handle: ModelStorageBindingHandle<Evidence>}> | undefined;
-  // This existing Store's original binding readers stay owned during read and
-  // failed-close cleanup. Count/callback/error/control holding is not a new
-  // physical byte allowance, and must be included in the installed envelope.
-  let originalModelStorageBindingReaders = 0;
-  const observeOriginalModelStorageBinding = async () => {
-    active();
-    if (originalModelStorageBindingReaders !== 0) {
-      fail('PublicationStoreCleanupPending');
-    }
-    originalModelStorageBindingReaders++;
-    const bytes = await readBounded(storeContractPath, 256, () => {
-      originalModelStorageBindingReaders--;
-    });
-    const current: unknown = JSON.parse(bytes as unknown as string);
-    active();
-    if (!exactKeys(current, ['version', 'isolation', 'store_authority_cid']) ||
-        !Buffer.from(JSON.stringify(current), 'utf8').equals(storeContractBytes)) {
-      fail('PublicationStoreAuthorityMismatch');
-    }
-    if (originalModelStorageBinding === undefined) {
-      const evidence = contractControl.sealRunEvidence('model_original_storage_binding',
-        JSON.stringify({version: 'actql-model-original-storage-binding/0.1',
-          store_contract_wire: storeContractBytes.toString('utf8'),
-          store_contract_cid: `sha256:${createHash('sha256').update(storeContractBytes).digest('hex')}`,
-          store_authority_cid: configuration.storeAuthorityCid,
-          key_generation_cid: `sha256:${createHash('sha256').update(privateEvidenceKey()).digest('hex')}`,
-          private_namespace: 'local-continuation-private'}),
-        {maxWireBytes: 2048, maxNodes: 32, maxDepth: 2});
-      originalModelStorageBinding = {evidence, handle: Object.freeze({
-        kind: 'model-original-storage-binding', identity: evidence.identity,
-        wire: evidence.wire})};
-    }
-    return originalModelStorageBinding.handle;
-  };
-
   // Read-only original Store observation for the separate installation
   // publication Owner. This is not Model RunEvidence or a semantic issuer.
   // A caller must fund the read/hash/control overlap and independently admit
@@ -212,16 +165,6 @@ export function createOriginalStoreStorageBindings<Evidence extends ModelEvidenc
       }
       return originalInstallationPublicationStorageBinding.evidence;
     },
-    observeOriginalModelStorageBinding,
-    originalModelStorageBindingEvidence(handle: unknown) {
-      active();
-      if (originalModelStorageBinding === undefined ||
-          handle !== originalModelStorageBinding.handle) {
-        fail('ForeignOriginalModelStorageBinding');
-      }
-      return originalModelStorageBinding.evidence;
-    },
-    get modelStorageBindingReaders() { return originalModelStorageBindingReaders; },
     get installationPublicationStorageBindingReaders() { return originalInstallationPublicationStorageBindingReaders; },
     clearInstallationPublicationStorageBinding() { originalInstallationPublicationStorageBinding = undefined; },
   };

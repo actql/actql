@@ -49,7 +49,7 @@ export function createPublicationStoreInterface<Contract extends PublicationCont
   writeState: CapacityState,
   trustedClock: Readonly<{clockObservationsPending: number}>,
   storageBindings: Pick<ReturnType<typeof createOriginalStoreStorageBindings>,
-    'modelStorageBindingReaders' | 'installationPublicationStorageBindingReaders' | 'clearInstallationPublicationStorageBinding'>,
+    'installationPublicationStorageBindingReaders' | 'clearInstallationPublicationStorageBinding'>,
   ownership: Readonly<{release(): unknown}>,
   {physicalRemovalOriginals, physicalRemovalAcquisitions, preparedObjects, preparedSchemas, reclaimableCustodies,
     pendingResultDeletions, pendingMetadataDeletions, pendingUncommittedMetadataCleanups, pendingPhysicalHoldingDeletions,
@@ -119,7 +119,6 @@ export function createPublicationStoreInterface<Contract extends PublicationCont
               physicalHoldingDeletions: pendingPhysicalHoldingDeletions.size,
               resultReaders: activeResultReaders.size,
               physicalHoldingReaders: activePhysicalHoldingReaders.size,
-              modelStorageBindingReaders: storageBindings.modelStorageBindingReaders,
               installationPublicationStorageBindingReaders: storageBindings.installationPublicationStorageBindingReaders,
               semanticReaders: activeSemanticReaders.size,
               physicalRecordWriters: activePhysicalRecordWriters.size,
@@ -148,7 +147,6 @@ export function createPublicationStoreInterface<Contract extends PublicationCont
             pendingPhysicalHoldingDeletions.size !== 0 ||
             activeResultReaders.size !== 0 ||
             activePhysicalHoldingReaders.size !== 0 ||
-            storageBindings.modelStorageBindingReaders !== 0 ||
             storageBindings.installationPublicationStorageBindingReaders !== 0) {
           throw cleanupPendingFailure();
         }

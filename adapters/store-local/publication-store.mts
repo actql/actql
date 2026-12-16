@@ -86,7 +86,6 @@ type ContractControl = Parameters<typeof createPublicationContractStore<Publicat
   Parameters<typeof createPublicationTrustedClock>[2] &
   Parameters<typeof createPublicationEvidence<PublicationContract>>[1] &
   Parameters<typeof createPublicationIndexCommit<PublicationContract, Removal>>[2] &
-  Parameters<typeof createOriginalStoreStorageBindings>[3] &
   Readonly<{readIssuedDeliveryAttempt?: Parameters<typeof createDeliveryAttemptStore<PublicationContract>>[4];
     publicationCapacityFits?: PublicationCapacityFits}>;
 
@@ -693,7 +692,7 @@ async function openOriginalLocalPublicationStore(
   });
 
   const storageBindings = createOriginalStoreStorageBindings(
-    configuration, storeContractPath, storeContractBytes, contractControl, active, privateEvidenceKey,
+    configuration, storeContractPath, storeContractBytes, active, privateEvidenceKey,
   );
 
   // Qualification follows Store startup, before this Store can reach
@@ -713,8 +712,6 @@ async function openOriginalLocalPublicationStore(
     storeAuthorityCid: configuration.storeAuthorityCid,
     observeOriginalInstallationPublicationStorageBinding: storageBindings.observeOriginalInstallationPublicationStorageBinding,
     originalInstallationPublicationStorageBindingEvidence: storageBindings.originalInstallationPublicationStorageBindingEvidence,
-    observeOriginalModelStorageBinding: storageBindings.observeOriginalModelStorageBinding,
-    originalModelStorageBindingEvidence: storageBindings.originalModelStorageBindingEvidence,
     createObjectWriter,
     createPreparedObjectWriter,
     commitPhysicalHolding,
