@@ -494,6 +494,14 @@ pub fn Root::acquire_lock_with_custody(
 }
 
 ///|
+pub fn Root::acquire_available_lock_with_custody(
+  self : Root,
+  name : String,
+) -> Result[Lock?, NativeLockOpenFailure] {
+  self.acquire_lock_with_custody(name).map(lock => Some(lock))
+}
+
+///|
 /// Cooperating cross-Host file writer lock: exclusive creation of the named
 /// marker, followed only by acknowledged FD close and original-inode unlink.
 /// An existing name refuses without acquiring or deleting it. Every partially

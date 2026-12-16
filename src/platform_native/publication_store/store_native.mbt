@@ -1,7 +1,7 @@
 ///|
 struct Store {
   root : @filesystem.Root
-  lock : @filesystem.Lock
+  lock : @filesystem.Lock?
   database : @sqlite.Database
   operation_original : @sqlite.NativeStoreOperationOriginal?
   mut operation_body_active : Bool
@@ -720,7 +720,7 @@ pub fn open_original_local_store_with_custody(
             operation_original=Some(original),
             operation_return_pending=true,
             root=Some(store.root),
-            lock=Some(store.lock),
+            lock=store.lock,
             database=if store.borrowed_journal_root is None {
               Some(store.database)
             } else {
@@ -1416,14 +1416,21 @@ fn open_store_owned_with_custody(
   let lock = match entrance {
     Some(admitted) =>
       match admitted.take(root, root_path, root_ownership) {
-        Ok(lock) => lock
+        Ok(lock) => Some(lock)
         Err(issue) =>
           return Err(
             CleanupRequired(store_open_failure(issue, root=Some(root))),
           )
       }
-    None =>
-      match root.acquire_lock_with_custody(publication_store_lock_name) {
+    None => {
+      let acquired = if combined {
+        root.acquire_available_lock_with_custody(publication_store_lock_name)
+      } else {
+        root
+        .acquire_lock_with_custody(publication_store_lock_name)
+        .map(lock => Some(lock))
+      }
+      match acquired {
         Ok(value) => value
         Err(failure) =>
           return Err(
@@ -1436,6 +1443,7 @@ fn open_store_owned_with_custody(
             ),
           )
       }
+    }
   }
   let format = if combined {
     require_combined_publication_layout(root, root_path)
@@ -1446,9 +1454,7 @@ fn open_store_owned_with_custody(
     Ok(_) => ()
     Err(issue) =>
       return Err(
-        CleanupRequired(
-          store_open_failure(issue, root=Some(root), lock=Some(lock)),
-        ),
+        CleanupRequired(store_open_failure(issue, root=Some(root), lock~)),
       )
   }
   let journal_name = if combined {
@@ -1483,7 +1489,7 @@ fn open_store_owned_with_custody(
               store_open_failure(
                 Database(failure.issue()),
                 root=Some(root),
-                lock=Some(lock),
+                lock~,
                 failed_database=Some(failure),
               ),
             ),
@@ -1510,7 +1516,7 @@ fn open_store_owned_with_custody(
           store_open_failure(
             issue,
             root=Some(root),
-            lock=Some(lock),
+            lock~,
             database=owned_database,
           ),
         ),
@@ -1523,7 +1529,7 @@ fn open_store_owned_with_custody(
         store_open_failure(
           StateCollision,
           root=Some(root),
-          lock=Some(lock),
+          lock~,
           database=owned_database,
         ),
       ),
@@ -1537,11 +1543,7 @@ fn open_store_owned_with_custody(
       Err(issue) =>
         return Err(
           CleanupRequired(
-            store_open_failure(
-              Database(issue),
-              root=Some(root),
-              lock=Some(lock),
-            ),
+            store_open_failure(Database(issue), root=Some(root), lock~),
           ),
         )
     }
@@ -6823,9 +6825,11 @@ fn Store::close_in_scope(
       Err(issue) => return Err(Database(issue))
     }
   }
-  match self.lock.close_checked() {
-    Ok(_) => ()
-    Err(issue) => return Err(Filesystem(issue))
+  if self.lock is Some(lock) {
+    match lock.close_checked() {
+      Ok(_) => ()
+      Err(issue) => return Err(Filesystem(issue))
+    }
   }
   match self.root.close() {
     Ok(_) => ()

@@ -35,6 +35,7 @@ pub fn read_effective_account_name(Int32, (Bytes) -> Int32) -> String?
 pub(all) struct LocalFilesystemPrimitives {
   real_path : (String) -> Result[String, NativeFilesystemIssue]
   open_read : (String) -> Result[Int32, NativeFilesystemIssue]
+  open_advisory_lock : ((String, Bool, Bool) -> Result[Int32, NativeFilesystemIssue])?
   descriptor_info : (Int32) -> Result[@physical_operations.FileInformation, NativeFilesystemIssue]
   name_info : (String) -> Result[@physical_operations.FileInformation?, NativeFilesystemIssue]
   sync : (Int32) -> Result[Unit, NativeFilesystemIssue]
@@ -48,6 +49,7 @@ pub(all) struct LocalFilesystemPrimitives {
   mkdir : (String, UInt32) -> Result[Unit, NativeFilesystemIssue]
   rmdir : (String) -> Result[Bool, NativeFilesystemIssue]
   effective_user : UInt32
+  read_effective_account : (Bytes) -> Int32
 }
 
 type Lock
@@ -157,6 +159,7 @@ pub fn Reader::finish(Self) -> Result[Unit, NativeFilesystemIssue]
 pub fn Reader::next(Self, Int32) -> Result[NativeFileChunk, NativeFilesystemIssue]
 
 type Root
+pub fn Root::acquire_available_lock_with_custody(Self, String) -> Result[Lock?, NativeLockOpenFailure]
 pub fn Root::acquire_exclusive_lock_with_custody(Self, String) -> Result[Lock, NativeLockOpenFailure]
 pub fn Root::acquire_lock(Self, String) -> Result[Lock, NativeFilesystemIssue]
 pub fn Root::acquire_lock_with_custody(Self, String) -> Result[Lock, NativeLockOpenFailure]

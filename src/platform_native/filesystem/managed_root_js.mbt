@@ -5,10 +5,10 @@
 pub(all) struct LocalFilesystemPrimitives {
   real_path : (String) -> Result[String, NativeFilesystemIssue]
   open_read : (String) -> Result[Int32, NativeFilesystemIssue]
-  open_advisory_lock : (String, Bool, Bool) -> Result[
+  open_advisory_lock : ((String, Bool, Bool) -> Result[
     Int32,
     NativeFilesystemIssue,
-  ]
+  ])?
   descriptor_info : (Int32) -> Result[
     @physical_operations.FileInformation,
     NativeFilesystemIssue,

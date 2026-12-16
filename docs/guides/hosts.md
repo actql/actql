@@ -89,9 +89,12 @@ Host manages.
 - Retention is a Host setting. Runs and their evidence are kept for the
   configured period; nothing is kept forever by default.
 
-A local state directory has one owning Host at a time. Its exclusion remains
-held until the owning Journal and Store acknowledge close. Await that Local
-client's close before reopening with a compatible Host and configuration.
+A local state directory has one owning Host at a time. Native and macOS Node
+hold process locks until the owning Journal and Store acknowledge close.
+With Node on Linux, the application must give one process exclusive use of the
+directory. Concurrent writes to the same directory are unsupported there.
+Await the Local client's close before reopening with a compatible Host and
+configuration.
 Leases and fencing protect ownership; they do not make a second embedded
 Host or CLI process a client of the first one.
 

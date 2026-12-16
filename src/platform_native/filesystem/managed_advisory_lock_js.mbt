@@ -51,7 +51,10 @@ pub fn Root::lock_original_directory(
     return Err(Lock("Host directory lock already attempted"))
   }
   self.directory_lock_attempted = true
-  match (self.primitives.open_advisory_lock)(self.path, true, shared) {
+  guard self.primitives.open_advisory_lock is Some(open_lock) else {
+    return Ok(())
+  }
+  match open_lock(self.path, true, shared) {
     Err(issue) => Err(issue)
     Ok(descriptor) => {
       self.directory_lock = Some(self.owned_advisory_lock(descriptor))
@@ -89,7 +92,10 @@ pub fn Root::acquire_lock_with_custody(
     Ok(path) => path
     Err(issue) => return Err(managed_lock_open_failure(issue, None))
   }
-  match (self.primitives.open_advisory_lock)(path, false, false) {
+  guard self.primitives.open_advisory_lock is Some(open_lock) else {
+    return Err(managed_lock_open_failure(UnsupportedTarget, None))
+  }
+  match open_lock(path, false, false) {
     Err(issue) => Err(managed_lock_open_failure(issue, None))
     Ok(descriptor) => {
       let lock = self.owned_advisory_lock(descriptor)
@@ -112,6 +118,20 @@ pub fn Root::acquire_lock_with_custody(
       }
     }
   }
+}
+
+///|
+pub fn Root::acquire_available_lock_with_custody(
+  self : Root,
+  name : String,
+) -> Result[Lock?, NativeLockOpenFailure] {
+  if self.primitives.open_advisory_lock is None {
+    return self
+      .child_path(name)
+      .map(_ => None)
+      .map_err(issue => managed_lock_open_failure(issue, None))
+  }
+  self.acquire_lock_with_custody(name).map(lock => Some(lock))
 }
 
 ///|
