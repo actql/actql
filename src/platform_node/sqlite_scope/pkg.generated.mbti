@@ -50,6 +50,8 @@ pub fn client_read_node_sqlite_singleton(SqliteDatabase, String, String, Int64, 
 
 pub fn client_read_sqlite_publication_recovery(SqlitePublicationRecoveryRead) -> Int32
 
+pub fn client_retain_sqlite_inspection_file_close(Int32, SqliteInspectionFileClose) -> () -> Unit
+
 // Errors
 
 // Types and methods
@@ -78,6 +80,9 @@ pub type SqliteError
 
 #external
 pub type SqliteExactGuards
+
+#external
+pub type SqliteInspectionFileClose
 
 pub struct SqliteLinkedPageRow {
   key : String
