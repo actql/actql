@@ -419,6 +419,8 @@ pub fn client_infer_retained_input_facts_capacity(@execution_relation.RetainedRe
 
 pub fn client_keyed_local_join_capacity(ClientKeyedJoinPreparation) -> @execution_relation.ExecutionCapacity
 
+pub fn client_local_adaptive_search_limits() -> @physical_strategy_host.SearchLimits
+
 pub fn client_local_content_byte_completion(ClientLocalContentStep) -> @run_publication.ContentByteCompletion?
 
 pub fn client_local_content_generation_input(ClientLocalContentStep) -> (@run_publication_host.ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, @run_publication.ContentByteEncoder)?
@@ -845,6 +847,8 @@ pub fn installed_local_file_store_recipe_capacities(Int32, Int32, Int32, Int32, 
 
 pub fn installed_managed_acquisition_result_publication(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Result[Bool, ClientInstalledManagedRunIssue]
 
+pub fn installed_managed_capture_duckdb_requirements_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Array[@query_planning.QueryRequirement]?
+
 pub fn installed_managed_capture_plan(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
 
 pub fn installed_managed_capture_publication_geometry_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> (@physical_strategy.CheckedDAG, @execution_relation.RetainedRowDecodeLimits, Int32, Int32)?
@@ -1017,7 +1021,7 @@ pub fn installed_update_text_wire_fits(InstalledUpdateTextWireExtents, Int64, In
 
 pub fn installed_whole_source_acquisition(ClientInstalledWholeSourceCapacity) -> @client_row_source_host.RowInputAcquisition
 
-pub fn installed_whole_source_capture_capacity(@sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, @execution_relation.ExecutionCapacity?) -> ClientInstalledWholeSourceCapacity?
+pub fn installed_whole_source_capture_capacity(@sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, @execution_relation.ExecutionCapacity?, listing_report? : Bool) -> ClientInstalledWholeSourceCapacity?
 
 pub fn installed_whole_source_original(ClientInstalledWholeSourceCapacity) -> @sourceview_resolution.SourceAcquisition
 
@@ -1137,7 +1141,7 @@ pub fn portable_model_scope_inventory(ClientInstalledManagedSourceFreePreparatio
 
 pub fn preflight_installed_effect_compute_steps(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @run_publication.RunEvidenceValue, String, Int32) -> Result[String?, ClientInstalledManagedRunIssue]
 
-pub fn prepare_capture_input_query_requirement(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String?, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
+pub fn prepare_capture_input_query_requirement(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, ClientInstalledSequenceContracts, String?, (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
 pub fn prepare_captured_local_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?) -> ClientLocalRequirements?
 
@@ -1305,9 +1309,11 @@ pub fn prepare_installed_original_composed_keyed_host_input_left(ClientInstalled
 
 pub fn prepare_installed_sequence_contracts(String, String, String?, String?) -> Result[ClientInstalledSequenceContracts, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, serialization? : @run_publication_host.ClientSerializationPlanGraph?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
+pub fn prepare_installed_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, serialization? : @run_publication_host.ClientSerializationPlanGraph?, listing_report? : @execution_relation.ExecutionCapacity?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
 pub fn prepare_keyed_captured_local_installed_ledger(@run_publication_host.PreparedClientProgram, ClientInstalledCaptureCapacity, @run_publication_host.ClientKeyedAcquisition, @client_row_source_host.RowKeyedCapacity, Array[Int64], Array[Int64], Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, serialization? : (Int32, Int32, Int64, Int64)?, infer? : (Int32, Int32, Int64, Int64)?, captured_content? : Bool) -> @physical_resources.Ledger?
+
+pub fn prepare_local_query_occurrence_requirement(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, ClientInstalledSequenceContracts, String, String?, String?, duckdb_source_ref? : String?, invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
 pub fn prepare_local_query_requirement(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, duckdb_source_ref? : String?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 

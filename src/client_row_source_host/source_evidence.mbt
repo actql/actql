@@ -187,7 +187,7 @@ pub fn issue_row_input_source_evidence(
   let (schema_cid, capability_cid) = @environment.connector_source_evidence_member_cids(
     preparation.members,
   )
-  @publication.seal_completed_source_observation({
+  let fields : @publication.CompletedSourceObservationBody = {
     input: logical_input,
     source_ref: facts.source_ref,
     source_contract_cid: facts.source_contract_cid,
@@ -199,7 +199,26 @@ pub fn issue_row_input_source_evidence(
     source_view_contract_cid: facts.source_view_contract_cid,
     observed_at,
     snapshot_ref: @publication.run_evidence_value_identity(logical_input),
-  }).map_err(issue => SourceEvidence(Evidence(issue)))
+  }
+  if row_run_listing_reports(capture.run) is Some(reports) {
+    guard capture.run.physical is Some(physical) &&
+      row_listing_encoding_reservation_live(physical) &&
+      reports.scan is Some(scan) &&
+      reports.rows is Some(rows) &&
+      @execution.captured_row_count(scan) == rows.length() &&
+      @execution.supplied_relation_read_row_count(observation.read) ==
+      rows.length() else {
+      return Err(SourceEvidence(ObservationMismatch))
+    }
+    return @publication.seal_completed_file_listing_observation(
+      fields,
+      rows.length(),
+      rows,
+    ).map_err(issue => SourceEvidence(Evidence(issue)))
+  }
+  @publication.seal_completed_source_observation(fields).map_err(issue => {
+    SourceEvidence(Evidence(issue))
+  })
 }
 
 ///|

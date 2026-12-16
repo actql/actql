@@ -112,11 +112,13 @@ fn native_issuer_fixture(
   ceiling~ : Int32 = 100,
   filter~ : String = "id > $minimum",
   supplied~ : String = "{\"minimum\":1}",
+  catalog~ : @environment.SourceRequestContracts? = None,
 ) -> NativeIssuerFixture raise {
   let (registry, requirement, prepared) = native_candidate_fixture(
     ceiling~,
     filter~,
     supplied~,
+    catalog~,
   )
   let candidate = @duckdb_query.duckdb_native_candidate(
     @connector.capability_registration_at(registry, 0).unwrap(),

@@ -283,6 +283,14 @@ pub fn execute_next_native_standard_strategy_task(
     run.stop_dispatch()
     return Err(InvalidSelection)
   }
+  match @duckdb_standard_host.record_dispatch_selection(task) {
+    Ok(_) => ()
+    Err(issue) => {
+      run.accepting = false
+      run.stop_dispatch()
+      return Err(Dispatch(issue))
+    }
+  }
   let phase = SelectedTaskExecution(task_index)
   run.observe_phase_event(Begin(phase))
   let executed = execute_selected_native_standard_strategy_task(

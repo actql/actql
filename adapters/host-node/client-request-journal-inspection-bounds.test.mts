@@ -75,6 +75,42 @@ test('invalid inspection-work ceilings refuse before creating a journal', async 
   scratch.passed();
 });
 
+test('an ordinary directory scan reads one lookahead and retains UTF-16 lexical name order', async () => {
+  const {directory, scratch} = await fixture();
+  const names = ['b', String.fromCodePoint(0xe000), String.fromCodePoint(0x10000), 'aa'];
+  for (const name of names) await writeFile(join(directory, name), '');
+  const originalOpen = fs.opendirSync;
+  let reads = 0, closes = 0;
+  fs.opendirSync = function (path, options) {
+    const original = Reflect.apply(originalOpen, fs, [path, options]) as fs.Dir;
+    const read = original.readSync, close = original.closeSync;
+    original.readSync = function () {
+      reads++;
+      return Reflect.apply(read, this, []);
+    };
+    original.closeSync = function () {
+      closes++;
+      return Reflect.apply(close, this, []);
+    };
+    return original;
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(journalDirectoryEntries(directory, names.length, undefined), names.sort());
+    assert.equal(reads, names.length + 1);
+    assert.equal(closes, 1);
+    reads = 0;
+    assert.throws(() => journalDirectoryEntries(directory, names.length - 1, undefined),
+      {code: 'ClientRequestJournalInspectionUnavailable'});
+    assert.equal(reads, names.length);
+    assert.equal(closes, 2);
+  } finally {
+    fs.opendirSync = originalOpen;
+    syncBuiltinESMExports();
+  }
+  scratch.passed();
+});
+
 for(const mode of['false','throw'])test('real Dir '+mode+' close retains the same original callback and refuses handoff',async()=>{
   const {directory, file, scratch} = await fixture();
   openCombinedSqliteTestJournal(file, policy).close();

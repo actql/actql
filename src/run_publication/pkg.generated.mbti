@@ -16,6 +16,12 @@ import {
 // Values
 pub const COMMITTED_RESULT_RECORD_NAMESPACE : String = "committed_result"
 
+pub const COMPLETED_SOURCE_EVIDENCE_MAX_BYTES : Int32 = 65536
+
+pub const COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH : Int32 = 16
+
+pub const COMPLETED_SOURCE_EVIDENCE_MAX_NODES : Int32 = 512
+
 pub const PUBLICATION_STORE_CONTRACT_NAMESPACE : String = "publication_contract"
 
 pub const PUBLICATION_STORE_CONTRACT_POINTER_BYTES : Int32 = 71
@@ -66,7 +72,7 @@ pub fn admit_checked_run_publication(RunEvidenceValue, RunEvidenceValue, RunEvid
 
 pub fn admit_completed_source_input_logical(RunEvidenceValue, String, String, String, String, Int32, Int32, Int32) -> Result[String, SourceInputLogicalIssue]
 
-pub fn admit_completed_source_observation_binding(RunEvidenceValue, RunEvidenceValue, String, String, String, String, Int32, Int32, Int32) -> Result[String, SourceInputObservationIssue]
+pub fn admit_completed_source_observation_binding(RunEvidenceValue, RunEvidenceValue, String, String, String, String, Int32, Int32, Int32, input_order_limits? : (Int32, Int32, Int32)) -> Result[String, SourceInputObservationIssue]
 
 pub fn admit_effect_apply_receipt_for_member(EffectPreviewIdentity, Int32, String, Int32, Int32, Int32) -> Result[PublicationContract, EffectApplyReceiptBindingIssue]
 
@@ -155,6 +161,8 @@ pub fn admit_saved_effect_file_operation_receipt(String, Bytes, Int32, Int32, In
 pub fn admit_source_effect_dependency_body(String, String, Int32, Int32, Int32) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
 pub fn admit_stored_publication_contract(String, String, String, Int32, Int32, Int32) -> Result[PublicationContract?, PublicationContractIssue]
+
+pub fn advance_completed_file_listing_report_bytes(Int32, CompletedFileListingReportRow) -> Result[Int32, RunEvidenceValueIssue]
 
 pub fn advance_content_byte_pieces(ContentByteEncoder, Int32, (Bytes) -> Unit) -> (Result[Bool, ContentSerializationIssue], Int32)
 
@@ -1675,6 +1683,8 @@ pub fn start_effect_free_run_evidence_check_retained(CapturedRunIssuancePreparat
 pub fn start_effectful_captured_run(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], Array[CapturedEffectSourceArtifact], Array[CapturedLocalEffectSourceEvidence], Array[PendingSourceStateAdvance], RunEvidenceValue, Array[RunEvidenceValue], EffectPreviewIdentity, Array[(String, String)], Int32, Int32, Int32, Int32, dependency_inventory? : CapturedEffectDependencyInventory?, content_generations? : Array[BoundContentGeneration]) -> CapturedRunIssuancePreparation
 
 pub fn start_original_effect_free_captured_run(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], Array[PendingSourceStateAdvance], RunEvidenceValue, Array[RunEvidenceValue], Int32, Int32, Int32, Int32, content_generations? : Array[BoundContentGeneration]) -> CapturedRunIssuancePreparation
+
+pub fn start_owned_effect_free_publication_commit_check(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int32, Int32, Int32, Int32) -> PublicationCommitPreparation
 
 pub fn start_planned_captured_run(CapturedRunConstructionPlan) -> CapturedRunIssuancePreparation?
 

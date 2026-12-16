@@ -1025,7 +1025,13 @@ jobs:
         run: node --test adapters/host-common/sqlite-format-inspection.test.mjs adapters/host-node/ordinary-host-journal.test.mjs
       - name: Test bounded Journal preparation and execution
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
-        run: node --test adapters/host-node/client-request-journal-sql-bounds.test.mjs adapters/host-node/client-request-journal-execution-bounds.test.mjs adapters/host-node/client-request-journal-wal-bounds.test.mjs adapters/host-node/combined-journal-database-bounds.test.mjs
+        run: >-
+          node --test
+          adapters/host-node/client-request-journal-inspection-bounds.test.mjs
+          adapters/host-node/client-request-journal-sql-bounds.test.mjs
+          adapters/host-node/client-request-journal-execution-bounds.test.mjs
+          adapters/host-node/client-request-journal-wal-bounds.test.mjs
+          adapters/host-node/combined-journal-database-bounds.test.mjs
       - name: Test durable Checkpoint journal and resumed dispatch admission
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: npm run check:checkpoint-runtime
@@ -1537,6 +1543,12 @@ jobs:
           TMPDIR: ${{ github.workspace }}/_build
           ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'
         run: node --test scripts/fixtures/external-rest/adaptive-source-public.test.mjs
+      - name: Test installed GCS listings through the public Host
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+          ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'
+        run: node --test --test-name-pattern=LIST_FILES adapters/connectors/gcs/test/gcs-installed-source.test.mjs
       - name: Test retained Effect target read approvals
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:

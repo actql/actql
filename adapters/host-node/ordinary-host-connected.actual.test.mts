@@ -89,8 +89,17 @@ test('ordinary actual Host verifies combined Result bytes and commits their shar
       if (!isDeepStrictEqual(rows, previous)) {
         using observer = new DatabaseSync(path, {readOnly: true});
         assert.deepEqual(publicationRows(observer), previous, 'an independent connection sees only committed publications');
+        const sealed = payloadReservations(this);
+        assert.equal(sealed.length, rows.filter(row => row.namespace === 'committed_result').length);
+        for (const item of sealed) {
+          assert.equal(item.reserved_objects, 1);
+          assert.equal(typeof item.sealed_bytes, 'number');
+          assert.ok(Number(item.sealed_bytes) > 0);
+          assert.equal(item.reserved_bytes, item.sealed_bytes, 'the sealed payload remains funded while the publication is private');
+        }
         const result = exec.call(this, sql);
         assert.deepEqual(publicationRows(observer), rows, 'the whole publication becomes visible at commit');
+        assert.deepEqual(payloadReservations(observer), sealed, 'the committed Result retains the exact sealed reservation');
         commits.push(rows);
         previous = rows;
         return result;
@@ -186,10 +195,18 @@ test('ordinary actual Host verifies combined Result bytes and commits their shar
         assert.equal(state.result_available, false);
         assert.equal(commits.length, 2);
         assertOriginalSchemaWrite();
+        using observer = new DatabaseSync(path, {readOnly: true});
+        assert.deepEqual(publicationRows(observer), both);
       } finally {refuseHead = undefined;}
     });
 
     await client.close();
+    {
+      using observer = new DatabaseSync(path, {readOnly: true});
+      const originalKeys = new Set(retainedPayloads.map(item => item.reservation_key));
+      assert.deepEqual(payloadReservations(observer).filter(item => originalKeys.has(item.reservation_key)),
+        retainedPayloads, 'closing leaves both committed originals funded');
+    }
     await assert.rejects(run.result('answer').describe(), {code: 'ClientClosed'});
     client = undefined;
     for (const name of await readdir(root, {recursive: true})) {
@@ -199,8 +216,11 @@ test('ordinary actual Host verifies combined Result bytes and commits their shar
 
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
     const db = new DatabaseSync(path, {readOnly: true});
-    try {assert.deepEqual(publicationRows(db), both);}
-    finally {db.close();}
+    try {
+      assert.deepEqual(publicationRows(db), both);
+      assert.deepEqual(payloadReservations(db), retainedPayloads,
+        'startup returns the refused reservation before another publication can be admitted');
+    } finally {db.close();}
     const missing = {...run.ref, runDefinitionCid: 'sha256:' + 'f'.repeat(64)};
     await assert.rejects(client.attach(missing), {code: 'ClientRunAttachDenied'});
     const attached = await client.attach(run.ref);

@@ -14,6 +14,7 @@ struct ClientNodeModelEvidenceFiles {
   journal : @node_journal.Journal
   mut state : ModelEvidenceFileStoreState
   mut recovery_directory : NodeModelEvidenceDirectory?
+  mut original_file_close : (() -> Unit)?
 }
 
 ///|
@@ -341,6 +342,52 @@ fn ClientNodeModelEvidenceFiles::discard_unpublished(
 }
 
 ///|
+extern "js" fn node_model_evidence_original_close_port() -> @node_sqlite.SqliteInspectionFileClose = "() => process.getBuiltinModule('node:fs').closeSync"
+
+///|
+fn ClientNodeModelEvidenceFiles::close_original_file(self : Self) -> Bool {
+  guard self.original_file_close is Some(close) else { return true }
+  if @node_journal.attempt(close) is Ok(_) {
+    self.original_file_close = None
+    true
+  } else {
+    false
+  }
+}
+
+///|
+fn[T] ClientNodeModelEvidenceFiles::with_file(
+  self : Self,
+  open : () -> Int32,
+  operate : (Int32) -> T,
+) -> Result[T, @node_journal.HostError] {
+  if self.layout is PublicationEvidenceFiles {
+    return @node_journal.attempt(() => {
+      let fd = open()
+      defer node_content_close(fd)
+      operate(fd)
+    })
+  }
+  let pending = node_publication_coded_error("PublicationStoreCleanupPending")
+  guard self.original_file_close is None else { return Err(pending) }
+  // Capture the close method before opening the descriptor. After a close
+  // with no acknowledgement the retained operation must never reissue the
+  // syscall on a descriptor number another operation could have reused.
+  let port = node_model_evidence_original_close_port()
+  @node_journal.attempt(open).bind(fd => {
+    self.original_file_close = Some(
+      @node_sqlite.client_retain_sqlite_inspection_file_close(fd, port),
+    )
+    let result = @node_journal.attempt(() => operate(fd))
+    if self.close_original_file() {
+      result
+    } else {
+      Err(pending)
+    }
+  })
+}
+
+///|
 fn ClientNodeModelEvidenceFiles::read(
   self : Self,
   key : String,
@@ -351,11 +398,12 @@ fn ClientNodeModelEvidenceFiles::read(
   guard self.layout.file_name(key) is Some(name) else {
     return Err(unavailable)
   }
-  @node_journal.attempt(() => {
-    let fd = node_open_model_evidence_file(node_content_path(self.root, name))
-    defer node_content_close(fd)
-    read_model_evidence_file_exact(fd, reference.bytes, unavailable)
-  }).bind(body => {
+  self
+  .with_file(
+    () => node_open_model_evidence_file(node_content_path(self.root, name)),
+    fd => read_model_evidence_file_exact(fd, reference.bytes, unavailable),
+  )
+  .bind(body => {
     if @sha.hex(body) == reference.digest {
       Ok(body)
     } else {
@@ -431,18 +479,22 @@ fn NodeModelEvidenceFilesWrite::stage(
   }
   let directory = self.files.pending()
   let staged = node_content_path(directory, name)
-  @node_journal.attempt(() => {
-    self.files.ensure_directories()
-    let fd = node_content_open(staged, "wx", 0o600)
-    self.pending.push(name)
-    defer node_content_close(fd)
-    sync_model_evidence_file(fd, body, node_model_evidence_file_failure())
-    let reference : NodeModelEvidenceFileReference = {
-      bytes: body.length(),
-      digest: @sha.hex(body),
-    }
-    reference.encode()
-  })
+  self.files.with_file(
+    () => {
+      self.files.ensure_directories()
+      let fd = node_content_open(staged, "wx", 0o600)
+      self.pending.push(name)
+      fd
+    },
+    fd => {
+      sync_model_evidence_file(fd, body, node_model_evidence_file_failure())
+      let reference : NodeModelEvidenceFileReference = {
+        bytes: body.length(),
+        digest: @sha.hex(body),
+      }
+      reference.encode()
+    },
+  )
 }
 
 ///|
@@ -478,9 +530,7 @@ fn NodeModelEvidenceFilesWrite::stage_removal(
   let directory = self.files.pending()
   let selected = node_content_path(self.files.root, name)
   let pending = node_content_path(directory, name)
-  @node_journal.attempt(() => {
-    let fd = node_open_model_evidence_file(selected)
-    defer node_content_close(fd)
+  self.files.with_file(() => node_open_model_evidence_file(selected), fd => {
     let original = node_content_file_mark(fd)
     let body = read_model_evidence_file_exact(fd, reference.bytes, unavailable)
     if @sha.hex(body) != reference.digest {
@@ -502,7 +552,7 @@ fn NodeModelEvidenceFilesWrite::finish(
   self : Self,
   disposition : ModelEvidenceWriteDisposition,
 ) -> Unit {
-  if self.pending.is_empty() {
+  if self.pending.is_empty() || self.files.original_file_close is Some(_) {
     return
   }
   let directory = self.files.pending()
@@ -665,6 +715,7 @@ fn model_evidence_files(
     journal,
     state: EvidenceFilesUninitialized,
     recovery_directory: None,
+    original_file_close: None,
   }
 }
 
@@ -705,7 +756,7 @@ pub fn client_prepare_node_original_model_recovery_files(
 fn ClientNodeModelEvidenceFiles::require_recovery_directory_closed(
   self : Self,
 ) -> Unit {
-  if self.recovery_directory is Some(_) {
+  if self.recovery_directory is Some(_) || self.original_file_close is Some(_) {
     @node_journal.abort_write(
       node_publication_coded_error("PublicationStoreCleanupPending"),
     )
@@ -725,6 +776,7 @@ pub fn client_check_node_original_model_recovery_directory(
 pub fn client_close_node_original_model_recovery_directory(
   files : ClientNodeModelEvidenceFiles,
 ) -> Bool {
+  guard files.close_original_file() else { return false }
   match files.recovery_directory {
     None => true
     Some(directory) =>

@@ -21,6 +21,7 @@ import {createModelRawCaptureStorePort, createModelRawTransportPersistence,
   from './infer-raw-capture.mjs';
 import {rawCaptureStoreFixture} from './infer-raw-capture.fixture.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 import {createInferIoNotification, claimInferIoNotification} from './infer-io-notification.mjs';
 
@@ -115,6 +116,7 @@ async function joinedFixture(t, {bytes = Buffer.from(wire), storeFault = {},
   // neither a public Run nor original Ledger/complete-answer acceptance.
   let decodeSaved;
   const moon = {...f.moon,
+    clientProgramOwnNodeModelRawResponse,
     clientProgramAdmittedStructuredSdkRouteMatches(...actual) {
       assert.deepEqual(actual,[admission,route.selector,route.modelId,route.apiMode,route.endpoint]);
       return true;

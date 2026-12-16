@@ -13,6 +13,56 @@ fn row_listing_original_binding_bytes() -> Int64? {
 }
 
 ///|
+/// Page and row admission already fund their own geometry. Price only the
+/// original reports, simultaneously retained MIME projection and the live
+/// bounded append/normalization workspace.
+pub fn row_listing_report_inventory(
+  rows : Int64,
+  text : Int64,
+  page_text : Int64,
+) -> @execution.ExecutionCapacity? {
+  if rows < 0L ||
+    rows > 2147483647L ||
+    text < 0L ||
+    text > 2147483647L ||
+    page_text < 0L ||
+    page_text > 2147483647L {
+    return None
+  }
+  // Each report owns its record, slots and a Resource CID (71 UTF-16 units).
+  guard @execution.preparation_representation_cost({
+      record_headers: 5L * rows + 5L,
+      reference_slots: 8L * rows + 5L,
+      scalar_words: 4L * rows + 8L,
+      owned_utf16_units: 71L * rows + 2L * text,
+      owned_wire_bytes: 0L,
+    })
+    is Some(retained) else {
+    return None
+  }
+  let operation = @encode.measurement_operation_construction_extent()
+  guard @encode.measuring_writer_construction_extent(0, 1, unordered_depth=0)
+    is Some(writer) &&
+    @execution.preparation_representation_cost({
+      record_headers: 9L +
+      writer.record_headers +
+      operation.collections.record_headers,
+      reference_slots: 20L +
+      writer.reference_slots +
+      operation.collections.reference_slots,
+      scalar_words: 17L +
+      writer.scalar_words +
+      operation.collections.scalar_words,
+      owned_utf16_units: 2L * page_text + operation.owned_utf16_units,
+      owned_wire_bytes: 0L,
+    })
+    is Some(scratch) else {
+    return None
+  }
+  @execution.execution_capacity(retained, retained + scratch)
+}
+
+///|
 // Checked addition of the complete supplementary listing envelope to the
 // existing Source allowance. No value here is an allocation or a byte grant.
 fn row_listing_capacity_sum(

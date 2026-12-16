@@ -40,7 +40,7 @@ test "Sheets bridge accepts only declared scalar columns and exact row fields" {
     ),
   )
   assert_true(
-    sheets_grid_request_json(
+    sheets_grid_request(
       columns.replace(old="number", new="timestamp"),
       7,
       0,
@@ -51,12 +51,14 @@ test "Sheets bridge accepts only declared scalar columns and exact row fields" {
       100,
       12,
       100,
-    ).contains("InvalidSchema"),
+    )
+    is Err(("SheetsContractRefused", Some(detail))) &&
+    detail.contains("InvalidSchema"),
   )
   assert_true(
-    sheets_grid_request_json(columns, 7, 0, 2, 0, 1, 4096, 100, 12, 1).contains(
-      "BudgetExceeded",
-    ),
+    sheets_grid_request(columns, 7, 0, 2, 0, 1, 4096, 100, 12, 1)
+    is Err(("SheetsContractRefused", Some(detail))) &&
+    detail.contains("BudgetExceeded"),
   )
 }
 

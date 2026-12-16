@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
@@ -74,6 +75,7 @@ function runtime(config: Configuration) {
       assert.deepEqual(limits, [4096, 256, 16, 32, 4096, config.rawCaptureSelection.profile]); counts.projections++;
       return {$tag: 1, _0: {_0: body, _1: cid('1'), _2: cid('2'), _3: cid('3'), _4: 'http-fixture'}};
     },
+    clientProgramOwnNodeModelRawResponse,
     clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
     clientProgramModelAsyncPhysicalRequestPlan(r, bytes, tokens, cost, duration, profile, installation, start) {
       assert.equal(r, request); assert.equal(bytes, BigInt(Buffer.byteLength(body)));

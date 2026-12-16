@@ -4,6 +4,7 @@ fn native_candidate_fixture(
   rows~ : Int32 = 2,
   filter~ : String = "id > $minimum",
   supplied~ : String = "{\"minimum\":1}",
+  catalog~ : @environment.SourceRequestContracts? = None,
 ) -> (
   @connector.CapabilityRegistry,
   @planning.QueryRequirement,
@@ -23,6 +24,7 @@ fn native_candidate_fixture(
   let checked = query_checked_program_fixture(
     program_text=Some(program),
     parameter_json=if parameter { supplied } else { "{}" },
+    catalog~,
   )
   let requirement = @planning.prepare_query_requirement(
     @planning.prepare_query_material(
@@ -311,7 +313,7 @@ test "native acquisition checks the canonical comparison operand before selectio
   for digits in ["12345678", "123456789"] {
     let supplied = "{\"minimum\":" + digits + "}"
     for filter in ["id > $minimum", "id > " + digits] {
-      for ceiling in [8, 9] {
+      for ceiling in [8, 9, 24, 25] {
         let (registry, requirement, prepared) = native_candidate_fixture(
           ceiling~,
           filter~,
@@ -333,7 +335,8 @@ test "native acquisition checks the canonical comparison operand before selectio
           100,
         )
         let candidates = [@planning.prepared_acquisition_candidate(broad)]
-        if digits.length() > ceiling {
+        let needs_broad = ceiling < 25
+        if needs_broad {
           assert_true(native is Err(Unsupported(RootGuard(UnsupportedCeiling))))
         } else {
           candidates.push(
@@ -352,7 +355,7 @@ test "native acquisition checks the canonical comparison operand before selectio
         }
         assert_eq(
           @planning.acquisition_choice_payload(choice, broad) is Some(_),
-          digits.length() > ceiling,
+          needs_broad,
         )
       }
     }

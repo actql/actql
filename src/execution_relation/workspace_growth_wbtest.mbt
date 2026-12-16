@@ -36,6 +36,125 @@ fn working_growth_fixture(
 }
 
 ///|
+fn count_workspace_row_quotes(rows : Int32) -> Int32 raise {
+  let calls = Ref(0)
+  let requests : Array[Int64] = []
+  let growth = {
+    ..working_growth_fixture(bytes => {
+      requests.push(bytes)
+      Ok(())
+    }),
+    initial_live: 0L,
+    live_ceiling: 1048576L,
+    retained_outputs: Some(0L),
+  }
+  let quote = (growth, slots, logical, nodes, text, measured, retained) => {
+    calls.val += 1
+    workspace_required_bytes(
+      growth, slots, logical, nodes, text, measured, retained,
+    )
+  }
+  for row in 1..<=rows {
+    let retained = row.to_int64() * 64L
+    for value in 0..<3 {
+      assert_true(
+        grow_workspace(
+          growth,
+          5,
+          0L,
+          measured=Some(value.to_int64() * 24L),
+          retained=Some(retained),
+          quote~,
+        ),
+      )
+    }
+  }
+  assert_eq(growth.retained_outputs, Some(rows.to_int64() * 64L))
+  assert_eq(requests.length(), calls.val)
+  calls.val
+}
+
+///|
+test "workspace rows only run the exact quote on each funded page boundary" {
+  assert_eq(count_workspace_row_quotes(100), 1)
+  assert_eq(count_workspace_row_quotes(1000), 4)
+  assert_eq(count_workspace_row_quotes(10000), 40)
+}
+
+///|
+test "workspace funding proof preserves prepaid credit and a one byte refusal" {
+  for remaining in [0L, 1L] {
+    let requests : Array[Int64] = []
+    let growth = working_growth_fixture(bytes => {
+      requests.push(bytes)
+      Err(WorkspaceBudgetUnavailable)
+    })
+    // Both generic sectors are still prepaid. The exact quote uses that
+    // credit against the measured value and only needs the Text backing.
+    growth.funded = 32L - remaining
+    assert_eq(
+      grow_workspace(growth, 4, 0L, text=Some(32L), measured=Some(4L)),
+      remaining == 0L,
+    )
+    if remaining == 0L {
+      assert_eq(requests, [])
+      assert_eq((growth.measured, growth.text), (4L, 32L))
+    } else {
+      assert_eq(requests, [32L])
+      assert_eq((growth.measured, growth.text), (0L, 0L))
+      assert_true(growth.failed)
+    }
+  }
+}
+
+///|
+test "workspace funding proof rejects overflowing exact quotes even with full funding" {
+  let maximum = 9223372036854775807L
+  let node_bytes = execution_capacity_unit_bytes(ValueNodeSlots)
+  let wire_bytes = execution_capacity_unit_bytes(CanonicalWireBytes)
+  let cases = [
+    (maximum, 0L, 0L, 0L, 0L, 0L),
+    (maximum / (node_bytes + wire_bytes) + 1L, 0L, 0L, 0L, 0L, 0L),
+    (0L, maximum / wire_bytes + 1L, 0L, 0L, 0L, 0L),
+    (0L, 0L, maximum / node_bytes + 1L, 0L, 0L, 0L),
+    (0L, 0L, 1L, 0L, maximum, 0L),
+    (0L, 0L, 0L, maximum, 1L, 0L),
+    (0L, 0L, 0L, 1L, 0L, maximum),
+  ]
+  for (initial_live, logical, nodes, text, measured, retained) in cases {
+    let growth = {
+      ..working_growth_fixture(_ => abort("overflow must precede reservation")),
+      initial_live,
+      funded: maximum,
+    }
+    assert_eq(
+      workspace_required_bytes(
+        growth, 0, logical, nodes, text, measured, retained,
+      ),
+      None,
+    )
+    assert_false(
+      workspace_already_funded(
+        growth, 0, logical, nodes, text, measured, retained,
+      ),
+    )
+    assert_false(
+      grow_workspace(
+        growth,
+        0,
+        logical,
+        value_nodes=Some(nodes),
+        text=Some(text),
+        measured=Some(measured),
+        retained=Some(retained),
+      ),
+    )
+    assert_true(growth.failed)
+    assert_eq(growth.funded, maximum)
+  }
+}
+
+///|
 test "working growth reserves actual slots before mutation and retains funding through release" {
   let requests : Array[Int64] = []
   let growth = working_growth_fixture(bytes => {
@@ -218,7 +337,7 @@ test "unmetered workspace keeps explicit retained quotes separate from output me
 
 ///|
 test "unchanged workspace quote retains invalid busy failed and retained decrease refusal" {
-  for condition in 0..<6 {
+  for condition in 0..<8 {
     let growth = {
       ..working_growth_fixture(_ => Ok(())),
       retained_outputs: Some(0L),
@@ -248,8 +367,13 @@ test "unchanged workspace quote retains invalid busy failed and retained decreas
         } else {
           10L
         },
+        value_nodes=Some(if condition == 6 { -1L } else { 10L }),
         text=Some(if condition == 4 { -1L } else { 20L }),
+        measured=Some(if condition == 7 { -1L } else { 0L }),
         retained=Some(if condition == 5 { 99L } else { 100L }),
+        quote=(_, _, _, _, _, _, _) => {
+          abort("invalid workspace requests must fail before quoting")
+        },
       ),
     )
     assert_true(growth.failed)
@@ -258,6 +382,7 @@ test "unchanged workspace quote retains invalid busy failed and retained decreas
       (904L, 1000L),
     )
     assert_eq((growth.slots, growth.logical, growth.text), (5, 10L, 20L))
+    assert_eq((growth.value_nodes, growth.measured), (10L, 0L))
     assert_eq(growth.retained_outputs, Some(100L))
     growth.busy = false
     assert_false(grow_workspace(growth, 5, 10L))

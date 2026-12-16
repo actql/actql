@@ -105,6 +105,40 @@ fn Store::prepare_run_observation_construction_flight(
 }
 
 ///|
+let publication_confirmation_control_bytes : Int64 = 288L
+
+///|
+// Keep the six immutable contract inventories and the confirmation carrier on
+// the current Store Write's original Read. The existing commit checker still
+// runs with the same evidence and workspace limits.
+fn Store::reserve_publication_confirmation_inputs(
+  self : Store,
+  slots : Int64,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard slots <= 2147483647L &&
+    @execution.preparation_array_representation(6L, slots, false)
+    is Some(arrays) &&
+    @execution.preparation_representation_cost(arrays) is Some(bytes) else {
+    return Err(InvalidConfiguration)
+  }
+  guard self.operation_original is Some(original) &&
+    self.operation_body_active &&
+    self.database.matches_original_store_operation(original) else {
+    return Err(InvalidConfiguration)
+  }
+  match original.prepare_publication_scaffold() {
+    Err(issue) => return Err(Database(issue))
+    Ok(_) => ()
+  }
+  // Share the confirmation carrier amount used by the captured Program path.
+  let retained = bytes + publication_confirmation_control_bytes
+  let raw = @sqlite.publication_construction_block_bound(slots.to_int(), 0, 0)
+  original
+  .prepare_publication_construction(retained, retained, raw, false)
+  .map_err(issue => Database(issue))
+}
+
+///|
 fn Store::check_original_commit_in_read(
   self : Store,
   capture : @local.ClientProgramCapture,
@@ -189,7 +223,11 @@ fn Store::check_original_commit_in_read(
       // The original plan keeps its validated arrays. Budget only the added
       // comparison descriptor, callback and result carriers (H8/R16/W4).
       let caller_bytes = publication_read_caller_bytes +
-        (if retains_confirmation { 288L } else { 0L })
+        (if retains_confirmation {
+          publication_confirmation_control_bytes
+        } else {
+          0L
+        })
       guard demand.retained_bytes >= 0L &&
         demand.execution_bytes >= 0L &&
         demand.copied_slots >= 0 &&

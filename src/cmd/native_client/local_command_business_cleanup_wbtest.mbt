@@ -69,6 +69,8 @@ test "Business child cleanup retries the same failed physical entry after origin
     terminal_content_selected: false,
     terminal_content_custody: None,
     file_entry: None,
+    resident_work: None,
+    resident_failure: None,
     file_work: None,
     file_failure: None,
     file_publication_failure: None,

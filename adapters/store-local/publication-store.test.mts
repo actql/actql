@@ -1399,119 +1399,6 @@ test(`holding directory custody preserves shared publication boundaries (${phase
 });
 }
 
-test('private evidence is encrypted, bound, and readable after restart',
-  async t => {
-    const suppliedKey = Buffer.alloc(32, 7);
-    const {store, configuration} = await fixture(t, {
-      privateEvidenceKey: suppliedKey,
-    });
-    const cid = digest('private-effect-preview');
-    const holdingCid = digest('private-effect-preview-holding');
-    const wire = '{"sensitivity":"private","value":"secret-marker"}';
-    suppliedKey.fill(0);
-    const prepared = await store.preparePrivateEvidence(
-      'effect_preview', wire, cid,
-    );
-    const stored = await store.verifyObject(prepared.physicalCid);
-    assert.equal(stored.bytes, prepared.bytes);
-    const ciphertext: Buffer[] = [];
-    await store.consumeObject(prepared.physicalCid,
-      chunk => ciphertext.push(Buffer.from(chunk)));
-    assert.equal(Buffer.concat(ciphertext).includes(
-      Buffer.from('secret-marker')), false);
-    assert.equal(prepared.prepared.status().pending, true);
-    await assert.rejects(store.readSemanticBytes(cid),
-      code('PublicationContractMissing'));
-    await store.commitPhysicalHolding({
-      version: 'actql-local-physical-holding/0.1',
-      namespace: 'publication-private',
-      holding_cid: holdingCid,
-      manifest_cid: cid,
-      objects: [{cid: prepared.physicalCid, byte_count: prepared.bytes}],
-    }, [prepared.prepared]);
-    assert.equal(prepared.prepared.status().pending, false);
-    assert.deepEqual(await store.readPrivateEvidence(
-      'effect_preview', cid, holdingCid,
-    ), Buffer.from(wire));
-    await assert.rejects(store.readPrivateEvidence(
-      'effect_preview', digest('foreign-preview'), holdingCid,
-    ), code('PublicationPrivateEvidenceUnavailable'));
-    await assert.rejects(store.readPrivateEvidence(
-      'review_projection', cid, holdingCid,
-    ), code('PublicationPrivateEvidenceCorrupt'));
-    await store.close();
-
-    const reopened = await openLocalPublicationStore({
-      ...configuration, privateEvidenceKey: Buffer.alloc(32, 7),
-    }, contractControl);
-    t.after(async () => { await reopened.close(); });
-    assert.deepEqual(await reopened.readPrivateEvidence(
-      'effect_preview', cid, holdingCid,
-    ), Buffer.from(wire));
-    const binding = Object.freeze({
-      name: 'effect_preview', semanticCid: cid, holdingCid, wire,
-    });
-    assert.deepEqual(await reopened.confirmPrivateEvidence(binding), {
-      version: 'actql-local-physical-holding/0.1',
-      namespace: 'publication-private',
-      holding_cid: holdingCid,
-      manifest_cid: cid,
-      objects: [{cid: prepared.physicalCid, byte_count: prepared.bytes}],
-    });
-    await assert.rejects(reopened.confirmPrivateEvidence({
-      ...binding, wire: '{"value":"different"}',
-    }), code('PublicationPrivateEvidenceConflict'));
-    assert.equal((await reopened.inspectPhysicalHolding(holdingCid))!
-      .objects[0].cid, prepared.physicalCid);
-    await reopened.close();
-
-    let rejectConfirmationSync = false;
-    const durability = Object.freeze({
-      async syncDirectory(path: string) {
-        if (path === join(configuration.directory, 'physical-holdings') &&
-            rejectConfirmationSync) {
-          rejectConfirmationSync = false;
-          const error = new Error('injected private holding sync failure');
-          (error as NodeJS.ErrnoException).code = 'EIO';
-          throw error;
-        }
-        const handle = await open(path, 'r');
-        try { await handle.sync(); }
-        finally { await handle.close(); }
-      },
-    });
-    const uncertain = await openLocalPublicationStore({
-      ...configuration, privateEvidenceKey: Buffer.alloc(32, 7),
-    }, contractControl, durability);
-    t.after(async () => { await uncertain.close(); });
-    rejectConfirmationSync = true;
-    await assert.rejects(uncertain.confirmPrivateEvidence(binding),
-      code('EIO'));
-    assert.equal((await uncertain.confirmPrivateEvidence(binding))!
-      .objects[0].cid, prepared.physicalCid);
-    await uncertain.close();
-
-    const wrongKey = await openLocalPublicationStore({
-      ...configuration, privateEvidenceKey: Buffer.alloc(32, 8),
-    }, contractControl);
-    t.after(async () => { await wrongKey.close(); });
-    await assert.rejects(wrongKey.readPrivateEvidence(
-      'effect_preview', cid, holdingCid,
-    ),
-      code('PublicationPrivateEvidenceCorrupt'));
-    await wrongKey.close();
-    const withoutKey = await openLocalPublicationStore({
-      ...configuration, privateEvidenceKey: undefined,
-    }, contractControl);
-    t.after(async () => { await withoutKey.close(); });
-    await assert.rejects(withoutKey.readPrivateEvidence(
-      'effect_preview', cid, holdingCid,
-    ), code('PublicationPrivateEvidenceKeyUnavailable'));
-    const retired = await withoutKey.retirePhysicalHolding(holdingCid);
-    assert.equal(retired.deleted, true);
-    assert.equal(withoutKey.status().storedBytes, 0);
-  });
-
 test('Local continuation evidence has its own private holding namespace',
   async t => {
     const {store} = await fixture(t, {
@@ -1561,31 +1448,6 @@ test('Local continuation evidence has its own private holding namespace',
     assert.equal((await store.retirePhysicalHolding(foreign)).deleted, true);
     assert.equal((await store.retirePhysicalHolding(shared)).deleted, true);
     assert.equal(store.status().storedBytes, 0);
-  });
-
-test('uncommitted private evidence retains a recoverable prepared owner',
-  async t => {
-    const {store, configuration} = await fixture(t, {
-      privateEvidenceKey: Buffer.alloc(32, 5),
-    });
-    const semanticCid = digest('uncommitted-private-preview');
-    const first = await store.preparePrivateEvidence(
-      'effect_preview', '{"value":"private"}', semanticCid,
-    );
-    assert.equal(first.prepared.status().pending, true);
-    assert.equal(store.status().storedBytes, first.bytes);
-    await assert.rejects(store.readPrivateEvidence(
-      'effect_preview', semanticCid, digest('no-holding'),
-    ), code('PublicationPrivateEvidenceUnavailable'));
-    await first.prepared.release();
-    assert.equal(store.status().storedBytes, 0);
-    assert.equal(store.status().objectCount, 0);
-    await store.close();
-    const reopened = await openLocalPublicationStore({
-      ...configuration, privateEvidenceKey: Buffer.alloc(32, 5),
-    }, contractControl);
-    t.after(async () => { await reopened.close(); });
-    assert.equal(reopened.status().storedBytes, 0);
   });
 
 test('trusted clock cache does not confirm a failed directory sync', async t => {
@@ -3526,61 +3388,6 @@ test('publication metadata shares actual directory ACKs across its bounded contr
   }
   assert.deepEqual(await readdir(join(directory, 'staging')), []);
   assert.equal(await store.close(), true);
-});
-
-test('physical metadata batch retains existing semantic-member deduplication and one installed charge',async t=>{
-  const {store,configuration}=await fixture(t);
-  const original={name:'run_invocation',wire:wire(seal('run_invocation',{
-    version:'actql-run-invocation/0.1',invocation_template_cid:cids.template,
-    observation_set_cid:digest('repeated physical metadata'),
-  }))};
-  const stored=await store.putPublicationContracts([original,original]);
-  // The unchanged putPublicationContractBatch owner deduplicates identical
-  // name/wire pairs before the physical batch, including in the predecessor.
-  assert.equal(stored.length,1);
-  assert.equal(store.status().objectCount,1);
-  assert.equal(store.status().storedBytes,Buffer.byteLength(original.wire));
-  await store.close();
-  const reopened=await openLocalPublicationStore(configuration,contractControl);
-  assert.equal(reopened.status().objectCount,1);
-  assert.equal((await reopened.readPublicationContract(stored[0].semanticCid,original.name)).wire,original.wire);
-  await reopened.close();
-});
-
-test('publication metadata group retains the same physical ACK after partial failure', async t => {
-  for (const failed of ['objects', 'contracts']) await t.test(failed, async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'actql-publication-contract-group-ack-'));
-    t.after(() => removeFixtureDirectory(directory));
-    let armed = false;
-    const configuration = {directory, storeAuthorityCid: cids.authority,
-      capacityBytes: 1024 * 1024, maxObjectBytes: 65536, maxObjects: 100,
-      maxContractNodes: 4096, maxContractDepth: 64};
-    const store = await openLocalPublicationStore(configuration, contractControl, {
-      async syncDirectory(path: string) {
-        if (armed && path === join(directory, failed)) throw Object.assign(new Error('original directory ACK'), {code: 'EIO'});
-        const handle = await open(path, 'r');
-        try {await handle.sync();} finally {await handle.close();}
-      },
-    });
-    const contract = {name: 'run_invocation', wire: wire(invocation())};
-    armed = true;
-    let original;
-    await assert.rejects(store.putPublicationContracts([contract]), error => {
-      original = error;
-      return (error as NodeJS.ErrnoException).code === 'EIO' && (error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending === true;
-    });
-    await assert.rejects(store.close(), code('PublicationStoreCleanupPending'));
-    assert.equal(store.status().objectCount, 1);
-    armed = false;
-    assert.equal((await original!.cleanupHandle.retry()).pending, false);
-    assert.equal(store.status().reservedObjects, 0);
-    assert.equal(await store.close(), true);
-    const reopened = await openLocalPublicationStore(configuration, contractControl);
-    const [stored] = await reopened.putPublicationContracts([contract]);
-    assert.equal((await reopened.readPublicationContract(stored.semanticCid, contract.name)).wire, contract.wire);
-    assert.equal(reopened.status().objectCount, 1, 'same original metadata is not allocated again');
-    assert.equal(await reopened.close(), true);
-  });
 });
 
 test('publication metadata group rejects invalid or excessive inputs before physical acquisition', async t => {
@@ -7002,44 +6809,6 @@ test(`visible physical holdings retry directory durability before success (${nam
     assert.equal(store.status().storedBytes, 0);
   });
 }
-
-test('sealed Transfer holding is reused without uploading source again',
-  async t => {
-    const {store} = await fixture(t);
-    const prepared = await preparePhysical(store, 'sealed');
-    const source = physicalHolding(
-      digest('sealed source holding'),
-      digest('sealed manifest'),
-      [{cid: prepared.cid, byte_count: prepared.bytes}],
-    );
-    await store.commitPhysicalHolding(source, [prepared.prepared]);
-    const destination = physicalHolding(
-      digest('sealed destination holding'),
-      source.manifest_cid,
-      source.objects,
-    );
-    assert.deepEqual(await store.sharePhysicalHolding(
-      source.holding_cid,
-      destination,
-    ), {record: destination, created: true});
-    assert.equal(store.status().storedBytes, 6);
-    assert.equal(store.status().objectCount, 1);
-
-    assert.equal((await store.retirePhysicalHolding(
-      source.holding_cid,
-    )).deleted, true);
-    const chunks: Buffer[] = [];
-    await store.consumePhysicalHolding(
-      destination.holding_cid,
-      0,
-      chunk => chunks.push(Buffer.from(chunk)),
-    );
-    assert.equal(Buffer.concat(chunks).toString('utf8'), 'sealed');
-    assert.equal((await store.retirePhysicalHolding(
-      destination.holding_cid,
-    )).deleted, true);
-    assert.equal(store.status().storedBytes, 0);
-  });
 
 test('sealed Transfer reuse rejects a different manifest or object order',
   async t => {

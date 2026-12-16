@@ -69,7 +69,10 @@
       ],
       "tests": [
         "native DuckDB executes the portable acquisition Host without Node",
-        "native acquisition accepts an exact comparison operand limit with an empty result",
+        "native acquisition accepts proven numeric operands with an empty result",
+        "DuckDB refuses a filtered oversized comparison field before capture",
+        "DuckDB broad acquisition captures empty and small inputs under a tight value ceiling",
+        "DuckDB retains native Number and Boolean comparisons without a validation scan",
         "native acquisition failure rolls back before releasing its Host attempt"
       ],
       "variables": []

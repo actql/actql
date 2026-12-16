@@ -387,33 +387,59 @@ fn local_declared_file_source_path(path : String) -> Bool {
 }
 
 ///|
-fn local_prepare_source_installation(
-  body : String,
-) -> (
-  @run_host.ClientProjectConnections,
-  @run_host.ClientProjectCatalog,
-  String,
-)? raise ClientStop {
-  let source = local_source_installation_cursor(body)
-  let declared = local_declared_file_source_installation(source)
-  if declared is None {
-    validate_local_resident_source_installation(source)
-  }
-  declared
+priv struct LocalCommandResidentSourceSettings {
+  source_ref : String
+  source_contract_cid : String
+  duckdb_library : String
+  database_file : String
+  memory_bytes : Int64
+  database_schema : String
+  table : String
+  query_contract_body : String
+  evidence_contract_body : String
+  fragment_contract_body : String
+  installed_contracts : @local_values.ClientInstalledSequenceContracts
+  values_body : String
+  ledger : @initial_resources.LedgerLimits
+  dispatch : @dispatch.TaskDispatchLimits
+  estimates : Array[@dispatch.DispatchEstimateProfile]
+  search : @strategy.SearchLimits
+  imports : @source_native.NativeComputeImportLimits
+  transfer_bytes : Int64
+  execution_bytes : Int64
 }
 
 ///|
-fn validate_local_resident_source_installation(
+priv enum LocalCommandSourceInstallation {
+  DeclaredFile(
+    (@run_host.ClientProjectConnections, @run_host.ClientProjectCatalog, String),
+  )
+  Resident(LocalCommandResidentSourceSettings)
+}
+
+///|
+fn local_prepare_source_installation(
+  body : String,
+) -> LocalCommandSourceInstallation raise ClientStop {
+  let source = local_source_installation_cursor(body)
+  if local_declared_file_source_installation(source) is Some(declared) {
+    return DeclaredFile(declared)
+  }
+  Resident(local_resident_source_installation(source))
+}
+
+///|
+fn local_resident_source_installation(
   source : @decode.Cursor,
-) -> Unit raise ClientStop {
+) -> LocalCommandResidentSourceSettings raise ClientStop {
   let source = @decode.closed_object(source, [
     "source_ref", "source_contract_cid", "duckdb_library", "database_file", "memory_bytes",
     "schema", "table", "contracts", "ledger", "dispatch", "estimates", "search",
     "imports", "transfer_bytes", "execution_bytes",
   ]).unwrap_or_else(() => stop("InvalidLocalSourceInstallation"))
-  let _ = source_text(source, "source_ref")
-  let _ = source_cid(source, "source_contract_cid")
-  let _ = source_text(source, "duckdb_library")
+  let source_ref = source_text(source, "source_ref")
+  let source_contract_cid = source_cid(source, "source_contract_cid")
+  let duckdb_library = source_text(source, "duckdb_library")
   let database_file = source_text(source, "database_file")
   if database_file.length() > 128 ||
     database_file == "." ||
@@ -423,28 +449,30 @@ fn validate_local_resident_source_installation(
     database_file.contains("\u{0000}") {
     stop("InvalidLocalSourceLocation")
   }
-  let _ = source_text(source, "schema")
-  let _ = source_text(source, "table")
-  let _ = source_bytes(source, "memory_bytes")
+  let database_schema = source_text(source, "schema")
+  let table = source_text(source, "table")
+  let memory_bytes = source_bytes(source, "memory_bytes")
   let contracts = source_object(source, "contracts", [
     "query", "evidence", "fragment", "registry", "values",
   ])
-  let _ = source_text(contracts, "query")
-  let _ = source_text(contracts, "evidence")
-  let fragment = source_text(contracts, "fragment")
+  let query_contract_body = source_text(contracts, "query")
+  let evidence_contract_body = source_text(contracts, "evidence")
+  let fragment_contract_body = source_text(contracts, "fragment")
   let registry = source_text(contracts, "registry")
-  let values = source_text(contracts, "values")
+  let values_body = source_text(contracts, "values")
   let ledger = source_object(source, "ledger", [
     "planning_work", "attempts", "holdings", "transfer_bytes", "retained_bytes",
     "execution_bytes",
   ])
-  let _ = source_count(ledger, "planning_work")
-  let _ = source_count(ledger, "attempts")
-  let _ = source_count(ledger, "holdings")
-  let _ = source_bytes(ledger, "transfer_bytes")
-  let _ = source_bytes(ledger, "retained_bytes")
-  let _ = source_bytes(ledger, "execution_bytes")
-  let _ = source_dispatch_limits(
+  let ledger : @initial_resources.LedgerLimits = {
+    planning_work: source_count(ledger, "planning_work"),
+    attempts: source_count(ledger, "attempts"),
+    holdings: source_count(ledger, "holdings"),
+    transfer_bytes: source_bytes(ledger, "transfer_bytes"),
+    retained_bytes: source_bytes(ledger, "retained_bytes"),
+    execution_bytes: source_bytes(ledger, "execution_bytes"),
+  }
+  let dispatch = source_dispatch_limits(
     source_object(source, "dispatch", [
       "input_entries", "input_name_bytes", "candidate_work", "capacity", "local_execution",
       "guards", "native_query", "join_validation", "native", "transport",
@@ -454,47 +482,84 @@ fn validate_local_resident_source_installation(
       stop("InvalidLocalSourceInstallation")
     },
   )
-  for profile in profiles {
-    let profile = @decode.closed_object(profile, [
-      "local_rates", "native_rates", "native_capacity", "output_rows_per_mille",
-    ]).unwrap_or_else(() => stop("InvalidLocalSourceInstallation"))
-    let capacity = source_object(profile, "native_capacity", [
-      "transfer_bytes", "retained_bytes", "execution_bytes",
-    ])
-    match @decode.lookup(profile, "output_rows_per_mille") {
-      None => ()
-      Some(value) if @decode.is_null(value) => ()
-      Some(_) =>
-        ignore(source_integer(profile, "output_rows_per_mille", maximum=1000L))
-    }
-    ignore(source_rates(source_setting(profile, "local_rates")))
-    ignore(source_rates(source_setting(profile, "native_rates")))
-    for field in ["transfer_bytes", "retained_bytes", "execution_bytes"] {
-      ignore(source_bytes(capacity, field))
-    }
-  }
+  let estimates = profiles.map(local_source_dispatch_estimate)
   let search = source_object(source, "search", [
     "max_offers", "max_strategies", "max_work", "max_revisions",
   ])
-  let _ = source_count(search, "max_offers")
-  let _ = source_count(search, "max_strategies")
-  let _ = source_count(search, "max_work")
-  let _ = source_count(search, "max_revisions")
+  let search : @strategy.SearchLimits = {
+    max_offers: source_count(search, "max_offers"),
+    max_strategies: source_count(search, "max_strategies"),
+    max_work: source_count(search, "max_work"),
+    max_revisions: source_count(search, "max_revisions"),
+  }
   let imports = source_object(source, "imports", [
     "max_rows", "max_cells", "max_parameters", "max_sql_bytes", "max_batch_rows",
   ])
-  let _ = source_count(imports, "max_rows")
-  let _ = source_count(imports, "max_cells")
-  let _ = source_count(imports, "max_parameters")
-  let _ = source_count(imports, "max_sql_bytes")
-  let _ = source_count(imports, "max_batch_rows")
-  let _ = source_bytes(source, "transfer_bytes")
-  let _ = source_bytes(source, "execution_bytes")
-  @local_values.prepare_installed_sequence_contracts(
+  let imports : @source_native.NativeComputeImportLimits = {
+    max_rows: source_count(imports, "max_rows"),
+    max_cells: source_count(imports, "max_cells"),
+    max_parameters: source_count(imports, "max_parameters"),
+    max_sql_bytes: source_count(imports, "max_sql_bytes"),
+    max_batch_rows: source_count(imports, "max_batch_rows"),
+  }
+  let transfer_bytes = source_bytes(source, "transfer_bytes")
+  let execution_bytes = source_bytes(source, "execution_bytes")
+  let installed_contracts = @local_values.prepare_installed_sequence_contracts(
     registry,
-    values,
-    Some(fragment),
+    values_body,
+    Some(fragment_contract_body),
     None,
   ).unwrap_or_else(() => stop("InvalidLocalSourceInstalledContracts"))
-  |> ignore
+  {
+    source_ref,
+    source_contract_cid,
+    duckdb_library,
+    database_file,
+    memory_bytes,
+    database_schema,
+    table,
+    query_contract_body,
+    evidence_contract_body,
+    fragment_contract_body,
+    installed_contracts,
+    values_body,
+    ledger,
+    dispatch,
+    estimates,
+    search,
+    imports,
+    transfer_bytes,
+    execution_bytes,
+  }
+}
+
+///|
+fn local_source_dispatch_estimate(
+  profile : @decode.Cursor,
+) -> @dispatch.DispatchEstimateProfile raise ClientStop {
+  let profile = @decode.closed_object(profile, [
+    "local_rates", "native_rates", "native_capacity", "output_rows_per_mille",
+  ]).unwrap_or_else(() => stop("InvalidLocalSourceInstallation"))
+  let capacity = source_object(profile, "native_capacity", [
+    "transfer_bytes", "retained_bytes", "execution_bytes",
+  ])
+  let output_rows_per_mille = match
+    @decode.lookup(profile, "output_rows_per_mille") {
+    None => None
+    Some(value) if @decode.is_null(value) => None
+    Some(_) =>
+      Some(
+        source_integer(profile, "output_rows_per_mille", maximum=1000L).to_int(),
+      )
+  }
+  {
+    local_rates: source_rates(source_setting(profile, "local_rates")),
+    native_rates: source_rates(source_setting(profile, "native_rates")),
+    native_capacity: {
+      transfer_bytes: source_bytes(capacity, "transfer_bytes"),
+      retained_bytes: source_bytes(capacity, "retained_bytes"),
+      execution_bytes: source_bytes(capacity, "execution_bytes"),
+    },
+    output_rows_per_mille,
+  }
 }

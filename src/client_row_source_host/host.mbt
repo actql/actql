@@ -1127,12 +1127,7 @@ pub fn close_accounted_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
     }
     Err(issue) => return Err(issue)
   }
-  if (
-      physical.provider_capacity is Some(_) &&
-      run.response_borrowed &&
-      physical.cleanup_confirmed is None
-    ) ||
-    (physical.cleanup_confirmed is Some(confirm) && !confirm()) {
+  if !row_run_transport_cleanup_confirmed(run, physical) {
     if @resources.reservation_open(physical.reservation) {
       match
         @resources.mark_cleanup_pending(physical.ledger, physical.reservation) {
@@ -1142,9 +1137,9 @@ pub fn close_accounted_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
     }
     return Err(Evidence(UnverifiedTransport))
   }
-  if run.configuration is DirectConfiguration(configuration) &&
-    configuration.listing_rows is Some(ReportListingRows(_, reports)) &&
-    !reclaim_row_listing_reports(reports, 1) {
+  // Use the same bounded slice as capture cleanup after the transport ACK.
+  if row_run_listing_reports(run) is Some(reports) &&
+    !reclaim_row_listing_reports(reports, 64) {
     if @resources.reservation_open(physical.reservation) {
       match
         @resources.mark_cleanup_pending(physical.ledger, physical.reservation) {

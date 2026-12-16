@@ -326,6 +326,10 @@ pub fn client_node_host_journal_original(ClientNodeHostInitializationFlights, No
 
 pub fn client_node_host_journal_publication_ownership(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestValue
 
+pub fn client_node_host_operation_tables(NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue) -> NodeHostOperationTables
+
+pub fn client_node_host_recovery_connection(String, NodeRunRequestValue) -> NodeRunRequestValue
+
 pub fn client_node_initialize_host_compute(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub fn client_node_initialize_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
@@ -340,11 +344,15 @@ pub fn client_node_open_canonical_host(NodeCanonicalHostOpen, NodeRunRequestValu
 
 pub fn client_node_open_host_journal_values(ClientNodeHostInitializationFlights, NodeRunRequestValue, () -> Bool, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
 
+pub fn client_node_open_remote_host_requests() -> ClientNodeRemoteHostRequests
+
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
 pub fn client_node_prepare_configured_source_inputs(Double, Bool, Bool, NodeSourceInputPreparationPorts) -> @js_async.Promise[NodePreparedSourceInputs]
 
 pub fn client_node_prepare_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
+
+pub fn client_node_prepare_local_startup_profile(NodeRunRequestValue, Bool, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise, () -> Unit) -> NodeRunRequestValue
 
 pub fn client_node_project_installed_direct_source_occurrence(NodeInstalledCapacityValue, () -> Double, Double) -> NodeInstalledSourceOccurrence
 
@@ -365,6 +373,8 @@ pub fn client_node_reuse_managed_plan(NodeManagedRunInventory, NodeManagedComput
 pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
 
 pub fn client_node_select_installed_model_capture_module(FixedArray[NodeModelCaptureInstallationValue], Bool, Bool, NodeModelCaptureModulePorts) -> NodeModelCaptureModule
+
+pub fn client_node_select_local_host_root(() -> NodeRunRequestValue, (NodeRunRequestValue) -> String, () -> NodeRunRequestValue, () -> NodeRunRequestValue, () -> String) -> String
 
 pub fn client_node_select_run_sample(String, String, Bool) -> NodeRunSampleData
 
@@ -1355,6 +1365,8 @@ pub fn client_program_finish_request_submitted_intent(@client_local_host.ClientR
 pub fn client_program_fund_request_result_read_wire_rows(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, FixedArray[String]) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_gcs_collection_mapping_construction_capacity(String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn client_program_gcs_listing_report_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_gcs_source_facts_construction_capacity(Int32, String, String, String, String, Array[Int64]) -> @execution_relation.ExecutionCapacity?
 
@@ -2692,7 +2704,7 @@ pub fn client_program_prepare_source_computation_with_parameters__js(String, Str
 
 pub fn client_program_prepare_source_with_parameters(String, String, @program_check.CheckEnvironment, String, String?, String?) -> ClientProgramBridgeOutcome
 
-pub fn client_program_prepare_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisitionRoute, @client_row_source_host.RowDeclaration, @client_local_host.ClientInstalledSequenceContracts, @execution_relation.ExecutionCapacity?, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@client_local_host.ClientInstalledWholeSourceCapacity, @client_local_host.ClientInstalledManagedRunIssue]
+pub fn client_program_prepare_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisitionRoute, @client_row_source_host.RowDeclaration, @client_local_host.ClientInstalledSequenceContracts, @execution_relation.ExecutionCapacity?, Int32, Int32, Int32, Int32, Int32, Int32, @execution_relation.ExecutionCapacity?) -> Result[@client_local_host.ClientInstalledWholeSourceCapacity, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_prepared_authoring_context_evidence(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientAuthoringContextPreparation, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, @run_publication_host.ClientAuthoringContextIssue]
 
@@ -3693,6 +3705,8 @@ pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32,
 pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
 
 pub fn client_reconcile_recorded_effect_execution(@run_publication_js.JsRecordedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
+
+pub fn client_reject_strategy_preflight(@run_publication_js.JsStrategyPreflightPorts) -> Unit
 
 pub fn client_report_refused_effect_publication(@run_publication.EffectRunPublicationDisposition, @run_publication_js.JsEffectRunCompletionValue) -> @run_publication_js.JsEffectRunCompletionValue
 
@@ -5786,6 +5800,14 @@ pub struct ClientNodeHostInitializationFlights {
   mut values_attempted : Bool
 }
 
+pub struct ClientNodeRemoteHostRequests {
+  mut accepting : Bool
+  mut next : UInt64
+  handling : Map[UInt64, NodeRunRequestPromise]
+}
+pub fn ClientNodeRemoteHostRequests::close(Self, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+pub fn ClientNodeRemoteHostRequests::handle(Self, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
 pub struct ClientNodeReply[T, E](Result[T, E])
 
 pub struct ClientNodeRunRequestFlights {
@@ -5951,6 +5973,11 @@ pub type NodeExplorerSubmitClock
 
 #external
 pub type NodeExplorerSubmitFlights
+
+pub(all) struct NodeHostOperationTables {
+  host_operations : NodeRunRequestValue
+  ingress : NodeRunRequestValue
+}
 
 type NodeInspectProjection
 

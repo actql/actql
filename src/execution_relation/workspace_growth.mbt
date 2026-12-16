@@ -93,6 +93,46 @@ fn workspace_required_bytes(
 }
 
 ///|
+// Ignore prepaid credit when proving that the existing reservation is enough.
+// Keep every term, including the unused prepaid subtotal in the exact quote,
+// representable. Larger inputs still use the original checked calculation.
+fn workspace_already_funded(
+  growth : WorkspaceGrowth,
+  slots : Int32,
+  logical : Int64,
+  value_nodes : Int64,
+  text : Int64,
+  measured : Int64,
+  retained : Int64,
+) -> Bool {
+  let slot_bytes = execution_capacity_unit_bytes(CursorRootSlots)
+  let node_bytes = execution_capacity_unit_bytes(ValueNodeSlots)
+  let wire_bytes = execution_capacity_unit_bytes(CanonicalWireBytes)
+  let quoted_bytes = execution_capacity_unit_bytes(QuotedBytes)
+  let max_count = 9223372036854775807L /
+    (slot_bytes + node_bytes + wire_bytes + 3L * quoted_bytes)
+  if growth.initial_slots < 0 ||
+    growth.initial_live < 0L ||
+    growth.initial_live > max_count ||
+    slots.to_int64() > max_count ||
+    logical > max_count ||
+    value_nodes > max_count ||
+    text > max_count ||
+    measured > max_count ||
+    retained > max_count {
+    return false
+  }
+  let upper_bound = Int32::max(0, slots - growth.initial_slots).to_int64() *
+    slot_bytes +
+    Int64::max(0L, value_nodes - growth.initial_live) * node_bytes +
+    Int64::max(0L, logical - growth.initial_live) * wire_bytes +
+    text * quoted_bytes +
+    measured * quoted_bytes +
+    retained * quoted_bytes
+  upper_bound <= growth.funded
+}
+
+///|
 fn grow_workspace(
   growth : WorkspaceGrowth,
   slots : Int32,
@@ -101,6 +141,7 @@ fn grow_workspace(
   text~ : Int64? = None,
   measured~ : Int64? = None,
   retained~ : Int64? = None,
+  quote~ : (WorkspaceGrowth, Int32, Int64, Int64, Int64, Int64, Int64) -> Int64? = workspace_required_bytes,
 ) -> Bool {
   let value_nodes = value_nodes.unwrap_or(growth.value_nodes)
   let text = text.unwrap_or(growth.text)
@@ -117,15 +158,24 @@ fn grow_workspace(
     growth.failed = true
     return false
   }
-  guard workspace_required_bytes(
+  let retained_covered = growth.reserve_retained is None ||
+    retained <= growth.retained_funded
+  let extra = if retained_covered &&
+    workspace_already_funded(
       growth, slots, logical, value_nodes, text, measured, retained,
-    )
-    is Some(extra) else {
-    growth.failed = true
-    return false
+    ) {
+    // A covered request only needs the existing threshold for the decision
+    // below. An increase still uses the exact demand.
+    growth.funded
+  } else {
+    guard quote(growth, slots, logical, value_nodes, text, measured, retained)
+      is Some(extra) else {
+      growth.failed = true
+      return false
+    }
+    extra
   }
-  if extra > growth.funded ||
-    (growth.reserve_retained is Some(_) && retained > growth.retained_funded) {
+  if extra > growth.funded || !retained_covered {
     // Fund a bounded page, not every small row. This is spare backing on the
     // same original task, not extra semantic permission or spent usage.
     let remainder = extra % 16384L

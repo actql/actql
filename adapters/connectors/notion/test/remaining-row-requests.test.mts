@@ -9,11 +9,12 @@ import {ownInvocationContext,ownInvocationAuthorization,invocationBindingsMatch,
 import {requestTarget} from '../../../host-common/http-exchange.mjs';
 import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {prepareNotionUserListPages} from '../site/user-list-read.mjs';
+import {notionUserListRequestFixture} from './user-list-read.fixture.mjs';
 
 import type {Node as SyntaxNode} from 'acorn';
 import type {ownRequestHeaders} from '../../../host-common/http-exchange.mjs';
 import type {createNotionDataSourceReader} from '../site/data-source-read.mjs';
-import type {NotionCursorBindings,NotionPageLimits,NotionSynchronousProjection} from '../site/user-list-read.mjs';
+import type {NotionPageLimits,NotionSynchronousProjection} from '../site/user-list-read.mjs';
 import type {NotionCatalogBindings,NotionDeclarationBounds,NotionMetadataBounds} from './catalog-bindings.fixture.mjs';
 import type {NotionPropertyFixtureBindings,NotionFixtureCause} from './property-item-read.fixture.mjs';
 
@@ -39,8 +40,6 @@ type Transport = (input:TransportInput)=>Promise<Readonly<{accepted:boolean;stat
 // namespace; these cases are not normal Host/Account/RowRun acceptance.
 const provider:Provider=await import(process.env.ACTQL_TEST_NOTION_URL??
   new URL('../../../../_build/js/release/build/connectors/notion/host_node/host_node.js',import.meta.url).href);
-const common:NotionCursorBindings=await import(process.env.ACTQL_TEST_COMMON_URL??
-  new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',import.meta.url).href);
 const usersOperation='notion:users:list',queryOperation='notion:data-sources:query';
 const managedReaders = new Set<{reader:ManagedReader;factory:Factory}>();
 test.afterEach(() => {
@@ -99,15 +98,15 @@ function fixture(family:Family,{maxTotalRows=3,pages,loseCurrentAfterPage=false,
   };
   const create=family==='users'?(options:ProbeOptions)=>{
     // Real shared Host owner with explicit Credential/transport/close ports;
-    // the unchanged original Common namespace still checks Notion page meaning.
+    // the original MoonBit Notion reader still checks page meaning.
     const site={referenceCurrent(){return true;},authorizationPurpose(){return{kind:'read'};},
       bindRunAcquisition(){return{credential:options.credential,close(){return'closed';},retire(){return true;}};},
       callResource:transport};
     const factory=createInstalledCredentialSourceReader({capacity:{},originalSite:site,
       assertCurrent(){},operation:usersOperation,maxResponses:options.limits.maxPages,
       maxResponseBytes:options.limits.maxResponseBytes,maxSecretBytes:128,
-      preparePageReader({columns}:{columns:readonly string[]},apply:NotionSynchronousProjection){return prepareNotionUserListPages({moon:provider,common,
-        names:columns,limits:options.limits},apply);}});
+      preparePageReader({columns}:{columns:readonly string[]},apply:NotionSynchronousProjection){return prepareNotionUserListPages({moon:provider,
+        names:columns,limits:options.limits,request:notionUserListRequestFixture(options.limits)},apply);}});
     const reader=factory.prepare({resource:'users',columns:options.names!,
       verifyRead:()=>options.current(usersOperation),
       authorizationFor:index=>options.authorizationFor({operation:usersOperation,index}),

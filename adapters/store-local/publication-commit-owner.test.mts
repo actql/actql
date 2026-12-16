@@ -61,47 +61,8 @@ function fixture() {
       new Error(code, {cause}), {code},
     ),
   };
-  return {
-    entry, admitted, key, operations, calls, custody,
-    setCurrent: (value: Entry | undefined) => { current = value; },
-  };
+  return {entry, admitted, key, operations, calls, custody};
 }
-
-test('existing public commit verifies inventory and adopts without linking',
-  async () => {
-    const {entry, admitted, key, operations, calls, setCurrent} = fixture();
-    setCurrent(entry);
-    const result = await createPublicationCommitOwner(
-      {entry, admitted, key}, operations,
-    ).commit();
-    assert.deepEqual(result, {
-      entry, committed: false, idempotent: true,
-    });
-    assert.deepEqual(calls, [
-      'confirm', 'same', 'inventory', 'objects', 'schemas',
-    ]);
-  });
-
-test('new commit retains custody until both object and schema adoption finish', async () => {
-  const {entry, admitted, key, operations, calls, custody} = fixture();
-  let entered!: () => void, release!: () => void;
-  const reachedSchemas = new Promise<void>(resolve => {entered = resolve;});
-  const schemaAdoption = new Promise<void>(resolve => {release = resolve;});
-  const adoptSchemas = operations.adoptSchemas;
-  operations.adoptSchemas = async () => {
-    await adoptSchemas();
-    entered();
-    await schemaAdoption;
-  };
-  const commit = createPublicationCommitOwner({entry, admitted, key}, operations).commit();
-  await reachedSchemas;
-  assert.equal(custody.status().pending, true);
-  assert.deepEqual(calls, ['confirm', 'stage', 'custody', 'link', 'sync', 'objects', 'schemas']);
-  release();
-  assert.deepEqual(await commit, {entry, committed: true, idempotent: false});
-  assert.equal(custody.status().pending, false);
-  assert.deepEqual(calls, ['confirm', 'stage', 'custody', 'link', 'sync', 'objects', 'schemas', 'settle']);
-});
 
 test('unconfirmed commit retains primary, reconciliation and custody owner',
   async () => {

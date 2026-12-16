@@ -60,7 +60,9 @@ pub fn configure_strategy_dispatch(
   limits : TaskDispatchLimits,
 ) -> Result[StrategyHostDispatch, DispatchIssue] {
   let graph = @strategy.captured_dag_graph(run)
-  if generated.length() != @strategy.graph_task_count(graph) - 1 ||
+  if generated.length() !=
+    @strategy.graph_task_count(graph) -
+    @strategy.captured_compute_first_task(run) ||
     limits.input_entries < 0 ||
     limits.input_name_bytes < 0 ||
     limits.candidate_work < 1 ||
@@ -203,7 +205,8 @@ pub fn prepare_strategy_dispatch(
   )? = None,
   native_retained_output~ : (Int64, Int64?)? = None,
 ) -> Result[StrategyDispatchPreparation, DispatchIssue] {
-  if generated.length() != @strategy.graph_task_count(graph) - 1 ||
+  if generated.length() !=
+    @strategy.graph_task_count(graph) - @strategy.graph_captured_prefix(graph) ||
     limits.input_entries < 0 ||
     limits.input_name_bytes < 0 ||
     limits.candidate_work < 1 ||
@@ -488,6 +491,18 @@ fn configured_dispatch_issue(
 ///|
 pub fn dispatch_task(dispatch : TaskDispatch) -> Int32 {
   @host_driver.prepared_task_index(dispatch.prepared)
+}
+
+///|
+/// Report the same revision and task used by the installed dispatch.
+pub fn record_dispatch_selection(
+  dispatch : TaskDispatch,
+) -> Result[Unit, DispatchIssue] {
+  @strategy.record_captured_strategy_selection(
+    dispatch.owner.run,
+    dispatch_task(dispatch),
+    @host_driver.prepared_task_revision(dispatch.prepared),
+  ).map_err(issue => Run(issue))
 }
 
 ///|

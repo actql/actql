@@ -10,6 +10,7 @@ priv struct RowInputProgress {
   mut working_frames : Int32
   mut preflight : @source.JsonSourcePreflight?
   mut parser : @source.JsonParse?
+  mut listing_report : RowListingReports?
 }
 
 ///|

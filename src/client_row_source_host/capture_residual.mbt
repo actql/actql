@@ -204,11 +204,13 @@ pub fn advance_row_capture_cleanup(
   if run.configuration is InputConfiguration(_) {
     return Ok(
       cleanup_input_row_capture(run, quantum) &&
+      advance_closed_row_listing_report_cleanup(run, quantum) &&
       advance_row_input_companion_cleanup(run),
     )
   }
   match cleanup_row_capture(run) {
-    Ok(true) => return Ok(true)
+    Ok(true) =>
+      return Ok(advance_closed_row_listing_report_cleanup(run, quantum))
     Ok(false) => ()
     Err(issue) => return Err(issue)
   }
@@ -225,7 +227,10 @@ pub fn advance_row_capture_cleanup(
       @local.guarded_relation_execution(residual.execution),
       quantum,
     ) {
-    Ok(_) => cleanup_row_capture(run)
+    Ok(_) =>
+      cleanup_row_capture(run).map(ready => {
+        ready && advance_closed_row_listing_report_cleanup(run, quantum)
+      })
     Err(issue) => Err(Residual(issue))
   }
 }

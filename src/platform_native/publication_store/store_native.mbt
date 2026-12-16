@@ -3415,12 +3415,17 @@ fn Store::stage_checked_publication(
         self
         .apply_committed_publication_rows(write, plan, lease_current~)
         .bind(inserted => {
-          if inserted &&
-            retain_confirmation is Some(retain) &&
-            plan.confirmation() is Ok(expected) {
-            retain(expected)
+          if inserted && retain_confirmation is Some(retain) {
+            plan
+            .confirmation()
+            .map_err(_ => StateCollision)
+            .map(expected => {
+              retain(expected)
+              true
+            })
+          } else {
+            Ok(inserted)
           }
-          Ok(inserted)
         })
       })
     })
@@ -3945,12 +3950,36 @@ pub fn NativePublicationWrite::commit_publication(
     }
     let workspace = @publication.publication_evidence_workspace(max_nodes)
     let preparation = match effectful {
-      None =>
-        @publication.start_effect_free_publication_commit_check(
+      None => {
+        let start = if write.retain_confirmation is Some(_) {
+          let slots = definitions.length().to_int64() +
+            artifacts.length().to_int64() +
+            derivations.length().to_int64() +
+            orderings.length().to_int64() +
+            retentions.length().to_int64() +
+            bindings.length().to_int64()
+          if self.reserve_publication_confirmation_inputs(slots) is Err(issue) {
+            return Err(issue)
+          }
+          if definitions.length().to_int64() +
+            artifacts.length().to_int64() +
+            derivations.length().to_int64() +
+            orderings.length().to_int64() +
+            retentions.length().to_int64() +
+            bindings.length().to_int64() >
+            slots {
+            return Err(InvalidConfiguration)
+          }
+          @publication.start_owned_effect_free_publication_commit_check
+        } else {
+          @publication.start_effect_free_publication_commit_check
+        }
+        start(
           run_definition, invocation, definitions, artifacts, derivations, orderings,
           retentions, bindings, manifest, receipt, captured_run, request, attempt,
           index, max_wire_bytes, max_nodes, max_depth, workspace,
         )
+      }
       Some(original) =>
         match
           @publication.prepare_retained_effectful_publication_commit_check(

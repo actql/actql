@@ -288,7 +288,7 @@ test "listing report writer retains existing finite encoding bounds" {
   assert_true(
     seal_completed_file_listing_observation(fields, 100, rows) is Err(_),
   )
-  // The selected data cannot fit even the unchanged node bound. Refuse before
+  // The selected data cannot fit even the node bound. Refuse before
   // validating each report, rather than pricing an arbitrarily long array.
   let oversized = Array::makei(257, i => {
     ..row,
@@ -298,6 +298,71 @@ test "listing report writer retains existing finite encoding bounds" {
   })
   assert_true(
     seal_completed_file_listing_observation(fields, 257, oversized)
+    is Err(RunEvidenceEncoding),
+  )
+}
+
+///|
+test "complete short listing reports fit 81 rows and refuse 82" {
+  let fields = listing_report_codec_fields("connector://gcs/dev/files#records")
+  let row = listing_report_codec_row(
+    Some("Application/PDF"),
+    Some("application/pdf"),
+  )
+  let rows = count => Array::makei(count, i => { ..row, row_ordinal: i, })
+  for count in 0..<82 {
+    assert_true(
+      seal_completed_file_listing_observation(fields, count, rows(count))
+      is Ok(_),
+      msg="expected \{count} reports to fit",
+    )
+  }
+  assert_true(
+    seal_completed_file_listing_observation(fields, 82, rows(82))
+    is Err(RunEvidenceEncoding),
+  )
+}
+
+///|
+test "complete listing report seal admits exactly 65536 bytes and refuses one more" {
+  let fields = listing_report_codec_fields("connector://gcs/dev/files#records")
+  let count = 64
+  let make_rows : (Int32) -> Array[CompletedFileListingReportRow] = extra => {
+    Array::makei(count, index => {
+      // One ASCII character in the MIME parameter occupies two bytes because
+      // both reported and normalized values are retained. The version supplies
+      // the possible last single byte.
+      let mime_chars = extra / (2 * count) +
+        (if index < extra / 2 % count { 1 } else { 0 })
+      let parameter = "x".repeat(mime_chars)
+      {
+        row_ordinal: index,
+        resource_ref_cid: "sha256:" + "a".repeat(64),
+        version: Some(if index == 0 && extra % 2 == 1 { "10" } else { "1" }),
+        reported_media_type: Some("Text/Plain;v=\"\{parameter}\""),
+        media_type: Some("text/plain;v=\"\{parameter}\""),
+      }
+    })
+  }
+  let base = seal_completed_file_listing_observation(
+    fields,
+    count,
+    make_rows(0),
+  ).unwrap()
+  let base_bytes = run_evidence_value_wire_usage(base).unwrap().0
+  let additional = 65536 - base_bytes
+  let value = seal_completed_file_listing_observation(
+    fields,
+    count,
+    make_rows(additional),
+  ).unwrap()
+  assert_eq(run_evidence_value_wire_usage(value).unwrap().0, 65536)
+  assert_true(
+    seal_completed_file_listing_observation(
+      fields,
+      count,
+      make_rows(additional + 1),
+    )
     is Err(RunEvidenceEncoding),
   )
 }

@@ -340,6 +340,17 @@ fn local_host_settings(text : String) -> LocalHostSettings raise ClientStop {
 }
 
 ///|
+fn local_runtime_binding_issue(
+  issue : @local_host.NativeLocalRuntimeBindingIssue,
+) -> String {
+  match issue {
+    EnvironmentMismatch => "PackagedLocalRuntimeEnvironmentMismatch"
+    SourceOriginalChanged => "PackagedLocalRuntimeSourceChanged"
+    InstalledAssetsMismatch => "PackagedLocalRuntimeAssetsMismatch"
+  }
+}
+
+///|
 fn local_host_issue(issue : @local_host.NativeLocalAdoptionIssue) -> String {
   match issue {
     SourceChanged => "LocalConfigurationChanged"
@@ -349,6 +360,9 @@ fn local_host_issue(issue : @local_host.NativeLocalAdoptionIssue) -> String {
     AmbiguousInitialization | TransactionUnknown => "LocalAdoptionUnknown"
     issue if issue.requires_transaction_reconciliation() =>
       "LocalAdoptionUnknown"
+    Journal(RuntimeBinding(cause)) => local_runtime_binding_issue(cause)
+    InstallationReadTransactionFailure(Journal(RuntimeBinding(cause)), _) =>
+      local_runtime_binding_issue(cause)
     ForeignAccount => "ForeignLocalAccount"
     Fenced => "LocalHostFenced"
     _ => "LocalHostAdoptionRefused"
@@ -500,27 +514,36 @@ async fn execute_native_local_adoption(
     !selected_files.contains("host.json") {
     selected_files.push("host.json")
   }
-  let (selected_source, declared_file_source) = match settings.source_file {
-    None => (None, None)
+  let (selected_source, declared_file_source, resident_source) = match
+    settings.source_file {
+    None => (None, None, None)
     Some(file) => {
       if !settings.installation_files.contains(file) {
         stop("LocalSourceOriginalNotSelected")
       }
       let text = text_file(root, file, 65536L)
-      let material = local_prepare_source_installation(text)
-      if material is Some(_) {
-        // Retain the original name, body and parsed declaration together.
-        // The captured bytes are the same body already handed to adoption.
-        let binding = local_host_metadata_price(
-          local_host_metadata_units(4L, 8L, 2L, 0L),
-        )
-        local_host_metadata_prepare(binding, binding)
-      }
-      let body = @utf8.encode(text)
-      (
-        Some((file, body)),
-        material.map(value => { name: file, body, material: value, }),
+      let installation = local_prepare_source_installation(text)
+      // Give the parsed identity the same captured file name and bytes that
+      // adoption reads. The identity alone cannot authorize a Source.
+      let binding = local_host_metadata_price(
+        local_host_metadata_units(4L, 8L, 2L, 0L),
       )
+      local_host_metadata_prepare(binding, binding)
+      let body = @utf8.encode(text)
+      let selected = Some((file, body))
+      match installation {
+        DeclaredFile(material) =>
+          (selected, Some({ name: file, body, material, }), None)
+        Resident(settings) => {
+          let binding : @local_host.NativeLocalRuntimeSourceOriginal = {
+            name: file,
+            body,
+            source_ref: settings.source_ref,
+            source_contract_cid: settings.source_contract_cid,
+          }
+          (selected, None, Some({ binding, settings, }))
+        }
+      }
     }
   }
   let (selected_run, run_original) = match settings.run_file {
@@ -580,6 +603,7 @@ async fn execute_native_local_adoption(
       environment: check_environment,
       run_original,
       declared_file_source,
+      resident_source,
     },
     selected_files,
     additional,

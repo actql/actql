@@ -78,11 +78,12 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
     checked(moon.clientProgramInstalledKeyedSourceReadCheckLedger(originalKeyedRead, ledger));
   }
   if (originalRead !== undefined) {
-    if (ledger === undefined || keyed || reportCapacity !== undefined) {
+    if (ledger === undefined || keyed) {
       fail('InstalledSourceRunLedgerRequired');
     }
     if (['clientProgramInstalledSourceReadCheckLedger',
       wholeInput ? 'clientProgramInstalledWholeSourceReadStartRows'
+      : reportCapacity !== undefined ? 'clientProgramInstalledSourceReadStartListingRows'
       : providerCapacity === undefined ? 'clientProgramInstalledSourceReadStartRows'
         : 'clientProgramInstalledSourceReadStartProviderRows',
       'clientProgramInstalledSourceReadRetire']
@@ -106,7 +107,7 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
   if (reportCapacity !== undefined) {
     if (keyed) fail('InstalledListingSourceProgramMismatch');
     if (ledger === undefined) fail('InstalledListingSourceLedgerRequired');
-    if (typeof moon.clientProgramRowSourceStartListingAccounted !== 'function') {
+    if (originalRead === undefined && typeof moon.clientProgramRowSourceStartListingAccounted !== 'function') {
       fail('InstalledListingSourceUnavailable');
     }
   }
@@ -126,6 +127,10 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
     ? moon.clientProgramKeyedRowStartAccounted(acquisition, nonce,
       (attempt: unknown) => settled.has(attempt), ledger, capacity!.transferBytes,
       capacity!.executionBytes, physicalAndBackingStopped)
+    : reportCapacity !== undefined && originalRead !== undefined
+    ? moon.clientProgramInstalledSourceReadStartListingRows(originalRead, acquisition,
+      reportCapacity, nonce, (attempt: unknown) => settled.has(attempt),
+      capacity!.transferBytes, capacity!.executionBytes)
     : reportCapacity !== undefined
     ? moon.clientProgramRowSourceStartListingAccounted(acquisition,
       reportCapacity, nonce, (attempt: unknown) => settled.has(attempt), ledger,
