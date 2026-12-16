@@ -1674,6 +1674,8 @@ pub fn start_effectful_captured_run(PublicationContract, PublicationContract, Ar
 
 pub fn start_original_effect_free_captured_run(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], Array[PendingSourceStateAdvance], RunEvidenceValue, Array[RunEvidenceValue], Int32, Int32, Int32, Int32, content_generations? : Array[BoundContentGeneration]) -> CapturedRunIssuancePreparation
 
+pub fn start_owned_effect_free_publication_commit_check(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int32, Int32, Int32, Int32) -> PublicationCommitPreparation
+
 pub fn start_planned_captured_run(CapturedRunConstructionPlan) -> CapturedRunIssuancePreparation?
 
 pub fn start_planned_chain_validation(PublicationValidationPlan, max_workspace? : Int32?) -> ComputationEvidenceCheck?

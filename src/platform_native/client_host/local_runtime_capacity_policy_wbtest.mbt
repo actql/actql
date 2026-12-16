@@ -215,3 +215,69 @@ test "Runtime binding rejects invalid finite capacities and unsupported capacity
     )
   }
 }
+
+///|
+fn configured_source_environment_fixture(
+  wire : String,
+) -> @canonical.CanonicalValue raise {
+  let source = @source.parse_json_bytes_preserving(@utf8.encode(wire), {
+    max_input_bytes: 65536,
+    max_nodes: 8192,
+    max_depth: 64,
+  }).unwrap()
+  @canonical.from_source(source, 8192, 64, 65536)
+}
+
+///|
+test "Runtime admits only the acquired installation's additive Source evidence" {
+  let view =
+    #|{"connector_id":"crm/main","contract_cid":"view-original","view_id":"orders"}
+  let snapshot =
+    #|{"source_ref":"connector://crm/main/rows#orders","source_contract_cid":"source-original","source_view_contract_cid":"view-original","read_mode":"snapshot"}
+  let catalog = "{\"connector_id\":\"crm/main\",\"commands\":[],\"source_views\":[" +
+    view +
+    "],\"contracts\":[{\"cid\":\"original-registry-entry\"}]}"
+  let base =
+    #|{"schema_snapshots":[{}],"connector_capabilities":[],"source_views":[],"connector_catalogs":[],"contract_registry":[],"mapping_contracts":[]}
+  let authored = "{\"schema_snapshots\":[{}," +
+    snapshot +
+    "],\"connector_capabilities\":[" +
+    snapshot +
+    "],\"source_views\":[" +
+    view +
+    "],\"connector_catalogs\":[" +
+    catalog +
+    "],\"contract_registry\":[{\"cid\":\"original-registry-entry\"}],\"mapping_contracts\":[]}"
+  let installed = configured_source_environment_fixture(base)
+  let accepts = (text : String, reference : String, contract : String) => {
+    local_runtime_source_environment_compatible(
+      configured_source_environment_fixture(text),
+      installed,
+      reference,
+      contract,
+    )
+  }
+  let reference = "connector://crm/main/rows#orders"
+  assert_true(accepts(authored, reference, "source-original"))
+  assert_false(
+    accepts(authored, "connector://crm/main/foreign#orders", "source-original"),
+  )
+  assert_false(accepts(authored, reference, "foreign-contract"))
+  for
+    (old, new) in [
+      ("\"mapping_contracts\":[]", "\"mapping_contracts\":[{}]"),
+      ("\"schema_snapshots\":[{},", "\"schema_snapshots\":["),
+      ("\"commands\":[]", "\"commands\":[{}]"),
+      (
+        "\"connector_capabilities\":[" + snapshot,
+        "\"connector_capabilities\":[" + snapshot + "," + snapshot,
+      ),
+      (
+        "\"contract_registry\":[{\"cid\":\"original-registry-entry\"}]", "\"contract_registry\":[{\"cid\":\"foreign-registry-entry\"}]",
+      ),
+    ] {
+    assert_false(
+      accepts(authored.replace(old~, new~), reference, "source-original"),
+    )
+  }
+}

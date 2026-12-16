@@ -70,3 +70,95 @@ test "original resident Source Query preparation retains its common checked requ
       fail("original Source.Query.Requirement.Requirement")
   }
 }
+
+///|
+test "Source Query requirements follow the admitted capture occurrences" {
+  let environment = @publication_host.admit_client_check_environment(
+    source_query_original_environment,
+    "sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60",
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let program =
+    #|{"version":"actql/0.1","id":"two-source-occurrences","stages":[{"id":"first","inputs":{"rows":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id > 0"},{"as":"capture","select":["id"]}],"results":{"r":{"from":"capture","fields":["id"]}}},{"id":"second","inputs":{"rows":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id > 2"},{"as":"capture","select":["id"]}],"results":{"r":{"from":"capture","fields":["id"]}}}],"results":{"first":{"from":{"stage":"first","result":"r"}},"second":{"from":{"stage":"second","result":"r"}}}}
+  let prepare = () => {
+    @publication_host.prepare_effect_free_client_program(
+      program,
+      Json,
+      environment,
+      None,
+      @publication_host.client_standard_program_preparation_limits(),
+    ).unwrap()
+  }
+  let prepared = prepare()
+  let occurrences = @publication_host.select_client_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_direct_acquisition_occurrence_count(occurrences),
+    2,
+  )
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let first = prepare_capture_input_query_requirement(
+    prepared,
+    occurrences,
+    0,
+    contracts,
+    None,
+    None,
+  ).unwrap()
+  let second = prepare_capture_input_query_requirement(
+    prepared,
+    occurrences,
+    1,
+    contracts,
+    None,
+    None,
+  ).unwrap()
+  assert_eq(
+    @planning.query_requirement_source(first),
+    @planning.query_requirement_source(second),
+  )
+  assert_true(
+    @publication_host.client_query_requirement_matches_program(
+      prepared, 0, 0, first,
+    ),
+  )
+  assert_true(
+    @publication_host.client_query_requirement_matches_program(
+      prepared, 1, 0, second,
+    ),
+  )
+  assert_false(
+    @publication_host.client_query_requirement_matches_program(
+      prepared, 0, 0, second,
+    ),
+  )
+  assert_true(
+    prepare_capture_input_query_requirement(
+      prepare(),
+      occurrences,
+      0,
+      contracts,
+      None,
+      None,
+    )
+    is Err(Sequences),
+  )
+  assert_true(
+    prepare_capture_input_query_requirement(
+      prepared,
+      occurrences,
+      2,
+      contracts,
+      None,
+      None,
+    )
+    is Err(MissingStage),
+  )
+}

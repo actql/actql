@@ -688,6 +688,8 @@ pub fn client_compiled_run_plan(ClientCompiledRun) -> @run_publication.Publicati
 
 pub fn client_compiled_run_prepared(ClientCompiledRun) -> @run_publication.RunEvidenceValue
 
+pub fn client_compiled_run_publication_data_policy_cid(ClientCompiledRun) -> String?
+
 pub fn client_compiled_run_publication_policy_bodies(ClientCompiledRun, Int32, Int32, Int32) -> Result[Array[(String, String, String)], @program_check.LocalDependencyBodyIssue]
 
 pub fn client_compiled_run_result_names(ClientCompiledRun) -> Array[String]

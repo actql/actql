@@ -487,32 +487,51 @@ pub fn ResidentSourceCompute::execute_task(
 pub fn ResidentSourceCompute::prepare_result_export(
   self : ResidentSourceCompute,
   limits : @host.PublicationOutputExportLimits,
+  result~ : Int32 = 0,
 ) -> Result[@host.PublicationOutputExport, ResidentSourceComputeIssue] {
   if self.stopping {
     return Err(Unavailable)
   }
-  guard @strategy.graph_result_task(@strategy.captured_dag_graph(self.run), 0)
+  guard @strategy.graph_result_task(
+      @strategy.captured_dag_graph(self.run),
+      result,
+    )
     is Some(task) else {
     return Err(Unavailable)
   }
-  let output = match
-    @duckdb_native.read_native_standard_task_output(
-      self.compute,
-      task,
-      limits.max_rows,
-      limits.values,
-      limits.payload_wire,
-      limits.max_batch_bytes,
-    ) {
+  let output = match self.read_publication_task_output(task, limits) {
     Ok(value) => value
     Err(_) => return Err(Unavailable)
   }
   @host.prepare_captured_result_publication_export(
     self.run,
-    0,
+    result,
     limits,
-    converted_output=output,
+    converted_output?=output,
   ).map_err(issue => Export(issue))
+}
+
+///|
+fn ResidentSourceCompute::read_publication_task_output(
+  self : ResidentSourceCompute,
+  task : Int32,
+  limits : @host.PublicationOutputExportLimits,
+) -> Result[
+  @execution.CompletedOutput?,
+  @duckdb_native.NativeStandardRunPublicationIssue,
+] {
+  if task < @strategy.captured_compute_first_task(self.run) {
+    // The common exporter borrows the original captured Source for this port.
+    return Ok(None)
+  }
+  @duckdb_native.read_native_standard_task_output(
+    self.compute,
+    task,
+    limits.max_rows,
+    limits.values,
+    limits.payload_wire,
+    limits.max_batch_bytes,
+  ).map(output => Some(output))
 }
 
 ///|

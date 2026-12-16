@@ -73,8 +73,8 @@ pub fn[T] return_client_capture_inputs(
 /// Use the already admitted contract bodies and original invocation.
 pub fn prepare_capture_input_query_requirement(
   prepared : @publication_host.PreparedClientProgram,
-  stage : Int32,
-  source_index : Int32,
+  occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
+  slot : Int32,
   contracts : ClientInstalledSequenceContracts,
   source_ref : String?,
   invocation : (
@@ -83,16 +83,16 @@ pub fn prepare_capture_input_query_requirement(
   )?,
 ) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
   let original = contracts.original
-  prepare_local_query_requirement_owned(
-    Pure(prepared),
-    stage,
-    source_index,
+  prepare_local_query_occurrence_requirement(
+    prepared,
+    occurrences,
+    slot,
     contracts,
     original.values_body,
     original.fragment_body,
     original.ordered_body,
     duckdb_source_ref=source_ref,
-    query_time=invocation,
+    invocation~,
   )
 }
 

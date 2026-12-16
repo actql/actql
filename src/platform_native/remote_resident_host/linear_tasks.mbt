@@ -11,10 +11,18 @@ fn resident_linear_graph(graph : @strategy.CheckedDAG) -> Bool {
 /// Shape only. Effect callers must also retain their bound Effect Run owner;
 /// this projection neither admits a dispatch nor authorizes an Effect write.
 fn resident_linear_computation_graph(graph : @strategy.CheckedDAG) -> Bool {
+  @strategy.graph_result_count(graph) == 1 &&
+  @strategy.graph_result_task(graph, 0) ==
+  Some(@strategy.graph_task_count(graph) - 1) &&
+  resident_linear_task_graph(graph)
+}
+
+///|
+/// The physical in-process owner supports the same sequence of tasks
+/// independently of which checked occurrences are selected for publication.
+fn resident_linear_task_graph(graph : @strategy.CheckedDAG) -> Bool {
   let count = @strategy.graph_task_count(graph)
   if count < 1 ||
-    @strategy.graph_result_count(graph) != 1 ||
-    @strategy.graph_result_task(graph, 0) != Some(count - 1) ||
     @strategy.graph_task_target(graph, 0) is Some(_) ||
     @strategy.graph_data_count(graph) != count - 1 {
     return false

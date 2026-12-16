@@ -33,6 +33,7 @@ priv struct LocalCommandBusinessPreparation {
   normalization : @run_host.ClientLocalNormalization?
   authoring : @run_host.ClientAuthoringContextPreparation?
   mut file_source : LocalCommandFileSources?
+  resident_selected : Bool
   installed_contracts : @local_values.ClientInstalledSequenceContracts
   assets : @run_host.ClientLocalProductAssets
   submission : LocalRunSubmission?
@@ -168,7 +169,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       self.prepare_model_compilation(capture, prepared, installation, runtime)
     _ => None
   }
-  let (requirements, file_source, terminal_content) = match
+  let (requirements, file_source, resident_selected, terminal_content) = match
     @local_host.native_client_submitted_preparation(preparation) {
     Computation(prepared) => {
       // This original Pure route retains its unchanged normalization and
@@ -184,12 +185,16 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       // source-free Programs. Their actual file route is selected later on
       // the same Request, once its original occurrences are backed.
       if @run_host.prepared_client_has_checked_sources(prepared) {
-        let selected = self
-          .select_business_file_source(prepared, model_compilation)
-          .unwrap_or_else(() => stop("LocalBusinessProgramUnavailable"))
-        (None, Some(selected), false)
+        match self.select_business_file_source(prepared, model_compilation) {
+          Some(selected) => (None, Some(selected), false, false)
+          None if model_compilation is None &&
+            configuration.resident_source is Some(_) &&
+            @source_owner.resident_source_compute_shape_supported(prepared) =>
+            (None, None, true, false)
+          None => stop("LocalBusinessProgramUnavailable")
+        }
       } else if model_compilation is Some(_) {
-        (None, None, false)
+        (None, None, false, false)
       } else {
         // The same Request already reserved its original Plan/body envelope.
         // Construct sequences in that business allocator, keeping any typed
@@ -225,10 +230,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
           )
           |> ignore
         }
-        (requirements, None, terminal_content)
+        (requirements, None, false, terminal_content)
       }
     }
-    EffectComputation(_) => (None, None, false)
+    EffectComputation(_) => (None, None, false, false)
   }
   let selection : LocalCommandBusinessPreparation = {
     original: self,
@@ -250,6 +255,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     normalization,
     authoring,
     file_source,
+    resident_selected,
     installed_contracts: runtime.installed_contracts,
     assets: runtime.assets,
     submission: original_input.map(value => value.0),
@@ -265,6 +271,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   // exact admitted Runtime/Program/current selection may activate its route.
   if requirements is Some(_) ||
     file_source is Some(_) ||
+    resident_selected ||
     model_compilation is Some(_) ||
     terminal_content {
     command_preparation_result(
@@ -340,6 +347,10 @@ fn LocalCommandBusinessPreparation::current(
   is Ok(original_environment) &&
   original_environment == self.environment_body &&
   self.configuration.declared_file_source_current(self.capture) &&
+  (
+    !self.resident_selected ||
+    self.configuration.resident_source_current(self.capture)
+  ) &&
   self.capture.authority_scope_cid_in_original_read(
     self.principal,
     self.connection,

@@ -227,6 +227,7 @@ fn test_observe_run(
     CancellationOperation(_) => emit(521)
     PublicationObservation(_) => emit(522)
     RunIdIndexIncomplete => emit(523)
+    RuntimeBinding(_) => emit(524)
   }
 }
 

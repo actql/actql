@@ -11,6 +11,8 @@ struct NativeClientSourceWork {
   capture_started_at : String
   capture_completed_at : String
   current_authorization : () -> Bool
+  original_current : (() -> Result[Unit, NativeClientSourceWorkIssue])?
+  original_entry : NativeLocalResidentSourceEntry?
   local_normalization : (
     @host.PreparedClientProgram,
     @host.ClientLocalNormalization,
@@ -67,6 +69,8 @@ pub fn open_native_client_local_source_work(
   current_time : () -> String,
   current_authorization : () -> Bool,
   observe? : (@resident.ResidentSourceComputeEvent) -> Bool,
+  inputs? : @resident.ResidentPreparedSourceInputs,
+  authorize_source? : (String) -> Bool,
 ) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
   if !current_authorization() {
     return Err(AuthorizationDenied)
@@ -94,6 +98,8 @@ pub fn open_native_client_local_source_work(
     current_time,
     current_authorization,
     observe?,
+    inputs?,
+    authorize_source?,
   ).map(work => {
     // This projection retains the same physical owner and original Run. No
     // acquisition, task, reservation or cleanup handle is duplicated.
@@ -272,6 +278,8 @@ pub fn open_native_client_source_work(
   current_time : () -> String,
   current_authorization : () -> Bool,
   observe? : (@resident.ResidentSourceComputeEvent) -> Bool,
+  inputs? : @resident.ResidentPreparedSourceInputs,
+  authorize_source? : (String) -> Bool,
 ) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
   if !current_authorization() {
     return Err(AuthorizationDenied)
@@ -292,12 +300,48 @@ pub fn open_native_client_source_work(
   let guarded_observe = native_client_work_observer(
     journal, request, current_authorization, observe,
   )
+  open_native_client_source_compute_owner(
+    journal,
+    request,
+    prepared,
+    compiled,
+    definition,
+    configuration,
+    occurrence,
+    capture_started_at,
+    current_time,
+    current_authorization,
+    guarded_observe,
+    inputs?,
+    authorize_source?,
+  )
+}
+
+///|
+fn open_native_client_source_compute_owner(
+  journal : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+  prepared : @host.PreparedClientProgram,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  configuration : @resident.ResidentSourceComputeConfiguration,
+  occurrence : String,
+  capture_started_at : String,
+  current_time : () -> String,
+  current_authorization : () -> Bool,
+  observe : (@resident.ResidentSourceComputeEvent) -> Bool,
+  inputs? : @resident.ResidentPreparedSourceInputs,
+  authorize_source? : (String) -> Bool,
+  original_current~ : (() -> Result[Unit, NativeClientSourceWorkIssue])? = None,
+) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
   match
     @resident.open_resident_source_compute(
       prepared,
       configuration,
       occurrence,
-      observe=guarded_observe,
+      observe~,
+      inputs?,
+      authorize_source?,
     ) {
     Ok(owner) =>
       Ok({
@@ -309,6 +353,8 @@ pub fn open_native_client_source_work(
         capture_started_at,
         capture_completed_at: current_time(),
         current_authorization,
+        original_current,
+        original_entry: None,
         local_normalization: None,
       })
     Err((issue, cleanup)) => Err(Open(issue, cleanup))
@@ -403,11 +449,15 @@ pub fn NativeClientSourceWork::publication_invocation(
 fn NativeClientSourceWork::require_current(
   self : NativeClientSourceWork,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
-  require_native_client_work_current(
-    self.journal,
-    self.request,
-    self.current_authorization,
-  )
+  match self.original_current {
+    Some(original) => original()
+    None =>
+      require_native_client_work_current(
+        self.journal,
+        self.request,
+        self.current_authorization,
+      )
+  }
 }
 
 ///|
@@ -466,12 +516,15 @@ pub fn NativeClientSourceWork::execute_task(
 pub fn NativeClientSourceWork::prepare_result_export(
   self : NativeClientSourceWork,
   limits : @host.PublicationOutputExportLimits,
+  result~ : Int32 = 0,
 ) -> Result[@host.PublicationOutputExport, NativeClientSourceWorkIssue] {
   match self.require_current() {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  self.owner.prepare_result_export(limits).map_err(issue => Work(issue))
+  self.owner
+  .prepare_result_export(limits, result~)
+  .map_err(issue => Work(issue))
 }
 
 ///|

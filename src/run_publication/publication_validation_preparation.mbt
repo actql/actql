@@ -167,6 +167,58 @@ pub fn start_effect_free_publication_commit_check(
 }
 
 ///|
+/// Freeze the original publisher's reference inventories before validation.
+/// The Store funds the six arrays before construction; the same validator and
+/// supplied bounds remain in force. An owned view can issue a confirmation
+/// whose comparison survives the original checker return.
+pub fn start_owned_effect_free_publication_commit_check(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : Array[PublicationContract],
+  artifacts : Array[PublicationContract],
+  derivations : Array[PublicationContract],
+  orderings : Array[PublicationContract],
+  retentions : Array[PublicationContract],
+  bindings : Array[PublicationContract],
+  manifest : PublicationContract,
+  receipt : PublicationContract,
+  captured_run : PublicationContract,
+  request : PublicationContract,
+  attempt : PublicationContract,
+  index_entry : PublicationContract,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
+) -> PublicationCommitPreparation {
+  let preparation = start_effect_free_publication_commit_check(
+    run_definition,
+    invocation,
+    definitions.copy(),
+    artifacts.copy(),
+    derivations.copy(),
+    orderings.copy(),
+    retentions.copy(),
+    bindings.copy(),
+    manifest,
+    receipt,
+    captured_run,
+    request,
+    attempt,
+    index_entry,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    max_workspace,
+  )
+  preparation.inputs = preparation.inputs.map(inputs => {
+    ..inputs,
+    origin: OwnedInputs,
+  })
+  preparation
+}
+
+///|
 /// Reuse only the captured computation fact. Result dependencies, bindings and
 /// each new request/attempt/Index remain with their original commit validators.
 pub fn start_effect_free_publication_commit_check_retained(
