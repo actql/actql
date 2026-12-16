@@ -6729,18 +6729,26 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (authorization == null || checkpointSigning === undefined || checkpointLimits === undefined) return;
       const config = authorization, limits = checkpointLimits, {signal} = physical;
       const work: HostRequest<'wait'> = {ref, signal, connection, principalId: local.principal, until: null, since: null};
-      workspace.begin(work);
-      let failure: unknown;
+      const ownerRuntime = moon as unknown as Readonly<{
+        clientRunNodeTargetReadWorkspace<Value>(port: Readonly<{
+          begin(): void; stop(): void; close(cause: unknown): void;
+          run(flight: object, release: () => void): Promise<Value>;
+        }>): Promise<Value>;
+        clientOwnNodeTargetReadOriginal(opened: OpenedTarget): object;
+        clientCurrentNodeTargetReadOriginal(owner: object): OpenedTarget;
+        clientAdvanceNodeTargetReadOriginal(owner: object, journal: typeof local.journal.scopedFacts,
+          access: TargetResumeAccess, clock: () => bigint, renewal?: bigint): unknown;
+        clientAssertNodeSourceReadClaim(original: SourceReadApproval, intentId: string, claimant: string,
+          generation: number, checkpointCid: string | undefined, resolutionCid: string | undefined, entering: boolean): void;
+      }>;
       let renewal: ReturnType<typeof setInterval> | undefined;
-      const readFlight = approvedResumeRuntime.clientCreateNodeApprovedReadFlight();
       const stopRenewing = () => clearInterval(renewal);
-      const release = () => workspace.close(work, failure);
-      try {
+      const run = async (readFlight: object, release: () => void) => {
         const directFund = bindNodeJournalReadFunding(workspace, work);
         const {body, run, nested, submission, construction} = directFund;
         const clock = () => BigInt(Date.now());
         const journal = local.journal.scopedFacts;
-        return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning, local.principal, async authority => {
+        return withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning, local.principal, async authority => {
           const currentRun = () => {
             assertProjectRuntime();
             selectedJournalOwner.assertCurrent();
@@ -6760,11 +6768,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             targetResumeRuntime.clientOpenNodeTargetReadResume(journal, target, effectClaimant,
               BigInt(limits.leaseMs), binding, access, submission, {...evidence, fund: construction}, clock))) as OpenedTarget | undefined);
           if (selected === undefined) return;
-          let opened = selected;
+          const original = ownerRuntime.clientOwnNodeTargetReadOriginal(selected);
+          const opened = () => ownerRuntime.clientCurrentNodeTargetReadOriginal(original);
           const assertCurrent = () => {
             approvedResumeRuntime.clientAssertNodeApprovedReadCurrent(readFlight, () => {
               const issue = withResumeRead(rows =>
-                targetResumeRuntime.clientNodeTargetReadResumeCurrent(rows, opened, access, clock));
+                targetResumeRuntime.clientNodeTargetReadResumeCurrent(rows, opened(), access, clock));
               if (runtimeIsBoxedSome(issue)) throw runtimeField(issue, 0);
             }, (cause: unknown) => {throw cause;});
             return undefined;
@@ -6775,36 +6784,36 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             let failure: unknown;
             try {
               const funding = bindNodeJournalReadFunding(workspace, request);
-              opened = checked(targetResumeRuntime.clientRenewNodeSourceRead(journal, opened,
+              checked(ownerRuntime.clientAdvanceNodeTargetReadOriginal(original, journal,
                 {current, fund_body: funding.body, fund_run: funding.run, fund_nested: funding.nested,
                   fund_construction: funding.construction, fund_submission: funding.submission},
-                clock, BigInt(limits.leaseMs))) as OpenedTarget;
+                clock, BigInt(limits.leaseMs)));
             } catch (cause) {failure = cause; throw cause;}
             finally {workspace.close(request, failure);}
           };
-          approvedResumeRuntime.clientStartNodeApprovedReadRenewal(opened.kind, BigInt(limits.leaseMs), (delay: number) => {
+          approvedResumeRuntime.clientStartNodeApprovedReadRenewal(selected.kind, BigInt(limits.leaseMs), (delay: number) => {
             renewal = setInterval(() =>
               approvedResumeRuntime.clientTickNodeApprovedReadRenewal(readFlight, renewSource, stopRenewing), delay);
             renewal.unref();
           });
-          const restored = await restoreApprovedEffect(opened.original, assertCurrent, signal);
+          const restored = await restoreApprovedEffect(selected.original, assertCurrent, signal);
           const {definition, managed, publicationCapacity, materials} = restored;
           const runId = control.runDefinitionRunId(restored.runDefinition);
           if (publicationCapacity === undefined || typeof materials !== 'object' || materials === null) {
             throw clientOperationError('HostEffectResultPublicationUnavailable');
           }
-          const captureOriginal = checked(targetResumeRuntime.clientBindNodeTargetEffectCapture(journal, opened,
+          const captureOriginal = checked(targetResumeRuntime.clientBindNodeTargetEffectCapture(journal, opened(),
             materials, submit.selectPublicationBinding(definition as object), local.policy.original, access, clock)) as object;
           const {intent, referenceWire} = restored.originalSubmittedIntent;
           const funding = {current, fundBody: (words: Parameters<NodeValuesSubmissionOriginal['fundBody']>[0]) =>
             body(journalNonnegativeI64(words)), fundRun: run, fundEncode: nested};
-          const originalSubmission = JSON.parse(checked(targetResumeRuntime.clientNodeTargetResumeSubmission(opened)) as string);
+          const originalSubmission = JSON.parse(checked(targetResumeRuntime.clientNodeTargetResumeSubmission(opened())) as string);
           let sourceReadJournal: Pick<EffectAuthorizationJournal, 'admitResume' | 'enterResumedDispatch'> | undefined;
           let resumedSource: SourceContinuationResume | undefined;
           let sourceCaptures: SourceContinuationOptions['sourceCaptures'];
           let selectModelJournal: EffectRunFlight['selectModelJournal'];
-          if (opened.kind === 'source') {
-            const approval = checked(targetResumeRuntime.clientNodeSourceReadApproval(opened)) as SourceReadApproval;
+          if (selected.kind === 'source') {
+            const approval = checked(targetResumeRuntime.clientNodeSourceReadApproval(opened())) as SourceReadApproval;
             const claim = {intentId: approval.intent_id, claimant: approval.claimant, generation: Number(approval.generation)};
             const view = {kind: 'read_access', prepareAttemptId: null, runId,
               checkpointCid: approval.checkpoint_cid, runDefinitionCid: ref.runDefinitionCid};
@@ -6815,30 +6824,28 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               admittedAt: approval.admitted_at,
               requiredArtifactCid: approval.scope_cid, configurationCid: approval.configuration_cid ?? null,
               authority: approval.reviewer_id, requestedClaims: approval.requested_claims, observedClaims: approval.observed_claims};
-            const admit = (presented: typeof claim, options?: Readonly<{checkpointCid?: string}>) => {
+            const admit = (presented: typeof claim, options?: Readonly<{checkpointCid?: string; resolutionCid?: string}>,
+                entering = false) => {
               assertCurrent();
-              if (presented.intentId !== claim.intentId || presented.claimant !== claim.claimant ||
-                  presented.generation !== claim.generation || options?.checkpointCid !== approval.checkpoint_cid) {
-                throw clientOperationError('ResumeClaimStale');
-              }
+              ownerRuntime.clientAssertNodeSourceReadClaim(approval, presented.intentId, presented.claimant,
+                presented.generation, options?.checkpointCid, options?.resolutionCid, entering);
               return decision;
             };
             sourceReadJournal = {admitResume: admit,
               enterResumedDispatch(presented, options) {
-                const entry = admit(presented, options);
-                if (options?.resolutionCid !== approval.resolution_cid) throw clientOperationError('ResumeClaimStale');
-                opened = checked(targetResumeRuntime.clientEnterNodeSourceRead(journal, opened, access, clock)) as OpenedTarget;
+                const entry = admit(presented, options, true);
+                checked(ownerRuntime.clientAdvanceNodeTargetReadOriginal(original, journal, access, clock));
                 return {...entry, mode: 'start', dispatchIdentity: null};
               }};
             resumedSource = {claim: {...claim, runId}, view, active: true, assertCurrent,
-              continuation: JSON.parse(opened.continuation)};
+              continuation: JSON.parse(opened().continuation)};
             const assertScope = () => {if (!currentRun()) throw clientOperationError('ClientConnectionDenied');};
-            const captures = bindSourceCapturesForRun(ref, {request: opened.original.request, definition: opened.original.definition,
+            const captures = bindSourceCapturesForRun(ref, {request: opened().original.request, definition: opened().original.definition,
               current: currentRun, fundBody: body, fundRun: run}, assertScope, undefined, {
-                read: {source: {opened: () => opened, clock},
+                read: {source: {opened, clock},
                   afterAdmission: typeof config.faultInjection === 'function'
                     ? () => config.faultInjection?.('source_capture_read_admitted', {ref}) : undefined},
-                write: {current: () => opened, clock},
+                write: {current: opened, clock},
               });
             sourceCaptures = {...captures, retainComputationSource(...args) {
               return approvedResumeRuntime.clientWithNodeApprovedReadCapture(readFlight, renewSource,
@@ -6870,7 +6877,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     {...model, current, fundBody: body, fundRun: run, fundNested: nested, fundEvidence: construction,
                       scope: boundScope, review: admitted as object}, withCheckpointEvidenceKey, now,
                     () => {stopRenewing(); scheduleModelRecovery(Date.parse(now()));},
-                    {previous_id: target.checkpoint_id, store_binding: target.scope.store_binding, source_read: () => opened, clock}),
+                    {previous_id: target.checkpoint_id, store_binding: target.scope.store_binding, source_read: opened, clock}),
                 }));
                 ports.push(port);
                 return port;
@@ -6881,14 +6888,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               });
             }
           }
-          const resumed = () => ({opened, capture: captureOriginal});
+          const resumed = () => ({opened: opened(), capture: captureOriginal});
           const waiting = () => submit.bindResumedEffectCheckpoint(funding, resumed(), construction, clock);
           return executeCombinedEffect({facts: restored as EffectRunFacts, managed, publicationCapacity,
             original: {...funding, intent: intent as NodeValuesSubmissionOriginal['intent'], referenceWire},
             originalSubmission, captureOriginal, authority, config, connection,
             retainedApprovals: retainedTargetApprovals(target, binding, access), assertCurrent,
             sourceCaptures, resumedSource, sourceReadJournal,
-            sourceApprovalCurrent: retainedSourceApproval(runId, ref, target.scope, binding, access, clock, () => opened),
+            sourceApprovalCurrent: retainedSourceApproval(runId, ref, target.scope, binding, access, clock, opened),
             direct: {resumed, fund: directFund, clock, committed: stopRenewing,
               withDispatchOriginal: write => workspace.withEffectDispatchOriginal(work, write)},
             flight: {...physical, ref, async persistCheckpoint(...args) {
@@ -6914,7 +6921,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     throw clientOperationError('ClientRunStopCleanupOriginalUnavailable');
                   }
                   const stopped = {ref, principalId: local.principal, connection};
-                  const observe = checked(targetResumeRuntime.clientRecordStoppedNodeTargetReadResume(journal, opened,
+                  const observe = checked(targetResumeRuntime.clientRecordStoppedNodeTargetReadResume(journal, opened(),
                     (use: (access: TargetResumeStopAccess) => unknown) => {
                       workspace.begin(stopped);
                       let failure: unknown;
@@ -6936,8 +6943,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 approvedResumeRuntime.clientRetainNodeApprovedReadWorkspace(readFlight);
               }}});
         });
-      } catch (cause) {failure = cause; throw cause;}
-      finally {approvedResumeRuntime.clientFinishNodeApprovedRead(readFlight, stopRenewing, release);}
+      };
+      return ownerRuntime.clientRunNodeTargetReadWorkspace({
+        begin: () => workspace.begin(work),
+        stop: stopRenewing,
+        close: (cause: unknown) => workspace.close(work, cause),
+        run,
+      });
     }
     type EffectSourceGeneration = Readonly<{holding_cid: string; generation: EffectGeneration}>;
     function restoreTableSources(
