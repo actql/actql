@@ -66,42 +66,129 @@ extern "js" fn kintone_http_missing(value : JsKintoneHttpValue) -> Bool =
   #|value => value == null
 
 ///|
+pub struct KintoneManagedHttpSource {
+  priv http : @kintone_host.ManagedHttpRead[JsKintoneHttpValue]
+  priv mut original : (JsKintoneHttpValue, JsKintoneHttpValue)?
+  priv form_target : @kintone_host.KintoneHttpTarget
+  priv records_target : @kintone_host.KintoneHttpTarget
+}
+
+///|
 #export_name("clientProgramKintoneOpenManagedHttpRead")
 pub fn client_program_open_kintone_managed_http_read(
   max_pages : Int32,
   capacity : JsKintoneHttpValue,
-) -> @kintone_host.ManagedHttpRead[JsKintoneHttpValue] {
-  @kintone_host.ManagedHttpRead::new(max_pages, capacity)
+  original : JsKintoneHttpValue,
+  columns : JsKintoneHttpValue,
+  space : String?,
+) -> KintoneManagedHttpSource {
+  {
+    http: @kintone_host.ManagedHttpRead::new(max_pages, capacity),
+    original: Some((original, columns)),
+    form_target: @kintone_host.kintone_http_target(FormRead, space),
+    records_target: @kintone_host.kintone_http_target(RecordsRead, space),
+  }
 }
 
 ///|
-#export_name("clientProgramKintoneManagedHttpReadCurrent")
-pub fn client_program_kintone_managed_http_read_current(
-  read : @kintone_host.ManagedHttpRead[JsKintoneHttpValue],
-) -> Bool {
-  read.current()
+#export_name("clientProgramKintoneRequireManagedHttpRead")
+pub fn client_program_kintone_require_managed_http_read(
+  read : KintoneManagedHttpSource,
+) -> Unit {
+  if !read.http.current() {
+    throw_kintone_http_error("KintoneManagedSequenceClosed")
+  }
+}
+
+///|
+fn kintone_managed_http_original(
+  read : KintoneManagedHttpSource,
+) -> (JsKintoneHttpValue, JsKintoneHttpValue) {
+  guard read.http.current() && read.original is Some(original) else {
+    throw_kintone_http_error("KintoneManagedSequenceClosed")
+    panic()
+  }
+  original
+}
+
+///|
+#export_name("clientProgramKintoneManagedHttpColumns")
+pub fn client_program_kintone_managed_http_columns(
+  read : KintoneManagedHttpSource,
+) -> JsKintoneHttpValue {
+  let (_, columns) = kintone_managed_http_original(read)
+  columns
+}
+
+///|
+extern "js" fn kintone_managed_request_wire(
+  verb : String,
+  path : String,
+  body : String,
+  header : FixedArray[String],
+) -> JsKintoneHttpValue =
+  #| (method, path, body, header) => Object.freeze({
+  #|   method, path, body, headers: Object.freeze([Object.freeze(header)]),
+  #|   responseHeaders: Object.freeze([])
+  #| })
+
+///|
+#export_name("clientProgramKintoneManagedHttpRequest")
+pub fn client_program_kintone_managed_http_request(
+  read : KintoneManagedHttpSource,
+  form : Bool,
+  request_body : (JsKintoneHttpValue) -> String,
+) -> JsKintoneHttpValue {
+  let (original, _) = kintone_managed_http_original(read)
+  let target = if form { read.form_target } else { read.records_target }
+  let body = request_body(original)
+  kintone_managed_request_wire(target.verb.name(), target.path, body, [
+    "x-http-method-override",
+    target.method_override.unwrap(),
+  ])
 }
 
 ///|
 #export_name("clientProgramKintoneRetireManagedHttpRead")
 pub fn client_program_retire_kintone_managed_http_read(
-  read : @kintone_host.ManagedHttpRead[JsKintoneHttpValue],
+  read : KintoneManagedHttpSource,
+  retire : (JsKintoneHttpValue) -> Unit,
 ) -> Bool {
-  read.retire()
+  if read.http.retire() && read.original is Some((original, _)) {
+    retire(original)
+    read.original = None
+  }
+  true
+}
+
+///|
+#export_name("clientProgramKintoneProjectManagedHttpRead")
+pub fn client_program_kintone_project_managed_http_read(
+  read : KintoneManagedHttpSource,
+  status : () -> Double,
+  project : (JsKintoneHttpValue) -> JsKintoneHttpValue,
+) -> JsKintoneHttpValue {
+  let (original, _) = kintone_managed_http_original(read)
+  if !@kintone_host.require_kintone_http_read_status(status()) {
+    throw_kintone_http_error("KintoneReadHttpRejected")
+  }
+  project(original)
 }
 
 ///|
 #export_name("clientProgramKintoneManagedHttpCapacity")
 pub fn client_program_kintone_managed_http_capacity(
-  read : @kintone_host.ManagedHttpRead[JsKintoneHttpValue],
+  read : KintoneManagedHttpSource,
   bytes : Double,
-  quote : (String, Double, JsKintoneHttpValue) -> JsKintoneHttpValue,
+  quote : (JsKintoneHttpValue, String, Double, JsKintoneHttpValue) -> JsKintoneHttpValue,
 ) -> JsKintoneHttpValue {
-  guard read.response() is Some((phase, previous)) else {
+  let (original, _) = kintone_managed_http_original(read)
+  guard read.http.response() is Some((phase, previous)) else {
     throw_kintone_http_error("KintoneManagedResponseUnavailable")
     panic()
   }
   let capacity = quote(
+    original,
     match phase {
       Form => "form"
       Page => "page"
@@ -112,27 +199,32 @@ pub fn client_program_kintone_managed_http_capacity(
   if kintone_http_missing(capacity) {
     throw_kintone_http_error("KintoneManagedCapacityUnavailable")
   }
-  read.record_capacity(capacity)
+  read.http.record_capacity(capacity)
   capacity
 }
 
 ///|
 #export_name("clientProgramKintoneRunManagedHttpRead")
 pub fn client_program_kintone_run_managed_http_read(
-  read : @kintone_host.ManagedHttpRead[JsKintoneHttpValue],
+  read : KintoneManagedHttpSource,
   observe_form : (() -> Unit) -> @js_async.Promise[Unit],
   consume_page : (() -> Unit) -> @js_async.Promise[Unit],
   after_response : () -> Unit,
-  complete : () -> Bool,
+  complete : (JsKintoneHttpValue) -> Bool,
 ) -> @js_async.Promise[JsKintoneHttpValue] {
   @js_async.Promise::from_async(() => {
     let ports : @kintone_host.ManagedHttpReadPorts[JsKintoneHttpValue] = {
       observe_form: enter => await_kintone_http_port(() => observe_form(enter)),
       consume_page: enter => await_kintone_http_port(() => consume_page(enter)),
       after_response: () => call_kintone_http_port(after_response),
-      complete: () => call_kintone_http_port(complete),
+      complete: () => {
+        call_kintone_http_port(() => {
+          let (original, _) = kintone_managed_http_original(read)
+          complete(original)
+        })
+      },
     }
-    match @kintone_host.drive_managed_http_read(read, ports) {
+    match @kintone_host.drive_managed_http_read(read.http, ports) {
       Ok(_) => kintone_http_done()
       Err(Port(issue)) => kintone_http_failed(issue)
       Err(issue) =>

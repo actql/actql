@@ -8,7 +8,7 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {captureConfigurationReaders} from '../../../host-node/source-profile-json.mjs';
 
 import {KINTONE_FORM_READ_OPERATION, KINTONE_RECORD_READ_OPERATION} from '../site/kintone-record-read.mjs';
-import {createKintoneManagedSequence} from '../site/kintone-managed-sequence.mjs';
+import {createKintoneManagedSequence, kintoneManagedSequencePorts} from '../site/kintone-managed-sequence.mjs';
 import {installedJsonSourceReaderLimitNames} from '../../../host-node/installed-credential-source-reader.mjs';
 import {invocationScopeFields} from '../../../host-common/owned-invocation-context.mjs';
 
@@ -191,10 +191,11 @@ export async function prepareInstalledKintoneMaterials(profile: unknown, {moon, 
   const {installed, site: siteProfile, metadata} = await inputs(profile, readers);
   const {limits} = installed;
   // A runtime with no genuine typed bridge refuses before Site/key/I/O entry.
-  for (const name of ['ReadDeclarationConstructionCapacity', 'MetadataIdentityCapacity',
+  const declarationPorts = ['ReadDeclarationConstructionCapacity', 'MetadataIdentityCapacity',
     'FormLimits', 'PageLimits', 'ValueLimits', 'DeclarationLimits', 'ProjectForm', 'DeclareRecords',
-    'RecordDeclaration', ...runtimePorts]) {
-    if (typeof (moon as Readonly<Record<string, unknown>>)?.[`clientProgramKintone${name}`] !== 'function') fail('KintoneOriginalReadUnavailable');
+    'RecordDeclaration'].map(name => `clientProgramKintone${name}`);
+  for (const name of [...declarationPorts, ...runtimePorts]) {
+    if (typeof (moon as Readonly<Record<string, unknown>>)?.[name] !== 'function') fail('KintoneOriginalReadUnavailable');
   }
   const formLimits = moon.clientProgramKintoneFormLimits(limits.maxResponseBytes, limits.maxNodes,
     limits.maxDepth, limits.maxFields, limits.maxNameUnits);
@@ -242,12 +243,10 @@ export async function loadInstalledKintoneSource(profile: unknown, {moon, runtim
       construction.configurationReader === undefined) fail('KintoneSourceConstructionUnavailable');
   const {installed, siteProfile, metadata, original, declared, metadataCid,
     formLimits, valueLimits, pageLimits} = await prepareInstalledKintoneMaterials(profile, {moon, construction,
-      runtimePorts: ['ManagedSourceReaderCapacity', 'ManagedResponseCapacity', 'AdoptManagedBorrow',
-        'ManagedColumns', 'ManagedFormRequest', 'ManagedPageRequest', 'ManagedRecheckForm',
-        'ManagedProjectPage', 'ManagedComplete', 'ManagedRetire',
-        'OpenManagedHttpRead', 'ManagedHttpReadCurrent', 'RetireManagedHttpRead',
-        'ManagedHttpCapacity', 'RunManagedHttpRead', 'RequireHttpReadStatus', 'HttpTarget',
-        'OpenFormHttpOccurrences', 'TakeSourceFormIndex']});
+      runtimePorts: [...kintoneManagedSequencePorts,
+        'clientProgramKintoneManagedSourceReaderCapacity', 'clientProgramKintoneManagedResponseCapacity',
+        'clientProgramKintoneHttpTarget', 'clientProgramKintoneOpenFormHttpOccurrences',
+        'clientProgramKintoneTakeSourceFormIndex']});
   const {limits} = installed;
   const readers = construction.configurationReader;
   const connection = `kintone:${installed.connectorId}`;
