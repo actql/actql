@@ -478,7 +478,14 @@ fn NativeLocalStoreOperationReceiver::enter_phase(
   original : NativeLocalJournalOriginalResources,
   phase : @arena.InstalledArenaLocalHostPhase,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
-  let entered = if self.cleanup {
+  // Closing a Store ends that child's routing. The live Host still owns the
+  // original Read and SQL pair. Only shutdown or an interrupted original
+  // exchange needs the entry that retires the pair itself.
+  let closing_original = self.capture.closing ||
+    self.capture.read_operation_issue is Some(_) ||
+    self.primary is Some(_) ||
+    original.interrupted
+  let entered = if self.cleanup && closing_original {
     original.host.enter_local_host_cleanup(original.pair, phase)
   } else {
     original.host.enter_local_host_phase(original.pair, phase)
