@@ -129,11 +129,7 @@ fn local_execute_original_publish_values(
   .publication_invocation(65536, 8192, 64)
   .unwrap_or_else(() => stop("LocalValuesPublicationEvidenceUnavailable"))
   |> ignore
-  let terminal = if store.uses_combined_publication() {
-    Some(publisher.atomic_values_terminal(reference))
-  } else {
-    None
-  }
+  let terminal = publisher.atomic_values_terminal(reference)
   let service = match
     work.install_publication_service(
       store,
@@ -145,7 +141,7 @@ fn local_execute_original_publish_values(
       request_authorize=Some((context, facts) => {
         publisher.authorize_request(context, facts)
       }),
-      terminal~,
+      terminal=Some(terminal),
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -205,7 +201,7 @@ fn local_execute_original_publish_values(
     pending,
     evidence_entries,
     compiled,
-    terminal~,
+    terminal=Some(terminal),
     model=model_leader,
   )
 }
@@ -297,7 +293,15 @@ fn local_commit_original_publication(
       stop("LocalPublicationNeedsReconciliation")
     }
     native_publication_commit_race_barrier()
-    let atomic_saved = terminal.bind(value => value.committed())
+    let atomic_saved = match terminal {
+      Some(expected) => {
+        guard expected.committed() is Some(saved) else {
+          stop("LocalRunStateNeedsReconciliation")
+        }
+        Some(saved)
+      }
+      None => None
+    }
     let observed_at = match atomic_saved {
       Some((_, at)) => at
       None => local_utc_now()
