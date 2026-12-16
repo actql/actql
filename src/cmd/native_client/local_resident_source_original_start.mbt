@@ -13,6 +13,7 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
     stop("LocalBusinessOriginalUnavailable")
   }
   let source = original.settings
+  let source_issue : Ref[String?] = Ref(None)
   @local_values.prepare_request_installed_capture_module(
     parent,
     input,
@@ -37,12 +38,17 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
             source.values_body,
             Some(source.fragment_contract_body),
             None,
-            duckdb_source_ref=Some(source.source_ref),
           )
-          is Ok(requirement) &&
-          @planning.query_requirement_source(requirement) ==
-          (source.source_ref, source.source_contract_cid) &&
-          @local_values.prepare_client_duckdb_capture_capacity(
+          is Ok(requirement) else {
+          source_issue.val = Some("LocalSourceQueryRequirementUnavailable")
+          return Err(@local_values.Unsupported)
+        }
+        guard @planning.query_requirement_source(requirement) ==
+          (source.source_ref, source.source_contract_cid) else {
+          source_issue.val = Some("LocalSourceInstallationChanged")
+          return Err(@local_values.ForeignOriginal)
+        }
+        guard @local_values.prepare_client_duckdb_capture_capacity(
             requirement,
             source.database_schema,
             source.table,
@@ -51,7 +57,8 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
             source.two_receipt_contract_body,
           )
           is Ok(capacity) else {
-          return Err(@local_values.ForeignOriginal)
+          source_issue.val = Some("LocalSourceCaptureCapacityUnavailable")
+          return Err(@local_values.InsufficientCapacity)
         }
         capacities.push(
           @local_values.installed_pending_duckdb_capture_capacity(capacity),
@@ -78,7 +85,7 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
   ) catch {
     @local_values.Plan(issue) => {
       self.original.retain_primary(CommandBusinessQueryCapture(issue))
-      stop("LocalSourcePlanUnavailable")
+      stop(source_issue.val.unwrap_or("LocalSourcePlanUnavailable"))
     }
     @local_values.Limits(issue) | @local_values.Module(issue) => {
       self.original.retain_primary(CommandBusinessQueryPlan(issue))
@@ -174,9 +181,7 @@ fn local_execute_original_publish_resident_source(
     prepared,
     local_values_publication_payload_limit(run),
   ).unwrap_or_else(() => stop("LocalSourcePublicationLimit"))
-  let configuration = source.settings.physical_configuration(
-    managed_root + "/" + run.store_name,
-  )
+  let configuration = source.settings.physical_configuration(managed_root)
   let entry = selection.host
     .prepare_original_resident_source_work(
       operation,
