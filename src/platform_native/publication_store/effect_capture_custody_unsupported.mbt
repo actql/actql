@@ -364,6 +364,7 @@ pub fn Store::save_effect_capture_in_journal_write(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Store::effect_result_payload_construction(
   _self : Store,
   _snapshot : @publication.CapturedResultSnapshot,
@@ -372,6 +373,7 @@ pub fn Store::effect_result_payload_construction(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Store::recover_private_results_in_original_read(
   _self : Store,
   _quote : (@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?,
@@ -380,6 +382,7 @@ pub fn Store::recover_private_results_in_original_read(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativePublicationRead::read_effect_result_payload(
   _self : NativePublicationRead,
   _run : @publication.PublicationContract,
