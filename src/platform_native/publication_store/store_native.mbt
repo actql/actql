@@ -6464,61 +6464,6 @@ pub fn Store::reclaim_payload(
 }
 
 ///|
-/// Reclaim the selected published occurrence using the same physical owner as
-/// other payload retirement. The original Read is over before entering this
-/// operation, since reclamation persists its preimage before unlinking.
-pub fn Store::reclaim_expired_committed_result_payload(
-  self : Store,
-  original : @run_host.ClientCommittedResultRead,
-  observed_at : String,
-) -> Result[Bool, NativePublicationStoreIssue] {
-  guard self.uses_combined_publication() else {
-    return Err(InvalidConfiguration)
-  }
-  self.with_write(
-    write => {
-      self.reclaim_selected_committed_payload(
-        write,
-        original.head,
-        original.record,
-        original.publication_attempt_cid,
-        original.selected.selected(),
-        observed_at,
-      )
-    },
-    cleanup_work=true,
-  )
-}
-
-///|
-/// Use the original Journal owner for a Result selected while handling a
-/// command. The SQL snapshot has already returned when reclamation starts.
-pub fn Store::reclaim_expired_committed_result_payload_in_original_read(
-  self : Store,
-  write : @sqlite.NativeStoreWrite,
-  original : @run_host.ClientCommittedResultRead,
-  observed_at : String,
-) -> Result[Bool, NativePublicationStoreIssue] {
-  guard self.uses_combined_publication() else {
-    return Err(InvalidConfiguration)
-  }
-  match self.require_original_publication_database_file() {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  self.with_borrowed_journal_write(write, rows => {
-    self.reclaim_selected_committed_payload(
-      rows,
-      original.head,
-      original.record,
-      original.publication_attempt_cid,
-      original.selected.selected(),
-      observed_at,
-    )
-  })
-}
-
-///|
 fn Store::reclaim_selected_committed_payload(
   self : Store,
   write : @sqlite.NativeStoreWrite,
@@ -6546,6 +6491,18 @@ fn Store::reclaim_selected_committed_payload(
     Ok(true) => ()
   }
   let read = write.read_access()
+  let clock = match selected.retention_clock_contract_cid() {
+    Ok(value) => value
+    Err(issue) => return Err(DeliveryIssuance(issue))
+  }
+  let prior = match read.read_with_body_limit("trusted_clock", clock, 64L) {
+    Ok(row) => Some(row.body)
+    Err(@sqlite.NotFound) => None
+    Err(issue) => return Err(Database(issue))
+  }
+  if !self.clocks.permits_observation(clock, prior, observed_at) {
+    return Err(ClockRegression)
+  }
   for exact in [original_head, original_result] {
     let original = exact.row
     match
@@ -6561,6 +6518,23 @@ fn Store::reclaim_selected_committed_payload(
     }
   }
   let generation = selected_material.material_generation_cid
+  let shared_source = @publication.effect_source_custody_share_index_key(
+    generation,
+  )
+  for key in [generation, shared_source] {
+    match read.read_with_body_limit("effect_source_custody", key, 512L) {
+      Err(@sqlite.NotFound) => ()
+      Ok(_) | Err(@sqlite.BodyTooLarge) => return Err(CleanupPending)
+      Err(issue) => return Err(Database(issue))
+    }
+  }
+  match
+    read.read_with_body_limit(EFFECT_RESULT_OWNER_NAMESPACE, generation, 512L) {
+    Err(@sqlite.NotFound) => ()
+    Ok(row) if row.revision == 1L && row.body == b"retired" => ()
+    Ok(_) | Err(@sqlite.BodyTooLarge) => return Err(CleanupPending)
+    Err(issue) => return Err(Database(issue))
+  }
   let payload = match load_record(read, generation) {
     Ok(value) => value
     Err(issue) => return Err(issue)

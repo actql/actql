@@ -79,18 +79,21 @@ fn decode_effect_result_payload_owner(
 }
 
 ///|
-fn decode_private_effect_run(
+fn decode_store_recovery_run(
   store : Store,
   read : @sqlite.NativeStoreRead,
   row : @sqlite.NativeJournalValue,
   quote : ((@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?)?,
-) -> Result[@run_host.ClientRunJournalEncoding, NativePublicationStoreIssue] {
+) -> Result[
+  (@run_host.ClientRunJournalEncoding, String?),
+  NativePublicationStoreIssue,
+] {
   if row.body.length() <= @run_host.CLIENT_RUN_JOURNAL_BODY_BYTES {
     return @run_host.decode_native_client_run_journal_row_with_checkpoint_companion(
         row.body,
         None,
       )
-      .map(value => value.0)
+      .map(value => (value.0, value.1))
       .map_err(_ => StateCollision)
   }
   // A canonical Native Run can retain several exact originals in one row.
@@ -133,7 +136,7 @@ fn decode_private_effect_run(
   if failure.val is Some(issue) {
     return Err(Database(issue))
   }
-  decoded.map(value => value.0).map_err(_ => StateCollision)
+  decoded.map(value => (value.0, value.1)).map_err(_ => StateCollision)
 }
 
 ///|
@@ -168,8 +171,8 @@ fn private_result_checkpoint_visible(
       return Ok(true)
     Err(issue) => return Err(Database(issue))
   }
-  let run = match decode_private_effect_run(store, read, row, quote) {
-    Ok(value) => value
+  let run = match decode_store_recovery_run(store, read, row, quote) {
+    Ok((value, _)) => value
     Err(issue) => return Err(issue)
   }
   guard @run_host.client_request_scope_cid(run.request) == owner.run_key &&

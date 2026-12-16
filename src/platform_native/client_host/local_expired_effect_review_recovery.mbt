@@ -2,7 +2,47 @@
 const NATIVE_EXPIRED_REVIEW_CURSOR : String = "native_expired_review_cursor"
 
 ///|
-const NATIVE_EXPIRED_REVIEW_PAGE_SIZE : Int32 = 16
+const NATIVE_STORE_MAINTENANCE_PAGE_SIZE : Int32 = 16
+
+///|
+/// Continue the public Result page from the existing Store maintenance Read.
+/// The policy used for delivery does not participate in physical retention.
+pub fn NativeLocalJournalCapture::recover_expired_published_results_in_original_read(
+  self : Self,
+  store : @publication_store.Store,
+  namespace_id : String,
+  observed_at : String,
+) -> Unit {
+  let _ = self.with_borrowed_journal_in_original_read(
+    () => Err(OriginalResourceScopePending),
+    (host, _, _, borrowed) => {
+      let parent = match host.session.parent.private_ownership() {
+        Ok(value) => value
+        Err(issue) =>
+          return Err(Journal(PublicationObservation(Filesystem(issue))))
+      }
+      let original = match
+        store.select_committed_publication_store(
+          host.session.journal_installation,
+          (parent.device, parent.inode),
+          namespace_id,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Journal(PublicationObservation(issue)))
+      }
+      store
+      .recover_expired_published_results_in_original_read(
+        borrowed.rows,
+        original,
+        namespace_id,
+        observed_at,
+        NATIVE_STORE_MAINTENANCE_PAGE_SIZE,
+        journal_run_decode_working,
+      )
+      .map_err(issue => Journal(PublicationObservation(issue)))
+    },
+  )
+}
 
 ///|
 /// Continue a bounded maintenance pass while the existing private Result
@@ -92,7 +132,7 @@ fn NativeLocalHostConnection::recover_expired_effect_review_page(
   let reads = operations.reads
   let maximum = CHECKPOINT_ID_INDEX_BODY_BYTES.to_int64()
   let mut cursor = after
-  for _ in 0..<NATIVE_EXPIRED_REVIEW_PAGE_SIZE {
+  for _ in 0..<NATIVE_STORE_MAINTENANCE_PAGE_SIZE {
     let (key, header) = match
       (reads.observe_scan_body_extent)("client_checkpoint_id_index", cursor) {
       Ok(value) => value

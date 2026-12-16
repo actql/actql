@@ -4409,6 +4409,21 @@ test "expired Native publication reclaims only the selected sealed Result" {
   }
   assert_false(reclaimed_status(original, due))
   assert_true(retry(exact_result, attempt, before) is Ok(false))
+  let clock = selected.retention_clock_contract_cid().unwrap()
+  assert_eq(store.observe_trusted_clock(clock, before).unwrap(), before)
+  let clock_row = database.read("trusted_clock", clock).unwrap()
+  database.begin_journal_write().unwrap()
+  database
+  .remove_exact("trusted_clock", clock, clock_row.revision, clock_row.body)
+  .unwrap()
+  database.commit_journal_write().unwrap()
+  assert_true(retry(exact_result, attempt, due) is Err(ClockRegression))
+  assert_true(database.read("trusted_clock", clock) is Err(@sqlite.NotFound))
+  assert_eq(
+    store.inspect_payload(generation).unwrap().generation,
+    info.generation,
+  )
+  ignore(database.insert("trusted_clock", clock, clock_row.body).unwrap())
   database.begin_journal_write().unwrap()
   assert_true(retry(exact_result, attempt, due) is Err(CleanupPending))
   database.rollback_journal_write().unwrap()
@@ -4424,6 +4439,23 @@ test "expired Native publication reclaims only the selected sealed Result" {
     )
     is Err(StateCollision),
   )
+  let source_alias = @publication.effect_source_custody_share_index_key(
+    generation,
+  )
+  for
+    (namespace_name, key) in [
+      ("effect_source_custody", generation),
+      ("effect_source_custody", source_alias),
+      (EFFECT_RESULT_OWNER_NAMESPACE, generation),
+    ] {
+    let revision = database.insert(namespace_name, key, b"held").unwrap()
+    assert_true(retry(exact_result, attempt, due) is Err(CleanupPending))
+    assert_eq(
+      store.inspect_payload(generation).unwrap().generation,
+      info.generation,
+    )
+    database.remove_exact(namespace_name, key, revision, b"held").unwrap()
+  }
   let reader = store.open_payload_reader(generation).unwrap()
   assert_true(retry(exact_result, attempt, due) is Err(ReaderBusy))
   assert_eq(
@@ -4483,6 +4515,50 @@ test "expired Native publication reclaims only the selected sealed Result" {
   assert_true(store.close().unwrap())
   database.close_checked().unwrap()
   state.close().unwrap()
+}
+
+///|
+test "published Result retirement position survives reopen and ignores malformed hints" {
+  guard native_payload_fixture("expired-publication-position", 64L)
+    is Some((store, authority, library, root)) else {
+    return
+  }
+  let cursor_namespace = NATIVE_EXPIRED_PUBLICATION_CURSOR
+  let index_namespace = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
+  let index_key = "a".repeat(64)
+  ignore(
+    store.database.insert(index_namespace, index_key, b"selected row").unwrap(),
+  )
+  fn position(store : Store) {
+    store
+    .with_read(read => store.read_expired_publication_position(read))
+    .unwrap()
+  }
+  fn save(store : Store, prior : Int64?, next : String?) {
+    store
+    .with_write(write => {
+      store.save_expired_publication_position(write, prior, next)
+    })
+    .unwrap()
+  }
+  assert_eq(position(store), (None, ""))
+  save(store, None, Some(index_key))
+  assert_true(store.close().unwrap())
+
+  let cold = open_store(library, root, authority, 64L, 8L, 65536L).unwrap()
+  assert_eq(position(cold), (Some(0L), index_key))
+  for body in [b"\xff", @utf8.encode("f".repeat(64)), Bytes::make(65, b'0')] {
+    let prior = position(cold).0.unwrap()
+    let revision = cold.database
+      .compare_exchange(cursor_namespace, authority, prior, body)
+      .unwrap()
+    assert_eq(position(cold), (Some(revision), ""))
+    save(cold, Some(revision), Some(index_key))
+    assert_eq(position(cold).1, index_key)
+  }
+  save(cold, position(cold).0, None)
+  assert_eq(position(cold), (None, ""))
+  assert_true(cold.close().unwrap())
 }
 
 ///|

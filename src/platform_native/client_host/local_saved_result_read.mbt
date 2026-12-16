@@ -77,25 +77,7 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
         if !physical_equal(host, self.host) {
           return keep(Err(SelectionMismatch))
         }
-        let expired_payload = Ref(None)
-        fn keep_after_snapshot(prepared) {
-          // The original SQL snapshot has returned. Its Journal owner can
-          // reclaim the expired material without issuing a delivery or
-          // changing the authorized read's reply.
-          if prepared is Ok(Err(@publication_store.StateCollision)) &&
-            refusal.val is Some(@host.SavedResultUnavailable) &&
-            expired_payload.val is Some(original) {
-            ignore(
-              store.reclaim_expired_committed_result_payload_in_original_read(
-                access.rows,
-                original,
-                at,
-              ),
-            )
-          }
-          keep(prepared)
-        }
-        keep_after_snapshot(
+        keep(
           Ok(
             store.read_saved_result_original(
               access.rows.read_access(),
@@ -169,7 +151,7 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
                 self
                 .prepare_saved_result_read_materials(
                   store, store_read, record, original, target, request, at, read,
-                  cause, denied, file, artifact, expired_payload,
+                  cause, denied, file, artifact,
                 )
                 .bind(prepared => {
                   let (materials, evidence) = prepared
@@ -230,7 +212,6 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
   ],
   file : (String, String, String)?,
   artifact : Ref[String?],
-  expired_payload : Ref[@host.ClientCommittedResultRead?],
 ) -> Result[
   (@host.ClientSavedResultReadMaterials, NativeSavedResultEvidence),
   @host.ClientSavedResultReadIssue[Cause],
@@ -341,12 +322,7 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
       }
       match selected.read_available_at(at) {
         Ok(true) => ()
-        Ok(false) => {
-          if selected.payload_deletion_due(at) is Ok(true) {
-            expired_payload.val = Some(original)
-          }
-          return Err(SavedResultUnavailable)
-        }
+        Ok(false) => return Err(SavedResultUnavailable)
         Err(issue) => return Err(SavedResultIssuanceFailure(issue))
       }
       let clock = match selected.retention_clock_contract_cid() {
