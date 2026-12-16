@@ -379,23 +379,17 @@ export function openContinuationEvidence({stateDirectory, key, keyId,
         if (cidOf(stored) !== semanticCid) fail('ArtifactIntegrityFailed');
         return stored;
       };
-      return Object.freeze({
-        requestCid: ledger.request_cid,
-        // Semantic CIDs of the held items named `name` (the ledger is the
-        // exact reference list; nothing is inferred from Store contents).
-        held: (name: string) => Object.freeze(ledger.holdings
-          .filter(item => item.name === name && item.state === 'held')
-          .map(item => item.semantic_cid)),
-        bytes,
-        record: async (name: string, cid: string): Promise<unknown> => JSON.parse(
-          (await bytes(name, cid)).toString('utf8')),
-      });
+    return Object.freeze({
+      requestCid: ledger.request_cid,
+      // The ledger contains the semantic CIDs of the held items named `name`.
+      held: (name: string) => Object.freeze(ledger.holdings
+        .filter(item => item.name === name && item.state === 'held')
+        .map(item => item.semantic_cid)),
+      bytes,
+    });
   }
 
   return Object.freeze({
-    keyId,
-    // The exact reference and holding of one evidence item of a continuation.
-    reference,
 
     // Hold `items` ({name, wire}) for one continuation; returns their
     // semantic CIDs in order. The ledger names every holding before the
@@ -476,16 +470,6 @@ export function openContinuationEvidence({stateDirectory, key, keyId,
     async listOriginalModelMetadata(acquisition: unknown) {
       selectOriginalInferMetadataAcquisition(acquisition);
       return listLedgers(acquisition);
-    },
-
-    // A continuation whose Checkpoint was never committed has no remaining
-    // need: its evidence may be retired even though the journal has no row.
-    async abandon(prepareAttemptId: string) {
-      const ledger = await readLedger(prepareAttemptId);
-      if (ledger === undefined || preparation(prepareAttemptId) !== undefined) {
-        return;
-      }
-      await writeLedger({...ledger, abandoned: true});
     },
 
     // Retire every holding whose continuation has no remaining need. A failed
