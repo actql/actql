@@ -507,7 +507,7 @@ test('cold Local startup refuses a missing adopted journal without recreating de
 });
 
 test('ordinary actual Host verifies combined Result bytes using only the selected cold records', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-delivery-no-history-scan-'));
+  const directory = await mkdtemp(join(await fs.realpath(tmpdir()), 'actql-delivery-no-history-scan-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const root = join(directory, 'local');
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
@@ -517,11 +517,15 @@ test('ordinary actual Host verifies combined Result bytes using only the selecte
   const statement = Object.getPrototypeOf(probe.prepare('SELECT 1'));
   probe.close();
   const reads: {sql: string; args: unknown[]}[] = [];
-  let observing = false, commits = 0;
+  let observing = false, writeTransactions = 0;
   const exec = DatabaseSync.prototype.exec;
   t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = exec.call(this, sql);
-    if (observing && sql === 'COMMIT' && this.location() === path) commits++;
+    // The SQLite owner uses BEGIN for Read and BEGIN IMMEDIATE for Write.
+    // Both end with COMMIT, so counting COMMIT also counts receipt reads.
+    if (observing && this.location() === path && sql === 'BEGIN IMMEDIATE') {
+      writeTransactions++;
+    }
     return result;
   });
   for (const method of ['get', 'all', 'iterate'] as const) {
@@ -645,7 +649,7 @@ test('ordinary actual Host verifies combined Result bytes using only the selecte
     const selected = history[7]!;
     const unrelated = new Set([...allKeys].filter(key => !selected.keys.includes(key)));
     const receiptId = selected.saved.hostReleaseReceipt!.result_delivery_receipt_cid;
-    const commitsBeforeLookup = commits;
+    const writesBeforeLookup = writeTransactions;
     for (let lookup = 0; lookup < 3; lookup++) {
       reads.length = 0;
       assert.deepEqual(await result.deliveryAttempt(selected.id), selected.saved);
@@ -655,7 +659,7 @@ test('ordinary actual Host verifies combined Result bytes using only the selecte
       assert.ok(reads.some(({args}) => args[0] === 'publication_contract' && args[1] === receiptId),
         'each lookup borrows and reads the saved receipt under its own original Read');
     }
-    assert.equal(commits, commitsBeforeLookup, 'observing an already-durable receipt makes no Write');
+    assert.equal(writeTransactions, writesBeforeLookup, 'observing an already-durable receipt makes no Write');
 
     const otherReceiptId = history[3]!.saved.hostReleaseReceipt!.result_delivery_receipt_cid;
     const receiptBody = (key: string) => {
@@ -677,7 +681,7 @@ test('ordinary actual Host verifies combined Result bytes using only the selecte
       observing = true;
       await assert.rejects(result.deliveryAttempt(selected.id), {code: 'ClientHostFailure'});
       assertNoHistory(unrelated, 'a selected receipt with foreign bytes');
-      assert.equal(commits, commitsBeforeLookup);
+      assert.equal(writeTransactions, writesBeforeLookup);
     } finally {
       observing = false;
       replaceReceipt(originalReceipt);
@@ -686,11 +690,12 @@ test('ordinary actual Host verifies combined Result bytes using only the selecte
     observing = true;
     assert.deepEqual(await result.deliveryAttempt(selected.id), selected.saved);
     assertNoHistory(unrelated, 'the restored original receipt');
-    assert.equal(commits, commitsBeforeLookup);
-    t.diagnostic('Repeated receipt lookup: three fresh selected Reads, foreign bytes refused, 0 COMMITs');
+    assert.equal(writeTransactions, writesBeforeLookup);
+    t.diagnostic('Repeated receipt lookup: three fresh selected Reads, foreign bytes refused, 0 Write transactions');
 
     reads.length = 0;
     const fresh = await createDelivery(result);
+    assert.ok(writeTransactions > writesBeforeLookup, 'a new delivery exercises the Write observer');
     assertNoHistory(allKeys, 'new delivery');
     assert.deepEqual(new Set(reads.filter(({args}) => args[0] === 'delivery_attempt').map(({args}) => args[1])),
       new Set([fresh.keys[0]]));
