@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn bind_local_crypto(LocalCryptoPrimitives) -> Library
+
 pub fn load_current_crypto_component(String, Int64, Int32, command_member? : @filesystem.NativeObservedComponentMember?) -> Result[NativeCryptoComponentAcquisition, NativeSignatureIssue]
 
 pub fn load_library(String, diagnostic_ceiling? : Int32?) -> Result[Library, NativeSignatureIssue]
@@ -29,6 +31,11 @@ pub fn Library::sha256_hasher(Self) -> Result[Sha256Hasher, NativeSignatureIssue
 pub fn Library::sign_ed25519(Self, Bytes, Bytes) -> Result[String, NativeSignatureIssue]
 pub fn Library::verify_ed25519(Self, String, Bytes, String) -> Result[Bool, NativeSignatureIssue]
 pub fn Library::verify_hmac_sha256(Self, Bytes, Bytes, Bytes) -> Result[Bool, NativeSignatureIssue]
+
+pub(all) struct LocalCryptoPrimitives {
+  random : (Int32) -> Result[Bytes, NativeSignatureIssue]
+  equal_tag : (Bytes, Bytes) -> Result[Bool, NativeSignatureIssue]
+}
 
 pub(all) enum NativeCryptoComponentAcquisition {
   ReadyCryptoComponent(OriginalCryptoComponent)

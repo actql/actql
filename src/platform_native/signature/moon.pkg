@@ -7,6 +7,12 @@ import {
   "moonbitlang/core/json",
 }
 
+#cfg(target="js")
+import {
+  "actql/actql/sha256" @sha,
+  "moonbitlang/x/crypto" @primitive,
+}
+
 import {
   "moonbitlang/core/env",
 } for "wbtest"
@@ -30,7 +36,9 @@ options(
     "diagnostic_ceiling_native_wbtest.mbt": [ "native" ],
     "private_evidence_native_wbtest.mbt": [ "native" ],
     "model_private_evidence_native_wbtest.mbt": [ "native" ],
-    "signature_unsupported.mbt": [ "not", "native" ],
+    "signature_unsupported.mbt": [ "wasm" ],
+    "signature_js.mbt": [ "js" ],
+    "signature_js_wbtest.mbt": [ "js" ],
     "signature_unsupported_wbtest.mbt": [ "not", "native" ],
   },
 )
