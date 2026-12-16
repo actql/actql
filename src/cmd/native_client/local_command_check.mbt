@@ -409,9 +409,13 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
   } else {
     None
   }
+  let empty_mock = mock is Some((subjects, targets)) &&
+    subjects.sources.is_empty() &&
+    targets.is_empty() &&
+    subjects.model_tasks.is_empty()
   let initial_operator = first &&
     operation == "adopt" &&
-    ((declared_mock && sdk_mock is None) || operator_requested)
+    ((declared_mock && sdk_mock is None && !empty_mock) || operator_requested)
   if first &&
     declared_mock &&
     operation != "adopt" &&

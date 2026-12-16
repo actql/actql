@@ -119,10 +119,13 @@ export function scaffoldProject(directory: string, template?: string) {
 // This private argv selection requests explicit initial creation; the Native
 // session must independently prove exclusive first initialization. It supplies
 // no fresh-state witness, default signer, grant or permission itself.
-export function projectInitialAdoptionArguments(project: Pick<ReturnType<typeof scaffoldProject>, 'configuration' | 'stateDirectory'>, hostConfiguration?: string) {
+export function projectInitialAdoptionArguments(
+  project: Pick<ReturnType<typeof scaffoldProject>, 'configuration' | 'stateDirectory'>,
+  hostConfiguration?: string,
+) {
   const host = hostConfiguration === undefined ? [] : ['--host-config', hostConfiguration];
   return Object.freeze([...host, '--mode', 'local', '--config', project.configuration,
-    '--state-dir', project.stateDirectory, 'adopt', '--initialize-signing']);
+    '--state-dir', project.stateDirectory, 'adopt']);
 }
 
 // Parse the public project-creation spelling and its help alias. Runtime,

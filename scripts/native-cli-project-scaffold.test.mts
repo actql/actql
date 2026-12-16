@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, writeFile, chmod} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {scaffoldProject} from '../packages/native-cli/lib/project-scaffold.mjs';
+import {projectInitialAdoptionArguments, scaffoldProject} from '../packages/native-cli/lib/project-scaffold.mjs';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 
 import type {TestContext} from 'node:test';
@@ -102,6 +102,14 @@ test('the explicit source-free template keeps empty ordinary registries', async 
   assert.deepEqual((await json<Pick<Registries, 'connections'>>(join(result.directory, 'connectors.json'))).connections, {});
   assert.deepEqual((await json<Pick<Registries, 'providers' | 'tasks'>>(join(result.directory, 'model-tasks.json'))).providers, {});
   await assert.rejects(stat(result.stateDirectory), {code: 'ENOENT'});
+});
+
+test('init leaves signing selection to the Native product owner', () => {
+  const project = {configuration: 'actql.config.json', stateDirectory: '.actql'};
+  const ordinary = ['--mode', 'local', '--config', project.configuration,
+    '--state-dir', project.stateDirectory, 'adopt'];
+  assert.deepEqual(projectInitialAdoptionArguments(project), ordinary);
+  assert.deepEqual(projectInitialAdoptionArguments(project, 'host.json'), ['--host-config', 'host.json', ...ordinary]);
 });
 
 test('an unknown template is rejected before creating a directory', async t => {
