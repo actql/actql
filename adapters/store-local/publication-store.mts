@@ -522,7 +522,7 @@ export async function openLocalPublicationStore(
 
   const {readPrivateEvidence, readModelRawResponseDescriptor,
     preparePrivateEvidence, prepareModelRawEvidence, prepareLookupRawEvidence,
-    readModelRawEvidence, confirmModelRawEvidence, readLookupRawEvidence, confirmLookupRawEvidence,
+    confirmModelRawEvidence, confirmLookupRawEvidence,
     confirmModelRawCaptureOriginals: confirmRawOriginals, confirmPrivateEvidence} =
     createPrivatePublicationEvidence(configuration, localContinuationEvidenceNames, {
       active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, consumeSelectedPhysicalHolding,
@@ -532,7 +532,7 @@ export async function openLocalPublicationStore(
   const confirmModelRawCaptureOriginals = (originals: unknown, authority: unknown) =>
     confirmRawOriginals(readSemanticBytes, originals, authority);
 
-  const {readEffectCaptureCustody, retainEffectCaptureCustody, listEffectCaptureCustodies,
+  const {readEffectCaptureCustody, retainEffectCaptureCustody,
     forgetEffectCaptureCustody, retireEffectCaptureCustody, clearEffectCaptureCustodyObservation} =
     createEffectCaptureCustodyRecords(configuration, captureCustodyDirectory, stagingDirectory, {
       active, admitContract, cidHex, parsePhysicalHolding, withSemanticCommit, syncDirectory,
@@ -631,7 +631,6 @@ export async function openLocalPublicationStore(
     retirePhysicalHolding,
     retainEffectCaptureCustody,
     readEffectCaptureCustody,
-    listEffectCaptureCustodies,
     retireEffectCaptureCustody,
     forgetEffectCaptureCustody,
     recoverPhysicalHoldingDeletions,
@@ -641,13 +640,10 @@ export async function openLocalPublicationStore(
     privateEvidenceWireLimit,
     confirmPrivateEvidence,
     prepareModelRawEvidence,
-    readModelRawEvidence,
     confirmModelRawEvidence,
     prepareLookupRawEvidence,
-    readLookupRawEvidence,
     confirmLookupRawEvidence,
     confirmModelRawCaptureOriginals,
-    confirmCapturedContentHoldings,
     putPreparedResultSchema,
     putPublicationContract,
     putPublicationContracts,
@@ -667,12 +663,8 @@ export async function openLocalPublicationStore(
     putCommittedResultRetentionExtension,
     retireCommittedResult,
     retireCommittedPublicationMetadata,
-    recoverPreparedCustodies,
-    recoverPreparedSchemas,
     retireUncommittedPublication,
-    recoverUncommittedPublications,
     recoverRetiredResults,
-    recoverRetiredMetadata,
     readJsonObject,
     readPublicationContract,
     createAttempt,

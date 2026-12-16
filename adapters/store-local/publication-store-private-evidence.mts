@@ -590,7 +590,7 @@ export function createPrivatePublicationEvidence(
     preparePrivateRawEvidence(binding, bytes, 'model');
   const prepareLookupRawEvidence = (binding: RawEvidenceBinding, bytes: Uint8Array) =>
     preparePrivateRawEvidence(binding, bytes, 'lookup');
-  const readPrivateRawEvidenceOriginal = async (binding: RawEvidenceBinding, kind: RawEvidenceKind, confirm = false) => {
+  const confirmPrivateRawEvidenceOriginal = async (binding: RawEvidenceBinding, kind: RawEvidenceKind) => {
     active();
     if (await readPhysicalHoldingDeletion(binding.holdingCid) !== undefined) return undefined;
     const record = await readPhysicalHolding(binding.holdingCid);
@@ -610,25 +610,17 @@ export function createPrivatePublicationEvidence(
         `${kind}_raw_content`, binding.semanticCid, binding.holdingCid, 1, 2, record,
       );
       verifyModelRawBytes(binding, bytes);
-      if (confirm) {
-        // This exact metadata and both payloads belong to the same operation.
-        // Confirmation still requires its original directory ACK and adoption.
-        await confirmPhysicalHoldingDirectory(record);
-      }
+      // Confirmation retains the exact metadata and both payloads through
+      // their original directory acknowledgement and adoption.
+      await confirmPhysicalHoldingDirectory(record);
       return Object.freeze({record, bytes}) as Readonly<{record: SelectedPrivatePublicationHolding; bytes: Buffer}>;
     } finally {release();}
-  };
-  const readModelRawEvidenceOriginal = (binding: RawEvidenceBinding, confirm = false) =>
-    readPrivateRawEvidenceOriginal(binding, 'model', confirm);
-  const readModelRawEvidence = async (binding: unknown) => {
-    active();
-    return (await readModelRawEvidenceOriginal(validateModelRawBinding(binding)))?.bytes;
   };
   const confirmModelRawEvidence = async (binding: unknown) => {
     active();
     const original = validateModelRawBinding(binding);
     if (initializeRawConfirmation !== undefined) await initializeRawConfirmation();
-    const operation = materialRetentionCurrent().then(() => readModelRawEvidenceOriginal(original, true));
+    const operation = materialRetentionCurrent().then(() => confirmPrivateRawEvidenceOriginal(original, 'model'));
     retainMaterialOperation(operation.catch(() => {}));
     return operation;
   };
@@ -636,18 +628,12 @@ export function createPrivatePublicationEvidence(
   // Lookup transport bytes have a separate closed AAD domain. Reuse the SAME
   // private Store writer/custody protocol; a Model raw holding cannot stand in
   // for a lookup response, and neither physical port admits semantic evidence.
-  const readLookupRawEvidence = async (binding: unknown) => {
-    active();
-    return (await readPrivateRawEvidenceOriginal(
-      validateModelRawBinding(binding), 'lookup',
-    ))?.bytes;
-  };
   const confirmLookupRawEvidence = async (binding: unknown) => {
     active();
     const original = validateModelRawBinding(binding);
     if (initializeRawConfirmation !== undefined) await initializeRawConfirmation();
     const operation = materialRetentionCurrent().then(() =>
-      readPrivateRawEvidenceOriginal(original, 'lookup', true));
+      confirmPrivateRawEvidenceOriginal(original, 'lookup'));
     // The queue owns settlement ordering only. Keep the returned original API
     // result, but do not retain its decrypted raw bytes on the Store tail.
     retainMaterialOperation(operation.then(() => undefined, () => undefined));
@@ -738,6 +724,6 @@ export function createPrivatePublicationEvidence(
   return {privateEvidenceKey,
     readPrivateEvidence: readPrivateEvidence as ReadPrivateEvidence, readModelRawResponseDescriptor,
     preparePrivateEvidence, prepareModelRawEvidence, prepareLookupRawEvidence,
-    readModelRawEvidence, confirmModelRawEvidence, readLookupRawEvidence, confirmLookupRawEvidence,
+    confirmModelRawEvidence, confirmLookupRawEvidence,
     confirmModelRawCaptureOriginals, confirmPrivateEvidence};
 }
