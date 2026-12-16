@@ -64,6 +64,11 @@ declare module '*/adapters/host-node/embedded-local.mjs' {
   export const openInstalledRemoteHttpHost: typeof import('../../adapters/host-node/embedded-local.mjs').openInstalledRemoteHttpHost;
 }
 
+// Repository tests use the compiler's qualified output path before staging.
+declare module '*_build/js/release/build/actql/actql/connectors_builtin_node/connectors_builtin_node.js' {
+  export * from '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+}
+
 declare module '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' {
   export const duckdbNodeCapacityQuote: import('../../adapters/connectors/duckdb/node/physical-capacity.mjs').DuckDBCapacityRuntime['duckdbNodeCapacityQuote'];
   export function clientAdmitInstalledEffectRecipe(recipe: unknown, maximum: number, entryLimit: number,
