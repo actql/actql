@@ -793,6 +793,38 @@ pub fn[I] request_preparation_work_calls(
 pub fn[I] abort_request_preparation_after_cleanup(
   owner : ClientRequestPreparation[I],
 ) -> Result[Unit, ClientRequestPreparationIssue] {
+  match retire_request_preparation_payload(owner) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if owner.phase == Closed {
+    return Ok(())
+  }
+  match preparation_initial_cleanup(owner.initial) {
+    Err(issue) => Err(Initial(issue))
+    Ok(_) => {
+      owner.program_capacity = None
+      owner.effect_capacity = None
+      owner.phase = Closed
+      Ok(())
+    }
+  }
+}
+
+///|
+/// Return the backed Request's logical payload while its original Read is
+/// current. The physical issuer closes and reports after leaving that Read.
+pub fn[I] retire_backed_request_preparation_payload(
+  owner : ClientRequestPreparation[I],
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  guard owner.initial is BackedRequestInitial(_) else { return Err(WrongPhase) }
+  retire_request_preparation_payload(owner)
+}
+
+///|
+fn[I] retire_request_preparation_payload(
+  owner : ClientRequestPreparation[I],
+) -> Result[Unit, ClientRequestPreparationIssue] {
   if owner.phase == Selected || owner.phase == Selecting {
     return Err(WrongPhase)
   }
@@ -983,15 +1015,7 @@ pub fn[I] abort_request_preparation_after_cleanup(
     owner.program_capacity = None
     owner.effect_capacity = None
   }
-  match preparation_initial_cleanup(owner.initial) {
-    Err(issue) => Err(Initial(issue))
-    Ok(_) => {
-      owner.program_capacity = None
-      owner.effect_capacity = None
-      owner.phase = Closed
-      Ok(())
-    }
-  }
+  Ok(())
 }
 
 ///|

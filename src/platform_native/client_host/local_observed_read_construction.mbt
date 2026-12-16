@@ -55,7 +55,7 @@ fn NativeLocalHostConnection::observe_publication_in_original_read(
   let state_block = @sqlite.publication_construction_block_bound(
     nodes, nodes, bytes,
   )
-  if state_block < 1L {
+  if !@resources.valid_working_placement(state_block) {
     return Err(Candidate(InvalidLimits))
   }
   let native_failure : Ref[@publication_store.NativePublicationStoreIssue?] = Ref(
@@ -89,7 +89,7 @@ fn NativeLocalHostConnection::observe_publication_in_original_read(
       demand.metadata_nodes,
       0,
     )
-    if block < 1L {
+    if !@resources.valid_working_placement(block) {
       return Err(@local.Owner(@local.Policy))
     }
     match

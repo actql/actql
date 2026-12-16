@@ -4,15 +4,15 @@ import type {deliverAuthorizedResult} from './result-access.mjs';
 
 type Delivery = Parameters<typeof deliverAuthorizedResult>;
 export type NodeResultDelivery = (request: Delivery[1], sink: Delivery[2], signal?: Delivery[3]) => unknown;
-type LocalReadRequest = Omit<Delivery[1], 'format'>;
 type FrameLimits = Readonly<{maxRowBytes: number}>;
 type LocalFrame = Readonly<{value: Record<string, unknown>; byteLength: number}>;
 type CleanupPending = Readonly<{cleanupPending?: unknown}> | null | undefined;
 
 const terminator = Uint8Array.of(0x1e);
 
-export function authorizedLocalResultFrames(
-  deliver: NodeResultDelivery, request: LocalReadRequest, signal: Delivery[3], {maxRowBytes}: FrameLimits,
+export function authorizedLocalResultFrames<Request extends object>(
+  deliver: (request: Request & {format: 'jsonl'}, sink: Delivery[2], signal?: Delivery[3]) => unknown,
+  request: Request, signal: Delivery[3], {maxRowBytes}: FrameLimits,
 ) {
   if (typeof deliver !== 'function' || !Number.isSafeInteger(maxRowBytes) || maxRowBytes < 1 ||
       request === null || typeof request !== 'object' ||

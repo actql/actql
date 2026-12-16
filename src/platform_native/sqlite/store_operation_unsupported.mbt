@@ -1,7 +1,9 @@
 ///|
+#cfg(not(target="js"))
 type NativeStoreOperationOriginal
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::activate(
   _self : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
@@ -9,6 +11,7 @@ pub fn NativeStoreOperationOriginal::activate(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::enter_store(
   _self : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
@@ -16,6 +19,7 @@ pub fn NativeStoreOperationOriginal::enter_store(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::has_publication_constructor(
   _self : NativeStoreOperationOriginal,
 ) -> Result[Bool, NativeSqliteIssue] {
@@ -23,15 +27,7 @@ pub fn NativeStoreOperationOriginal::has_publication_constructor(
 }
 
 ///|
-pub fn NativeStoreOperationOriginal::prepare_publication_scaffold(
-  _self : NativeStoreOperationOriginal,
-  index~ : Bool = false,
-) -> Result[Unit, NativeSqliteIssue] {
-  ignore(index)
-  Err(UnsupportedTarget)
-}
-
-///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::prepare_publication_construction(
   _self : NativeStoreOperationOriginal,
   _retained : Int64,
@@ -43,6 +39,7 @@ pub fn NativeStoreOperationOriginal::prepare_publication_construction(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::has_delivery_constructor(
   _self : NativeStoreOperationOriginal,
 ) -> Result[Bool, NativeSqliteIssue] {
@@ -50,6 +47,7 @@ pub fn NativeStoreOperationOriginal::has_delivery_constructor(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::prepare_delivery_window(
   _self : NativeStoreOperationOriginal,
   _target : Int32,
@@ -58,6 +56,7 @@ pub fn NativeStoreOperationOriginal::prepare_delivery_window(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::prepare_delivery_workspace(
   _self : NativeStoreOperationOriginal,
   _row : Int32,
@@ -69,6 +68,7 @@ pub fn NativeStoreOperationOriginal::prepare_delivery_workspace(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::enter_cleanup(
   _self : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
@@ -76,6 +76,7 @@ pub fn NativeStoreOperationOriginal::enter_cleanup(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::leave_store(
   _self : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
@@ -83,6 +84,7 @@ pub fn NativeStoreOperationOriginal::leave_store(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::close_checked(
   _self : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
@@ -143,6 +145,7 @@ pub fn NativeStoreOperationOriginal::leave_inspection_sql(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::enter_cleanup_work(
   _self : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
@@ -150,6 +153,7 @@ pub fn NativeStoreOperationOriginal::enter_cleanup_work(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn NativeStoreOperationOriginal::pending_scope(
   _self : NativeStoreOperationOriginal,
 ) -> Result[Bool, NativeSqliteIssue] {
@@ -193,6 +197,7 @@ fn Database::legacy_bind_original_store_operation(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn publication_construction_block_bound(
   _slots : Int32,
   _nodes : Int32,

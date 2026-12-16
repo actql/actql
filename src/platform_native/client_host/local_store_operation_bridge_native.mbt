@@ -81,43 +81,35 @@ fn prepare_native_local_store_operation_for_domain(
   if !control_clear {
     return Err(StoreOperationUnavailable)
   }
-  let receiver = {
+  let receiver = native_local_store_operation_receiver(
     capture,
     domain,
     runtime,
-    library,
-    original: None,
-    ready: false,
-    closing: false,
-    closed: false,
-    cleanup: false,
-    origin: None,
-    phase: StoreRouteIdle,
-    business_pending: false,
-    borrowed_read: false,
-    reading_saved_result_chunk: false,
-    observing_save_cancellation: false,
-    return_acknowledged: false,
-    primary: None,
-    cleanup_issue: None,
-    delivery_preparation_bytes: 0L,
-    publication_preparation_bytes: 0L,
-  }
+    library=Some(library),
+  )
   let bridge = prepare_store_operation_ffi(
     library,
     receiver,
-    fn(original, library, tag) { original.route(library, tag) },
+    fn(original, library, tag) { original.route(Some(library), tag) },
     fn(original, library, target) {
-      original.prepare_delivery_window(library, target)
+      original.prepare_delivery_window(Some(library), target)
     },
     fn(original, library, row, frame, schema_units, nodes) {
       original.prepare_delivery_workspace(
-        library, row, frame, schema_units, nodes,
+        Some(library),
+        row,
+        frame,
+        schema_units,
+        nodes,
       )
     },
     fn(original, library, retained, execution, contiguous, retained_output) {
       original.prepare_publication_construction(
-        library, retained, execution, contiguous, retained_output,
+        Some(library),
+        retained,
+        execution,
+        contiguous,
+        retained_output,
       )
     },
   )

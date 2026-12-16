@@ -182,6 +182,114 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_original_by_reference_in_
 }
 
 ///|
+/// Select the SDK's exact Run reference through the existing definition
+/// locator and original Run validator. The snapshot authenticates the
+/// retained Submission and exposes neither execution nor Result permission.
+pub fn NativeLocalJournalCapture::lookup_retained_sdk_run_in_original_read(
+  self : Self,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+) -> Result[(NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue] {
+  self.with_current_adoption_material_in_original_read((
+    host,
+    material,
+    operations,
+  ) => {
+    let allowed = () => {
+      self.original_run_operation_allowed(
+        host, material, principal, connection, scope, "read",
+      )
+      is Ok(true)
+    }
+    let reads = Some(operations.reads)
+    let journal = host.journal
+    journal
+    .transaction_with_reads(
+      () => {
+        if !allowed() {
+          return Err(AuthorizationDenied)
+        }
+        match
+          client_journal_issuance_anchor(
+            host.database,
+            "client_submitted_intent_custody",
+            journal.max_records,
+            reads~,
+          ) {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
+        let snapshot = match
+          @host.read_client_saved_run_reference(
+            namespace_id,
+            scope,
+            definition_cid,
+            (table_name, key) => {
+              client_journal_read(host.database, table_name, key, reads~)
+            },
+            row => {
+              let record = journal
+                .admit_retained_record(
+                  row.key,
+                  { body: row.body, revision: row.revision, },
+                  reads~,
+                )
+                .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+              record.bind(record => {
+                confirm_effect_ledger_custody(host.database, record, reads~).map(_ => {
+                    request: record.request,
+                    definition: record.definition,
+                    checkpoint: record.checkpoint.map(value => {
+                      value.effect_ledger
+                    }),
+                    cancellation_head: record.cancellation_head,
+                    task_materials_cid: record.task_materials_cid,
+                  },
+                )
+              })
+            },
+            CustodyLost,
+            before_construction=submitted_decode_construction(
+              host.database,
+              reads,
+            ),
+          ) {
+          Err(issue) => return Err(issue)
+          Ok(value) => value
+        }
+        let saved = @host.client_saved_submission_record(snapshot)
+        let reference = native_submission_reference_record(saved.reference)
+        match
+          journal.verify_submission_locked(
+            host.epoch,
+            reference,
+            scope,
+            true,
+            reads~,
+          ) {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
+        guard saved.run_admission is Some((_, _, revision)) &&
+          @host.client_saved_submission_run_identity(snapshot)
+          is Some((request, definition)) else {
+          return Err(CustodyLost)
+        }
+        if !allowed() {
+          return Err(AuthorizationDenied)
+        }
+        Ok(({ reference, request, definition, scope, }, revision))
+      },
+      reads~,
+    )
+    .map_err(issue => Journal(issue))
+  })
+}
+
+///|
 /// Restore the exact saved observation under independently current RunRead.
 /// Full retained-row and effect-ledger custody, ambiguity refusal and the
 /// original transaction fence remain mandatory. Missing state stays missing.

@@ -254,7 +254,7 @@ fn Store::check_original_commit_in_read(
         demand.metadata_nodes,
         0,
       )
-      if block < 1L {
+      if !@resources.valid_working_placement(block) {
         return Err(@local.Owner(@local.Policy))
       }
       match original.prepare_publication_construction(r, e, block, false) {

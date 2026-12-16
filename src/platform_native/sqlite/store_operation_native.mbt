@@ -86,25 +86,6 @@ pub fn NativeStoreOperationOriginal::has_publication_constructor(
 
 ///|
 #borrow(original)
-extern "C" fn store_operation_publication_scaffold_ffi(
-  original : NativeStoreOperationOriginal,
-  index : Int32,
-) -> Int32 = "actql_native_sqlite_store_operation_prepare_publication_scaffold"
-
-///|
-/// Fund the finite Native callback/demand/error carriers before their first
-/// construction. The actual Read owner still decides all current and backing.
-pub fn NativeStoreOperationOriginal::prepare_publication_scaffold(
-  self : NativeStoreOperationOriginal,
-  index~ : Bool = false,
-) -> Result[Unit, NativeSqliteIssue] {
-  store_operation_result(
-    store_operation_publication_scaffold_ffi(self, if index { 1 } else { 0 }),
-  )
-}
-
-///|
-#borrow(original)
 extern "C" fn store_operation_publication_construction_ffi(
   original : NativeStoreOperationOriginal,
   retained : Int64,

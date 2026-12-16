@@ -141,20 +141,6 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_store_operation_prepare_publicati
 /* Fixed demand/callback/Ref/Result carriers before the first Core callback.
  * Native maximum-block geometry is computed from the actual selected ABI,
  * independently of the logical tariff. No variable input or policy enters. */
-MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_store_operation_prepare_publication_scaffold(
-    actql_native_store_operation *value, int32_t index) {
-  if (index != 0 && index != 1) return -1;
-  /* Index numeric recipes: closed callsite SUM, H448/R128/W1024.
-   * No described parser/tree/byte inventory is constructed here. */
-  const int64_t evaluator = index ? 448 * 16 + 128 * 8 + 1024 * 8 : 0;
-  const int64_t controls = 32 * 16 + 48 * 8 + 64 * 8 + evaluator;
-  const int64_t field_bytes = sizeof(void *) > sizeof(int64_t)
-      ? sizeof(void *) : sizeof(int64_t);
-  const int64_t maximum_block = sizeof(struct moonbit_object) +
-      (144 + 6 + 4 + 1 + 2 + 10 + 4) * field_bytes;
-  return actql_native_sqlite_store_operation_prepare_publication_construction(
-    value, controls, controls, maximum_block, 0);
-}
 /* Largest individual allocation in the actual Native metadata ABI. Copied
  * vectors grow below 2N; detached fields and bool-use vectors below 3N. The
  * closed codec's map table is bounded by 8N pointer slots. A doubling UTF16

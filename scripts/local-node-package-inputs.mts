@@ -33,6 +33,7 @@ const hostAdapters = [
   'adapters/host-node/installed-effect.mjs',
   'adapters/host-node/local-account-config.mjs',
   'adapters/host-node/in-process-client.mjs',
+  'adapters/host-node/in-process-result.mjs',
   'adapters/host-node/client-request-lookup.mjs',
   'adapters/host-node/client-effect-compiler.mjs',
   'adapters/host-node/installed-effect-site.mjs',

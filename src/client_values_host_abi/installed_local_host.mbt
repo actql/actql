@@ -18,6 +18,8 @@ struct InstalledLocalRuntime {
   mut retained : @installed_host.NativeLocalRetainedProductOpening?
   mut adoption : @installed_host.NativeLocalAdoptionCapture?
   mut journal : @installed_host.NativeLocalJournalCapture?
+  mut submission : InstalledLocalSubmission?
+  mut saved_read : InstalledLocalSavedRead?
 }
 
 ///|
@@ -27,6 +29,8 @@ pub(all) enum InstalledLocalRuntimeIssue {
   Crypto(@local_crypto.NativeSignatureIssue)
   Adoption(@installed_host.NativeLocalAdoptionIssue)
   Journal(@installed_host.NativeLocalAdoptionCaptureIssue)
+  Submission(InstalledLocalSubmissionIssue)
+  SavedRead(InstalledLocalSavedReadIssue)
 }
 
 ///|
@@ -62,6 +66,8 @@ pub fn client_open_installed_local_runtime(
       retained: None,
       adoption: None,
       journal: None,
+      submission: None,
+      saved_read: None,
     }
   }
   let read = match
@@ -146,6 +152,15 @@ fn InstalledLocalRuntime::open(
 pub fn client_close_installed_local_runtime(
   original : InstalledLocalRuntime,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  if original.saved_read is Some(_) {
+    return Err(SavedRead(ReadPending))
+  }
+  if original.submission is Some(submission) {
+    match submission.close() {
+      Err(issue) => return Err(Submission(issue))
+      Ok(_) => original.submission = None
+    }
+  }
   if original.retained is Some(retained) {
     match retained.close(sdk_adoption?=original.adoption) {
       Err(issue) => return Err(Adoption(issue))
@@ -197,15 +212,15 @@ pub fn client_open_installed_local_sdk(
   }
   let read_bytes = limits.retained_bytes + limits.execution_bytes
   let journal_bytes = 48L * mib
-  let host_bytes = read_bytes + journal_bytes
+  let host_bytes = read_bytes + journal_bytes + read_bytes
   let (host_attempts, read_attempts, journal_attempts) = @installed_arena.installed_local_host_read_attempts()
   let profile : @installed_arena.InstalledArenaPinnedLocalReadProfile = {
     host_bytes,
     host_limits: {
-      planning_work: 1024,
-      attempts: host_attempts,
-      holdings: 64,
-      transfer_bytes: 16L * mib,
+      planning_work: 1024 + limits.planning_work,
+      attempts: host_attempts + 1 + limits.attempts,
+      holdings: 64 + limits.holdings,
+      transfer_bytes: 16L * mib + limits.transfer_bytes,
       retained_bytes: 0L,
       execution_bytes: host_bytes,
     },

@@ -12,12 +12,19 @@ type HostPort = {
     filesystem: unknown, crypto: unknown, openJournal: unknown): MoonResult<unknown>;
   clientCloseInstalledLocalRuntime(host: unknown): MoonResult<unknown>;
   clientInstalledLocalConnect(host: unknown, workspace: string, now: number): MoonResult<string>;
+  clientInstalledLocalSubmit(host: unknown, request: string, now: number): MoonResult<string>;
+  clientInstalledLocalAttach(host: unknown, request: string): MoonResult<string>;
+  clientInstalledLocalRead(host: unknown, request: string,
+    write: (bytes: Uint8Array) => Promise<boolean>, finish: () => Promise<boolean>,
+    now: () => number, cancelled: () => boolean): Promise<MoonResult<void>>;
+  clientCloseInstalledLocalSdk(host: unknown): Promise<MoonResult<void>>;
 };
 type LocalIo = {
   nodeLocalFilesystem(): unknown;
   nodeLocalCrypto(): unknown;
   openNodeLocalJournal: unknown;
 };
+type ResultFrames = typeof import('../../adapters/host-node/in-process-result.mjs');
 
 function requireHostReply<T>(reply: MoonResult<T>, code: string): T {
   if (reply.$tag === 1) return reply._0;
@@ -30,8 +37,10 @@ export async function connectSharedLocal(options: Options) {
     import.meta.url);
   const disk = new URL('./_build/js/release/build/platform_node/local_filesystem/local_filesystem.js',
     import.meta.url);
-  const [host, io, artifact]: [HostPort, LocalIo, string] = await Promise.all([
+  const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
+  const [host, io, artifact, {authorizedLocalResultFrames}]: [HostPort, LocalIo, string, ResultFrames] = await Promise.all([
     import(core.href), import(disk.href), readFile(new URL('artifact.json', runtime), 'utf8'),
+    import(frames.href),
   ]);
   const directory = resolve(options.installation?.directory ?? process.env.ACTQL_LOCAL_STATE_DIR ??
     resolve(homedir(), '.actql-node'));
@@ -40,16 +49,40 @@ export async function connectSharedLocal(options: Options) {
     'LocalHostOpeningUnavailable');
   try {
     const {mode, runtime, durability, consentRefs} = options;
+    let maxRowBytes: number;
     return await connectInProcess({mode, owner: 'local', runtime, durability, consentRefs}, {
-      async perform(operation, request) {
+      async perform(operation, request, signal) {
         if (operation === 'connect') {
           const reply = host.clientInstalledLocalConnect(original, request.connection.workspaceId ?? '', Date.now());
-          return JSON.parse(requireHostReply(reply, 'ClientConnectionDenied'));
+          const profile = JSON.parse(requireHostReply(reply, 'ClientConnectionDenied'));
+          maxRowBytes = profile.limits.maxRowWireBytes;
+          return profile;
+        }
+        if (operation === 'submit-intent') {
+          const reply = host.clientInstalledLocalSubmit(original, JSON.stringify(request), Date.now());
+          return JSON.parse(requireHostReply(reply, 'ClientHostFailure'));
+        }
+        if (operation === 'attach') {
+          const reply = host.clientInstalledLocalAttach(original, JSON.stringify(request));
+          return JSON.parse(requireHostReply(reply, 'RunAccessDenied'));
+        }
+        if (operation === 'read') {
+          return authorizedLocalResultFrames(async (input, sink, deliverySignal) => {
+            const reply = await host.clientInstalledLocalRead(original, JSON.stringify(input),
+              async bytes => {
+                try { await sink.write(bytes); return true; } catch { return false; }
+              },
+              async () => {
+                try { await sink.finish(); return true; } catch { return false; }
+              },
+              Date.now, () => deliverySignal?.aborted ?? false);
+            requireHostReply(reply, 'ResultReadFailed');
+          }, request, signal, {maxRowBytes});
         }
         throw new ClientError('ClientExecutionProfileUnsupported');
       },
       async close() {
-        requireHostReply(host.clientCloseInstalledLocalRuntime(original), 'ClientDispatchCleanupPending');
+        requireHostReply(await host.clientCloseInstalledLocalSdk(original), 'ClientDispatchCleanupPending');
       },
     });
   } catch (cause) {

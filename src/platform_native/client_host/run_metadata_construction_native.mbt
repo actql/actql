@@ -1,4 +1,25 @@
 ///|
+/// Fund the saved Result binding's retained metadata under the present
+/// original Read. Logical bytes are independent of Native placement.
+pub fn NativeLocalJournalCapture::fund_saved_result_read_metadata(
+  self : Self,
+  retained : Int64,
+  execution : Int64,
+) -> Bool {
+  let raw = if @resources.has_managed_allocator_placement() {
+    Int64::max(retained, execution)
+  } else {
+    0L
+  }
+  self.with_original_journal_queries((_, queries) => {
+    queries
+    .prepare_metadata_construction(retained, execution, raw)
+    .map_err(issue => Journal(issue))
+  })
+  is Ok(_)
+}
+
+///|
 // Metadata is retained beside later journal constructors in this same Read.
 // The underlying constructor API grows max(initial + peak), not current + peak.
 // Keep that live overlap explicit; success never returns attempt usage or issues

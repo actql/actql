@@ -39,7 +39,8 @@ priv struct NativeLocalStoreOperationReceiver {
   capture : NativeLocalJournalCapture
   domain : LocalStoreOperationDomain
   runtime : NativeLocalPackagedRuntime
-  library : @sqlite.Library
+  library : @sqlite.Library?
+  pinned_database : @sqlite.Database?
   mut original : NativeLocalJournalOriginalResources?
   mut ready : Bool
   mut closing : Bool
@@ -70,11 +71,44 @@ struct NativeLocalStoreOperation {
 }
 
 ///|
+fn native_local_store_operation_receiver(
+  capture : NativeLocalJournalCapture,
+  domain : LocalStoreOperationDomain,
+  runtime : NativeLocalPackagedRuntime,
+  library~ : @sqlite.Library? = None,
+  pinned_database~ : @sqlite.Database? = None,
+) -> NativeLocalStoreOperationReceiver {
+  {
+    capture,
+    domain,
+    runtime,
+    library,
+    pinned_database,
+    original: None,
+    ready: false,
+    closing: false,
+    closed: false,
+    cleanup: false,
+    origin: None,
+    phase: StoreRouteIdle,
+    business_pending: false,
+    borrowed_read: false,
+    reading_saved_result_chunk: false,
+    observing_save_cancellation: false,
+    return_acknowledged: false,
+    primary: None,
+    cleanup_issue: None,
+    delivery_preparation_bytes: 0L,
+    publication_preparation_bytes: 0L,
+  }
+}
+
+///|
 // The callback is a constructor duty on the original active Read. It cannot
 // authorize publication, change the business Ledger or acknowledge cleanup.
 fn NativeLocalStoreOperationReceiver::prepare_publication_construction(
   self : NativeLocalStoreOperationReceiver,
-  library : @sqlite.Library,
+  library : @sqlite.Library?,
   retained : Int64,
   execution : Int64,
   contiguous : Int64,
@@ -235,7 +269,7 @@ pub fn native_local_result_delivery_preparation_capacity(
 ///|
 fn NativeLocalStoreOperationReceiver::prepare_delivery_workspace(
   self : NativeLocalStoreOperationReceiver,
-  library : @sqlite.Library,
+  library : @sqlite.Library?,
   row : Int32,
   frame : Int32,
   schema_units : Int32,
@@ -294,7 +328,7 @@ fn NativeLocalStoreOperationReceiver::prepare_delivery_workspace(
 ///|
 fn NativeLocalStoreOperationReceiver::prepare_delivery_window(
   self : NativeLocalStoreOperationReceiver,
-  library : @sqlite.Library,
+  library : @sqlite.Library?,
   target : Int32,
 ) -> Int32 {
   let (_, original) = match self.originals(library, false) {
@@ -352,13 +386,18 @@ fn NativeLocalStoreOperationReceiver::refuse(
 ///|
 fn NativeLocalStoreOperationReceiver::originals(
   self : NativeLocalStoreOperationReceiver,
-  library : @sqlite.Library,
+  library : @sqlite.Library?,
   cleanup : Bool,
 ) -> Result[
   (NativeLocalHostConnection, NativeLocalJournalOriginalResources),
   NativeLocalStoreOperationIssue,
 ] {
-  if self.closed || !physical_equal(self.library, library) {
+  let matching_library = match (self.library, library) {
+    (Some(expected), Some(original)) => physical_equal(expected, original)
+    (None, None) => true
+    _ => false
+  }
+  if self.closed || !matching_library {
     return Err(StoreOperationForeignOriginal)
   }
   guard self.capture.opening is JournalAcquired(host) &&
@@ -388,11 +427,22 @@ fn NativeLocalStoreOperationReceiver::originals(
     physical_equal(binding.current, self.runtime) else {
     return Err(StoreOperationForeignOriginal)
   }
-  match original.host.borrow_local_host_sqlite(original.pair) {
-    Err(issue) => return Err(StoreOperationResources(issue))
-    Ok(current) if !physical_equal(current, library) =>
-      return Err(StoreOperationForeignOriginal)
-    Ok(_) => ()
+  match library {
+    Some(library) =>
+      match original.host.borrow_local_host_sqlite(original.pair) {
+        Err(issue) => return Err(StoreOperationResources(issue))
+        Ok(current) if !physical_equal(current, library) =>
+          return Err(StoreOperationForeignOriginal)
+        Ok(_) => ()
+      }
+    None => {
+      let current = self.pinned_database is Some(database) &&
+        database.uses_pinned_local_journal() &&
+        physical_equal(database, host.database)
+      if !current {
+        return Err(StoreOperationForeignOriginal)
+      }
+    }
   }
   match self.domain {
     StoreBusinessDomain(execution) =>
@@ -453,7 +503,7 @@ fn NativeLocalStoreOperationReceiver::enter_phase(
 ///|
 fn NativeLocalStoreOperationReceiver::activate_original(
   self : NativeLocalStoreOperationReceiver,
-  library : @sqlite.Library,
+  library : @sqlite.Library?,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
   if self.ready || self.origin is Some(_) || self.phase != StoreRouteIdle {
     return Err(StoreOperationUnavailable)
@@ -524,7 +574,7 @@ fn NativeLocalStoreOperationReceiver::confirm_store_read(
 ///|
 fn NativeLocalStoreOperationReceiver::begin_original(
   self : NativeLocalStoreOperationReceiver,
-  library : @sqlite.Library,
+  library : @sqlite.Library?,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
   self.return_acknowledged = false
   if !self.ready ||
@@ -600,7 +650,7 @@ fn NativeLocalStoreOperationReceiver::begin_original(
 ///|
 fn NativeLocalStoreOperationReceiver::begin_cleanup(
   self : NativeLocalStoreOperationReceiver,
-  library : @sqlite.Library,
+  library : @sqlite.Library?,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
   self.return_acknowledged = false
   // A borrowed parent callback must return before its Read can be retired.
@@ -671,7 +721,7 @@ fn NativeLocalStoreOperationReceiver::begin_cleanup(
 ///|
 fn NativeLocalStoreOperationReceiver::route(
   self : NativeLocalStoreOperationReceiver,
-  library : @sqlite.Library,
+  library : @sqlite.Library?,
   tag : Int32,
 ) -> Int32 {
   // C still requires this exact outstanding flight before invoking tag3.
@@ -933,6 +983,12 @@ pub fn NativeLocalStoreOperation::close_checked(
       match bridge.close_checked() {
         Err(issue) => return Err(StoreOperationSqlite(issue))
         Ok(_) => ()
+      }
+      if self.receiver.pinned_database is Some(database) {
+        match database.return_pinned_store_operation(bridge) {
+          Err(issue) => return Err(StoreOperationSqlite(issue))
+          Ok(_) => ()
+        }
       }
       if self.receiver.original is Some(original) &&
         original.combined_store_operation is Some(operation) &&

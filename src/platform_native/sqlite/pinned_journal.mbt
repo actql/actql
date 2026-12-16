@@ -286,6 +286,25 @@ pub fn Database::bind_original_store_operation(
 }
 
 ///|
+/// A borrowed Store has closed; keep the Local Host's same connection for
+/// the next independent operation. A live or uncertain transaction keeps
+/// the original route and its cleanup duty attached.
+pub fn Database::return_pinned_store_operation(
+  self : Database,
+  original : NativeStoreOperationOriginal,
+) -> Result[Unit, NativeSqliteIssue] {
+  guard self is Pinned(journal) else { return Err(OperationRoutingBefore(-1)) }
+  guard journal.store_original is Some(bound) else { return Ok(()) }
+  guard physical_equal(bound, original) &&
+    !journal.fenced &&
+    (journal.connection.transaction_active)() is Ok(false) else {
+    return Err(OperationRoutingBefore(-1))
+  }
+  journal.store_original = None
+  Ok(())
+}
+
+///|
 /// Cheap original Database/Library and idle-route lifetime only. The caller
 /// retains its actual Host/capture and distinct authority checks. This does
 /// not enter Read/SQL, invoke a callback, observe rows or acknowledge cleanup.

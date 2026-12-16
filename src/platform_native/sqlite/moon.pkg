@@ -2,6 +2,7 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/capacity_arithmetic" @arithmetic,
+  "actql/actql/execution_relation" @execution,
   "actql/actql/sqlite_journal_batch" @batch,
   "moonbitlang/core/encoding/utf8",
   "actql/actql/platform_native/filesystem",
@@ -26,6 +27,7 @@ options(
     "journal_body_batch_native_wbtest.mbt": [ "native" ],
     "journal_body_batch_unsupported.mbt": [ "not", "native" ],
     "store_operation_native.mbt": [ "native" ],
+    "store_operation_js.mbt": [ "js" ],
     "store_operation_native_wbtest.mbt": [ "native" ],
     "store_operation_unsupported.mbt": [ "not", "native" ],
     "lookup_snapshot_native.mbt": [ "native" ],

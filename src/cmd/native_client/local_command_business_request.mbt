@@ -1,18 +1,10 @@
 ///|
 // The existing fixed Source-free provider selection and compiler manifests.
 // These immutable contracts select no Resource/current/permission or callback.
-let native_request_provider_factory : (@execution.ExecutionCapacity) -> Array[
-  @local_compute.ManagedProvider,
-] = _ => []
+let native_request_provider_factory = @local_host.native_local_request_provider_factory()
 
 ///|
-let native_request_manifests : @run_host.ClientCompilationManifests = @run_host.admit_client_compilation_manifests(
-  @compiler_environment.compiler_grammar_manifest_wire(),
-  @compiler_environment.compiler_barrier_contract_manifest_wire(),
-  10000,
-  1000,
-  20,
-).unwrap()
+let native_request_manifests : @run_host.ClientCompilationManifests = @local_host.native_local_request_compilation_manifests()
 
 ///|
 // Borrow only this retained execution while the original Journal Read is
@@ -198,19 +190,12 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
             })
         },
         before_program_borrow=Some(() => {
-          let original = @local_values.prepare_request_program_normalization(
-            parent, input,
-          ) catch {
-            issue => return Err(@local_host.RequestNormalization(issue))
-          }
-          normalization = Some(original)
-          let evidence = @local_values.prepare_request_program_authoring_context(
-            parent, input,
-          ) catch {
-            issue => return Err(@local_host.RequestAuthoring(issue))
-          }
-          authoring = Some(evidence)
-          Ok(())
+          @local_host.prepare_native_local_request_authoring(parent, input).map(result => {
+              let (original, evidence) = result
+              normalization = Some(original)
+              authoring = Some(evidence)
+            },
+          )
         }),
       ) {
       Err(issue) => local_stop_submitted_preparation(issue)
@@ -324,15 +309,7 @@ fn LocalCommandBusinessPreparation::request_compilation(
     } else {
       self.installed_contracts
     }
-    @local_values.prepare_request_program_compilation(
-      parent,
-      input,
-      contracts,
-      manifests=native_request_manifests,
-      compilation_limits=limits,
-      retained_output=false,
-      provider_factory=native_request_provider_factory,
-    ) catch {
+    @local_host.compile_native_local_request(parent, input, contracts, limits) catch {
       issue => {
         local_compilation_failure_tags(issue, native_timing_amount)
         stop("LocalCompilationNotReady")

@@ -654,7 +654,7 @@ fn LocalCommandPreparationOriginal::close_business_children(
     if business.request_run is Some(run) {
       ignore(@local_values.retire_installed_managed_run(run))
     } else if business.request_parent is Some(parent) {
-      ignore(@local_values.abort_request_preparation_after_cleanup(parent))
+      ignore(@local_values.retire_backed_request_preparation_payload(parent))
     }
     business.request_retiring = true
     match host.leave_domain_retained_execution(execution) {
