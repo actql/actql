@@ -31,7 +31,6 @@ fn files() -> @application.NativeRemoteApplicationFiles {
     fragment: "fragment.json",
     query: "query.json",
     evidence: "evidence.json",
-    two_receipt: "two-receipt.json",
   }
 }
 

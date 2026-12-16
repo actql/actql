@@ -21,26 +21,17 @@ const profiles = {
     header: 'Generated from independent process-evidence preimages; do not edit.',
     label: 'process evidence',
   },
-  two_receipt: {
-    corpus: 'query-two-receipt', output: 'query_two_receipt',
-    header: 'Generated from independent two-receipt preimages; do not edit.',
-    label: 'two receipt',
-  },
+
 };
 
 type Profile = keyof typeof profiles;
 type Vector = {body: unknown; cid: string};
-type TwoReceiptVectors = {receipts: Vector[]; records: Vector[]; observation: Vector};
 
-export function generateQueryEvidenceVectors(kind: Profile, vectors: Vector[] | TwoReceiptVectors) {
+export function generateQueryEvidenceVectors(kind: Profile, vectors: Vector[]) {
   const profile = profiles[kind];
   assert.ok(profile, 'unknown query evidence profile');
-  const selected = kind === 'two_receipt'
-    ? [...(vectors as TwoReceiptVectors).receipts, ...(vectors as TwoReceiptVectors).records,
-      (vectors as TwoReceiptVectors).observation] : vectors;
-  assert.ok(Array.isArray(selected) && selected.length > 0);
   const moon = [`// ${profile.header}`, ''];
-  for (const [i, vector] of selected.entries()) {
+  for (const [i, vector] of vectors.entries()) {
     verifyIdentity(vector.body, vector.cid);
     moon.push('///|', `test "${profile.label} preimage ${i}" {`);
     if (kind === 'process' || kind === 'query_time_acquisition') moon.push(
@@ -59,7 +50,7 @@ export function generateQueryEvidenceVectors(kind: Profile, vectors: Vector[] | 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   for (const [kind, profile] of Object.entries(profiles) as [Profile, (typeof profiles)[Profile]][]) {
-    const vectors: Vector[] | TwoReceiptVectors = JSON.parse(readFileSync(`portability/corpus/${profile.corpus}.json`, 'utf8'));
+    const vectors: Vector[] = JSON.parse(readFileSync(`portability/corpus/${profile.corpus}.json`, 'utf8'));
     const path = `src/canonical_json/${profile.output}.generated_test.mbt`;
     const expected = generateQueryEvidenceVectors(kind, vectors);
     if (process.argv.includes('--write')) writeFileSync(path, expected);

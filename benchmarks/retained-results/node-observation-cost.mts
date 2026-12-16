@@ -38,7 +38,6 @@ test('100 rows: fixed observer on/off samples preserve planner and owner obligat
         ['adoptedText', 'adapters/connectors/duckdb/node/contracts/adopted-relation.json'],
         ['query', 'spec/contracts/actql-query-acquisition.json'],
         ['evidence', 'spec/contracts/actql-query-process-evidence.json'],
-        ['receipts', 'spec/contracts/actql-query-two-receipt.json'],
       ].map(async ([key, path]) => [key, await readFile(join(root, path), 'utf8')])));
       const samples: Sample[] = [];
       // Reversed second pair avoids putting the enabled observer last in

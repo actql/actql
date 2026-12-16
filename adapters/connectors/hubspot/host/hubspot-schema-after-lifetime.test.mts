@@ -14,7 +14,7 @@ function fixture({refuseAfter=false}={}){
 
   const ok=(value?: unknown)=>({$tag:1,_0:value});
   const native={
-    hubspotRecheckAccountIdentityJson:()=>JSON.stringify({account:{portalId:'7',responseSha256:'a'.repeat(64)}}),
+    hubspotProjectBoundAccountIdentity:()=>({portalId:'7',responseSha256:'a'.repeat(64)}),
     hubspotRequireHttpReadStatus: moon.hubspotRequireHttpReadStatus,
     hubspotHttpAccountRequest: moon.hubspotHttpAccountRequest,
     hubspotHttpPropertiesRequest: moon.hubspotHttpPropertiesRequest,

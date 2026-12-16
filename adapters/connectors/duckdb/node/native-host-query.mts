@@ -36,10 +36,9 @@ export type NativeHostRuntime = DuckDBCapacityRuntime & Readonly<{
   nativeHostAbort(run: unknown): void;
   nativeHostAccept(run: unknown, rows: number, data: string): unknown;
   nativeHostAttempt(run: unknown): unknown;
-  nativeHostBegin(run: unknown, native: boolean, fields: string): unknown;
+  nativeHostBegin(run: unknown, fields: string): unknown;
   nativeHostCapacity(setup: unknown, retained: boolean): unknown;
   nativeHostClose(run: unknown): void;
-  nativeHostComparisonUsage(observation: unknown): unknown;
   nativeHostComplete(run: unknown): unknown;
   nativeHostDocument(observation: unknown): string;
   nativeHostFinish(run: unknown): unknown;
@@ -55,7 +54,6 @@ export type NativeHostRuntime = DuckDBCapacityRuntime & Readonly<{
   nativeHostPhysicalRefresh(run: unknown): void;
   nativeHostPhysicalSettle(run: unknown, confirmed: boolean): unknown;
   nativeHostPhysicalStart(run: unknown): unknown;
-  nativeHostReceiptDocument(observation: unknown, index: number): unknown;
   nativeHostRecordDocument(observation: unknown, index: number): unknown;
   nativeHostRetainCapturedTask(run: unknown, dag: unknown, task: number, observation: unknown): unknown;
   nativeHostSourceCapture(run: unknown, observation: unknown): unknown;
@@ -83,9 +81,6 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
   retainedComputations: WeakMap<object, HeldRetainedComputation>, rows: (value: unknown) => number,
   fieldsFrame: (fields: SourceFields) => string,
   logicalMeasurementAccounting: (values: unknown, prefix: 'measuredGuard') => Readonly<Record<string, number>>,
-  logicalComparisonAccounting: (values: unknown) => Readonly<{
-    comparisonWork: number; comparisonBytes: number; comparisonNodes: number;
-  }>,
 ) {
   async function runHostNativeQuery(grant: object, setup: unknown, limits: SourceLimits, signal?: AbortSignal,
     ledger?: unknown, retained?: RetainedConfiguration, outputKey?: string) {
@@ -163,14 +158,13 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
             signal?.throwIfAborted();
           }
         },
-        validationSql: () => checked(moon.nativeHostSql(run, 1)) as string,
         nativeSql: () => checked(moon.nativeHostSql(run, 2)) as string,
         nativeParameters: () => [JSON.parse(checked(moon.nativeHostParameter(run, 2)) as string)],
-        beginReceipt(role, fields, current) {
+        beginReceipt(fields, current) {
           owns(current);
-          checked(moon.nativeHostBegin(run, role === 'native_result', fieldsFrame(fields)));
+          checked(moon.nativeHostBegin(run, fieldsFrame(fields)));
         },
-        async acceptChunk(role, chunk, current) {
+        async acceptChunk(chunk, current) {
           owns(current);
           const text = JSON.stringify(chunk.columns);
           semantic.nativeSemanticRows += chunk.rowCount;
@@ -178,7 +172,7 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
           semantic.nativeSemanticBytes += Buffer.byteLength(text);
           semantic.jsMaterializedCells += chunk.rowCount * chunk.fields.length;
           checked(moon.nativeHostAccept(run, rows(chunk.rowCount), text));
-          if (retained && role === 'native_result') {
+          if (retained) {
             let parts: string[] = [], bytes = 0;
             const flush = async () => {
               if (parts.length) await writer!.append(parts.join(''));
@@ -197,10 +191,10 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
             await flush();
           }
         },
-        async finishReceipt(role, current) {
+        async finishReceipt(current) {
           owns(current);
           checked(moon.nativeHostFinish(run));
-          if (retained && role === 'native_result') {
+          if (retained) {
             const finished = checked(moon.nativeHostStreamFinish(run));
             if (finished != null) {
               let compilerTuple5: unknown = finished;
@@ -293,11 +287,6 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
     const evidence = () => {
       liveRun();
       return Object.freeze({
-        receipts: Object.freeze([0, 1].map(index =>
-          JSON.parse(checked(moon.nativeHostReceiptDocument(
-            captured.observation,
-            index,
-          )) as string))),
         records: Object.freeze([0, 1, 2].map(index =>
           JSON.parse(checked(moon.nativeHostRecordDocument(
             captured.observation,
@@ -309,9 +298,6 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
     const acquisitionMeasurement = logicalMeasurementAccounting(
       moon.nativeHostMeasurementUsage(captured.observation),
       'measuredGuard',
-    );
-    const acquisitionComparison = logicalComparisonAccounting(
-      moon.nativeHostComparisonUsage(captured.observation),
     );
     let captureReleased = false;
     const evidenceOriginal = sourceEvidenceOriginalAccess(grant, liveRun,
@@ -333,7 +319,6 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
         reusedGuardWork: 0,
         reusedGuardBytes: 0,
         reusedGuardNodes: 0,
-        ...acquisitionComparison,
       }),
       physicalCapacity: capacity === undefined ? undefined : Object.freeze({
         ...capacity, executionBytes: capacity.executionBytes + capacity.receiverScratchBytes,

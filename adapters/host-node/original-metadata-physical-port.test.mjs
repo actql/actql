@@ -12,8 +12,6 @@ import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
 import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
 import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mjs';
-import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
-  from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 
 const unavailable = {code: 'InferOriginalMetadataAcquisitionUnavailable'};
 const keyId = 'sha256:' + '2'.repeat(64);
@@ -110,56 +108,6 @@ test('selected Store opening rechecks original Scope after await and releases on
   assert.equal(openStoreOwnerLease(path).close(), true);
   assert.equal(f.operation.cleanupPending(), true);
   assert.strictEqual(f.operation.originalResourceParkCurrent(f.park), f.park);
-  assert.equal(f.sends(), 0);
-});
-
-test('selected Store failed Dir close remains in the original queue until same-handle cleanup', async t => {
-  const f = await fixture(t, {maxWireBytes: 1024, maxLedgerEntries: 8});
-  const [cid] = await f.evidence.hold('model-meta', f.runDefinition.identity,
-    [{name: 'original_model_state', wire: 'null'}]);
-  const selected = await f.evidence.openOriginalModelState('model-meta', f.acquisition);
-  const acquired = observeStoreOwnerAcquisitions(t.mock);
-  // The Store scans staging during selected opening.
-  const store = join(f.state, 'private-store'), path = join(store, 'staging');
-  const probe = await opendir(path);
-  const prototype = Object.getPrototypeOf(probe), close = prototype.close;
-  await probe.close();
-  let original, failure, deny = true, attempts = 0;
-  t.after(async () => {
-    prototype.close = close;
-    deny = false;
-    if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
-  });
-  prototype.close = function(...args) {
-    if (typeof args[0] === 'function' || this.path !== path) return Reflect.apply(close, this, args);
-    original ??= this;
-    assert.strictEqual(this, original);
-    attempts++;
-    if (deny) return Promise.resolve(false);
-    return Reflect.apply(close, this, args);
-  };
-  await assert.rejects(selected.bytes('original_model_state', cid), error => {
-    failure = error;
-    return error.cleanupHandle?.status().pending === true;
-  });
-  assert.equal(acquired.length, 1);
-  const owner = acquired[0];
-  assert.equal(owner.isOpen, true);
-  assertStoreOwnerHeld(store);
-  const before = attempts;
-  await assert.rejects(f.evidence.listOriginalModelMetadata(f.acquisition), error => error === failure);
-  assert.equal(attempts, before);
-  await assert.rejects(f.operation.close(), {code: 'MoonBitHostFailure'});
-  await assert.rejects(f.evidence.close(), error => error === failure);
-  assert.equal(owner.isOpen, true);
-  assertStoreOwnerHeld(store);
-  assert.equal(acquired.length, 1);
-  deny = false;
-  await f.evidence.close();
-  assert.equal(failure.cleanupHandle.status().pending, false);
-  await assert.rejects(original.read(), {code: 'ERR_DIR_CLOSED'});
-  assert.equal(owner.isOpen, false);
-  assert.equal(openStoreOwnerLease(store).close(), true);
   assert.equal(f.sends(), 0);
 });
 

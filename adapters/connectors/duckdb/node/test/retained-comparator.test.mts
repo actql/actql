@@ -55,7 +55,7 @@ test('managed host-cycle diagnostic reuses identity and independently releases f
   const contracts = {adoptedText: await text('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
     query: await text('spec/contracts/actql-query-acquisition.json'),
     evidence: await text('spec/contracts/actql-query-process-evidence.json'),
-    receipts: await text('spec/contracts/actql-query-two-receipt.json')};
+  };
   const directory = await mkdtemp(join(tmpdir(), 'actql-retained-comparator-'));
   try {
     for (const workload of workloads) {
@@ -98,16 +98,13 @@ test('managed host-cycle diagnostic reuses identity and independently releases f
       }
       assert.equal(report.expectedRowsCid, fixture.identity().rowsCid);
       const evidence = report.acquisitionEvidence;
-      assert.deepEqual(evidence.receipts.map(value => value.role),
-        ['validation_scan', 'native_result']);
       assert.deepEqual(evidence.records.map(value => value.role),
         ['source_validation', 'filter', 'select']);
-      assert.equal(evidence.observation.output.row_count,
-        fixture.cardinalities.capture);
-      assert.equal(evidence.observation.accesses.validation_scan_cid,
-        hash(evidence.receipts[0]));
-      assert.equal(evidence.observation.accesses.native_result_cid,
-        hash(evidence.receipts[1]));
+      const access = evidence.observation.actual_access;
+      assert.equal(access.received_rows, evidence.observation.output.row_count);
+      for (const record of evidence.records) {
+        assert.deepEqual(record.actual_access, access);
+      }
       assert.equal(evidence.observation.coverage.source_validation_evidence_cid,
         hash(evidence.records[0]));
       assert.equal(evidence.observation.coverage.filter_evidence_cid,
@@ -144,12 +141,8 @@ test('managed host-cycle diagnostic reuses identity and independently releases f
       );
       const outputCells = report.completionDescriptors.reduce(
         (sum, value) => sum + value.rows * value.columns, 0);
-      const receiptRows = evidence.receipts.reduce(
-        (sum, value) => sum + value.received_rows, 0);
-      const receiptCells = evidence.receipts.reduce(
-        (sum, value) => sum + value.received_rows * value.received_fields.length,
-        0,
-      );
+      const receiptRows = access.received_rows;
+      const receiptCells = receiptRows * access.received_fields.length;
       assert.equal(report.accounting.nativeSemanticRows,
         receiptRows + inputRows + outputRows);
       assert.equal(report.accounting.nativeSemanticCells,
@@ -157,12 +150,12 @@ test('managed host-cycle diagnostic reuses identity and independently releases f
       assert.equal(report.accounting.jsMaterializedCells,
         report.accounting.nativeSemanticCells);
       assert.equal(report.accounting.identityPasses,
-        report.tasks.length + 2);
+        report.tasks.length + 1);
       assert.equal(report.accounting.identityPreimageBytes,
-        evidence.receipts.reduce((sum, value) => sum + value.received_bytes, 0) +
+        access.received_bytes +
         report.completionDescriptors.reduce((sum, value) => sum + value.bytes, 0));
       assert.equal(report.accounting.retainedStoreBytes,
-        evidence.receipts[1].received_bytes +
+        access.received_bytes +
         report.completionDescriptors.reduce((sum, value) => sum + value.bytes, 0));
       assert.equal(report.accounting.logicalGuardWork,
         report.accounting.measuredGuardWork + report.accounting.reusedGuardWork);

@@ -321,7 +321,7 @@ fn static_native_effect_publication(
 ///|
 test "static Native DELETE verifies only the visible original scalar Mapping" {
   // These canonical fixture CIDs cover the substituted DELETE permission.
-  let evidence = "sha256:8f83e17ea5c8c275928f143e5cf51b8472d8cb2461f99931b7e5aaf03f44b5ae"
+  let evidence = "sha256:7c42845ce6295042c2602628d35236f29789c2b14d1a3f85428e15b1a2cc55fc"
   let original_rule =
     #|{"effect_kind":"update","permissions":["scope:update"],"selector_class":"id","write_fields":["Name"]}
   let delete_rule =
@@ -333,7 +333,7 @@ test "static Native DELETE verifies only the visible original scalar Mapping" {
       new="sha256:8ddc594ef3b5fcea7eaed387560505db4b9a5e74e97fd56fc1814a1e168b752c",
     )
     .replace(
-      old="sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60",
+      old="sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
       new=evidence,
     )
   let environment = @publication_host.admit_client_check_environment(
@@ -454,7 +454,7 @@ test "static Native DELETE verifies only the visible original scalar Mapping" {
 test "static Native UPDATE keeps one original semantic check and never compiles or constructs a Run" {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
-    "sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60",
+    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
@@ -710,7 +710,7 @@ test "static Native UPDATE quote keeps its original before exact or one-short Ma
 test "static Effect report admits both findings per header before its exact original writer" {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
-    "sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60",
+    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

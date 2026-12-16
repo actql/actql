@@ -711,16 +711,14 @@ price or placement; retain the exact filter and select occurrences and their
 obligations; and place capture after both operations and before consumers.
 
 <!-- requirement-block: query-acquisition.admission -->
-Every realization MUST validate all known fields and their declared types and
-nullability throughout the selected scan before applying its filter, including
-fields not used by the query and rows excluded by the filter; preserve the checked
-expression demand and every demanded failure without evaluating undemanded
-expressions; and reject a native realization unable to implement these checks.
-The selected scan means the extent of the bound source request, not all data in
-the connector. This profile makes full admission explicit across pushdown. A
-provider may perform it internally with verifiable execution evidence; reducing
-Host receipt to projected rows is not evidence that it happened. Residual work
-cannot restore failures or rows already suppressed by an incompatible provider.
+Every realization MUST validate the shape, types and nullability of all received
+rows and fields before applying any local filter or projection, preserve the
+checked expression demand and demanded failures, and decline native execution
+unless it can verify the checked operation on the owned read view. Broad
+acquisition admits the full received input. Exact pushdown admits the rows and
+fields returned by the source. The selected scan still identifies the extent of
+the bound source request. It does not require a separate receipt for values the
+source did not return.
 
 <!-- requirement-block: query-acquisition.limits -->
 Execution MUST enforce the requirement's logical output-row guard on the complete
@@ -729,7 +727,7 @@ roots, and all separately selected consumer-capacity limits at their own scopes;
 enforce physical receipt and retention budgets against actual usage, not result
 size; and publish no successful capture on any admission, evaluation, limit,
 coverage, capture or cancellation failure.
-Input admission precedes predicate evaluation; capture follows complete logical
+Input admission precedes local predicate evaluation; capture follows complete logical
 evaluation and validation. Physical budget exhaustion can stop receipt earlier.
 There is no requirement to continue an exhausted physical attempt to discover a
 later semantic error or to choose the same diagnostic across physical candidates.
@@ -737,12 +735,12 @@ Successful retained upstream observations survive a downstream failure; failure
 does not authorize a replacement read.
 
 The closed machine contract is
-<!-- machine-import: ../../spec/contracts/actql-query-acquisition.json# sha256:160f77d834848dcfe4249f6b204d915ce21275c78b7f7042edba8d0b4bd2156f -->
+<!-- machine-import: ../../spec/contracts/actql-query-acquisition.json# sha256:6eadfe22a64f7ef2f6bf0e761584796c20cce9f6821f6c405dfd8174d4e5567b -->
 <!-- machine-import: ../../spec/contracts/actql-query-acquisition.json#/schemas/requirement sha256:c8a3d1463c416bb75820bd6d83fcd2d79e6537efb651a107d117257752ea9433 -->
 <!-- machine-import: ../../spec/contracts/actql-query-acquisition.json#/schemas/completed_observation sha256:a1845bdcf3241fa1811784e3d5e6df4b38473db19f847fa9d820f76ec51204fe -->
 [`actql-query-acquisition.json`](../../spec/contracts/actql-query-acquisition.json):
 `/schemas/requirement` and `/schemas/completed_observation`. Its root CID is
-`sha256:5a95e60847276d02229eba9550dd9808a8a8c2764decd4dad667954f020db7cc`.
+`sha256:6eadfe22a64f7ef2f6bf0e761584796c20cce9f6821f6c405dfd8174d4e5567b`.
 All listed properties are required except the explicitly optional legacy
 `owner.run_definition_cid`; unknown properties are rejected, and explicit
 null is used only where the schema permits it. JSON Schema checks shape, not
@@ -901,7 +899,7 @@ selected common contract. The initial scan/filter/select profile has no ordered
 derive step: `request.row_kernel_limits` is absent, not an invented set of
 filter/select limits or a zero-valued exemption.
 
-<!-- machine-import: ../../spec/contracts/actql-query-resource-scopes.json# sha256:daac233383a5d8bcc35ebc9cd7208d7e6a2f455b8e22a03bb3c335b669e30521 -->
+<!-- machine-import: ../../spec/contracts/actql-query-resource-scopes.json# sha256:808465b0e5aa69fc3b157ccae0850234ce8bbda5f4aeb9a98c55f745407d077c -->
 The [pinned resource-scope contract](../../spec/contracts/actql-query-resource-scopes.json)
 distinguishes measurement, subject and binding at `/limits`. Acquisition `max_rows`
 counts complete select-output occurrences, not scanned or received rows.
@@ -918,11 +916,10 @@ the fragment request and evidence `limits_cid`; it is not a query-output guard.
 
 <!-- requirement-block: query-resource-scopes.native -->
 A native candidate MUST enforce the exact complete output count and per-value
-typed-wire byte guards, with full source admission and checked expression demand,
-without replacing these measurements by SQL storage sizes, estimates, receipt
-sizes or counts after filtering when the subject is an input record. Exact
-streaming counters and typed-wire measurement, or admitted provider evidence
-for the same checks, suffice; executing the Local fragment again is not required.
+typed-wire byte guards with received-row admission and checked expression
+demand. SQL storage sizes, estimates and total receipt sizes cannot stand in
+for these measurements. Exact streaming counters and typed-wire measurement,
+or admitted provider evidence for the same checks, suffice.
 Demanded intermediate roots still need evidence even when SQL does not return
 them. Algebraically derived measurements are admissible only when exact for the
 checked types, values and demand, not merely an estimated upper limit claimed
@@ -938,21 +935,24 @@ validation covers input records, filter evidence covers demanded filter roots,
 and select evidence covers projection and final row count. Existing opaque
 execution records retain this ownership; SQL success, a bool or a self-hash
 cannot establish it. Issuance follows all applicable checks and successful
-retention. The existing single- and two-receipt wire forms are unchanged;
-the additional enforcement facts remain owned by their trusted live issuer.
+retention. The common observation records the actual received sequence. The additional
+enforcement facts remain owned by their trusted live issuer.
 
 <!-- requirement-block: query-resource-scopes.failure -->
 Implementations MUST accept equality and reject excess at each selected scope,
 including checked accounting overflow, without successful capture after failure.
-Empty output has zero rows but does not waive input admission or input budgets;
-all-filtered input still requires complete source validation. Empty input incurs
-no row evaluation, but framing, receipt and retention still use their own measures.
-Input admission precedes predicate evaluation. Exhaustion of a physical or
+Empty output has zero rows. A broad realization still admits all received input,
+even if its local predicate discards every row. A native realization with zero
+returned rows still checks metadata and exact execution provenance. Framing,
+receipt and retention use their own measures. Exhaustion of a physical or
 selected realization budget can terminate the attempt before a later value
 error; it does not require continued evaluation to find that error. With those
-budgets sufficient, changing realization cannot hide an invalid unused source
-field or demanded expression failure. Existing expression failure ordering
-continues within its specified evaluation scope, not across physical candidates.
+budgets sufficient, receipt admission rejects invalid received source values
+even if a later Local filter or projection discards them. Values that exact
+native pushdown does not return are outside receipt admission. Demanded
+expression failures and their limits still apply within the
+specified evaluation scope. Expression failure ordering applies within that
+scope, not across physical candidates.
 
 <!-- requirement-block: query-resource-scopes.consumer -->
 Downstream consumer limits MUST remain bound to their own input and execution,
@@ -1041,7 +1041,7 @@ result test faulty output, not an additional admitted operation.
 
 #### Process-retained query evidence
 
-<!-- machine-import: ../../spec/contracts/actql-query-process-evidence.json# sha256:89c0591d1701b7d3de74749e555d02f9ccf43fe8abfb69fc6d904654a54161cf -->
+<!-- machine-import: ../../spec/contracts/actql-query-process-evidence.json# sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3 -->
 <!-- machine-import: ../../spec/contracts/actql-query-process-evidence.json#/schemas/record sha256:758c9c4f1942890e73462776f3230400e7076c146af8eb3f7e39602715c7427e -->
 The initial process-evidence profile specializes the acquisition contract without
 changing its requirement or observation shapes. Its closed record schema is
@@ -1061,8 +1061,8 @@ not such a contract. Snapshot tokens neither establish nor replace order evidenc
 <!-- requirement-block: query-process-evidence.issuer -->
 The selected Host MUST authorize the execution-record issuer outside candidate
 proposals; allocate a process-unique issuer identifier and a never-reused attempt
-identifier within it; and allow issuance only after successful full selected-scan
-admission, demanded filter evaluation, select, applicable logical and physical
+identifier within it; and allow issuance only after successful admission of
+all received rows, demanded filter evaluation, select, applicable logical and physical
 limits, and immutable output retention have completed.
 An attempt is allocated before execution, not supplied by a candidate or caller.
 The Host's selected verifier pins this process-evidence contract and its acquisition
@@ -1099,187 +1099,51 @@ records ends this profile; serialized JSON cannot restore that authority. JSON
 Schema validates only the closed shape, not these semantic or provenance checks.
 
 <!-- requirement-block: query-process-evidence.native -->
-For native pushdown, the issuer MUST possess verified execution provenance covering
-all mandatory fields and rows of the selected source scan before filtering,
-including those not received by the Host; otherwise completion is rejected or a
-broad acquisition is executed instead. Successful admission of projected received
-rows alone is insufficient.
-A mock source owning the complete finite scan can perform these checks itself
-and keep private completion handles. An external provider needs an independently
-admitted source attestation path; this profile does not invent one. Neither a
-coverage boolean nor a native candidate's promise supplies the missing provenance.
-Snapshot applicability still follows the source contract, and null remains valid
-when no snapshot evidence applies. No universal snapshot facility is introduced.
+For native pushdown, the issuer MUST verify that the actual operation implements
+the checked query, including filter and projection semantics, on the owned read
+view. Typed receipt admission applies to every field and row received by the
+Host. Rows or fields excluded by the source are outside that admission. SQL
+success, a coverage boolean or a candidate promise alone supplies no provenance.
+An external provider still needs an independently admitted attestation path.
+Snapshot applicability follows the source contract.
 
 <!-- requirement-block: query-process-evidence.host-adapter -->
-A Host-local source adapter using this profile MUST be independently authorized
-by the Host for the selected source and read extent, execute the required full
-scan validation under the selected value contracts, and own live provenance
-linking that validation and native query to the same requirement, attempt and
-consistent source read view. This specializes the existing trusted-issuer route;
-it does not exempt an external provider from source-attestation admission.
-Running a driver inside the Host, read-only access, SQL success, a validation
-boolean or a content hash alone establishes none of these facts. The adapter
-ensures that filtering, projection, casts or engine coercions do not suppress
-invalid source values before mandatory validation, and that native expression
-semantics and failures match the checked operations. Otherwise native execution
-is unsupported, even when the selected output would be well typed.
+A Host-local adapter MUST be authorized for the selected source and read extent,
+own exact provenance linking the executed query, received rows and retained
+output to the same requirement and attempt, and apply the selected value
+contracts to the received rows. Driver location, read-only access, an engine
+cast or a content hash does not replace these checks.
 
 <!-- requirement-block: query-process-evidence.read-view-ownership -->
-The issuer and capture verifier MUST retain and check the owned read-view binding
-for validation and query, including the actual session/transaction lifetime when
-that is the adapter's consistency mechanism, rather than trusting submitted
-identifiers or identical rows. A same-connection read transaction is one possible
-mechanism, not itself evidence of contract conformance. Validation from another
-attempt, session or transaction cannot be attached to this attempt under that
-mechanism. Private completion handles bind the successful scan, query output and
-immutable retention to the owned task; failure, cancellation or loss of consistency
-before retention prevents issuance of all three records. Session/transaction
-handles stay private and do not add wire fields or replace source snapshot
-identity. An applicable snapshot is verified under its source contract; a local
-path, file modification time or connection identifier is not a substitute token.
-No snapshot token is synthesized when none applies.
+The issuer and capture verifier MUST bind the exact owned session, transaction
+or equivalent consistent read view to the requirement, task, received rows and
+immutable output. They cannot substitute a different attempt's handle or trust
+submitted identifiers. Failure, cancellation or loss of consistency before
+retention prevents evidence issuance. Read-view handles stay private; an
+applicable snapshot is verified under its source contract. A local path, file
+modification time or connection identifier cannot act as a snapshot token.
+When the source contract has no applicable snapshot, the issuer records null.
 
 <!-- requirement-block: query-process-evidence.access-accounting -->
-The Host MUST distinguish source-engine internal scanning, typed-row receipt by
-the Host from that engine, and retained output storage. Internal validation that
-does not export scanned rows is not Host row receipt, but retains its full-scan
-provenance and remains subject to applicable engine/work budgets. Rows exported
-to Host code for validation count as actual receipt even when used only for
-validation or later discarded. Query rows exported separately are a separate
-receipt; copies and repeated consumers of an already received batch do not count
-that same transfer again, although their allocations and retention consume the
-applicable memory budgets. Control metadata is not invented as typed data rows
-and remains subject to its applicable physical budget. `received_bytes` retains
-the acquisition contract's canonical typed-wire measurement, not database pages,
-compressed transport size or heap size. Equal numerical counts cannot exchange
-these scopes, and final selected output size cannot replace actual receipt.
+The Host MUST account for source-engine work, typed rows received from the engine
+and retained output under their separate budgets. The single receipt's
+`received_bytes` measures its canonical typed wire. Transport bytes and retained
+storage retain their own accounting. Copying a batch does not create another
+transfer, and metadata is not counted as a typed source row.
 
 <!-- requirement-block: query-process-evidence.single-receipt -->
-The existing single `actual_access` scope MUST describe one complete logical
-received row sequence and its field set, including ordinary transport batches
-of that same sequence; it cannot hide additional validation reads or encode
-independent query results by concatenation, union or deduplication. Internal full
-validation followed by one native projected receipt fits this scope. A single
-full receipt reused for Host-side validation and residual filter/select also
-fits, with the broad received scope and separate selected output. Exporting a
-validation scan and independently exporting a native query result requires a
-separately admitted multiple-access contract, which this initial profile does not
-define. Such an execution cannot issue a completed observation under this profile;
-its private resource ledger still charges both receipts. An opaque provider scope
-CID does not cure the missing Host-access representation. The requirement and
-record schemas, record preimages and original access-scope preimage are unchanged.
+`actual_access` MUST describe one complete logical received row sequence,
+including its field set and ordinary transport batches. A broad acquisition
+describes the full receipt before local residual evaluation. An exact native
+acquisition describes the rows and fields returned by the selected operation.
+Independent row sequences cannot share one receipt through concatenation, union
+or deduplication.
 
 <!-- requirement-block: query-process-evidence.validation-failure -->
-Mandatory scan validation MUST reject an invalid known field even in a row that
-the query filter excludes. A fixture may fix a validation scan traversal to
-identify its first encountered failure; that fixture does not establish a shared
-representative diagnostic across different physical traversals or a logical total
-order. Physical budget exhaustion can stop validation earlier under the existing
-failure rules. Validation ordering never supplies missing source-order evidence.
-
-<a id="query-two-receipt"></a>
-
-#### Host-local two-receipt query evidence
-
-<!-- machine-import: ../../spec/contracts/actql-query-two-receipt.json# sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807 -->
-<!-- machine-import: ../../spec/contracts/actql-query-two-receipt.json#/schemas/receipt sha256:d3994a9a48aab18e3d0c75e2ef2d549c6c6227536313c3d66c53b543f2868b6a -->
-<!-- machine-import: ../../spec/contracts/actql-query-two-receipt.json#/schemas/record sha256:cd3c30fbe01c375642b42f7dac2391a5ea008d117a2489c8c646d78745f86334 -->
-<!-- machine-import: ../../spec/contracts/actql-query-two-receipt.json#/schemas/completed_observation sha256:e79e4ca5c8d35693b4cac789e872b10a23da8c749513186ffa7630a6570012af -->
-The separate [two-receipt contract](../../spec/contracts/actql-query-two-receipt.json)
-specializes the same canonical acquisition requirement for a Host-local adapter
-that exports the validation scan and independently exports the native query
-result. It does not modify the single-receipt schemas or reinterpret their
-`actual_access`. The selected verifier pins this entire contract and both pinned
-dependencies. Record shape alone is not verification, authorization or backend
-support. Database-specific execution APIs remain adapter responsibilities.
-
-<!-- requirement-block: query-two-receipt.execution -->
-This profile MUST use exactly two logical row receipts: `validation_scan` contains
-every row and every known field of the selected scan, and `native_result` contains
-the complete native filter/select result. The Host applies the pinned value
-admission contracts to the validation receipt before executing the native query,
-including fields and rows that query would discard; SQL typing or casts cannot
-replace that admission. Both reads use the same owned consistent source view,
-requirement and Host task/attempt. Source-specific snapshot conditions still apply
-without synthesizing a token from a path, mtime or private read-view identifier.
-The adapter verifies the native semantics, demanded failures and relative row
-order against the checked query; this profile keeps `source_order_cid: null` and
-does not create total-order evidence. Additional independent row receipts are
-outside this two-receipt profile, even if their results equal one of these two.
-
-<!-- requirement-block: query-two-receipt.receipts -->
-Each receipt MUST conform to `/schemas/receipt`, with every property present and
-no unknown properties. The entire object is its canonical JSON UTF-8 SHA-256
-preimage, with no self-CID. `received_rows_cid` hashes its complete ordered typed
-wire row array, preserving multiplicity and canonicalizing object key order;
-`received_rows` is that array's length and `received_bytes` its canonical UTF-8
-byte length. `received_fields` is the unique UTF-16-sorted field set: exactly the
-known validation fields for `validation_scan`, and exactly the checked output
-field names after aliases for `native_result`. Every row conforms to the
-appropriate input/output contract, including nullability, exact field membership
-and canonical decimal wire strings. The role participates in receipt identity;
-equal row contents do not make the two roles interchangeable. `scan_scope_cid`
-has the existing selected-scan preimage, not the projected extent's identity.
-
-<!-- requirement-block: query-two-receipt.ownership -->
-The authorized issuer MUST allocate the attempt and a nonempty process-local
-`read_view` identifier outside candidate input and retain the exact private task,
-session/transaction or equivalent consistency handle associated with it. The
-identifier is never reassigned to a different view during that issuer's lifetime;
-matching strings cannot substitute for live handle ownership. Both receipts and
-all three execution records carry the same issuer, attempt, read_view, requirement
-CID, selected scan scope and applicable snapshot. The requirement binds Program
-Definition owner, source, request, Parameters and contracts as before. Private
-evidence of another attempt, transaction or session cannot be combined with this
-task, even if its rows, public identifiers or hashes match. Read-view identity is
-an execution discriminator, not a new source snapshot or static request identity.
-
-<!-- requirement-block: query-two-receipt.records -->
-The `source_validation`, `filter` and `select` records MUST conform to
-`/schemas/record` and each reference both receipts through the closed `accesses`
-object `{validation_scan_cid, native_result_cid}`. Each record retains the same
-completed `output` and exact bindings; its CID hashes its entire canonical object
-without a self-CID. The completed observation uses the distinct version
-`actql-query-two-receipt-observation/0.1`, the same receipt references, the
-`execution` identifiers, and `evidence_contract_cid` equal to the independently
-selected root contract pin. Its coverage contains the three exact record CIDs.
-Its owner/source/request/Parameter/snapshot/output/retention meanings are unchanged.
-Its entire body is the observation CID preimage. Receipt bodies do not reference
-records or the observation, and records do not reference the observation.
-`native_result.received_rows_cid` and count equal the output rows CID and count;
-this equality does not collapse receipt, output, record or capture identities.
-
-<!-- requirement-block: query-two-receipt.accounting -->
-Physical receipt accounting MUST charge each of the two actual transfers once,
-including all rows and canonical typed-wire bytes of the validation scan even
-when discarded. Aggregate receipt limits apply to the sum using overflow-checked
-accounting; per-transfer limits, when selected, apply independently. Reusing a
-received batch for validation or copying retained output does not create another
-receipt, but retention/copy allocations consume their own memory budgets. Engine
-scans, engine work, transport allocation and retained storage keep their separate
-scopes; neither final output size nor a concatenated or deduplicated row sequence
-substitutes for the two receipt records. Logical output guards apply to the
-completed selected result and the existing value guards to admitted records and
-demanded expressions. Separate roles are not double charging one transfer: this
-profile describes two genuinely distinct transfers.
-
-<!-- requirement-block: query-two-receipt.completion -->
-The issuer MUST issue both receipts and all three evidence records for capture
-only after successful complete validation, native query verification, physical
-and logical limits, and immutable output retention. Missing either receipt,
-validation/evaluation failure, cancellation, retention failure or lost read
-consistency makes the attempt terminal without successful capture or consumer
-admission. Provisional accounting is not issued completion evidence. The capture
-verifier resolves every referenced receipt and record to an authorized live
-immutable handle, verifies task/read-view ownership, all exact bindings, shape,
-content CIDs and counts, and the retained output. Hash-correct JSON, booleans,
-candidate promises or deserialized records cannot restore provenance. This is
-process retention only, not durable Run, replay or checkpoint completion.
-Validation fixtures may fix traversal to choose their first failure without
-prescribing representative diagnostics across physical plans. Existing single
-broad-receipt execution remains supported by its original contract; its verifier
-does not admit this new observation version.
+The Host MUST reject invalid received values, including values that subsequent
+local filtering or projection discards. An invalid value that the source's exact
+pushdown does not return does not cause a receipt admission failure. A validation
+traversal establishes neither a global diagnostic order nor a logical total order.
 
 <a id="stage-execution"></a>
 

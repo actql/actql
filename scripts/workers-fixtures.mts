@@ -187,10 +187,11 @@ const asyncProjection = asyncBridge
 const finiteBridge = readFileSync(join(localBridgeDirectory, 'finite.mbt'), 'utf8')
   .replaceAll('@checked', '@program_check')
   .replaceAll(`@${localBinding}`, '@local_driver');
+const finiteRunOwner = readFileSync(join(localBridgeDirectory, 'finite_run_owner.mbt'), 'utf8');
 const authorizationBridge = readFileSync(
   join(localBridgeDirectory, 'authorization_bridge.mbt'), 'utf8',
 );
-const bridges = [localBridge, asyncProjection, finiteBridge, authorizationBridge].join('\n');
+const bridges = [localBridge, asyncProjection, finiteBridge, finiteRunOwner, authorizationBridge].join('\n');
 const formatter = join(process.env.MOON_HOME!, 'bin/moonfmt');
 source = execFileSync(formatter, ['-'], {input:source, encoding:'utf8'});
 savedRunSource = execFileSync(formatter, ['-'], {input:savedRunSource, encoding:'utf8'});

@@ -58,9 +58,9 @@ Connector's MoonBit type matching, value admission, guards, and completion;
 the C adapter cannot issue logical evidence. Prepared parameters use the same
 Connector-owned physical projection as the Node Host and bind through the
 typed DuckDB C API without SQL interpolation. The native acquisition runner
-executes catalog validation, complete input validation, and the selected query
-inside one DuckDB transaction, then ends source access before asking the
-portable Host to commit its two-receipt observation.
+checks catalog metadata and executes the selected query inside one DuckDB
+transaction. It ends source access before asking the portable Host to commit
+the common observation for the received result.
 
 The native fixed-Compute runner consumes the exact candidate selected by the
 portable DuckDB driver. It bounds every input shape and compiles bounded batch

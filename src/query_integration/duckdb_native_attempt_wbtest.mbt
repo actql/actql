@@ -2,12 +2,28 @@
 fn native_candidate_fixture(
   ceiling~ : Int32 = 100,
   rows~ : Int32 = 2,
+  filter~ : String = "id > $minimum",
+  supplied~ : String = "{\"minimum\":1}",
 ) -> (
   @connector.CapabilityRegistry,
   @planning.QueryRequirement,
   @duckdb_query.DuckDBQueryPreparation,
 ) raise {
-  let checked = query_checked_program_fixture()
+  let parameter = filter.contains("$minimum")
+  let declarations = if parameter {
+    ",\"params\":{\"minimum\":{\"type\":\"number\",\"nullable\":false}}"
+  } else {
+    ""
+  }
+  let program = "{\"version\":\"actql/0.1\",\"id\":\"p\"" +
+    declarations +
+    ",\"stages\":[{\"id\":\"a\",\"inputs\":{\"remote\":{\"connector\":\"crm/main\",\"resource\":\"r\"}},\"steps\":[{\"filter\":\"" +
+    filter +
+    "\",\"as\":\"filtered\"},{\"select\":[\"id\"],\"as\":\"captured\"}],\"results\":{\"r\":{\"from\":\"captured\",\"fields\":[\"id\"]}}}],\"results\":{\"out\":{\"from\":{\"stage\":\"a\",\"result\":\"r\"}}}}"
+  let checked = query_checked_program_fixture(
+    program_text=Some(program),
+    parameter_json=if parameter { supplied } else { "{}" },
+  )
   let requirement = @planning.prepare_query_requirement(
     @planning.prepare_query_material(
       query_checked_sequence(checked),
@@ -43,12 +59,7 @@ fn native_selected_attempt(
   let candidate = @duckdb_query.duckdb_native_candidate(
     @connector.capability_registration_at(registry, 0).unwrap(),
     prepared,
-    [
-      {
-        work_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        milliseconds: Some(10L),
-      },
-    ],
+    [{ work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: Some(10L), }],
     { transfer_bytes: None, retained_bytes: None, money_units: None, },
     100,
   ).unwrap()
@@ -81,23 +92,13 @@ fn native_attempt_receive_fixture(
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  for
-    (role, rows, cells) in [
-      (
-        @duckdb.ValidationScan,
-        3,
-        "[\"4008000000000000\",\"3ff0000000000000\",\"4000000000000000\"]",
-      ),
-      (@duckdb.NativeResult, 2, "[\"4008000000000000\",\"4000000000000000\"]"),
-    ] {
-    let port = @duckdb_query.begin_duckdb_native_receipt(attempt, role, [
-      ("id", @duckdb.Float64),
-    ]).unwrap()
-    @duckdb_query.accept_duckdb_native_chunk(attempt, port, rows, [
-      input_cursor(cells),
-    ]).unwrap()
-    @duckdb_query.finish_duckdb_native_receipt(attempt, port).unwrap()
-  }
+  let port = @duckdb_query.begin_duckdb_native_receipt(attempt, [
+    ("id", @duckdb.Float64),
+  ]).unwrap()
+  @duckdb_query.accept_duckdb_native_chunk(attempt, port, 2, [
+    input_cursor("[\"4008000000000000\",\"4000000000000000\"]"),
+  ]).unwrap()
+  @duckdb_query.finish_duckdb_native_receipt(attempt, port).unwrap()
 }
 
 ///|
@@ -112,7 +113,7 @@ fn native_attempt_wire() -> @execution.RowWireLimits {
 }
 
 ///|
-test "native selected attempt keeps common output guard and exact receipt owner" {
+test "native selected attempt keeps the output guard and exact receipt owner" {
   let limited = native_selected_attempt(rows=1)
   @duckdb_query.admit_duckdb_native_metadata(
     limited,
@@ -120,11 +121,9 @@ test "native selected attempt keeps common output guard and exact receipt owner"
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  let scan = @duckdb_query.begin_duckdb_native_receipt(
-    limited,
-    @duckdb.ValidationScan,
-    [("id", @duckdb.Float64)],
-  ).unwrap()
+  let scan = @duckdb_query.begin_duckdb_native_receipt(limited, [
+    ("id", @duckdb.Float64),
+  ]).unwrap()
   assert_true(
     @duckdb_query.accept_duckdb_native_chunk(limited, scan, 3, [
       input_cursor(
@@ -133,7 +132,7 @@ test "native selected attempt keeps common output guard and exact receipt owner"
     ])
     is Err(Receiving(Values(_))),
   )
-  // A malformed physical scalar is terminal, including on a row filtered out.
+  // A malformed received scalar makes the attempt terminal.
   assert_true(
     @duckdb_query.finish_duckdb_native_receipt(limited, scan)
     is Err(InvalidState),
@@ -145,28 +144,15 @@ test "native selected attempt keeps common output guard and exact receipt owner"
     [("table_type", @duckdb.Varchar)],
     [input_cursor("[\"BASE TABLE\"]")],
   ).unwrap()
-  let scan = @duckdb_query.begin_duckdb_native_receipt(
-    limited,
-    @duckdb.ValidationScan,
-    [("id", @duckdb.Float64)],
-  ).unwrap()
-  @duckdb_query.accept_duckdb_native_chunk(limited, scan, 3, [
-    input_cursor(
-      "[\"4008000000000000\",\"3ff0000000000000\",\"4000000000000000\"]",
-    ),
+  let output = @duckdb_query.begin_duckdb_native_receipt(limited, [
+    ("id", @duckdb.Float64),
   ]).unwrap()
-  @duckdb_query.finish_duckdb_native_receipt(limited, scan).unwrap()
-  let output = @duckdb_query.begin_duckdb_native_receipt(
-    limited,
-    @duckdb.NativeResult,
-    [("id", @duckdb.Float64)],
-  ).unwrap()
   @duckdb_query.accept_duckdb_native_chunk(limited, output, 2, [
     input_cursor("[\"4008000000000000\",\"4000000000000000\"]"),
   ]).unwrap()
   assert_true(
     @duckdb_query.finish_duckdb_native_receipt(limited, output)
-    is Err(Receiving(Guard(NativeResult, _, _, _))),
+    is Err(Receiving(Guard(_, _, _))),
   )
   assert_true(
     @duckdb_query.settle_duckdb_native_transport(limited) is Err(InvalidState),
@@ -181,11 +167,9 @@ test "native selected attempt keeps common output guard and exact receipt owner"
       [input_cursor("[\"BASE TABLE\"]")],
     ).unwrap()
   }
-  let port = @duckdb_query.begin_duckdb_native_receipt(
-    first,
-    @duckdb.ValidationScan,
-    [("id", @duckdb.Float64)],
-  ).unwrap()
+  let port = @duckdb_query.begin_duckdb_native_receipt(first, [
+    ("id", @duckdb.Float64),
+  ]).unwrap()
   assert_true(
     @duckdb_query.accept_duckdb_native_chunk(second, port, 0, [
       input_cursor("[]"),
@@ -195,15 +179,13 @@ test "native selected attempt keeps common output guard and exact receipt owner"
   @duckdb_query.accept_duckdb_native_chunk(first, port, 0, [input_cursor("[]")]).unwrap()
   @duckdb_query.finish_duckdb_native_receipt(first, port).unwrap()
   assert_true(
-    @duckdb_query.begin_duckdb_native_receipt(second, @duckdb.ValidationScan, [
-      ("id", @duckdb.Float64),
-    ])
+    @duckdb_query.begin_duckdb_native_receipt(second, [("id", @duckdb.Float64)])
     is Err(InvalidState),
   )
 }
 
 ///|
-test "native and broad candidates share comparison without dropping either receipt cost" {
+test "native and broad candidates share comparison with their respective acquisition costs" {
   let (registry, requirement, prepared) = native_candidate_fixture()
   let registration = @connector.capability_registration_at(registry, 0).unwrap()
   let quantities : @connector.QueryQuantities = {
@@ -211,15 +193,11 @@ test "native and broad candidates share comparison without dropping either recei
     retained_bytes: None,
     money_units: None,
   }
+  let native_slots = [0, 1, 2, 3, 4, 5, 6]
   let native = @duckdb_query.duckdb_native_candidate(
     registration,
     prepared,
-    [
-      {
-        work_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        milliseconds: Some(10L),
-      },
-    ],
+    [{ work_slots: native_slots, milliseconds: Some(10L), }],
     quantities,
     100,
   ).unwrap()
@@ -256,12 +234,7 @@ test "native and broad candidates share comparison without dropping either recei
     let other = @duckdb_query.duckdb_native_candidate(
       registration,
       prepared,
-      [
-        {
-          work_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-          milliseconds: Some(10L),
-        },
-      ],
+      [{ work_slots: native_slots, milliseconds: Some(10L), }],
       quantities,
       100,
     ).unwrap()
@@ -276,13 +249,8 @@ test "native and broad candidates share comparison without dropping either recei
       is Err(ForeignChoice),
     )
   }
-  for omitted in [2, 5, 9] {
-    let slots = []
-    for i in 0..<11 {
-      if i != omitted {
-        slots.push(i)
-      }
-    }
+  for omitted in native_slots {
+    let slots = native_slots.filter(slot => slot != omitted)
     let unknown = @duckdb_query.duckdb_native_candidate(
       registration,
       prepared,
@@ -309,10 +277,7 @@ test "native and broad candidates share comparison without dropping either recei
       registration,
       prepared,
       [
-        {
-          work_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-          milliseconds: Some(10L),
-        },
+        { work_slots: native_slots, milliseconds: Some(10L), },
         { work_slots: [2], milliseconds: Some(1L), },
       ],
       quantities,
@@ -331,11 +296,67 @@ test "native and broad candidates share comparison without dropping either recei
     )
     is Err(Unsupported(RootGuard(UnsupportedCeiling))),
   )
-  assert_true(
-    @duckdb_query.duckdb_native_work_at(2) is Some(ValidationTransfer),
-  )
-  assert_true(@duckdb_query.duckdb_native_work_at(5) is Some(NativeTransfer))
-  assert_true(@duckdb_query.duckdb_native_work_at(11) is None)
+  assert_true(@duckdb_query.duckdb_native_work_at(2) is Some(NativeTransfer))
+  assert_true(@duckdb_query.duckdb_native_work_at(5) is Some(Retention))
+  assert_true(@duckdb_query.duckdb_native_work_at(7) is None)
+}
+
+///|
+test "native acquisition checks the canonical comparison operand before selection" {
+  let quantities : @connector.QueryQuantities = {
+    transfer_bytes: None,
+    retained_bytes: None,
+    money_units: None,
+  }
+  for digits in ["12345678", "123456789"] {
+    let supplied = "{\"minimum\":" + digits + "}"
+    for filter in ["id > $minimum", "id > " + digits] {
+      for ceiling in [8, 9] {
+        let (registry, requirement, prepared) = native_candidate_fixture(
+          ceiling~,
+          filter~,
+          supplied~,
+        )
+        let registration = @connector.capability_registration_at(registry, 0).unwrap()
+        let broad = @duckdb_query.duckdb_broad_candidate(
+          registration,
+          prepared,
+          [{ work_slots: [0, 1, 2, 3, 4, 5, 6, 7], milliseconds: Some(20L), }],
+          quantities,
+          100,
+        ).unwrap()
+        let native = @duckdb_query.duckdb_native_candidate(
+          registration,
+          prepared,
+          [{ work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: Some(10L), }],
+          quantities,
+          100,
+        )
+        let candidates = [@planning.prepared_acquisition_candidate(broad)]
+        if digits.length() > ceiling {
+          assert_true(native is Err(Unsupported(RootGuard(UnsupportedCeiling))))
+        } else {
+          candidates.push(
+            @planning.prepared_acquisition_candidate(native.unwrap()),
+          )
+        }
+        guard @planning.choose_acquisition_candidate(
+            registry,
+            requirement,
+            candidates,
+            None,
+            100,
+          ).unwrap()
+          is Proposed(choice) else {
+          abort("expected an eligible acquisition candidate")
+        }
+        assert_eq(
+          @planning.acquisition_choice_payload(choice, broad) is Some(_),
+          digits.length() > ceiling,
+        )
+      }
+    }
+  }
 }
 
 ///|
@@ -345,7 +366,6 @@ test "selected native attempt measures exact receipts only after settlement and 
   @duckdb_query.settle_duckdb_native_transport(attempt).unwrap()
   let measured = @duckdb_query.measure_duckdb_native_attempt(
     attempt,
-    native_demand_physical(),
     native_attempt_wire(),
     5,
     47,
@@ -353,20 +373,9 @@ test "selected native attempt measures exact receipts only after settlement and 
   assert_true(
     @duckdb_query.duckdb_native_measurement_matches(measured, attempt),
   )
-  let demand = @duckdb_query.duckdb_native_measured_demand(measured)
-  assert_eq(
-    (demand.rows, demand.true_rows, demand.false_rows, demand.null_rows),
-    (3, 2, 1, 0),
-  )
-  let (_, scan_bytes, scan_nodes, scan_rows) = @duckdb_query.duckdb_native_measured_receipt(
-    measured,
-    @duckdb.ValidationScan,
-  )
   let (_, output_bytes, output_nodes, output_rows) = @duckdb_query.duckdb_native_measured_receipt(
     measured,
-    @duckdb.NativeResult,
   )
-  assert_eq((scan_bytes, scan_nodes, scan_rows), (28, 7, 3))
   assert_eq((output_bytes, output_nodes, output_rows), (19, 5, 2))
   assert_false(
     @duckdb_query.duckdb_native_measurement_matches(
@@ -389,7 +398,6 @@ test "selected native attempt measures exact receipts only after settlement and 
     assert_true(
       @duckdb_query.measure_duckdb_native_attempt(
         early,
-        native_demand_physical(),
         native_attempt_wire(),
         5,
         47,
@@ -406,11 +414,10 @@ test "selected native attempt measures exact receipts only after settlement and 
 test "native attempt measurement exhaustion cannot be retried as a successful attempt" {
   for
     (nodes, bytes, received_rows, received_bytes) in [
-      (7, 47, 5, 47),
-      (11, 47, 5, 47),
-      (12, 46, 5, 47),
-      (12, 47, 4, 47),
-      (12, 47, 5, 46),
+      (4, 19, 2, 19),
+      (5, 18, 2, 19),
+      (5, 19, 1, 19),
+      (5, 19, 2, 18),
     ] {
     let attempt = native_selected_attempt()
     native_attempt_receive_fixture(attempt)
@@ -418,18 +425,13 @@ test "native attempt measurement exhaustion cannot be retried as a successful at
     let wire = { ..native_attempt_wire(), max_nodes: nodes, max_bytes: bytes, }
     assert_true(
       @duckdb_query.measure_duckdb_native_attempt(
-        attempt,
-        native_demand_physical(),
-        wire,
-        received_rows,
-        received_bytes,
+        attempt, wire, received_rows, received_bytes,
       )
       is Err(Receipts(_)),
     )
     assert_true(
       @duckdb_query.measure_duckdb_native_attempt(
         attempt,
-        native_demand_physical(),
         native_attempt_wire(),
         5,
         47,
@@ -437,17 +439,4 @@ test "native attempt measurement exhaustion cannot be retried as a successful at
       is Err(InvalidState),
     )
   }
-  let attempt = native_selected_attempt()
-  native_attempt_receive_fixture(attempt)
-  @duckdb_query.settle_duckdb_native_transport(attempt).unwrap()
-  assert_true(
-    @duckdb_query.measure_duckdb_native_attempt(
-      attempt,
-      { ..native_demand_physical(), max_work: 3, },
-      native_attempt_wire(),
-      5,
-      47,
-    )
-    is Err(Demand(Operand(2, false, _))),
-  )
 }

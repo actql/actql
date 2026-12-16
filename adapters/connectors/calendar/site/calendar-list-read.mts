@@ -1,41 +1,39 @@
-import {acceptedCredentialResponse} from '../../../host-common/credential-http-status.mjs';
-// Calendar request and checked page meaning only. The shared Host reader owns
-// authentication, accounting, current checks, cancellation and physical cleanup.
+// The shared Host owns the credentials, transport and charge. The MoonBit
+// declared reader owns the original pages, their keys and the continuation.
+import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../../../host-common/compiler-binding.generated.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 
-const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
-const positive = (value: number) => Number.isSafeInteger(value) && value > 0 && value < 2147483647;
-export const calendarListReadPorts = Object.freeze(['calendarProjectCalendarList', 'calendarListRowsWire',
-  'calendarListColumnNames', 'calendarStartListRead', 'calendarListHttpRequest',
-  'calendarListPageRows', 'calendarListAcceptPage'] as const);
 const limitFields = ['maxResponseBytes', 'maxNodes', 'maxDepth', 'maxPages', 'maxRows',
   'maxRequests', 'perPage', 'maxCursorUnits', 'maxValueNodes', 'maxValueTextBytes',
   'maxRowsWireBytes', 'maxRowsWireNodes', 'maxRowsWireDepth'] as const;
-
 export type CalendarListLimits = Readonly<Record<typeof limitFields[number], number>>;
-
-// The checked page and its read state stay in the original Calendar namespace.
-export type CalendarListBindings = Readonly<{
-  calendarProjectCalendarList(body: ArrayBufferView, maxBytes: number, maxNodes: number,
-    maxDepth: number, maxRows: number, maxCursorUnits: number,
-    maxValueNodes: number, maxValueTextBytes: number): unknown;
-  calendarListRowsWire(page: unknown, names: readonly string[], maxBytes: number,
-    maxNodes: number, maxDepth: number): unknown;
-  calendarListColumnNames(): string[];
-  calendarStartListRead(maxPages: number, maxRequests: number, maxRows: number, perPage: number): unknown;
-  calendarListHttpRequest(read: unknown, pageIndex: number, rowCount: number): Readonly<{
-    method: 'GET'; path: string; query: string[][]; headers: string[][]; responseHeaders: string[];
-  }>;
-  calendarListPageRows(read: unknown, rowCount: number): number;
-  calendarListAcceptPage(read: unknown, page: unknown, pageIndex: number, rowCount: number): boolean;
+type CalendarRequest = Readonly<{
+  method: 'GET'; path: string; query: string[][]; headers: string[][]; responseHeaders: string[];
 }>;
+export type CalendarListBindings = Readonly<{
+  calendarOpenListRead(names: readonly string[], limits: readonly number[]): unknown;
+  calendarListHttpRequest(read: unknown, pageIndex: number, rowCount: number): unknown;
+  calendarListResponseWire(read: unknown, pageIndex: number, rowCount: number, accepted: boolean,
+    status: () => number | undefined, body: ArrayBufferView): unknown;
+}>;
+export const calendarListReadPorts = Object.freeze(['calendarOpenListRead', 'calendarListHttpRequest',
+  'calendarListResponseWire'] as const satisfies readonly (keyof CalendarListBindings)[]);
+
 type ListInput = Readonly<{moon: Partial<CalendarListBindings> | undefined;
   names: readonly string[]; limits: CalendarListLimits}>;
 export type CalendarListProjection = <Result>(method: (...args: never[]) => Result,
   receiver: unknown, args: readonly unknown[]) => Result;
 type Progress = Readonly<{pageIndex: number; rowCount: number}>;
-type Response = Readonly<{accepted: boolean; statusCode: number; body: ArrayBufferView}>;
-type CalendarRow = Readonly<{access_role: string; id: string; summary: string; time_zone: string}>;
+type Response = Readonly<{accepted: boolean; statusCode: number | undefined; body: ArrayBufferView}>;
+
+function refuse(code: string, cause?: unknown): never {
+  throw Object.assign(new Error(code, {cause}), {code});
+}
+
+function fromReader(result: unknown) {
+  if (runtimeIsError(result)) refuse(runtimeField(result, 0) as string);
+  return checked(result);
+}
 
 export class CalendarListReadFailure extends Error {
   declare readonly code: 'CalendarListReadFailed';
@@ -47,36 +45,27 @@ export class CalendarListReadFailure extends Error {
 }
 
 export function prepareCalendarListPages({moon, names, limits}: ListInput, applySynchronousProjection: CalendarListProjection) {
-  if (!Array.isArray(names) || new Set(names).size !== names.length ||
-      !limits || typeof limits !== 'object') fail('InvalidCalendarListRead');
-  if (typeof applySynchronousProjection !== 'function') fail('InvalidCalendarListRead');
-  const provider = Object.freeze(Object.fromEntries(calendarListReadPorts.map(name => {
+  if (typeof applySynchronousProjection !== 'function') refuse('InvalidCalendarListRead');
+  const [open, request, consume] = calendarListReadPorts.map(name => {
     const original = moon?.[name];
-    if (typeof original !== 'function') fail('InvalidCalendarListRead');
-    return [name, (...args: unknown[]) => applySynchronousProjection(original, moon, args)];
-  }))) as CalendarListBindings;
-  const bound = Object.freeze({...limits});
-  if (!limitFields.every(key => positive(bound[key])) || bound.perPage > 250 ||
-      bound.maxPages > bound.maxRequests) fail('InvalidCalendarListRead');
-  const declared = provider.calendarListColumnNames();
-  if (names.some(name => !declared.includes(name))) fail('InvalidCalendarListRead');
-  // RowRun captures every declared cell, including an unselected identity.
-  const selected = Object.freeze(declared.slice());
-  const read = provider.calendarStartListRead(bound.maxPages, bound.maxRequests, bound.maxRows, bound.perPage);
+    if (typeof original !== 'function') refuse('InvalidCalendarListRead');
+    return (...args: unknown[]) => applySynchronousProjection(original, moon, args);
+  });
+  const read = fromReader(open(names, limitFields.map(name => limits[name])));
   return Object.freeze({
     fetchPage({pageIndex, rowCount}: Progress) {
-      return provider.calendarListHttpRequest(read, pageIndex, rowCount);
+      return fromReader(request(read, pageIndex, rowCount)) as CalendarRequest;
     },
     decodePage(response: Response, {pageIndex, rowCount}: Progress) {
-      if (!acceptedCredentialResponse(response)) fail('CalendarListReadRejected');
-      const page = checked(provider.calendarProjectCalendarList(response.body,
-        bound.maxResponseBytes, bound.maxNodes, bound.maxDepth,
-        provider.calendarListPageRows(read, rowCount), bound.maxCursorUnits,
-        bound.maxValueNodes, bound.maxValueTextBytes));
-      const done = provider.calendarListAcceptPage(read, page, pageIndex, rowCount);
-      const rows = JSON.parse(checked(provider.calendarListRowsWire(page, selected,
-        bound.maxRowsWireBytes, bound.maxRowsWireNodes, bound.maxRowsWireDepth)) as string) as readonly CalendarRow[];
-      return {rows, done};
+      const result = consume(read, pageIndex, rowCount, response.accepted,
+        () => response.statusCode, response.body);
+      if (runtimeIsError(result)) {
+        const issue = runtimeField(result, 0);
+        refuse(runtimeField(issue, 0) as string, runtimeUnboxedReferenceOption(runtimeField(issue, 1)));
+      }
+      const page = checked(result);
+      return {rowsWire: runtimeField(page, 0) as string, rowCount: runtimeField(page, 1) as number,
+        done: runtimeField(page, 2) as boolean};
     },
     onError(cause: unknown) {return new CalendarListReadFailure(cause);},
   });

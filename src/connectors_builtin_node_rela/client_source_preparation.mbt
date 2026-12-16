@@ -689,3 +689,290 @@ pub fn client_program_prepare_public_source_computation_with_parameters__js(
   )
   js_boundary_export_result
 }
+
+///|
+#external
+pub type NodePreparedSourceMember
+
+///|
+#external
+pub type NodePreparedKeyedSource
+
+///|
+#external
+pub type NodePreparedSourceOriginals
+
+///|
+#external
+pub type NodePreparedSourceInputs
+
+///|
+pub(all) struct NodeSourceInputPreparationPorts {
+  prepare : (Int32) -> @js_async.Promise[NodePreparedSourceMember]
+  plan_keyed : () -> (NodePreparedSourceMember) -> @js_async.Promise[
+    NodePreparedKeyedSource,
+  ]
+  validate : (NodePreparedSourceMember) -> Unit
+  retire : (NodePreparedSourceMember) -> Unit
+  retirement_failed : (@node_journal.HostError) -> Unit
+  capture : (FixedArray[NodePreparedSourceMember], NodePreparedKeyedSource) -> NodePreparedSourceOriginals
+}
+
+///|
+extern "js" fn node_prepared_source_has_selection(
+  prepared_source : NodePreparedSourceMember,
+) -> Bool = "prepared_source => prepared_source.prepared.selection !== undefined"
+
+///|
+extern "js" fn node_prepared_source_inputs_empty() -> NodePreparedSourceInputs = "() => ({})"
+
+///|
+extern "js" fn node_absent_prepared_keyed_source() -> NodePreparedKeyedSource = "() => undefined"
+
+///|
+extern "js" fn node_absent_prepared_source_originals() -> NodePreparedSourceOriginals = "() => undefined"
+
+///|
+extern "js" fn node_prepared_source_inputs_one(
+  prepared_source : NodePreparedSourceMember,
+  keyed : NodePreparedKeyedSource,
+  originals : NodePreparedSourceOriginals,
+) -> NodePreparedSourceInputs =
+  #|(prepared_source, keyed, originals) => ({preparedSource: prepared_source.prepared, preparedSourceAccess: prepared_source.sourceAccess,
+  #|  ...(keyed === undefined ? {} : {keyedSource: keyed.dispatch}),
+  #|  ...(originals === undefined ? {} : {sourceOriginals: originals})})
+
+///|
+extern "js" fn node_prepared_source_inputs_many(
+  members : FixedArray[NodePreparedSourceMember],
+  originals : NodePreparedSourceOriginals,
+) -> NodePreparedSourceInputs =
+  #|(members, originals) => ({preparedSources: Object.freeze(members),
+  #|  ...(originals === undefined ? {} : {sourceOriginals: originals})})
+
+///|
+extern "js" fn reject_node_prepared_source_inputs(
+  cause : @node_journal.HostError,
+) -> NodePreparedSourceInputs = "cause => Promise.reject(cause)"
+
+///|
+priv suberror NodeSourceInputPreparationFailure {
+  NodeSourceInputPreparationHostFailure(@node_journal.HostError)
+}
+
+///|
+fn[T] node_source_input_step(
+  action : () -> T,
+) -> T raise NodeSourceInputPreparationFailure {
+  match @node_journal.attempt(action) {
+    Ok(value) => value
+    Err(cause) => raise NodeSourceInputPreparationHostFailure(cause)
+  }
+}
+
+///|
+async fn[T] await_node_source_input(
+  action : () -> @js_async.Promise[T],
+) -> T raise NodeSourceInputPreparationFailure {
+  let unavailable = NodeSourceInputPreparationHostFailure(
+    @node_journal.coded_error("InstalledSourcePreparationMismatch"),
+  )
+  let result = @node_journal.await_value(
+    action,
+    cause => NodeSourceInputPreparationHostFailure(cause),
+    unavailable,
+  ) catch {
+    _ => raise unavailable
+  }
+  match result {
+    Ok(value) => value
+    Err(issue) => raise issue
+  }
+}
+
+///|
+fn retire_node_prepared_source(
+  ports : NodeSourceInputPreparationPorts,
+  prepared_source : NodePreparedSourceMember,
+) -> Unit raise NodeSourceInputPreparationFailure {
+  if @node_journal.attempt(() => (ports.retire)(prepared_source)) is Err(cause) {
+    node_source_input_step(() => (ports.retirement_failed)(cause))
+  }
+}
+
+///|
+#export_name("clientNodePrepareConfiguredSourceInputs")
+pub fn client_node_prepare_configured_source_inputs(
+  count : Double,
+  retain_originals : Bool,
+  has_keyed : Bool,
+  ports : NodeSourceInputPreparationPorts,
+) -> @js_async.Promise[NodePreparedSourceInputs] {
+  @js_async.Promise::from_async(() => {
+    try {
+      guard count == 0.0 || count == 1.0 || count == 2.0 else {
+        return reject_node_prepared_source_inputs(
+          @node_journal.coded_error("InstalledSourcePreparationMismatch"),
+        )
+      }
+      let keyed = if retain_originals && has_keyed {
+        Some(node_source_input_step(ports.plan_keyed))
+      } else {
+        None
+      }
+      if count == 0.0 && keyed is None {
+        return node_prepared_source_inputs_empty()
+      }
+      let first = await_node_source_input(() => (ports.prepare)(0))
+      if keyed is Some(prepare_keyed) {
+        let result = await_node_source_input(() => prepare_keyed(first)) catch {
+          NodeSourceInputPreparationHostFailure(cause) => {
+            retire_node_prepared_source(ports, first)
+            return reject_node_prepared_source_inputs(cause)
+          }
+        }
+        let originals = (ports.capture)([first], result)
+        return node_prepared_source_inputs_one(first, result, originals)
+      }
+      if count == 1.0 {
+        let absent_keyed = node_absent_prepared_keyed_source()
+        let originals = if retain_originals {
+          (ports.capture)([first], absent_keyed)
+        } else {
+          node_absent_prepared_source_originals()
+        }
+        return node_prepared_source_inputs_one(first, absent_keyed, originals)
+      }
+      let mut second = None
+      // Before admission only this preparation can retire the members it
+      // opened. Preserve the original failure and unwind in reverse order.
+      try {
+        let prepared_source = await_node_source_input(() => (ports.prepare)(1))
+        second = Some(prepared_source)
+        let members : FixedArray[NodePreparedSourceMember] = [
+          first, prepared_source,
+        ]
+        for item in members {
+          if node_source_input_step(() => {
+              node_prepared_source_has_selection(item)
+            }) {
+            node_source_input_step(() => (ports.validate)(item))
+          }
+        }
+        let originals = if retain_originals {
+          (ports.capture)(members, node_absent_prepared_keyed_source())
+        } else {
+          node_absent_prepared_source_originals()
+        }
+        node_prepared_source_inputs_many(members, originals)
+      } catch {
+        NodeSourceInputPreparationHostFailure(cause) => {
+          if second is Some(prepared_source) {
+            retire_node_prepared_source(ports, prepared_source)
+          }
+          retire_node_prepared_source(ports, first)
+          reject_node_prepared_source_inputs(cause)
+        }
+      }
+    } catch {
+      NodeSourceInputPreparationHostFailure(cause) =>
+        reject_node_prepared_source_inputs(cause)
+    }
+  })
+}
+
+///|
+pub struct NodeSourceReadDecision {
+  priv mut original : NodeSubmissionAuthorizationDecision?
+}
+
+///|
+pub(all) struct NodeSourceReadDecisionKey {
+  boundary : String
+  subject_cid : String
+  connection : String
+  resource : String
+  operation : String
+}
+
+///|
+pub(all) struct NodeSourceReadDecisionPorts {
+  check_signal : () -> Unit
+  authorize : () -> @js_async.Promise[NodeSubmissionAuthorizationDecision]
+  assert_account_current : (NodeSubmissionAuthorizationDecision) -> Unit
+  release_settled : () -> Unit
+}
+
+///|
+extern "js" fn node_source_read_decision_field(
+  decision : NodeSubmissionAuthorizationDecision,
+  field : String,
+) -> String = "(decision, field) => decision[field]"
+
+///|
+extern "js" fn node_source_read_decision_tuple_field(
+  decision : NodeSubmissionAuthorizationDecision,
+  field : String,
+) -> String = "(decision, field) => decision.tuple[field]"
+
+///|
+extern "js" fn reject_node_source_read_decision(
+  cause : @node_journal.HostError,
+) -> NodeSubmissionAuthorizationDecision = "cause => Promise.reject(cause)"
+
+///|
+#export_name("clientNodeSourceReadDecisionNew")
+pub fn client_node_source_read_decision_new() -> NodeSourceReadDecision {
+  { original: None, }
+}
+
+///|
+#export_name("clientNodeAuthorizeSourceRead")
+pub fn client_node_authorize_source_read(
+  state : NodeSourceReadDecision,
+  key : NodeSourceReadDecisionKey,
+  ports : NodeSourceReadDecisionPorts,
+) -> @js_async.Promise[NodeSubmissionAuthorizationDecision] {
+  @js_async.Promise::from_async(() => {
+    try {
+      node_source_input_step(ports.check_signal)
+      if state.original is Some(original) &&
+        node_source_input_step(() => {
+          node_source_read_decision_field(original, "boundary") == key.boundary &&
+          node_source_read_decision_field(original, "subjectCid") ==
+          key.subject_cid &&
+          node_source_read_decision_tuple_field(original, "connection") ==
+          key.connection &&
+          node_source_read_decision_tuple_field(original, "resource") ==
+          key.resource &&
+          node_source_read_decision_tuple_field(original, "operation") ==
+          key.operation
+        }) {
+        node_source_input_step(() => (ports.assert_account_current)(original))
+        return original
+      }
+      let outcome = @node_journal.await_value(
+        ports.authorize,
+        cause => cause,
+        @node_journal.coded_error("InstalledSourceDecisionUnavailable"),
+      )
+      if outcome is Ok(original) {
+        state.original = Some(original)
+      }
+      // The retained original still supplies the live Account check. It does
+      // not keep the authorization gate's completed callback cache charged.
+      node_source_input_step(ports.release_settled)
+      match outcome {
+        Ok(original) => original
+        Err(cause) => reject_node_source_read_decision(cause)
+      }
+    } catch {
+      NodeSourceInputPreparationHostFailure(cause) =>
+        reject_node_source_read_decision(cause)
+      _ =>
+        reject_node_source_read_decision(
+          @node_journal.coded_error("InstalledSourceDecisionUnavailable"),
+        )
+    }
+  })
+}

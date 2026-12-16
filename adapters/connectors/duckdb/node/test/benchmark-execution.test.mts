@@ -36,7 +36,6 @@ test('retained benchmark shapes execute in a managed process and retain exact re
     adoptedText: await text('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
     query: await text('spec/contracts/actql-query-acquisition.json'),
     evidence: await text('spec/contracts/actql-query-process-evidence.json'),
-    receipts: await text('spec/contracts/actql-query-two-receipt.json'),
   };
   const smoke = [100, 1000].flatMap(rows => workloads.flatMap(workload =>
     ['narrow', 'numeric-64', 'text-1024'].map(layout => retainedCase(workload, layout, rows))));

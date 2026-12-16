@@ -16,18 +16,16 @@ type Environment = {
   contract_registry: {cid: string; body: {fields?: Record<string, unknown>; source_ref?: string}}[];
 };
 type Measurement = {rows: number; bytes: number; cid: string; fields: readonly string[]};
-type Execution = {issuer: string; attempt: string; read_view: string};
-type Member = Execution & {version: string; role: string; snapshot: unknown;
-  requirement_cid: string; scan_scope_cid: string};
-type Receipt = Member & {received_rows_cid: string; received_rows: number;
-  received_fields: readonly string[]; received_bytes: number};
+type ActualAccess = {scope_cid: string; provider_scope_cid: string | null;
+  received_rows: number; received_fields: readonly string[]; received_bytes: number};
 type Output = {contract_cid: string; row_count: number; rows_cid: string};
-type RecordEvidence = Member & {accesses: unknown; output: Output};
-export type AcquisitionEvidence = {receipts: readonly Receipt[]; records: readonly RecordEvidence[];
-  observation: {execution: Execution; owner: {program_source_cid: string; stage: string; input: string};
+type RecordEvidence = {issuer: string; attempt: string; version: string; role: string; snapshot: unknown;
+  requirement_cid: string; scan_scope_cid: string; actual_access: ActualAccess; output: Output};
+export type AcquisitionEvidence = {records: readonly RecordEvidence[];
+  observation: {owner: {program_source_cid: string; stage: string; input: string};
     requirement_cid: string; source_ref: string; source_contract_cid: string; parameter_values_cid: string;
-    resolved_request_cid: string; version: string; evidence_contract_cid: string; snapshot: unknown;
-    retention: string; accesses: {validation_scan_cid: string; native_result_cid: string}; output: Output;
+    resolved_request_cid: string; version: string; snapshot: unknown;
+    retention: string; actual_access: ActualAccess; output: Output;
     coverage: {scope_cid: string; source_validation_evidence_cid: string;
       filter_evidence_cid: string; select_evidence_cid: string}}};
 
@@ -35,7 +33,7 @@ const cidPattern = /^sha256:[0-9a-f]{64}$/;
 const hash = (value: unknown) => `sha256:${createHash('sha256')
   .update(canonicalText(value)).digest('hex')}`;
 const evidenceContractCid = hash(JSON.parse(readFileSync(new URL(
-  '../../../../../spec/contracts/actql-query-two-receipt.json',
+  '../../../../../spec/contracts/actql-query-process-evidence.json',
   import.meta.url,
 ), 'utf8')));
 
@@ -75,7 +73,6 @@ function fixtureMaterial(fixture: Fixture) {
   });
   return Object.freeze({
     fields: Object.freeze([...fields]),
-    validationFields: Object.freeze([...fixture.fields].sort()),
     outputContractCid,
     parameterValuesCid,
     resolvedRequestCid,
@@ -85,28 +82,14 @@ function fixtureMaterial(fixture: Fixture) {
   });
 }
 
-function receiptProjection(receipt: Receipt) {
+export function equivalentAcquisitionMetadata(fixture: Fixture, output: Measurement) {
+  const material = fixtureMaterial(fixture);
+  assert(Number.isSafeInteger(output.rows) && output.rows >= 0);
+  assert(Number.isSafeInteger(output.bytes) && output.bytes >= 0);
+  assertCid(output.cid, 'InvalidAcquisitionOutputCid');
+  assert.deepEqual(output.fields, material.fields, 'NoncanonicalResultReceiptFields');
   return Object.freeze({
-    receivedRowsCid: receipt.received_rows_cid,
-    receivedRows: receipt.received_rows,
-    receivedFields: Object.freeze([...receipt.received_fields]),
-    receivedBytes: receipt.received_bytes,
-  });
-}
-
-function projection(material: ReturnType<typeof fixtureMaterial>, validation: Measurement, output: Measurement) {
-  for (const [label, value] of [['validation', validation], ['output', output]] as const) {
-    assert(value && Number.isSafeInteger(value.rows) && value.rows >= 0,
-      `InvalidAcquisition${label}Rows`);
-    assert(value && Number.isSafeInteger(value.bytes) && value.bytes >= 0,
-      `InvalidAcquisition${label}Bytes`);
-    assertCid(value.cid, `InvalidAcquisition${label}Cid`);
-    assert(Array.isArray(value.fields) && value.fields.every(field =>
-      typeof field === 'string' && field.length),
-    `InvalidAcquisition${label}Fields`);
-  }
-  return Object.freeze({
-    version: 'actql-query-two-receipt-observation/0.1',
+    version: 'actql-query-observation/0.1',
     evidenceContractCid,
     owner: Object.freeze({stage: 'acquire', input: 'remote'}),
     sourceRef: material.sourceRef,
@@ -115,15 +98,8 @@ function projection(material: ReturnType<typeof fixtureMaterial>, validation: Me
     resolvedRequestCid: material.resolvedRequestCid,
     snapshot: null,
     scopeCid: material.scopeCid,
-    receiptRoles: Object.freeze(['validation_scan', 'native_result']),
     recordRoles: Object.freeze(['source_validation', 'filter', 'select']),
-    validationScan: Object.freeze({
-      receivedRowsCid: validation.cid,
-      receivedRows: validation.rows,
-      receivedFields: Object.freeze([...validation.fields]),
-      receivedBytes: validation.bytes,
-    }),
-    nativeResult: Object.freeze({
+    actualAccess: Object.freeze({
       receivedRowsCid: output.cid,
       receivedRows: output.rows,
       receivedFields: Object.freeze([...output.fields]),
@@ -138,55 +114,26 @@ function projection(material: ReturnType<typeof fixtureMaterial>, validation: Me
   });
 }
 
-export function equivalentAcquisitionMetadata(fixture: Fixture, validation: Measurement, output: Measurement) {
-  const material = fixtureMaterial(fixture);
-  assert.deepEqual(validation?.fields, material.validationFields,
-    'NoncanonicalValidationReceiptFields');
-  assert.deepEqual(output?.fields, material.fields,
-    'NoncanonicalOutputReceiptFields');
-  return projection(material, validation, output);
-}
-
 export function productAcquisitionMetadata(fixture: Fixture, evidence: AcquisitionEvidence) {
-  assert(evidence && Array.isArray(evidence.receipts) &&
-    Array.isArray(evidence.records) && evidence.observation,
-  'MissingProductAcquisitionEvidence');
+  assert(evidence && Array.isArray(evidence.records) && evidence.observation,
+    'MissingProductAcquisitionEvidence');
+  const {records, observation} = evidence;
   const material = fixtureMaterial(fixture);
-  const receipts = evidence.receipts;
-  const records = evidence.records;
-  const observation = evidence.observation;
-  assert.deepEqual(receipts.map(value => value.role),
-    ['validation_scan', 'native_result']);
-  assert.deepEqual(records.map(value => value.role),
-    ['source_validation', 'filter', 'select']);
-  const all = [...receipts, ...records];
-  for (const value of all) {
-    assert.equal(value.version, receipts.some(receipt => receipt === value)
-      ? 'actql-query-receipt/0.1'
-      : 'actql-query-two-receipt-evidence/0.1');
-    assert.equal(value.snapshot, null);
-    assert.equal(value.issuer, observation.execution.issuer);
-    assert.equal(value.attempt, observation.execution.attempt);
-    assert.equal(value.read_view, observation.execution.read_view);
-    assert.equal(value.requirement_cid, observation.requirement_cid);
-    assert.equal(value.scan_scope_cid, material.scopeCid);
-  }
-  assert(observation.execution.issuer.length > 0);
-  assert(observation.execution.attempt.length > 0);
-  assert(observation.execution.read_view.length > 0);
+  const access = observation.actual_access;
+  assert.deepEqual(records.map(value => value.role), ['source_validation', 'filter', 'select']);
   assertCid(observation.requirement_cid, 'InvalidAcquisitionRequirementCid');
-  assertCid(observation.owner.program_source_cid,
-    'InvalidAcquisitionProgramSourceCid');
-  const receiptCids = receipts.map(hash);
-  const accesses = {
-    native_result_cid: receiptCids[1],
-    validation_scan_cid: receiptCids[0],
-  };
+  assertCid(observation.owner.program_source_cid, 'InvalidAcquisitionProgramSourceCid');
+  assert(records[0].issuer.length > 0 && records[0].attempt.length > 0);
   for (const record of records) {
-    assert.equal(canonicalText(record.accesses), canonicalText(accesses));
+    assert.equal(record.version, 'actql-query-process-evidence/0.1');
+    assert.equal(record.issuer, records[0].issuer);
+    assert.equal(record.attempt, records[0].attempt);
+    assert.equal(record.requirement_cid, observation.requirement_cid);
+    assert.equal(record.scan_scope_cid, material.scopeCid);
+    assert.equal(record.snapshot, null);
+    assert.equal(canonicalText(record.actual_access), canonicalText(access));
     assert.equal(canonicalText(record.output), canonicalText(observation.output));
   }
-  assert.equal(canonicalText(observation.accesses), canonicalText(accesses));
   const recordCids = records.map(hash);
   assert.equal(canonicalText(observation.coverage), canonicalText({
     complete: true,
@@ -195,44 +142,28 @@ export function productAcquisitionMetadata(fixture: Fixture, evidence: Acquisiti
     select_evidence_cid: recordCids[2],
     source_validation_evidence_cid: recordCids[0],
   }));
-  assert.equal(observation.version,
-    'actql-query-two-receipt-observation/0.1');
-  assert.equal(observation.evidence_contract_cid, evidenceContractCid);
-  assert.deepEqual(observation.owner.stage, 'acquire');
-  assert.deepEqual(observation.owner.input, 'remote');
+  assert.equal(observation.version, 'actql-query-observation/0.1');
+  assert.equal(observation.owner.stage, 'acquire');
+  assert.equal(observation.owner.input, 'remote');
   assert.equal(observation.source_ref, material.sourceRef);
   assert.equal(observation.source_contract_cid, material.sourceContractCid);
   assert.equal(observation.parameter_values_cid, material.parameterValuesCid);
   assert.equal(observation.resolved_request_cid, material.resolvedRequestCid);
   assert.equal(observation.snapshot, null);
   assert.equal(observation.retention, 'process');
-  assert.equal(canonicalText(observation.output), canonicalText({
-    contract_cid: material.outputContractCid,
-    row_count: receipts[1].received_rows,
-    rows_cid: receipts[1].received_rows_cid,
+  assert.equal(access.provider_scope_cid, null);
+  assert.equal(access.scope_cid, hash({
+    version: 'actql-query-access-scope/0.1',
+    requirement_cid: observation.requirement_cid,
+    received_fields: access.received_fields,
+    received_rows_cid: observation.output.rows_cid,
   }));
-  return Object.freeze({
-    version: observation.version,
-    evidenceContractCid: observation.evidence_contract_cid,
-    owner: Object.freeze({
-      stage: observation.owner.stage,
-      input: observation.owner.input,
-    }),
-    sourceRef: observation.source_ref,
-    sourceContractCid: observation.source_contract_cid,
-    parameterValuesCid: observation.parameter_values_cid,
-    resolvedRequestCid: observation.resolved_request_cid,
-    snapshot: observation.snapshot,
-    scopeCid: observation.coverage.scope_cid,
-    receiptRoles: Object.freeze(receipts.map(value => value.role)),
-    recordRoles: Object.freeze(records.map(value => value.role)),
-    validationScan: receiptProjection(receipts[0]),
-    nativeResult: receiptProjection(receipts[1]),
-    output: Object.freeze({
-      contractCid: observation.output.contract_cid,
-      rowsCid: observation.output.rows_cid,
-      rowCount: observation.output.row_count,
-    }),
-    retention: observation.retention,
+  assert.equal(observation.output.contract_cid, material.outputContractCid);
+  assert.equal(observation.output.row_count, access.received_rows);
+  return equivalentAcquisitionMetadata(fixture, {
+    cid: observation.output.rows_cid,
+    rows: access.received_rows,
+    fields: access.received_fields,
+    bytes: access.received_bytes,
   });
 }

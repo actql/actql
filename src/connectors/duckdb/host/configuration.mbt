@@ -15,7 +15,7 @@ pub(all) struct NativeHostLimits {
 
 ///|
 struct NativeHostConfiguration {
-  contract : @planning.QueryTwoReceiptContract
+  contract : @planning.QueryEvidenceContracts
   requirement : @planning.QueryRequirement
   choice : @planning.AcquisitionChoice[@planning.QueryRequirement]
   candidate : @planning.PreparedAcquisition[
@@ -29,7 +29,7 @@ struct NativeHostConfiguration {
 /// Called by trusted application preparation using already owned checked data.
 /// Startup performs candidate/authority admission before any source operation.
 pub fn configure_native_host(
-  contract : @planning.QueryTwoReceiptContract,
+  contract : @planning.QueryEvidenceContracts,
   requirement : @planning.QueryRequirement,
   choice : @planning.AcquisitionChoice[@planning.QueryRequirement],
   candidate : @planning.PreparedAcquisition[
@@ -72,33 +72,16 @@ pub fn start_configured_native_host(
   nonce : String,
   verify : (@duckdb_query.DuckDBNativeAttempt) -> Bool,
 ) -> Result[NativeHostRun, NativeHostIssue] {
-  let run = match
-    start_native_host(
-      value.contract,
-      value.requirement,
-      value.choice,
-      value.candidate,
-      nonce,
-      128,
-      value.limits.physical,
-      value.limits.metadata_work,
-      value.limits.measurement,
-      verify,
-    ) {
-    Ok(run) => run
-    Err(issue) => return Err(issue)
-  }
-  match
-    @duckdb_query.stream_duckdb_native_validation(
-      run.attempt,
-      value.limits.completion.receipts,
-      value.limits.completion.demand,
-      value.limits.transport.max_rows,
-    ) {
-    Ok(_) => Ok(run)
-    Err(issue) => {
-      close_native_host(run)
-      Err(Attempt(issue))
-    }
-  }
+  start_native_host(
+    value.contract,
+    value.requirement,
+    value.choice,
+    value.candidate,
+    nonce,
+    128,
+    value.limits.physical,
+    value.limits.metadata_work,
+    value.limits.measurement,
+    verify,
+  )
 }

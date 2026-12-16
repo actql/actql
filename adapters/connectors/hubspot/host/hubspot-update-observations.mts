@@ -6,14 +6,13 @@ import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {ownHttpRequest, type HttpRequestValidation} from '../../../host-common/http-exchange.mjs';
-import {projectHubSpotAccountIdentity, HUBSPOT_ACCOUNT_DETAILS_OPERATION} from '../site/hubspot-account-read.mjs';
+import {HUBSPOT_ACCOUNT_DETAILS_OPERATION} from '../site/hubspot-account-read.mjs';
 import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-object-read.mjs';
 import {HUBSPOT_OBJECT_BATCH_READ_OPERATION} from '../site/hubspot-target-read.mjs';
-import type {HubSpotResourceInput, HubSpotResponse, HubSpotObservationCause} from '../site/hubspot-account-read.mjs';
+import type {HubSpotAccountProjector, HubSpotResourceInput, HubSpotResponse, HubSpotObservationCause} from '../site/hubspot-account-read.mjs';
 import type {createHubSpotUpdateRequestAdapter, HubSpotUpdateMember, InstalledHubSpotUpdateMapping} from './hubspot-update-request.mjs';
 
-export type HubSpotEffectHttpRead = Readonly<{
-  hubspotRecheckAccountIdentityJson: Parameters<typeof projectHubSpotAccountIdentity>[0]['moon']['hubspotRecheckAccountIdentityJson'];
+export type HubSpotEffectHttpRead = HubSpotAccountProjector & Readonly<{
   hubspotPropertyCatalogObjectType(catalog: unknown): string;
   hubspotRecordReadBody(request: unknown): string;
   hubspotRecheckRecordReadRequest(request: unknown, catalog: unknown, maxProperties: number): unknown;
@@ -66,7 +65,7 @@ type ReadScope = Readonly<{authorizationFor(slot: HubSpotReadSlot, row: number):
 type Read = <Value>(slot: HubSpotReadSlot, operation: string, request: Request, rowIndex: number, project: Project<Value>) => Promise<Value>;
 type Selection = Pick<InstalledHubSpotUpdateMapping, 'catalog' | 'resource' | 'mappingCid' | 'mappingRef'> &
   Readonly<{objectType: string}>;
-export type HubSpotUpdateCurrent = Readonly<{identity: ReturnType<typeof projectHubSpotAccountIdentity>; catalog: unknown}>;
+export type HubSpotUpdateCurrent = Readonly<{identity: ReturnType<HubSpotAccountProjector['hubspotProjectBoundAccountIdentity']>; catalog: unknown}>;
 type Describe = ReadScope & Readonly<{member: HubSpotUpdateMember}>;
 type ObserveTargets = Describe & Readonly<{current: HubSpotUpdateCurrent; entries: readonly Readonly<{request: unknown}>[]}>;
 
@@ -99,7 +98,7 @@ export class HubSpotUpdateObservationFailure extends Error {
 export function createHubSpotUpdateObservationAdapter({moon, portalId, installedFor, requests, limits, maxRows, requestValidation}: Options) {
   if (!/^[1-9][0-9]{0,10}$/u.test(portalId ?? '') || typeof installedFor !== 'function' ||
       nodeTypes.isProxy(installedFor) || nodeTypes.isAsyncFunction(installedFor)) fail('InvalidHubSpotUpdateObservation');
-  const native = capture(moon, ['hubspotRecheckAccountIdentityJson', 'hubspotPropertyCatalogObjectType',
+  const native = capture(moon, ['hubspotProjectBoundAccountIdentity', 'hubspotPropertyCatalogObjectType',
     'hubspotRecordReadBody', 'hubspotRecheckRecordReadRequest', 'hubspotProjectRecordRead', 'hubspotRecordReadWire',
     'hubspotRequireHttpReadStatus', 'hubspotHttpAccountRequest', 'hubspotHttpPropertiesRequest', 'hubspotHttpTargetRequest',
     'hubspotHttpEffectReadUsesTargetGate', 'hubspotOpenPropertyHttpRead', 'hubspotPreparePropertyHttpRead',
@@ -177,7 +176,8 @@ export function createHubSpotUpdateObservationAdapter({moon, portalId, installed
   };
   const account = (read: Read, rowIndex: number) => read('account', HUBSPOT_ACCOUNT_DETAILS_OPERATION,
     native.hubspotHttpAccountRequest(), rowIndex,
-    body => projectHubSpotAccountIdentity({moon: native, body, originalPortalId: portalId, limits: policy}));
+    body => native.hubspotProjectBoundAccountIdentity(body, portalId,
+      policy.maxResponseBytes, policy.maxNodes, policy.maxDepth));
   const catalog = (read: Read, slot: CatalogSlot, original: Selection, rowIndex: number) => {
     const originalRead = native.hubspotOpenPropertyHttpRead(original.catalog, slot, policy.maxResponseBytes,
       policy.maxNodes, policy.maxDepth, policy.maxProperties, policy.maxNameUnits);

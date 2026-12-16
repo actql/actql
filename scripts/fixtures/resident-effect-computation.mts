@@ -60,14 +60,12 @@ type ResidentExecution<Site extends ExecutionSite> = {
 export const residentEffectSourceContractCid =
   'sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3';
 
-// The shared Effect fixture declares ordinary query acquisition. This Native
-// realization additionally uses both validation and query receipts. Declare
-// that exact installed contract before admission; do not weaken selection.
+// Declare the installed process-evidence contract on the exact Effect Source.
 export async function residentEffectSourceEnvironment(repository: string) {
   const environment: Environment = JSON.parse(await readFile(join(repository,
     'packages/run-host-core/fixtures/source-compute-effect.environment.json'), 'utf8'));
-  const receipts = JSON.parse(await readFile(join(repository,
-    'spec/contracts/actql-query-two-receipt.json'), 'utf8'));
+  const evidence = JSON.parse(await readFile(join(repository,
+    'spec/contracts/actql-query-process-evidence.json'), 'utf8'));
   const cid = (body: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(body)).digest('hex');
   const members = environment.connector_capabilities.filter(member =>
     member.source_ref === 'connector://crm/main/r#v' &&
@@ -75,7 +73,7 @@ export async function residentEffectSourceEnvironment(repository: string) {
   assert.equal(members.length, 1, 'same original Effect Source capability');
   const member = members[0]!;
   member.capability_contract_cids = [...new Set([
-    ...member.capability_contract_cids, cid(receipts),
+    ...member.capability_contract_cids, cid(evidence),
   ])].sort();
   delete environment.evidence_bundle_cid;
   return canonicalText({...environment, evidence_bundle_cid: cid(environment)});

@@ -33,7 +33,7 @@ fn effect_source_dispatch_fixture() -> EffectSourceDispatchFixture {
   }
   let environment = @host.admit_client_check_environment(
     resident_effect_source_environment,
-    "sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60",
+    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
     admission.expressions,
     admission.operations,
   ).unwrap()

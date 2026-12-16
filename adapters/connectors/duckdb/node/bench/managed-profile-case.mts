@@ -9,7 +9,7 @@ import {sampleControllerMemory} from
 type Configuration = ReturnType<typeof managedCaseConfiguration>;
 type Inputs = Parameters<typeof managedCaseConfiguration>;
 type Plan = Awaited<ReturnType<typeof prepareExampleText>>;
-type ContractBytes = Pick<Parameters<typeof prepareExampleText>[0], 'adoptedText'|'query'|'evidence'|'receipts'>;
+type ContractBytes = Pick<Parameters<typeof prepareExampleText>[0], 'adoptedText'|'query'|'evidence'>;
 type Opened = Awaited<ReturnType<Plan['open']>>;
 type Execution = Awaited<ReturnType<typeof runCapturedStrategy>>;
 type Memory = ReturnType<ReturnType<typeof sampleControllerMemory>['stop']>;

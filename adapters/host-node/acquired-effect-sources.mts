@@ -26,7 +26,7 @@ type InputRuntime = CoordinatesRuntime & Readonly<{
 type PlanRuntime = InputRuntime & Readonly<{
   clientProgramInstalledEffectRowSourceInputPrepare?(declaration: unknown, provider: unknown, inputLimits?: unknown): CoreResult;
   clientProgramInstalledEffectDuckDBSourceInputPrepare?(sourceRef: string, schema: string, table: string,
-    queryContract: string, evidenceContract: string, twoReceiptContract: string): CoreResult;
+    queryContract: string, evidenceContract: string): CoreResult;
 }>;
 type AcquiredRuntime = InputRuntime & QueryPreparation['moon'] & Readonly<{
   clientProgramInstalledEffectManagedPlanSource(plan: unknown, task: number): CoreResult;
@@ -54,11 +54,11 @@ type Adapter = SourceEffectInstallation & Readonly<{
   ledgerCapacity?(preparedSource: unknown): SourceCapacity;
 }>;
 type SourceProfile<Member extends Adapter> = Parameters<typeof installedSourceFor<Member>>[0];
-type NativePlanSource = Readonly<{
+export type NativePlanSource = Readonly<{
   sourceRef: string;
   schema: string;
   table: string;
-  contracts: readonly [query: string, evidence: string, twoReceipt: string];
+  contracts: readonly [query: string, evidence: string];
 }>;
 type PlanInput = Readonly<{
   nativeSource?: NativePlanSource;
@@ -159,7 +159,7 @@ export function selectAcquiredEffectPlanInputs<Member extends Adapter>({moon, pr
     if (native !== undefined && (native === null || !Object.isFrozen(native) ||
         native.sourceRef !== sourceRef || ![native.sourceRef, native.schema, native.table].every(
           value => typeof value === 'string' && value.length > 0) ||
-        !Array.isArray(native.contracts) || !Object.isFrozen(native.contracts) || native.contracts.length !== 3 ||
+        !Array.isArray(native.contracts) || !Object.isFrozen(native.contracts) || native.contracts.length !== 2 ||
         native.contracts.some(value => typeof value !== 'string' || value.length === 0) ||
         original.provider !== undefined)) throw new TypeError('InstalledSourceCapacityUnavailable');
     originals.push(original);

@@ -27,6 +27,8 @@ pub fn publish_effect_outcome_js(@run_publication.EffectRunPublicationDispositio
 
 pub fn reconcile_recorded_effect_js(JsRecordedEffectExecution) -> @js_async.Promise[JsEffectExecutionValue]
 
+pub fn relation_sample_journal_scope_js(JsRelationSampleJournalPorts) -> JsRelationSampleJournalScope
+
 pub fn report_refused_effect_publication_js(@run_publication.EffectRunPublicationDisposition, JsEffectRunCompletionValue) -> JsEffectRunCompletionValue
 
 pub fn result_delivery_sink_refusal_js(Int32, JsResultDeliverySinkReport) -> @run_publication.DeliverySinkWriteRefusal?
@@ -57,6 +59,12 @@ pub type JsJournalReadFunding
 
 #external
 pub type JsRecordedEffectExecution
+
+#external
+pub type JsRelationSampleJournalPorts
+
+#external
+pub type JsRelationSampleJournalScope
 
 #external
 pub type JsResultDeliveryIO

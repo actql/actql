@@ -83,9 +83,8 @@ async function fixture(t, transport, item, cancel) {
     await connection.run(item.singleColumn ? 'CREATE TABLE records(id DOUBLE)'
       : 'CREATE TABLE records(id DOUBLE, amount DOUBLE)');
     if (item.tableRowCount !== undefined) {
-      await connection.run(item.singleColumn ? 'INSERT INTO records SELECT range + ? FROM range(?)'
-        : 'INSERT INTO records SELECT range + 1, 1 FROM range(?)',
-        item.singleColumn ? [item.firstId ?? 1, item.tableRowCount] : [item.tableRowCount]);
+      await connection.run(item.singleColumn ? 'INSERT INTO records SELECT range + 1 FROM range(?)'
+        : 'INSERT INTO records SELECT range + 1, 1 FROM range(?)', [item.tableRowCount]);
     } else {
       for (const row of item.rows) await connection.run(
         'INSERT INTO records VALUES (?, ?)', [row.id, row.amount]);
@@ -147,13 +146,10 @@ async function fixture(t, transport, item, cancel) {
   const base = JSON.parse(await readFile(join(root, 'spec/local-check-environment.json'), 'utf8'));
   const hostCapacityPolicy = base.host_policy_profile.capacity;
   environment.host_policy_profile = base.host_policy_profile;
-  if (item.ordinaryReceipt !== false) {
-    const processEvidence = await readFile(new URL(
-      '../../spec/contracts/actql-query-process-evidence.json', import.meta.url), 'utf8');
-    environment.connector_capabilities[0].capability_contract_cids.push(
-      machineCid(JSON.parse(processEvidence)));
-    environment.connector_capabilities[0].capability_contract_cids.sort();
-  }
+  const processEvidence = await readFile(new URL(
+    '../../spec/contracts/actql-query-process-evidence.json', import.meta.url), 'utf8');
+  environment.connector_capabilities[0].capability_contract_cids =
+    [machineCid(JSON.parse(processEvidence))];
   delete environment.evidence_bundle_cid;
   environment.evidence_bundle_cid = 'sha256:' + createHash('sha256')
     .update(canonical(environment)).digest('hex');
@@ -357,28 +353,26 @@ test('installed DuckDB emits the declared projection and filter through the publ
   {timeout: 60_000}, async t => {
     const rows = [{id: 2, amount: 2}, {id: 0, amount: 99}, {id: 1, amount: 1}];
     const program = JSON.stringify(queryWithDownstreamLimit());
-    for (const {name, operations, ordinaryReceipt, native} of [
+    for (const {name, operations, native} of [
       {name: 'both operations', operations: ['projection', 'filter'], native: true},
       {name: 'filter residual with order and limit declared',
         operations: ['projection', 'order_by', 'limit'], native: false},
       {name: 'projection missing', operations: ['filter'], native: false},
-      {name: 'both receipt contracts with no pushdown operations', operations: [], native: true},
-      {name: 'two-receipt Source with no pushdown operations',
-        operations: [], ordinaryReceipt: false, native: true},
+      {name: 'shared receipt without an explicit pushdown operation list', operations: [], native: true},
     ]) {
       await t.test(name, async sub => {
         const f = await fixture(sub, 'local', {name: 'declared-pushdown', rows,
-          pushdownOperations: operations, ordinaryReceipt}, false);
+          pushdownOperations: operations}, false);
         const run = await f.client.startSource(program, {format: 'json',
           submissionRef: f.client.newSubmission({nonce: 'duckdb-declared-pushdown'})});
         const state = await run.wait({signal: AbortSignal.timeout(30_000)});
         assert.equal(state.status, 'succeeded', JSON.stringify(state));
         assert.deepEqual(await run.result('answer').all(), [{id: 1}]);
         const commands = f.sourceCommands();
-        assert.equal(commands.length, native ? 2 : 1);
+        assert.equal(commands.length, 1);
         assert.equal(f.counts().sessions, 1);
         if (native) {
-          assert.match(commands[1], /^SELECT "id" AS "id" FROM "main"\."records" WHERE CAST\("id" AS DOUBLE\) > \?$/u);
+          assert.match(commands[0], /^SELECT "id" AS "id" FROM "main"\."records" WHERE CAST\("id" AS DOUBLE\) > \?$/u);
         } else {
           assert.doesNotMatch(commands[0], /\bWHERE\b/u);
         }
@@ -387,11 +381,11 @@ test('installed DuckDB emits the declared projection and filter through the publ
     }
   });
 
-test('a Query-only installed Source reads every row when SQL omits WHERE',
+test('an installed Source reads every row when SQL omits WHERE',
   {timeout: 60_000}, async t => {
     const rows = [{id: 2, amount: 20}, {id: 0, amount: 99}, {id: 1, amount: 10}];
-    const f = await fixture(t, 'local', {name: 'query-only-whole-read', rows,
-      pushdownOperations: [], ordinaryReceipt: false}, false);
+    const f = await fixture(t, 'local', {name: 'whole-read', rows,
+      pushdownOperations: []}, false);
     for (const {where, expected} of [
       {where: ' WHERE id > 0', expected: [rows[2], rows[0]]},
       {where: '', expected: [rows[1], rows[2], rows[0]]},
@@ -405,12 +399,11 @@ test('a Query-only installed Source reads every row when SQL omits WHERE',
       assert.equal(output.length, expected.length);
       assert.deepEqual(output, expected);
       const commands = f.sourceCommands().slice(before);
-      assert.equal(commands[0], 'SELECT "amount", "id" FROM "main"."records"');
+      assert.equal(commands.length, 1);
       if (where === '') assert.ok(commands.every(sql => !/\b(LIMIT|OFFSET)\b/u.test(sql)));
     }
 
-    // Run the checked Query boundary generated for a whole Source read. Its
-    // two receipts use the same read session and must contain all three rows.
+    // A tautology also reads all three rows in one Source query.
     const captured = JSON.parse(installedQueryCapacityProgram);
     captured.stages[0].steps[0].filter = {literal: true};
     const before = f.sourceCommands().length;
@@ -422,7 +415,6 @@ test('a Query-only installed Source reads every row when SQL omits WHERE',
     assert.deepEqual(await run.result('answer').all(), [{id: 0}, {id: 1}, {id: 2}]);
     assert.deepEqual(f.sourceCommands().slice(before), [
       'SELECT "amount", "id" FROM "main"."records"',
-      'SELECT "id" AS "id" FROM "main"."records" WHERE ?',
     ]);
     assert.equal(f.counts().sessions, sessions + 1);
   });
@@ -581,15 +573,12 @@ test('Local installed query capacity follows the selected declaration for 101 ro
 test('Local installed query admits exactly 1000 receipt rows and refuses 1001', {timeout: 60_000}, async t => {
   for (const receiver of ['nativeQuery', 'broadQuery']) {
     for (const extra of [0, 1]) {
-      const count = receiver === 'nativeQuery' ? 500 : 1000;
-      // Native charges both receipts. An extra id of zero appears only in
-      // the validation scan, so the same result would consume one more row.
-      const firstId = receiver === 'nativeQuery' && extra === 1 ? 0 : 1;
+      const count = 1000;
       const acquisitionPriority = receiver === 'nativeQuery'
         ? ['nativeQuery', 'broadQuery'] : ['broadQuery', 'nativeQuery'];
       await t.test(`${receiver} with ${1000 + extra} receipt rows`, async sub => {
         const f = await fixture(sub, 'local',
-          {name: `receipt-${receiver}-${extra}`, tableRowCount: count + extra, firstId,
+          {name: `receipt-${receiver}-${extra}`, tableRowCount: count + extra,
             singleColumn: true, acquisitionPriority}, false);
         const run = await f.client.startSource(installedQueryCapacityProgram, {format: 'json',
           submissionRef: f.client.newSubmission({nonce: `receipt-${receiver}-${extra}`})});
@@ -606,7 +595,8 @@ test('Local installed query admits exactly 1000 receipt rows and refuses 1001', 
           await assert.rejects(run.result('answer').all());
         }
         assert.equal(f.counts().sessions, 1);
-        assert.equal(f.counts().sourceReads, receiver === 'nativeQuery' ? 2 : 1);
+        assert.equal(f.counts().sourceReads, 1);
+        assert.equal(/\bWHERE\b/u.test(f.sourceCommands()[0]), receiver === 'nativeQuery');
       });
     }
   }

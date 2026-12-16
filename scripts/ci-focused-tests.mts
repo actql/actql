@@ -46,7 +46,8 @@ export const focusedFixtureObjects = Object.freeze({
   'src/query_integration/pinned_engine_contracts_wbtest.mbt': '27e525b45fc98f161dc47263cd1dacd7ffa73355',
   'src/query_integration/query_capture_wbtest.mbt': '4075ab85106806651f9f625575506310d1ce0586',
   'src/query_integration/query_catalog_fixture_wbtest.mbt': 'fc2bcc85671af50bef2b8d226f55d6b245854e8b',
-  'src/query_integration/query_evidence_bodies_wbtest.mbt': 'bbf3f36d6aec372b3df536a5233d839f08bdc81f',
+  // The query and common process-evidence bodies describe one received result.
+  'src/query_integration/query_evidence_bodies_wbtest.mbt': '2ec7e89cd3e0ab075471dc12bbc5bb5596e06870',
   'src/query_integration/query_guards_wbtest.mbt': 'c992de9d26f2063ca889dee98fe4c856f436b7a7',
   'src/query_integration/query_issuer_wbtest.mbt': '556be0502b1643899d5bfa9839c4327f9ba1cad5',
   'src/query_integration/query_material_wbtest.mbt': '06b9f70be63a31efcaf50a1c80303c155cd62a85',

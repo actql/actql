@@ -17,7 +17,6 @@ test('benchmark schemas and Programs pass the public application checker without
     adoptedText: await text('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
     query: await text('spec/contracts/actql-query-acquisition.json'),
     evidence: await text('spec/contracts/actql-query-process-evidence.json'),
-    receipts: await text('spec/contracts/actql-query-two-receipt.json'),
   };
   // Small wide cases catch shape errors cheaply; every preregistered size must
   // also pass the exact public preparation boundary without touching the DB.

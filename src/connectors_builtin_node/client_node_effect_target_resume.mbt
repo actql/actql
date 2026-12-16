@@ -10,6 +10,80 @@ pub struct ClientNodeTargetReadResume {
 }
 
 ///|
+pub struct NodeTargetReadOriginal {
+  mut opened : ClientNodeTargetReadResume
+}
+
+///|
+#export_name("clientOwnNodeTargetReadOriginal")
+pub fn client_own_node_target_read_original(
+  opened : ClientNodeTargetReadResume,
+) -> NodeTargetReadOriginal {
+  { opened, }
+}
+
+///|
+#export_name("clientCurrentNodeTargetReadOriginal")
+pub fn client_current_node_target_read_original(
+  owner : NodeTargetReadOriginal,
+) -> ClientNodeTargetReadResume {
+  owner.opened
+}
+
+///|
+#export_name("clientAdvanceNodeTargetReadOriginal")
+pub fn client_advance_node_target_read_original(
+  owner : NodeTargetReadOriginal,
+  journal : @node_journal.Journal,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+  renewal : Int64?,
+) -> Result[Unit, ClientNodeEffectResolutionIssue] {
+  advance_node_source_read(journal, owner.opened, access, clock, renewal).map(opened => {
+    owner.opened = opened
+  })
+}
+
+///|
+pub(all) struct NodeTargetReadWorkspacePorts {
+  begin : () -> Unit
+  stop : () -> Unit
+  close : (@node_journal.HostError) -> Unit
+  run : (NodeApprovedReadFlight, () -> Unit) -> @js_async.Promise[
+    NodeQueryValue,
+  ]
+}
+
+///|
+#export_name("clientRunNodeTargetReadWorkspace")
+pub fn client_run_node_target_read_workspace(
+  ports : NodeTargetReadWorkspacePorts,
+) -> @js_async.Promise[NodeQueryValue] {
+  @js_async.Promise::from_async(() => {
+    try {
+      restore_effect_port(ports.begin)
+      let flight = client_create_node_approved_read_flight()
+      let failure = Ref(no_node_query_failure())
+      let release = () => (ports.close)(failure.val)
+      let finish = () => {
+        flight.client_finish_node_approved_read(ports.stop, release)
+      }
+      let result = await_effect_restore_port(() => (ports.run)(flight, release)) catch {
+        NodeEffectRestoreHostFailure(cause) => {
+          failure.val = cause
+          restore_effect_port(finish)
+          return reject_node_query(cause)
+        }
+      }
+      restore_effect_port(finish)
+      result
+    } catch {
+      NodeEffectRestoreHostFailure(cause) => reject_node_query(cause)
+    }
+  })
+}
+
+///|
 pub(all) struct ClientNodeTargetCheckpointReplacement {
   opened : ClientNodeTargetReadResume?
   model : ClientNodeModelEffectReplacement?
@@ -385,6 +459,26 @@ pub fn client_node_source_read_approval(
     approval_expires_at: approval.expires_at,
     admitted_at: admission.admitted_at,
   })
+}
+
+///|
+#export_name("clientAssertNodeSourceReadClaim")
+pub fn client_assert_node_source_read_claim(
+  original : ClientNodeSourceReadApproval,
+  intent_id : String,
+  claimant : String,
+  generation : Double,
+  checkpoint_cid : String?,
+  resolution_cid : String?,
+  entering : Bool,
+) -> Unit {
+  if intent_id != original.intent_id ||
+    claimant != original.claimant ||
+    generation != original.generation.to_double() ||
+    checkpoint_cid != Some(original.checkpoint_cid) ||
+    (entering && resolution_cid != Some(original.resolution_cid)) {
+    @node_journal.abort_write(@node_journal.coded_error("ResumeClaimStale"))
+  }
 }
 
 ///|

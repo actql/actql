@@ -130,7 +130,7 @@ test('retained Nest keeps local task order, bounds, and cleanup', async t => {
   assert(catalog);
   const args = [JSON.parse(catalog[1]) as string, catalog[2],
     ...await pinnedEngineContracts(root),
-    ...await Promise.all(['acquisition', 'process-evidence', 'two-receipt'].map(
+    ...await Promise.all(['acquisition', 'process-evidence'].map(
       name => readFile(join(root, `spec/contracts/actql-query-${name}.json`), 'utf8'))),
   ];
   const directory = await mkdtemp(join(tmpdir(), 'actql-retained-nest-'));

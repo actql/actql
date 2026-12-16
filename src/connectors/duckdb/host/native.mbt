@@ -25,7 +25,7 @@ pub(all) enum NativeHostIssue {
 /// Trusted bootstrap, not ordinary Connector registration. The standard Node
 /// entry must install its settlement verifier without a Program-level override.
 pub fn start_native_host(
-  contract : @planning.QueryTwoReceiptContract,
+  contract : @planning.QueryEvidenceContracts,
   requirement : @planning.QueryRequirement,
   choice : @planning.AcquisitionChoice[@planning.QueryRequirement],
   candidate : @planning.PreparedAcquisition[
@@ -59,7 +59,7 @@ pub fn start_native_host(
   Ok({
     issuer,
     requirement,
-    capability_contract_cid: @planning.query_two_receipt_contract_cid(contract),
+    capability_contract_cid: @planning.query_evidence_contract_identity(),
     attempt,
     scan: @duckdb_query.duckdb_native_preparation_scan(
       @duckdb_query.duckdb_native_attempt_preparation(attempt),
@@ -124,7 +124,6 @@ pub fn native_host_metadata(
 ///|
 pub fn begin_native_host_receipt(
   run : NativeHostRun,
-  role : @duckdb.NativeReceiptRole,
   fields : Array[(String, @duckdb.PhysicalType)],
 ) -> Result[Unit, NativeHostIssue] {
   if !can_receive(run) {
@@ -134,7 +133,7 @@ pub fn begin_native_host_receipt(
     abort_native_host(run)
     return Err(InvalidState)
   }
-  match @duckdb_query.begin_duckdb_native_receipt(run.attempt, role, fields) {
+  match @duckdb_query.begin_duckdb_native_receipt(run.attempt, fields) {
     Ok(port) => {
       run.port = Some(port)
       Ok(())

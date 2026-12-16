@@ -91,12 +91,45 @@ function countClaimedRuns(root) {
 }
 
 for (const boundary of ['directory-before-ownership', 'file-before-ownership', 'writing', 'sealed', 'published',
-  'foreign', 'schema-write-refused']) {
+  'foreign', 'schema-write-refused', 'schema-before-commit', 'recovery-before-directory-sync']) {
   const title = `ordinary Local recovers only the original staged Result after stopping at ${boundary}`;
   test(title, async t => {
     const childRoot = process.env.ACTQL_TEST_RESULT_STAGING_CHILD;
     const schemaRefused = boundary === 'schema-write-refused';
+    const schemaInterrupted = boundary === 'schema-before-commit';
+    const schemaBoundary = schemaRefused || schemaInterrupted;
+    const recoveryInterrupted = boundary === 'recovery-before-directory-sync';
     if (childRoot !== undefined) {
+      const reclaimName = process.env.ACTQL_TEST_RESULT_RECLAIM_NAME;
+      if (recoveryInterrupted && reclaimName !== undefined) {
+        const physical = localProjectFilesystem();
+        const addon = Object.values(createRequire(import.meta.url).cache).find(entry => entry?.exports === physical);
+        assert.ok(addon, 'the source checkout uses the cached Local Files native module');
+        addon.exports = Object.freeze({
+          ...physical,
+          withFileRootDirectory(original, use) {
+            return physical.withFileRootDirectory(original, loan => {
+              let selectedUnlink = false;
+              return use({
+                stat: name => loan.stat(name),
+                unlink(name) {
+                  const outcome = loan.unlink(name);
+                  if (name === reclaimName && outcome === 0) selectedUnlink = true;
+                  return outcome;
+                },
+                rmdir: name => loan.rmdir(name),
+                sync() {
+                  if (selectedUnlink) process.exit(77);
+                  return loan.sync();
+                },
+              });
+            });
+          },
+        });
+        const unexpected = await openPublicationFaultHost(childRoot);
+        await unexpected.close();
+        assert.fail('The selected recovery sync did not stop the process');
+      }
       const interruptedOperation = {
         'directory-before-ownership': 'createPayloadArea',
         'file-before-ownership': 'openPayloadAreaFile',
@@ -118,11 +151,11 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       }
       const baseline = resultStagingSnapshot(childRoot);
       const payloads = new Set(baseline.reservations.map(row => row.key));
-      const stopAt = boundary === 'foreign' ? 'sealed' : boundary;
+      const stopAt = boundary === 'foreign' || recoveryInterrupted ? 'sealed' : boundary;
       let schemaWrites = 0;
       const schemaTransactions = new WeakSet();
       const schemaResolution = [];
-      if (schemaRefused) {
+      if (schemaBoundary) {
         const selectedStatements = new WeakMap();
         const prepare = DatabaseSync.prototype.prepare;
         t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
@@ -138,6 +171,10 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
           if (database && (args[0]?.['?1'] ?? args[0]) === 'result_schema' && schemaWrites === 0) {
             assert.equal(Number(saved.changes), 1);
             schemaWrites++;
+            if (schemaInterrupted) {
+              assert.equal(database.isTransaction, true);
+              process.exit(77);
+            }
             schemaTransactions.add(database);
             throw Object.assign(new Error('test refused schema after SQLite insertion'), {code: 'EIO'});
           }
@@ -161,7 +198,7 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       });
       const {client, close} = await openPublicationFaultHost(childRoot);
       try {
-        const query = schemaRefused
+        const query = schemaBoundary
           ? 'WITH n AS (SELECT 9 AS amount) FROM n |> RESULT other |> WHERE amount > 0 |> RESULT filtered'
           : 'SELECT 17 AS id |> RESULT other';
         const run = await client.startSource(query, {format: 'aql'});
@@ -176,7 +213,7 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
         }
         assert.fail('The selected publication boundary did not stop the process');
       } catch (error) {
-        if (schemaRefused) await close().catch(closeError => t.diagnostic(String(closeError)));
+        if (schemaBoundary) await close().catch(closeError => t.diagnostic(String(closeError)));
         else await close();
         throw error;
       }
@@ -207,11 +244,14 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
 
     const {NODE_TEST_CONTEXT: _outerContext, ...env} = process.env;
     const file = fileURLToPath(import.meta.url);
-    const child = spawnSync(process.execPath, nodeTestArguments(['--test-name-pattern', '^' + title + '$', file]), {
-      env: {...env, ACTQL_TEST_RESULT_STAGING_CHILD: root, ACTQL_TEST_RESULT_STAGING_RECEIPT: receipt},
-      encoding: 'utf8', timeout: 30000,
-    });
-    assertPartialEffectSeedExit(child, file);
+    function stopChild(extra = {}) {
+      const child = spawnSync(process.execPath, nodeTestArguments(['--test-name-pattern', '^' + title + '$', file]), {
+        env: {...env, ACTQL_TEST_RESULT_STAGING_CHILD: root, ACTQL_TEST_RESULT_STAGING_RECEIPT: receipt, ...extra},
+        encoding: 'utf8', timeout: 30000,
+      });
+      assertPartialEffectSeedExit(child, file);
+    }
+    stopChild();
     if (boundary === 'foreign') {
       const database = new DatabaseSync(storePath(root));
       try {
@@ -225,9 +265,9 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       } finally {database.close();}
     }
     const interrupted = resultStagingSnapshot(root);
-    const claimedBeforeReopen = schemaRefused ? countClaimedRuns(root) : undefined;
-    assert.equal(interrupted.reservations.length, schemaRefused ? 3 : 2);
-    if (schemaRefused) {
+    const claimedBeforeReopen = schemaBoundary ? countClaimedRuns(root) : undefined;
+    assert.equal(interrupted.reservations.length, schemaBoundary ? 3 : 2);
+    if (schemaBoundary) {
       const visible = rows => rows.filter(row => ['public_index', 'committed_result', 'result_schema'].includes(row.namespace));
       assert.deepEqual(visible(interrupted.records), visible(baseline.records));
     }
@@ -257,8 +297,18 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       assert.equal(body.ownership_inode, '');
     }
     assert.equal(interrupted.records.filter(row => row.namespace === 'publication_result_staging').length,
-      boundary === 'published' ? 0 : schemaRefused ? 2 : 1);
-    const reclaimed = boundary === 'writing' || boundary === 'sealed' || schemaRefused;
+      boundary === 'published' ? 0 : schemaBoundary ? 2 : 1);
+    if (recoveryInterrupted) {
+      const pending = interrupted.reservations.find(row => row.key !== siblingKey);
+      assert.ok(pending);
+      const name = 'payload-' + pending.key.slice(7);
+      assert.ok(newFiles.includes(name));
+      stopChild({ACTQL_TEST_RESULT_RECLAIM_NAME: name});
+      await assert.rejects(stat(join(directory, name)), {code: 'ENOENT'});
+      assert.deepEqual(resultStagingSnapshot(root), interrupted,
+        'the interrupted directory sync leaves the same journal records and capacity');
+    }
+    const reclaimed = boundary === 'writing' || boundary === 'sealed' || schemaBoundary || recoveryInterrupted;
     const expected = reclaimed ? baseline : interrupted;
     const reopenCount = beforeOwnership ? 2 : 1;
     for (let reopen = 0; reopen < reopenCount; reopen++) {
@@ -279,7 +329,7 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       assert.equal((await stat(siblingFile, {bigint: true})).ino, siblingInode);
       assert.deepEqual((await readdir(directory, {recursive: true})).sort(),
         reclaimed ? beforeFiles : interruptedFiles);
-      if (schemaRefused) assert.equal(countClaimedRuns(root), claimedBeforeReopen);
+      if (schemaBoundary) assert.equal(countClaimedRuns(root), claimedBeforeReopen);
       if (beforeOwnership) assert.deepEqual(await observedUnownedFiles(), unowned);
     }
     verified = true;

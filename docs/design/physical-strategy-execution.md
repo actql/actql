@@ -338,7 +338,7 @@ SQL limit belong to the connector driver. Preparation and retirement are not
 acknowledgements of native removal or authority to release reserved capacity.
 
 The trusted acquisition transport also forwards physical accounting through both
-broad and two-receipt native coordinators. Metadata and each actual row receipt
+broad and native coordinators. Metadata and each actual row receipt
 are charged before receiver acceptance. Native session cleanup acknowledgement
 precedes synchronous semantic retention and capture; it is not acknowledgement
 that captured buffers or later MoonBit working capacity can be released. A caller
@@ -347,10 +347,10 @@ session actually settles. These hooks belong to trusted Host wiring, not ordinar
 Connector registration or Program-supplied callbacks.
 
 The standard `runStrategyNativeHostQuery` entry reserves the same ledger before
-opening the source. `configured_native_capacity` includes both retained batches,
-the output, three evidence records and the observation, with 256 bytes per
+opening the source. `configured_native_capacity` includes the retained result
+batches, the output, three evidence records and the observation, with 256 bytes per
 permitted structural entry and eight per permitted text/wire byte. Its separate
-scratch allowance includes transport decoding, value/demand measurement and
+scratch allowance includes transport decoding, value measurement and
 receipt encoding. These are declared capacity envelopes, not actual heap sizes.
 Post-DB scratch remains reserved through capture and retained-root construction.
 Only successful completion may transfer the exact holding into `openDAG` once;

@@ -66,6 +66,7 @@ test('configured Source member keeps authorization and acquisition refusals dist
 });
 
 test('configured Source dispatch keeps the original members and authored order', async () => {
+  const runtime = await duckdbCapacityRuntime();
   const adapter = {retirePreparedSource() {assert.fail('successful preparations transfer to dispatch');}};
   const members = [{adapter, prepared: {}, sourceAccess: {}}, {adapter, prepared: {}, sourceAccess: {}}];
   const indexes = [];
@@ -73,13 +74,13 @@ test('configured Source dispatch keeps the original members and authored order',
     indexes.push(index);
     return members[index];
   };
-  assert.deepEqual(await prepareConfiguredSourceInputs(0, prepare), {});
+  assert.deepEqual(await prepareConfiguredSourceInputs(runtime, 0, prepare), {});
   assert.deepEqual(indexes.splice(0), []);
-  const single = await prepareConfiguredSourceInputs(1, prepare);
+  const single = await prepareConfiguredSourceInputs(runtime, 1, prepare);
   assert.strictEqual(single.preparedSource, members[0].prepared);
   assert.strictEqual(single.preparedSourceAccess, members[0].sourceAccess);
   assert.deepEqual(indexes.splice(0), [0]);
-  const {preparedSources} = await prepareConfiguredSourceInputs(2, prepare);
+  const {preparedSources} = await prepareConfiguredSourceInputs(runtime, 2, prepare);
   assert.deepEqual(indexes, [0, 1]);
   assert.equal(Object.isFrozen(preparedSources), true);
   assert.strictEqual(preparedSources[0], members[0]);
@@ -87,6 +88,7 @@ test('configured Source dispatch keeps the original members and authored order',
 });
 
 test('configured Source keeps the primary preparation error and reports failed retirement', async () => {
+  const runtime = await duckdbCapacityRuntime();
   const primary = new Error('source preparation refused');
   const cleanup = new Error('prepared member could not retire');
   const diagnostic = [];
@@ -99,7 +101,7 @@ test('configured Source keeps the primary preparation error and reports failed r
     if (index === 0) return {adapter, prepared};
     throw primary;
   };
-  await assert.rejects(prepareConfiguredSourceInputs(2, prepare, undefined,
+  await assert.rejects(prepareConfiguredSourceInputs(runtime, 2, prepare, undefined,
     (name, detail) => diagnostic.push([name, detail])), error => error === primary);
   assert.deepEqual(diagnostic, [
     ['source_preparation_retirement_failed', {stage: 'member_preparation', cause: cleanup}],
@@ -107,8 +109,9 @@ test('configured Source keeps the primary preparation error and reports failed r
 });
 
 test('configured Source dispatch stops at a refused preparation and rejects a foreign selection', async () => {
+  const runtime = await duckdbCapacityRuntime();
   const refusal = new Error('SourceReadRefused');
-  await assert.rejects(prepareConfiguredSourceInputs(2, async index => {
+  await assert.rejects(prepareConfiguredSourceInputs(runtime, 2, async index => {
     assert.equal(index, 0);
     throw refusal;
   }), error => error === refusal);
@@ -118,15 +121,65 @@ test('configured Source dispatch stops at a refused preparation and rejects a fo
     assert.strictEqual(this, adapter);
     retired.push(prepared);
   }};
-  await assert.rejects(prepareConfiguredSourceInputs(2, async index => {
+  await assert.rejects(prepareConfiguredSourceInputs(runtime, 2, async index => {
     if (index === 1) throw refusal;
     return {adapter, prepared: earlier};
   }), error => error === refusal);
   assert.deepEqual(retired.splice(0), [earlier]);
-  await assert.rejects(prepareConfiguredSourceInputs(2, async index => ({
+  await assert.rejects(prepareConfiguredSourceInputs(runtime, 2, async index => ({
     adapter, prepared: index === 0 ? earlier : later,
   })), /InstalledSourcePreparationMismatch/);
   assert.deepEqual(retired, [later, earlier]);
+});
+
+test('a refused keyed Source retires its prepared direct member and keeps the original refusal', async () => {
+  const runtime = await duckdbCapacityRuntime();
+  const steps = [];
+  const refusal = new Error('KeyedSourceRefused');
+  const member = {prepared: {}, adapter: {retirePreparedSource(prepared) {
+    assert.strictEqual(prepared, member.prepared);
+    steps.push('retire');
+  }}};
+  await assert.rejects(prepareConfiguredSourceInputs(runtime, 2, async index => {
+    assert.equal(index, 0);
+    steps.push('direct');
+    return member;
+  }, 'original-environment', undefined, () => {
+    steps.push('plan');
+    return async direct => {
+      assert.strictEqual(direct, member);
+      steps.push('keyed');
+      throw refusal;
+    };
+  }), error => error === refusal);
+  assert.deepEqual(steps, ['plan', 'direct', 'keyed', 'retire']);
+});
+
+test('prepared Source reuses only the exact read decision and rechecks its Account', async () => {
+  const runtime = await duckdbCapacityRuntime();
+  const owner = runtime.clientNodeSourceReadDecisionNew();
+  const tuple = {connection: 'installed', resource: 'source/one', operation: 'read'};
+  const key = {boundary: 'preparation', subject_cid: 'source-original', ...tuple};
+  const original = {action: 'dispatch', boundary: key.boundary, subjectCid: key.subject_cid, tuple};
+  const revoked = new Error('ReadAccountRevoked');
+  const steps = [];
+  const ports = {
+    check_signal: () => steps.push('signal'),
+    async authorize() {steps.push('authorize'); return original;},
+    assert_account_current(decision) {
+      assert.strictEqual(decision, original);
+      steps.push('account');
+      throw revoked;
+    },
+    release_settled: () => steps.push('release'),
+  };
+  assert.strictEqual(await runtime.clientNodeAuthorizeSourceRead(owner, key, ports), original);
+  await assert.rejects(runtime.clientNodeAuthorizeSourceRead(owner, key, ports), error => error === revoked);
+  await assert.rejects(runtime.clientNodeAuthorizeSourceRead(owner, {...key, resource: 'source/two'}, {
+    ...ports,
+    async authorize() {steps.push('authorize'); throw undefined;},
+  }), error => error === undefined);
+  assert.deepEqual(steps, ['signal', 'authorize', 'release', 'signal', 'account', 'signal', 'authorize', 'release']);
 });
 
 test('installed Source output uses the reserved file lease only when the driver opens it', async t => {
@@ -392,7 +445,7 @@ test('DuckDB quotes its actual pending capture and physical transport without se
     clientProgramPrepareDuckDBCaptureCapacity(value, schema, table, ...contracts) {
       assert.strictEqual(value, requirement); assert.equal(schema, 'main'); assert.equal(table, 'four_rows');
       assert.deepEqual(contracts.map(body => JSON.parse(body).version),
-        ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1', 'actql-query-two-receipt-contract/0.1']);
+        ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
       calls.push('pending'); return pending;
     },
     clientProgramInstalledPendingDuckDBCaptureCapacity(value) {assert.strictEqual(value, pending); calls.push('typed-capacity'); return capacity;},
@@ -409,7 +462,7 @@ test('DuckDB quotes its actual pending capture and physical transport without se
     [profile.sourceRef, profile.schema, profile.table]);
   assert(Object.isFrozen(selection)); assert(Object.isFrozen(native)); assert(Object.isFrozen(native.contracts));
   assert.deepEqual(native.contracts.map(body => JSON.parse(body).version),
-    ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1', 'actql-query-two-receipt-contract/0.1']);
+    ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
   assert.equal(Object.hasOwn(selection, 'declaration'), false);
   assert.equal(Object.hasOwn(selection, 'provider'), false);
   assert.deepEqual(calls, [], 'selecting inert native inputs prepares no Query or capture');
@@ -470,7 +523,7 @@ test('DuckDB bound recovery keeps the original preparation and selected installa
   const originalContracts = forwardedContracts;
   assert.equal(Object.isFrozen(originalContracts), true);
   assert.deepEqual(originalContracts.map(body => JSON.parse(body).version),
-    ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1', 'actql-query-two-receipt-contract/0.1']);
+    ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
   assert.throws(() => adapter.ordinaryRecoveryBinding({...prepared}), /InstalledSourcePreparationMismatch/);
   await adapter.prepare({preparedProgram, requestIdentity: request, managedRun: parent, occurrence: {task: 1}});
   assert.equal(getters, 1);
@@ -756,7 +809,8 @@ test('DuckDB readonly metadata and explicit retained capture keep original bindi
     clientProgramQueryRequirementSourceRef(value) {assert.equal(value, requirement); return profile.sourceRef;},
     clientProgramPrepareDuckDBCaptureCapacity(value, schema, table, ...contracts) {
       assert.equal(value, requirement); assert.deepEqual([schema, table], [profile.schema, profile.table]);
-      assert.equal(contracts.length, 3); assert(contracts.every(value => typeof value === 'string'));
+      assert.deepEqual(contracts.map(body => JSON.parse(body).version),
+        ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
       capacities++; return {$tag: 1, _0: pendingCapture};
     },
     clientProgramInstalledPendingDuckDBCaptureCapacity(value) {
