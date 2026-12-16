@@ -287,7 +287,6 @@ const ownContract = (control: AdmitControl, value: ContractInput, limits: Limits
 };
 const completedResultOwners = new WeakMap<StoredResults, RetainedResult>();
 const completedEffectfulOwners = new WeakMap<Computation, RetainedEffect>();
-const privateEffectfulHoldings = new WeakMap<Computation, PrivateHolding>();
 
 function validateExecution(execution: Execution) {
   if (execution === null || typeof execution !== 'object' ||
@@ -1896,26 +1895,13 @@ export async function publishCompletedEffectfulRun(options: CompletedEffectOptio
   });
   const captureHolding = completedEffectfulOwners.get(computation)!
     .captureHolding;
-  let resultOwner: RetainedResult;
   return control.publishCompletedEffect({
-    confirmCapture: async () => typeof store.inspectPhysicalHolding === 'function' &&
-      JSON.stringify(await store.inspectPhysicalHolding(captureHolding.holding_cid)) === JSON.stringify(captureHolding),
-    confirmRecord: async () => {
-      const record = completedResultOwners.get(storedResults)!.captureRecordOwner;
-      return record !== undefined && await store.confirmPrivateEvidence(record.binding as WireBinding) !== undefined;
-    },
-    openPrivate() {
-      let holding = privateEffectfulHoldings.get(computation);
-      if (holding === undefined) {
-        const binding = control.effectPrivateEvidenceBinding(preview, store.storeAuthorityCid);
-        holding = preparePrivatePublicationHolding(store, binding);
-        privateEffectfulHoldings.set(computation, holding);
-      }
-      resultOwner = completedResultOwners.get(storedResults)!;
-      resultOwner.privateEffectOwner = holding;
-      resultOwner.publicationFailure = undefined;
-      return holding.commit.bind(holding);
-    },
+    store,
+    computation,
+    captureHolding,
+    resultOwner: () => completedResultOwners.get(storedResults)!,
+    preparePrivate: () => preparePrivatePublicationHolding(store,
+      control.effectPrivateEvidenceBinding(preview, store.storeAuthorityCid)),
     publish() {
       const resources = completedEffectfulOwners.get(computation)!.recoveryResources;
       return publishEffectfulRun({store, control, ...inventory, ledger, issuedSet,
@@ -1923,8 +1909,6 @@ export async function publishCompletedEffectfulRun(options: CompletedEffectOptio
         ...(resources === undefined ? {} : {recoveryResources: resources})},
       publication => Object.freeze({publication, computation, storedResults}));
     },
-    rememberFailure(error) { resultOwner.publicationFailure = Object.freeze({error}); },
-    markPublished() { resultOwner.capturePublished = true; },
     releasePayloads: () => releaseCompletedRunPreparedPayloads(storedResults, control),
   });
 }

@@ -18,14 +18,12 @@ pub fn prepare_application(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   database_schema : String,
   table : String,
 ) -> Application raise {
   core_prepare_application(
     program_json, environment_json, environment_cid, parameter_json, registry_json,
-    values_json, fragment_json, query_json, evidence_json, two_receipt_json, database_schema,
-    table,
+    values_json, fragment_json, query_json, evidence_json, database_schema, table,
   )
 }
 
@@ -41,15 +39,14 @@ pub fn prepare_application_with_data(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   database_schema : String,
   table : String,
   data : DataProfile,
 ) -> Application raise {
   core_prepare_application_with_data(
     program_json, environment_json, environment_cid, parameter_json, registry_json,
-    values_json, fragment_json, query_json, evidence_json, two_receipt_json, database_schema,
-    table, data,
+    values_json, fragment_json, query_json, evidence_json, database_schema, table,
+    data,
   )
 }
 
@@ -133,12 +130,9 @@ pub fn application_select_acquisition(
   app : Application,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   priority : Array[Int32],
 ) -> ApplicationAcquisitionSelection raise {
-  core_application_select_acquisition(
-    app, query_json, evidence_json, two_receipt_json, priority,
-  )
+  core_application_select_acquisition(app, query_json, evidence_json, priority)
 }
 
 ///|
@@ -147,14 +141,12 @@ pub fn application_select_acquisition__js(
   app : Application,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   priority : FixedArray[Int32],
 ) -> ApplicationAcquisitionSelection raise {
   application_select_acquisition(
     app,
     query_json,
     evidence_json,
-    two_receipt_json,
     Array::from_fixed_array(priority),
   )
 }

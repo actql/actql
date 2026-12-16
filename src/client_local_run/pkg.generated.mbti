@@ -46,7 +46,7 @@ pub fn configure_captured_source_local_compute(LocalRunPlan, @execution_query.Ca
 
 pub fn configure_captured_source_local_compute_on_ledger(LocalRunPlan, @execution_query.CapturedInputSource, @physical_resources.Ledger, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[LocalComputeHost, LocalComputeIssue]
 
-pub fn configure_local_native_source(LocalRunPlan, Int32, Int32, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, String, String, String, String, String, @execution_authorization.AccessTuple, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[LocalNativeSourceConfiguration, LocalNativeSourceIssue]
+pub fn configure_local_native_source(LocalRunPlan, Int32, Int32, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, String, String, String, String, @execution_authorization.AccessTuple, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[LocalNativeSourceConfiguration, LocalNativeSourceIssue]
 
 pub fn configure_local_source_free_model_compute(LocalRunPlan, LocalRunPhysicalStart, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledManagedModelPlan) -> Result[LocalComputeHost, LocalComputeIssue]
 

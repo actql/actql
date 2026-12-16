@@ -428,6 +428,11 @@ type SampleEvidenceLoan = {
 };
 type SampleJournalVisitor = (generation: string, capture: string, emission: string, reference: string,
   relation: string, current: () => unknown, fundedBytes: number) => boolean;
+type SampleJournalVisit = (prefix: unknown, current: () => boolean, visit: SampleJournalVisitor) => unknown;
+type SampleJournalScope = Readonly<{
+  withAdoption(prefix: unknown, requireCurrent: () => unknown, consume: (ticket: object) => unknown): void;
+  visitAdoption<Result>(ticket: object, consume: (loan: Readonly<SampleEvidenceLoan>) => Result): Result;
+}>;
 type CheckRelationProfile = (run: unknown, request: unknown, definition: unknown, observation: unknown,
   referenceWire: string, records: unknown, bytes: number, nodes: number, depth: number) => unknown;
 type RelationSampleBindings = Readonly<{
@@ -437,6 +442,10 @@ type RelationSampleBindings = Readonly<{
     maxItems: string, maxBytes: string, maxArtifacts: string, ttlSeconds: string, required: boolean): boolean;
   clientProgramWithRelationSampleJournal?(run: unknown, profile: unknown, prefix: unknown,
     current: () => boolean, visit: SampleJournalVisitor): unknown;
+  clientProgramInstallRelationSampleJournalScope?(ports: Readonly<{
+    visit: SampleJournalVisit;
+    checkResult: (result: unknown, code: string) => unknown;
+  }>): SampleJournalScope;
   clientProgramReserveRelationSampleStart?(run: unknown, prepared: unknown, request: unknown,
     compiled: unknown, definition: unknown, setup: unknown, bytes: number, debug: boolean, previousBytes: number): unknown;
   clientProgramAcknowledgeRelationSampleStart?(run: unknown, prepared: unknown, request: unknown,
@@ -494,76 +503,6 @@ export {ledgerUsageSnapshot, ledgerUsageDiagnostic,
   ledgerUsageHasPendingResources, ledgerUsageSnapshotHasPendingResources};
 const publicationControls: TokenTable<unknown> = new WeakMap<object, unknown>();
 
-// One synchronous loan per exact checked profile. Only the Common bridge can
-// open it from the same profile's live committed prefix. The two operations
-// are split between the capture receiver and the original Journal writer.
-function relationSampleJournalScope(moon: RelationSampleBindings,
-  visit: RelationSampleBindings['clientProgramWithRelationSampleJournal'], run: unknown, profile: unknown,
-  checkResult: (result: unknown, code: string) => unknown) {
-  if (typeof visit !== 'function') return undefined;
-  let active: SampleEvidenceLoan | undefined;
-  let visiting = false;
-  return Object.freeze({
-    withAdoption(prefix: unknown, requireCurrent: () => unknown, consume: (ticket: object) => unknown) {
-      if (visiting || typeof requireCurrent !== 'function' || typeof consume !== 'function') {
-        throw new Error('ClientRelationSampleVisitUnavailable');
-      }
-      visiting = true;
-      let primary: unknown, failed = false, entered = false;
-      const allowed = () => {
-        try {
-          const value = requireCurrent();
-          if (typeof (value as {then?: unknown} | null)?.then === 'function') void Promise.resolve(value).catch(() => {});
-          return value === true;
-        } catch (cause) {
-          if (!failed) {failed = true; primary = cause;}
-          return false;
-        }
-      };
-      try {
-        const result = visit.call(moon, run, profile, prefix, allowed,
-          (generation, capture, emission, reference, relation, current, fundedBytes) => {
-            if (entered) return false;
-            entered = true;
-            const ticket = Object.freeze({});
-            const original = {ticket, generation, capture, emission, reference, relation, current, fundedBytes,
-              consumed: false};
-            active = original;
-            try {
-              const value = consume(ticket);
-              if (value !== undefined) {
-                if (typeof (value as {then?: unknown} | null)?.then === 'function') void Promise.resolve(value).catch(() => {});
-                throw new Error('ClientRelationSampleVisitMustBeSynchronous');
-              }
-              if (!original.consumed) throw new Error('ClientRelationSampleVisitUnconsumed');
-              return !failed;
-            } catch (cause) {
-              if (!failed) {failed = true; primary = cause;}
-              return false;
-            } finally {
-              // An escaped ticket contains no bytes, funding or current grant.
-              active = undefined;
-            }
-          });
-        if (failed) throw primary;
-        checkResult(result, 'RunHostRelationSampleJournalRejected');
-        if (!entered) throw new Error('ClientRelationSampleVisitUnavailable');
-      } finally {
-        active = undefined;
-        visiting = false;
-      }
-    },
-    visitAdoption<Result>(ticket: object, consume: (loan: Readonly<SampleEvidenceLoan>) => Result): Result {
-      const original = active;
-      if (original === undefined || original.ticket !== ticket || original.consumed) {
-        throw Object.assign(new Error('ClientRelationSampleForeignLoan'), {code: 'ClientRelationSampleForeignLoan'});
-      }
-      original.consumed = true;
-      return consume(original);
-    },
-  });
-}
-
 function publicationControl(moon: RuntimeBindings) {
   let control = publicationControls.get(moon) as LatePublicationPorts | undefined;
   if (control !== undefined) return control as typeof assembled;
@@ -594,6 +533,7 @@ function publicationControl(moon: RuntimeBindings) {
   const issueRelationSampleProfile = moon.clientProgramIssueRelationSampleProfile;
   const matchRelationSampleAdoption = moon.clientProgramRelationSampleAdoptionMatchesProfile;
   const visitRelationSampleJournal = moon.clientProgramWithRelationSampleJournal;
+  const installRelationSampleJournal = moon.clientProgramInstallRelationSampleJournalScope;
   const reserveRelationSampleStart = moon.clientProgramReserveRelationSampleStart;
   const acknowledgeRelationSampleStart = moon.clientProgramAcknowledgeRelationSampleStart;
   const originalInferRunTokens: TokenTable<WeakValue<Parameters<typeof createInferAdmissionControls>[1]['originalInferRunTokens']>> =
@@ -1097,7 +1037,10 @@ function publicationControl(moon: RuntimeBindings) {
         controlAdmissionCid: runtimeField(original, 1),
         resolvedProfileCid: runtimeField(original, 2),
         logicalMapCid: runtimeField(original, 5),
-        ...relationSampleJournalScope(moon, visitRelationSampleJournal, run, profile, compiledRunResult),
+        ...(typeof visitRelationSampleJournal === 'function' && installRelationSampleJournal?.call(moon, {
+          visit: (prefix, current, consume) => visitRelationSampleJournal.call(moon, run, profile, prefix, current, consume),
+          checkResult: compiledRunResult,
+        })),
         matchesStart(program: unknown, candidate: unknown) {
           return prepared !== undefined && compiled !== undefined && program === prepared &&
             compiledRunTokens.get(candidate) === compiled;

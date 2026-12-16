@@ -48,3 +48,45 @@ test "only an admitted Table continuation selects physical Effect capture" {
     ),
   )
 }
+
+///|
+async test "Target resume retains its workspace through dispatch cleanup after the original failure" {
+  let calls = []
+  let cleanup : Ref[(() -> Unit)?] = Ref(None)
+  let failure = @node_journal.coded_error("Target resume failed")
+  let closed_with_original = Ref(false)
+  let result = @node_journal.await_value(
+    () => {
+      client_run_node_target_read_workspace({
+        begin: () => calls.push("begin"),
+        stop: () => calls.push("stop"),
+        close: cause => {
+          closed_with_original.val = physical_equal(cause, failure)
+          calls.push("close")
+        },
+        run: (flight, release) => {
+          calls.push("run")
+          flight.client_retain_node_approved_read_workspace()
+          cleanup.val = Some(() => {
+            flight.client_release_node_approved_read_after_cleanup(
+              true, release,
+            )
+          })
+          @js_async.Promise::from_async(() => reject_node_query(failure))
+        },
+      })
+    },
+    cause => cause,
+    @node_journal.coded_error("unexpected Target resume outcome"),
+  )
+  guard result is Err(cause) else { fail("expected the Target resume failure") }
+  assert_true(physical_equal(cause, failure))
+  assert_eq(calls, ["begin", "run", "stop"])
+  guard cleanup.val is Some(settle) else {
+    fail("missing Target resume cleanup")
+  }
+  settle()
+  settle()
+  assert_eq(calls, ["begin", "run", "stop", "close"])
+  assert_true(closed_with_original.val)
+}

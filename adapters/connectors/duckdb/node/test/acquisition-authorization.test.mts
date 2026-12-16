@@ -120,7 +120,6 @@ test('acquisition deny and missing configuration open no provider session', asyn
   const grant = await authorizeLocalDatabase(path, { authorization: explicit, ...source });
   await assert.rejects(runNativeAcquisition(grant, {
     ...spy.port,
-    validationSql: () => { spy.counts.commands++; return 'SELECT 1'; },
     nativeSql: () => { spy.counts.commands++; return 'SELECT 1'; },
     nativeParameters: () => [],
   }, limits, undefined, spy.accounting), { code: 'ExecutionAuthorizationDenied' });

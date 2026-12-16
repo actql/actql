@@ -6,8 +6,7 @@ pub(all) struct ClientNodeCheckpointApproval {
 }
 
 ///|
-#export_name("clientAdmitNodeCheckpointApproval")
-pub fn client_admit_node_checkpoint_approval(
+fn client_admit_node_checkpoint_approval(
   configured : Bool,
   has_signing : Bool,
   has_limits : Bool,
@@ -27,12 +26,97 @@ pub fn client_admit_node_checkpoint_approval(
 }
 
 ///|
-#export_name("clientNodeCheckpointApprovalUsesEvidence")
-pub fn ClientNodeCheckpointApproval::uses_evidence(
+pub(all) struct NodeCheckpointApprovalAdmission {
+  configured : Bool
+  has_signing : Bool
+  has_limits : Bool
+  is_answerer : () -> Bool
+  retained_https : Bool
+  signed_profile : Bool
+  resume_after_answer : Bool
+}
+
+///|
+pub(all) struct NodeCheckpointApprovalPorts {
+  abort_signal : () -> Unit
+  denied : () -> @node_journal.HostError
+  begin : () -> Unit
+  close : (@node_journal.HostError) -> Unit
+  direct : (ClientNodeCheckpointApproval) -> @js_async.Promise[NodeQueryValue]
+  scoped : (ClientNodeCheckpointApproval) -> @js_async.Promise[NodeQueryValue]
+}
+
+///|
+#export_name("clientExecuteNodeCheckpointApproval")
+pub fn client_execute_node_checkpoint_approval(
+  admission : NodeCheckpointApprovalAdmission,
+  ports : NodeCheckpointApprovalPorts,
+) -> @js_async.Promise[NodeQueryValue] {
+  @js_async.Promise::from_async(() => {
+    try {
+      let plan = restore_effect_port(() => {
+        client_admit_node_checkpoint_approval(
+          admission.configured,
+          admission.has_signing,
+          admission.has_limits,
+          admission.is_answerer,
+          admission.retained_https,
+          admission.signed_profile,
+          admission.resume_after_answer,
+        )
+      })
+      guard plan is Some(plan) else {
+        return reject_node_query((ports.denied)())
+      }
+      restore_effect_port(ports.abort_signal)
+      restore_effect_port(ports.begin)
+      let value = await_effect_restore_port(() => {
+        if plan.direct_original {
+          (ports.direct)(plan)
+        } else {
+          (ports.scoped)(plan)
+        }
+      }) catch {
+        NodeEffectRestoreHostFailure(cause) => {
+          restore_effect_port(() => (ports.close)(cause))
+          return reject_node_query(cause)
+        }
+      }
+      restore_effect_port(() => (ports.close)(no_node_query_failure()))
+      value
+    } catch {
+      NodeEffectRestoreHostFailure(cause) => reject_node_query(cause)
+    }
+  })
+}
+
+///|
+fn ClientNodeCheckpointApproval::uses_evidence(
   self : ClientNodeCheckpointApproval,
   has_model : Bool,
 ) -> Bool {
   self.direct_original || has_model
+}
+
+///|
+#export_name("clientReadNodeCheckpointApprovalEvidence")
+pub fn ClientNodeCheckpointApproval::read_evidence(
+  self : ClientNodeCheckpointApproval,
+  has_model : Bool,
+  with_evidence : () -> @js_async.Promise[NodeQueryValue],
+  without_evidence : () -> NodeQueryValue,
+) -> @js_async.Promise[NodeQueryValue] {
+  @js_async.Promise::from_async(() => {
+    try {
+      if self.uses_evidence(has_model) {
+        await_effect_restore_port(with_evidence)
+      } else {
+        restore_effect_port(without_evidence)
+      }
+    } catch {
+      NodeEffectRestoreHostFailure(cause) => reject_node_query(cause)
+    }
+  })
 }
 
 ///|

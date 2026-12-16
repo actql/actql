@@ -108,7 +108,7 @@ pub fn source_evidence_context_supports(
 
 ///|
 /// Trusted Connector issuance after current read authorization. Capture
-/// custody proves actual schema validation and two-receipt completion. No
+/// custody proves actual schema validation and result receipt completion. No
 /// caller-provided completion, schema CID, capability CID or row hash is used.
 pub fn issue_native_host_source_evidence(
   capture : NativeHostSourceCapture,

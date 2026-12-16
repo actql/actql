@@ -51,7 +51,7 @@ type DuckDBRuntime = Parameters<typeof managedPhysicalRepresentation>[5] & Reado
 }>;
 type ConformanceRuntime = Readonly<{
   strategyFixtureCreate(environment: string, environmentCid: string, registry: string, values: string,
-    fragment: string, query: string, evidence: string, twoReceipt: string, program: string): unknown;
+    fragment: string, query: string, evidence: string, program: string): unknown;
   strategyFixtureAcquisition(fixture: unknown): unknown;
   strategyFixtureOpen(fixture: unknown, source: unknown): boolean;
   strategyFixtureCompute(fixture: unknown, task: number): unknown;
@@ -115,7 +115,7 @@ test('installed DuckDB cleanup retires large admission without another native at
     const args = [environment, JSON.parse(environment).evidence_bundle_cid,
       ...await pinnedEngineContracts(root),
       ...await Promise.all(['actql-query-acquisition.json',
-        'actql-query-process-evidence.json', 'actql-query-two-receipt.json']
+        'actql-query-process-evidence.json']
         .map(name => readFile(join(root, 'spec/contracts', name), 'utf8')))];
     const program = {version: 'actql/0.1', id: 'managed-reclamation',
       params: {minimum: {type: 'number', nullable: false}},
@@ -150,7 +150,7 @@ test('installed DuckDB cleanup retires large admission without another native at
     } finally {
       await preparation.close();
     }
-    configured = fixture.strategyFixtureCreate(...args as [string, string, string, string, string, string, string, string], JSON.stringify(program));
+    configured = fixture.strategyFixtureCreate(...args as [string, string, string, string, string, string, string], JSON.stringify(program));
     const path = join(directory, 'source.duckdb');
     const database = await DuckDBInstance.create(path);
     const connection = await database.connect();

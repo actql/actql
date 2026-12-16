@@ -27,19 +27,20 @@ const hooks = registerHooks({resolve(specifier, context, next) {
   return resolved;
 }, load(url, context, next) {
   if (url === reconciliationReceiver) return {format: 'module', shortCircuit: true, source: `
-    import {clientSelectNodeCombinedReconciliation as select,
-      clientNodeReconcileRecordedEffect as reconcile} from ${JSON.stringify(commonRuntime)};
+    import {clientRunNodeEffectReconciliation as reconcile} from ${JSON.stringify(commonRuntime)};
     export * from ${JSON.stringify(commonRuntime)};
-    export function clientSelectNodeCombinedReconciliation(...args) {
-      const result = select(...args);
-      probe.selected();
-      return result;
-    }
-    export function clientNodeReconcileRecordedEffect(flights, key, run, register) {
-      return reconcile(flights, key, () => {
-        const pending = probe.beforeReconcile();
-        return pending === undefined ? run() : pending.then(run);
-      }, register);
+    export function clientRunNodeEffectReconciliation(owner, key, readOnly, installed, ports) {
+      return reconcile(owner, key, readOnly, installed, {...ports, prepare() {
+        const read = ports.prepare();
+        return {...read, read_saved(select) {
+          const selection = read.read_saved(select);
+          probe.selected();
+          return selection;
+        }, reconcile(target) {
+          const pending = probe.beforeReconcile();
+          return pending === undefined ? read.reconcile(target) : pending.then(() => read.reconcile(target));
+        }};
+      }});
     }
     export const probe = {selected() {}, beforeReconcile() {}};
   `};

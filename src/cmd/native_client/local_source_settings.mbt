@@ -427,11 +427,10 @@ fn validate_local_resident_source_installation(
   let _ = source_text(source, "table")
   let _ = source_bytes(source, "memory_bytes")
   let contracts = source_object(source, "contracts", [
-    "query", "evidence", "two_receipt", "fragment", "registry", "values",
+    "query", "evidence", "fragment", "registry", "values",
   ])
   let _ = source_text(contracts, "query")
   let _ = source_text(contracts, "evidence")
-  let _ = source_text(contracts, "two_receipt")
   let fragment = source_text(contracts, "fragment")
   let registry = source_text(contracts, "registry")
   let values = source_text(contracts, "values")

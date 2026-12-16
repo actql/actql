@@ -2296,10 +2296,6 @@ verification: try {
       repositoryRoot,
       'spec/contracts/actql-query-process-evidence.json',
     ), 'utf8')],
-    ['two-receipt.json', await readFile(join(
-      repositoryRoot,
-      'spec/contracts/actql-query-two-receipt.json',
-    ), 'utf8')],
     ['runtime-public.pem',
       testEnvironment.ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY],
   ]);

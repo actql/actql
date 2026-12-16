@@ -37,7 +37,6 @@ pub fn configure_local_native_source(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  two_receipt_contract_body : String,
   read_tuple : @authorization.AccessTuple,
   read_account : @authorization.AdmittedAccountConfiguration,
   read_context_cid : String,
@@ -67,7 +66,6 @@ pub fn configure_local_native_source(
   let setup = match
     @local.prepare_client_duckdb_acquisition(
       requirement, database_schema, table, query_contract_body, evidence_contract_body,
-      two_receipt_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Configuration(issue))

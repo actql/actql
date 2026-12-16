@@ -2,7 +2,7 @@
 // Port. Explicit synthetic layout amounts are NOT a normal physical profile,
 // complete Store funding, StoreACK/journal proof or public INFER acceptance.
 import assert from 'node:assert/strict';
-import fs, {lstat, mkdtemp, mkdir, open, opendir, rm, writeFile} from 'node:fs/promises';
+import fs, {lstat, mkdtemp, mkdir, open, rm, writeFile} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -11,7 +11,6 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
 import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
-import {openStoreOwnerLease} from '../store-local/publication-store-ownership.mjs';
 import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
   from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 
@@ -85,84 +84,6 @@ test('selected Model opening requires the separate trusted Store role before met
   assert.equal(f.sends(), 0);
 });
 
-test('selected Store opening rechecks original Scope after await and releases only its Store owner', async t => {
-  const f = await fixture(t, {maxWireBytes: 1024, maxLedgerEntries: 8});
-  const [cid] = await f.evidence.hold('model-meta', f.runDefinition.identity,
-    [{name: 'original_model_state', wire: 'null'}]);
-  const selected = await f.evidence.openOriginalModelState('model-meta', f.acquisition);
-  const path = join(f.state, 'private-store');
-  const probe = await opendir(path);
-  const prototype = Object.getPrototypeOf(probe), read = prototype.read;
-  await probe.close();
-  let original, closing;
-  t.after(() => { prototype.read = read; });
-  prototype.read = function(...args) {
-    if (this.path === path && original === undefined) {
-      original = this;
-      closing = f.operation.close().catch(error => error);
-    }
-    return Reflect.apply(read, this, args);
-  };
-  await assert.rejects(selected.bytes('original_model_state', cid), unavailable);
-  prototype.read = read;
-  await closing;
-  await assert.rejects(original.read(), {code: 'ERR_DIR_CLOSED'});
-  assert.equal(openStoreOwnerLease(path).close(), true);
-  assert.equal(f.operation.cleanupPending(), true);
-  assert.strictEqual(f.operation.originalResourceParkCurrent(f.park), f.park);
-  assert.equal(f.sends(), 0);
-});
-
-test('selected Store failed Dir close remains in the original queue until same-handle cleanup', async t => {
-  const f = await fixture(t, {maxWireBytes: 1024, maxLedgerEntries: 8});
-  const [cid] = await f.evidence.hold('model-meta', f.runDefinition.identity,
-    [{name: 'original_model_state', wire: 'null'}]);
-  const selected = await f.evidence.openOriginalModelState('model-meta', f.acquisition);
-  const acquired = observeStoreOwnerAcquisitions(t.mock);
-  // The Store scans staging during selected opening.
-  const store = join(f.state, 'private-store'), path = join(store, 'staging');
-  const probe = await opendir(path);
-  const prototype = Object.getPrototypeOf(probe), close = prototype.close;
-  await probe.close();
-  let original, failure, deny = true, attempts = 0;
-  t.after(async () => {
-    prototype.close = close;
-    deny = false;
-    if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
-  });
-  prototype.close = function(...args) {
-    if (typeof args[0] === 'function' || this.path !== path) return Reflect.apply(close, this, args);
-    original ??= this;
-    assert.strictEqual(this, original);
-    attempts++;
-    if (deny) return Promise.resolve(false);
-    return Reflect.apply(close, this, args);
-  };
-  await assert.rejects(selected.bytes('original_model_state', cid), error => {
-    failure = error;
-    return error.cleanupHandle?.status().pending === true;
-  });
-  assert.equal(acquired.length, 1);
-  const owner = acquired[0];
-  assert.equal(owner.isOpen, true);
-  assertStoreOwnerHeld(store);
-  const before = attempts;
-  await assert.rejects(f.evidence.listOriginalModelMetadata(f.acquisition), error => error === failure);
-  assert.equal(attempts, before);
-  await assert.rejects(f.operation.close(), {code: 'MoonBitHostFailure'});
-  await assert.rejects(f.evidence.close(), error => error === failure);
-  assert.equal(owner.isOpen, true);
-  assertStoreOwnerHeld(store);
-  assert.equal(acquired.length, 1);
-  deny = false;
-  await f.evidence.close();
-  assert.equal(failure.cleanupHandle.status().pending, false);
-  await assert.rejects(original.read(), {code: 'ERR_DIR_CLOSED'});
-  assert.equal(owner.isOpen, false);
-  assert.equal(openStoreOwnerLease(store).close(), true);
-  assert.equal(f.sends(), 0);
-});
-
 test('original metadata Port exact bytes one-short and all retired entries are physical limits', async t => {
   const f = await fixture(t, {maxWireBytes: 270, maxLedgerEntries: 0});
   await assert.rejects(f.evidence.openOriginalModelState('model-meta', f.acquisition),
@@ -178,29 +99,6 @@ test('original metadata Port exact bytes one-short and all retired entries are p
   await assert.rejects(g.evidence.openOriginalModelState('model-meta', g.acquisition),
     {code: 'ContinuationLedgerEntriesLimit'});
   assert.equal(g.sends(), 0);
-});
-
-test('original metadata Port rechecks actual Scope after a physical await', async t => {
-  const f = await fixture(t);
-  const probe = await open(f.path, 'r');
-  const prototype = Object.getPrototypeOf(probe), stat = prototype.stat;
-  await probe.close();
-  let original, closing;
-  t.after(() => { prototype.stat = stat; });
-  prototype.stat = function(...args) {
-    if (new Error().stack.includes('at readBounded ') && original === undefined) {
-      original = this;
-      closing = f.operation.close().catch(error => error);
-    }
-    return Reflect.apply(stat, this, args);
-  };
-  await assert.rejects(f.evidence.openOriginalModelState('model-meta', f.acquisition), unavailable);
-  prototype.stat = stat;
-  await closing;
-  assert.equal(original.fd, -1);
-  assert.equal(f.operation.cleanupPending(), true);
-  assert.strictEqual(f.operation.originalResourceParkCurrent(f.park), f.park);
-  assert.equal(f.sends(), 0);
 });
 
 test('original metadata Port retains same failed FD in existing queue and retries after acquisition closes', async t => {

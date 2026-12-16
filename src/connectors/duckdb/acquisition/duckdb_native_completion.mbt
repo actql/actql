@@ -2,7 +2,6 @@
 /// Host-selected physical/material allowances. Common acquisition guards remain
 /// owned by the requirement; these allowances cannot replace or waive them.
 pub(all) struct DuckDBNativeCompletionLimits {
-  demand : @execution.FixedInputGuardMeasureLimits
   receipts : @execution.RowWireLimits
   max_received_rows : Int32
   max_received_bytes : Int32
@@ -57,7 +56,6 @@ fn complete_duckdb_native_capture_impl(
   match
     measure_duckdb_native_attempt(
       attempt,
-      limits.demand,
       limits.receipts,
       limits.max_received_rows,
       limits.max_received_bytes,

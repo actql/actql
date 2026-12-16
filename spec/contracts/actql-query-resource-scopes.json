@@ -4,7 +4,7 @@
     "acquisition": {
       "path": "spec/contracts/actql-query-acquisition.json",
       "pointer": "",
-      "cid": "sha256:160f77d834848dcfe4249f6b204d915ce21275c78b7f7042edba8d0b4bd2156f"
+      "cid": "sha256:6eadfe22a64f7ef2f6bf0e761584796c20cce9f6821f6c405dfd8174d4e5567b"
     },
     "fragment": {
       "path": "spec/contracts/actql-expressions.json",
@@ -67,10 +67,10 @@
   "semantics": {
     "selection": "canonical_requirement_backend_independent_local_fragment_selection_not_inherited_by_native_no_waiver_of_explicit_common_contract",
     "initial_shape": "scan_filter_select_has_no_ordered_derive_row_kernel_limits_omitted_not_synthesized",
-    "native": "exact_output_count_and_typed_wire_value_guard_checks_with_demand_and_full_source_validation_evidence_no_local_replay_required",
+    "native": "exact_output_count_and_typed_wire_value_guards_with_owned_query_and_received_row_admission_evidence_no_local_replay_required",
     "evidence": "authorized_live_issuer_same_requirement_owner_parameters_task_attempt_read_view_checked_demand_guard_values_and_retained_output_not_SQL_success_or_self_hash",
     "unsupported": "no_exact_enforcement_or_admitted_evidence_no_candidate_no_approximation_or_budget_waiver",
-    "failure": "physical_or_selected_implementation_exhaustion_may_stop_before_later_errors_admission_before_predicate_no_cross_candidate_diagnostic_equivalence",
+    "failure": "physical_or_selected_implementation_exhaustion_may_stop_before_later_errors_admission_before_local_predicate_no_cross_candidate_diagnostic_equivalence",
     "consumer": "capture_not_consumer_success_consumer_limits_not_reset_enlarged_or_charged_for_upstream_residual",
     "compatibility": "requirement_receipt_record_observation_wire_unchanged_no_new_success_evidence_by_schema_alone"
   }

@@ -44,6 +44,46 @@ pub fn client_run_node_query_workspace(
 }
 
 ///|
+pub(all) struct NodeQueryAttachPorts {
+  check_abort : () -> Unit
+  authorize : (NodeQueryValue?) -> @js_async.Promise[Bool]
+  begin : () -> Unit
+  close : (@node_journal.HostError) -> Unit
+  attach : (NodeQueryValue?) -> @js_async.Promise[NodeQueryValue]
+}
+
+///|
+#export_name("clientRunNodeQueryAttach")
+pub fn client_run_node_query_attach(
+  operation : NodeQueryValue,
+  retained : Bool,
+  ports : NodeQueryAttachPorts,
+) -> @js_async.Promise[NodeQueryValue] {
+  @js_async.Promise::from_async(() => {
+    try {
+      restore_effect_port(ports.check_abort)
+      let original = if retained { Some(operation) } else { None }
+      if retained &&
+        !await_effect_restore_port(() => (ports.authorize)(original)) {
+        return reject_node_query(
+          @node_journal.coded_error("ClientConnectionDenied"),
+        )
+      }
+      await_effect_restore_port(() => {
+        client_run_node_query_workspace({
+          begin: ports.begin,
+          close: ports.close,
+          work: () => (ports.attach)(original),
+          refused: cause => cause,
+        })
+      })
+    } catch {
+      NodeEffectRestoreHostFailure(cause) => reject_node_query(cause)
+    }
+  })
+}
+
+///|
 pub(all) struct NodeQueryStatusPorts {
   check_abort : () -> Unit
   read_connection : () -> Bool
@@ -448,13 +488,17 @@ pub fn client_open_node_query_debug_entry(
 
 ///|
 pub struct NodeQueryMetadata {
+  points : @publication_host.ClientJournalPointSelection
   mut original : NodeQueryValue?
 }
 
 ///|
 #export_name("clientOwnNodeQueryMetadata")
 pub fn client_own_node_query_metadata() -> NodeQueryMetadata {
-  { original: None, }
+  {
+    points: @publication_host.new_client_journal_point_selection(),
+    original: None,
+  }
 }
 
 ///|
@@ -462,9 +506,32 @@ pub fn client_own_node_query_metadata() -> NodeQueryMetadata {
 pub fn client_node_query_metadata_current(
   owner : NodeQueryMetadata,
   current : () -> Bool,
-  matches : () -> Bool,
+  matches : (@publication_host.ClientJournalPointSelection) -> Bool,
 ) -> Bool {
-  current() && (owner.original is None || matches())
+  current() && (owner.original is None || matches(owner.points))
+}
+
+///|
+#export_name("clientReadNodeQueryMetadataOriginal")
+pub fn client_read_node_query_metadata_original(
+  owner : NodeQueryMetadata,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy?,
+  current : () -> Bool,
+  matches : ((@publication_host.ClientJournalPointSelection) -> Bool)?,
+  read : (
+    @publication_host.ClientLocalNodeValuesInstalledPolicy,
+    @publication_host.ClientJournalPointSelection,
+  ) -> NodeQueryValue,
+) -> NodeQueryValue {
+  guard policy is Some(policy) &&
+    current() &&
+    (matches is None || matches.unwrap()(owner.points)) else {
+    @node_journal.abort_write(
+      @node_journal.coded_error("RunObservationAccessDenied"),
+    )
+    return absent_node_query_value()
+  }
+  read(policy, owner.points)
 }
 
 ///|
@@ -738,6 +805,16 @@ pub fn client_authorize_node_query_history(
   allowed : () -> Bool,
 ) -> Bool {
   connected() && allowed() && connected()
+}
+
+///|
+#export_name("clientAuthorizeNodeQuerySample")
+pub fn client_authorize_node_query_sample(
+  connected : () -> Bool,
+  read_run : () -> Bool,
+  read_sample : () -> Bool,
+) -> Bool {
+  connected() && read_run() && read_sample()
 }
 
 ///|

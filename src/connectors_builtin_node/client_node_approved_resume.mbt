@@ -103,20 +103,22 @@ extern "js" fn node_approved_resume_catch(
 pub fn client_launch_node_approved_effect(
   previous : NodeApprovedResumeSettlement,
   begin : () -> NodeApprovedResumeSettlement,
-) -> NodeApprovedResumeSettlement {
-  node_approved_resume_then(previous, begin, _ => begin())
+  retain : (NodeApprovedResumeSettlement) -> Unit,
+) -> Unit {
+  retain(node_approved_resume_then(previous, begin, _ => begin()))
 }
 
 ///|
 struct NodeApprovedEffectLease {
   mut expires_ms : Int64?
   mut preparing : Bool
+  mut workspace_retained : Bool
 }
 
 ///|
 #export_name("clientCreateNodeApprovedEffectLease")
 pub fn client_create_node_approved_effect_lease() -> NodeApprovedEffectLease {
-  { expires_ms: None, preparing: false, }
+  { expires_ms: None, preparing: false, workspace_retained: false, }
 }
 
 ///|
@@ -167,6 +169,25 @@ pub fn NodeApprovedEffectLease::client_finish_node_approved_effect_preparation(
 }
 
 ///|
+#export_name("clientRetainNodeApprovedEffectWorkspace")
+pub fn NodeApprovedEffectLease::retain_workspace(self : Self) -> Unit {
+  self.workspace_retained = true
+}
+
+///|
+#export_name("clientCloseNodeApprovedEffectWorkspace")
+pub fn NodeApprovedEffectLease::close_workspace(
+  self : Self,
+  stop_timer : () -> Unit,
+  release : () -> Unit,
+) -> Unit {
+  stop_timer()
+  if !self.workspace_retained {
+    release()
+  }
+}
+
+///|
 #export_name("clientScheduleNodeApprovedEffectRetry")
 pub fn NodeApprovedEffectLease::client_schedule_node_approved_effect_retry(
   self : NodeApprovedEffectLease,
@@ -183,6 +204,8 @@ pub fn NodeApprovedEffectLease::client_schedule_node_approved_effect_retry(
 struct NodeApprovedModelFlight {
   mut journal_cut : Bool
   mut failure : @node_journal.HostError?
+  mut renew : (() -> Unit)?
+  mut stop_timer : (() -> Unit)?
   mut aborted : (() -> Bool)?
   mut unresolved : Bool
   mut effect_handoff : Bool
@@ -194,6 +217,8 @@ pub fn client_create_node_approved_model_flight() -> NodeApprovedModelFlight {
   {
     journal_cut: false,
     failure: None,
+    renew: None,
+    stop_timer: None,
     aborted: None,
     unresolved: false,
     effect_handoff: false,
@@ -206,7 +231,6 @@ pub fn NodeApprovedModelFlight::client_assert_node_approved_model_current(
   self : NodeApprovedModelFlight,
   cut : String?,
   assert_connection : () -> Unit,
-  renew : () -> Unit,
   refused : (@node_journal.HostError) -> Unit,
 ) -> Unit {
   if cut == Some("end-model-journal-cut") {
@@ -219,32 +243,50 @@ pub fn NodeApprovedModelFlight::client_assert_node_approved_model_current(
   }
   assert_connection()
   if cut == Some("begin-model-journal-cut") {
+    guard self.renew is Some(renew) else {
+      refused(@node_journal.coded_error("ResumeClaimUnavailable"))
+      return
+    }
     renew()
     self.journal_cut = true
   }
 }
 
 ///|
-#export_name("clientTickNodeApprovedModelRenewal")
-pub fn NodeApprovedModelFlight::client_tick_node_approved_model_renewal(
+#export_name("clientStartNodeApprovedModelRenewal")
+pub fn NodeApprovedModelFlight::client_start_node_approved_model_renewal(
   self : NodeApprovedModelFlight,
+  lease_ms : Int64,
   renew : () -> Unit,
-  stop_timer : () -> Unit,
+  arm_timer : (Int32, () -> Unit) -> () -> Unit,
   cancel : () -> Unit,
 ) -> Unit {
-  if self.journal_cut {
-    return
+  self.renew = Some(renew)
+  let tick = () => {
+    if !self.journal_cut && @node_journal.attempt(renew) is Err(cause) {
+      self.client_stop_node_approved_model_renewal()
+      self.failure = Some(cause)
+      cancel()
+    }
   }
-  if @node_journal.attempt(renew) is Err(cause) {
-    stop_timer()
-    self.failure = Some(cause)
-    cancel()
+  self.stop_timer = Some(
+    arm_timer(client_node_approved_model_renewal_interval(lease_ms), tick),
+  )
+}
+
+///|
+#export_name("clientStopNodeApprovedModelRenewal")
+pub fn NodeApprovedModelFlight::client_stop_node_approved_model_renewal(
+  self : NodeApprovedModelFlight,
+) -> Unit {
+  if self.stop_timer is Some(stop) {
+    self.stop_timer = None
+    stop()
   }
 }
 
 ///|
-#export_name("clientNodeApprovedModelRenewalInterval")
-pub fn client_node_approved_model_renewal_interval(lease_ms : Int64) -> Int32 {
+fn client_node_approved_model_renewal_interval(lease_ms : Int64) -> Int32 {
   (lease_ms / 3L).clamp(min=1L, max=1000L).to_int()
 }
 
@@ -270,10 +312,9 @@ pub fn NodeApprovedModelFlight::client_record_node_approved_model_dispatch(
 #export_name("clientCommitNodeApprovedModelEffectHandoff")
 pub fn NodeApprovedModelFlight::client_commit_node_approved_model_effect_handoff(
   self : NodeApprovedModelFlight,
-  stop_timer : () -> Unit,
 ) -> Unit {
   self.effect_handoff = true
-  stop_timer()
+  self.client_stop_node_approved_model_renewal()
 }
 
 ///|
@@ -442,4 +483,90 @@ pub fn NodeApprovedReadFlight::client_node_approved_read_commit_timed_out(
   self : NodeApprovedReadFlight,
 ) -> Bool {
   self.commit_timed_out
+}
+
+///|
+extern "js" fn throw_node_effect_resume_selection(
+  cause : @node_journal.HostError,
+) -> ClientNodeEffectResumeSelection? = "cause => { throw cause; }"
+
+///|
+#export_name("clientRequireNodeApprovedEffectSelection")
+pub fn client_require_node_approved_effect_selection(
+  selected : Result[
+    ClientNodeEffectResumeSelection?,
+    ClientNodeEffectResolutionIssue,
+  ],
+  denied : () -> @node_journal.HostError,
+) -> ClientNodeEffectResumeSelection? {
+  match selected {
+    Ok(value) => value
+    Err(ResumeAuthorizationChanged) =>
+      throw_node_effect_resume_selection(denied())
+    Err(issue) =>
+      throw_node_effect_resume_selection(reconciliation_failure(issue))
+  }
+}
+
+///|
+pub(all) struct NodeApprovedEffectSelectionPorts {
+  settle_revoked : (ClientNodeEffectRevalidation) -> @js_async.Promise[
+    NodeQueryValue,
+  ]
+  observe_revoked : (ClientNodeEffectResumeAdmissionInput) -> @js_async.Promise[
+    Unit,
+  ]
+  start : (ClientNodeEffectOpenedResume) -> @js_async.Promise[NodeQueryValue]
+}
+
+///|
+extern "js" fn approved_effect_revocation_reply(
+  receipt : NodeQueryValue,
+) -> NodeQueryValue = "receipt => ({ status: 'failed', receipt })"
+
+///|
+#export_name("clientDriveNodeApprovedEffectSelection")
+pub fn client_drive_node_approved_effect_selection(
+  selected : ClientNodeEffectResumeSelection?,
+  ports : NodeApprovedEffectSelectionPorts,
+) -> @js_async.Promise[NodeQueryValue] {
+  @js_async.Promise::from_async(() => {
+    try {
+      if selected is Some({ revoked: Some(original), .. }) {
+        let receipt = await_effect_restore_port(() => {
+          (ports.settle_revoked)(original)
+        })
+        if original.stop_input is Some(input) {
+          await_effect_restore_port(() => (ports.observe_revoked)(input))
+        }
+        return approved_effect_revocation_reply(receipt)
+      }
+      if selected is Some({ opened: Some(original), .. }) {
+        return await_effect_restore_port(() => (ports.start)(original))
+      }
+      absent_node_query_value()
+    } catch {
+      NodeEffectRestoreHostFailure(cause) => reject_node_query(cause)
+    }
+  })
+}
+
+///|
+#export_name("clientRequireNodeApprovedEffectClaim")
+pub fn client_require_node_approved_effect_claim(
+  intent : String,
+  claimant : String,
+  generation : Double,
+  expected_intent : String,
+  expected_claimant : String,
+  expected_generation : Double,
+  current : () -> Unit,
+  refuse : () -> Unit,
+) -> Unit {
+  current()
+  if intent != expected_intent ||
+    claimant != expected_claimant ||
+    generation != expected_generation {
+    refuse()
+  }
 }

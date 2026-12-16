@@ -1,7 +1,6 @@
 ///|
 fn native_completion_limits() -> @duckdb_query.DuckDBNativeCompletionLimits {
   {
-    demand: native_demand_physical(),
     receipts: native_attempt_wire(),
     max_received_rows: 5,
     max_received_bytes: 47,
@@ -102,10 +101,9 @@ test "native Host completion retains stage-specific limits and makes every faile
   let limits = native_completion_limits()
   for
     changed in [
-      { ..limits, demand: { ..limits.demand, max_work: 0, }, },
-      { ..limits, max_received_rows: 4, },
-      { ..limits, max_received_bytes: 46, },
-      { ..limits, max_retained_wire_bytes: 46, },
+      { ..limits, max_received_rows: 1, },
+      { ..limits, max_received_bytes: 18, },
+      { ..limits, max_retained_wire_bytes: 18, },
       { ..limits, records: { ..limits.records, max_bytes: 0, }, },
       { ..limits, capture: { ..limits.capture, max_bytes: 0, }, },
     ] {

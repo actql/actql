@@ -296,6 +296,10 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_node_assert_host_values_publication(ClientNodeHostInitializationFlights, String, (String) -> NodeRunRequestValue) -> Unit
 
+pub fn client_node_authorize_prepared_submission(@run_publication_host.ClientSubmittedIntent, Bool, Bool, Bool, NodeSubmissionAuthorizationPorts) -> @js_async.Promise[NodeSubmissionAuthorizationProblem]
+
+pub fn client_node_authorize_source_read(NodeSourceReadDecision, NodeSourceReadDecisionKey, NodeSourceReadDecisionPorts) -> @js_async.Promise[NodeSubmissionAuthorizationDecision]
+
 pub fn client_node_bind_run_sample_producer(@run_publication.ClientRunSamplePortSelection, String, String, String) -> Bool
 
 pub fn client_node_close_host_journal(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
@@ -338,6 +342,8 @@ pub fn client_node_open_host_journal_values(ClientNodeHostInitializationFlights,
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
+pub fn client_node_prepare_configured_source_inputs(Double, Bool, Bool, NodeSourceInputPreparationPorts) -> @js_async.Promise[NodePreparedSourceInputs]
+
 pub fn client_node_prepare_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
 
 pub fn client_node_project_installed_direct_source_occurrence(NodeInstalledCapacityValue, () -> Double, Double) -> NodeInstalledSourceOccurrence
@@ -350,8 +356,6 @@ pub fn client_node_project_run_sample(@run_publication.ClientRunSamplePortSelect
 
 pub fn client_node_read_static_plan(Double, () -> @js_async.Promise[ExplorerHostValue], () -> Unit, ((() -> Unit) -> Unit) -> @js_async.Promise[ExplorerHostValue], (String) -> Int32, (String) -> ExplorerHostValue, (ExplorerHostValue) -> Bool, (ExplorerHostValue) -> Bool, () -> Bool, (ExplorerHostValue, () -> Unit) -> ExplorerHostValue) -> @js_async.Promise[@journal.HostOperationOutcome]
 
-pub fn client_node_reconcile_recorded_effect(ClientNodeRunRequestFlights, String, () -> NodeRunRequestPromise, (NodeRunRequestPromise) -> Unit) -> NodeRunRequestPromise
-
 pub fn client_node_replay_retained_run(ClientNodeRunRequestFlights, String, () -> Bool, () -> NodeRunRequestValue, () -> NodeRunRequestPromise, (NodeRunRequestValue, NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub fn client_node_retain_installed_model_budget(Int32, NodeRetainedModelCapacityPorts) -> Unit
@@ -363,6 +367,8 @@ pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
 pub fn client_node_select_installed_model_capture_module(FixedArray[NodeModelCaptureInstallationValue], Bool, Bool, NodeModelCaptureModulePorts) -> NodeModelCaptureModule
 
 pub fn client_node_select_run_sample(String, String, Bool) -> NodeRunSampleData
+
+pub fn client_node_source_read_decision_new() -> NodeSourceReadDecision
 
 pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
 
@@ -1430,6 +1436,8 @@ pub fn client_program_install_acquisition_profiles(FixedArray[String], FixedArra
 
 pub fn client_program_install_effect_profiles(FixedArray[String], FixedArray[String]) -> Result[@connector_sdk.InstalledCapabilityProfiles[Int32], String]
 
+pub fn client_program_install_relation_sample_journal_scope(@run_publication_js.JsRelationSampleJournalPorts) -> @run_publication_js.JsRelationSampleJournalScope
+
 pub fn client_program_installed_calendar_artifact_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_installed_duckdb_capture_capacity(@actql/actql/connectors/duckdb/host.CaptureConfiguration) -> @client_local_host.ClientInstalledCaptureCapacity?
@@ -2440,11 +2448,11 @@ pub fn client_program_prepare_and_adopt_request_capture(@client_local_host.Clien
 
 pub fn client_program_prepare_captured_source_identity_scan(@execution_query.CapturedInputSource) -> Result[@execution_query.CapturedSourceIdentityScan, @execution_query.CapturedSourceIdentityScanIssue]
 
-pub fn client_program_prepare_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
 
-pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.BroadHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String) -> Result[@actql/actql/connectors/duckdb/host.BroadHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]
 
-pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@client_local_host.ClientDuckDBCaptureCapacity, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequirement, String, String, String, String) -> Result[@client_local_host.ClientDuckDBCaptureCapacity, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_prepare_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]
 
@@ -3384,7 +3392,7 @@ pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityPr
 
 pub fn client_program_select_installed_chat_transport(@check_environment.NormalizedPublicModelTask, @run_publication.RunEvidenceValue, String, String, String, String, String) -> (String, String, String, String, String, (String, String)?)?
 
-pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, String, @client_local_host.InstalledDuckDBPlanning?) -> Result[@client_local_host.InstalledDuckDBAcquisition, @client_local_host.ClientDuckDBAcquisitionIssue]
+pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, @client_local_host.InstalledDuckDBPlanning?) -> Result[@client_local_host.InstalledDuckDBAcquisition, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -3835,6 +3843,8 @@ pub fn node_model_prepare_mock_inputs(NodeModelPreparationValue, (NodeModelPrepa
 pub fn node_model_prepare_original_mock(NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
 pub fn node_model_prepare_recovery(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> Unit, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit, (Bool, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue, () -> Int32, (Int32, NodeModelPreparationValue) -> Unit, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_replay_selection(FixedArray[NodeModelPreparationValue], () -> Int32, () -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit, (FixedArray[NodeModelPreparationValue], NodeModelPreparationValue) -> Unit) -> Unit
 
 pub fn node_model_prepare_retained_source(NodeModelPreparationValue, () -> String, () -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
@@ -5984,6 +5994,18 @@ type NodeModelPreparationValue
 type NodeOwnerObservationControl
 
 #external
+pub type NodePreparedKeyedSource
+
+#external
+pub type NodePreparedSourceInputs
+
+#external
+pub type NodePreparedSourceMember
+
+#external
+pub type NodePreparedSourceOriginals
+
+#external
 pub type NodeRequestLookupReply
 
 #external
@@ -6009,6 +6031,34 @@ pub type NodeRunRequestValue
 #external
 pub type NodeRunSampleData
 
+pub(all) struct NodeSourceInputPreparationPorts {
+  prepare : (Int32) -> @js_async.Promise[NodePreparedSourceMember]
+  plan_keyed : () -> (NodePreparedSourceMember) -> @js_async.Promise[NodePreparedKeyedSource]
+  validate : (NodePreparedSourceMember) -> Unit
+  retire : (NodePreparedSourceMember) -> Unit
+  retirement_failed : (@journal.HostError) -> Unit
+  capture : (FixedArray[NodePreparedSourceMember], NodePreparedKeyedSource) -> NodePreparedSourceOriginals
+}
+
+pub struct NodeSourceReadDecision {
+  // private fields
+}
+
+pub(all) struct NodeSourceReadDecisionKey {
+  boundary : String
+  subject_cid : String
+  connection : String
+  resource : String
+  operation : String
+}
+
+pub(all) struct NodeSourceReadDecisionPorts {
+  check_signal : () -> Unit
+  authorize : () -> @js_async.Promise[NodeSubmissionAuthorizationDecision]
+  assert_account_current : (NodeSubmissionAuthorizationDecision) -> Unit
+  release_settled : () -> Unit
+}
+
 pub(all) struct NodeStandardAccountSubjectPorts {
   begin : () -> NodeRunRequestValue
   checkpoint_connections : () -> NodeRunRequestValue
@@ -6016,6 +6066,27 @@ pub(all) struct NodeStandardAccountSubjectPorts {
   validated_accesses : (NodeRunRequestValue) -> NodeRunRequestValue
   control_connection : () -> String
 }
+
+#external
+pub type NodeSubmissionAuthorizationDecision
+
+#external
+pub type NodeSubmissionAuthorizationGate
+
+pub(all) struct NodeSubmissionAuthorizationPorts {
+  supports_debug : () -> Bool
+  work : () -> ClientNodeSubmissionWork
+  prepared_kind : () -> String
+  effect_original : () -> @run_publication_host.ClientRequestIdentity?
+  values_original : () -> @run_publication_host.ClientRequestIdentity?
+  open_gate : () -> @js_async.Promise[NodeSubmissionAuthorizationGate]
+  subject : (@run_publication_host.ClientRequestIdentity) -> String
+  authorize : (ClientNodeSubmissionWork, NodeSubmissionAuthorizationGate, String) -> @js_async.Promise[NodeSubmissionAuthorizationDecision]
+  refusal_code : (NodeSubmissionAuthorizationDecision) -> NodeRunRequestValue
+}
+
+#external
+pub type NodeSubmissionAuthorizationProblem
 
 #external
 pub type NodeSubmissionLookupData

@@ -1,14 +1,13 @@
-// Common authorization and sequencing for mandatory durable Result deletion.
-// MoonBit decides retention state. The Store owns physical reclamation and
-// reports when active readers or failed cleanup still retain responsibility.
+// Exercises the durable Result retention contract against the portable
+// MoonBit control and the physical Store in publication tests.
 
-import type {WireRunRef} from '../../packages/client-wire/index.js';
-import type {PublicationContract} from '../store-local/publication-contract-store.mjs';
-import type {createPublicationMetadataRetirement} from '../store-local/publication-metadata-deletion-markers.mjs';
-import type {createPublicationResultMetadata} from '../store-local/publication-result-metadata.mjs';
-import type {createPublicationTrustedClock} from '../store-local/publication-trusted-clock.mjs';
-import type {createResultRetirement} from '../store-local/result-deletion-owner.mjs';
-import type {deliverPublishedResult} from './result-delivery-store.mjs';
+import type {WireRunRef} from '../../../packages/client-wire/index.js';
+import type {PublicationContract} from '../../store-local/publication-contract-store.mjs';
+import type {createPublicationMetadataRetirement} from '../../store-local/publication-metadata-deletion-markers.mjs';
+import type {createPublicationResultMetadata} from '../../store-local/publication-result-metadata.mjs';
+import type {createPublicationTrustedClock} from '../../store-local/publication-trusted-clock.mjs';
+import type {createResultRetirement} from '../../store-local/result-deletion-owner.mjs';
+import type {deliverPublishedResult} from '../result-delivery-store.mjs';
 
 type Awaitable<T> = T | PromiseLike<T>;
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;

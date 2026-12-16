@@ -26,41 +26,27 @@ pub fn capture_duckdb_native_query(
   if limits.max_bytes < 0 || limits.max_nodes < 0 || limits.max_depth < 0 {
     return Err(InvalidLimits)
   }
-  if records.bytes > limits.max_bytes || records.nodes > limits.max_nodes {
-    abort_duckdb_native_attempt(attempt)
-    return Err(Encoding(@encode.OutputLimit))
-  }
-  guard @planning.query_artifact_budget(
-      0,
-      limits.max_bytes - records.bytes,
-      limits.max_nodes - records.nodes,
-      limits.max_depth,
-    )
-    is Some(budget) else {
-    return Err(InvalidLimits)
-  }
-  try {
-    let requirement = issuer.requirement
-    if !@planning.query_artifact_request_matches(budget, requirement) {
-      abort_duckdb_native_attempt(attempt)
-      return Err(ForeignRecords)
+  match @planning.build_query_observation_artifact(records.artifacts, limits) {
+    Ok((document, cid, bytes, nodes)) => {
+      let observation : DuckDBNativeObservation = {
+        records,
+        document,
+        cid,
+        bytes,
+        nodes,
+      }
+      attempt.state = Captured(observation)
+      Ok(observation)
     }
-    let (document, cid) = @planning.query_record_document(budget, writer => {
-      emit_native_observation(records, writer)
-    })
-    let observation : DuckDBNativeObservation = {
-      records,
-      document,
-      cid,
-      bytes: limits.max_bytes - @planning.query_artifact_remaining(budget).1,
-      nodes: limits.max_nodes - @planning.query_artifact_remaining(budget).2,
-    }
-    attempt.state = Captured(observation)
-    Ok(observation)
-  } catch {
-    issue => {
+    Err(issue) => {
       abort_duckdb_native_attempt(attempt)
-      Err(Encoding(issue))
+      Err(
+        match issue {
+          @planning.Encoding(cause) => Encoding(cause)
+          @planning.InvalidLimits => InvalidLimits
+          _ => ForeignRecords
+        },
+      )
     }
   }
 }
@@ -101,31 +87,11 @@ pub fn duckdb_native_observation_usage(
 }
 
 ///|
-/// Logical value-measurement usage for the exact two receipts captured by this
-/// observation. Predicate demand is reported separately.
+/// Logical value-measurement usage for the received result.
 pub fn duckdb_native_observation_measurement_usage(
   value : DuckDBNativeObservation,
 ) -> (Int32, Int32, Int32) {
   @duckdb.native_receiving_measurement_usage(value.records.measurement.receiver)
-}
-
-///|
-/// Exact comparison demand established for this observation's validation scan.
-pub fn duckdb_native_observation_demand_usage(
-  value : DuckDBNativeObservation,
-) -> @duckdb.NativeDemandUsage {
-  duckdb_native_measured_demand(value.records.measurement)
-}
-
-///|
-/// Canonical receipt material owned by this exact captured observation.
-/// Exposing the document does not transfer issuer authority or make it a
-/// durable replay proof.
-pub fn duckdb_native_observation_receipt_at(
-  value : DuckDBNativeObservation,
-  index : Int32,
-) -> (@encode.EncodedDocument, String)? {
-  duckdb_native_receipt_at(value.records, index)
 }
 
 ///|

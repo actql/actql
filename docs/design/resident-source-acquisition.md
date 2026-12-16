@@ -35,8 +35,8 @@ check and executor-entry observation. DuckDB opens the configured database
 read-only with external access disabled.
 
 The engine root contains the pinned `registry.json`, `values.json` and
-`fragment.json`, plus the installed acquisition contracts `query-contract.json`,
-`query-evidence-contract.json` and `query-two-receipt-contract.json`. The
+`fragment.json`, plus the installed acquisition contracts `query-contract.json`
+and `query-evidence-contract.json`. The
 expression-fragment contract admits the same filter/select sequence used by the
 existing Local query-requirement owner. These files and the physical mapping
 are operator configuration, never dispatch authority.

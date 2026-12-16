@@ -33,8 +33,6 @@ type NativeOutputCapture = Extract<Awaited<ReturnType<typeof runNativeHostQuery>
 type QueryObservation = Readonly<{
   output: Readonly<{rows_cid: string; row_count: number}>;
   coverage: Readonly<{scope_cid: string}>;
-  execution: Readonly<Record<string, unknown>>;
-  accesses: Readonly<{validation_scan_cid: string}>;
   actual_access: Readonly<{scope_cid: string}>;
 }>;
 
@@ -61,7 +59,7 @@ const cases: readonly ScalarCase[] = [
     "TIMESTAMPTZ '1969-12-31 23:59:59.999001+00'"],
 ];
 
-test('standard native and broad Hosts admit exact scalar families and reject discarded invalid values', async () => {
+test('standard native and broad Hosts record selected and broad physical receipts for scalar families', async () => {
   const exec = promisify(execFile);
   await exec('moon', ['build', '--target', 'js', '--release', 'src/connectors/duckdb/host_node'], { cwd: root });
   await exec('moon', ['build', '--target', 'js', '--release', 'src/connectors/duckdb/conformance'], { cwd: root });
@@ -71,7 +69,7 @@ test('standard native and broad Hosts admit exact scalar families and reject dis
     .match(/query_catalog_from_wire\(\s*("(?:[^"\\]|\\.)*")/);
   const seed = JSON.parse(JSON.parse(match![1])) as Parameters<typeof typedCatalog>[0];
   const contracts = await pinnedEngineContracts(root);
-  const shared = await Promise.all(['actql-query-acquisition.json', 'actql-query-process-evidence.json', 'actql-query-two-receipt.json']
+  const shared = await Promise.all(['actql-query-acquisition.json', 'actql-query-process-evidence.json']
     .map(name => readFile(join(root, 'spec/contracts', name), 'utf8')));
   const base = join(root, '_build/duckdb-fixtures');
   await mkdir(base, { recursive: true });
@@ -91,11 +89,11 @@ test('standard native and broad Hosts admit exact scalar families and reject dis
         const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
         for (const native of [true, false]) {
           const fixture = native ? moon.issuedNativeCreate(...setupArgs, 100, () => false)
-            : moon.issuedBroadCreate(...setupArgs.slice(0, -1), 100, () => false);
+            : moon.issuedBroadCreate(...setupArgs, 100, () => false);
           const configuration = native ? moon.issuedNativeConfiguration(fixture) : moon.issuedBroadConfiguration(fixture);
           if (native) moon.issuedNativeClose(fixture); else moon.issuedBroadClose(fixture);
           const execute = native ? runNativeHostQuery : runBroadHostQuery;
-          if (invalid) {
+          if (invalid && !native) {
             await assert.rejects(execute(grant, configuration, limits), { code: 'MoonBitHostFailure' }, `${name}/${native}`);
             continue;
           }
@@ -112,18 +110,17 @@ test('standard native and broad Hosts admit exact scalar families and reject dis
               source_ref: requirement.source_ref, source_contract_cid: requirement.source_contract_cid,
               resolved_request_cid: hash(requirement.request) });
             assert.equal(observation.coverage.scope_cid, scope, name);
+            const received = native ? selected : scan;
+            const fields = native ? ['id'] : ['amount', 'id'];
+            assert.deepEqual(observation.actual_access, {
+              scope_cid: hash({version: 'actql-query-access-scope/0.1',
+                requirement_cid: hash(requirement), received_fields: fields, received_rows_cid: hash(received)}),
+              provider_scope_cid: null, received_fields: fields,
+              received_rows: received.length, received_bytes: Buffer.byteLength(canonical(received)),
+            }, name);
             if (native) {
-              // Runtime ownership labels are not value expectations. The full
-              // scan preimage is fixed above, including the unused typed column.
-              const receipt = { version: 'actql-query-receipt/0.1', ...observation.execution,
-                received_bytes: Buffer.byteLength(canonical(scan)), received_fields: ['amount', 'id'],
-                received_rows: 3, received_rows_cid: hash(scan), requirement_cid: hash(requirement),
-                role: 'validation_scan', scan_scope_cid: scope, snapshot: null };
-              assert.equal(observation.accesses.validation_scan_cid, hash(receipt), name);
               assert.equal(moon.issuedNativeConsumeOutput(fixture, (capture as NativeOutputCapture).output(), 100), hash(selected));
             } else {
-              assert.equal(observation.actual_access.scope_cid, hash({ version: 'actql-query-access-scope/0.1',
-                requirement_cid: hash(requirement), received_fields: ['amount', 'id'], received_rows_cid: hash(scan) }), name);
               assert.equal(moon.issuedBroadConsumeInput(fixture, (capture as Awaited<ReturnType<typeof runBroadHostQuery>>).bindInput(moon.issuedBroadConsumer(fixture), 0), 100), hash(selected));
             }
           } finally { capture.close(); }

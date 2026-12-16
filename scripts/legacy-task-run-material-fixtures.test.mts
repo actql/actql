@@ -12,7 +12,7 @@ type Environment = {evidence_bundle_cid: string;
   schema_snapshots: {source_ref: string}[]; host_policy_profile: {text_time_evaluation?: unknown}};
 const environment: Environment = JSON.parse(wire);
 const hash = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
-const currentCid = 'sha256:e1dc91d1c0f04c71dbe7ee5627e6928eb3cfc501592ed903fdd75287709c9117';
+const currentCid = 'sha256:90a9f9927c31010aa8438cfd925adf75998b40a744710a66ec0fb3c73ea3cfea';
 
 test('legacy Source fixture pins canonical ordered evidence with independent hashes', () => {
   assert.equal(wire, canonicalText(environment));

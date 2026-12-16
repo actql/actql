@@ -13,7 +13,7 @@ pub(all) enum NativeValueIssue {
 }
 
 ///|
-/// One physical measurement ledger spans both receipts. It is not evaluator
+/// The physical measurement ledger accounts for the received rows. It is not evaluator
 /// logical work, receipt transport bytes, or a credit for input admission.
 priv struct NativeValueBudget {
   guards : NativeValueGuards
@@ -107,36 +107,25 @@ fn measure_native_receipt(
   port : NativeReceiptPort,
 ) -> Result[Unit, NativeReceivingIssue] {
   let budget = receiving.measurement
-  if port.role == ValidationScan && receiving.validation_stream is Some(stream) {
+  if port.result.rows > budget.guards.max_output_rows {
+    return Err(Guard(budget.guards.max_output_rows, -1, OutputRows))
+  }
+  if receiving.output_stream is Some(stream) {
     return match stream.guard_issue {
       Some(issue) => Err(issue)
       None => Ok(())
     }
-  }
-  if port.role == NativeResult &&
-    port.result.rows > budget.guards.max_output_rows {
-    return Err(Guard(port.role, budget.guards.max_output_rows, -1, OutputRows))
-  }
-  if port.role == NativeResult && receiving.output_stream is Some(stream) {
-    return match stream.guard_issue {
-      Some(issue) => Err(issue)
-      None => Ok(())
-    }
-  }
-  let batches = match port.role {
-    ValidationScan => receiving.validation_batches
-    NativeResult => receiving.native_batches
   }
   let mut global_row = 0
-  for batch in batches {
+  for batch in receiving.native_batches {
     for row in 0..<batch.rows {
       if budget.work == 0 {
-        return Err(Guard(port.role, global_row, -1, MeasurementWork))
+        return Err(Guard(global_row, -1, MeasurementWork))
       }
       budget.work -= 1
       match measure_native_record(budget, batch, row) {
         Ok(_) => ()
-        Err(issue) => return Err(Guard(port.role, global_row, -1, issue))
+        Err(issue) => return Err(Guard(global_row, -1, issue))
       }
       global_row += 1
     }

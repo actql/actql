@@ -45,7 +45,7 @@ import {
   installResultRetentionService,
   retireExpiredResult,
   retireExpiredPublicationMetadata,
-} from './result-retention.mjs';
+} from './fixtures/result-retention.fixture.mjs';
 import {openLocalPublicationStore} from
   '../store-local/publication-store.mjs';
 import {createClientHttpHandler} from '../host-node/client-http.mjs';

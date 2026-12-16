@@ -30,7 +30,6 @@ struct ClientDuckDBAcquisitionOffers {
   registry : @connector.CapabilityRegistry
   requirement : @planning.QueryRequirement
   contracts : @planning.QueryEvidenceContracts
-  receipts : @planning.QueryTwoReceiptContract
   candidates : Array[@planning.AcquisitionCandidate[@planning.QueryRequirement]]
   names : Array[String]
   native : @planning.PreparedAcquisition[
@@ -55,19 +54,17 @@ pub fn prepare_client_duckdb_acquisition_offers(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  two_receipt_contract_body : String,
   native_estimate : ClientDuckDBAcquisitionEstimate,
   broad_estimate : ClientDuckDBAcquisitionEstimate,
 ) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue] {
-  let (contracts, receipts, preparation, registry, registration) = match
+  let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
       requirement, database_schema, table, query_contract_body, evidence_contract_body,
-      two_receipt_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard validate_client_duckdb_estimate(native_estimate, 11) &&
+  guard validate_client_duckdb_estimate(native_estimate, 7) &&
     validate_client_duckdb_estimate(broad_estimate, 8) else {
     return Err(Candidate)
   }
@@ -78,7 +75,7 @@ pub fn prepare_client_duckdb_acquisition_offers(
   }
   let native_candidate = if @duckdb_host.source_evidence_context_supports(
       context,
-      @planning.query_two_receipt_contract_cid(receipts),
+      @planning.query_evidence_contract_identity(),
     ) {
     match
       @duckdb_query.duckdb_native_candidate(
@@ -130,7 +127,7 @@ pub fn prepare_client_duckdb_acquisition_offers(
     } else {
       broad_estimate
     }
-    let slots = if names[index] == "nativeQuery" { 11 } else { 8 }
+    let slots = if names[index] == "nativeQuery" { 7 } else { 8 }
     for slot in 0..<slots {
       let mut known = false
       for line in estimate.estimates {
@@ -149,7 +146,6 @@ pub fn prepare_client_duckdb_acquisition_offers(
     registry,
     requirement,
     contracts,
-    receipts,
     candidates,
     names,
     native: native_candidate,
@@ -194,7 +190,7 @@ pub fn bind_client_duckdb_acquisition_choice(
       native = Some(
         configure_client_duckdb_native(
           requirement,
-          offers.receipts,
+          offers.contracts,
           choice,
           candidate,
         ),

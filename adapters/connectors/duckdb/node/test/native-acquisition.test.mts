@@ -12,10 +12,9 @@ import { runBroadAcquisition, type BroadAcquisitionPort } from '../broad-acquisi
 import { matchesSourceAcquisition, releaseSourceAcquisition, type SourceAccounting, type SourceChunk, type SourceParameters } from '../source-acquisition.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
 
-type ReceiptRole = Parameters<NativeAcquisitionPort['beginReceipt']>[0];
 type FixtureCommands = Readonly<{
   metadata: string; metadataParameters: SourceParameters;
-  validation: string; native: string; nativeParameters: SourceParameters;
+  native: string; nativeParameters: SourceParameters;
 }>;
 type PendingFailure = Readonly<{
   code: string; cleanupPending: boolean;
@@ -29,9 +28,9 @@ const limits = Object.freeze({ maxRows: 100, maxCells: 1000, maxTransportBytes: 
 
 // This is a lifecycle test double, not the product MoonBit value verifier or
 // an evidence issuer. Actual SQL comes from the MoonBit checked-query compiler.
-function receiver(commands: FixtureCommands, rejectRole?: ReceiptRole, abortController?: AbortController) {
+function receiver(commands: FixtureCommands, options: {rejectRows?: boolean; abort?: AbortController; fields?: string[]} = {}) {
   const events: string[] = [];
-  const received = {} as Partial<Record<ReceiptRole, SourceChunk[]>> & {error?: unknown};
+  const received: SourceChunk[] = [];
   let view: object | undefined;
   const owns = (current: object) => { if (view) assert.equal(current, view); else view = current; };
   const port: NativeAcquisitionPort = {
@@ -45,29 +44,28 @@ function receiver(commands: FixtureCommands, rejectRole?: ReceiptRole, abortCont
       owns(current); assert.deepEqual(fields.map(f => f.name), ['table_type']);
       events.push('metadata-finished');
     },
-    validationSql: () => commands.validation,
     nativeSql: () => { events.push('native-command'); return commands.native; },
     nativeParameters: () => commands.nativeParameters,
-    beginReceipt(role, fields, current) {
-      owns(current); events.push(`${role}-begin`); received[role] = [];
-      assert.deepEqual(fields.map(f => f.name), role === 'validation_scan' ? ['amount', 'id'] : ['id']);
+    beginReceipt(fields, current) {
+      owns(current); events.push('receipt-begin');
+      assert.deepEqual(fields.map(f => f.name), options.fields ?? ['id']);
     },
-    acceptChunk(role, chunk, current) {
-      owns(current); events.push(`${role}-chunk`);
-      if (role === rejectRole) throw new Error('receiver rejection');
-      received[role]!.push(chunk);
+    acceptChunk(chunk, current) {
+      owns(current); events.push('receipt-chunk');
+      if (options.rejectRows) throw new Error('receiver rejection');
+      received.push(chunk);
     },
-    finishReceipt(role, current) {
-      owns(current); events.push(`${role}-finished`);
-      if (role === 'validation_scan') abortController?.abort();
-      return Object.freeze({ role });
+    finishReceipt(current) {
+      owns(current); events.push('receipt-finished');
+      options.abort?.abort();
+      return Object.freeze({ received });
     },
-    abort(error, current) { owns(current); events.push('abort'); received.error = error; },
+    abort(_error, current) { owns(current); events.push('abort'); },
   };
   return { port, events, received };
 }
 
-test('generated native acquisition awaits validation on the same read view and counts both transfers', async () => {
+test('generated native acquisition checks metadata and receives only selected rows on one read view', async () => {
   const { stdout } = await promisify(execFile)('moon', ['test', '--target', 'js',
     'src/query_integration/duckdb_native_transport_fixture_wbtest.mbt'], { cwd: root, maxBuffer: 2000000 });
   assert.match(stdout, /Total tests: 1, passed: 1, failed: 0/);
@@ -100,43 +98,30 @@ test('generated native acquisition awaits validation on the same read view and c
     for (const milliseconds of Object.values(phases)) {
       assert(Number.isFinite(milliseconds) && milliseconds >= 0);
     }
-    assert.equal(phases.validationMilliseconds, result.value.validation.milliseconds);
     assert.equal(phases.nativeResultMilliseconds, result.value.native.milliseconds);
     assert(phases.bodyMilliseconds >= phases.metadataMilliseconds
-      + phases.validationMilliseconds + phases.nativeResultMilliseconds);
+      + phases.nativeResultMilliseconds);
     assert.equal(charged, result.usage.transportBytes);
     assert.equal(accountingEvents[0], 'started');
     assert.equal(accountingEvents.at(-1), true);
-    assert(charged > result.value.validation.transport.transportBytes
-      + result.value.native.transport.transportBytes); // Metadata is also charged.
+    assert(charged > result.value.native.transport.transportBytes); // Metadata is also charged.
     assert.equal(matchesSourceAcquisition(result, grant, good.port, result.value.readView), true);
     assert.equal(matchesSourceAcquisition({ ...result }, grant, good.port, result.value.readView), false);
     assert.equal(matchesSourceAcquisition(result, await authorizeLocalDatabase(path, fixtureSourceAccess), good.port, result.value.readView), false);
     assert.equal(matchesSourceAcquisition(result, grant, { ...good.port }, result.value.readView), false);
     assert.equal(matchesSourceAcquisition(result, grant, good.port, Object.freeze({})), false);
-    assert.deepEqual(good.received.validation_scan![0].columns, [
-      ['403e000000000000', null, '4034000000000000'],
-      ['4008000000000000', '3ff0000000000000', '4000000000000000'],
-    ]);
-    assert.deepEqual(good.received.native_result![0].columns,
+    assert.deepEqual(good.received[0].columns,
       [['4008000000000000', '4000000000000000']]);
-    assert(good.events.indexOf('validation_scan-finished') < good.events.indexOf('native-command'));
-    assert.equal(result.value.validation.transport.rows, 3);
-    assert.equal(result.value.validation.transport.cells, 6);
+    assert(good.events.indexOf('metadata-finished') < good.events.indexOf('native-command'));
     assert.equal(result.value.native.transport.rows, 2);
     assert.equal(result.value.native.transport.cells, 2);
     // Metadata is counted separately in the session, not hidden in a row receipt.
-    assert.equal(result.usage.rows, 6);
-    assert.equal(result.usage.statements, 3);
-    // Broad uses the identical physical accounting boundary, with only one row
-    // receipt. This receiver is a transport double, not semantic evidence.
-    const broad = receiver(commands);
+    assert.equal(result.usage.rows, 3);
+    assert.equal(result.usage.statements, 2);
+    const broad = receiver(commands, {fields: ['amount', 'id']});
     const broadPort: BroadAcquisitionPort = {
       ...broad.port,
-      scanSql: () => commands.validation,
-      beginReceipt: (fields, view) => broad.port.beginReceipt('validation_scan', fields, view),
-      acceptChunk: (chunk, view) => broad.port.acceptChunk('validation_scan', chunk, view),
-      finishReceipt: view => broad.port.finishReceipt('validation_scan', view),
+      scanSql: () => 'SELECT amount, id FROM main.records',
     };
     const beforeBroad = charged;
     const broadResult = await runBroadAcquisition(grant, broadPort, limits, undefined, accounting);
@@ -191,16 +176,16 @@ test('generated native acquisition awaits validation on the same read view and c
     assert.equal((await pendingFailure.cleanupHandle.retry()).pending, false);
     assert.deepEqual(pendingSettlements, [false, true]);
     await assert.rejects(runNativeAcquisition(grant, good.port, limits), { code: 'AttemptAlreadyStarted' });
-    const bad = receiver(commands, 'validation_scan');
+    const bad = receiver(commands, {rejectRows: true});
     await assert.rejects(runNativeAcquisition(grant, bad.port, limits), /receiver rejection/);
-    assert(!bad.events.includes('native-command'));
+    assert(bad.events.includes('native-command'));
     assert.equal(bad.events.at(-1), 'abort');
     const controller = new AbortController();
-    const cancelled = receiver(commands, undefined, controller);
+    const cancelled = receiver(commands, {abort: controller});
     await assert.rejects(runNativeAcquisition(grant, cancelled.port, limits, controller.signal), { code: 'Cancelled' });
-    assert(!cancelled.events.includes('native_result-begin'));
+    assert(cancelled.events.includes('receipt-finished'));
     const exhausted = receiver(commands);
-    await assert.rejects(runNativeAcquisition(grant, exhausted.port, { ...limits, maxRows: 4 }), { code: 'Rows' });
+    await assert.rejects(runNativeAcquisition(grant, exhausted.port, { ...limits, maxRows: 2 }), { code: 'Rows' });
     assert.equal(exhausted.events.at(-1), 'abort');
     // A new attempt/read view can retry after all prior native resources close.
     const retry = await runNativeAcquisition(grant, receiver(commands).port, limits);
@@ -218,13 +203,9 @@ test('generated native acquisition awaits validation on the same read view and c
     finally { emptyConnection.closeSync(); emptyDB.closeSync(); }
     const empty = receiver(commands);
     const emptyResult = await runNativeAcquisition(await authorizeLocalDatabase(emptyPath, fixtureSourceAccess), empty.port, limits);
-    assert.equal(emptyResult.value.validation.transport.rows, 0);
     assert.equal(emptyResult.value.native.transport.rows, 0);
-    assert(Number.isFinite(emptyResult.value.diagnostics.validationMilliseconds));
     assert(Number.isFinite(emptyResult.value.diagnostics.nativeResultMilliseconds));
-    assert.deepEqual(empty.received.validation_scan, []);
-    assert.deepEqual(empty.received.native_result, []);
-    assert(empty.events.includes('validation_scan-begin'));
-    assert(empty.events.includes('native_result-begin'));
+    assert.deepEqual(empty.received, []);
+    assert(empty.events.includes('receipt-begin'));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

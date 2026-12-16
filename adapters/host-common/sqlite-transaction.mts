@@ -103,6 +103,7 @@ type NodeSqliteRuntime = Readonly<{
   clientOpenNodeStoreOwnerLease(root: string, lockDirectory: LockStoreDirectory): NodeStoreOwnerLease;
   clientIsNodeStoreOwnerArtifact(name: string): boolean;
   clientAssertNodeStoreOwnerFormat(root: string): void;
+  clientThrowSqliteInitializationFailure(database: Readonly<{close: unknown}>, primaryFailure: unknown, owner: string): never;
   clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{
     run(write: boolean, action: () => void, observeRollback: () => void): void;
     assertUsable(): void;
@@ -122,6 +123,7 @@ type NodeSqliteRuntime = Readonly<{
   clientNodeBoundJournalPages(database: ConnectionConfiguration, pages: number): boolean;
   clientNodeConfigureObservationBusyTimeout(database: ConnectionConfiguration): void;
   clientCreateNodeJournalDatabase(path: string, closedOptions: boolean, primary: boolean): DatabaseSync;
+  clientRetainSqliteInspectionFileClose(fd: number, close: (fd: number) => void): () => void;
   clientInitializeNodeSqliteCatalog(database: LocalSqliteConnection, role: string): boolean;
   clientBindSqlitePhysicalStatements(database: LocalSqliteConnection): SqlitePhysicalStatements;
   clientReadSqlitePublicationRecovery(read: (sql: string) => unknown): number;
@@ -135,15 +137,6 @@ type NodeSqliteRuntime = Readonly<{
   clientPrepareNodeSqliteStoreUsage(database: LocalSqlitePointConnection):
     (singleton: bigint, fail: () => never) => NodeSqliteStoreUsage | undefined;
 }>;
-type Close = () => unknown;
-type CleanupIssue = Readonly<{owner: string; error: unknown}>;
-type CleanupStatus = Readonly<{pending: boolean; owners: readonly string[]; errors: readonly CleanupIssue[]}>;
-type InitializationFailure = Error & {
-  code: string; primaryFailure: unknown; cleanupPending: boolean;
-  cleanupErrors?: readonly CleanupIssue[];
-  cleanupHandle?: Readonly<{status(): CleanupStatus; retry(): CleanupStatus}>;
-};
-
 const requireRuntime = createRequire(import.meta.url);
 const runtimePath = fileURLToPath(new URL(
   '../../_build/js/release/build/platform_node/sqlite_scope/sqlite_scope.js', import.meta.url));
@@ -229,53 +222,5 @@ export function createSqliteTransaction(database: TransactionDatabase, prefix: s
 // Keep the transaction failure and expose a retryable cleanup owner instead.
 export function throwSqliteInitializationFailure(database: Readonly<{close: unknown}>, primaryFailure: unknown,
   owner: string): never {
-  let originalClose: Close | undefined;
-  const close = () => {
-    if (originalClose === undefined) {
-      const selected = database.close;
-      if (typeof selected !== 'function') {
-        throw new TypeError('SqliteInitializationCloseUnavailable');
-      }
-      originalClose = selected as Close;
-    }
-    const observation = Reflect.apply(originalClose, database, []);
-    if (observation !== undefined) {
-      throw new TypeError('SqliteInitializationClosePending', {cause: observation});
-    }
-  };
-  try { close(); }
-  catch (closeFailure) {
-    const first = Object.freeze({owner, error: closeFailure});
-    let latest = first;
-    let pending = true, closing = false;
-    const failure: InitializationFailure = Object.assign(new Error(
-      'SqliteJournalInitializationCleanupPending',
-      {cause: primaryFailure}), {
-      code: 'SqliteJournalInitializationCleanupPending',
-      primaryFailure, cleanupPending: true,
-    });
-    const status = () => Object.freeze({pending,
-      owners: Object.freeze(pending ? [owner] : []),
-      errors: Object.freeze(first === latest ? [first] : [first, latest])});
-    const retry = () => {
-      // Reentry can observe this original close flight, not start another.
-      if (closing) return status();
-      if (pending) {
-        closing = true;
-        try {
-          close();
-          pending = false;
-        } catch (error) {
-          latest = Object.freeze({owner, error});
-        } finally { closing = false; }
-      }
-      failure.cleanupPending = pending;
-      failure.cleanupErrors = status().errors;
-      return status();
-    };
-    failure.cleanupErrors = status().errors;
-    failure.cleanupHandle = Object.freeze({status, retry});
-    throw failure;
-  }
-  throw primaryFailure;
+  return nodeSqliteConnectionRuntime().clientThrowSqliteInitializationFailure(database, primaryFailure, owner);
 }

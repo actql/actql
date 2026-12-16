@@ -55,7 +55,6 @@ test('100 rows: bounded example planner selects Native/Broad with equivalent res
         adoptedText: await text('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
         query: await text('spec/contracts/actql-query-acquisition.json'),
         evidence: await text('spec/contracts/actql-query-process-evidence.json'),
-        receipts: await text('spec/contracts/actql-query-two-receipt.json'),
       };
       const config = managedCaseConfiguration(fixture, contracts, database, directory);
       const input = config.input;
