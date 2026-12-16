@@ -4,12 +4,16 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/debug",
   "actql/actql/platform_native/host_bootstrap" @bootstrap,
-  "actql/actql/platform_native/executor_slot" @executor,
   "actql/actql/physical_resources" @resources,
   "actql/actql/client_host_buffers" @buffers,
   "actql/actql/platform_native/sqlite",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/filesystem",
+}
+
+#cfg(target="native")
+import {
+  "actql/actql/platform_native/executor_slot" @executor,
 }
 
 import {
@@ -28,3 +32,15 @@ import {
   "actql/actql/source_value" @source,
   "actql/actql/canonical_json" @json,
 } for "wbtest"
+
+options(
+  targets: {
+    "process_attachment_js.mbt": [ "js" ],
+    "process_native.mbt": [ "native" ],
+    "process_child_native.mbt": [ "native" ],
+    "process_reply_native.mbt": [ "native" ],
+    "process_child_transport_wbtest.mbt": [ "native" ],
+    "process_fields_wbtest.mbt": [ "native" ],
+    "process_transport_wbtest.mbt": [ "native" ],
+  },
+)

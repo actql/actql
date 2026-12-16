@@ -35,6 +35,17 @@ extern "C" fn retire_process_region_ffi(
 ) -> Int32 = "actql_bootstrap_retire_stopped_process_region"
 
 ///|
+// The process transport installs this on its original domain before acquiring
+// physical resources. Retain the transport's real probe through partial close.
+priv struct BackedProcessAttachment[T, C] {
+  original : NativeBackedProcessRegion[T, C]
+  require_current : (T, NativeBackedLiveChannel[T, C]) -> Result[
+    Unit,
+    NativeBackedExecutionIssue,
+  ]
+}
+
+///|
 /// Same Host/domain/child, bound to the original process holder before spawn.
 /// This is cleanup custody, not process/VM funding or permission to launch.
 struct NativeBackedProcessRegion[T, C] {
@@ -133,7 +144,12 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
     pin_closed: false,
     retired: false,
   }
-  domain.process_region = Some(record)
+  domain.process_region = Some({
+    original: record,
+    require_current: (original, channel) => {
+      self.require_process_channel_current(original, channel, record)
+    },
+  })
   let physical = capture_process_region_ffi(
     domain.view.physical,
     domain.physical,
@@ -375,7 +391,7 @@ fn[T, C] NativeHostBootstrap::original_process_region(
     return Ok(())
   }
   if !(record.domain.process_region is Some(selected) &&
-    physical_equal(selected, record)) {
+    physical_equal(selected.original, record)) {
     return Err(Domain(Bootstrap(ForeignOriginal)))
   }
   Ok(())

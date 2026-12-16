@@ -2,6 +2,10 @@ supported_targets = "native"
 
 import {
   "actql/actql/physical_resources" @resources,
+}
+
+#cfg(target="native")
+import {
   "actql/actql/platform_native/executor_slot" @executor,
 }
 
@@ -11,6 +15,12 @@ import {
 } for "wbtest"
 
 options(
+  targets: {
+    "process_attachment_js.mbt": [ "js" ],
+    "process_region_native.mbt": [ "native" ],
+    "process_channel_wbtest.mbt": [ "native" ],
+    "process_region_wbtest.mbt": [ "native" ],
+  },
   link: {
     "native": { "stub-cc-flags": "-D_GNU_SOURCE", "cc-link-flags": "-pthread" },
   },

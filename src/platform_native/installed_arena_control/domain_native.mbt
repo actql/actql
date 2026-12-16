@@ -29,7 +29,7 @@ struct InstalledArenaDomain {
   mut sqlite_library : InstalledArenaSqliteLibrary?
   mut original_read : InstalledArenaOriginalRead?
   mut retained_execution : InstalledArenaRetainedExecution?
-  mut process : InstalledArenaProcess?
+  mut process : InstalledProcessAttachment?
   mut closed : Bool
 }
 
@@ -366,7 +366,7 @@ pub fn InstalledArenaHost::close_domain_after_owner_ack(
     ) {
     return Err(@bootstrap.Bootstrap(@bootstrap.ReadersPending))
   }
-  if record.process is Some(process) && !process.closed {
+  if record.process is Some(process) && !(process.is_closed)() {
     return Err(@bootstrap.Bootstrap(@bootstrap.ReadersPending))
   }
   if record.crypto_component is Some(component) && !component.closed {

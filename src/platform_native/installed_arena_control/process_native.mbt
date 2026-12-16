@@ -1,4 +1,12 @@
 ///|
+// Presence fences in-process access. The retirement probe retains the natural
+// process owner and observes that owner's confirmed close.
+priv struct InstalledProcessAttachment {
+  original : InstalledArenaProcess
+  is_closed : () -> Bool
+}
+
+///|
 /// Physical lifetime projection in the same installed Host/domain. The
 /// original process Owner retains the slot, endpoints, child and stop; the
 /// backing Owner retains its region. This wrapper issues no funding or launch
@@ -91,7 +99,7 @@ pub fn InstalledArenaHost::prepare_process(
     closing: false,
     closed: false,
   }
-  domain.process = Some(process)
+  domain.process = Some({ original: process, is_closed: () => process.closed, })
   match
     process.prepare_original(slot_path, descriptor, nonce, retained, execution) {
     Err(issue) => Ok(PendingProcess(process, issue))
@@ -206,7 +214,8 @@ fn InstalledArenaHost::original_process(
   process : InstalledArenaProcess,
 ) -> Result[Unit, @bootstrap.NativeBackedProcessRegionIssue] {
   if !physical_equal(process.domain, domain) ||
-    !(domain.process is Some(original) && physical_equal(original, process)) {
+    !(domain.process is Some(original) &&
+    physical_equal(original.original, process)) {
     return Err(
       @bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)),
     )

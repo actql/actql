@@ -256,8 +256,7 @@ fn[T, C] NativeHostBootstrap::require_live_channel_open(
     return Err(Bootstrap(Closing))
   }
   match record.domain.process_region {
-    Some(process) =>
-      self.require_process_channel_current(original, record, process)
+    Some(process) => (process.require_current)(original, record)
     None => self.require_domain_current(original, record.domain, record.child)
   }
 }

@@ -243,7 +243,7 @@ test "installed process bad region descriptor preserves original pending capture
   assert_eq(reply.issue_family(), 6)
   assert_true(
     fixture.domain.process is Some(original) &&
-    physical_equal(original, process),
+    physical_equal(original.original, process),
   )
   installed_process_finish(fixture)
 }

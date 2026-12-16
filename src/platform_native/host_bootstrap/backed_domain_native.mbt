@@ -49,7 +49,7 @@ struct NativeBackedExecutionDomain[T, C] {
   mut live_channel : NativeBackedLiveChannel[T, C]?
   mut live_channel_attempted : Bool
   // Original pre-spawn process binding also owns partial FD/view retirement.
-  mut process_region : NativeBackedProcessRegion[T, C]?
+  mut process_region : BackedProcessAttachment[T, C]?
   // The same pending root transaction and physical receipt, never a new owner.
 }
 

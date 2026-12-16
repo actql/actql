@@ -216,7 +216,7 @@ test "known descriptor capture refusal retains same preparation for cleanup" {
   }
   assert_true(
     value.domain.process_region is Some(selected) &&
-    physical_equal(selected, record),
+    physical_equal(selected.original, record),
   )
   assert_false(record.retired)
   value.host.abandon_prepared_process_region(value.original, record).unwrap()

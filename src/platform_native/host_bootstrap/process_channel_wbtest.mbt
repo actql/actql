@@ -239,7 +239,7 @@ test "failed same-channel descriptor capture retains original unstarted carrier 
   }
   assert_true(
     value.domain.process_region is Some(original) &&
-    physical_equal(original, record),
+    physical_equal(original.original, record),
   )
   assert_false(record.retired || record.pin_closed)
   value.host
