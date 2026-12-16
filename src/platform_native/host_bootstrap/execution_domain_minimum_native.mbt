@@ -1,10 +1,4 @@
 ///|
-extern "C" fn execution_domain_page_bytes_ffi() -> Int64 = "actql_bootstrap_page_bytes"
-
-///|
-extern "C" fn read_context_layout_bytes_ffi() -> Int64 = "actql_bootstrap_read_context_layout_bytes"
-
-///|
 /// Necessary coexistence DATA from the selected provider's actual layout.
 /// The payload remains the caller's complete live allocation allowance; this
 /// adds its original control table and context without issuing an extent,
@@ -12,15 +6,20 @@ extern "C" fn read_context_layout_bytes_ffi() -> Int64 = "actql_bootstrap_read_c
 pub fn execution_domain_necessary_bytes(
   domain_bytes : Int64,
   payload_bytes : Int64,
+  physical_port? : CommandBackingPort,
 ) -> Int64 {
-  let page = execution_domain_page_bytes_ffi()
-  let context = read_context_layout_bytes_ffi()
+  guard select_command_backing_port(physical_port) is Some(port) else {
+    return -1L
+  }
+  let page = execution_domain_page_bytes_ffi(port)
+  let context = read_context_layout_bytes_ffi(port)
   guard page > 0L &&
     context > 0L &&
     payload_bytes > 0L &&
     domain_bytes > 0L &&
     domain_bytes % page == 0L &&
-    command_backing_control_necessary_bytes(domain_bytes) is Some(control) else {
+    command_backing_control_necessary_bytes(domain_bytes, physical_port=port)
+    is Some(control) else {
     return -1L
   }
   let tail = page - 1L

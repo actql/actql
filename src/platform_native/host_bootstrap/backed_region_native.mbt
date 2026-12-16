@@ -1,39 +1,4 @@
 ///|
-priv type PhysicalRegionLoan
-
-///|
-#borrow(backing, extent)
-extern "C" fn lend_region_ffi(
-  backing : Backing,
-  extent : Extent,
-  offset : Int64,
-  length : Int64,
-  writable : Bool,
-) -> PhysicalRegionLoan = "actql_bootstrap_lend_region"
-
-///|
-#borrow(backing, extent)
-extern "C" fn lend_region_in_process_ffi(
-  backing : Backing,
-  extent : Extent,
-  offset : Int64,
-  length : Int64,
-  writable : Bool,
-) -> PhysicalRegionLoan = "actql_bootstrap_lend_region_in_process"
-
-///|
-#borrow(loan)
-extern "C" fn region_status_ffi(loan : PhysicalRegionLoan) -> Int32 = "actql_bootstrap_region_status"
-
-///|
-#borrow(backing, extent, loan)
-extern "C" fn return_region_ffi(
-  backing : Backing,
-  extent : Extent,
-  loan : PhysicalRegionLoan,
-) -> Int32 = "actql_bootstrap_return_region"
-
-///|
 #derive(Eq, Debug)
 pub(all) enum NativeBackedExecutionIssue {
   Bootstrap(NativeBootstrapIssue)

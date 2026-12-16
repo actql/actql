@@ -12,14 +12,6 @@ pub(all) struct NativeExtentWork {
 }
 
 ///|
-#borrow(backing, output)
-extern "C" fn extent_work_ffi(
-  backing : Backing,
-  output : FixedArray[Int64],
-  count : Int32,
-) -> Int32 = "actql_bootstrap_extent_work"
-
-///|
 /// The original backing loan must already be entered. This observation never
 /// enters another scope and retains no pointer into the physical holding.
 pub fn[T] NativeHostBootstrap::observe_extent_work(

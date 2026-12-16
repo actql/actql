@@ -21,23 +21,6 @@ pub(all) struct NativeReadCleanupObservation {
 }
 
 ///|
-#borrow(domain, output)
-extern "C" fn read_cleanup_snapshot_ffi(
-  domain : PhysicalExtentDomain,
-  output : FixedArray[Int64],
-  count : Int32,
-) -> Int32 = "actql_bootstrap_read_cleanup_snapshot"
-
-///|
-extern "C" fn cleanup_observation_control_clear_ffi() -> Int32 = "actql_bootstrap_control_scope_clear"
-
-///|
-#borrow(domain)
-extern "C" fn cleanup_observation_thread_ffi(
-  domain : PhysicalExtentDomain,
-) -> Int32 = "actql_bootstrap_read_cleanup_thread_current"
-
-///|
 /// The trusted caller covers this fixed output/copy in its existing initial
 /// control before use. No child scope is entered to produce the observation.
 /// Original identity remains required after normal currentness has stopped.
@@ -54,7 +37,7 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_cleanup(
   if !domain.read_attempted || domain.read_retired {
     return Err(Bootstrap(Unavailable))
   }
-  if cleanup_observation_control_clear_ffi() != 1 {
+  if command_backing_control_scope_clear_ffi(self.supplier.physical_port) != 1 {
     return Err(Bootstrap(ReadersPending))
   }
   let thread = cleanup_observation_thread_ffi(domain.physical)

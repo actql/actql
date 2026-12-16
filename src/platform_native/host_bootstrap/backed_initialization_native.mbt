@@ -84,7 +84,7 @@ fn[T, C, I] NativeHostBootstrap::initialize_backed_preparation_selected(
   if budget.bootstrap_retained <= 0L || budget.bootstrap_execution <= 0L {
     return Err(Inventory(@resources.InvalidBootstrap))
   }
-  if initialization_control_scope_clear_ffi() != 1 {
+  if command_backing_control_scope_clear_ffi(self.supplier.physical_port) != 1 {
     return Err(Domain(Bootstrap(ReadersPending)))
   }
   let state : NativeBackedInitialization[T, C, I] = {
@@ -382,7 +382,7 @@ fn[T, C, I] NativeHostBootstrap::close_backed_preparation_original(
     }
   }
   if !state.physical_retired {
-    if initialization_control_scope_clear_ffi() != 1 {
+    if command_backing_control_scope_clear_ffi(self.supplier.physical_port) != 1 {
       return Err(Domain(Bootstrap(ReadersPending)))
     }
     if state.started && state.frame is Some(frame) {
@@ -471,6 +471,3 @@ fn[T, C, I] NativeHostBootstrap::close_backed_preparation_original(
   state.closed = true
   Ok(())
 }
-
-///|
-extern "C" fn initialization_control_scope_clear_ffi() -> Int32 = "actql_bootstrap_control_scope_clear"

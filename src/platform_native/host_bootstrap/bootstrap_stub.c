@@ -19,6 +19,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include "component_domain_minimum.h"
+#include "command_backing_abi.h"
 #if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
 #include "command_scope.inc"
 #elif defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER)
@@ -87,7 +88,7 @@ _Static_assert(sizeof(stock_files) + sizeof(stock_file_entry) <= ACTQL_BUNDLE_ST
 #include "read_lifetime.inc"
 #endif
 
-typedef struct {
+struct actql_bootstrap_backing {
     actql_owned_capacity *lease;
 #if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
     actql_owned_capacity command_backing;
@@ -99,9 +100,9 @@ typedef struct {
     bool control_attempted, control_user;
     size_t control_active;
 #endif
-} actql_bootstrap_backing;
+};
 
-typedef struct {
+struct actql_bootstrap_extent {
     actql_bootstrap_backing *owner;
     void *address;
 #if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
@@ -112,7 +113,7 @@ typedef struct {
 #if defined(ACTQL_WORKING_ORIGIN_FIXTURE)
     bool working_selected;
 #endif
-} actql_bootstrap_extent;
+};
 
 static void keep_physical_custody(void *record) {
     /* A finalizer is not evidence of native retirement. */
@@ -433,12 +434,12 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_leave_scope(actql_bootstrap_backing *
 
 /* One same-provider physical loan, retained by the original Native/Core carrier.
  * This fixed record belongs to the existing control envelope, not child bytes. */
-typedef struct {
+struct actql_bootstrap_region {
     actql_bootstrap_backing *owner;
     actql_bootstrap_extent *extent;
     actql_owned_extent_loan loan;
     int status;
-} actql_bootstrap_region;
+};
 
 static void *lend_region(
     actql_bootstrap_backing *owner, actql_bootstrap_extent *extent,
@@ -510,11 +511,11 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_return_region(
 }
 
 /* Bounded immutable DATA capture, never an owning pointer or child grant. */
-typedef struct {
+struct actql_bootstrap_projection {
     actql_owned_extent_reference extent;
     int64_t allocation_offset;
     int status;
-} actql_bootstrap_projection;
+};
 
 MOONBIT_FFI_EXPORT void *actql_bootstrap_project_region(
     actql_bootstrap_backing *owner, actql_bootstrap_extent *extent,
@@ -572,11 +573,11 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t actql_bootstrap_projection_recipe(
     return bytes;
 }
 
-typedef struct {
+struct actql_bootstrap_view {
     actql_bootstrap_region *loan;
     actql_owned_extent_view view;
     int status;
-} actql_bootstrap_view;
+};
 
 MOONBIT_FFI_EXPORT void *actql_bootstrap_map_region(
     actql_bootstrap_backing *owner, actql_bootstrap_extent *extent,
@@ -662,7 +663,7 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_region_view(
 
 /* The same external record retains the original interior slot across failure.
  * Its lifetime belongs to the initial declared control envelope, not new bytes. */
-typedef struct {
+struct actql_bootstrap_domain {
     actql_bootstrap_view *view;
     actql_owned_capacity *lease;
 #if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
@@ -681,7 +682,7 @@ typedef struct {
     bool read_user;
     bool read_prepare_scope;
 #endif
-} actql_bootstrap_domain;
+};
 
 #include "process_region.h"
 #include "live_channel.h"

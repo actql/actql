@@ -8,17 +8,19 @@ import {
 }
 
 // Values
-pub fn command_backing_control_necessary_bytes(Int64) -> Int64?
+pub fn command_backing_control_necessary_bytes(Int64, physical_port? : CommandBackingPort) -> Int64?
 
-pub fn execution_domain_necessary_bytes(Int64, Int64) -> Int64
+pub fn execution_domain_necessary_bytes(Int64, Int64, physical_port? : CommandBackingPort) -> Int64
 
 pub fn native_managed_value_layout() -> (Int64, Int64, Int64, Int64, Int64)
 
-pub fn[T] prepare_installed_arena_supplier(T, String, Bytes, Int64, Int64, @physical_resources.LedgerLimits, Int64, journal_shared_wal_bytes? : Int64) -> Result[NativeInstalledArenaSupplier[T], NativeBootstrapIssue]
+pub fn[T] prepare_installed_arena_supplier(T, String, Bytes, Int64, Int64, @physical_resources.LedgerLimits, Int64, journal_shared_wal_bytes? : Int64, physical_port? : CommandBackingPort) -> Result[NativeInstalledArenaSupplier[T], NativeBootstrapIssue]
 
 // Errors
 
 // Types and methods
+type CommandBackingPort
+
 pub(all) enum NativeBackedDomainAcquisition[T, C] {
   DomainReady(NativeBackedExecutionDomain[T, C])
   DomainPending(NativeBackedExecutionDomain[T, C], NativeBackedExecutionIssue)

@@ -24,54 +24,6 @@ priv struct NativeRootControl[T] {
 }
 
 ///|
-#borrow(backing)
-extern "C" fn root_control_quote_ffi(
-  backing : Backing,
-  maximum_request : Int64,
-  objects : Int64,
-  include_context : Int32,
-) -> Int64 = "actql_bootstrap_root_control_quote"
-
-///|
-#borrow(backing)
-extern "C" fn root_control_available_ffi(
-  backing : Backing,
-  bytes : Int64,
-) -> Int32 = "actql_bootstrap_root_control_available"
-
-///|
-#borrow(backing)
-extern "C" fn prepare_root_control_ffi(
-  backing : Backing,
-  maximum_request : Int64,
-  requests : Int64,
-) -> Int32 = "actql_bootstrap_prepare_root_control"
-
-///|
-#borrow(backing)
-extern "C" fn extend_root_control_ffi(
-  backing : Backing,
-  maximum_request : Int64,
-  requests : Int64,
-) -> Int32 = "actql_bootstrap_extend_root_control"
-
-///|
-#borrow(backing)
-extern "C" fn enter_root_control_ffi(backing : Backing) -> Int32 = "actql_bootstrap_enter_root_control"
-
-///|
-#borrow(backing)
-extern "C" fn leave_root_control_ffi(backing : Backing) -> Int32 = "actql_bootstrap_leave_root_control"
-
-///|
-#borrow(backing)
-extern "C" fn close_root_control_ffi(backing : Backing) -> Int32 = "actql_bootstrap_close_root_control"
-
-///|
-#borrow(backing)
-extern "C" fn root_control_basis_maximum_ffi(backing : Backing) -> Int64 = "actql_bootstrap_root_control_basis_maximum"
-
-///|
 /// Prepare fixed bookkeeping before selecting a payload from the same Host.
 /// Scope identity/current is checked by the existing Owner. No caller numeric
 /// quotation can substitute for the original ABI/provider or fund a new Root.
@@ -391,24 +343,6 @@ fn[T] NativeHostBootstrap::close_root_control(
   }
   Ok(())
 }
-
-///|
-#borrow(backing, domain)
-extern "C" fn request_control_scope_ffi(
-  backing : Backing,
-  domain : PhysicalExtentDomain,
-) -> Int32 = "actql_bootstrap_request_control_scope"
-
-///|
-#borrow(backing)
-extern "C" fn root_control_generation_ffi(backing : Backing) -> Int64 = "actql_bootstrap_root_control_generation"
-
-///|
-#borrow(backing)
-extern "C" fn finish_root_control_cohort_ffi(
-  backing : Backing,
-  generation : Int64,
-) -> Int64 = "actql_bootstrap_finish_root_control_cohort"
 
 ///|
 // Finish this actual cohort after its callers leave. Existing escaped aliases

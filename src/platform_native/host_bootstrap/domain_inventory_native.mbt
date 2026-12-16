@@ -12,14 +12,6 @@ pub(all) struct NativeDomainInventory {
 }
 
 ///|
-#borrow(domain, output)
-extern "C" fn domain_inventory_ffi(
-  domain : PhysicalExtentDomain,
-  output : FixedArray[Int64],
-  count : Int32,
-) -> Int32 = "actql_bootstrap_domain_inventory"
-
-///|
 /// Observe this original without entering or replacing its physical scope.
 /// The caller covers the fixed output and returned scalar DATA in its existing
 /// allowance. This observes occupancy, not cumulative extent allocation work.

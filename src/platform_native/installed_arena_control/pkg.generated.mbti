@@ -139,7 +139,7 @@ pub fn prepare_installed_arena_domain_reply(InstalledArenaHost, InstalledArenaBa
 
 pub fn prepare_installed_arena_from_primitives(String, Bytes, Int64, Int64, Int, Int, Int, Int64, Int64, Int64, Int64) -> Result[InstalledArenaHost, @host_bootstrap.NativeBootstrapIssue]
 
-pub fn prepare_installed_arena_host(String, Bytes, Int64, Int64, @physical_resources.LedgerLimits, Int64, journal_shared_wal_bytes? : Int64) -> Result[InstalledArenaHost, @host_bootstrap.NativeBootstrapIssue]
+pub fn prepare_installed_arena_host(String, Bytes, Int64, Int64, @physical_resources.LedgerLimits, Int64, journal_shared_wal_bytes? : Int64, physical_port? : @host_bootstrap.CommandBackingPort) -> Result[InstalledArenaHost, @host_bootstrap.NativeBootstrapIssue]
 
 pub fn prepare_installed_arena_initial_domain_reply(InstalledArenaHost, InstalledArenaBackingBorrow, Int, Int, Int, Int, Int64) -> InstalledArenaDomainReply
 

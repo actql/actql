@@ -1,92 +1,29 @@
 ///|
-priv type Backing
-
-///|
-priv type Extent
-
-///|
-extern "C" fn command_backing_control_necessary_bytes_ffi(
-  bytes : Int64,
-) -> Int64 = "actql_bootstrap_command_backing_control_necessary_bytes"
+fn select_command_backing_port(
+  provided : CommandBackingPort?,
+) -> CommandBackingPort? {
+  match provided {
+    Some(_) => provided
+    None => default_command_backing_port()
+  }
+}
 
 ///|
 /// Read-only selected provider layout; neither backing nor shared capacity.
-pub fn command_backing_control_necessary_bytes(bytes : Int64) -> Int64? {
-  let control = command_backing_control_necessary_bytes_ffi(bytes)
+pub fn command_backing_control_necessary_bytes(
+  bytes : Int64,
+  physical_port? : CommandBackingPort,
+) -> Int64? {
+  guard select_command_backing_port(physical_port) is Some(port) else {
+    return None
+  }
+  let control = command_backing_control_necessary_bytes_ffi(port, bytes)
   if control > 0L {
     Some(control)
   } else {
     None
   }
 }
-
-///|
-#borrow(recipe)
-extern "C" fn acquire_ffi(
-  bytes : Int64,
-  generation : Int64,
-  recipe : Bytes,
-) -> Backing = "actql_bootstrap_acquire"
-
-///|
-#borrow(recipe)
-extern "C" fn acquire_fd_ffi(
-  fd : Int32,
-  bytes : Int64,
-  generation : Int64,
-  recipe : Bytes,
-) -> Backing = "actql_bootstrap_acquire_fd"
-
-///|
-#borrow(backing)
-extern "C" fn status_ffi(backing : Backing) -> Int32 = "actql_bootstrap_status"
-
-///|
-#borrow(backing)
-extern "C" fn control_bytes_ffi(backing : Backing) -> Int64 = "actql_bootstrap_control_bytes"
-
-///|
-#borrow(backing)
-extern "C" fn rounded_bytes_ffi(backing : Backing, bytes : Int64) -> Int64 = "actql_bootstrap_rounded_bytes"
-
-///|
-#borrow(backing, recipe)
-extern "C" fn claim_ffi(
-  backing : Backing,
-  generation : Int64,
-  recipe : Bytes,
-) -> Int32 = "actql_bootstrap_claim"
-
-///|
-#borrow(backing)
-extern "C" fn allocate_ffi(backing : Backing, bytes : Int64) -> Extent = "actql_bootstrap_allocate"
-
-///|
-#borrow(backing)
-extern "C" fn allocate_in_process_domain_ffi(
-  backing : Backing,
-  bytes : Int64,
-) -> Extent = "actql_bootstrap_allocate_in_process_domain"
-
-///|
-#borrow(extent)
-extern "C" fn extent_status_ffi(extent : Extent) -> Int32 = "actql_bootstrap_extent_status"
-
-///|
-#borrow(backing, extent)
-extern "C" fn retire_ffi(backing : Backing, extent : Extent) -> Int32 = "actql_bootstrap_retire"
-
-///|
-#borrow(backing)
-extern "C" fn close_ffi(backing : Backing) -> Int32 = "actql_bootstrap_close"
-
-///|
-#borrow(backing)
-extern "C" fn enter_scope_ffi(backing : Backing) -> Int32 = "actql_bootstrap_enter_scope"
-
-///|
-#borrow(backing)
-extern "C" fn leave_scope_ffi(backing : Backing) -> Int32 = "actql_bootstrap_leave_scope"
 
 ///|
 #derive(Eq, Debug)
@@ -108,6 +45,7 @@ struct NativeInstalledArenaSupplier[T] {
   original : T
   source : String
   recipe : Bytes
+  physical_port : CommandBackingPort
   generation : Int64
   bytes : Int64
   limits : @resources.LedgerLimits
@@ -129,6 +67,7 @@ pub fn[T] prepare_installed_arena_supplier(
   limits : @resources.LedgerLimits,
   control_envelope_bytes : Int64,
   journal_shared_wal_bytes~ : Int64 = 0L,
+  physical_port? : CommandBackingPort,
 ) -> Result[NativeInstalledArenaSupplier[T], NativeBootstrapIssue] {
   if source.length() != 40 ||
     recipe.length() != 32 ||
@@ -142,8 +81,12 @@ pub fn[T] prepare_installed_arena_supplier(
     control_envelope_bytes <= 0L {
     return Err(Unavailable)
   }
+  guard select_command_backing_port(physical_port) is Some(physical_port) else {
+    return Err(Unavailable)
+  }
   Ok({
     original,
+    physical_port,
     source,
     recipe,
     generation,
@@ -247,8 +190,16 @@ fn[T] NativeInstalledArenaSupplier::acquire_original(
     Ok(value) => value
   }
   let backing = match fd {
-    None => acquire_ffi(self.bytes, self.generation, self.recipe)
-    Some(fd) => acquire_fd_ffi(fd, self.bytes, self.generation, self.recipe)
+    None =>
+      acquire_ffi(self.physical_port, self.bytes, self.generation, self.recipe)
+    Some(fd) =>
+      acquire_fd_ffi(
+        self.physical_port,
+        fd,
+        self.bytes,
+        self.generation,
+        self.recipe,
+      )
   }
   let host : NativeHostBootstrap[T] = {
     supplier: self,
