@@ -77,6 +77,7 @@ pub(all) enum ClientSavedResultReadIssue[Cause] {
 /// Resume the original terminal write or its lookup.
 pub struct ClientSavedResultTerminalCleanup[Value, Cause] {
   retry : async () -> Result[Value, ClientSavedResultReadIssue[Cause]]
+  pending : () -> Bool
 }
 
 ///|
@@ -87,12 +88,15 @@ pub async fn[Value, Cause] ClientSavedResultTerminalCleanup::retry_write(
 }
 
 ///|
-/// Return the retained terminal work to its original owner. A conflicting
-/// successor retires this attempt without acknowledging its completion.
+/// Return the retained terminal work to its original owner. An attempt may
+/// have no remaining work even though its last result was unknown.
 pub async fn[Value, Cause] ClientSavedResultTerminalCleanup::release(
   self : Self[Value, Cause],
 ) -> Bool {
-  self.retry_write() is (Ok(_) | Err(SavedResultOriginalMismatch))
+  if (self.pending)() {
+    self.retry_write() |> ignore
+  }
+  !(self.pending)()
 }
 
 ///|

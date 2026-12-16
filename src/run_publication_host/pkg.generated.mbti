@@ -9057,6 +9057,7 @@ pub(all) struct ClientSavedResultSink[Cause] {
 
 pub struct ClientSavedResultTerminalCleanup[Value, Cause] {
   retry : async () -> Result[Value, ClientSavedResultReadIssue[Cause]]
+  pending : () -> Bool
 }
 pub async fn[Value, Cause] ClientSavedResultTerminalCleanup::release(Self[Value, Cause]) -> Bool
 pub async fn[Value, Cause] ClientSavedResultTerminalCleanup::retry_write(Self[Value, Cause]) -> Result[Value, ClientSavedResultReadIssue[Cause]]

@@ -37,7 +37,7 @@ pub async fn[Cause] finish_client_saved_result_read(
       Err(SavedResultCompletionUnrecorded(primary, _, original)) =>
         match original.retry_write() {
           Ok(value) => Ok(value)
-          Err(SavedResultOriginalMismatch as conflict) => Err(conflict)
+          Err(issue) if !(original.pending)() => Err(issue)
           Err(issue) =>
             Err(SavedResultCompletionUnrecorded(primary, Some(issue), original))
         }
@@ -50,10 +50,14 @@ pub async fn[Cause] finish_client_saved_result_read(
       ) =>
         match original.retry_write() {
           Ok(_) => Err(primary)
-          Err(SavedResultOriginalMismatch as conflict) =>
-            Err(SavedResultFailureUnrecorded(primary, conflict, None))
-          Err(issue) =>
-            Err(SavedResultFailureUnrecorded(primary, issue, Some(original)))
+          Err(issue) => {
+            let cleanup = if (original.pending)() {
+              Some(original)
+            } else {
+              None
+            }
+            Err(SavedResultFailureUnrecorded(primary, issue, cleanup))
+          }
         }
       reply => reply
     }
@@ -439,7 +443,7 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
       let (start, mark, _) = delivery
       let (receipt, record, digest) = prepared
       let plan = saved_result_terminal_plan(start, record, Some(receipt))
-      let (phase, write) = bind_saved_result_terminal_write(
+      let (pending, write) = bind_saved_result_terminal_write(
         journal,
         request.attempt_id,
         start.evidence,
@@ -461,8 +465,8 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
         })
       }
       match retry() {
-        Err(issue) if !(phase.val is SavedResultTerminalReturned(_)) =>
-          Err(SavedResultCompletionUnrecorded(issue, None, { retry, }))
+        Err(issue) if pending() =>
+          Err(SavedResultCompletionUnrecorded(issue, None, { retry, pending, }))
         result => result
       }
     },
@@ -514,7 +518,7 @@ fn[Mark, Evidence, Attempt, Cause] bind_saved_result_terminal_write(
   mark : Mark?,
   plan : ClientJournalPhysicalWritePlan,
 ) -> (
-  Ref[SavedResultTerminalState[Attempt, Cause]],
+  () -> Bool,
   async () -> Result[
     @publication.ResultDeliveryCompletionOrigin,
     ClientSavedResultReadIssue[Cause],
@@ -558,7 +562,7 @@ fn[Mark, Evidence, Attempt, Cause] bind_saved_result_terminal_write(
       confirmed
     })
   }
-  (phase, write)
+  (() => !(phase.val is SavedResultTerminalReturned(_)), write)
 }
 
 ///|
@@ -570,7 +574,7 @@ async fn[Mark, Evidence, Attempt, Cause] record_saved_result_failure(
   record : @publication.PublicationContract,
   primary : ClientSavedResultReadIssue[Cause],
 ) -> ClientSavedResultReadIssue[Cause] {
-  let (phase, write) = bind_saved_result_terminal_write(
+  let (pending, write) = bind_saved_result_terminal_write(
     journal,
     attempt_id,
     start.evidence,
@@ -583,11 +587,7 @@ async fn[Mark, Evidence, Attempt, Cause] record_saved_result_failure(
   match retry() {
     Ok(_) => primary
     Err(issue) => {
-      let cleanup = if phase.val is SavedResultTerminalReturned(_) {
-        None
-      } else {
-        Some({ retry, })
-      }
+      let cleanup = if pending() { Some({ retry, pending, }) } else { None }
       SavedResultFailureUnrecorded(primary, issue, cleanup)
     }
   }
