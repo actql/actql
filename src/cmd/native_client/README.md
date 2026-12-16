@@ -459,7 +459,7 @@ read. A successful `adopt` or `connect` cannot certify publication readiness.
 
 Build with the pinned MoonBit toolchain using `moon build --target native
 --release src/cmd/native_client`. The resulting binary is
-`_build/native/release/build/cmd/native_client/native_client.exe`. Supply an
+`_build/native/release/build/actql/actql/cmd/native_client/native_client.exe`. Supply an
 HTTPS endpoint, CA, client certificate and key, the installed libcurl library,
 and a bearer token file. The token stays out of command-line arguments.
 

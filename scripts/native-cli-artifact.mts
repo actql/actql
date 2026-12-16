@@ -111,8 +111,8 @@ export async function buildNativeCliArtifact(destination: string, {verbose = fal
   const buildArgs = ['build', ...(verbose ? ['--verbose'] : []),
     '--target', 'native', '--release', '-j', '1', 'src/cmd/native_client'];
   let buildCommand = 'moon', selectedBuildArgs = buildArgs, buildEnvironment = process.env, versionCompiler: VersionCompiler | undefined;
-  let built = join(repository, '_build/native/release/build/cmd/native_client/native_client.exe');
-  let c = join(repository, '_build/native/release/build/cmd/native_client/native_client.c');
+  let built = join(repository, '_build/native/release/build/actql/actql/cmd/native_client/native_client.exe');
+  let c = join(repository, '_build/native/release/build/actql/actql/cmd/native_client/native_client.c');
   let scopedReceipt = completed?.receipt;
   if (selectedVersion !== undefined && localMetadata === undefined) {
     await mkdir(destination);
@@ -121,8 +121,8 @@ export async function buildNativeCliArtifact(destination: string, {verbose = fal
     // silently reused when only the explicitly selected package version changes.
     const emission = join(destination, 'native-build');
     selectedBuildArgs = [...buildArgs.slice(0, -1), '--target-dir', emission, buildArgs.at(-1)!];
-    built = join(emission, 'native/release/build/cmd/native_client/native_client.exe');
-    c = join(emission, 'native/release/build/cmd/native_client/native_client.c');
+    built = join(emission, 'native/release/build/actql/actql/cmd/native_client/native_client.exe');
+    c = join(emission, 'native/release/build/actql/actql/cmd/native_client/native_client.c');
     buildEnvironment = {...process.env, PATH: `${versionCompiler.directory}${delimiter}${process.env.PATH ?? ''}`};
   }
   if (localMetadata !== undefined) {
@@ -136,8 +136,8 @@ export async function buildNativeCliArtifact(destination: string, {verbose = fal
       ...nativeLocalCompilerArguments(platform, {clang, sdk}), '--destination', join(destination, 'native-producer'),
       '--seconds', String(budget.seconds), '--entry', 'src/cmd/native_client',
       ...(selectedVersion === undefined ? [] : ['--package-version', selectedVersion])];
-    built = join(destination, 'native-producer/emission/native/release/build/cmd/native_client/native_client.exe');
-    c = join(destination, 'native-producer/emission/native/release/build/cmd/native_client/native_client.c');
+    built = join(destination, 'native-producer/emission/native/release/build/actql/actql/cmd/native_client/native_client.exe');
+    c = join(destination, 'native-producer/emission/native/release/build/actql/actql/cmd/native_client/native_client.c');
   }
   if (completed) {
     [buildCommand, ...selectedBuildArgs] = completed.generation;

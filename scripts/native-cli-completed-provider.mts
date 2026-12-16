@@ -148,7 +148,7 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
     assert(isAbsolute(input.path) && !paths.has(input.path)); paths.set(input.path, input);
     await observedFile(input.path, input);
   }
-  for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'),
+  for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'), join(repository, 'moon.work'),
     join(repository, 'scripts/produce-native-remote-scoped-runtime.py'),
     join(repository, 'scripts/native-command-runtime.json'),
     join(repository, 'src/platform_native/host_bootstrap/read_lifetime.h'),
@@ -196,7 +196,7 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
     assert.equal(control.permission, false);
     assert.equal(control.physicalAcquired, false);
   }
-  const build = join(provider, 'emission/native/release/build/cmd/native_client');
+  const build = join(provider, 'emission/native/release/build/actql/actql/cmd/native_client');
   const binary = join(build, 'native_client.exe'), generatedC = join(build, 'native_client.c');
   await observedFile(binary, receipt.executable, 64 * 1024 * 1024);
   await observedFile(generatedC, receipt.generated_c);

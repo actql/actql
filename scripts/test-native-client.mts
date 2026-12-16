@@ -278,7 +278,7 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
   }
 });
 const builtExecutable = process.env.ACTQL_TEST_NATIVE_CLIENT_BINARY ?? new URL(
-  '../_build/native/release/build/cmd/native_client/native_client.exe',
+  '../_build/native/release/build/actql/actql/cmd/native_client/native_client.exe',
   import.meta.url).pathname;
 const executable = join(root, 'actql-native-client');
 await copyFile(builtExecutable, executable);

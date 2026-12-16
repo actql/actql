@@ -38,8 +38,8 @@ function fixture(t: TestContext) {
   const source='a'.repeat(40),target='darwin-arm64',selected={source,target,clang,sdk,moon_home:root};
   const command=join(root,'native_runtime_bundle'),components=join(root,'components');
   mkdirSync(command);mkdirSync(components);
-  const executable=join(command,'emission/native/release/build/cmd/native_runtime_bundle/native_runtime_bundle.exe');
-  mkdirSync(join(command,'emission/native/release/build/cmd/native_runtime_bundle'),{recursive:true});
+  const executable=join(command,'emission/native/release/build/actql/actql/cmd/native_runtime_bundle/native_runtime_bundle.exe');
+  mkdirSync(join(command,'emission/native/release/build/actql/actql/cmd/native_runtime_bundle'),{recursive:true});
   writeFileSync(executable,'Source-only command bytes');
   writeFileSync(join(command,'inputs.json'),JSON.stringify([descriptor(header),descriptor(clang)]));
   writeFileSync(join(command,'build.json'),JSON.stringify({source,target,entry:'src/cmd/native_runtime_bundle',
@@ -225,7 +225,7 @@ function compiledCommandFixture(t: TestContext,entry='native_runtime_bundle',pre
   put(join(context.sdk,'SDKSettings.json'),'exact original ABI');
   const directory=join(origin,'command');mkdirSync(directory);
   const generated=put(join(directory,'derived-read-source/original.h'),'exact original generated allocator header');
-  const executable=put(join(directory,`emission/native/release/build/cmd/${entry}/${entry}.exe`),
+  const executable=put(join(directory,`emission/native/release/build/actql/actql/cmd/${entry}/${entry}.exe`),
     'explicit inert compiled-command port, never executed');
   chmodSync(executable,0o700);
   const generatedC=put(executable.slice(0,-4)+'.c','explicit original generated C port');
@@ -326,7 +326,7 @@ test('compiled command export and adoption refuse incomplete execution foreign e
   assert.throws(()=>f.receive(input));assert.deepEqual(Object.keys(JSON.parse(readFileSync(input.path) as unknown as string)).includes('members'),true);
   const other=compiledCommandFixture(t),offered=other.publish();
   const body=JSON.parse(readFileSync(offered.path) as unknown as string) as CommandManifest,member=body.members.find(x=>x.original.path.endsWith('.exe'));
-  const path=join(other.received,member!.file);rmSync(path);symlinkSync(join(other.directory,'emission/native/release/build/cmd/native_runtime_bundle/native_runtime_bundle.exe'),path);
+  const path=join(other.received,member!.file);rmSync(path);symlinkSync(join(other.directory,'emission/native/release/build/actql/actql/cmd/native_runtime_bundle/native_runtime_bundle.exe'),path);
   assert.throws(()=>other.receive(offered));assert(!existsSync(other.destination));
 });
 

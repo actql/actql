@@ -16,7 +16,7 @@ const root = await mkdtemp(join(scratchRoot, 'native-https-server-'));
 const executable = process.env.ACTQL_NATIVE_HTTPS_SERVER_EXECUTABLE ??
   join(
     process.cwd(),
-    '_build/native/release/build/cmd/native_https_echo/' +
+    '_build/native/release/build/actql/actql/cmd/native_https_echo/' +
       'native_https_echo.exe',
   );
 

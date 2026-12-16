@@ -41,7 +41,7 @@ export async function measureDistributionArtifacts() {
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const build = join(repository, '_build');
 const repetitions = 5;
-const native = join(build, 'native/release/build/cmd/native_client',
+const native = join(build, 'native/release/build/actql/actql/cmd/native_client',
   'native_client.exe');
 if (!['darwin', 'linux'].includes(platform())) {
   throw new Error('Measurement requires macOS or GNU time on Linux');

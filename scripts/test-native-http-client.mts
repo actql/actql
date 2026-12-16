@@ -1798,7 +1798,7 @@ verification: try {
   ], {cwd: new URL('../', import.meta.url), stdio: 'inherit'});
   const credentialExecutable = join(
     nativeBuildRoot,
-    'native/debug/build/cmd/native_remote_credential/' +
+    'native/debug/build/actql/actql/cmd/native_remote_credential/' +
       'native_remote_credential.exe',
   );
   const credentialHelp = execFileSync(
@@ -1908,7 +1908,7 @@ verification: try {
   ], {cwd: new URL('../', import.meta.url), stdio: 'inherit'});
   const applicationExecutable = join(
     nativeBuildRoot,
-    'native/release/build/cmd/native_remote_application_site/' +
+    'native/release/build/actql/actql/cmd/native_remote_application_site/' +
       'native_remote_application_site.exe',
   );
   const repositoryRoot = new URL('../', import.meta.url).pathname;
@@ -2227,27 +2227,27 @@ verification: try {
   ], {cwd: repositoryRoot, stdio: 'inherit'});
   const transferReceiver = join(
     nativeBuildRoot,
-    'native/debug/build/cmd/native_remote_transfer_receive/' +
+    'native/debug/build/actql/actql/cmd/native_remote_transfer_receive/' +
       'native_remote_transfer_receive.exe',
   );
   const applicationInspector = join(
     nativeBuildRoot,
-    'native/debug/build/cmd/native_remote_application_inspect/' +
+    'native/debug/build/actql/actql/cmd/native_remote_application_inspect/' +
       'native_remote_application_inspect.exe',
   );
   const nativeDirectTransferSite = join(
     nativeBuildRoot,
-    'native/debug/build/cmd/native_direct_transfer_site/' +
+    'native/debug/build/actql/actql/cmd/native_direct_transfer_site/' +
       'native_direct_transfer_site.exe',
   );
   const nativeTransferStoreSite = join(
     nativeBuildRoot,
-    'native/debug/build/cmd/native_transfer_store_site/' +
+    'native/debug/build/actql/actql/cmd/native_transfer_store_site/' +
       'native_transfer_store_site.exe',
   );
   const nativeRemoteCoordinator = join(
     nativeBuildRoot,
-    'native/debug/build/cmd/native_remote_coordinator/' +
+    'native/debug/build/actql/actql/cmd/native_remote_coordinator/' +
       'native_remote_coordinator.exe',
   );
 

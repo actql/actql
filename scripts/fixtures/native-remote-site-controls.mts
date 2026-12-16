@@ -20,7 +20,7 @@ export async function testNativeRemoteSiteControls({
   ], {cwd: repository, stdio: 'inherit'});
   const executable = join(
     nativeBuildRoot,
-    'native/debug/build/cmd/native_remote_site/' +
+    'native/debug/build/actql/actql/cmd/native_remote_site/' +
       'native_remote_site.exe',
   );
   const journalPath = join(root, 'native-site-agent.sqlite3');

@@ -413,7 +413,7 @@ function fixture(t: TestContext, platform: string, entry = 'native_runtime_bundl
   symlinkSync(compiler,join(tool,'compiler-alias'));
   symlinkSync(sdk,join(tool,'SDK-alias'));
   const source='a'.repeat(40),destination=join(root,preparation?entry:'selected');
-  const executable=join(destination,`emission/native/release/build/cmd/${entry}/${entry}.exe`);
+  const executable=join(destination,`emission/native/release/build/actql/actql/cmd/${entry}/${entry}.exe`);
   const calls: ProducerCall[] = []; let originalFailure: Error | undefined, receiptEntry=entry;
   const execute=(command: string, args: readonly string[]) =>{
     calls.push([command,args]);
@@ -430,7 +430,7 @@ function fixture(t: TestContext, platform: string, entry = 'native_runtime_bundl
     if(platform==='darwin')assert.equal(args[args.indexOf('--sdk')+1],sdk);
     if(originalFailure)throw originalFailure;
     const bytes=Buffer.from('explicit Source-only artifact port; never executable');
-    mkdirSync(join(destination,'emission/native/release/build/cmd',entry),{recursive:true});
+    mkdirSync(join(destination,'emission/native/release/build/actql/actql/cmd',entry),{recursive:true});
     writeFileSync(executable,bytes,{mode:0o700});
     writeFileSync(join(destination,'build.json'),JSON.stringify({source,entry:'src/cmd/'+receiptEntry,
       target:platform==='darwin'?'darwin-arm64':'linux-x64',plan_only:false,moon_build_exit:0,providers:1,

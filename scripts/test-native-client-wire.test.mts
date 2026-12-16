@@ -114,7 +114,7 @@ const server = createServer({
     ? submissionAttempt(body, original) : original));
 });
 const builtExecutable = process.env.ACTQL_TEST_NATIVE_CLIENT_BINARY ?? new URL(
-  '../_build/native/release/build/cmd/native_client/native_client.exe',
+  '../_build/native/release/build/actql/actql/cmd/native_client/native_client.exe',
   import.meta.url).pathname;
 assert.ok(isAbsolute(builtExecutable), 'Native test binary path must be absolute');
 const executable = join(root, 'actql-native-client');

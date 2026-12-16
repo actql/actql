@@ -51,7 +51,7 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   };
   const recipePath = join(repository, 'scripts/native-command-runtime.json');
   const inputs = [];
-  for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'),
+  for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'), join(repository, 'moon.work'),
     join(repository, 'scripts/produce-native-remote-scoped-runtime.py'),
     join(repository, 'src/platform_native/host_bootstrap/read_lifetime.h'),
     join(moon, 'bin/moon'), join(moon, 'bin/moonc'), join(moon, 'installed.json')]) {
@@ -62,7 +62,7 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   inputs.push(await original(join(repository, 'src/platform_native/host_bootstrap/owned_capacity.h'), contents),
     await original(join(provider, 'component-include', 'owned_capacity.h'), contents));
   inputs.push(runtimeSource, runtimeHeader, runtimeLibrary, backtrace);
-  const build = join(provider, 'emission/native/release/build/cmd/native_client');
+  const build = join(provider, 'emission/native/release/build/actql/actql/cmd/native_client');
   const binary = await original(join(build, 'native_client.exe'), 'synthetic-not-a-binary');
   const generated = await original(join(build, 'native_client.c'), 'synthetic-generated-C');
   const runtimeObject = await original(join(build, 'runtime-utf.o'), 'synthetic-runtime-object');

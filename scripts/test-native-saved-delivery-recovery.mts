@@ -32,7 +32,7 @@ assert.equal(source, sourceSha);
 assert.equal(entry, 'src/cmd/native_client');
 assert.equal(moon_build_exit, 0);
 assert.equal(executable.sha256, binarySha256);
-assert.equal(executable.path, join(producer, 'emission/native/release/build/cmd/native_client/native_client.exe'));
+assert.equal(executable.path, join(producer, 'emission/native/release/build/actql/actql/cmd/native_client/native_client.exe'));
 assert.equal(localRuntimeHash(await readFile(executable.path)), binarySha256);
 admitInstalledLocalRuntime({root: artifact, metadata: localRuntime,
   expected: {sourceSha, platform, localRuntimeSha256: localRuntime.sha256}});

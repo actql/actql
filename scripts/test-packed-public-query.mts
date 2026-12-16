@@ -847,7 +847,7 @@ async function exerciseNativeGraphSource(sourceOnly = false) {
   } else {
     run('moon', ['build', '--target', 'native', '--release', 'src/cmd/native_client'],
       repository, environment, 900_000);
-    nativeClient = join(repository, '_build/native/release/build/cmd/native_client/native_client.exe');
+    nativeClient = join(repository, '_build/native/release/build/actql/actql/cmd/native_client/native_client.exe');
   }
   console.log(run(process.execPath,
     [join(repository, 'scripts/test-native-sga-public-source.mjs'),

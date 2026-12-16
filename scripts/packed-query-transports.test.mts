@@ -1356,7 +1356,7 @@ test('canonical Native Graph launcher selects the existing compile budget withou
     assert.deepEqual(calls[0][2], {cwd: original.repository, env: original.environment, timeout: 900_000});
     assert.equal(calls[1][0], process.execPath);
     assert.deepEqual(calls[1][1], [join(original.repository, 'scripts/test-native-sga-public-source.mjs'),
-      original.root, join(original.repository, '_build/native/release/build/cmd/native_client/native_client.exe'),
+      original.root, join(original.repository, '_build/native/release/build/actql/actql/cmd/native_client/native_client.exe'),
       original.directory, ...(sourceOnly ? ['--authored-source-only'] : [])]);
     assert.deepEqual(calls[1][2], {cwd: original.root, env: original.runtimeEnvironment, timeout: 240_000});
   }

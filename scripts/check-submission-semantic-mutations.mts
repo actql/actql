@@ -28,7 +28,7 @@ const original = readFileSync(path, 'utf8');
 if (original.split(from).length !== 2) throw new Error('SemanticMutationAnchorNotUnique');
 // Debug retains the same generated Native predicates without three expensive
 // optimizer passes. Release received-response acceptance remains separate.
-const binary = fileURLToPath(new URL('../_build/native/debug/build/cmd/native_client/native_client.exe', import.meta.url));
+const binary = fileURLToPath(new URL('../_build/native/debug/build/actql/actql/cmd/native_client/native_client.exe', import.meta.url));
 const run = () => {
   const escaped = expected.map(value => value.name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'));
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', execute, '--',

@@ -344,7 +344,7 @@ export function preparedNativeCommand(root: string,entry: string,selected: Selec
   assert.equal(body.source,selected.source);assert.equal(body.target,selected.target);
   assert.equal(body.entry,'src/cmd/'+entry);assert.equal(body.plan_only,false);
   assert.equal(body.moon_build_exit,0);assert.equal(body.providers,1);
-  assert.equal(body.executable.path,join(directory,'emission/native/release/build/cmd',entry,entry+'.exe'));
+  assert.equal(body.executable.path,join(directory,'emission/native/release/build/actql/actql/cmd',entry,entry+'.exe'));
   inventory(json<Inventory>(join(directory,'inputs.json')));
   verifyOriginal(body.executable);
   return directory;
@@ -431,7 +431,7 @@ function commandBody(body: CommandBuild,entry: string,selected: Selection,direct
   assert.equal(body.installed_supplier,false);assert.equal(body.normal_profile,null);
   assert.equal(body.runtime_cases,0);assert.equal(body.public_e2e,0);
   for(const key of ['commands_completed','completed_c_steps'] as const)assert(Number.isSafeInteger(body[key])&&body[key]>0);
-  assert.equal(body.executable.path,join(directory,'emission/native/release/build/cmd',entry,entry+'.exe'));
+  assert.equal(body.executable.path,join(directory,'emission/native/release/build/actql/actql/cmd',entry,entry+'.exe'));
   assert.equal(body.generated_c.path,body.executable.path.slice(0,-4)+'.c');
 }
 function checkedCommandFiles(body: CommandBuild,inputs: readonly Original[],commands: readonly unknown[],

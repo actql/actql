@@ -46,7 +46,7 @@ class RemoteScopedComposition(unittest.TestCase):
         self.sdk = Path('/selected/sdk')
         self.source = 'a' * 40
         self.header = Path('/owned/resident-initial-control.h')
-        self.core = self.emission / 'native/release/build/cmd/native_remote_resident_site/native_remote_resident_site.c'
+        self.core = self.emission / 'native/release/build/actql/actql/cmd/native_remote_resident_site/native_remote_resident_site.c'
         self.exe = self.core.with_suffix('.exe')
         self.commands = [
             ['moonc', 'build-package', '-target', 'native', '-pkg',

@@ -96,7 +96,7 @@ function prepareNativeCommand(repository: string, destination: string, entry: st
   assert.equal(receipt.source, source);assert.equal(receipt.entry, entryPath);
   assert.equal(receipt.target, target);assert.equal(receipt.plan_only, false);
   assert.equal(receipt.moon_build_exit, 0);assert.equal(receipt.providers, 1);
-  const binary = join(destination, 'emission/native/release/build/cmd', entry, entry + '.exe');
+  const binary = join(destination, 'emission/native/release/build/actql/actql/cmd', entry, entry + '.exe');
   assert.equal(receipt.executable.path, binary);
   const original = lstatSync(binary);assert(original.isFile() && !original.isSymbolicLink() && (original.mode & 0o111) !== 0);
   const bytes = readFileSync(binary);

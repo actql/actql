@@ -316,7 +316,7 @@ def local_initial_entry_arguments(parts: list[str], moon_home: Path,
                                   emission: Path, *, split_core: bool = False) -> list[str]:
     """Validate selected link members without imposing initializer order."""
     runtime = str(moon_home / 'lib/libmoonbitrun.o')
-    directory = emission / 'native/release/build/cmd/native_client'
+    directory = emission / 'native/release/build/actql/actql/cmd/native_client'
     archive_name = r'libnative_client\.a' if split_core else r'libnative_client-[0-9a-f]{16}\.a'
     archives = [p for p in parts if Path(p).parent == directory
                 and re.fullmatch(archive_name, Path(p).name)]
@@ -382,7 +382,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
     if target == 'linux-x64' and entry == LOCAL_ENTRY and not valid_resident_pin:
         raise ValueError('Exact Local CLI source and owned stock-File control header required')
     build_directory = emission / 'native/release/build'
-    core = build_directory / entry_package / (Path(entry_package).name + '.c')
+    core = build_directory / 'actql/actql' / entry_package / (Path(entry_package).name + '.c')
     core_object = core.parent / '__moonbit_link_core__' / core.with_suffix('.o').name
     executable = core.with_suffix('.exe')
     runtime_archive = build_directory / 'libruntime.a'
@@ -788,7 +788,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     # stand in for the separately installed compiler/runtime/Core inputs.
     packages = [c[c.index('-pkg') + 1].removeprefix('actql/actql/')
                 for c in commands if c[0] == str(moon_home / 'bin/moonc') and c[1] == 'build-package']
-    paths = {ROOT / 'toolchain.json', ROOT / 'moon.mod', Path(__file__), STOCK_RUNTIME_RECIPE, clang,
+    paths = {ROOT / 'toolchain.json', ROOT / 'moon.mod', ROOT / 'moon.work', Path(__file__), STOCK_RUNTIME_RECIPE, clang,
              cc_driver, ar_driver, cc_plan, python,
              original_ar, moon_home / 'installed.json',
              moon_home / 'bin/moon', moon_home / 'bin/moonc',
@@ -862,7 +862,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         if len(completed) != len(c_steps) or any(step['exit'] != 0 for step in completed):
             raise ValueError('Not every selected C step has an actual successful receipt')
         receipt['commands_completed'] = len(commands)
-        executable = emission / 'native/release/build' / entry_package / (Path(entry_package).name + '.exe')
+        executable = emission / 'native/release/build/actql/actql' / entry_package / (Path(entry_package).name + '.exe')
         receipt['executable'] = original(executable)
         receipt['generated_c'] = original(executable.with_suffix('.c'))
     for item in inputs:
