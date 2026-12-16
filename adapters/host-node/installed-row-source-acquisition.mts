@@ -232,6 +232,7 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
     if (originalReader !== undefined) capacity.provider = originalReader.capacity;
     if (!owner.wholeInput && listingReportCapacity !== undefined &&
         moon.clientProgramRowSourceIsListing(acquisition)) {
+      if (owner.originalRead !== undefined) captureCapacity(owner);
       // Extra report/control backing is admitted by Core before page I/O and
       // retained through original capture/evidence/cleanup, not settled by
       // this JS caller when capture returns. Ordinary rows have no new field.
@@ -290,7 +291,7 @@ export function createInstalledRowSourceAcquisition({prepare, preparations, orig
       // read adds Resource custody only: it still needs the same Site grant
       // and current Account decision, never permission from its Run identity.
       const credentialRead = owner.originalRead === undefined ||
-        owner.managedRun !== undefined && originalReader !== undefined;
+        owner.managedRun !== undefined && (originalReader !== undefined || listingReportCapacity !== undefined);
       let grant = credentialRead && grantBeforeBegin ? issueGrant() : undefined;
       const readChildGrants = new Map<string, Grant | ScopedGrant>(), readChildUses = new Map<string, number>();
       const readChildOriginals = new WeakMap<object, true | ReadChildOccurrence>();

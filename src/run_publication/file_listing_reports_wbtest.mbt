@@ -301,3 +301,27 @@ test "listing report writer retains existing finite encoding bounds" {
     is Err(RunEvidenceEncoding),
   )
 }
+
+///|
+test "complete short listing reports exhaust the evidence node budget before 48 rows" {
+  let fields = listing_report_codec_fields("connector://gcs/dev/files#records")
+  let row = listing_report_codec_row(
+    Some("Application/PDF"),
+    Some("application/pdf"),
+  )
+  let rows = count => Array::makei(count, i => { ..row, row_ordinal: i, })
+  for count in 0..<39 {
+    assert_true(
+      seal_completed_file_listing_observation(fields, count, rows(count))
+      is Ok(_),
+      msg="expected \{count} reports to fit",
+    )
+  }
+  for count in 39..<49 {
+    assert_true(
+      seal_completed_file_listing_observation(fields, count, rows(count))
+      is Err(RunEvidenceEncoding),
+      msg="expected \{count} reports to hit the encoding bound",
+    )
+  }
+}

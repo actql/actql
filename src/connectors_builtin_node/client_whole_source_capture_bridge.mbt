@@ -64,6 +64,7 @@ pub fn client_program_prepare_whole_source_capacity(
   max_page_depth : Int32,
   max_page_rows : Int32,
   max_pages : Int32,
+  listing_report : @execution.ExecutionCapacity?,
 ) -> Result[
   @client_local_host.ClientInstalledWholeSourceCapacity,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -79,7 +80,13 @@ pub fn client_program_prepare_whole_source_capacity(
     Err(issue) => return Err(issue)
   }
   @client_local_host.prepare_installed_whole_source_capacity(
-    prepared, original, declaration, contracts, limits, provider,
+    prepared,
+    original,
+    declaration,
+    contracts,
+    limits,
+    provider,
+    listing_report~,
   )
 }
 

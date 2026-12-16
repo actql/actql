@@ -1826,6 +1826,7 @@ pub fn client_program_prepare_whole_serialization_source_capacity(
   max_page_rows : Int32,
   max_pages : Int32,
   serialization : @publication_host.ClientSerializationPlanGraph,
+  listing_report : @execution.ExecutionCapacity?,
 ) -> Result[
   @client_local_host.ClientInstalledWholeSourceCapacity,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -1848,6 +1849,7 @@ pub fn client_program_prepare_whole_serialization_source_capacity(
     limits,
     provider,
     serialization=Some(serialization),
+    listing_report~,
   )
 }
 

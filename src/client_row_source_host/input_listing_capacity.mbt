@@ -48,7 +48,7 @@ fn row_input_phase_capacity(
       // Progress/page/selection/equality, quota, parser slots and alternatives.
       // Literal glob tokens/component String headers use actual pattern units.
       records: 32L + 2L * pattern,
-      record_references: 56L + pattern,
+      record_references: 57L + pattern,
       record_words: 59L + pattern,
       // One synchronous publication Request writer borrows a sorted field
       // reference array. Reserve it on THIS Source before its first callback,
@@ -174,6 +174,8 @@ fn grow_row_input_capacity(
   run : RowRun,
   acquisition : RowInputAcquisition,
   capacity : @execution.ExecutionCapacity,
+  report_rows~ : Int64 = 0L,
+  report_text~ : Int64 = 0L,
 ) -> Result[Unit, RowHostIssue] {
   guard run.physical is Some(physical) &&
     row_input_acquisition_capacity(acquisition, physical.provider_capacity)
@@ -198,6 +200,23 @@ fn grow_row_input_capacity(
     )
     is Some(execution) else {
     return Err(Physical(InvalidLimits))
+  }
+  let (retained, execution) = if run.input_progress is Some(progress) &&
+    progress.listing_report is Some(_) {
+    // Preflight counts the next received page before any report allocation.
+    // Later phases keep the measured prefix funded beside their workspace.
+    let text = Int64::max(progress.text, report_text)
+    let report = row_listing_report_inventory(
+      Int64::max(progress.rows, report_rows),
+      text,
+      Int64::min(text, acquisition.preparation.limits.page.max_bytes.to_int64()),
+    )
+    match row_listing_capacity_sum(retained, execution, 0L, report) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    (retained, execution)
   }
   let (old_r, old_e) = match
     @resources.reservation_capacity_amounts(
@@ -226,8 +245,17 @@ fn grow_row_input_listing_phase(
   read : RowSourceRead,
   acquisition : RowInputAcquisition,
   capacity : @execution.ExecutionCapacity,
+  report_rows~ : Int64 = 0L,
+  report_text~ : Int64 = 0L,
 ) -> Result[Unit, RowHostIssue] {
-  match grow_row_input_capacity(run, acquisition, capacity) {
+  match
+    grow_row_input_capacity(
+      run,
+      acquisition,
+      capacity,
+      report_rows~,
+      report_text~,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -324,7 +352,15 @@ fn prepare_row_input_listing_page(
     Some(value) => value
     None => return Err(Physical(InvalidLimits))
   }
-  match grow_row_input_listing_phase(run, read, acquisition, capacity) {
+  match
+    grow_row_input_listing_phase(
+      run,
+      read,
+      acquisition,
+      capacity,
+      report_rows=observations,
+      report_text=text_bytes,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }

@@ -37,6 +37,18 @@ fn row_read_listing_reports(read : RowSourceRead) -> RowListingReports? {
 }
 
 ///|
+fn row_run_listing_reports(run : RowRun) -> RowListingReports? {
+  match run.configuration {
+    DirectConfiguration(
+      { listing_rows: Some(ReportListingRows(_, reports)), .. },
+    ) => Some(reports)
+    InputConfiguration(_) =>
+      run.input_progress.bind(progress => progress.listing_report)
+    _ => None
+  }
+}
+
+///|
 // Validate every admitted report, even for excluded rows. Original cells are
 // never replaced in the duplicate Map. Only the checked input append receives
 // a separate seven-reference copy with its projected media cell.
@@ -91,6 +103,32 @@ fn finish_row_listing_reports(
   }
   reports.scan = Some(scan)
   Ok(())
+}
+
+///|
+fn row_run_transport_cleanup_confirmed(
+  run : RowRun,
+  physical : RowPhysical,
+) -> Bool {
+  match physical.cleanup_confirmed {
+    Some(confirm) => confirm()
+    None => physical.provider_capacity is None || !run.response_borrowed
+  }
+}
+
+///|
+fn advance_closed_row_listing_report_cleanup(
+  run : RowRun,
+  quantum : Int32,
+) -> Bool {
+  guard row_run_listing_reports(run) is Some(reports) && reports.rows is Some(_) else {
+    return true
+  }
+  guard run.physical is Some(physical) &&
+    row_run_transport_cleanup_confirmed(run, physical) else {
+    return false
+  }
+  reclaim_row_listing_reports(reports, quantum)
 }
 
 ///|

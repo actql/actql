@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {registerHooks, syncBuiltinESMExports} from 'node:module';
 import {userInfo} from 'node:os';
-import {createServer, type Server} from 'node:https';
+import https, {createServer, type RequestOptions, type Server} from 'node:https';
+import type {IncomingMessage} from 'node:http';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
 import {inspect} from 'node:util';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
-import {loadInstalledSource, installedSourceIdentity} from '../../../host-node/installed-source.mjs';
-import {createInstalledLoaderParent, installedFailureCode} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
+import {ledgerUsageSnapshot, ledgerUsageSnapshotHasPendingResources} from '../../../host-common/ledger-usage.mjs';
 import type {InventoryMember, LoadOptions} from '../../../host-node/installed-source-inventory.mjs';
 import {connect as connectRemote} from '../../../../packages/sdk/index.mjs';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
@@ -19,6 +19,37 @@ import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {gcsAcceptancePrograms} from '../../../../scripts/gcs-files-content-environment.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
+
+// Observe the exact Ledger lent to RowRun. The loader forwards the original
+// constructor and all its arguments and never supplies a replacement Ledger.
+const rowRunModule = new URL('../../../host-node/installed-row-run.mjs', import.meta.url).href;
+const ledgerObserverKey = 'actql.test.gcs-installed-listing-ledger';
+type Usage = ReturnType<typeof ledgerUsageSnapshot>;
+let observeListingUsage: ((usage: () => Usage) => void) | undefined;
+Object.assign(globalThis, {[Symbol.for(ledgerObserverKey)]: (usage: () => Usage) => observeListingUsage?.(usage)});
+const observedRowRunModule = 'data:text/javascript,' + encodeURIComponent(`
+  import {startInstalledRowRun as start} from ${JSON.stringify(rowRunModule)};
+  export * from ${JSON.stringify(rowRunModule)};
+  export function startInstalledRowRun(options) {
+    const owner = start(options);
+    if (options.ledger !== undefined) {
+      globalThis[Symbol.for(${JSON.stringify(ledgerObserverKey)})](
+        () => readUsage(options.moon.clientProgramMultiCapturedLedgerUsage(options.ledger)));
+    }
+    return owner;
+  }
+  import {ledgerUsageSnapshot as readUsage} from ${JSON.stringify(new URL('../../../host-common/ledger-usage.mjs', import.meta.url).href)};
+`);
+const hook = registerHooks({resolve(specifier, context, next) {
+  const resolved = next(specifier, context);
+  return resolved.url === rowRunModule && context.parentURL !== observedRowRunModule
+    ? {...resolved, url: observedRowRunModule, shortCircuit: true} : resolved;
+}});
+const {loadInstalledSource, installedSourceIdentity} = await import('../../../host-node/installed-source.mjs');
+const {createInstalledLoaderParent, installedFailureCode} =
+  await import('../../../host-node/fixtures/installed-loader-parent.fixture.mjs');
+const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('../../../host-node/embedded-local.mjs');
+hook.deregister();
 
 type LoaderParent = ReturnType<typeof createInstalledLoaderParent>;
 type LoaderRuntime = LoadOptions['moon'] & Parameters<typeof createInstalledLoaderParent>[0]['moon'];
@@ -56,7 +87,7 @@ function installationFailure(t: TestContext, error: unknown): never {
   throw error;
 }
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, {token, largeListing = false}: {token?: string; largeListing?: boolean} = {}) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'gcs-installed-', label: 'GCS standard Source installation fixture'});
   const siteProfilePath = join(scratch.path, 'site.json');
@@ -76,9 +107,10 @@ async function fixture(t: TestContext) {
   const profile = {version: 'actql-installed-gcs-source/0.1', connectorId: 'storage',
     project: 'fixture-project', bucket: 'actql-fixture', prefix: 'test/e\u0301/',
     mediaType: 'application/pdf', siteProfilePath, accountConfigurationWire,
-    limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4,
-      maxListingBytes: 32768, maxDurationMs: 10000, maxPathBytes: 1024,
-      maxPageBytes: 8192, maxPageItems: 9, maxRequestBytes: 4096, maxContentBytes: 4096}};
+    limits: {maxListingItems: largeListing ? 64 : 3, maxExaminedItems: largeListing ? 64 : 9,
+      maxPages: 4, maxAttempts: 4, maxListingBytes: largeListing ? 65536 : 32768,
+      maxDurationMs: 10000, maxPathBytes: 1024, maxPageBytes: largeListing ? 32768 : 8192,
+      maxPageItems: largeListing ? 32 : 9, maxRequestBytes: 4096, maxContentBytes: 4096}};
   const profilePath = join(scratch.path, 'source.json');
   const declared = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true}).declared;
   const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
@@ -86,13 +118,19 @@ async function fixture(t: TestContext) {
     schemaContractCid: view.carrier_schema_cid}));
   await writeFile(profilePath, JSON.stringify({...profile, queryAliases}));
   let secretCalls = 0;
-  const resolveSecret = () => { secretCalls++; assert.fail('No real credential or GCS request is authorized'); };
+  const resolveSecret = () => {
+    secretCalls++;
+    return token ?? assert.fail('No real credential or GCS request is authorized');
+  };
   // Run acceptance is a separate Host decision from the Connector's read grant.
   const hostAccount = canonicalJson({version: 'actql-execution-account-config/0.1',
     account_id: 'gcs-public-fixture', entries: [{entry_id: 'run', outcome: 'allow',
       exclusions: [], principal: {all: true}, connection: {all: true},
       resource: {all: true}, operation: {any_of: ['read', 'write']}}]});
   const authorization = {accountConfiguration: hostAccount,
+    observe(event: string, detail: unknown) {
+      if (event === 'dispatch_failed') t.diagnostic(inspect(detail, {depth: 8}));
+    },
     reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
       publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
     hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}};
@@ -358,4 +396,117 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
   }
   assert.equal(value.secretCalls(), 0, 'empty exact selection performs no GCS operation');
 });
+
+for (const [scenario, outcome] of [
+  ['complete', 'publishes the standard GCS listing across pages'],
+  ['cancel', 'stops the standard GCS listing while the second page is held'],
+  ['largest', 'publishes 38 rows within the listing evidence envelope'],
+  ['overflow', 'refuses 48 rows after reading both pages and retires the listing Ledger'],
+] as const) {
+test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
+  const token = 'local-gcs-fixture-token';
+  const largeListing = scenario === 'largest' || scenario === 'overflow';
+  const value = await fixture(t, {token, largeListing});
+  const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
+  const requests: (string | null)[] = [];
+  const bytesSent: number[] = [];
+  const usages: Array<() => Usage> = [];
+  if (scenario === 'overflow') {
+    observeListingUsage = usage => usages.push(usage);
+    t.after(() => {observeListingUsage = undefined;});
+  }
+  const held = Promise.withResolvers<void>();
+  const stopped = Promise.withResolvers<void>();
+  const name = value.profile.prefix + 'fixture.pdf';
+  const item = {bucket: value.profile.bucket, name, generation: '2', size: '12',
+    contentType: 'Application/PDF'};
+  const provider = createServer({key, cert}, (request, response) => {
+    assert.equal(request.method, 'GET');
+    assert.equal(request.headers.authorization, `Bearer ${token}`);
+    const url = new URL(request.url!, 'https://storage.googleapis.com');
+    assert.equal(url.pathname, '/storage/v1/b/actql-fixture/o');
+    assert.equal(url.searchParams.get('prefix'), value.profile.prefix);
+    const cursor = url.searchParams.get('pageToken');
+    requests.push(cursor);
+    assert.equal(cursor, requests.length === 1 ? null : 'next');
+    if (scenario === 'cancel' && cursor !== null) {
+      response.once('close', stopped.resolve);
+      held.resolve();
+      return;
+    }
+    const pageRows = scenario === 'largest' ? 19 : 24;
+    const items = largeListing
+      ? Array.from({length: pageRows}, (_, index) => ({...item,
+        name: name + String(index + (cursor === null ? 0 : pageRows)).padStart(2, '0')}))
+      : [item];
+    const body = JSON.stringify({kind: 'storage#objects', items,
+      ...(cursor === null ? {nextPageToken: 'next'} : {})});
+    bytesSent.push(Buffer.byteLength(body));
+    response.writeHead(200, {'content-type': 'application/json', 'content-encoding': 'identity'});
+    response.end(body);
+  });
+  await new Promise<void>((resolve, reject) => {
+    provider.once('error', reject);
+    provider.listen(0, '127.0.0.1', resolve);
+  });
+  const address = provider.address();
+  assert.ok(address && typeof address !== 'string');
+  const original = https.request;
+  // Redirect only the physical socket. The installed Site still builds,
+  // authorizes, charges and closes the original credential exchange.
+  const redirect = t.mock.method(https, 'request',
+    (options: RequestOptions, callback: (response: IncomingMessage) => void) => {
+      assert.equal(options.hostname, 'storage.googleapis.com', 'no outbound fixture requests');
+      return original({...options, hostname: '127.0.0.1', port: address.port, ca}, callback);
+    });
+  syncBuiltinESMExports();
+  value.closers.push(async () => {
+    redirect.mock.restore();
+    syncBuiltinESMExports();
+    provider.closeAllConnections();
+    await new Promise<void>(resolve => provider.close(() => resolve()));
+  });
+  const client = await connectFixture(t, entrance, value);
+  const listing = largeListing ? 'LIST_FILES(docs.files)'
+    : `LIST_FILES(docs.files, paths => ARRAY<STRING>['${name}'])`;
+  const sql = `SELECT f.name, f.media_type FROM ${listing} AS f |> RESULT files`;
+  const run = await client.startSource(sql, {format: 'sql'});
+  const signal = AbortSignal.timeout(20000);
+  if (scenario === 'cancel') {
+    await held.promise;
+    const before = await run.status({signal});
+    assert.notEqual(before.control?.physical_stop, 'confirmed');
+    assert.equal((await run.cancel({signal})).kind, 'accepted');
+    await stopped.promise;
+    const terminal = await run.wait({signal});
+    assert.equal(terminal.status, 'cancelled', inspect(terminal, {depth: 8}));
+    assert.equal(terminal.control?.physical_stop, 'confirmed');
+    assert.equal(terminal.result_availability.files?.state, 'unavailable');
+    assert.deepEqual(requests, [null, 'next']);
+    return;
+  }
+  const terminal = await run.wait({signal});
+  if (scenario === 'overflow') {
+    assert.equal(terminal.status, 'failed', inspect(terminal, {depth: 8}));
+    assert.equal(terminal.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+    assert.equal(terminal.control?.physical_stop, 'confirmed');
+    assert.equal(terminal.result_availability.files?.state, 'unavailable');
+    assert.deepEqual(requests, [null, 'next']);
+    assert.equal(usages.length, 1);
+    const usage = usages[0]();
+    t.diagnostic(inspect(usage));
+    assert.equal(usage.attempts, 1n);
+    assert.equal(usage.transferredBytes, BigInt(bytesSent[0] + bytesSent[1]));
+    assert.equal(ledgerUsageSnapshotHasPendingResources(usage), false, inspect(usage));
+    return;
+  }
+  assert.equal(terminal.status, 'succeeded', inspect(terminal, {depth: 8}));
+  const expected = scenario === 'largest' ? Array.from({length: 38}, (_, index) => ({
+    name: name + String(index).padStart(2, '0'), media_type: 'application/pdf',
+  })) : [{name, media_type: 'application/pdf'}];
+  assert.deepEqual(await run.result('files').all(), expected);
+  assert.deepEqual(await (await client.attach(run.ref)).result('files').all(), expected);
+  assert.deepEqual(requests, [null, 'next']);
+});
+}
 }
