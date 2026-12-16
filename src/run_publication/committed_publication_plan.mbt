@@ -536,15 +536,30 @@ pub fn CommittedPublicationHead::check_retained_metadata(
   retention : PublicationContract,
   observed_at : String,
 ) -> Result[Unit, CommittedPublicationIssue] {
+  self
+  .metadata_deletion_due(request, context_cid, retention, observed_at)
+  .bind(due => if due { Err(CommittedPublicationRetention) } else { Ok(()) })
+}
+
+///|
+/// Select expiry only after the committed head matches the caller's original
+/// publication request and the admitted metadata policy. This does not acquire
+/// a deletion fence or authorize a physical removal.
+pub fn CommittedPublicationHead::metadata_deletion_due(
+  self : Self,
+  request : PublicationRequestContext,
+  context_cid : String,
+  retention : PublicationContract,
+  observed_at : String,
+) -> Result[Bool, CommittedPublicationIssue] {
   if !self.matches_request(request, context_cid) {
     return Err(CommittedPublicationOriginal)
   }
   if committed_metadata(retention) != Some(self.metadata) ||
-    !valid_timestamp(observed_at) ||
-    observed_at >= self.metadata.delete_by {
+    !valid_timestamp(observed_at) {
     return Err(CommittedPublicationRetention)
   }
-  Ok(())
+  Ok(observed_at >= self.metadata.delete_by)
 }
 
 ///|
@@ -663,6 +678,18 @@ pub fn CommittedResultSelection::read_available_at(
 ) -> Result[Bool, DeliveryIssuanceIssue] {
   retention_interval_state(self.record.retention, observed_at).map(state => {
     state == "available"
+  })
+}
+
+///|
+/// Use the exact selected Result's retention contract. A caller must still
+/// bind the original Store and revalidate custody before deleting the payload.
+pub fn CommittedResultSelection::payload_deletion_due(
+  self : Self,
+  observed_at : String,
+) -> Result[Bool, DeliveryIssuanceIssue] {
+  retention_interval_state(self.record.retention, observed_at).map(state => {
+    state == "delete_due"
   })
 }
 

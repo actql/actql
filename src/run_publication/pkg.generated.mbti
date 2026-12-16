@@ -2009,6 +2009,7 @@ pub fn CommittedPublicationHead::check_retained_metadata(Self, PublicationReques
 pub fn CommittedPublicationHead::encode(Self, CommittedPublicationLimits) -> Result[Bytes, CommittedPublicationIssue]
 pub fn CommittedPublicationHead::has_results(Self) -> Bool
 pub fn CommittedPublicationHead::index_cid(Self) -> String
+pub fn CommittedPublicationHead::metadata_deletion_due(Self, PublicationRequestContext, String, PublicationContract, String) -> Result[Bool, CommittedPublicationIssue]
 pub fn CommittedPublicationHead::request_cid(Self) -> String
 
 #derive(Eq, @debug.Debug)
@@ -2069,6 +2070,7 @@ pub fn CommittedResultSelection::matches_retention(Self, PublicationContract, Co
 pub fn CommittedResultSelection::material(Self) -> CommittedResultRead
 pub fn CommittedResultSelection::material_schema(Self) -> String?
 pub fn CommittedResultSelection::metadata_retained_at(Self, String) -> Bool
+pub fn CommittedResultSelection::payload_deletion_due(Self, String) -> Result[Bool, DeliveryIssuanceIssue]
 pub fn CommittedResultSelection::prepare_delivery_success(Self, PublicationContract, PublicationContract, PublicationContract, Int64, String, String, CommittedPublicationLimits) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue]
 pub fn CommittedResultSelection::publication_identities(Self) -> (String, String)
 pub fn CommittedResultSelection::read_available_at(Self, String) -> Result[Bool, DeliveryIssuanceIssue]
