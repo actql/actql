@@ -301,7 +301,7 @@ test "unmetered workspace keeps explicit retained quotes separate from output me
 
 ///|
 test "unchanged workspace quote retains invalid busy failed and retained decrease refusal" {
-  for condition in 0..<6 {
+  for condition in 0..<8 {
     let growth = {
       ..working_growth_fixture(_ => Ok(())),
       retained_outputs: Some(0L),
@@ -331,8 +331,13 @@ test "unchanged workspace quote retains invalid busy failed and retained decreas
         } else {
           10L
         },
+        value_nodes=Some(if condition == 6 { -1L } else { 10L }),
         text=Some(if condition == 4 { -1L } else { 20L }),
+        measured=Some(if condition == 7 { -1L } else { 0L }),
         retained=Some(if condition == 5 { 99L } else { 100L }),
+        quote=(_, _, _, _, _, _, _) => {
+          abort("invalid workspace requests must fail before quoting")
+        },
       ),
     )
     assert_true(growth.failed)
@@ -341,6 +346,7 @@ test "unchanged workspace quote retains invalid busy failed and retained decreas
       (904L, 1000L),
     )
     assert_eq((growth.slots, growth.logical, growth.text), (5, 10L, 20L))
+    assert_eq((growth.value_nodes, growth.measured), (10L, 0L))
     assert_eq(growth.retained_outputs, Some(100L))
     growth.busy = false
     assert_false(grow_workspace(growth, 5, 10L))
