@@ -66,6 +66,87 @@ fn sdk_delivery_prepare(
 }
 
 ///|
+test "metadata expiry begins deletion only for the exact committed head" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let request = @publication.project_publication_request_context(
+    fixture.preflight.intent.request,
+  ).unwrap()
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 4096,
+    depth: 64,
+  }
+  let plan = fixture.owner
+    .prepare_store_commit_rows_from_fixed_schemas(
+      fixture.view,
+      [fixture.result.output.result_schema_wire().unwrap()],
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    .unwrap()
+    .prepare_committed_publication(request, context_cid(), limits)
+    .unwrap()
+  let (key, body) = plan.head_row()
+  let original : @host.ClientJournalPhysicalRow = { key, revision: 0L, body, }
+  let retention = fixture.preflight.retentions[0]
+  let reads : Array[String] = []
+  let observed = Ref(original)
+  let current : Ref[Result[Unit, String]] = Ref(Ok(()))
+  let selected_marker : Ref[@host.ClientJournalPhysicalRow?] = Ref(None)
+  let read = (target : @host.ClientJournalPhysicalKey, _) => {
+    reads.push(target.namespace_name)
+    guard target.key == key else { abort("foreign fixture point") }
+    if target.namespace_name == @publication.PUBLICATION_STORE_INDEX_NAMESPACE {
+      Ok(Some(observed.val))
+    } else {
+      Ok(selected_marker.val)
+    }
+  }
+  let before = "2026-10-20T00:00:00.000Z"
+  let deadline = "2026-10-20T00:00:00.001Z"
+  let prepare = at => {
+    prepare_due_local_sdk_metadata_deletion(
+      request,
+      context_cid(),
+      retention,
+      at,
+      limits,
+      read,
+      () => current.val,
+    )
+  }
+  assert_true(prepare(before) is Ok(None))
+  assert_eq(reads, ["public_index"])
+  reads.clear()
+  let begin = prepare(deadline).unwrap().unwrap()
+  assert_eq(reads, ["public_index", "metadata_deletion_fences"])
+  assert_eq(begin.counts(), (1, 1))
+  let guard_row = begin.guard_at(0).unwrap()
+  assert_eq(guard_row.namespace_name, "public_index")
+  assert_eq(guard_row.row.body, original.body)
+  assert_eq(guard_row.row.revision, original.revision)
+  let write = begin.mutation_at(0).unwrap()
+  assert_eq(write.target.namespace_name, "metadata_deletion_fences")
+  assert_eq(write.target.key, key)
+  assert_eq(write.expected_revision, None)
+  selected_marker.val = Some({ key, revision: 0L, body: write.body, })
+  assert_true(prepare(deadline) is Ok(None))
+  observed.val = { ..original, revision: 1L, }
+  reads.clear()
+  assert_true(prepare(deadline) is Err(ChangedOriginal))
+  assert_eq(reads, ["public_index"])
+  observed.val = { ..original, body: b"different head", }
+  assert_true(prepare(deadline) is Err(ChangedOriginal))
+  observed.val = original
+  current.val = Err("owner changed")
+  reads.clear()
+  assert_true(prepare(deadline) is Err(Store("owner changed")))
+  assert_true(reads.is_empty())
+}
+
+///|
 // Actual checked SELECT1 and complete stored-chain Owner; the Store supplier
 // is a typed read fixture, not physical COMMIT/Wasmtime/product acceptance.
 test "SDK delivery selects original first-attempt usage and streaming materials without writes" {

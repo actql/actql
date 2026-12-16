@@ -216,6 +216,8 @@ pub fn[E] observe_sdk_read_delivery_group(LocalSDKReadDeliveryPreparation, (Stri
 
 pub fn prepare_captured_source_local_run(@client_local_preparation.LocalPreparedInput, String, String, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, String, String, String, String, submitted? : @client_local_preparation.LocalSubmittedPreparation?) -> Result[LocalRunPlan, LocalRunIssue]
 
+pub fn[E] prepare_due_local_sdk_metadata_deletion(@run_publication.PublicationRequestContext, String, @run_publication.PublicationContract, String, @run_publication.CommittedPublicationLimits, (@run_publication_host.ClientJournalPhysicalKey, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKDeliveryStoragePlan?, @run_publication_host.LocalSDKDeliveryDeletionIssue[E]]
+
 pub fn prepare_local_compute_task_boundaries(LocalComputeHost) -> Result[@physical_strategy_host.CapturedTaskBoundaryHooks, @physical_strategy_host.CapturedTaskBoundaryIssue]
 
 pub fn prepare_local_compute_task_control(LocalComputeHost, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Result[Unit, @physical_strategy_host.CapturedTaskControlIssue]
