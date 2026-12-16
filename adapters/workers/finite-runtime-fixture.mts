@@ -340,7 +340,8 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
       const reclaimed = await first;
       await concurrent;
       closeRecovery = {before, reclaimed, pending: cleanup.status().pending, sameRetry,
-        startsBefore, attempts: Number(usage()[1]), consumedBefore, consumed, releasedOnRetry: releaseObservations > releaseBefore};
+        startsBefore, attempts: Number(usage()[1]), consumedBefore, consumed,
+        originalReleaseBlocked: releaseBefore > 0, releasedOnRetry: releaseObservations > releaseBefore};
     }
     if (!setup) duplicateOpen = refusal(() => host.open(preparation, owner, authorization));
   } finally {

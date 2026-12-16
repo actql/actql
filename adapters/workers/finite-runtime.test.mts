@@ -133,7 +133,8 @@ test('finite cleanup retries the original held output without repeating Compute 
     assert.equal(value.cleanupPending, true);
     assert.deepEqual(value.closeRecovery, {
       before: true, reclaimed: true, pending: false, sameRetry: true,
-      startsBefore: 1, attempts: 1, consumedBefore: 1, consumed: 1, releasedOnRetry: true,
+      startsBefore: 1, attempts: 1, consumedBefore: 1, consumed: 1,
+      originalReleaseBlocked: true, releasedOnRetry: true,
     });
     assert.deepEqual(value.finalUsage.slice(4), ['0', '0', '0', '0']);
   });

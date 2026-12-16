@@ -435,20 +435,6 @@ fn execute_local_tasks_guarded(
 }
 
 ///|
-fn drive_local_task_execution_scope(
-  scope : LocalValuesTaskExecutionScope[LocalValuesExecution],
-) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
-  for _ in scope.steps() {
-    match scope.advance() {
-      Ok(true) => ()
-      Ok(false) => break
-      Err(issue) => return Err(issue)
-    }
-  }
-  scope.finish()
-}
-
-///|
 /// The original task table stays live across advances and Result selection.
 struct LocalValuesTaskExecutionScope[Output] {
   run : @strategy.CapturedDAG
@@ -458,6 +444,7 @@ struct LocalValuesTaskExecutionScope[Output] {
     LocalComputeTaskPlan?,
     LocalValuesExecutionFailure,
   ]
+  completion_confirmed : () -> Bool
   finish_original : () -> Result[Output, LocalValuesExecutionFailure]
   refuse_original : (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure
 }
@@ -480,62 +467,64 @@ struct LocalValuesPreparedTask {
     @local_driver.LocalDispatchIssue,
   ]
   drive_original : () -> Result[Unit, LocalValuesExecutionFailure]
-  finalize_original : () -> Result[Unit, LocalValuesExecutionFailure]
+  finalization : LocalValuesTaskFinalization?
+  complete_original : () -> Result[Unit, LocalValuesExecutionFailure]
   current : () -> Bool
   refuse : (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure
 }
 
 ///|
-pub fn[Output] LocalValuesTaskExecutionScope::steps(
-  self : Self[Output],
-) -> Iter[Int32] {
-  @strategy.host_task_steps(self.first, self.count)
+priv struct LocalValuesTaskFinalization {
+  rounds : Int32
+  observe_between_rounds : Bool
+  prepare : () -> Result[Unit, LocalValuesExecutionFailure]
+  advance : () -> Result[
+    @local_driver.LocalManagedAdvance,
+    LocalValuesExecutionFailure,
+  ]
 }
 
 ///|
-fn[Output] LocalValuesTaskExecutionScope::advance(
-  self : Self[Output],
-) -> Result[Bool, LocalValuesExecutionFailure] {
-  match
-    self
-    .prepare()
-    .bind(plan => {
-      match plan {
-        Some(value) => value.start()
-        None => Ok(None)
-      }
-    }) {
-    Ok(None) => Ok(false)
-    Ok(Some(task)) =>
-      (task.drive_original)()
-      .bind(_ => task.finish_compute_step(ComputeComplete))
-    Err(issue) => Err(issue)
-  }
-}
-
-///|
-/// Select the next original DAG task before the installed capability prepares
-/// that exact task's physical operands. Both callers start this same plan.
-pub fn[Output] LocalValuesTaskExecutionScope::prepare(
-  self : Self[Output],
-) -> Result[LocalComputeTaskPlan?, LocalValuesExecutionFailure] {
-  (self.prepare_original)(@strategy.next_captured_task(self.run))
-}
-
-///|
-pub fn LocalComputeTaskPlan::index(self : Self) -> Int32 {
-  self.index
-}
-
-///|
-pub fn LocalComputeTaskPlan::start(
+fn LocalValuesPreparedTask::finalize(
   self : Self,
-) -> Result[LocalValuesPreparedTask?, LocalValuesExecutionFailure] {
-  (self.start_original)()
+) -> Result[Unit, LocalValuesExecutionFailure] {
+  if self.finalization is Some(work) {
+    if (work.prepare)() is Err(issue) {
+      return Err(issue)
+    }
+    if !(self.current)() {
+      return Err((self.refuse)(Fenced))
+    }
+    let mut complete = false
+    // Whole File work observes durable cancellation between physical slices.
+    for round in 0..<work.rounds {
+      if work.observe_between_rounds && round > 0 && !(self.current)() {
+        return Err((self.refuse)(Fenced))
+      }
+      let progress = match (work.advance)() {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if progress.complete {
+        complete = true
+        break
+      }
+      if progress.work <= 0L {
+        break
+      }
+    }
+    if !(self.current)() {
+      return Err((self.refuse)(Fenced))
+    }
+    if !complete {
+      return Err((self.refuse)(FinalizationLimit))
+    }
+  }
+  (self.complete_original)()
 }
 
 ///|
-pub fn LocalValuesPreparedTask::advance_compute(
+fn LocalValuesPreparedTask::advance_compute(
   self : Self,
   quantum : Int32,
 ) -> Result[Bool, LocalValuesExecutionFailure] {
@@ -562,24 +551,9 @@ fn LocalValuesPreparedTask::finish_compute_step(
       if !(self.current)() {
         Err((self.refuse)(Fenced))
       } else {
-        (self.finalize_original)().map(_ => true)
+        self.finalize().map(_ => true)
       }
   }
-}
-
-///|
-pub fn[Output] LocalValuesTaskExecutionScope::finish(
-  self : Self[Output],
-) -> Result[Output, LocalValuesExecutionFailure] {
-  (self.finish_original)()
-}
-
-///|
-pub fn[Output] LocalValuesTaskExecutionScope::fail(
-  self : Self[Output],
-  issue : LocalValuesExecutionIssue,
-) -> LocalValuesExecutionFailure {
-  (self.refuse_original)(issue)
 }
 
 ///|
@@ -910,25 +884,16 @@ fn prepare_local_tasks_guarded(
       }
       executed.map_err(reject)
     }
-    let begin_finalization_original = fn() -> Result[
-      Unit,
-      LocalValuesExecutionFailure,
-    ] {
-      match
-        (operations.prepare_finalization)(
-          index,
-          operations.storage_bytes,
-          retained,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(reject(Driver(issue)))
-      }
-      if !current() {
-        return Err(reject(Fenced))
-      }
-      Ok(())
+    let prepare_finalization = () => {
+      (operations.prepare_finalization)(
+        index,
+        operations.storage_bytes,
+        retained,
+      )
+      .map(_ => ())
+      .map_err(issue => reject(Driver(issue)))
     }
-    let advance_finalization_original = () => {
+    let advance_finalization = () => {
       (operations.advance_finalization)(finalization_quantum).map_err(issue => {
         reject(Driver(issue))
       })
@@ -973,44 +938,19 @@ fn prepare_local_tasks_guarded(
       }
       Ok(())
     }
-    let finalize_native = fn() -> Result[Unit, LocalValuesExecutionFailure] {
-      if begin_finalization_original() is Err(issue) {
-        return Err(issue)
-      }
-      let mut complete = false
-      // Whole File work can observe a durable cancellation between slices.
-      // The ordinary Values path keeps its synchronous local stop checks.
-      for round in 0..<max_finalization_rounds {
-        if supplied_whole && round > 0 && !current() {
-          return Err(reject(Fenced))
-        }
-        let progress = match advance_finalization_original() {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        if progress.complete {
-          complete = true
-          break
-        }
-        if progress.work <= 0L {
-          break
-        }
-      }
-      if !current() {
-        return Err(reject(Fenced))
-      }
-      if !complete {
-        return Err(reject(FinalizationLimit))
-      }
-      commit_original()
-    }
     Ok(
       Some({
         advance_compute_original: quantum => {
           (operations.advance)(quantum).map(@local_driver.local_compute_advance)
         },
         drive_original: drive_native,
-        finalize_original: finalize_native,
+        finalization: Some({
+          rounds: max_finalization_rounds,
+          observe_between_rounds: supplied_whole,
+          prepare: prepare_finalization,
+          advance: advance_finalization,
+        }),
+        complete_original: commit_original,
         current,
         refuse: reject,
       }),
@@ -1020,9 +960,6 @@ fn prepare_local_tasks_guarded(
     LocalValuesExecution,
     LocalValuesExecutionFailure,
   ] {
-    if @strategy.next_captured_task(run) is Some(_) {
-      return Err(reject(UnsupportedGraph))
-    }
     let result = match retained_effect {
       None => @strategy.graph_result_task(graph, 0).unwrap_or(count - 1)
       Some(original) =>
@@ -1069,6 +1006,7 @@ fn prepare_local_tasks_guarded(
         None => Err(reject(UnsupportedGraph))
       }
     },
+    completion_confirmed: () => @strategy.next_captured_task(run) is None,
     finish_original,
     refuse_original: reject,
   })

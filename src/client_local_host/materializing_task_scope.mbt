@@ -117,7 +117,8 @@ pub fn open_local_materializing_tasks(
           drive_original: () => {
             (operations.execute)().map_err(issue => refuse(Driver(issue)))
           },
-          finalize_original: commit_original,
+          finalization: None,
+          complete_original: commit_original,
           current,
           refuse,
         }),
@@ -125,20 +126,21 @@ pub fn open_local_materializing_tasks(
     }
     Ok(Some({ index, start_original, }))
   }
-  let finish_original = fn() {
+  let completion_confirmed = fn() {
     for task in @strategy.host_task_steps(first, count) {
       if !@strategy.captured_task_completed(run, task) {
-        return Err(refuse(UnsupportedGraph))
+        return false
       }
     }
-    Ok(release)
+    true
   }
   {
     run,
     first,
     count,
     prepare_original,
-    finish_original,
+    completion_confirmed,
+    finish_original: () => Ok(release),
     refuse_original: refuse,
   }
 }

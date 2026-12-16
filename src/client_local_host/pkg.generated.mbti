@@ -601,6 +601,8 @@ pub fn[I] continue_request_program_preparation(ClientRequestPreparation[I], I) -
 
 pub fn[I] discard_original_effect_run_explanation(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract, reclaim? : Bool) -> Result[Unit, ClientRequestStaticContextIssue]
 
+pub async fn[Output, Cause] drive_scheduled_local_task_execution(LocalValuesTaskExecutionScope[Output], Int32, async (Int32) -> Result[Unit, Cause] noraise, () -> Double, async () -> Bool noraise) -> Result[(Output, Array[(Int32, Double)]), (LocalValuesExecutionFailure, Cause?)] noraise
+
 pub fn execute_captured_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @client_row_source_host.RowSourceCapture, ClientLocalRequirements, Int32, Int32, () -> Bool, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
 
 pub fn execute_installed_captured_local_tasks_guarded(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Array[@client_row_source_host.RowSourceCapture], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
@@ -3111,8 +3113,6 @@ pub(all) enum LocalComputePreparationIssue {
 type LocalComputeRates
 
 type LocalComputeTaskPlan
-pub fn LocalComputeTaskPlan::index(Self) -> Int32
-pub fn LocalComputeTaskPlan::start(Self) -> Result[LocalValuesPreparedTask?, LocalValuesExecutionFailure]
 
 type LocalEffectTaskExecution
 pub fn LocalEffectTaskExecution::advance(Self, Int32, () -> Bool) -> Result[Bool, LocalValuesExecutionIssue]
@@ -3166,7 +3166,6 @@ pub(all) enum LocalValuesExecutionIssue {
 }
 
 type LocalValuesPreparedTask
-pub fn LocalValuesPreparedTask::advance_compute(Self, Int32) -> Result[Bool, LocalValuesExecutionFailure]
 
 pub struct LocalValuesResultExport {
   stream : @run_publication_host.PublicationOutputExport
@@ -3187,10 +3186,6 @@ pub(all) enum LocalValuesResultExportIssue {
 }
 
 type LocalValuesTaskExecutionScope[Output]
-pub fn[Output] LocalValuesTaskExecutionScope::fail(Self[Output], LocalValuesExecutionIssue) -> LocalValuesExecutionFailure
-pub fn[Output] LocalValuesTaskExecutionScope::finish(Self[Output]) -> Result[Output, LocalValuesExecutionFailure]
-pub fn[Output] LocalValuesTaskExecutionScope::prepare(Self[Output]) -> Result[LocalComputeTaskPlan?, LocalValuesExecutionFailure]
-pub fn[Output] LocalValuesTaskExecutionScope::steps(Self[Output]) -> Iter[Int32]
 
 type LocalWholeNamedResultPreparation
 pub fn LocalWholeNamedResultPreparation::advance(Self, Int32) -> Result[(Bool, Int32), LocalValuesResultExportIssue]

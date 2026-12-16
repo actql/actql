@@ -73,11 +73,11 @@ type FiniteAbi = Readonly<{
     yieldTurn: () => Promise<void>): Promise<OriginalDrive>;
   workersFiniteReleaseOriginal(owner: FiniteRunOwner, setup: WorkersFiniteSetup): boolean;
   workersFiniteOriginalCleanup(owner: FiniteRunOwner, setup: WorkersFiniteSetup,
-    failure: OriginalFailure | undefined, release: () => boolean): ExecutionSiteHostCleanup;
+    outcome: OriginalDrive, release: () => boolean): Pair<ExecutionSiteHostCleanup, () => void>;
   workersFiniteOriginalFailureIssue(failure: OriginalFailure): unknown;
   workersFiniteFinishExecution<Value>(
     ready: boolean, consume: () => Promise<Value>, executionFailure: () => unknown,
-    stop: () => Promise<void> | undefined, reclaim: () => Promise<boolean>,
+    stop: () => Promise<void> | void, reclaim: () => Promise<boolean>,
     cleanupPending: () => boolean, pendingFailure: () => unknown,
     executionError: (failures: unknown[], pending: boolean) => unknown,
   ): Promise<Result<Awaited<Value>>>;
@@ -256,7 +256,7 @@ export function bindWorkersFiniteHost(runtime: WorkersRuntime, configuration: Co
         () => performance.now(), yieldToHost).then(outcome => {
         const ready = outcome.$tag === 0;
         const release = () => moon.workersFiniteReleaseOriginal(owner, setup);
-        const cleanup = moon.workersFiniteOriginalCleanup(owner, setup, ready ? undefined : outcome._0, release);
+        const {_0: cleanup, _1: stop} = moon.workersFiniteOriginalCleanup(owner, setup, outcome, release);
         return moon.workersFiniteFinishExecution(
         ready,
         async () => {
@@ -312,7 +312,7 @@ export function bindWorkersFiniteHost(runtime: WorkersRuntime, configuration: Co
         () => new Error('Workers strategy failed', {cause: ready ? undefined :
           runtimeOptionalField(outcome._1, 0) ?? (signal?.aborted ? signal.reason :
             moonBitHostFailure(moon.workersFiniteOriginalFailureIssue(outcome._0)))}),
-        () => { if (cleanup.beginClose() && ready) release(); return undefined; },
+        stop,
         cleanup.reclaim,
         cleanup.pending,
         () => new Error('Unconfirmed resource cleanup'),
