@@ -69,7 +69,7 @@ import {acquireStoreOwnership} from './publication-store-ownership.mjs';
 import {beginPreparedStoreAdoption, releasePreparedOwnership, retainPreparedStoreAdoptionFailure}
   from './prepared-publication-store-ownership.mjs';
 import {indexKey, validateConfiguration, validateContractControl} from './publication-store-inputs.mjs';
-import {admitExistingStoreFormat, createOriginalStoreStorageBindings, createStoreContract, publicationStoreWorkDirectories, publicationStoreContract} from './publication-store-format.mjs';
+import {admitExistingStoreFormat, createStoreContract, publicationStoreWorkDirectories, publicationStoreContract} from './publication-store-format.mjs';
 import {createPrivatePublicationEvidence} from './publication-store-private-evidence.mjs';
 import {retainOriginalLocalPublisherDatabase} from './original-publication-database.mjs';
 import {createPublicationStoreInterface} from './publication-store-interface.mjs';
@@ -604,7 +604,7 @@ async function openOriginalLocalPublicationStore(
       confirmPhysicalRemovals,
     });
 
-  const {privateEvidenceKey, readPrivateEvidence, readModelRawResponseDescriptor,
+  const {readPrivateEvidence, readModelRawResponseDescriptor,
     preparePrivateEvidence, prepareModelRawEvidence, prepareLookupRawEvidence,
     readModelRawEvidence, confirmModelRawEvidence, readLookupRawEvidence, confirmLookupRawEvidence,
     confirmModelRawCaptureOriginals: confirmRawOriginals, confirmPrivateEvidence} =
@@ -691,17 +691,13 @@ async function openOriginalLocalPublicationStore(
     recoverRetiredMetadata,
   });
 
-  const storageBindings = createOriginalStoreStorageBindings(
-    configuration, storeContractPath, storeContractBytes, active, privateEvidenceKey,
-  );
-
   // Qualification follows Store startup, before this Store can reach
   // any physical start. Fresh-format failures never leave a lease-only prefix.
   originalOwnership.assertCurrent();
   if (prepared !== undefined) prepared.recoveryReady = true;
   const {privateEvidenceWireLimit, readPublicationContract, inspectEffectfulStoredEvidence: inspectStoredEffectEvidence,
     publicationCapacitySupports, status, close} = createPublicationStoreInterface<PublicationContract>(
-    configuration, lifecycleState, writeState, trustedClock, storageBindings, ownership, {
+    configuration, lifecycleState, writeState, trustedClock, ownership, {
       physicalRemovalOriginals, physicalRemovalAcquisitions, preparedObjects, preparedSchemas, reclaimableCustodies,
       pendingResultDeletions, pendingMetadataDeletions, pendingUncommittedMetadataCleanups, pendingPhysicalHoldingDeletions,
       activeResultReaders, activePhysicalHoldingReaders, activeSemanticReaders, activePhysicalRecordWriters,
@@ -710,8 +706,6 @@ async function openOriginalLocalPublicationStore(
   );
   const view = Object.freeze({
     storeAuthorityCid: configuration.storeAuthorityCid,
-    observeOriginalInstallationPublicationStorageBinding: storageBindings.observeOriginalInstallationPublicationStorageBinding,
-    originalInstallationPublicationStorageBindingEvidence: storageBindings.originalInstallationPublicationStorageBindingEvidence,
     createObjectWriter,
     createPreparedObjectWriter,
     commitPhysicalHolding,

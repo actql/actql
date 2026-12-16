@@ -1,6 +1,5 @@
-import {createHash} from 'node:crypto';
 import {lstat} from 'node:fs/promises';
-import {exactKeys, fail, readBounded, writeExclusive} from './publication-store-io.mjs';
+import {exactKeys, fail, writeExclusive} from './publication-store-io.mjs';
 import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
 
 type OpeningDirectory = (path: string) => Promise<readonly string[]>;
@@ -111,61 +110,4 @@ export async function createStoreContract(root: string, storeContractPath: strin
     }
   }
   return createdStore;
-}
-
-type InstallationStorageBinding = Readonly<{
-  handle: Readonly<{kind: 'installation-publication-storage-binding'}>;
-  evidence: Readonly<{storeContractWire: string; storeAuthorityCid: string; keyGenerationCid: string;
-    privateNamespace: 'publication-private'}>;
-}>;
-export function createOriginalStoreStorageBindings(
-  configuration: Readonly<{storeAuthorityCid: string; directory: string}>,
-  storeContractPath: string, storeContractBytes: Buffer,
-  active: () => unknown, privateEvidenceKey: () => Uint8Array,
-) {
-  // Read-only original Store observation for the separate installation
-  // publication Owner. This is not Model RunEvidence or a semantic issuer.
-  // A caller must fund the read/hash/control overlap and independently admit
-  // its publication, installation and generation before using these DATA.
-  let originalInstallationPublicationStorageBinding: InstallationStorageBinding | undefined;
-  let originalInstallationPublicationStorageBindingReaders = 0;
-  const observeOriginalInstallationPublicationStorageBinding = async () => {
-    active();
-    if (originalInstallationPublicationStorageBindingReaders !== 0) {
-      fail('PublicationStoreCleanupPending');
-    }
-    originalInstallationPublicationStorageBindingReaders++;
-    const bytes = await readBounded(storeContractPath, 256, () => {
-      originalInstallationPublicationStorageBindingReaders--;
-    });
-    active();
-    // Preserve the exact immutable original contract wire, not a parsed and
-    // reserialized replacement. readBounded retains its same FD on failed close.
-    if (!bytes.equals(storeContractBytes)) fail('PublicationStoreAuthorityMismatch');
-    if (originalInstallationPublicationStorageBinding === undefined) {
-      const evidence = Object.freeze({
-        storeContractWire: storeContractBytes.toString('utf8'),
-        storeAuthorityCid: configuration.storeAuthorityCid,
-        keyGenerationCid: `sha256:${createHash('sha256').update(privateEvidenceKey()).digest('hex')}`,
-        privateNamespace: 'publication-private',
-      });
-      originalInstallationPublicationStorageBinding = {evidence,
-        handle: Object.freeze({kind: 'installation-publication-storage-binding'})};
-    }
-    return originalInstallationPublicationStorageBinding.handle;
-  };
-
-  return {
-    observeOriginalInstallationPublicationStorageBinding,
-    originalInstallationPublicationStorageBindingEvidence(handle: unknown) {
-      active();
-      if (originalInstallationPublicationStorageBinding === undefined ||
-          handle !== originalInstallationPublicationStorageBinding.handle) {
-        fail('ForeignOriginalInstallationPublicationStorageBinding');
-      }
-      return originalInstallationPublicationStorageBinding.evidence;
-    },
-    get installationPublicationStorageBindingReaders() { return originalInstallationPublicationStorageBindingReaders; },
-    clearInstallationPublicationStorageBinding() { originalInstallationPublicationStorageBinding = undefined; },
-  };
 }

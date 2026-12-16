@@ -313,8 +313,7 @@ function firstHostCloseFailureDiagnostic(error) {
       'clockObservations', 'reservedObjects', 'preparedObjects', 'preparedSchemas',
       'reclaimableCustodies', 'resultDeletions', 'metadataDeletions',
       'uncommittedMetadataCleanups', 'physicalHoldingDeletions', 'resultReaders',
-      'physicalHoldingReaders',
-      'installationPublicationStorageBindingReaders', 'semanticReaders', 'physicalRecordWriters'];
+      'physicalHoldingReaders', 'semanticReaders', 'physicalRecordWriters'];
     return names.flatMap(name => {
       const count = own(resources, name);
       return Number.isSafeInteger(count) && count > 0 ? [{resource: name, count}] : [];
