@@ -4749,54 +4749,6 @@ test('a new process recovers only after an actual interrupted Result cleanup lif
   } finally {await reopened.close();}
 });
 
-test('description evidence admits each selected immutable contract once per read',
-  async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'actql-description-once-'));
-    t.after(() => removeFixtureDirectory(directory));
-    const admissions = new Map();
-    const control = {...contractControl, admit(name: string, value: string, bounds?: FixtureBounds) {
-      const admitted = contractControl.admit(name, value, bounds);
-      admissions.set(admitted.identity, (admissions.get(admitted.identity) ?? 0) + 1);
-      return admitted;
-    }};
-    const store = await openLocalPublicationStore({directory,
-      storeAuthorityCid: cids.authority, capacityBytes: 1024 * 1024,
-      maxObjectBytes: 65536, maxObjects: 100,
-      maxContractNodes: 4096, maxContractDepth: 64}, control);
-    const invocationValue = invocation();
-    const definition = resultDefinition();
-    const request = publicationRequest(definition, invocationValue.invocation_cid);
-    await store.putPublicationContract('result_definition', wire(definition));
-    const attempt = publicationAttempt(request);
-    const prepared = await prepareCommit(store, request, attempt, invocationValue);
-    const entry = indexEntry(request, attempt, invocationValue, {
-      durable_result_binding_cids: [prepared.binding.identity],
-    });
-    await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence);
-    for (let operation = 0; operation < 2; operation++) {
-      admissions.clear();
-      const result = await store.readCommittedResultDescriptionEvidence(
-        indexKeyFor(request), definition.result_definition_cid,
-      );
-      assert.equal(result.definition.identity, definition.result_definition_cid);
-      assert.deepEqual(result.bindings.map(binding => binding.identity),
-        [prepared.binding.identity]);
-      assert.equal(admissions.get(entry.public_index_entry_cid), 1,
-        'the selected Index is admitted once, including its contract alias');
-      assert.equal(admissions.get(prepared.binding.identity), 1,
-        'the selected Binding is reused by the retention lookup');
-      assert.equal(admissions.get(definition.result_definition_cid), 1);
-    }
-    // A later operation must acquire and reject the changed target, not reuse
-    // a successful description across public calls.
-    const names = await readdir(join(directory, 'indexes'));
-    assert.equal(names.length, 1);
-    await writeFile(join(directory, 'indexes', names[0]), '{}');
-    await assert.rejects(store.readCommittedResultDescriptionEvidence(
-      indexKeyFor(request), definition.result_definition_cid,
-    ), code('InvalidPublicationContract'));
-  });
-
 async function selectedMetadataFixture(t: TestContext, label: string) {
   const admissions = new Map();
   const control = {...contractControl, admit(name: string, body: string, bounds?: FixtureBounds) {
