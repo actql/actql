@@ -22,13 +22,14 @@ const siteKeys=['version','apiOrigin','credentialAuthorityId','credentialKeyId',
 const limitKeys=['maxResponseBytes','maxNodes','maxDepth','maxPages','maxRows','maxRequests','perPage',
   'maxCursorUnits','maxValueNodes','maxValueTextBytes','maxRowsWireBytes','maxRowsWireNodes','maxRowsWireDepth',
   'maxDeclarationBytes','maxDeclarationNodes','maxSecretBytes','maxCaBytes'] as const;
-const providerNames=[...calendarListReadPorts,'calendarListOperation','calendarListSchemaWire','calendarListRelationFactsWire'] as const;
+const providerNames=[...calendarListReadPorts,'calendarListColumnNames','calendarListOperation','calendarListSchemaWire','calendarListRelationFactsWire'] as const;
 type Limits = CalendarListLimits & Readonly<Record<typeof limitKeys[number], number>>;
 type Site = Readonly<Record<Exclude<typeof siteKeys[number], 'siteGeneration'>, string> &
   {siteGeneration: number; caPath?: string}>;
 type Profile = Readonly<{version: typeof INSTALLED_CALENDAR_SOURCE_VERSION; connectorId: string;
   siteProfilePath: string; accountConfigurationWire: string; limits: Limits}>;
 type Provider = CalendarListBindings & Readonly<{
+  calendarListColumnNames(): string[];
   calendarListOperation(): string;
   calendarListSchemaWire(maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   calendarListRelationFactsWire(): string;
