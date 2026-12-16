@@ -26579,24 +26579,6 @@ pub(all) enum WorkersFiniteDriveOutcome {
 }
 
 ///|
-async fn readied_finite_task(
-  task : @client.LocalValuesPreparedTask,
-  scope : @client.LocalValuesTaskExecutionScope[() -> Bool],
-  yield_turn : () -> @js_async.Promise[Unit],
-) -> Result[Unit, @client.LocalValuesExecutionFailure] noraise {
-  for ;; {
-    match task.advance_compute(256) {
-      Ok(true) => return Ok(())
-      Ok(false) => ()
-      Err(issue) => return Err(issue)
-    }
-    if @publication_js.observe_js_operation(yield_turn) is Err(_) {
-      return Err(scope.fail(Fenced))
-    }
-  }
-}
-
-///|
 /// Drive the already admitted compute owner. Only authorization and the
 /// physical scheduling turn are borrowed from the surrounding JS environment.
 #export_name("workersFiniteDriveOriginal")
@@ -26612,35 +26594,19 @@ pub fn workers_finite_drive_original(
     let original = find_execution(owner.executions, finite_host_reference(host)).unwrap()
     strategy_host_require_activation(host)
     let scope = @client.open_local_materializing_tasks(host, current)
-    let completed : Array[(Int32, Double)] = []
-    for _ in scope.steps() {
-      let plan = match scope.prepare() {
-        Ok(Some(value)) => value
-        Ok(None) => break
-        Err(issue) => return Refused(issue, None)
-      }
-      let index = plan.index()
-      if @publication_js.observe_js_operation(() => authorize(index))
-        is Err(issue) {
-        return Refused(scope.fail(Fenced), Some(scoped_failure_value(issue)))
-      }
-      let entered = now()
-      let task = match plan.start() {
-        Ok(Some(value)) => value
-        Ok(None) => break
-        Err(issue) => return Refused(issue, None)
-      }
-      if readied_finite_task(task, scope, yield_turn) is Err(issue) {
-        return Refused(issue, None)
-      }
-      completed.push((index, now() - entered))
-    }
-    match scope.finish() {
-      Ok(value) => {
-        original.release = Some(value)
+    match
+      @client.drive_scheduled_local_task_execution(
+        scope,
+        256,
+        index => @publication_js.observe_js_operation(() => authorize(index)),
+        now,
+        () => @publication_js.observe_js_operation(yield_turn) is Ok(_),
+      ) {
+      Ok((release, completed)) => {
+        original.release = Some(release)
         Finished(FixedArray::from_array(completed[:]))
       }
-      Err(issue) => Refused(issue, None)
+      Err((issue, cause)) => Refused(issue, cause.map(scoped_failure_value))
     }
   })
 }
@@ -26657,26 +26623,34 @@ extern "js" fn bind_finite_original_recovery(
   #|}
 
 ///|
+extern "js" fn begin_finite_original_close(
+  cleanup : @publication_js.JsHostCleanup,
+) -> Bool = "cleanup => cleanup.beginClose()"
+
+///|
 #export_name("workersFiniteOriginalCleanup")
 pub fn workers_finite_original_cleanup(
   owner : WorkersFiniteRunOwner,
   setup : WorkersFiniteJsValue,
-  failure : @client.LocalValuesExecutionFailure?,
+  outcome : WorkersFiniteDriveOutcome,
   release : () -> Bool,
-) -> @publication_js.JsHostCleanup {
-  let (pending, retry) = match failure {
-    None => (() => !workers_finite_original_released(owner, setup), release)
-    Some(issue) =>
+) -> (@publication_js.JsHostCleanup, () -> Unit) {
+  let cleanup = @publication_js.open_js_host_cleanup()
+  let (pending, retry, stop) = match outcome {
+    Finished(_) =>
+      (
+        () => !workers_finite_original_released(owner, setup),
+        release,
+        () => if begin_finite_original_close(cleanup) { ignore(release()) },
+      )
+    Refused(issue, _) =>
       (
         () => @client.local_values_execution_failure_cleanup_pending(issue),
         () => @client.retry_local_values_execution_failure_cleanup(issue),
+        () => ignore(begin_finite_original_close(cleanup)),
       )
   }
-  bind_finite_original_recovery(
-    @publication_js.open_js_host_cleanup(),
-    pending,
-    retry,
-  )
+  (bind_finite_original_recovery(cleanup, pending, retry), stop)
 }
 
 ///|

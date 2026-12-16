@@ -3453,7 +3453,7 @@ pub fn workers_finite_open(@run_publication_host.PreparedClientProgram, WorkersF
 
 pub fn workers_finite_open_owned_run(WorkersFiniteRunOwner, WorkersFiniteJsValue, WorkersFiniteJsValue, WorkersFiniteJsValue, () -> String, () -> WorkersFiniteJsValue) -> WorkersFiniteJsValue
 
-pub fn workers_finite_original_cleanup(WorkersFiniteRunOwner, WorkersFiniteJsValue, @client_local_host.LocalValuesExecutionFailure?, () -> Bool) -> @run_publication_js.JsHostCleanup
+pub fn workers_finite_original_cleanup(WorkersFiniteRunOwner, WorkersFiniteJsValue, WorkersFiniteDriveOutcome, () -> Bool) -> (@run_publication_js.JsHostCleanup, () -> Unit)
 
 pub fn workers_finite_original_failure_issue(@client_local_host.LocalValuesExecutionFailure) -> @client_local_host.LocalValuesExecutionIssue
 
