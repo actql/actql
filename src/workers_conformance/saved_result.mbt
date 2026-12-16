@@ -482,21 +482,36 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
           _,
           Some("commit reply lost"),
         ),
+        None,
         cleanup,
       ),
     ) => {
-      assert_true(
-        cleanup.retry_write()
+      let pending = @publication_host.finish_client_saved_result_read(result)
+      guard pending
         is Err(
-          SavedResultCommitUnknown(
-            SavedResultTerminalWrite,
-            _,
-            Some("commit reply lost"),
+          SavedResultCompletionUnrecorded(
+            SavedResultCommitUnknown(
+              SavedResultTerminalWrite,
+              _,
+              Some("commit reply lost"),
+            ),
+            Some(
+              SavedResultCommitUnknown(
+                SavedResultTerminalWrite,
+                _,
+                Some("commit reply lost"),
+              ),
+            ),
+            original,
           ),
-        ),
-      )
+        ) &&
+        physical_equal(original, cleanup) else {
+        abort("The original terminal observation must remain pending")
+      }
       lose_attempt_return.val = false
-      let completion = cleanup.retry_write().unwrap()
+      let completion = @publication_host.finish_client_saved_result_read(
+        pending,
+      ).unwrap()
       assert_true(completion.origin is @publication.RecoveredDeliveryCommit)
       assert_eq(completion.confirmed, 12L)
       "terminal-read-recovered"
@@ -504,20 +519,25 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
     Err(
       SavedResultCompletionUnrecorded(
         SavedResultStorageFailure("write not issued"),
+        None,
         cleanup,
       ),
     ) if mode is ConflictingSuccessfulRetry => {
-      assert_true(cleanup.retry_write() is Err(SavedResultOriginalMismatch))
-      assert_true(cleanup.retry_write() is Err(SavedResultOriginalMismatch))
+      assert_true(
+        @publication_host.finish_client_saved_result_read(result)
+        is Err(SavedResultOriginalMismatch),
+      )
+      assert_true(cleanup.release())
       "terminal-retry-conflict"
     }
     Err(
       SavedResultCompletionUnrecorded(
         SavedResultStorageFailure("write not issued"),
-        cleanup,
+        None,
+        _,
       ),
     ) => {
-      let completion = cleanup.retry_write().unwrap()
+      let completion = @publication_host.finish_client_saved_result_read(result).unwrap()
       assert_eq(completion.confirmed, 12L)
       assert_eq(
         @publication.project_delivery_record(completion.record).unwrap().result_delivery_receipt_cid,
@@ -556,7 +576,7 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
         Some(cleanup),
       ),
     ) => {
-      guard cleanup.retry_write() is Ok(_) else {
+      guard cleanup.release() else {
         abort("Material failure record did not resume")
       }
       "material-failure-recorded"
@@ -570,9 +590,7 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
         Some(cleanup),
       ),
     ) => {
-      guard cleanup.retry_write() is Ok(_) else {
-        abort("Failure write did not resume")
-      }
+      guard cleanup.release() else { abort("Failure write did not resume") }
       "failure-recorded"
     }
     Err(_) => abort("Unexpected saved Result issue")

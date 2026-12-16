@@ -26,6 +26,44 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(
 }
 
 ///|
+/// Settle a delivered Result or its failed terminal record using only the
+/// original terminal handle. A failed read keeps its primary error. When
+/// settlement remains pending, its caller can return the same handle on close.
+pub async fn[Cause] finish_client_saved_result_read(
+  initial : Result[SavedResultCompletion, ClientSavedResultReadIssue[Cause]],
+) -> Result[SavedResultCompletion, ClientSavedResultReadIssue[Cause]] noraise {
+  try {
+    match initial {
+      Err(SavedResultCompletionUnrecorded(primary, _, original)) =>
+        match original.retry_write() {
+          Ok(value) => Ok(value)
+          Err(SavedResultOriginalMismatch as conflict) => Err(conflict)
+          Err(issue) =>
+            Err(SavedResultCompletionUnrecorded(primary, Some(issue), original))
+        }
+      Err(
+        SavedResultFailureUnrecorded(
+          primary,
+          SavedResultCommitUnknown(SavedResultTerminalWrite, _, _),
+          Some(original),
+        ),
+      ) =>
+        match original.retry_write() {
+          Ok(_) => Err(primary)
+          Err(SavedResultOriginalMismatch as conflict) =>
+            Err(SavedResultFailureUnrecorded(primary, conflict, None))
+          Err(issue) =>
+            Err(SavedResultFailureUnrecorded(primary, issue, Some(original)))
+        }
+      reply => reply
+    }
+  } catch {
+    // No observation was confirmed. Keep the original result and its handle.
+    _ => initial
+  }
+}
+
+///|
 priv struct SavedResultWriteFailure[Attempt, Cause] {
   issue : ClientSavedResultReadIssue[Cause]
   attempt : Attempt?
@@ -424,7 +462,7 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
       }
       match retry() {
         Err(issue) if !(phase.val is SavedResultTerminalReturned(_)) =>
-          Err(SavedResultCompletionUnrecorded(issue, { retry, }))
+          Err(SavedResultCompletionUnrecorded(issue, None, { retry, }))
         result => result
       }
     },

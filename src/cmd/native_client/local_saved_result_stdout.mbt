@@ -217,32 +217,7 @@ async fn LocalCommandPreparationOriginal::deliver_saved_result(
     clock,
     () => false,
   )
-  let reply = try {
-    match initial {
-      Err(
-        SavedResultCompletionUnrecorded(
-          SavedResultCommitUnknown(SavedResultTerminalWrite, _, _),
-          original,
-        ),
-      ) => original.retry_write()
-      Err(
-        SavedResultFailureUnrecorded(
-          primary,
-          SavedResultCommitUnknown(SavedResultTerminalWrite, _, _),
-          Some(original),
-        ),
-      ) =>
-        match original.retry_write() {
-          Ok(_) => Err(primary)
-          Err(issue) =>
-            Err(SavedResultFailureUnrecorded(primary, issue, Some(original)))
-        }
-      reply => reply
-    }
-  } catch {
-    // An interrupted observation cannot settle the original terminal write.
-    _ => initial
-  }
+  let reply = @run_host.finish_client_saved_result_read(initial)
   (reply, artifact.val)
 }
 
@@ -414,6 +389,7 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
               is (SavedResultCommitUnknown(_, _, _)
               | SavedResultCompletionUnrecorded(
                 SavedResultCommitUnknown(_, _, _),
+                _,
                 _,
               )
               | SavedResultFailureUnrecorded(
@@ -602,7 +578,7 @@ fn local_saved_result_issue(issue : LocalSavedResultIssue) -> String {
     | SavedResultSinkWriteFailure(_)
     | SavedResultSinkFinishFailure(_) => "LocalReadInterrupted"
     SavedResultClockFailure(_)
-    | SavedResultCompletionUnrecorded(_, _)
+    | SavedResultCompletionUnrecorded(_, _, _)
     | SavedResultExecutionFailure(_)
     | SavedResultIssuanceFailure(_) => "LocalReadConfirmationUnknown"
   }

@@ -140,14 +140,18 @@ fn NodeSavedResultIO::error(
         Some(primary) => self.cleanup_error(cause, self.error(primary), None)
         None => cause
       }
+    @publication_host.SavedResultCompletionUnrecorded(primary, latest, original) =>
+      self.cleanup_error(
+        self.error(primary),
+        self.error(latest.unwrap_or(primary)),
+        Some(() => @js_async.Promise::from_async(() => original.release())),
+      )
     @publication_host.SavedResultFailureUnrecorded(primary, cleanup, retry) =>
       self.cleanup_error(
         self.error(primary),
         self.error(cleanup),
         retry.map(original => {
-          () => {
-            @js_async.Promise::from_async(() => original.retry_write() is Ok(_))
-          }
+          () => @js_async.Promise::from_async(() => original.release())
         }),
       )
     _ => node_saved_result_error(issue)
@@ -229,38 +233,14 @@ pub fn client_drive_node_saved_result(
         clock,
         () => io.cancelled(),
       )
-      let completed = match result {
-        Err(@publication_host.SavedResultCompletionUnrecorded(primary, cleanup)) =>
-          match cleanup.retry_write() {
-            Ok(value) => Ok(value)
-            Err(@publication_host.SavedResultOriginalMismatch as conflict) =>
-              Err(io.error(conflict))
-            Err(issue) => {
-              let retry = () => {
-                @js_async.Promise::from_async(() => {
-                  cleanup.retry_write()
-                  is (Ok(_)
-                  | Err(@publication_host.SavedResultOriginalMismatch))
-                })
-              }
-              Err(
-                io.cleanup_error(
-                  io.error(primary),
-                  io.error(issue),
-                  Some(retry),
-                ),
-              )
-            }
-          }
-        _ => result.map_err(cause => io.error(cause))
-      }
+      let completed = @publication_host.finish_client_saved_result_read(result)
       reply.val = match completed {
         Ok(value) =>
           node_saved_result_receipt(
             @publication.publication_contract_identity(value.receipt),
             @publication.publication_contract_json(value.receipt),
           )
-        Err(cause) => node_delivery_refused(cause)
+        Err(issue) => node_delivery_refused(io.error(issue))
       }
     })
     reply.val

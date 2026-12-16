@@ -2714,6 +2714,8 @@ pub fn finish_client_model_read_scope(ClientModelReadScope, ClientCompiledRun, @
 
 pub fn finish_client_node_model_read_state(ClientNodeModelStateWriter, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[String, ClientNodeModelStateIssue]
 
+pub async fn[Cause] finish_client_saved_result_read(Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]]) -> Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]] noraise
+
 pub fn finish_prepared_client_authoring_context(ClientAuthoringContextPreparation) -> Result[@run_publication.RunEvidenceValue, ClientAuthoringContextIssue]
 
 pub fn finish_prepared_client_local_normalization(ClientLocalNormalizationPreparation) -> Result[ClientLocalNormalization, ClientLocalNormalizationIssue]
@@ -9017,7 +9019,7 @@ pub(all) enum ClientSavedResultReadIssue[Cause] {
   SavedResultGrantUseFailure(@run_publication.FirstDeliveryGrantUseIssue)
   SavedResultProgressFailure(@run_publication.DeliverySinkProgressIssue)
   SavedResultCommitUnknown(ClientSavedResultWritePhase, String, Cause?)
-  SavedResultCompletionUnrecorded(ClientSavedResultReadIssue[Cause], ClientSavedResultTerminalCleanup[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], Cause])
+  SavedResultCompletionUnrecorded(ClientSavedResultReadIssue[Cause], ClientSavedResultReadIssue[Cause]?, ClientSavedResultTerminalCleanup[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], Cause])
   SavedResultFailureUnrecorded(ClientSavedResultReadIssue[Cause], ClientSavedResultReadIssue[Cause], ClientSavedResultTerminalCleanup[Unit, Cause]?)
   SavedResultExecutionFailure(Error)
 }
@@ -9056,6 +9058,7 @@ pub(all) struct ClientSavedResultSink[Cause] {
 pub struct ClientSavedResultTerminalCleanup[Value, Cause] {
   retry : async () -> Result[Value, ClientSavedResultReadIssue[Cause]]
 }
+pub async fn[Value, Cause] ClientSavedResultTerminalCleanup::release(Self[Value, Cause]) -> Bool
 pub async fn[Value, Cause] ClientSavedResultTerminalCleanup::retry_write(Self[Value, Cause]) -> Result[Value, ClientSavedResultReadIssue[Cause]]
 
 pub(all) enum ClientSavedResultWritePhase {

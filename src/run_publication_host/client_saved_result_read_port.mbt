@@ -62,6 +62,7 @@ pub(all) enum ClientSavedResultReadIssue[Cause] {
   SavedResultCommitUnknown(ClientSavedResultWritePhase, String, Cause?)
   SavedResultCompletionUnrecorded(
     ClientSavedResultReadIssue[Cause],
+    ClientSavedResultReadIssue[Cause]?,
     ClientSavedResultTerminalCleanup[SavedResultCompletion, Cause],
   )
   SavedResultFailureUnrecorded(
@@ -83,6 +84,15 @@ pub async fn[Value, Cause] ClientSavedResultTerminalCleanup::retry_write(
   self : Self[Value, Cause],
 ) -> Result[Value, ClientSavedResultReadIssue[Cause]] {
   (self.retry)()
+}
+
+///|
+/// Return the retained terminal work to its original owner. A conflicting
+/// successor retires this attempt without acknowledging its completion.
+pub async fn[Value, Cause] ClientSavedResultTerminalCleanup::release(
+  self : Self[Value, Cause],
+) -> Bool {
+  self.retry_write() is (Ok(_) | Err(SavedResultOriginalMismatch))
 }
 
 ///|

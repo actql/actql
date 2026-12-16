@@ -85,3 +85,46 @@ test "terminal Result retry requires the original streaming head and absent term
     ]),
   )
 }
+
+///|
+async test "a lost terminal failure reply keeps the primary failure through recovery and close" {
+  let calls = Ref(0)
+  let original : ClientSavedResultTerminalCleanup[Unit, String] = {
+    retry: () => {
+      calls.val += 1
+      if calls.val == 1 {
+        Err(SavedResultStorageFailure("terminal observation pending"))
+      } else {
+        Ok(())
+      }
+    },
+  }
+  let primary : ClientSavedResultReadIssue[String] = SavedResultSinkWriteFailure(
+    "original sink failure",
+  )
+  let initial = Err(
+    SavedResultFailureUnrecorded(
+      primary,
+      SavedResultCommitUnknown(
+        SavedResultTerminalWrite,
+        "attempt",
+        Some("lost reply"),
+      ),
+      Some(original),
+    ),
+  )
+  guard finish_client_saved_result_read(initial)
+    is Err(
+      SavedResultFailureUnrecorded(
+        SavedResultSinkWriteFailure("original sink failure"),
+        SavedResultStorageFailure("terminal observation pending"),
+        Some(pending),
+      ),
+    ) &&
+    physical_equal(original, pending) else {
+    fail("The original sink failure and terminal cleanup must stay together")
+  }
+  assert_eq(calls.val, 1)
+  assert_true(pending.release())
+  assert_eq(calls.val, 2)
+}
