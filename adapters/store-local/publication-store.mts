@@ -9,24 +9,19 @@ import {
   link,
   mkdir,
   open,
-  opendir,
   readdir,
   readFile,
   rename,
   rm,
   rmdir,
   unlink,
-  writeFile,
 } from 'node:fs/promises';
 import {
-  createCipheriv,
-  createDecipheriv,
   createHash,
   randomBytes,
   randomUUID,
 } from 'node:crypto';
 import {resolve} from 'node:path';
-import {Buffer as OriginalBuffer} from 'node:buffer';
 import {createPublicationObjectWrites} from './publication-object-writes.mjs';
 import {createPreparedObjectOwnership} from './prepared-object-ownership.mjs';
 import {createPublicationSemanticWrites} from './publication-semantic-writes.mjs';
@@ -100,7 +95,6 @@ type ResultDeletionRead = ReturnType<typeof createResultRetirement<IndexOriginal
 type PreparedObjectOriginal = Parameters<Parameters<typeof createPreparedObjectOwnership<Removal>>[1]['register']>[1];
 type PreparedAdoption = ReturnType<typeof beginPreparedStoreAdoption>;
 type ReleaseOwnership = Pick<Awaited<ReturnType<typeof acquireStoreOwnership>>, 'release'>;
-type FacilityBindings = Readonly<Record<string, Readonly<Record<string, unknown>> | undefined>>;
 
 export {assertOriginalPreparedLocalPublicationStoreFirstInitialization,
   assertOriginalPreparedLocalPublicationStoreOwnership, captureOriginalLocalExecutionOwner,
@@ -109,22 +103,8 @@ export {assertOriginalPreparedLocalPublicationStoreFirstInitialization,
 
 export {PublicationStoreError};
 
-const originalByteLength = OriginalBuffer.byteLength;
 const originalApply = Reflect.apply;
 
-// Read-only facility correspondence for the selected startup. Matching these
-// actual imports does not issue a service, key, capacity or permission.
-export function assertOriginalLocalPublicationStoreFacilityCurrent(bindings: FacilityBindings | undefined) {
-  const originals = {promises: {lstat, link, mkdir, open, opendir, readdir, readFile,
-    rename, rm, rmdir, unlink, writeFile},
-    crypto: {createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID},
-    buffer: {alloc: OriginalBuffer.alloc, allocUnsafe: OriginalBuffer.allocUnsafe,
-      allocUnsafeSlow: OriginalBuffer.allocUnsafeSlow, byteLength: originalByteLength,
-      concat: OriginalBuffer.concat, from: OriginalBuffer.from, isBuffer: OriginalBuffer.isBuffer}};
-  for (const group of Object.keys(originals)) for (const name of Object.keys(originals[group as keyof typeof originals])) {
-    if (bindings?.[group]?.[name] !== (originals[group as keyof typeof originals] as Readonly<Record<string, unknown>>)[name]) fail('PublicationStoreFacilityChanged');
-  }
-}
 // Physical holdings: Transfer material, Effect source/capture custody,
 // encrypted publication evidence, Local continuation evidence, and generated
 // or captured Content. These are kinds in the same physical custody owner,
