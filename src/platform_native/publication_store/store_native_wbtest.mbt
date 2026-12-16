@@ -4454,7 +4454,9 @@ test "expired Native publication reclaims only the selected sealed Result" {
       store.inspect_payload(generation).unwrap().generation,
       info.generation,
     )
+    database.begin_journal_write().unwrap()
     database.remove_exact(namespace_name, key, revision, b"held").unwrap()
+    database.commit_journal_write().unwrap()
   }
   let reader = store.open_payload_reader(generation).unwrap()
   assert_true(retry(exact_result, attempt, due) is Err(ReaderBusy))
