@@ -31,12 +31,12 @@ export type EffectPublicationOutcome<Published> = Readonly<{[publicationOutcomeT
 type PublishEffectOutcome = <Published>(disposition: EffectPublicationDisposition,
   publish: () => Promise<Published>) => Promise<EffectPublicationOutcome<Published>>;
 type PublishCompletedEffect = <Published>(ports: Readonly<{
-  confirmCapture(): Promise<boolean>;
-  confirmRecord(): Promise<boolean>;
-  openPrivate(): () => Promise<unknown>;
+  store: object;
+  computation: object;
+  captureHolding: object;
+  resultOwner(): object;
+  preparePrivate(): object;
   publish(): Promise<EffectPublicationOutcome<Published>>;
-  rememberFailure(error: unknown): void;
-  markPublished(): void;
   releasePayloads(): Promise<unknown>;
 }>) => Promise<EffectPublicationOutcome<Published>>;
 
