@@ -71,6 +71,93 @@ fn node_result_stage_head_absent(
 }
 
 ///|
+/// Before promotion, the reservation belongs to the stage and the only
+/// possible file is inside its acknowledged allocation directory.
+fn node_reclaim_unpromoted_result_staging(
+  rows : @node_journal.WriteRows,
+  staging : @payload.PublicationResultStagingRecord,
+  point : @node_sqlite.SqliteRecordPoint,
+  files : NodeEffectRetirementFiles,
+  root : NodeEffectRetirementDirectory,
+) -> Unit {
+  let read = node_content_write_as_read(rows)
+  let payload_namespace = @payload.PUBLICATION_PAYLOAD_NAMESPACE
+  let allocation_namespace = @payload.publication_payload_allocation_namespace()
+  let reservation = staging.reservation()
+  // A reservation under the final material name belongs to a different
+  // transition. Neither record nor allocation gives authority to free it.
+  guard node_read_publication_reservation(
+      read,
+      payload_namespace,
+      staging.generation,
+      None,
+      (bytes, objects) => Some({ bytes, objects, }),
+    )
+    is None &&
+    node_read_publication_reservation(
+      read,
+      payload_namespace,
+      reservation,
+      None,
+      (bytes, objects) => Some({ bytes, objects, }),
+    )
+    is Some({ bytes: reserved, objects: 1L, }) &&
+    reserved >= 0L &&
+    reserved <= staging.max_bytes &&
+    rows
+    .record_reader()
+    .read(allocation_namespace, staging.generation, 256L, _ => true)
+    is Ok(Some(allocation)) &&
+    staging.allocation_ownership(allocation.body) is Ok(owner) else {
+    return
+  }
+  let name = staging.directory()
+  match observed_effect_retirement_generation(root, name, is_directory=true) {
+    Some(area) => {
+      guard owner is Some(identity) &&
+        identity.device == area.device &&
+        identity.inode == area.inode else {
+        return
+      }
+      files.with_area(
+        root,
+        name,
+        area.device.to_string(),
+        area.inode.to_string(),
+        directory => {
+          let file_name = @payload.PUBLICATION_PAYLOAD_ALLOCATION_FILE
+          if observed_effect_retirement_generation(directory, file_name)
+            is Some(file) {
+            remove_effect_retirement_generation(directory, file_name, file)
+          }
+        },
+      )
+      if client_remove_node_root_directory(root, name, area.device, area.inode) !=
+        0 {
+        effect_retirement_files_pending()
+        return
+      }
+    }
+    None =>
+      if root.sync() != 0 {
+        effect_retirement_files_pending()
+        return
+      }
+  }
+  let write = rows.record_writer()
+  if !write.remove_exact(allocation_namespace, staging.generation, allocation) ||
+    !write.remove_exact(
+      @payload.PUBLICATION_RESULT_STAGING_NAMESPACE,
+      staging.generation,
+      point,
+    ) {
+    effect_retirement_files_pending()
+    return
+  }
+  release_node_content_reservation(rows, reservation, reserved)
+}
+
+///|
 fn node_result_stage_reclaim(
   rows : @node_journal.WriteRows,
   key : String,
@@ -93,9 +180,18 @@ fn node_result_stage_reclaim(
     )
     is Ok(staging) &&
     node_result_stage_head_absent(reader, staging.index_key) &&
-    node_result_stage_run_matches(rows, staging, authority, device, inode) &&
-    reader.read(payload_namespace, key, 65536L, _ => true) is Ok(Some(payload)) &&
-    @payload.admit_observed_publication_payload_record(
+    node_result_stage_run_matches(rows, staging, authority, device, inode) else {
+    return
+  }
+  let payload = match reader.read(payload_namespace, key, 65536L, _ => true) {
+    Ok(Some(payload)) => payload
+    Ok(None) => {
+      node_reclaim_unpromoted_result_staging(rows, staging, point, files, root)
+      return
+    }
+    Err(_) => return
+  }
+  guard @payload.admit_observed_publication_payload_record(
       key,
       payload.revision,
       payload.body,
@@ -109,7 +205,6 @@ fn node_result_stage_reclaim(
   let request = @payload.publication_payload_record_request(record)
   let amount = @payload.publication_payload_request_max_bytes(request)
   guard staging.matches_payload(request) &&
-    staging.max_bytes == amount &&
     @payload.publication_payload_request_store_authority(request) == authority else {
     return
   }

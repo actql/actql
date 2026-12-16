@@ -123,11 +123,17 @@ pub fn client_begin_journal_fact_write(@run_publication_host.ClientJournalFactGe
 
 pub fn client_begin_node_effect_capture_retirement(@journal.Journal, ClientNodeEffectCaptureRetirement, FixedArray[@run_publication.CapturedEffectSourceArtifact], ClientNodeEffectPublicationCapture?, FixedArray[ClientNodeEffectDependencyPayload], ClientNodeEffectSourceRetirementScope, ClientNodeEffectJournalAccess, ClientNodeEffectSourceRetirementOriginals, ((NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Unit) -> Unit) -> ClientNodeEffectCaptureRetirement
 
+pub fn client_begin_node_infer_result_staging(ClientNodeGeneratedContentStore, @client_infer_host.ResultPublication, StrategyHostOutputExport, ClientNodeResultStagingRequest) -> Result[ClientNodeStagedResult, @journal.HostError]
+
 pub fn client_begin_node_query_status_observation(NodeQueryStatus) -> Unit
+
+pub fn client_begin_node_serial_result_staging(ClientNodeGeneratedContentStore, @run_publication_host.ClientResultTransformationPreparation, @run_publication_host.ClientSerializationGeneration, StrategyHostOutputExport, ClientNodeResultStagingRequest) -> Result[ClientNodeStagedResult, @journal.HostError]
 
 pub fn client_begin_node_source_capture_retirement(ClientNodeSourceCaptureCleanup, String, Bool, Bool, FixedArray[SourceCaptureLogicalHolding], FixedArray[SourceCaptureHolding], (Int64) -> Bool) -> Result[(ClientNodeSourceCaptureRetirement, Bool)?, @journal.HostError]
 
 pub fn client_begin_node_values_publication_commit(NodeValuesPublicationCommit, () -> Unit) -> Unit
+
+pub fn client_begin_node_values_result_staging(ClientNodeGeneratedContentStore, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], StrategyHostOutputExport, ClientNodeResultStagingRequest) -> Result[ClientNodeStagedResult, @journal.HostError]
 
 pub fn client_bind_journal_fact_generation(@run_publication_host.ClientJournalPhysicalConnection) -> @run_publication_host.ClientJournalFactGeneration
 
@@ -212,6 +218,8 @@ pub fn client_calendar_events_rows_wire__js(@actql/actql/connectors/calendar/cat
 pub fn client_calendar_events_schema_wire(Int32, Int32, Int32) -> Result[String, @actql/actql/connectors/calendar/catalog.CalendarEventsIssue]
 
 pub fn client_calendar_project_events(Bytes, @actql/actql/connectors/calendar/catalog.CalendarEventsQuery, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@actql/actql/connectors/calendar/catalog.CalendarEventsPage, @actql/actql/connectors/calendar/catalog.CalendarEventsIssue]
+
+pub fn client_cancel_node_staged_result(ClientNodeStagedResult, NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Result[Unit, @journal.HostError]
 
 pub fn client_cancellation_admit_record(String, String, String, @run_publication.PublicationContract, Int32) -> @run_publication_host.ClientCancellationIdentity?
 
@@ -402,6 +410,8 @@ pub fn client_drive_node_effect_dispatch_batch(@journal.Journal, ClientNodeEffec
 pub fn client_drive_node_effect_retirement_holdings(FixedArray[String], Bool, (String) -> @js_async.Promise[Unit], (@journal.HostError) -> Unit) -> @js_async.Promise[Unit]
 
 pub fn client_drive_node_saved_result(@run_publication_host.ClientLocalPublicationStoreOriginal, @journal.Journal, String, String, String, String, String, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, () -> AuthorizationAccount, Int32, Int32, Int64, Int64, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, NodeSavedResultIO, () -> String) -> @js_async.Promise[NodeSavedDeliveryReply]
+
+pub fn client_drive_node_staged_result(ClientNodeStagedResult, () -> @js_async.Promise[Bool], (Bytes) -> Unit) -> @js_async.Promise[Unit]
 
 pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
@@ -941,6 +951,8 @@ pub fn client_node_source_read_approval(ClientNodeTargetReadResume) -> Result[Cl
 
 pub fn client_node_source_read_decision_new() -> NodeSourceReadDecision
 
+pub fn client_node_staged_result_pending(ClientNodeStagedResult) -> Bool
+
 pub fn client_node_startup_publication_evidence(NodePublicationEvidence) -> NodePublicationEvidenceValue
 
 pub fn client_node_status_run(@journal.Journal, NodeStatusServices, (Int64, Int64) -> Bool, () -> @js_async.Promise[Unit], Bool, Bool) -> @js_async.Promise[NodeStatusOutcome]
@@ -1066,6 +1078,8 @@ pub fn client_open_node_query_debug_entry(NodeQueryDebugEntryPorts) -> @js_async
 pub fn client_open_node_recorded_direct_effect(@journal.Journal, ClientNodeDirectEffectCaptureObservation, ClientNodeModelEvidenceStorage, @run_publication.EffectPreviewIdentity, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool) -> Result[ClientNodeRecordedEffectOriginal?, ClientNodeEffectResolutionIssue]
 
 pub fn client_open_node_source_capture_roster(ClientNodeSourceCaptureRead, FixedArray[SourceCaptureHolding]) -> Result[ClientNodeSourceCaptureRoster, @journal.HostError]
+
+pub fn client_open_node_staged_result_writer(ClientNodeStagedResult, ClientNodeResultStagingFilePorts) -> Result[Unit, @journal.HostError]
 
 pub fn client_open_node_target_read_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Int64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeTargetReadResume?, ClientNodeEffectResolutionIssue]
 
@@ -6835,6 +6849,8 @@ pub fn client_project_salesforce_mock_query_aliases(@run_publication_host.Client
 
 pub fn client_project_submission_lookup_miss(NodeSubmissionLookupData, String?) -> NodeSubmissionLookupData
 
+pub fn client_promote_node_staged_result(ClientNodeStagedResult, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, (String, Bytes, Int32, Int32, String, String, String) -> Bool) -> Result[ClientNodeValuesResultPayload, @journal.HostError]
+
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
 pub fn client_publish_completed_effect(@run_publication_js.JsCompletedEffectPublicationPorts) -> @js_async.Promise[@run_publication.ClientEffectPublication[@run_publication_js.JsEffectRunCompletionValue]]
@@ -7346,6 +7362,8 @@ pub fn client_visit_node_local_journal_first_write(@run_publication_host.ClientL
 pub fn client_visit_node_local_source(String, String, AuthorizationAccount, Bytes, ClientNodeLocalAccountSubject, String?, (String, Bytes) -> Bool) -> Result[Bytes?, @run_publication_host.ClientLocalProductConfigurationIssue]
 
 pub fn client_visit_node_request_cancellation_storage(@run_publication_host.ClientRequestCancellationJournalWrite, (String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool, (String, String, Double, Double, Bytes) -> Bool) -> Bool
+
+pub fn client_visit_node_staged_result_storage(ClientNodeStagedResult, (String, String, Bytes, Int64, Bytes) -> Bool) -> Bool
 
 pub fn client_visit_node_submission_name_append(ClientNodeSubmissionNameAppend, (String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
@@ -10319,6 +10337,25 @@ pub struct ClientNodeRestoredModelInput {
   send_mask : FixedArray[Bool]
 }
 
+pub(all) struct ClientNodeResultStagingFilePorts {
+  open_directory : (String) -> Unit
+  sync_directory : () -> @publication_payload.PublicationPayloadOwnership
+  open_writer : (String, Int64) -> Unit
+}
+
+pub(all) struct ClientNodeResultStagingRequest {
+  publisher : @run_publication.PublicationPublisherPort
+  request : @run_publication.PublicationContract
+  attempt : @run_publication.PublicationContract
+  definition : @run_publication.PublicationContract
+  invocation : @run_publication.PublicationContract
+  ledger_device : UInt64
+  ledger_inode : UInt64
+  max_bytes : Int32
+  can_begin : () -> Bool
+  current : () -> Unit
+}
+
 pub struct ClientNodeRetainedEffectPublication {
   preparation : @run_publication.PublicationCommitPreparation
   evidence : @run_publication.EffectfulFinalRunEvidence
@@ -10432,6 +10469,8 @@ pub(all) struct ClientNodeSourceReadApproval {
   approval_expires_at : String?
   admitted_at : String
 }
+
+type ClientNodeStagedResult
 
 type ClientNodeStoppedModelSettlement
 

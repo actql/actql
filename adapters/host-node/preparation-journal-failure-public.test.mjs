@@ -90,7 +90,8 @@ function countClaimedRuns(root) {
   } finally {database.close();}
 }
 
-for (const boundary of ['directory-before-ownership', 'file-before-ownership', 'writing', 'sealed', 'published',
+for (const boundary of ['directory-before-ownership', 'file-before-ownership', 'private-bytes-before-intent',
+  'writing', 'sealed', 'published',
   'foreign', 'schema-write-refused', 'schema-before-commit', 'recovery-before-directory-sync']) {
   const title = `ordinary Local recovers only the original staged Result after stopping at ${boundary}`;
   test(title, async t => {
@@ -133,6 +134,7 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       const interruptedOperation = {
         'directory-before-ownership': 'createPayloadArea',
         'file-before-ownership': 'openPayloadAreaFile',
+        'private-bytes-before-intent': 'withPrivatePayloadFileWriter',
       }[boundary];
       if (interruptedOperation !== undefined) {
         const physical = localProjectFilesystem();
@@ -142,7 +144,10 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
           ...physical,
           [interruptedOperation](...args) {
             const result = physical[interruptedOperation](...args);
-            if (interruptedOperation === 'createPayloadArea' ? args[1].startsWith('alloc-') : args[1] === 'payload') {
+            const selected = interruptedOperation === 'createPayloadArea' ? args[1].startsWith('alloc-')
+              : interruptedOperation === 'openPayloadAreaFile' ? args[1] === 'payload'
+              : args[1].byteLength > 0;
+            if (selected) {
               process.exit(77);
             }
             return result;
@@ -273,7 +278,8 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
     }
     const interruptedFiles = (await readdir(directory, {recursive: true})).sort();
     assert(interruptedFiles.some(name => !beforeFiles.includes(name)));
-    const beforeOwnership = boundary.endsWith('-before-ownership');
+    const privateOnly = boundary.endsWith('-before-ownership') || boundary === 'private-bytes-before-intent';
+    const unknownDirectory = boundary === 'directory-before-ownership';
     const newFiles = interruptedFiles.filter(name => !beforeFiles.includes(name));
     async function observedUnownedFiles() {
       return Promise.all(newFiles.map(async name => {
@@ -281,20 +287,26 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
         return {name, dev, ino, size};
       }));
     }
-    const unowned = beforeOwnership ? await observedUnownedFiles() : [];
-    if (beforeOwnership) {
+    const unowned = unknownDirectory ? await observedUnownedFiles() : [];
+    if (privateOnly) {
       const allocation = interrupted.records.find(row =>
         row.namespace === 'publication_payload_allocation' && row.key !== siblingKey);
       assert.ok(allocation);
-      assert.equal(allocation.revision, boundary === 'directory-before-ownership' ? 0 : 1);
-      assert.equal(newFiles.length, boundary === 'directory-before-ownership' ? 1 : 2);
-      const payload = interrupted.records.find(row => row.namespace === 'publication_payload' &&
-        row.key === allocation.key);
-      assert.ok(payload);
-      const body = JSON.parse(Buffer.from(payload.body, 'hex').toString());
-      assert.equal(payload.revision, 2);
-      assert.equal(body.state, 'writing');
-      assert.equal(body.ownership_inode, '');
+      assert.equal(allocation.revision, unknownDirectory ? 0 : 1);
+      assert.equal(newFiles.length, unknownDirectory ? 1 : 2);
+      assert.equal(interrupted.records.find(row => row.namespace === 'publication_payload' &&
+        row.key === allocation.key), undefined);
+      const funded = interrupted.reservations.find(row => row.key === 'stage-' + allocation.key.slice(7));
+      assert.ok(funded);
+      assert.equal(funded.reserved_objects, 1);
+      if (boundary === 'private-bytes-before-intent') {
+        const file = newFiles.find(name => name.endsWith('/payload'));
+        assert.ok(file);
+        const bytes = (await stat(join(directory, file))).size;
+        assert.ok(bytes > 0 && bytes <= funded.reserved_bytes);
+      } else {
+        assert.equal(funded.reserved_bytes, 0);
+      }
     }
     assert.equal(interrupted.records.filter(row => row.namespace === 'publication_result_staging').length,
       boundary === 'published' ? 0 : schemaBoundary ? 2 : 1);
@@ -308,9 +320,10 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       assert.deepEqual(resultStagingSnapshot(root), interrupted,
         'the interrupted directory sync leaves the same journal records and capacity');
     }
-    const reclaimed = boundary === 'writing' || boundary === 'sealed' || schemaBoundary || recoveryInterrupted;
+    const reclaimed = privateOnly && !unknownDirectory || boundary === 'writing' || boundary === 'sealed' ||
+      schemaBoundary || recoveryInterrupted;
     const expected = reclaimed ? baseline : interrupted;
-    const reopenCount = beforeOwnership ? 2 : 1;
+    const reopenCount = privateOnly ? 2 : 1;
     for (let reopen = 0; reopen < reopenCount; reopen++) {
       const second = await openPublicationFaultHost(root);
       try {
@@ -330,7 +343,7 @@ for (const boundary of ['directory-before-ownership', 'file-before-ownership', '
       assert.deepEqual((await readdir(directory, {recursive: true})).sort(),
         reclaimed ? beforeFiles : interruptedFiles);
       if (schemaBoundary) assert.equal(countClaimedRuns(root), claimedBeforeReopen);
-      if (beforeOwnership) assert.deepEqual(await observedUnownedFiles(), unowned);
+      if (unknownDirectory) assert.deepEqual(await observedUnownedFiles(), unowned);
     }
     verified = true;
   });

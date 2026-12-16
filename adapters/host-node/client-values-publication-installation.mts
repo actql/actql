@@ -1,4 +1,5 @@
-import type {RetainPublicationPayload, retainCompletedResultPublicationPayload} from '../host-common/durable-result-payload.mjs';
+import type {RetainPublicationPayload, StagePublicationPayload,
+  retainCompletedResultPublicationPayload} from '../host-common/durable-result-payload.mjs';
 import {bindNodeValuesPublicationCommit} from './client-values-publication-commit.mjs';
 import type {SealedNodeValuesPayload} from './client-values-payload-storage.mjs';
 import type {NodeValuesPublicationEvidence} from '../host-common/runtime-publication-validation-control.mjs';
@@ -129,6 +130,12 @@ type ResultPayload = Readonly<{
   bindStorage: BindPayloadStorage;
   signal?: AbortSignal;
 }>;
+type StagingRequest = Readonly<{
+  publisher: object; request: object; attempt: object; definition: object; invocation: object;
+  ledger_device: bigint; ledger_inode: bigint; max_bytes: number; can_begin(): boolean; current(): undefined;
+}>;
+type OpenResultStage = (input: ResultPayload, advance: () => Promise<boolean>) =>
+  Promise<Readonly<{seal(): Promise<SealedNodeValuesPayload>; withdraw(cause: unknown): Promise<never>}>>;
 type EffectSourcePayload = Readonly<{
   source: unknown; artifact: unknown; inputs: unknown; memberIndex: number;
   stream: unknown; receipt: unknown; limits: unknown;
@@ -155,7 +162,8 @@ type Execution<Original extends object> = Pick<StrategyExecution,
   retainPublicationResult<Retained extends object>(result: Parameters<RetainResult>[0],
     publication: Parameters<RetainResult>[1],
     retain: (source: Original, ...args: Parameters<RetainPublicationPayload<Retained>>) =>
-      ReturnType<RetainPublicationPayload<Retained>>, signal?: AbortSignal, resource?: unknown):
+      ReturnType<RetainPublicationPayload<Retained>>, signal?: AbortSignal, resource?: unknown,
+    stage?: StagePublicationPayload<Original, Retained>):
     ReturnType<typeof retainCompletedResultPublicationPayload<Retained>>;
 }>;
 export type CompleteNodeValuesPublication = (
@@ -201,6 +209,12 @@ type Runtime = Readonly<{
   clientPrepareNodeValuesResultPayload(host: object, ...args: PayloadRequestArguments): unknown;
   clientPrepareNodeInferResultPayload(original: object, ...args: PayloadRequestArguments): unknown;
   clientPrepareNodeSerializedResultPayload(selection: object, generation: object, ...args: PayloadRequestArguments): unknown;
+  clientBeginNodeValuesResultStaging(store: object, host: object, output: object, request: StagingRequest): unknown;
+  clientBeginNodeInferResultStaging(store: object, infer: object, output: object, request: StagingRequest): unknown;
+  clientBeginNodeSerialResultStaging(store: object, selection: object, generation: object,
+    output: object, request: StagingRequest): unknown;
+  clientPromoteNodeStagedResult(stage: object, definition: object, invocation: object,
+    retention: object, depth: number, accept: PayloadRequestArguments[10]): unknown;
   clientPrepareNodeEffectSourcePayload(capture: object, publisher: object,
     request: object, attempt: object, authority: string, inputs: unknown, memberIndex: number,
     artifact: unknown, source: unknown, stream: unknown, receipt: unknown, limits: unknown,
@@ -435,6 +449,58 @@ export function bindNodeValuesPublicationInstallation(
     };
   }
 
+  function stageResultPayload({request, attempt, control}: PublisherContext, port: object,
+    assertCurrent: () => undefined, commitEntered: () => boolean): OpenResultStage {
+    return async ({source, output, definition, invocation, retention, limits, maxBytes, bindStorage, signal}, advance) => {
+      signal?.throwIfAborted();
+      assertCurrent();
+      const opened = await bindStorage.openStaging((store, device, inode, requireCurrent) =>
+        control.withNodeValuesPublisherOriginals(request, attempt, undefined,
+          (originalRequest, originalAttempt) => control.withNodeResultPayloadOriginals(definition, invocation,
+            retention, (originalDefinition, originalInvocation) => {
+              const originals = {publisher: port, request: originalRequest, attempt: originalAttempt,
+                definition: originalDefinition, invocation: originalInvocation, ledger_device: device,
+                ledger_inode: inode, max_bytes: maxBytes, can_begin: () => !commitEntered(), current() {
+                  signal?.throwIfAborted();
+                  assertCurrent();
+                  return requireCurrent();
+                }};
+              if ('host' in source) {
+                const selected = runtime.clientBeginNodeValuesResultStaging(store, source.host, output, originals);
+                return checked(selected) as object & Readonly<{then?: never}>;
+              }
+              if ('infer' in source) {
+                const selected = runtime.clientBeginNodeInferResultStaging(store, source.infer, output, originals);
+                return checked(selected) as object & Readonly<{then?: never}>;
+              }
+              return control.withNodeContentGenerationOriginal(source.generation, generation => {
+                const selected = runtime.clientBeginNodeSerialResultStaging(store, source.selection, generation, output, originals);
+                return checked(selected) as object & Readonly<{then?: never}>;
+              });
+            })), advance);
+      return Object.freeze({
+        withdraw: opened.withdraw,
+        seal: () => opened.seal(stage => control.withNodeResultPayloadOriginals(definition, invocation, retention,
+          (originalDefinition, originalInvocation, originalRetention) => {
+            let initial: Parameters<BindPayloadStorage>[1] | undefined;
+            signal?.throwIfAborted();
+            assertCurrent();
+            const selected = checked(runtime.clientPromoteNodeStagedResult(stage,
+              originalDefinition, originalInvocation, originalRetention, limits.maxDepth,
+              (material, body, bytes, bodyLimit, fileName, digest, namespace) => {
+                if (initial !== undefined || namespace !== 'publication_payload') return false;
+                initial = {material, body, bytes, bodyLimit, fileName, digest, namespace};
+                return true;
+              }));
+            if (initial === undefined || typeof selected !== 'object' || selected === null) {
+              throw new TypeError('InvalidClientNodeValuesResultPayload');
+            }
+            return {original: selected, initial};
+          }), limits, signal),
+      });
+    };
+  }
+
   function completedResultInventory<Original extends object>(execution: Execution<Original>, plan: CapturedPlan) {
     const inventory = execution.publicationInventory?.occurrences;
     if (execution.status !== 'host-tasks-completed' || inventory === undefined ||
@@ -446,19 +512,27 @@ export function bindNodeValuesPublicationInstallation(
 
   async function retainCompletedResult<Original extends object>(
     plan: CapturedPlan, index: number, control: FullPublicationControl,
-    seal: ReturnType<typeof sealResultPayload>,
+    path: Readonly<{seal: ReturnType<typeof sealResultPayload>}> | Readonly<{stage: OpenResultStage}>,
     {execution, resultSource, bindStorage, resource, signal}: CompletedPayloadOptions<Original>,
   ) {
     const limits = plan.contractLimits;
     const result = plan.results[index];
+    function request(original: Original, output: object) {
+      return {source: resultSource(original), output, definition: plan.runDefinition, invocation: plan.invocation,
+        retention: result.retention, limits, maxBytes: plan.outputLimits.maxWireBytes, bindStorage, signal};
+    }
+    function retainedPayload(retained: SealedNodeValuesPayload) {
+      return {retained, binding: control.inspectNodeValuesSealedBinding(retained.binding, limits)};
+    }
     const selected = await execution.retainPublicationResult(index, {...result,
       runDefinition: plan.runDefinition, invocation: plan.invocation, outputLimits: plan.outputLimits,
       contractLimits: limits}, async (original, output) => {
-        const retained = await seal({source: resultSource(original), output, definition: plan.runDefinition,
-          invocation: plan.invocation, retention: result.retention, limits,
-          maxBytes: plan.outputLimits.maxWireBytes, bindStorage, signal});
-        return {retained, binding: control.inspectNodeValuesSealedBinding(retained.binding, limits)};
-      }, signal, resource);
+        if (!('seal' in path)) throw new TypeError('ClientNodeValuesResultStagingUnavailable');
+        return retainedPayload(await path.seal(request(original, output)));
+      }, signal, resource, 'stage' in path ? async (original, output, advance) => {
+        const staged = await path.stage(request(original, output), advance);
+        return {retain: async () => retainedPayload(await staged.seal()), withdraw: staged.withdraw};
+      } : undefined);
     return {retained: selected.retained, orderedRows: selected.orderedRows,
       schema: selected.orderedRows.resultSchemaWire,
       publication: Object.freeze({snapshot: selected.publication.snapshot,
@@ -510,7 +584,7 @@ export function bindNodeValuesPublicationInstallation(
       operation.retainPublisher(publisher);
       const exported = [];
       for (const index of plan.results.keys()) {
-        exported.push(await retainCompletedResult(plan, index, control, publisher.sealResult, operation));
+        exported.push(await retainCompletedResult(plan, index, control, {stage: publisher.stageResult}, operation));
       }
       signal?.throwIfAborted();
       const evidence = await captureCompletedEffectFreePublicationEvidence({...plan, definitions, control, signal},
@@ -549,7 +623,7 @@ export function bindNodeValuesPublicationInstallation(
       const result = sealResultPayload(operation, port, assertCurrent, () => false);
       return Object.freeze(Object.assign(result, {
         resultAt<Original extends object>(plan: CapturedPlan, index: number, input: CompletedPayloadOptions<Original>) {
-          return retainCompletedResult(plan, index, operation.control, result, input);
+          return retainCompletedResult(plan, index, operation.control, {seal: result}, input);
         },
         async dependency({artifact, inputs, localResult, stream, receipt, limits,
           maxBytes, bindStorage, signal}: EffectDependencyPayload) {
@@ -631,7 +705,7 @@ export function bindNodeValuesPublicationInstallation(
         stage => check(stage, commitIndex), operation.publicationAccount);
       return Object.freeze({
         check,
-        sealResult: sealResultPayload(operation, port, assertCurrent, same.started),
+        stageResult: stageResultPayload(operation, port, assertCurrent, same.started),
         confirmCommittedOriginal: same.confirmCommittedOriginal,
         commit(evidence: NodeValuesPublicationEvidence, index: object,
           sealed: readonly SealedNodeValuesPayload[], schemas: readonly string[], limits: WireLimits) {

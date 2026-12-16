@@ -120,6 +120,15 @@ type StoredPublicationPayload = StoredPayload & Readonly<{
 export type RetainPublicationPayload<Retained extends object> = (
   exportHandle: ExportHandle, orderedRows: PayloadIdentity,
 ) => Awaitable<Readonly<{binding: CommonObject; retained: Retained}>>;
+type OpenStagedPublication<Retained extends object> = (
+  exportHandle: ExportHandle, advance: () => Promise<boolean>,
+) => Awaitable<Readonly<{
+  retain(orderedRows: PayloadIdentity): ReturnType<RetainPublicationPayload<Retained>>;
+  withdraw(cause: unknown): Promise<never>;
+}>>;
+export type StagePublicationPayload<Original, Retained extends object> = (
+  original: Original, ...args: Parameters<OpenStagedPublication<Retained>>
+) => ReturnType<OpenStagedPublication<Retained>>;
 
 export class DurableResultPayloadError extends Error {
   declare code: string;
@@ -410,8 +419,8 @@ export async function storeCompletedResultPublicationPayload(
   );
 }
 
-// The canonical Store persists the exact completed export through its own
-// paid replay. The first traversal supplies the original digest and receipts.
+// A staging owner may persist the exact batches as it identifies them. The
+// retained Effect owner still supplies its paid replay after identification.
 export async function retainCompletedResultPublicationPayload<Retained extends object>(
   control: PublicationResultControl,
   host: object,
@@ -423,6 +432,7 @@ export async function retainCompletedResultPublicationPayload<Retained extends o
   beginResult?: BeginResult,
   publicationResource?: unknown,
   readBatch?: ReadBatch,
+  openStaged?: OpenStagedPublication<Retained>,
 ) {
   if (!validResultControl(control) || typeof control.issueResultEvidence !== 'function' ||
       typeof publication.control?.issueResultArtifact !== 'function' ||
@@ -437,16 +447,29 @@ export async function retainCompletedResultPublicationPayload<Retained extends o
     : beginResult(host, result, limits));
   let failure: Readonly<{reason: unknown}> | undefined;
   let cleanupOwnsExport = false;
+  let staged: Awaited<ReturnType<OpenStagedPublication<Retained>>> | undefined;
   try {
-    for (;;) {
-      signal?.throwIfAborted();
-      const part = readBatch === undefined
-        ? control.next(original)
-        : await readBatch(original, signal);
-      if (part === undefined) break;
-      if (typeof part !== 'string') fail('InvalidDurableResultPayloadBatch');
+    if (openStaged === undefined) {
+      for (;;) {
+        signal?.throwIfAborted();
+        const part = readBatch === undefined
+          ? control.next(original)
+          : await readBatch(original, signal);
+        if (part === undefined) break;
+        if (typeof part !== 'string') fail('InvalidDurableResultPayloadBatch');
+      }
+      if (typeof control.finish(original) !== 'string') fail('InvalidDurableResultPayloadBatch');
+    } else {
+      staged = await openStaged(original, async () => {
+        signal?.throwIfAborted();
+        const part = readBatch === undefined
+          ? control.next(original)
+          : await readBatch(original, signal);
+        if (part === undefined) return false;
+        if (typeof part !== 'string') fail('InvalidDurableResultPayloadBatch');
+        return true;
+      });
     }
-    if (typeof control.finish(original) !== 'string') fail('InvalidDurableResultPayloadBatch');
     const orderedRows = control.identity(original);
     if (!validIdentity(orderedRows)) fail('InvalidDurableResultPayloadIdentity');
     const evidence = control.issueResultEvidence(original, publication.evidenceContext, publication.limits);
@@ -455,10 +478,16 @@ export async function retainCompletedResultPublicationPayload<Retained extends o
     const snapshot = await publication.control.admitCompletedResultSnapshot(original, limits, signal,
       publicationResource, artifact);
     signal?.throwIfAborted();
-    const {binding, retained} = await retain(original, orderedRows);
+    const {binding, retained} = await (staged === undefined
+      ? retain(original, orderedRows) : staged.retain(orderedRows));
     return Object.freeze({orderedRows, publication: Object.freeze({...evidence, artifact, snapshot,
       durableBinding: binding}), retained});
-  } catch (cause) {
+  } catch (originalCause) {
+    let cause = originalCause;
+    if (staged !== undefined) {
+      try {await staged.withdraw(cause);}
+      catch (cleanup) {cause = cleanup;}
+    }
     failure = {reason: cause};
     const stopped = cause as DurableResultPayloadError | undefined;
     const cleanup = stopped?.cleanupHandle;

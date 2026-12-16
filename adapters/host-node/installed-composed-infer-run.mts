@@ -763,9 +763,10 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
       status: completed.status,
       resultInventory: completed.resultInventory,
       publicationInventory: completed.publicationInventory,
-      retainPublicationResult(index, request, retain, signal, resource) {
+      retainPublicationResult(index, request, retain, signal, resource, stage) {
         return completed.retainPublicationResult(index, request,
-          (host, ...args) => retain({host}, ...args), signal, resource);
+          (host, ...args) => retain({host}, ...args), signal, resource,
+          stage === undefined ? undefined : (host, ...args) => stage({host}, ...args));
       },
     }, signal);
   }

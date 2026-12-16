@@ -90,7 +90,7 @@ pub fn client_prepare_node_values_payload_record_write(
       })
     }
     "seal" => {
-      guard value.replay is Finished &&
+      guard value.physical_content_complete() &&
         physical_words.length() == 4 &&
         node_local_journal_fixed_identity(physical_words, 0)
         is Some((device, inode)) &&
@@ -290,7 +290,7 @@ pub fn client_visit_node_values_owned_payload_names(
   body : Bytes,
   visit : (String, String) -> Bool,
 ) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
-  guard value.replay is Pending &&
+  guard (value.replay is Pending || value.replay is Staged) &&
     node_values_payload_row_current(value, revision, body) &&
     @payload.publication_payload_record_state(value.record) is Writing &&
     @payload.publication_payload_record_ownership(value.record) is Some(_) &&

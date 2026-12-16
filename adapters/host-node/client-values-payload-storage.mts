@@ -33,6 +33,7 @@ type Capacity = Readonly<{maxBytes: bigint; maxObjects: bigint; maxReservations:
 type Initial = Readonly<{material: string; namespace: 'publication_payload'; body: Uint8Array; bytes: number;
   bodyLimit: number; fileName: string; digest: string;
   sourceCustody?: Readonly<{namespace: 'effect_source_custody'; body: Uint8Array}>}>;
+type StagedPhysical = Readonly<{staging: KeyedRow; allocation: Row; area: Area; file: File}>;
 type Runtime = Readonly<{
   clientReclaimNodeAbortedResultPayload(journal: ScopedFacts, original: object,
     files: unknown, root: unknown, directoryWords: number[], fileWords: number[], current: () => undefined): unknown;
@@ -61,6 +62,17 @@ type Runtime = Readonly<{
     reservedBytes: number): unknown;
   clientSelectNodeSealedEffectDependencyPayload(original: object, revision: number, body: Uint8Array,
     allocationRevision: number, allocation: Uint8Array, reservedBytes: number): unknown;
+  clientOpenNodeStagedResultWriter(stage: object, ports: Readonly<{
+    open_directory(directory: string): void;
+    sync_directory(): Readonly<{device: bigint; inode: bigint}>;
+    open_writer(name: string, maxBytes: bigint): void;
+  }>): unknown;
+  clientDriveNodeStagedResult(stage: object, next: () => Promise<boolean>,
+    write: (bytes: Uint8Array) => void): Promise<void>;
+  clientVisitNodeStagedResultStorage(stage: object, visit: (namespace: string, key: string,
+    row: Uint8Array, allocationRevision: bigint, allocation: Uint8Array) => boolean): boolean;
+  clientCancelNodeStagedResult(stage: object, files: unknown, root: unknown): unknown;
+  clientNodeStagedResultPending(stage: object): boolean;
 }>;
 
 function fail(): never {
@@ -79,7 +91,7 @@ function physicalRevision(value: bigint) {
 export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, journal: ScopedFacts, capacity: Capacity,
   requireCurrent: () => undefined, requireStoreCurrent: () => undefined, fundBody: (bytes: bigint) => boolean,
   rawUsage: () => Readonly<{bytes: bigint; objects: bigint}>, prepareArea: (name: string) => Area,
-  prepareReader: (assertCurrent: () => undefined) => Reader) {
+  prepareReader: (assertCurrent: () => undefined) => Reader, publicationStorage: object) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientVisitNodeValuesPayloadReservation !== 'function' ||
       typeof runtime.clientPrepareNodeValuesPayloadRecordWrite !== 'function' ||
@@ -104,7 +116,7 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
     requireCurrent();
     return confirmPhysical();
   }
-  return (original: object, initial: Initial) => {
+  function bind(original: object, initial: Initial, staged?: StagedPhysical) {
     const {material, namespace, body, bytes, bodyLimit, fileName, digest, sourceCustody} = initial;
     const initialRecord = Uint8Array.from(body);
     if (namespace !== 'publication_payload' || !/^sha256:[0-9a-f]{64}$/u.test(material) ||
@@ -233,14 +245,14 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         physicalRevision(exact.next.row.revision), exact.next.row.body));
       return exact.next;
     }
-    function acquireFile(area: Area, ownedArea: Row) {
+    function acquireFile(area: Area, ownedArea: Row, stagedFile?: File) {
       store.read(rows => {
         current();
         if (!rows.matchExact([{key: allocation, ...ownedArea}])) return fail();
         area.confirmed();
         return undefined;
       });
-      const file = area.openFile(fileName, bytes);
+      const file = stagedFile ?? area.openFile(fileName, bytes);
       const owned = advance('own', {area, file});
       const names = store.read(rows => {
         current();
@@ -257,7 +269,7 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         return selected;
       });
       let finalizing = false;
-      function copy() {
+      function confirmOwnedWriter() {
         current();
         store.read(rows => {
           current();
@@ -265,6 +277,8 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
           file.current();
           return undefined;
         });
+      }
+      function copy() {
         for (;;) {
           const done = checked(runtime.clientCopyNodeValuesResultPayload(original, file, cause => {
             throw new EffectSourceReplayUnavailable('EffectSourceReplayUnavailable', {cause});
@@ -278,10 +292,11 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         if (finalizing) return fail();
         finalizing = true;
         file.stage(names.stage);
-        copy();
+        confirmOwnedWriter();
+        if (stagedFile === undefined) copy();
         signal?.throwIfAborted();
         current();
-        const physical = await file.finalize(names.object, digest, signal);
+        const physical = await file.finalize(names.object, digest, signal, bytes);
         signal?.throwIfAborted();
         current();
         const row = advance('seal', undefined, physical);
@@ -483,11 +498,14 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
 
     return Object.freeze({
       async writeResult(limits: WireLimits, signal?: AbortSignal) {
-        const staging = reserveCapacity();
-        let area: Area | undefined;
+        const staging = staged?.staging ?? reserveCapacity();
+        let area = staged?.area;
         try {
           startWriting();
-          const sealed = await (await allocate(value => {area = value;})).sealResult(limits, signal);
+          const writer = staged === undefined
+            ? await allocate(value => {area = value;})
+            : acquireFile(staged.area, staged.allocation, staged.file);
+          const sealed = await writer.sealResult(limits, signal);
           return Object.freeze({...sealed, staging});
         } catch (cause) {
           if (commitReplyLost || (sealCommitted && !signal?.aborted)) throw cause;
@@ -530,5 +548,72 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         return generation === undefined ? undefined : () => retainSealed(generation, row, originals);
       },
     });
-  };
+  }
+
+  return Object.freeze(Object.assign(bind, {
+    async openStaging(select: (storage: object, device: bigint, inode: bigint, current: () => undefined) => object,
+      next: () => Promise<boolean>) {
+      current();
+      const stage = select(publicationStorage, physical.database.device, physical.database.inode, current);
+      let area: Area | undefined;
+      let cleanupReader: Reader | undefined;
+      const status = () => ({pending: runtime.clientNodeStagedResultPending(stage) || cleanupReader !== undefined});
+      async function cancel() {
+        if (!status().pending || area !== undefined && !await area.close()) return;
+        if (runtime.clientNodeStagedResultPending(stage)) {
+          const reader = cleanupReader ??= prepareReader(storeCurrent);
+          try {
+            reader.withReclamation((files: unknown, root: unknown) => {
+              checked(runtime.clientCancelNodeStagedResult(stage, files, root));
+            });
+          } finally {
+            if (await reader.close()) cleanupReader = undefined;
+          }
+        } else if (cleanupReader !== undefined && await cleanupReader.close()) {
+          cleanupReader = undefined;
+        }
+      }
+      async function withdraw(cause: unknown): Promise<never> {
+        let cleanup: unknown;
+        try {await cancel();}
+        catch (failure) {cleanup = failure;}
+        if (!status().pending && cleanup === undefined) throw cause;
+        throw Object.assign(new Error('PublicationStoreCleanupPending', {cause}), {
+          code: 'PublicationStoreCleanupPending', cleanupPending: true, cleanupError: cleanup,
+          cleanupHandle: Object.freeze({status, retry: cancel}),
+        });
+      }
+      try {
+        let writer: File | undefined;
+        checked(runtime.clientOpenNodeStagedResultWriter(stage, {
+          open_directory(directory) {
+            area = prepareArea(directory);
+            area.start();
+          },
+          sync_directory() {return area!.sync();},
+          open_writer(name, maxBytes) {writer = area!.openFile(name, Number(maxBytes), 'private');},
+        }));
+        const opened = area;
+        const file = writer;
+        if (opened === undefined || file === undefined) return fail();
+        await runtime.clientDriveNodeStagedResult(stage, next, file.write);
+        return Object.freeze({
+          withdraw,
+          async seal(prepare: (stage: object) => Readonly<{original: object; initial: Initial}>,
+            limits: WireLimits, signal?: AbortSignal) {
+            const selected = prepare(stage);
+            let staged: StagedPhysical | undefined;
+            if (!runtime.clientVisitNodeStagedResultStorage(stage, (namespace, key, row, revision, allocation) => {
+              staged = {staging: {key: {namespace, key}, revision: 0n, body: row},
+                allocation: {revision, body: allocation}, area: opened, file};
+              return true;
+            }) || staged === undefined) return fail();
+            return bind(selected.original, selected.initial, staged).writeResult(limits, signal);
+          },
+        });
+      } catch (cause) {
+        return withdraw(cause);
+      }
+    },
+  }));
 }

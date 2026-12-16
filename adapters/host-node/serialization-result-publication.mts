@@ -3,7 +3,7 @@
 // adapter borrows completion/custody; it does not issue a Run or hold bytes.
 import {retainCompletedResultPublicationPayload, storeCompletedResultPublicationPayload} from
   '../host-common/durable-result-payload.mjs';
-import type {RetainPublicationPayload} from '../host-common/durable-result-payload.mjs';
+import type {RetainPublicationPayload, StagePublicationPayload} from '../host-common/durable-result-payload.mjs';
 
 import type {publishCompletedEffectFreeRun} from '../host-common/completed-run-publication.mjs';
 import type {contentGenerationControl} from '../host-common/content-generation-control.mjs';
@@ -155,14 +155,16 @@ export function serializationPublicationExecution({moon, core, compiled,
     async retainPublicationResult<Retained extends object>(index: number, publication: Publication,
       retain: (source: Readonly<{selection: object; generation: object}>,
         ...args: Parameters<RetainPublicationPayload<Retained>>) => ReturnType<RetainPublicationPayload<Retained>>,
-      signal?: AbortSignal, resource?: unknown) {
+      signal?: AbortSignal, resource?: unknown,
+      stage?: StagePublicationPayload<Readonly<{selection: object; generation: object}>, Retained>) {
       signal?.throwIfAborted();
       const {occurrence, selection} = select(index, publication);
       try {
         return await retainCompletedResultPublicationPayload(core.outputExportControl, selection, index,
           publication.outputLimits as CheckedOutputLimits, projection(occurrence, publication),
           (handle, identity) => retain({selection, generation}, handle, identity),
-          signal, () => begin(selection, signal), resource, readBatch);
+          signal, () => begin(selection, signal), resource, readBatch,
+          stage === undefined ? undefined : (...args) => stage({selection, generation}, ...args));
       } finally { control.resultCancel(selection); }
     }});
 }

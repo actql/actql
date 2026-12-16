@@ -33,7 +33,7 @@ extern "js" fn delivery_read_loan(
 
 ///|
 extern "js" fn read_node_delivery_capacity(
-  rows : @node_journal.WriteRows,
+  rows : @node_journal.ReadRows,
   namespace_name : String,
   absent : NodeDeliveryCapacityUsage?,
   empty : (Int64, Bool, Bool) -> NodeDeliveryCapacityUsage?,
@@ -51,6 +51,14 @@ extern "js" fn read_node_delivery_capacity(
 ///|
 fn read_node_journal_capacity(
   rows : @node_journal.WriteRows,
+  namespace_name : String,
+) -> NodeDeliveryCapacityUsage? {
+  read_node_journal_capacity_snapshot(delivery_read_loan(rows), namespace_name)
+}
+
+///|
+fn read_node_journal_capacity_snapshot(
+  rows : @node_journal.ReadRows,
   namespace_name : String,
 ) -> NodeDeliveryCapacityUsage? {
   fn usage(in_namespace, total, records_present, payload_bytes_present) {

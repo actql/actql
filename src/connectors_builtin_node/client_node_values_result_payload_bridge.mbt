@@ -2,6 +2,7 @@
 priv enum ClientNodeValuesResultReplay {
   Pending
   Active(@publication_host.PublicationOutputReplay)
+  Staged
   Finished
   Closed
 }
@@ -699,6 +700,13 @@ fn ClientNodeValuesResultPayload::cancel_active_replay(self : Self) -> Unit {
 }
 
 ///|
+fn ClientNodeValuesResultPayload::physical_content_complete(
+  self : Self,
+) -> Bool {
+  self.replay is Finished || self.replay is Staged
+}
+
+///|
 /// Bind the canonical Sealed row and its fresh physical generation to the same
 /// live output. Store COMMIT and ReturnCommitted authorization stay separate.
 #export_name("clientBindNodeValuesResultPayload")
@@ -752,7 +760,7 @@ fn confirm_node_publication_payload(
   @payload.PublicationPayloadRecord,
   ClientNodeValuesResultPayloadIssue,
 ] {
-  guard value.replay is Finished &&
+  guard value.physical_content_complete() &&
     node_values_payload_row_current(value, revision, body) &&
     identity_words.length() == 4 &&
     node_local_journal_fixed_identity(identity_words, 0)

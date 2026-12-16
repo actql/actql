@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
 import nodeFs, {renameSync, writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
-import {dirname, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {createCipheriv, createDecipheriv, createHash, createPublicKey, Hash, verify} from 'node:crypto';
 import {spawn, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
@@ -1032,6 +1032,56 @@ test('ordinary actual Host SELECT all close reopen and independent instances wit
     await assert.rejects(attached.result('absent').deliveryAttempt(reader.attemptId), {code: 'ClientHostFailure'});
     assert.deepEqual(await a.sql('SELECT 4 AS id').all(), [{id: 4}]);
   } finally {try {await a?.close();} finally {try {await b?.close();} finally {process.chdir(cwd);}}}
+});
+
+test('ordinary actual Host SELECT all traverses its published Result once', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-single-traversal-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {registerHooks} from 'node:module';
+    const entrance = ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+    const runtime = new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', entrance);
+    const counts = {staged: 0, batches: 0, replay: 0};
+    globalThis[Symbol.for('actql.test.result-traversals')] = counts;
+    registerHooks({load(url, context, next) {
+      if (url !== runtime.href) return next(url, context);
+      const original = new URL(url);
+      original.searchParams.set('test', 'result-traversals');
+      const target = JSON.stringify(original.href);
+      return {format: 'module', shortCircuit: true, source: [
+        'export * from ' + target + ';',
+        'import * as original from ' + target + ';',
+        "const counts = globalThis[Symbol.for('actql.test.result-traversals')];",
+        'export function clientDriveNodeStagedResult(stage, next, write) {',
+        '  counts.staged++;',
+        '  return original.clientDriveNodeStagedResult(stage, async () => {',
+        '    const hasBatch = await next();',
+        '    if (hasBatch) counts.batches++;',
+        '    return hasBatch;',
+        '  }, write);',
+        '}',
+        'export function clientCopyNodeValuesResultPayload(...args) {',
+        '  counts.replay++;',
+        '  return original.clientCopyNodeValuesResultPayload(...args);',
+        '}',
+      ].join(' ')};
+    }});
+    const {connectEmbeddedLocal} = await import(entrance);
+    const options = {mode: 'local', owner: 'local', installation: {directory: ${JSON.stringify(directory)}}};
+    const first = await connectEmbeddedLocal(options);
+    const run = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    try {
+      assert.equal((await run.wait()).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), [{id: 19}]);
+    } finally { await first.close(); }
+    const reopened = await connectEmbeddedLocal(options);
+    try {
+      assert.deepEqual(await (await reopened.attach(run.ref)).result('answer').all(), [{id: 19}]);
+      assert.deepEqual(counts, {staged: 1, batches: 1, replay: 0});
+    } finally { await reopened.close(); }
+  `], {encoding: 'utf8'});
+  assert.equal(child.status, 0, JSON.stringify({stdout: child.stdout, stderr: child.stderr}));
 });
 
 test('ordinary named Result metadata expiry is scoped to its saved Run', async t => {
@@ -2257,11 +2307,11 @@ function valuesPhysicalClaims(database: DatabaseSync) {
 test('ordinary configured Local writes a fragmented Result with the existing custody checks', async t => {
   const {directory, open} = await configuredLocal(t);
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-  const journal = join(directory, stateDirectory, journalDatabaseFile);
+  const journal = join(await fs.realpath(dirname(directory)), basename(directory), stateDirectory, journalDatabaseFile);
   const {prepare, exec} = DatabaseSync.prototype;
-  const observed = {current: 0, scopes: 0, physicalSteps: 0};
+  const observed = {current: 0, stagedCurrent: 0, scopes: 0, physicalSteps: 0};
   const exactChecks: {scope: number; namespaces: string[]}[] = [];
-  let capturing: DatabaseSync | undefined, completed = false, armed = false;
+  let capturing: DatabaseSync | undefined, staging = false, completed = false, armed = false;
   // Start on the actual ownership COMMIT and stop before the seal transaction.
   // The diagnostic query uses the original prepare, outside the counters.
   t.mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
@@ -2272,12 +2322,17 @@ test('ordinary configured Local writes a fragmented Result with the existing cus
     if (capturing === this && sql === 'BEGIN') observed.scopes++;
     const result = exec.call(this, sql);
     if (armed && capturing === undefined && !completed && sql === 'COMMIT' &&
-        prepare.call(this, 'PRAGMA application_id').get()?.application_id === localSqliteCombinedFormat.applicationId &&
-        prepare.call(this,
-      "SELECT 1 AS owned FROM actql_records WHERE namespace = 'publication_payload' " +
-      "AND json_extract(CAST(body AS TEXT), '$.state') = 'writing' " +
-      "AND json_extract(CAST(body AS TEXT), '$.ownership_device') <> '' LIMIT 1").get()?.owned === 1) {
-      capturing = this;
+        prepare.call(this, 'PRAGMA application_id').get()?.application_id === localSqliteCombinedFormat.applicationId) {
+      staging = prepare.call(this,
+        "SELECT 1 AS pending FROM actql_records AS stage WHERE stage.namespace = 'publication_result_staging' " +
+        "AND NOT EXISTS (SELECT 1 FROM actql_records WHERE namespace = 'publication_payload' " +
+        "AND record_key = stage.record_key) LIMIT 1").get()?.pending === 1;
+      if (prepare.call(this,
+        "SELECT 1 AS owned FROM actql_records WHERE namespace = 'publication_payload' " +
+        "AND json_extract(CAST(body AS TEXT), '$.state') = 'writing' " +
+        "AND json_extract(CAST(body AS TEXT), '$.ownership_device') <> '' LIMIT 1").get()?.owned === 1) {
+        capturing = this;
+      }
     }
     return result;
   });
@@ -2311,7 +2366,10 @@ test('ordinary configured Local writes a fragmented Result with the existing cus
   });
   const lstat = nodeFs.lstatSync;
   const current = t.mock.method(nodeFs, 'lstatSync', (...parameters: Parameters<typeof lstat>) => {
-    if (capturing !== undefined && parameters[0] === journal) observed.current++;
+    if (parameters[0] === journal) {
+      if (capturing !== undefined) observed.current++;
+      if (staging) observed.stagedCurrent++;
+    }
     return Reflect.apply(lstat, nodeFs, parameters) as ReturnType<typeof lstat>;
   });
   syncBuiltinESMExports();
@@ -2326,7 +2384,11 @@ test('ordinary configured Local writes a fragmented Result with the existing cus
       {scope: 1, namespaces: ['publication_payload', 'publication_payload_allocation']},
       {scope: 2, namespaces: ['publication_payload', 'publication_payload_allocation']},
     ]);
-    assert.deepEqual(observed, {current: 36, scopes: 2, physicalSteps: 3});
+    const {stagedCurrent, ...afterOwnership} = observed;
+    // The prior replay's file writes are now financed and guarded while the
+    // writer is still private. Both exact named-row checks remain after ownership.
+    assert.ok(stagedCurrent >= 5);
+    assert.deepEqual(afterOwnership, {current: 31, scopes: 2, physicalSteps: 3});
     const results = join(directory, 'results');
     const names = (await readdir(results)).filter(name => name.startsWith('payload-'));
     assert.equal(names.length, 1);

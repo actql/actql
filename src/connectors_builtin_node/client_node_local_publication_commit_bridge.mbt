@@ -179,7 +179,7 @@ fn NodeCommittedPublication::retire_result_staging(
         staging.attempt == self.scope.publication_attempt_cid &&
         staging.index_key == self.key &&
         payload.with_point((_, material, _, _, size) => {
-          material == key && size == staging.max_bytes
+          material == key && size > 0L && size <= staging.max_bytes
         }) else {
         return false
       }

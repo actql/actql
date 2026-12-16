@@ -2,7 +2,7 @@
 // publisher. The common Invocation binding retains the real completed output;
 // this adapter neither creates a completion nor serializes semantic evidence.
 import {retainCompletedResultPublicationPayload, storeCompletedResultPublicationPayload,
-  type RetainPublicationPayload} from
+  type RetainPublicationPayload, type StagePublicationPayload} from
   '../host-common/durable-result-payload.mjs';
 import {localContractLimits} from './local-publication-limits.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -107,11 +107,12 @@ export function inferPublicationExecution({moon, core, operation, binding,
     async retainPublicationResult<Retained extends object>(index: number, publication: Publication,
       retain: (source: Readonly<{infer: object}>,
         ...args: Parameters<RetainPublicationPayload<Retained>>) => ReturnType<RetainPublicationPayload<Retained>>,
-      signal?: AbortSignal, resource?: unknown) {
+      signal?: AbortSignal, resource?: unknown, stage?: StagePublicationPayload<Readonly<{infer: object}>, Retained>) {
       return withResult(index, publication, signal, ({owner, storeExport}, context) =>
         retainCompletedResultPublicationPayload(core.outputExportControl, owner, index,
           publication.outputLimits, context, (handle, identity) => retain({infer: owner}, handle, identity),
-          signal, (_, result, limits) => storeExport(undefined, result, limits), resource));
+          signal, (_, result, limits) => storeExport(undefined, result, limits), resource, undefined,
+          stage === undefined ? undefined : (...args) => stage({infer: owner}, ...args)));
     },
   });
 }

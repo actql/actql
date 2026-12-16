@@ -39,7 +39,7 @@ import {bindExecutionSiteCandidate, classifyManagedExecutionSiteFallback,
   './execution-sites.mjs';
 import {createManagedSiteTransferCoordinator} from './managed-site-transfer.mjs';
 import {retainCompletedResultPublicationPayload, storeCompletedResultPublicationPayload,
-  type RetainPublicationPayload} from './durable-result-payload.mjs';
+  type RetainPublicationPayload, type StagePublicationPayload} from './durable-result-payload.mjs';
 import {publishCompletedEffectFreeRun} from './completed-run-publication.mjs';
 import {prepareCompletedEffectFreeRunPublication} from './run-publication-preflight.mjs';
 import {ExecutionAuthorizationError, missingAuthorizationGate} from './authorization-gate.mjs';
@@ -284,7 +284,8 @@ type InstalledExecution = Readonly<{
     Promise<PublicationPayload & Readonly<{occurrence: Readonly<{name: string; task: number; definition: unknown}>}>>;
   retainPublicationResult<Retained extends object>(result: number, publication: ResultPublication,
     retain: (host: object, ...args: Parameters<RetainPublicationPayload<Retained>>) =>
-      ReturnType<RetainPublicationPayload<Retained>>, signal?: AbortSignal, resource?: unknown):
+      ReturnType<RetainPublicationPayload<Retained>>, signal?: AbortSignal, resource?: unknown,
+    stage?: StagePublicationPayload<object, Retained>):
     ReturnType<typeof retainCompletedResultPublicationPayload<Retained>>;
   refreshCompletedScratch(): Promise<void>;
   usage(): object;
@@ -1443,11 +1444,12 @@ export async function runInstalledStrategy({
         ...stored,
       });
     },
-    retainPublicationResult(result, publication, retain, signal, publicationResource) {
+    retainPublicationResult(result, publication, retain, signal, publicationResource, stage) {
       const selected = publicationResultExport(result, publication, signal);
       return retainCompletedResultPublicationPayload(selected.control, setup, result,
         selected.limits, selected.publication, (original, identity) => retain(setup, original, identity),
-        signal, selected.beginResult, publicationResource);
+        signal, selected.beginResult, publicationResource, undefined,
+        stage === undefined ? undefined : (...args) => stage(setup, ...args));
     },
     async refreshCompletedScratch() {
       if (closed) throw new StrategyHostError('ReleasedStrategy');

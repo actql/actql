@@ -290,7 +290,7 @@ export async function openOrdinaryValuesPublisher(
             });
             payloadChildren.add(child.close);
             return child;
-          }, preparePayloadReader);
+          }, preparePayloadReader, generatedContentStorage);
       },
     });
   } catch (primary) {
