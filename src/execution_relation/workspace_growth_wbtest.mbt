@@ -108,14 +108,50 @@ test "workspace funding proof preserves prepaid credit and a one byte refusal" {
 }
 
 ///|
-test "workspace funding proof preserves overflow in unused prepaid backing" {
-  let growth = {
-    ..working_growth_fixture(_ => abort("overflow must precede reservation")),
-    initial_live: 9223372036854775807L,
+test "workspace funding proof rejects overflowing exact quotes even with full funding" {
+  let maximum = 9223372036854775807L
+  let node_bytes = execution_capacity_unit_bytes(ValueNodeSlots)
+  let wire_bytes = execution_capacity_unit_bytes(CanonicalWireBytes)
+  let cases = [
+    (maximum, 0L, 0L, 0L, 0L, 0L),
+    (maximum / (node_bytes + wire_bytes) + 1L, 0L, 0L, 0L, 0L, 0L),
+    (0L, maximum / wire_bytes + 1L, 0L, 0L, 0L, 0L),
+    (0L, 0L, maximum / node_bytes + 1L, 0L, 0L, 0L),
+    (0L, 0L, 1L, 0L, maximum, 0L),
+    (0L, 0L, 0L, maximum, 1L, 0L),
+    (0L, 0L, 0L, 1L, 0L, maximum),
+  ]
+  for (initial_live, logical, nodes, text, measured, retained) in cases {
+    let growth = {
+      ..working_growth_fixture(_ => abort("overflow must precede reservation")),
+      initial_live,
+      funded: maximum,
+    }
+    assert_eq(
+      workspace_required_bytes(
+        growth, 0, logical, nodes, text, measured, retained,
+      ),
+      None,
+    )
+    assert_false(
+      workspace_already_funded(
+        growth, 0, logical, nodes, text, measured, retained,
+      ),
+    )
+    assert_false(
+      grow_workspace(
+        growth,
+        0,
+        logical,
+        value_nodes=Some(nodes),
+        text=Some(text),
+        measured=Some(measured),
+        retained=Some(retained),
+      ),
+    )
+    assert_true(growth.failed)
+    assert_eq(growth.funded, maximum)
   }
-  assert_false(grow_workspace(growth, 0, 0L))
-  assert_true(growth.failed)
-  assert_eq(growth.funded, 0L)
 }
 
 ///|
