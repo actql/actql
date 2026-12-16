@@ -296,6 +296,10 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_node_assert_host_values_publication(ClientNodeHostInitializationFlights, String, (String) -> NodeRunRequestValue) -> Unit
 
+pub fn client_node_authorize_prepared_submission(@run_publication_host.ClientSubmittedIntent, Bool, Bool, Bool, NodeSubmissionAuthorizationPorts) -> @js_async.Promise[NodeSubmissionAuthorizationProblem]
+
+pub fn client_node_authorize_source_read(NodeSourceReadDecision, NodeSourceReadDecisionKey, NodeSourceReadDecisionPorts) -> @js_async.Promise[NodeSubmissionAuthorizationDecision]
+
 pub fn client_node_bind_run_sample_producer(@run_publication.ClientRunSamplePortSelection, String, String, String) -> Bool
 
 pub fn client_node_close_host_journal(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
@@ -338,6 +342,8 @@ pub fn client_node_open_host_journal_values(ClientNodeHostInitializationFlights,
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
+pub fn client_node_prepare_configured_source_inputs(Double, Bool, Bool, NodeSourceInputPreparationPorts) -> @js_async.Promise[NodePreparedSourceInputs]
+
 pub fn client_node_prepare_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
 
 pub fn client_node_project_installed_direct_source_occurrence(NodeInstalledCapacityValue, () -> Double, Double) -> NodeInstalledSourceOccurrence
@@ -363,6 +369,8 @@ pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
 pub fn client_node_select_installed_model_capture_module(FixedArray[NodeModelCaptureInstallationValue], Bool, Bool, NodeModelCaptureModulePorts) -> NodeModelCaptureModule
 
 pub fn client_node_select_run_sample(String, String, Bool) -> NodeRunSampleData
+
+pub fn client_node_source_read_decision_new() -> NodeSourceReadDecision
 
 pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
 
@@ -5984,6 +5992,18 @@ type NodeModelPreparationValue
 type NodeOwnerObservationControl
 
 #external
+pub type NodePreparedKeyedSource
+
+#external
+pub type NodePreparedSourceInputs
+
+#external
+pub type NodePreparedSourceMember
+
+#external
+pub type NodePreparedSourceOriginals
+
+#external
 pub type NodeRequestLookupReply
 
 #external
@@ -6009,6 +6029,34 @@ pub type NodeRunRequestValue
 #external
 pub type NodeRunSampleData
 
+pub(all) struct NodeSourceInputPreparationPorts {
+  prepare : (Int32) -> @js_async.Promise[NodePreparedSourceMember]
+  plan_keyed : () -> (NodePreparedSourceMember) -> @js_async.Promise[NodePreparedKeyedSource]
+  validate : (NodePreparedSourceMember) -> Unit
+  retire : (NodePreparedSourceMember) -> Unit
+  retirement_failed : (@journal.HostError) -> Unit
+  capture : (FixedArray[NodePreparedSourceMember], NodePreparedKeyedSource) -> NodePreparedSourceOriginals
+}
+
+pub struct NodeSourceReadDecision {
+  // private fields
+}
+
+pub(all) struct NodeSourceReadDecisionKey {
+  boundary : String
+  subject_cid : String
+  connection : String
+  resource : String
+  operation : String
+}
+
+pub(all) struct NodeSourceReadDecisionPorts {
+  check_signal : () -> Unit
+  authorize : () -> @js_async.Promise[NodeSubmissionAuthorizationDecision]
+  assert_account_current : (NodeSubmissionAuthorizationDecision) -> Unit
+  release_settled : () -> Unit
+}
+
 pub(all) struct NodeStandardAccountSubjectPorts {
   begin : () -> NodeRunRequestValue
   checkpoint_connections : () -> NodeRunRequestValue
@@ -6016,6 +6064,27 @@ pub(all) struct NodeStandardAccountSubjectPorts {
   validated_accesses : (NodeRunRequestValue) -> NodeRunRequestValue
   control_connection : () -> String
 }
+
+#external
+pub type NodeSubmissionAuthorizationDecision
+
+#external
+pub type NodeSubmissionAuthorizationGate
+
+pub(all) struct NodeSubmissionAuthorizationPorts {
+  supports_debug : () -> Bool
+  work : () -> ClientNodeSubmissionWork
+  prepared_kind : () -> String
+  effect_original : () -> @run_publication_host.ClientRequestIdentity?
+  values_original : () -> @run_publication_host.ClientRequestIdentity?
+  open_gate : () -> @js_async.Promise[NodeSubmissionAuthorizationGate]
+  subject : (@run_publication_host.ClientRequestIdentity) -> String
+  authorize : (ClientNodeSubmissionWork, NodeSubmissionAuthorizationGate, String) -> @js_async.Promise[NodeSubmissionAuthorizationDecision]
+  refusal_code : (NodeSubmissionAuthorizationDecision) -> NodeRunRequestValue
+}
+
+#external
+pub type NodeSubmissionAuthorizationProblem
 
 #external
 pub type NodeSubmissionLookupData
