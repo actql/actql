@@ -87,7 +87,7 @@ test "static native Request preserves Parameters-first malformed input and same 
 }
 
 ///|
-test "static native Request keeps SQL Pipe originals configured primary and declarations" {
+test "static Native Request keeps SQL and Pipe originals with the public main Result" {
   let (environment, publication) = request_query_publication_fixture()
   for
     (document, format) in [
@@ -129,6 +129,11 @@ test "static native Request keeps SQL Pipe originals configured primary and decl
       request_program_module_manifests(),
     )
     assert_true(plan.contains("actql-plan-view/0.1"), msg=plan)
+    let graph = @publication_host.prepared_client_graph(
+      owner.compiled_program.unwrap(),
+    )
+    assert_eq(@strategy.graph_result_count(graph), 1)
+    assert_eq(@strategy.graph_result_name(graph, 0), Some("main"))
     assert_true(
       physical_equal(
         owner.query_syntax.unwrap().query.unwrap().unwrap(),
