@@ -48,21 +48,36 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
           source_issue.val = Some("LocalSourceInstallationChanged")
           return Err(@local_values.ForeignOriginal)
         }
-        guard @local_values.prepare_client_duckdb_capture_capacity(
+        let selected = match
+          @local_values.prepare_client_duckdb_acquisition(
             requirement,
             source.database_schema,
             source.table,
             source.query_contract_body,
             source.evidence_contract_body,
             source.two_receipt_contract_body,
+          ) {
+          Ok(value) => value
+          Err(issue) => {
+            source_issue.val = Some(
+              match issue {
+                InvalidContracts => "LocalSourceContractsUnavailable"
+                Preparation | Candidate | Selection =>
+                  "LocalSourceAcquisitionUnavailable"
+                _ => "LocalSourceCaptureCapacityUnavailable"
+              },
+            )
+            return Err(@local_values.Unsupported)
+          }
+        }
+        guard @local_values.installed_duckdb_capture_capacity(
+            @duckdb_host.native_capture_configuration(selected),
           )
-          is Ok(capacity) else {
+          is Some(capacity) else {
           source_issue.val = Some("LocalSourceCaptureCapacityUnavailable")
           return Err(@local_values.InsufficientCapacity)
         }
-        capacities.push(
-          @local_values.installed_pending_duckdb_capture_capacity(capacity),
-        )
+        capacities.push(capacity)
       }
       @local_values.prepare_installed_managed_capture_plan(
         prepared,
