@@ -1,5 +1,6 @@
 ///|
-extern "js" fn read_monotonic_nanoseconds() -> Int64 = "() => process.hrtime.bigint()"
+extern "js" fn read_monotonic_nanoseconds() -> Int64 =
+  #|() => BigInt(Math.floor(performance.now() * 1000000))
 
 ///|
 fn read_physical_clock(monotonic : Bool) -> Result[PhysicalClockReading, Int32] {

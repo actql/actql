@@ -82,6 +82,5 @@ options(
     "local_adoption_binding_roots_native.mbt": [ "native" ],
     "local_journal_capture_roots_native.mbt": [ "native" ],
     "local_packaged_component_native.mbt": [ "native" ],
-    "local_packaged_component_js.mbt": [ "js" ],
   },
 )
