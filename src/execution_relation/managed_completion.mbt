@@ -786,6 +786,15 @@ pub fn[T] revoke_unpublished_managed_completed_output(
 }
 
 ///|
+/// Close an original Relation generation after its owner's final reader ACK.
+/// Physical cleanup and the retained allocation stay with that owner.
+pub fn[T] close_consumed_managed_output(
+  output : ManagedCompletedOutput[T],
+) -> Unit {
+  @managed_carrier.close_retained_generation(output.material.core)
+}
+
+///|
 /// Common schedulers retain only this occurrence reference. The concrete
 /// representation remains owned by the installed Host and must be supplied at
 /// each typed consumer boundary.

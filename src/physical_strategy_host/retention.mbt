@@ -1212,7 +1212,15 @@ fn release_captured_task_retention_owned(
 
 ///|
 fn captured_task_retention_borrowed(run : CapturedDAG, task : Int32) -> Bool {
-  if run.lifetimes[task].live || run.lifetimes[task].pins != 0 {
+  run.lifetimes[task].live || captured_task_has_retention_borrowers(run, task)
+}
+
+///|
+fn captured_task_has_retention_borrowers(
+  run : CapturedDAG,
+  task : Int32,
+) -> Bool {
+  if run.lifetimes[task].pins != 0 {
     return true
   }
   for child in run.resources {
