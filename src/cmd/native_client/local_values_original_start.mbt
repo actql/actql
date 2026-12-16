@@ -45,14 +45,15 @@ fn local_execute_original_publish_values(
   business.publication_publisher = Some(publisher)
   if business.model_run is None {
     business.publication_results = Some(
-      local_original_values_result_contexts(
+      publisher
+      .original_values_result_contexts(
         compiled,
-        definition,
-        publisher,
-        run,
+        run.retention,
         installed.result_policy_cid,
         [],
-      ),
+        run.result_payload_bytes,
+      )
+      .unwrap_or_else(() => stop("LocalGenerationUnavailable")),
     )
   }
   let authoring = selection.publication_authoring(prepared)
@@ -101,14 +102,15 @@ fn local_execute_original_publish_values(
     }
     business.publication_results = Some(
       selection.with_model_driver_read(business, () => {
-        local_original_values_result_contexts(
+        publisher
+        .original_values_result_contexts(
           compiled,
-          definition,
-          publisher,
-          run,
+          run.retention,
           installed.result_policy_cid,
           inputs,
+          run.result_payload_bytes,
         )
+        .unwrap_or_else(() => stop("LocalGenerationUnavailable"))
       }),
     )
     Some(leader)
@@ -119,58 +121,28 @@ fn local_execute_original_publish_values(
     stop("LocalResultPublicationNotReady")
   })
 
-  let (row_limits, limits) = work
-    .publication_limits(payload_limit)
-    .unwrap_or_else(() => stop("LocalValuesPublicationLimit"))
-  let (bridge_entries, evidence_entries) = work
-    .publication_entry_limits()
-    .unwrap_or_else(() => stop("LocalValuesPublicationLimit"))
-  work
-  .publication_invocation(65536, 8192, 64)
-  .unwrap_or_else(() => stop("LocalValuesPublicationEvidenceUnavailable"))
-  |> ignore
-  let terminal = publisher.atomic_values_terminal(reference)
-  let service = match
-    work.install_publication_service(
-      store,
-      run.namespace_id,
-      _ => publisher.current(),
-      65536,
-      8192,
-      64,
-      request_authorize=Some((context, facts) => {
-        publisher.authorize_request(context, facts)
-      }),
-      terminal=Some(terminal),
-    ) {
-    Ok(value) => value
-    Err(issue) => {
-      business.publication_failure = Some(issue)
-      stop("LocalPublicationAuthorityUnavailable")
-    }
-  }
-  business._retained_publication_service = Some(service)
-  let pending = match
-    work.prepare_local_publication(
-      service,
+  let (pending, terminal, evidence_entries) = match
+    work.prepare_original_values_publication(
+      publisher,
+      reference,
       results,
       authoring,
       intent,
       occurrence,
-      row_limits,
-      bridge_entries,
-      65536,
-      limits,
-      65536,
-      8192,
-      64,
+      payload_limit,
       model_leader~,
-      // A fresh ordinary CLI Run commits or reconciles the sealed publication.
-      // Its response paths never resume from the Compute outputs.
-      retire_terminal_execution=model_leader is None,
+      retain_service=Some(service => {
+        business._retained_publication_service = Some(service)
+      }),
     ) {
     Ok(value) => value
-    Err(Publication(Prepare(Output(_, SaveCancelled)))) =>
+    Err(Limits) => stop("LocalValuesPublicationLimit")
+    Err(Invocation(_)) => stop("LocalValuesPublicationEvidenceUnavailable")
+    Err(Service(issue)) => {
+      business.publication_failure = Some(issue)
+      stop("LocalPublicationAuthorityUnavailable")
+    }
+    Err(Prepare(Publication(Prepare(Output(_, SaveCancelled))))) =>
       return local_finish_original_cancelled_save(
         selection,
         reference,
@@ -180,7 +152,7 @@ fn local_execute_original_publish_values(
         compiled,
         model=model_leader,
       )
-    Err(issue) => {
+    Err(Prepare(issue)) => {
       business.publication_failure = Some(issue)
       local_publication_failure_tags(issue, native_timing_amount)
       if issue is Publication(original) {
@@ -204,31 +176,6 @@ fn local_execute_original_publish_values(
     terminal=Some(terminal),
     model=model_leader,
   )
-}
-
-///|
-fn local_original_values_result_contexts(
-  compiled : @run_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  publisher : @local_host.NativeLocalPublisherBinding,
-  run : LocalRunInstallation,
-  policy_cid : String,
-  inputs : Array[String],
-) -> Array[@local_publication.NativeCapturedResultPublicationContext] raise ClientStop {
-  @run_host.client_compiled_run_result_names(compiled).map(_ => {
-    retention: run.retention,
-    computation_contract_cid: @publication.publication_contract_identity(
-      @run_host.client_compiled_run_plan(compiled),
-    ),
-    input_relation_cids: inputs,
-    scope_cid: @publication.publication_contract_identity(definition),
-    effective_data_policy_cid: policy_cid,
-    store_authority_cid: run.store_authority_cid,
-    material_generation_cid: publisher
-    .sample_original_generation_cid()
-    .unwrap_or_else(() => stop("LocalGenerationUnavailable")),
-    max_payload_bytes: run.result_payload_bytes,
-  })
 }
 
 ///|
@@ -293,29 +240,32 @@ fn local_commit_original_publication(
       stop("LocalPublicationNeedsReconciliation")
     }
     native_publication_commit_race_barrier()
-    let atomic_saved = match terminal {
-      Some(expected) => {
-        guard expected.committed() is Some(saved) else {
+    let observed = match terminal {
+      Some(original) => {
+        guard original.observe_publication(pending, evidence_entries)
+          is Some(observed) else {
           stop("LocalRunStateNeedsReconciliation")
         }
-        Some(saved)
+        observed.map(pair => (Some(pair.0), pair.1))
       }
-      None => None
+      None =>
+        selection.host
+        .observe_publication_run_state(
+          publisher,
+          pending,
+          local_utc_now(),
+          evidence_entries,
+          16,
+          1000,
+        )
+        .map(receipt => (None, receipt))
     }
-    let observed_at = match atomic_saved {
-      Some((_, at)) => at
-      None => local_utc_now()
-    }
-    let saved = match
-      selection.host.observe_publication_run_state(
-        publisher, pending, observed_at, evidence_entries, 16, 1000,
-      ) {
-      Ok(observed) => {
+    let saved = match observed {
+      Ok((atomic_saved, receipt)) => {
         // Retain the same accepted receipt before the following Journal action.
-        // The command cuts this alias only in existing publication-child cleanup.
-        business.run_receipt_original = Some(FreshRunReceipt(observed))
+        business.run_receipt_original = Some(FreshRunReceipt(receipt))
         match atomic_saved {
-          Some((saved, _)) => saved
+          Some(saved) => saved
           None =>
             selection.capture
             .retain_observed_run_state_in_original_read(
@@ -323,7 +273,7 @@ fn local_commit_original_publication(
               settings.connection,
               reference,
               request,
-              observed,
+              receipt,
               @env.now().to_double(),
             )
             .unwrap_or_else(() => stop("LocalRunStateNeedsReconciliation"))

@@ -97,7 +97,6 @@ fn LocalCommandBusinessPreparation::open_values_work(
       installed.values_body,
       installed.fragment_body,
       installed.ordered_body,
-      16,
       finalization_rounds,
       requirements=Some(requirements),
       managed=business.request_run,

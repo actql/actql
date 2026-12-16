@@ -23,6 +23,32 @@ pub fn NativeAtomicValuesTerminal::committed(
 }
 
 ///|
+/// Read back the durable terminal through the original publisher. Its saved
+/// clock and the existing workspace bounds are used by both Local callers.
+pub fn NativeAtomicValuesTerminal::observe_publication(
+  self : Self,
+  pending : @native_publication.NativePreparedCapturedRunPublication,
+  evidence_entries : Int32,
+) -> Result[
+  (NativeClientSavedRunState, NativeLocalObservedRunState),
+  NativeLocalObservedRunStateIssue,
+]? {
+  guard self.committed() is Some((saved, at)) else { return None }
+  Some(
+    self.publisher.authority.host
+    .observe_publication_run_state(
+      self.publisher,
+      pending,
+      at,
+      evidence_entries,
+      16,
+      1000,
+    )
+    .map(observed => (saved, observed)),
+  )
+}
+
+///|
 // Select current RunRead on the original Host before the Publication Write.
 // Inside the Write the fence reuses the material to check Submit and custody.
 fn NativeAtomicValuesTerminal::read_allowed(

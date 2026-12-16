@@ -2896,6 +2896,8 @@ pub fn issue_client_keyed_native_effect_source_unit(PreparedClientEffectComputat
 
 pub fn issue_client_local_accepted_source_read_selection(ClientLocalRunPolicyProfile, @run_publication.LocalSDKResultReadSelection) -> Result[@run_publication.LocalSDKResultReadSelection, @run_publication.LocalSDKReadSelectionIssue]
 
+pub fn issue_client_local_compiled_run(PreparedClientProgram, ClientRunCompilation, String, String, String) -> Result[ClientCompiledRun, ClientCompiledRunIssue]
+
 pub fn issue_client_local_run_retention_policy(ClientLocalRunPolicyProfile, String) -> Result[@run_publication.PublicationContract, ClientLocalRunPolicyProfileIssue]
 
 pub fn issue_client_model_provider_binding(String, String, String, String) -> Result[@run_publication.RunEvidenceValue, @run_publication.RunEvidenceValueIssue]

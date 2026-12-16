@@ -300,6 +300,124 @@ fn local_values_publication_context_matches(
 }
 
 ///|
+/// Bind the exact compiled outputs to this publisher's retained generation.
+/// All Native Local Values callers prepare the same result contexts.
+pub fn NativeLocalPublisherBinding::original_values_result_contexts(
+  self : Self,
+  compiled : @host.ClientCompiledRun,
+  retention : @publication.PublicationContract,
+  policy_cid : String,
+  inputs : Array[String],
+  max_payload_bytes : Int64,
+) -> Result[
+  Array[@native_publication.NativeCapturedResultPublicationContext],
+  NativeLocalPublisherBindingIssue,
+] {
+  let contexts : Array[
+    @native_publication.NativeCapturedResultPublicationContext,
+  ] = []
+  for _ in @host.client_compiled_run_result_names(compiled) {
+    let generation = match self.sample_original_generation_cid() {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    contexts.push({
+      retention,
+      computation_contract_cid: @publication.publication_contract_identity(
+        @host.client_compiled_run_plan(compiled),
+      ),
+      input_relation_cids: inputs,
+      scope_cid: @publication.publication_contract_identity(self.definition),
+      effective_data_policy_cid: policy_cid,
+      store_authority_cid: self.target_cid,
+      material_generation_cid: generation,
+      max_payload_bytes,
+    })
+  }
+  Ok(contexts)
+}
+
+///|
+/// These stages preserve the CLI and SDK's existing failure projections.
+pub(all) enum NativeOriginalValuesPublicationPreparationIssue {
+  Limits
+  Invocation(NativeClientValuesPublicationIssue)
+  Service(NativeClientValuesPublicationIssue)
+  Prepare(NativeClientValuesPublicationIssue)
+}
+
+///|
+/// Prepare ordinary Local publication through the existing captured-Run owner.
+/// Keep budget selection, the original invocation, and acquisition of the
+/// atomic terminal together for both entry points.
+pub fn NativeClientValuesWork::prepare_original_values_publication(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  contexts : Array[@native_publication.NativeCapturedResultPublicationContext],
+  authoring : @publication.RunEvidenceValue,
+  intent : @native_publication.NativeRunPublicationIntent,
+  occurrence : @native_publication.NativeRunPublicationOccurrence,
+  payload_limit : Int32,
+  model_leader~ : NativeClientMockModelWork? = None,
+  retain_service~ : ((@native_publication.NativeRunPublicationService) -> Unit)? = None,
+) -> Result[
+  (
+    @native_publication.NativePreparedCapturedRunPublication,
+    NativeAtomicValuesTerminal,
+    Int32,
+  ),
+  NativeOriginalValuesPublicationPreparationIssue,
+] {
+  guard self.publication_limits(payload_limit) is Some((row_limits, limits)) &&
+    self.publication_entry_limits() is Some((entries, evidence_entries)) else {
+    return Err(Limits)
+  }
+  if self.publication_invocation(65536, 8192, 64) is Err(issue) {
+    return Err(Invocation(issue))
+  }
+  let terminal = publisher.atomic_values_terminal(reference)
+  let service = match
+    self.install_publication_service(
+      publisher.store,
+      intent.namespace_id,
+      _ => publisher.current(),
+      65536,
+      8192,
+      64,
+      request_authorize=Some((context, facts) => {
+        publisher.authorize_request(context, facts)
+      }),
+      terminal=Some(terminal),
+    ) {
+    Ok(service) => service
+    Err(issue) => return Err(Service(issue))
+  }
+  if retain_service is Some(retain) {
+    retain(service)
+  }
+  self
+  .prepare_local_publication(
+    service,
+    contexts,
+    authoring,
+    intent,
+    occurrence,
+    row_limits,
+    entries,
+    65536,
+    limits,
+    65536,
+    8192,
+    64,
+    model_leader~,
+    retire_terminal_execution=model_leader is None,
+  )
+  .map(pending => (pending, terminal, evidence_entries))
+  .map_err(issue => Prepare(issue))
+}
+
+///|
 /// Persist every declared Named Result from the original managed Values
 /// occurrence. The checked bridge owns row/type/order validation; the existing
 /// Native publication Owner owns payload custody, commit and cleanup retries.

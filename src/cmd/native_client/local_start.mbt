@@ -421,20 +421,12 @@ fn local_submission_start(
       let configuration_cid = local_host_result(
         capture.configuration_in_original_read(),
       ).configuration_cid()
-      let compiled = match compilation {
-        @run_host.Values(original) =>
-          @run_host.issue_client_values_compiled_run(
-            prepared, original, scope, configuration_cid, until,
-          )
-        @run_host.Tasks(original) =>
-          @run_host.issue_client_task_compiled_run(
-            prepared, original, scope, configuration_cid, until,
-          )
-        @run_host.Effects(_) => stop("LocalBusinessProgramUnavailable")
+      if compilation is @run_host.Effects(_) {
+        stop("LocalBusinessProgramUnavailable")
       }
-      let compiled = compiled.unwrap_or_else(() => {
-        stop("LocalCompiledRunNotReady")
-      })
+      let compiled = @run_host.issue_client_local_compiled_run(
+        prepared, compilation, scope, configuration_cid, until,
+      ).unwrap_or_else(() => stop("LocalCompiledRunNotReady"))
       let compiled = if source_free {
         let values = run.source_free.unwrap()
         @run_host.with_client_source_free_result_policy(

@@ -479,25 +479,13 @@ fn InstalledLocalSubmission::publish(
     let account = require_installed_local_submission(
       journal.configuration_in_original_read().map_err(issue => Journal(issue)),
     )
-    let original = match compilation {
-      @host.Values(original) =>
-        @host.issue_client_values_compiled_run(
-          prepared,
-          original,
-          scope,
-          account.configuration_cid(),
-          until,
-        )
-      @host.Tasks(original) =>
-        @host.issue_client_task_compiled_run(
-          prepared,
-          original,
-          scope,
-          account.configuration_cid(),
-          until,
-        )
-      @host.Effects(_) => return Err(UnsupportedProfile)
-    }
+    let original = @host.issue_client_local_compiled_run(
+      prepared,
+      compilation,
+      scope,
+      account.configuration_cid(),
+      until,
+    )
     let policy_cid = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
     guard original is Ok(original) &&
       @host.with_client_source_free_result_policy(
@@ -574,27 +562,17 @@ fn InstalledLocalSubmission::publish(
       )
       .map_err(issue => Publisher(issue)),
     )
-    let terminal = publisher.atomic_values_terminal(reference)
-    let contexts : Array[
-      @local_publication.NativeCapturedResultPublicationContext,
-    ] = []
-    for _ in @host.client_compiled_run_result_names(compiled) {
-      guard publisher.sample_original_generation_cid() is Ok(generation) else {
-        return Err(PublicationUnavailable)
-      }
-      contexts.push({
+    let contexts = publisher
+      .original_values_result_contexts(
+        compiled,
         retention,
-        computation_contract_cid: @publication.publication_contract_identity(
-          @host.client_compiled_run_plan(compiled),
-        ),
-        input_relation_cids: [],
-        scope_cid: @publication.publication_contract_identity(definition),
-        effective_data_policy_cid: policy_cid,
-        store_authority_cid: installation.store_authority_cid,
-        material_generation_cid: generation,
-        max_payload_bytes: installation.result_payload_bytes,
+        policy_cid,
+        [],
+        installation.result_payload_bytes,
+      )
+      .unwrap_or_else(() => {
+        raise InstalledLocalSubmissionStop(PublicationUnavailable)
       })
-    }
     self.contexts = Some(contexts)
     guard publisher.sample_original_generation_cid() is Ok(fence) &&
       @host.prepared_client_authoring_context_evidence(
@@ -633,7 +611,6 @@ fn InstalledLocalSubmission::publish(
         assets.values,
         Some(assets.fragment),
         assets.ordered,
-        16,
         rounds,
         requirements=Some(requirements),
         managed=Some(managed),
@@ -650,33 +627,6 @@ fn InstalledLocalSubmission::publish(
         )
       }
     }
-    guard work.publication_limits(installation.result_payload_bytes.to_int())
-      is Some((row_limits, limits)) &&
-      work.publication_entry_limits() is Some((entries, evidence_entries)) else {
-      return Err(PublicationUnavailable)
-    }
-    require_installed_local_submission(
-      work
-      .publication_invocation(65536, 8192, 64)
-      .map_err(issue => Publication(issue)),
-    )
-    |> ignore
-    let service = require_installed_local_submission(
-      work
-      .install_publication_service(
-        store,
-        installation.namespace_id,
-        _ => publisher.current(),
-        65536,
-        8192,
-        64,
-        request_authorize=Some((context, facts) => {
-          publisher.authorize_request(context, facts)
-        }),
-        terminal=Some(terminal),
-      )
-      .map_err(issue => Publication(issue)),
-    )
     let intent : @local_publication.NativeRunPublicationIntent = {
       namespace_id: installation.namespace_id,
       authority_scope_cid: scope,
@@ -691,27 +641,23 @@ fn InstalledLocalSubmission::publish(
       started_at: observed_at,
       committed_at: observed_at,
     }
-    let pending = match
-      work.prepare_local_publication(
-        service,
+    let (pending, terminal, evidence_entries) = match
+      work.prepare_original_values_publication(
+        publisher,
+        reference,
         contexts,
         evidence,
         intent,
         occurrence,
-        row_limits,
-        entries,
-        65536,
-        limits,
-        65536,
-        8192,
-        64,
-        retire_terminal_execution=true,
+        installation.result_payload_bytes.to_int(),
       ) {
-      Ok(pending) => {
+      Ok((pending, terminal, evidence_entries)) => {
         self.pending = Some(pending)
-        pending
+        (pending, terminal, evidence_entries)
       }
-      Err(issue) => {
+      Err(Limits) => return Err(PublicationUnavailable)
+      Err(Invocation(issue) | Service(issue)) => return Err(Publication(issue))
+      Err(Prepare(issue)) => {
         self.preparation_failure = Some(issue)
         return Err(Publication(issue))
       }
@@ -734,15 +680,12 @@ fn InstalledLocalSubmission::publish(
       Err(issue) => return Err(Commit(issue))
       Ok(_) => return Err(PublicationUnavailable)
     }
-    guard terminal.committed() is Some((_, at)) else {
+    guard terminal.observe_publication(pending, evidence_entries)
+      is Some(observed) else {
       return Err(PublicationUnavailable)
     }
     require_installed_local_submission(
-      host
-      .observe_publication_run_state(
-        publisher, pending, at, evidence_entries, 16, 1000,
-      )
-      .map_err(issue => Observation(issue)),
+      observed.map_err(issue => Observation(issue)),
     )
     |> ignore
     installed_local_ready_reply(

@@ -379,6 +379,29 @@ pub fn client_compiled_run_result_transformation(
 }
 
 ///|
+/// Select the compiler original for a Local non-Effect submission. Policy and
+/// Definition binding continue to consume the same issued Run.
+pub fn issue_client_local_compiled_run(
+  prepared : PreparedClientProgram,
+  compilation : ClientRunCompilation,
+  scope : String,
+  configuration_cid : String,
+  until : String,
+) -> Result[ClientCompiledRun, ClientCompiledRunIssue] {
+  match compilation {
+    Values(original) =>
+      issue_client_values_compiled_run(
+        prepared, original, scope, configuration_cid, until,
+      )
+    Tasks(original) =>
+      issue_client_task_compiled_run(
+        prepared, original, scope, configuration_cid, until,
+      )
+    Effects(_) => Err(ForeignOwner)
+  }
+}
+
+///|
 pub fn issue_client_values_compiled_run(
   owner : PreparedClientProgram,
   compilation : ClientValuesCompilation,
