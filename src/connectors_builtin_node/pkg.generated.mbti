@@ -419,8 +419,6 @@ pub fn client_effect_row_targets_existing(String) -> Bool
 
 pub fn client_encode_submission_epoch_custody(Bytes, Double, Double) -> Result[Bytes, Unit]
 
-pub fn client_enter_node_source_read(@journal.Journal, ClientNodeTargetReadResume, ClientNodeEffectJournalAccess, () -> Int64) -> Result[ClientNodeTargetReadResume, ClientNodeEffectResolutionIssue]
-
 pub fn client_execute_node_checkpoint_approval(NodeCheckpointApprovalAdmission, NodeCheckpointApprovalPorts) -> @js_async.Promise[NodeQueryValue]
 
 pub fn client_fail_node_values_publication_commit(NodeValuesPublicationCommit, @journal.HostError) -> Unit
@@ -7010,8 +7008,6 @@ pub fn client_render_static_explanation_narrative(String, String) -> Result[Stri
 pub fn client_renew_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, () -> Int64, Int64, ClientNodeEffectJournalAccess) -> Result[Int64, ClientNodeEffectResolutionIssue]
 
 pub fn client_renew_node_model_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, () -> Int64, Int64, ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]
-
-pub fn client_renew_node_source_read(@journal.Journal, ClientNodeTargetReadResume, ClientNodeEffectJournalAccess, () -> Int64, Int64) -> Result[ClientNodeTargetReadResume, ClientNodeEffectResolutionIssue]
 
 pub fn client_reopen_node_root_file(NodeRootReaderGeneration, () -> NodeRootReaderFile, (NodeRootReaderFile) -> NodeRootReaderObservation) -> NodeRootReaderObservation
 

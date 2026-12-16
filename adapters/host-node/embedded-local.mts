@@ -6645,10 +6645,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         access: TargetResumeAccess, clock: () => bigint): unknown;
       clientNodeTargetResumeSubmission(opened: OpenedTarget): unknown;
       clientNodeSourceReadApproval(opened: OpenedTarget): unknown;
-      clientEnterNodeSourceRead(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
-        access: TargetResumeAccess, clock: () => bigint): unknown;
-      clientRenewNodeSourceRead(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
-        access: TargetResumeAccess, clock: () => bigint, leaseMs: bigint): unknown;
       clientCreateNodeRetainedSourceApprovalCheck(journal: typeof local.journal.scopedFacts, scope: EffectResumeTarget['scope'],
         runId: string, definition: string, binding: TargetResumeBinding, access: TargetResumeAccess, clock: () => bigint,
         activeCurrent: (checkpointCid: string, scopeCid: string) => boolean, withRead: (use: (rows: ResumeLoan) => boolean) => boolean):
