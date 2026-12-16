@@ -1,0 +1,7 @@
+{
+  "classification": "unknown",
+  "source_data_policy_cids": ["sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf"],
+  "source_response_policy_cids": ["sha256:63add453865c70e632fc7d5c48708701382e3618db01480fa07967730abf5043"],
+  "unknown_provenance": true,
+  "version": "actql-effective-data-policy/0.1"
+}

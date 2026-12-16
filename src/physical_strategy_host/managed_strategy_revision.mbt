@@ -130,6 +130,19 @@ pub fn install_managed_strategy_recorder(
 }
 
 ///|
+/// Use the original Run recorder for an already prepared physical choice.
+pub fn record_captured_strategy_selection(
+  run : CapturedDAG,
+  task : Int32,
+  revision : StrategyRevision,
+) -> Result[Unit, RunIssue] {
+  match run.record_managed_strategy {
+    Some(record) => record(run, task, ManagedCompute(revision))
+    None => Ok(())
+  }
+}
+
+///|
 pub fn managed_strategy_recording_refused() -> RunIssue {
   Implementation(ManagedStrategyRecordingRefused)
 }

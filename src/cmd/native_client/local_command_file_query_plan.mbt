@@ -25,26 +25,16 @@ fn local_native_query_file_row(
   declarations : Array[LocalProjectMockSourceDeclaration],
   direct : @run_host.ClientDirectAcquisitionOccurrences,
   index : Int32,
-) -> (
-  Int32,
-  Int32,
-  LocalProjectMockSourceDeclaration,
-  LocalProjectMockRowBinding,
-) raise ClientStop {
+) -> (LocalProjectMockSourceDeclaration, LocalProjectMockRowBinding) raise ClientStop {
   guard @run_host.client_direct_acquisition_occurrence_at(direct, index)
-    is Some((stage, input_index, task)) &&
+    is Some((_, _, task)) &&
     task == index &&
     @run_host.client_direct_acquisition_occurrence_subject(direct, index)
     is Some(subject) else {
     stop("LocalSourceInputSelectionUnavailable")
   }
   let target = @sourceviews.declaration(subject.source)
-  let (declaration, row) = local_command_file_row(
-    declarations,
-    target.connector,
-    target.resource,
-  )
-  (stage, input_index, declaration, row)
+  local_command_file_row(declarations, target.connector, target.resource)
 }
 
 ///|
@@ -279,15 +269,15 @@ fn collect_native_query_capture_inputs(
   let transport : Array[Int64] = []
   let executing : Array[Int64] = []
   for index in 0..<count {
-    let (stage, input_index, declaration, row) = local_native_query_file_row(
+    let (declaration, row) = local_native_query_file_row(
       declarations, direct, index,
     )
     let requirement = local_command_query_preparation_result(
       control,
-      @local_values.prepare_local_query_requirement(
+      @local_values.prepare_local_query_occurrence_requirement(
         prepared,
-        stage,
-        input_index,
+        direct,
+        index,
         contracts,
         assets.values,
         Some(assets.fragment),

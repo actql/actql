@@ -1,0 +1,50 @@
+{
+  "version": "actql/0.1",
+  "id": "native.local.source-join-results",
+  "stages": [
+    {
+      "id": "left",
+      "inputs": {"remote": {"connector": "crm/main", "resource": "r", "view": "v"}},
+      "steps": [
+        {"filter": "id > 0", "as": "filtered"},
+        {"select": ["id"], "as": "captured"}
+      ],
+      "results": {"rows": {"from": "captured", "fields": ["id"]}}
+    },
+    {
+      "id": "right",
+      "inputs": {"remote": {"connector": "crm/main", "resource": "r", "view": "v"}},
+      "steps": [
+        {"filter": "id > 2", "as": "filtered"},
+        {"select": ["id"], "as": "captured"}
+      ],
+      "results": {"rows": {"from": "captured", "fields": ["id"]}}
+    },
+    {
+      "id": "join_sources",
+      "inputs": {
+        "left_rows": {"result": {"stage": "left", "result": "rows"}},
+        "right_rows": {"result": {"stage": "right", "result": "rows"}}
+      },
+      "steps": [
+        {
+          "from": "left_rows",
+          "join": {
+            "kind": "inner",
+            "max_output_rows": 10,
+            "on": [{"left": "id", "right": "id"}],
+            "select": {"id": "left.id"},
+            "with": "right_rows"
+          }
+        },
+        {"as": "ordered", "sort": [{"id": "asc"}]}
+      ],
+      "results": {"rows": {"from": "ordered", "fields": ["id"]}}
+    }
+  ],
+  "results": {
+    "answer": {"from": {"stage": "join_sources", "result": "rows"}},
+    "earlier": {"from": {"stage": "left", "result": "rows"}},
+    "earlier_alias": {"from": {"stage": "left", "result": "rows"}}
+  }
+}

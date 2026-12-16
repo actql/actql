@@ -77,7 +77,7 @@ pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_e
   NativeClientRelationFileWorkEntry,
   NativeClientRelationFileWorkFailure,
 ]? {
-  if !self.relation_file_original_read_matches(
+  if !self.source_work_original_read_matches(
       operation, request, prepared, compiled, definition,
     ) {
     return None
@@ -129,7 +129,7 @@ pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_e
   // The admission's current callback may revoke the original Read or Plan.
   // Recheck that SAME snapshot, not later caller replacements or path growth.
   let ready = acquired is @arena.ReadyNonModelWorkEntry(_) &&
-    self.relation_file_original_read_matches(
+    self.source_work_original_read_matches(
       operation, request, prepared, compiled, definition,
     ) &&
     managed_relation_file_sources_match(managed, prepared, request, sources)

@@ -1,7 +1,7 @@
 ///|
-/// An execution view owned by the original checked graph. It selects one
-/// consumer and its exact imported predecessor, not a replacement Program or
-/// evidence that omitted ancestors completed.
+/// An execution view of one consumer and its checked retained inputs. Shared
+/// receiving ports keep one original producer. The view does not establish
+/// that omitted predecessors completed.
 pub struct RetainedTaskProjection {
   original : CheckedDAG
   graph : CheckedDAG
@@ -28,79 +28,89 @@ fn prepare_retained_task_projection_owned(
 ) -> Result[RetainedTaskProjection, RetainedTaskProjectionIssue] {
   if consumer <= 0 ||
     consumer >= original.owners.length() ||
-    original.input_counts[consumer] != 1 ||
+    original.input_counts[consumer] < 1 ||
     original.targets[consumer] is None ||
     !original.supplied_slots.is_empty() {
     return Err(UnsupportedGraph)
   }
-  let mut selected : DataEdge? = None
+  let incoming = Array::make(original.input_counts[consumer], None)
   for edge in original.data {
     if edge.consumer == consumer {
-      if selected is Some(_) ||
-        edge.input != 0 ||
+      if edge.input < 0 ||
+        edge.input >= incoming.length() ||
+        incoming[edge.input] is Some(_) ||
         edge.producer < 0 ||
         edge.producer >= consumer {
         return Err(UnsupportedGraph)
       }
-      selected = Some(edge)
+      incoming[edge.input] = Some(edge)
     }
   }
-  guard selected is Some(edge) else { return Err(UnsupportedGraph) }
-  let producer = edge.producer
-  let controls : Array[ControlEdge] = []
-  for control in original.control {
-    if control.consumer == consumer {
-      if control.predecessor != producer {
+  let producers = []
+  let targets = []
+  let slots : Map[Int32, Int32] = Map([])
+  let data = []
+  for entry in incoming {
+    guard entry is Some(edge) else { return Err(UnsupportedGraph) }
+    let slot = match slots.get(edge.producer) {
+      Some(slot) => {
+        if targets[slot] != Some(edge.target) {
+          return Err(UnsupportedGraph)
+        }
+        slot
+      }
+      None => {
+        let slot = producers.length()
+        slots[edge.producer] = slot
+        producers.push(edge.producer)
+        targets.push(Some(edge.target))
+        slot
+      }
+    }
+    data.push({ ..edge, producer: slot, })
+  }
+  let task = producers.length()
+  let control = []
+  for edge in original.control {
+    if edge.consumer == consumer {
+      // Independent controls need original successful task evidence. With
+      // only transferred data, never invent completion for that predecessor.
+      guard slots.get(edge.predecessor) is Some(predecessor) else {
         return Err(UnsupportedGraph)
       }
-      controls.push({ ..control, predecessor: 0, consumer: 1, })
+      control.push({ ..edge, predecessor, consumer: task, })
     }
   }
+  let producer = producers[0]
+  let target = targets[0].unwrap()
+  let selected = producers
+  selected.push(consumer)
+  slots[consumer] = task
+  targets.push(original.targets[consumer])
   let graph : CheckedDAG = {
     program: original.program,
     source_free_root: false,
-    captured_prefix: 1,
-    original_tasks: [
-      original.original_tasks[producer],
-      original.original_tasks[consumer],
-    ],
+    captured_prefix: task,
+    original_tasks: selected.map(index => original.original_tasks[index]),
     original_task_count: original.original_task_count,
-    owners: [original.owners[producer], original.owners[consumer]],
+    owners: selected.map(index => original.owners[index]),
     stage_tasks: original.stage_tasks.map(tasks => {
-      let projected = []
-      for task in tasks {
-        if task == producer {
-          projected.push(0)
-        }
-        if task == consumer {
-          projected.push(1)
-        }
-      }
-      projected
+      tasks.filter_map(index => slots.get(index))
     }),
-    targets: [Some(edge.target), original.targets[consumer]],
-    input_counts: [
-      original.input_counts[producer],
-      original.input_counts[consumer],
-    ],
-    selected_steps: [
-      original.selected_steps[producer],
-      original.selected_steps[consumer],
-    ],
-    prefix_ends: [
-      original.prefix_ends[producer],
-      original.prefix_ends[consumer],
-    ],
-    data: [{ ..edge, producer: 0, consumer: 1, }],
+    targets,
+    input_counts: selected.map(index => original.input_counts[index]),
+    selected_steps: selected.map(index => original.selected_steps[index]),
+    prefix_ends: selected.map(index => original.prefix_ends[index]),
+    data: data.map(edge => { ..edge, consumer: task, }),
     supplied_slots: [],
-    control: controls,
-    operations: [original.operations[producer], original.operations[consumer]],
-    numeric: [original.numeric[producer], original.numeric[consumer]],
+    control,
+    operations: selected.map(index => original.operations[index]),
+    numeric: selected.map(index => original.numeric[index]),
     results: original.results
     .filter(result => result.task == consumer)
-    .map(result => { ..result, task: 1, }),
+    .map(result => { ..result, task, }),
   }
-  Ok({ original, graph, producer, consumer, target: edge.target, })
+  Ok({ original, graph, producer, consumer, target, })
 }
 
 ///|
@@ -182,7 +192,12 @@ pub fn retained_task_projection_reference(
   max_references : Int32,
   max_work : Int32,
 ) -> Result[CheckedTaskReference, CheckedTaskReferenceIssue] {
-  prepare_checked_task_reference(value.graph, 1, max_references, max_work)
+  prepare_checked_task_reference(
+    value.graph,
+    graph_captured_prefix(value.graph),
+    max_references,
+    max_work,
+  )
 }
 
 ///|

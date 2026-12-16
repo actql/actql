@@ -76,6 +76,8 @@ pub fn prepare_next_dispatch(StrategyHostDispatch) -> Result[TaskDispatch?, Disp
 
 pub fn prepare_strategy_dispatch(@physical_strategy.CheckedDAG, @physical_resources.Ledger, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, @connector_sdk.CapabilityRegistration, Array[@execution_relation.GeneratedSequence], TaskDispatchLimits, local_retained_output? : (@local.LocalImportLimits, @local.LocalExportLimits, Int64?)?, native_retained_output? : (Int64, Int64?)?) -> Result[StrategyDispatchPreparation, DispatchIssue]
 
+pub fn record_dispatch_selection(TaskDispatch) -> Result[Unit, DispatchIssue]
+
 pub fn refresh_dispatch_estimates(StrategyHostDispatch) -> Result[Unit, DispatchIssue]
 
 pub fn stop_strategy_dispatch(StrategyHostDispatch) -> Unit

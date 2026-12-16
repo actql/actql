@@ -73,25 +73,29 @@ pub fn prepare_resident_retained_producer_context(
     Ok(value) => value
     Err(issue) => return Err(Refused(issue))
   }
-  guard resident_linear_task_index(materials, request) is Some(task) &&
-    task + 1 <
-    @strategy.graph_task_count(@host.prepared_client_graph(materials.prepared)) else {
-    return Err(Refused(@resident.UnsupportedTask))
-  }
-  guard materials.compilation is @host.Tasks(compilation) else {
+  let selected = @remote.remote_retained_input_intent_projection(intent)
+  guard resident_checked_task_index(materials, request) is Some(producer) &&
+    resident_prepared_task_index(materials.prepared, selected.consumer_task_key)
+    is Some(consumer) &&
+    consumer > producer &&
+    materials.compilation is @host.Tasks(compilation) else {
     return Err(Refused(@resident.UnsupportedTask))
   }
   let edge = match
-    @host.prepare_client_retained_input_edge(
+    @host.prepare_client_retained_input_edge_by_port(
       materials.prepared,
       compilation,
       materials.admission,
       materials.run_definition,
-      task + 1,
-      0,
+      consumer,
+      selected.consumer_input_port,
     ) {
     Ok(value) => value
     Err(_) => return Err(Refused(@resident.UnsupportedTask))
+  }
+  if @host.client_retained_input_edge_projection(edge)[1] !=
+    @remote.dispatch_request_task_scope(request).1 {
+    return Err(Refused(@resident.ForeignSource))
   }
   resident_retained_context_from_edge(
     journal,

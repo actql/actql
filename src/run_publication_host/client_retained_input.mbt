@@ -58,6 +58,39 @@ pub fn prepare_client_retained_input_edge(
 }
 
 ///|
+/// Resolve the original receiving port named by a physical Transfer intent.
+/// The port is a selector only. The same checked edge admission still binds
+/// the producer, consumer, ownership and carrier contracts to the Run.
+pub fn prepare_client_retained_input_edge_by_port(
+  prepared : PreparedClientProgram,
+  compilation : ClientTaskCompilation,
+  admission : @publication.RunPublicationAdmission,
+  definition : @publication.PublicationContract,
+  consumer_task : Int32,
+  input_port : String,
+) -> Result[ClientRetainedInputEdge, ClientRetainedInputIssue] {
+  let graph = prepared_client_graph(prepared)
+  let mut selected = None
+  for index in 0..<@strategy.graph_data_count(graph) {
+    guard @strategy.graph_data_at(graph, index) is Some(edge) else {
+      return Err(MissingEdge)
+    }
+    if @strategy.data_edge_consumer(edge) == consumer_task &&
+      client_task_edge_input(graph, edge) is Some((port, _)) &&
+      port == input_port {
+      if selected is Some(_) {
+        return Err(MissingEdge)
+      }
+      selected = Some(@strategy.data_edge_input(edge))
+    }
+  }
+  guard selected is Some(input) else { return Err(MissingEdge) }
+  prepare_client_retained_input_edge(
+    prepared, compilation, admission, definition, consumer_task, input,
+  )
+}
+
+///|
 // Resolve only the checked relationship. Callers must separately establish
 // ordinary Run binding or exact recorded cleanup binding before reaching here.
 fn resolve_client_retained_input_edge(

@@ -11,10 +11,18 @@ fn resident_linear_graph(graph : @strategy.CheckedDAG) -> Bool {
 /// Shape only. Effect callers must also retain their bound Effect Run owner;
 /// this projection neither admits a dispatch nor authorizes an Effect write.
 fn resident_linear_computation_graph(graph : @strategy.CheckedDAG) -> Bool {
+  @strategy.graph_result_count(graph) == 1 &&
+  @strategy.graph_result_task(graph, 0) ==
+  Some(@strategy.graph_task_count(graph) - 1) &&
+  resident_linear_task_graph(graph)
+}
+
+///|
+/// The physical in-process owner supports the same sequence of tasks
+/// independently of which checked occurrences are selected for publication.
+fn resident_linear_task_graph(graph : @strategy.CheckedDAG) -> Bool {
   let count = @strategy.graph_task_count(graph)
   if count < 1 ||
-    @strategy.graph_result_count(graph) != 1 ||
-    @strategy.graph_result_task(graph, 0) != Some(count - 1) ||
     @strategy.graph_task_target(graph, 0) is Some(_) ||
     @strategy.graph_data_count(graph) != count - 1 {
     return false
@@ -61,11 +69,6 @@ fn resident_prepared_task_index(
   task_key : String,
 ) -> Int32? {
   let graph = @host.prepared_client_graph(prepared)
-  if @host.prepared_client_acquisition_count(prepared) != 1 ||
-    @host.prepared_client_result_count(prepared) != 1 ||
-    !resident_linear_graph(graph) {
-    return None
-  }
   for task in 0..<@strategy.graph_task_count(graph) {
     guard @host.issue_prepared_client_task_fragment(
         prepared,
@@ -87,6 +90,19 @@ fn resident_prepared_task_index(
 
 ///|
 fn resident_linear_task_index(
+  materials : @host.ClientRunMaterials,
+  request : @remote.DispatchRequest,
+) -> Int32? {
+  if @host.prepared_client_acquisition_count(materials.prepared) != 1 ||
+    @host.prepared_client_result_count(materials.prepared) != 1 ||
+    !resident_linear_graph(@host.prepared_client_graph(materials.prepared)) {
+    return None
+  }
+  resident_checked_task_index(materials, request)
+}
+
+///|
+fn resident_checked_task_index(
   materials : @host.ClientRunMaterials,
   request : @remote.DispatchRequest,
 ) -> Int32? {

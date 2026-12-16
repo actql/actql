@@ -19,7 +19,8 @@ pub fn configure_dispatch_estimates(
   if @host_driver.compute_host_has_estimates(host.runtime) ||
     @host_driver.dispatch_driver_pending(host.driver) ||
     profiles.length() !=
-    @strategy.graph_task_count(@strategy.captured_dag_graph(host.run)) - 1 ||
+    @strategy.graph_task_count(@strategy.captured_dag_graph(host.run)) -
+    @strategy.captured_compute_first_task(host.run) ||
     (!local_eligible.is_empty() && local_eligible.length() != profiles.length()) ||
     limits.max_work < 0 ||
     profiles.length() > limits.max_offers / 2 ||
