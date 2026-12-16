@@ -103,6 +103,8 @@ pub fn installed_local_journal_capacity() -> Int64
 
 pub fn installed_local_read_budget(@physical_resources.LedgerLimits, Int64) -> (InstalledArenaOriginalReadBudget, @physical_resources.LedgerLimits)
 
+pub fn installed_local_request_host_limits(@physical_resources.LedgerLimits, @physical_resources.LedgerLimits, Int64) -> @physical_resources.LedgerLimits
+
 pub fn installed_worker_selection_data(InstalledArenaWorkerSelection) -> Result[(String, Bytes, Int64), @host_bootstrap.NativeBootstrapIssue]
 
 pub fn leave_installed_arena_backing_scope_reply(InstalledArenaHost, InstalledArenaBackingBorrow) -> InstalledArenaBackingReply

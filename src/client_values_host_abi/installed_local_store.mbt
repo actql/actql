@@ -95,21 +95,11 @@ fn InstalledLocalStoreAccess::close(
   self : Self,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
   try {
-    if self.failure is Some(failure) {
-      require_installed_local_submission(
-        failure.retry_cleanup().map_err(issue => Store(issue)),
-      )
-      self.failure = None
-    }
-    if self.store is Some(store) {
-      let closed = require_installed_local_submission(
-        store.close().map_err(issue => Store(issue)),
-      )
-      if !closed {
-        return Err(Store(CleanupPending))
-      }
-      self.store = None
-    }
+    require_installed_local_submission(
+      @installed_host.close_original_local_values_store(
+        self.failure, self.store, () => self.failure = None, () => self.store = None,
+      ).map_err(issue => Store(issue)),
+    )
     if self.operation is Some(operation) {
       require_installed_local_submission(
         operation.retry_scope_cleanup().map_err(issue => StoreOperation(issue)),

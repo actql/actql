@@ -8,47 +8,25 @@ fn LocalCommandBusinessOriginal::close_publication_children(
   if self.publication_retired {
     return Ok(())
   }
-  let unconfirmed = match self.publication_pending {
-    Some(pending) => pending.local_commit_requires_reconciliation()
-    None => self.publication_attempted && self.publication_result is None
-  }
-  if unconfirmed ||
+  if self.publication_attempted &&
     (
-      self.publication_attempted &&
-      self.terminal_content_selected &&
-      !(self.publication_result is Some(result) && result.committed)
+      (self.publication_pending is None && self.publication_result is None) ||
+      (self.terminal_content_selected &&
+        !(self.publication_result is Some(result) && result.committed))
     ) {
-    // No reply proves that a durable commit did not happen. Keep the exact
-    // occurrence, pending payloads, Store, Work and parent for reconciliation.
     return Err(CommandBusinessPublication)
   }
-  if self.publication_pending is Some(pending) &&
-    self.publication_result is None {
-    match pending.cancel() {
-      Ok(true) => ()
-      Ok(false) => return Err(CommandBusinessPublication)
-      Err(issue) => {
-        self._retained_publication_cleanup_failure = Some(issue)
-        return Err(CommandBusinessPublication)
-      }
-    }
-  }
-  // A partial preparation reports original failed generation positions. Only
-  // their same retained Store may reclaim them; success here is not a commit.
-  if self.publication_failure is Some(Publication(PrepareCleanup(_, failures))) {
-    guard self.store is Some(store) && self.publication_results is Some(results) else {
+  match @local_host.close_original_local_values_publication(
+    self.publication_pending, self.publication_result is Some(_),
+    self.publication_failure, self.store, self.publication_results,
+  ) {
+    Ok(_) => ()
+    Err(Pending) => return Err(CommandBusinessPublication)
+    Err(Cancellation(issue)) => {
+      self._retained_publication_cleanup_failure = Some(issue)
       return Err(CommandBusinessPublication)
     }
-    for failure in failures {
-      if failure.result < 0 || failure.result >= results.length() {
-        return Err(CommandBusinessPublication)
-      }
-      match
-        store.reclaim_payload(results[failure.result].material_generation_cid) {
-        Ok(_) => ()
-        Err(issue) => return Err(CommandBusinessStore(issue))
-      }
-    }
+    Err(Store(issue)) => return Err(CommandBusinessStore(issue))
   }
   if self.file_publication_failure
     is Some(CapturedPublication(PrepareCleanup(_, failures))) {

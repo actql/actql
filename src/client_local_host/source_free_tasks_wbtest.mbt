@@ -393,3 +393,36 @@ test "a shared predecessor lasts through both branches and both named Results st
   assert_true(execution.close())
   assert_eq(@resources.ledger_usage(ledger).holdings, 0)
 }
+
+///|
+test "the original Values demand fits exactly and refuses before admission with one byte missing" {
+  let prepared = source_free_tasks_original_union()
+  let assets = @publication_host.client_local_product_assets()
+  let contracts = prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let requirements = prepare_source_free_runtime_requirements_result(
+    prepared,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let needed = requirements.maximum_limits()
+  assert_true(
+    prepare_bounded_source_free_runtime_requirements(
+      prepared, contracts, assets, needed,
+    )
+    is Ok(Some(_)),
+  )
+  let short = { ..needed, execution_bytes: needed.execution_bytes - 1L, }
+  assert_true(
+    prepare_bounded_source_free_runtime_requirements(
+      prepared, contracts, assets, short,
+    )
+    is Ok(None),
+  )
+}

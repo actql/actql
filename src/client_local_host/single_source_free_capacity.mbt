@@ -348,3 +348,39 @@ pub fn ClientLocalRequirements::finalization_round_limit(
     plan.execution.rows.output_values.max_nodes,
   )
 }
+
+
+///|
+/// Prepare the original source-free runtime's demand before its durable
+/// admission. A refusal keeps the original finite Request facility unchanged.
+pub fn prepare_bounded_source_free_runtime_requirements(
+  prepared : @publication_host.PreparedClientProgram,
+  installed : ClientInstalledSequenceContracts,
+  assets : @publication_host.ClientLocalProductAssets,
+  supplied : @resources.LedgerLimits,
+) -> Result[ClientLocalRequirements?, ClientLocalRequirementsIssue] {
+  prepare_source_free_runtime_requirements_result(
+    prepared, installed, assets.values, Some(assets.fragment), assets.ordered,
+  ).map(requirements => {
+    if client_local_execution_capacity_fits(requirements.maximum_limits(), supplied) {
+      Some(requirements)
+    } else {
+      None
+    }
+  })
+}
+
+///|
+/// Compare the checked graph's simultaneous demand with the original Local
+/// Request facility. The comparison itself grants or allocates nothing.
+pub fn client_local_execution_capacity_fits(
+  needed : @resources.LedgerLimits,
+  supplied : @resources.LedgerLimits,
+) -> Bool {
+  needed.planning_work <= supplied.planning_work &&
+  needed.attempts <= supplied.attempts &&
+  needed.holdings <= supplied.holdings &&
+  needed.transfer_bytes <= supplied.transfer_bytes &&
+  needed.retained_bytes <= supplied.retained_bytes &&
+  needed.execution_bytes <= supplied.execution_bytes
+}

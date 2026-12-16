@@ -199,6 +199,9 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         // The same Request already reserved its original Plan/body envelope.
         // Construct sequences in that business allocator, keeping any typed
         // failure primary before the original scope/Journal return can fail.
+        let supplied = self.business
+          .map(business => business.profile.limits)
+          .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
         let (requirements, terminal_content) = self.with_business_request(
           capture,
           () => {
@@ -206,14 +209,16 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
               return (None, true)
             }
             match
-              @local_values.prepare_source_free_runtime_requirements_result(
+              @local_values.prepare_bounded_source_free_runtime_requirements(
                 prepared,
                 runtime.installed_contracts,
-                assets.values,
-                Some(assets.fragment),
-                assets.ordered,
+                assets,
+                supplied,
               ) {
-              Ok(original) => (Some(original), false)
+              Ok(Some(original)) => (Some(original), false)
+              Ok(None) => command_preparation_result(
+                Err(CommandBusinessCapacity), stage=Some("business-program"),
+              )
               Err(issue) => local_stop_runtime_requirements(issue)
             }
           },

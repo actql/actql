@@ -73,60 +73,84 @@ fn[T] require_installed_local_submission(
 fn InstalledLocalSubmission::close(
   self : Self,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
+  @installed_host.close_original_local_values_children(
+    () => self.close_publication(),
+    () => self.close_work(),
+    () => self.close_request(),
+    () => {
+      self.publication_store
+      .close()
+      .bind(_ => self.scope.close().map_err(issue => RequestScope(issue)))
+    },
+  )
+}
+
+///|
+fn InstalledLocalSubmission::close_publication(
+  self : Self,
+) -> Result[Unit, InstalledLocalSubmissionIssue] {
+  @installed_host.close_original_local_values_publication(
+    self.pending,
+    false,
+    self.preparation_failure,
+    self.publication_store.store,
+    self.contexts,
+  )
+  .map(_ => {
+    self.pending = None
+    self.preparation_failure = None
+  })
+  .map_err(issue => {
+    match issue {
+      Store(original) => InstalledLocalSubmissionIssue::Store(original)
+      Pending | Cancellation(_) => PublicationUnavailable
+    }
+  })
+}
+
+///|
+fn InstalledLocalSubmission::close_work(
+  self : Self,
+) -> Result[Unit, InstalledLocalSubmissionIssue] {
   try {
-    if self.pending is Some(pending) {
-      guard !pending.local_commit_requires_reconciliation() &&
-        pending.cancel() is Ok(true) else {
-        return Err(PublicationUnavailable)
-      }
-      self.pending = None
-    }
-    if self.preparation_failure
-      is Some(Publication(PrepareCleanup(_, failures))) {
-      guard self.contexts is Some(contexts) &&
-        self.publication_store.store is Some(store) else {
-        return Err(PublicationUnavailable)
-      }
-      for failure in failures {
-        guard contexts.get(failure.result) is Some(context) else {
-          return Err(PublicationUnavailable)
-        }
-        require_installed_local_submission(
-          store
-          .reclaim_payload(context.material_generation_cid)
-          .map_err(issue => Store(issue)),
-        )
-        |> ignore
-      }
-      self.preparation_failure = None
-    }
     if self.publication_store.operation is Some(operation) {
       require_installed_local_submission(
         operation.retry_scope_cleanup().map_err(issue => StoreOperation(issue)),
       )
     }
-    if self.parent is Some(_) ||
-      self.managed is Some(_) ||
-      self.work is Some(_) ||
-      self.work_failure is Some(_) {
-      if !self.entered {
-        require_installed_local_submission(
-          self.scope.enter().map_err(issue => RequestScope(issue)),
-        )
-        self.entered = true
-      }
-      if self.work_failure is Some(work) {
-        if !work.close() {
-          return Err(PublicationUnavailable)
-        }
-        self.work_failure = None
-      }
-      if self.work is Some(work) {
-        if !work.close() {
-          return Err(PublicationUnavailable)
-        }
-        self.work = None
-      }
+    if !self.entered &&
+      (
+        self.parent is Some(_) ||
+        self.managed is Some(_) ||
+        self.work is Some(_) ||
+        self.work_failure is Some(_)
+      ) {
+      require_installed_local_submission(
+        self.scope.enter().map_err(issue => RequestScope(issue)),
+      )
+      self.entered = true
+    }
+    if @installed_host.close_original_local_values_work(
+        self.work,
+        self.work_failure,
+        () => self.work = None,
+        () => self.work_failure = None,
+      ) {
+      Ok(())
+    } else {
+      Err(PublicationUnavailable)
+    }
+  } catch {
+    InstalledLocalSubmissionStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn InstalledLocalSubmission::close_request(
+  self : Self,
+) -> Result[Unit, InstalledLocalSubmissionIssue] {
+  try {
+    if self.entered {
       if self.body is Some(body) {
         require_installed_local_submission(
           @installed_host.return_native_client_submitted_request_body(body).map_err(issue => {
@@ -137,29 +161,23 @@ fn InstalledLocalSubmission::close(
         |> ignore
         self.body = None
       }
-      if self.parent is Some(parent) {
-        require_installed_local_submission(
-          @client.retire_backed_request_preparation_payload(parent).map_err(issue => {
-            Request(issue)
-          }),
-        )
-        self.parent = None
+      match
+        @installed_host.retire_original_local_values_request_payload(
+          self.managed,
+          self.parent,
+        ) {
+        Ok(_) => ()
+        Err(Managed(_)) => ()
+        Err(Preparation(issue)) => return Err(Request(issue))
       }
-      if self.managed is Some(managed) {
-        // The retained execution's original issuer acknowledges physical
-        // retirement only after this Read leaves.
-        @client.retire_installed_managed_run(managed) |> ignore
-        self.managed = None
-      }
-    }
-    if self.entered {
+      self.managed = None
+      self.parent = None
       require_installed_local_submission(
         self.scope.leave().map_err(issue => RequestScope(issue)),
       )
       self.entered = false
     }
-    require_installed_local_submission(self.publication_store.close())
-    self.scope.close().map_err(issue => RequestScope(issue))
+    Ok(())
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
@@ -212,10 +230,13 @@ fn InstalledLocalSubmission::prepare(
   self : Self,
   input : InstalledLocalSubmissionInput,
   environment : @checked.CheckEnvironment,
+  contracts : @client.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
 ) -> Result[
   (
     @installed_host.NativeClientSubmittedPreparation,
     @host.ClientAuthoringContextPreparation,
+    @client.ClientLocalRequirements,
   ),
   InstalledLocalSubmissionIssue,
 ] {
@@ -274,13 +295,31 @@ fn InstalledLocalSubmission::prepare(
       authoring is Some(authoring) else {
       return Err(UnsupportedProfile)
     }
+    let requirements = require_installed_local_submission(
+      @client.prepare_bounded_source_free_runtime_requirements(
+        program, contracts, assets, limits,
+      ).map_err(issue => Capacity(issue)),
+    )
+    guard requirements is Some(requirements) else {
+      return Err(PublicationUnavailable)
+    }
     require_installed_local_submission(
       self.scope.leave().map_err(issue => RequestScope(issue)),
     )
     self.entered = false
-    Ok((prepared, authoring))
+    Ok((prepared, authoring, requirements))
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn installed_local_values_request_issue(
+  issue : @installed_host.NativeLocalValuesRequestIssue,
+) -> InstalledLocalSubmissionIssue {
+  match issue {
+    Limits(original) | Plan(original) => Compilation(original)
+    Run(original) => Managed(original)
   }
 }
 
@@ -302,16 +341,9 @@ fn InstalledLocalSubmission::compile(
       self.scope.enter().map_err(issue => RequestScope(issue)),
     )
     self.entered = true
-    let compiled = try {
-      let limits = @client.request_program_compilation_limits(parent, input)
-      Ok(
-        @installed_host.compile_native_local_request(
-          parent, input, contracts, limits,
-        ),
-      )
-    } catch {
-      issue => Err(InstalledLocalSubmissionIssue::Compilation(issue))
-    }
+    let compiled = @installed_host.compile_original_local_values_request(
+      parent, input, contracts,
+    ).map_err(installed_local_values_request_issue)
     require_installed_local_submission(
       self.scope.leave().map_err(issue => RequestScope(issue)),
     )
@@ -384,9 +416,11 @@ fn installed_local_observe_accepted_reply(
       now,
     ) {
     Ok(Submitted(record)) => {
-      guard @installed_host.native_client_submitted_run_admission(record)
-        is Some(admission) else {
-        return Ok(None)
+      let admission = match
+        @installed_host.native_local_submission_record_phase(record) {
+        PreparationRefused => return Err(PublicationUnavailable)
+        AlreadyAdmitted(value) => value
+        AwaitingAdmission => return Ok(None)
       }
       let intent = @installed_host.native_client_submitted_intent(record)
       if @host.client_submitted_intent_cid(intent) !=
@@ -422,20 +456,16 @@ fn InstalledLocalSubmission::adopt_run(
         self.scope.enter().map_err(issue => RequestScope(issue)),
       )
       self.entered = true
-      let limits = @client.request_program_compilation_limits(parent, input)
-      @client.prepare_request_program_module_body(
-        parent,
-        input,
-        contracts,
-        manifests=@installed_host.native_local_request_compilation_manifests(),
-        compilation_limits=limits,
-        retained_output=false,
-        provider_factory=@installed_host.native_local_request_provider_factory(),
-        runtime_compilation_limits=Some(limits),
-      )
       let original = require_installed_local_submission(
-        @client.begin_request_program_managed_run(parent, request).map_err(issue => {
-          Managed(issue)
+        @installed_host.adopt_original_local_values_request(
+          parent, input, contracts, request,
+        ).map_err(issue => {
+          match issue {
+            Limits(original) | Plan(@client.Preparation(_) as original) =>
+              InstalledLocalSubmissionIssue::Compilation(original)
+            Plan(_) => PublicationUnavailable
+            Run(original) => Managed(original)
+          }
         }),
       )
       self.managed = Some(original)
@@ -443,9 +473,6 @@ fn InstalledLocalSubmission::adopt_run(
       Ok(original)
     } catch {
       InstalledLocalSubmissionStop(issue) => Err(issue)
-      @client.ClientRequestProgramPlanIssue::Preparation(_) as issue =>
-        Err(Compilation(issue))
-      _ => Err(PublicationUnavailable)
     }
     if self.entered {
       require_installed_local_submission(
@@ -475,8 +502,7 @@ fn InstalledLocalSubmission::run_values(
   submitted : InstalledLocalSubmissionReference,
   preparation : @installed_host.NativeClientSubmittedPreparation,
   authoring : @host.ClientAuthoringContextPreparation,
-  assets : @host.ClientLocalProductAssets,
-  contracts : @client.ClientInstalledSequenceContracts,
+  requirements : @client.ClientLocalRequirements,
   scope : String,
   now : Double,
 ) -> Result[String, InstalledLocalSubmissionIssue] {
@@ -488,42 +514,41 @@ fn InstalledLocalSubmission::run_values(
   let (principal, connection) = policy.subjects()
   let reference = submitted.reference
   try {
-    require_installed_local_submission(
-      @installed_host.check_native_client_submission_journal_capacity(
-        @installed_host.native_client_submitted_preparation(preparation),
-        reference,
-        input.intent,
-      ).map_err(issue => JournalCapacity(issue)),
-    )
     let original = require_installed_local_submission(
       journal
-      .record_submitted_intent_in_original_read(
+      .record_checked_local_submission(
         principal,
         connection,
         scope,
         reference,
+        preparation,
         input.intent,
-        now,
+        () => now,
       )
-      .map_err(issue => Journal(issue)),
+      .map_err(issue => {
+        match issue {
+          JournalCapacity(original) =>
+            InstalledLocalSubmissionIssue::JournalCapacity(original)
+          Journal(original) => InstalledLocalSubmissionIssue::Journal(original)
+          Authority => InstalledLocalSubmissionIssue::PublicationUnavailable
+        }
+      }),
     )
-    if @installed_host.native_client_submitted_run_admission(original)
-      is Some(existing) {
-      return installed_local_ready_reply(
-        existing,
-        submitted,
-        input.intent,
-        installation.namespace_id,
-        scope,
-        "already_satisfied",
-      )
+    match @installed_host.native_local_submission_record_phase(original) {
+      PreparationRefused => return Err(PublicationUnavailable)
+      AlreadyAdmitted(existing) =>
+        return installed_local_ready_reply(
+          existing,
+          submitted,
+          input.intent,
+          installation.namespace_id,
+          scope,
+          "already_satisfied",
+        )
+      AwaitingAdmission => ()
     }
-    guard @installed_host.native_client_submitted_preparation_problem(original)
-      is None &&
-      @host.prepare_source_free_client_request_identity(
-        prepared,
-        scope,
-        @installed_host.native_client_submission_request_id(reference),
+    guard @installed_host.prepare_native_local_values_submission_identity(
+        prepared, scope, reference,
       )
       is Ok(request) else {
       return Err(PublicationUnavailable)
@@ -543,6 +568,17 @@ fn InstalledLocalSubmission::run_values(
           None => Err(PublicationUnavailable)
         }
       })
+    }
+    // The SDK has already bound its fixed product Runtime and prepared
+    // the Request from its installed assets. Use that same retained selection.
+    let (assets, contracts) = match
+      journal.runtime_submission_assets_in_original_read(
+        reference, preparation, 1000,
+      ) {
+      Ok(Accepted) => return observe_accepted()
+      Ok(Pending(Some(original))) => original
+      Ok(Pending(None)) => return Err(Environment)
+      Err(issue) => return Err(Journal(issue))
     }
     let policy_cid = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
     journal.run_original_local_values(
@@ -601,6 +637,7 @@ fn InstalledLocalSubmission::run_values(
             run.definition,
             contracts,
             assets,
+            requirements,
             managed,
             store,
           )
@@ -697,26 +734,13 @@ fn InstalledLocalSubmission::open_values_work(
   definition : @publication.PublicationContract,
   contracts : @client.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
+  requirements : @client.ClientLocalRequirements,
   managed : @client.ClientInstalledManagedRun,
   store : @local_store.Store,
 ) -> Result[
   @installed_host.NativeClientValuesWork,
   InstalledLocalSubmissionIssue,
 ] {
-  let requirements = match
-    @client.prepare_source_free_runtime_requirements_result(
-      prepared,
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Capacity(issue))
-  }
-  guard requirements.finalization_round_limit(prepared) is Some(rounds) else {
-    return Err(PublicationUnavailable)
-  }
   match
     host.open_original_values_work(
       operation,
@@ -730,16 +754,16 @@ fn InstalledLocalSubmission::open_values_work(
       assets.values,
       Some(assets.fragment),
       assets.ordered,
-      rounds,
-      requirements=Some(requirements),
+      requirements,
       managed=Some(managed),
       decision_store=Some(store),
     ) {
-    Ok(work) => {
+    Some(Ok(work)) => {
       self.work = Some(work)
       Ok(work)
     }
-    Err(failure) => {
+    None => Err(PublicationUnavailable)
+    Some(Err(failure)) => {
       self.work_failure = Some(failure)
       Err(
         Work(@installed_host.native_client_values_work_failure_issue(failure)),
@@ -831,14 +855,14 @@ pub fn client_installed_local_submit(
         .suspend_original_read_for_preparation()
         .map_err(issue => Journal(issue)),
       )
-      let prepared = submission.prepare(input, environment)
+      let prepared = submission.prepare(input, environment, contracts, assets)
       let resumed = journal
         .resume_original_read_after_preparation()
         .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
       prepared
       .bind(value => resumed.map(_ => value))
       .bind(parts => {
-        let (preparation, authoring) = parts
+        let (preparation, authoring, requirements) = parts
         submission.run_values(
           host,
           journal,
@@ -850,8 +874,7 @@ pub fn client_installed_local_submit(
           submitted,
           preparation,
           authoring,
-          assets,
-          contracts,
+          requirements,
           scope,
           now,
         )

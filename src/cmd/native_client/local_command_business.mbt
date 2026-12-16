@@ -186,21 +186,15 @@ fn local_command_backed_business_profile(
       stop("LocalBusinessLayoutUnavailable")
     },
   )
-  let original = static_profile.host_limits
   let profile : LocalCommandPreparationProfile = {
     ..static_profile,
     arena_bytes: arena,
     control_bytes: control,
-    host_limits: {
-      ..original,
-      planning_work: original.planning_work + limits.planning_work,
-      // The original business provisioning attempt and declared task attempts
-      // occur once. Scope changes and child close do not refill them.
-      attempts: original.attempts + 1 + limits.attempts,
-      holdings: original.holdings + limits.holdings,
-      transfer_bytes: original.transfer_bytes + limits.transfer_bytes,
-      execution_bytes: host_execution,
-    },
+    host_limits: @initial_arena.installed_local_request_host_limits(
+      static_profile.host_limits,
+      limits,
+      host_execution,
+    ),
     native_storage: {
       ..static_profile.native_storage,
       shared_control_bytes: Some(control),
@@ -439,11 +433,6 @@ fn LocalCommandPreparationOriginal::require_business_program(
     return Err(CommandUnavailable)
   }
   let needed = requirements.maximum_limits()
-  let supplied = business.profile.limits
-  match local_command_business_capacity(needed, supplied) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
   host
   .require_domain_retained_execution_current(execution)
   .map_err(issue => CommandRetainedExecution(issue))
@@ -535,22 +524,6 @@ fn LocalCommandPreparationOriginal::close_business_operation(
         }
       }
     }
-  }
-  Ok(())
-}
-
-///|
-fn local_command_business_capacity(
-  needed : @initial_resources.LedgerLimits,
-  supplied : @initial_resources.LedgerLimits,
-) -> Result[Unit, LocalCommandPreparationIssue] {
-  if needed.planning_work > supplied.planning_work ||
-    needed.attempts > supplied.attempts ||
-    needed.holdings > supplied.holdings ||
-    needed.transfer_bytes > supplied.transfer_bytes ||
-    needed.retained_bytes > supplied.retained_bytes ||
-    needed.execution_bytes > supplied.execution_bytes {
-    return Err(CommandBusinessCapacity)
   }
   Ok(())
 }

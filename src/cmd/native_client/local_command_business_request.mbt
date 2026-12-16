@@ -225,10 +225,12 @@ fn LocalCommandBusinessPreparation::request_compilation(
     stop("LocalBusinessOriginalUnavailable")
   }
   self.original.with_business_request(self.capture, () => {
-    let limits = @local_values.request_program_compilation_limits(parent, input) catch {
-      _ => stop("LocalCompilerLimitsUnavailable")
-    }
     if local_terminal_serialization_occurrence(prepared) is Some((task, step)) {
+      let limits = @local_values.request_program_compilation_limits(
+        parent, input,
+      ) catch {
+        _ => stop("LocalCompilerLimitsUnavailable")
+      }
       guard business.request_body
         is Some(@local_host.Program(original_body) as holder) &&
         @initial_resources.preparation_body_borrow_value(original_body)
@@ -311,11 +313,17 @@ fn LocalCommandBusinessPreparation::request_compilation(
     } else {
       self.installed_contracts
     }
-    @local_host.compile_native_local_request(parent, input, contracts, limits) catch {
-      issue => {
+    match
+      @local_host.compile_original_local_values_request(
+        parent, input, contracts,
+      ) {
+      Ok(value) => value
+      Err(Limits(_)) => stop("LocalCompilerLimitsUnavailable")
+      Err(Plan(issue)) => {
         local_compilation_failure_tags(issue, native_timing_amount)
         stop("LocalCompilationNotReady")
       }
+      Err(Run(_)) => stop("LocalCompilationNotReady")
     }
   })
 }
@@ -423,29 +431,19 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           },
         )
       }
-      None => {
-        let limits = @local_values.request_program_compilation_limits(
-          parent, input,
-        ) catch {
-          _ => stop("LocalCompilerLimitsUnavailable")
+      None =>
+        match
+          @local_host.adopt_original_local_values_request(
+            parent,
+            input,
+            self.installed_contracts,
+            request,
+          ) {
+          Ok(run) => run
+          Err(Limits(_)) => stop("LocalCompilerLimitsUnavailable")
+          Err(Plan(_)) => stop("LocalModulePreparationUnavailable")
+          Err(Run(_)) => stop("LocalRequestRunUnavailable")
         }
-        @local_values.prepare_request_program_module_body(
-          parent,
-          input,
-          self.installed_contracts,
-          manifests=native_request_manifests,
-          compilation_limits=limits,
-          retained_output=false,
-          provider_factory=native_request_provider_factory,
-          runtime_compilation_limits=Some(limits),
-        ) catch {
-          _ => stop("LocalModulePreparationUnavailable")
-        }
-        @local_values.begin_request_program_managed_run(parent, request).unwrap_or_else(() => {
-            stop("LocalRequestRunUnavailable")
-          },
-        )
-      }
     }
     // Retain the original Run before any scope/current return can fail.
     business.request_run = Some(run)

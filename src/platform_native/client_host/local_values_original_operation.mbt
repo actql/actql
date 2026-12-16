@@ -422,6 +422,37 @@ pub fn NativeLocalHostConnection::open_original_values_work(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
+  requirements : @local.ClientLocalRequirements,
+  managed~ : @local.ClientInstalledManagedRun? = None,
+  decision_store~ : @publication_store.Store? = None,
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
+    Unit,
+    @local.LocalValuesExecutionIssue,
+  ])? = None,
+) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? {
+  requirements.finalization_round_limit(prepared).map(rounds => {
+    self.open_original_values_work_with_rounds(
+      operation, principal, connection, request, prepared, compiled, definition,
+      installed_contracts, values_body, fragment_body, ordered_body, rounds,
+      requirements=Some(requirements), managed~, decision_store~, drive_task~,
+    )
+  })
+}
+
+///|
+fn NativeLocalHostConnection::open_original_values_work_with_rounds(
+  self : NativeLocalHostConnection,
+  operation : NativeLocalStoreOperation,
+  principal : String,
+  connection : String,
+  request : @host.ClientRequestIdentity,
+  prepared : @host.PreparedClientProgram,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  installed_contracts : @local.ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
   max_finalization_rounds : Int32,
   requirements~ : @local.ClientLocalRequirements? = None,
   managed~ : @local.ClientInstalledManagedRun? = None,

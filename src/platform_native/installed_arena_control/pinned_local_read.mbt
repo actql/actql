@@ -69,13 +69,7 @@ pub fn installed_local_host_journal_limits(
   let host = match request_preparation {
     None => host
     Some(request) =>
-      {
-        ..host,
-        planning_work: host.planning_work + request.planning_work,
-        attempts: host.attempts + 1 + request.attempts,
-        holdings: host.holdings + request.holdings,
-        transfer_bytes: host.transfer_bytes + request.transfer_bytes,
-      }
+      installed_local_request_host_limits(host, request, host_execution)
   }
   (
     host,
@@ -88,6 +82,24 @@ pub fn installed_local_host_journal_limits(
       execution_bytes: journal_execution,
     },
   )
+}
+
+///|
+/// Add the original provisioning attempt and the same declared Request
+/// budget to an installed Host. Closing and reentering never refill it.
+pub fn installed_local_request_host_limits(
+  host : @resources.LedgerLimits,
+  request : @resources.LedgerLimits,
+  host_execution : Int64,
+) -> @resources.LedgerLimits {
+  {
+    ..host,
+    planning_work: host.planning_work + request.planning_work,
+    attempts: host.attempts + 1 + request.attempts,
+    holdings: host.holdings + request.holdings,
+    transfer_bytes: host.transfer_bytes + request.transfer_bytes,
+    execution_bytes: host_execution,
+  }
 }
 
 ///|

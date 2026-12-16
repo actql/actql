@@ -220,63 +220,38 @@ fn local_submission_start(
     .state()
     .wire()
   }
-  match
-    @local_host.check_native_client_submission_journal_capacity(
-      @local_host.native_client_submitted_preparation(business.preparation),
-      reference,
-      business.intent,
-    ) {
-    Ok(_) => ()
-    Err(@run_host.CapacityExceeded) => {
-      if !current() {
-        stop("LocalSubmissionAuthorizationDenied")
-      }
-      command_preparation_diagnostic.val = SubmittedJournalCapacity
-      stop("LocalSubmittedIntentCapacityExceeded")
-    }
-    Err(_) => stop("LocalSubmissionAdmissionUnavailable")
-  }
   try {
-    let intent = business.intent
-    if !current() {
-      stop("LocalSubmissionAuthorizationDenied")
-    }
-    let original = match
-      capture.record_submitted_intent_in_original_read(
-        settings.principal,
-        settings.connection,
-        scope,
-        reference,
-        intent,
-        @env.now().to_double(),
-      ) {
+    let original = match capture.record_checked_local_submission(
+      settings.principal, settings.connection, scope, reference,
+      business.preparation, business.intent, () => @env.now().to_double(),
+      selection_current=Some(current),
+    ) {
       Ok(value) => value
-      Err(issue) => {
+      Err(Authority) => stop("LocalSubmissionAuthorizationDenied")
+      Err(JournalCapacity(@run_host.CapacityExceeded)) => {
+        command_preparation_diagnostic.val = SubmittedJournalCapacity
+        stop("LocalSubmittedIntentCapacityExceeded")
+      }
+      Err(JournalCapacity(_)) => stop("LocalSubmissionAdmissionUnavailable")
+      Err(Journal(issue)) => {
         local_report_submission_failure(issue)
-        match issue {
-          issue if issue.requires_transaction_reconciliation() =>
-            stop("LocalSubmissionAcceptanceUnknown")
-          _ => stop("LocalSubmissionAcceptanceUnavailable")
+        if issue.requires_transaction_reconciliation() {
+          stop("LocalSubmissionAcceptanceUnknown")
         }
+        stop("LocalSubmissionAcceptanceUnavailable")
       }
     }
-    if !current() {
-      stop("LocalSubmissionAuthorizationDenied")
-    }
-    if @local_host.native_client_submitted_preparation_problem(original)
-      is Some(_) {
-      stop("LocalSubmissionPreparationFailed")
-    }
-    if @local_host.native_client_submitted_run_admission(original)
-      is Some(admission) {
-      if business.recover_cancelled_submission_save(
-          settings, sqlite, reference, admission,
-        )
-        is Some(wire) {
-        return wire
+    match @local_host.native_local_submission_record_phase(original) {
+      PreparationRefused => stop("LocalSubmissionPreparationFailed")
+      AlreadyAdmitted(admission) => {
+        if business.recover_cancelled_submission_save(
+            settings, sqlite, reference, admission,
+          ) is Some(wire) {
+          return wire
+        }
+        return observe_original()
       }
-      // Observe the original Run; never recompile its lifetime or reopen Source.
-      return observe_original()
+      AwaitingAdmission => ()
     }
     let run_file = settings.run_file.unwrap_or_else(() => {
       stop("LocalRunInstallationRequired")
@@ -376,10 +351,8 @@ fn local_submission_start(
       physical_equal(original_prepared, prepared)) {
       stop("LocalBusinessOriginalUnavailable")
     }
-    let request = @run_host.prepare_source_free_client_request_identity(
-      prepared,
-      scope,
-      @local_host.native_client_submission_request_id(reference),
+    let request = @local_host.prepare_native_local_values_submission_identity(
+      prepared, scope, reference,
     ).unwrap_or_else(() => stop("LocalRequestIdentityUnavailable"))
     let policy_binding = local_run_policy_binding(
       host,

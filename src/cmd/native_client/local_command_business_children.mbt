@@ -81,9 +81,6 @@ fn LocalCommandBusinessPreparation::open_values_work(
   let installed = run.source_free.unwrap_or_else(() => {
     stop("LocalValuesInstallationRequired")
   })
-  let finalization_rounds = requirements
-    .finalization_round_limit(prepared)
-    .unwrap_or_else(() => stop("LocalValuesExecutionProfileNotSupported"))
   match
     self.host.open_original_values_work(
       operation,
@@ -97,17 +94,17 @@ fn LocalCommandBusinessPreparation::open_values_work(
       installed.values_body,
       installed.fragment_body,
       installed.ordered_body,
-      finalization_rounds,
-      requirements=Some(requirements),
+      requirements,
       managed=business.request_run,
       decision_store=business.store,
       drive_task~,
     ) {
-    Ok(work) => {
+    Some(Ok(work)) => {
       business.values_work = Some(work)
       work
     }
-    Err(failure) => {
+    None => stop("LocalValuesExecutionProfileNotSupported")
+    Some(Err(failure)) => {
       let issue = @local_host.native_client_values_work_failure_issue(failure)
       local_values_command_diagnostic(issue)
       local_values_failure_tags(issue, native_timing_amount)
@@ -236,10 +233,28 @@ fn LocalCommandPreparationOriginal::close_business_children(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match business.close_publication_children() {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  @local_host.close_original_local_values_children(
+    () => business.close_publication_children(),
+    () => self.close_business_compute_children(business),
+    () => self.close_business_request_children(business),
+    () => {
+      @local_host.close_original_local_values_store(
+        business.store_failure,
+        business.store,
+        () => business.store_failure = None,
+        () => business.store = None,
+      )
+      .map_err(issue => CommandBusinessStore(issue))
+      .bind(_ => self.close_business_store_roots())
+    },
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::close_business_compute_children(
+  self : Self,
+  business : LocalCommandBusinessOriginal,
+) -> Result[Unit, LocalCommandPreparationIssue] {
   match self.close_saved_effect_file_children() {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -579,17 +594,13 @@ fn LocalCommandPreparationOriginal::close_business_children(
       }
       business.file_failure = None
     }
-    if business.values_work is Some(work) {
-      if !work.close() {
-        return Err(CommandBusinessChildren)
-      }
-      business.values_work = None
-    }
-    if business.values_failure is Some(failure) {
-      if !failure.close() {
-        return Err(CommandBusinessChildren)
-      }
-      business.values_failure = None
+    if !@local_host.close_original_local_values_work(
+        business.values_work,
+        business.values_failure,
+        () => business.values_work = None,
+        () => business.values_failure = None,
+      ) {
+      return Err(CommandBusinessChildren)
     }
     if !self.business_inventory_recorded && business.domain is Some(domain) {
       self.business_inventory_recorded = self.record_domain_inventory(
@@ -601,6 +612,14 @@ fn LocalCommandPreparationOriginal::close_business_children(
       Ok(_) => business.active = false
     }
   }
+  Ok(())
+}
+
+///|
+fn LocalCommandPreparationOriginal::close_business_request_children(
+  self : Self,
+  business : LocalCommandBusinessOriginal,
+) -> Result[Unit, LocalCommandPreparationIssue] {
   if business.request_parent is Some(_) ||
     business.request_run is Some(_) ||
     business.request_body is Some(_) {
@@ -650,32 +669,16 @@ fn LocalCommandPreparationOriginal::close_business_children(
     // Logical cleanup intentionally stays pending until this SAME Native
     // initializer has observed its separate physical retirement and report.
     // The Native close below still refuses any outstanding live reservation.
-    if business.request_run is Some(run) {
-      ignore(@local_values.retire_installed_managed_run(run))
-    } else if business.request_parent is Some(parent) {
-      ignore(@local_values.retire_backed_request_preparation_payload(parent))
-    }
+    ignore(@local_host.retire_original_local_values_request_payload(
+      business.request_run, business.request_parent,
+    ))
     business.request_retiring = true
     match host.leave_domain_retained_execution(execution) {
       Err(issue) => return Err(CommandRetainedExecution(issue))
       Ok(_) => business.active = false
     }
   }
-  // A retained failed-open owner includes its own DB alias until the actual
-  // return ACK. A successful physical child close alone cannot clear it here.
-  if business.store_failure is Some(failure) {
-    match failure.retry_cleanup() {
-      Err(issue) => return Err(CommandBusinessStore(issue))
-      Ok(_) => business.store_failure = None
-    }
-  }
-  if business.store is Some(store) {
-    match store.close() {
-      Err(issue) => return Err(CommandBusinessStore(issue))
-      Ok(_) => business.store = None
-    }
-  }
-  self.close_business_store_roots()
+  Ok(())
 }
 
 ///|

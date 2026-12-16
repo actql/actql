@@ -1,0 +1,129 @@
+///|
+pub(all) enum NativeLocalValuesCleanupIssue {
+  Pending
+  Cancellation(
+    @native_publication.NativeCapturedRunPublicationCancellationIssue,
+  )
+  Store(@publication_store.NativePublicationStoreIssue)
+}
+
+///|
+/// Retire only the original private publication children. A pending COMMIT
+/// preserves those children for reconciliation, and a confirmed receipt does
+/// not turn its published payloads back into private cleanup candidates.
+pub fn close_original_local_values_publication(
+  pending : @native_publication.NativePreparedCapturedRunPublication?,
+  receipt_known : Bool,
+  preparation_failure : NativeClientValuesPublicationIssue?,
+  store : @publication_store.Store?,
+  contexts : Array[@native_publication.NativeCapturedResultPublicationContext]?,
+) -> Result[Unit, NativeLocalValuesCleanupIssue] {
+  if pending is Some(original) {
+    if original.local_commit_requires_reconciliation() {
+      return Err(Pending)
+    }
+    if !receipt_known {
+      match original.cancel() {
+        Ok(true) => ()
+        Ok(false) => return Err(Pending)
+        Err(issue) => return Err(Cancellation(issue))
+      }
+    }
+  }
+  if preparation_failure is Some(Publication(PrepareCleanup(_, failures))) {
+    guard store is Some(store) && contexts is Some(contexts) else {
+      return Err(Pending)
+    }
+    for failure in failures {
+      guard contexts.get(failure.result) is Some(context) else {
+        return Err(Pending)
+      }
+      if store.reclaim_payload(context.material_generation_cid) is Err(issue) {
+        return Err(Store(issue))
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Finish the live publication before execution and Request retirement. The
+/// Store is last because those children may still own its original scope.
+pub fn[E] close_original_local_values_children(
+  publication : () -> Result[Unit, E],
+  work : () -> Result[Unit, E],
+  request : () -> Result[Unit, E],
+  store : () -> Result[Unit, E],
+) -> Result[Unit, E] {
+  publication().bind(_ => work()).bind(_ => request()).bind(_ => store())
+}
+
+///|
+/// Keep each live original until its own close acknowledges it.
+pub fn close_original_local_values_work(
+  work : NativeClientValuesWork?,
+  failure : NativeClientValuesWorkFailure?,
+  work_closed : () -> Unit,
+  failure_closed : () -> Unit,
+) -> Bool {
+  if work is Some(work) {
+    if !work.close() {
+      return false
+    }
+    work_closed()
+  }
+  if failure is Some(failure) {
+    if !failure.close() {
+      return false
+    }
+    failure_closed()
+  }
+  true
+}
+
+///|
+pub fn close_original_local_values_store(
+  failure : @publication_store.NativePublicationStoreOpenFailure?,
+  store : @publication_store.Store?,
+  failure_closed : () -> Unit,
+  store_closed : () -> Unit,
+) -> Result[Unit, @publication_store.NativePublicationStoreIssue] {
+  if failure is Some(failure) {
+    if failure.retry_cleanup() is Err(issue) {
+      return Err(issue)
+    }
+    failure_closed()
+  }
+  if store is Some(store) {
+    if store.close() is Err(issue) {
+      return Err(issue)
+    }
+    store_closed()
+  }
+  Ok(())
+}
+
+///|
+pub(all) enum NativeLocalValuesRequestCleanupIssue {
+  Managed(@local.ClientInstalledManagedRunIssue)
+  Preparation(@local.ClientRequestPreparationIssue)
+}
+
+///|
+/// A managed Run owns the original Request after transfer. An untransferred
+/// Request retires its own payload instead. Stop the original under its
+/// retained execution before the caller observes physical retirement.
+pub fn[I] retire_original_local_values_request_payload(
+  managed : @local.ClientInstalledManagedRun?,
+  parent : @local.ClientRequestPreparation[I]?,
+) -> Result[Unit, NativeLocalValuesRequestCleanupIssue] {
+  match (managed, parent) {
+    (Some(run), _) =>
+      @local.retire_installed_managed_run(run).map_err(issue => Managed(issue))
+    (None, Some(original)) =>
+      @local.retire_backed_request_preparation_payload(original).map_err(issue => {
+        Preparation(issue)
+      })
+    (None, None) => Ok(())
+  }
+}
