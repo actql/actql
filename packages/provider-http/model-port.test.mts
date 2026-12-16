@@ -186,6 +186,7 @@ test('independent HTTP unknown save preserves one stable explicit reconciliation
   const call=f.port.preflight.advance()._1!.start(f.entry)!;
   await until(()=>call.poll(),v=>v.kind==='unknown');assert.equal(f.port.rawFailure(),failure);
   assert.equal(call.cleanup(),false);
+  assert.throws(() => f.port.readReconciledUsage(call, 1), {message: 'HTTPChatRawUsageUnavailable'});
   const first=f.port.reconcileRaw(call);const second=f.port.reconcileRaw(call);
   assert.equal(first,second);const saved=await first;assert.equal(saved.response,f.saved);
   assert.equal(call.poll().kind,'unknown','reconciliation is not a Host success rewrite');

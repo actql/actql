@@ -377,7 +377,7 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
     // Every attempted raw save retains its original port until cleanup,
     // including a successful save's local aliases. This does not erase the
     // parent's durable receipt/custody. Failed commit/cleanup stays pending.
-    if (rawOwner.saveStarted() || rawOwner.failure() !== undefined || deferredRaw && rawBound) {
+    if (rawOwner.saveStarted() || rawOwner.failed() || deferredRaw && rawBound) {
       try {
         if (cleanupRaw!(call) !== true) return false;
       } catch { return false; }

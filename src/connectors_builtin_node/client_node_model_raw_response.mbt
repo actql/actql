@@ -42,7 +42,7 @@ extern "js" fn node_model_raw_refused(
 extern "js" fn node_model_raw_usage_refused(
   type_error : Bool,
 ) -> NodeModelRawValue =
-  #|typeError => { throw typeError ? new TypeError("OriginalRawUsageUnavailable") : new Error("OriginalRawUsageUnavailable"); }
+  #|typeError => { throw typeError ? new TypeError("OriginalRawUsageUnavailable") : new Error("HTTPChatRawUsageUnavailable"); }
 
 ///|
 priv enum NodeModelRawSave {

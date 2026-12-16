@@ -19,7 +19,8 @@ type Observation = {kind: string; value?: {originalRaw: Raw}};
 type Call = {poll(): Observation; cleanup(): boolean; cancel(): void};
 type Plan = {start(entry: unknown): Call | undefined};
 type Options = {persistRaw?: Persist; response?: () => Response | FixtureResponse | Promise<Response | FixtureResponse>;
-  rejectPlan?: boolean; rejectCall?: boolean; transportThrow?: boolean; cleanupRaw?: Input['cleanupRaw']};
+  rejectPlan?: boolean; rejectCall?: boolean; transportThrow?: boolean; cleanupRaw?: Input['cleanupRaw'];
+  observeRawOwner?: (owner: ReturnType<Input['moon']['clientProgramOwnNodeModelRawResponse']>) => void};
 
 const originalWire = '{"id":"actual-1","model":"reported-model",' +
   '"choices":[{"index":0,"message":{"role":"assistant",' +
@@ -30,7 +31,7 @@ const limits = {maxBytes: 4096, maxChunkBytes: 4096, maxChunks: 8,
   maxHeaderBytes: 128, observedHeaders: ['content-type']};
 
 function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
-  transportThrow = false, cleanupRaw = () => true}: Options = {}) {
+  transportThrow = false, cleanupRaw = () => true, observeRawOwner}: Options = {}) {
   const request = Object.freeze({original: Symbol('request owner double')});
   const entry = Object.freeze({original: Symbol('consumed Entry double')});
   const admission = Object.freeze({original: Symbol('registered admission double')});
@@ -61,7 +62,11 @@ function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
   // Real pinned SDK/request/fixed transport and raw backing, Core owners and
   // persistence/receipt doubles. Not public admission or same-Ledger funding.
   const moon: Partial<Input['moon']> = {
-    clientProgramOwnNodeModelRawResponse,
+    clientProgramOwnNodeModelRawResponse(sdk, structured, wake) {
+      const owner = clientProgramOwnNodeModelRawResponse(sdk, structured, wake);
+      observeRawOwner?.(owner);
+      return owner;
+    },
     clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
     clientProgramModelStructuredRequestPlan(selected, actual, bytes, tokens, cost,
       duration, profile, installation, start, decodeSaved) {
@@ -163,6 +168,27 @@ test('abort-ignoring unresolved transport keeps original custody while local pol
   assert.equal(f.state.rawCleanups, 0);
   await assert.rejects(f.port.reconcileRaw(call),
     {message: 'OriginalRawReconciliationUnavailable'});
+});
+
+test('registered SDK cleans up a failed raw owner without a reason or an attempted save', async () => {
+  let fail: ((cause: unknown, preserve: boolean) => void) | undefined;
+  let call: Call | undefined;
+  const f = fixture({observeRawOwner(owner) { fail = owner.fail; }, cleanupRaw(original) {
+    assert.strictEqual(original, call);
+    return true;
+  }});
+  const {_1: plan} = await planOf(f);
+  assert.ok(plan);
+  call = plan.start(f.entry);
+  assert.ok(call);
+  assert.ok(fail);
+  fail(undefined, false);
+  assert.equal(call.poll().kind, 'unknown');
+  assert.equal(f.port.rawFailure(), undefined);
+  assert.equal(f.state.saves, 0);
+  await release(f);
+  assert.ok(f.state.rawCleanups > 0);
+  assert.equal(f.state.calls, 1);
 });
 
 test('unresolved original raw save keeps its backing and one call without blocking local cleanup polling', async () => {
