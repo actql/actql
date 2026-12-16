@@ -453,6 +453,46 @@ fn client_keyed_plan_test_text(
 }
 
 ///|
+test "read-only keyed Source is planned before its keys or response exist" {
+  let (environment, _) = client_keyed_plan_test_environment()
+  let document =
+    #|{"version":"actql/0.1","id":"keyed-read-plan","stages":[{"id":"first","inputs":{"remote":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"filter":"id <> ''"},{"select":["id","mime","text","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","mime","text","version"]}}},{"id":"second","inputs":{"remote":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"filter":"id <> ''"},{"select":["id","mime","text","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","mime","text","version"]}}},{"id":"main","inputs":{"first":{"result":{"stage":"first","result":"rows"}},"second":{"result":{"stage":"second","result":"rows"}},"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},"steps":[{"from":"first","join":{"with":"second","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"} },"as":"left_joined"},{"from":"left_joined","join":{"with":"remote","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","text"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let prepared = match
+    prepare_effect_free_client_program(
+      document,
+      Json,
+      environment,
+      None,
+      client_standard_program_preparation_limits(),
+    ) {
+    Ok(value) => value
+    Err(Check(issue)) => raise @checked.diagnostic_cause(issue)
+    Err(Syntax(issue)) => fail(@debug.to_string(issue))
+    Err(Graph(issue)) => fail(@debug.to_string(issue))
+    Err(Lowering(_)) => fail("read-only keyed Source lowering")
+    Err(Binding(_)) => fail("read-only keyed Source binding")
+    Err(NeedsInputs(_)) => fail("read-only keyed Source needs supplied input")
+    Err(_) => fail("read-only keyed Source preparation")
+  }
+  let graph = prepared_client_graph(prepared)
+  let live_slots = graph.supplied_slots_count()
+  assert_eq(prepared_client_acquisition_count(prepared), 2)
+  assert_false(@strategy.graph_ordered_inputs_complete(graph))
+  assert_true(@strategy.graph_plan_inputs_complete(graph))
+  let plan = issue_prepared_client_task_plan_graph(
+    prepared,
+    client_standard_values_sequence_limits(),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  assert_eq(plan.result_plans.length(), 1)
+  assert_eq(client_result_plan_name(plan.result_plans[0]), "answer")
+  assert_eq(graph.supplied_slots_count(), live_slots)
+  assert_false(@strategy.graph_ordered_inputs_complete(graph))
+}
+
+///|
 // The original imported Result is already the left input. No dummy filter or
 // replacement Source is introduced to manufacture a preceding Step.
 test "keyed Model construction retains original imported Result as its direct left input" {
