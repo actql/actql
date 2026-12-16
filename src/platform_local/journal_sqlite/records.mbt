@@ -131,6 +131,7 @@ pub fn LocalJournalSqlite::mutate_record(
   body : Bytes,
   max_body_bytes : Int64,
 ) -> Result[Int64, LocalJournalSqliteIssue] {
+  guard self.in_write else { return Err(WriteUnavailable) }
   if mutation.admit(max_body_bytes, body.length().to_int64()) is Err(issue) {
     return Err(MutationRefused(issue))
   }
@@ -156,15 +157,57 @@ pub fn LocalJournalSqlite::mutate_record(
   self.with_statement(sql, parameters, statement => {
     let issued = statement.execute()
     let status = if issued { 101 } else { self.database.extended_errcode() }
-    let changes = if issued { self.database.changes().to_int64() } else { 0L }
-    // The Node binding reads changes through a scalar statement. Its zero on
-    // error must not become a successful observation of a CAS miss.
-    let count_status = self.database.errcode()
-    if issued && count_status != 0 && count_status != 101 {
-      return Err(self.statement_issue())
+    let changes = if issued {
+      match self.changed_rows() {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+    } else {
+      0L
     }
     mutation
     .outcome(status, 0, changes, true, false)
     .map_err(issue => MutationRefused(issue))
   })
+}
+
+///|
+/// Apply the ordinary Run mutations only after their exact guards match in
+/// this caller-owned Write. The caller still observes the eventual COMMIT.
+pub fn LocalJournalSqlite::stage_run_mutations(
+  self : LocalJournalSqlite,
+  guards : FixedArray[@host.ClientJournalPhysicalExactRow],
+  mutations : FixedArray[@host.ClientJournalPhysicalMutation],
+  max_body_bytes : Int64,
+) -> Result[Unit, LocalJournalSqliteIssue] {
+  guard self.in_write else { return Err(WriteUnavailable) }
+  if !guards.is_empty() {
+    match self.match_exact_rows(guards) {
+      Ok(true) => ()
+      Ok(false) => return Err(OriginalChanged)
+      Err(issue) => return Err(issue)
+    }
+  }
+  @host.stage_client_journal_mutations(
+    mutations,
+    mutation => {
+      let change = match mutation.expected_revision {
+        None => @batch.InsertRecord
+        Some(revision) => @batch.ReplaceRecord(revision)
+      }
+      match
+        self.mutate_record(
+          change,
+          mutation.target,
+          mutation.body,
+          max_body_bytes,
+        ) {
+        Ok(_) => Ok(true)
+        Err(MutationRefused(@batch.MutationCollision)) => Ok(false)
+        Err(issue) => Err(issue)
+      }
+    },
+    original => self.match_exact_rows([original]),
+    OriginalChanged,
+  )
 }

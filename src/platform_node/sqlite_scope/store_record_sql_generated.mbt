@@ -13,9 +13,6 @@ const INSERT_STORE_RECORD_IF_ABSENT : String = "INSERT INTO main.actql_records(n
 const REMOVE_EXACT_STORE_RECORD : String = "DELETE FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = length(?4) AND body = ?4"
 
 ///|
-const READ_RUN_DEFINITION_OWNER : String = "SELECT record_key, revision, length(body) FROM main.actql_records INDEXED BY actql_client_run_definition_unique WHERE namespace = 'client_runs' AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.run_definition_cid') = ?1"
-
-///|
 const READ_STORE_CLAIM : String = "SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 AND claim_key = ?2"
 
 ///|

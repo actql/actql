@@ -74,7 +74,10 @@ pub fn client_prepare_node_sqlite_store_metadata(
       let statement = match definition.val {
         Some(value) => value
         None => {
-          let value = sqlite_prepare_record(database, READ_RUN_DEFINITION_OWNER)
+          let value = sqlite_prepare_record(
+            database,
+            @batch.READ_RUN_DEFINITION_OWNER,
+          )
           sqlite_read_integer_columns(value)
           definition.val = Some(value)
           value

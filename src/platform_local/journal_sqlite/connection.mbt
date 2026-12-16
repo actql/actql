@@ -6,6 +6,8 @@ pub(all) enum LocalJournalSqliteIssue {
   RowUnavailable
   OriginalChanged
   BodyTooLarge
+  CapacityExceeded
+  WriteUnavailable
   MutationRefused(@batch.MutationIssue)
 }
 
@@ -14,6 +16,8 @@ pub(all) enum LocalJournalSqliteIssue {
 /// own admission, transaction reconciliation and the file's lifetime.
 struct LocalJournalSqlite {
   database : @sqlite.Database
+  mut in_write : Bool
+  mut closed : Bool
 }
 
 ///|
@@ -27,7 +31,7 @@ pub fn LocalJournalSqlite::open(
   guard @binding.open_local_journal(path) is Some(database) else {
     return Err(ConnectionUnavailable)
   }
-  let journal = { database, }
+  let journal = { database, in_write: false, closed: false, }
   if !database.exec("PRAGMA busy_timeout = " + busy_timeout_ms.to_string()) ||
     !@batch.configure_local_sqlite_connection(
       fresh,
@@ -43,7 +47,32 @@ pub fn LocalJournalSqlite::open(
 
 ///|
 pub fn LocalJournalSqlite::close(self : LocalJournalSqlite) -> Unit {
+  if self.closed {
+    return
+  }
   self.database.close()
+  self.in_write = false
+  self.closed = true
+}
+
+///|
+/// Sample the original transaction's pager version. The operation owner
+/// binds it to the selected file and owns invalidation after its own writes.
+pub fn LocalJournalSqlite::observe_data_version(
+  self : LocalJournalSqlite,
+) -> Result[UInt32, LocalJournalSqliteIssue] {
+  self.with_statement("PRAGMA main.data_version", [], statement => {
+    self
+    .step_row(statement)
+    .bind(found => {
+      guard found &&
+        statement.column(0) is @sqlite.Int64(version) &&
+        @host.client_journal_physical_data_version(version) is Some(original) else {
+        return Err(RowUnavailable)
+      }
+      Ok(original)
+    })
+  })
 }
 
 ///|
@@ -54,12 +83,26 @@ fn LocalJournalSqlite::statement_issue(
 }
 
 ///|
+fn LocalJournalSqlite::changed_rows(
+  self : LocalJournalSqlite,
+) -> Result[Int64, LocalJournalSqliteIssue] {
+  let changes = self.database.changes().to_int64()
+  // Node reads the count through a scalar statement and returns zero if that
+  // read throws. Keep the SQLite failure distinct from a confirmed zero.
+  match self.database.errcode() {
+    0 | 101 => Ok(changes)
+    _ => Err(self.statement_issue())
+  }
+}
+
+///|
 fn[T] LocalJournalSqlite::with_statement(
   self : LocalJournalSqlite,
   sql : String,
   parameters : Array[@sqlite.SqlValue],
   execute : (@sqlite.Statement) -> Result[T, LocalJournalSqliteIssue],
 ) -> Result[T, LocalJournalSqliteIssue] {
+  guard !self.closed else { return Err(ConnectionUnavailable) }
   guard self.database.prepare(sql) is Some(statement) else {
     return Err(self.statement_issue())
   }
@@ -110,10 +153,11 @@ fn LocalJournalSqlite::profile_value_matches(
 ///|
 /// Install the same catalog selected by the initial Journal Write. A retained
 /// Journal is opened with its original schema and does not pass here.
-pub fn LocalJournalSqlite::initialize_catalog(
+pub fn LocalJournalSqlite::initialize_combined_catalog(
   self : LocalJournalSqlite,
-  catalog : @batch.SqliteCatalog,
 ) -> Result[Unit, LocalJournalSqliteIssue] {
+  guard self.in_write else { return Err(WriteUnavailable) }
+  let catalog = @batch.local_sqlite_catalog("combined")
   if catalog.initialize(
       () => self.profile_value_matches("PRAGMA main.application_id", "0"),
       sql => {
@@ -123,10 +167,62 @@ pub fn LocalJournalSqlite::initialize_catalog(
       sql => self.database.exec(sql),
       application_first=false,
     ) {
-    Ok(())
+    self.write_one_usage(@batch.SQLITE_INSERT_STORE_USAGE, [
+      @sqlite.Int64(1L),
+      @sqlite.Int64(0L),
+      @sqlite.Null,
+      @sqlite.Null,
+    ])
   } else {
     Err(ProfileUnavailable)
   }
+}
+
+///|
+/// Match the catalog in the caller's original Read, using the same bounded
+/// inventory and order as initialization and the current Local Journal.
+pub fn LocalJournalSqlite::observe_combined_catalog(
+  self : LocalJournalSqlite,
+) -> Result[Int64, LocalJournalSqliteIssue] {
+  let catalog = @batch.local_sqlite_catalog("combined")
+  guard self.profile_value_matches(
+    "PRAGMA main.application_id",
+    catalog.application_id.to_string(),
+  ) else {
+    return Err(ProfileUnavailable)
+  }
+  self
+  .with_statement(catalog.query, [], statement => {
+    let mut failure = None
+    let status = catalog.matches(
+      () => {
+        match self.step_row(statement) {
+          Ok(true) => 100
+          Ok(false) => 101
+          Err(issue) => {
+            failure = Some(issue)
+            1
+          }
+        }
+      },
+      entry => {
+        statement.column(0) is @sqlite.Text(kind) &&
+        kind == @utf8.encode(entry.kind) &&
+        statement.column(1) is @sqlite.Text(name) &&
+        name == @utf8.encode(entry.name) &&
+        statement.column(2) is @sqlite.Text(table) &&
+        table == @utf8.encode(entry.table) &&
+        statement.column(3) is @sqlite.Text(ddl) &&
+        ddl == @utf8.encode(entry.ddl)
+      },
+    )
+    if status == 0 {
+      Ok(())
+    } else {
+      Err(failure.unwrap_or(ProfileUnavailable))
+    }
+  })
+  .bind(_ => self.read_store_reservations())
 }
 
 ///|
@@ -134,6 +230,12 @@ pub fn LocalJournalSqlite::transaction_step(
   self : LocalJournalSqlite,
   step : @host.ClientJournalPhysicalTransactionStep,
 ) -> @host.ClientJournalPhysicalTransactionObservation[LocalJournalSqliteIssue] {
+  if self.closed {
+    return {
+      result: Err({ reply: @host.StepNotIssued, cause: ConnectionUnavailable, }),
+      state: None,
+    }
+  }
   let database = self.database
   let success = match step {
     @host.BeginDeferred => database.begin()
@@ -156,8 +258,12 @@ pub fn LocalJournalSqlite::transaction_step(
     Err({ reply, cause: self.statement_issue(), })
   }
   let state = if database.get_autocommit() {
+    self.in_write = false
     @host.NoActiveTransaction
   } else {
+    if success && step is @host.BeginImmediate {
+      self.in_write = true
+    }
     @host.ActiveTransaction
   }
   { result, state: Some(Ok(state)), }
