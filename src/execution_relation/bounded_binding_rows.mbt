@@ -1023,7 +1023,6 @@ priv struct BoundedBindingRowsState {
   mut output_requires_steps : Bool
   mut capture_charge_open : Bool
   mut capture_charge_column : Int32
-  mut capture_charge_measure : SteppedValueMeasure?
   mut capture_row : Array[@admitted.Value]
   mut presence_cells : Array[@admitted.Value?]
   mut presence_usage_start : ValueUsage?
@@ -1148,6 +1147,47 @@ fn bounded_small_output_value(value : Value) -> Bool {
 }
 
 ///|
+let idle_binding_measure_frame : SteppedMeasureFrame = SteppedScalar(0L)
+
+///|
+fn binding_output_measure_idle(state : BoundedBindingRowsState) -> Bool {
+  match state.output_charge_measure {
+    None => true
+    Some(cursor) => cursor.frames.is_empty()
+  }
+}
+
+///|
+fn begin_binding_output_measure(
+  state : BoundedBindingRowsState,
+  value : Value,
+) -> Bool {
+  match state.output_charge_measure {
+    Some(cursor) => restart_completed_stepped_measure(cursor, value)
+    None => {
+      guard start_stepped_measure_result(value, state.workspace) is Some(cursor) else {
+        return false
+      }
+      state.output_charge_measure = Some(cursor)
+      true
+    }
+  }
+}
+
+///|
+fn finish_binding_output_measure(cursor : SteppedValueMeasure) -> Unit {
+  clear_stepped_measure(cursor)
+  // A popped frame can still hold the old value in the backing array.
+  // Keep only the one-frame buffer that a fresh cursor starts with.
+  cursor.frames.release_unused(placeholder=idle_binding_measure_frame)
+  if cursor.frames.capacity() > 1 {
+    cursor.frames.push(idle_binding_measure_frame)
+    cursor.frames.shrink_to_fit()
+    cursor.frames.clear()
+  }
+}
+
+///|
 fn cleanup_bounded_binding_rows_state(state : BoundedBindingRowsState) -> Bool {
   if state.port_preparation is Some(cursor) {
     cancel_trusted_output_preparation(cursor)
@@ -1255,11 +1295,9 @@ fn cleanup_bounded_binding_rows_state(state : BoundedBindingRowsState) -> Bool {
   }
   if state.output_charge_measure is Some(cursor) {
     clear_stepped_measure(cursor)
+    cursor.frames.release_unused(placeholder=idle_binding_measure_frame)
+    cursor.frames.shrink_to_fit()
     state.output_charge_measure = None
-  }
-  if state.capture_charge_measure is Some(cursor) {
-    clear_stepped_measure(cursor)
-    state.capture_charge_measure = None
   }
   if state.workspace.live >= 0 {
     release_slots(state.workspace, state.workspace.live)
@@ -1285,6 +1323,7 @@ fn bounded_binding_rows_step(
   state : BoundedBindingRowsState,
   quantum : Int32,
   reader : @bounded.Reader,
+  observe_input~ : ((BoundedBindingRow) -> Unit)? = None,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedBindingRowsIssue] {
   let mut used = 0
   let mut progress = 0
@@ -2046,10 +2085,19 @@ fn bounded_binding_rows_step(
         guard state.logical is Some(logical) && state.scope is Some(scope) else {
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
-        let source : BoundedBindingRow = {
-          input: state.input,
-          row: state.input_row,
-          width: state.input_names.length(),
+        let source = match state.input_logical {
+          Some(cursor) => cursor.row
+          None => {
+            let row : BoundedBindingRow = {
+              input: state.input,
+              row: state.input_row,
+              width: state.input_names.length(),
+            }
+            if observe_input is Some(observe) {
+              observe(row)
+            }
+            row
+          }
         }
         let small = state.input_logical is None &&
           bounded_small_logical_row(state.input_names, source)
@@ -3267,7 +3315,7 @@ fn bounded_binding_rows_step(
           used += 1
         } else if state.output_charge_column < state.output_names.length() {
           let column = state.output_charge_column
-          if state.output_charge_measure is None {
+          if binding_output_measure_idle(state) {
             match
               advance_binding_name_value(
                 state,
@@ -3313,11 +3361,9 @@ fn bounded_binding_rows_step(
               }
               value
             }
-            guard start_stepped_measure_result(value, state.workspace)
-              is Some(cursor) else {
+            if !begin_binding_output_measure(state, value) {
               return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
             }
-            state.output_charge_measure = Some(cursor)
           }
           let cursor = state.output_charge_measure.unwrap()
           match advance_stepped_measure_result(cursor, state.output_values) {
@@ -3325,8 +3371,7 @@ fn bounded_binding_rows_step(
               return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
             SteppedMeasureContinue => ()
             SteppedMeasureComplete => {
-              clear_stepped_measure(cursor)
-              state.output_charge_measure = None
+              finish_binding_output_measure(cursor)
               state.output_charge_column += 1
             }
           }
@@ -3372,7 +3417,7 @@ fn bounded_binding_rows_step(
           }) {
           let column = state.capture_charge_column
           if state.preserve_presence {
-            if state.capture_charge_measure is None {
+            if binding_output_measure_idle(state) {
               match
                 advance_binding_name_value(
                   state,
@@ -3409,16 +3454,11 @@ fn bounded_binding_rows_step(
                 used += 1
                 continue
               }
-              guard start_stepped_measure_result(
-                  capture(value),
-                  state.workspace,
-                )
-                is Some(cursor) else {
+              if !begin_binding_output_measure(state, capture(value)) {
                 return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
               }
-              state.capture_charge_measure = Some(cursor)
             }
-            let cursor = state.capture_charge_measure.unwrap()
+            let cursor = state.output_charge_measure.unwrap()
             match advance_stepped_measure_result(cursor, output.buffer.budget) {
               SteppedMeasureLimit =>
                 return fail_bounded_binding_rows(
@@ -3430,8 +3470,7 @@ fn bounded_binding_rows_step(
                 return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
               SteppedMeasureContinue => ()
               SteppedMeasureComplete => {
-                clear_stepped_measure(cursor)
-                state.capture_charge_measure = None
+                finish_binding_output_measure(cursor)
                 if @schema.all_fields_required(output.buffer.schema) {
                   guard state.presence_cells[column] is Some(value) else {
                     return fail_bounded_binding_rows(
@@ -3478,7 +3517,7 @@ fn bounded_binding_rows_step(
             }
             ExactAdmittedOutputCell(value) => value
           }
-          if state.capture_charge_measure is None {
+          if binding_output_measure_idle(state) {
             match
               advance_binding_name_value(
                 state,
@@ -3499,16 +3538,11 @@ fn bounded_binding_rows_step(
               }
               Ok(true) => ()
             }
-            guard start_stepped_measure_result(
-                Captured(admitted),
-                state.workspace,
-              )
-              is Some(cursor) else {
+            if !begin_binding_output_measure(state, Captured(admitted)) {
               return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
             }
-            state.capture_charge_measure = Some(cursor)
           }
-          let cursor = state.capture_charge_measure.unwrap()
+          let cursor = state.output_charge_measure.unwrap()
           match advance_stepped_measure_result(cursor, output.buffer.budget) {
             SteppedMeasureLimit =>
               return fail_bounded_binding_rows(
@@ -3520,8 +3554,7 @@ fn bounded_binding_rows_step(
               return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
             SteppedMeasureContinue => ()
             SteppedMeasureComplete => {
-              clear_stepped_measure(cursor)
-              state.capture_charge_measure = None
+              finish_binding_output_measure(cursor)
               if !reserve_slots(state.workspace, 1) {
                 return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
               }
@@ -4730,7 +4763,6 @@ fn start_bounded_binding_rows_with_input(
     output_requires_steps: false,
     capture_charge_open: false,
     capture_charge_column: 0,
-    capture_charge_measure: None,
     capture_row: [],
     presence_cells: [],
     presence_usage_start: None,
@@ -4738,7 +4770,9 @@ fn start_bounded_binding_rows_with_input(
   let (session, token) = @bounded.start(
     engine,
     state,
-    bounded_binding_rows_step,
+    (state, quantum, reader) => {
+      bounded_binding_rows_step(state, quantum, reader)
+    },
     cleanup_bounded_binding_rows_state,
     _output => {
       state.live.val = false

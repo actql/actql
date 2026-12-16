@@ -434,7 +434,7 @@ test "bounded supplied projection stops during admitted output retention" {
         _ => fail("long projection ended before output retention")
       }
       measuring = active.state.phase is ChargeOutputRow &&
-        active.state.output_charge_measure is Some(_)
+        !binding_output_measure_idle(active.state)
     }
   }
   assert_true(measuring)
@@ -549,7 +549,7 @@ test "bounded supplied projection reuses exact nested admission" {
         _ => fail("nested projection ended before output measurement")
       }
       measuring = active.state.phase is ChargeOutputRow &&
-        active.state.output_charge_measure is Some(_)
+        !binding_output_measure_idle(active.state)
     }
   }
   assert_true(measuring)

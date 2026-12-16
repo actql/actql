@@ -124,7 +124,6 @@
         "output_requires_steps",
         "capture_charge_open",
         "capture_charge_column",
-        "capture_charge_measure",
         "capture_row",
         "presence_cells",
         "presence_usage_start"
