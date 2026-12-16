@@ -116,14 +116,18 @@ fn begin_native_local_host_adoption_original(
   if canonical_journal && !configuration.retains_original_bytes(source_body) {
     return Err(SourceChanged)
   }
-  // Only the actual installer may join the selected finite Mock original.
-  // Ordinary/manual adoption still refuses a named but uninstalled profile.
+  // A fresh standard File Account can reach the existing staged-product
+  // check below. The staged original must prove the exact bytes, generation
+  // and owning roots before the caller can adopt it.
   if !standard_saved_account &&
     configuration.bootstrap_profile() is Some(profile) {
-    guard canonical_journal &&
-      profile == @authorization.local_mock_profile_identity() &&
-      source_name == "account.json" &&
-      (staged_product is Some(_) || existing_only) else {
+    guard native_local_bootstrap_profile_allowed(
+      profile,
+      source_name,
+      canonical_journal,
+      existing_only,
+      staged_product is Some(_),
+    ) else {
       return Err(UninstalledBootstrapProfile)
     }
   }
@@ -421,4 +425,29 @@ fn begin_native_local_host_adoption_original(
     lock_close_attempted: false,
     journal_open_failure: None,
   })
+}
+
+///|
+// This selects a candidate for the later exact staged-product check. It does
+// not admit the Account or change the separate retained SDK read path.
+fn native_local_bootstrap_profile_allowed(
+  profile : @authorization.BootstrapProfile,
+  source_name : String,
+  canonical_journal : Bool,
+  existing_only : Bool,
+  staged : Bool,
+) -> Bool {
+  canonical_journal &&
+  source_name == "account.json" &&
+  (
+    (
+      profile == @authorization.local_mock_profile_identity() &&
+      (staged || existing_only)
+    ) ||
+    (
+      staged &&
+      !existing_only &&
+      profile == @authorization.local_standard_profile_identity()
+    )
+  )
 }

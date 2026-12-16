@@ -67,15 +67,49 @@ test "SDK Product staging writes the selected originals into source once" {
       selected,
     ),
   )
+  let changed_account = Bytes::from_array(
+    Array::makei(account_body.length(), index => {
+      if index == 0 {
+        (account_body[index].to_int() ^ 1).to_byte()
+      } else {
+        account_body[index]
+      }
+    }),
+  )
   assert_false(
     staged.matches_selection(
       root,
       root_identity,
       source_identity,
-      (roles.account, Bytes::make(account_body.length(), 0), generation),
+      (roles.account, changed_account, generation),
       selected,
     ),
   )
+  assert_false(
+    staged.matches_selection(
+      root,
+      root_identity,
+      source_identity,
+      (
+        roles.account,
+        account_body,
+        { ..generation, inode: generation.inode + 1UL, },
+      ),
+      selected,
+    ),
+  )
+  let foreign_path = product_test_parent("product-sdk-other-installation")
+  let foreign_root = @filesystem.open_private_root(foreign_path).unwrap()
+  assert_false(
+    staged.matches_selection(
+      foreign_root,
+      foreign_root.private_ownership().unwrap(),
+      source_identity,
+      (roles.account, account_body, generation),
+      selected,
+    ),
+  )
+  foreign_root.close().unwrap()
   selected.managed.unwrap().root.close().unwrap()
   let conflict = new_capture()
   assert_true(
@@ -88,6 +122,60 @@ test "SDK Product staging writes the selected originals into source once" {
   }
   capture.close().unwrap()
   assert_true(capture.descriptor_cleanup_acknowledged())
+}
+
+///|
+test "standard File bootstrap still requires the original first installation" {
+  let standard = @authorization.local_standard_profile_identity()
+  assert_true(
+    native_local_bootstrap_profile_allowed(
+      standard, "account.json", true, false, true,
+    ),
+  )
+  // An operator-provided account file has no staged Product original.
+  assert_false(
+    native_local_bootstrap_profile_allowed(
+      standard, "account.json", true, false, false,
+    ),
+  )
+  // Reopening must still go through the existing retained SDK check.
+  for staged in [false, true] {
+    assert_false(
+      native_local_bootstrap_profile_allowed(
+        standard, "account.json", true, true, staged,
+      ),
+    )
+  }
+  assert_false(
+    native_local_bootstrap_profile_allowed(
+      standard, "account.json", false, false, true,
+    ),
+  )
+  assert_false(
+    native_local_bootstrap_profile_allowed(
+      standard, "operator-account.json", true, false, true,
+    ),
+  )
+}
+
+///|
+test "Mock bootstrap keeps its existing staged and retained selections" {
+  let mock = @authorization.local_mock_profile_identity()
+  assert_true(
+    native_local_bootstrap_profile_allowed(
+      mock, "account.json", true, false, true,
+    ),
+  )
+  assert_true(
+    native_local_bootstrap_profile_allowed(
+      mock, "account.json", true, true, false,
+    ),
+  )
+  assert_false(
+    native_local_bootstrap_profile_allowed(
+      mock, "account.json", true, false, false,
+    ),
+  )
 }
 
 ///|
