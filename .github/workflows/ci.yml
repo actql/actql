@@ -300,7 +300,7 @@ jobs:
         run: npm run prepare:node-sqlite-scope
       - name: Test original Model failure and workflow observation
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test adapters/host-node/infer-model-effect-control.test.mjs adapters/host-node/acquired-effect-unknown-primary.test.mjs adapters/host-node/mock-project-effect-public.test.mjs adapters/host-common/observation.test.mjs adapters/host-node/logical-task-observation.test.mjs adapters/host-common/sqlite-transaction.test.mjs scripts/owner-fault-mutations.test.mjs
+        run: node --test adapters/host-node/infer-model-effect-control.test.mjs adapters/host-node/acquired-effect-unknown-primary.test.mjs adapters/host-node/mock-project-effect-public.test.mjs adapters/host-common/observation.test.mjs adapters/host-node/logical-task-observation.test.mjs adapters/host-common/sqlite-transaction.test.mjs adapters/host-common/sqlite-initialization-custody.test.mjs scripts/owner-fault-mutations.test.mjs
       - name: Test fast health monitor harness without Runtime build
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- scripts/health-monitor.test.mjs
