@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -122,6 +123,7 @@ test('normal saved Chat projection follows same body close but not delayed Socke
     const request = Object.freeze({original: Symbol('request double')});
     const entry = Object.freeze({original: Symbol('Entry double')});
     const moon: Partial<Moon> = {
+      clientProgramOwnNodeModelRawResponse,
       clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
       clientProgramModelStructuredRequestPlan: (...args) => ({start: args.at(-2)}),
       clientProgramModelPhysicalCallForRequest(actual, original, poll, cancel, cleanup) {
