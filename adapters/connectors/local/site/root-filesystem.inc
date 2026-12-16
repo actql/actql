@@ -569,14 +569,16 @@ static bool initialize_local_files(napi_env env, napi_value exports) {
     "localFileWriteConstructionProfile",
     "openLockedFileDirectory", "createPayloadArea", "syncPayloadArea", "openPayloadAreaFile", "syncPayloadAreaFile",
     "withPayloadFileStaging", "withPayloadFileStop", "withPayloadFilePublication", "openStateSourceFileWriter",
-    "withFileRootDirectory", "withFileRootCleanup"};
+    "withFileRootDirectory", "withFileRootCleanup",
+    "withPrivatePayloadFileWriter", "withCompletedPayloadFileStaging"};
   napi_callback callbacks[] = {local_fs_open_root, local_fs_open_locked_root, local_fs_open_directory, local_fs_open_file,
     local_fs_check, local_fs_stat, local_fs_next, local_fs_read, local_fs_close, local_fs_entry_kind,
     local_fs_open_writer, local_fs_with_writer, local_fs_with_writer_publication,
     local_fs_write_construction_profile,
     local_fs_open_locked_directory, local_fs_create_payload_area, local_fs_sync_payload_area, local_fs_open_payload_area_file, local_fs_sync_payload_area_file,
     local_fs_with_payload_staging, local_fs_with_payload_stop, local_fs_with_payload_publication, local_fs_open_source_writer,
-    local_fs_with_directory, local_fs_with_writer_cleanup};
+    local_fs_with_directory, local_fs_with_writer_cleanup,
+    local_fs_with_private_payload_writer, local_fs_with_completed_payload_staging};
   for (size_t index = 0; index < sizeof(callbacks) / sizeof(callbacks[0]); index++) {
     napi_value function;
     if (napi_create_function(env, names[index], NAPI_AUTO_LENGTH, callbacks[index], owner, &function) != napi_ok ||

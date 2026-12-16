@@ -10,7 +10,9 @@ type Native = Readonly<{
   openPayloadAreaFile(area: unknown, name: string, maxBytes: number): unknown;
   syncPayloadAreaFile(file: unknown): unknown;
   withFileRootWriter(file: unknown, chunk: Buffer, write: (loan: unknown) => void): unknown;
+  withPrivatePayloadFileWriter(file: unknown, chunk: Buffer, write: (loan: unknown) => void): unknown;
   withPayloadFileStaging(file: unknown, root: unknown, name: string, use: (loan: unknown) => string): unknown;
+  withCompletedPayloadFileStaging(file: unknown, root: unknown, name: string, use: (loan: unknown) => string): unknown;
   withPayloadFileStop(file: unknown, use: (loan: unknown) => string): unknown;
   withPayloadFilePublication(file: unknown, root: unknown, name: string, use: (loan: unknown) => string): unknown;
   fileRootClose(original: unknown): unknown;
@@ -32,9 +34,14 @@ export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime & RootFil
     const value = Object.getOwnPropertyDescriptor(native ?? {}, key)?.value;
     if (typeof value !== 'function') return fail();
     return [key, value];
-  }))) as Native;
-  const call = <Name extends keyof Native>(method: Name, ...args: Parameters<Native[Name]>) =>
+  }))) as Pick<Native, (typeof keys)[number]>;
+  const call = <Name extends keyof typeof operations>(method: Name, ...args: Parameters<Native[Name]>) =>
     Reflect.apply(operations[method] as (...data: Parameters<Native[Name]>) => unknown, native, args);
+  function privateOperation<Name extends 'withPrivatePayloadFileWriter' | 'withCompletedPayloadFileStaging'>(name: Name) {
+    const operation = Object.getOwnPropertyDescriptor(native ?? {}, name)?.value as Native[Name] | undefined;
+    if (typeof operation !== 'function') return fail();
+    return (...args: Parameters<Native[Name]>) => Reflect.apply(operation, native, args);
+  }
   const held: Slot[] = [];
   let root: Slot | undefined, area: Slot | undefined, attempted = false, stopping = false, synced = false;
   let selected: Identity | undefined, selectedFile: Identity | undefined;
@@ -101,8 +108,15 @@ export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime & RootFil
       if (!synced) return fail();
       return observe();
     },
-    openFile(fileName: string, maxBytes: number) {
+    openFile(fileName: string, maxBytes: number, location: 'staged' | 'private' = 'staged') {
       if (!synced || triedFile || area === undefined || root === undefined) return fail();
+      const writeInPrivateArea = location === 'private';
+      const writeFile = writeInPrivateArea ? privateOperation('withPrivatePayloadFileWriter')
+        : (file: unknown, chunk: Buffer, write: (loan: unknown) => void) =>
+          call('withFileRootWriter', file, chunk, write);
+      const stageFile = writeInPrivateArea ? privateOperation('withCompletedPayloadFileStaging')
+        : (file: unknown, root: unknown, name: string, use: (loan: unknown) => string) =>
+          call('withPayloadFileStaging', file, root, name, use);
       const resultRoot = root;
       observe();
       triedFile = true;
@@ -130,16 +144,17 @@ export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime & RootFil
         stage(name: string) {
           if (staged || stoppingFile) return fail();
           fileCurrent();
-          stageRootPayloadFile(moon, use => call('withPayloadFileStaging', original, resultRoot.original, name, use));
+          stageRootPayloadFile(moon, use => stageFile(original, resultRoot.original, name, use));
           const live = fileCurrent();
           staged = true;
           return live;
         },
-        async finalize(name: string, digest: string, signal?: AbortSignal) {
+        async finalize(name: string, digest: string, signal?: AbortSignal, bytes = maxBytes) {
           signal?.throwIfAborted();
           if (!staged || stoppingFile) return fail();
           const complete = fileCurrent();
-          if (complete.size !== BigInt(maxBytes)) return fail();
+          if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > maxBytes ||
+              (!writeInPrivateArea && bytes !== maxBytes) || complete.size !== BigInt(bytes)) return fail();
           stoppingFile = true;
           stopRootPayloadFile(moon, use => call('withPayloadFileStop', original, use));
           if (!closeSlot(file)) return fail();
@@ -154,7 +169,7 @@ export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime & RootFil
             });
           const reader = finalReader.start({assertCurrent: current, signal, limits: {
             maxEntries: 1, maxDepth: 1, maxPathBytes: 256, maxFiles: 1,
-            maxFileBytes: maxBytes, maxReadBytes: maxBytes,
+            maxFileBytes: bytes, maxReadBytes: bytes,
           }});
           if (verifiedRoot?.metadata.dev !== managed.device || verifiedRoot.metadata.ino !== managed.inode)
             return fail();
@@ -162,11 +177,12 @@ export function prepareLocalPayloadArea(moon: RootPayloadWriterRuntime & RootFil
           current();
           return proof;
         },
-        write(text: string) {
-          if (!staged || stoppingFile) return fail();
-          const raw = Buffer.from(text, 'utf8');
+        write(value: string | Uint8Array) {
+          if (staged === writeInPrivateArea || stoppingFile) return fail();
+          const raw = typeof value === 'string' ? Buffer.from(value, 'utf8')
+            : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
           writeRootFileBytes(moon, raw, 65536, current, (chunk, write) =>
-            call('withFileRootWriter', file.original, chunk, write));
+            writeFile(file.original, chunk, write));
         },
       });
     },

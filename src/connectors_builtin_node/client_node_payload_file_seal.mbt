@@ -130,7 +130,8 @@ fn node_payload_result(result : Result[Unit, String]) -> String {
 #export_name("clientStageNodePayloadFile")
 pub fn client_stage_node_payload_file(loan : NodePayloadFileLoan) -> String {
   let initial = loan.descriptor_stat()
-  guard node_stat_generation(initial) is Ok(physical) && physical.size == 0L else {
+  guard node_stat_generation(initial) is Ok(physical) &&
+    physical.size == loan.written() else {
     return "LocalFileOriginalChanged"
   }
   loan.record_attempt()

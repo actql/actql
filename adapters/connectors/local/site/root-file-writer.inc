@@ -159,7 +159,12 @@ static napi_value local_fs_record_write(napi_env env, napi_callback_info info) {
   return undefined(env);
 }
 
-static napi_value local_fs_with_writer(napi_env env, napi_callback_info info) {
+static bool local_fs_private_payload_writer(local_fs_original *file) {
+  return file && file->payload_file && !file->payload_stage_entered &&
+    !file->payload_staged && file->parent && file->parent->payload_area;
+}
+
+static napi_value local_fs_borrow_writer(napi_env env, napi_callback_info info, bool private_payload) {
   napi_value args[3], loan, result;
   size_t count = 3, length = 0;
   void *data = NULL, *bytes = NULL;
@@ -171,7 +176,8 @@ static napi_value local_fs_with_writer(napi_env env, napi_callback_info info) {
     return unavailable(env, "InvalidLocalFileWrite");
   local_fs_original *original = local_fs_argument(env, args[0], data);
   if (!original || !original->writable || original->published ||
-      (original->payload_file && !original->payload_staged) ||
+      (private_payload ? !local_fs_private_payload_writer(original) :
+        (original->payload_file && !original->payload_staged)) ||
       original->children || length > original->max_write_bytes - original->written ||
       !local_fs_current(original)) return unavailable(env, "LocalFileWriteUnavailable");
   static const napi_property_descriptor methods[] = {
@@ -185,6 +191,14 @@ static napi_value local_fs_with_writer(napi_env env, napi_callback_info info) {
   result = local_fs_call_loan(env, args[0], args[2], loan, &borrowed);
   original->children--;
   return result;
+}
+
+static napi_value local_fs_with_writer(napi_env env, napi_callback_info info) {
+  return local_fs_borrow_writer(env, info, false);
+}
+
+static napi_value local_fs_with_private_payload_writer(napi_env env, napi_callback_info info) {
+  return local_fs_borrow_writer(env, info, true);
 }
 
 static napi_value local_fs_name_observation(napi_env env, const struct stat *value) {
@@ -469,7 +483,7 @@ static napi_value local_fs_payload_recheck(napi_env env, napi_callback_info info
 }
 
 static napi_value local_fs_borrow_payload(napi_env env, napi_callback_info info,
-    local_fs_payload_action action) {
+    local_fs_payload_action action, bool completed_private_payload) {
   const size_t expected = action == LOCAL_PAYLOAD_STOP ? 2 : 4;
   napi_value args[4], handle, result, written;
   size_t count = expected;
@@ -493,7 +507,8 @@ static napi_value local_fs_borrow_payload(napi_env env, napi_callback_info info,
   }
   if (action == LOCAL_PAYLOAD_STAGE) {
     if (!original.source || !original.source->payload_area || original.source->parent != original.target ||
-        !local_fs_current(file) || file->payload_stage_entered || file->written)
+        !local_fs_current(file) || file->payload_stage_entered ||
+        (completed_private_payload ? !local_fs_private_payload_writer(file) || !file->written : file->written != 0))
       return unavailable(env, "LocalFileOriginalChanged");
   } else if (action == LOCAL_PAYLOAD_STOP) {
     if (!local_fs_current(file) || !file->payload_staged || file->payload_stop_prepared)
@@ -538,13 +553,17 @@ static napi_value local_fs_borrow_payload(napi_env env, napi_callback_info info,
 }
 
 static napi_value local_fs_with_payload_staging(napi_env env, napi_callback_info info) {
-  return local_fs_borrow_payload(env, info, LOCAL_PAYLOAD_STAGE);
+  return local_fs_borrow_payload(env, info, LOCAL_PAYLOAD_STAGE, false);
+}
+
+static napi_value local_fs_with_completed_payload_staging(napi_env env, napi_callback_info info) {
+  return local_fs_borrow_payload(env, info, LOCAL_PAYLOAD_STAGE, true);
 }
 
 static napi_value local_fs_with_payload_stop(napi_env env, napi_callback_info info) {
-  return local_fs_borrow_payload(env, info, LOCAL_PAYLOAD_STOP);
+  return local_fs_borrow_payload(env, info, LOCAL_PAYLOAD_STOP, false);
 }
 
 static napi_value local_fs_with_payload_publication(napi_env env, napi_callback_info info) {
-  return local_fs_borrow_payload(env, info, LOCAL_PAYLOAD_PUBLISH);
+  return local_fs_borrow_payload(env, info, LOCAL_PAYLOAD_PUBLISH, false);
 }

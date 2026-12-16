@@ -1005,6 +1005,35 @@ test('opens one confined payload file and preserves its owned bytes across close
   assert.equal(readFileSync(filename, 'utf8'), 'abc');
 });
 
+test('a private Result writer moves the same accepted bytes and inode into the staged name', async () => {
+  const path = directory('private-result-file');
+  const root = lstatSync(path, {bigint: true});
+  const name = 'alloc-' + '4'.repeat(64) + '-1';
+  const payload = Buffer.from('[{"x":"日本語"}]', 'utf8');
+  const area = prepareLocalPayloadArea(fileRuntime, native, path, {device: root.dev, inode: root.ino}, name, () => undefined);
+  try {
+    area.start();
+    area.sync();
+    const file = area.openFile('payload', payload.length + 10, 'private');
+    const original = file.current();
+    assert.throws(() => file.stage('stage-payload'), {code: 'LocalFileOriginalChanged'});
+    file.write(payload.subarray(0, 5));
+    file.write(payload.subarray(5));
+    assert.equal(existsSync(join(path, 'stage-payload')), false);
+    assert.deepEqual(readFileSync(join(path, name, 'payload')), payload);
+    const moved = file.stage('stage-payload');
+    assert.equal(moved.inode, original.inode);
+    assert.throws(() => file.write(payload), {code: 'LocalPublicationPayloadAreaChanged'});
+    const digest = 'sha256:' + createHash('sha256').update(payload).digest('hex');
+    const sealed = await file.finalize('payload-name', digest, undefined, payload.length);
+    assert.equal(sealed.inode, original.inode);
+    assert.equal(sealed.size, BigInt(payload.length));
+    assert.deepEqual(readFileSync(join(path, 'payload-name')), payload);
+  } finally {
+    assert.equal(await area.close(), true);
+  }
+});
+
 test('aborting during payload verification stops the reader before reporting a sealed Result', async () => {
   const path = directory('payload-verification-abort');
   const root = lstatSync(path, {bigint: true});
