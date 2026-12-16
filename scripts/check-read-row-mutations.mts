@@ -244,10 +244,11 @@ const accepted = (tests: readonly MutationCase[], entry = acceptance) => {
   return mutationAcceptance(result, tests, entry);
 };
 const args = process.argv.slice(2);
-if (args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
-  throw new Error('Usage: check-read-row-mutations.mjs [--match name-substring]');
+const checkAnchors = args.length === 1 && args[0] === '--check-anchors';
+if (!checkAnchors && args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
+  throw new Error('Usage: check-read-row-mutations.mjs [--check-anchors | --match name-substring]');
 }
-const selected = mutations.filter(([name]) => !args.length || name.includes(args[1]));
+const selected = mutations.filter(([name]) => checkAnchors || !args.length || name.includes(args[1]));
 if (!selected.length) throw new Error('No read mutations selected');
 // Each injected name stays in its actual module/closure. A cross-owner fault
 // patches both original modules together; an undefined monolith variable is
@@ -259,6 +260,20 @@ for (const [name, replacements, , , mutationPath = path] of selected) {
     if (originals.get(target)!.split(from).length !== 2) throw new Error(`Mutation anchor not unique: ${name} (${target})`);
   }
 }
+const changedSources = ([name, replacements, , , mutationPath = path]: Mutation) => {
+  const changed = new Map<string, string>();
+  for (const [from, to, target = mutationPath] of replacements) {
+    const source = changed.get(target) ?? originals.get(target)!;
+    if (source.split(from).length !== 2) throw new Error(`Mutation anchor not unique: ${name} (${target})`);
+    changed.set(target, source.replace(from, to));
+  }
+  return changed;
+};
+if (checkAnchors) {
+  for (const item of selected) changedSources(item);
+  console.log(`Verified read-row mutation anchors for ${selected.length} cases.`);
+  process.exit(0);
+}
 const groups = new Map(selected.map(([, , tests, entry]) =>
   [JSON.stringify([entry ?? acceptance, tests]), {tests, entry}]));
 const baselines = [...groups.values()].map(({tests, entry}) =>
@@ -266,13 +281,9 @@ const baselines = [...groups.values()].map(({tests, entry}) =>
 if (baselines.some(result => !result.accepted)) throw new Error('Mutation baseline refused');
 const results = [];
 try {
-  for (const [name, replacements, tests, entry, mutationPath = path] of selected) {
-    const changed = new Map<string, string>();
-    for (const [from, to, target = mutationPath] of replacements) {
-      const source = changed.get(target) ?? originals.get(target)!;
-      if (source.split(from).length !== 2) throw new Error(`Mutation anchor not unique: ${name}`);
-      changed.set(target, source.replace(from, to));
-    }
+  for (const item of selected) {
+    const [name, , tests, entry] = item;
+    const changed = changedSources(item);
     for (const [target, source] of changed) writeFileSync(target, source);
     try { results.push({name, rejected: !accepted(tests, entry)}); }
     finally { for (const target of changed.keys()) writeFileSync(target, originals.get(target)!); }

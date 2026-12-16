@@ -127,10 +127,11 @@ mutations.push(
       'program-protected-problem', 'deepStrictEqual'))},
 );
 const args = process.argv.slice(2);
-if (args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
-  throw new Error('Usage: check-submission-check-observation-mutations.mjs [--match name-substring]');
+const checkAnchors = args.length === 1 && args[0] === '--check-anchors';
+if (!checkAnchors && args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
+  throw new Error('Usage: check-submission-check-observation-mutations.mjs [--check-anchors | --match name-substring]');
 }
-const selected = mutations.filter(item => !args.length || item.name.includes(args[1]));
+const selected = mutations.filter(item => checkAnchors || !args.length || item.name.includes(args[1]));
 if (!selected.length) throw new Error('No submission check mutations selected');
 const run = (item: Mutation) => {
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -140,13 +141,22 @@ const run = (item: Mutation) => {
     {encoding: 'utf8', timeout: 130000, maxBuffer: 16 * 1024 * 1024});
   return mutationAcceptance(result, item.targets, item.file);
 };
-const results = [];
-for (const item of selected) {
+const checkedReplacements = (item: Mutation) => {
   const original = readFileSync(item.path, 'utf8');
   const replacements = [{from: item.from, to: item.to, occurrences: item.occurrences}, ...(item.also ?? [])];
   for (const replacement of replacements) {
     if (original.split(replacement.from).length !== (replacement.occurrences ?? 1) + 1) throw new Error(`Mutation anchor not unique: ${item.name}`);
   }
+  return {original, replacements};
+};
+if (checkAnchors) {
+  for (const item of selected) checkedReplacements(item);
+  console.log(`Verified submission-check-observation mutation anchors for ${selected.length} cases.`);
+  process.exit(0);
+}
+const results = [];
+for (const item of selected) {
+  const {original, replacements} = checkedReplacements(item);
   if (!run(item)) throw new Error(`Baseline failed: ${item.name}`);
   let rejected;
   try {
