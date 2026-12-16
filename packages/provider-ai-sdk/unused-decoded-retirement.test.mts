@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
@@ -110,12 +111,12 @@ test('partial SDK owner cleanup retries while original preparation owner remains
   const originalProgress={advance:()=>({kind:'ready',preparation:handle}),
     cleanup(){progressCleanups++;return cleanupAllowed;}};
   let preflight: {advance: Preflight[0]; cleanup: Preflight[1]} | undefined;
-  const moon = {clientProgramModelRequestPreflight(advance: Preflight[0], cleanup: Preflight[1]) {
+  const moon = {clientProgramOwnNodeModelRawResponse, clientProgramModelRequestPreflight(advance: Preflight[0], cleanup: Preflight[1]) {
     preflight = {advance, cleanup};
     return preflight;
   }, clientProgramModelStructuredRequestPlan:()=>({originalPlan:true}),
     clientProgramModelPhysicalSavedStructured(){assert.fail('No saved response');}
-  } satisfies Pick<Moon, 'clientProgramModelRequestPreflight' | 'clientProgramModelStructuredRequestPlan' |
+  } satisfies Pick<Moon, 'clientProgramOwnNodeModelRawResponse' | 'clientProgramModelRequestPreflight' | 'clientProgramModelStructuredRequestPlan' |
       'clientProgramModelPhysicalSavedStructured'>;
   // Only the explicitly selected Common callbacks exist at this fixture boundary.
   const port=createSdkStructuredModelPreflight({moon: moon as unknown as Moon,request:{},preparationProgress:originalProgress,

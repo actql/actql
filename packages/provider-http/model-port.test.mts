@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {setImmediate as turn} from 'node:timers/promises';
@@ -44,6 +45,7 @@ function fixture(extra: Partial<Input>={}) {
       assert.deepEqual(bounds,[4096,256,16,32,4096,responseProfile]);
       return {$tag:1,_0:{_0:body,_1:'task',_2:'prompt',_3:'schema',_4:'selector'}};
     },
+    clientProgramOwnNodeModelRawResponse,
     clientProgramModelRequestPreflight:(advance,cleanup)=>({advance,cleanup}),
     clientProgramModelAsyncPhysicalRequestPlan(r,wireBytes,tokens,cost,duration,profile,installation,start){
       assert.equal(r,request);assert.equal(wireBytes,BigInt(Buffer.byteLength(body)));

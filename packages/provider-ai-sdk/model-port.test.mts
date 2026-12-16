@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
@@ -60,6 +61,7 @@ function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
   // Real pinned SDK/request/fixed transport and raw backing, Core owners and
   // persistence/receipt doubles. Not public admission or same-Ledger funding.
   const moon: Partial<Input['moon']> = {
+    clientProgramOwnNodeModelRawResponse,
     clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
     clientProgramModelStructuredRequestPlan(selected, actual, bytes, tokens, cost,
       duration, profile, installation, start, decodeSaved) {

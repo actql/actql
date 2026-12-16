@@ -21,8 +21,22 @@ export type PrepareHttpTransport = (endpoint: string, init: OriginalHttpInit,
 interface SavedRaw {response?: unknown}
 type PersistRaw = (call: unknown, raw: RawObservation) => SavedRaw | PromiseLike<SavedRaw>;
 type BoundPersistence = PersistRaw & {cleanup(call: unknown): unknown};
+type RawOwner = Readonly<{
+  bindCall(call: unknown): void;
+  save(available: boolean, persist: () => ReturnType<PersistRaw>, confirm?: (saved: SavedRaw) => void): void;
+  response(): unknown;
+  failure(): unknown;
+  fail(cause: unknown, preserve: boolean): void;
+  saveStarted(): boolean;
+  busy(): boolean;
+  reconcile(original: unknown, raw: () => RawObservation | undefined,
+    persist: (raw: RawObservation) => ReturnType<PersistRaw>): Promise<SavedRaw>;
+  readReconciledUsage(original: unknown, quantum: number, read: (value: unknown) => unknown): unknown;
+  retire(): void;
+}>;
 interface HttpRuntime {
   [name: string]: unknown;
+  clientProgramOwnNodeModelRawResponse(sdk: boolean, structured: boolean, wake: () => void): RawOwner;
   clientProgramModelResponseProfileTransportMatches(profile: unknown, ...limits: number[]): unknown;
   clientProgramModelRequestPreflight(advance: () => {_0: boolean; _1: unknown}, cleanup: () => boolean): unknown;
   clientProgramModelAsyncPhysicalRequestPlan(request: unknown, bytes: bigint, tokens: bigint,
@@ -74,7 +88,7 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
       deferred && (typeof rawCaptureBinder !== 'function' || persistRaw !== undefined || cleanupRaw !== undefined) ||
       !deferred && (typeof persistRaw !== 'function' || typeof cleanupRaw !== 'function') ||
       signal !== undefined && !(signal instanceof AbortSignal)) fail('InvalidHTTPChatPhysicalPort');
-  if (!['clientProgramModelResponseProfileTransportMatches',
+  if (!['clientProgramOwnNodeModelRawResponse', 'clientProgramModelResponseProfileTransportMatches',
     'clientProgramProjectHTTPChatRequest', 'clientProgramModelRequestPreflight',
     'clientProgramModelAsyncPhysicalRequestPlan', 'clientProgramModelPhysicalCallForRequest',
     'clientProgramModelPhysicalPending', 'clientProgramModelPhysicalUnknown',
@@ -116,24 +130,18 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
   let physicalClosing = false;
   let plan: unknown;
   let call: unknown;
-  let response: unknown;
   let raw: RawObservation | undefined;
   let unread: UnreadResponse | undefined;
   let pending = false;
   let readerRetired = false;
   let retiring = false;
-  let saving: Promise<void> | undefined;
-  let saveStarted = false;
-  let failure: unknown;
   let attempted = false;
   let terminal = false;
   let closing = false;
   let retired = false;
   let rawBound = !deferred;
-  let reconciling: Promise<SavedRaw> | undefined;
-  let reconciliationPending = false;
-  let reconciled: unknown;
   const wake = () => { try { notify?.(); } catch { /* Availability is not permission. */ } };
+  const rawOwner = moon.clientProgramOwnNodeModelRawResponse(false, false, wake);
   const unknown = () => moon.clientProgramModelPhysicalUnknown();
   let abort: (() => void) | undefined = () => {
     if (controller === undefined || controller.signal.aborted) return;
@@ -143,16 +151,11 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
   signal?.addEventListener('abort', abort, {once: true});
   if (signal?.aborted) controller.abort!();
   const pollResponse = () => {
+    const response = rawOwner.response();
     if (response !== undefined) return moon.clientProgramModelPhysicalSavedChat(response);
-    if (failure !== undefined) return unknown();
+    if (rawOwner.failure() !== undefined) return unknown();
     if (retired) fail('ForeignHTTPChatCall');
-    if (raw !== undefined && !saveStarted) {
-      saveStarted = true;
-      saving = Promise.resolve().then(() => persistRaw!(call, raw!)).then(saved => {
-        if (saved?.response === undefined) fail('MissingSavedHTTPChatRaw');
-        response = saved.response;
-      }).catch(error => { failure = error; }).finally(() => { saving = undefined; wake(); });
-    }
+    rawOwner.save(raw !== undefined, () => persistRaw!(call, raw!));
     return moon.clientProgramModelPhysicalPending();
   };
   const cancel = () => {
@@ -187,7 +190,7 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
   const cleanup = () => {
     if (retired) return true;
     closing = true;
-    if (pending || saving !== undefined || reconciliationPending) {
+    if (pending || rawOwner.busy()) {
       abort!();
       if (pending) advancePhysicalCleanup();
       return false;
@@ -212,12 +215,13 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
       return false;
     }
     if (!advancePhysicalCleanup()) return false;
-    if (saveStarted || deferred && rawBound) {
+    if (rawOwner.saveStarted() || deferred && rawBound) {
       try { if (cleanupRaw!(call) !== true) return false; }
       catch { return false; }
     }
     signal?.removeEventListener('abort', abort!);
-    body = init = plan = call = response = raw = unread = reconciled = reconciling = undefined;
+    rawOwner.retire();
+    body = init = plan = call = raw = unread = undefined;
     request = admittedProvider = profile = installation = quantities = undefined;
     headers = controller = signal = abort = fetch = notify = observeAt = checked = undefined;
     projectionLimits = requestLimits = responseLimits = persistRaw = cleanupRaw = prepareTransport = undefined;
@@ -228,17 +232,18 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
   const start = (entry: unknown) => {
     if (closing || attempted) return undefined;
     attempted = true;
-    if (!rawBound) { failure = Error('HTTPChatRawBindingUnavailable'); return undefined; }
+    if (!rawBound) { rawOwner.fail(Error('HTTPChatRawBindingUnavailable'), false); return undefined; }
     call = moon.clientProgramModelPhysicalCallForRequest(entry, request, poll, cancel, cleanup);
-    if (call === undefined) { failure = Error('HTTPChatOriginalCallUnavailable'); return undefined; }
+    if (call === undefined) { rawOwner.fail(Error('HTTPChatOriginalCallUnavailable'), false); return undefined; }
+    rawOwner.bindCall(call);
     if (!credentialBound) {
-      failure = Error('HTTPChatCredentialPreparationUnavailable');
+      rawOwner.fail(Error('HTTPChatCredentialPreparationUnavailable'), false);
       return call;
     }
     if (controller!.signal.aborted) {
       // Retain the original entered call; a local abort denies this physical
       // start but cannot turn durable Entry custody into a new send permit.
-      failure = Error('HTTPChatPreparationCancelled');
+      rawOwner.fail(Error('HTTPChatPreparationCancelled'), false);
       return call;
     }
     pending = true;
@@ -257,10 +262,10 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
           unread = undefined;
           value.readerRetirement.then(done => { readerRetired = done; wake(); }, () => {});
         });
-    }).catch(() => { failure ??= Error('HTTPChatTransportUnknown'); })
+    }).catch(() => { rawOwner.fail(Error('HTTPChatTransportUnknown'), true); })
       .finally(() => {
         try { physical?.finishResponse?.(); }
-        catch (issue) { failure ??= issue; }
+        catch (issue) { rawOwner.fail(issue, true); }
         finally { pending = false; wake(); }
       });
     return call;
@@ -314,30 +319,18 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
       // An already retained/bound port belongs to this same rejected
       // preparation. Return its cleanup handle rather than losing custody.
       terminal = true;
-      failure = Error('HTTPChatRawBinderUnavailable');
+      rawOwner.fail(Error('HTTPChatRawBinderUnavailable'), false);
     }
     rawCaptureBinder = undefined;
   }
   return Object.freeze({preflight,
     reconcileRaw(original: unknown) {
-      if (retired || call === undefined || original !== call || !saveStarted ||
-          failure === undefined || saving !== undefined || raw === undefined) {
-        return Promise.reject(Error('HTTPChatRawReconciliationUnavailable'));
-      }
-      if (reconciling !== undefined) return reconciling;
-      reconciliationPending = true;
-      reconciling = Promise.resolve().then(() => persistRaw!(call, raw!)).then(saved => {
-        if (saved?.response === undefined) fail('MissingSavedHTTPChatRaw');
-        reconciled = saved.response;
-        return saved;
-      }).finally(() => { reconciliationPending = false; wake(); });
-      return reconciling;
+      return rawOwner.reconcile(original, () => raw, value => persistRaw!(call, value));
     },
     readReconciledUsage(original: unknown, quantum: number) {
-      if (retired || original !== call || reconciled === undefined ||
-          !Number.isInteger(quantum) || quantum < 1 || quantum > 2_147_483_647) fail('HTTPChatRawUsageUnavailable');
-      return checked!(moon.clientProgramReadReconciledInferRawUsage(original, reconciled, quantum));
+      return rawOwner.readReconciledUsage(original, quantum, value =>
+        checked!(moon.clientProgramReadReconciledInferRawUsage(original, value, quantum)));
     },
-    rawFailure: () => failure,
+    rawFailure: rawOwner.failure,
   });
 }

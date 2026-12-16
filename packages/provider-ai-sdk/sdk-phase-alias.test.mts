@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
@@ -127,6 +128,7 @@ function physical({rejectSave = false} = {}) {
   let saved: Saved | undefined;
   const handle = prepare();
   const moon = {
+    clientProgramOwnNodeModelRawResponse,
     clientProgramModelRequestPreflight: (...[advance, cleanup]:
       Parameters<Moon['clientProgramModelRequestPreflight']>) => ({advance, cleanup}),
     clientProgramModelStructuredRequestPlan: (...args:

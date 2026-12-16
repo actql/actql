@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -256,6 +257,7 @@ test('original Model port drives IO close while the same raw Store save stays pe
   let rawReleased = false;
   let saves = 0;
   const moon: Partial<Model['moon']> = {
+    clientProgramOwnNodeModelRawResponse,
     clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
     clientProgramModelStructuredRequestPlan(_admission, actual, bytes, tokens, cost, duration,
       profile, installation, start) {
@@ -341,6 +343,7 @@ test('Model port retains its response before same Socket late close and independ
     let raw: Raw | undefined;
     let released = false, saves = 0;
     const moon: Partial<Model['moon']> = {
+      clientProgramOwnNodeModelRawResponse,
       clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
       clientProgramModelStructuredRequestPlan: (...args) => ({start: args.at(-2)}),
       clientProgramModelPhysicalCallForRequest: (entry, request, poll, cancel, cleanup) =>
@@ -394,6 +397,7 @@ test('missing Common I/O carrier refuses the original physical plan before Entry
     const handle = f.prepare({transport: false});
     let plans = 0, entries = 0;
     const moon: Partial<Model['moon']> = {
+      clientProgramOwnNodeModelRawResponse,
       clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
       clientProgramModelStructuredRequestPlan() { plans++; assert.fail('No physical plan'); },
       clientProgramModelPhysicalSavedStructured() { assert.fail('No saved response'); },

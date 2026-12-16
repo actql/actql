@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -70,6 +71,7 @@ function fixture({abort,issueAt,retireFailure=false,renderMismatch=false,foreign
       if(retireFailure&&counts.retire===1)throw Error('RetirementPending');},
     clientProgramModelRequestGeneration(r){assert.equal(r,request);counts.generation++;
       return generationChange===null?undefined:generation;},
+    clientProgramOwnNodeModelRawResponse,
     clientProgramModelRequestPreflight:(advance,cleanup)=>({advance,cleanup}),
     clientProgramModelStructuredRequestPlan(a,r,bytes,tokens,cost,duration,p,i,start){
       assert.strictEqual(a,admission);assert.equal(r,request);assert.ok(bytes>0n);counts.plans++;return {$tag:1,_0:{start}};},
