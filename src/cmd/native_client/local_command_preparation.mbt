@@ -257,6 +257,8 @@ fn prepare_local_command_preparation_original(
       terminal_content_selected: false,
       terminal_content_custody: None,
       file_entry: None,
+      resident_work: None,
+      resident_failure: None,
       file_work: None,
       file_failure: None,
       file_publication_failure: None,

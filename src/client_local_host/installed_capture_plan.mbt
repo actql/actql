@@ -890,3 +890,23 @@ pub fn installed_managed_capture_publication_geometry_original(
   }
   Some((plan.graph, plan.capacity_plan.imports.row, entries, evidence_entries))
 }
+
+///|
+/// The original Query requirements from the preparation-owned capture plan.
+/// A whole-input or row provider plan is not a Resident DuckDB selection.
+pub fn installed_managed_capture_duckdb_requirements_original(
+  value : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+) -> Array[@planning.QueryRequirement]? {
+  guard installed_managed_capture_publication_geometry_original(
+      value, prepared, request,
+    )
+    is Some(_) &&
+    value.captured_preparation is Some(plan) &&
+    !plan.captures.is_empty() &&
+    plan.captures.all(capacity => !capacity.original_input) else {
+    return None
+  }
+  Some(plan.captures.map(capacity => capacity.requirement))
+}

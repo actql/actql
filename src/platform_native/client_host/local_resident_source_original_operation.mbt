@@ -24,6 +24,7 @@ pub fn NativeLocalHostConnection::prepare_original_resident_source_work(
   prepared : @host.PreparedClientProgram,
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
+  managed : @local.ClientInstalledManagedRun,
   configuration : @resident.ResidentSourceComputeConfiguration,
   sources : Array[@resident.ResidentSourceConfiguration],
 ) -> Result[NativeLocalResidentSourceEntry, NativeClientSourceWorkIssue] {
@@ -44,43 +45,40 @@ pub fn NativeLocalHostConnection::prepare_original_resident_source_work(
     request,
     primary: None,
   }
+  guard @local.installed_managed_capture_duckdb_requirements_original(
+      managed, prepared, request,
+    )
+    is Some(requirements) else {
+    return Err(OriginalRunNotCurrent)
+  }
+  let selected_sources : Array[String] = []
+  for requirement in requirements {
+    let (source, _) = @planning.query_requirement_source(requirement)
+    if !selected_sources.contains(source) {
+      selected_sources.push(source)
+    }
+  }
   let captured = operation.receiver.capture
-  let diagnosis : Ref[NativeClientSourceWorkIssue?] = Ref(None)
   let selected = captured.with_current_adoption_material_in_original_read((
     host,
     material,
     _,
   ) => {
-    guard physical_equal(host, self) else { return Err(CustodyLost) }
-    let authorize_source = source_ref => {
+    guard physical_equal(host, self) &&
       original.source_allowed_in_original_read(
-        ResidentSourceRefs([source_ref]),
+        ResidentSourceRefs(selected_sources),
         captured,
         host,
         material,
-      )
+      ) else {
+      return Err(CustodyLost)
     }
-    let prepared_inputs = prepare_native_local_source_requirements(
-      prepared, configuration, sources, authorize_source,
-    )
-    match prepared_inputs {
-      Err(issue) => {
-        diagnosis.val = Some(issue)
-        Err(CustodyLost)
-      }
-      Ok(value) => Ok(value)
-    }
+    Ok(())
   })
-  let (requirements, selected_sources) = match selected {
-    Ok(value) => value
-    Err(issue) =>
-      return Err(
-        diagnosis.val.unwrap_or(
-          OriginalOperation(
-            OriginalOperation(None, StoreOperationCapture(issue)),
-          ),
-        ),
-      )
+  if selected is Err(issue) {
+    return Err(
+      OriginalOperation(OriginalOperation(None, StoreOperationCapture(issue))),
+    )
   }
   let inputs = match
     @resident.prepare_resident_source_inputs(

@@ -11,7 +11,7 @@ priv struct LocalCommandConfiguration {
   environment : @checked.CheckEnvironment?
   run_original : LocalCommandRunInstallationOriginal?
   declared_file_source : LocalCommandDeclaredFileSourceOriginal?
-  resident_source : @local_host.NativeLocalRuntimeSourceOriginal?
+  resident_source : LocalCommandResidentSourceOriginal?
 }
 
 ///|
@@ -53,6 +53,24 @@ fn LocalCommandConfiguration::declared_file_source_current(
   self.settings.source_file == Some(original.name) &&
   capture.selected_configuration_in_original_read(original.name) is Ok(body) &&
   original.select(original.name, body) is Some(_)
+}
+
+///|
+priv struct LocalCommandResidentSourceOriginal {
+  binding : @local_host.NativeLocalRuntimeSourceOriginal
+  settings : LocalCommandResidentSourceSettings
+}
+
+///|
+fn LocalCommandConfiguration::resident_source_current(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+) -> Bool {
+  guard self.resident_source is Some(original) else { return false }
+  let binding = original.binding
+  self.settings.source_file == Some(binding.name) &&
+  capture.selected_configuration_in_original_read(binding.name) is Ok(body) &&
+  body == binding.body
 }
 
 ///|

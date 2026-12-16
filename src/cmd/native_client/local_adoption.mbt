@@ -534,14 +534,14 @@ async fn execute_native_local_adoption(
       match installation {
         DeclaredFile(material) =>
           (selected, Some({ name: file, body, material, }), None)
-        Resident(source_ref, source_contract_cid) => {
-          let original : @local_host.NativeLocalRuntimeSourceOriginal = {
+        Resident(settings) => {
+          let binding : @local_host.NativeLocalRuntimeSourceOriginal = {
             name: file,
             body,
-            source_ref,
-            source_contract_cid,
+            source_ref: settings.source_ref,
+            source_contract_cid: settings.source_contract_cid,
           }
-          (selected, None, Some(original))
+          (selected, None, Some({ binding, settings, }))
         }
       }
     }

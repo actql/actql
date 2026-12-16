@@ -313,6 +313,7 @@ fn local_submission_start(
     let model = business.configured_model_compilation(prepared)
     let source_free = !@run_host.prepared_client_has_checked_sources(prepared)
     let original_file = business.file_source is Some(_)
+    let installed_source = original_file || business.resident_selected
     if !source_free && model is Some(_) && !original_file {
       stop("LocalModelHttpSourcePlanUnavailable")
     }
@@ -321,7 +322,7 @@ fn local_submission_start(
       !@local_host.native_client_local_values_profile_supported(prepared) {
       stop("LocalValuesExecutionProfileNotSupported")
     }
-    if !source_free && !original_file {
+    if !source_free && !installed_source {
       stop("LocalBusinessProgramUnavailable")
     }
     if source_free && run.source_free is None {
@@ -479,7 +480,7 @@ fn local_submission_start(
         run.retention,
         now,
         @env.now().to_double(),
-        managed=if original_file {
+        managed=if installed_source {
           business.original.business.bind(owner => owner.request_run)
         } else {
           None
@@ -509,7 +510,7 @@ fn local_submission_start(
     if !current() {
       stop("LocalSubmissionAuthorizationDenied")
     }
-    if source_free || original_file {
+    if source_free || installed_source {
       local_retain_values_policy_originals(
         business, settings, request, prepared, compiled, definition,
       )
@@ -525,7 +526,7 @@ fn local_submission_start(
           _ => stop("InvalidLocalReadPolicyOriginal")
         },
       )
-      if read.enabled() && !source_free && !original_file {
+      if read.enabled() && !source_free && !installed_source {
         local_retain_values_policy_originals(
           business, settings, request, prepared, compiled, definition,
         )
@@ -559,6 +560,11 @@ fn local_submission_start(
       local_execute_original_publish_values(
         business, settings, run, compiled, definition, prepared, request, reference,
         attempt, store,
+      )
+    } else if business.resident_selected {
+      local_execute_original_publish_resident_source(
+        business, settings, run, compiled, definition, prepared, request, reference,
+        attempt, store, managed,
       )
     } else {
       local_execute_original_publish_file_source(
