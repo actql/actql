@@ -670,6 +670,15 @@ pub fn Store::reclaim_payload(
 }
 
 ///|
+pub fn Store::reclaim_expired_committed_result_payload(
+  _self : Store,
+  _original : @run_host.ClientCommittedResultRead,
+  _observed_at : String,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::recover(
   _self : Store,
 ) -> Result[NativePublicationRecovery, NativePublicationStoreIssue] {

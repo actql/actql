@@ -2572,6 +2572,8 @@ pub fn client_whole_model_terminal_output_matches(ClientInferCallScope, @executi
 
 pub fn client_worker_resource_original_body(@physical_resources.BackedExecutionOriginalData) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
+pub fn committed_result_matches_payload_original(@run_publication.CommittedResultRead, String, @publication_payload.PublicationPayloadRecord) -> Bool
+
 pub fn complete_client_serialization_generation(ClientCompiledRun, @run_publication.PublicationContract, ClientSerializationInput, ClientSerializationInputEvidence, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, @execution_relation.ValueLimits, Int32) -> Result[ClientSerializationGeneration, ClientSerializationGenerationIssue]
 
 pub fn complete_client_serialization_output(ClientSerializationInput, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, @execution_relation.ValueLimits, Int32) -> Result[@execution_relation.CompletedOutput, ClientSerializationOutputIssue]

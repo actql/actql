@@ -17,6 +17,39 @@ pub(all) enum ClientCommittedResultReadShape {
 }
 
 ///|
+/// The durable payload must describe the same committed material before either
+/// backend may admit its physical generation for retirement.
+pub fn committed_result_matches_payload_original(
+  material : @publication.CommittedResultRead,
+  attempt_cid : String,
+  record : @payload.PublicationPayloadRecord,
+) -> Bool {
+  let request = @payload.publication_payload_record_request(record)
+  @payload.publication_payload_record_state(record)
+  is (Sealed | Reclaiming | Reclaimed) &&
+  @payload.publication_payload_request_store_authority(request) ==
+  material.store_authority_cid &&
+  @payload.publication_payload_request_attempt(request) == attempt_cid &&
+  @payload.publication_payload_material_identity(request) ==
+  material.material_generation_cid &&
+  @payload.publication_payload_request_result_definition(request) ==
+  material.result_definition_cid &&
+  @payload.publication_payload_request_logical_relation(request) ==
+  material.logical_result_cid &&
+  @payload.publication_payload_request_schema(request) ==
+  material.result_schema_cid &&
+  @payload.publication_payload_request_ordering_evidence(request) ==
+  material.ordering_evidence_cid &&
+  @payload.publication_payload_request_codec(request) ==
+  material.codec_contract_cid &&
+  @payload.publication_payload_request_row_count(request) == material.row_count &&
+  @payload.publication_payload_record_actual_bytes(record) ==
+  material.byte_count &&
+  @payload.publication_payload_record_digest(record) ==
+  "sha256:" + material.physical_sha256
+}
+
+///|
 /// Read from the admitted Store of the saved Run. The selected path uses the
 /// records produced by the original publication commit. Full audit remains a
 /// separate operation on the original graph.

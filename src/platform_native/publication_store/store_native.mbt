@@ -6464,6 +6464,117 @@ pub fn Store::reclaim_payload(
 }
 
 ///|
+/// Reclaim the selected published occurrence using the same physical owner as
+/// other payload retirement. The original Read is over before entering this
+/// operation, since reclamation persists its preimage before unlinking.
+pub fn Store::reclaim_expired_committed_result_payload(
+  self : Store,
+  original : @run_host.ClientCommittedResultRead,
+  observed_at : String,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  guard self.uses_combined_publication() else {
+    return Err(InvalidConfiguration)
+  }
+  self.with_write(
+    write => {
+      self.reclaim_selected_committed_payload(
+        write,
+        original.head,
+        original.record,
+        original.publication_attempt_cid,
+        original.selected.selected(),
+        observed_at,
+      )
+    },
+    cleanup_work=true,
+  )
+}
+
+///|
+fn Store::reclaim_selected_committed_payload(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  original_head : @run_host.ClientJournalPhysicalExactRow,
+  original_result : @run_host.ClientJournalPhysicalExactRow,
+  attempt : String,
+  selected : @publication.CommittedResultSelection,
+  observed_at : String,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  guard self.database.transaction_state()
+    is Ok(@sqlite.NoActiveSqliteTransaction) else {
+    return Err(CleanupPending)
+  }
+  let selected_material = selected.material()
+  guard selected_material.store_authority_cid == self.authority_cid &&
+    original_head.namespace_name ==
+    @publication.PUBLICATION_STORE_INDEX_NAMESPACE &&
+    original_result.namespace_name ==
+    @publication.COMMITTED_RESULT_RECORD_NAMESPACE else {
+    return Err(StateCollision)
+  }
+  match selected.payload_deletion_due(observed_at) {
+    Ok(false) => return Ok(false)
+    Err(issue) => return Err(DeliveryIssuance(issue))
+    Ok(true) => ()
+  }
+  let read = write.read_access()
+  for exact in [original_head, original_result] {
+    let original = exact.row
+    match
+      read.read_with_body_limit(
+        exact.namespace_name,
+        original.key,
+        original.body.length().to_int64(),
+      ) {
+      Ok(row) if row.revision == original.revision && row.body == original.body =>
+        ()
+      Ok(_) | Err(@sqlite.NotFound) => return Err(StateCollision)
+      Err(issue) => return Err(Database(issue))
+    }
+  }
+  let generation = selected_material.material_generation_cid
+  let payload = match load_record(read, generation) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @run_host.committed_result_matches_payload_original(
+    selected_material, attempt, payload,
+  ) else {
+    return Err(StateCollision)
+  }
+  if @payload.publication_payload_record_state(payload) is Reclaimed {
+    return Ok(false)
+  }
+  if self.active_readers.get(generation).unwrap_or(0) != 0 {
+    return Err(ReaderBusy)
+  }
+  match read.read_with_body_limit(RESULT_STAGING_NAMESPACE, generation, 1024L) {
+    Ok(row) => {
+      let staged = match read_result_staging_record(generation, row) {
+        Ok(record) => record
+        Err(issue) => return Err(issue)
+      }
+      guard row.revision == 1L &&
+        staged.index_key == original_head.row.key &&
+        staged.attempt == attempt &&
+        staged.matches_payload(
+          @payload.publication_payload_record_request(payload),
+        ) else {
+        return Err(StateCollision)
+      }
+      match self.recover_result_staging_row(write, staged, row) {
+        Ok(false) => ()
+        Ok(true) => return Err(StateCollision)
+        Err(issue) => return Err(issue)
+      }
+    }
+    Err(@sqlite.NotFound) => ()
+    Err(issue) => return Err(Database(issue))
+  }
+  reclaim_record(write, self, payload).map(_ => true)
+}
+
+///|
 fn Store::reclaim_payload_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,
