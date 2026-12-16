@@ -4,7 +4,7 @@ package "actql/actql/workers_conformance"
 import {
   "actql/actql/connector_sdk",
   "actql/actql/connectors/reference_compute",
-  "actql/actql/connectors_workers",
+  "actql/actql/connectors_builtin",
   "actql/actql/connectors_workers_async",
   "actql/actql/effect_application",
   "actql/actql/encode_core",
@@ -1750,19 +1750,19 @@ pub fn foreign_dispatch() -> Array[Bool] raise
 
 pub fn foreign_dispatch__js() -> FixedArray[Bool] raise
 
-pub fn local_dispatch(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/local/driver.LocalDispatchJsOperations raise NodeHostFailure
+pub fn local_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/local/driver.LocalDispatchJsOperations raise NodeHostFailure
 
 pub fn local_managed_capacity(@actql/actql/connectors/local/driver.LocalManagedDispatchConfiguration[Int32]) -> (Int64, Int64)?
 
-pub fn local_managed_dispatch(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Array[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @actql/actql/connectors/local/driver.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure
+pub fn local_managed_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Array[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @actql/actql/connectors/local/driver.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure
 
-pub fn local_managed_dispatch__js(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], FixedArray[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @actql/actql/connectors/local/driver.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure
+pub fn local_managed_dispatch__js(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], FixedArray[@execution_relation.ManagedCompletedOutput[Int32]], Int64) -> @actql/actql/connectors/local/driver.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure
 
 pub fn local_managed_duration(@actql/actql/connectors/local/driver.LocalManagedDispatchConfiguration[Int32]) -> Int64?
 
 pub fn local_managed_start(@actql/actql/connectors/local/driver.LocalManagedDispatchConfiguration[Int32]) -> @actql/actql/connectors/local/driver.LocalManagedDispatchOperations[Int32] raise NodeHostFailure
 
-pub fn local_registration(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @connector_sdk.CapabilityRegistration
+pub fn local_registration(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @connector_sdk.CapabilityRegistration
 
 pub fn output_identity(@execution_relation.CompletedOutput) -> String
 
@@ -1796,7 +1796,7 @@ pub fn reference_compute_registration(@connectors_workers_async.ConfiguredComput
 
 pub fn reject_invalid_program() -> Bool raise
 
-pub fn scenario_host(Scenario) -> @connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
+pub fn scenario_host(Scenario) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
 pub fn settle_async_probe(@actql/actql/connectors/reference_compute/driver.AsyncNumericExecution) -> Unit raise ProbeFailure
 
@@ -2100,7 +2100,7 @@ pub fn strategy_finish_result_delivery(@run_publication.ResultDeliverySerializer
 
 pub fn strategy_grow_durable_result_row_frame_buffer(@run_publication.DurableResultRowFrames, Int32) -> Unit raise NodeHostFailure
 
-pub fn strategy_host_authorize_activation(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, AuthorizationDecision) -> Bool
+pub fn strategy_host_authorize_activation(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, AuthorizationDecision) -> Bool
 
 pub fn strategy_host_begin_cleanup_progress() -> @physical_strategy_host.HostCleanupProgress
 
@@ -2110,47 +2110,47 @@ pub fn strategy_host_begin_task_success_progress(Bool, Bool) -> @physical_strate
 
 pub fn strategy_host_begin_transfer_progress(@physical_strategy_host.ManagedTransfer) -> @physical_strategy_host.ManagedTransferProgress
 
-pub fn strategy_host_carrier_managed_output_matches(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, @execution_relation.CarrierManagedCompletedOutput) -> Bool
+pub fn strategy_host_carrier_managed_output_matches(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, @execution_relation.CarrierManagedCompletedOutput) -> Bool
 
 pub fn strategy_host_cleanup_action(@physical_strategy_host.HostCleanupProgress, Bool, Bool, Bool, Bool) -> Int32
 
 pub fn strategy_host_cleanup_pending(Bool, Bool, Bool) -> Bool
 
-pub fn strategy_host_close_outputs(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Unit
+pub fn strategy_host_close_outputs(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Unit
 
-pub fn strategy_host_configure_managed_identity(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Bool, Bool, Bool, Bool) -> Bool
+pub fn strategy_host_configure_managed_identity(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Bool, Bool, Bool, Bool) -> Bool
 
-pub fn strategy_host_count(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Int32
+pub fn strategy_host_count(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Int32
 
-pub fn strategy_host_cover_activation(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> Bool
+pub fn strategy_host_cover_activation(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> Bool
 
-pub fn strategy_host_explain(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32) -> String raise NodeHostFailure
+pub fn strategy_host_explain(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32) -> String raise NodeHostFailure
 
-pub fn strategy_host_finished(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Bool
+pub fn strategy_host_finished(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Bool
 
-pub fn strategy_host_has_effects(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Bool
+pub fn strategy_host_has_effects(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Bool
 
 pub fn strategy_host_managed_execution_profile_cid() -> String
 
 pub fn strategy_host_managed_failure_action(@physical_strategy_host.ManagedFailureProgress) -> Int32
 
-pub fn strategy_host_managed_input_count(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Int32
+pub fn strategy_host_managed_input_count(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Int32
 
 pub fn strategy_host_managed_input_matches_material(@execution_relation.ManagedProducerRead[Int32], @execution_relation.ManagedRetainedOutput[Int32]) -> Bool
 
-pub fn strategy_host_managed_obligations(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @execution_relation.ManagedObligations raise NodeHostFailure
+pub fn strategy_host_managed_obligations(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @execution_relation.ManagedObligations raise NodeHostFailure
 
-pub fn strategy_host_managed_output_matches(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, @execution_relation.ManagedCompletedOutput[Int32]) -> Bool
+pub fn strategy_host_managed_output_matches(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, @execution_relation.ManagedCompletedOutput[Int32]) -> Bool
 
-pub fn strategy_host_managed_producer(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Int32
+pub fn strategy_host_managed_producer(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Int32
 
-pub fn strategy_host_managed_producers(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[Int32]
+pub fn strategy_host_managed_producers(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[Int32]
 
-pub fn strategy_host_managed_requires_logical_identity(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Bool raise NodeHostFailure
+pub fn strategy_host_managed_requires_logical_identity(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Bool raise NodeHostFailure
 
 pub fn strategy_host_managed_result_import_append(StrategyHostManagedResultImport, String, Int32, Int32, Int32, Int32) -> Unit raise NodeHostFailure
 
-pub fn strategy_host_managed_result_import_begin(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, @execution_relation.ManagedCompletedOutput[Int32], @execution_relation.ManagedRetainedOutput[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> StrategyHostManagedResultImport raise NodeHostFailure
+pub fn strategy_host_managed_result_import_begin(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, @execution_relation.ManagedCompletedOutput[Int32], @execution_relation.ManagedRetainedOutput[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> StrategyHostManagedResultImport raise NodeHostFailure
 
 pub fn strategy_host_managed_result_import_cancel(StrategyHostManagedResultImport) -> Unit
 
@@ -2158,13 +2158,13 @@ pub fn strategy_host_managed_result_import_finish(StrategyHostManagedResultImpor
 
 pub fn strategy_host_managed_result_transformation_begin(StrategyHostManagedResultImport, @run_publication_host.ClientResultTransformation?) -> StrategyHostResultTransformation raise NodeHostFailure
 
-pub fn strategy_host_modules(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[String]
+pub fn strategy_host_modules(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[String]
 
-pub fn strategy_host_next(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @physical_host_dispatch.PreparedTaskDispatch? raise NodeHostFailure
+pub fn strategy_host_next(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @physical_host_dispatch.PreparedTaskDispatch? raise NodeHostFailure
 
-pub fn strategy_host_next_task(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Int32
+pub fn strategy_host_next_task(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Int32
 
-pub fn strategy_host_output(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> @execution_relation.CompletedOutput?
+pub fn strategy_host_output(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> @execution_relation.CompletedOutput?
 
 pub fn strategy_host_output_export_admit_captured_result_snapshot(StrategyHostOutputExport, Int32, Int32, Int32) -> @run_publication.CapturedResultSnapshot raise NodeHostFailure
 
@@ -2224,9 +2224,9 @@ pub fn strategy_host_output_snapshot_cancel(@run_publication_host.PublicationOut
 
 pub fn strategy_host_output_snapshot_finish(@run_publication_host.PublicationOutputSnapshotPreparation) -> @run_publication.CapturedResultSnapshot raise NodeHostFailure
 
-pub fn strategy_host_program_definition_cid(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> String
+pub fn strategy_host_program_definition_cid(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> String
 
-pub fn strategy_host_publication_inventory(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @run_publication.CheckedPublicationInventory raise NodeHostFailure
+pub fn strategy_host_publication_inventory(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @run_publication.CheckedPublicationInventory raise NodeHostFailure
 
 pub fn strategy_host_publication_inventory_count(@run_publication.CheckedPublicationInventory) -> Int32
 
@@ -2288,45 +2288,45 @@ pub fn strategy_host_registration(@physical_host_dispatch.PreparedTaskDispatch) 
 
 pub fn strategy_host_registration_selection_key(@connector_sdk.CapabilityRegistration) -> String
 
-pub fn strategy_host_releasable_managed_producers(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> StrategyHostReleasableProducerIds
+pub fn strategy_host_releasable_managed_producers(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> StrategyHostReleasableProducerIds
 
-pub fn strategy_host_require_activation(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Unit
+pub fn strategy_host_require_activation(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Unit
 
 pub fn strategy_host_resident(@physical_host_dispatch.PreparedTaskDispatch) -> Bool
 
-pub fn strategy_host_resident_inputs(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> FixedArray[FixedArray[Int64]] raise NodeHostFailure
+pub fn strategy_host_resident_inputs(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> FixedArray[FixedArray[Int64]] raise NodeHostFailure
 
 pub fn strategy_host_resource_binding(@physical_host_dispatch.PreparedTaskDispatch) -> @connector_sdk.ResourceBinding?
 
-pub fn strategy_host_result_definitions(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[String] raise NodeHostFailure
+pub fn strategy_host_result_definitions(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[String] raise NodeHostFailure
 
-pub fn strategy_host_result_names(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[String]
+pub fn strategy_host_result_names(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[String]
 
-pub fn strategy_host_result_output_export_begin(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> StrategyHostOutputExport raise NodeHostFailure
+pub fn strategy_host_result_output_export_begin(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> StrategyHostOutputExport raise NodeHostFailure
 
-pub fn strategy_host_result_output_export_begin_converted(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, @execution_relation.CompletedOutput?) -> StrategyHostOutputExport raise NodeHostFailure
+pub fn strategy_host_result_output_export_begin_converted(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, @execution_relation.CompletedOutput?) -> StrategyHostOutputExport raise NodeHostFailure
 
-pub fn strategy_host_result_tasks(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[Int32]
+pub fn strategy_host_result_tasks(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[Int32]
 
 pub fn strategy_host_result_transformation_advance(StrategyHostResultTransformation, Int32) -> Bool raise NodeHostFailure
 
-pub fn strategy_host_result_transformation_begin(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, @execution_relation.CompletedOutput?, @run_publication_host.ClientResultTransformation?) -> StrategyHostResultTransformation raise NodeHostFailure
+pub fn strategy_host_result_transformation_begin(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, @execution_relation.CompletedOutput?, @run_publication_host.ClientResultTransformation?) -> StrategyHostResultTransformation raise NodeHostFailure
 
 pub fn strategy_host_result_transformation_cancel(StrategyHostResultTransformation) -> Unit
 
 pub fn strategy_host_result_transformation_finish(StrategyHostResultTransformation) -> StrategyHostOutputExport raise NodeHostFailure
 
-pub fn strategy_host_run(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @physical_strategy_host.CapturedDAG
+pub fn strategy_host_run(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> @physical_strategy_host.CapturedDAG
 
-pub fn strategy_host_select_managed_registration(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, @connector_sdk.CapabilityRegistration) -> Bool
+pub fn strategy_host_select_managed_registration(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, @connector_sdk.CapabilityRegistration) -> Bool
 
-pub fn strategy_host_stop(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Unit
+pub fn strategy_host_stop(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Unit
 
 pub fn strategy_host_task(@physical_host_dispatch.PreparedTaskDispatch) -> Int32
 
-pub fn strategy_host_task_capacity(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> FixedArray[Int64] raise NodeHostFailure
+pub fn strategy_host_task_capacity(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> FixedArray[Int64] raise NodeHostFailure
 
-pub fn strategy_host_task_completed(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> Bool
+pub fn strategy_host_task_completed(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> Bool
 
 pub fn strategy_host_task_run_outcome(Bool, Bool) -> Int32
 
@@ -2334,17 +2334,17 @@ pub fn strategy_host_task_site_operation_settled(@physical_strategy_host.HostTas
 
 pub fn strategy_host_task_success_action(@physical_strategy_host.HostTaskSuccessProgress) -> Int32
 
-pub fn strategy_host_transfer_abort(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.ManagedTransfer, Bool) -> Unit raise NodeHostFailure
+pub fn strategy_host_transfer_abort(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.ManagedTransfer, Bool) -> Unit raise NodeHostFailure
 
-pub fn strategy_host_transfer_begin(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int64, Int64, Int64) -> @physical_strategy_host.ManagedTransfer raise NodeHostFailure
+pub fn strategy_host_transfer_begin(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int64, Int64, Int64) -> @physical_strategy_host.ManagedTransfer raise NodeHostFailure
 
-pub fn strategy_host_transfer_charge(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.ManagedTransfer, Int64) -> Unit raise NodeHostFailure
+pub fn strategy_host_transfer_charge(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.ManagedTransfer, Int64) -> Unit raise NodeHostFailure
 
 pub fn strategy_host_transfer_cleanup_action(@physical_strategy_host.ManagedTransferProgress) -> Int32 raise NodeHostFailure
 
 pub fn strategy_host_transfer_commit_action(@physical_strategy_host.ManagedTransferProgress) -> Int32 raise NodeHostFailure
 
-pub fn strategy_host_transfer_complete(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.ManagedTransfer, Int64) -> @physical_strategy_host.ManagedTransferReceipt raise NodeHostFailure
+pub fn strategy_host_transfer_complete(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.ManagedTransfer, Int64) -> @physical_strategy_host.ManagedTransferReceipt raise NodeHostFailure
 
 pub fn strategy_host_transfer_pending(@physical_strategy_host.ManagedTransfer) -> Bool
 
@@ -2352,11 +2352,11 @@ pub fn strategy_host_transfer_receipt(@physical_strategy_host.ManagedTransferRec
 
 pub fn strategy_host_transfer_receipt_matches(@physical_strategy_host.ManagedTransferReceipt, @physical_strategy_host.ManagedTransfer, Int32, Int64, Int64) -> Bool
 
-pub fn strategy_host_transfer_release(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.ManagedTransferReceipt) -> Bool raise NodeHostFailure
+pub fn strategy_host_transfer_release(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.ManagedTransferReceipt) -> Bool raise NodeHostFailure
 
-pub fn strategy_host_transfer_settle(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.ManagedTransfer, Bool) -> Unit raise NodeHostFailure
+pub fn strategy_host_transfer_settle(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.ManagedTransfer, Bool) -> Unit raise NodeHostFailure
 
-pub fn strategy_host_usage(@connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[Int64]
+pub fn strategy_host_usage(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> FixedArray[Int64]
 
 pub fn strategy_issue_delivery_attempt(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
@@ -3460,7 +3460,7 @@ pub fn workers_finite_ledger(@physical_resources.LedgerLimits) -> @physical_reso
 
 pub fn workers_finite_manifests(String, String) -> @run_publication_host.ClientCompilationManifests raise WorkersFiniteFailure
 
-pub fn workers_finite_open(@run_publication_host.PreparedClientProgram, WorkersFiniteCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @execution_relation.RegisteredRelationContracts, @lowering_relation.SequenceLimits, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @connector_sdk.FixedComputeCapacity, @physical_resources.Ledger, @physical_strategy_host.SearchLimits, Int64, Int32, Int32, @execution_relation.FragmentContract?, @execution_relation.RegisteredOrderedContract?, @execution_relation.SequenceFragmentLimits?) -> @connectors_workers.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise WorkersFiniteFailure
+pub fn workers_finite_open(@run_publication_host.PreparedClientProgram, WorkersFiniteCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @execution_relation.RegisteredRelationContracts, @lowering_relation.SequenceLimits, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @connector_sdk.FixedComputeCapacity, @physical_resources.Ledger, @physical_strategy_host.SearchLimits, Int64, Int32, Int32, @execution_relation.FragmentContract?, @execution_relation.RegisteredOrderedContract?, @execution_relation.SequenceFragmentLimits?) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise WorkersFiniteFailure
 
 pub fn workers_finite_open_owned_run(WorkersFiniteRunOwner, WorkersFiniteJsValue, WorkersFiniteJsValue, WorkersFiniteJsValue, () -> String, () -> WorkersFiniteJsValue) -> WorkersFiniteJsValue
 

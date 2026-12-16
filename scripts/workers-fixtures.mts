@@ -68,13 +68,14 @@ for (const entry of imports) {
 }
 if (imports.length !== aliases.size) throw new Error('Unresolved fixture import');
 const extra = [
-  ['actql/actql/connectors_workers','builtin'],
+  ['actql/actql/connectors_builtin','builtin'],
   ['actql/actql/physical_host_dispatch','host_driver'],
   ['actql/actql/connector_sdk','connector'],
   ['actql/actql/run_publication','publication'],
   ['actql/actql/run_publication_js','publication_js'],
   ['actql/actql/run_publication_host','publication_host'],
   ['actql/actql/client_local_preparation','local_preparation'],
+  ['actql/actql/client_local_host','client'],
   ['actql/actql/client_source_publication','source_publication'],
   ['actql/actql/carrier_contract','carrier'],
   ['actql/actql/publication_payload','payload'],

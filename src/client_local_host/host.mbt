@@ -711,90 +711,48 @@ fn bind_client_local_configuration(
   let offer_work = @resources.ledger_admission_limits(
       @strategy.captured_dag_ledger(run),
     ).planning_work
-  let driver = @host_driver.open_dispatch_driver(run)
-  let binding = match captured_effect {
-    None => @local_driver.bind_local_dispatch_plan(driver, original.dispatch)
-    Some(value) =>
-      @local_driver.bind_local_effect_dispatch_plan(
-        driver,
-        original.dispatch,
-        value,
-      )
-  }
-  let installed = match binding {
-    Ok(value) => value
-    Err(_) => return reject_client_local_run(run)
-  }
-  let modules = match
-    @builtin.assemble_configured_compute_modules(
-      driver,
-      registry,
-      1,
-      _ => @strategy.RunIssue::ForeignCandidate,
-      with_local=Some(
-        (
-          installed, client_local_dispatch_run_issue, client_local_estimate_run_issue,
-        ),
+  // Managed-only Effect setups do not reserve search for the row-file path.
+  let search = if first_compute == 1 ||
+    first_compute == 2 ||
+    (first_compute == 0 && !@strategy.graph_program_has_effects(graph)) {
+    let defaults = client_local_adaptive_search_limits()
+    let limits = if first_compute == 2 {
+      { ..defaults, max_revisions: 100, }
+    } else {
+      defaults
+    }
+    Some({
+      fractions: Array::make(
+        @strategy.graph_task_count(graph) - first_compute,
+        Some(1000),
       ),
-    ) {
-    Ok(value) => value
-    Err(_) => return reject_client_local_run(run)
+      limits,
+    })
+  } else {
+    None
   }
   match
-    @local_driver.install_local_task_rates(
-      installed, fixed_ms, per_row_ms, per_wire_byte_ms, per_pair_ms, 100, offer_work,
-    ) {
-    Ok(_) => ()
-    Err(_) => return reject_client_local_run(run)
-  }
-  match
-    @builtin.open_configured_compute_host(
-      modules,
+    bind_local_compute_host(
+      run,
+      original.dispatch,
       registry,
       capacity,
       capacity_plan.dispatch_entries,
       capacity_plan.dispatch_name_bytes,
-      1,
+      {
+        fixed_ms,
+        per_row_ms,
+        per_wire_byte_ms,
+        per_pair_ms,
+        schedule_work: 100,
+        offer_work,
+      },
+      search,
+      client_local_dispatch_run_issue,
+      client_local_estimate_run_issue,
+      captured_effect~,
     ) {
-    Ok(value) => {
-      if first_compute == 1 ||
-        first_compute == 2 ||
-        (first_compute == 0 && !@strategy.graph_program_has_effects(graph)) {
-        // Plain query dispatch can use its legacy row-file fallback. Two
-        // independent captures retain unknown root estimates until that
-        // fallback is actually requested; their managed candidate uses both
-        // original ready inputs without preselecting future materialization.
-        // A typed
-        // Source-free Effect entry keeps its existing managed-only setup;
-        // installing an unused fallback would claim this same Run's search.
-        // Managed preparation selects its actual candidate without refreshing
-        // this policy; the legacy next-task boundary performs the search.
-        let fractions = Array::make(
-          @strategy.graph_task_count(graph) - first_compute,
-          Some(1000),
-        )
-        let defaults = client_local_adaptive_search_limits()
-        let limits = if first_compute == 2 {
-          { ..defaults, max_revisions: 100, }
-        } else {
-          defaults
-        }
-        match
-          @host_driver.configure_compute_host_estimates(
-            @builtin.configured_host_runtime(value),
-            fractions,
-            limits,
-            // This closed Local estimator charges its exact ready-input
-            // scan and offer slots directly to the same Ledger. Other
-            // configured implementations keep their own estimate contract.
-            0,
-          ) {
-          Ok(_) => ()
-          Err(_) => return reject_client_local_run(run)
-        }
-      }
-      Some(value)
-    }
+    Ok(value) => Some(value)
     Err(_) => reject_client_local_run(run)
   }
 }

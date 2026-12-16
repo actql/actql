@@ -14,7 +14,7 @@ else if (!existsSync(authorizationPath) || readFileSync(authorizationPath, 'utf8
   throw new Error('Stale Workers authorization bridge');
 }
 checkNodeAssembly(root, process.argv.includes('--write'), {
-  names:['local'], assembly:'connectors_workers', bridge:'connectors_workers_bridge',
+  names:['local'], assembly:'connectors_builtin', bridge:'connectors_workers_bridge', reuseComputeAssembly:true,
   adapter:'connectors-workers', loading:'static', nativeRemoteStandard:false, credentialHttp:false,
 });
 console.log('Local-only Workers Compute composition verified.');

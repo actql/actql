@@ -21,7 +21,7 @@ import type {UncheckedComputeManifest, ComputeTypeReference} from './connector-c
 type NodeAssemblyOptions = {buildInputs?: ReturnType<typeof resolveConnectorBuildInputs>;
   names?: readonly string[]; assembly?: string; bridge?: string; adapter?: string;
   loading?: string; nativeRemoteStandard?: boolean; selectedFamilies?: boolean; installations?: boolean;
-  credentialHttp?: boolean};
+  credentialHttp?: boolean; reuseComputeAssembly?: boolean};
 type NodeEntry = {name: string; module: string; symbol: string; compute: UncheckedComputeManifest};
 type UncheckedDependencies = {imports: {path?: unknown; alias?: unknown}[]};
 
@@ -116,8 +116,8 @@ const outputs = [output, ...portableSources.map(entry => entry.output),
   ...declaredReads.map(entry => entry.output),
   ...(strategyTypesOutput === undefined ? [] : [strategyTypesOutput]),
   ...(withInstallations ? [installationOutput, installationTypesOutput] : []),
-  join(sourceRoot, assembly, 'moon.pkg'),
-  join(sourceRoot, assembly, 'compute.generated.mbt'),
+  ...(options.reuseComputeAssembly ? [] : [join(sourceRoot, assembly, 'moon.pkg'),
+    join(sourceRoot, assembly, 'compute.generated.mbt')]),
   join(sourceRoot, bridgePackage, 'bridge.generated.mbt'),
   join(sourceRoot, bridgePackage, 'moon.pkg')].map(path => resolve(path));
 // Check the complete write set before the Compute generator can write anything.
@@ -603,7 +603,9 @@ const portableSourceOutputs = portableSources.map(({name, output}) => {
   `;
   return [output, execFileSync(formatter, ['-'], {input: generated, encoding: 'utf8'})];
 });
-checkComputeAssembly(root, write, {selection, directory:assembly, buildInputs});
+if (!options.reuseComputeAssembly) {
+  checkComputeAssembly(root, write, {selection, directory:assembly, buildInputs});
+}
 for (const [path, text] of [[output, source], ...portableSourceOutputs,
   ...(strategyTypesOutput === undefined ? [] : [[strategyTypesOutput, strategyTypes!]]),
   ...(installationSource === undefined ? [] : [[installationOutput, installationSource],

@@ -410,60 +410,38 @@ pub fn workers_finite_open(
     @strategy.stop_captured_dag(run)
     @strategy.refresh_captured_retention(run)
   }
-  let driver = @host_driver.open_dispatch_driver(run)
-  let local_module = match
-    @binding15.bind_local_dispatch_plan(driver, dispatch) {
-    Ok(value) => value
-    Err(issue) => raise Local(issue)
-  }
-  let modules = match
-    @builtin.assemble_configured_compute_modules(
-      driver,
+  match
+    @client.bind_local_compute_host(
+      run,
+      dispatch,
       registry,
-      1,
-      _ => @strategy.RunIssue::ForeignCandidate,
-      with_local=Some(
-        (
-          local_module,
-          issue => {
-            @strategy.RunIssue::Implementation(
-              WorkersFiniteFailure::Local(issue),
-            )
-          },
-          issue => {
-            @strategy.RunIssue::Implementation(
-              WorkersFiniteFailure::Estimate(issue),
-            )
-          },
-        ),
-      ),
+      capacity,
+      max_entries,
+      max_work,
+      {
+        fixed_ms: milliseconds,
+        per_row_ms: 0L,
+        per_wire_byte_ms: 0L,
+        per_pair_ms: 0L,
+        schedule_work: max_work,
+        offer_work: max_work,
+      },
+      Some({ fractions: Array::make(task_count, Some(1000)), limits: search, }),
+      issue => {
+        @strategy.RunIssue::Implementation(WorkersFiniteFailure::Local(issue))
+      },
+      issue => {
+        @strategy.RunIssue::Implementation(
+          WorkersFiniteFailure::Estimate(issue),
+        )
+      },
     ) {
-    Ok(value) => value
-    Err(_) => raise InvalidInstallation
-  }
-  match
-    @binding15.install_local_task_rates(
-      local_module, milliseconds, 0L, 0L, 0L, max_work, max_work,
-    ) {
-    Ok(_) => ()
-    Err(issue) => raise Estimate(issue)
-  }
-  let host = match
-    @builtin.open_configured_compute_host(
-      modules, registry, capacity, max_entries, max_work, 1,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise Host(issue)
-  }
-  match
-    @host_driver.configure_compute_host_estimates(
-      @builtin.configured_host_runtime(host),
-      Array::make(task_count, Some(1000)),
-      search,
-      0,
-    ) {
-    Ok(_) => host
-    Err(Search(issue)) => raise Search(issue)
-    Err(issue) => raise Planning(issue)
+    Ok(host) => host
+    Err(Dispatch(issue)) => raise Local(issue)
+    Err(Estimate(issue)) => raise Estimate(issue)
+    Err(Assembly(_)) => raise InvalidInstallation
+    Err(Host(issue)) => raise Host(issue)
+    Err(Planning(Search(issue))) => raise Search(issue)
+    Err(Planning(issue)) => raise Planning(issue)
   }
 }

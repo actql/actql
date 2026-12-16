@@ -259,6 +259,8 @@ pub fn bind_installed_source_read_effect_program(ClientInstalledSourceRead, @run
 
 pub fn bind_installed_source_read_program(ClientInstalledSourceRead, @run_publication_host.PreparedClientProgram) -> Result[Unit, ClientInstalledSourceReadIssue]
 
+pub fn bind_local_compute_host(@physical_strategy_host.CapturedDAG, @driver.LocalDispatchPreparation, @connector_sdk.CapabilityRegistry, @connector_sdk.FixedComputeCapacity, Int32, Int32, LocalComputeRates, LocalComputeSearch?, (@driver.LocalDispatchIssue) -> @physical_strategy_host.RunIssue, (@driver.LocalEstimateIssue) -> @physical_strategy_host.RunIssue, captured_effect? : @physical_strategy_host.CapturedEffectRunDAG?) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], LocalComputeHostIssue]
+
 pub fn bind_program_model_publication_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG, @run_publication.RunEvidenceValue, @run_publication.PublicationContract, Array[String], String, whole_sources? : ClientWholeModelPublicationSources?) -> Result[Unit, ClientClosedValuesPreparationIssue]
 
 pub fn[I] bind_request_computation_policy_subject(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, Int32, String?) -> Unit raise ClientRequestTerminalIssue
@@ -3075,6 +3077,28 @@ pub(all) struct InstalledUpdateTextWireExtents {
   request : InstalledUpdateTextWireExtent
   request_cid_preimage : InstalledUpdateTextWireExtent
   recovery : InstalledUpdateTextWireExtent
+}
+
+pub(all) enum LocalComputeHostIssue {
+  Dispatch(@driver.LocalDispatchIssue)
+  Estimate(@driver.LocalEstimateIssue)
+  Assembly(@physical_strategy_host.RunIssue)
+  Host(@physical_host_dispatch.ComputeHostIssue[@physical_strategy_host.RunIssue])
+  Planning(@physical_host_dispatch.AdaptiveEstimateIssue[@physical_strategy_host.RunIssue])
+}
+
+pub(all) struct LocalComputeRates {
+  fixed_ms : Int64
+  per_row_ms : Int64
+  per_wire_byte_ms : Int64
+  per_pair_ms : Int64
+  schedule_work : Int32
+  offer_work : Int32
+}
+
+pub(all) struct LocalComputeSearch {
+  fractions : Array[Int32?]
+  limits : @physical_strategy_host.SearchLimits
 }
 
 type LocalEffectTaskExecution

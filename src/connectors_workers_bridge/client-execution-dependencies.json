@@ -4,6 +4,7 @@
     {"path": "actql/actql/pipeline_check_context", "alias": "context"},
     {"path": "actql/actql/lowering_relation", "alias": "lower"},
     {"path": "actql/actql/canonical_json", "alias": "identity"},
-    {"path": "actql/actql/source_value", "alias": "source"}
+    {"path": "actql/actql/source_value", "alias": "source"},
+    {"path": "actql/actql/client_local_host", "alias": "client"}
   ]
 }
