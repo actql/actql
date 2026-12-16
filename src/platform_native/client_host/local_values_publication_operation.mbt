@@ -71,7 +71,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
     )
     is Ok(@arena.ReadEntered) &&
     original.host.observe_domain_retained_execution_scope(execution)
-    is Ok(@bootstrap.BackedReadUnentered) else {
+    is Ok(@resources.RetainedReadUnentered) else {
     self.retain(OriginalOperation(None, StoreOperationUnavailable)) |> ignore
     return Err(@native_publication.CommitFenceUnavailable)
   }

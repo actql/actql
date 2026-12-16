@@ -238,8 +238,8 @@ let static_plan_quote_control_bytes : Int64 = @execution.preparation_representat
 // pinned growth owner12+3N; largest record is geometry8R11W. Co-counting
 // eight references and fifteen words also covers the named sort controls.
 let static_plan_quote_raw : Int64 = Int64::max(
-  @bootstrap.managed_reference_array_placement(12L + 3L * 7L),
-  @bootstrap.managed_record_placement(8L, 15L),
+  @resources.managed_reference_array_placement(12L + 3L * 7L),
+  @resources.managed_record_placement(8L, 15L),
 )
 
 ///|

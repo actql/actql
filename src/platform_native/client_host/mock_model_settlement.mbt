@@ -69,7 +69,7 @@ pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
-  let block = @bootstrap.managed_reference_array_placement(9L)
+  let block = @resources.managed_reference_array_placement(9L)
   self.advancing = true
   defer {
     self.advancing = false
@@ -539,7 +539,7 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
     key_extent +
     additional_retained
   let mut workspace = 0L
-  let mut contiguous = @bootstrap.managed_reference_array_placement(
+  let mut contiguous = @resources.managed_reference_array_placement(
     12L + 3L * n,
   )
   for index in 0..<count {
@@ -584,7 +584,7 @@ fn native_private_store_layout_block(envelope_bytes : Int32) -> Int64? {
   while capacity < bytes * 2L {
     capacity *= 2L
   }
-  @bootstrap.managed_text_reference_placement(
+  @resources.managed_text_reference_placement(
     capacity,
     reference_slots=capacity + 1L,
   )

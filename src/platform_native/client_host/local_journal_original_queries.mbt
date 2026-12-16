@@ -521,7 +521,7 @@ fn NativeLocalJournalReadQueries::fund_journal_guards(
   .prepare_metadata_construction(
     0L,
     execution,
-    @bootstrap.managed_byte_buffer_placement(512L),
+    @resources.managed_byte_buffer_placement(512L),
   )
   .map_err(_ => PhysicalSqlite(@sqlite.Busy))
 }

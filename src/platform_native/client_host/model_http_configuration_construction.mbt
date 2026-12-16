@@ -14,7 +14,7 @@ fn fund_native_model_http_configuration(
   // Each allocation contains a subset of the phase's backing. Reference
   // and scalar slots can share a record, while String and Bytes own their
   // backing separately. The inventories above include builder growth.
-  let raw = match @bootstrap.managed_allocator_geometry() {
+  let raw = match @resources.managed_allocator_geometry() {
     None => 0L
     Some((header, unit, terminator, array_header, pointer)) => {
       if header <= 0L ||

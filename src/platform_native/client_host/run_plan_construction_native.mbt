@@ -48,15 +48,15 @@ fn native_static_plan_variable_raw(
   while capacity < builder_units {
     capacity *= 2L
   }
-  @bootstrap.managed_text_reference_placement(
+  @resources.managed_text_reference_placement(
     Int64::max(units, capacity),
     reference_slots=Int64::max(references, buckets),
   ).map(text_and_references => {
     Int64::max(
       text_and_references,
       Int64::max(
-        @bootstrap.managed_byte_buffer_placement(wire),
-        @bootstrap.managed_fixed_value_array_placement(scalar_items, 4L),
+        @resources.managed_byte_buffer_placement(wire),
+        @resources.managed_fixed_value_array_placement(scalar_items, 4L),
       ),
     )
   })

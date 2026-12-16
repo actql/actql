@@ -2,7 +2,7 @@
 package "actql/actql/platform_native/relation_file_work_tests"
 
 import {
-  "actql/actql/platform_native/host_bootstrap",
+  "actql/actql/physical_resources",
 }
 
 // Values
@@ -12,6 +12,6 @@ import {
 // Types and methods
 
 // Type aliases
-pub using @host_bootstrap {type NativeBackedReadScope as OriginalReadScope}
+pub using @physical_resources {type RetainedReadScope as OriginalReadScope}
 
 // Traits

@@ -76,7 +76,7 @@ test "same original Native Read checks its fixed room before resize and construc
   let before = host
     .observe_domain_inventory(domain)
     .unwrap_or_else(() => abort("Native Read stage: observe-before"))
-  let (header, _, _, _, _) = @bootstrap.native_managed_value_layout()
+  let (header, _, _, _, _) = @resources.managed_allocator_geometry().unwrap()
   host
   .prepare_domain_original_read_construction(
     read,

@@ -32,7 +32,7 @@ fn native_cold_plan_preflight(
     reserve(
       0L,
       cost,
-      @bootstrap.managed_record_placement(
+      @resources.managed_record_placement(
         control.reference_slots,
         control.scalar_words,
       ),
@@ -209,7 +209,7 @@ let native_cold_validation_control_bytes : Int64 = @execution.preparation_repres
 ).unwrap()
 
 ///|
-let native_cold_validation_control_raw : Int64 = @bootstrap.managed_record_placement(
+let native_cold_validation_control_raw : Int64 = @resources.managed_record_placement(
   4L, 1L,
 )
 
@@ -308,7 +308,7 @@ fn native_cold_plan_binding_working(
     reserve(
       0L,
       control_cost,
-      @bootstrap.managed_record_placement(
+      @resources.managed_record_placement(
         references.to_int64(),
         words.to_int64(),
       ),

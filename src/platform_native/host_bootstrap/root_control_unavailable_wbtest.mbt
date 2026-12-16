@@ -11,7 +11,8 @@ test "ordinary Native provider refuses enclosing control before any claim" {
   let usage = host.usage()
   assert_eq(
     host.prepare_root_control(original, scope, {
-      maximum_managed_request: managed_value_layout_ffi(0) + 33L,
+      maximum_managed_request: @resources.managed_byte_buffer_placement(0L) +
+      33L,
       allocation_requests: 1L,
     }),
     Err(Unavailable),

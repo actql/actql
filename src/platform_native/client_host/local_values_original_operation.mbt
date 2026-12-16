@@ -117,7 +117,7 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
     if !same_flight ||
       !(original.active_phase is Some(@arena.HostRead)) ||
       !(original.host.observe_domain_retained_execution_scope(execution)
-      is Ok(@bootstrap.BackedReadUnentered)) {
+      is Ok(@resources.RetainedReadUnentered)) {
       return Err(
         self.retain(OriginalOperation(None, StoreOperationUnavailable)),
       )
@@ -324,7 +324,7 @@ fn NativeLocalValuesOriginalAccess::require_execution_scope(
       )
   }
   match original.host.observe_domain_retained_execution_scope(execution) {
-    Ok(@bootstrap.BackedReadEntered) => Ok(())
+    Ok(@resources.RetainedReadEntered) => Ok(())
     Ok(_) =>
       Err(self.retain(OriginalOperation(None, StoreOperationUnavailable)))
     Err(issue) =>
@@ -454,7 +454,7 @@ pub fn NativeLocalHostConnection::open_original_values_work(
   }
   if !physical_equal(self, host) ||
     !(original.host.observe_domain_retained_execution_scope(execution)
-    is Ok(@bootstrap.BackedReadEntered)) {
+    is Ok(@resources.RetainedReadEntered)) {
     return Err(
       local_values_work_failure(
         OriginalOperation(None, StoreOperationForeignOriginal),
@@ -535,7 +535,7 @@ fn NativeLocalValuesOriginalAccess::cleanup_entered(
     Err(_) =>
       original.host.observe_domain_retained_execution_cleanup_scope(execution)
   }
-  entered is Ok(@bootstrap.BackedReadEntered)
+  entered is Ok(@resources.RetainedReadEntered)
 }
 
 ///|

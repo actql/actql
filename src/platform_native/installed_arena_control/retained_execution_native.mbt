@@ -581,10 +581,7 @@ pub fn InstalledArenaHost::close_domain_retained_execution(
 pub fn InstalledArenaHost::observe_domain_retained_execution_scope(
   self : InstalledArenaHost,
   record : InstalledArenaRetainedExecution,
-) -> Result[
-  @bootstrap.NativeBackedReadScope,
-  InstalledArenaRetainedExecutionIssue,
-] {
+) -> Result[@resources.RetainedReadScope, InstalledArenaRetainedExecutionIssue] {
   match self.require_domain_retained_execution_current(record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -599,7 +596,7 @@ pub fn InstalledArenaHost::observe_domain_retained_execution_scope(
     Err(issue) => return Err(Domain(issue))
     Ok(value) => value
   }
-  if record.active != (scope == @bootstrap.BackedReadEntered) {
+  if record.active != (scope == @resources.RetainedReadEntered) {
     return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending)))
   }
   Ok(scope)
@@ -612,10 +609,7 @@ pub fn InstalledArenaHost::observe_domain_retained_execution_scope(
 pub fn InstalledArenaHost::observe_domain_retained_execution_cleanup_scope(
   self : InstalledArenaHost,
   record : InstalledArenaRetainedExecution,
-) -> Result[
-  @bootstrap.NativeBackedReadScope,
-  InstalledArenaRetainedExecutionIssue,
-] {
+) -> Result[@resources.RetainedReadScope, InstalledArenaRetainedExecutionIssue] {
   match self.original_retained_execution(record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -636,7 +630,7 @@ pub fn InstalledArenaHost::observe_domain_retained_execution_cleanup_scope(
     Err(issue) => return Err(Domain(issue))
     Ok(value) => value
   }
-  if record.active != (scope == @bootstrap.BackedReadEntered) {
+  if record.active != (scope == @resources.RetainedReadEntered) {
     return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending)))
   }
   Ok(scope)

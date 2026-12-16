@@ -11,13 +11,13 @@ import {
 }
 
 // Values
-pub fn acquire_installed_arena_fd_reply(InstalledArenaHost, Int) -> InstalledArenaReply
+pub fn acquire_installed_arena_fd_reply(InstalledArenaHost, Int32) -> InstalledArenaReply
 
 pub fn acquire_installed_arena_reply(InstalledArenaHost) -> InstalledArenaReply
 
 pub fn begin_installed_sqlite_read_reply(InstalledArenaHost, InstalledArenaSqliteDatabase) -> InstalledArenaSqliteDatabaseReply
 
-pub fn bind_installed_arena_live_channel_child_reply(InstalledArenaHost, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain], Int) -> InstalledArenaLiveChannelReply
+pub fn bind_installed_arena_live_channel_child_reply(InstalledArenaHost, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain], Int32) -> InstalledArenaLiveChannelReply
 
 pub fn bind_installed_arena_live_channel_reply(InstalledArenaHost, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain], Int64, Int64, Int64) -> InstalledArenaLiveChannelReply
 
@@ -95,7 +95,7 @@ pub fn initialize_installed_sqlite_database_reply(InstalledArenaHost, InstalledA
 
 pub fn insert_installed_sqlite_database_reply(InstalledArenaHost, InstalledArenaSqliteDatabase, String, String, Bytes) -> InstalledArenaSqliteDatabaseReply
 
-pub fn installed_arena_capacity_scalar(InstalledArenaHost, Int) -> Int64
+pub fn installed_arena_capacity_scalar(InstalledArenaHost, Int32) -> Int64
 
 pub fn installed_arena_worker_selection_reply(InstalledArenaHost) -> InstalledArenaWorkerSelectionReply
 
@@ -109,7 +109,7 @@ pub fn leave_installed_arena_domain_reply(InstalledArenaHost, InstalledArenaDoma
 
 pub fn leave_installed_arena_original_read_reply(InstalledArenaHost, InstalledArenaOriginalRead) -> InstalledArenaOriginalReadReply
 
-pub fn load_installed_arena_read_crypto_reply(InstalledArenaHost, InstalledArenaLocalHostResources, InstalledArenaOriginalRead, InstalledArenaCryptoComponent, String, Int64, Int) -> InstalledArenaReadCryptoReply
+pub fn load_installed_arena_read_crypto_reply(InstalledArenaHost, InstalledArenaLocalHostResources, InstalledArenaOriginalRead, InstalledArenaCryptoComponent, String, Int64, Int32) -> InstalledArenaReadCryptoReply
 
 pub fn observe_installed_sqlite_capacity_reply(InstalledArenaHost, InstalledArenaSqliteDatabase, String) -> InstalledArenaSqliteDatabaseReply
 
@@ -123,29 +123,29 @@ pub fn observe_installed_sqlite_transaction_state_reply(InstalledArenaHost, Inst
 
 pub fn open_installed_arena_read_crypto_library_reply(InstalledArenaHost, InstalledArenaLocalHostResources, InstalledArenaOriginalRead, InstalledArenaCryptoComponent) -> InstalledArenaReadCryptoReply
 
-pub fn operate_installed_arena_channel_ledger_reply(InstalledArenaHost, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain], @physical_resources.ImportedChildLedger, Int, Int64, Int64) -> InstalledArenaChannelLedgerReply
+pub fn operate_installed_arena_channel_ledger_reply(InstalledArenaHost, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain], @physical_resources.ImportedChildLedger, Int32, Int64, Int64) -> InstalledArenaChannelLedgerReply
 
-pub fn operate_installed_arena_live_channel_reply(InstalledArenaHost, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain], Int) -> InstalledArenaLiveChannelReply
+pub fn operate_installed_arena_live_channel_reply(InstalledArenaHost, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain], Int32) -> InstalledArenaLiveChannelReply
 
-pub fn operate_installed_arena_process_reply(InstalledArenaHost, InstalledArenaDomain, InstalledArenaProcess, Int) -> InstalledArenaProcessReply
+pub fn operate_installed_arena_process_reply(InstalledArenaHost, InstalledArenaDomain, InstalledArenaProcess, Int32) -> InstalledArenaProcessReply
 
-pub fn operate_installed_local_host_resources_reply(InstalledArenaHost, InstalledArenaLocalHostResources, Int) -> InstalledArenaLocalHostResourcesReply
+pub fn operate_installed_local_host_resources_reply(InstalledArenaHost, InstalledArenaLocalHostResources, Int32) -> InstalledArenaLocalHostResourcesReply
 
 pub fn prepare_installed_arena_channel_ledger_reply(InstalledArenaHost, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain]) -> InstalledArenaChannelLedgerReply
 
 pub fn prepare_installed_arena_domain_read_reply(InstalledArenaHost, InstalledArenaDomain) -> InstalledArenaDomainReply
 
-pub fn prepare_installed_arena_domain_reply(InstalledArenaHost, InstalledArenaBackingBorrow, Int, Int64, Int, Int, Int, Int64, Int64, Int64) -> InstalledArenaDomainReply
+pub fn prepare_installed_arena_domain_reply(InstalledArenaHost, InstalledArenaBackingBorrow, Int32, Int64, Int32, Int32, Int32, Int64, Int64, Int64) -> InstalledArenaDomainReply
 
-pub fn prepare_installed_arena_from_primitives(String, Bytes, Int64, Int64, Int, Int, Int, Int64, Int64, Int64, Int64) -> Result[InstalledArenaHost, @host_bootstrap.NativeBootstrapIssue]
+pub fn prepare_installed_arena_from_primitives(String, Bytes, Int64, Int64, Int32, Int32, Int32, Int64, Int64, Int64, Int64) -> Result[InstalledArenaHost, @host_bootstrap.NativeBootstrapIssue]
 
 pub fn prepare_installed_arena_host(String, Bytes, Int64, Int64, @physical_resources.LedgerLimits, Int64, journal_shared_wal_bytes? : Int64, physical_port? : @host_bootstrap.CommandBackingPort) -> Result[InstalledArenaHost, @host_bootstrap.NativeBootstrapIssue]
 
-pub fn prepare_installed_arena_initial_domain_reply(InstalledArenaHost, InstalledArenaBackingBorrow, Int, Int, Int, Int, Int64) -> InstalledArenaDomainReply
+pub fn prepare_installed_arena_initial_domain_reply(InstalledArenaHost, InstalledArenaBackingBorrow, Int32, Int32, Int32, Int32, Int64) -> InstalledArenaDomainReply
 
-pub fn prepare_installed_arena_live_channel_before_spawn_reply(InstalledArenaHost, InstalledArenaDomain, Int, Int, Int64) -> InstalledArenaLiveChannelReply
+pub fn prepare_installed_arena_live_channel_before_spawn_reply(InstalledArenaHost, InstalledArenaDomain, Int32, Int32, Int64) -> InstalledArenaLiveChannelReply
 
-pub fn prepare_installed_arena_live_channel_reply(InstalledArenaHost, InstalledArenaDomain, Int, Int, Int, Int64) -> InstalledArenaLiveChannelReply
+pub fn prepare_installed_arena_live_channel_reply(InstalledArenaHost, InstalledArenaDomain, Int32, Int32, Int32, Int64) -> InstalledArenaLiveChannelReply
 
 pub fn prepare_installed_arena_original_read_reply(InstalledArenaHost, InstalledArenaDomain, Int64, Int64, Int64, Int64, Int64) -> InstalledArenaOriginalReadReply
 
@@ -153,13 +153,13 @@ pub fn prepare_installed_arena_process_child_bytes_reply(InstalledArenaHost, Ins
 
 pub fn prepare_installed_arena_process_child_reply(InstalledArenaHost, InstalledArenaDomain, InstalledArenaProcess, String, Array[String], Array[(String, String)]) -> InstalledArenaProcessReply
 
-pub fn prepare_installed_arena_process_reply(InstalledArenaHost, InstalledArenaDomain, String, Int, Int64, Int64, Int64) -> InstalledArenaProcessReply
+pub fn prepare_installed_arena_process_reply(InstalledArenaHost, InstalledArenaDomain, String, Int32, Int64, Int64, Int64) -> InstalledArenaProcessReply
 
 pub fn prepare_installed_arena_read_crypto_reply(InstalledArenaHost, InstalledArenaLocalHostResources, InstalledArenaOriginalRead) -> InstalledArenaReadCryptoReply
 
-pub fn prepare_installed_arena_reply(String, Bytes, Int64, Int64, Int, Int, Int, Int64, Int64, Int64, Int64) -> InstalledArenaReply
+pub fn prepare_installed_arena_reply(String, Bytes, Int64, Int64, Int32, Int32, Int32, Int64, Int64, Int64, Int64) -> InstalledArenaReply
 
-pub fn prepare_installed_arena_sqlite_reply(InstalledArenaHost, InstalledArenaDomain, String, Int64, Int) -> InstalledArenaSqliteReply
+pub fn prepare_installed_arena_sqlite_reply(InstalledArenaHost, InstalledArenaDomain, String, Int64, Int32) -> InstalledArenaSqliteReply
 
 pub fn project_installed_arena_domain_reply(InstalledArenaHost, InstalledArenaDomain) -> InstalledArenaDomainReply
 
@@ -173,7 +173,7 @@ pub fn read_installed_sqlite_lookup_reply(InstalledArenaHost, InstalledArenaSqli
 
 pub fn release_installed_sqlite_capacity_reply(InstalledArenaHost, InstalledArenaSqliteDatabase, String, String, Int64, Int64) -> InstalledArenaSqliteDatabaseReply
 
-pub fn report_installed_arena_live_channel_reply(InstalledArenaHost, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain], Int, Int, Int, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int, Int, Int) -> InstalledArenaLiveChannelReply
+pub fn report_installed_arena_live_channel_reply(InstalledArenaHost, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain], Int32, Int32, Int32, Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int32, Int32, Int32) -> InstalledArenaLiveChannelReply
 
 pub fn reserve_installed_sqlite_bounded_capacity_reply(InstalledArenaHost, InstalledArenaSqliteDatabase, String, String, Int64, Int64, Int64, Int64, Int64) -> InstalledArenaSqliteDatabaseReply
 
@@ -189,7 +189,7 @@ pub fn scan_installed_sqlite_lookup_reply(InstalledArenaHost, InstalledArenaSqli
 
 pub fn start_installed_sqlite_lookup_reply(InstalledArenaHost, InstalledArenaSqliteDatabase) -> InstalledArenaSqliteDatabaseReply
 
-pub fn transaction_installed_sqlite_database_reply(InstalledArenaHost, InstalledArenaSqliteDatabase, Int) -> InstalledArenaSqliteDatabaseReply
+pub fn transaction_installed_sqlite_database_reply(InstalledArenaHost, InstalledArenaSqliteDatabase, Int32) -> InstalledArenaSqliteDatabaseReply
 
 pub fn transfer_installed_arena_domain_reply(InstalledArenaHost, InstalledArenaDomain) -> InstalledArenaDomainReply
 
@@ -202,18 +202,19 @@ type InstalledArenaAllocation
 
 type InstalledArenaBackingBorrow
 
+#derive(Eq)
 pub(all) enum InstalledArenaBackingOperation {
   BorrowBacking
   ObserveBacking
   ReturnBacking
   EnterBackingScope
   LeaveBackingScope
-} derive(Eq)
+}
 
 type InstalledArenaBackingReply
 pub fn InstalledArenaBackingReply::issue_description(Self) -> String
-pub fn InstalledArenaBackingReply::issue_family(Self) -> Int
-pub fn InstalledArenaBackingReply::operation_tag(Self) -> Int
+pub fn InstalledArenaBackingReply::issue_family(Self) -> Int32
+pub fn InstalledArenaBackingReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaBackingReply::original_host(Self) -> InstalledArenaHost?
 pub fn InstalledArenaBackingReply::original_loan(Self) -> InstalledArenaBackingBorrow?
 
@@ -221,9 +222,9 @@ type InstalledArenaBorrow
 
 type InstalledArenaChannelLedgerReply
 pub fn InstalledArenaChannelLedgerReply::issue_description(Self) -> String
-pub fn InstalledArenaChannelLedgerReply::issue_family(Self) -> Int
-pub fn InstalledArenaChannelLedgerReply::limit(Self, Int) -> Int64
-pub fn InstalledArenaChannelLedgerReply::operation_tag(Self) -> Int
+pub fn InstalledArenaChannelLedgerReply::issue_family(Self) -> Int32
+pub fn InstalledArenaChannelLedgerReply::limit(Self, Int32) -> Int64
+pub fn InstalledArenaChannelLedgerReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaChannelLedgerReply::original_channel(Self) -> @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain]
 pub fn InstalledArenaChannelLedgerReply::original_domain(Self) -> InstalledArenaDomain
 pub fn InstalledArenaChannelLedgerReply::original_frame(Self) -> @physical_resources.ImportedChildLedger?
@@ -250,6 +251,7 @@ pub(all) enum InstalledArenaDomainAcquisition {
   PendingDomain(InstalledArenaDomain, @host_bootstrap.NativeBackedExecutionIssue)
 }
 
+#derive(Eq)
 pub(all) enum InstalledArenaDomainOperation {
   PrepareDomain
   ObserveDomain
@@ -264,25 +266,25 @@ pub(all) enum InstalledArenaDomainOperation {
   LeaveDomainRead
   EnterDomainReadCleanup
   CloseDomainRead
-} derive(Eq)
+}
 
 type InstalledArenaDomainReply
 pub fn InstalledArenaDomainReply::issue_description(Self) -> String
-pub fn InstalledArenaDomainReply::issue_family(Self) -> Int
+pub fn InstalledArenaDomainReply::issue_family(Self) -> Int32
 pub fn InstalledArenaDomainReply::material_recipe(Self) -> Bytes
-pub fn InstalledArenaDomainReply::material_scalar(Self, Int) -> Int64
+pub fn InstalledArenaDomainReply::material_scalar(Self, Int32) -> Int64
 pub fn InstalledArenaDomainReply::material_source(Self) -> String
-pub fn InstalledArenaDomainReply::operation_tag(Self) -> Int
+pub fn InstalledArenaDomainReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaDomainReply::original_domain(Self) -> InstalledArenaDomain?
 pub fn InstalledArenaDomainReply::original_host(Self) -> InstalledArenaHost
 
 type InstalledArenaHost
 pub fn InstalledArenaHost::acquire(Self) -> Result[Unit, @host_bootstrap.NativeBootstrapIssue]
-pub fn InstalledArenaHost::acquire_fd(Self, Int) -> Result[Unit, @host_bootstrap.NativeBootstrapIssue]
+pub fn InstalledArenaHost::acquire_fd(Self, Int32) -> Result[Unit, @host_bootstrap.NativeBootstrapIssue]
 pub fn InstalledArenaHost::acquisition_issue(Self) -> @host_bootstrap.NativeBootstrapIssue?
 pub fn InstalledArenaHost::admit_live_channel(Self, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[Self, InstalledArenaDomain]) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::allocate(Self, Int64) -> Result[InstalledArenaAllocation, @host_bootstrap.NativeBootstrapIssue]
-pub fn InstalledArenaHost::bind_live_channel_child(Self, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[Self, InstalledArenaDomain], Int) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
+pub fn InstalledArenaHost::bind_live_channel_child(Self, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[Self, InstalledArenaDomain], Int32) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::bind_live_channel_vm(Self, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[Self, InstalledArenaDomain], Int64, Int64, Int64) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::bind_local_host_resources(Self, InstalledArenaOriginalRead, InstalledArenaSqliteLibrary) -> Result[InstalledArenaLocalHostResources, InstalledArenaLocalHostResourcesIssue]
 pub fn InstalledArenaHost::borrow(Self, InstalledArenaAllocation) -> Result[InstalledArenaBorrow, @host_bootstrap.NativeBootstrapIssue]
@@ -325,8 +327,8 @@ pub fn InstalledArenaHost::enter_local_host_phase(Self, InstalledArenaLocalHostR
 pub fn InstalledArenaHost::finish_domain_retained_execution_failed_entry_cleanup(Self, InstalledArenaRetainedExecution) -> Result[Unit, InstalledArenaRetainedExecutionIssue]
 pub fn InstalledArenaHost::finish_sqlite_lookup(Self, InstalledArenaSqliteLookup) -> InstalledArenaSqliteDatabaseCall[Unit]
 pub fn InstalledArenaHost::grow_domain_original_read_consumer_capacity(Self, InstalledArenaOriginalReadConsumer, Int64, Int64) -> Result[Unit, InstalledArenaOriginalReadIssue]
-pub fn[I] InstalledArenaHost::initialize_preparation(Self, @host_bootstrap.NativeBackedLiveChild[Self, InstalledArenaDomain, I], I, @host_bootstrap.NativeBackedInitializationBudget) -> Result[@physical_resources.BackedInitializationAdmission[I], @host_bootstrap.NativeBackedInitializationIssue]
 pub fn InstalledArenaHost::initial_domain_capacity(Self, InstalledArenaBackingBorrow) -> Result[Int64, @host_bootstrap.NativeBootstrapIssue]
+pub fn[I] InstalledArenaHost::initialize_preparation(Self, @host_bootstrap.NativeBackedLiveChild[Self, InstalledArenaDomain, I], I, @host_bootstrap.NativeBackedInitializationBudget) -> Result[@physical_resources.BackedInitializationAdmission[I], @host_bootstrap.NativeBackedInitializationIssue]
 pub fn InstalledArenaHost::leave_backing_borrow_scope(Self, InstalledArenaBackingBorrow) -> Result[Unit, @host_bootstrap.NativeBootstrapIssue]
 pub fn InstalledArenaHost::leave_domain(Self, InstalledArenaDomain) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::leave_domain_original_read(Self, InstalledArenaOriginalRead) -> Result[Unit, InstalledArenaOriginalReadIssue]
@@ -342,13 +344,13 @@ pub fn InstalledArenaHost::observe_backing_extent_work(Self, InstalledArenaBacki
 pub fn InstalledArenaHost::observe_domain_inventory(Self, InstalledArenaDomain) -> Result[@host_bootstrap.NativeDomainInventory, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::observe_domain_original_read_cleanup(Self, InstalledArenaOriginalRead) -> Result[@host_bootstrap.NativeReadCleanupObservation, InstalledArenaOriginalReadIssue]
 pub fn InstalledArenaHost::observe_domain_retained_execution_cleanup(Self, InstalledArenaRetainedExecution) -> Result[@host_bootstrap.NativeReadCleanupObservation, InstalledArenaRetainedExecutionIssue]
-pub fn InstalledArenaHost::observe_domain_retained_execution_cleanup_scope(Self, InstalledArenaRetainedExecution) -> Result[@host_bootstrap.NativeBackedReadScope, InstalledArenaRetainedExecutionIssue]
-pub fn InstalledArenaHost::observe_domain_retained_execution_scope(Self, InstalledArenaRetainedExecution) -> Result[@host_bootstrap.NativeBackedReadScope, InstalledArenaRetainedExecutionIssue]
+pub fn InstalledArenaHost::observe_domain_retained_execution_cleanup_scope(Self, InstalledArenaRetainedExecution) -> Result[@physical_resources.RetainedReadScope, InstalledArenaRetainedExecutionIssue]
+pub fn InstalledArenaHost::observe_domain_retained_execution_scope(Self, InstalledArenaRetainedExecution) -> Result[@physical_resources.RetainedReadScope, InstalledArenaRetainedExecutionIssue]
 pub fn InstalledArenaHost::observe_local_host_consuming_read_scope(Self, InstalledArenaLocalHostResources, InstalledArenaOriginalRead) -> Result[InstalledArenaLocalHostReadScope, InstalledArenaLocalHostResourcesIssue]
-pub fn[I] InstalledArenaHost::observe_request_read_cleanup_scope(Self, @host_bootstrap.NativeBackedLiveChild[Self, InstalledArenaDomain, I], I) -> Result[@host_bootstrap.NativeBackedReadScope, @host_bootstrap.NativeBackedRequestPreparationIssue]
+pub fn[I] InstalledArenaHost::observe_request_read_cleanup_scope(Self, @host_bootstrap.NativeBackedLiveChild[Self, InstalledArenaDomain, I], I) -> Result[@physical_resources.RetainedReadScope, @host_bootstrap.NativeBackedRequestPreparationIssue]
 pub fn InstalledArenaHost::poll_process_stop(Self, InstalledArenaDomain, InstalledArenaProcess) -> Result[Bool, @host_bootstrap.NativeBackedProcessRegionIssue]
-pub fn InstalledArenaHost::prepare_crypto_component(Self, InstalledArenaDomain, String, Int64, Int) -> Result[InstalledArenaCryptoAcquisition, InstalledArenaCryptoIssue]
-pub fn InstalledArenaHost::prepare_domain(Self, InstalledArenaBackingBorrow, Int, Int64, @physical_resources.LedgerLimits) -> Result[InstalledArenaDomainAcquisition, @host_bootstrap.NativeBackedExecutionIssue]
+pub fn InstalledArenaHost::prepare_crypto_component(Self, InstalledArenaDomain, String, Int64, Int32) -> Result[InstalledArenaCryptoAcquisition, InstalledArenaCryptoIssue]
+pub fn InstalledArenaHost::prepare_domain(Self, InstalledArenaBackingBorrow, Int32, Int64, @physical_resources.LedgerLimits) -> Result[InstalledArenaDomainAcquisition, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::prepare_domain_in_process(Self, InstalledArenaBackingBorrow, Int64, @physical_resources.LedgerLimits) -> Result[InstalledArenaDomainAcquisition, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn[I] InstalledArenaHost::prepare_domain_initialization_child(Self, InstalledArenaDomain, I) -> Result[@host_bootstrap.NativeBackedLiveChildAcquisition[Self, InstalledArenaDomain, I], @host_bootstrap.NativeBackedExecutionIssue]
 pub fn[P] InstalledArenaHost::prepare_domain_nonmodel_prepared_work_backing(Self, InstalledArenaRetainedExecution, @physical_resources.PreparedRunAdmission[P], P, Int64, Int64) -> Result[Unit, InstalledArenaRetainedExecutionIssue]
@@ -362,21 +364,21 @@ pub fn InstalledArenaHost::prepare_domain_read(Self, InstalledArenaDomain, execu
 pub fn[I] InstalledArenaHost::prepare_domain_request_child(Self, InstalledArenaDomain, I) -> Result[@host_bootstrap.NativeBackedLiveChildAcquisition[Self, InstalledArenaDomain, I], @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::prepare_domain_retained_execution(Self, InstalledArenaDomain) -> Result[InstalledArenaRetainedExecutionAcquisition, InstalledArenaRetainedExecutionIssue]
 pub fn[I] InstalledArenaHost::prepare_domain_retained_request_execution(Self, InstalledArenaDomain, I, @host_bootstrap.NativeBackedInitializationBudget) -> Result[InstalledArenaRequestExecutionAcquisition[I], InstalledArenaRetainedExecutionIssue]
-pub fn InstalledArenaHost::prepare_initial_domain(Self, InstalledArenaBackingBorrow, Int, Int, Int, Int, Int64) -> Result[InstalledArenaDomainAcquisition, @host_bootstrap.NativeBackedExecutionIssue]
-pub fn InstalledArenaHost::prepare_live_channel(Self, InstalledArenaDomain, Int, Int, Int, Int64) -> Result[@host_bootstrap.NativeBackedLiveChannelAcquisition[Self, InstalledArenaDomain], @host_bootstrap.NativeBackedExecutionIssue]
-pub fn InstalledArenaHost::prepare_live_channel_before_spawn(Self, InstalledArenaDomain, Int, Int, Int64) -> Result[@host_bootstrap.NativeBackedLiveChannelAcquisition[Self, InstalledArenaDomain], @host_bootstrap.NativeBackedExecutionIssue]
+pub fn InstalledArenaHost::prepare_initial_domain(Self, InstalledArenaBackingBorrow, Int32, Int32, Int32, Int32, Int64) -> Result[InstalledArenaDomainAcquisition, @host_bootstrap.NativeBackedExecutionIssue]
+pub fn InstalledArenaHost::prepare_live_channel(Self, InstalledArenaDomain, Int32, Int32, Int32, Int64) -> Result[@host_bootstrap.NativeBackedLiveChannelAcquisition[Self, InstalledArenaDomain], @host_bootstrap.NativeBackedExecutionIssue]
+pub fn InstalledArenaHost::prepare_live_channel_before_spawn(Self, InstalledArenaDomain, Int32, Int32, Int64) -> Result[@host_bootstrap.NativeBackedLiveChannelAcquisition[Self, InstalledArenaDomain], @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::prepare_live_channel_original_ledger(Self, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[Self, InstalledArenaDomain]) -> Result[@physical_resources.ImportedChildLedger, @host_bootstrap.NativeBackedOriginalReadIssue]
 pub fn InstalledArenaHost::prepare_local_host_read_consumer(Self, InstalledArenaLocalHostResources, Int64, Int64) -> Result[InstalledArenaOriginalReadConsumer, InstalledArenaLocalHostResourcesIssue]
-pub fn InstalledArenaHost::prepare_local_host_read_crypto(Self, InstalledArenaLocalHostResources, InstalledArenaOriginalRead, String, Int64, Int, command_member? : @filesystem.NativeObservedComponentMember?) -> Result[InstalledArenaCryptoAcquisition, InstalledArenaLocalHostCryptoIssue]
+pub fn InstalledArenaHost::prepare_local_host_read_crypto(Self, InstalledArenaLocalHostResources, InstalledArenaOriginalRead, String, Int64, Int32, command_member? : @filesystem.NativeObservedComponentMember?) -> Result[InstalledArenaCryptoAcquisition, InstalledArenaLocalHostCryptoIssue]
 pub fn InstalledArenaHost::prepare_local_host_read_crypto_control(Self, InstalledArenaLocalHostResources, InstalledArenaOriginalRead) -> Result[InstalledArenaCryptoComponent, InstalledArenaLocalHostCryptoIssue]
-pub fn InstalledArenaHost::prepare_process(Self, InstalledArenaDomain, String, Int, Int64, Int64, Int64) -> Result[InstalledArenaProcessAcquisition, @host_bootstrap.NativeBackedProcessRegionIssue]
+pub fn InstalledArenaHost::prepare_process(Self, InstalledArenaDomain, String, Int32, Int64, Int64, Int64) -> Result[InstalledArenaProcessAcquisition, @host_bootstrap.NativeBackedProcessRegionIssue]
 pub fn InstalledArenaHost::prepare_process_child(Self, InstalledArenaDomain, InstalledArenaProcess, String, Array[String], Array[(String, String)]) -> Result[Unit, @host_bootstrap.NativeBackedProcessRegionIssue]
 pub fn[I] InstalledArenaHost::prepare_request_admission(Self, @host_bootstrap.NativeBackedLiveChild[Self, InstalledArenaDomain, I], I) -> Result[@physical_resources.BackedPreparationAdmission[I], @host_bootstrap.NativeBackedRequestPreparationIssue]
 pub fn InstalledArenaHost::prepare_sqlite_database(Self, InstalledArenaSqliteLibrary, String, Int64, InstalledArenaSqliteDatabaseOpening) -> Result[InstalledArenaSqliteDatabaseAcquisition, InstalledArenaSqliteIssue]
-pub fn InstalledArenaHost::prepare_sqlite_library(Self, InstalledArenaDomain, String, Int64, Int, command_member? : @filesystem.NativeObservedComponentMember?) -> Result[InstalledArenaSqliteAcquisition, InstalledArenaSqliteIssue]
+pub fn InstalledArenaHost::prepare_sqlite_library(Self, InstalledArenaDomain, String, Int64, Int32, command_member? : @filesystem.NativeObservedComponentMember?) -> Result[InstalledArenaSqliteAcquisition, InstalledArenaSqliteIssue]
 pub fn InstalledArenaHost::prepare_sqlite_lookup(Self, InstalledArenaSqliteDatabase) -> Result[InstalledArenaSqliteLookupAcquisition, InstalledArenaSqliteIssue]
-pub fn InstalledArenaHost::process_backing_descriptor(Self, InstalledArenaDomain, InstalledArenaProcess) -> Result[Int, @host_bootstrap.NativeBackedProcessRegionIssue]
-pub fn InstalledArenaHost::process_descriptors(Self, InstalledArenaDomain, InstalledArenaProcess) -> Result[(Int, Int), @host_bootstrap.NativeBackedProcessRegionIssue]
+pub fn InstalledArenaHost::process_backing_descriptor(Self, InstalledArenaDomain, InstalledArenaProcess) -> Result[Int32, @host_bootstrap.NativeBackedProcessRegionIssue]
+pub fn InstalledArenaHost::process_descriptors(Self, InstalledArenaDomain, InstalledArenaProcess) -> Result[(Int32, Int32), @host_bootstrap.NativeBackedProcessRegionIssue]
 pub fn InstalledArenaHost::project_domain_original(Self, InstalledArenaDomain) -> Result[(@host_bootstrap.NativePreparedDomainTransport, @physical_resources.BackedExecutionOriginalData), @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::project_prepared_domain(Self, InstalledArenaDomain) -> Result[@host_bootstrap.NativePreparedDomainTransport, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::report(Self, InstalledArenaDelegation, @physical_resources.LedgerUsage) -> Result[Unit, @host_bootstrap.NativeBootstrapIssue]
@@ -409,23 +411,24 @@ pub fn InstalledArenaHost::worker_provisioning_selection(Self) -> Result[Install
 
 type InstalledArenaLiveChannelReply
 pub fn InstalledArenaLiveChannelReply::issue_description(Self) -> String
-pub fn InstalledArenaLiveChannelReply::issue_family(Self) -> Int
-pub fn InstalledArenaLiveChannelReply::limit(Self, Int) -> Int64
-pub fn InstalledArenaLiveChannelReply::operation_tag(Self) -> Int
+pub fn InstalledArenaLiveChannelReply::issue_family(Self) -> Int32
+pub fn InstalledArenaLiveChannelReply::limit(Self, Int32) -> Int64
+pub fn InstalledArenaLiveChannelReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaLiveChannelReply::original_channel(Self) -> @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain]?
 pub fn InstalledArenaLiveChannelReply::original_domain(Self) -> InstalledArenaDomain
 pub fn InstalledArenaLiveChannelReply::original_host(Self) -> InstalledArenaHost
-pub fn InstalledArenaLiveChannelReply::state_tag(Self) -> Int
+pub fn InstalledArenaLiveChannelReply::state_tag(Self) -> Int32
 
 pub(all) enum InstalledArenaLocalHostCryptoIssue {
   Resources(InstalledArenaLocalHostResourcesIssue)
   Crypto(InstalledArenaCryptoIssue)
 }
 
+#derive(Eq)
 pub(all) enum InstalledArenaLocalHostPhase {
   HostRead
   HostSqlite
-} derive(Eq)
+}
 
 pub(all) enum InstalledArenaLocalHostReadScope {
   ReadUnentered
@@ -442,9 +445,9 @@ pub(all) enum InstalledArenaLocalHostResourcesIssue {
 
 type InstalledArenaLocalHostResourcesReply
 pub fn InstalledArenaLocalHostResourcesReply::close_confirmed(Self) -> Bool
-pub fn InstalledArenaLocalHostResourcesReply::issue_family(Self) -> Int
-pub fn InstalledArenaLocalHostResourcesReply::issue_origin(Self) -> Int
-pub fn InstalledArenaLocalHostResourcesReply::operation_tag(Self) -> Int
+pub fn InstalledArenaLocalHostResourcesReply::issue_family(Self) -> Int32
+pub fn InstalledArenaLocalHostResourcesReply::issue_origin(Self) -> Int32
+pub fn InstalledArenaLocalHostResourcesReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaLocalHostResourcesReply::original_host(Self) -> InstalledArenaHost
 pub fn InstalledArenaLocalHostResourcesReply::original_read(Self) -> InstalledArenaOriginalRead
 pub fn InstalledArenaLocalHostResourcesReply::original_resources(Self) -> InstalledArenaLocalHostResources?
@@ -477,12 +480,13 @@ pub(all) enum InstalledArenaNonModelWorkEntryIssue {
   Domain(@host_bootstrap.NativeBackedExecutionIssue)
 }
 
+#derive(Eq)
 pub(all) enum InstalledArenaOperation {
   Prepare
   Acquire
   Current
   Close
-} derive(Eq)
+}
 
 type InstalledArenaOriginalRead
 pub fn InstalledArenaOriginalRead::physical_control_scope_clear(Self) -> Bool
@@ -510,6 +514,7 @@ pub(all) enum InstalledArenaOriginalReadIssue {
   Buffer(@client_host_buffers.BufferIssue)
 }
 
+#derive(Eq)
 pub(all) enum InstalledArenaOriginalReadOperation {
   PrepareOriginalRead
   ObserveOriginalRead
@@ -517,11 +522,11 @@ pub(all) enum InstalledArenaOriginalReadOperation {
   LeaveOriginalRead
   CleanupOriginalRead
   CloseOriginalRead
-} derive(Eq)
+}
 
 type InstalledArenaOriginalReadReply
-pub fn InstalledArenaOriginalReadReply::issue_family(Self) -> Int
-pub fn InstalledArenaOriginalReadReply::operation_tag(Self) -> Int
+pub fn InstalledArenaOriginalReadReply::issue_family(Self) -> Int32
+pub fn InstalledArenaOriginalReadReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaOriginalReadReply::original_domain(Self) -> InstalledArenaDomain
 pub fn InstalledArenaOriginalReadReply::original_host(Self) -> InstalledArenaHost
 pub fn InstalledArenaOriginalReadReply::original_read(Self) -> InstalledArenaOriginalRead?
@@ -534,38 +539,38 @@ pub(all) enum InstalledArenaProcessAcquisition {
 }
 
 type InstalledArenaProcessReply
-pub fn InstalledArenaProcessReply::backing_descriptor(Self) -> Int
-pub fn InstalledArenaProcessReply::descriptor(Self, Int) -> Int
+pub fn InstalledArenaProcessReply::backing_descriptor(Self) -> Int32
+pub fn InstalledArenaProcessReply::descriptor(Self, Int32) -> Int32
 pub fn InstalledArenaProcessReply::issue_description(Self) -> String
-pub fn InstalledArenaProcessReply::issue_family(Self) -> Int
-pub fn InstalledArenaProcessReply::operation_tag(Self) -> Int
+pub fn InstalledArenaProcessReply::issue_family(Self) -> Int32
+pub fn InstalledArenaProcessReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaProcessReply::original_channel(Self) -> @host_bootstrap.NativeBackedLiveChannel[InstalledArenaHost, InstalledArenaDomain]?
 pub fn InstalledArenaProcessReply::original_domain(Self) -> InstalledArenaDomain
 pub fn InstalledArenaProcessReply::original_frame(Self) -> @physical_resources.ImportedChildLedger?
 pub fn InstalledArenaProcessReply::original_host(Self) -> InstalledArenaHost
 pub fn InstalledArenaProcessReply::original_process(Self) -> InstalledArenaProcess?
-pub fn InstalledArenaProcessReply::stop_observation(Self) -> Int
-pub fn InstalledArenaProcessReply::stop_request_observation(Self) -> Int
-pub fn InstalledArenaProcessReply::transport_observation(Self) -> Int
+pub fn InstalledArenaProcessReply::stop_observation(Self) -> Int32
+pub fn InstalledArenaProcessReply::stop_request_observation(Self) -> Int32
+pub fn InstalledArenaProcessReply::transport_observation(Self) -> Int32
 
 type InstalledArenaReadCryptoReply
 pub fn InstalledArenaReadCryptoReply::close_confirmed(Self) -> Bool
-pub fn InstalledArenaReadCryptoReply::issue_family(Self) -> Int
-pub fn InstalledArenaReadCryptoReply::issue_origin(Self) -> Int
-pub fn InstalledArenaReadCryptoReply::operation_tag(Self) -> Int
+pub fn InstalledArenaReadCryptoReply::issue_family(Self) -> Int32
+pub fn InstalledArenaReadCryptoReply::issue_origin(Self) -> Int32
+pub fn InstalledArenaReadCryptoReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaReadCryptoReply::original_component(Self) -> InstalledArenaCryptoComponent?
 pub fn InstalledArenaReadCryptoReply::original_host(Self) -> InstalledArenaHost
 pub fn InstalledArenaReadCryptoReply::original_library(Self) -> @signature.Library?
 pub fn InstalledArenaReadCryptoReply::original_read(Self) -> InstalledArenaOriginalRead
 pub fn InstalledArenaReadCryptoReply::original_resources(Self) -> InstalledArenaLocalHostResources
-pub fn InstalledArenaReadCryptoReply::output_byte(Self, Int) -> Int
-pub fn InstalledArenaReadCryptoReply::output_length(Self) -> Int
-pub fn InstalledArenaReadCryptoReply::verification(Self) -> Int
+pub fn InstalledArenaReadCryptoReply::output_byte(Self, Int32) -> Int32
+pub fn InstalledArenaReadCryptoReply::output_length(Self) -> Int32
+pub fn InstalledArenaReadCryptoReply::verification(Self) -> Int32
 
 type InstalledArenaReply
 pub fn InstalledArenaReply::issue_description(Self) -> String
-pub fn InstalledArenaReply::issue_family(Self) -> Int
-pub fn InstalledArenaReply::operation_tag(Self) -> Int
+pub fn InstalledArenaReply::issue_family(Self) -> Int32
+pub fn InstalledArenaReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaReply::original_host(Self) -> InstalledArenaHost?
 
 pub(all) enum InstalledArenaRequestExecutionAcquisition[I] {
@@ -609,15 +614,15 @@ pub(all) enum InstalledArenaSqliteDatabaseOpening {
 }
 
 type InstalledArenaSqliteDatabaseReply
-pub fn InstalledArenaSqliteDatabaseReply::after_issue_family(Self) -> Int
+pub fn InstalledArenaSqliteDatabaseReply::after_issue_family(Self) -> Int32
 pub fn InstalledArenaSqliteDatabaseReply::body(Self) -> Bytes
 pub fn InstalledArenaSqliteDatabaseReply::body_bound(Self) -> Int64
-pub fn InstalledArenaSqliteDatabaseReply::capacity_changed(Self) -> Int
-pub fn InstalledArenaSqliteDatabaseReply::has_header(Self) -> Int
-pub fn InstalledArenaSqliteDatabaseReply::has_row(Self) -> Int
+pub fn InstalledArenaSqliteDatabaseReply::capacity_changed(Self) -> Int32
+pub fn InstalledArenaSqliteDatabaseReply::has_header(Self) -> Int32
+pub fn InstalledArenaSqliteDatabaseReply::has_row(Self) -> Int32
 pub fn InstalledArenaSqliteDatabaseReply::header_body_bytes(Self) -> Int64
-pub fn InstalledArenaSqliteDatabaseReply::issue_family(Self) -> Int
-pub fn InstalledArenaSqliteDatabaseReply::operation_tag(Self) -> Int
+pub fn InstalledArenaSqliteDatabaseReply::issue_family(Self) -> Int32
+pub fn InstalledArenaSqliteDatabaseReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaSqliteDatabaseReply::original_database(Self) -> InstalledArenaSqliteDatabase?
 pub fn InstalledArenaSqliteDatabaseReply::original_host(Self) -> InstalledArenaHost
 pub fn InstalledArenaSqliteDatabaseReply::original_library(Self) -> InstalledArenaSqliteLibrary
@@ -630,8 +635,8 @@ pub fn InstalledArenaSqliteDatabaseReply::reserved_objects(Self) -> Int64
 pub fn InstalledArenaSqliteDatabaseReply::revalidate_copy(Self) -> Self
 pub fn InstalledArenaSqliteDatabaseReply::revision(Self) -> Int64
 pub fn InstalledArenaSqliteDatabaseReply::row_key_bytes(Self) -> Bytes
-pub fn InstalledArenaSqliteDatabaseReply::stage_tag(Self) -> Int
-pub fn InstalledArenaSqliteDatabaseReply::transaction_active(Self) -> Int
+pub fn InstalledArenaSqliteDatabaseReply::stage_tag(Self) -> Int32
+pub fn InstalledArenaSqliteDatabaseReply::transaction_active(Self) -> Int32
 
 pub(all) enum InstalledArenaSqliteIssue {
   Domain(@host_bootstrap.NativeBackedExecutionIssue)
@@ -647,16 +652,17 @@ pub(all) enum InstalledArenaSqliteLookupAcquisition {
   PendingSqliteLookup(InstalledArenaSqliteLookup, InstalledArenaSqliteIssue)
 }
 
+#derive(Eq)
 pub(all) enum InstalledArenaSqliteOperation {
   PrepareSqlite
   ObserveSqlite
   CloseSqlite
-} derive(Eq)
+}
 
 type InstalledArenaSqliteReply
 pub fn InstalledArenaSqliteReply::issue_description(Self) -> String
-pub fn InstalledArenaSqliteReply::issue_family(Self) -> Int
-pub fn InstalledArenaSqliteReply::operation_tag(Self) -> Int
+pub fn InstalledArenaSqliteReply::issue_family(Self) -> Int32
+pub fn InstalledArenaSqliteReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaSqliteReply::original_domain(Self) -> InstalledArenaDomain
 pub fn InstalledArenaSqliteReply::original_host(Self) -> InstalledArenaHost
 pub fn InstalledArenaSqliteReply::original_library(Self) -> InstalledArenaSqliteLibrary?
@@ -666,8 +672,8 @@ pub fn InstalledArenaWorkerSelection::original_host(Self) -> InstalledArenaHost
 pub fn InstalledArenaWorkerSelection::project_domain_original(Self, InstalledArenaDomain) -> Result[(@host_bootstrap.NativePreparedDomainTransport, @physical_resources.BackedExecutionOriginalData), @host_bootstrap.NativeBackedExecutionIssue]
 
 type InstalledArenaWorkerSelectionReply
-pub fn InstalledArenaWorkerSelectionReply::issue_family(Self) -> Int
-pub fn InstalledArenaWorkerSelectionReply::operation_tag(Self) -> Int
+pub fn InstalledArenaWorkerSelectionReply::issue_family(Self) -> Int32
+pub fn InstalledArenaWorkerSelectionReply::operation_tag(Self) -> Int32
 pub fn InstalledArenaWorkerSelectionReply::original_host(Self) -> InstalledArenaHost
 pub fn InstalledArenaWorkerSelectionReply::original_selection(Self) -> InstalledArenaWorkerSelection?
 

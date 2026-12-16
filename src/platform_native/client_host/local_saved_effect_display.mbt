@@ -483,7 +483,7 @@ fn NativeLocalJournalCapture::prepare_effect_display_identity_construction(
   // SAME actual constructor counts and the pinned Native layout, never from
   // a logical deficit or free-memory number. Per-record terminators cover the
   // String/Bytes/array alternatives; Int words use an eight-byte upper bound.
-  let raw = match @bootstrap.managed_allocator_geometry() {
+  let raw = match @resources.managed_allocator_geometry() {
     None => 0L
     Some((header, unit, terminator, _, pointer)) => {
       guard header > 0L &&

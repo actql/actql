@@ -313,6 +313,8 @@ pub fn[T] handoff_funded_read_capacity(FundedReadClaim[T], T, Int64, Int64) -> R
 
 pub fn[T] handoff_funded_read_consumer_capacity(FundedReadConsumer[T], T, Int64, Int64) -> Result[(Ledger, CapacityReservation), OriginalReadIssue]
 
+pub fn has_managed_allocator_placement() -> Bool
+
 pub fn holding_available(Ledger, Holding) -> Bool
 
 pub fn holding_belongs_to(Ledger, Holding) -> Bool
@@ -350,6 +352,18 @@ pub fn ledger_usage_diagnostic_json(LedgerUsage) -> String
 pub fn ledger_usage_has_pending_resources(LedgerUsage) -> Bool
 
 pub fn ledger_usage_values(LedgerUsage) -> FixedArray[Int64]
+
+pub fn managed_allocator_geometry() -> (Int64, Int64, Int64, Int64, Int64)?
+
+pub fn managed_byte_buffer_placement(Int64) -> Int64
+
+pub fn managed_fixed_value_array_placement(Int64, Int64) -> Int64
+
+pub fn managed_record_placement(Int64, Int64) -> Int64
+
+pub fn managed_reference_array_placement(Int64) -> Int64
+
+pub fn managed_text_reference_placement(Int64, reference_slots? : Int64) -> Int64?
 
 pub fn mark_cleanup_pending(Ledger, Reservation) -> Result[Unit, LedgerIssue]
 
@@ -774,6 +788,8 @@ pub fn[I, P] transfer_preparation_capacity_to_run(PreparationCapacity[I, P], I, 
 pub fn[I, P] transfer_preparation_retirement_to_run(PreparationCapacity[I, P], I, P, Ledger) -> Result[PreparationRetirement, PreparationCapacityIssue]
 
 pub fn unresolved_backed_execution_data(UnresolvedBackedExecutionOriginal) -> BackedExecutionOriginalData
+
+pub fn valid_working_placement(Int64) -> Bool
 
 pub fn[P, R, E] with_prepared_run_operation_control_publication_work(PreparedRunAdmission[P], P, Ledger, () -> Result[Unit, E], CapacityReservation, () -> Bool, PreparationPhaseWorkContinuation64, ((Int32) -> Result[Unit, LedgerIssue]) -> Result[R, NodeManagedRunOperationIssue[E]]) -> Result[R, NodeManagedRunOperationIssue[E]]
 
@@ -1337,6 +1353,12 @@ pub(all) struct QuantityUsage {
 }
 
 type Reservation
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RetainedReadScope {
+  RetainedReadUnentered
+  RetainedReadEntered
+}
 
 type SharedAllocation
 

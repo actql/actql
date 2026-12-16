@@ -134,8 +134,8 @@ pub fn prepare_native_client_model_http_work(
   }
   // The Work and its slot array survive the Read/Compute scope switches.
   // Fund both on this exact installed original before either is allocated.
-  let block = if @bootstrap.has_managed_allocator_placement() {
-    let slots = @bootstrap.managed_reference_array_placement(
+  let block = if @resources.has_managed_allocator_placement() {
+    let slots = @resources.managed_reference_array_placement(
       limits.model.max_items.to_int64(),
     )
     Int64::max(slots, bytes - slots)

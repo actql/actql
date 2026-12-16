@@ -35,7 +35,7 @@ pub fn journal_run_decode_working(
   // The full Map bucket/backing bound18+11N covers a single allocation too;
   // these are actual pointer slots, not an R/E quantity recast as raw bytes.
   let map_items = 18L + 11L * nodes
-  guard @bootstrap.managed_text_reference_placement(
+  guard @resources.managed_text_reference_placement(
       capacity,
       reference_slots=Int64::max(scalar_items, map_items),
     )

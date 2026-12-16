@@ -356,8 +356,8 @@ fn LocalCommandPreparationOriginal::close_business_execution(
           host.observe_domain_retained_execution_cleanup_scope(execution)
       }
       match observed {
-        Ok(@initial_bootstrap.BackedReadUnentered) => business.active = false
-        Ok(@initial_bootstrap.BackedReadEntered) | Err(_) =>
+        Ok(@initial_resources.RetainedReadUnentered) => business.active = false
+        Ok(@initial_resources.RetainedReadEntered) | Err(_) =>
           // A failed observation is not inactivity. Retain/retry only the
           // original scope this invocation already attempted to enter.
           match host.leave_domain_retained_execution(execution) {

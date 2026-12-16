@@ -190,7 +190,7 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
         retained,
         Int64::max(
           controls,
-          @bootstrap.managed_reference_array_placement(
+          @resources.managed_reference_array_placement(
             2L * count.to_int64() + 1L,
           ),
         ),
@@ -990,5 +990,5 @@ pub fn native_saved_effect_constructor_placement(
   while slots < reference_slots {
     slots *= 2L
   }
-  @bootstrap.managed_text_reference_placement(text, reference_slots=slots + 1L)
+  @resources.managed_text_reference_placement(text, reference_slots=slots + 1L)
 }

@@ -13,7 +13,7 @@ fn native_relation_file_entry_read_raw_layout() -> Int64? {
     @row_file.native_relation_file_caller_evaluation_maximum_inventory(),
     3L,
   )
-  guard @bootstrap.managed_allocator_geometry()
+  guard @resources.managed_allocator_geometry()
     is Some((header, width, terminator, array_header, pointer)) else {
     return Some(0L)
   }
@@ -74,7 +74,7 @@ pub fn native_relation_file_entries_read_raw_bytes(count : Int32) -> Int64? {
   @execution.checked_preparation_add_product(12L, count.to_int64(), 3L).map(slots => {
     Int64::max(
       native_relation_file_entry_read_raw,
-      @bootstrap.managed_reference_array_placement(slots),
+      @resources.managed_reference_array_placement(slots),
     )
   })
 }

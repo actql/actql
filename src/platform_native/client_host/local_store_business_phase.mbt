@@ -45,7 +45,7 @@ pub fn NativeLocalStoreOperation::enter_business_from_original_read(
   if original.store_operation is Some(_) ||
     !(original.active_phase is Some(@arena.HostRead)) ||
     !(original.host.observe_domain_retained_execution_scope(execution)
-    is Ok(@bootstrap.BackedReadUnentered)) {
+    is Ok(@resources.RetainedReadUnentered)) {
     return Err(StoreOperationUnavailable)
   }
   match receiver.capture.check_current_in_original_read() {
@@ -116,8 +116,8 @@ pub fn NativeLocalStoreOperation::return_business_to_original_read(
   // infer inactivity; only the existing same-record leave can acknowledge it.
   let left = match
     original.host.observe_domain_retained_execution_scope(execution) {
-    Ok(@bootstrap.BackedReadUnentered) => Ok(())
-    Ok(@bootstrap.BackedReadEntered) | Err(_) =>
+    Ok(@resources.RetainedReadUnentered) => Ok(())
+    Ok(@resources.RetainedReadEntered) | Err(_) =>
       original.host.leave_domain_retained_execution(execution)
   }
   match left {

@@ -1525,7 +1525,7 @@ fn NativeClientModelHttpCall::adopt_saved_chat(
   // The pinned decoder fills one UInt16 array then presents its backing as a
   // String. Also reserve the measured poll and the Raw fact/binding views
   // that coexist when Core accepts the original Store receipt.
-  guard @bootstrap.managed_text_reference_placement(units) is Some(text) &&
+  guard @resources.managed_text_reference_placement(units) is Some(text) &&
     @execution.preparation_representation_cost({
       record_headers: 9L,
       // The exact Chat carrier retains one authenticated failure observation.
@@ -1540,7 +1540,7 @@ fn NativeClientModelHttpCall::adopt_saved_chat(
   self.decode_attempted = true
   if self.capture.fund_model_http_material_in_original_read(
       decoded,
-      Int64::max(text, @bootstrap.managed_byte_buffer_placement(40L)),
+      Int64::max(text, @resources.managed_byte_buffer_placement(40L)),
     )
     is Err(issue) {
     return Err(issue)

@@ -21,7 +21,7 @@ fn journal_submitted_decode_working(
   while capacity < Int64::max(8192L, bytes.to_int64()) {
     capacity *= 2L
   }
-  guard @bootstrap.managed_text_reference_placement(
+  guard @resources.managed_text_reference_placement(
       capacity,
       reference_slots=12L + 3L * Int32::max(nodes, 32).to_int64(),
     )

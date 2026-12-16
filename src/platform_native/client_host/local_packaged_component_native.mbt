@@ -3,9 +3,7 @@
 extern "C" fn native_runtime_command_original_available() -> Bool = "actql_native_command_platform_available"
 
 ///|
-fn local_runtime_command_original_available(
-  _owner : @bootstrap.CommandComponentOwner?,
-) -> Bool {
+fn local_runtime_command_original_available() -> Bool {
   native_runtime_command_original_available()
 }
 

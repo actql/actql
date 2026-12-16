@@ -96,7 +96,7 @@ fn prepare_native_effect_checkpoint_companion_read(
   while capacity < bytes.to_int64() {
     capacity *= 2L
   }
-  guard @bootstrap.managed_text_reference_placement(
+  guard @resources.managed_text_reference_placement(
       capacity,
       reference_slots=18L + 11L * 1024L,
     )

@@ -96,7 +96,7 @@ fn native_effect_ledger_entry_admission_quote(
   while text_backing < 4L * bytes.to_int64() {
     text_backing *= 2L
   }
-  @bootstrap.managed_text_reference_placement(
+  @resources.managed_text_reference_placement(
     text_backing,
     reference_slots=Int64::max(
       12L + 12L * bytes.to_int64(),
@@ -205,7 +205,7 @@ fn confirm_native_effect_ledger_entry_inventory(
         is Some(peak) else {
         return Err(CapacityExceeded)
       }
-      guard @bootstrap.managed_text_reference_placement(512L) is Some(raw) else {
+      guard @resources.managed_text_reference_placement(512L) is Some(raw) else {
         return Err(CapacityExceeded)
       }
       match before(0L, peak, raw) {

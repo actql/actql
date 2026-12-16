@@ -51,12 +51,12 @@ test "actual Request starts its own pristine census and retains escaped physical
   assert_true(host.borrow_request_read_frame(live, input) is Err(_))
   assert_true(
     host.observe_request_read_cleanup_scope(live, input)
-    is Ok(@bootstrap.BackedReadUnentered),
+    is Ok(@resources.RetainedReadUnentered),
   )
   host.enter_domain_read_cleanup(domain).unwrap()
   assert_true(
     host.observe_request_read_cleanup_scope(live, input)
-    is Ok(@bootstrap.BackedReadEntered),
+    is Ok(@resources.RetainedReadEntered),
   )
   assert_true(host.borrow_request_read_frame(live, input) is Err(_))
   assert_true(foreign.observe_request_read_cleanup_scope(live, input) is Err(_))

@@ -37,7 +37,7 @@ fn journal_row_construction_working(
   }
   // The UTF16 builder's capacity covers the finished String and byte array.
   // Fixed writer controls stay in the original Read's finite basis.
-  guard @bootstrap.managed_text_reference_placement(capacity) is Some(raw) else {
+  guard @resources.managed_text_reference_placement(capacity) is Some(raw) else {
     return None
   }
   // Only the returned Bytes escapes this constructor into the journal plan.

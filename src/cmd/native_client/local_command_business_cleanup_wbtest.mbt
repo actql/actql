@@ -153,7 +153,7 @@ test "Business child cleanup retries the same failed physical entry after origin
   assert_true(business.active)
   assert_true(
     host.observe_domain_retained_execution_cleanup_scope(execution)
-    is Ok(@initial_bootstrap.BackedReadEntered),
+    is Ok(@initial_resources.RetainedReadEntered),
   )
   assert_true(host.borrow_domain_retained_execution_ledger(execution) is Err(_))
   assert_true(host.close_domain_retained_execution(execution) is Err(_))

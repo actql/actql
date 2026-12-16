@@ -42,7 +42,7 @@ test "Native saved restoration separates outer JSON text from compiler fallback"
 
 ///|
 test "Native saved constructor placement uses pinned text and reference extents" {
-  let (header, width, _, array_header, pointer) = @bootstrap.native_managed_value_layout()
+  let (header, width, _, array_header, pointer) = @resources.managed_allocator_geometry().unwrap()
   assert_eq(
     native_saved_effect_constructor_placement(65L, 65L),
     Some(Int64::max(header + 129L * width, array_header + 129L * pointer)),

@@ -194,6 +194,5 @@ int64_t actql_bootstrap_root_control_quote(
 int64_t actql_bootstrap_rounded_bytes(actql_bootstrap_backing *record,
     int64_t bytes);
 
-int64_t actql_bootstrap_managed_value_layout(int32_t field);
 
 #endif

@@ -484,7 +484,7 @@ pub fn InstalledArenaNonModelWorkEntry::prepare_constructor_in_entered_scope(
     !self.settled &&
     retained_bytes >= self.retained_bytes &&
     execution_bytes >= self.execution_bytes &&
-    @bootstrap.valid_working_placement(contiguous_bytes) &&
+    @resources.valid_working_placement(contiguous_bytes) &&
     self.constructor_capacity_original(entered_ledger) &&
     self.execution.live is Some(live) &&
     self.host.nonmodel_entry_scopes_match(

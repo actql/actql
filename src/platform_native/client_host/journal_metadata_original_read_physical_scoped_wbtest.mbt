@@ -909,7 +909,7 @@ fn native_business_journal_loan_case(
     )
     assert_true(
       arena.observe_domain_retained_execution_scope(execution)
-      is Ok(@bootstrap.BackedReadUnentered),
+      is Ok(@resources.RetainedReadUnentered),
     )
     if check_scope_reuse {
       let result = capture.with_current_adoption_material_in_original_read((

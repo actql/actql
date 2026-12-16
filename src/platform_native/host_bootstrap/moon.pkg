@@ -17,7 +17,6 @@ import {
 options(
   targets: {
     "command_backing_ffi_native.mbt": [ "native" ],
-    "worker_transport_js.mbt": [ "js" ],
     "worker_transport_native.mbt": [ "native" ],
     "backed_live_channel_native.mbt": [ "native" ],
     "channel_ledger_native.mbt": [ "native" ],

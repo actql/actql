@@ -77,7 +77,7 @@ fn saved_effect_wire_construction(
   while capacity < geometry.input_utf16_units.to_int64() {
     capacity *= 2L
   }
-  @bootstrap.managed_text_reference_placement(
+  @resources.managed_text_reference_placement(
     capacity,
     reference_slots=12L + 3L * nodes.to_int64(),
   ).map(raw => (retained, Int64::max(retained, peak), raw))

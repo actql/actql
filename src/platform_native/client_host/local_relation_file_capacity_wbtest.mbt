@@ -23,7 +23,7 @@ fn relation_work_capacity_inputs() -> (
 
 ///|
 test "File entry Native raw endpoint covers actual constructors and snapshot growth" {
-  let (header, width, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
+  let (header, width, terminator, array_header, pointer) = @resources.managed_allocator_geometry().unwrap()
   assert_true(header > 0L && array_header > 0L && pointer > 0L)
   assert_eq(width, 2L)
   assert_eq(terminator, width)

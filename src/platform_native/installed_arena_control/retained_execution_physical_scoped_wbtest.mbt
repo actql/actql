@@ -42,7 +42,7 @@ fn retained_execution_physical_work(
     host
     .observe_domain_retained_execution_scope(execution)
     .retained_execution_value("scope normal entered"),
-    @bootstrap.BackedReadEntered,
+    @resources.RetainedReadEntered,
   )
   let ledger = host
     .borrow_domain_retained_execution_ledger(execution)
@@ -73,7 +73,7 @@ fn retained_execution_physical_work(
     host
     .observe_domain_retained_execution_scope(execution)
     .retained_execution_value("scope normal left"),
-    @bootstrap.BackedReadUnentered,
+    @resources.RetainedReadUnentered,
   )
   // Serial reentry has no new Ledger, delegation or zero-based usage reset.
   host
@@ -179,7 +179,7 @@ fn retained_execution_physical_case(failed_entry~ : Bool = false) -> Unit raise 
     host
     .observe_domain_retained_execution_scope(execution)
     .retained_execution_value("scope normal original prepared"),
-    @bootstrap.BackedReadUnentered,
+    @resources.RetainedReadUnentered,
   )
   let retained : Ref[Array[Int32]?] = Ref(None)
   let snapshot : Ref[@resources.LedgerUsage?] = Ref(None)
@@ -206,7 +206,7 @@ fn retained_execution_physical_case(failed_entry~ : Bool = false) -> Unit raise 
     host
     .observe_domain_retained_execution_cleanup_scope(execution)
     .retained_execution_value("scope cleanup entered"),
-    @bootstrap.BackedReadEntered,
+    @resources.RetainedReadEntered,
   )
   assert_true(host.observe_domain_retained_execution_scope(execution) is Err(_))
   assert_true(host.enter_domain_retained_execution_cleanup(execution) is Err(_))
@@ -220,7 +220,7 @@ fn retained_execution_physical_case(failed_entry~ : Bool = false) -> Unit raise 
     host
     .observe_domain_retained_execution_cleanup_scope(execution)
     .retained_execution_value("scope cleanup left"),
-    @bootstrap.BackedReadUnentered,
+    @resources.RetainedReadUnentered,
   )
   assert_true(
     host.require_domain_retained_execution_current(execution) is Err(_),
@@ -288,7 +288,7 @@ fn retained_failed_entry_cleanup_case(
   )
   assert_eq(
     host.observe_domain_retained_execution_cleanup_scope(execution).unwrap(),
-    @bootstrap.BackedReadUnentered,
+    @resources.RetainedReadUnentered,
   )
   assert_true(host.enter_domain_retained_execution(execution) is Err(_))
   assert_true(host.borrow_domain_retained_execution_ledger(execution) is Err(_))

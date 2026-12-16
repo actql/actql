@@ -331,8 +331,8 @@ fn native_retained_model_dependency_capacity(
     return None
   }
   let block = Int64::max(
-    @bootstrap.managed_reference_array_placement(Int64::max(producers, ports)),
-    @bootstrap.managed_record_placement(10L, 0L),
+    @resources.managed_reference_array_placement(Int64::max(producers, ports)),
+    @resources.managed_record_placement(10L, 0L),
   )
   Some((bytes, block))
 }

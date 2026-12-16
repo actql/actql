@@ -29,7 +29,7 @@ test "actual root controls extend within fixed backing with retained aliases on 
   let scope = host.borrow_backing(original).unwrap()
   host.enter_borrow_scope(original, scope).unwrap()
   let construction : NativeControlConstruction = {
-    maximum_managed_request: managed_value_layout_ffi(0) + 33L,
+    maximum_managed_request: @resources.managed_byte_buffer_placement(0L) + 33L,
     allocation_requests: 1L,
   }
   let first : Ref[Bytes?] = Ref(None)
@@ -162,7 +162,7 @@ test "Request control scope recognizes only the exact enclosing root and live ch
   assert_eq(request_control_scope_ffi(host.backing, domain.physical), 1)
   host.enter_borrow_scope(original, scope).unwrap()
   let scalar_construction : NativeControlConstruction = {
-    maximum_managed_request: managed_value_layout_ffi(0) + 33L,
+    maximum_managed_request: @resources.managed_byte_buffer_placement(0L) + 33L,
     allocation_requests: 1L,
   }
   host.prepare_root_control(original, scope, scalar_construction).unwrap()
@@ -222,8 +222,8 @@ test "completed Host child aliases retire before enclosing controls while escape
   host.enter_borrow_scope(original, scope).unwrap()
   host
   .prepare_root_control(original, scope, {
-    maximum_managed_request: managed_value_layout_ffi(0) +
-    8L * managed_value_layout_ffi(4),
+    maximum_managed_request: @resources.managed_byte_buffer_placement(0L) +
+    8L * @resources.managed_allocator_geometry().unwrap().4,
     allocation_requests: 13L,
   })
   .unwrap()
@@ -272,7 +272,7 @@ test "actual root cohort finish reconciles retired pages while escaped controls 
   // SAME closed constructor used by the earlier physical control fixture.
   // Three requests bound this cohort, never the Host's lifetime call count.
   let construction : NativeControlConstruction = {
-    maximum_managed_request: managed_value_layout_ffi(0) + 33L,
+    maximum_managed_request: @resources.managed_byte_buffer_placement(0L) + 33L,
     allocation_requests: 3L,
   }
   let first : Ref[Bytes?] = Ref(None)

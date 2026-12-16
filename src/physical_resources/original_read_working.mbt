@@ -218,3 +218,12 @@ pub fn[T] grow_funded_read_consumer_span(
     Err(issue) => Err(issue)
   }
 }
+
+///|
+/// Observed scope state of the current retained Read. An unentered Read
+/// neither admits another Read nor acknowledges retirement.
+#derive(Eq, Debug)
+pub(all) enum RetainedReadScope {
+  RetainedReadUnentered
+  RetainedReadEntered
+}

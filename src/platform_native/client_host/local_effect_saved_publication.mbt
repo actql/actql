@@ -486,7 +486,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_publication_construction_i
     nodes.to_int64(),
     snapshot_nodes.to_int64() + snapshot_depth.to_int64() + 1L,
   )
-  let array_raw = @bootstrap.managed_reference_array_placement(2L * slots + 1L)
+  let array_raw = @resources.managed_reference_array_placement(2L * slots + 1L)
   guard journal_row_construction_working(
       writer_bytes,
       Int32::max(nodes, snapshot_nodes),

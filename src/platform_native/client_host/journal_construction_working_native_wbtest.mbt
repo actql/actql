@@ -2,7 +2,7 @@
 // ABI/constructor geometry only. No Library, Read, Journal or physical backing
 // is acquired by this test; the ordinary callback/custody route is separate.
 test "Native journal writer raw request follows the pinned builder capacity" {
-  let (header, unit, _, _, _) = @bootstrap.native_managed_value_layout()
+  let (header, unit, _, _, _) = @resources.managed_allocator_geometry().unwrap()
   let (retained, execution, raw) = journal_row_construction_working(257, 16, 2).unwrap()
   assert_eq(retained, 273L)
   assert_true(execution > retained)
@@ -26,7 +26,7 @@ test "Native journal construction separates returned wire from simultaneous scra
   // Those complete buffers/finish String still belong to execution pricing.
   assert_true(retained < 3L * 1048576L)
   assert_true(execution > 6L * bytes.to_int64())
-  let (header, unit, _, _, _) = @bootstrap.native_managed_value_layout()
+  let (header, unit, _, _, _) = @resources.managed_allocator_geometry().unwrap()
   assert_eq(raw, header + (bytes.to_int64() + 1L) * unit)
 }
 

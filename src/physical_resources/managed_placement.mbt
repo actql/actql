@@ -84,3 +84,8 @@ pub fn managed_fixed_value_array_placement(
     None => 0L
   }
 }
+
+///|
+pub fn has_managed_allocator_placement() -> Bool {
+  managed_allocator_geometry() is Some(_)
+}

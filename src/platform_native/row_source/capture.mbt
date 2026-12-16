@@ -366,9 +366,9 @@ fn NativeRelationFileCapture::cleanup_entered(self : Self) -> Bool {
     return false
   }
   arena.observe_domain_retained_execution_scope(execution)
-  is Ok(@bootstrap.BackedReadEntered) ||
+  is Ok(@resources.RetainedReadEntered) ||
   arena.observe_domain_retained_execution_cleanup_scope(execution)
-  is Ok(@bootstrap.BackedReadEntered)
+  is Ok(@resources.RetainedReadEntered)
 }
 
 ///|

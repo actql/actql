@@ -106,7 +106,7 @@ pub fn[I] InstalledArenaHost::observe_request_read_cleanup_scope(
   ],
   input : I,
 ) -> Result[
-  @bootstrap.NativeBackedReadScope,
+  @resources.RetainedReadScope,
   @bootstrap.NativeBackedRequestPreparationIssue,
 ] {
   guard self.backing is Some(backing) else {

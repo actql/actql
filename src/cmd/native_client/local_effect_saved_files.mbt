@@ -376,7 +376,7 @@ fn LocalCommandPreparationOriginal::apply_saved_effect_files(
   let capacity = work.capacity
   self.with_business_request(capture, () => {
     let entry = work.entry.unwrap()
-    let (header, _, _, array_header, pointer) = @initial_bootstrap.native_managed_value_layout()
+    let (header, _, _, array_header, pointer) = @initial_resources.managed_allocator_geometry().unwrap()
     // This immediate original Ledger/entered-controller frame has at most
     //64 slots; variable IO backing is the separately admitted full capacity.
     match

@@ -254,7 +254,7 @@ pub fn[T, C, I] NativeHostBootstrap::observe_backed_request_read_cleanup_scope(
   original : T,
   record : NativeBackedLiveChild[T, C, I],
   input : I,
-) -> Result[NativeBackedReadScope, NativeBackedRequestPreparationIssue] {
+) -> Result[@resources.RetainedReadScope, NativeBackedRequestPreparationIssue] {
   match self.original_request_read_state(original, record, input) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

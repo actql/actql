@@ -221,7 +221,7 @@ fn NativeLocalStoreOperationReceiver::prepare_publication_construction(
     physical_equal(active, self) &&
     retained >= 0L &&
     execution >= 0L &&
-    @bootstrap.valid_working_placement(contiguous) &&
+    @resources.valid_working_placement(contiguous) &&
     (retained_output == 0 || retained_output == 1) else {
     return self.refuse(StoreOperationUnavailable)
   }
@@ -309,8 +309,8 @@ pub fn native_local_result_delivery_window_construction(
       bytes,
       bytes,
       Int64::max(
-        @bootstrap.managed_byte_buffer_placement(target.to_int64() + 1L),
-        @bootstrap.managed_record_placement(1L, 1L),
+        @resources.managed_byte_buffer_placement(target.to_int64() + 1L),
+        @resources.managed_record_placement(1L, 1L),
       ),
     ),
   )
@@ -352,7 +352,7 @@ pub fn native_local_result_delivery_preparation_capacity(
       Int64::max(row.to_int64(), schema_units.to_int64() + nodes.to_int64()) +
       1L
     )
-  @bootstrap.managed_text_reference_placement(
+  @resources.managed_text_reference_placement(
     text_slots,
     reference_slots=2L * Int32::max(nodes, frame).to_int64(),
   ).map(span => (total, total, Int64::max(block, span)))
@@ -602,7 +602,7 @@ fn NativeLocalStoreOperationReceiver::activate_original(
       Ok(value) => value
       Err(issue) => return Err(StoreOperationExecution(issue))
     }
-    if business != @bootstrap.BackedReadUnentered {
+    if business != @resources.RetainedReadUnentered {
       return Err(StoreOperationUnavailable)
     }
   }
@@ -683,7 +683,7 @@ fn NativeLocalStoreOperationReceiver::begin_original(
     return Err(StoreOperationUnavailable)
   }
   match (read, business) {
-    (@arena.ReadEntered, None | Some(@bootstrap.BackedReadUnentered)) => {
+    (@arena.ReadEntered, None | Some(@resources.RetainedReadUnentered)) => {
       if !(original.active_phase is Some(@arena.HostRead)) {
         return Err(StoreOperationUnavailable)
       }
@@ -697,7 +697,7 @@ fn NativeLocalStoreOperationReceiver::begin_original(
         return Err(StoreOperationUnavailable)
       }
       original.store_operation = Some(self)
-      if business is Some(@bootstrap.BackedReadEntered) {
+      if business is Some(@resources.RetainedReadEntered) {
         guard self.domain is StoreBusinessDomain(execution) else {
           return Err(StoreOperationUnavailable)
         }
@@ -752,8 +752,8 @@ fn NativeLocalStoreOperationReceiver::begin_cleanup(
           )
       }
       match business_scope {
-        Ok(@bootstrap.BackedReadUnentered) => self.business_pending = false
-        Ok(@bootstrap.BackedReadEntered) | Err(_) =>
+        Ok(@resources.RetainedReadUnentered) => self.business_pending = false
+        Ok(@resources.RetainedReadEntered) | Err(_) =>
           // A successful prior resume can leave the real business frame entered
           // after its attempted-switch latch cleared. Observe that same frame;
           // neither the latch nor a failed observation proves it was left.

@@ -431,11 +431,7 @@ pub fn[T, C] NativeHostBootstrap::require_backed_read_context_retired(
 }
 
 ///|
-#derive(Eq, Debug)
-pub(all) enum NativeBackedReadScope {
-  BackedReadUnentered
-  BackedReadEntered
-}
+pub type NativeBackedReadScope = @resources.RetainedReadScope
 
 ///|
 /// Observe this exact current original, not a missing/foreign/failed result as
@@ -445,14 +441,14 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_context_scope(
   original : T,
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
-) -> Result[NativeBackedReadScope, NativeBackedExecutionIssue] {
+) -> Result[@resources.RetainedReadScope, NativeBackedExecutionIssue] {
   match self.require_backed_read_context_current(original, domain, child) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   match read_context_scope_ffi(domain.physical) {
-    0 => Ok(BackedReadUnentered)
-    1 => Ok(BackedReadEntered)
+    0 => Ok(@resources.RetainedReadUnentered)
+    1 => Ok(@resources.RetainedReadEntered)
     code => Err(Bootstrap(Physical(code)))
   }
 }
@@ -463,7 +459,7 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_cleanup_scope(
   original : T,
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
-) -> Result[NativeBackedReadScope, NativeBackedExecutionIssue] {
+) -> Result[@resources.RetainedReadScope, NativeBackedExecutionIssue] {
   match self.original_read_carrier(original, domain, child) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -472,8 +468,8 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_cleanup_scope(
     return Err(Bootstrap(Unavailable))
   }
   match read_context_cleanup_scope_ffi(domain.physical) {
-    0 => Ok(BackedReadUnentered)
-    1 => Ok(BackedReadEntered)
+    0 => Ok(@resources.RetainedReadUnentered)
+    1 => Ok(@resources.RetainedReadEntered)
     code => Err(Bootstrap(Physical(code)))
   }
 }
@@ -497,7 +493,7 @@ fn[T, C] NativeHostBootstrap::prepare_backed_read_working(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if contiguous_bytes == 0L && !has_managed_allocator_placement() {
+  if contiguous_bytes == 0L && !@resources.has_managed_allocator_placement() {
     return Ok(())
   }
   if checked_read_working_status_ffi(

@@ -934,19 +934,6 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_cleanup_snapshot(
 #endif
 }
 
-/* Actual selected public runtime-header facts only. They are neither a
- * complete managed-object inventory nor a capacity/initial-service issuer. */
-MOONBIT_FFI_EXPORT int64_t actql_bootstrap_managed_value_layout(int32_t field) {
-    switch (field) {
-    case 0: return (int64_t)sizeof(struct moonbit_object);
-    case 1: return (int64_t)sizeof(uint16_t);
-    case 2: return (int64_t)sizeof(uint16_t); /* Selected String terminator. */
-    case 3: return (int64_t)sizeof(struct moonbit_valtype_array_header);
-    case 4: return (int64_t)sizeof(void *);
-    default: return -1;
-    }
-}
-
 /* Registration control is prepared before any Read/owned scope on this
  * thread. This observes only the same original's unentered state: it does not
  * enter a context, allocate control or acknowledge any owner retirement. */

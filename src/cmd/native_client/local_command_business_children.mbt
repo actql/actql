@@ -29,8 +29,8 @@ fn LocalCommandBusinessOriginal::enter_children_cleanup(
     }
   }
   match scope {
-    @initial_bootstrap.BackedReadEntered => business.active = true
-    @initial_bootstrap.BackedReadUnentered => {
+    @initial_resources.RetainedReadEntered => business.active = true
+    @initial_resources.RetainedReadUnentered => {
       // Retain the original attempted entry even if its acknowledgement is
       // lost. Cleanup entry monotonically retires normal business access.
       business.active = true

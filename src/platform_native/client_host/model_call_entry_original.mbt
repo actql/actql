@@ -26,7 +26,7 @@ fn NativeLocalJournalCapture::prepare_model_entry_construction(
   }).unwrap()
   // One closure code pointer plus its seven captured references. This also
   // covers the smaller two-Int/four-reference tuple and its Some wrapper.
-  let control_raw = @bootstrap.managed_record_placement(8L, 0L)
+  let control_raw = @resources.managed_record_placement(8L, 0L)
   let (retained, execution, raw) = match output_bytes {
     None => (0L, controls, control_raw)
     Some(bytes) => {

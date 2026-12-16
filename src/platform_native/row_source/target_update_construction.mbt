@@ -378,7 +378,7 @@ fn target_update_native_placement(
   units : @execution.PreparationRepresentationUnits,
   native : Int64,
 ) -> Int64? {
-  guard @bootstrap.managed_allocator_geometry()
+  guard @resources.managed_allocator_geometry()
     is Some((header, width, _, array_header, pointer)) else {
     return Some(native)
   }

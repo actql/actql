@@ -114,7 +114,7 @@ fn native_saved_plan_reply(
   while capacity < bytes {
     capacity *= 2L
   }
-  guard @bootstrap.managed_text_reference_placement(capacity) is Some(raw) else {
+  guard @resources.managed_text_reference_placement(capacity) is Some(raw) else {
     return Err(CapacityExceeded)
   }
   match reserve(retained, execution, raw) {

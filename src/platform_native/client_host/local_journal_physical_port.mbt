@@ -97,7 +97,7 @@ fn NativeLocalJournalReadQueries::physical_read_stamp_original(
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
-  let block = @bootstrap.managed_record_placement(2L, 0L)
+  let block = @resources.managed_record_placement(2L, 0L)
   if self.prepare_metadata_construction(retained, peak, block) is Err(_) {
     return self.physical_result(Err(@sqlite.CapacityExceeded))
   }

@@ -335,8 +335,8 @@ fn native_completed_model_dependency_capacity(count : Int32) -> (Int64, Int64)? 
     is Some(bytes) else {
     return None
   }
-  @bootstrap.managed_text_reference_placement(71L, reference_slots=count).map(block => {
-    (bytes, Int64::max(block, @bootstrap.managed_record_placement(9L, 0L)))
+  @resources.managed_text_reference_placement(71L, reference_slots=count).map(block => {
+    (bytes, Int64::max(block, @resources.managed_record_placement(9L, 0L)))
   })
 }
 

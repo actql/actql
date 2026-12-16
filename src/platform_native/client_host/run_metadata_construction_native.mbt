@@ -87,7 +87,7 @@ fn native_metadata_string_writer_working(
     let next = capacity * 2L
     capacity = if next > 2147483647L { bytes.to_int64() } else { next }
   }
-  @bootstrap.managed_text_reference_placement(capacity).map(raw => {
+  @resources.managed_text_reference_placement(capacity).map(raw => {
     (retained, execution, raw)
   })
 }
@@ -137,7 +137,7 @@ fn native_metadata_fields_in_original_read(
   }
   // Every preflight record is bounded by the sum of its owned fields. These
   // are actual record field slots and <=64-bit scalars, not logical R/E bytes.
-  let control_raw = @bootstrap.managed_record_placement(
+  let control_raw = @resources.managed_record_placement(
     controls.reference_slots,
     controls.scalar_words,
   )
