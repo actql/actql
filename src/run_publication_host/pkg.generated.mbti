@@ -2576,6 +2576,8 @@ pub fn client_whole_model_terminal_output_matches(ClientInferCallScope, @executi
 
 pub fn client_worker_resource_original_body(@physical_resources.BackedExecutionOriginalData) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
+pub fn committed_result_matches_payload_original(@run_publication.CommittedResultRead, String, @publication_payload.PublicationPayloadRecord) -> Bool
+
 pub fn complete_client_serialization_generation(ClientCompiledRun, @run_publication.PublicationContract, ClientSerializationInput, ClientSerializationInputEvidence, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, @execution_relation.ValueLimits, Int32) -> Result[ClientSerializationGeneration, ClientSerializationGenerationIssue]
 
 pub fn complete_client_serialization_output(ClientSerializationInput, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, @execution_relation.ValueLimits, Int32) -> Result[@execution_relation.CompletedOutput, ClientSerializationOutputIssue]
@@ -10162,6 +10164,7 @@ type ClientWholeModelTerminalRecorder
 type CommittedReadContext
 pub fn CommittedReadContext::prepare_publication(Self, @run_publication.PublicationCommitStoreRows, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.CommittedPublicationPlan, @run_publication.CommittedPublicationIssue]
 pub fn CommittedReadContext::publication_request(Self) -> @run_publication.PublicationRequestContext
+pub fn[E] CommittedReadContext::select_maintenance_result(Self, @run_publication.CommittedPublicationHead, String, Bytes, (String, String) -> Result[Bytes?, E], @run_publication.CommittedPublicationLimits, (@run_publication.CommittedPublicationIssue) -> E) -> Result[@run_publication.CommittedResultSelection, E]
 
 type LocalSDKDeliveryDeletionFence
 pub fn LocalSDKDeliveryDeletionFence::body(Self, Bool) -> Bytes

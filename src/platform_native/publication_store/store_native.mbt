@@ -6493,6 +6493,119 @@ pub fn Store::reclaim_payload(
 }
 
 ///|
+fn Store::reclaim_selected_committed_payload(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  original_head : @run_host.ClientJournalPhysicalExactRow,
+  original_result : @run_host.ClientJournalPhysicalExactRow,
+  attempt : String,
+  selected : @publication.CommittedResultSelection,
+  observed_at : String,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  guard self.database.transaction_state()
+    is Ok(@sqlite.NoActiveSqliteTransaction) else {
+    return Err(CleanupPending)
+  }
+  let selected_material = selected.material()
+  guard selected_material.store_authority_cid == self.authority_cid &&
+    original_head.namespace_name ==
+    @publication.PUBLICATION_STORE_INDEX_NAMESPACE &&
+    original_result.namespace_name ==
+    @publication.COMMITTED_RESULT_RECORD_NAMESPACE else {
+    return Err(StateCollision)
+  }
+  match selected.payload_deletion_due(observed_at) {
+    Ok(false) => return Ok(false)
+    Err(issue) => return Err(DeliveryIssuance(issue))
+    Ok(true) => ()
+  }
+  let read = write.read_access()
+  let clock = match selected.retention_clock_contract_cid() {
+    Ok(value) => value
+    Err(issue) => return Err(DeliveryIssuance(issue))
+  }
+  let prior = match read.read_with_body_limit("trusted_clock", clock, 64L) {
+    Ok(row) => Some(row.body)
+    Err(@sqlite.NotFound) => None
+    Err(issue) => return Err(Database(issue))
+  }
+  if !self.clocks.permits_observation(clock, prior, observed_at) {
+    return Err(ClockRegression)
+  }
+  for exact in [original_head, original_result] {
+    let original = exact.row
+    match
+      read.read_with_body_limit(
+        exact.namespace_name,
+        original.key,
+        original.body.length().to_int64(),
+      ) {
+      Ok(row) if row.revision == original.revision && row.body == original.body =>
+        ()
+      Ok(_) | Err(@sqlite.NotFound) => return Err(StateCollision)
+      Err(issue) => return Err(Database(issue))
+    }
+  }
+  let generation = selected_material.material_generation_cid
+  let shared_source = @publication.effect_source_custody_share_index_key(
+    generation,
+  )
+  for key in [generation, shared_source] {
+    match read.read_with_body_limit("effect_source_custody", key, 512L) {
+      Err(@sqlite.NotFound) => ()
+      Ok(_) | Err(@sqlite.BodyTooLarge) => return Err(CleanupPending)
+      Err(issue) => return Err(Database(issue))
+    }
+  }
+  match
+    read.read_with_body_limit(EFFECT_RESULT_OWNER_NAMESPACE, generation, 512L) {
+    Err(@sqlite.NotFound) => ()
+    Ok(row) if row.revision == 1L && row.body == b"retired" => ()
+    Ok(_) | Err(@sqlite.BodyTooLarge) => return Err(CleanupPending)
+    Err(issue) => return Err(Database(issue))
+  }
+  let payload = match load_record(read, generation) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @run_host.committed_result_matches_payload_original(
+    selected_material, attempt, payload,
+  ) else {
+    return Err(StateCollision)
+  }
+  if @payload.publication_payload_record_state(payload) is Reclaimed {
+    return Ok(false)
+  }
+  if self.active_readers.get(generation).unwrap_or(0) != 0 {
+    return Err(ReaderBusy)
+  }
+  match read.read_with_body_limit(RESULT_STAGING_NAMESPACE, generation, 1024L) {
+    Ok(row) => {
+      let staged = match read_result_staging_record(generation, row) {
+        Ok(record) => record
+        Err(issue) => return Err(issue)
+      }
+      guard row.revision == 1L &&
+        staged.index_key == original_head.row.key &&
+        staged.attempt == attempt &&
+        staged.matches_payload(
+          @payload.publication_payload_record_request(payload),
+        ) else {
+        return Err(StateCollision)
+      }
+      match self.recover_result_staging_row(write, staged, row) {
+        Ok(false) => ()
+        Ok(true) => return Err(StateCollision)
+        Err(issue) => return Err(issue)
+      }
+    }
+    Err(@sqlite.NotFound) => ()
+    Err(issue) => return Err(Database(issue))
+  }
+  reclaim_record(write, self, payload).map(_ => true)
+}
+
+///|
 fn Store::reclaim_payload_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,

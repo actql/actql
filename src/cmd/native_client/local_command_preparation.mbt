@@ -1251,6 +1251,7 @@ fn LocalCommandPreparationOriginal::read_command(
           ) {
           Ok(_) => {
             observation.private_results_recovered = true
+            self.maintain_observed_publication_store(capture)
             capture.recover_unselected_expired_effect_reviews_in_original_read(
               store,
               namespace_id,

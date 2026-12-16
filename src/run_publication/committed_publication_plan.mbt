@@ -667,6 +667,18 @@ pub fn CommittedResultSelection::read_available_at(
 }
 
 ///|
+/// Use the exact selected Result's retention contract. A caller must still
+/// bind the original Store and revalidate custody before deleting the payload.
+pub fn CommittedResultSelection::payload_deletion_due(
+  self : Self,
+  observed_at : String,
+) -> Result[Bool, DeliveryIssuanceIssue] {
+  retention_interval_state(self.record.retention, observed_at).map(state => {
+    state == "delete_due"
+  })
+}
+
+///|
 /// Compare the complete retained wire after applying the Run's adopted Source
 /// policy to the original retention envelope when one was selected.
 pub fn CommittedResultSelection::matches_retention(

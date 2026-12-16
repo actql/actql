@@ -111,7 +111,18 @@ try {
     await rm(legacyRoot, {recursive: true, force: true});
     await rm(unknownRoot, {recursive: true, force: true});
   }
-  console.log('Native publication Store cross-process lock passed');
+  const retirementRoot = await mkdtemp(join(scratchParent, 'publication-store-retirement-'));
+  try {
+    for (const phase of ['save', 'resume']) {
+      await runProbe('released', '*published Result retirement resumes in a separate process*', {
+        ACTQL_TEST_NATIVE_STORE_ROOT: retirementRoot,
+        ACTQL_TEST_PUBLICATION_RETIREMENT_PHASE: phase,
+      });
+    }
+  } finally {
+    await rm(retirementRoot, {recursive: true, force: true});
+  }
+  console.log('Native publication Store cross-process lock and retirement position passed');
 } finally {
   if (holder !== undefined && holder.exitCode === null) {
     holder.kill('SIGTERM');

@@ -4296,6 +4296,324 @@ test "corrupt committed staged Result retires its receipt and leaves unrelated r
 }
 
 ///|
+test "expired Native publication reclaims only the selected sealed Result" {
+  let label = "expired-committed-payload"
+  let (store, database, state, authority, _, _, _) = native_result_staging_test_store(
+    label, 4096L,
+  )
+  let fixture = native_commit_fixture(store, authority, label, staged=true)
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 4096,
+    depth: 32,
+  }
+  let preparation = native_completed_publication_fixture(fixture, limits)
+  let view = preparation.finish_view().unwrap()
+  let request = @publication.project_publication_request_context(
+    fixture.request,
+  ).unwrap()
+  let context = native_payload_cid(label + "-context")
+  let plan = preparation
+    .prepare_store_commit_rows(view, [fixture.schema_wire], 65536, 4096, 32)
+    .unwrap()
+    .prepare_committed_publication(request, context, limits)
+    .unwrap()
+  let (index_key, _) = plan.head_row()
+  let identity = @publication.publication_contract_identity
+  database.begin_journal_write().unwrap()
+  store
+  .with_write(write => {
+    store
+    .apply_committed_publication_rows(write, plan)
+    .bind(_ => {
+      store.confirm_result_staging_for_publication(
+        write,
+        fixture.bindings,
+        identity(fixture.run_definition),
+        identity(fixture.attempt),
+        index_key,
+        identity(fixture.index),
+      )
+    })
+  })
+  .unwrap()
+  database.commit_journal_write().unwrap()
+  preparation.release_view(view).unwrap()
+
+  let generation = fixture.material_generation_cid
+  let info = store.inspect_payload(generation).unwrap()
+  let (head, exact_head) = store
+    .with_read(read => {
+      store.read_combined_publication_head(read, index_key, limits)
+    })
+    .unwrap()
+  let result_key = @publication.committed_result_record_key(
+    head.index_cid(),
+    "answer",
+    limits,
+  ).unwrap()
+  let result_namespace = @publication.COMMITTED_RESULT_RECORD_NAMESPACE
+  let result_row = database.read(result_namespace, result_key).unwrap()
+  let exact_result : @run_host.ClientJournalPhysicalExactRow = {
+    namespace_name: result_namespace,
+    row: {
+      key: result_key,
+      revision: result_row.revision,
+      body: result_row.body,
+    },
+  }
+  let selected = @publication.select_stored_committed_result(
+    head,
+    request,
+    context,
+    "answer",
+    result_row.body,
+    (namespace_name, key) => {
+      store.read_saved_result_publication_row(namespace_name, key, 65536L)
+    },
+    _ => Ok(None),
+    limits,
+    _ => StateCollision,
+  ).unwrap()
+  let sibling = store
+    .begin_payload(native_payload_request(authority, label + "-sibling", 16L))
+    .unwrap()
+  sibling.append(b"untouched").unwrap()
+  let later = sibling.seal().unwrap()
+  let retry = (result, attempt, time) => {
+    store.with_write(
+      write => {
+        store.reclaim_selected_committed_payload(
+          write, exact_head, result, attempt, selected, time,
+        )
+      },
+      cleanup_work=true,
+    )
+  }
+  let before = "2026-09-21T23:59:59.999Z"
+  let due = "2026-09-22T00:00:00.000Z"
+  let attempt = identity(fixture.attempt)
+  let original : NativeCommittedResult = {
+    public_index_entry: fixture.index,
+    result_manifest: fixture.manifest,
+    retention: fixture.retentions[0],
+    binding: fixture.bindings[0],
+    read: selected.material(),
+  }
+  fn reclaimed_status(original : NativeCommittedResult, at : String) -> Bool {
+    store
+    .with_read(rows => {
+      Ok(confirm_reclaimed_result_status(rows, original, "answer", at))
+    })
+    .unwrap()
+  }
+  assert_false(reclaimed_status(original, due))
+  assert_true(retry(exact_result, attempt, before) is Ok(false))
+  let clock = selected.retention_clock_contract_cid().unwrap()
+  assert_eq(store.observe_trusted_clock(clock, before).unwrap(), before)
+  let clock_row = database.read("trusted_clock", clock).unwrap()
+  database.begin_journal_write().unwrap()
+  database
+  .remove_exact("trusted_clock", clock, clock_row.revision, clock_row.body)
+  .unwrap()
+  database.commit_journal_write().unwrap()
+  assert_true(retry(exact_result, attempt, due) is Err(ClockRegression))
+  assert_true(database.read("trusted_clock", clock) is Err(@sqlite.NotFound))
+  assert_eq(
+    store.inspect_payload(generation).unwrap().generation,
+    info.generation,
+  )
+  ignore(database.insert("trusted_clock", clock, clock_row.body).unwrap())
+  database.begin_journal_write().unwrap()
+  assert_true(retry(exact_result, attempt, due) is Err(CleanupPending))
+  database.rollback_journal_write().unwrap()
+  assert_true(
+    retry(exact_result, native_payload_cid("another attempt"), due)
+    is Err(StateCollision),
+  )
+  assert_true(
+    retry(
+      { ..exact_result, row: { ..exact_result.row, revision: 1L, }, },
+      attempt,
+      due,
+    )
+    is Err(StateCollision),
+  )
+  let source_alias = @publication.effect_source_custody_share_index_key(
+    generation,
+  )
+  for
+    (namespace_name, key) in [
+      ("effect_source_custody", generation),
+      ("effect_source_custody", source_alias),
+      (EFFECT_RESULT_OWNER_NAMESPACE, generation),
+    ] {
+    let revision = database.insert(namespace_name, key, b"held").unwrap()
+    assert_true(retry(exact_result, attempt, due) is Err(CleanupPending))
+    assert_eq(
+      store.inspect_payload(generation).unwrap().generation,
+      info.generation,
+    )
+    database.begin_journal_write().unwrap()
+    database.remove_exact(namespace_name, key, revision, b"held").unwrap()
+    database.commit_journal_write().unwrap()
+  }
+  let reader = store.open_payload_reader(generation).unwrap()
+  assert_true(retry(exact_result, attempt, due) is Err(ReaderBusy))
+  assert_eq(
+    database.read(RESULT_STAGING_NAMESPACE, generation).unwrap().revision,
+    1L,
+  )
+  assert_eq(
+    store.inspect_payload(generation).unwrap().generation,
+    info.generation,
+  )
+  reader.close().unwrap()
+  let reserved = database
+    .read_capacity("publication_payload", generation)
+    .unwrap()
+  test_fail_root_sync(store.root, 1)
+  assert_true(retry(exact_result, attempt, due) is Err(Filesystem(_)))
+  let pending = database
+    .read_capacity("publication_payload", generation)
+    .unwrap()
+  assert_eq(pending.reserved_bytes, reserved.reserved_bytes)
+  assert_eq(pending.reserved_objects, reserved.reserved_objects)
+  assert_false(reclaimed_status(original, due))
+  assert_true(retry(exact_result, attempt, due) is Ok(true))
+  assert_true(reclaimed_status(original, due))
+  assert_false(reclaimed_status(original, before))
+  assert_false(
+    reclaimed_status(
+      {
+        ..original,
+        read: { ..original.read, physical_sha256: "a".repeat(64), },
+      },
+      due,
+    ),
+  )
+  assert_true(store.root.inspect_generation(info.object_name).unwrap() is None)
+  assert_true(
+    database.read(RESULT_STAGING_NAMESPACE, generation) is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    database.read_capacity("publication_payload", generation)
+    is Err(@sqlite.NotFound),
+  )
+  assert_true(retry(exact_result, attempt, due) is Ok(false))
+  assert_eq(
+    database.read(exact_head.namespace_name, index_key).unwrap().body,
+    exact_head.row.body,
+  )
+  assert_eq(
+    database.read(result_namespace, result_key).unwrap().body,
+    result_row.body,
+  )
+  assert_eq(
+    store.inspect_payload(later.material_generation_cid).unwrap().generation,
+    later.generation,
+  )
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 16L)
+  assert_true(store.close().unwrap())
+  database.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
+test "published Result retirement position survives reopen and ignores malformed hints" {
+  guard native_payload_fixture("expired-publication-position", 64L)
+    is Some((store, authority, library, root)) else {
+    return
+  }
+  let cursor_namespace = NATIVE_EXPIRED_PUBLICATION_CURSOR
+  let index_namespace = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
+  let index_key = "a".repeat(64)
+  ignore(
+    store.database.insert(index_namespace, index_key, b"selected row").unwrap(),
+  )
+  fn position(store : Store) {
+    store
+    .with_read(read => store.read_expired_publication_position(read))
+    .unwrap()
+  }
+  fn save(store : Store, prior : Int64?, next : String?) {
+    store
+    .with_write(write => {
+      store.save_expired_publication_position(write, prior, next)
+    })
+    .unwrap()
+  }
+  assert_eq(position(store), (None, ""))
+  save(store, None, Some(index_key))
+  assert_true(store.close().unwrap())
+
+  let cold = open_store(library, root, authority, 64L, 8L, 65536L).unwrap()
+  assert_eq(position(cold), (Some(0L), index_key))
+  for body in [b"\xff", @utf8.encode("f".repeat(64)), Bytes::make(65, b'0')] {
+    let prior = position(cold).0.unwrap()
+    let revision = cold.database
+      .compare_exchange(cursor_namespace, authority, prior, body)
+      .unwrap()
+    assert_eq(position(cold), (Some(revision), ""))
+    save(cold, Some(revision), Some(index_key))
+    assert_eq(position(cold).1, index_key)
+  }
+  save(cold, position(cold).0, None)
+  assert_eq(position(cold), (None, ""))
+  assert_true(cold.close().unwrap())
+}
+
+///|
+test "published Result retirement resumes in a separate process" {
+  guard @env.get_env_var("ACTQL_TEST_PUBLICATION_RETIREMENT_PHASE")
+    is Some(phase) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(path) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(root) else {
+    return
+  }
+  let authority = native_payload_cid("cross-process-publication-retirement")
+  let library = @sqlite.load_library(path).unwrap()
+  let store = open_store(library, root, authority, 64L, 8L, 65536L).unwrap()
+  let namespace_name = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
+  let first = "1".repeat(64)
+  let second = "2".repeat(64)
+  fn next(after : String) {
+    store.database.observe_scan_body_extent(namespace_name, after).unwrap().0
+  }
+  fn position() {
+    store
+    .with_read(read => store.read_expired_publication_position(read))
+    .unwrap()
+  }
+  fn save(prior : Int64?, next : String?) {
+    store
+    .with_write(write => {
+      store.save_expired_publication_position(write, prior, next)
+    })
+    .unwrap()
+  }
+  match phase {
+    "save" => {
+      ignore(store.database.insert(namespace_name, first, b"first").unwrap())
+      ignore(store.database.insert(namespace_name, second, b"second").unwrap())
+      assert_eq(position(), (None, ""))
+      assert_eq(next(""), first)
+      save(None, Some(first))
+    }
+    "resume" => {
+      let (revision, after) = position()
+      assert_eq(after, first)
+      assert_eq(next(after), second)
+      save(revision, None)
+      assert_eq(position(), (None, ""))
+      assert_eq(next(""), first)
+    }
+    _ => fail("invalid cross-process publication retirement phase")
+  }
+  assert_true(store.close().unwrap())
+}
+
+///|
 test "staged Result reservation grows at most twelve times and covered appends need no SQLite" {
   let label = "bounded-staging-growth"
   let capacity = 32L * 1024L * 1024L

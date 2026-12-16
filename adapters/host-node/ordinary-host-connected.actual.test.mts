@@ -1086,6 +1086,95 @@ test('ordinary named Result metadata expiry is scoped to its saved Run', async t
   }
 });
 
+test('ordinary actual Host reclaims only the expired named Result payload', async t => {
+  const directory = await mkdtemp(join(await fs.realpath(tmpdir()), 'actql-result-retirement-'));
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const path = join(directory, stateDirectory, journalDatabaseFile);
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory}});
+  const results = join(directory, 'results');
+  const files = async () => (await Promise.all((await readdir(results))
+    .filter(name => name.startsWith('payload-')).sort().map(async name => {
+      const file = await stat(join(results, name), {bigint: true});
+      return {name, inode: file.ino, bytes: file.size};
+    })));
+  const reservations = () => {
+    using db = new DatabaseSync(path, {readOnly: true});
+    return db.prepare(`SELECT reservation_key, reserved_bytes FROM actql_capacity
+      WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all();
+  };
+  const delivery = () => {
+    using db = new DatabaseSync(path, {readOnly: true});
+    return db.prepare(`SELECT head.record_key, head.revision, hex(head.body) AS body,
+        hex(receipt.body) AS receipt FROM actql_records AS head
+      LEFT JOIN actql_records AS receipt ON receipt.namespace = 'publication_contract'
+        AND receipt.record_key = json_extract(CAST(head.body AS TEXT), '$.result_delivery_receipt_cid')
+      WHERE head.namespace = 'delivery_record_head' ORDER BY head.record_key`).all();
+  };
+  t.mock.timers.enable({apis: ['Date'], now: Date.now()});
+  let client: Awaited<ReturnType<typeof open>> | undefined;
+  const submit = async (owner: Awaited<ReturnType<typeof open>>, first: number) => {
+    const source = `SELECT id, '${'x'.repeat(2048)}' AS label FROM UNNEST(GENERATE_ARRAY(${first}, ${first + 95})) AS id ORDER BY id |> RESULT answer;`;
+    const run = await owner.startSource(source, {format: 'aql'});
+    assert.equal((await run.wait({signal: AbortSignal.timeout(12000)})).status, 'succeeded');
+    return run;
+  };
+  try {
+    client = await open();
+    const first = await submit(client, 1);
+    assert.equal((await first.result('answer').all()).length, 96);
+    const due = (() => {
+      using db = new DatabaseSync(path, {readOnly: true});
+      const row = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+      assert.ok(row?.body instanceof Uint8Array);
+      const run = JSON.parse(Buffer.from(row.body).toString('utf8'));
+      return Date.parse(JSON.parse(JSON.parse(run.local_run_policy_originals).retention_policy_wire).delete_by);
+    })();
+    await client.close();
+    const [expired] = await files();
+    const [originalReservation] = reservations();
+    const originalDelivery = delivery();
+    assert.equal(originalDelivery.length, 1);
+    assert.match(String(originalDelivery[0]?.receipt), /^[A-F0-9]+$/u);
+    assert.ok(expired && originalReservation && due > Date.now() + 3_600_000);
+
+    t.mock.timers.setTime(due - 3_600_000);
+    client = await open();
+    const sibling = await submit(client, 201);
+    await client.close();
+    const before = await files();
+    const beforeReservations = reservations();
+    assert.equal(before.length, 2);
+    assert.equal(beforeReservations.length, 2);
+    assert.ok(before.some(file => file.name === expired.name));
+    assert.ok(beforeReservations.some(row => row.reservation_key === originalReservation.reservation_key));
+
+    t.mock.timers.setTime(due);
+    client = await open();
+    const waitUntil = performance.now() + 4_000;
+    for (;;) {
+      const present = await stat(join(results, expired.name)).then(() => true, (cause: unknown) => {
+        if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') return false;
+        throw cause;
+      });
+      if (!present) break;
+      assert.ok(performance.now() < waitUntil, 'Store maintenance did not reclaim the expired payload');
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.deepEqual(await files(), before.filter(file => file.name !== expired.name));
+    assert.deepEqual(reservations(), beforeReservations.filter(row => row.reservation_key !== originalReservation.reservation_key));
+    assert.deepEqual(delivery(), originalDelivery);
+    const previous = await client.attach(first.ref);
+    assert.equal((await previous.status()).result_availability.answer?.reason, 'retention_expired');
+    await assert.rejects(previous.result('answer').all(), {code: 'ResultUnavailable'});
+    const retained = (await client.attach(sibling.ref)).result('answer');
+    assert.deepEqual((await retained.all()).map(row => Number(row.id)),
+      Array.from({length: 96}, (_, i) => 201 + i));
+  } finally {
+    try {await client?.close();}
+    finally {await rm(directory, {recursive: true, force: true});}
+  }
+});
+
 test('ordinary actual Host verifies combined Result bytes before delivery', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-combined-result-bytes-'));
   t.after(() => rm(directory, {recursive: true, force: true}));

@@ -18,6 +18,7 @@ priv struct LocalCommandRunObservationOriginal {
   mut selected_namespace : String?
   mut attempted : Bool
   mut private_results_recovered : Bool
+  mut published_retention_checked : Bool
   // Retain the exact failed Store receipt with this original across cleanup.
   mut _retained_store_issue : @local_store.NativePublicationStoreIssue?
 }
@@ -65,6 +66,7 @@ fn LocalCommandPreparationOriginal::prepare_run_observation_operation(
     selected_namespace: None,
     attempted: false,
     private_results_recovered: false,
+    published_retention_checked: false,
     _retained_store_issue: None,
   }
   self.run_observation = Some(retained)
@@ -321,6 +323,27 @@ fn LocalCommandRunObservationOriginal::close_root_descriptors(
     }
   }
   Ok(())
+}
+
+///|
+/// The selected observation already owns the original Store and an entered
+/// Read. Service one published-retention page before returning that Read.
+fn LocalCommandPreparationOriginal::maintain_observed_publication_store(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+) -> Unit {
+  guard self.run_observation is Some(observation) &&
+    !observation.published_retention_checked &&
+    observation.store is Some(store) &&
+    observation.selected_namespace is Some(namespace_id) else {
+    return
+  }
+  observation.published_retention_checked = true
+  capture.recover_expired_published_results_in_original_read(
+    store,
+    namespace_id,
+    local_utc_now(),
+  )
 }
 
 ///|

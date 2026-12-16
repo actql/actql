@@ -986,6 +986,7 @@ test "original Model state retirement discovers published Runs through the exist
         }
       },
       (definition, _) => failures.push(definition),
+      None,
     )
   }
   assert_eq(tick(), 60_000)

@@ -45,6 +45,9 @@ pub fn[Issue] Store::observe_original_result_status(
     )
     schema
     .bind(schema => {
+      if confirm_reclaimed_result_status(read, resolved, name, at) {
+        return Ok(())
+      }
       self.observe_publication_payload_facts_in_scope(
         read,
         [resolved.binding],
@@ -66,6 +69,35 @@ pub fn[Issue] Store::observe_original_result_status(
       .map(trusted_at => Ok(Some((resolved.retention, clock, trusted_at))))
     })
   })
+}
+
+///|
+fn confirm_reclaimed_result_status(
+  read : @sqlite.NativeStoreRead,
+  original : NativeCommittedResult,
+  name : String,
+  at : String,
+) -> Bool {
+  // Keep the existing physical checks for live, missing or unresolved files.
+  // Only the durably reclaimed original can now be described without a file.
+  guard @publication.result_read_availability(
+      original.result_manifest,
+      name,
+      original.retention,
+      at,
+    )
+    is Ok("delete_due") &&
+    @publication.project_public_index_read(original.public_index_entry)
+    is Ok(index) &&
+    load_record(read, original.read.material_generation_cid) is Ok(record) &&
+    @payload.publication_payload_record_state(record) is Reclaimed else {
+    return false
+  }
+  @run_host.committed_result_matches_payload_original(
+    original.read,
+    index.publication_attempt_cid,
+    record,
+  )
 }
 
 ///|

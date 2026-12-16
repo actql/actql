@@ -380,6 +380,19 @@ pub fn Store::recover_private_results_in_original_read(
 }
 
 ///|
+pub fn Store::recover_expired_published_results_in_original_read(
+  _self : Store,
+  _borrowed : @sqlite.NativeStoreWrite,
+  _original_store : @run_host.ClientLocalPublicationStoreOriginal,
+  _namespace_id : String,
+  _observed_at : String,
+  _page_size : Int32,
+  _quote : (@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn NativePublicationRead::read_effect_result_payload(
   _self : NativePublicationRead,
   _run : @publication.PublicationContract,

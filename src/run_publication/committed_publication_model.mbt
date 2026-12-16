@@ -287,6 +287,48 @@ pub fn CommittedPublicationHead::index_cid(
 }
 
 ///|
+/// A public index key can locate an original Run for a maintenance pass.
+/// Its publication Request, saved Run and Store must still be admitted.
+pub fn CommittedPublicationHead::maintenance_run_definition(
+  head : Self,
+  key : String,
+  namespace_id : String,
+  authority_scope_cid : String,
+  limits : CommittedPublicationLimits,
+) -> String? {
+  match head.maintenance_locator(key, namespace_id, limits) {
+    Some((scope, definition)) if scope == authority_scope_cid =>
+      Some(definition)
+    _ => None
+  }
+}
+
+///|
+/// Recover the scope and Run references of an exact key for Store maintenance.
+/// The calling Store still has to bind the retained Run and its originals.
+pub fn CommittedPublicationHead::maintenance_locator(
+  head : Self,
+  key : String,
+  namespace_id : String,
+  limits : CommittedPublicationLimits,
+) -> (String, String)? {
+  let root = head.root
+  guard root.namespace_id == namespace_id &&
+    publication_index_scope_storage_key(
+      namespace_id,
+      root.authority_scope_cid,
+      root.run_definition_cid,
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    ) ==
+    Ok(key) else {
+    return None
+  }
+  Some((root.authority_scope_cid, root.run_definition_cid))
+}
+
+///|
 pub fn CommittedPublicationHead::request_cid(
   self : CommittedPublicationHead,
 ) -> String {

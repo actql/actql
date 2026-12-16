@@ -616,6 +616,156 @@ test "Effect retirement recovers the same real file after unlink failure or inte
 }
 
 ///|
+test "Node Published Result retirement retains an active delivery and recovers the exact sealed generation" {
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let database = open_original_model_state_test_database(
+    root, "fixture", b"Run",
+  )
+  defer close_original_model_state_test_database(database)
+  let (original, name) = seed_effect_retirement_file(database, root)
+  create_effect_retirement_test_file(root, "other-result")
+  let points = bind_original_model_state_test_points(database)
+  let journal = original_model_state_test_journal(database, points, "")
+  let head_namespace = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
+  let result_namespace = @publication.COMMITTED_RESULT_RECORD_NAMESPACE
+  add_original_model_state_test_row(database, head_namespace, "head", b"head")
+  add_original_model_state_test_row(
+    database, result_namespace, "result", b"result",
+  )
+  let head : @publication_host.ClientJournalPhysicalExactRow = {
+    namespace_name: head_namespace,
+    row: { key: "head", revision: 0L, body: b"head", },
+  }
+  let result : @publication_host.ClientJournalPhysicalExactRow = {
+    namespace_name: result_namespace,
+    row: { key: "result", revision: 0L, body: b"result", },
+  }
+  let request = @payload.publication_payload_record_request(original.record)
+  let attempt = @payload.publication_payload_request_attempt(request)
+  fn cid(character : String) {
+    "sha256:" + character.repeat(64)
+  }
+  let material : @publication.CommittedResultRead = {
+    result_name: "selected",
+    result_artifact_cid: cid("a"),
+    result_definition_cid: @payload.publication_payload_request_result_definition(
+      request,
+    ),
+    logical_result_cid: @payload.publication_payload_request_logical_relation(
+      request,
+    ),
+    result_schema_cid: @payload.publication_payload_request_schema(request),
+    ordering_evidence_cid: @payload.publication_payload_request_ordering_evidence(
+      request,
+    ),
+    effective_data_policy_cid: cid("b"),
+    effective_retention_policy_cid: cid("c"),
+    durable_result_binding_cid: cid("d"),
+    material_generation_cid: original.payload.key,
+    store_authority_cid: @payload.publication_payload_request_store_authority(
+      request,
+    ),
+    codec_contract_cid: @payload.publication_payload_request_codec(request),
+    result_fields: ["value"],
+    row_count: 1L,
+    byte_count: 742L,
+    physical_sha256: "e".repeat(64),
+  }
+  fn reclaim(journal, head, attempt, idle, fail_unlink) {
+    reclaim_selected_node_result_payload(
+      journal,
+      head,
+      result,
+      attempt,
+      material,
+      _ => true,
+      _ => idle,
+      () => (),
+      effect_retirement_test_files(),
+      effect_retirement_test_root(root, fail_unlink),
+    )
+  }
+  assert_eq(reclaim(journal, head, attempt, false, false).unwrap(), false)
+  assert_true(reclaim(journal, head, attempt, true, false) is Err(_))
+  clear_effect_retirement_test_marker(
+    database,
+    NODE_EFFECT_CUSTODY_NAMESPACE,
+    original.payload.key,
+  )
+  let allocation_namespace = @payload.publication_payload_allocation_namespace()
+  let allocation_body = @payload.encode_publication_payload_allocation(
+    @payload.prepare_publication_payload_allocation_name(request, 1L),
+    Some({ device: 1UL, inode: 2UL, }),
+  )
+  add_original_model_state_test_row(
+    database,
+    allocation_namespace,
+    original.payload.key,
+    allocation_body,
+  )
+  replace_original_model_state_test_row(
+    database,
+    allocation_namespace,
+    original.payload.key,
+    1L,
+    allocation_body,
+  )
+  for
+    key in [
+      original.payload.key,
+      @publication.effect_source_custody_share_index_key(original.payload.key),
+    ] {
+    add_original_model_state_test_row(
+      database,
+      NODE_EFFECT_CUSTODY_NAMESPACE,
+      key,
+      b"held",
+    )
+    assert_true(reclaim(journal, head, attempt, true, false) is Err(_))
+    assert_true(effect_retirement_test_file_present(root, name))
+    clear_effect_retirement_test_marker(
+      database,
+      NODE_EFFECT_CUSTODY_NAMESPACE,
+      key,
+    )
+  }
+  assert_true(reclaim(journal, head, cid("f"), true, false) is Err(_))
+  assert_true(
+    reclaim(
+      journal,
+      { ..head, row: { ..head.row, revision: 1L, }, },
+      attempt,
+      true,
+      false,
+    )
+    is Err(_),
+  )
+  assert_true(effect_retirement_test_file_present(root, name))
+  let retained = read_effect_retirement_test_payload(journal, original)
+  assert_true(
+    @payload.publication_payload_record_state(retained.record) is Sealed,
+  )
+  assert_true(reclaim(journal, head, attempt, true, true) is Err(_))
+  assert_true(effect_retirement_test_file_present(root, name))
+  assert_eq(original_model_state_test_footprint(database)[1:].to_owned(), [
+    1, 1, 742,
+  ])
+  let reopened = original_model_state_test_journal(database, points, "")
+  let retained = read_effect_retirement_test_payload(reopened, original)
+  assert_true(
+    @payload.publication_payload_record_state(retained.record) is Reclaiming,
+  )
+  assert_eq(reclaim(reopened, head, attempt, true, false).unwrap(), true)
+  assert_eq(reclaim(reopened, head, attempt, true, false).unwrap(), false)
+  assert_false(effect_retirement_test_file_present(root, name))
+  assert_true(effect_retirement_test_file_present(root, "other-result"))
+  assert_eq(original_model_state_test_footprint(database)[1:].to_owned(), [
+    0, 0, 0,
+  ])
+}
+
+///|
 test "lost Effect retirement finish COMMIT does not return capacity twice" {
   let root = model_state_test_directory()
   defer remove_model_state_test_directory(root)

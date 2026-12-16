@@ -9,10 +9,86 @@ extern "js" fn node_values_result_request_live(
 ) -> Unit = "signal => { signal?.throwIfAborted(); }"
 
 ///|
+priv struct ActiveNodePublishedDelivery {
+  definition : String
+  mut completed : Bool
+  mut pending_cleanup : @node_journal.HostError?
+}
+
+///|
+struct NodePublishedDeliveryOwners {
+  active : Array[ActiveNodePublishedDelivery]
+}
+
+///|
+#export_name("clientNodePublishedDeliveryOwners")
+pub fn client_node_published_delivery_owners() -> NodePublishedDeliveryOwners {
+  { active: [], }
+}
+
+///|
+extern "js" fn node_values_result_run_definition(
+  request : ExplorerHostValue,
+) -> String =
+  #|request => typeof request.indexKey?.runDefinitionCid === "string" ? request.indexKey.runDefinitionCid : ""
+
+///|
+extern "js" fn node_values_result_close_acknowledged(
+  cause : @node_journal.HostError,
+) -> Bool =
+  #|cause => {
+  #|  const owner = Object.getOwnPropertyDescriptor(cause, 'cleanupHandle')?.value;
+  #|  const observe = owner && Object.getOwnPropertyDescriptor(owner, 'status')?.value;
+  #|  return typeof observe === 'function' && Reflect.apply(observe, owner, [])?.pending === false;
+  #|}
+
+///|
+fn NodePublishedDeliveryOwners::begin(
+  self : Self,
+  request : ExplorerHostValue,
+) -> ActiveNodePublishedDelivery {
+  let definition = node_values_result_run_definition(request)
+  let owner = { definition, completed: false, pending_cleanup: None, }
+  self.active.push(owner)
+  owner
+}
+
+///|
+fn NodePublishedDeliveryOwners::returned(
+  self : Self,
+  loan : ActiveNodePublishedDelivery,
+) -> Unit {
+  loan.completed = true
+  self.active.retain(owner => !owner.completed)
+}
+
+///|
+/// Observe the original request, including START before the file is opened
+/// and a close whose original physical reader has not acknowledged return.
+#export_name("clientNodePublishedDeliveryIdle")
+pub fn NodePublishedDeliveryOwners::client_node_published_delivery_idle(
+  self : NodePublishedDeliveryOwners,
+  definition : String,
+) -> Bool {
+  self.active.retain(owner => {
+    if owner.pending_cleanup is Some(cause) {
+      !(@node_journal.attempt(() => node_values_result_close_acknowledged(cause))
+      is Ok(true))
+    } else {
+      !owner.completed
+    }
+  })
+  !self.active.any(owner => {
+    owner.definition == definition || owner.definition.is_empty()
+  })
+}
+
+///|
 #export_name("clientNodeRunValuesResultDelivery")
 pub fn client_node_run_values_result_delivery(
   input : ExplorerHostValue,
   signal : ExplorerHostValue,
+  owners : NodePublishedDeliveryOwners,
   authorize : (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue],
   begin : (ExplorerHostValue) -> Unit,
   initial_window : Int32,
@@ -32,6 +108,7 @@ pub fn client_node_run_values_result_delivery(
       Ok(value) => value
       Err(cause) => return Err(cause)
     }
+    let original_owner = Ref(None)
     let ports : @publication_host.ClientResultReadPorts[
       ExplorerHostValue,
       @node_journal.HostError,
@@ -44,7 +121,12 @@ pub fn client_node_run_values_result_delivery(
           explorer_result_authorized,
         )
       },
-      begin: () => @node_journal.attempt(() => begin(request)),
+      begin: () => {
+        @node_journal.attempt(() => {
+          begin(request)
+          original_owner.val = Some(owners.begin(request))
+        })
+      },
       read: () => {
         let window = Ref(initial_window)
         let resize = prepare => {
@@ -58,9 +140,16 @@ pub fn client_node_run_values_result_delivery(
         )
       },
       close: failure => {
-        @node_journal.attempt(() => {
+        let closed = @node_journal.attempt(() => {
           close(request, failure.unwrap_or_else(explorer_read_absent_error))
         })
+        if original_owner.val is Some(original) {
+          match closed {
+            Ok(_) => owners.returned(original)
+            Err(cause) => original.pending_cleanup = Some(cause)
+          }
+        }
+        closed
       },
       denied: () => @node_journal.coded_error("ResultAccessDenied"),
     }
