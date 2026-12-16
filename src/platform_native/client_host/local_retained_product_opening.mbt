@@ -18,6 +18,7 @@ struct NativeLocalRetainedProductOpening {
   parent_path : String
   diagnostic_ceiling : Int32
   resources : NativeLocalJournalOriginalResources
+  journal_open : NativeLocalJournalOpen
   acquisition : NativeLocalAdoptionOpenFailure
   crypto : @crypto.Library
   shared : Bool
@@ -37,6 +38,7 @@ pub fn prepare_native_local_retained_product_opening(
   read : @arena.InstalledArenaOriginalRead,
   crypto : @crypto.Library,
   metadata_retained : Int64,
+  journal_open~ : NativeLocalJournalOpen,
   shared~ : Bool = false,
 ) -> NativeLocalRetainedProductOpening {
   {
@@ -45,6 +47,7 @@ pub fn prepare_native_local_retained_product_opening(
     resources: native_local_journal_original_resources(
       host, pair, read, metadata_retained,
     ),
+    journal_open,
     acquisition: new_local_adoption_open_failure(),
     crypto,
     shared,
@@ -234,7 +237,7 @@ pub fn NativeLocalRetainedProductOpening::observe(
     let filename = @host.client_local_journal_database_filename()
     let database = retained_product_value(
       resources.stage(@arena.HostSqlite, () => {
-        open_pinned_local_journal(
+        (self.journal_open)(
           physical.state_path + "/" + filename,
           false,
           @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),

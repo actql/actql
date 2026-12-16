@@ -1487,7 +1487,14 @@ fn native_mock_original_journal_body(
     profile.diagnostic_ceiling,
   ).native_mock_journal_required("retain original first adoption")
   assert_true(
-    adoption.open(product=Some(product), canonical_journal=true).issue() is None,
+    adoption
+    .open(
+      product=Some(product),
+      canonical_journal=true,
+      journal_open=Some(@native_journal.open),
+    )
+    .issue()
+    is None,
   )
   // Match the real first-use command. Only the original fresh Session may
   // consume its initializer; an existing-only Journal cannot stand in for it.

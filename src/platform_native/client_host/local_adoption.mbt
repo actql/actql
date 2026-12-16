@@ -1,4 +1,12 @@
 ///|
+/// A platform opener creates one selected Local Journal connection. The Host
+/// owns its custody and lends the same connection to the publication Store.
+pub type NativeLocalJournalOpen = (String, Bool, Int64) -> Result[
+  @sqlite.Database,
+  @sqlite.NativeSqliteIssue,
+]
+
+///|
 /// Physical assembly of an explicitly selected Local Host. This retains the
 /// existing filesystem lock and custody; it is not a dispatch permit or a new
 /// execution Owner. Final journal adoption is required before protected work.
@@ -29,6 +37,7 @@ struct NativeLocalAdoptionSession {
   intent_cid : String
   journal_installation : @host.ClientLocalJournalInstallationOriginal
   canonical_journal : @host.ClientLocalJournalInstallationOriginal?
+  journal_open : NativeLocalJournalOpen?
   retained_product : NativeLocalRetainedProductOpening?
   initialization : NativeLocalJournalInitialization
   mut closed : Bool

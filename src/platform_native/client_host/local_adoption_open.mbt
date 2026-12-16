@@ -18,6 +18,7 @@ fn begin_native_local_host_adoption_original(
   operator_host~ : NativeLocalOperatorHostOriginal? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   canonical_journal~ : Bool = false,
+  journal_open~ : NativeLocalJournalOpen? = None,
   resident_source~ : NativeLocalRuntimeSourceOriginal? = None,
   retained_sdk_read~ : Bool = false,
   read_effective_account? : (Bytes) -> Int32,
@@ -32,6 +33,7 @@ fn begin_native_local_host_adoption_original(
   }
   if canonical_journal &&
     (
+      journal_open is None ||
       !(root_opening is CurrentOriginalReadRoots(_)) ||
       state_name != @host.client_local_journal_state_directory()
     ) {
@@ -417,6 +419,7 @@ fn begin_native_local_host_adoption_original(
     } else {
       None
     },
+    journal_open,
     retained_product,
     initialization,
     closed: false,

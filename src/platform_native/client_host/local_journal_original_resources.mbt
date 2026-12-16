@@ -355,7 +355,10 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     match
       original.stage(@arena.HostSqlite, fn() {
         let opening : Result[@sqlite.Database, NativeLocalAdoptionIssue] = if canonical {
-          open_pinned_local_journal(
+          guard self.session.journal_open is Some(open) else {
+            return Err(UninstalledBootstrapProfile)
+          }
+          open(
             database_path,
             first,
             @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),

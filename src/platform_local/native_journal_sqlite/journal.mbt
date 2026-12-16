@@ -23,7 +23,7 @@ fn pinned_sqlite_issue(
 
 ///|
 /// The file owner has already selected or exclusively created this file.
-fn open_pinned_local_journal(
+pub fn open(
   path : String,
   fresh : Bool,
   max_body_bytes : Int64,
