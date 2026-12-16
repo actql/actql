@@ -41,7 +41,7 @@ export function moonOperations(source: string) {
 export function moonInterfaceClosure(root: string, entrances: readonly string[]) {
   const readManifest = (name: string) => readFileSync(join(root, 'src', name, 'moon.pkg'), 'utf8');
   const packages = [...new Set(entrances.flatMap(name => [name,
-    ...productionDependencyClosure(name, readManifest)]))].sort();
+    ...productionDependencyClosure(name, readManifest, 'js')]))].sort();
   const modules: (ReturnType<typeof moonApiInterface> & {module: string; sha256: string; package: string})[] = [];
   for (const name of packages) {
     const directory = resolve(root, 'src', name);

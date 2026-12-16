@@ -97,6 +97,8 @@ test('ordinary bundled Workers sources and local Host assets remain in source co
   assert(result.modules.some(value => value.module === 'adapters/workers/finite-runtime.mjs'));
   assert(result.artifacts.some(value => value.module === '_build/workers/modules/bridge.mjs' &&
     value.sourcePackages.includes('client_values_host_abi')));
+  assert(result.moon.packages.includes('platform_native/client_host'));
+  assert(!result.moon.packages.includes('platform_native/executor_slot'));
   const ordinary = new Set(finiteRuntimeModules);
   const conformanceOnly = new Set([...conformanceModules, ...finiteConformanceModules]
     .filter(module => !ordinary.has(module)));

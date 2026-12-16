@@ -229,7 +229,8 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   }
   return Math.floor(Math.random() * 0x100000000) | 0; // Fallback to Math.random
 };
-function payload() { return 'fixture-client_values_host_abi'; }
+function payload() { return ${JSON.stringify(version === 'run-host-core'
+    ? 'actql-fixture/' + ['0', '2'].join('.') : 'fixture-client_values_host_abi')}; }
 export {payload};\n`);
   const wrappers = {
     'result-access.mjs': ["export {value} from '../../packages/client-wire/index.mjs';\n",
