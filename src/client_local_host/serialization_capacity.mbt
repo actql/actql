@@ -365,7 +365,7 @@ fn client_keyed_serialization_output_demand(
   captured_reference_nodes : Int32,
 ) -> (ClientSerializationOutputDemand, Int32)? {
   guard captured_reference_nodes > 0 &&
-    direct.original_input &&
+    direct.original_input() &&
     direct.provider is None &&
     direct.acquisition is Some(acquisition) &&
     @publication_host.client_keyed_direct_acquisition_coordinates(keyed)

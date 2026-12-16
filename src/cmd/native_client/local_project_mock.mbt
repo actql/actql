@@ -33,6 +33,7 @@ priv struct LocalProjectMockDeclarations {
   mut retired : Bool
   _retained_connections : @run_host.ClientProjectConnections
   _retained_catalog : @run_host.ClientProjectCatalog
+  prepare_for_execution : Bool
   _retained_registry : @run_host.ClientProjectModelRegistry?
   _retained_data_file : String
   _retained_tasks : Array[
@@ -74,7 +75,7 @@ fn local_project_required_declaration(
 fn local_project_read_mock_declarations(
   project : LocalProjectConfiguration,
   task_limits : @compiler_environment.ModelTaskLimits,
-  include_models~ : Bool = true,
+  prepare_for_execution~ : Bool = true,
 ) -> Result[LocalProjectMockDeclarations, @files.NativeBoundedTextFailure] raise ClientStop {
   if project.metadata.lock_file() is Some(_) {
     stop("LocalProjectBindingsUnavailable")
@@ -106,22 +107,20 @@ fn local_project_read_mock_declarations(
   // Cold approved writes retain only the actual implementation declarations.
   // A missing Model original is explicit, never an invented empty registry or
   // a reconstructed Task/answer. Computation intake keeps its complete path.
-  let registry_original = if include_models {
-    let registry_path = project.metadata
-      .model_tasks_file()
-      .unwrap_or_else(() => stop("InvalidProjectBindings"))
-    let registry_wire = match
-      local_project_required_declaration(project, Some(registry_path)) {
-      Ok(value) => value
-      Err(original) => return Err(original)
+  let registry_original = match
+    (prepare_for_execution, project.metadata.model_tasks_file()) {
+    (true, Some(registry_path)) => {
+      let registry_wire = match
+        local_project_required_declaration(project, Some(registry_path)) {
+        Ok(value) => value
+        Err(original) => return Err(original)
+      }
+      let registry = @run_host.admit_client_project_model_registry(
+        registry_wire,
+      ).unwrap_or_else(() => stop("InvalidProjectBindings"))
+      Some((registry_path, registry))
     }
-    let registry = @run_host.admit_client_project_model_registry(registry_wire).unwrap_or_else(() => {
-        stop("InvalidProjectBindings")
-      },
-    )
-    Some((registry_path, registry))
-  } else {
-    None
+    _ => None
   }
   let catalog_path = profile
     .mock_catalog_file()
@@ -186,7 +185,9 @@ fn local_project_read_mock_declarations(
       }
       tasks.push((task, selection, answers, original_answer_path))
     }
-    // Answer declarations without an original registered Task are not ignored.
+  }
+  if prepare_for_execution {
+    // Every answer declaration needs its original registered Task.
     for
       index in 0..<profile
       .mock_answer_count()
@@ -227,6 +228,7 @@ fn local_project_read_mock_declarations(
     retired: false,
     _retained_connections: connections,
     _retained_catalog: catalog,
+    prepare_for_execution,
     _retained_registry: registry_original.map(value => value.1),
     _retained_data_file: data_file,
     _retained_tasks: tasks,
@@ -453,6 +455,18 @@ fn local_project_mock_answer_limits() -> @mock_model.ModelMockAnswerLimits {
 }
 
 ///|
+fn LocalProjectMockDeclarations::models_prepared(self : Self) -> Bool {
+  guard self.prepare_for_execution else { return false }
+  match self._retained_registry {
+    None =>
+      self._retained_project.metadata.model_tasks_file() is None &&
+      !self.model_started &&
+      self.model_profile is None
+    Some(_) => self.model_started && self.model_profile is Some(_)
+  }
+}
+
+///|
 // Reuse the existing Task projector and ordinary Native checker, retaining
 // both exact original environments. This is immutable semantic DATA only;
 // no Source, Model Scope, installed Host or permission is constructed here.
@@ -460,11 +474,14 @@ fn LocalProjectMockDeclarations::prepare_model_environment(
   self : Self,
   base : @checked.CheckEnvironment,
 ) -> Result[@checked.CheckEnvironment, LocalProjectMockModelIssue] {
-  if self.closing || self.retired || !self.model_started {
+  if self.closing || self.retired {
     return Err(ForeignOriginal)
   }
   if self.model_failure is Some(issue) {
     return Err(issue)
+  }
+  if !self.models_prepared() {
+    return Err(ForeignOriginal)
   }
   if self.model_environment is Some((original, prepared)) {
     return if physical_equal(original, base) {
@@ -630,6 +647,17 @@ fn local_command_project_environment(
       }
   }
   guard original.project is Some(project) else { return base }
+  if project.file_catalogs is Some(catalogs) {
+    guard capture is Some(capture) else {
+      stop("LocalProjectBindingsUnavailable")
+    }
+    return original.prepare_project_file_check(
+      base,
+      capture,
+      settings.principal,
+      catalogs,
+    )
+  }
   if project.portable_model is Some(model) {
     guard capture is Some(capture) else {
       stop("LocalProjectBindingsUnavailable")
@@ -703,7 +731,7 @@ fn LocalProjectMockDeclarations::account_subjects(
     !self.retired &&
     self.model_failure is None &&
     self.sources_started &&
-    self.model_started &&
+    self.models_prepared() &&
     @run_host.client_project_profile_matches(
       self.profile,
       Some(self._retained_project.metadata),

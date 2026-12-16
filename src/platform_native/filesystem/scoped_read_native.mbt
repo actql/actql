@@ -39,6 +39,7 @@ extern "C" fn acquire_scoped_child_root_ffi(
   root : Root,
   name : Bytes,
   length : Int32,
+  ordinary : Bool,
 ) -> ScopedReadAcquisition = "actql_native_filesystem_acquire_scoped_child_root"
 
 ///|
@@ -167,7 +168,37 @@ pub fn Root::open_child_with_custody(
   self : Root,
   name : String,
 ) -> Result[Root, NativeRootOpenFailure] {
-  if !valid_object_name(name) {
+  self.open_child_directory_with_custody(name, ordinary=false)
+}
+
+///|
+/// Read one ordinary directory name under the original retained parent.
+pub fn Root::open_file_directory_with_custody(
+  self : Root,
+  name : String,
+) -> Result[Root, NativeRootOpenFailure] {
+  self.open_child_directory_with_custody(name, ordinary=true)
+}
+
+///|
+#borrow(root, name)
+extern "C" fn open_child_file_directory_ffi(
+  root : Root,
+  name : Bytes,
+  length : Int32,
+) -> Root = "actql_native_filesystem_open_child_file_directory"
+
+///|
+fn Root::open_child_directory_with_custody(
+  self : Root,
+  name : String,
+  ordinary~ : Bool,
+) -> Result[Root, NativeRootOpenFailure] {
+  if !(if ordinary {
+      valid_file_component(name)
+    } else {
+      valid_object_name(name)
+    }) {
     return Err({ original_issue: InvalidName, root: None, })
   }
   if !root_read_available_ffi(self) {
@@ -175,12 +206,19 @@ pub fn Root::open_child_with_custody(
   }
   let encoded = @utf8.encode(name)
   let (child, status) = if root_is_scoped_ffi(self) {
-    let result = acquire_scoped_child_root_ffi(self, encoded, encoded.length())
+    let result = acquire_scoped_child_root_ffi(
+      self,
+      encoded,
+      encoded.length(),
+      ordinary,
+    )
     let status = acquisition_status_ffi(result)
     guard acquisition_has_original_ffi(result) else {
       return Err({ original_issue: scoped_read_refusal(status), root: None, })
     }
     (acquisition_root_ffi(result), status)
+  } else if ordinary {
+    (open_child_file_directory_ffi(self, encoded, encoded.length()), 0)
   } else {
     (open_child_root_ffi(self, encoded, encoded.length()), 0)
   }

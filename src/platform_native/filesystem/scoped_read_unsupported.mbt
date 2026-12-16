@@ -42,3 +42,11 @@ pub fn Root::require_current_original_read(
 ) -> Result[Unit, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+pub fn Root::open_file_directory_with_custody(
+  _self : Root,
+  _name : String,
+) -> Result[Root, NativeRootOpenFailure] {
+  Err({ original_issue: UnsupportedTarget, root: None, })
+}

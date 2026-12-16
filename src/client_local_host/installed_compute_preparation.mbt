@@ -76,7 +76,10 @@ fn prepare_installed_compute_preparation(
             max_rows,
             @row_source_host.row_acquisition_max_rows(original),
           )
-        } else if !capture.original_input {
+        } else if !capture.original_input() && !capture.funded_receipt() {
+          // A measured DuckDB receipt carries the full wire row domain. The
+          // Source funds actual arrivals in its own reservation. The existing
+          // checked Compute profile still supplies this separate Plan bound.
           max_rows = Int32::max(
             max_rows,
             @planning.query_requirement_guards(capture.requirement).max_rows,

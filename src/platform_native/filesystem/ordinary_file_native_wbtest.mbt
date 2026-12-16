@@ -310,3 +310,34 @@ test "exclusive file lock keeps its marker on unknown close and never recloses a
   // Deliberately retain the original Unknown marker; no whole cleanup ACK.
   root.close().unwrap()
 }
+
+///|
+test "ordinary directory stream reads nested filenames and metadata on the original Root" {
+  let root = open_root(ordinary_file_fixture()).unwrap()
+  root.create_directory("listing-child").unwrap() |> ignore
+  assert_eq(root.directory_entry_kind("listing-child").unwrap(), EntryDirectory)
+  let child = root.open_file_directory_with_custody("listing-child").unwrap()
+  let name = "résumé.txt"
+  let writer = child.create_writer("listing-stage", 10L).unwrap()
+  writer.append(b"1234567890").unwrap()
+  let generation = writer.seal_file(name).unwrap()
+  writer.close_retaining_files().unwrap()
+  child.open_directory_entries().unwrap()
+  let buffer = Bytes::make(1024, 0)
+  let names = []
+  while child.read_directory_entry(buffer).unwrap() is Some(entry) {
+    if entry != "." && entry != ".." {
+      names.push(entry)
+    }
+  }
+  assert_eq(names, [name])
+  assert_eq(child.directory_entry_kind(name).unwrap(), EntryFile)
+  let reader = child.open_file_reader_with_custody(name, generation).unwrap()
+  assert_eq(reader.listing_metadata().unwrap().size, 10L)
+  reader.close().unwrap()
+  assert_true(child.close() is Err(_))
+  child.close_directory_entries().unwrap()
+  child.close_directory_entries().unwrap()
+  child.close().unwrap()
+  root.close().unwrap()
+}

@@ -32,6 +32,7 @@ pub fn prepare_local_query_requirement(
   fragment_body : String?,
   ordered_body : String?,
   duckdb_source_ref~ : String? = None,
+  funded_duckdb~ : Bool = false,
 ) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
   prepare_local_query_requirement_owned(
     Pure(prepared),
@@ -42,6 +43,7 @@ pub fn prepare_local_query_requirement(
     fragment_body,
     ordered_body,
     duckdb_source_ref~,
+    funded_duckdb~,
   )
 }
 
@@ -57,6 +59,7 @@ pub fn prepare_local_query_occurrence_requirement(
   fragment_body : String?,
   ordered_body : String?,
   duckdb_source_ref~ : String? = None,
+  funded_duckdb~ : Bool = false,
   invocation~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -82,6 +85,7 @@ pub fn prepare_local_query_occurrence_requirement(
     fragment_body,
     ordered_body,
     duckdb_source_ref~,
+    funded_duckdb~,
     query_time=invocation,
   )
 }
@@ -173,6 +177,7 @@ fn prepare_local_query_requirement_owned(
   fragment_body : String?,
   ordered_body : String?,
   duckdb_source_ref~ : String? = None,
+  funded_duckdb~ : Bool = false,
   query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -190,6 +195,7 @@ fn prepare_local_query_requirement_owned(
       fragment_body,
       ordered_body,
       duckdb_source_ref~,
+      funded_duckdb~,
       query_time~,
     )
     is Some((sequence, query)) else {
@@ -199,7 +205,8 @@ fn prepare_local_query_requirement_owned(
     Ok(value) => value
     Err(issue) => return Err(Requirement(@publication_host.Requirement(issue)))
   }
-  let rows = match installed_local_query_guard_rows(query, duckdb_source_ref) {
+  let rows = match
+    installed_local_query_guard_rows(query, duckdb_source_ref, funded_duckdb) {
     Some(value) => value
     None =>
       return Err(
@@ -237,6 +244,7 @@ fn prepare_local_query_requirement_owned(
 fn installed_local_query_guard_rows(
   query : @sourceviews.QueryAcquisition,
   duckdb_source_ref : String?,
+  funded_duckdb : Bool,
 ) -> Int32? {
   guard @sourceviews.pipeline_request_at(
       @sourceviews.query_acquisition_owner(query),
@@ -251,14 +259,21 @@ fn installed_local_query_guard_rows(
     is Some(profile) &&
     @environment.file_listing_declared_limit(profile, "max_listing_items")
     is Some(rows) else {
-    // Each row of the checked DuckDB snapshot consumes a node in the same
-    // physical receiving envelope.
+    // The selected DuckDB receipt is bounded by its existing run reservation.
+    // The query wire carries a nonnegative Int32, so use its full domain for a
+    // Source with no declared row bound. Preserve the other Source policies.
     return match duckdb_source_ref {
       None => Some(100)
       Some(source_ref) =>
         match @planning.query_acquisition_source_evidence_facts(query) {
           Some(facts) if facts.source_ref == source_ref =>
-            Some(client_duckdb_receipt_nodes())
+            Some(
+              if funded_duckdb {
+                2147483647
+              } else {
+                client_duckdb_receipt_nodes()
+              },
+            )
           _ => None
         }
     }

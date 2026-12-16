@@ -33,6 +33,38 @@ fn local_file_source_wire(
 }
 
 ///|
+/// Exact existing Local File metadata version preimage. Both Hosts use the
+/// same field order and decimal strings and supply their own SHA-256 primitive.
+pub fn local_file_metadata_version(
+  size : Int64,
+  modified_seconds : Int64,
+  modified_nanos : Int64,
+  digest : (Bytes) -> Bytes,
+) -> String {
+  let wire = "{\"size\":\"\{size}\",\"modifiedSeconds\":\"\{modified_seconds}\",\"modifiedNanos\":\"\{modified_nanos}\"}"
+  "sha256:" + @sha.hex_bytes(digest(@utf8.encode(wire)))
+}
+
+///|
+/// Infer the same default media type from the final component of a Local File path.
+pub fn local_file_default_media_type(path : String) -> String {
+  let extension = path.split("/").last().unwrap_or("").split(".")
+  let _ = extension.next()
+  match extension.last().map(suffix => suffix.to_owned().to_lower()) {
+    Some("txt") => "text/plain"
+    Some("md") => "text/markdown"
+    Some("csv") => "text/csv"
+    Some("json") => "application/json"
+    Some("jsonl") => "application/x-ndjson"
+    Some("pdf") => "application/pdf"
+    Some("png") => "image/png"
+    Some("jpg" | "jpeg") => "image/jpeg"
+    Some("xml") => "application/xml"
+    _ => "application/octet-stream"
+  }
+}
+
+///|
 fn local_file_source_identity(wire : String) -> String {
   "sha256:" + @sha.hex(@utf8.encode(wire))
 }
@@ -255,6 +287,7 @@ fn local_file_source_specification(
   content_version : Bool,
   selected : LocalFileSourceDeclarationLimits,
   limits : RowDeclarationLimits,
+  listing_pages : Int32?,
 ) -> (RowRelationViewSpec, RowRelationViewSpec, String, String) raise {
   let string = fn(nullable : Bool) -> Json {
     { "type": "string", "nullable": Json::boolean(nullable) }
@@ -362,8 +395,12 @@ fn local_file_source_specification(
             "version_capability": version_capability,
             "max_listing_items": Json(selected.max_files),
             "max_examined_items": Json(selected.max_entries),
-            "max_listing_pages": Json(selected.max_pages),
-            "max_request_attempts": Json(selected.max_attempts),
+            "max_listing_pages": Json(
+              listing_pages.unwrap_or(selected.max_pages),
+            ),
+            "max_request_attempts": Json(
+              listing_pages.unwrap_or(selected.max_attempts),
+            ),
             "max_listing_bytes": Json(selected.max_listing_bytes),
             "max_listing_duration_ms": Json(selected.max_duration_ms),
             "maximum_path_length": Json(selected.max_path_bytes),
@@ -428,7 +465,7 @@ fn valid_local_file_source_declaration_selection(
   @scalar.admit_utf8_length(root, 4096) is Ok(_) &&
   selected.max_files > 0 &&
   selected.max_entries >= selected.max_files &&
-  selected.max_entries <= 100000 &&
+  selected.max_entries <= Int32::max(100000, selected.max_listing_bytes) &&
   selected.max_pages > 0 &&
   selected.max_attempts >= selected.max_pages &&
   selected.max_listing_bytes > 0 &&
@@ -476,11 +513,16 @@ pub fn prepare_local_file_source_declaration(
   selected : LocalFileSourceDeclarationLimits,
   csv_views : Array[RowRelationViewSpec],
   csv_classification~ : (Int32, @environment.DataClassification)? = None,
+  listing_pages~ : Int32? = None,
 ) -> Result[PreparedLocalFileSourceDeclaration, RowHostIssue] {
   let csv_count = csv_views.length()
   guard valid_local_file_source_declaration_selection(
     connection, root, selected, csv_count,
   ) else {
+    return Err(InvalidSpecification)
+  }
+  if listing_pages is Some(pages) &&
+    (pages <= 0 || pages > selected.max_listing_bytes) {
     return Err(InvalidSpecification)
   }
   if csv_classification is Some((index, classification)) &&
@@ -498,7 +540,7 @@ pub fn prepare_local_file_source_declaration(
   try {
     let limits = { ..declaration_limits, max_fields: 1024, }
     let (listing, content, scope, version) = local_file_source_specification(
-      connection, root, content_version, selected, limits,
+      connection, root, content_version, selected, limits, listing_pages,
     )
     let views = [listing, content]
     for view in csv_views {

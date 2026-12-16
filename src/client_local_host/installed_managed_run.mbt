@@ -1386,7 +1386,7 @@ fn prepare_installed_managed_run_ledger_owned(
     return Err(InsufficientCapacity)
   }
   for index in 0..<value.reads.length() {
-    if !capacities[index].original_input {
+    if !capacities[index].original_input() {
       // Native/Broad DuckDB captures already borrow this same Ledger through
       // their typed configuration. They are not RowAcquisition children and
       // cannot manufacture that backend's original read token. This ordinary

@@ -105,6 +105,8 @@ pub fn prepare_resident_source_inputs(
             configuration.values_body,
             Some(source.fragment_contract_body),
             None,
+            duckdb_source_ref=Some(source.source_ref),
+            funded_duckdb=true,
           ) {
           Ok(value) => value
           Err(issue) => return Err(Source(Query(issue)))
@@ -137,6 +139,7 @@ fn prepare_resident_physical_source_input(
       source.query_contract_body,
       source.evidence_contract_body,
       limits?,
+      funded_receipt=limits is None,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Source(Acquisition(issue)))
@@ -208,8 +211,21 @@ fn open_resident_physical_source_input(
     }
     settle()
   }
-  match @duckdb_native.execute_native_acquisition_runtime(acquisition) {
+  let receipt_reservation = if @duckdb_host.configured_native_host_funded_receipt(
+      input.setup,
+    ) {
+    Some((ledger, reservation))
+  } else {
+    None
+  }
+  match
+    @duckdb_native.execute_native_acquisition_runtime(
+      acquisition,
+      receipt_reservation?,
+    ) {
     Ok(_) => ()
+    Err({ primary: ReceiptCapacity(issue), .. }) =>
+      return Err((Capacity(issue), close))
     Err(issue) => return Err((Execution(issue), close))
   }
   guard @duckdb_native.native_acquisition_runtime_source_capture(acquisition)
@@ -217,8 +233,13 @@ fn open_resident_physical_source_input(
     @duckdb_host.native_host_source_capture_source(capture) is Ok(captured) else {
     return Err((Capture, close))
   }
+  let retained_bytes = match
+    @resources.reservation_capacity_amounts(ledger, reservation) {
+    Ok((retained_bytes, _)) => retained_bytes
+    Err(issue) => return Err((Capacity(issue), close))
+  }
   let holding = match
-    @resources.retain_allocation(ledger, reservation, capacity.retained_bytes) {
+    @resources.retain_allocation(ledger, reservation, retained_bytes) {
     Ok(value) => value
     Err(issue) => return Err((Capacity(issue), close))
   }

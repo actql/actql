@@ -454,6 +454,12 @@ fn local_command_project_publication(
   checking~ : (@local_host.NativeLocalJournalCapture, String)? = None,
 ) -> (@source_publication.PreparedPublishedQueryEnvironment, String) raise ClientStop {
   if command_preparation_invocation.val is Some(original) {
+    if original.project_file_check is Some(check) &&
+      physical_equal(check.environment, environment) &&
+      !original.closing &&
+      !original.closed {
+      return (check.prepared, check.publication)
+    }
     let mock = original.project.bind(project => project.mock_declarations)
     if mock is Some(_) || original.declared_file_sources is Some(_) {
       if original.closing || original.closed {

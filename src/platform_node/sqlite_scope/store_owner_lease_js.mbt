@@ -7,18 +7,9 @@ pub type NodeStoreOwnerLease
 priv type StoreOwnerReceipt
 
 ///|
-const STORE_OWNER_FILE : String = ".actql-publication-owner.sqlite3"
-
-///|
 #export_name("clientIsNodeStoreOwnerArtifact")
 pub fn client_is_node_store_owner_artifact(name : String) -> Bool {
-  let journal = STORE_OWNER_FILE + "-journal"
-  guard name.length() == STORE_OWNER_FILE.length() ||
-    name.length() == journal.length() else {
-    return false
-  }
-  let folded = name.to_lower()
-  folded == STORE_OWNER_FILE || folded == journal
+  @batch.is_publication_owner_file(name)
 }
 
 ///|
@@ -90,7 +81,9 @@ pub fn client_open_node_store_owner_lease(
     true
   }
   let database = match
-    sqlite_attempt(() => sqlite_open_owner_database(root, STORE_OWNER_FILE)) {
+    sqlite_attempt(() => {
+      sqlite_open_owner_database(root, @batch.PUBLICATION_OWNER_FILENAME)
+    }) {
     Ok(database) => database
     Err(cause) => {
       store_owner_close_failed_open(cause, close_directory, () => {

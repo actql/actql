@@ -53,21 +53,6 @@ fn project_bindings_object(
 }
 
 ///|
-fn project_bindings_empty_object(
-  object : @decode.ObjectView,
-  field : String,
-) -> Result[Unit, ClientProjectBindingsIssue] {
-  guard @decode.lookup(object, field) is Some(value) &&
-    @decode.object_length(value) is Some(count) else {
-    return Err(InvalidBindings)
-  }
-  if count != 0 {
-    return Err(BindingsUnavailable)
-  }
-  Ok(())
-}
-
-///|
 /// Admit the empty public declarations used by an initialized plain project.
 /// Nonempty declarations need their actual connector/model assembler; they
 /// cannot fall back to the packaged source-free profile. The existing installed
@@ -78,18 +63,12 @@ pub fn admit_client_source_free_project_bindings(
   model_registry~ : ClientProjectModelRegistry? = None,
 ) -> Result[ClientSourceFreeProjectBindings, ClientProjectBindingsIssue] {
   if connectors is Some(wire) {
-    let object = match
-      project_bindings_object(wire, ["version", "connections"]) {
+    let original = match admit_client_project_connections(wire) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    guard @decode.lookup(object, "version") is Some(value) &&
-      @decode.text(value) == Ok("actql-connectors/0.1") else {
-      return Err(InvalidBindings)
-    }
-    match project_bindings_empty_object(object, "connections") {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
+    if original.count() != 0 {
+      return Err(BindingsUnavailable)
     }
   }
   let selected = match (model_tasks, model_registry) {

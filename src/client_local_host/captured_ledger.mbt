@@ -1122,9 +1122,26 @@ struct ClientInstalledCaptureCapacity {
   requirement : @planning.QueryRequirement
   retained_bytes : Int64
   execution_bytes : Int64
-  original_input : Bool
+  kind : ClientCaptureCapacityKind
   acquisition : @row_source_host.RowAcquisition?
   provider : (@row_source_host.RowAcquisition, @execution.ExecutionCapacity)?
+}
+
+///|
+priv enum ClientCaptureCapacityKind {
+  OriginalRowCapture
+  BufferedDuckDBCapture
+  FundedDuckDBCapture
+}
+
+///|
+fn ClientInstalledCaptureCapacity::original_input(self : Self) -> Bool {
+  self.kind is OriginalRowCapture
+}
+
+///|
+fn ClientInstalledCaptureCapacity::funded_receipt(self : Self) -> Bool {
+  self.kind is FundedDuckDBCapture
 }
 
 ///|
@@ -1134,7 +1151,7 @@ struct ClientInstalledCaptureCapacity {
 fn installed_capture_duckdb_source_ref(
   capacity : ClientInstalledCaptureCapacity,
 ) -> String? {
-  if capacity.original_input {
+  if capacity.original_input() {
     None
   } else {
     let (source_ref, _) = @planning.query_requirement_source(
@@ -1154,7 +1171,7 @@ pub fn installed_pending_duckdb_capture_capacity(
     requirement: pending.requirement,
     retained_bytes: pending.retained_bytes,
     execution_bytes: pending.execution_bytes,
-    original_input: false,
+    kind: BufferedDuckDBCapture,
     acquisition: None,
     provider: None,
   }
@@ -1288,7 +1305,11 @@ pub fn installed_duckdb_capture_capacity(
     requirement: @duckdb_host.configured_capture_requirement(selected),
     retained_bytes: capacity.retained_bytes,
     execution_bytes: capacity.execution_bytes,
-    original_input: false,
+    kind: if @duckdb_host.configured_capture_funded_receipt(selected) {
+      FundedDuckDBCapture
+    } else {
+      BufferedDuckDBCapture
+    },
     acquisition: None,
     provider: None,
   })
@@ -1307,7 +1328,7 @@ pub fn installed_row_capture_capacity(
     requirement: @row_source_host.row_acquisition_requirement(selected),
     retained_bytes: retained,
     execution_bytes: execution,
-    original_input: true,
+    kind: OriginalRowCapture,
     acquisition: Some(selected),
     provider: None,
   })
@@ -1340,6 +1361,7 @@ pub fn prepare_serialization_captured_ledger(
       fragment_body,
       ordered_body,
       duckdb_source_ref=installed_capture_duckdb_source_ref(capacity),
+      funded_duckdb=capacity.funded_receipt(),
     )
     is Ok(requirement) &&
     @planning.query_requirement_cid(requirement) ==
@@ -1394,6 +1416,7 @@ pub fn prepare_single_captured_local_installed_ledger(
       fragment_body,
       ordered_body,
       duckdb_source_ref=installed_capture_duckdb_source_ref(capacity),
+      funded_duckdb=capacity.funded_receipt(),
     )
     is Ok(requirement) &&
     @planning.query_requirement_cid(requirement) ==
@@ -1518,6 +1541,7 @@ fn multi_captured_installed_limits_owned(
       fragment_body,
       ordered_body,
       duckdb_source_ref=installed_capture_duckdb_source_ref(capacities[index]),
+      funded_duckdb=capacities[index].funded_receipt(),
     )
     guard requirement is Ok(requirement) &&
       @planning.query_requirement_cid(requirement) ==

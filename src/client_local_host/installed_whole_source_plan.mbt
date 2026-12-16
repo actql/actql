@@ -532,7 +532,7 @@ pub fn installed_managed_source_input_kind(
     guard physical_equal(actual, prepared) &&
       owner.content is KeyedContent(selected, _) &&
       physical_equal(selected.prepared, prepared) &&
-      selected.direct.original_input &&
+      selected.direct.original_input() &&
       selected.direct.provider is None &&
       selected.direct.acquisition is Some(_) else {
       return Err(ForeignOriginal)

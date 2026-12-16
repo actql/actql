@@ -7976,6 +7976,8 @@ pub struct ClientProjectLocalFileCatalog {
   version_cid : String
   // private fields
 }
+pub fn ClientProjectLocalFileCatalog::content_version(Self) -> Bool
+pub fn ClientProjectLocalFileCatalog::resolved_root(Self) -> String
 
 pub struct ClientProjectLocalFileCheck {
   environment : @program_check.CheckEnvironment
@@ -7983,6 +7985,7 @@ pub struct ClientProjectLocalFileCheck {
   scope_cid : String
   prepared : @client_source_publication.PreparedPublishedQueryEnvironment
   retained_bytes : Int64
+  principal : String
   // private fields
 }
 pub fn[E] ClientProjectLocalFileCheck::prepare_csv_source(Self, @sourceview_resolution.SourceAcquisition, @execution_authorization.AdmittedAccountConfiguration, String, ClientProjectLocalCsvSourceLimits, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalCsvSourceIssue) -> E) -> Result[ClientProjectLocalCsvSource, E]
@@ -8005,7 +8008,7 @@ pub struct ClientProjectLocalFiles {
 }
 pub fn ClientProjectLocalFiles::catalog_specification_capacity(Self, String, @client_row_source_host.LocalFileSourceDeclarationLimits) -> Result[Int64, @client_row_source_host.RowHostIssue]
 pub fn ClientProjectLocalFiles::json(Self) -> String
-pub fn ClientProjectLocalFiles::prepare_catalog_specification(Self, String, @client_row_source_host.LocalFileSourceDeclarationLimits, csv_classification? : (String, @check_environment.DataClassification)?) -> Result[ClientProjectPreparedLocalFileCatalog, @client_row_source_host.RowHostIssue]
+pub fn ClientProjectLocalFiles::prepare_catalog_specification(Self, String, @client_row_source_host.LocalFileSourceDeclarationLimits, csv_classification? : (String, @check_environment.DataClassification)?, listing_pages? : Int32?) -> Result[ClientProjectPreparedLocalFileCatalog, @client_row_source_host.RowHostIssue]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientProjectLocalFilesIssue {

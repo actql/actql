@@ -108,7 +108,7 @@ static int actql_native_filesystem_scoped_open_private_root(
 
 static int actql_native_filesystem_scoped_open_child_root(
   actql_native_filesystem_root *parent, moonbit_bytes_t name, int32_t length,
-  actql_native_filesystem_root **output
+  bool ordinary, actql_native_filesystem_root **output
 ) {
   if (parent == NULL || !parent->read_context_user || parent->fd < 0 ||
       output == NULL || *output != NULL ||
@@ -123,7 +123,7 @@ static int actql_native_filesystem_scoped_open_child_root(
     return released == ACTQL_OWNED_OK ? status : released;
   }
   actql_native_filesystem_root *child =
-    actql_native_filesystem_open_child_root(parent, name, length);
+    actql_native_filesystem_open_child_directory(parent, name, length, ordinary);
   child->read_context = context;
   child->read_context_user = true;
   *output = child; // Failed opens retain their own original context user too.

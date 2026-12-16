@@ -501,6 +501,52 @@ int32_t actql_native_filesystem_directory_census(
   return result;
 }
 
+/* One retained directory stream under the existing Root. The managed caller
+ * owns the scan budget and child-first cleanup. No entries are kept in C. */
+int32_t actql_native_filesystem_open_directory_entries(
+  actql_native_filesystem_root *root
+) {
+  if (root->fd < 0 || root->census_stream != NULL ||
+      root->census_cleanup_unconfirmed || root->namespace_cleanup_unconfirmed ||
+      (root->census_descriptor_acquired &&
+       !root->census_descriptor_close_consumed)) return EINVAL;
+  int descriptor = openat(root->fd, ".",
+    O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  if (descriptor < 0) return errno;
+  root->census_stream = fdopendir(descriptor);
+  if (root->census_stream != NULL) return 0;
+  int error = errno;
+  if (close(descriptor) != 0)
+    actql_census_unconfirmed(root, "close rejected directory read", errno);
+  return error;
+}
+
+int32_t actql_native_filesystem_read_directory_entry(
+  actql_native_filesystem_root *root, moonbit_bytes_t output, int32_t capacity
+) {
+  if (root->census_stream == NULL || capacity <= 0) return -EINVAL;
+  errno = 0;
+  struct dirent *entry = readdir(root->census_stream);
+  if (entry == NULL) return -errno;
+  size_t length = strlen(entry->d_name);
+  if (length == 0 || length > (size_t)capacity) return -ENAMETOOLONG;
+  memcpy(output, entry->d_name, length);
+  return (int32_t)length;
+}
+
+int32_t actql_native_filesystem_close_directory_entries(
+  actql_native_filesystem_root *root
+) {
+  if (root->census_stream == NULL)
+    return root->census_cleanup_unconfirmed ? EIO : 0;
+  DIR *stream = root->census_stream;
+  root->census_stream = NULL;
+  if (closedir(stream) == 0) return 0;
+  int error = errno;
+  actql_census_unconfirmed(root, "close directory read", error);
+  return error;
+}
+
 #include "command_directory_census.inc"
 
 void actql_native_filesystem_test_fail_census_close(
@@ -2138,6 +2184,29 @@ static bool actql_replacement_observation(const struct stat *status, uint64_t *o
   return true;
 }
 
+int32_t actql_native_filesystem_directory_entry_mode(
+  actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length
+) {
+  if (root->fd < 0) return -EBADF;
+  char *text = actql_copy_text(name, length);
+  if (text == NULL) return -ENOMEM;
+  struct stat status;
+  int result = fstatat(root->fd, text, &status, AT_SYMLINK_NOFOLLOW);
+  int error = errno;
+  free(text);
+  if (result != 0) return -error;
+  return (int32_t)status.st_mode;
+}
+
+int32_t actql_native_filesystem_read_file_metadata(
+  actql_native_filesystem_reader *reader, uint64_t *out
+) {
+  if (reader->fd < 0) return EBADF;
+  struct stat status;
+  if (fstat(reader->fd, &status) != 0) return errno;
+  return actql_replacement_observation(&status, out) ? 0 : EINVAL;
+}
+
 int32_t actql_native_filesystem_replacement_original_stat(
   actql_native_observed_file_stat *original, uint64_t *out
 ) {
@@ -2781,10 +2850,10 @@ int32_t actql_native_filesystem_create_directory(
 }
 
 // Opens one directory below the root as a root of its own.
-void *actql_native_filesystem_open_child_root(
+static void *actql_native_filesystem_open_child_directory(
   actql_native_filesystem_root *root,
   moonbit_bytes_t name,
-  int32_t length
+  int32_t length, bool ordinary
 ) {
   actql_native_filesystem_root *child = moonbit_make_external_object(
     actql_native_filesystem_root_finalize,
@@ -2805,7 +2874,8 @@ void *actql_native_filesystem_open_child_root(
     actql_replace_bounded_error(&child->error, child->diagnostic_ceiling, "directory name allocation failed");
     return child;
   }
-  if (!actql_valid_name(name_text, (size_t)length)) {
+  if (!(ordinary ? actql_valid_file_component(name_text, (size_t)length)
+                 : actql_valid_name(name_text, (size_t)length))) {
     free(name_text);
     actql_replace_bounded_error(&child->error, child->diagnostic_ceiling, "invalid directory name");
     return child;
@@ -2830,6 +2900,18 @@ void *actql_native_filesystem_open_child_root(
     actql_replace_bounded_errno_error(&child->error, child->diagnostic_ceiling, "open allocation directory", open_error);
   }
   return child;
+}
+
+void *actql_native_filesystem_open_child_root(
+  actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length
+) {
+  return actql_native_filesystem_open_child_directory(root, name, length, false);
+}
+
+void *actql_native_filesystem_open_child_file_directory(
+  actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length
+) {
+  return actql_native_filesystem_open_child_directory(root, name, length, true);
 }
 
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR

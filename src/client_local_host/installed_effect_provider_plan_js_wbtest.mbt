@@ -454,7 +454,7 @@ test "Effect Source alternatives preserve original Row slot and reject absent or
   assert_true(physical_equal(declaration, base.declarations[0]))
   assert_true(physical_equal(requirement, capacity.requirement))
   assert_true(physical_equal(acquisition, plan.acquisitions[0]))
-  assert_true(capacity.original_input)
+  assert_true(capacity.original_input())
   assert_true(
     effect_native_source_plan_fixture(base, inputs=Some([]))
     is Err(ForeignOriginal),

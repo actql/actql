@@ -8,7 +8,7 @@ pub struct ClientProjectLocalFileCheck {
   retained_bytes : Int64
   priv catalogs : Array[ClientProjectLocalFileCatalog]
   priv account : @authorization.AdmittedAccountConfiguration
-  priv principal : String
+  principal : String
 }
 
 ///|

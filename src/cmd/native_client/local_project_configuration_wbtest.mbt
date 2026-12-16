@@ -952,6 +952,54 @@ test "Native shared-file Mock admits an empty registry and still requires answer
 }
 
 ///|
+test "Native Mock Source-only projects do not require a Model registry" {
+  let root = @env.get_env_var("ACTQL_TEST_NATIVE_PROJECT_CONFIGURATION_ROOT").unwrap()
+  let directory = root + "/shared-file-empty-models"
+  let wire =
+    #|{"version":"actql-config/0.1","profile":"mock","connectors":"./connectors.json","mock":{"catalog":"./mock/catalog.json","data":"./mock/data.json","answers":{}}}
+  for operation in ["adopt", "check"] {
+    let args = if operation == "adopt" {
+      ["adopt", "--initialize-signing"]
+    } else {
+      ["check", "never-read.aql"]
+    }
+    let matches = command().parse(argv=args)
+    let project = local_project_select_loaded(matches, directory, wire)
+    let original = local_project_read_execution_bindings(
+      Some(project),
+      operation,
+    )
+    .unwrap()
+    .unwrap().mock_declarations.unwrap()
+    defer original.retire()
+    assert_true(original._retained_registry is None)
+    assert_true(original.models_prepared())
+    original.prepare_source_declarations().unwrap()
+    let (subjects, targets) = original
+      .account_subjects(_ => true)
+      .unwrap()
+      .unwrap()
+    assert_eq(subjects.model_tasks, [])
+    assert_true(targets.contains(("salesforce", "Account")))
+    assert_true(targets.contains(("salesforce", "Contact")))
+    assert_true(original.model_profile is None)
+    let orphan = wire.replace(
+      old="\"answers\":{}",
+      new="\"answers\":{\"model-task:missing.v1\":\"absent.yaml\"}",
+    )
+    assert_true(
+      try {
+        let project = local_project_select_loaded(matches, directory, orphan)
+        ignore(local_project_read_execution_bindings(Some(project), operation))
+        false
+      } catch {
+        ClientStop(reason) => reason == "InvalidProjectBindings"
+      },
+    )
+  }
+}
+
+///|
 test "Native Project Mock preserves missing Reader and rejects foreign registered Task" {
   let configuration = "{\"version\":\"actql-config/0.1\",\"profile\":\"mock\",\"connectors\":\"./connectors.json\",\"model_tasks\":\"./model-tasks.json\",\"mock\":{\"catalog\":\"./mock/catalog.json\",\"data\":\"./mock/data.json\",\"answers\":{\"model-task:deal-review.v1\":\"./mock/deal-review.v1.answers.yaml\"}}}"
   let missing = project_bindings_fixture(

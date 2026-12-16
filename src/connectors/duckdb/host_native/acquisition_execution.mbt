@@ -12,6 +12,7 @@ pub(all) enum NativeAcquisitionExecutionIssue {
   Fields(@duckdb.PhysicalFieldsIssue)
   Columns(@duckdb.TransportColumnIssue)
   Host(@duckdb_host.NativeHostIssue)
+  ReceiptCapacity(@resources.LedgerIssue)
 }
 
 ///|
@@ -159,6 +160,7 @@ fn execute_native_receipt(
   limits : @duckdb_host.NativeHostLimits,
   sql : String,
   parameters : Array[@duckdb.PhysicalParameter],
+  fund_frame : ((Int32, Int32, String) -> Result[Unit, @resources.LedgerIssue])?,
 ) -> Result[Unit, NativeAcquisitionExecutionIssue] {
   let (query, fields) = match
     prepare_native_query(
@@ -182,6 +184,12 @@ fn execute_native_receipt(
   while !finished {
     match query.next() {
       Ok(Some(chunk)) => {
+        if fund_frame is Some(fund) &&
+          fund(chunk.row_count, fields.length(), chunk.columns_json)
+          is Err(issue) {
+          query.close() |> ignore
+          return Err(ReceiptCapacity(issue))
+        }
         let columns = match decode_native_chunk(chunk, limits) {
           Ok(value) => value
           Err(issue) => {
@@ -218,6 +226,7 @@ fn execute_native_acquisition(
   database : @native_duckdb.Database,
   limits : @duckdb_host.NativeHostLimits,
   confirm_settlement : () -> Unit,
+  fund_frame : ((Int32, Int32, String) -> Result[Unit, @resources.LedgerIssue])?,
 ) -> Result[@duckdb_query.DuckDBNativeObservation, NativeAcquisitionFailure] {
   match database.begin_transaction() {
     Err(issue) => return Err({ primary: Runtime(issue), rollback: None, })
@@ -233,6 +242,7 @@ fn execute_native_acquisition(
         limits,
         @duckdb.native_query_sql(query),
         [@duckdb.native_query_parameter(query)],
+        fund_frame,
       )
     }
   }
@@ -284,6 +294,7 @@ struct NativeAcquisitionRuntime {
   database : @native_duckdb.Database
   limits : @duckdb_host.NativeHostLimits
   authority : NativeRuntimeAuthority
+  funded_receipt : Bool
   mut observation : @duckdb_query.DuckDBNativeObservation?
   mut closed : Bool
 }
@@ -295,12 +306,18 @@ pub fn start_native_acquisition_runtime(
   database : @native_duckdb.Database,
 ) -> Result[NativeAcquisitionRuntime, @duckdb_host.NativeHostIssue] {
   let authority : NativeRuntimeAuthority = { settled: None, live: true, }
+  let funded_receipt = @duckdb_host.configured_native_host_funded_receipt(setup)
   let host = match
-    @duckdb_host.start_configured_native_host(setup, nonce, attempt => {
-      authority.live &&
-      authority.settled is Some(settled) &&
-      physical_equal(settled, attempt)
-    }) {
+    @duckdb_host.start_configured_native_host(
+      setup,
+      nonce,
+      attempt => {
+        authority.live &&
+        authority.settled is Some(settled) &&
+        physical_equal(settled, attempt)
+      },
+      funded_receipt~,
+    ) {
     Ok(value) => value
     Err(issue) => {
       database.close()
@@ -312,23 +329,94 @@ pub fn start_native_acquisition_runtime(
     database,
     limits: @duckdb_host.configured_native_host_limits(setup),
     authority,
+    funded_receipt,
     observation: None,
     closed: false,
   })
 }
 
 ///|
+fn reserve_native_receipt_frame(
+  ledger : @resources.Ledger,
+  reservation : @resources.Reservation,
+  rows : Int32,
+  columns : Int32,
+  wire : String,
+  byte_limit : Int32,
+  initial_execution : Int64,
+) -> Result[Unit, @resources.LedgerIssue] {
+  guard @scalar.admit_utf8_length(wire, byte_limit) is Ok(bytes) &&
+    @duckdb_host.native_receipt_frame_capacity(rows, columns, bytes)
+    is Some(frame) else {
+    return Err(InvalidCharge)
+  }
+  @resources.reservation_capacity_amounts(ledger, reservation).bind(amounts => {
+    guard @execution.checked_preparation_add_product(
+        amounts.0,
+        frame.retained_bytes,
+        1L,
+      )
+      is Some(retained) &&
+      @execution.checked_preparation_add_product(
+        initial_execution,
+        frame.execution_bytes,
+        1L,
+      )
+      is Some(execution) else {
+      return Err(InvalidCharge)
+    }
+    @resources.grow_execution_reservation_capacity(
+      ledger,
+      reservation,
+      retained,
+      Int64::max(amounts.1, execution),
+    )
+  })
+}
+
+///|
 pub fn execute_native_acquisition_runtime(
   runtime : NativeAcquisitionRuntime,
+  receipt_reservation? : (@resources.Ledger, @resources.Reservation),
 ) -> Result[@duckdb_query.DuckDBNativeObservation, NativeAcquisitionFailure] {
-  if runtime.closed || runtime.observation is Some(_) {
+  if runtime.closed ||
+    runtime.observation is Some(_) ||
+    runtime.funded_receipt != (receipt_reservation is Some(_)) {
     return Err({ primary: RuntimeState, rollback: None, })
   }
-  execute_native_acquisition(runtime.host, runtime.database, runtime.limits, () => {
-    runtime.authority.settled = Some(
-      @duckdb_host.native_host_attempt(runtime.host),
-    )
-  }).map(observation => {
+  let fund_frame = match receipt_reservation {
+    None => None
+    Some((ledger, reservation)) => {
+      let initial_execution = match
+        @resources.reservation_capacity_amounts(ledger, reservation) {
+        Ok((_, execution)) => execution
+        Err(issue) =>
+          return Err({ primary: ReceiptCapacity(issue), rollback: None, })
+      }
+      Some((rows, columns, wire) => {
+        reserve_native_receipt_frame(
+          ledger,
+          reservation,
+          rows,
+          columns,
+          wire,
+          runtime.limits.transport.max_bytes,
+          initial_execution,
+        )
+      })
+    }
+  }
+  execute_native_acquisition(
+    runtime.host,
+    runtime.database,
+    runtime.limits,
+    () => {
+      runtime.authority.settled = Some(
+        @duckdb_host.native_host_attempt(runtime.host),
+      )
+    },
+    fund_frame,
+  ).map(observation => {
     runtime.observation = Some(observation)
     observation
   })

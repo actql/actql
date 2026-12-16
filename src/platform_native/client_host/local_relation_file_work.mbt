@@ -246,7 +246,7 @@ fn open_original_relation_file_work_selected(
   max_rounds : Int32,
   decision_store~ : @publication_store.Store? = None,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] {
-  let selection = entry.selection
+  let selection = entry.selection.unwrap()
   let source_limits = entry.limits
   let access = entry.access.unwrap()
   let original = entry.original

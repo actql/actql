@@ -5,6 +5,7 @@ priv struct LocalProjectConfiguration {
   metadata : @run_host.ClientProjectConfiguration
   directory : String
   source_free_bindings : @run_host.ClientSourceFreeProjectBindings?
+  file_catalogs : Array[@run_host.ClientProjectLocalFileCatalog]?
   portable_model : LocalProjectPortableModel?
   mock_declarations : LocalProjectMockDeclarations?
   state_directory : String
@@ -19,38 +20,12 @@ fn local_project_absolute_path(
   ordinary_file~ : Bool = false,
   ordinary_directory~ : Bool = false,
 ) -> String raise ClientStop {
-  if (directory != "/" && !local_product_path(directory)) ||
-    (!ordinary_file && directory.contains("\\")) ||
-    selected.is_empty() ||
-    selected.length() > 4096 ||
-    (!ordinary_file && selected.contains("\\")) ||
-    selected.contains("\u{0000}") {
-    stop("InvalidProjectConfigurationPath")
-  }
-  let combined = if selected.has_prefix("/") {
-    selected
-  } else {
-    directory + "/" + selected
-  }
-  let parts : Array[String] = []
-  for part in combined.split("/") {
-    match part {
-      "" | "." => ()
-      ".." => {
-        if parts.is_empty() {
-          stop("InvalidProjectConfigurationPath")
-        }
-        ignore(parts.pop())
-      }
-      _ => parts.push(part.to_owned())
-    }
-  }
-  let absolute = "/" + parts.join("/")
-  if !(ordinary_file && ordinary_directory && absolute == "/") &&
-    !local_product_path(absolute) {
-    stop("InvalidProjectConfigurationPath")
-  }
-  absolute
+  @run_host.resolve_client_project_path(
+    directory,
+    selected,
+    ordinary_file~,
+    ordinary_directory~,
+  ).unwrap_or_else(() => stop("InvalidProjectConfigurationPath"))
 }
 
 ///|
@@ -90,6 +65,7 @@ fn local_project_select_loaded(
     metadata,
     directory,
     source_free_bindings: None,
+    file_catalogs: None,
     portable_model: None,
     mock_declarations: None,
     state_directory,
@@ -360,9 +336,8 @@ fn local_project_require_execution_bindings(
     // copy or availability reply may stand in for that live Command Read.
     guard selected.mock_declarations is Some(mock) &&
       mock.sources_started &&
-      mock.model_started &&
+      mock.models_prepared() &&
       mock.model_failure is None &&
-      mock.model_profile is Some(_) &&
       command_preparation_invocation.val is Some(original) &&
       !original.closing &&
       !original.closed &&
@@ -392,6 +367,9 @@ fn local_project_require_execution_bindings(
       !original.closed else {
       stop("LocalProjectBindingsUnavailable")
     }
+    return
+  }
+  if selected.file_catalogs is Some(_) {
     return
   }
   if metadata.connectors_file() is Some(_) ||
@@ -457,13 +435,12 @@ fn local_project_read_execution_bindings(
     metadata.lock_file() is None &&
     metadata.connectors_file() is Some(_) &&
     metadata.mock_catalog_file() is Some(_) &&
-    metadata.mock_data_file() is Some(_) &&
-    (saved_decision_metadata_only || metadata.model_tasks_file() is Some(_)) {
+    metadata.mock_data_file() is Some(_) {
     return match
       local_project_read_mock_declarations(
         project,
         local_project_mock_task_limits(),
-        include_models=!saved_decision_metadata_only,
+        prepare_for_execution=!saved_decision_metadata_only,
       ) {
       Ok(original) =>
         Ok(Some({ ..project, mock_declarations: Some(original), }))
@@ -485,7 +462,9 @@ fn local_project_read_execution_bindings(
     if project.profile == Some("mock") {
       stop("LocalProjectBindingsUnavailable")
     }
-    return Ok(selected)
+    if metadata.connectors_file() is None {
+      return Ok(selected)
+    }
   }
   // Other unsupported profiles still refuse before declaration IO.
   local_project_require_supported_profile(project, operation)
@@ -493,6 +472,16 @@ fn local_project_read_execution_bindings(
     local_project_read_declaration(project, project.metadata.connectors_file()) {
     Ok(value) => value
     Err(original) => return Err(original)
+  }
+  if metadata.model_tasks_file() is None &&
+    metadata.connectors_file() is Some(path) &&
+    connectors is Some(wire) &&
+    command_preparation_invocation.val is Some(owner) &&
+    local_project_file_catalogs(owner, project, path, wire) is Some(catalogs) {
+    return Ok(Some({ ..project, file_catalogs: Some(catalogs), }))
+  }
+  if operation == "adopt" {
+    return Ok(selected)
   }
   let model_tasks = match
     local_project_read_declaration(project, project.metadata.model_tasks_file()) {
@@ -601,10 +590,10 @@ fn LocalProjectConfiguration::selects_operator_file_effect(
         return false
       }
       match operation {
-        "approve" | "reject" => file._retained_registry is None
+        "approve" | "reject" => !file.prepare_for_execution
         "check" | "run" =>
-          file._retained_registry is Some(registry) &&
-          registry.task_count() == 0 &&
+          file.prepare_for_execution &&
+          file._retained_tasks.is_empty() &&
           file.sources.any(source => {
             // Typed File rows use their authenticated Relation selector.
             // A write target alone does not supply the read-side original.

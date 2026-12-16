@@ -293,9 +293,9 @@ fn local_declared_file_source_installation(
 )? raise ClientStop {
   let invalid = "InvalidLocalDeclaredFileSourceInstallation"
   let count = @decode.object_length(source).unwrap_or_else(() => stop(invalid))
-  // The resident Source's closed object has fifteen fields. Inspect the
+  // The resident Source's closed object has sixteen fields. Inspect the
   // discriminator on the original index without constructing a second map.
-  if count > 15 {
+  if count > 16 {
     stop(invalid)
   }
   let fields = @shape.scale_collection_construction_extent(
@@ -387,14 +387,19 @@ fn local_declared_file_source_path(path : String) -> Bool {
 }
 
 ///|
-priv struct LocalCommandResidentSourceSettings {
+priv struct LocalCommandResidentSourceBinding {
   source_ref : String
   source_contract_cid : String
-  duckdb_library : String
   database_file : String
   memory_bytes : Int64
   database_schema : String
   table : String
+}
+
+///|
+priv struct LocalCommandResidentSourceSettings {
+  sources : Array[LocalCommandResidentSourceBinding]
+  duckdb_library : String
   query_contract_body : String
   evidence_contract_body : String
   fragment_contract_body : String
@@ -429,17 +434,11 @@ fn local_prepare_source_installation(
 }
 
 ///|
-fn local_resident_source_installation(
-  source : @decode.Cursor,
-) -> LocalCommandResidentSourceSettings raise ClientStop {
-  let source = @decode.closed_object(source, [
-    "source_ref", "source_contract_cid", "duckdb_library", "database_file", "memory_bytes",
-    "schema", "table", "contracts", "ledger", "dispatch", "estimates", "search",
-    "imports", "transfer_bytes", "execution_bytes",
-  ]).unwrap_or_else(() => stop("InvalidLocalSourceInstallation"))
+fn local_resident_source_binding(
+  source : @decode.ObjectView,
+) -> LocalCommandResidentSourceBinding raise ClientStop {
   let source_ref = source_text(source, "source_ref")
   let source_contract_cid = source_cid(source, "source_contract_cid")
-  let duckdb_library = source_text(source, "duckdb_library")
   let database_file = source_text(source, "database_file")
   if database_file.length() > 128 ||
     database_file == "." ||
@@ -452,6 +451,47 @@ fn local_resident_source_installation(
   let database_schema = source_text(source, "schema")
   let table = source_text(source, "table")
   let memory_bytes = source_bytes(source, "memory_bytes")
+  {
+    source_ref,
+    source_contract_cid,
+    database_file,
+    memory_bytes,
+    database_schema,
+    table,
+  }
+}
+
+///|
+fn local_resident_source_installation(
+  source : @decode.Cursor,
+) -> LocalCommandResidentSourceSettings raise ClientStop {
+  let source = @decode.closed_object(source, [
+    "source_ref", "source_contract_cid", "duckdb_library", "database_file", "memory_bytes",
+    "schema", "table", "contracts", "ledger", "dispatch", "estimates", "search",
+    "imports", "transfer_bytes", "execution_bytes", "additional_sources",
+  ]).unwrap_or_else(() => stop("InvalidLocalSourceInstallation"))
+  let duckdb_library = source_text(source, "duckdb_library")
+  let sources = [local_resident_source_binding(source)]
+  if @decode.lookup(source, "additional_sources") is Some(additional) {
+    let count = @decode.array_length(additional).unwrap_or_else(() => {
+      stop("InvalidLocalSourceInstallation")
+    })
+    let width = count.to_int64()
+    let bytes = local_host_metadata_price(
+      local_host_metadata_units(width, 8L * width, width, 0L),
+    )
+    local_host_metadata_prepare(bytes, bytes)
+    let members = @decode.elements(additional).unwrap_or_else(() => {
+      stop("InvalidLocalSourceInstallation")
+    })
+    for entry in members {
+      let binding = @decode.closed_object(entry, [
+        "source_ref", "source_contract_cid", "database_file", "memory_bytes", "schema",
+        "table",
+      ]).unwrap_or_else(() => stop("InvalidLocalSourceInstallation"))
+      sources.push(local_resident_source_binding(binding))
+    }
+  }
   let contracts = source_object(source, "contracts", [
     "query", "evidence", "fragment", "registry", "values",
   ])
@@ -511,13 +551,8 @@ fn local_resident_source_installation(
     None,
   ).unwrap_or_else(() => stop("InvalidLocalSourceInstalledContracts"))
   {
-    source_ref,
-    source_contract_cid,
+    sources,
     duckdb_library,
-    database_file,
-    memory_bytes,
-    database_schema,
-    table,
     query_contract_body,
     evidence_contract_body,
     fragment_contract_body,

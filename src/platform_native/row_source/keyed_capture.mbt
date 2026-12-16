@@ -81,7 +81,7 @@ pub fn prepare_native_managed_relation_file_keyed_capture(
     source_ref,
     ManagedFileKeyedAcquisition(acquisition, read, physical, issuer),
     nonce,
-    physical.selection,
+    Some(physical.selection),
     physical.limits,
     prepared_provider=Some(physical),
     content~,

@@ -264,8 +264,9 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
       }
       ManagedWholeRelationFiles(_, inputs) => {
         let input = inputs[index]
-        match input.listing {
-          Some(listing) =>
+        match input.transport {
+          WholeFileDirectory(listing)
+          | WholeFileDocument(_, _, Some(listing)) =>
             @row_file.prepare_native_managed_relation_file_listing_capture(
               entry.original.host,
               execution,
@@ -274,18 +275,18 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
               listing,
               occurrence,
             )
-          None =>
+          WholeFileDocument(provider, selection, None) =>
             @row_file.prepare_native_managed_relation_file_input_capture(
               entry.original.host,
               execution,
               input.declaration,
               reads[index],
               input.capacity,
-              input.provider.capacity(),
+              provider.capacity(),
               occurrence,
-              input.selection,
+              selection,
               input.limits,
-              prepared_provider=Some(input.provider),
+              prepared_provider=Some(provider),
             )
         }
       }

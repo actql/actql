@@ -177,7 +177,7 @@ fn prepare_installed_managed_capture_plan_owned(
       ) {
       return Err(ForeignOriginal)
     }
-    if original.original_input {
+    if original.original_input() {
       guard original.acquisition is Some(acquisition) &&
         physical_equal(
           original.requirement,
@@ -428,7 +428,7 @@ pub fn prepare_installed_managed_query_serialization_source_plan(
     @publication_host.client_direct_acquisition_occurrence_count(direct) == 1 &&
     @publication_host.client_direct_acquisition_occurrence_at(direct, 0) ==
     Some((0, 0, 0)) &&
-    capture.original_input &&
+    capture.original_input() &&
     capture.acquisition is Some(acquisition) &&
     physical_equal(
       capture.requirement,
@@ -562,7 +562,7 @@ fn prepare_retained_installed_capture_ledger(
     if !physical_equal(capacity, plan.captures[index]) {
       return Err(ForeignOriginal)
     }
-    if capacity.original_input {
+    if capacity.original_input() {
       guard capacity.acquisition is Some(acquisition) &&
         value.reads[index] is Some(read) &&
         read.acquisition is Some(original) &&
@@ -825,7 +825,7 @@ pub fn begin_installed_managed_capture_read(
 ) -> Result[ClientInstalledSourceRead, ClientInstalledManagedRunIssue] {
   guard value.captured_preparation is Some(plan) &&
     plan.captures.get(occurrence) is Some(capacity) &&
-    capacity.original_input &&
+    capacity.original_input() &&
     capacity.acquisition is Some(acquisition) else {
     return Err(Unsupported)
   }
@@ -905,7 +905,7 @@ pub fn installed_managed_capture_duckdb_requirements_original(
     is Some(_) &&
     value.captured_preparation is Some(plan) &&
     !plan.captures.is_empty() &&
-    plan.captures.all(capacity => !capacity.original_input) else {
+    plan.captures.all(capacity => !capacity.original_input()) else {
     return None
   }
   Some(plan.captures.map(capacity => capacity.requirement))

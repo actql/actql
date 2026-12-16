@@ -17,6 +17,16 @@ pub struct ClientProjectLocalFileCatalog {
 }
 
 ///|
+pub fn ClientProjectLocalFileCatalog::resolved_root(self : Self) -> String {
+  self.resolved_root
+}
+
+///|
+pub fn ClientProjectLocalFileCatalog::content_version(self : Self) -> Bool {
+  self.project_files.content_version
+}
+
+///|
 fn local_file_catalog_wrapper_capacity(
   references : Int64,
   words : Int64,
@@ -77,6 +87,7 @@ pub fn ClientProjectLocalFiles::prepare_catalog_specification(
   resolved_root : String,
   limits : @row_host.LocalFileSourceDeclarationLimits,
   csv_classification~ : (String, @environment.DataClassification)? = None,
+  listing_pages~ : Int32? = None,
 ) -> Result[ClientProjectPreparedLocalFileCatalog, @row_host.RowHostIssue] {
   let selected = match csv_classification {
     None => None
@@ -103,6 +114,7 @@ pub fn ClientProjectLocalFiles::prepare_catalog_specification(
     limits,
     self.csv_tables.map(table => table.view),
     csv_classification=selected,
+    listing_pages~,
   ).map(prepared => { project_files: self, resolved_root, prepared, })
 }
 

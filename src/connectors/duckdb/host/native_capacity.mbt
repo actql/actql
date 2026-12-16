@@ -10,7 +10,60 @@ pub struct NativeCapacity {
 pub fn configured_native_capacity(
   setup : NativeHostConfiguration,
 ) -> NativeCapacity? {
-  prepared_native_capacity(setup.limits)
+  let limits = setup.limits
+  if !setup.funded_receipt {
+    return prepared_native_capacity(limits)
+  }
+  native_capacity({
+    ..limits,
+    physical: { max_rows: 0, max_cells: 0, max_nodes: 0, max_text_bytes: 0, },
+    measurement: { ..limits.measurement, max_bytes: 0, max_nodes: 0, },
+    completion: {
+      ..limits.completion,
+      receipts: { ..limits.completion.receipts, max_bytes: 0, max_nodes: 0, },
+      max_retained_wire_bytes: 0,
+    },
+    retention: { ..limits.retention, max_nodes: 0, max_text_bytes: 0, },
+    output_rows: 0,
+  })
+}
+
+///|
+/// Extend the existing receiver allowance by the next scalar frame. A batch,
+/// native receipt and retained row representation can coexist. The same slot
+/// and text allowances as the fixed receiver cover those representations,
+/// while the initial configuration already covers the transient transport.
+pub fn native_receipt_frame_capacity(
+  rows : Int32,
+  columns : Int32,
+  wire_bytes : Int32,
+) -> NativeCapacity? {
+  if rows < 0 || columns < 0 || wire_bytes < 0 {
+    return None
+  }
+  let rows = rows.to_int64()
+  let bytes = wire_bytes.to_int64()
+  guard @execution.checked_preparation_add_product(0L, rows, columns.to_int64())
+    is Some(cells) &&
+    @execution.checked_preparation_add_product(rows * 2L, cells, 3L)
+    is Some(retained_slots) &&
+    @execution.checked_preparation_add_product(rows * 2L, cells, 2L)
+    is Some(execution_slots) &&
+    @execution.checked_preparation_add_product(
+      bytes * 24L,
+      retained_slots,
+      256L,
+    )
+    is Some(retained_bytes) &&
+    @execution.checked_preparation_add_product(
+      bytes * 16L,
+      execution_slots,
+      256L,
+    )
+    is Some(execution_bytes) else {
+    return None
+  }
+  Some({ retained_bytes, execution_bytes, })
 }
 
 ///|

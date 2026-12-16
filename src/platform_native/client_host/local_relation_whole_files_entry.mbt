@@ -4,19 +4,28 @@
 pub(all) struct NativeRelationFileWholeSource {
   declaration : @rows.RowDeclaration
   capacity : @local.ClientInstalledWholeSourceCapacity
-  provider : @row_file.NativeRelationFilePreparedProvider
-  selection : @row_file.NativeRelationFileSelection
+  transport : NativeRelationFileWholeTransport
   limits : @row_file.NativeRelationFileLimits
-  listing : @row_file.NativeRelationFileListingProvider?
+}
+
+///|
+pub(all) enum NativeRelationFileWholeTransport {
+  WholeFileDocument(
+    @row_file.NativeRelationFilePreparedProvider,
+    @row_file.NativeRelationFileSelection,
+    @row_file.NativeRelationFileListingProvider?,
+  )
+  WholeFileDirectory(@row_file.NativeRelationFileListingProvider)
 }
 
 ///|
 fn NativeRelationFileWholeSource::provider_capacity(
   self : Self,
 ) -> @execution.ExecutionCapacity {
-  match self.listing {
-    Some(provider) => provider.capacity()
-    None => self.provider.capacity()
+  match self.transport {
+    WholeFileDocument(_, _, Some(listing)) | WholeFileDirectory(listing) =>
+      listing.capacity()
+    WholeFileDocument(provider, _, None) => provider.capacity()
   }
 }
 
@@ -26,15 +35,13 @@ fn NativeRelationFileWholeSource::matches_provider(
   acquisition : @rows.RowInputAcquisition,
 ) -> Bool {
   let listing = @rows.row_input_acquisition_is_listing(acquisition)
-  match self.listing {
-    Some(provider) =>
-      listing &&
-      provider.matches_original(
-        self.declaration,
-        @rows.row_input_acquisition_target_resource(acquisition),
-        self.provider,
-      )
-    None => !listing
+  let resource = @rows.row_input_acquisition_target_resource(acquisition)
+  match self.transport {
+    WholeFileDirectory(provider) =>
+      listing && provider.matches_directory_original(self.declaration, resource)
+    WholeFileDocument(physical, _, Some(provider)) =>
+      listing && provider.matches_original(self.declaration, resource, physical)
+    WholeFileDocument(_, _, None) => !listing
   }
 }
 
@@ -112,14 +119,20 @@ fn snapshot_managed_whole_relation_file_sources(
   inputs.map(input => NativeRelationFileWholeSource::{
     declaration: input.declaration,
     capacity: input.capacity,
-    provider: input.provider,
-    selection: {
-      ..input.selection,
-      items_path: input.selection.items_path.copy(),
-      key_path: input.selection.key_path.map(path => path.copy()),
+    transport: match input.transport {
+      WholeFileDocument(provider, selection, listing) =>
+        WholeFileDocument(
+          provider,
+          {
+            ..selection,
+            items_path: selection.items_path.copy(),
+            key_path: selection.key_path.map(path => path.copy()),
+          },
+          listing,
+        )
+      WholeFileDirectory(_) => input.transport
     },
     limits: input.limits,
-    listing: input.listing,
   })
 }
 
@@ -233,7 +246,7 @@ pub fn NativeLocalHostConnection::prepare_original_managed_whole_relation_files_
     // Legacy single-entry metadata only; this purpose never uses these fields
     // for reading, quoting, evidence or publication. The complete ordered
     // snapshot above is the sole complete-input inventory.
-    selection: first.selection,
+    selection: None,
     limits: first.limits,
     unavailable: Err(relation_file_work_failure(Configuration)),
     unavailable_current: Err(OriginalRunNotCurrent),

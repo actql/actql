@@ -80,6 +80,7 @@ priv enum FileCapturePhase {
   Reading
   Received
   RawResponse
+  DirectoryReading
   Listing
   ContentReady
   KeyedPage
@@ -124,6 +125,8 @@ struct NativeRelationFileCapture {
   mut offset : Int32
   mut listing_started_ms : Int64
   mut listing_last_ms : Int64
+  mut directory : NativeDirectoryListing?
+  mut directory_page : NativeDirectoryPage?
   mut transport_complete : Bool
   mut transport_retired : Bool
   mut transient_retired : Bool
@@ -474,7 +477,7 @@ pub fn prepare_native_relation_file_capture(
     @planning.query_requirement_source(requirement).0,
     FileQueryAcquisition(acquisition),
     nonce,
-    selection,
+    Some(selection),
     limits,
   )
 }
@@ -521,7 +524,7 @@ pub fn prepare_native_managed_relation_file_query_capture(
     @planning.query_requirement_source(requirement).0,
     ManagedFileQueryAcquisition(acquisition, read, provider),
     nonce,
-    selection,
+    Some(selection),
     limits,
     prepared_provider~,
   )
@@ -564,9 +567,9 @@ pub fn prepare_native_managed_relation_file_query_listing_capture(
     @planning.query_requirement_source(requirement).0,
     ManagedFileQueryListingAcquisition(acquisition, read, provider),
     nonce,
-    provider.physical.selection,
-    provider.physical.limits,
-    prepared_provider=Some(provider.physical),
+    provider.document_provider().map(physical => physical.selection),
+    provider.limits,
+    prepared_provider=provider.document_provider(),
   )
 }
 
@@ -600,7 +603,7 @@ pub fn prepare_native_relation_file_input_capture(
     @rows.row_input_acquisition_facts(acquisition).source_ref,
     FileInputAcquisition(acquisition),
     nonce,
-    selection,
+    Some(selection),
     limits,
   )
 }
@@ -652,7 +655,7 @@ pub fn prepare_native_managed_relation_file_input_capture(
     @rows.row_input_acquisition_facts(acquisition).source_ref,
     ManagedFileInputAcquisition(acquisition, read, selected, provider),
     nonce,
-    selection,
+    Some(selection),
     limits,
     prepared_provider~,
   )
@@ -699,9 +702,9 @@ pub fn prepare_native_managed_relation_file_listing_capture(
     @rows.row_input_acquisition_facts(acquisition).source_ref,
     ManagedFileListingAcquisition(acquisition, read, selected, provider),
     nonce,
-    provider.physical.selection,
-    provider.physical.limits,
-    prepared_provider=Some(provider.physical),
+    provider.document_provider().map(physical => physical.selection),
+    provider.limits,
+    prepared_provider=provider.document_provider(),
   )
 }
 
@@ -713,7 +716,7 @@ fn prepare_native_relation_file_capture_original(
   source_ref : String,
   original : NativeRelationFileAcquisition,
   nonce : String,
-  selection : NativeRelationFileSelection,
+  selection : NativeRelationFileSelection?,
   limits : NativeRelationFileLimits,
   prepared_provider~ : NativeRelationFilePreparedProvider? = None,
   content~ : NativeRelationFileContentInput? = None,
@@ -727,15 +730,29 @@ fn prepare_native_relation_file_capture_original(
     Ok(value) => value
     Err(issue) => return Err({ issue: Execution(issue), owner: None, })
   }
-  let (metadata_retained, metadata_execution) = match
-    file_capture_construction_capacity(
-      selection,
-      limits,
-      original,
-      prepared_provider,
-      content,
-      None,
-    ) {
+  let reserved = match selection {
+    Some(value) =>
+      file_capture_construction_capacity(
+        value,
+        limits,
+        original,
+        prepared_provider,
+        content,
+        None,
+      )
+    None if listing => {
+      let holder = @execution.preparation_representation_cost({
+        record_headers: 3L,
+        reference_slots: 22L,
+        scalar_words: 17L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      })
+      holder.map(bytes => (bytes, bytes))
+    }
+    None => None
+  }
+  let (metadata_retained, metadata_execution) = match reserved {
     Some(value) => value
     None => return Err({ issue: Capacity, owner: None, })
   }
@@ -744,18 +761,18 @@ fn prepare_native_relation_file_capture_original(
     Ok(value) => value
     Err(issue) => return Err({ issue: Resource(issue), owner: None, })
   }
-  let selected = {
-    ..selection,
-    items_path: selection.items_path.copy(),
-    key_path: selection.key_path.map(path => path.copy()),
-  }
+  let selected = selection.map(value => {
+    ..value,
+    items_path: value.items_path.copy(),
+    key_path: value.key_path.map(path => path.copy()),
+  })
   let owner : NativeRelationFileCapture = {
     original: None,
     arena: Some(arena),
     execution: Some(execution),
     ledger: Some(ledger),
     metadata: Some(metadata),
-    selection: Some(selected),
+    selection: selected,
     limits,
     declaration: Some(declaration),
     acquisition: Some(original),
@@ -778,6 +795,8 @@ fn prepare_native_relation_file_capture_original(
     offset: 0,
     listing_started_ms: -1L,
     listing_last_ms: -1L,
+    directory: None,
+    directory_page: None,
     transport_complete: false,
     transport_retired: false,
     transient_retired: false,
@@ -792,7 +811,7 @@ fn prepare_native_relation_file_capture_original(
         @rows.row_keyed_acquisition_resource(acquisition)
       ManagedFileListingAcquisition(_, _, _, listing)
       | ManagedFileQueryListingAcquisition(_, _, listing) => listing.resource
-      _ => selected.resource
+      _ => selected.unwrap().resource
     }
     guard @rows.row_declaration_view(declaration, source_ref) is Some(view) &&
       view.resource == public_resource else {
@@ -809,13 +828,15 @@ fn prepare_native_relation_file_capture_original(
             let contract = file_require(
               @rows.relation_document_projection_contract(
                 declaration,
-                selected.resource,
-                selected.primary_identity,
+                selected.unwrap().resource,
+                selected.unwrap().primary_identity,
                 limits.page,
               ).map_err(issue => Mapping(issue)),
             )
             let capacity = file_capture_provider_capacity(
-              selected, limits, contract,
+              selected.unwrap(),
+              limits,
+              contract,
             ).unwrap_or_else(() => raise FileCaptureStop(Capacity))
             capacity
           }
@@ -880,7 +901,10 @@ fn prepare_native_relation_file_capture_original(
             attempt => owner.verify(attempt),
             limits.page.max_bytes.to_int64(),
             limits.page.max_bytes.to_int64(),
-            response_capacity=provider.physical.response_measured,
+            response_capacity=provider
+              .document_provider()
+              .map(value => value.response_measured)
+              .unwrap_or(false),
           ).map_err(issue => ManagedRead(issue)),
         )
       ManagedFileInputAcquisition(acquisition, read, selected, provider) => {
@@ -943,7 +967,11 @@ fn prepare_native_relation_file_capture_original(
         @rows.begin_row_run_with_page_limits(
           run,
           limits.page,
-          limits.page.max_rows,
+          match owner.listing_provider() {
+            Some({ transport: DirectoryListing(_, walk, _), .. }) =>
+              walk.max_files
+            _ => limits.page.max_rows
+          },
           reference_issuer=match original {
             ManagedFileListingAcquisition(_, _, _, listing)
             | ManagedFileQueryListingAcquisition(_, _, listing) =>
@@ -1002,7 +1030,6 @@ fn prepare_native_relation_file_capture_original(
 fn NativeRelationFileCapture::open_file(
   self : Self,
 ) -> Unit raise FileCaptureStop {
-  let selection = self.selection.unwrap()
   if self.content is Some(content) {
     let input = content.input.unwrap()
     let wire = file_require(
@@ -1038,6 +1065,12 @@ fn NativeRelationFileCapture::open_file(
         }),
       )
   }
+  if self.listing_provider() is Some(provider) &&
+    provider.transport is DirectoryListing(path, limits, content_version) {
+    self.open_directory(path, limits, content_version, provider.now_ms.unwrap())
+    return
+  }
+  let selection = self.selection.unwrap()
   let root = match
     @files.open_root_in_current_read_context_with_custody(
       selection.directory,
@@ -1280,27 +1313,23 @@ fn NativeRelationFileCapture::admit_response(
   match self.acquisition {
     Some(ManagedFileListingAcquisition(_, _, _, listing))
     | Some(ManagedFileQueryListingAcquisition(_, _, listing)) => {
-      guard elapsed_ms is Some(elapsed) else {
+      guard elapsed_ms is Some(elapsed) &&
+        listing.transport is DocumentListing(physical, fields) else {
         raise FileCaptureStop(InvalidInput)
       }
       let body = file_require(
-        project_native_relation_file_listing_page(
-          listing.physical,
-          document,
-          listing.fields,
-          identity => {
-            let issued = (listing.issue_resource)(identity)
-            // No normal work follows an issuer refusal. Keep that first Result;
-            // a later current failure must not replace or rebox the original.
-            if issued is Err(_) {
-              return issued
-            }
-            if !self.current() {
-              return Err(Unavailable)
-            }
-            issued
-          },
-        ),
+        project_native_relation_file_listing_page(physical, document, fields, identity => {
+          let issued = (listing.issue_resource)(identity)
+          // No normal work follows an issuer refusal. Keep that first Result;
+          // a later current failure must not replace or rebox the original.
+          if issued is Err(_) {
+            return issued
+          }
+          if !self.current() {
+            return Err(Unavailable)
+          }
+          issued
+        }),
       )
       if !self.current() {
         raise FileCaptureStop(Unavailable)
@@ -1504,6 +1533,13 @@ fn NativeRelationFileCapture::advance_original(
     match self.phase {
       Prepared => self.open_file()
       Reading => self.read_chunk()
+      DirectoryReading =>
+        for _ in 0..<quantum {
+          self.advance_directory(elapsed_ms.unwrap())
+          if !(self.phase is DirectoryReading) {
+            break
+          }
+        }
       Received => self.admit_response(elapsed_ms)
       RawResponse =>
         if self.content is Some(content) {
@@ -1547,14 +1583,21 @@ fn NativeRelationFileCapture::advance_original(
         match poll {
           @rows.ListingPageContinue(_) => ()
           @rows.ListingPageComplete(..) => {
+            if self.directory_page is Some(page) && page.next is Some(token) {
+              self.begin_directory_page(token, elapsed_ms.unwrap())
+              return Ok(false)
+            }
             file_require(
               @rows.finish_row_run(self.run.unwrap()).map_err(issue => {
                 Row(issue)
               }),
             )
-            if !@rows.discard_relation_document_original(self.document.unwrap()) {
-              raise FileCaptureStop(ForeignOriginal)
+            if self.document is Some(document) {
+              if !@rows.discard_relation_document_original(document) {
+                raise FileCaptureStop(ForeignOriginal)
+              }
             }
+            self.directory_page = None
             self.document = None
             self.bytes = None
             self.phase = Parsed
@@ -1726,6 +1769,11 @@ pub fn NativeRelationFileCapture::close(
       content.custody = None
       self.content = None
     }
+    if self.directory is Some(directory) {
+      file_require(directory.close())
+      self.directory = None
+    }
+    self.directory_page = None
     if self.reader is Some(reader) {
       file_require(reader.close().map_err(issue => Filesystem(issue)))
       self.reader = None
