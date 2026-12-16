@@ -601,6 +601,21 @@ pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(
 }
 
 ///|
+/// The Local submission stays bound to its original scope and current Submit
+/// authority. Concrete callers check the lifetime of any physical inputs
+/// through their existing owners before entering this common boundary.
+pub fn NativeLocalJournalCapture::local_submission_current_in_original_read(
+  self : Self,
+  principal : String,
+  connection : String,
+  scope : String,
+) -> Bool {
+  self.authority_scope_cid_in_original_read(principal, connection) is Ok(current) &&
+  current == scope &&
+  self.authorize_in_original_read({principal, connection, resource: "run", operation: "submit"}) is Ok(Allow(_))
+}
+
+///|
 fn NativeLocalJournalCapture::original_submit_allowed(
   self : NativeLocalJournalCapture,
   host : NativeLocalHostConnection,

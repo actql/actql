@@ -1,4 +1,27 @@
 ///|
+/// Recheck the admitted original's submission authority before retaining its
+/// publication policy. A refused recheck never enters the Policy Write.
+pub fn NativeLocalJournalCapture::retain_admitted_values_policy_in_original_read(
+  self : Self,
+  principal : String,
+  connection : String,
+  scope : String,
+  request : @host.ClientRequestIdentity,
+  prepared : @host.PreparedClientProgram,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue]? {
+  if !self.local_submission_current_in_original_read(principal, connection, scope) {
+    return None
+  }
+  Some(
+    self.retain_publication_policy_in_original_read(
+      principal, connection, request, prepared, compiled, definition,
+    ),
+  )
+}
+
+///|
 /// Retain only the same checked Program/Run's Policy originals through the
 /// existing submission Account and same Journal transaction. No publication,
 /// Store payload, grant or physical-start claim is created here.

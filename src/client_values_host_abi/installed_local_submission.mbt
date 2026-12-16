@@ -436,6 +436,8 @@ fn InstalledLocalSubmission::publish(
   self : Self,
   host : @installed_host.NativeLocalHostConnection,
   journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  root_opener : @local_filesystem.LocalRootOpener,
   policy : @installed_host.NativeLocalRunPolicyBinding,
   installation : @client.ClientLocalRunInstallationData,
   input : InstalledLocalSubmissionInput,
@@ -448,9 +450,7 @@ fn InstalledLocalSubmission::publish(
   scope : String,
   now : Double,
 ) -> Result[String, InstalledLocalSubmissionIssue] {
-  guard self.publication_store.store is Some(store) &&
-    self.publication_store.operation is Some(operation) &&
-    @installed_host.native_client_submitted_preparation(preparation)
+  guard @installed_host.native_client_submitted_preparation(preparation)
     is Computation(prepared) &&
     @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(observed_at) else {
     return Err(Configuration)
@@ -506,7 +506,7 @@ fn InstalledLocalSubmission::publish(
         input,
         installation.namespace_id,
         scope,
-        now,
+        @env.now().to_double(),
       ).bind(reply => {
         match reply {
           Some(value) => Ok(value)
@@ -573,7 +573,7 @@ fn InstalledLocalSubmission::publish(
         definition,
         retention,
         issued_at,
-        () => now,
+        () => @env.now().to_double(),
       )
       .map_err(issue => Journal(issue)),
     )
@@ -585,14 +585,20 @@ fn InstalledLocalSubmission::publish(
       is Some(admitted) else {
       return Err(PublicationUnavailable)
     }
-    require_installed_local_submission(
-      journal
-      .retain_publication_policy_in_original_read(
-        principal, connection, request, prepared, compiled, definition,
-      )
-      .map_err(issue => Journal(issue)),
-    )
+    guard journal.retain_admitted_values_policy_in_original_read(
+        principal, connection, scope, request, prepared, compiled, definition,
+      ) is Some(retained) else {
+      return Err(Journal(@installed_host.Journal(AuthorizationDenied)))
+    }
+    require_installed_local_submission(retained.map_err(issue => Journal(issue)))
     |> ignore
+    let store = require_installed_local_submission(
+      self.publication_store.open(
+        runtime, journal, installation, root_opener,
+        execution?=self.scope.retained_execution(),
+      ),
+    )
+    guard self.publication_store.operation is Some(operation) else { return Err(Configuration) }
     guard @installed_host.install_native_client_cancellation_publication(
         store,
         installation.namespace_id,
@@ -873,21 +879,11 @@ pub fn client_installed_local_submit(
       prepared
       .bind(value => resumed.map(_ => value))
       .bind(parts => {
-        submission.publication_store
-        .open(
-          runtime,
-          journal,
-          installation,
-          original.root_opener,
-          execution?=submission.scope.retained_execution(),
+        let (preparation, compilation, authoring) = parts
+        submission.publish(
+          host, journal, runtime, original.root_opener, policy, installation, input, submitted,
+          preparation, compilation, authoring, assets, contracts, scope, now,
         )
-        .bind(_ => {
-          let (preparation, compilation, authoring) = parts
-          submission.publish(
-            host, journal, policy, installation, input, submitted, preparation, compilation,
-            authoring, assets, contracts, scope, now,
-          )
-        })
       })
     } catch {
       InstalledLocalSubmissionStop(issue) => Err(issue)

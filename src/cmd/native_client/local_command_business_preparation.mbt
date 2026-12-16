@@ -320,6 +320,19 @@ fn LocalCommandBusinessPreparation::current(
   settings : LocalHostSettings,
   environment : @checked.CheckEnvironment,
 ) -> Bool {
+  self.selection_current(host, settings, environment) &&
+  self.capture.local_submission_current_in_original_read(
+    self.principal, self.connection, self.scope,
+  )
+}
+
+///|
+fn LocalCommandBusinessPreparation::selection_current(
+  self : LocalCommandBusinessPreparation,
+  host : @local_host.NativeLocalHostConnection,
+  settings : LocalHostSettings,
+  environment : @checked.CheckEnvironment,
+) -> Bool {
   if !physical_equal(self.host, host) ||
     !physical_equal(self.environment, environment) ||
     self.original.closing ||
@@ -350,20 +363,7 @@ fn LocalCommandBusinessPreparation::current(
   (
     !self.resident_selected ||
     self.configuration.resident_source_current(self.capture)
-  ) &&
-  self.capture.authority_scope_cid_in_original_read(
-    self.principal,
-    self.connection,
   )
-  is Ok(scope) &&
-  scope == self.scope &&
-  self.capture.authorize_in_original_read({
-    principal: self.principal,
-    connection: self.connection,
-    resource: "run",
-    operation: "submit",
-  })
-  is Ok(Allow(_))
 }
 
 ///|

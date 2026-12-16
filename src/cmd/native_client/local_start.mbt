@@ -476,13 +476,23 @@ fn local_submission_start(
       Ok(ObserveWinningRun) => return observe_original()
       Err(_) => stop("LocalRunAdmissionUnavailable")
     }
-    if !current() {
-      stop("LocalSubmissionAuthorizationDenied")
-    }
-    if source_free || installed_source {
+    if source_free {
+      if !business.selection_current(host, settings, environment) {
+        stop("LocalSubmissionAuthorizationDenied")
+      }
       local_retain_values_policy_originals(
         business, settings, request, prepared, compiled, definition,
+        admitted_current=true,
       )
+    } else {
+      if !current() {
+        stop("LocalSubmissionAuthorizationDenied")
+      }
+      if installed_source {
+        local_retain_values_policy_originals(
+          business, settings, request, prepared, compiled, definition,
+        )
+      }
     }
     if business.configuration.adopted_sdk() is None &&
       settings.read_file is Some(file) {

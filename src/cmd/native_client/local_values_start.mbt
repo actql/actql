@@ -22,18 +22,19 @@ fn local_retain_values_policy_originals(
   prepared : @run_host.PreparedClientProgram,
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
+  admitted_current~ : Bool = false,
 ) -> Unit raise ClientStop {
-  let retained = local_business_policy_result(
-    original,
+  let retained = if admitted_current {
+    original.capture.retain_admitted_values_policy_in_original_read(
+      settings.principal, settings.connection, original.scope,
+      request, prepared, compiled, definition,
+    ).unwrap_or_else(() => stop("LocalSubmissionAuthorizationDenied"))
+  } else {
     original.capture.retain_publication_policy_in_original_read(
-      settings.principal,
-      settings.connection,
-      request,
-      prepared,
-      compiled,
-      definition,
-    ),
-  )
+      settings.principal, settings.connection, request, prepared, compiled, definition,
+    )
+  }
+  let retained = local_business_policy_result(original, retained)
   match retained {
     Ok(_) => ()
     Err(PublicationPolicy(@checked.MissingDependency)) =>
