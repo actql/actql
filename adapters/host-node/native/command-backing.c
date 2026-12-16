@@ -15,7 +15,7 @@ typedef enum {
     HANDLE_PROJECTION
 #ifdef ACTQL_NODE_SELECTED_COMPONENTS
     , HANDLE_COMPONENT_OWNER, HANDLE_COMPONENT_MEMBER, HANDLE_SQLITE_LIBRARY,
-    HANDLE_ROOT_ACQUISITION, HANDLE_ROOT, HANDLE_FILE_WITNESS
+    HANDLE_ROOT_ACQUISITION, HANDLE_ROOT, HANDLE_FILE_WITNESS, HANDLE_SQLITE_DATABASE
 #endif
 } backing_handle_kind;
 
@@ -43,6 +43,7 @@ static const napi_type_tag handle_tags[] = {
     { UINT64_C(0xb61f2473c1bc495a), UINT64_C(0xa0833f355c96dc85) },
     { UINT64_C(0x649ba8f28517493b), UINT64_C(0x85c8fe73cf668842) },
     { UINT64_C(0x9ca5f950ad30411c), UINT64_C(0x80107d0d0e6f49d3) },
+    { UINT64_C(0x87e835845c194067), UINT64_C(0xa099f25b8eaf89f4) },
 #endif
 };
 
@@ -555,6 +556,7 @@ INVENTORY_OPERATION(read_cleanup_snapshot, HANDLE_DOMAIN, 16, actql_bootstrap_re
 #ifdef ACTQL_NODE_SELECTED_COMPONENTS
 #include "command-component-files.inc"
 #include "command-sqlite-library.inc"
+#include "command-sqlite-database.inc"
 #endif
 
 #define OPERATION(name) {#name, NULL, name, NULL, NULL, NULL, napi_default, NULL}
@@ -585,6 +587,7 @@ NAPI_MODULE_INIT() {
         OPERATION(root_control_extend), OPERATION(root_control_quote), OPERATION(root_control_scope),
 #ifdef ACTQL_NODE_SELECTED_COMPONENTS
         OPERATION(component_owner_open), OPERATION(component_owner_close),
+        OPERATION(component_owner_status),
         OPERATION(sqlite_load_component), OPERATION(sqlite_library_status),
         OPERATION(sqlite_library_close),
         OPERATION(component_root_acquire), OPERATION(component_root_acquisition_status),
@@ -592,6 +595,11 @@ NAPI_MODULE_INIT() {
         OPERATION(component_file_observe), OPERATION(component_file_kind),
         OPERATION(component_file_release), OPERATION(component_member_observe),
         OPERATION(component_member_bind), OPERATION(component_member_release),
+        OPERATION(component_member_runtime_current),
+        OPERATION(sqlite_open_journal), OPERATION(sqlite_database_ready),
+        OPERATION(sqlite_close_database),
+        OPERATION(sqlite_profile_observe), OPERATION(sqlite_profile_exec),
+        OPERATION(sqlite_profile_finish), OPERATION(sqlite_read_body),
 #endif
     };
     if (napi_define_properties(env, exports, sizeof(operations) / sizeof(operations[0]),

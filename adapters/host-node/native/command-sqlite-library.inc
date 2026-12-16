@@ -4,6 +4,28 @@ extern void *actql_native_sqlite_load_command_component(
 extern int32_t actql_native_sqlite_library_ready(void *);
 extern int32_t actql_native_sqlite_library_close_checked(void *);
 
+static bool retain_sqlite_shell(napi_env env, backing_handle *shell,
+                                napi_value shell_value, napi_value owner_value,
+                                void *owner) {
+    if (napi_create_reference(env, owner_value, 1, &shell->component_owner_ref) != napi_ok)
+        return false;
+    if (napi_create_reference(env, shell_value, 1, &shell->retained) != napi_ok) {
+        (void)napi_delete_reference(env, shell->component_owner_ref);
+        shell->component_owner_ref = NULL;
+        return false;
+    }
+    shell->component_owner = owner;
+    return true;
+}
+
+static void release_sqlite_shell(napi_env env, backing_handle *shell) {
+    (void)napi_delete_reference(env, shell->component_owner_ref);
+    (void)napi_delete_reference(env, shell->retained);
+    shell->component_owner_ref = NULL;
+    shell->retained = NULL;
+    shell->component_owner = NULL;
+}
+
 static napi_value component_owner_open(napi_env env, napi_callback_info info) {
     napi_value args[1];
     char scratch[4097];
@@ -38,6 +60,15 @@ static napi_value component_owner_close(napi_env env, napi_callback_info info) {
     return return_status(env, 1);
 }
 
+static napi_value component_owner_status(napi_env env, napi_callback_info info) {
+    napi_value args[1];
+    backing_handle *owner;
+    if (!read_arguments(env, info, 1, args) ||
+        !(owner = get_handle(env, args[0], HANDLE_COMPONENT_OWNER)))
+        return invalid_argument(env);
+    return return_status(env, owner->original != NULL);
+}
+
 static napi_value sqlite_load_component(napi_env env, napi_callback_info info) {
     napi_value args[5];
     void *owner;
@@ -57,14 +88,8 @@ static napi_value sqlite_load_component(napi_env env, napi_callback_info info) {
     backing_handle *library;
     napi_value result = prepare_handle(env, HANDLE_SQLITE_LIBRARY, &library);
     if (!result) return NULL;
-    if (napi_create_reference(env, args[0], 1, &library->component_owner_ref) != napi_ok)
+    if (!retain_sqlite_shell(env, library, result, args[0], owner))
         return NULL;
-    if (napi_create_reference(env, result, 1, &library->retained) != napi_ok) {
-        (void)napi_delete_reference(env, library->component_owner_ref);
-        library->component_owner_ref = NULL;
-        return NULL;
-    }
-    library->component_owner = owner;
     /* The pinned loader borrows path and the physically observed member.
      * It returns the same Library even when it has only partial custody. */
     if (actql_node_command_component_owner_enter(owner)) {
@@ -77,13 +102,7 @@ static napi_value sqlite_load_component(napi_env env, napi_callback_info info) {
         }
         actql_node_command_component_owner_leave(owner);
     }
-    if (!library->original) {
-        (void)napi_delete_reference(env, library->component_owner_ref);
-        (void)napi_delete_reference(env, library->retained);
-        library->component_owner_ref = NULL;
-        library->retained = NULL;
-        library->component_owner = NULL;
-    }
+    if (!library->original) release_sqlite_shell(env, library);
     return result;
 }
 
@@ -121,12 +140,6 @@ static napi_value sqlite_library_close(napi_env env, napi_callback_info info) {
         actql_node_command_component_owner_release(owner);
     }
     actql_node_command_component_owner_leave(owner);
-    if (closed) {
-        (void)napi_delete_reference(env, library->component_owner_ref);
-        (void)napi_delete_reference(env, library->retained);
-        library->component_owner_ref = NULL;
-        library->retained = NULL;
-        library->component_owner = NULL;
-    }
+    if (closed) release_sqlite_shell(env, library);
     return return_status(env, closed);
 }

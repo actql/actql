@@ -5,6 +5,7 @@ import {
   "actql/actql/physical_resources",
   "actql/actql/platform_native/executor_slot",
   "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -38,6 +39,10 @@ pub fn valid_working_placement(Int64) -> Bool
 
 // Types and methods
 type CommandBackingPort
+
+pub type CommandComponentOwner
+pub fn CommandComponentOwner::claim_runtime(Self) -> @ref.Ref[Unit]?
+pub fn CommandComponentOwner::owns_runtime(Self, @ref.Ref[Unit]) -> Bool
 
 pub(all) enum NativeBackedDomainAcquisition[T, C] {
   DomainReady(NativeBackedExecutionDomain[T, C])

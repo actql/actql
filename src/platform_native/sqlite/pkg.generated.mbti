@@ -7,7 +7,11 @@ import {
 }
 
 // Values
+pub fn configure_selected_journal_profile(Bool, (Bytes, Bytes) -> Bool, (Bytes) -> Bool) -> Bool
+
 pub fn command_domain_necessary_bytes(Int64, Int64) -> Int64?
+
+pub fn configure_selected_journal_profile(Bool, (Bytes, Bytes) -> Bool, (Bytes) -> Bool) -> Bool
 
 pub fn load_current_component_with_custody(String, Int64, Int32, command_member? : @filesystem.NativeObservedComponentMember?) -> Result[Library, NativeSqliteLibraryLoadError]
 

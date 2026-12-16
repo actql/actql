@@ -12,6 +12,8 @@ extern void *actql_native_filesystem_observed_component_member(
     moonbit_bytes_t, moonbit_bytes_t, moonbit_bytes_t);
 extern int32_t actql_native_filesystem_bind_component_runtime(
     void *, const void *);
+extern int32_t actql_native_filesystem_component_runtime_read_current(
+    const void *, void *);
 
 typedef struct {
     const void *data;
@@ -186,6 +188,19 @@ static bool component_member_belongs_to(napi_env env, backing_handle *member,
     return member->component_owner_ref &&
         napi_get_reference_value(env, member->component_owner_ref, &original) == napi_ok &&
         napi_strict_equals(env, original, owner, &equal) == napi_ok && equal;
+}
+
+static napi_value component_member_runtime_current(napi_env env, napi_callback_info info) {
+    napi_value args[2];
+    void *owner;
+    backing_handle *member;
+    if (!read_arguments(env, info, 2, args) ||
+        !read_handle(env, args[0], HANDLE_COMPONENT_OWNER, &owner) ||
+        !(member = get_handle(env, args[1], HANDLE_COMPONENT_MEMBER)))
+        return invalid_argument(env);
+    return return_status(env, member->original &&
+        component_member_belongs_to(env, member, args[0]) &&
+        actql_native_filesystem_component_runtime_read_current(owner, member->original));
 }
 
 static napi_value component_file_release(napi_env env, napi_callback_info info) {

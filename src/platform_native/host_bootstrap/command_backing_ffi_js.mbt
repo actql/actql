@@ -4,6 +4,50 @@
 pub type CommandBackingPort
 
 ///|
+extern "js" fn prepare_command_component_owner_ffi(
+  port : CommandBackingPort,
+  scratch : String,
+  runtime_slot : Ref[Ref[Unit]?],
+) -> CommandComponentOwner =
+  #|(port, scratch, runtime_slot) => ({port: port, handle: port.component_owner_open(scratch), runtime_slot: runtime_slot})
+
+///|
+/// Only the installed SDK's selected physical port can supply this owner.
+pub fn prepare_command_component_owner(
+  port : CommandBackingPort,
+  scratch : String,
+) -> CommandComponentOwner {
+  prepare_command_component_owner_ffi(port, scratch, Ref(None))
+}
+
+///|
+extern "js" fn command_component_runtime_slot_ffi(
+  owner : CommandComponentOwner,
+) -> Ref[Ref[Unit]?] =
+  #|(owner) => owner.runtime_slot
+
+///|
+fn command_component_runtime_slot(
+  owner : CommandComponentOwner,
+) -> Ref[Ref[Unit]?]? {
+  Some(command_component_runtime_slot_ffi(owner))
+}
+
+///|
+extern "js" fn close_command_component_owner_ffi(
+  physical : CommandComponentOwner,
+) -> Int32 =
+  #|(physical) => physical.port.component_owner_close(physical.handle)
+
+///|
+/// The physical owner checks all outstanding component acknowledgments.
+pub fn CommandComponentOwner::close_checked(
+  self : CommandComponentOwner,
+) -> Bool {
+  close_command_component_owner_ffi(self) == 1
+}
+
+///|
 fn default_command_backing_port() -> CommandBackingPort? {
   None
 }

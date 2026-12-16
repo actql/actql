@@ -2530,6 +2530,19 @@ moonbit_bytes_t actql_native_sqlite_database_result_body(
   return actql_copy_bytes(database->result_body, database->result_body_length);
 }
 
+/* A synchronous foreign receiver copies before returning, within the same
+ * selected SQLite scope. The Database keeps its result buffer and lifetime. */
+int32_t actql_native_sqlite_database_borrow_result_body(
+    actql_native_sqlite_database *database, const uint8_t **body, int32_t *length) {
+  if (database == NULL || !body || !length || !actql_library_current(database->library) ||
+      database->result_body_length < 0 ||
+      (database->result_body_length != 0 && database->result_body == NULL))
+    return 0;
+  *body = database->result_body;
+  *length = database->result_body_length;
+  return 1;
+}
+
 moonbit_bytes_t actql_native_sqlite_database_result_key(
   actql_native_sqlite_database *database
 ) {

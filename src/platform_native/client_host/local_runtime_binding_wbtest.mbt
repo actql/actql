@@ -55,32 +55,7 @@ test "Native runtime asset projection refuses duplicate unknown and missing memb
 
 ///|
 test "Native runtime package refuses missing observations and closes an empty projection once" {
-  let missing : NativeLocalPackagedRuntime = {
-    manifest: None,
-    assets: None,
-    installed_contracts: None,
-    query_contracts: None,
-    roots: [],
-    directories: [],
-    witnesses: [],
-    reader: None,
-    reader_open_failure: None,
-    root_open_failure: None,
-    original_read: None,
-    original_resources: None,
-    command_preparation: false,
-    selection: None,
-    product: None,
-    read_scope_entered: false,
-    sqlite: "",
-    crypto: "",
-    command_sqlite_member: None,
-    command_crypto_member: None,
-    command_model_http_member: None,
-    model_http_load: None,
-    ready: false,
-    closed: false,
-  }
+  let missing = local_runtime_empty(None)
   assert_true(missing.check_current() is Err(Changed))
   assert_true(missing.assets() is Err(Changed))
   assert_true(missing.library_paths() is Err(Changed))

@@ -14,6 +14,7 @@ struct NativeLocalPackagedRuntime {
   mut root_open_failure : @filesystem.NativeRootOpenFailure?
   original_read : (@arena.InstalledArenaHost, @arena.InstalledArenaOriginalRead)?
   mut original_resources : @arena.InstalledArenaLocalHostResources?
+  component_scope : (@bootstrap.CommandComponentOwner, Ref[Unit])?
   command_preparation : Bool
   mut selection : (String, String, String, String)?
   mut product : NativeLocalPackagedProductObservation?
@@ -65,18 +66,6 @@ pub(all) enum NativeLocalPackagedRuntimeOpenIssue {
 priv suberror LocalRuntimeStop {
   LocalRuntimeStop(NativeLocalPackagedRuntimeIssue)
 }
-
-///|
-// Stronger command selection never issues coverage. The same entry must have
-// admitted its complete finite envelope before the first covered Root/helper.
-extern "C" fn local_runtime_command_original_available() -> Bool = "actql_native_command_platform_available"
-
-///|
-#borrow(runtime, sqlite)
-extern "C" fn local_runtime_member_read_current(
-  runtime : NativeLocalPackagedRuntime,
-  sqlite : @filesystem.NativeObservedComponentMember,
-) -> Bool = "actql_native_filesystem_component_runtime_read_current"
 
 ///|
 fn[T] local_runtime_stop(
@@ -209,6 +198,7 @@ fn local_runtime_empty(
   original_read : (@arena.InstalledArenaHost, @arena.InstalledArenaOriginalRead)?,
   original_resources~ : @arena.InstalledArenaLocalHostResources? = None,
   command_preparation~ : Bool = false,
+  component_scope~ : (@bootstrap.CommandComponentOwner, Ref[Unit])? = None,
 ) -> NativeLocalPackagedRuntime {
   {
     manifest: None,
@@ -223,6 +213,7 @@ fn local_runtime_empty(
     root_open_failure: None,
     original_read,
     original_resources,
+    component_scope,
     command_preparation,
     selection: None,
     product: None,
@@ -235,6 +226,25 @@ fn local_runtime_empty(
     model_http_load: None,
     ready: false,
     closed: false,
+  }
+}
+
+///|
+// Make one nominal token for this assembly, before opening the Root or
+// measuring any member. The existing Runtime retains this exact pair.
+fn local_runtime_component_scope(
+  owner : @bootstrap.CommandComponentOwner?,
+) -> Result[
+  (@bootstrap.CommandComponentOwner, Ref[Unit])?,
+  NativeLocalPackagedRuntimeIssue,
+] {
+  match owner {
+    None => Ok(None)
+    Some(owner) =>
+      match owner.claim_runtime() {
+        Some(identity) => Ok(Some((owner, identity)))
+        None => Err(Changed)
+      }
   }
 }
 
@@ -431,6 +441,7 @@ pub fn open_native_local_packaged_runtime_in_original_read(
   manifest_sha256 : String,
   diagnostic_ceiling : Int32,
   command_preparation~ : Bool = false,
+  component_owner? : @bootstrap.CommandComponentOwner,
 ) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue] {
   guard original_read is Some((host, original)) else {
     return Err(Refused(OriginalReadUnavailable))
@@ -438,8 +449,13 @@ pub fn open_native_local_packaged_runtime_in_original_read(
   if !local_runtime_path_valid(root_path) || diagnostic_ceiling <= 0 {
     return Err(Refused(InvalidInput))
   }
-  if command_preparation && !local_runtime_command_original_available() {
+  if command_preparation &&
+    !local_runtime_command_original_available(component_owner) {
     return Err(Refused(OriginalReadUnavailable))
+  }
+  let component_scope = match local_runtime_component_scope(component_owner) {
+    Ok(value) => value
+    Err(issue) => return Err(Refused(issue))
   }
   match host.enter_domain_original_read(original) {
     Err(issue) => return Err(Refused(OriginalRead(issue)))
@@ -447,7 +463,11 @@ pub fn open_native_local_packaged_runtime_in_original_read(
   }
   // The Runtime itself is managed by this context. Its close acknowledges its
   // Roots/readers, not its own last alias or the outer original-read carrier.
-  let runtime = local_runtime_empty(original_read, command_preparation~)
+  let runtime = local_runtime_empty(
+    original_read,
+    command_preparation~,
+    component_scope~,
+  )
   runtime.read_scope_entered = true
   let result = match
     @filesystem.open_root_in_current_read_context_with_custody(
@@ -481,6 +501,7 @@ pub fn open_native_local_packaged_runtime_in_original_host_resources(
   platform : String,
   manifest_sha256 : String,
   diagnostic_ceiling : Int32,
+  component_owner? : @bootstrap.CommandComponentOwner,
 ) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue] {
   guard original is Some((host, read, resources)) else {
     return Err(Refused(OriginalReadUnavailable))
@@ -492,6 +513,10 @@ pub fn open_native_local_packaged_runtime_in_original_host_resources(
     Err(issue) => return Err(Refused(OriginalHostResources(issue)))
     Ok(_) => ()
   }
+  let component_scope = match local_runtime_component_scope(component_owner) {
+    Ok(value) => value
+    Err(issue) => return Err(Refused(issue))
+  }
   match host.enter_local_host_phase(resources, @arena.HostRead) {
     Err(issue) => return Err(Refused(OriginalHostResources(issue)))
     Ok(_) => ()
@@ -499,6 +524,7 @@ pub fn open_native_local_packaged_runtime_in_original_host_resources(
   let runtime = local_runtime_empty(
     Some((host, read)),
     original_resources=Some(resources),
+    component_scope~,
   )
   runtime.read_scope_entered = true
   let result = match
@@ -1006,13 +1032,6 @@ fn NativeLocalPackagedRuntime::local_runtime_close_originals(
   self.crypto = ""
   Ok(())
 }
-
-///|
-#borrow(runtime, component)
-extern "C" fn local_runtime_bind_command_member(
-  runtime : NativeLocalPackagedRuntime,
-  component : @filesystem.NativeObservedComponentMember,
-) -> Bool = "actql_native_client_bind_component_runtime"
 
 ///|
 /// The exact two physically observed members of this retained Runtime. These

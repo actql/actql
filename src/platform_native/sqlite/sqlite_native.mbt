@@ -1120,17 +1120,10 @@ pub fn Library::open_owned_shared_journal_with_custody(
     @batch.NATIVE_BUSY_TIMEOUT_MS,
   )
   if database_ready_ffi(database) {
-    let admitted = @batch.configure_local_sqlite_connection(
-      !existing,
-      (sql, _, expected) => {
-        shared_profile_observe_ffi(
-          database,
-          @utf8.encode(sql + "\u{0}"),
-          @utf8.encode(expected + "\u{0}"),
-        )
-      },
-      sql => shared_profile_exec_ffi(database, @utf8.encode(sql + "\u{0}")),
-      foreign_keys_in_sql=true,
+    let admitted = configure_selected_journal_profile(
+      existing,
+      (sql, expected) => shared_profile_observe_ffi(database, sql, expected),
+      sql => shared_profile_exec_ffi(database, sql),
     )
     shared_profile_finish_ffi(database, admitted, !existing)
   }

@@ -473,3 +473,11 @@ pub fn has_managed_allocator_placement() -> Bool {
 fn command_copy_buffer_header_bytes_ffi(_port : CommandBackingPort) -> Int64 {
   managed_value_layout_ffi(0)
 }
+
+///|
+/// The executable's command owner binds the Runtime in the native loader.
+fn command_component_runtime_slot(
+  _owner : CommandComponentOwner,
+) -> Ref[Ref[Unit]?]? {
+  None
+}
