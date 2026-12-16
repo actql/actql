@@ -4,7 +4,7 @@
 // Both supported paths have at most16 items slots and16 key slots. All
 // physical payload bodies are borrowed here; file buffers open later on the
 // separate business Source owner and do not belong to this Read endpoint.
-fn native_relation_file_entry_read_raw_layout() -> (Int64, Int64, Int64)? {
+fn native_relation_file_entry_read_raw_layout() -> Int64? {
   let units = native_relation_file_entry_read_control_units(
     16L,
     14L + 3L * 16L,
@@ -13,7 +13,10 @@ fn native_relation_file_entry_read_raw_layout() -> (Int64, Int64, Int64)? {
     @row_file.native_relation_file_caller_evaluation_maximum_inventory(),
     3L,
   )
-  let (header, width, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
+  guard @bootstrap.managed_allocator_geometry()
+    is Some((header, width, terminator, array_header, pointer)) else {
+    return Some(0L)
+  }
   guard header > 0L &&
     width == 2L &&
     terminator == width &&
@@ -52,11 +55,11 @@ fn native_relation_file_entry_read_raw_layout() -> (Int64, Int64, Int64)? {
     is Some(text) else {
     return None
   }
-  Some((Int64::max(records, text), array_header, pointer))
+  Some(Int64::max(records, text))
 }
 
 ///|
-let native_relation_file_entry_read_raw : (Int64, Int64, Int64) = native_relation_file_entry_read_raw_layout().unwrap()
+let native_relation_file_entry_read_raw : Int64 = native_relation_file_entry_read_raw_layout().unwrap()
 
 ///|
 /// Largest original Read entry/snapshot allocation, independent of its full
@@ -66,16 +69,14 @@ pub fn native_relation_file_entries_read_raw_bytes(count : Int32) -> Int64? {
   if count <= 0 {
     return None
   }
-  let (fixed, array_header, pointer) = native_relation_file_entry_read_raw
   // Snapshot map/append uses the same pinned <=12+3N backing-slot bound.
   // Original source DTOs, path arrays and their elements are never serialized.
-  guard @execution.checked_preparation_add_product(12L, count.to_int64(), 3L)
-    is Some(slots) &&
-    @execution.checked_preparation_add_product(array_header, slots, pointer)
-    is Some(vector) else {
-    return None
-  }
-  Some(Int64::max(fixed, vector))
+  @execution.checked_preparation_add_product(12L, count.to_int64(), 3L).map(slots => {
+    Int64::max(
+      native_relation_file_entry_read_raw,
+      @bootstrap.managed_reference_array_placement(slots),
+    )
+  })
 }
 
 ///|

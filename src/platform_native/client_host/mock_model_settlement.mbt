@@ -62,19 +62,20 @@ pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(
   guard @model.model_call_settlement_success_raw(original) is Some(raw) else {
     return Ok(())
   }
-  let (_, _, _, header, pointer) = @bootstrap.native_managed_value_layout()
-  guard header > 0L &&
-    pointer > 0L &&
-    @execution.checked_preparation_add_product(header, 9L, pointer)
-    is Some(bytes) else {
-    return Err(Original(ConfigurationLimit))
-  }
+  let bytes = @execution.preparation_representation_cost({
+    record_headers: 1L,
+    reference_slots: 9L,
+    scalar_words: 0L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }).unwrap()
+  let block = @bootstrap.managed_reference_array_placement(9L)
   self.advancing = true
   defer {
     self.advancing = false
   }
   self.capture
-  .fund_model_http_material_in_original_read(bytes, bytes)
+  .fund_model_http_material_in_original_read(bytes, block)
   .map_err(issue => Transport(issue))
   .bind(_ => {
     guard @model.model_call_settlement_success_raw(original) is Some(current) &&
@@ -528,19 +529,19 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
     additional_retained >= 0L else {
     return Err(ForeignOriginal)
   }
-  let (header, unit, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  if header <= 0L || unit != 2L || terminator != unit || pointer <= 0L {
+  guard original.read.physical_copy_buffer_extent(32L) is Some(key_extent) else {
     return Err(Encoding)
   }
   let n = count.to_int64()
   let vector = @execution.preparation_array_representation(1L, n, true).unwrap()
   // The original derived key remains beside all per-child key copies.
   let mut retained = @execution.preparation_representation_cost(vector).unwrap() +
-    header +
-    33L +
+    key_extent +
     additional_retained
   let mut workspace = 0L
-  let mut contiguous = array_header + (12L + 3L * n) * pointer
+  let mut contiguous = @bootstrap.managed_reference_array_placement(
+    12L + 3L * n,
+  )
   for index in 0..<count {
     guard layout_at(index) is Some(layout) &&
       @execution.preparation_representation_cost(layout.retained) is Some(r) &&
@@ -553,16 +554,11 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
     // Pinned Native StringBuilder doubling and Map/Array bucket growth are
     // independent contiguous constructors, not the logical R/E sum. The
     // largest malformed envelope collection has at most one entry per byte.
-    contiguous = Int64::max(
-      contiguous,
-      native_private_store_layout_block(
-        layout.envelope_bytes,
-        header,
-        unit,
-        array_header,
-        pointer,
-      ),
-    )
+    guard native_private_store_layout_block(layout.envelope_bytes)
+      is Some(block) else {
+      return Err(Encoding)
+    }
+    contiguous = Int64::max(contiguous, block)
   }
   guard @execution.checked_preparation_add_product(retained, workspace, 1L)
     is Some(execution) else {
@@ -582,20 +578,14 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
 }
 
 ///|
-fn native_private_store_layout_block(
-  envelope_bytes : Int32,
-  header : Int64,
-  unit : Int64,
-  array_header : Int64,
-  pointer : Int64,
-) -> Int64 {
+fn native_private_store_layout_block(envelope_bytes : Int32) -> Int64? {
   let bytes = envelope_bytes.to_int64()
   let mut capacity = 8L
   while capacity < bytes * 2L {
     capacity *= 2L
   }
-  Int64::max(
-    header + (capacity + 1L) * unit,
-    array_header + (capacity + 1L) * pointer,
+  @bootstrap.managed_text_reference_placement(
+    capacity,
+    reference_slots=capacity + 1L,
   )
 }

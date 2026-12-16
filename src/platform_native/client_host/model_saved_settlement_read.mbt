@@ -30,7 +30,12 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     Err(issue) => return Err(issue)
   }
   let (binding, store_authority) = match
-    prepare_saved_model_store_binding(store, namespace_id, reads) {
+    prepare_saved_model_store_binding(
+      store,
+      namespace_id,
+      reads,
+      resources.read,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -91,6 +96,7 @@ fn prepare_saved_model_store_binding(
   store : @publication_store.Store,
   namespace_id : String,
   reads : NativeClientJournalReadAccess,
+  original_read : @arena.InstalledArenaOriginalRead,
 ) -> Result[(String, String), NativeClientRunJournalIssue] {
   let (store_authority, device, inode) = match store.custody_location() {
     Ok(value) => value
@@ -98,11 +104,10 @@ fn prepare_saved_model_store_binding(
   }
   let (bytes, nodes, depth) = native_private_evidence_read_codec_limits
   guard journal_row_construction_working(bytes, nodes, depth)
-    is Some((retained, working, block)) else {
+    is Some((retained, working, block)) &&
+    original_read.physical_copy_buffer_extent(32L) is Some(key_extent) else {
     return Err(CapacityExceeded)
   }
-  let (header, _, _, _, _) = @bootstrap.native_managed_value_layout()
-  let key_extent = header + 33L
   match
     fund_native_saved_model_construction(
       reads,
@@ -330,19 +335,9 @@ fn native_completed_model_dependency_capacity(count : Int32) -> (Int64, Int64)? 
     is Some(bytes) else {
     return None
   }
-  let (header, unit, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  guard @execution.checked_preparation_add_product(array_header, pointer, count)
-    is Some(array_block) &&
-    @execution.checked_preparation_add_product(header + terminator, unit, 71L)
-    is Some(cid_block) else {
-    return None
-  }
-  Some(
-    (
-      bytes,
-      Int64::max(array_block, Int64::max(cid_block, header + 9L * pointer)),
-    ),
-  )
+  @bootstrap.managed_text_reference_placement(71L, reference_slots=count).map(block => {
+    (bytes, Int64::max(block, @bootstrap.managed_record_placement(9L, 0L)))
+  })
 }
 
 ///|
@@ -425,11 +420,11 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     let reads = operations.reads
     let (bytes, nodes, depth) = native_private_evidence_read_codec_limits
     guard journal_row_construction_working(bytes, nodes, depth)
-      is Some((retained, working, block)) else {
+      is Some((retained, working, block)) &&
+      self.capture.original_resources is Some(original) &&
+      original.read.physical_copy_buffer_extent(32L) is Some(key_extent) else {
       return Err(Journal(CapacityExceeded))
     }
-    let (header, _, _, _, _) = @bootstrap.native_managed_value_layout()
-    let key_extent = header + 33L
     match
       fund_native_saved_model_construction(
         reads,

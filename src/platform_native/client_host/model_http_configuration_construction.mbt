@@ -6,13 +6,7 @@ fn fund_native_model_http_configuration(
   retained : @execution.PreparationRepresentationUnits,
   working : @execution.PreparationRepresentationUnits,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  let (header, unit, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  guard header > 0L &&
-    array_header >= header &&
-    unit == 2L &&
-    terminator == unit &&
-    pointer > 0L &&
-    @execution.preparation_representation_cost(retained) is Some(r) &&
+  guard @execution.preparation_representation_cost(retained) is Some(r) &&
     @execution.preparation_representation_cost(working) is Some(e) &&
     operations.reads.before_metadata_construction is Some(prepare) else {
     return Err(ConfigurationLimit)
@@ -20,14 +14,28 @@ fn fund_native_model_http_configuration(
   // Each allocation contains a subset of the phase's backing. Reference
   // and scalar slots can share a record, while String and Bytes own their
   // backing separately. The inventories above include builder growth.
-  let raw = Int64::max(
-    array_header + working.reference_slots * pointer + working.scalar_words * 8L,
-    header +
-    Int64::max(
-      working.owned_utf16_units * unit + terminator,
-      working.owned_wire_bytes + 1L,
-    ),
-  )
+  let raw = match @bootstrap.managed_allocator_geometry() {
+    None => 0L
+    Some((header, unit, terminator, array_header, pointer)) => {
+      if header <= 0L ||
+        array_header < header ||
+        unit != 2L ||
+        terminator != unit ||
+        pointer <= 0L {
+        return Err(ConfigurationLimit)
+      }
+      Int64::max(
+        array_header +
+        working.reference_slots * pointer +
+        working.scalar_words * 8L,
+        header +
+        Int64::max(
+          working.owned_utf16_units * unit + terminator,
+          working.owned_wire_bytes + 1L,
+        ),
+      )
+    }
+  }
   prepare(r, Int64::max(r, e), raw).map_err(_ => ConfigurationLimit)
 }
 

@@ -991,12 +991,17 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
     return Err(ForeignOriginal)
   }
   let maximum_body = @environment.model_response_profile_limits(profile).response_bytes.to_int64()
-  let (header, _, _, _, _) = @bootstrap.native_managed_value_layout()
   // The server trust path can be live both as temporary UTF-8 and as the
   // Client's native copy. The later managed body can overlap the native
   // response until the Client closes. Charge these on the same Read.
   let ca_bytes = 3L * ca_path.length().to_int64() + 1L
-  guard header > 0L &&
+  guard self.original_resources is Some(resources) else {
+    return Err(Original(OriginalResourceScopePending))
+  }
+  guard resources.read.physical_copy_buffer_extent(
+      Int64::max(Int64::max(maximum_body + 1L, ca_bytes), 16L) - 1L,
+    )
+    is Some(block) &&
     @execution.preparation_representation_cost({
       record_headers: 14L,
       reference_slots: 36L,
@@ -1008,10 +1013,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
     return Err(Original(ConfigurationLimit))
   }
   self
-  .fund_model_http_material_in_original_read(
-    copy,
-    header + Int64::max(Int64::max(maximum_body + 1L, ca_bytes), 16L),
-  )
+  .fund_model_http_material_in_original_read(copy, block)
   .bind(_ => {
     let call : NativeClientModelHttpCall = {
       capture: self,
@@ -1520,13 +1522,10 @@ fn NativeClientModelHttpCall::adopt_saved_chat(
     self.advancing = false
   }
   let units = response.body.length().to_int64()
-  let (header, unit, terminator, _, _) = @bootstrap.native_managed_value_layout()
   // The pinned decoder fills one UInt16 array then presents its backing as a
   // String. Also reserve the measured poll and the Raw fact/binding views
   // that coexist when Core accepts the original Store receipt.
-  guard header > 0L &&
-    unit == 2L &&
-    terminator == unit &&
+  guard @bootstrap.managed_text_reference_placement(units) is Some(text) &&
     @execution.preparation_representation_cost({
       record_headers: 9L,
       // The exact Chat carrier retains one authenticated failure observation.
@@ -1541,7 +1540,7 @@ fn NativeClientModelHttpCall::adopt_saved_chat(
   self.decode_attempted = true
   if self.capture.fund_model_http_material_in_original_read(
       decoded,
-      header + Int64::max(units * unit + terminator, 40L),
+      Int64::max(text, @bootstrap.managed_byte_buffer_placement(40L)),
     )
     is Err(issue) {
     return Err(issue)

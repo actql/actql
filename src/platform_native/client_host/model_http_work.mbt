@@ -134,22 +134,15 @@ pub fn prepare_native_client_model_http_work(
   }
   // The Work and its slot array survive the Read/Compute scope switches.
   // Fund both on this exact installed original before either is allocated.
-  let (_, _, _, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  guard array_header > 0L &&
-    pointer > 0L &&
-    @execution.checked_preparation_add_product(
-      array_header,
-      pointer,
+  let block = if @bootstrap.has_managed_allocator_placement() {
+    let slots = @bootstrap.managed_reference_array_placement(
       limits.model.max_items.to_int64(),
     )
-    is Some(slot_bytes) else {
-    return Err(Original(ConfigurationLimit))
+    Int64::max(slots, bytes - slots)
+  } else {
+    0L
   }
-  match
-    capture.fund_model_http_material_in_original_read(
-      bytes,
-      Int64::max(slot_bytes, bytes - slot_bytes),
-    ) {
+  match capture.fund_model_http_material_in_original_read(bytes, block) {
     Err(issue) => return Err(Transport(issue))
     Ok(_) => ()
   }

@@ -39,7 +39,12 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
     Err(issue) => return Err(issue)
   }
   let (binding, store_authority) = match
-    prepare_saved_model_store_binding(store, namespace_id, reads) {
+    prepare_saved_model_store_binding(
+      store,
+      namespace_id,
+      reads,
+      resources.read,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

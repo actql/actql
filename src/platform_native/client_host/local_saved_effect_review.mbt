@@ -236,18 +236,12 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
         Err(Original(issue)) => return Err(issue)
         Err(_) => return Err(Encoding)
       }
-      let (header, unit, _, array_header, pointer) = @bootstrap.native_managed_value_layout()
       guard @execution.preparation_representation_cost(layout.workspace)
-        is Some(workspace) else {
+        is Some(workspace) &&
+        native_private_store_layout_block(layout.envelope_bytes)
+        is Some(fallback_block) else {
         return Err(Encoding)
       }
-      let fallback_block = native_private_store_layout_block(
-        layout.envelope_bytes,
-        header,
-        unit,
-        array_header,
-        pointer,
-      )
       let key = match native_content_evidence_key(host, operations.reads) {
         Ok(value) => value
         Err(issue) => return Err(issue)

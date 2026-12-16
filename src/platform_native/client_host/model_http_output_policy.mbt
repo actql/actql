@@ -330,12 +330,11 @@ fn native_retained_model_dependency_capacity(
     @execution.preparation_representation_cost(inventory) is Some(bytes) else {
     return None
   }
-  let (header, _, _, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  @execution.checked_preparation_add_product(
-    array_header,
-    pointer,
-    Int64::max(producers, ports),
-  ).map(block => (bytes, Int64::max(block, header + 10L * pointer)))
+  let block = Int64::max(
+    @bootstrap.managed_reference_array_placement(Int64::max(producers, ports)),
+    @bootstrap.managed_record_placement(10L, 0L),
+  )
+  Some((bytes, block))
 }
 
 ///|

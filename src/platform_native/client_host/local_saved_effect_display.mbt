@@ -483,41 +483,46 @@ fn NativeLocalJournalCapture::prepare_effect_display_identity_construction(
   // SAME actual constructor counts and the pinned Native layout, never from
   // a logical deficit or free-memory number. Per-record terminators cover the
   // String/Bytes/array alternatives; Int words use an eight-byte upper bound.
-  let (header, unit, terminator, _, pointer) = @bootstrap.native_managed_value_layout()
-  guard header > 0L &&
-    unit == 2L &&
-    pointer > 0L &&
-    @execution.checked_preparation_add_product(
-      0L,
-      inventory.record_headers + 8L,
-      header + terminator,
-    )
-    is Some(raw) &&
-    @execution.checked_preparation_add_product(
-      raw,
-      inventory.reference_slots + 24L,
-      pointer,
-    )
-    is Some(raw) &&
-    @execution.checked_preparation_add_product(
-      raw,
-      inventory.scalar_words + 16L,
-      8L,
-    )
-    is Some(raw) &&
-    @execution.checked_preparation_add_product(
-      raw,
-      inventory.owned_utf16_units + 196608L,
-      unit,
-    )
-    is Some(raw) &&
-    @execution.checked_preparation_add_product(
-      raw,
-      inventory.owned_wire_bytes + 65536L,
-      1L,
-    )
-    is Some(raw) else {
-    return Err(ConfigurationLimit)
+  let raw = match @bootstrap.managed_allocator_geometry() {
+    None => 0L
+    Some((header, unit, terminator, _, pointer)) => {
+      guard header > 0L &&
+        unit == 2L &&
+        pointer > 0L &&
+        @execution.checked_preparation_add_product(
+          0L,
+          inventory.record_headers + 8L,
+          header + terminator,
+        )
+        is Some(raw) &&
+        @execution.checked_preparation_add_product(
+          raw,
+          inventory.reference_slots + 24L,
+          pointer,
+        )
+        is Some(raw) &&
+        @execution.checked_preparation_add_product(
+          raw,
+          inventory.scalar_words + 16L,
+          8L,
+        )
+        is Some(raw) &&
+        @execution.checked_preparation_add_product(
+          raw,
+          inventory.owned_utf16_units + 196608L,
+          unit,
+        )
+        is Some(raw) &&
+        @execution.checked_preparation_add_product(
+          raw,
+          inventory.owned_wire_bytes + 65536L,
+          1L,
+        )
+        is Some(raw) else {
+        return Err(ConfigurationLimit)
+      }
+      raw
+    }
   }
   guard @execution.checked_preparation_add_product(retained_originals, cost, 1L)
     is Some(phase) else {
