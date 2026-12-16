@@ -42,6 +42,55 @@ pub fn installed_local_read_budget(
 }
 
 ///|
+/// Both Local installations provision the same combined Journal ceiling.
+/// Native can reserve part of it for its physical WAL mapping first.
+pub fn installed_local_journal_capacity() -> Int64 {
+  48L * 1048576L
+}
+
+///|
+/// The in-process SDK provisions its Request preparation on this Host.
+/// Native acquires that execution separately and supplies its backing size.
+pub fn installed_local_host_journal_limits(
+  host_execution : Int64,
+  journal_execution : Int64,
+  request_preparation~ : @resources.LedgerLimits? = None,
+) -> (@resources.LedgerLimits, @resources.LedgerLimits) {
+  let mib = 1048576L
+  let (host_attempts, _, journal_attempts) = installed_local_host_read_attempts()
+  let host : @resources.LedgerLimits = {
+    planning_work: 1024,
+    attempts: host_attempts,
+    holdings: 64,
+    transfer_bytes: 16L * mib,
+    retained_bytes: 0L,
+    execution_bytes: host_execution,
+  }
+  let host = match request_preparation {
+    None => host
+    Some(request) =>
+      {
+        ..host,
+        planning_work: host.planning_work + request.planning_work,
+        attempts: host.attempts + 1 + request.attempts,
+        holdings: host.holdings + request.holdings,
+        transfer_bytes: host.transfer_bytes + request.transfer_bytes,
+      }
+  }
+  (
+    host,
+    {
+      planning_work: 256,
+      attempts: journal_attempts,
+      holdings: 16,
+      transfer_bytes: 8L * mib,
+      retained_bytes: 0L,
+      execution_bytes: journal_execution,
+    },
+  )
+}
+
+///|
 pub(all) struct InstalledArenaPinnedLocalReadProfile {
   host_bytes : Int64
   host_limits : @resources.LedgerLimits

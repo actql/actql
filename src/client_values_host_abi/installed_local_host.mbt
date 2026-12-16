@@ -215,33 +215,21 @@ pub fn client_open_installed_local_sdk(
     limits, read_extent,
   )
   let read_bytes = read_limits.retained_bytes + read_limits.execution_bytes
-  let journal_bytes = 48L * mib
+  let journal_bytes = @installed_arena.installed_local_journal_capacity()
   let host_bytes = read_bytes + journal_bytes + read_bytes
-  let (host_attempts, _, journal_attempts) = @installed_arena.installed_local_host_read_attempts()
+  let (host_limits, journal_limits) = @installed_arena.installed_local_host_journal_limits(
+    host_bytes, journal_bytes, request_preparation=Some(limits),
+  )
   let profile : @installed_arena.InstalledArenaPinnedLocalReadProfile = {
     host_bytes,
-    host_limits: {
-      planning_work: 1024 + limits.planning_work,
-      attempts: host_attempts + 1 + limits.attempts,
-      holdings: 64 + limits.holdings,
-      transfer_bytes: 16L * mib + limits.transfer_bytes,
-      retained_bytes: 0L,
-      execution_bytes: host_bytes,
-    },
+    host_limits,
     host_control_bytes: mib,
     journal_wal_bytes: 0L,
     read_bytes,
     read_limits,
     read_budget,
     journal_bytes,
-    journal_limits: {
-      planning_work: 256,
-      attempts: journal_attempts,
-      holdings: 16,
-      transfer_bytes: 8L * mib,
-      retained_bytes: 0L,
-      execution_bytes: journal_bytes,
-    },
+    journal_limits,
     consumer_retained: mib,
     consumer_execution: read_extent,
   }

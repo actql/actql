@@ -95,7 +95,11 @@ pub fn installed_arena_capacity_scalar(InstalledArenaHost, Int32) -> Int64
 
 pub fn installed_arena_worker_selection_reply(InstalledArenaHost) -> InstalledArenaWorkerSelectionReply
 
+pub fn installed_local_host_journal_limits(Int64, Int64, request_preparation? : @physical_resources.LedgerLimits?) -> (@physical_resources.LedgerLimits, @physical_resources.LedgerLimits)
+
 pub fn installed_local_host_read_attempts() -> (Int32, Int32, Int32)
+
+pub fn installed_local_journal_capacity() -> Int64
 
 pub fn installed_local_read_budget(@physical_resources.LedgerLimits, Int64) -> (InstalledArenaOriginalReadBudget, @physical_resources.LedgerLimits)
 

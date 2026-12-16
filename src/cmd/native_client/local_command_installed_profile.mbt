@@ -12,7 +12,7 @@ fn local_command_installed_profile(
 ) -> LocalCommandPreparationProfile raise ClientStop {
   let mib = 1048576L
   let read_ceiling = 96L * mib
-  let sqlite_total = 48L * mib
+  let sqlite_total = @initial_arena.installed_local_journal_capacity()
   let max_snapshot_bytes = 8L * mib
   let (_, shared_wal_bytes) = native_storage_wal_quote(
     shared_journal_wal, max_snapshot_bytes, publication_snapshot_bytes,
@@ -60,31 +60,19 @@ fn local_command_installed_profile(
   let recipe = initial_crypto_hex_recipe(manifest) catch {
     ClientStop(_) => stop("PackagedLocalRuntimeInvalid")
   }
-  let (host_attempts, _, journal_attempts) = @initial_arena.installed_local_host_read_attempts()
+  let (host_limits, sqlite_domain_limits) = @initial_arena.installed_local_host_journal_limits(
+    host_execution, sqlite_ceiling,
+  )
   {
     source,
     recipe,
     arena_bytes: arena,
     control_bytes: control,
-    host_limits: {
-      planning_work: 1024,
-      attempts: host_attempts,
-      holdings: 64,
-      transfer_bytes: 16L * mib,
-      retained_bytes: 0L,
-      execution_bytes: host_execution,
-    },
+    host_limits,
     read_domain_bytes: read_domain,
     read_domain_limits,
     sqlite_domain_bytes: sqlite_domain,
-    sqlite_domain_limits: {
-      planning_work: 256,
-      attempts: journal_attempts,
-      holdings: 16,
-      transfer_bytes: 8L * mib,
-      retained_bytes: 0L,
-      execution_bytes: sqlite_ceiling,
-    },
+    sqlite_domain_limits,
     read_budget,
     consumer_retained_bytes: mib,
     consumer_execution_bytes: read_ceiling,
