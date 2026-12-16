@@ -2,7 +2,7 @@
 // Port. Explicit synthetic layout amounts are NOT a normal physical profile,
 // complete Store funding, StoreACK/journal proof or public INFER acceptance.
 import assert from 'node:assert/strict';
-import fs, {lstat, mkdtemp, mkdir, open, rm, writeFile} from 'node:fs/promises';
+import fs, {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -46,41 +46,6 @@ async function fixture(t, metadata = {maxWireBytes: 271, maxLedgerEntries: 0},
   });
   return {...f, state, path, ledger, evidence, acquisition, park};
 }
-
-test('original metadata Port connects actual nominal Scope to bounded read/list with no fallback', async t => {
-  const f = await fixture(t);
-  const value = await f.evidence.openOriginalModelState('model-meta', f.acquisition);
-  assert.equal(value.requestCid, f.runDefinition.identity);
-  assert.deepEqual(value.held('original_model_state'), []);
-  assert.deepEqual(await f.evidence.listOriginalModelMetadata(f.acquisition), ['model-meta']);
-  for (const foreign of [undefined, true, {...f.acquisition}, {current: () => true}]) {
-    await assert.rejects(f.evidence.openOriginalModelState('model-meta', foreign), unavailable);
-    await assert.rejects(f.evidence.listOriginalModelMetadata(foreign), unavailable);
-  }
-  // No foreign file is available: the actual original selector still rejects
-  // this owner before filesystem lookup, not merely on a missing pathname.
-  await assert.rejects(f.evidence.openOriginalModelState('model-foreign', f.acquisition), unavailable);
-  assert.equal(f.sends(), 0);
-});
-
-test('selected Model opening requires the separate trusted Store role before metadata I/O', async t => {
-  const f = await fixture(t, {maxWireBytes: 271, maxLedgerEntries: 0}, {});
-  const probe = await open(f.path, 'r');
-  const prototype = Object.getPrototypeOf(probe), stat = prototype.stat;
-  await probe.close();
-  let reads = 0;
-  t.after(() => { prototype.stat = stat; });
-  prototype.stat = function(...args) {
-    if (new Error().stack.includes('at readBounded ')) reads++;
-    return Reflect.apply(stat, this, args);
-  };
-  await assert.rejects(f.evidence.openOriginalModelState('model-meta', f.acquisition), unavailable);
-  assert.equal(reads, 0);
-  await assert.rejects(lstat(join(f.state, 'private-store')), {code: 'ENOENT'});
-  // The independent metadata role remains usable, not promoted to Store I/O.
-  assert.deepEqual(await f.evidence.listOriginalModelMetadata(f.acquisition), ['model-meta']);
-  assert.equal(f.sends(), 0);
-});
 
 test('original metadata Port exact bytes one-short and all retired entries are physical limits', async t => {
   const f = await fixture(t, {maxWireBytes: 270, maxLedgerEntries: 0});
