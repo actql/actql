@@ -642,6 +642,33 @@ pub fn Store::note_result_publication_acknowledgement(
 }
 
 ///|
+/// Every sealed generation already has a durable staging original for the
+/// exact attempt. Closing may transfer those records, but never a still-live
+/// allocation or a writer whose only cleanup information is in this Store.
+pub fn Store::defer_unconfirmed_publication_cleanup(
+  self : Store,
+  generations : Array[String],
+  attempt : String,
+) -> Bool {
+  guard self.uses_combined_publication() &&
+    self.database.original_transaction_fenced() &&
+    !self.closed &&
+    !self.retiring &&
+    self.payload_admission_failure is None &&
+    self.pending_allocations.is_empty() &&
+    self.pending_writers.is_empty() &&
+    self.active_writers.is_empty() &&
+    generations.all(generation => {
+      self.verified_result_staging.get(generation) is Some((original, _)) &&
+      original == attempt
+    }) else {
+    return false
+  }
+  self.deferred_publication_close = true
+  true
+}
+
+///|
 fn Store::recover_result_staging(
   self : Store,
   write : @sqlite.NativeStoreWrite,

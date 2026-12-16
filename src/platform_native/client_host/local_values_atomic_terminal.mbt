@@ -83,6 +83,7 @@ fn NativeAtomicValuesTerminal::save_locked(
   expected : @publication.CommittedPublicationConfirmation,
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
+  retain_row : (@host.ClientJournalPhysicalExactRow) -> Unit,
 ) -> Result[(NativeClientSavedRunState, String), NativeClientRunJournalIssue] {
   let publisher = self.publisher
   let journal = host.journal
@@ -126,6 +127,7 @@ fn NativeAtomicValuesTerminal::save_locked(
     Some(manifest),
     current,
     operations~,
+    retain_row=Some(retain_row),
   )
   .map(saved => (saved, at))
 }

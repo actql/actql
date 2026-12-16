@@ -306,6 +306,9 @@ pub fn Store::recover_private_results_in_original_read(
   self : Store,
   quote : (@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  if self.preserve_abandoned_results {
+    return Ok(())
+  }
   guard self.operation_original is Some(_) else {
     return Err(InvalidConfiguration)
   }

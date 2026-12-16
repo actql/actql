@@ -30,6 +30,8 @@ struct Store {
   // record. Capacity stays with this Store until persistence and reclaim finish.
   pending_allocations : Map[String, RecordedAllocation]
   verified_result_staging : Map[String, (String, Bool)]
+  preserve_abandoned_results : Bool
+  mut deferred_publication_close : Bool
   active_readers : Map[String, Int32]
   clocks : @run_host.ClientPublicationClockConfirmation
   mut closed : Bool
@@ -272,7 +274,11 @@ fn Store::require_operation_ready(
   cleanup_work : Bool,
   physical_cleanup : Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  if self.payload_admission_failure is Some(_) && !physical_cleanup {
+  if (
+      self.payload_admission_failure is Some(_) ||
+      self.deferred_publication_close
+    ) &&
+    !physical_cleanup {
     return Err(CleanupPending)
   }
   if !cleanup_work && self.pending_payload_verification is Some(_) {
@@ -652,6 +658,8 @@ pub fn Store::retry_pending_result_delivery_cleanup(
 ///|
 /// Open the selected Local Store. The combined case borrows the already
 /// admitted Journal; a Native construction scope may accompany that Journal.
+/// Observation opens preserve abandoned payloads for the next writer's
+/// recovery. The observing Store still owns the handles it opens.
 pub fn open_original_local_store_with_custody(
   journal : NativePublicationStoreJournal,
   original : @sqlite.NativeStoreOperationOriginal?,
@@ -661,6 +669,7 @@ pub fn open_original_local_store_with_custody(
   max_objects : Int64,
   max_record_bytes : Int64,
   existing~ : Bool = false,
+  preserve_abandoned_results~ : Bool = false,
   diagnostic_ceiling~ : Int32? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
@@ -701,6 +710,7 @@ pub fn open_original_local_store_with_custody(
     existing,
     diagnostic_ceiling~,
     operation_original=original,
+    preserve_abandoned_results~,
     root_ownership~,
     entrance~,
     root_opener?,
@@ -1359,6 +1369,7 @@ fn open_store_owned_with_custody(
   max_objects : Int64,
   max_record_bytes : Int64,
   existing_only : Bool,
+  preserve_abandoned_results~ : Bool = false,
   diagnostic_ceiling~ : Int32? = None,
   operation_original~ : @sqlite.NativeStoreOperationOriginal? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
@@ -1575,6 +1586,8 @@ fn open_store_owned_with_custody(
     pending_writers: Map([]),
     pending_allocations: Map([]),
     verified_result_staging: Map([]),
+    preserve_abandoned_results,
+    deferred_publication_close: false,
     active_readers: Map([]),
     clocks: @run_host.ClientPublicationClockConfirmation::new(),
     closed: false,
@@ -6549,6 +6562,9 @@ fn Store::reclaim_payload_in_scope(
 pub fn Store::recover(
   self : Store,
 ) -> Result[NativePublicationRecovery, NativePublicationStoreIssue] {
+  if self.preserve_abandoned_results || self.deferred_publication_close {
+    return Err(InvalidConfiguration)
+  }
   self.with_write(
     fn(store_write) { self.recover_in_scope(store_write) },
     cleanup_work=true,
@@ -6804,7 +6820,14 @@ fn Store::close_in_scope(
           }
         }
       }
-    } else {
+    } else if self.deferred_publication_close {
+      // Return this connection only after its original transaction and any
+      // lookup child have stopped. Leave all durable staging to recovery.
+      if !(self.database.transaction_state()
+        is Ok(@sqlite.NoActiveSqliteTransaction)) {
+        return Err(CleanupPending)
+      }
+    } else if !self.preserve_abandoned_results {
       match
         self.recover_in_scope(
           store_write,

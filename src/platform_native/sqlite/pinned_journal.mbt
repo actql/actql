@@ -286,9 +286,9 @@ pub fn Database::bind_original_store_operation(
 }
 
 ///|
-/// A borrowed Store has closed; keep the Local Host's same connection for
-/// the next independent operation. A live or uncertain transaction keeps
-/// the original route and its cleanup duty attached.
+/// A closed Store can return its idle route. A fenced connection stays fenced
+/// and can only be retired. An unfinished transaction or lookup retains the
+/// original route and its cleanup duty.
 pub fn Database::return_pinned_store_operation(
   self : Database,
   original : NativeStoreOperationOriginal,
@@ -296,7 +296,7 @@ pub fn Database::return_pinned_store_operation(
   guard self is Pinned(journal) else { return Err(OperationRoutingBefore(-1)) }
   guard journal.store_original is Some(bound) else { return Ok(()) }
   guard physical_equal(bound, original) &&
-    !journal.fenced &&
+    !journal.lookup_active &&
     (journal.connection.transaction_active)() is Ok(false) else {
     return Err(OperationRoutingBefore(-1))
   }

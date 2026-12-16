@@ -732,6 +732,7 @@ pub fn open_original_local_store_with_custody(
   _max_objects : Int64,
   _max_record_bytes : Int64,
   existing~ : Bool = false,
+  preserve_abandoned_results~ : Bool = false,
   diagnostic_ceiling~ : Int32? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
   entrance~ : NativePublicationStoreEntrance? = None,
@@ -739,6 +740,7 @@ pub fn open_original_local_store_with_custody(
 ) -> Result[Store, NativePublicationStoreOpenError] {
   ignore(root_opener)
   ignore(existing)
+  ignore(preserve_abandoned_results)
   ignore(diagnostic_ceiling)
   ignore(root_ownership)
   ignore(entrance)
@@ -862,7 +864,9 @@ pub fn Store::confirm_journal_publication(
   _self : Self,
   _write : @sqlite.NativeStoreWrite,
   _expected : @publication.CommittedPublicationConfirmation,
+  terminal_row~ : @run_host.ClientJournalPhysicalExactRow? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  ignore(terminal_row)
   Err(UnsupportedTarget)
 }
 

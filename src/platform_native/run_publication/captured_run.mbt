@@ -416,6 +416,23 @@ pub fn NativePreparedCapturedRunPublication::local_commit_requires_reconciliatio
 }
 
 ///|
+/// Return the fully persisted original to durable staging without attempting
+/// the publication again. This is a close decision, not a COMMIT observation.
+pub fn NativePreparedCapturedRunPublication::defer_unconfirmed_local_cleanup(
+  self : Self,
+  store : @store.Store,
+) -> Bool {
+  self.local_commit_unconfirmed &&
+  physical_equal(self.service.store, store) &&
+  store.defer_unconfirmed_publication_cleanup(
+    self.material_generation_cids,
+    @publication.publication_contract_identity(
+      self.preparation.publication_attempt(),
+    ),
+  )
+}
+
+///|
 /// Reclaim every private payload when the caller abandons a prepared
 /// publication. Independent failures are all attempted and remain retryable.
 pub fn NativePreparedCapturedRunPublication::cancel(

@@ -402,7 +402,10 @@ fn submitted_encode_construction(
 ///|
 priv struct NativeJournalPublicationConfirmation {
   expected : @publication.CommittedPublicationConfirmation
-  verify : () -> Result[Unit, @publication_store.NativePublicationStoreIssue]
+  verify : (@host.ClientJournalPhysicalExactRow?) -> Result[
+    Unit,
+    @publication_store.NativePublicationStoreIssue,
+  ]
 }
 
 ///|

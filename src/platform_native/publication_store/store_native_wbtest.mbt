@@ -3863,6 +3863,7 @@ fn reopen_native_result_staging_test_store(
   output_root : @filesystem.NativeFileOwnership,
   authority : String,
   capacity : Int64,
+  preserve_abandoned_results~ : Bool = false,
 ) -> (Store, @sqlite.Database) {
   let name = @run_host.client_local_journal_database_filename()
   let journal = state.inspect_generation(name).unwrap().unwrap()
@@ -3880,8 +3881,71 @@ fn reopen_native_result_staging_test_store(
     65536L,
     true,
     root_ownership=Some(output_root),
+    preserve_abandoned_results~,
   ).unwrap()
   (store, database)
+}
+
+///|
+test "observation Store close retains the staged Result and reservation for a writer" {
+  let capacity = 4096L
+  let (store, database, state, authority, fixture, library, root) = native_result_staging_test_store(
+    "reference-keeps-result-staging", capacity,
+  )
+  let generation = native_payload_cid(
+    "reference-keeps-result-staging-generation",
+  )
+  let staged = store
+    .begin_staged_result(
+      fixture.run_definition,
+      fixture.attempt,
+      generation,
+      @sha.hex(@utf8.encode("reference-keeps-result-staging-index")),
+      capacity,
+    )
+    .unwrap()
+  staged.append(b"partial").unwrap()
+  let key = staged.record.reservation()
+  let directory = staged.record.directory()
+  let original = database.read(RESULT_STAGING_NAMESPACE, generation).unwrap()
+  let reserved = database.read_capacity("publication_payload", key).unwrap()
+  assert_eq(reserved.reserved_bytes, 7L)
+  let output_root = store.root.private_ownership().unwrap()
+  private_result_test_crash(store)
+
+  let (observation, database) = reopen_native_result_staging_test_store(
+    library,
+    root,
+    state,
+    output_root,
+    authority,
+    capacity,
+    preserve_abandoned_results=true,
+  )
+  assert_true(observation.close().unwrap())
+  let observed = database.read(RESULT_STAGING_NAMESPACE, generation).unwrap()
+  assert_eq(observed.revision, original.revision)
+  assert_eq(observed.body, original.body)
+  let retained = database.read_capacity("publication_payload", key).unwrap()
+  assert_eq(retained.reserved_bytes, reserved.reserved_bytes)
+  assert_eq(retained.reserved_objects, reserved.reserved_objects)
+  database.close_checked().unwrap()
+
+  let (writer, database) = reopen_native_result_staging_test_store(
+    library, root, state, output_root, authority, capacity,
+  )
+  assert_true(writer.root.inspect_directory(directory).unwrap() is Some(_))
+  assert_eq(writer.recover().unwrap().reclaimed, 1)
+  assert_true(writer.root.inspect_directory(directory).unwrap() is None)
+  assert_true(
+    database.read(RESULT_STAGING_NAMESPACE, generation) is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    database.read_capacity("publication_payload", key) is Err(@sqlite.NotFound),
+  )
+  assert_true(writer.close().unwrap())
+  database.close_checked().unwrap()
+  state.close().unwrap()
 }
 
 ///|

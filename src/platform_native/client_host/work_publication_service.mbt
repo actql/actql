@@ -178,7 +178,9 @@ fn[E] install_native_client_work_publication_service(
           expected => {
             slot.val = Some({
               expected,
-              verify: () => store.confirm_journal_publication(rows, expected),
+              verify: terminal_row => {
+                store.confirm_journal_publication(rows, expected, terminal_row~)
+              },
             })
           }
         }),

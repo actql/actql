@@ -11,6 +11,15 @@ pub fn Store::note_result_publication_acknowledgement(
 }
 
 ///|
+pub fn Store::defer_unconfirmed_publication_cleanup(
+  _ : Self,
+  _ : Array[String],
+  _ : String,
+) -> Bool {
+  false
+}
+
+///|
 pub fn Store::begin_result_staging(
   _ : Self,
   _ : @publication.PublicationContract,

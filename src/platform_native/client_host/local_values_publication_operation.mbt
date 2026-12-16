@@ -121,6 +121,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
       is Ok(_)
     }
     let terminal_result : Ref[(NativeClientSavedRunState, String)?] = Ref(None)
+    let terminal_row : Ref[@host.ClientJournalPhysicalExactRow?] = Ref(None)
     let save_terminal : ((NativeClientRunRecord) -> Result[
       Unit,
       NativeClientRunJournalIssue,
@@ -135,6 +136,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
           staged.expected,
           current,
           operations,
+          row => terminal_row.val = Some(row),
         )
         .map(saved => terminal_result.val = Some(saved))
       }
@@ -161,17 +163,24 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
       Err(issue) => {
         let issue = match issue {
           JournalStepFailed(SqlStep(@sqlite.Commit, physical) as step, None) if physical.result
-            is Err(failure) &&
-            failure.reply == @sqlite.SqlReplyLost &&
+            is Err({ reply: @sqlite.SqlReplyLost | @sqlite.SqlRejected(_), .. }) &&
             physical.state is Some(Ok(@sqlite.NoActiveSqliteTransaction)) &&
-            confirmation.val is Some(observe) =>
-            // The original connection is fenced. Exact rows confirm only the
-            // publication. The original command still returns its SQL failure.
-            match (observe.verify)() {
+            confirmation.val is Some(observe) => {
+            // A newly staged ordinary Values terminal must be observed under
+            // the same fenced snapshot as its publication. An index-only
+            // result is not a terminal acknowledgement. Keep the primary SQL
+            // failure even when both originals are present.
+            let observed = if terminal is Some(_) && terminal_row.val is None {
+              Err(@publication_store.StateCollision)
+            } else {
+              (observe.verify)(terminal_row.val)
+            }
+            match observed {
               Ok(_) => issue
               Err(cause) =>
                 JournalStepFailed(step, Some(PublicationObservation(cause)))
             }
+          }
           _ => issue
         }
         self.retain(Journal(issue)) |> ignore

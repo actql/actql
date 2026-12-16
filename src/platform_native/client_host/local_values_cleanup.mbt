@@ -8,9 +8,8 @@ pub(all) enum NativeLocalValuesCleanupIssue {
 }
 
 ///|
-/// Retire only the original private publication children. A pending COMMIT
-/// preserves those children for reconciliation, and a confirmed receipt does
-/// not turn its published payloads back into private cleanup candidates.
+/// Retire the original private publication children. When a COMMIT reply is
+/// lost, hand durable staging to the next writer or keep the original pending.
 pub fn close_original_local_values_publication(
   pending : @native_publication.NativePreparedCapturedRunPublication?,
   receipt_known : Bool,
@@ -20,9 +19,11 @@ pub fn close_original_local_values_publication(
 ) -> Result[Unit, NativeLocalValuesCleanupIssue] {
   if pending is Some(original) {
     if original.local_commit_requires_reconciliation() {
-      return Err(Pending)
-    }
-    if !receipt_known {
+      if !(store is Some(store) &&
+        original.defer_unconfirmed_local_cleanup(store)) {
+        return Err(Pending)
+      }
+    } else if !receipt_known {
       match original.cancel() {
         Ok(true) => ()
         Ok(false) => return Err(Pending)

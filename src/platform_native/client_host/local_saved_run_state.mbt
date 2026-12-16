@@ -217,6 +217,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
   manifest : @publication.PublicationContract?,
   current : () -> Bool,
   operations~ : NativeClientJournalOperationAccess,
+  retain_row~ : ((@host.ClientJournalPhysicalExactRow) -> Unit)? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
   model_unknown~ : (String, String)? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
@@ -296,20 +297,22 @@ fn NativeClientRunJournal::retain_run_state_locked(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  match original.run_state_original {
-    Some(prior) if prior == wire => ()
+  let namespace_name = "client_submitted_intents"
+  let key = original.reference.request_id
+  let row_revision = match original.run_state_original {
+    Some(prior) if prior == wire => original.revision
     _ => {
       self.invalidate_operation_submission()
       match
         compare_exchange_client_journal_value(
           self.database,
-          "client_submitted_intents",
-          original.reference.request_id,
+          namespace_name,
+          key,
           original.revision,
           body,
           operations,
         ) {
-        Ok(_) => ()
+        Ok(value) => value
         Err(issue) => return Err(Physical(issue))
       }
     }
@@ -318,6 +321,9 @@ fn NativeClientRunJournal::retain_run_state_locked(
     self.retire_cancellable_save_entry_locked(run.definition, operations)
     is Err(issue) {
     return Err(issue)
+  }
+  if retain_row is Some(retain) {
+    retain({ namespace_name, row: { key, revision: row_revision, body, }, })
   }
   Ok({
     original: Some(state),

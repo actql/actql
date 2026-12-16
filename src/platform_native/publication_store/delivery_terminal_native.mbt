@@ -73,6 +73,7 @@ pub fn Store::confirm_journal_publication(
   self : Self,
   write : @sqlite.NativeStoreWrite,
   expected : @publication.CommittedPublicationConfirmation,
+  terminal_row~ : @run_host.ClientJournalPhysicalExactRow? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   guard write.read_access().belongs_to(self.database) else {
     return Err(StateCollision)
@@ -86,17 +87,33 @@ pub fn Store::confirm_journal_publication(
       self.operation_body_active = false
     }
     self.observe_fenced_store_rows(PublicationRows, lookup => {
-      expected.compare(_ => StateCollision, (namespace_name, key, body) => {
+      let exact = (namespace_name, key, revision, body : Bytes) => {
         match
           lookup.read_with_body_limit(
             namespace_name,
             key,
             body.length().to_int64(),
           ) {
-          Ok(row) if row.revision == 0L && row.body == body => Ok(())
+          Ok(row) if row.revision == revision && row.body == body => Ok(())
           Ok(_) | Err(@sqlite.NotFound) | Err(@sqlite.Collision) =>
             Err(StateCollision)
           Err(issue) => Err(Database(issue))
+        }
+      }
+      expected
+      .compare(_ => StateCollision, (namespace_name, key, body) => {
+        exact(namespace_name, key, 0L, body)
+      })
+      .bind(_ => {
+        match terminal_row {
+          None => Ok(())
+          Some(expected) =>
+            exact(
+              expected.namespace_name,
+              expected.row.key,
+              expected.row.revision,
+              expected.row.body,
+            )
         }
       })
     })
