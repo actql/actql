@@ -251,19 +251,21 @@ fn local_execute_original_publish_resident_source(
       business.resident_work = Some(work)
       work
     }
-    Err(Open(_, cleanup)) => {
+    Err(Open(issue, cleanup)) => {
       business.resident_failure = Some(cleanup)
-      stop("LocalSourceWorkUnavailable")
+      stop(local_resident_source_failure(issue))
     }
-    Err(_) => stop("LocalSourceWorkUnavailable")
+    Err(issue) => stop(local_file_open_failure_message(issue))
   }
   for
     task in @strategy.graph_captured_prefix(graph)..<@strategy.graph_task_count(
       graph,
     ) {
-    work
-    .execute_task(task)
-    .unwrap_or_else(() => stop("LocalSourceTaskUnavailable"))
+    match work.execute_task(task) {
+      Ok(_) => ()
+      Err(Work(issue)) => stop(local_resident_source_failure(issue))
+      Err(issue) => stop(local_file_open_failure_message(issue))
+    }
   }
   let original = work
     .publication_original(limits, 65536, 8192, 64)
@@ -325,4 +327,33 @@ fn local_execute_original_publish_resident_source(
     compiled,
     terminal=Some(terminal),
   )
+}
+
+///|
+fn local_resident_source_failure(
+  issue : @source_owner.ResidentSourceComputeIssue,
+) -> String {
+  match issue {
+    UnsupportedGraph => "LocalSourceWorkUnavailable:graph"
+    Source(Acquisition(InvalidContracts)) =>
+      "LocalSourceWorkUnavailable:contracts"
+    Source(Acquisition(Candidate | Selection)) =>
+      "LocalSourceWorkUnavailable:acquisition-candidate"
+    Source(Binding(_)) => "LocalSourceWorkUnavailable:binding"
+    Source(_) => "LocalSourceWorkUnavailable:source"
+    Acquisition(_) => "LocalSourceWorkUnavailable:acquisition"
+    Execution(_) => "LocalSourceWorkUnavailable:execution"
+    Capture => "LocalSourceWorkUnavailable:capture"
+    RetainedInput(_) => "LocalSourceWorkUnavailable:retained-input"
+    Run(_) => "LocalSourceWorkUnavailable:run"
+    Dispatch(InvalidConfiguration) =>
+      "LocalSourceWorkUnavailable:dispatch-configuration"
+    Dispatch(_) => "LocalSourceWorkUnavailable:dispatch"
+    Compute(_) => "LocalSourceWorkUnavailable:compute"
+    Capacity(ExecutionLimit) => "LocalSourceWorkUnavailable:execution-limit"
+    Capacity(RetentionLimit) => "LocalSourceWorkUnavailable:retention-limit"
+    Capacity(_) => "LocalSourceWorkUnavailable:capacity"
+    ObservationUnrecorded(_) => "LocalSourceWorkUnavailable:observation"
+    _ => "LocalSourceWorkUnavailable"
+  }
 }
