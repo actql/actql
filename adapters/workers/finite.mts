@@ -29,6 +29,7 @@ type Materials = Pair<Program, Compilation> & Readonly<{_2: Admission; _3: Defin
 type ScopedStrategyArguments = Parameters<typeof withScopedStrategy>;
 type CurrentAuthorization = NonNullable<NonNullable<ScopedStrategyArguments[5]>['authorization']>;
 type GateRuntime = NonNullable<NonNullable<Parameters<typeof createAuthorizationGate>[0]>['runtime']>;
+type FiniteRunOwner = Opaque<'finite-run-owner'>;
 
 type FiniteAbi = Readonly<{
   workersFiniteEnvironment(wire: string, cid: string, expressions: Configuration['environment']['expressions'],
@@ -51,6 +52,14 @@ type FiniteAbi = Readonly<{
     operations: Configuration['environment']['operations'], manifests: Manifests, sequence: Configuration['sequence'],
     work: number, entries: number, numericProfileCid: string | undefined): Result<Materials>;
   workersFiniteLedger(limits: Configuration['ledger']): Result<WorkersFiniteLedger>;
+  workersFiniteRunOwner(): FiniteRunOwner;
+  workersFiniteRememberPreparation(owner: FiniteRunOwner, preparation: WorkersFinitePreparation): void;
+  workersFiniteOpenOwnedRun(owner: FiniteRunOwner, preparation: WorkersFinitePreparation,
+    definition: Definition, authorization: WorkersFiniteAuthorization,
+    identify: () => string, open: () => WorkersFiniteSetup): WorkersFiniteSetup;
+  workersFiniteStartOwnedRun(owner: FiniteRunOwner, setup: WorkersFiniteSetup,
+    authorization: WorkersFiniteAuthorization, consumer: unknown): void;
+  workersFiniteCheckUsage(owner: FiniteRunOwner, setup: WorkersFiniteSetup): void;
   strategyPublicationContractIdentity(definition: Definition): string;
   strategyHostUsage(setup: object): bigint[];
   strategyHostAuthorizeActivation: unknown;
@@ -132,18 +141,9 @@ const requiredExports = ['workersFiniteEnvironment', 'workersFiniteContracts',
   'workersFiniteTemplate', 'workersFiniteCompiledPlan', 'workersFiniteOpen',
   'workersFiniteAdmitMaterials', 'workersFiniteLedger', 'strategyPublicationContractIdentity',
   'strategyHostAuthorizeActivation', 'strategyHostRequireActivation',
-  'strategyHostUsage', 'strategyHostProgramDefinitionCid'] as const;
-
-function protectedGate(authorization: WorkersFiniteAuthorization) {
-  if (authorization === null || typeof authorization !== 'object' ||
-      typeof authorization.authorize !== 'function' ||
-      typeof authorization.cover !== 'function' ||
-      typeof authorization.isProtectedSite !== 'function' ||
-      authorization.isProtectedSite('in-process-default') !== true) {
-    throw new TypeError('WorkersFiniteProtectedAuthorizationRequired');
-  }
-  return authorization;
-}
+  'strategyHostUsage', 'strategyHostProgramDefinitionCid', 'workersFiniteRunOwner',
+  'workersFiniteRememberPreparation', 'workersFiniteOpenOwnedRun',
+  'workersFiniteStartOwnedRun', 'workersFiniteCheckUsage'] as const;
 
 // Trusted invocation-scoped installation, never request JSON. Preparation and original Run
 // admission MUST share this runtime/link unit. No separately built package's
@@ -164,15 +164,12 @@ export function bindWorkersFiniteHost(runtime: WorkersRuntime, configuration: Co
       selected.fragments.ordered, selected.fragments.limits.physical)) as Pair<Fragment, Ordered | undefined>;
   const capacity = Object.freeze({...selected.capacity, common_fragment: undefined});
   const core = runtimeCore(moon);
-  const preparations = new WeakSet<WorkersFinitePreparation>();
-  let originalDefinitionCid: string | null = null;
-  const setups = new WeakMap<WorkersFiniteSetup, WorkersFiniteAuthorization>();
-  const started = new WeakSet<WorkersFiniteSetup>();
+  const owner = moon.workersFiniteRunOwner();
   const retainPreparation = (program: Program, compilation: Compilation) => {
     const preparation = Object.freeze({program, compilation,
       template: moon.workersFiniteTemplate(compilation),
       compiledPlan: moon.workersFiniteCompiledPlan(compilation)}) as unknown as Preparation;
-    preparations.add(preparation);
+    moon.workersFiniteRememberPreparation(owner, preparation);
     return preparation;
   };
   return Object.freeze<WorkersFiniteHost>({
@@ -202,48 +199,28 @@ export function bindWorkersFiniteHost(runtime: WorkersRuntime, configuration: Co
     // Run and Ledger handles. No admission is issued here and no retry opens a
     // second task owner. Retain this exact setup through completion/cleanup.
     open(preparation, {admission, definition, ledger}, authorization) {
-      protectedGate(authorization);
-      if (!preparations.has(preparation) || definition === null ||
-          typeof definition !== 'object') invalid();
-      const identity = moon.strategyPublicationContractIdentity(definition);
-      if (!text(identity)) invalid();
-      if (originalDefinitionCid !== null) {
-        if (originalDefinitionCid === identity) {
-          throw new TypeError('WorkersFiniteRunAlreadyOpened');
-        }
-        // A different original Run requires its own invocation/link unit.
-        // This installation refusal is not a restriction on Program meaning.
-        invalid();
-      }
-      // An unsuccessful open may already have charged planning work. Keep the
-      // original caller's Ledger and refusal; never silently reopen this Run.
-      originalDefinitionCid = identity;
-      const setup = checked(moon.workersFiniteOpen((preparation as Preparation).program, (preparation as Preparation).compilation,
-        admission, definition, contracts, selected.sequence, selected.execution,
-        selected.measurement, capacity, ledger, selected.search,
-        selected.milliseconds, selected.max_work, selected.max_entries,
-        fragments === undefined ? undefined : runtimeField(fragments, 0) as Fragment,
-        fragments === undefined ? undefined : runtimeField(fragments, 1) as Ordered | undefined,
-        selected.fragments?.limits)) as WorkersFiniteSetup;
-      setups.set(setup, authorization);
-      return setup;
+      return moon.workersFiniteOpenOwnedRun(owner, preparation, definition, authorization,
+        () => moon.strategyPublicationContractIdentity(definition),
+        () => checked(moon.workersFiniteOpen((preparation as Preparation).program, (preparation as Preparation).compilation,
+          admission, definition, contracts, selected.sequence, selected.execution,
+          selected.measurement, capacity, ledger, selected.search,
+          selected.milliseconds, selected.max_work, selected.max_entries,
+          fragments === undefined ? undefined : runtimeField(fragments, 0) as Fragment,
+          fragments === undefined ? undefined : runtimeField(fragments, 1) as Ordered | undefined,
+          selected.fragments?.limits)) as WorkersFiniteSetup);
     },
     // Current authorization is checked by the original strategy immediately
     // before activation on its actual selected Site and exact Program subject.
     // No Site override, fallback, auto-retry or cross-request recovery exists.
     withExecution<Value>(setup: WorkersFiniteSetup, authorization: WorkersFiniteAuthorization,
       consume: (execution: WorkersFiniteExecution) => Value | Promise<Value>, signal?: AbortSignal) {
-      protectedGate(authorization);
-      if (!setups.has(setup) || setups.get(setup) !== authorization) invalid();
-      if (typeof consume !== 'function') throw new TypeError('A scoped consumer is required');
-      if (started.has(setup)) throw new TypeError('WorkersFiniteExecutionAlreadyStarted');
-      started.add(setup);
+      moon.workersFiniteStartOwnedRun(owner, setup, authorization, consume);
       return withScopedStrategy<Value | Promise<Value>>(setup, core,
         installStrategyContributions(moon, setup, checked as SynchronousResultCheck, {}),
         consume as Parameters<typeof withScopedStrategy<Value | Promise<Value>>>[3], signal, {authorization: authorization as CurrentAuthorization});
     },
     usage(setup) {
-      if (!setups.has(setup)) invalid();
+      moon.workersFiniteCheckUsage(owner, setup);
       return moon.strategyHostUsage(setup);
     },
   });
