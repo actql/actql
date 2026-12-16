@@ -3,6 +3,7 @@
 type Root
 
 ///|
+#cfg(not(target="js"))
 type Lock
 
 ///|
@@ -69,6 +70,7 @@ pub fn Root::bootstrap_parent_ownership(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::lock_original_directory(
   _self : Root,
   _original : NativeFileOwnership,
@@ -79,6 +81,7 @@ pub fn Root::lock_original_directory(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::acquire_lock(
   _self : Root,
   _name : String,
@@ -87,6 +90,7 @@ pub fn Root::acquire_lock(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Lock::close(_self : Lock) -> Bool {
   false
 }
@@ -307,6 +311,7 @@ pub fn open_root_with_custody(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Root::acquire_lock_with_custody(
   _self : Root,
   _name : String,
@@ -323,6 +328,7 @@ pub fn Root::acquire_exclusive_lock_with_custody(
 }
 
 ///|
+#cfg(not(target="js"))
 pub fn Lock::close_checked(_self : Lock) -> Result[Unit, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }

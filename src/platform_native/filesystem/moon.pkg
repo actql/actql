@@ -47,6 +47,7 @@ options(
     "writer_adopt_name_native.mbt": [ "native" ],
     "filesystem_native.mbt": [ "native" ],
     "managed_root_js.mbt": [ "js" ],
+    "managed_advisory_lock_js.mbt": [ "js" ],
     "managed_observation_js.mbt": [ "js" ],
     "managed_writer_js.mbt": [ "js" ],
     "object_name.mbt": [ "native", "js" ],

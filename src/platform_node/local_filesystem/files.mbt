@@ -187,6 +187,7 @@ pub fn node_local_filesystem() -> @filesystem.LocalFilesystemPrimitives {
         Read(error.message())
       })
     },
+    open_advisory_lock: open_node_advisory_lock,
     descriptor_info: descriptor => {
       observe_local_io(() => descriptor_stat(descriptor))
       .map_err(error => @filesystem.Read(error.message()))

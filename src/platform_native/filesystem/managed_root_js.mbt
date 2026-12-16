@@ -5,6 +5,7 @@
 pub(all) struct LocalFilesystemPrimitives {
   real_path : (String) -> Result[String, NativeFilesystemIssue]
   open_read : (String) -> Result[Int32, NativeFilesystemIssue]
+  open_advisory_lock : (String, Bool, Bool) -> LocalAdvisoryLockOpening
   descriptor_info : (Int32) -> Result[
     @physical_operations.FileInformation,
     NativeFilesystemIssue,
@@ -36,6 +37,8 @@ struct Root {
   private : Bool
   diagnostic_ceiling : Int32
   original : NativeFileOwnership
+  mut directory_lock_attempted : Bool
+  mut directory_lock : Lock?
   mut closed : Bool
 }
 
@@ -115,6 +118,8 @@ pub fn open_managed_local_root(
       private,
       diagnostic_ceiling,
       original,
+      directory_lock_attempted: false,
+      directory_lock: None,
       closed: false,
     })
   })
@@ -183,6 +188,12 @@ pub fn Root::require_current_original_read(
 ///|
 pub fn Root::close(self : Root) -> Result[Unit, NativeFilesystemIssue] {
   self.closed = true
+  if self.directory_lock is Some(lock) {
+    match lock.close_checked() {
+      Err(issue) => return Err(issue)
+      Ok(_) => self.directory_lock = None
+    }
+  }
   Ok(())
 }
 
@@ -216,6 +227,8 @@ pub fn Root::open_child_with_custody(
       private: self.private,
       diagnostic_ceiling: self.diagnostic_ceiling,
       original,
+      directory_lock_attempted: false,
+      directory_lock: None,
       closed: false,
     })
   })
