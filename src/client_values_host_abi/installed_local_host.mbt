@@ -210,10 +210,14 @@ pub fn client_open_installed_local_sdk(
   guard @client.client_local_preparation_initial_limits(policy) is Some(limits) else {
     return Err(Refused(Runtime(Limit)))
   }
-  let read_bytes = limits.retained_bytes + limits.execution_bytes
+  let read_extent = 8L * mib
+  let (read_budget, read_limits) = @installed_arena.installed_local_read_budget(
+    limits, read_extent,
+  )
+  let read_bytes = read_limits.retained_bytes + read_limits.execution_bytes
   let journal_bytes = 48L * mib
   let host_bytes = read_bytes + journal_bytes + read_bytes
-  let (host_attempts, read_attempts, journal_attempts) = @installed_arena.installed_local_host_read_attempts()
+  let (host_attempts, _, journal_attempts) = @installed_arena.installed_local_host_read_attempts()
   let profile : @installed_arena.InstalledArenaPinnedLocalReadProfile = {
     host_bytes,
     host_limits: {
@@ -227,20 +231,8 @@ pub fn client_open_installed_local_sdk(
     host_control_bytes: mib,
     journal_wal_bytes: 0L,
     read_bytes,
-    read_limits: {
-      ..limits,
-      planning_work: 512,
-      attempts: read_attempts,
-      holdings: 32,
-      transfer_bytes: 8L * mib,
-    },
-    read_budget: {
-      bootstrap_retained: mib,
-      bootstrap_execution: mib,
-      workspace_execution: 8L * mib,
-      read_retained: 7L * mib,
-      read_execution: 8L * mib,
-    },
+    read_limits,
+    read_budget,
     journal_bytes,
     journal_limits: {
       planning_work: 256,
@@ -251,7 +243,7 @@ pub fn client_open_installed_local_sdk(
       execution_bytes: journal_bytes,
     },
     consumer_retained: mib,
-    consumer_execution: 8L * mib,
+    consumer_execution: read_extent,
   }
   client_open_installed_local_runtime(
     profile,

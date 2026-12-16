@@ -8,6 +8,40 @@ pub fn installed_local_host_read_attempts() -> (Int32, Int32, Int32) {
 }
 
 ///|
+/// Derive the ordinary installed Read's ledger from the actual startup
+/// facilities and the retained preparation policy. The caller supplies only
+/// the physical Read extent selected by its environment.
+pub fn installed_local_read_budget(
+  preparation : @resources.LedgerLimits,
+  read_execution : Int64,
+) -> (InstalledArenaOriginalReadBudget, @resources.LedgerLimits) {
+  let mib = 1048576L
+  let budget : InstalledArenaOriginalReadBudget = {
+    bootstrap_retained: mib,
+    bootstrap_execution: mib,
+    workspace_execution: 8L * mib,
+    read_retained: 7L * mib,
+    read_execution,
+  }
+  let (_, attempts, _) = installed_local_host_read_attempts()
+  let retained = budget.bootstrap_retained + budget.read_retained
+  let execution = budget.bootstrap_execution +
+    budget.workspace_execution +
+    budget.read_execution
+  (
+    budget,
+    {
+      planning_work: 512,
+      attempts,
+      holdings: 32,
+      transfer_bytes: 8L * mib,
+      retained_bytes: Int64::max(retained, preparation.retained_bytes),
+      execution_bytes: Int64::max(execution, preparation.execution_bytes),
+    },
+  )
+}
+
+///|
 pub(all) struct InstalledArenaPinnedLocalReadProfile {
   host_bytes : Int64
   host_limits : @resources.LedgerLimits

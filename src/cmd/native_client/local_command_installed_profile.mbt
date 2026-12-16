@@ -20,42 +20,15 @@ fn local_command_installed_profile(
   // Partition the same SQLite ceiling between its domain and one WAL mapping.
   let sqlite_ceiling = sqlite_total - shared_wal_bytes
   let sqlite_heap = 32L * mib
-  let read_budget : @initial_arena.InstalledArenaOriginalReadBudget = {
-    bootstrap_retained: mib,
-    bootstrap_execution: mib,
-    workspace_execution: 8L * mib,
-    read_retained: 7L * mib,
-    read_execution: read_ceiling,
-  }
-  // Keep every existing read/workspace claim and facility ceiling. The
-  // enclosing ledger sums those actual simultaneous claims, not unused
-  // capacity from a larger allocation.
-  let read_retained = native_storage_sum([
-    read_budget.bootstrap_retained,
-    read_budget.read_retained,
-  ]).unwrap_or_else(() => stop("LocalCommandPreparationLayoutUnavailable"))
-  let read_execution = native_storage_sum([
-    read_budget.bootstrap_execution,
-    read_budget.workspace_execution,
-    read_budget.read_execution,
-  ]).unwrap_or_else(() => stop("LocalCommandPreparationLayoutUnavailable"))
-  // Initial Read working extents above are unchanged. Later original Result
-  // constructors use the SAME ordinary finite policy, rather than treating
-  // that small startup basis as a separate all-input ceiling. The original
-  // window acquires only actual checked demand before allocation.
   let read_policy = @local_values.client_local_preparation_initial_limits(
     @local_values.client_local_resource_policy(),
   ).unwrap_or_else(() => stop("LocalCommandPreparationLayoutUnavailable"))
-  let declared_read_retained = Int64::max(
-    read_retained,
-    read_policy.retained_bytes,
-  )
-  let declared_read_execution = Int64::max(
-    read_execution,
-    read_policy.execution_bytes,
+  let (read_budget, read_domain_limits) = @initial_arena.installed_local_read_budget(
+    read_policy, read_ceiling,
   )
   let read_payload = native_storage_sum([
-    declared_read_retained, declared_read_execution,
+    read_domain_limits.retained_bytes,
+    read_domain_limits.execution_bytes,
   ]).unwrap_or_else(() => stop("LocalCommandPreparationLayoutUnavailable"))
   // Use actual provider control/context geometry for each complete domain.
   // SQLite's existing occupied-page facility includes its contained heap;
@@ -87,7 +60,7 @@ fn local_command_installed_profile(
   let recipe = initial_crypto_hex_recipe(manifest) catch {
     ClientStop(_) => stop("PackagedLocalRuntimeInvalid")
   }
-  let (host_attempts, read_attempts, journal_attempts) = @initial_arena.installed_local_host_read_attempts()
+  let (host_attempts, _, journal_attempts) = @initial_arena.installed_local_host_read_attempts()
   {
     source,
     recipe,
@@ -102,14 +75,7 @@ fn local_command_installed_profile(
       execution_bytes: host_execution,
     },
     read_domain_bytes: read_domain,
-    read_domain_limits: {
-      planning_work: 512,
-      attempts: read_attempts,
-      holdings: 32,
-      transfer_bytes: 8L * mib,
-      retained_bytes: declared_read_retained,
-      execution_bytes: declared_read_execution,
-    },
+    read_domain_limits,
     sqlite_domain_bytes: sqlite_domain,
     sqlite_domain_limits: {
       planning_work: 256,
