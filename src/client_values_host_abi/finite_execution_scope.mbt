@@ -13,28 +13,18 @@ pub(all) enum WorkersFiniteDriveOutcome {
 async fn readied_finite_task(
   task : @client.LocalValuesPreparedTask,
   scope : @client.LocalValuesTaskExecutionScope[() -> Bool],
-  current : () -> Bool,
   yield_turn : () -> @js_async.Promise[Unit],
 ) -> Result[Unit, @client.LocalValuesExecutionFailure] noraise {
-  while true {
-    if !current() {
-      return Err(scope.fail(Fenced))
-    }
+  for ;; {
     match task.advance_compute(256) {
-      Ok(ComputeComplete) => break
-      Ok(ComputePaused) =>
-        return Err(scope.fail(Driver(Configuration(InputUnavailable))))
-      Ok(ComputeYield) => ()
-      Err(issue) => return Err(scope.fail(Driver(issue)))
+      Ok(true) => return Ok(())
+      Ok(false) => ()
+      Err(issue) => return Err(issue)
     }
     if @publication_js.observe_js_operation(yield_turn) is Err(_) {
       return Err(scope.fail(Fenced))
     }
   }
-  if !current() {
-    return Err(scope.fail(Fenced))
-  }
-  task.complete()
 }
 
 ///|
@@ -71,7 +61,7 @@ pub fn workers_finite_drive_original(
         Ok(None) => break
         Err(issue) => return Refused(issue, None)
       }
-      if readied_finite_task(task, scope, current, yield_turn) is Err(issue) {
+      if readied_finite_task(task, scope, yield_turn) is Err(issue) {
         return Refused(issue, None)
       }
       completed.push((index, now() - entered))

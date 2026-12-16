@@ -3162,8 +3162,7 @@ pub(all) enum LocalValuesExecutionIssue {
 }
 
 type LocalValuesPreparedTask
-pub fn LocalValuesPreparedTask::advance_compute(Self, Int32) -> Result[@driver.LocalComputeAdvance, @driver.LocalDispatchIssue]
-pub fn LocalValuesPreparedTask::complete(Self) -> Result[Unit, LocalValuesExecutionFailure]
+pub fn LocalValuesPreparedTask::advance_compute(Self, Int32) -> Result[Bool, LocalValuesExecutionFailure]
 
 pub struct LocalValuesResultExport {
   stream : @run_publication_host.PublicationOutputExport

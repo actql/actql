@@ -13,31 +13,22 @@ fn close_local_values_tasks(
   run : @strategy.CapturedDAG,
   tasks : Array[LocalValuesTaskExecution?],
 ) -> Bool {
-  close_local_compute_scope(
+  close_local_task_scope(
+    run,
+    0,
+    @strategy.graph_task_count(@strategy.captured_dag_graph(run)),
     false,
-    () => {
-      for index = tasks.length() - 1; index >= 0; index = index - 1 {
-        if tasks[index] is Some(task) {
-          (task.operations.close)()
-        }
+    index => {
+      if tasks.get(index) is Some(Some(task)) {
+        (task.operations.close)()
       }
-      @strategy.stop_captured_dag(run)
-      for
-        index in 0..<@strategy.graph_task_count(
-          @strategy.captured_dag_graph(run),
-        ) {
-        @strategy.close_captured_task_output(run, index)
-      }
-      @strategy.refresh_captured_retention(run)
     },
-    () => {
-      let mut ready = true
-      for index = tasks.length() - 1; index >= 0; index = index - 1 {
-        if tasks[index] is Some(task) && !finish_local_values_task_cleanup(task) {
-          ready = false
-        }
+    () => @strategy.stop_captured_dag(run),
+    index => {
+      match tasks.get(index) {
+        Some(Some(task)) => finish_local_values_task_cleanup(task)
+        _ => true
       }
-      ready
     },
   )
 }
@@ -488,8 +479,10 @@ struct LocalValuesPreparedTask {
     @local_driver.LocalComputeAdvance,
     @local_driver.LocalDispatchIssue,
   ]
-  drive_native : () -> Result[Unit, LocalValuesExecutionFailure]
-  finalize_native : () -> Result[Unit, LocalValuesExecutionFailure]
+  drive_original : () -> Result[Unit, LocalValuesExecutionFailure]
+  finalize_original : () -> Result[Unit, LocalValuesExecutionFailure]
+  current : () -> Bool
+  refuse : (LocalValuesExecutionIssue) -> LocalValuesExecutionFailure
 }
 
 ///|
@@ -514,7 +507,8 @@ fn[Output] LocalValuesTaskExecutionScope::advance(
     }) {
     Ok(None) => Ok(false)
     Ok(Some(task)) =>
-      (task.drive_native)().bind(_ => task.complete()).map(_ => true)
+      (task.drive_original)()
+      .bind(_ => task.finish_compute_step(ComputeComplete))
     Err(issue) => Err(issue)
   }
 }
@@ -544,15 +538,33 @@ pub fn LocalComputeTaskPlan::start(
 pub fn LocalValuesPreparedTask::advance_compute(
   self : Self,
   quantum : Int32,
-) -> Result[@local_driver.LocalComputeAdvance, @local_driver.LocalDispatchIssue] {
-  (self.advance_compute_original)(quantum)
+) -> Result[Bool, LocalValuesExecutionFailure] {
+  if !(self.current)() {
+    return Err((self.refuse)(Fenced))
+  }
+  match (self.advance_compute_original)(quantum) {
+    Ok(progress) => self.finish_compute_step(progress)
+    Err(issue) => Err((self.refuse)(Driver(issue)))
+  }
 }
 
 ///|
-pub fn LocalValuesPreparedTask::complete(
+// A scheduler may drive the work synchronously or yield between physical
+// slices. The exact same readiness decision releases it to finalization.
+fn LocalValuesPreparedTask::finish_compute_step(
   self : Self,
-) -> Result[Unit, LocalValuesExecutionFailure] {
-  (self.finalize_native)()
+  progress : @local_driver.LocalComputeAdvance,
+) -> Result[Bool, LocalValuesExecutionFailure] {
+  match progress {
+    ComputeYield => Ok(false)
+    ComputePaused => Err((self.refuse)(Driver(Configuration(InputUnavailable))))
+    ComputeComplete =>
+      if !(self.current)() {
+        Err((self.refuse)(Fenced))
+      } else {
+        (self.finalize_original)().map(_ => true)
+      }
+  }
 }
 
 ///|
@@ -869,13 +881,13 @@ fn prepare_local_tasks_guarded(
               on_first_yield=on_first_compute_yield,
             ) {
             Err(issue) => Err(Driver(issue))
-            Ok(true) if current() => Ok(())
+            Ok(true) => Ok(())
             Ok(_) => Err(Fenced)
           }
         None =>
           match (operations.execute)() {
             Err(issue) => Err(Driver(issue))
-            Ok(_) => if current() { Ok(()) } else { Err(Fenced) }
+            Ok(_) => Ok(())
           }
         Some(drive) => {
           let fenced = Ref(false)
@@ -889,7 +901,7 @@ fn prepare_local_tasks_guarded(
             observe_synchronous=supplied_whole,
           )
           let driven = drive(index, guarded)
-          if fenced.val || (driven is Ok(_) && !current()) {
+          if fenced.val {
             Err(Fenced)
           } else {
             driven
@@ -995,13 +1007,12 @@ fn prepare_local_tasks_guarded(
     Ok(
       Some({
         advance_compute_original: quantum => {
-          if !current() {
-            return Err(Execution(Stopped))
-          }
           (operations.advance)(quantum).map(@local_driver.local_compute_advance)
         },
-        drive_native,
-        finalize_native,
+        drive_original: drive_native,
+        finalize_original: finalize_native,
+        current,
+        refuse: reject,
       }),
     )
   }

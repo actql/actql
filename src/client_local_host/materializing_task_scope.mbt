@@ -26,41 +26,34 @@ pub fn open_local_materializing_tasks(
   let run = @host_driver.dispatch_driver_run(driver)
   let first = @strategy.captured_compute_first_task(run)
   let count = @strategy.graph_task_count(@strategy.captured_dag_graph(run))
-  let tasks : Array[LocalMaterializingTask] = []
+  let tasks : Array[LocalMaterializingTask?] = Array::make(count, None)
   let available = Ref(true)
   let current = () => available.val && require_current() && available.val
   let release = fn() {
     let stopped = !available.val
     available.val = false
-    close_local_compute_scope(
+    close_local_task_scope(
+      run,
+      first,
+      count,
       stopped,
-      () => {
-        @host_driver.stop_dispatch_driver(driver)
-        for index = tasks.length() - 1; index >= 0; index = index - 1 {
-          (tasks[index].operations.close)()
-        }
-        for index = count - 1; index >= first; index = index - 1 {
-          @strategy.close_captured_task_output(run, index)
+      index => {
+        if tasks[index] is Some(task) {
+          (task.operations.close)()
         }
       },
-      () => {
-        let mut ready = true
-        for index = tasks.length() - 1; index >= 0; index = index - 1 {
-          let task = tasks[index]
-          // Refresh observes physical stop on the original attempt. A failed
-          // attempt also needs its original execution reservation settled.
-          let operations = task.operations
-          if !(operations.execution_stopped)() {
-            ignore((operations.cleanup_refresh)())
-          }
-          if !(operations.execution_stopped)() ||
-            task.settle() is Err(_) ||
-            !(operations.cleanup_refresh)() {
-            ready = false
-          }
+      () => @host_driver.stop_dispatch_driver(driver),
+      index => {
+        guard tasks[index] is Some(task) else { return true }
+        // Refresh acknowledges the actual physical stop before releasing
+        // the reservation held by this original materializing attempt.
+        let operations = task.operations
+        if !(operations.execution_stopped)() {
+          ignore((operations.cleanup_refresh)())
         }
-        @strategy.refresh_captured_retention(run)
-        ready
+        (operations.execution_stopped)() &&
+        task.settle() is Ok(_) &&
+        (operations.cleanup_refresh)()
       },
     )
   }
@@ -84,7 +77,8 @@ pub fn open_local_materializing_tasks(
         return Err(refuse(Driver(Execution(issue))))
       Err(_) => return Err(refuse(UnsupportedGraph))
     }
-    if @host_driver.prepared_task_index(ticket) != index {
+    if @host_driver.prepared_task_index(ticket) != index ||
+      index < first || index >= count || tasks[index] is Some(_) {
       return Err(refuse(Fenced))
     }
     let start_original = fn() {
@@ -103,14 +97,11 @@ pub fn open_local_materializing_tasks(
         Err(MissingImplementation) => return Err(refuse(MissingLocalModule))
       }
       let task : LocalMaterializingTask = { operations, settled: false, }
-      tasks.push(task)
+      tasks[index] = Some(task)
       if !operations.inputs.is_empty() || operations.output is Some(_) {
         return Err(refuse(UnsupportedGraph))
       }
       let commit_original = fn() {
-        if !current() {
-          return Err(refuse(Fenced))
-        }
         task
         .settle()
         .bind(_ => (operations.complete)())
@@ -119,17 +110,16 @@ pub fn open_local_materializing_tasks(
       Ok(
         Some({
           advance_compute_original: quantum => {
-            if !current() {
-              return Err(Execution(Stopped))
-            }
             (operations.advance)(quantum).map(
               @local_driver.local_compute_advance,
             )
           },
-          drive_native: () => {
+          drive_original: () => {
             (operations.execute)().map_err(issue => refuse(Driver(issue)))
           },
-          finalize_native: commit_original,
+          finalize_original: commit_original,
+          current,
+          refuse,
         }),
       )
     }
