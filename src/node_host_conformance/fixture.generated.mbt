@@ -464,7 +464,7 @@ fn join_graph_capacity_material(
 ///|
 /// Fixture owner: query_integration/query_checked_program_wbtest.mbt
 fn linear_compute_program(count : Int32) -> String raise {
-  if count < 1 || count > 32 {
+  if count < 1 || count > 51 {
     fail("invalid linear compute fixture")
   }
   let stages = Array::makei(count, index => {
