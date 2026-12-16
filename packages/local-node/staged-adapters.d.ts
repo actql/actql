@@ -574,7 +574,6 @@ declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.
   export const hubspotOpenManagedHttpRead: Installation['hubspotOpenManagedHttpRead'];
   export const hubspotManagedHttpReadCurrent: Installation['hubspotManagedHttpReadCurrent'];
   export const hubspotManagedHttpCapacity: Installation['hubspotManagedHttpCapacity'];
-  export const hubspotProjectManagedHttpResponse: Installation['hubspotProjectManagedHttpResponse'];
   export const hubspotRequireHttpReadStatus: EffectHttp['hubspotRequireHttpReadStatus'];
   export const hubspotRunManagedHttpRead: Installation['hubspotRunManagedHttpRead'];
   export const hubspotRetireManagedHttpRead: Installation['hubspotRetireManagedHttpRead'];

@@ -11,6 +11,7 @@ type Query = readonly (readonly [string, string])[];
 type Request = Readonly<{method: string; path: string; query: Query;
   headers: readonly (readonly string[])[]; responseHeaders: readonly string[]}>;
 type Response = Pick<HubSpotResponse, 'accepted' | 'statusCode' | 'body'>;
+type ResponseProjection = (accepted: boolean, status: () => number | undefined, body: () => Uint8Array) => unknown;
 type ReadChild<Value> = Readonly<{operation: Operation; prepare():
   Readonly<{original: object; request: Request; project(response: Response): Value}> &
   Partial<SuppliedAuthorization>}>;
@@ -26,10 +27,9 @@ type Native = Readonly<{
   hubspotManagedHttpReadCurrent(read: unknown): void;
   hubspotManagedHttpCapacity(read: unknown, bytes: number, body: Uint8Array, path: string, received: string,
     responseCount: number): Readonly<{bodies: readonly number[]; geometry: readonly number[]}>;
-  hubspotProjectManagedHttpResponse(read: unknown, operation: Operation, pageRows: number,
-    accepted: boolean, status: () => number | undefined, body: () => Uint8Array): unknown;
   hubspotRunManagedHttpRead(read: unknown,
-    receive: (operation: Operation, metadata: boolean, index: number, pageRows: number, request: Request) => Promise<unknown>,
+    receive: (operation: Operation, metadata: boolean, index: number, request: Request,
+      projectResponse: ResponseProjection) => Promise<unknown>,
     consumeMetadata: () => Promise<void>, consumeRows: (wire: string, count: number) => Promise<void>,
     checkCurrent: () => Promise<void>): Promise<RunResult>;
   hubspotRetireManagedHttpRead(read: unknown): boolean;
@@ -42,7 +42,7 @@ type Sequence = Readonly<{responseCapacity(bytes: number, body: Uint8Array, path
   responseCount: number): unknown; read(context: Context): Promise<void>; retire(): boolean}>;
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
 const names = ['hubspotOpenManagedHttpRead', 'hubspotManagedHttpReadCurrent', 'hubspotManagedHttpCapacity',
-  'hubspotProjectManagedHttpResponse', 'hubspotRunManagedHttpRead', 'hubspotRetireManagedHttpRead'] as const;
+  'hubspotRunManagedHttpRead', 'hubspotRetireManagedHttpRead'] as const;
 
 export function prepareHubSpotManagedSequence({moon, originalPortalId, originalCatalog,
   objectType, properties, limits, authorizeMetadata, responseCapacity}: Options) {
@@ -72,14 +72,13 @@ export function prepareHubSpotManagedSequence({moon, originalPortalId, originalC
       requireReceiver(this);
       const checkCurrent = async () => {current(); context.signal.throwIfAborted();};
       const result = await provider.hubspotRunManagedHttpRead(read,
-        async (operation, metadata, index, pageRows, request) => {
+        async (operation, metadata, index, request, projectResponse) => {
           const supplied = metadata ? await authorizeMetadata?.(operation as MetadataOperation, index, context.signal) : undefined;
           await checkCurrent();
           return context.readChild({operation, prepare() {
             current();
             return Object.freeze({original: Object.freeze({}), ...supplied, request, project(response) {
-              return provider.hubspotProjectManagedHttpResponse(read, operation, pageRows,
-                response.accepted, () => response.statusCode, () => response.body);
+              return projectResponse(response.accepted, () => response.statusCode, () => response.body);
             }});
           }});
         },

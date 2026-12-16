@@ -34,16 +34,18 @@ function fixture(mode: Mode) {
   let originalGeometry: readonly number[] | undefined;
   const primary=Object.assign(new Error('selected grow refused'),{code:'SelectedGrowRefusal'});
   const provider: Provider={...moon,
-    hubspotProjectManagedHttpResponse(...args) {
-      // Record access to the accepted metadata body, at its existing
-      // boundary with the original capacity reservation.
-      const [read, operation, rows, accepted, status, body] = args;
-      return moon.hubspotProjectManagedHttpResponse(read, operation, rows, accepted, status, () => {
-        if (operation === HUBSPOT_PROPERTIES_READ_OPERATION) {
-          rechecked++; events.push('recheck');
-        }
-        return body();
-      });
+    hubspotRunManagedHttpRead(read, receive, consumeMetadata, consumeRows, checkCurrent) {
+      return moon.hubspotRunManagedHttpRead(read,
+        (operation, metadata, index, request, projectResponse) =>
+          receive(operation, metadata, index, request,
+            (accepted, status, body) => projectResponse(accepted, status, () => {
+              if (operation === HUBSPOT_PROPERTIES_READ_OPERATION) {
+                rechecked++;
+                events.push('recheck');
+              }
+              return body();
+            })),
+        consumeMetadata, consumeRows, checkCurrent);
     },
   };
   let currentBody: Buffer;

@@ -245,11 +245,39 @@ extern "js" fn throw_hubspot_page_projection(
   #|cause => { throw Object.assign(new Error("MoonBitHostFailure", {cause}), {code: "MoonBitHostFailure"}); }
 
 ///|
-#export_name("hubspotProjectManagedHttpResponse")
-pub fn hubspot_project_managed_http_response(
+priv enum HubSpotManagedReadOperation {
+  AccountDetails
+  Properties
+  Objects(Int32)
+}
+
+///|
+fn HubSpotManagedReadOperation::credential_operation(
+  self : HubSpotManagedReadOperation,
+) -> (String, Bool) {
+  match self {
+    AccountDetails => ("hubspot:account:details", true)
+    Properties => ("hubspot:properties:read", true)
+    Objects(_) => ("hubspot:objects:list", false)
+  }
+}
+
+///|
+type HubSpotManagedResponseProjection = (Bool, () -> Double, () -> Bytes) -> JsHubSpotHttpValue
+
+///|
+type HubSpotManagedReceive = (
+  String,
+  Bool,
+  Int32,
+  JsHubSpotHttpValue,
+  HubSpotManagedResponseProjection,
+) -> @js_async.Promise[JsHubSpotHttpValue]
+
+///|
+fn project_hubspot_managed_http_response(
   read : HubSpotManagedHttpRead,
-  operation : String,
-  page_rows : Int32,
+  operation : HubSpotManagedReadOperation,
   accepted : Bool,
   status : () -> Double,
   body : () -> Bytes,
@@ -258,7 +286,7 @@ pub fn hubspot_project_managed_http_response(
   hubspot_require_http_read_status(accepted, status, "HubSpotReadRejected")
   let bytes = body()
   match operation {
-    "hubspot:account:details" =>
+    AccountDetails =>
       hubspot_project_bound_account_identity(
         bytes,
         read.original_portal_id,
@@ -266,7 +294,7 @@ pub fn hubspot_project_managed_http_response(
         read.metadata_limits.max_nodes,
         read.metadata_limits.max_depth,
       )
-    "hubspot:properties:read" =>
+    Properties =>
       match hubspot_managed_http_property_catalog(read, bytes) {
         Ok(_) => hubspot_http_undefined()
         Err(issue) => {
@@ -274,7 +302,7 @@ pub fn hubspot_project_managed_http_response(
           panic()
         }
       }
-    "hubspot:objects:list" => {
+    Objects(page_rows) => {
       let selected = Array::from_fixed_array(read.selected)
       let page = match
         @catalog.project_object_page(bytes, read.original, selected, {
@@ -301,10 +329,6 @@ pub fn hubspot_project_managed_http_response(
       hubspot_managed_http_check_rows(read, page)
       hubspot_http_page(page, wire)
     }
-    _ => {
-      throw_hubspot_http_error("InvalidHubSpotManagedSequence")
-      panic()
-    }
   }
 }
 
@@ -324,9 +348,7 @@ fn budget_error(issue : @http.HttpReadBudgetIssue) -> JsHubSpotHttpValue {
 ///|
 async fn run_hubspot_managed_http(
   read : HubSpotManagedHttpRead,
-  receive : (String, Bool, Int32, Int32, JsHubSpotHttpValue) -> @js_async.Promise[
-    JsHubSpotHttpValue,
-  ],
+  receive : HubSpotManagedReceive,
   consume_metadata : () -> @js_async.Promise[JsHubSpotHttpValue],
   consume_rows : (String, Int32) -> @js_async.Promise[JsHubSpotHttpValue],
   check_current : () -> @js_async.Promise[JsHubSpotHttpValue],
@@ -338,7 +360,7 @@ async fn run_hubspot_managed_http(
     return Err(hubspot_http_error("HubSpotManagedSequenceClosed"))
   }
   read.started = true
-  let send = async fn(operation, metadata, page_rows, request) {
+  let send = async fn(operation : HubSpotManagedReadOperation, request) {
     match await_hubspot_http(check_current) {
       Err(error) => return Err(error)
       Ok(_) => ()
@@ -346,26 +368,33 @@ async fn run_hubspot_managed_http(
     match read.budget.take_request() {
       Ok(index) =>
         await_hubspot_http(() => {
-          receive(operation, metadata, index, page_rows, request)
+          let (credential_operation, metadata) = operation.credential_operation()
+          receive(credential_operation, metadata, index, request, fn(
+            accepted,
+            status,
+            body,
+          ) {
+            project_hubspot_managed_http_response(
+              read, operation, accepted, status, body,
+            )
+          })
         })
       Err(issue) => Err(budget_error(issue))
     }
   }
   let observe_metadata = async fn(operation, request) {
-    match send(operation, true, 0, request) {
+    match send(operation, request) {
       Err(error) => return Err(error)
       Ok(_) => ()
     }
     await_hubspot_http(consume_metadata)
   }
-  match
-    observe_metadata("hubspot:account:details", hubspot_http_account_request()) {
+  match observe_metadata(AccountDetails, hubspot_http_account_request()) {
     Err(error) => return Err(error)
     Ok(_) => ()
   }
-  let properties_operation = "hubspot:properties:read"
   let properties = () => hubspot_http_properties_request(read.object_type)
-  match observe_metadata(properties_operation, properties()) {
+  match observe_metadata(Properties, properties()) {
     Err(error) => return Err(error)
     Ok(_) => ()
   }
@@ -383,7 +412,7 @@ async fn run_hubspot_managed_http(
           "",
           false,
         )
-        send("hubspot:objects:list", false, page_rows, request).map(result => {
+        send(Objects(page_rows), request).map(result => {
           (hubspot_http_page_original(result), result)
         })
       },
@@ -403,7 +432,7 @@ async fn run_hubspot_managed_http(
     Err(error) => return Err(error)
     Ok(_) => ()
   }
-  match observe_metadata(properties_operation, properties()) {
+  match observe_metadata(Properties, properties()) {
     Err(error) => return Err(error)
     Ok(_) => ()
   }
@@ -414,9 +443,7 @@ async fn run_hubspot_managed_http(
 #export_name("hubspotRunManagedHttpRead")
 pub fn hubspot_run_managed_http_read(
   read : HubSpotManagedHttpRead,
-  receive : (String, Bool, Int32, Int32, JsHubSpotHttpValue) -> @js_async.Promise[
-    JsHubSpotHttpValue,
-  ],
+  receive : HubSpotManagedReceive,
   consume_metadata : () -> @js_async.Promise[JsHubSpotHttpValue],
   consume_rows : (String, Int32) -> @js_async.Promise[JsHubSpotHttpValue],
   check_current : () -> @js_async.Promise[JsHubSpotHttpValue],
