@@ -523,25 +523,20 @@ pub fn[I] request_prepared_static_plan_view(
       match kind {
         Pure => {
           let prepared = owner.compiled_program.unwrap()
-          // Only compile the checked task graph. Acquisitions are described
-          // by the Plan and do not construct a module or start a Source.
-          let compiled = match
-            @publication_host.issue_prepared_client_task_compilation(
+          // Choose the ordinary compiler without constructing a module or
+          // starting any acquisition.
+          guard issue_request_static_pure_compilation(
               prepared,
               manifests,
-              @publication_host.prepared_client_values_sequence_limits(prepared),
-              1000,
-              1000,
-              bytes,
-              nodes,
-              depth,
-            ) {
-            Err(_) => return Err(Preparation(Policy))
-            Ok(value) => value
+              (bytes, nodes, depth),
+              [],
+            )
+            is Some(compiled) else {
+            return Err(Preparation(Policy))
           }
-          @publication_host.client_task_static_plan_view(
-            prepared,
+          @publication_host.client_pure_compilation_static_plan_view(
             compiled,
+            prepared,
             bytes,
             nodes,
             depth,
