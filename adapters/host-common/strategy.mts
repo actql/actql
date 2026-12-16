@@ -47,6 +47,7 @@ import {projectTaskObservation, projectTaskLogicalObservation} from './task-obse
 import {ledgerUsageSnapshotHasPendingResources} from './ledger-usage.mjs';
 
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
+import type {StrategyPreflightOwner, StrategyPreflightReject} from './runtime-execution-control.mjs';
 import type {withManagedOutputRows} from '../store-local/managed-memory-representations.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
@@ -200,6 +201,7 @@ type Core = Readonly<{
   stop(setup: object): SynchronousRuntimeData;
   closeOutputs(setup: object): SynchronousRuntimeData;
   usage(setup: object): CommonObject;
+  rejectStrategyPreflight?: StrategyPreflightReject;
   explain(setup: object, maxBytes: number, maxNodes: number): SynchronousRuntimeData;
   output(setup: object, task: number): CommonObject | null | undefined;
   preparationUsageIsolated?(setup: object, holder: unknown): boolean;
@@ -233,14 +235,13 @@ type ResultPublication = Readonly<{
   transformation?: unknown;
   resultProgress?: unknown;
 }>;
-type PreflightOwner = ReturnType<typeof preflightSetupCleanup>;
 type PreflightCleanupOptions = Readonly<{
   core: Core;
   setup: object;
   siteCleanup?: SiteInstallationCleanup;
   preparationHolder?: unknown;
 }>;
-type RetainPreflightCleanup = (owner: PreflightOwner) => SynchronousRuntimeData;
+type RetainPreflightCleanup = (owner: StrategyPreflightOwner) => SynchronousRuntimeData;
 type PreflightEvent = Readonly<{
   programDefinitionCid: string | undefined;
   resultInventory: readonly CheckedResultOccurrence[];
@@ -550,103 +551,24 @@ function coreOutputSiteOwner(core: Core, setup: object, siteInstallation: SiteIn
   });
 }
 
-// This owner exists only after immutable preflight refuses, before any
-// Compute contribution has entered. It owns this exact setup, not an execution
-// or a Result. Successful stop/output-close steps are never repeated.
-function preflightSetupCleanup({core, setup, siteCleanup, preparationHolder}: PreflightCleanupOptions) {
-  let stopped = false, outputsClosed = false, released = false;
-  let closeAttempted = false, closeFailed = false, closeFailure: unknown;
-  let cleanupFailure: unknown;
-  const settle = () => {
-    if (released) return true;
-    try {
-      if (!stopped) { core.stop(setup); stopped = true; }
-      if (!outputsClosed) { core.closeOutputs(setup); outputsClosed = true; }
-      if (siteCleanup !== undefined && siteCleanup.status()?.pending !== false) {
-        // Preserve the same partial-installation carrier. Setup retirement is
-        // insufficient while an already-created Site still owns cleanup.
-        siteCleanup.retry();
-        if (siteCleanup.status()?.pending !== false) {
-          throw new StrategyHostError('ExecutionSiteCleanupPending');
-        }
-      }
-      const usage = core.usage(setup);
-      if (ledgerUsageSnapshotHasPendingResources(usage) &&
-          !(preparationHolder !== undefined && core.preparationUsageIsolated?.(setup, preparationHolder) === true)) {
-        throw new StrategyHostError('PublicationPreflightCleanupPending');
-      }
-      released = true;
-      active.delete(setup);
-      releasedPreflightSetups.add(setup);
-      return true;
-    } catch (error) { cleanupFailure = error; throw error; }
-  };
-  const status = () => Object.freeze({pending: !released,
-    errors: Object.freeze(released ? [] : [cleanupFailure])});
-  return Object.freeze({
-    close() {
-      if (released) return;
-      if (closeAttempted) {
-        if (closeFailed) throw closeFailure;
-        return;
-      }
-      closeAttempted = true;
-      try { settle(); }
-      catch (error) { closeFailed = true; closeFailure = error; throw error; }
-    },
-    cleanup: settle,
-    cleanupPending: () => !released,
-    status,
-    retry() { settle(); return status(); },
-  });
-}
-
-// One installed receiver owns both the refused setup and any partial Site
-// installation. Exception wrappers are not the custody transport.
+// Bind the exact refused setup and its existing physical operations to the
+// compiled preflight owner. The enclosing Strategy still owns its registry.
 function rejectSetupPreflight({primary, core, setup, retainPreflightCleanup, siteCleanup, preparationHolder}:
   PreflightCleanupOptions & Readonly<{primary: unknown; retainPreflightCleanup?: RetainPreflightCleanup}>): never {
-  if (retainPreflightCleanup !== undefined) {
-    const owner = preflightSetupCleanup({core, setup, siteCleanup, preparationHolder});
-    // The installed receiver consumes its pending setup synchronously, before
-    // this owner may stop it. A refused handoff grants no stop observation.
-    try { retainPreflightCleanup(owner); }
-    catch (handoffFailure) {
-      const failure = ownedStrategyFailure(primary, 'PublicationPreflightFailed');
-      failure.cleanupPending = true;
-      failure.cleanupErrors = Object.freeze([...failure.cleanupErrors, handoffFailure]);
-      throw failure;
-    }
-    try { owner.close(); }
-    catch (cleanupFailure) {
-      const failure = ownedStrategyFailure(primary, 'PublicationPreflightFailed');
-      failure.cleanupPending = true;
-      failure.cleanupErrors = Object.freeze([...failure.cleanupErrors, cleanupFailure]);
-      failure.cleanupHandle = owner;
-      throw failure;
-    }
-    throw primary;
-  }
-  let stopFailed = false;
-  let stopFailure;
-  try { core.stop(setup); }
-  catch (error) {
-    stopFailed = true;
-    stopFailure = error;
-  }
-  active.delete(setup);
-  if (!stopFailed) throw primary;
-  const failure = ownedStrategyFailure(
+  return core.rejectStrategyPreflight!({
     primary,
-    'PublicationPreflightFailed',
-  );
-  failure.cleanupPending = true;
-  failure.cleanupErrors = Object.freeze([
-    ...failure.cleanupErrors,
-    stopFailure,
-  ]);
-  const cleanupHandle = failureMember(stopFailure, 'cleanupHandle');
-  if (cleanupHandle !== undefined) failure.cleanupHandle = cleanupHandle;
-  throw failure;
+    retain: retainPreflightCleanup,
+    stop: () => core.stop(setup),
+    closeOutputs: () => core.closeOutputs(setup),
+    siteStatus: siteCleanup === undefined ? undefined : () => siteCleanup.status(),
+    retrySite: () => siteCleanup!.retry(),
+    usagePending: () => ledgerUsageSnapshotHasPendingResources(core.usage(setup)),
+    usageIsolated: preparationHolder === undefined ? undefined : () => core.preparationUsageIsolated?.(setup, preparationHolder),
+    clearActive: () => {active.delete(setup);},
+    rememberRetirement: () => {releasedPreflightSetups.add(setup);},
+    pendingError: code => new StrategyHostError(code),
+    originalFailure: () => ownedStrategyFailure(primary, 'PublicationPreflightFailed'),
+  });
 }
 
 // Trusted internal composition only. Public Node options are separately

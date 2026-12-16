@@ -1097,7 +1097,8 @@ test('a rejected preflight custody handoff cannot stop or release its setup', as
   const primary = new Error('independent preflight refusal');
   const rejection = new Error('receiver refused custody');
   let stops = 0, closes = 0, handoffs = 0, rejectedOwner;
-  const core = {stop() { stops++; }, closeOutputs() { closes++; },
+  const core = {rejectStrategyPreflight: cancellationMoon.clientRejectStrategyPreflight,
+    stop() { stops++; }, closeOutputs() { closes++; },
     usage: () => ({reservedTransferBytes: 0n, heldBytes: 0n,
       reservedRetentionBytes: 0n, reservedExecutionBytes: 0n})};
   await assert.rejects(runInstalledStrategy({

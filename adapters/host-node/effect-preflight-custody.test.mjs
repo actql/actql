@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
 import {ledgerUsageSnapshot, ledgerUsageSnapshotHasPendingResources} from '../host-common/runtime-core.mjs';
 import {ledgerUsageFields} from '../host-common/ledger-contract.generated.mjs';
+import {loadStrategyPreflightRuntime} from '../host-common/fixtures/strategy-preflight-runtime.fixture.mjs';
 
 // Execute the actual entry, handoff and cleanup coordination with explicit
 // nominal/physical ports. This does not start a Runtime or prove a Host/FD ACK.
@@ -13,7 +14,6 @@ function source(path) {
 }
 const entry = source('./entry.mjs');
 const acquired = source('./acquired-effect-computation.mjs');
-const strategy = source('../host-common/strategy.mjs');
 function select(original, predicate) {
   const found = [];
   function visit(node) {
@@ -75,16 +75,6 @@ function cleanupFixture({stopUnknown = false, sitePending = false, handoff = tru
   const stopFailure = new Error('OriginalStopUnknown');
   let parent, releaseStop = !stopUnknown, releaseSite = !sitePending, savedReceiver, child;
   const active = new Set([setup]), releasedPreflightSetups = new WeakSet();
-  class StrategyHostError extends Error {}
-  const preflightSetupCleanup = fn(strategy, 'preflightSetupCleanup', {
-    StrategyHostError, active, releasedPreflightSetups, ledgerUsageSnapshotHasPendingResources,
-  });
-  const rejectSetupPreflight = fn(strategy, 'rejectSetupPreflight', {
-    preflightSetupCleanup, active,
-    ownedStrategyFailure(reason) {return Object.assign(new Error('OwnedPreflightFailure', {cause: reason}),
-      {primaryFailure: reason, cleanupErrors: []});},
-    failureMember: (value, key) => value?.[key],
-  });
   const core = {
     stop(actual) {assert.strictEqual(actual, setup);events.push('stop');if (!releaseStop) throw stopFailure;},
     closeOutputs(actual) {assert.strictEqual(actual, setup);events.push('outputs');},
@@ -101,8 +91,19 @@ function cleanupFixture({stopUnknown = false, sitePending = false, handoff = tru
     async runCapturedEffectComputation(actual, options, signal, observer, cleanup) {
       assert.strictEqual(actual, setup);events.push('entry');savedReceiver = cleanup?.retainPreflightCleanup;
       if (!handoff) throw primary;
-      return rejectSetupPreflight({primary, core, setup, siteCleanup,
-        retainPreflightCleanup(owner) {
+      const rejectStrategyPreflight = await loadStrategyPreflightRuntime();
+      return rejectStrategyPreflight({primary,
+        stop: () => core.stop(setup),
+        closeOutputs: () => core.closeOutputs(setup),
+        siteStatus: () => siteCleanup.status(),
+        retrySite: () => siteCleanup.retry(),
+        usagePending: () => ledgerUsageSnapshotHasPendingResources(core.usage(setup)),
+        clearActive: () => {active.delete(setup);},
+        rememberRetirement: () => {releasedPreflightSetups.add(setup);},
+        pendingError: code => new Error(code),
+        originalFailure: () => Object.assign(new Error('OwnedPreflightFailure', {cause: primary}),
+          {primaryFailure: primary, cleanupErrors: []}),
+        retain(owner) {
           child = owner;events.push('handoff');
           assert(parent.cleanupPending());assert(active.has(setup));
           savedReceiver(owner);
