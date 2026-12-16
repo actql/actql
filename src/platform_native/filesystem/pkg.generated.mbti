@@ -141,7 +141,7 @@ pub fn Root::adopt_private_file_projection(Self, String) -> Result[PrivateFilePr
 pub fn Root::bootstrap_parent_ownership(Self) -> Result[NativeFileOwnership, NativeFilesystemIssue]
 pub fn Root::check_directory_members(Self, Array[NativeDirectoryMember], command_preparation? : Bool) -> Result[Unit, NativeFilesystemIssue]
 pub fn Root::close(Self) -> Result[Unit, NativeFilesystemIssue]
-pub fn Root::create_directory(Self, String) -> Result[NativeFileOwnership, NativeFilesystemIssue]
+pub fn Root::create_directory(Self, String, on_incomplete? : (NativeFileOwnership?) -> Unit) -> Result[NativeFileOwnership, NativeFilesystemIssue]
 pub fn Root::create_writer(Self, String, Int64) -> Result[Writer, NativeFilesystemIssue]
 pub fn Root::create_writer_with_custody(Self, String, Int64) -> Result[Writer, NativeWriterOpenFailure]
 pub fn Root::diagnostic_ceiling(Self) -> Int32?

@@ -880,11 +880,17 @@ extern "C" fn open_child_root_ffi(
 ) -> Root = "actql_native_filesystem_open_child_root"
 
 ///|
+#borrow(root)
+extern "C" fn root_result_directory_acquired_ffi(root : Root) -> Int32 = "actql_native_filesystem_root_result_directory_acquired"
+
+///|
 /// Create one directory below this root exclusively and return its identity.
-/// An existing name is a conflict; nothing there is touched.
+/// An existing name is a conflict. If creation succeeded but observation or
+/// sync failed, report only the identity captured during that creation.
 pub fn Root::create_directory(
   self : Root,
   name : String,
+  on_incomplete? : (NativeFileOwnership?) -> Unit,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
   if !valid_object_name(name) {
     return Err(InvalidName)
@@ -897,7 +903,23 @@ pub fn Root::create_directory(
         inode: root_result_inode_ffi(self),
       })
     1 => Err(Conflict)
-    _ => Err(WriterCreate(decode_diagnostic_message(root_error_ffi(self))))
+    _ => {
+      let issue = WriterCreate(decode_diagnostic_message(root_error_ffi(self)))
+      if on_incomplete is Some(observe) {
+        match root_result_directory_acquired_ffi(self) {
+          0 => ()
+          2 =>
+            observe(
+              Some({
+                device: root_result_device_ffi(self),
+                inode: root_result_inode_ffi(self),
+              }),
+            )
+          _ => observe(None)
+        }
+      }
+      Err(issue)
+    }
   }
 }
 

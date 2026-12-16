@@ -781,21 +781,6 @@ fn[T] allocation_prepare(
 }
 
 ///|
-// The filesystem creation primitive retains the acquired identity even when
-// its directory sync reports failure. Borrow that exact acquisition result;
-// inspecting a name after an error would not prove this Store created it.
-#borrow(root)
-extern "C" fn allocation_device_ffi(root : @filesystem.Root) -> UInt64 = "actql_native_filesystem_root_result_device"
-
-///|
-#borrow(root)
-extern "C" fn allocation_inode_ffi(root : @filesystem.Root) -> UInt64 = "actql_native_filesystem_root_result_inode"
-
-///|
-#borrow(root)
-extern "C" fn allocation_acquired_ffi(root : @filesystem.Root) -> Int32 = "actql_native_filesystem_root_result_directory_acquired"
-
-///|
 /// The name of the private allocation area a payload is first created in.
 /// The area is a directory this Store creates exclusively; its recorded
 /// identity, not its name, is what proves that what is inside was created by
@@ -2409,20 +2394,17 @@ fn Store::begin_payload_in_scope(
   // conflict and nothing there is touched. Its identity is recorded before
   // anything is created inside it, so a file found there later is this
   // allocation's by that identity, never by the name.
-  let identity = match self.root.create_directory(name) {
+  let acquired = Ref(false)
+  let identity = match
+    self.root.create_directory(name, on_incomplete=identity => {
+      acquired.val = true
+      if identity is Some(_) {
+        self.pending_allocations[key] = { name, identity, }
+      }
+    }) {
     Ok(value) => value
     Err(issue) => {
-      let acquired = allocation_acquired_ffi(self.root)
-      if acquired != 0 {
-        if acquired == 2 {
-          self.pending_allocations[key] = {
-            name,
-            identity: Some({
-              device: allocation_device_ffi(self.root),
-              inode: allocation_inode_ffi(self.root),
-            }),
-          }
-        }
+      if acquired.val {
         if reclaim_record(store_write, self, writing) is Err(_) {
           return Err(CleanupPending)
         }

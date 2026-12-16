@@ -129,7 +129,9 @@ pub fn Writer::adopt_name(
 pub fn Root::create_directory(
   _self : Root,
   _name : String,
+  on_incomplete? : (NativeFileOwnership?) -> Unit,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
+  ignore(on_incomplete)
   Err(UnsupportedTarget)
 }
 
