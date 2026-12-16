@@ -99,3 +99,31 @@ pub fn client_prepare_node_publication_shutdown(
     }
   })
 }
+
+///|
+extern "js" fn node_host_publication_lifespan(
+  original : NodeRunRequestValue,
+  prepare : () -> @js_async.Promise[Unit],
+  close_journal : NodeRunRequestValue,
+  close_store : NodeRunRequestValue,
+) -> NodeRunRequestValue =
+  #|(original, prepareShutdown, closeRequestJournal, closePublicationStore) =>
+  #|  ({...original, prepareShutdown, closeRequestJournal, closePublicationStore})
+
+///|
+#export_name("clientNodeHostPublicationLifespan")
+pub fn client_node_host_publication_lifespan(
+  clock : ClientNodeCheckpointClock,
+  sources : ClientNodeSourceCaptureRetirements,
+  original : NodeRunRequestValue,
+  close_journal : NodeRunRequestValue,
+  close_store : NodeRunRequestValue,
+  ports : ClientNodePublicationShutdownPorts,
+) -> NodeRunRequestValue {
+  node_host_publication_lifespan(
+    original,
+    () => client_prepare_node_publication_shutdown(clock, sources, ports),
+    close_journal,
+    close_store,
+  )
+}
