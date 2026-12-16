@@ -40,6 +40,23 @@ pub fn[B] schema_wire(
 }
 
 ///|
+pub fn select_columns(
+  columns : ArrayView[String],
+  names : ArrayView[String],
+) -> Result[Array[(String, Int32)], ListIssue] {
+  let selected = []
+  let seen : Map[String, Bool] = Map([])
+  for name in names {
+    guard !seen.contains(name) && columns.search(name) is Some(index) else {
+      return Err(InvalidSelection(name))
+    }
+    seen[name] = true
+    selected.push((name, index))
+  }
+  Ok(selected)
+}
+
+///|
 pub fn rows_wire(
   page : Page,
   names : ArrayView[String],
@@ -50,14 +67,9 @@ pub fn rows_wire(
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
-  let selected = []
-  let seen : Map[String, Bool] = Map([])
-  for name in names {
-    guard !seen.contains(name) && page.columns.search(name) is Some(index) else {
-      return Err(InvalidSelection(name))
-    }
-    seen[name] = true
-    selected.push((name, index))
+  let selected = match select_columns(page.columns[:], names) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
     _ => return Err(BudgetExceeded)

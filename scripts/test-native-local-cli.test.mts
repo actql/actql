@@ -312,6 +312,29 @@ for (const [suffix, description] of [
   });
 }
 
+test('Native Local names implicit SQL and AQL Results main across process exits', async () => {
+  for (const [file, format, query, id] of [
+    ['implicit-result.sql', 'sql', 'SELECT 19 AS id', 19],
+    ['implicit-result.aql', 'aql-text', 'SELECT 23 AS id |> SELECT id', 23],
+  ] as const) {
+    await writeFile(join(project, file), query, {mode: 0o600, flag: 'wx'});
+    const run = observedResultCommand(['run', file, '--format', format, '--json']);
+    const state = JSON.parse(run.stdout);
+    assert.equal(state.status, 'succeeded');
+    assert.deepEqual(Object.keys(state.result_availability), ['main']);
+    await unlink(join(project, file));
+
+    const saved = observedResultCommand(['result', state.run_id, '--result', 'main', '--format', 'jsonl']);
+    assert.notEqual(saved.pid, run.pid);
+    assert.deepEqual([saved.submissions, saved.compilation], [0, 0]);
+    assert.deepEqual(JSON.parse(saved.stdout), {id});
+    const missing = runNative(['result', state.run_id, '--result', 'answer', '--format', 'jsonl']);
+    assert.equal(missing.status, 1, missing.stderr);
+    assert.equal(missing.stdout, '');
+    assert.match(missing.stderr, /LocalResultNotDeclared/u);
+  }
+});
+
 for (const [operation, query, id] of [
   ['sql', 'SELECT 19 AS id', 19],
   ['aql', 'SELECT 23 AS id |> SELECT id', 23],
