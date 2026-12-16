@@ -130,7 +130,16 @@ async fn execute_native_local(
     }
     return execute_native_local_product(matches, operation)
   }
+  // Structural and saved explanations use the admitted installation's
+  // original Read. The standalone environment view has no Run or Source.
   if operation == "check" ||
+    (
+      operation == "explain" &&
+      (
+        optional(child, "run") is Some(_) ||
+        native_static_explanation_selected(child)
+      )
+    ) ||
     operation == "adopt" ||
     operation == "connect" ||
     operation == "upgrade-policy" ||
@@ -159,9 +168,6 @@ async fn execute_native_local(
   }
   if operation != "check" && operation != "explain" {
     stop("LocalOperationUnavailable")
-  }
-  if operation == "explain" && native_static_explanation_selected(child) {
-    stop("LocalStaticExplanationRequiresInstalledHost")
   }
   let root = required(matches, "config-root")
   let input_root = local_document_root(matches, root)
