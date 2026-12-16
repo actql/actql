@@ -1,7 +1,9 @@
 ///|
 // The existing fixed Source-free provider selection and compiler manifests.
 // These immutable contracts select no Resource/current/permission or callback.
-let native_request_provider_factory = @local_host.native_local_request_provider_factory()
+let native_request_provider_factory : (@execution.ExecutionCapacity) -> Array[
+  @local_compute.ManagedProvider,
+] = @local_host.native_local_request_provider_factory()
 
 ///|
 let native_request_manifests : @run_host.ClientCompilationManifests = @local_host.native_local_request_compilation_manifests()
