@@ -930,6 +930,8 @@ pub fn read_captured_task_boundary(CapturedDAG, CapturedTaskBoundaryHooks, Captu
 
 pub fn read_captured_task_continuation(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32, visitor_backing? : Int64) -> Result[CapturedTaskContinuation, CapturedTaskContinuationIssue]
 
+pub fn record_captured_strategy_selection(CapturedDAG, Int32, StrategyRevision) -> Result[Unit, RunIssue]
+
 pub fn record_host_cleanup_closes_awaited(HostCleanupProgress) -> Bool
 
 pub fn record_host_cleanup_retry(HostCleanupProgress) -> Bool

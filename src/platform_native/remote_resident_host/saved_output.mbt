@@ -131,7 +131,9 @@ pub fn prepare_resident_saved_output(
   let definitions : Array[String] = []
   for index, producer in result_tasks {
     if producer == task {
-      guard @publication.checked_publication_inventory_definition_cid(inventory, index)
+      guard @publication.checked_publication_inventory_definition_cid(
+          inventory, index,
+        )
         is Ok(result_definition) else {
         return Err(Refused(@resident.UnsupportedTask))
       }

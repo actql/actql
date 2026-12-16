@@ -244,7 +244,7 @@ fn local_execute_original_publish_resident_source(
   operation
   .enter_business_from_original_read()
   .unwrap_or_else(() => stop("LocalBusinessScopeUnavailable"))
-  let work = match entry.open(attempt, local_utc_now) {
+  let work = match entry.open(attempt, local_utc_now, store) {
     Ok(work) => {
       business.resident_work = Some(work)
       work

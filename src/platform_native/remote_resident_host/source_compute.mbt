@@ -439,6 +439,16 @@ fn open_resident_source_compute_owned(
 }
 
 ///|
+/// Let the Local Run owner attach its existing execution decision recorder
+/// to the captured graph. This does not create or activate a task.
+pub fn ResidentSourceCompute::install_execution_recorder(
+  self : Self,
+  install : (@strategy.CapturedDAG) -> Bool,
+) -> Bool {
+  !self.stopping && install(self.run)
+}
+
+///|
 /// The existing graph chooses readiness and input correspondence. The remote
 /// caller must separately admit the exact task's dispatch before this call.
 pub fn ResidentSourceCompute::execute_task(

@@ -109,6 +109,7 @@ pub fn NativeLocalResidentSourceEntry::open(
   self : NativeLocalResidentSourceEntry,
   occurrence : String,
   now : () -> String,
+  decision_store : @publication_store.Store,
 ) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
   match self.original.require_execution_scope() {
     Err(issue) => return Err(OriginalOperation(issue))
@@ -180,9 +181,30 @@ pub fn NativeLocalResidentSourceEntry::open(
     inputs=self.inputs,
     authorize_source~,
     original_current=Some(current),
-  ).map(work => {
-    ..work,
-    original_entry: Some(self),
-    local_normalization: Some((self.prepared, self.normalization)),
+  ).bind(work => {
+    let installed = work.owner.install_execution_recorder(run => {
+      self.original.install_execution_decision_recorder(
+        run,
+        self.definition,
+        decision_store,
+        source=all_sources,
+      )
+    })
+    if !installed {
+      return Err(
+        Open(
+          @resident.Unavailable,
+          @remote_output.prepare_native_remote_standard_input_failure(
+            "source-compute-preparation",
+            () => work.close(),
+          ).unwrap(),
+        ),
+      )
+    }
+    Ok({
+      ..work,
+      original_entry: Some(self),
+      local_normalization: Some((self.prepared, self.normalization)),
+    })
   })
 }

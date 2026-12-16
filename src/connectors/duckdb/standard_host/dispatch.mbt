@@ -494,6 +494,18 @@ pub fn dispatch_task(dispatch : TaskDispatch) -> Int32 {
 }
 
 ///|
+/// Report the same revision and task used by the installed dispatch.
+pub fn record_dispatch_selection(
+  dispatch : TaskDispatch,
+) -> Result[Unit, DispatchIssue] {
+  @strategy.record_captured_strategy_selection(
+    dispatch.owner.run,
+    dispatch_task(dispatch),
+    @host_driver.prepared_task_revision(dispatch.prepared),
+  ).map_err(issue => Run(issue))
+}
+
+///|
 /// Exact selected registration for transport dispatch, not a backend category.
 pub fn dispatch_registration(
   dispatch : TaskDispatch,
