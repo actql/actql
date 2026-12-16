@@ -28,6 +28,7 @@ type PublishedContract = {kind: string; cid: string; body: JsonObject};
 type Environment = JsonObject & {evidence_bundle_cid: string; contract_registry: PublishedContract[];
   connector_catalogs: {connector_id: string; contracts: PublishedContract[]}[];
   connector_capabilities: (JsonObject & {source_ref: string; capability_contract_cids: string[]})[];
+  source_views: (JsonObject & {connector_id: string; contract_cid: string})[];
   schema_snapshots: {source_data_policy_cid: string}[]};
 type Expected = {rows: JsonObject[]; columns: string[]; schema: JsonObject; resultName: string;
   fixtureRows: {id: number; amount: number | null}[]};
@@ -53,7 +54,8 @@ type Delivery = History & {ref: JsonObject; attempt: WireDeliveryAttempt; record
 type Cancellation = {kind: string; history: string; ref: JsonObject; cancelRef: JsonObject; action: string;
   recordedControlRevision: number};
 type ReadGrantUsage = {use_count: number; max_uses: number; delivery_attempt_cids: string[]};
-type RetainedBinding = {version: string; result_fields: string[]; row_count: number; result_schema_cid: string};
+type RetainedBinding = {version: string; result_fields: string[]; row_count: number; result_schema_cid: string;
+  run_definition_cid: string; material_generation_cid: string};
 type AcceptanceRecord = {sourceSha: string; artifact: Awaited<ReturnType<typeof admitNativeArtifact>>;
   artifactManifestSha256: string; inputs: Awaited<ReturnType<typeof inspectNativeLocalSourceFixture>>['inputs'];
   commands: Invocation[]; checks: string[]; acceptance: boolean; scope: string;
@@ -100,7 +102,8 @@ export async function inspectNativeLocalSourceFixture(multipleResults = false) {
   assert.deepEqual(read.data_policy_cids, [policy.cid]);
   assert.equal(JSON.parse(run.retention_policy_wire).effective_data_policy_cid, policy.cid);
   const catalog = environment.connector_catalogs.find(value => value.connector_id === 'crm/main');
-  assert(catalog?.contracts.some(value => value.cid === policy.cid && canonical(value) === canonical(policy)),
+  assert(catalog);
+  assert(catalog.contracts.some(value => value.cid === policy.cid && canonical(value) === canonical(policy)),
     'The checked Source catalog retains the same Policy original');
   assert.equal(environment.schema_snapshots[0].source_data_policy_cid, policy.cid);
   assert.deepEqual(expected.rows, [{id: 3}]);
@@ -119,7 +122,26 @@ export async function inspectNativeLocalSourceFixture(multipleResults = false) {
   assert.equal(read.max_uses, 1);
   assert.equal(source.ledger.retained_bytes, 536870912);
   assert.equal(source.ledger.execution_bytes, 536870912);
+  let readPolicyCid = policy.cid;
+  if (multipleResults) {
+    const policyName = 'source-join-policy.json';
+    const policyBytes = await readFile(join(fixtures, policyName));
+    const effective = JSON.parse(policyBytes.toString('utf8'));
+    const view = environment.source_views.find(view => view.connector_id === catalog.connector_id);
+    assert(view);
+    const response = nativeFixtureContractCid({classification: 'unknown', minimum_classification: null,
+      source_data_policy_cid: policy.cid, source_ref: source.source_ref, source_view_contract_cid: view.contract_cid,
+      version: 'actql-source-response-policy/0.1'});
+    // The two captures have the same response policy. The checked JOIN
+    // publishes its derived policy with unknown provenance.
+    assert.deepEqual(effective, {classification: 'unknown', source_data_policy_cids: [policy.cid],
+      source_response_policy_cids: [response], unknown_provenance: true, version: 'actql-effective-data-policy/0.1'});
+    readPolicyCid = nativeFixtureContractCid(effective);
+    names.push(policyName);
+    bytes.push(policyBytes);
+  }
   return {expected, expectedResults, programName, environment, sourceOriginal, runOriginal, readOriginal,
+    readPolicyCid,
     inputs: names.map((name, index) => ({name, bytes: bytes[index].length, sha256: hash(bytes[index])}))};
 }
 
@@ -215,6 +237,20 @@ function inspectCommittedSourceRun(path: string) {
   } finally { database.close(); }
 }
 
+function assertColdResultStagingRetired(before: Snapshot, after: Snapshot,
+  bindings: readonly RetainedBinding[], runDefinitionCid: string, resultCount: number) {
+  const bindingsForRun = bindings.filter(binding => binding.version === 'actql-durable-result-binding/0.1' &&
+    binding.run_definition_cid === runDefinitionCid);
+  assert.equal(bindingsForRun.length, resultCount);
+  const staged = before.records.filter(row => row.namespace === 'publication_result_staging');
+  const committed = bindingsForRun.map(binding => binding.material_generation_cid).sort();
+  assert.deepEqual(staged.map(row => row.record_key).sort(), committed);
+  assert(staged.every(row => row.revision === 1), 'Only the committed Result generations await acknowledgement');
+  assertNativeLocalJournalUnchanged({...before,
+    records: before.records.filter(row => row.namespace !== 'publication_result_staging'),
+  }, after, 'Cold startup retires only the committed staging rows and preserves payloads and reservations');
+}
+
 export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
   duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary, multipleResults = false}: ArtifactInputs) {
   assert.equal(process.env.ACTQL_TEST_PRESERVE_SCRATCH, '1',
@@ -285,6 +321,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     const readInstallation = structuredClone(selected.readOriginal);
     const installation = structuredClone(selected.sourceOriginal);
     readInstallation.native.result_read.result_names = resultNames;
+    readInstallation.native.result_read.data_policy_cids = [selected.readPolicyCid];
     const finite = multipleResults
       ? await writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root, managed, run: runInstallation,
         read: readInstallation, source: installation, configured: selected.environment})
@@ -368,9 +405,18 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     assert.equal(original.history, 'retained');
     await writeFile(join(root, 'original-run.json'), JSON.stringify(original.ref));
     checks.push('Original Submission recovers the published Run after exited producer and discarded reply');
-    const beforeReads = snapshot();
-    const neverOpened = success<History>(invoke(lookupArgs('first-read')));
+    let beforeReads = snapshot();
+    const firstLookup = lookupArgs('first-read');
+    const neverOpened = success<History>(invoke(firstLookup));
     assert.equal(neverOpened.history, 'unresolved');
+    if (multipleResults) {
+      const afterRecovery = snapshot();
+      assertColdResultStagingRetired(beforeReads, afterRecovery,
+        inspectResultMetadata(hostJournal).contracts, original.runDefinitionCid, resultNames.length);
+      beforeReads = afterRecovery;
+      assert.deepEqual(success<History>(invoke(firstLookup)), neverOpened);
+      checks.push('Cold startup retires only the committed staging rows; a subsequent lookup leaves the Journal unchanged');
+    }
     assertNativeLocalJournalUnchanged(beforeReads, snapshot(), 'Metadata lookup must not issue grants or reserve/open payloads');
     const delivered: Delivery[] = [];
     const readCases = [
@@ -432,18 +478,21 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     checks.push('No original Program/Source available during lookup/read; original Run control unchanged');
     const short = invoke(readArgs('bounded-interruption', '1'));
     assert.equal(short.status, 1, short.stderr);
-    assert.match(short.stderr, /LocalReadInterrupted/u);
-    assert.equal(short.stdout, '{', 'Only the one-byte prefix may reach stdout');
+    // Ordinary run uses the saved Result reader. Its preparation rejects a
+    // frame that cannot fit, before the first byte reaches stdout.
+    const shortOutput = multipleResults ? '' : '{';
+    assert.match(short.stderr, multipleResults ? /LocalReadPreparationRefused cause=Delivery/u : /LocalReadInterrupted/u);
+    assert.equal(short.stdout, shortOutput);
     const interrupted = success<Delivery>(invoke(lookupArgs('bounded-interruption')));
     assert.equal(interrupted.history, 'retained');
     assert.equal(interrupted.record.state, 'failed');
-    assert.equal(interrupted.record.confirmed_byte_count, 1);
+    assert.equal(interrupted.record.confirmed_byte_count, Buffer.byteLength(shortOutput));
     assert.equal(interrupted.hostReleaseReceipt, null, 'An interrupted read is not a completed delivery');
     const afterReads = snapshot();
     refused(invoke(readArgs('bounded-interruption', '1')), /LocalReadAttemptAlreadyStarted/u);
     assertNativeLocalJournalUnchanged(afterReads, snapshot(), 'Interruption cannot reopen the original attempt');
     assert.equal(lookup().controlRevision, original.controlRevision);
-    checks.push('Explicit one-byte sink cap retains a prefix without a completion receipt or internal replacement attempt');
+    checks.push('The one-byte sink cap records failed delivery without a completion receipt or replacement attempt');
     await writeFile(join(root, 'foreign-run.json'), JSON.stringify({...original.ref, namespaceId: 'another-run'}));
     const foreign = [...readArgs('foreign')]; foreign[foreign.indexOf('original-run.json')] = 'foreign-run.json';
     refused(invoke(foreign), /LocalOriginalRunReferenceMismatch/u);
@@ -474,20 +523,26 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     const heldResults = `${resultDirectory}.held-original`;
     await rename(resultDirectory, heldResults);
     try {
-      assert.deepEqual(success(invoke(cancelLookupArgs)), cancelExpected);
-      await assert.rejects(stat(resultDirectory), {code: 'ENOENT'}, 'Original cancellation lookup must not open Result storage');
+      if (multipleResults) {
+        refused(invoke(cancelLookupArgs), /adoption-open:adoption-capture:AdoptionOriginal:CustodyLost/u);
+      } else {
+        assert.deepEqual(success(invoke(cancelLookupArgs)), cancelExpected);
+      }
+      await assert.rejects(stat(resultDirectory), {code: 'ENOENT'}, 'Cancellation lookup cannot create a replacement Store');
     } finally {
       await rename(heldResults, resultDirectory);
     }
+    if (multipleResults) assert.deepEqual(success(invoke(cancelLookupArgs)), cancelExpected);
     assertNativeLocalJournalUnchanged(afterCancel, snapshot(), 'Metadata-only cancellation lookup cannot replace original Store custody');
     record.terminalCancellation = cancelExpected;
     record.afterCancellation = afterCancel;
-    checks.push('Discarded late cancellation reply is recovered from the same operation after exited processes, without Store open or terminal/release fabrication');
+    checks.push('Discarded late cancellation reply is recovered from the same operation without replacing Store custody or fabricating terminal evidence');
     // Changing the originally adopted file is not a current Policy update.
     const changed = structuredClone(readInstallation);
     changed.native.result_read.max_bytes = 32768;
     await writeFile(join(root, 'read-installation.json'), JSON.stringify(changed));
-    refused(invoke(readArgs('replacement-read')), /LocalConfigurationChanged/u);
+    refused(invoke(readArgs('replacement-read')), multipleResults
+      ? /adoption-open:adoption-capture:AdoptionOriginal:SourceChanged/u : /LocalConfigurationChanged/u);
     assertNativeLocalJournalUnchanged(afterCancel, snapshot(), 'Replacing the selected original cannot refresh adoption or grant');
     checks.push('Changed adopted read original refused without refreshing custody');
     record.beforeReads = beforeReads; record.afterReads = afterReads; record.delivered = delivered;
