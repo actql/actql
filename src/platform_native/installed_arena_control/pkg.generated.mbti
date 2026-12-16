@@ -485,6 +485,7 @@ pub(all) enum InstalledArenaOperation {
 } derive(Eq)
 
 type InstalledArenaOriginalRead
+pub fn InstalledArenaOriginalRead::physical_control_scope_clear(Self) -> Bool
 pub fn InstalledArenaOriginalRead::physical_copy_buffer_extent(Self, Int64) -> Int64?
 
 pub(all) enum InstalledArenaOriginalReadAcquisition {

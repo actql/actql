@@ -10,6 +10,8 @@ import {
 // Values
 pub fn command_backing_control_necessary_bytes(Int64, physical_port? : CommandBackingPort) -> Int64?
 
+pub fn command_backing_control_scope_clear(physical_port? : CommandBackingPort) -> Bool
+
 pub fn execution_domain_necessary_bytes(Int64, Int64, physical_port? : CommandBackingPort) -> Int64
 
 pub fn has_managed_allocator_placement() -> Bool

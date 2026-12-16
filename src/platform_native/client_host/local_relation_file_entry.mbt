@@ -498,7 +498,7 @@ pub fn NativeClientRelationFileWorkEntry::close_after_original_return(
   if self.closed {
     return true
   }
-  if store_operation_control_clear_ffi() != 1 ||
+  if !self.original.read.physical_control_scope_clear() ||
     !self.retire_operation_projection() {
     return false
   }

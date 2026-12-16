@@ -9,6 +9,17 @@ fn select_command_backing_port(
 }
 
 ///|
+/// Observe the selected provider's physical scope on this thread.
+pub fn command_backing_control_scope_clear(
+  physical_port? : CommandBackingPort,
+) -> Bool {
+  guard select_command_backing_port(physical_port) is Some(port) else {
+    return false
+  }
+  command_backing_control_scope_clear_ffi(port) == 1
+}
+
+///|
 /// Read-only selected provider layout; neither backing nor shared capacity.
 pub fn command_backing_control_necessary_bytes(
   bytes : Int64,
@@ -121,7 +132,7 @@ struct NativeHostBootstrap[T] {
 pub fn[T] NativeHostBootstrap::physical_control_scope_clear(
   self : NativeHostBootstrap[T],
 ) -> Bool {
-  command_backing_control_scope_clear_ffi(self.supplier.physical_port) == 1
+  command_backing_control_scope_clear(physical_port=self.supplier.physical_port)
 }
 
 ///|

@@ -103,9 +103,6 @@ extern "C" fn prepare_store_operation_ffi(
 ) -> @sqlite.NativeStoreOperationOriginal = "actql_native_sqlite_prepare_store_operation_with_publication_construction"
 
 ///|
-extern "C" fn store_operation_control_clear_ffi() -> Int32 = "actql_bootstrap_control_scope_clear"
-
-///|
 /// Construct routing custody only in the original outer control scope. The
 /// receiver and bridge outlive individual Read/business entries, so neither
 /// may be allocated in one of those child scopes. Activation separately checks
@@ -148,7 +145,11 @@ fn prepare_native_local_store_operation_for_domain(
   runtime : NativeLocalPackagedRuntime,
   library : @sqlite.Library,
 ) -> Result[NativeLocalStoreOperation, NativeLocalStoreOperationIssue] {
-  if store_operation_control_clear_ffi() != 1 {
+  let control_clear = match capture.original_resources {
+    Some(original) => original.read.physical_control_scope_clear()
+    None => @bootstrap.command_backing_control_scope_clear()
+  }
+  if !control_clear {
     return Err(StoreOperationUnavailable)
   }
   let receiver = {
@@ -609,7 +610,7 @@ fn NativeLocalStoreOperationReceiver::activate_original(
     @arena.ReadEntered => self.capture.check_current_in_original_read()
     @arena.ReadUnentered => {
       if original.active_phase is Some(_) ||
-        store_operation_control_clear_ffi() != 1 {
+        !original.read.physical_control_scope_clear() {
         return Err(StoreOperationUnavailable)
       }
       self.capture.check_current_between_original_phases()
@@ -709,7 +710,7 @@ fn NativeLocalStoreOperationReceiver::begin_original(
       } else {
         self.origin = Some(StoreFromIdle)
       }
-      if store_operation_control_clear_ffi() != 1 {
+      if !original.read.physical_control_scope_clear() {
         return Err(StoreOperationUnavailable)
       }
       match self.capture.check_current_between_original_phases() {
@@ -785,7 +786,7 @@ fn NativeLocalStoreOperationReceiver::begin_cleanup(
     Err(issue) => return Err(StoreOperationCapture(issue))
     Ok(_) => ()
   }
-  if store_operation_control_clear_ffi() != 1 {
+  if !original.read.physical_control_scope_clear() {
     return Err(StoreOperationUnavailable)
   }
   self.cleanup = true

@@ -292,6 +292,14 @@ pub fn InstalledArenaOriginalRead::physical_copy_buffer_extent(
 }
 
 ///|
+/// Observe the backing provider's control scope before allocating routing metadata.
+pub fn InstalledArenaOriginalRead::physical_control_scope_clear(
+  self : InstalledArenaOriginalRead,
+) -> Bool {
+  self.domain.backing.physical_control_scope_clear()
+}
+
+///|
 /// Fund the next original constructor peak, then obtain actual backing on its
 /// SAME Native domain. Repeated phases take a maximum over the original base;
 /// they do not accumulate temporary peaks or refund an earlier reservation.
