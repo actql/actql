@@ -461,23 +461,10 @@ fn LocalCommandPreparationOriginal::prepare_sdk_product_journal(
   roles : @run_host.ClientLocalProductSDKSettings,
   initialize : Bool,
 ) -> Unit raise ClientStop {
-  let (account_id, _) = @run_host.client_local_product_default_control()
   ignore(
     command_preparation_result(
       self.prepare_adoption(
-        {
-          parent_path: parent,
-          state_name: @run_host.client_local_journal_state_directory(),
-          source_path,
-          source_name: roles.account,
-          account_id,
-          configuration_files: roles.file_names(),
-          managed_root_path: Some(
-            parent +
-            "/" +
-            @run_host.client_local_publication_results_directory(),
-          ),
-        },
+        @local_host.native_local_sdk_adoption_input(parent, source_path, roles),
         initialize,
         retained_sdk_read=!initialize,
         initialization=@local_host.SharedGenesis,

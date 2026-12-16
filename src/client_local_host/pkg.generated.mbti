@@ -845,6 +845,8 @@ pub fn installed_local_file_store_observed_recovery_capacities_fixed(Int32, Int3
 
 pub fn installed_local_file_store_recipe_capacities(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int32, Int32, Int32, Int32, Int32, control_wire_bytes? : Int32?, control_response_bytes? : Int32?) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
+pub fn installed_local_result_read_limits(ClientLocalResourcePolicy) -> @json.Json?
+
 pub fn installed_managed_acquisition_result_publication(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Result[Bool, ClientInstalledManagedRunIssue]
 
 pub fn installed_managed_capture_duckdb_requirements_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Array[@query_planning.QueryRequirement]?

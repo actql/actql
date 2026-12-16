@@ -31,7 +31,11 @@ pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) ->
 
 pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
+pub fn client_installed_local_connect(InstalledLocalRuntime, String, Double) -> Result[String, InstalledLocalRuntimeIssue]
+
 pub fn client_open_installed_local_runtime(@installed_arena_control.InstalledArenaPinnedLocalReadProfile, InstalledLocalRuntimeSelection, @filesystem.LocalFilesystemPrimitives, @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
+
+pub fn client_open_installed_local_sdk(String, String, String, @filesystem.LocalFilesystemPrimitives, @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_values_host_admit_captured_result_snapshot(@run_publication.PublicationContract, @run_publication.PublicationContract, String, Array[String], Int32, Int32, Int32) -> Result[@run_publication.CapturedResultSnapshot, @run_publication.CapturedRunIssuanceIssue]
 
@@ -926,6 +930,7 @@ pub(all) enum InstalledLocalRuntimeIssue {
   Runtime(@client_host.NativeLocalPackagedRuntimeIssue)
   Crypto(@signature.NativeSignatureIssue)
   Adoption(@client_host.NativeLocalAdoptionIssue)
+  Journal(@client_host.NativeLocalAdoptionCaptureIssue)
 }
 
 pub(all) struct InstalledLocalRuntimeSelection {

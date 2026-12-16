@@ -129,6 +129,15 @@ extern "js" fn NodeFileStat::fields(self : Self) -> FixedArray[String] =
 extern "js" fn effective_user() -> UInt32 = "() => process.geteuid()"
 
 ///|
+extern "js" fn read_effective_account(destination : Bytes) -> Int32 =
+  #| destination => {
+  #|   const name = process.getBuiltinModule('node:os').userInfo({encoding: 'buffer'}).username;
+  #|   if (name.length === 0 || name.length > destination.length) return 0;
+  #|   destination.set(name);
+  #|   return name.length;
+  #| }
+
+///|
 fn local_file_time(nanoseconds : Int64) -> @physical.PhysicalTime {
   let billion = 1000000000L
   let seconds = nanoseconds / billion
@@ -257,5 +266,8 @@ pub fn node_local_filesystem() -> @filesystem.LocalFilesystemPrimitives {
       }
     },
     effective_user: effective_user(),
+    read_effective_account: destination => {
+      observe_local_io(() => read_effective_account(destination)).unwrap_or(0)
+    },
   }
 }

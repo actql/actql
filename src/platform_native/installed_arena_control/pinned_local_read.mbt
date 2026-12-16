@@ -1,4 +1,13 @@
 ///|
+/// One shared-capacity attempt and one provisioning attempt per original
+/// child, in addition to each child's own budget.
+pub fn installed_local_host_read_attempts() -> (Int32, Int32, Int32) {
+  let read = 64
+  let journal = 32
+  (1 + 1 + read + 1 + journal, read, journal)
+}
+
+///|
 pub(all) struct InstalledArenaPinnedLocalReadProfile {
   host_bytes : Int64
   host_limits : @resources.LedgerLimits

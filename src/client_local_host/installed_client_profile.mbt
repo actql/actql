@@ -25,3 +25,29 @@ pub fn installed_client_profile(
   }
   Json::object(profile)
 }
+
+///|
+/// The installed SDK read profile projects the same materialization allowance
+/// used for Local computation. It does not grant a separate allocation.
+pub fn installed_local_result_read_limits(
+  policy : ClientLocalResourcePolicy,
+) -> Json? {
+  guard client_local_preparation_initial_limits(policy) is Some(limits) &&
+    client_local_materialized_row_ceiling(policy) is Some(rows) &&
+    rows > 0 else {
+    return None
+  }
+  let wire_bytes = Int64::min(2147483646L, limits.transfer_bytes)
+  let retained = limits.retained_bytes
+  Some({
+    "maxReadWireBytes": Json::number(wire_bytes.to_double()),
+    "maxRowWireBytes": Json::number(wire_bytes.to_double()),
+    "maxRowRetainedValueBytes": Json::number(retained.to_double()),
+    "maxRetainedValueBytes": Json::number(retained.to_double()),
+    "maxRows": Json::number(rows.to_double()),
+    "maxBatchRows": Json::number(1000.0),
+    "maxBatchRetainedValueBytes": Json::number(
+      Int64::min(10485760L, retained).to_double(),
+    ),
+  })
+}

@@ -87,6 +87,7 @@ fn local_command_installed_profile(
   let recipe = initial_crypto_hex_recipe(manifest) catch {
     ClientStop(_) => stop("PackagedLocalRuntimeInvalid")
   }
+  let (host_attempts, read_attempts, journal_attempts) = @initial_arena.installed_local_host_read_attempts()
   {
     source,
     recipe,
@@ -94,9 +95,7 @@ fn local_command_installed_profile(
     control_bytes: control,
     host_limits: {
       planning_work: 1024,
-      // One shared-capacity attempt and one provisioning attempt for EACH
-      // unchanged child attempt declaration. No child return refills them.
-      attempts: 1 + 1 + 64 + 1 + 32,
+      attempts: host_attempts,
       holdings: 64,
       transfer_bytes: 16L * mib,
       retained_bytes: 0L,
@@ -105,7 +104,7 @@ fn local_command_installed_profile(
     read_domain_bytes: read_domain,
     read_domain_limits: {
       planning_work: 512,
-      attempts: 64,
+      attempts: read_attempts,
       holdings: 32,
       transfer_bytes: 8L * mib,
       retained_bytes: declared_read_retained,
@@ -114,7 +113,7 @@ fn local_command_installed_profile(
     sqlite_domain_bytes: sqlite_domain,
     sqlite_domain_limits: {
       planning_work: 256,
-      attempts: 32,
+      attempts: journal_attempts,
       holdings: 16,
       transfer_bytes: 8L * mib,
       retained_bytes: 0L,

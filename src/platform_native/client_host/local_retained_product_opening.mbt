@@ -28,6 +28,7 @@ struct NativeLocalRetainedProductOpening {
   mut db : @sqlite.Database?
   mut db_failure : @sqlite.NativeSqliteOpenFailure?
   mut settings : (Bytes, @host.ClientLocalRetainedProductSettings)?
+  mut sdk_adoption_started : Bool
 }
 
 ///|
@@ -59,6 +60,7 @@ pub fn prepare_native_local_retained_product_opening(
     db: None,
     db_failure: None,
     settings: None,
+    sdk_adoption_started: false,
   }
 }
 
@@ -343,11 +345,93 @@ pub fn NativeLocalRetainedProductOpening::metadata_retained(
 }
 
 ///|
+/// Transfer the already opened Journal and verified Root to the ordinary SDK
+/// adoption. This remains under the existing crossed Read/SQL owner.
+pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
+  self : Self,
+  read_effective_account : (Bytes) -> Int32,
+  retain : (NativeLocalAdoptionCapture) -> Unit,
+) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
+  guard !self.sdk_adoption_started &&
+    self.settings is Some((_, @host.SdkProduct | @host.SdkEffectProduct(_))) else {
+    return Err(AdoptionOriginal(UninstalledBootstrapProfile))
+  }
+  self.sdk_adoption_started = true
+  let roles = @host.client_local_product_sdk_settings()
+  let parent = self.parent_path
+  let resources = self.resources
+  let prepared = resources.stage(@arena.HostRead, () => {
+    let construction = Some(value => {
+      resources.prepare_account_construction(value)
+    })
+    let adoption = match
+      prepare_native_local_existing_adoption_capture_in_current_read_context(
+        native_local_sdk_adoption_input(parent, parent + "/source", roles),
+        self.crypto,
+        self.diagnostic_ceiling,
+        root_opener?=self.root_opener,
+        construction~,
+      ) {
+      Ok(adoption) => adoption
+      Err(issue) => return Err(issue)
+    }
+    retain(adoption)
+    if adoption
+      .open(
+        construction~,
+        canonical_journal=true,
+        journal_open=Some(self.journal_open),
+        retained_sdk_read=true,
+        read_effective_account~,
+        retained_product=Some(self),
+        initialization=SharedGenesis,
+      )
+      .issue()
+      is Some(issue) {
+      return match issue {
+        AdoptionOriginal(issue) => Err(issue)
+        _ => Ok(Err(issue))
+      }
+    }
+    Ok(
+      adoption.capture_journal_with_original_resources(
+        resources.host,
+        resources.pair,
+        resources.read,
+        roles.journal_ttl_ms,
+        roles.journal_record_limit,
+        roles.journal_snapshot_bytes,
+        metadata_retained=resources.metadata_retained,
+      ),
+    )
+  })
+  match prepared {
+    Ok(Ok(journal)) =>
+      match journal.open().issue() {
+        Some(issue) => Err(AdoptionJournal(issue))
+        None => Ok(journal)
+      }
+    Ok(Err(issue)) => Err(issue)
+    Err(issue) => Err(AdoptionOriginal(issue))
+  }
+}
+
+///|
 pub fn NativeLocalRetainedProductOpening::close(
   self : NativeLocalRetainedProductOpening,
+  sdk_adoption? : NativeLocalAdoptionCapture,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.resources
   .finish_pending_leave()
+  .bind(_ => {
+    guard sdk_adoption is Some(adoption) else { return Ok(()) }
+    match adoption.close().issue() {
+      None => Ok(())
+      Some(AdoptionOriginal(issue) | AdoptionJournal(JournalAdoption(issue))) =>
+        Err(issue)
+      Some(_) => Err(OriginalResourceScopePending)
+    }
+  })
   .bind(_ => {
     if self.db is None && self.db_failure is None {
       return Ok(())

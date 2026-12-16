@@ -12,6 +12,27 @@ pub(all) struct NativeLocalExistingAdoptionInput {
 }
 
 ///|
+/// Select the same SDK configuration roles for the CLI and in-process Host.
+pub fn native_local_sdk_adoption_input(
+  parent : String,
+  source : String,
+  roles : @host.ClientLocalProductSDKSettings,
+) -> NativeLocalExistingAdoptionInput {
+  let (account_id, _) = @host.client_local_product_default_control()
+  {
+    parent_path: parent,
+    state_name: @host.client_local_journal_state_directory(),
+    source_path: source,
+    source_name: roles.account,
+    account_id,
+    configuration_files: roles.file_names(),
+    managed_root_path: Some(
+      parent + "/" + @host.client_local_publication_results_directory(),
+    ),
+  }
+}
+
+///|
 /// The optional Model selection comes from the same protected operator file.
 /// Its dependent configuration names are resolved on the same source Root.
 pub(all) struct NativeLocalModelConfigurationSelection {

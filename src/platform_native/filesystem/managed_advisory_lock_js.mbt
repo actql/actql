@@ -1,10 +1,4 @@
 ///|
-pub(all) enum LocalAdvisoryLockOpening {
-  Locked(Int32)
-  Refused(NativeFilesystemIssue, Int32?)
-}
-
-///|
 /// The held descriptor is independent of the originating Root. Dropping that
 /// Root after a Store entrance must leave its Lock live.
 struct Lock {
@@ -58,13 +52,8 @@ pub fn Root::lock_original_directory(
   }
   self.directory_lock_attempted = true
   match (self.primitives.open_advisory_lock)(self.path, true, shared) {
-    Refused(issue, descriptor) => {
-      // A refused Linux acquisition can still own an opened descriptor.
-      // The original Root's close handles it, as for a failed Native flock.
-      self.directory_lock = descriptor.map(fd => self.owned_advisory_lock(fd))
-      return Err(issue)
-    }
-    Locked(descriptor) => {
+    Err(issue) => Err(issue)
+    Ok(descriptor) => {
       self.directory_lock = Some(self.owned_advisory_lock(descriptor))
       match (self.primitives.descriptor_info)(descriptor) {
         Ok(info) if local_mode_is(info, 0o040000U) &&
@@ -101,14 +90,8 @@ pub fn Root::acquire_lock_with_custody(
     Err(issue) => return Err(managed_lock_open_failure(issue, None))
   }
   match (self.primitives.open_advisory_lock)(path, false, false) {
-    Refused(issue, descriptor) =>
-      Err(
-        managed_lock_open_failure(
-          issue,
-          descriptor.map(fd => self.owned_advisory_lock(fd)),
-        ),
-      )
-    Locked(descriptor) => {
+    Err(issue) => Err(managed_lock_open_failure(issue, None))
+    Ok(descriptor) => {
       let lock = self.owned_advisory_lock(descriptor)
       let checked = (self.primitives.descriptor_info)(descriptor).bind(opened => {
         (self.primitives.name_info)(path).bind(named => {

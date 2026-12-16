@@ -99,6 +99,8 @@ pub fn installed_arena_capacity_scalar(InstalledArenaHost, Int32) -> Int64
 
 pub fn installed_arena_worker_selection_reply(InstalledArenaHost) -> InstalledArenaWorkerSelectionReply
 
+pub fn installed_local_host_read_attempts() -> (Int32, Int32, Int32)
+
 pub fn installed_worker_selection_data(InstalledArenaWorkerSelection) -> Result[(String, Bytes, Int64), @host_bootstrap.NativeBootstrapIssue]
 
 pub fn leave_installed_arena_backing_scope_reply(InstalledArenaHost, InstalledArenaBackingBorrow) -> InstalledArenaBackingReply
