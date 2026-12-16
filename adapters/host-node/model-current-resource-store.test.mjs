@@ -13,7 +13,8 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
 import {prepareCombinedWorkspacePublication} from './fixtures/workspace-combined-content-store.fixture.mjs';
-import {selectOriginalInferResourceCodecAcquisition, selectOriginalInferStoreBootstrapAcquisition}
+import {selectOriginalInferMetadataAcquisition, selectOriginalInferResourceCodecAcquisition,
+  selectOriginalInferStoreBootstrapAcquisition}
   from './infer-operation.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
@@ -135,6 +136,68 @@ test('original Model origin and Resource comparison use the selected document an
   assert.throws(() => selectOriginalInferResourceCodecAcquisition(acquisition, originalOwner, definitionCid),
     {code: 'InferOriginalMetadataAcquisitionUnavailable'});
   assert.equal(f.sends(), 0);
+});
+
+test('combined Model Store checks the exact Store role before opening retained evidence', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-model-store-original-role-'));
+  const {journal, openPublisher} = prepareCombinedWorkspacePublication({directory, capacityBytes: 65536,
+    maxObjectBytes: 16384, maxObjects: 8, maxContractNodes: 4096, maxContractDepth: 64});
+  t.after(async () => {
+    assert.equal((await journal.close()).pending, false);
+    await rm(directory, {recursive: true});
+  });
+  const publisher = await openPublisher();
+  const bounds = {maxWireBytes: 4096, maxDirectoryEntries: 8};
+  const metadataAcquisition = {metadata: {maxWireBytes: 1024, maxLedgerEntries: 8},
+    directory: {maxWireBytes: 1024, maxDirectoryEntries: 8}, retainedBytes: 7000n, workspaceBytes: 3000n};
+  const control = runtimeCore(moon).publicationControl;
+  const original = await currentResourceFixture(moon, control, 'store-original', {metadataAcquisition, storeBootstrap: bounds});
+  const metadataOnly = await currentResourceFixture(moon, control, 'metadata-only', {metadataAcquisition});
+  const originalHandle = original.operation.originalMetadataAcquisition(original.operation.parkOriginalResources());
+  const metadataHandle = metadataOnly.operation.originalMetadataAcquisition(metadataOnly.operation.parkOriginalResources());
+  assert.deepEqual(selectOriginalInferMetadataAcquisition(metadataHandle,
+    'model-metadata-only', metadataOnly.runDefinition.identity), metadataAcquisition);
+
+  const filename = join(directory, 'checkpoints', 'private-evidence.key');
+  const pending = join(directory, 'checkpoints', 'private-store', 'pending');
+  await mkdir(pending, {recursive: true, mode: 0o700});
+  const open = fs.promises.open;
+  const opendir = fs.opendirSync;
+  let keys = 0, directories = 0, uses = 0;
+  const keyHook = t.mock.method(fs.promises, 'open', (path, ...args) => {
+    if (path === filename) keys++;
+    return open(path, ...args);
+  });
+  const directoryHook = t.mock.method(fs, 'opendirSync', (path, ...args) => {
+    if (path === pending) directories++;
+    return opendir(path, ...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    const loan = publisher.bindModelResourceCutEvidenceKey(undefined);
+    const borrow = (handle, owner, definition) => loan(bounds, () => {
+      assert.deepEqual(selectOriginalInferStoreBootstrapAcquisition(handle, owner, definition), bounds);
+    }, () => ++uses);
+    const owner = 'model-store-original', definition = original.runDefinition.identity;
+    for (const [handle, requestedOwner, requestedDefinition] of [
+      [undefined, owner, definition],
+      [{...originalHandle}, owner, definition],
+      [originalHandle, 'model-other', definition],
+      [originalHandle, owner, metadataOnly.runDefinition.identity],
+      [metadataHandle, 'model-metadata-only', metadataOnly.runDefinition.identity],
+    ]) {
+      await assert.rejects(borrow(handle, requestedOwner, requestedDefinition),
+        {code: 'InferOriginalMetadataAcquisitionUnavailable'});
+      assert.deepEqual({keys, directories, uses}, {keys: 0, directories: 0, uses: 0});
+    }
+    assert.equal(await borrow(originalHandle, owner, definition), 1);
+    assert.deepEqual({keys, directories, uses}, {keys: 1, directories: 1, uses: 1});
+    assert.equal(original.sends() + metadataOnly.sends(), 0);
+  } finally {
+    keyHook.mock.restore();
+    directoryHook.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
 
 test('combined Model Store respects the selected directory entry allowance', async t => {
