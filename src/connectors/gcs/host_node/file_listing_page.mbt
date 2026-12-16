@@ -174,7 +174,9 @@ fn admit_file_listing_page(
   max_items : Int32,
   normalize_timestamps : Bool,
 ) -> Result[FileListingPage, FileListingPageIssue] {
-  let text = @utf8.decode(bytes) catch { _ => return Err(Malformed) }
+  let text = @utf8.decode(bytes, ignore_bom=true) catch {
+    _ => return Err(Malformed)
+  }
   let parsed = match check_file_listing_port(() => decode_listing_json(text)) {
     Ok(value) => value
     Err(_) => return Err(Malformed)

@@ -128,6 +128,23 @@ test('GCS listing retains empty continuation pages, exact keys and string genera
   }
 });
 
+test('GCS listing charges the original UTF-8 mark before decoding its metadata', async () => {
+  const {options, state} = fixture([{kind: 'storage#objects', items: [metadata]}]);
+  const read = options.callResource;
+  const mark = Buffer.from([0xef, 0xbb, 0xbf]);
+  let original: Buffer | undefined;
+  options.callResource = async call => {
+    const response = await read(call);
+    original = Buffer.concat([mark, response.body]);
+    return {...response, body: original};
+  };
+  await runGcsFileListingFixture(options);
+  assert.equal(state.calls.length, 1);
+  assert.equal(state.charges.length, 1);
+  assert.deepEqual(state.charges[0].bytes, original);
+  assert.deepEqual(state.envelopes[0].items.map(row => row.name), [metadata.name]);
+});
+
 test('GCS file listing hands its original attempt to the transport before a lost reply', async () => {
   const {options, state} = fixture();
   let debits = 0;

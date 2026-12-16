@@ -13,8 +13,9 @@ import {rowListingCallbacks} from './installed-row-listing.mjs';
 import {installNodeClientProgramPreparation} from './client-program-preparation.mjs';
 import {sourceAliasPublication} from './source-alias-publication.mjs';
 import {fileListingDeclaration, token, item} from './fixtures/file-listing-source.fixture.mjs';
-import {readGcsFileListing, GCS_FILE_LIST_OPERATION} from
-  '../connectors/gcs/site/gcs-file-listing.mjs';
+import {GCS_FILE_LIST_OPERATION} from '../connectors/gcs/site/gcs-file-listing.mjs';
+import {runGcsFileListingFixture} from '../connectors/gcs/test/gcs-file-listing.fixture.mjs';
+import * as gcs from '../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 
 const read = path => readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
 async function fixture(selector, text, format = 'sql', listingLimits) {
@@ -335,7 +336,7 @@ test('GCS physical pages reach actual installed listing capture without provider
     physicalTarget: (resource, fields) => ({resource, fields}),
     limits: {maxPages: 4, maxPageBytes: 8192, maxPageRows: 9, maxCaptureRows: 3},
     async readPages({listing, authorizationFor, chargePage}) {
-      await readGcsFileListing({target: {bucket: 'actql-fixture', prefix: ''},
+      await runGcsFileListingFixture({driver: gcs, target: {bucket: 'actql-fixture', prefix: ''},
         limits: {maxPageBytes: 8192, maxPageItems: 9, maxRequestBytes: 4096, maxTimeMs: 10000},
         credential: {journal: {fixture: true}}, authorizationFor,
         resourceFor: target => resources.get(target.objectName),
@@ -384,8 +385,8 @@ test('GCS charged physical bytes enforce exact listing ceiling, not normalized e
       authorization: {authorize: async () => ({action: 'dispatch'}),
         accountConfiguration: '{}', context: {contextCid: token('b')}},
       limits: {maxPages: 4, maxPageBytes: 8192, maxPageRows: 9, maxCaptureRows: 3},
-      readPages: ({listing, authorizationFor, chargePage}) => readGcsFileListing({
-        target: {bucket: 'actql-fixture', prefix: ''},
+      readPages: ({listing, authorizationFor, chargePage}) => runGcsFileListingFixture({
+        driver: gcs, target: {bucket: 'actql-fixture', prefix: ''},
         limits: {maxPageBytes: 4096, maxPageItems: 9, maxRequestBytes: 4096, maxTimeMs: 10000},
         listing, authorizationFor, chargePage, credential: {journal: {fixture: true}},
         resourceFor: () => assert.fail('An empty page cannot issue a Resource'),
