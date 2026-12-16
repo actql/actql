@@ -344,11 +344,15 @@ pub fn client_node_open_canonical_host(NodeCanonicalHostOpen, NodeRunRequestValu
 
 pub fn client_node_open_host_journal_values(ClientNodeHostInitializationFlights, NodeRunRequestValue, () -> Bool, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
 
+pub fn client_node_open_remote_host_requests() -> ClientNodeRemoteHostRequests
+
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
 pub fn client_node_prepare_configured_source_inputs(Double, Bool, Bool, NodeSourceInputPreparationPorts) -> @js_async.Promise[NodePreparedSourceInputs]
 
 pub fn client_node_prepare_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
+
+pub fn client_node_prepare_local_startup_profile(NodeRunRequestValue, Bool, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise, () -> Unit) -> NodeRunRequestValue
 
 pub fn client_node_project_installed_direct_source_occurrence(NodeInstalledCapacityValue, () -> Double, Double) -> NodeInstalledSourceOccurrence
 
@@ -369,6 +373,8 @@ pub fn client_node_reuse_managed_plan(NodeManagedRunInventory, NodeManagedComput
 pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
 
 pub fn client_node_select_installed_model_capture_module(FixedArray[NodeModelCaptureInstallationValue], Bool, Bool, NodeModelCaptureModulePorts) -> NodeModelCaptureModule
+
+pub fn client_node_select_local_host_root(() -> NodeRunRequestValue, (NodeRunRequestValue) -> String, () -> NodeRunRequestValue, () -> NodeRunRequestValue, () -> String) -> String
 
 pub fn client_node_select_run_sample(String, String, Bool) -> NodeRunSampleData
 
@@ -5791,6 +5797,14 @@ pub struct ClientNodeHostInitializationFlights {
   mut compute : NodeRunRequestPromise?
   mut values_attempted : Bool
 }
+
+pub struct ClientNodeRemoteHostRequests {
+  mut accepting : Bool
+  mut next : UInt64
+  handling : Map[UInt64, NodeRunRequestPromise]
+}
+pub fn ClientNodeRemoteHostRequests::close(Self, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+pub fn ClientNodeRemoteHostRequests::handle(Self, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub struct ClientNodeReply[T, E](Result[T, E])
 

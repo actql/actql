@@ -43,7 +43,7 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
-import {httpsListenerProgress, isClientSubmitRejection, nodeStartupStateRoot, validClientConnection} from '../../packages/client-wire/index.mjs';
+import {isClientSubmitRejection, nodeStartupStateRoot, validClientConnection} from '../../packages/client-wire/index.mjs';
 import {createEmbeddedHostRegistry, installedEffectSettlements, installedHostShutdown, managedPreparationRetirementContinuation,
   bindManagedComputeRunObservation, managedComputeUsageReader} from './embedded-local-lifecycle.mjs';
 import {installHttpRequestPreparation} from './http-request-preparation.mjs';
@@ -8959,7 +8959,22 @@ export function openInstalledRemoteHttpHost(options: InstalledRemoteHostOptions)
   return openPreparedInstalledHost(options, 'remote');
 }
 
-function installedRemoteHttpTransport(host: HttpHost, {authenticate, loopbackHttp, maxRequestBytes}: HttpTransportOptions,
+type RemoteHostRequestRuntime = Readonly<{
+  clientNodeOpenRemoteHostRequests(): object;
+  clientNodeHandleRemoteHostRequest(owner: object, perform: () => Promise<void>, refuse: () => Promise<void>): Promise<void>;
+  clientNodeCloseRemoteHostRequests<Result>(owner: object, closeHost: () => Promise<Result>): Promise<Result>;
+}>;
+
+type LocalHostStartupRuntime = Readonly<{
+  clientNodeSelectLocalHostRoot(readOverride: () => string | undefined,
+    resolveOverride: (path: string) => string, readProjectDirectory: () => string | undefined,
+    readOpenDirectory: () => string | undefined, defaultDirectory: () => string): string;
+  clientNodePrepareLocalStartupProfile(profile: string | undefined, hasProject: boolean,
+    prepareMock: () => Promise<void>, prepareProject: () => Promise<void>, refuse: () => never): Promise<void> | undefined;
+}>;
+
+export function installedRemoteHttpTransport(runtime: RemoteHostRequestRuntime, host: HttpHost,
+    {authenticate, loopbackHttp, maxRequestBytes}: HttpTransportOptions,
     shutdown: ReturnType<typeof installedHostShutdown>, prepareRequest: HttpOperations['prepareRequest']) {
   const handle = createClientHttpHandler({
     ...host.hostOperations, authenticate, maxRequestBytes, loopbackHttp, prepareRequest,
@@ -8968,22 +8983,17 @@ function installedRemoteHttpTransport(host: HttpHost, {authenticate, loopbackHtt
   // its delivery attempt after the last bytes are sent. Close waits for
   // every request still being handled; once closing, new requests are
   // refused before they touch the Store.
-  const handling = new Set<Promise<unknown>>();
-  const progress = httpsListenerProgress();
+  const handling = runtime.clientNodeOpenRemoteHostRequests();
   return Object.freeze({
     handler(request: Parameters<HttpRequestHandler>[0], response: Parameters<HttpRequestHandler>[1]) {
-      if (!progress.accepting()) {
+      return runtime.clientNodeHandleRemoteHostRequest(handling, () => Promise.resolve(host.observation === undefined
+        ? handle(request, response) : host.observation.run('http',
+          observationTraceParent(request.headers as Parameters<typeof observationTraceParent>[0]), () => handle(request, response),
+          {http: {method: request.method, response}})), () => {
         startResponse(response, 503, {'content-type': 'application/json'});
         finishResponse(response, JSON.stringify({code: 'ClientHostClosing'}));
         return Promise.resolve();
-      }
-      const handled = Promise.resolve(host.observation === undefined
-        ? handle(request, response) : host.observation.run('http',
-          observationTraceParent(request.headers as Parameters<typeof observationTraceParent>[0]), () => handle(request, response),
-          {http: {method: request.method, response}}));
-      handling.add(handled);
-      handled.finally(() => handling.delete(handled)).catch(() => {});
-      return handled;
+      });
     },
     inspectAcquisition: host.inspectAcquisition,
     observationStatus: () => host.observation?.status(),
@@ -8992,11 +9002,7 @@ function installedRemoteHttpTransport(host: HttpHost, {authenticate, loopbackHtt
     // ends, settle retention, then release the journals and the Store
     // owner. Returns what remains for the next owner instead of hiding it.
     async close() {
-      progress.stopAdmission();
-      while (progress.draining(handling.size)) {
-        await Promise.allSettled([...handling]);
-      }
-      const result = await shutdown.close();
+      const result = await runtime.clientNodeCloseRemoteHostRequests(handling, () => shutdown.close());
       // Failed shutdown still owns retryable physical cleanup. Keep its
       // bounded observation alive until those owners confirm final release.
       return Object.freeze({...result,
@@ -10818,15 +10824,14 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       hostCapacityPolicy, hostLookupExecutionPolicy, verifyRequestValuePolicy, valuesMaxRows, sourceFreeMaxWork,
       requestMemory: snapshotRequestMemory(requestMemory), observation});
     record.installation = originalInstallation;
-    moon = await import(runtimeUrl.href);
-    record.runtime = moon;
-    originalInstallation.projectRuntime = moon;
+    const remoteRuntime: BootstrapRuntime & RemoteHostRequestRuntime = await import(runtimeUrl.href);
+    moon = record.runtime = originalInstallation.projectRuntime = remoteRuntime;
     assertInitialControlInstallationCurrent(control, originals);
     // No cwd, Project read, Local profile selection or in-process SDK Client.
     const opened = await openInstalledHost(originalInstallation as ReadyEmbeddedInstallation & {mode: 'remote'}, preparation);
     const shutdown = installedHostShutdown(opened);
     try {
-      return installedRemoteHttpTransport(opened, {authenticate, loopbackHttp, maxRequestBytes}, shutdown,
+      return installedRemoteHttpTransport(remoteRuntime, opened, {authenticate, loopbackHttp, maxRequestBytes}, shutdown,
         // Raw HTTP checks every required body method on this same manager.
         installHttpRequestPreparation(preparation as Parameters<typeof installHttpRequestPreparation>[0],
           profiles, originals, {rawInput: true, assertRequestCurrent: opened.assertRequestCurrent}));
@@ -10935,7 +10940,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   // admits and later consumes these originals; Remote clients do no such I/O.
   const projectDirectory = record.openWorkingDirectory ?? process.cwd();
   enableNodeCompileCache();
-  moon = await import(runtimeUrl.href);
+  const localRuntime: BootstrapRuntime & LocalHostStartupRuntime = await import(runtimeUrl.href);
+  moon = localRuntime;
   assertInitialControlInstallationCurrent(control, originals);
   record.runtime = moon;
   project = await loadInstalledProjectConfiguration(moon, {directory: projectDirectory,
@@ -10946,9 +10952,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   record.projectProfile = projectProfile;
   const selectedProfile = projectProfile.originalsForRuntime(moon);
   originalInstallation.initialControl = control;
-  const root = installation?.directory === undefined
-    ? project?.stateDirectory ?? record.openStateDirectory ?? localStateRoot()
-    : resolve(installation.directory);
+  const root = localRuntime.clientNodeSelectLocalHostRoot(() => installation?.directory,
+    path => resolve(path), () => project?.stateDirectory, () => record.openStateDirectory, localStateRoot);
   Object.assign(originalInstallation, {root, project, projectProfile, projectRuntime: moon,
     authorization: installation?.authorization,
     connectorTable: installation?.connectorTable,
@@ -10974,17 +10979,17 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     valuesMaxRows: installation?.valuesMaxRows,
     sourceFreeMaxWork: installation?.sourceFreeMaxWork, requestMemory: installation?.requestMemory});
   record.installation = originalInstallation;
-  if (selectedProfile.selected === 'mock') {
+  async function prepareMockProfile() {
     const services = preparation.sourceInitializationServices(moon!, root, userInfo().username);
     const baseEnvironmentWire = selectInstalledLocalMaterializationEnvironment(moon!,
-      preparation.readEnvironmentSource().trimEnd(), originalInstallation.hostCapacityPolicy,
-      originalInstallation.hostLookupExecutionPolicy ?? localResourceLookupExecutionPolicy(moon!,
+      preparation.readEnvironmentSource().trimEnd(), originalInstallation!.hostCapacityPolicy,
+      originalInstallation!.hostLookupExecutionPolicy ?? localResourceLookupExecutionPolicy(moon!,
         moon!.clientLocalResourcePolicyOriginal() as Parameters<typeof localResourceLookupExecutionPolicy>[1], localFilesLookupExecutionPolicy([LOCAL_FILES_DEFAULT_LIMITS])),
-      originalInstallation.requestMemory);
-    originalInstallation.declaredFileBaseEnvironmentWire = baseEnvironmentWire;
+      originalInstallation!.requestMemory);
+    originalInstallation!.declaredFileBaseEnvironmentWire = baseEnvironmentWire;
     // Retain before module/runtime selection and before the first dynamic
     // declaration. Later Host installation borrows this same service/parent.
-    record.declaredFileInstallationInventory = originalInstallation.declaredFileInstallationInventory =
+    record.declaredFileInstallationInventory = originalInstallation!.declaredFileInstallationInventory =
       createDeclaredFileInstallationInventory({moon: moon!, project, services, baseEnvironmentWire, runtimeUrl,
         assertCurrent: () => assertInitialControlInstallationCurrent(control, originals)});
     // The actual Source admission precedes its connection/catalogue/control
@@ -11005,16 +11010,17 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     record.mockPreparation = mockPreparation;
     mockPreparation.originalsForRuntime(moon);
     sourceManaged.assertCurrent();
-  } else if (selectedProfile.selected === undefined && project !== undefined) {
+  }
+  async function prepareProjectProfile() {
     // This existing Connector prepares declaration DATA without business
     // discovery. Retain its actual factory result before post-await current;
     // the later Host installs real Root/readers on the same joint service.
-    projectSourcePreparation = await prepareInstalledProjectLocalFiles(moon!, project, {
+    projectSourcePreparation = await prepareInstalledProjectLocalFiles(moon!, project!, {
       limits: LOCAL_FILES_DEFAULT_LIMITS,
       assertCurrent: () => assertInitialControlInstallationCurrent(control, originals),
     });
     record.projectSourcePreparation = projectSourcePreparation;
-    originalInstallation.projectSourcePreparation = projectSourcePreparation;
+    originalInstallation!.projectSourcePreparation = projectSourcePreparation;
     assertInitialControlInstallationCurrent(control, originals);
     if (projectSourcePreparation !== undefined) {
       sourceManaged = await prepareProjectSourceManagedInstallation(originals);
@@ -11023,11 +11029,11 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       assertSourceManagedInstallationCurrent(sourceManaged, originals);
     }
   }
-  if (selectedProfile.selected !== undefined && selectedProfile.selected !== 'mock') {
-    // No other named physical-profile supplier exists here. Keep its original
-    // admitted choice unavailable instead of falling back to live profiles.
-    throw clientOperationError('InstalledProjectProfileUnavailable');
-  }
+  const profilePreparation = localRuntime.clientNodePrepareLocalStartupProfile(selectedProfile.selected,
+    project !== undefined, prepareMockProfile, prepareProjectProfile, () => {
+      throw clientOperationError('InstalledProjectProfileUnavailable');
+    });
+  if (profilePreparation !== undefined) await profilePreparation;
   const configurationReader = originalInstallation.sourceProfilePath === undefined &&
     originalInstallation.sourceProfilePaths === undefined && process.env.ACTQL_LOCAL_SOURCE_PROFILE === undefined ? undefined :
     installedSourceConfigurationReader(preparation.sourceInitializationServices(moon!, root, userInfo().username));

@@ -5,12 +5,7 @@ import './installed-host-fenced-close.test.mjs';
 import test from 'node:test';
 import fsPromises, {mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
-import {compileFunction} from 'node:vm';
 import {createServer} from 'node:http';
-import {createClientHttpHandler} from './client-http.mjs';
-import {finishResponse, startResponse} from '../host-common/http-server-operations.mjs';
-import {httpsListenerProgress} from '../../packages/client-wire/index.mjs';
-import {parse} from 'acorn';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash, generateKeyPairSync} from 'node:crypto';
@@ -529,7 +524,7 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
       const promise = new Promise(done => { resolve = done; });
       return {promise, resolve};
     };
-    const readEntered = latch(), allowRead = latch(), joinEntered = latch();
+    const readEntered = latch(), allowRead = latch();
     const originalOpen = fsPromises.open;
     let store, server, reader, readFlight, handled, closing, lifetime;
     let storeCloses = 0, finishes = 0, fdAtStoreClose;
@@ -577,28 +572,13 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     };
     syncBuiltinESMExports();
 
-    const hostSource = await readFile(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-    const transport = parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'}).body
-      .find(node => node.type === 'FunctionDeclaration' && node.id.name === 'installedRemoteHttpTransport');
-    assert(transport);
-    // Observe the actual handling collection's join, rather than sleeping or
-    // supplying a different shutdown implementation. The function is unchanged.
-    class Handling extends Set {
-      [Symbol.iterator]() {
-        assert.equal(this.size, 1);
-        assert(this.has(handled));
-        joinEntered.resolve();
-        return super[Symbol.iterator]();
-      }
-    }
-    const install = compileFunction('return (' + hostSource.slice(transport.start, transport.end) + ');',
-      ['createClientHttpHandler', 'httpsListenerProgress', 'finishResponse', 'startResponse', 'Set'])(
-      createClientHttpHandler, httpsListenerProgress, finishResponse, startResponse, Handling);
+    const {installedRemoteHttpTransport} = await import('./embedded-local.mjs');
+    const runtime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
     const shutdown = createInstalledHostShutdown({
       stop() {}, drain() {}, retire() {}, checkpoint() {}, journal() {}, source() {}, effect() {},
       store() { storeCloses++; fdAtStoreClose = reader.fd; return store.close(); },
     });
-    const host = install({diagnostic: {status: () => ({active: 0})}, hostOperations: {
+    const host = installedRemoteHttpTransport(runtime, {diagnostic: {status: () => ({active: 0})}, hostOperations: {
       authorizeConnection: () => true,
       async deliverResult(_request, sink) {
         await sink.write(Buffer.from('{"value":1}\n'));
@@ -623,8 +603,9 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
       return lifetime;
     });
     server = createServer((request, response) => {
-      handled = host.handler(request, response);
-      handled.catch(() => {});
+      const handling = host.handler(request, response);
+      handled ??= handling;
+      handling.catch(() => {});
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const ref = {namespaceId: 'namespace', authorityScopeCid: `sha256:${'a'.repeat(64)}`,
@@ -640,9 +621,10 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     await readEntered.promise;
     assert(reader.fd >= 0, 'the original Request still holds its real Store FD after HTTP EOF');
     closing = host.close();
-    const boundary = await Promise.race([joinEntered.promise.then(() => 'joined'),
-      closing.then(() => 'closed', error => { throw error; })]);
-    assert.equal(boundary, 'joined');
+    const late = await fetch(`http://127.0.0.1:${server.address().port}/actql/client/0.1/read`,
+      {signal: AbortSignal.timeout(3000)});
+    assert.equal(late.status, 503);
+    assert.deepEqual(await late.json(), {code: 'ClientHostClosing'});
     assert.equal(storeCloses, 0);
     assert.equal(finishes, 1);
     assert(reader.fd >= 0);

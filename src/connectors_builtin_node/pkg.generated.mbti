@@ -837,6 +837,8 @@ pub fn client_node_open_canonical_host(NodeCanonicalHostOpen, NodeRunRequestValu
 
 pub fn client_node_open_host_journal_values(ClientNodeHostInitializationFlights, NodeRunRequestValue, () -> Bool, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
 
+pub fn client_node_open_remote_host_requests() -> ClientNodeRemoteHostRequests
+
 pub fn client_node_original_model_state_origin_wire(ClientNodeOriginalModelStateOrigin, Int32, Int32, Int32) -> Result[String, @journal.HostError]
 
 pub fn client_node_original_model_state_saved_body(ClientNodeOriginalModelStateSaved) -> Bytes
@@ -850,6 +852,8 @@ pub fn client_node_prepare_host_journal(ClientNodeHostInitializationFlights, () 
 pub fn client_node_prepare_keyed_run_journal_activation(@run_publication_host.ClientKeyedNativeActivation, @run_publication_host.ClientCompiledRun, Int32) -> Result[NodeKeyedJournalWrite, @run_publication_host.ClientKeyedRequestIssue]
 
 pub fn client_node_prepare_keyed_run_journal_page(@run_publication_host.ClientKeyedNativeCapturedPage, @run_publication_host.ClientKeyedRequest, @run_publication_host.ClientKeyedRunJournalWrite, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32) -> Result[NodeKeyedJournalWrite, @run_publication_host.ClientKeyedRequestIssue]
+
+pub fn client_node_prepare_local_startup_profile(NodeRunRequestValue, Bool, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise, () -> Unit) -> NodeRunRequestValue
 
 pub fn client_node_prepare_managed_compute_original(NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginalPorts) -> NodeManagedComputeOriginal
 
@@ -926,6 +930,8 @@ pub fn client_node_saved_run_read_error(ClientNodeSavedRunIssue) -> @journal.Hos
 pub fn client_node_saved_run_status_read_error(ClientNodeSavedRunIssue) -> @journal.HostError
 
 pub fn client_node_select_installed_model_capture_module(FixedArray[NodeModelCaptureInstallationValue], Bool, Bool, NodeModelCaptureModulePorts) -> NodeModelCaptureModule
+
+pub fn client_node_select_local_host_root(() -> NodeRunRequestValue, (NodeRunRequestValue) -> String, () -> NodeRunRequestValue, () -> NodeRunRequestValue, () -> String) -> String
 
 pub fn client_node_select_run_sample(String, String, Bool) -> NodeRunSampleData
 
@@ -10277,6 +10283,14 @@ pub struct ClientNodeRefusedModelStop {
   evidence : @client_infer_host.ModelCallSettlementOriginal
   entry : @run_publication_host.ClientJournalPhysicalRow
 }
+
+pub struct ClientNodeRemoteHostRequests {
+  mut accepting : Bool
+  mut next : UInt64
+  handling : Map[UInt64, NodeRunRequestPromise]
+}
+pub fn ClientNodeRemoteHostRequests::close(Self, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
+pub fn ClientNodeRemoteHostRequests::handle(Self, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub struct ClientNodeReply[T, E](Result[T, E])
 
