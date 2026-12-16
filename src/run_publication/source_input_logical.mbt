@@ -87,6 +87,7 @@ pub fn admit_completed_source_observation_binding(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  input_order_limits? : (Int32, Int32, Int32),
 ) -> Result[String, SourceInputObservationIssue] {
   if source.name != "source_evidence" || input.name != "source_input_logical" {
     return Err(WrongContract)
@@ -126,8 +127,11 @@ pub fn admit_completed_source_observation_binding(
   ) catch {
     _ => return Err(InvalidOrdering)
   }
+  let (input_bytes, input_nodes, input_depth) = input_order_limits.unwrap_or(
+    (max_wire_bytes, max_nodes, max_depth),
+  )
   let input_order_wire = @json.stringify_value(
-    input_order, max_wire_bytes, max_nodes, max_depth,
+    input_order, input_bytes, input_nodes, input_depth,
   ) catch {
     _ => return Err(InvalidOrdering)
   }

@@ -521,7 +521,7 @@ pub fn row_declaration_keyed_read_schema_identities(RowDeclaration, String) -> (
 
 pub fn row_declaration_view(RowDeclaration, String) -> RowDeclaredView?
 
-pub fn row_input_acquisition_capacity(RowInputAcquisition, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
+pub fn row_input_acquisition_capacity(RowInputAcquisition, @execution_relation.ExecutionCapacity?, listing_report? : Bool) -> @execution_relation.ExecutionCapacity?
 
 pub fn row_input_acquisition_column_contract(RowInputAcquisition, Int32) -> @value_contract.Contract?
 
@@ -564,6 +564,8 @@ pub fn row_input_ordered_output_context(RowInputAcquisition, Int32) -> Result[@e
 pub fn row_input_program(RowInputAcquisition) -> @pipeline_check_context.ProgramSourceIdentity
 
 pub fn row_keyed_acquisition_resource(RowKeyedAcquisition) -> String
+
+pub fn row_listing_report_inventory(Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn row_mapping_target_fields(RowMapping, RowDeclarationLimits) -> Result[Array[String], RowMappingIssue]
 
@@ -659,7 +661,7 @@ pub fn start_accounted_provider_row_acquisition(RowAcquisition, @execution_relat
 
 pub fn start_accounted_row_acquisition(RowAcquisition, String, (RowAttempt) -> Bool, @physical_resources.Ledger, Int64, Int64) -> Result[RowRun, RowHostIssue]
 
-pub fn start_accounted_row_input_acquisition(RowInputAcquisition, @execution_relation.ExecutionCapacity?, String, (RowAttempt) -> Bool, @physical_resources.Ledger, Int64, Int64) -> Result[RowRun, RowHostIssue]
+pub fn start_accounted_row_input_acquisition(RowInputAcquisition, @execution_relation.ExecutionCapacity?, String, (RowAttempt) -> Bool, @physical_resources.Ledger, Int64, Int64, listing_report? : Bool) -> Result[RowRun, RowHostIssue]
 
 pub fn start_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]
 

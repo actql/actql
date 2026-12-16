@@ -27,6 +27,12 @@ fn begin_input_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
   if !input_row_capture_live(run) {
     return Err(Evidence(UnverifiedTransport))
   }
+  if run.input_progress is Some(progress) &&
+    progress.listing_report is Some(reports) {
+    guard reports.scan is Some(original) && physical_equal(original, rows) else {
+      return Err(Evidence(UnverifiedTransport))
+    }
+  }
   if run.physical is Some(_) {
     match fund_row_input_capture(run, acquisition, rows) {
       Ok(_) => ()

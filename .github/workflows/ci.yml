@@ -1543,6 +1543,12 @@ jobs:
           TMPDIR: ${{ github.workspace }}/_build
           ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'
         run: node --test scripts/fixtures/external-rest/adaptive-source-public.test.mjs
+      - name: Test installed GCS listings through the public Host
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+          ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'
+        run: node --test --test-name-pattern=LIST_FILES adapters/connectors/gcs/test/gcs-installed-source.test.mjs
       - name: Test retained Effect target read approvals
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
