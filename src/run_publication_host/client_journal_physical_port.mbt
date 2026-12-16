@@ -41,6 +41,37 @@ pub fn ClientJournalPhysicalMutation::successor_revision(self : Self) -> Int64 {
 }
 
 ///|
+/// Stage the selected rows in the caller's existing Write. An insert conflict
+/// can retain an immutable original only after the same Write confirms its
+/// complete bytes. A physical refusal never triggers that observation.
+pub fn[E] stage_client_journal_mutations(
+  mutations : FixedArray[ClientJournalPhysicalMutation],
+  stage : (ClientJournalPhysicalMutation) -> Result[Bool, E],
+  match_exact : (ClientJournalPhysicalExactRow) -> Result[Bool, E],
+  conflict : E,
+) -> Result[Unit, E] {
+  for mutation in mutations {
+    match stage(mutation) {
+      Ok(true) => ()
+      Ok(false) if mutation.retains_exact_original() => {
+        let original : ClientJournalPhysicalExactRow = {
+          namespace_name: mutation.target.namespace_name,
+          row: { key: mutation.target.key, revision: 0L, body: mutation.body, },
+        }
+        match match_exact(original) {
+          Ok(true) => ()
+          Ok(false) => return Err(conflict)
+          Err(issue) => return Err(issue)
+        }
+      }
+      Ok(false) => return Err(conflict)
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
 /// Physical application of the original offered mutation. A retained row
 /// means the physical owner observed exact bytes and left them unchanged.
 /// Neither result is a COMMIT acknowledgement.

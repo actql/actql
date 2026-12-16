@@ -1,4 +1,59 @@
 ///|
+test "staging can retain an exact immutable insert only after a confirmed conflict" {
+  let target = {
+    namespace_name: @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+    key: "schema",
+  }
+  let insert : ClientJournalPhysicalMutation = {
+    target,
+    expected_revision: None,
+    body: b"original",
+  }
+  let mut matches = 0
+  fn same_original(
+    original : ClientJournalPhysicalExactRow,
+  ) -> Result[Bool, String] {
+    matches += 1
+    Ok(
+      original.namespace_name == target.namespace_name &&
+      original.row.key == "schema" &&
+      original.row.revision == 0L &&
+      original.row.body == b"original",
+    )
+  }
+  assert_true(
+    stage_client_journal_mutations(
+      [insert],
+      _ => Err("count unavailable"),
+      same_original,
+      "conflict",
+    )
+    is Err("count unavailable"),
+  )
+  assert_eq(matches, 0)
+  assert_true(
+    stage_client_journal_mutations(
+      [{ ..insert, expected_revision: Some(0L), }],
+      _ => Ok(false),
+      same_original,
+      "conflict",
+    )
+    is Err("conflict"),
+  )
+  assert_eq(matches, 0)
+  assert_true(
+    stage_client_journal_mutations(
+      [insert],
+      _ => Ok(false),
+      same_original,
+      "conflict",
+    )
+    is Ok(_),
+  )
+  assert_eq(matches, 1)
+}
+
+///|
 test "Local physical journal 64-bit words preserve both signed and unsigned limits" {
   for
     (bits, low, high, signed) in [

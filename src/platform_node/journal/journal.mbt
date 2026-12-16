@@ -184,26 +184,35 @@ fn stage_write_records(
         return Err(EmptyPlan)
       }
   }
-  for mutation in plan.mutations {
-    let { namespace_name, key, } = mutation.target
-    let written = match mutation.expected_revision {
-      None => records.insert_if_absent(namespace_name, key, mutation.body)
-      Some(_) =>
-        records.stage(
-          namespace_name,
-          key,
-          mutation.expected_revision,
-          mutation.body,
+  if @publication_host.stage_client_journal_mutations(
+      plan.mutations,
+      mutation => {
+        let { namespace_name, key, } = mutation.target
+        Ok(
+          match mutation.expected_revision {
+            None => records.insert_if_absent(namespace_name, key, mutation.body)
+            Some(_) =>
+              records.stage(
+                namespace_name,
+                key,
+                mutation.expected_revision,
+                mutation.body,
+              )
+          },
         )
-    }
-    if !written &&
-      !(mutation.retains_exact_original() &&
-      records.matches(namespace_name, key, {
-        revision: 0L,
-        body: mutation.body,
-      })) {
-      return Err(WriteConflict)
-    }
+      },
+      original => {
+        Ok(
+          records.matches(original.namespace_name, original.row.key, {
+            revision: original.row.revision,
+            body: original.row.body,
+          }),
+        )
+      },
+      WriteConflict,
+    )
+    is Err(issue) {
+    return Err(issue)
   }
   if retire is Some({ namespace_name, row, }) &&
     !records.remove_exact(namespace_name, row.key, {

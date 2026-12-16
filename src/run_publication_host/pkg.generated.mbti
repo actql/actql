@@ -4144,6 +4144,8 @@ pub fn settle_client_node_model_read_state(ClientNodeModelStateWriter, ClientCom
 
 pub fn source_free_caller_input_intent_cid() -> String
 
+pub fn[E] stage_client_journal_mutations(FixedArray[ClientJournalPhysicalMutation], (ClientJournalPhysicalMutation) -> Result[Bool, E], (ClientJournalPhysicalExactRow) -> Result[Bool, E], E) -> Result[Unit, E]
+
 pub fn[E] stage_client_node_submission_retirement(ClientNodeSubmissionEpochClock, ClientSubmissionReferenceRecord, Int64, ClientJournalPhysicalRow, Int32, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (String, String, Int64?, Bytes) -> Bool, (String, String, Int64, Bytes) -> Bool, E) -> Result[Bool, E]
 
 pub fn start_captured_client_result_transformation(ClientResultTransformation, @physical_strategy_host.CapturedDAG, Int32, PublicationOutputExportLimits, converted_output? : @execution_relation.CompletedOutput, max_pins? : Int32) -> Result[CapturedClientResultTransformation, CapturedClientResultTransformationIssue]

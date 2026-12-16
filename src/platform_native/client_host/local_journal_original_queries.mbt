@@ -778,29 +778,23 @@ fn NativeLocalJournalReadQueries::stage_journal_write_plan(
   if self.match_journal_plan_guards(plan.guards) is Err(issue) {
     return Err(issue)
   }
-  for mutation in plan.mutations {
-    match
-      self.write_journal_row(
-        mutation.target,
-        mutation.expected_revision,
-        mutation.body,
-      ) {
-      Ok(_) => ()
-      Err(@sqlite.Collision) if mutation.retains_exact_original() => {
-        let original : @host.ClientJournalPhysicalExactRow = {
-          namespace_name: mutation.target.namespace_name,
-          row: { key: mutation.target.key, revision: 0L, body: mutation.body, },
-        }
-        if self.match_journal_plan_guards([original]) is Err(issue) {
-          return Err(issue)
-        }
+  @host.stage_client_journal_mutations(
+    plan.mutations,
+    mutation => {
+      match
+        self.write_journal_row(
+          mutation.target,
+          mutation.expected_revision,
+          mutation.body,
+        ) {
+        Ok(_) => Ok(true)
+        Err(@sqlite.Collision) => Ok(false)
+        Err(issue) => Err(JournalStageFailed(Physical(issue)))
       }
-      Err(@sqlite.Collision as issue) =>
-        return Err(JournalStageConflict(Physical(issue)))
-      Err(issue) => return Err(JournalStageFailed(Physical(issue)))
-    }
-  }
-  Ok(())
+    },
+    original => self.match_journal_plan_guards([original]).map(_ => true),
+    JournalStageConflict(Physical(@sqlite.Collision)),
+  )
 }
 
 ///|
