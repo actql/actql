@@ -93,6 +93,42 @@ pub fn PublicationResultStagingRecord::encode_committed(
 }
 
 ///|
+/// A confirmed publication installs the receipt only from the pending row.
+/// An already committed row must retain the exact original receipt.
+pub fn publication_result_staging_commit_needed(
+  revision : Int64,
+  body : Bytes,
+  committed_body : Bytes,
+) -> Result[Bool, PublicationPayloadIssue] {
+  if revision == 0L {
+    return Ok(true)
+  }
+  if publication_result_staging_recovery_matches(
+      revision,
+      body,
+      Some(() => committed_body),
+    ) {
+    Ok(false)
+  } else {
+    Err(StateCollision)
+  }
+}
+
+///|
+/// An observed publication requires its exact committed receipt. Without a
+/// matching publication only a pending stage can be reclaimed.
+pub fn publication_result_staging_recovery_matches(
+  revision : Int64,
+  body : Bytes,
+  committed_body : (() -> Bytes)?,
+) -> Bool {
+  match committed_body {
+    Some(expected) => revision == 1L && body == expected()
+    None => revision == 0L
+  }
+}
+
+///|
 /// The committed suffix is checked against the published index and physical
 /// original during recovery. Admission here checks the original prefix.
 pub fn PublicationResultStagingRecord::decode(

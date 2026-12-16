@@ -400,11 +400,15 @@ fn Store::confirm_result_staging_for_publication(
       return Err(RecoveryRequired)
     }
     let body = result_staging_public_body(record, index_cid, info)
-    if row.revision == 1L {
-      if row.body == body {
-        continue
-      }
-      return Err(StateCollision)
+    match
+      @payload.publication_result_staging_commit_needed(
+        row.revision,
+        row.body,
+        body,
+      ) {
+      Ok(true) => ()
+      Ok(false) => continue
+      Err(_) => return Err(StateCollision)
     }
     match write.compare_exchange(RESULT_STAGING_NAMESPACE, key, 0L, body) {
       Ok(1L) => ()
@@ -510,9 +514,12 @@ fn Store::recover_result_staging_row(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      guard row.revision == 1L &&
-        info.publication_attempt_cid == record.attempt &&
-        row.body == result_staging_public_body(record, index_cid, info) else {
+      guard info.publication_attempt_cid == record.attempt &&
+        @payload.publication_result_staging_recovery_matches(
+          row.revision,
+          row.body,
+          Some(() => result_staging_public_body(record, index_cid, info)),
+        ) else {
         return Err(StateCollision)
       }
       if self.verified_result_staging.get(record.generation) !=
@@ -543,7 +550,13 @@ fn Store::recover_result_staging_row(
     None => {
       // The receipt and public row share one Write. A receipt alone is a
       // collision, never evidence that this generation may be deleted.
-      guard row.revision == 0L else { return Err(StateCollision) }
+      guard @payload.publication_result_staging_recovery_matches(
+        row.revision,
+        row.body,
+        None,
+      ) else {
+        return Err(StateCollision)
+      }
       let cleanup = match load_record(read, record.generation) {
         Ok(payload) => {
           guard record.matches_payload(

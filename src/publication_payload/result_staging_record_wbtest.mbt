@@ -1,4 +1,45 @@
 ///|
+test "Result staging commits once and reclaims only an unpublished original" {
+  let pending = b"pending"
+  let committed = b"committed"
+  let changed = b"changed"
+  assert_true(
+    publication_result_staging_commit_needed(0L, pending, committed) is Ok(true),
+  )
+  assert_true(
+    publication_result_staging_commit_needed(1L, committed, committed)
+    is Ok(false),
+  )
+  assert_true(
+    publication_result_staging_commit_needed(1L, changed, committed)
+    is Err(StateCollision),
+  )
+  assert_true(publication_result_staging_recovery_matches(0L, pending, None))
+  assert_false(publication_result_staging_recovery_matches(1L, committed, None))
+  assert_true(
+    publication_result_staging_recovery_matches(
+      1L,
+      committed,
+      Some(() => committed),
+    ),
+  )
+  assert_false(
+    publication_result_staging_recovery_matches(
+      1L,
+      changed,
+      Some(() => committed),
+    ),
+  )
+  assert_false(
+    publication_result_staging_recovery_matches(
+      0L,
+      pending,
+      Some(() => committed),
+    ),
+  )
+}
+
+///|
 test "Result staging preserves its original namespace, names and record bytes" {
   let run = payload_cid("a")
   let attempt = payload_cid("b")

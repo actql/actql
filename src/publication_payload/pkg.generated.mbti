@@ -164,6 +164,10 @@ pub fn publication_payload_transition_material_identity(PublicationPayloadTransi
 
 pub fn publication_payload_transition_store_authority(PublicationPayloadTransition) -> String
 
+pub fn publication_result_staging_commit_needed(Int64, Bytes, Bytes) -> Result[Bool, PublicationPayloadIssue]
+
+pub fn publication_result_staging_recovery_matches(Int64, Bytes, (() -> Bytes)?) -> Bool
+
 pub fn restore_durable_publication_payload_record(DurablePublicationPayloadRecord) -> Result[PublicationPayloadRecord, PublicationPayloadIssue]
 
 pub fn validate_publication_payload_allocation_write(PublicationPayloadAllocationWrite) -> Result[Unit, PublicationPayloadIssue]
