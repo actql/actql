@@ -701,8 +701,6 @@ pub fn client_node_active_source_approval_current(@sqlite_scope.SqliteRecordLoan
 
 pub fn client_node_admits_physical_holding_namespace(String) -> Bool
 
-pub fn client_node_approved_model_renewal_interval(Int64) -> Int32
-
 pub fn client_node_assert_host_values_publication(ClientNodeHostInitializationFlights, String, (String) -> NodeRunRequestValue) -> Unit
 
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[@journal.HostOperationOutcome]
@@ -1060,6 +1058,8 @@ pub fn client_open_node_recorded_direct_effect(@journal.Journal, ClientNodeDirec
 pub fn client_open_node_source_capture_roster(ClientNodeSourceCaptureRead, FixedArray[SourceCaptureHolding]) -> Result[ClientNodeSourceCaptureRoster, @journal.HostError]
 
 pub fn client_open_node_target_read_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Int64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeTargetReadResume?, ClientNodeEffectResolutionIssue]
+
+pub fn client_own_node_direct_model_dispatch() -> ClientNodeDirectModelDispatch
 
 pub fn client_own_node_effect_execution() -> NodeEffectExecutionOwner
 
@@ -7065,11 +7065,15 @@ pub fn client_restore_journal_saved_run_state(@run_publication_host.ClientLocalS
 
 pub fn client_restore_node_approved_effect(@run_publication_host.ClientEffectResumeSubmission, String, Bool, NodeEffectResumeReference, NodeEffectPreparationRetirement?, NodeEffectResumeRestorePorts) -> @js_async.Promise[NodeEffectResumedPreparation]
 
+pub fn client_restore_node_infer_input(NodeRestoredInferInputPorts) -> NodeRestoredInferValue
+
 pub fn client_restore_node_keyed_inventory_batch(NodeKeyedInventoryBatch, NodeKeyedRecoveryInventory, NodeKeyedRecoveryInventory, String, Double, NodeKeyedInventoryPorts) -> @js_async.Promise[NodeKeyedRecoveryConfirmation]
 
 pub fn client_restore_node_model_call(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Int32, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue?) -> Result[ClientNodeRestoredModelCall?, @journal.HostError]
 
 pub fn client_restore_node_model_materials_original(NodeModelRecoveryRestoration, NodeModelRecoveryMaterialFence) -> NodeRestoredModelMaterialOriginal
+
+pub fn client_restore_node_model_plan(NodeRestoredInferValue, NodeRestoredModelPlanPorts) -> @js_async.Promise[NodeRestoredInferValue]
 
 pub fn client_restore_node_values_start(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientSourceAcquisitionOriginals?, @run_publication.PublicationContract?, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (Int32, Int32, Int32) -> Bool, () -> Bool, Bool) -> Result[((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), ClientNodeValuesPublication), String]
 
@@ -7123,7 +7127,11 @@ pub fn client_run_cancellation_confirmed(Bool, Bool, Bool, Bool, Bool, Bool, Boo
 
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
+pub fn client_run_node_approved_model_input_custody(ClientNodeApprovedModelInput, ClientNodeApprovedModelPreparation, ClientNodeApprovedModelInputPorts) -> @js_async.Promise[NodeRestoredInferValue]
+
 pub fn client_run_node_direct_effect(NodeEffectRunCustody, NodeDirectEffectExecutionPorts) -> @js_async.Promise[NodeEffectResumeReference]
+
+pub fn client_run_node_direct_model_recovery(String, ClientNodeDirectModelRecoveryPorts) -> @js_async.Promise[Unit]
 
 pub fn client_run_node_effect_source_retirement_page(FixedArray[String], (String) -> Unit, (@journal.HostError) -> Unit) -> Unit
 
@@ -7506,6 +7514,8 @@ pub fn node_model_prepare_mock_inputs(NodeModelPreparationValue, (NodeModelPrepa
 pub fn node_model_prepare_original_mock(NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
 pub fn node_model_prepare_recovery(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> Unit, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit, (Bool, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue, () -> Int32, (Int32, NodeModelPreparationValue) -> Unit, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue
+
+pub fn node_model_prepare_replay_selection(FixedArray[NodeModelPreparationValue], () -> Int32, () -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit, (FixedArray[NodeModelPreparationValue], NodeModelPreparationValue) -> Unit) -> Unit
 
 pub fn node_model_prepare_retained_source(NodeModelPreparationValue, () -> String, () -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
@@ -9451,6 +9461,9 @@ type ClientLocalEffectHost
 
 type ClientLocalPreparationInputOriginal
 
+#external
+pub type ClientNodeApprovedModelFixedHostInput
+
 pub struct ClientNodeApprovedModelInput {
   request : @run_publication_host.ClientRequestIdentity
   preparation : @run_publication_host.ClientModelResumePreparationOriginal
@@ -9459,6 +9472,23 @@ pub struct ClientNodeApprovedModelInput {
   grant : @checkpoint_runtime.ModelInvocationGrant
   // private fields
 }
+
+pub(all) struct ClientNodeApprovedModelInputPorts {
+  retain_active : (ClientNodeApprovedModelFixedHostInput) -> ClientNodeApprovedModelMaterial
+  restore_active : (ClientNodeApprovedModelMaterial, FixedArray[Bool]) -> ClientNodeDirectModelInputHandle
+  retain_scope : (String, ClientNodeDirectModelInputReceipt, Bytes, FixedArray[Bool]) -> ClientNodeDirectModelInputHandle
+  run : (ClientNodeApprovedModelMaterial, ClientNodeApprovedModelInputRecovery) -> @js_async.Promise[NodeRestoredInferValue]
+  stop_renewal : () -> Unit
+  release_active : (ClientNodeApprovedModelMaterial) -> Unit
+  release_scope : (ClientNodeDirectModelInputHandle) -> Unit
+}
+
+pub(all) struct ClientNodeApprovedModelInputRecovery {
+  restore : (ClientNodeModelResumeInputs) -> ClientNodeRestoredApprovedModelInputs
+}
+
+#external
+pub type ClientNodeApprovedModelMaterial
 
 pub struct ClientNodeApprovedModelPreparation {
   request : @run_publication_host.ClientRequestIdentity
@@ -9580,6 +9610,21 @@ pub struct ClientNodeDirectEffectPrepared {
   // private fields
 }
 
+pub(all) struct ClientNodeDirectModelDispatch {
+  retain_original : (@run_publication_host.ClientLocalNodeModelJournalOriginal) -> Unit
+  reject_saved_stop : (ClientNodeStoppedModelSettlement) -> Unit
+  execute : (() -> @js_async.Promise[NodeRestoredInferValue], () -> Bool) -> @js_async.Promise[NodeRestoredInferValue]
+  observe_stop : (FixedArray[ClientNodeDirectModelInputHandle], ClientNodeDirectModelStopPorts) -> @js_async.Promise[Unit]
+  returns_after_stop : (@journal.HostError) -> Bool
+  retry_stop : () -> Bool
+}
+
+#external
+pub type ClientNodeDirectModelInputHandle
+
+#external
+pub type ClientNodeDirectModelInputReceipt
+
 pub struct ClientNodeDirectModelRecovery {
   request : @run_publication_host.ClientRequestIdentity
   definition : @run_publication.PublicationContract
@@ -9596,6 +9641,29 @@ pub struct ClientNodeDirectModelRecovery {
 pub struct ClientNodeDirectModelRecoveryPage {
   definitions : FixedArray[String]
   next : String?
+}
+
+pub(all) struct ClientNodeDirectModelRecoveryPorts {
+  begin : () -> Unit
+  prepare : () -> ClientNodeDirectModelRecoveryWork?
+  close : (@journal.HostError) -> Unit
+}
+
+pub(all) struct ClientNodeDirectModelRecoveryWork {
+  run_id : String
+  locations : FixedArray[@model_execution.ModelScopeIndexLocation]
+  read_input : (ClientNodeDirectModelInputReceipt) -> @js_async.Promise[Bytes]
+  retain_input : (String, ClientNodeDirectModelInputReceipt, Bytes) -> ClientNodeDirectModelInputHandle
+  release_input : (ClientNodeDirectModelInputHandle) -> Unit
+  report_input_failure : (@journal.HostError) -> Unit
+  run : (FixedArray[ClientNodeDirectModelInputHandle]) -> @js_async.Promise[Unit]
+}
+
+pub(all) struct ClientNodeDirectModelStopPorts {
+  observe : () -> @js_async.Promise[Unit]
+  begin : () -> Unit
+  commit : (@run_publication_host.ClientLocalNodeModelJournalOriginal, ClientNodeStoppedModelSettlement?, FixedArray[ClientNodeRecoveredModelScope]) -> NodeRestoredInferValue
+  close : (@journal.HostError) -> Unit
 }
 
 pub(all) struct ClientNodeEffectAnswer {
@@ -10201,6 +10269,11 @@ pub struct ClientNodeRefusedModelStop {
 
 pub struct ClientNodeReply[T, E](Result[T, E])
 
+pub(all) struct ClientNodeRestoredApprovedModelInputs {
+  fixed : ClientNodeDirectModelInputHandle
+  scopes : () -> FixedArray[ClientNodeDirectModelInputHandle]
+}
+
 pub(all) struct ClientNodeRestoredModelAttempt {
   attempt_wire : String
   authority_wire : String
@@ -10630,12 +10703,13 @@ pub(all) struct NodeApprovedEffectSelectionPorts {
 }
 
 type NodeApprovedModelFlight
-pub fn NodeApprovedModelFlight::client_assert_node_approved_model_current(Self, String?, () -> Unit, () -> Unit, (@journal.HostError) -> Unit) -> Unit
+pub fn NodeApprovedModelFlight::client_assert_node_approved_model_current(Self, String?, () -> Unit, (@journal.HostError) -> Unit) -> Unit
 pub fn NodeApprovedModelFlight::client_begin_node_approved_model_dispatch(Self, () -> Bool) -> Unit
-pub fn NodeApprovedModelFlight::client_commit_node_approved_model_effect_handoff(Self, () -> Unit) -> Unit
+pub fn NodeApprovedModelFlight::client_commit_node_approved_model_effect_handoff(Self) -> Unit
 pub fn NodeApprovedModelFlight::client_observe_node_approved_model_stop(Self, String?, () -> Unit) -> Unit
 pub fn NodeApprovedModelFlight::client_record_node_approved_model_dispatch(Self, String?) -> Unit
-pub fn NodeApprovedModelFlight::client_tick_node_approved_model_renewal(Self, () -> Unit, () -> Unit, () -> Unit) -> Unit
+pub fn NodeApprovedModelFlight::client_start_node_approved_model_renewal(Self, Int64, () -> Unit, (Int32, () -> Unit) -> () -> Unit, () -> Unit) -> Unit
+pub fn NodeApprovedModelFlight::client_stop_node_approved_model_renewal(Self) -> Unit
 
 type NodeApprovedReadFlight
 pub fn NodeApprovedReadFlight::client_assert_node_approved_read_current(Self, () -> Unit, (@journal.HostError) -> Unit) -> Unit
@@ -11371,8 +11445,31 @@ pub type NodeRequestLookupReply
 #external
 pub type NodeRequestLookupRow
 
+pub(all) struct NodeRestoredInferInputPorts {
+  context : NodeRestoredInferValue
+  retain_source : (NodeRestoredInferValue) -> Unit
+  retain_keyed_child : (NodeRestoredInferValue) -> Unit
+  retain_read : (NodeRestoredInferValue) -> Unit
+  complete : (NodeRestoredInferValue, NodeRestoredInferValue, NodeRestoredInferValue) -> NodeRestoredInferValue
+}
+
+#external
+pub type NodeRestoredInferValue
+
 #external
 pub type NodeRestoredModelMaterialOriginal
+
+pub(all) struct NodeRestoredModelPlanPorts {
+  restore : (NodeRestoredInferValue, NodeRestoredInferValue, NodeRestoredInferValue) -> NodeRestoredInferValue
+  retain_request : (NodeRestoredInferValue, NodeRestoredInferValue) -> NodeRestoredInferValue
+  bind_source : (NodeRestoredInferValue) -> Unit
+  verify_policy : (NodeRestoredInferValue) -> NodeRestoredInferValue
+  select : (NodeRestoredInferValue, NodeRestoredInferValue) -> Unit
+  provider_unavailable : (@journal.HostError) -> Bool
+  read_original : (NodeRestoredInferValue) -> NodeRestoredInferValue
+  read_selection : (NodeRestoredInferValue) -> NodeRestoredInferValue
+  admit : (NodeRestoredInferValue, NodeRestoredInferValue, NodeRestoredInferValue, NodeRestoredInferValue) -> NodeRestoredInferValue
+}
 
 pub struct NodeRestoredSourceRequest {
   request_id : String

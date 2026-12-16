@@ -2,6 +2,14 @@
 import * as runtime from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import type {installNodeInferRun} from '../installed-infer-run.mjs';
 
+type InstalledInferRuntime = Parameters<typeof installNodeInferRun>[0]['moon'];
+type InferFixtureRuntime = Pick<InstalledInferRuntime,
+  'clientAbandonNodeInferOriginalReadScope' | 'clientCloseNodeInferCleanup' |
+  'clientCreateNodeInferOriginalReadCleanup' | 'clientNodeInferOriginalReadClosed' |
+  'clientNodeInferOriginalReadPending' | 'clientNodeInferOriginalReadStopping' |
+  'clientNodeInferOriginalScopeReleased' | 'clientRetireNodeInferOriginalRead' |
+  'clientCreateNodeInferCleanup' | 'clientNodeInferCleanupPending' | 'clientRestoreNodeInferInput'>;
+
 const {
   clientAbandonNodeInferOriginalReadScope,
   clientCloseNodeInferCleanup,
@@ -13,9 +21,10 @@ const {
   clientRetireNodeInferOriginalRead,
   clientCreateNodeInferCleanup,
   clientNodeInferCleanupPending,
-} = runtime as unknown as Parameters<typeof installNodeInferRun>[0]['moon'];
+  clientRestoreNodeInferInput,
+} = runtime as unknown as InferFixtureRuntime;
 
-export const inferCleanupRuntime = Object.freeze({
+export const inferCleanupRuntime: InferFixtureRuntime = Object.freeze({
   clientAbandonNodeInferOriginalReadScope,
   clientCloseNodeInferCleanup,
   clientCreateNodeInferOriginalReadCleanup,
@@ -26,6 +35,7 @@ export const inferCleanupRuntime = Object.freeze({
   clientRetireNodeInferOriginalRead,
   clientCreateNodeInferCleanup,
   clientNodeInferCleanupPending,
+  clientRestoreNodeInferInput,
 });
 
 // The tooling-only module declarations intentionally omit these internal
