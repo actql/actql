@@ -3390,61 +3390,6 @@ test('publication metadata shares actual directory ACKs across its bounded contr
   assert.equal(await store.close(), true);
 });
 
-test('physical metadata batch retains existing semantic-member deduplication and one installed charge',async t=>{
-  const {store,configuration}=await fixture(t);
-  const original={name:'run_invocation',wire:wire(seal('run_invocation',{
-    version:'actql-run-invocation/0.1',invocation_template_cid:cids.template,
-    observation_set_cid:digest('repeated physical metadata'),
-  }))};
-  const stored=await store.putPublicationContracts([original,original]);
-  // The unchanged putPublicationContractBatch owner deduplicates identical
-  // name/wire pairs before the physical batch, including in the predecessor.
-  assert.equal(stored.length,1);
-  assert.equal(store.status().objectCount,1);
-  assert.equal(store.status().storedBytes,Buffer.byteLength(original.wire));
-  await store.close();
-  const reopened=await openLocalPublicationStore(configuration,contractControl);
-  assert.equal(reopened.status().objectCount,1);
-  assert.equal((await reopened.readPublicationContract(stored[0].semanticCid,original.name)).wire,original.wire);
-  await reopened.close();
-});
-
-test('publication metadata group retains the same physical ACK after partial failure', async t => {
-  for (const failed of ['objects', 'contracts']) await t.test(failed, async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'actql-publication-contract-group-ack-'));
-    t.after(() => removeFixtureDirectory(directory));
-    let armed = false;
-    const configuration = {directory, storeAuthorityCid: cids.authority,
-      capacityBytes: 1024 * 1024, maxObjectBytes: 65536, maxObjects: 100,
-      maxContractNodes: 4096, maxContractDepth: 64};
-    const store = await openLocalPublicationStore(configuration, contractControl, {
-      async syncDirectory(path: string) {
-        if (armed && path === join(directory, failed)) throw Object.assign(new Error('original directory ACK'), {code: 'EIO'});
-        const handle = await open(path, 'r');
-        try {await handle.sync();} finally {await handle.close();}
-      },
-    });
-    const contract = {name: 'run_invocation', wire: wire(invocation())};
-    armed = true;
-    let original;
-    await assert.rejects(store.putPublicationContracts([contract]), error => {
-      original = error;
-      return (error as NodeJS.ErrnoException).code === 'EIO' && (error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending === true;
-    });
-    await assert.rejects(store.close(), code('PublicationStoreCleanupPending'));
-    assert.equal(store.status().objectCount, 1);
-    armed = false;
-    assert.equal((await original!.cleanupHandle.retry()).pending, false);
-    assert.equal(store.status().reservedObjects, 0);
-    assert.equal(await store.close(), true);
-    const reopened = await openLocalPublicationStore(configuration, contractControl);
-    const [stored] = await reopened.putPublicationContracts([contract]);
-    assert.equal((await reopened.readPublicationContract(stored.semanticCid, contract.name)).wire, contract.wire);
-    assert.equal(reopened.status().objectCount, 1, 'same original metadata is not allocated again');
-    assert.equal(await reopened.close(), true);
-  });
-});
-
 test('publication metadata group rejects invalid or excessive inputs before physical acquisition', async t => {
   const {store, directory} = await fixture(t, {maxObjects: 2});
   const valid = {name: 'run_invocation', wire: wire(invocation())};

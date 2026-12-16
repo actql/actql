@@ -1441,6 +1441,72 @@ test('semantic metadata commits its payload and final names without intermediate
   }
 });
 
+for (const boundary of ['objects', 'contracts'] as const) {
+  test(`current Store reconciles an original semantic write after a failed ${boundary} acknowledgement`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-directory-ack-'));
+    const selected = configuration(directory);
+    let store = await openCombinedWorkspaceContent(selected);
+    let refuse = true, passed = false;
+    t.after(async () => {
+      refuse = false;
+      await store.close();
+      if (passed) await rm(directory, {recursive: true});
+      else t.diagnostic(`Original semantic acknowledgement retained at ${directory}`);
+    });
+    const physical = objectPath(directory, contract.wire);
+    const alias = aliasPath(directory, contract.identity);
+    const bytes = Buffer.from(contract.wire);
+    const charged = {closed: false, storedBytes: bytes.length, objectCount: 1};
+    const empty = {closed: false, storedBytes: 0, objectCount: 0};
+    const primary = Object.assign(new Error('original directory acknowledgement failed'), {code: 'EIO'});
+    let acknowledgements = 0;
+    interceptPublicationDirectorySync(t, directory, async (path, sync) => {
+      if (path === join(directory, 'publication', boundary)) {
+        if (refuse) throw primary;
+        acknowledgements++;
+      }
+      await sync();
+    });
+
+    let failure: PendingPublication | undefined;
+    await assert.rejects(store.putSemantic(contract.wire, contract.identity), error => {
+      failure = error as PendingPublication;
+      assert.equal((error as Error & {primaryFailure: unknown}).primaryFailure, primary);
+      assert.equal(failure.cleanupHandle.status().pending, true);
+      return true;
+    });
+    assert(failure);
+    const original = await fsPromises.stat(physical, {bigint: true});
+    assert.deepEqual(store.status(), charged);
+    await assert.rejects(store.closeContentStore(), error => error === primary);
+    assert.equal(failure.cleanupHandle.status().pending, true);
+    assert.deepEqual(store.status(), charged);
+
+    refuse = false;
+    assert.equal((await failure.cleanupHandle.retry()).pending, false);
+    assert.ok(acknowledgements > 0);
+    if (boundary === 'objects') {
+      await assert.rejects(readFile(alias), {code: 'ENOENT'});
+      await assert.rejects(readFile(physical), {code: 'ENOENT'});
+      assert.deepEqual(store.status(), empty);
+    } else {
+      const retained = await fsPromises.stat(alias, {bigint: true});
+      assert.deepEqual([retained.dev, retained.ino], [original.dev, original.ino]);
+      assert.deepEqual(await readFile(alias), bytes);
+      assert.deepEqual(store.status(), charged);
+    }
+    assert.equal(await store.close(), true);
+
+    store = await openCombinedWorkspaceContent(selected);
+    const observed = await store.putSemantic(contract.wire, contract.identity);
+    assert.equal(observed.created, boundary === 'objects');
+    assert.deepEqual(await readFile(alias), bytes);
+    assert.deepEqual(store.status(), charged);
+    assert.equal(await store.close(), true);
+    passed = true;
+  });
+}
+
 test('semantic publication rolls back a refused physical preparation before the same body can retry', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-preparation-refusal-'));
   let store: Store | undefined;
