@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {createExecutionSiteControlFixture} from '../adapters/host-common/execution-site-control.fixture.mjs';
 import {StrategyHostError} from '../adapters/host-common/strategy.mjs';
+import {loadStrategyPreflightRuntime} from '../adapters/host-common/fixtures/strategy-preflight-runtime.fixture.mjs';
 
 type Strategy = Pick<typeof import('../adapters/host-common/strategy.mjs'), 'runInstalledStrategy'>;
 type Run = Strategy['runInstalledStrategy'];
@@ -100,9 +101,11 @@ export async function hostPreflightCustodyBoundary({runInstalledStrategy: run}: 
   let retained: Parameters<RetainCleanup>[0] | undefined;
   let attempts = 0;
   let failure: unknown;
-  f.core.stop = () => { events.push('stop'); if (++attempts === 1) throw closeFailure; };
+  const rejectStrategyPreflight = await loadStrategyPreflightRuntime();
+  const preflight = {...f, core: {...f.core, rejectStrategyPreflight,
+    stop() { events.push('stop'); if (++attempts === 1) throw closeFailure; }}};
   try {
-    await invoke(run, f, [], {beforeCompute() { throw primary; },
+    await invoke(run, preflight, [], {beforeCompute() { throw primary; },
       retainPreflightCleanup(owner) { events.push('retained'); retained = owner; }});
     assert.fail('preflight must refuse');
   } catch (error) { failure = error; }
