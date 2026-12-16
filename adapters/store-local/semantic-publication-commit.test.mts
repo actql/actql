@@ -11,6 +11,7 @@ import {createHash, type BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync, type SQLInputValue, type StatementResultingChanges, type StatementSync} from 'node:sqlite';
 import {
+  interceptContentDirectorySync,
   interceptPublicationDirectorySync,
   openCombinedWorkspaceContent,
 } from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
@@ -968,6 +969,106 @@ test('current Store charges shared Transfer bytes once and releases each holding
   await store.consumePhysicalHolding(secondRecord.holding_cid, 0, chunk => { chunks.push(Buffer.from(chunk)); });
   assert.equal(Buffer.concat(chunks).toString('utf8'), 'shared');
   assert.equal((await store.retirePhysicalHolding(secondRecord.holding_cid)).deleted, true);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('current Store retains the exact private evidence and its original confirmation', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-combined-private-evidence-'));
+  const selected = configuration(directory);
+  const suppliedKey = Buffer.alloc(32, 7);
+  let store = await openCombinedWorkspaceContent(selected, {privateEvidence: suppliedKey});
+  let refuseConfirmation = false, refusals = 0, passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original private evidence retained at ${directory}`);
+  });
+  interceptContentDirectorySync(t, directory, 'physical-holdings', async sync => {
+    if (refuseConfirmation) {
+      refuseConfirmation = false;
+      refusals++;
+      throw Object.assign(new Error('private holding acknowledgement failed'), {code: 'EIO'});
+    }
+    await sync();
+  });
+
+  suppliedKey.fill(0);
+  const name = 'effect_preview', semanticCid = cid('private Effect Preview');
+  const holdingCid = cid('private Effect Preview holding');
+  const wire = JSON.stringify({value: 'private-preview-marker'});
+  const prepared = await store.preparePrivateEvidence(name, wire, semanticCid);
+  assert.equal(prepared.prepared.status().pending, true);
+  const sealed = await readFile(join(directory, 'publication', 'objects', prepared.physicalCid.slice(7)));
+  assert.equal(sealed.byteLength, prepared.bytes);
+  assert.equal(cid(sealed), prepared.physicalCid);
+  assert.equal(sealed.includes(Buffer.from('private-preview-marker')), false);
+  await assert.rejects(readFile(aliasPath(directory, semanticCid)), {code: 'ENOENT'});
+  await assert.rejects(store.readPrivateEvidence(name, semanticCid, holdingCid),
+    {code: 'PublicationPrivateEvidenceUnavailable'});
+
+  const record = {version: 'actql-local-physical-holding/0.1', namespace: 'publication-private',
+    holding_cid: holdingCid, manifest_cid: semanticCid,
+    objects: [{cid: prepared.physicalCid, byte_count: prepared.bytes}]};
+  await store.commitPhysicalHolding(record, [prepared.prepared]);
+  assert.equal(prepared.prepared.status().pending, false);
+  assert.deepEqual(await store.readPrivateEvidence(name, semanticCid, holdingCid), Buffer.from(wire));
+  await assert.rejects(store.readPrivateEvidence(name, cid('different Preview'), holdingCid),
+    {code: 'PublicationPrivateEvidenceUnavailable'});
+  await assert.rejects(store.readPrivateEvidence('review_projection', semanticCid, holdingCid),
+    {code: 'PublicationPrivateEvidenceCorrupt'});
+  assert.equal(await store.close(), true);
+
+  store = await openCombinedWorkspaceContent(selected, {privateEvidence: Buffer.alloc(32, 7)});
+  assert.deepEqual(await store.readPrivateEvidence(name, semanticCid, holdingCid), Buffer.from(wire));
+  const binding = {name, semanticCid, holdingCid, wire};
+  await assert.rejects(store.confirmPrivateEvidence({...binding, wire: '{"value":"different"}'}),
+    {code: 'PublicationPrivateEvidenceConflict'});
+  refuseConfirmation = true;
+  await assert.rejects(store.confirmPrivateEvidence(binding), {code: 'EIO'});
+  assert.equal(refusals, 1);
+  assert.deepEqual(await store.confirmPrivateEvidence(binding), record);
+  assert.deepEqual(await store.inspectPhysicalHolding(holdingCid), record);
+  assert.equal(await store.close(), true);
+
+  store = await openCombinedWorkspaceContent(selected, {privateEvidence: Buffer.alloc(32, 8)});
+  await assert.rejects(store.readPrivateEvidence(name, semanticCid, holdingCid),
+    {code: 'PublicationPrivateEvidenceCorrupt'});
+  assert.equal(await store.close(), true);
+
+  store = await openCombinedWorkspaceContent(selected);
+  await assert.rejects(store.readPrivateEvidence(name, semanticCid, holdingCid),
+    {code: 'PublicationPrivateEvidenceKeyUnavailable'});
+  assert.equal((await store.retirePhysicalHolding(holdingCid)).deleted, true);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
+test('current Store releases uncommitted private evidence on its original prepared owner', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-combined-uncommitted-private-'));
+  const selected = configuration(directory);
+  let store = await openCombinedWorkspaceContent(selected, {privateEvidence: true});
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original uncommitted private evidence retained at ${directory}`);
+  });
+  const semanticCid = cid('uncommitted private Preview'), holdingCid = cid('uncommitted private holding');
+  const prepared = await store.preparePrivateEvidence('effect_preview', '{"value":"private"}', semanticCid);
+  assert.equal(prepared.prepared.status().pending, true);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: prepared.bytes, objectCount: 1});
+  await assert.rejects(store.readPrivateEvidence('effect_preview', semanticCid, holdingCid),
+    {code: 'PublicationPrivateEvidenceUnavailable'});
+  await prepared.prepared.release();
+  assert.equal(prepared.prepared.status().pending, false);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+
+  assert.equal(await store.close(), true);
+  store = await openCombinedWorkspaceContent(selected, {privateEvidence: true});
+  assert.equal(await store.inspectPhysicalHolding(holdingCid), undefined);
   assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
   assert.equal(await store.close(), true);
   passed = true;
