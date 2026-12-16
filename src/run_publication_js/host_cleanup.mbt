@@ -41,6 +41,11 @@ extern "js" fn cleanup_aggregate(
 ) -> JsDeliveryValue = "errors => new AggregateError(errors, 'Strategy cleanup failed')"
 
 ///|
+extern "js" fn schedule_host_cleanup(
+  run : () -> @js_async.Promise[Result[Bool, JsDeliveryValue]],
+) -> @js_async.Promise[Result[Bool, JsDeliveryValue]] = "run => Promise.resolve().then(run)"
+
+///|
 extern "js" fn project_cleanup_promise(
   promise : @js_async.Promise[Result[Bool, JsDeliveryValue]],
   project : (
@@ -106,21 +111,25 @@ fn JsHostCleanupOwner::reclaim(self : Self) -> @js_async.Promise[Bool] {
   if self.in_flight is Some(prior) {
     return prior
   }
-  let result = @js_async.Promise::from_async(() => {
-    defer {
-      self.in_flight = None
-    }
-    match
-      self.inventory.reclaim(cleanup_handle_pending, recover_cleanup_handle, closes => {
-        observe_js_operation(() => {
-          await_cleanup_closes(FixedArray::from_array(closes[:]))
-        })
-      }) {
-      Ok(confirmed) => Ok(confirmed)
-      Err(Close(issue)) => Err(issue)
-      Err(Recovery(issues)) =>
-        Err(cleanup_aggregate(FixedArray::from_array(issues[:])))
-    }
+  // The physical observations may complete synchronously or reenter this
+  // owner. Publish this pass before invoking the first callback.
+  let result = schedule_host_cleanup(() => {
+    @js_async.Promise::from_async(() => {
+      defer {
+        self.in_flight = None
+      }
+      match
+        self.inventory.reclaim(cleanup_handle_pending, recover_cleanup_handle, closes => {
+          observe_js_operation(() => {
+            await_cleanup_closes(FixedArray::from_array(closes[:]))
+          })
+        }) {
+        Ok(confirmed) => Ok(confirmed)
+        Err(Close(issue)) => Err(issue)
+        Err(Recovery(issues)) =>
+          Err(cleanup_aggregate(FixedArray::from_array(issues[:])))
+      }
+    })
   })
   let promise = project_cleanup_promise(result, (outcome, resolve, reject) => {
     match outcome {

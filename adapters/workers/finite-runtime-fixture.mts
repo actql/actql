@@ -201,16 +201,18 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
   let allowRelease = false, attempts = 0, releaseObservations = 0;
   const runtime = pendingClose ? {
     ...moon,
-    strategyModule_local_ManagedStart(selection: object) {
+    strategyModule_local_Dispatch(setup: object, task: object) {
       attempts++;
-      const reply = moon.strategyModule_local_ManagedStart(selection) as {$tag: number;
+      const reply = moon.strategyModule_local_Dispatch(setup, task) as {$tag: number;
         _0: {cleanup_refresh(): boolean}};
       if (reply.$tag !== 1) return reply;
       const original = reply._0;
-      return {...reply, _0: {...original, cleanup_refresh() {
+      const refresh = original.cleanup_refresh.bind(original);
+      Object.assign(original, {cleanup_refresh() {
         releaseObservations++;
-        return allowRelease && original.cleanup_refresh();
-      }}};
+        return allowRelease && refresh();
+      }});
+      return reply;
     },
   } : moon;
   const host = bindWorkersFiniteHost(runtime, configuration(moon, maxRows));

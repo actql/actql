@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {instantiate} from '../../_build/workers/modules/bridge.mjs';
 import {bindWorkersFiniteHost as bindOriginalWorkersFiniteHost} from './finite.mjs';
+import type {ExecutionSiteHostCleanup} from '../host-common/execution-sites.mjs';
 
 // ABI-shape tests only. Real compilation/execution is in finite-runtime.test.mjs.
 type FixturePreparation = {program: object; template: object; compiledPlan: object};
@@ -249,4 +250,20 @@ test('finite completion retains the original failures and pending cleanup withou
   assert.deepEqual(order, ['consume', 'stop', 'cleanup']);
   assert.equal(reply.$tag, 0);
   assert.deepEqual(reply._0, {errors: [consumerFailure, stopFailure, releasePending], pending: true});
+});
+
+test('a synchronous cleanup pass releases its flight before a new original responsibility arrives', async () => {
+  const moon = instantiate({hashSeed: 0}) as unknown as {strategyHostOpenCleanup(): ExecutionSiteHostCleanup};
+  const owner = moon.strategyHostOpenCleanup();
+  assert.equal(await owner.reclaim(), true);
+  let pending = true, retries = 0;
+  owner.rememberRecovery({
+    status: () => ({pending}),
+    retry() { retries++; pending = false; },
+  });
+  const retry = owner.reclaim();
+  assert.equal(retry, owner.reclaim());
+  assert.equal(await retry, true);
+  assert.equal(owner.pending(), false);
+  assert.equal(retries, 1);
 });
