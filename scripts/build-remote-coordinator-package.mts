@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {deferredFunctionRuntime} from './deferred-function-runtime.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const source = join(root, '_build/js/release/build/remote_coordinator_abi',
+const source = join(root, '_build/js/release/build/actql/actql/remote_coordinator_abi',
   'remote_coordinator_abi.js');
 const destination = join(root, 'packages/coordinator-core/dist',
   'remote_coordinator_abi.js');

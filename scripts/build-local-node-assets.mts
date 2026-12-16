@@ -15,7 +15,7 @@ export function buildLocalNodeAssets({root = repository, inputs = localNodePacka
   destination = join(root, 'packages/local-node'), compiledDirectory, check = false}: BuildOptions = {}) {
   const external = inputs.buildInputs;
   const files = external === undefined ? inputs.runtimeFiles.map(name => ({name,
-    source: join(root, '_build/js/release/build', name)})) : inputs.runtimeInputs!.map(entry => ({
+    source: join(root, '_build/js/release/build/actql/actql', name)})) : inputs.runtimeInputs!.map(entry => ({
     name: entry.file, source: join(compiledDirectory!, 'js/release/build', entry.compiledFile)}))
     .filter(entry => inputs.runtimeFiles.includes(entry.name));
   const packageRoot = join(destination, '_build/js/release/build');

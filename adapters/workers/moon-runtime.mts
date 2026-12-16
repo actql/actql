@@ -104,7 +104,7 @@ function prepareSelectedRuntimeModules(entries: readonly (readonly [string, stri
   const directory = `${root}_build/workers/modules`;
   mkdirSync(directory,{recursive:true});
   for (const [name,pkg,adaptation] of entries) {
-    const source = readFileSync(`${root}_build/js/release/build/${pkg}/${pkg}.js`,'utf8');
+    const source = readFileSync(`${root}_build/js/release/build/actql/actql/${pkg}/${pkg}.js`,'utf8');
     writeFileSync(`${directory}/${name}.mjs`, adaptWorkersRuntime(source, adaptation));
   }
 }

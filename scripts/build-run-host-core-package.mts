@@ -7,7 +7,7 @@ import {prepareProductionRuntimeModule} from '../adapters/workers/moon-runtime.m
 import {buildFiniteRuntime} from '../adapters/workers/build.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const source = join(root, '_build/js/release/build/client_values_host_abi',
+const source = join(root, '_build/js/release/build/actql/actql/client_values_host_abi',
   'client_values_host_abi.js');
 const destination = join(root, 'packages/run-host-core/dist',
   'client_values_host_abi.js');
@@ -17,7 +17,7 @@ const bytes = deferredFunctionRuntime(source, {minify: true});
 const checkpointDestination = join(root, 'packages/run-host-core/dist',
   'checkpoint_runtime_node.js');
 const checkpointBytes = deferredFunctionRuntime(join(root,
-  '_build/js/release/build/checkpoint_runtime_node/checkpoint_runtime_node.js'),
+  '_build/js/release/build/actql/actql/checkpoint_runtime_node/checkpoint_runtime_node.js'),
 {minify: true});
 prepareProductionRuntimeModule();
 const finiteDestination = join(root, 'packages/run-host-core/dist',

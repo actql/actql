@@ -179,7 +179,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
       'supported_targets = "js"\npkgtype(kind: "foreign_library")\n');
     put(directory, 'adapters/connectors/third/host/source.mjs',
       'export function check() {}\nexport function identity() {}\nexport function load() {}\n');
-    put(directory, '_build/js/release/build/connectors/third/host_node/host_node.js',
+    put(directory, '_build/js/release/build/actql/actql/connectors/third/host_node/host_node.js',
       'export const third = "independent-provider-fixture";\n');
   }
   put(directory, 'adapters/connectors-builtin/installations.generated.mjs',
@@ -208,7 +208,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   for (const [name, item] of Object.entries(packages)) {
     for (const source of item.sources) {
       if (source === 'connectors_workers_bridge') continue;
-      const path = name === 'sdk' ? workspaceSdkSource : `_build/js/release/build/${source}/${source.split('/').at(-1)}.js`;
+      const path = name === 'sdk' ? workspaceSdkSource : `_build/js/release/build/actql/actql/${source}/${source.split('/').at(-1)}.js`;
       put(directory, path,
         `export function payload() { return ${JSON.stringify(version === name
           ? 'actql-fixture/' + ['0', '2'].join('.') : `fixture-${source}`)}; }\n`);
@@ -216,7 +216,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   }
   // Exact audited MoonBit RC1 builtin declaration, with an independent tiny ABI.
   // This fixture tests producer scheduling, not execution conformance.
-  put(directory, '_build/js/release/build/connectors_workers_bridge/connectors_workers_bridge.js',
+  put(directory, '_build/js/release/build/actql/actql/connectors_workers_bridge/connectors_workers_bridge.js',
     `var _M0FPB12random__seed = () => {
   const cryptoObj = globalThis.crypto;
   if (cryptoObj != null && typeof cryptoObj.getRandomValues === "function") {
