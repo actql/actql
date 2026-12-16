@@ -4,7 +4,10 @@ const runtime = await import(new URL(
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 export const kintoneManagedHttpFixturePorts = Object.freeze({
   clientProgramKintoneOpenManagedHttpRead: runtime.clientProgramKintoneOpenManagedHttpRead,
-  clientProgramKintoneManagedHttpReadCurrent: runtime.clientProgramKintoneManagedHttpReadCurrent,
+  clientProgramKintoneRequireManagedHttpRead: runtime.clientProgramKintoneRequireManagedHttpRead,
+  clientProgramKintoneManagedHttpColumns: runtime.clientProgramKintoneManagedHttpColumns,
+  clientProgramKintoneManagedHttpRequest: runtime.clientProgramKintoneManagedHttpRequest,
+  clientProgramKintoneProjectManagedHttpRead: runtime.clientProgramKintoneProjectManagedHttpRead,
   clientProgramKintoneRetireManagedHttpRead: runtime.clientProgramKintoneRetireManagedHttpRead,
   clientProgramKintoneManagedHttpCapacity: runtime.clientProgramKintoneManagedHttpCapacity,
   clientProgramKintoneRunManagedHttpRead: runtime.clientProgramKintoneRunManagedHttpRead,

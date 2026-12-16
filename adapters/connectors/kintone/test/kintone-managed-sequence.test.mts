@@ -74,6 +74,22 @@ test('managed Kintone cannot complete after final Form drift or invent another p
   const limit=fixture({complete:false});await assert.rejects(limit.sequence.read(limit.context),{code:'KintoneReadPageLimit'});
   assert.equal(limit.counts().pages,1);assert.equal(limit.sequence.retire(),true);
 });
+test('managed Kintone refuses an unaccepted Form response before projecting its original body', async () => {
+  const f = fixture();
+  const context: ReadContext = {...f.context, async readChild(input) {
+    const request = input.prepare();
+    f.sequence.responseCapacity(2);
+    return request.project({statusCode: 403, get body(): Buffer {
+      return assert.fail('The refused response body must not reach the Form codec');
+    }});
+  }};
+  await assert.rejects(f.sequence.read(context), {code: 'KintoneReadHttpRejected'});
+  assert.deepEqual(f.events, ['authorize-form', 'quote-form']);
+  assert.deepEqual(f.counts(), {forms: 0, pages: 0, retired: 0});
+  assert.equal(f.sequence.retire(), true);
+  assert.deepEqual(f.counts(), {forms: 0, pages: 0, retired: 1});
+});
+
 test('managed Kintone preparer requires the genuine private borrow handoff, not only columns',()=>{
   // Deliberately incomplete: plain columns and an empty authorization carry no original borrow.
   const f=fixture();assert.throws(()=>f.prepare({columns:['$id'],originalAuthorization:{}} as unknown as Input),{code:'KintoneManagedBorrowUnavailable'});
