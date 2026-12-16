@@ -2975,7 +2975,7 @@ test "native publication close rejects a missing or replaced unselected sealed p
     // This fixture deliberately leaves inconsistent durable state. Release
     // its physical owners after checking that ordinary close refused it.
     ignore(store.database.close_checked().unwrap())
-    store.lock.close_checked().unwrap()
+    store.lock.unwrap().close_checked().unwrap()
     store.root.close().unwrap()
   }
 }
@@ -3282,7 +3282,7 @@ test "native publication allocation preparation cleanup survives sync failure an
     )
     // Simulate process death: no Store cleanup or mutation of its payload records.
     store.database.close()
-    assert_true(store.lock.close())
+    assert_true(store.lock.unwrap().close())
     let reopened = open_store(library, root, authority, 4096L, 8L, 65536L).unwrap()
     assert_eq(reopened.recover().unwrap().reclaimed, 1)
     assert_eq(reopened.root.inspect_directory(name).unwrap(), None)
@@ -3376,7 +3376,7 @@ test "native publication recovery never takes what stands at an allocation name 
     )
     // Simulate losing the live process's knowledge, then re-open.
     store.database.close()
-    assert_true(store.lock.close())
+    assert_true(store.lock.unwrap().close())
     let reopened = open_store(library, root, authority, 4096L, 8L, 65536L).unwrap()
     assert_true(reopened.recover() is Err(RecoveryRequired))
     assert_eq(reopened.capacity_usage().unwrap().reserved_bytes, base + 32L)

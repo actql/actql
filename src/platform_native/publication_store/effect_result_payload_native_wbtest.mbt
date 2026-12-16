@@ -303,7 +303,7 @@ fn private_result_test_run_wire(
 // This leaves the durable database and file at the selected crash boundary.
 fn private_result_test_crash(store : Store) -> Unit {
   store.database.close_checked().unwrap()
-  store.lock.close_checked().unwrap()
+  store.lock.unwrap().close_checked().unwrap()
   store.root.close().unwrap()
 }
 

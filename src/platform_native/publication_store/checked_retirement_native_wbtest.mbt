@@ -155,7 +155,7 @@ test "Store Lock close Unknown holds the outer Root and never returns an overall
     diagnostic_ceiling=Some(256),
   ).unwrap()
   // A real close followed by missing observation, not an actual kernel fault.
-  assert_true(store_close_lock_observation_loss(store.lock))
+  assert_true(store_close_lock_observation_loss(store.lock.unwrap()))
   assert_true(store.close() is Err(Filesystem(@filesystem.Cleanup(_))))
   assert_false(store.closed)
   assert_true(store.retiring)

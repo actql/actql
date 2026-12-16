@@ -95,12 +95,12 @@ test "Store preparation cleanup keeps original Root and lock while database clos
   let failure = store_open_failure(
     StateCollision,
     root=Some(original.root),
-    lock=Some(original.lock),
+    lock=original.lock,
     database=Some(original.database),
   )
   assert_true(failure.retry_cleanup() is Err(Database(@sqlite.Physical(_))))
   assert_true(physical_equal(failure.database.unwrap(), original.database))
-  assert_true(physical_equal(failure.lock.unwrap(), original.lock))
+  assert_true(physical_equal(failure.lock.unwrap(), original.lock.unwrap()))
   assert_true(physical_equal(failure.root.unwrap(), original.root))
   assert_true(failure.issue() is StateCollision)
   failure.retry_cleanup().unwrap()
@@ -124,7 +124,7 @@ test "Store preparation cleanup keeps original Root and lock while database clos
     b"unchanged",
   )
   restored.database.close_checked().unwrap()
-  assert_true(restored.lock.close())
+  assert_true(restored.lock.unwrap().close())
   restored.root.close().unwrap()
 }
 
@@ -144,7 +144,7 @@ test "existing Store failed-open custody refuses missing schema without repair" 
   original.database.insert("original", "input", b"original").unwrap() |> ignore
   assert_true(store_open_drop_capacity(original.database))
   original.database.close_checked().unwrap()
-  assert_true(original.lock.close())
+  assert_true(original.lock.unwrap().close())
   original.root.close().unwrap()
   let failure = match
     open_store_owned_with_custody(
@@ -305,7 +305,7 @@ test "Native Store entrance hands the same held flock to the Store until close" 
     root_ownership=Some(owner),
     entrance=Some(entrance),
   ).unwrap()
-  assert_true(physical_equal(store.lock, original))
+  assert_true(physical_equal(store.lock.unwrap(), original))
   assert_true(entrance.held is None)
   entrance.close().unwrap()
   assert_true(
