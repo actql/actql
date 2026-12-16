@@ -973,6 +973,49 @@ test('current Store charges shared Transfer bytes once and releases each holding
   passed = true;
 });
 
+test('current Store retains an exact sealed Transfer without preparing its objects again', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-transfer-holding-retained-'));
+  const selected = configuration(directory);
+  let store = await openCombinedWorkspaceContent(selected);
+  let passed = false;
+  t.after(async () => {
+    await store.close();
+    if (passed) await rm(directory, {recursive: true});
+    else t.diagnostic(`Original retained Transfer holdings at ${directory}`);
+  });
+  const values = ['alpha', '日本語'];
+  const prepared = [];
+  for (const value of values) prepared.push(await prepareTransferObject(store, value));
+  const manifest = cid('physical manifest retained');
+  const original = transferHolding('original sealed Transfer', manifest, prepared);
+  const retained = transferHolding('retained sealed Transfer', manifest, prepared);
+  await store.commitPhysicalHolding(original, prepared.map(object => object.prepared));
+  const usage = {closed: false, storedBytes: 14, objectCount: 2};
+  assert.deepEqual(store.status(), usage);
+
+  assert.deepEqual(await store.commitPhysicalHolding(retained, [], [original.holding_cid]),
+    {record: retained, created: true});
+  assert.deepEqual(store.status(), usage);
+  assert.equal((await store.retirePhysicalHolding(original.holding_cid)).deleted, true);
+  assert.equal(await store.inspectPhysicalHolding(original.holding_cid), undefined);
+  assert.deepEqual(store.status(), usage);
+  assert.equal(await store.close(), true);
+
+  store = await openCombinedWorkspaceContent(selected);
+  assert.deepEqual(await store.inspectPhysicalHolding(retained.holding_cid), retained);
+  const actual = [];
+  for (const index of retained.objects.keys()) {
+    const frames: Buffer[] = [];
+    await store.consumePhysicalHolding(retained.holding_cid, index, frame => { frames.push(Buffer.from(frame)); });
+    actual.push(Buffer.concat(frames).toString('utf8'));
+  }
+  assert.deepEqual(actual, values);
+  assert.equal((await store.retirePhysicalHolding(retained.holding_cid)).deleted, true);
+  assert.deepEqual(store.status(), {closed: false, storedBytes: 0, objectCount: 0});
+  assert.equal(await store.close(), true);
+  passed = true;
+});
+
 test('current Store borrows physical bytes only from an exact live holding', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-borrowed-content-holding-'));
   const selected = configuration(directory);

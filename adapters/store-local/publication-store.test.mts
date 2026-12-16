@@ -7003,44 +7003,6 @@ test(`visible physical holdings retry directory durability before success (${nam
   });
 }
 
-test('sealed Transfer holding is reused without uploading source again',
-  async t => {
-    const {store} = await fixture(t);
-    const prepared = await preparePhysical(store, 'sealed');
-    const source = physicalHolding(
-      digest('sealed source holding'),
-      digest('sealed manifest'),
-      [{cid: prepared.cid, byte_count: prepared.bytes}],
-    );
-    await store.commitPhysicalHolding(source, [prepared.prepared]);
-    const destination = physicalHolding(
-      digest('sealed destination holding'),
-      source.manifest_cid,
-      source.objects,
-    );
-    assert.deepEqual(await store.sharePhysicalHolding(
-      source.holding_cid,
-      destination,
-    ), {record: destination, created: true});
-    assert.equal(store.status().storedBytes, 6);
-    assert.equal(store.status().objectCount, 1);
-
-    assert.equal((await store.retirePhysicalHolding(
-      source.holding_cid,
-    )).deleted, true);
-    const chunks: Buffer[] = [];
-    await store.consumePhysicalHolding(
-      destination.holding_cid,
-      0,
-      chunk => chunks.push(Buffer.from(chunk)),
-    );
-    assert.equal(Buffer.concat(chunks).toString('utf8'), 'sealed');
-    assert.equal((await store.retirePhysicalHolding(
-      destination.holding_cid,
-    )).deleted, true);
-    assert.equal(store.status().storedBytes, 0);
-  });
-
 test('sealed Transfer reuse rejects a different manifest or object order',
   async t => {
     const {store} = await fixture(t);
