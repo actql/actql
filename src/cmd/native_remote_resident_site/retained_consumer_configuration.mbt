@@ -139,12 +139,7 @@ fn retained_consumer_configuration(
         output_rows_per_mille: Some(1000),
       },
     ],
-    search: {
-      max_offers: 6,
-      max_strategies: 8,
-      max_work: 10000,
-      max_revisions: 4,
-    },
+    search: @local_values.client_local_adaptive_search_limits(),
     imports: {
       max_rows: 100,
       max_cells: 40,

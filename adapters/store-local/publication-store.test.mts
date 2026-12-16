@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
 import {parse, type Identifier} from 'acorn';
-import {buildNodeDirectoryNative} from '../../scripts/build-node-directory-native.mjs';
 import {
   chmod,
   link,
@@ -37,10 +36,7 @@ import type {ReadFailureCarrier} from './publication-object-verifier.mjs';
 import type {FixtureCleanup, FixtureCleanupFailure, FixtureFile} from './fixtures/store-file-ports.d.mts';
 import {canonicalCid, createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
-import {openLocalPublicationStore as openActualLocalPublicationStore,
-  prepareLocalPublicationStoreOwnership, closePreparedLocalPublicationStoreOwnership,
-  captureOriginalLocalExecutionOwner}
-  from './publication-store.mjs';
+import {openLocalPublicationStore as openActualLocalPublicationStore} from './publication-store.mjs';
 import {definition as captureCustodyRunFixture} from
   '../host-node/fixtures/original-plan-journal.mjs';
 
@@ -54,7 +50,7 @@ type StoreConfiguration = {directory: string};
 const fixtureStores = new Map<string, Set<Store>>();
 async function openLocalPublicationStore<Configuration extends StoreConfiguration>(
   configuration: Configuration,
-  ...arguments_: [control: OpenStore[1], ...options: [OpenStore[2]?, OpenStore[3]?, OpenStore[4]?, OpenStore[5]?]]
+  ...arguments_: [control: OpenStore[1], ...options: [OpenStore[2]?, OpenStore[3]?]]
 ) {
   const store = await openActualLocalPublicationStore(configuration, ...arguments_);
   const directory = resolve(configuration.directory);
@@ -193,121 +189,6 @@ async function fixture<Options extends object>(
     configuration,
     store,
   };
-}
-
-test('fresh Store coverage shares its original native schema commit', async t => {
-  const exec = DatabaseSync.prototype.exec;
-  let commits = 0, lockCommits = 0;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
-    const result = Reflect.apply(exec, this, [sql]);
-    if (sql === 'COMMIT') {
-      if (isNodeStoreOwnerArtifact(basename(this.location() ?? ''))) lockCommits++;
-      else commits++;
-    }
-    return result;
-  });
-  const {directory, configuration, store} = await fixture(t);
-  assert.equal(lockCommits, 1, 'the separate lock commits once');
-  assert.equal(commits, 1, 'empty coverage belongs to the actual schema creation transaction');
-  const database = new DatabaseSync(join(directory, 'delivery-attempts.sqlite3'), {readOnly: true});
-  try {
-    for (const table of ['coverage', 'physical_object_usage', 'publication_recovery',
-      'metadata_deletion_fence_coverage']) {
-      assert.equal(database.prepare(`SELECT complete FROM ${table} WHERE id=1`).get()!.complete, 1);
-    }
-    assert.equal(database.prepare('SELECT dirty FROM result_deletion_recovery WHERE id=1').get()!.dirty, 0);
-  } finally { database.close(); }
-  assert.deepEqual(JSON.parse(await readFile(join(directory, 'delivery-attempts-index.json'), 'utf8')),
-    {version: 1, phase: 'ready'});
-  await store.close();
-  commits = 0;
-  lockCommits = 0;
-  const reopened = await openLocalPublicationStore(configuration, contractControl);
-  assert.equal(lockCommits, 1, 'reopening reacquires the separate lock once');
-  assert.equal(commits, 0, 'unchanged reopening neither recreates coverage nor commits a migration');
-  await reopened.close();
-});
-
-test('fresh Store coverage uses the same actual prepared owner creation', async t => {
-  buildNodeDirectoryNative();
-  const directory = await mkdtemp(join(tmpdir(), 'actql-prepared-empty-store-'));
-  let store: Store | undefined, original: Awaited<ReturnType<typeof prepareLocalPublicationStoreOwnership>> | undefined;
-  t.after(async () => {
-    if (store !== undefined && !store.status().closed) await store.close();
-    if (original !== undefined) assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
-    await removeFixtureDirectory(directory);
-  });
-  const configuration = {directory, storeAuthorityCid: cids.authority,
-    capacityBytes: 1024 * 1024, maxObjectBytes: 64 * 1024,
-    maxObjects: 100, maxContractNodes: limits.maxNodes, maxContractDepth: limits.maxDepth};
-  original = await prepareLocalPublicationStoreOwnership(directory,
-    {maxWireBytes: 64 * 1024, maxDirectoryEntries: 100});
-  const owner = captureOriginalLocalExecutionOwner(original);
-  let commits = 0;
-  const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
-    const result = Reflect.apply(exec, this, [sql]);
-    if (sql === 'COMMIT') commits++;
-    return result;
-  });
-  store = await openLocalPublicationStore(configuration, contractControl,
-    undefined, undefined, original);
-  assert.equal(commits, 1);
-  assert.strictEqual(captureOriginalLocalExecutionOwner(original), owner);
-  assertStoreOwnerHeld(directory);
-  assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, true);
-  await store.close();
-  assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
-});
-
-for (const afterCommit of [false, true]) {
-  test(`fresh Store schema keeps its ${afterCommit ? 'committed' : 'rolled-back'} initialization Unknown`, async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'actql-store-initialization-unknown-'));
-    t.after(() => removeFixtureDirectory(directory));
-    const configuration = {directory, storeAuthorityCid: cids.authority,
-      capacityBytes: 1024 * 1024, maxObjectBytes: 64 * 1024,
-      maxObjects: 100, maxContractNodes: limits.maxNodes, maxContractDepth: limits.maxDepth};
-    const exec = DatabaseSync.prototype.exec;
-    const originalFailure = Object.assign(new Error('initial schema COMMIT reply unavailable'), {code: 'EIO'});
-    let schema = false, lost = false, creations = 0;
-    t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
-      if (sql.startsWith('CREATE TABLE coverage (')) {schema = true; creations++;}
-      if (schema && !lost && sql === 'COMMIT') {
-        lost = true;
-        if (afterCommit) Reflect.apply(exec, this, [sql]);
-        throw originalFailure;
-      }
-      return Reflect.apply(exec, this, [sql]);
-    });
-    let unknown!: ObservedCommitUnknown;
-    await assert.rejects(openLocalPublicationStore(configuration, contractControl), error => {
-      unknown = error as ObservedCommitUnknown;
-      return (error as NodeJS.ErrnoException).code === 'DeliveryAttemptIndexCommitOutcomeUnknown' &&
-        (error as {outcome: 'unknown'}).outcome === 'unknown' && (error as {cause?: NodeJS.ErrnoException}).cause === originalFailure;
-    });
-    assert.equal(lost, true);
-    assert.equal(creations, 1);
-    assert.deepEqual(JSON.parse(await readFile(join(directory, 'delivery-attempts-index.json'), 'utf8')),
-      {version: 1, phase: 'building'});
-    assertStoreOwnerAvailable(directory);
-    const database = new DatabaseSync(join(directory, 'delivery-attempts.sqlite3'), {readOnly: true});
-    try {
-      const names = database.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all();
-      assert.equal(names.some(row => row.name === 'coverage'), afterCommit,
-        'the native transition is either wholly committed or absent');
-      if (afterCommit) {
-        for (const table of ['coverage', 'physical_object_usage', 'publication_recovery',
-          'metadata_deletion_fence_coverage']) {
-          assert.equal(database.prepare(`SELECT complete FROM ${table} WHERE id=1`).get()!.complete, 1);
-        }
-      }
-    } finally {database.close();}
-    const reopened = await openLocalPublicationStore(configuration, contractControl);
-    assert.equal(creations, afterCommit ? 1 : 2,
-      'an already committed schema is never inserted again; a rolled-back schema keeps legacy adoption');
-    assert.equal(unknown.outcome, 'unknown', 'later format completion never rewrites the original failure');
-    await reopened.close();
-  });
 }
 
 async function legacyInventoryFixture(directory: string, publicIndexCid: string) {
@@ -4749,54 +4630,6 @@ test('a new process recovers only after an actual interrupted Result cleanup lif
   } finally {await reopened.close();}
 });
 
-test('description evidence admits each selected immutable contract once per read',
-  async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'actql-description-once-'));
-    t.after(() => removeFixtureDirectory(directory));
-    const admissions = new Map();
-    const control = {...contractControl, admit(name: string, value: string, bounds?: FixtureBounds) {
-      const admitted = contractControl.admit(name, value, bounds);
-      admissions.set(admitted.identity, (admissions.get(admitted.identity) ?? 0) + 1);
-      return admitted;
-    }};
-    const store = await openLocalPublicationStore({directory,
-      storeAuthorityCid: cids.authority, capacityBytes: 1024 * 1024,
-      maxObjectBytes: 65536, maxObjects: 100,
-      maxContractNodes: 4096, maxContractDepth: 64}, control);
-    const invocationValue = invocation();
-    const definition = resultDefinition();
-    const request = publicationRequest(definition, invocationValue.invocation_cid);
-    await store.putPublicationContract('result_definition', wire(definition));
-    const attempt = publicationAttempt(request);
-    const prepared = await prepareCommit(store, request, attempt, invocationValue);
-    const entry = indexEntry(request, attempt, invocationValue, {
-      durable_result_binding_cids: [prepared.binding.identity],
-    });
-    await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence);
-    for (let operation = 0; operation < 2; operation++) {
-      admissions.clear();
-      const result = await store.readCommittedResultDescriptionEvidence(
-        indexKeyFor(request), definition.result_definition_cid,
-      );
-      assert.equal(result.definition.identity, definition.result_definition_cid);
-      assert.deepEqual(result.bindings.map(binding => binding.identity),
-        [prepared.binding.identity]);
-      assert.equal(admissions.get(entry.public_index_entry_cid), 1,
-        'the selected Index is admitted once, including its contract alias');
-      assert.equal(admissions.get(prepared.binding.identity), 1,
-        'the selected Binding is reused by the retention lookup');
-      assert.equal(admissions.get(definition.result_definition_cid), 1);
-    }
-    // A later operation must acquire and reject the changed target, not reuse
-    // a successful description across public calls.
-    const names = await readdir(join(directory, 'indexes'));
-    assert.equal(names.length, 1);
-    await writeFile(join(directory, 'indexes', names[0]), '{}');
-    await assert.rejects(store.readCommittedResultDescriptionEvidence(
-      indexKeyFor(request), definition.result_definition_cid,
-    ), code('InvalidPublicationContract'));
-  });
-
 async function selectedMetadataFixture(t: TestContext, label: string) {
   const admissions = new Map();
   const control = {...contractControl, admit(name: string, body: string, bounds?: FixtureBounds) {
@@ -6582,31 +6415,6 @@ test('native publication inventories retain one shared physical holding until it
   await reopened.close();
 });
 
-test('native publication inventory validates only the selected body and exact Index tuple',async t=>{
-  const setup=await fixture(t),{store,directory,configuration}=setup;
-  const publish=async (label: string)=>{
-    const invocationValue=invocation(),request=publicationRequest(resultDefinition(),digest(label));
-    const attempt=publicationAttempt(request,label),prepared=await prepareCommit(store,request,attempt,invocationValue);
-    const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[prepared.binding.identity]});
-    await commitFixtureIndex(store, wire(entry),prepared.required,prepared.evidence);return {request,entry};
-  };
-  const healthy=await publish('healthy native tuple'),selected=await publish('selected native tuple');
-  await store.close();
-  const database=new DatabaseSync(join(directory,'delivery-attempts.sqlite3'));
-  let inventory;
-  try {
-    inventory=JSON.parse(database.prepare('SELECT inventory_wire FROM native_publication_inventories WHERE public_index_cid=?')
-      .get(selected.entry.public_index_entry_cid)!.inventory_wire as string);
-    database.exec('PRAGMA synchronous=FULL; PRAGMA fullfsync=ON');
-    database.prepare('UPDATE native_publication_inventories SET inventory_wire=? WHERE public_index_cid=?')
-      .run(JSON.stringify({...inventory,run_definition_cid:digest('foreign native inventory Run')}),selected.entry.public_index_entry_cid);
-  } finally {database.close();}
-  const reopened=await openLocalPublicationStore(configuration,contractControl);
-  assert.equal((await reopened.lookupCommittedIndex(indexKeyFor(healthy.request),()=>true)).public_index_entry_cid,healthy.entry.public_index_entry_cid);
-  await assert.rejects(reopened.lookupCommittedIndex(indexKeyFor(selected.request),()=>true),code('InvalidPublicationMetadataInventoryStore'));
-  await reopened.close();
-});
-
 async function committedHoldingFixture(setup: Awaited<ReturnType<typeof fixture>>, label: string) {
   const request = publicationRequest(resultDefinition(), digest(`published ${label}`));
   const invocationValue = invocation();
@@ -6630,21 +6438,6 @@ async function committedHoldingFixture(setup: Awaited<ReturnType<typeof fixture>
     holdingPath: join(setup.directory, 'physical-holdings',
       `${holding.holding_cid.slice(7)}.json`)};
 }
-
-test('publication recovery defers an unrelated damaged committed inventory to selected use',async t=>{
-  const setup=await fixture(t);
-  const selected=await committedHoldingFixture(setup,'healthy recovery selection');
-  const other=await committedHoldingFixture(setup,'damaged recovery selection');
-  await setup.store.close();
-  const bytes=Buffer.from('{}');await writeFile(other.inventoryPath,bytes);
-  const reopened=await openLocalPublicationStore(setup.configuration,contractControl);
-  assert.equal((await reopened.lookupCommittedIndex(indexKeyFor(selected.request),()=>true))
-    .public_index_entry_cid,selected.entry.public_index_entry_cid);
-  await assert.rejects(reopened.lookupCommittedIndex(indexKeyFor(other.request),()=>true),
-    code('InvalidPublicationMetadataInventoryStore'));
-  assert.deepEqual(await readFile(other.inventoryPath),bytes);
-  await reopened.close();
-});
 
 test('publication recovery completes only its retained inventory after a lost pre-file stage reply',async t=>{
   let armed=false,lost=false,staged=false;

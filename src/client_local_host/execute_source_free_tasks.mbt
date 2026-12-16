@@ -25,36 +25,40 @@ fn close_local_values_tasks(
   @strategy.refresh_captured_retention(run)
   let mut ready = true
   for index = tasks.length() - 1; index >= 0; index = index - 1 {
-    if tasks[index] is Some(task) {
-      if !(task.operations.execution_stopped)() {
-        // This original provider was already cancelled above. Its stopped
-        // advance acknowledges the cancellation without restarting Compute.
-        (task.operations.advance)(1) |> ignore
-        if !(task.operations.execution_stopped)() {
-          ready = false
-          continue
-        }
-      }
-      if !task.settled {
-        match (task.operations.settle)() {
-          Ok(_) => task.settled = true
-          Err(_) => ready = false
-        }
-      }
-      // A stopped local provider can retire several paid slices before its
-      // cleanup acknowledges. Stop if this same owner cannot make progress.
-      let mut cursor = (task.operations.cleanup_local_continuation)()
-      while !(task.operations.cleanup_refresh)() {
-        let next = (task.operations.cleanup_local_continuation)()
-        if !task.settled || next < 0L || next <= cursor {
-          ready = false
-          break
-        }
-        cursor = next
-      }
+    if tasks[index] is Some(task) && !finish_local_values_task_cleanup(task) {
+      ready = false
     }
   }
   ready
+}
+
+///|
+fn finish_local_values_task_cleanup(task : LocalValuesTaskExecution) -> Bool {
+  if !(task.operations.execution_stopped)() {
+    // This original provider was already cancelled. Its stopped advance
+    // acknowledges the cancellation without restarting Compute.
+    (task.operations.advance)(1) |> ignore
+    if !(task.operations.execution_stopped)() {
+      return false
+    }
+  }
+  if !task.settled {
+    match (task.operations.settle)() {
+      Ok(_) => task.settled = true
+      Err(_) => ()
+    }
+  }
+  // A stopped local provider can retire several paid slices before its
+  // cleanup acknowledges. Stop if this same owner cannot make progress.
+  let mut cursor = (task.operations.cleanup_local_continuation)()
+  while !(task.operations.cleanup_refresh)() {
+    let next = (task.operations.cleanup_local_continuation)()
+    if !task.settled || next < 0L || next <= cursor {
+      return false
+    }
+    cursor = next
+  }
+  task.settled
 }
 
 ///|
@@ -412,9 +416,8 @@ fn execute_local_tasks_guarded(
   let tasks : Array[LocalValuesTaskExecution?] = Array::make(count, None)
   let available = Ref(true)
   let current = () => available.val && require_current() && available.val
-  // Retained outputs borrow these exact task owners. Their local lifetime
-  // travels with the immutable rows; Host currentness belongs to the task
-  // and handoff boundaries, including when a callback can reenter the Host.
+  // Open task outputs share the Run's lifetime. The last acknowledged Local
+  // consumer can close an individual producer's original retention port.
   let retained = () => available.val
   // The same cleanup closure retains the tasks on either exit. A Host pause
   // can fail to restore the physical Compute scope before disposal.
@@ -743,6 +746,28 @@ fn execute_local_tasks_guarded(
     }
     if !current() {
       return reject(Fenced)
+    }
+    if !continuation && !operations.inputs.is_empty() {
+      @strategy.acknowledge_captured_local_relation_copies(
+        run,
+        index,
+        operations.inputs,
+        transfer => transfer.input,
+      )
+      // Completion acknowledges this consumer. Keep the established Model
+      // restoration lifetimes and every physical cleanup that is still pending.
+      for producer in producers {
+        if tasks.get(producer) is Some(Some(original)) &&
+          original.completed is Some(output) &&
+          @strategy.close_consumed_captured_local_producer(
+            run, producer, output,
+          ) {
+          (original.operations.close)()
+          if finish_local_values_task_cleanup(original) {
+            tasks[producer] = None
+          }
+        }
+      }
     }
   }
   if @strategy.next_captured_task(run) is Some(_) {

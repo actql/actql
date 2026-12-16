@@ -3,7 +3,6 @@ import type {ActivePhysicalRecordWriter} from './physical-holding-record-writer.
 import type {PublicationContract} from './publication-contract-store.mjs';
 import type {SemanticReader} from './publication-object-verifier.mjs';
 import type {createPublicationSemanticReader} from './publication-semantic-reader.mjs';
-import type {createOriginalStoreStorageBindings} from './publication-store-format.mjs';
 import {privateEvidenceWireLimitForObject} from './publication-store-private-evidence.mjs';
 import {fail, PublicationStoreError} from './publication-store-io.mjs';
 import {originalPublicationCapacity} from './publication-store-inputs.mjs';
@@ -48,8 +47,6 @@ export function createPublicationStoreInterface<Contract extends PublicationCont
   lifecycleState: LifecycleState,
   writeState: CapacityState,
   trustedClock: Readonly<{clockObservationsPending: number}>,
-  storageBindings: Pick<ReturnType<typeof createOriginalStoreStorageBindings>,
-    'modelStorageBindingReaders' | 'installationPublicationStorageBindingReaders' | 'clearInstallationPublicationStorageBinding'>,
   ownership: Readonly<{release(): unknown}>,
   {physicalRemovalOriginals, physicalRemovalAcquisitions, preparedObjects, preparedSchemas, reclaimableCustodies,
     pendingResultDeletions, pendingMetadataDeletions, pendingUncommittedMetadataCleanups, pendingPhysicalHoldingDeletions,
@@ -119,8 +116,6 @@ export function createPublicationStoreInterface<Contract extends PublicationCont
               physicalHoldingDeletions: pendingPhysicalHoldingDeletions.size,
               resultReaders: activeResultReaders.size,
               physicalHoldingReaders: activePhysicalHoldingReaders.size,
-              modelStorageBindingReaders: storageBindings.modelStorageBindingReaders,
-              installationPublicationStorageBindingReaders: storageBindings.installationPublicationStorageBindingReaders,
               semanticReaders: activeSemanticReaders.size,
               physicalRecordWriters: activePhysicalRecordWriters.size,
             }),
@@ -147,9 +142,7 @@ export function createPublicationStoreInterface<Contract extends PublicationCont
             pendingUncommittedMetadataCleanups.size !== 0 ||
             pendingPhysicalHoldingDeletions.size !== 0 ||
             activeResultReaders.size !== 0 ||
-            activePhysicalHoldingReaders.size !== 0 ||
-            storageBindings.modelStorageBindingReaders !== 0 ||
-            storageBindings.installationPublicationStorageBindingReaders !== 0) {
+            activePhysicalHoldingReaders.size !== 0) {
           throw cleanupPendingFailure();
         }
         // An unsettled read still owns its FD; close must not interrupt it.
@@ -186,7 +179,6 @@ export function createPublicationStoreInterface<Contract extends PublicationCont
         if (released !== true) fail('PublicationStoreOwnershipLost');
         lifecycleState.closed = true;
         configuration.privateEvidenceKey?.fill(0);
-        storageBindings.clearInstallationPublicationStorageBinding();
         clearEffectCaptureCustodyObservation();
         return true;
       }).finally(() => { lifecycleState.closeFlight = undefined; });

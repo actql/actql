@@ -2004,31 +2004,100 @@ pub fn[T] captured_releasable_managed_producers_into(
 ) -> T {
   let released = make()
   for producer in 1..<run.done.length() {
-    if !run.done[producer] ||
-      !run.lifetimes[producer].live ||
-      run.effect_dependency_outputs[producer] ||
-      run.graph.results_iter().any(result => result.task == producer) ||
-      (
-        managed_task_output_reference(run, producer) is None &&
-        carrier_managed_task_output_reference(run, producer) is None
-      ) {
-      continue
-    }
-    let mut has_consumer = false
-    let mut needed = false
-    for edge in run.graph.data_iter() {
-      if edge.producer == producer {
-        has_consumer = true
-        if !run.done[edge.consumer] {
-          needed = true
-        }
-      }
-    }
-    if has_consumer && !needed {
+    if captured_managed_producer_releasable(run, producer) {
       append(released, producer)
     }
   }
   released
+}
+
+///|
+/// The original Local consumer has finished copying these exact Relation
+/// inputs and committed its own independent output. Preserve a parent's
+/// retention if any of this consumer's inputs still use its original backing.
+pub fn[T, R] acknowledge_captured_local_relation_copies(
+  run : CapturedDAG,
+  consumer : Int32,
+  copies : FixedArray[R],
+  read : (R) -> @execution.ManagedProducerRead[T],
+) -> Unit {
+  guard consumer >= 0 &&
+    consumer < run.done.length() &&
+    task_done(run, consumer) &&
+    managed_task_output_reference(run, consumer) is Some(_) &&
+    run.resources[consumer] is Some(resource) else {
+    return
+  }
+  for index = resource.parents.length() - 1; index >= 0; index = index - 1 {
+    let parent = resource.parents[index]
+    guard managed_task_output_reference(run, parent) is Some(original) else {
+      continue
+    }
+    let mut copied = true
+    for edge in run.graph.data_iter() {
+      if edge.consumer == consumer &&
+        edge.producer == parent &&
+        !copies.any(copy => {
+          let input = read(copy)
+          @execution.managed_producer_read_input_index(input) == edge.input &&
+          @execution.managed_producer_read_matches_reference(input, original)
+        }) {
+        copied = false
+        break
+      }
+    }
+    if copied {
+      resource.parents.remove(index) |> ignore
+    }
+  }
+}
+
+///|
+/// The Local owner calls this for a predecessor of a freshly acknowledged
+/// consumer. A captured input, a published result, or a still-borrowed backing
+/// remains with its original owner.
+pub fn[T] close_consumed_captured_local_producer(
+  run : CapturedDAG,
+  producer : Int32,
+  output : @execution.ManagedCompletedOutput[T],
+) -> Bool {
+  guard producer >= run.graph.captured_prefix_value() &&
+    producer < run.done.length() &&
+    captured_managed_producer_releasable(run, producer) &&
+    managed_task_output_reference(run, producer) is Some(reference) &&
+    @execution.managed_completed_reference_matches(reference, output) &&
+    !captured_task_has_retention_borrowers(run, producer) else {
+    return false
+  }
+  @execution.close_consumed_managed_output(output)
+  true
+}
+
+///|
+fn captured_managed_producer_releasable(
+  run : CapturedDAG,
+  producer : Int32,
+) -> Bool {
+  if !run.done[producer] ||
+    !run.lifetimes[producer].live ||
+    run.effect_dependency_outputs[producer] ||
+    run.graph.results_iter().any(result => result.task == producer) ||
+    (
+      managed_task_output_reference(run, producer) is None &&
+      carrier_managed_task_output_reference(run, producer) is None
+    ) {
+    return false
+  }
+  let mut has_consumer = false
+  for edge in run.graph.data_iter() {
+    if edge.producer == producer {
+      has_consumer = true
+      if !run.done[edge.consumer] {
+        return false
+      }
+    }
+  }
+  has_consumer
 }
 
 ///|

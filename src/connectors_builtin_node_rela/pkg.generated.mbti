@@ -326,6 +326,10 @@ pub fn client_node_host_journal_original(ClientNodeHostInitializationFlights, No
 
 pub fn client_node_host_journal_publication_ownership(ClientNodeHostInitializationFlights, (String) -> NodeRunRequestValue) -> NodeRunRequestValue
 
+pub fn client_node_host_operation_tables(NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue, NodeRunRequestValue) -> NodeHostOperationTables
+
+pub fn client_node_host_recovery_connection(String, NodeRunRequestValue) -> NodeRunRequestValue
+
 pub fn client_node_initialize_host_compute(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub fn client_node_initialize_host_journal(ClientNodeHostInitializationFlights, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
@@ -3694,6 +3698,8 @@ pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember,
 
 pub fn client_reconcile_recorded_effect_execution(@run_publication_js.JsRecordedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
 
+pub fn client_reject_strategy_preflight(@run_publication_js.JsStrategyPreflightPorts) -> Unit
+
 pub fn client_report_refused_effect_publication(@run_publication.EffectRunPublicationDisposition, @run_publication_js.JsEffectRunCompletionValue) -> @run_publication_js.JsEffectRunCompletionValue
 
 pub fn client_request_lookup_label_valid(String) -> Bool
@@ -5951,6 +5957,11 @@ pub type NodeExplorerSubmitClock
 
 #external
 pub type NodeExplorerSubmitFlights
+
+pub(all) struct NodeHostOperationTables {
+  host_operations : NodeRunRequestValue
+  ingress : NodeRunRequestValue
+}
 
 type NodeInspectProjection
 

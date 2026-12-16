@@ -1,33 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {compileFunction} from 'node:vm';
-import {parse} from 'acorn';
 import {retainDispatchPreparationHost as retain, releaseDispatchPreparationHost as release}
   from './client-dispatch-cleanup.mjs';
-import {ledgerUsageSnapshot, ledgerUsageSnapshotHasPendingResources} from '../host-common/runtime-core.mjs';
+import {ledgerUsageSnapshot} from '../host-common/runtime-core.mjs';
 import {ledgerUsageFields} from '../host-common/ledger-contract.generated.mjs';
+import {loadStrategyPreflightRuntime} from '../host-common/fixtures/strategy-preflight-runtime.fixture.mjs';
+import {runInstalledStrategy, StrategyHostError} from '../host-common/strategy.mjs';
+import type {StrategyPreflightOwner} from '../host-common/runtime-execution-control.mjs';
 
 type PreparationEntry = Parameters<typeof retain>[0];
 type PreparationRuntime = Parameters<typeof retain>[1];
-type PreflightSetup = {setup: object; preparationHolder: object; core: {
-  stop(setup: object): void;
-  closeOutputs?(): void;
-  usage?(): ReturnType<typeof ledgerUsageSnapshot>;
-  preparationUsageIsolated(setup: object, holder: object): boolean;
-}};
-type PreflightCleanup = {close(): void; cleanupPending(): boolean};
-
-function declarations(path: string, names: string[], ports: string[], values: unknown[]): {
-  preflightSetupCleanup(input: PreflightSetup): PreflightCleanup;
-} {
-  const source = readFileSync(new URL(path, import.meta.url), 'utf8');
-  const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const bodies = ast.body.filter(n => n.type === 'FunctionDeclaration' && names.includes(n.id!.name));
-  assert.equal(bodies.length, names.length);
-  return compileFunction(bodies.map(n => source.slice(n.start, n.end)).join('\n') +
-    `\nreturn {${names.join(',')}};`, ports)(...values);
-}
+type StrategyCore = Parameters<typeof runInstalledStrategy>[0]['runtime']['core'];
 const ok = <Value,>(_0: Value) => ({$tag: 1, _0});
 
 test('Host holder uses exact original and returns once after clearing local aliases', () => {
@@ -61,22 +44,66 @@ test('Absent holder refuses without creating substitute custody',()=>{
  }
 });
 
-const active = new Set(), released = new WeakSet();
-const {preflightSetupCleanup} = declarations('../host-common/strategy.mjs', ['preflightSetupCleanup'],
-  ['StrategyHostError','active','releasedPreflightSetups','ledgerUsageSnapshotHasPendingResources'],
-  [Error,active,released,ledgerUsageSnapshotHasPendingResources]);
-for (const isolated of [true,false]) test(`Preflight retained debit requires nominal isolation=${isolated}`,()=>{
- const setup={},holder={}; let stopped=false,closed=false;
- const usage=ledgerUsageSnapshot(ledgerUsageFields.map(({name})=>name==='reserved_retention_bytes'?30n:0n));
- const core={stop(s: object){assert.equal(s,setup);stopped=true;},closeOutputs(){assert(stopped);closed=true;},
- usage:()=>usage,
- preparationUsageIsolated(s: object,h: object){assert(closed);assert.equal(s,setup);assert.equal(h,holder);return isolated;}};
- active.add(setup); const cleanup=preflightSetupCleanup({core,setup,preparationHolder:holder});
- if(isolated){cleanup.close();assert.equal(cleanup.cleanupPending(),false);assert(released.has(setup));}
- else {assert.throws(()=>cleanup.close(),/CleanupPending/);assert.equal(cleanup.cleanupPending(),true);assert(active.has(setup));}
+async function refusedPreflight(setup: object, holder: object,
+  ports: Pick<StrategyCore, 'stop' | 'closeOutputs' | 'usage' | 'preparationUsageIsolated'>) {
+  const primary = new Error('original preflight refusal');
+  const rejectStrategyPreflight = await loadStrategyPreflightRuntime();
+  const noCompute = () => assert.fail('preflight refusal must not start compute');
+  let cleanup: StrategyPreflightOwner | undefined;
+  let failure: unknown;
+  const run = () => runInstalledStrategy({
+    setup,
+    runtime: {contributions: [], core: {
+      ...ports, rejectStrategyPreflight, siteControl: undefined, count: noCompute,
+      next: noCompute, taskCapacity: noCompute, completed: noCompute, finished: noCompute,
+      explain: noCompute, output: noCompute,
+    }},
+    publication: {beforeCompute() {throw primary;}},
+    cleanup: {preparationHolder: holder, retainPreflightCleanup(owner) {cleanup = owner;}},
+  });
+  await assert.rejects(run(), error => {failure = error; return true;});
+  assert(cleanup);
+  return {cleanup, failure, primary, run};
+}
+
+for (const isolated of [true, false]) test(`Preflight retained debit requires nominal isolation=${isolated}`, async () => {
+  const setup = {}, holder = {};
+  const usage = ledgerUsageSnapshot(ledgerUsageFields.map(({name}) => name === 'reserved_retention_bytes' ? 30n : 0n));
+  let stopped = false, closed = false;
+  const {cleanup, failure, primary, run} = await refusedPreflight(setup, holder, {
+    stop(actual) {assert.strictEqual(actual, setup); stopped = true;},
+    closeOutputs() {assert(stopped); closed = true;},
+    usage: () => usage,
+    preparationUsageIsolated(actual, selected) {
+      assert(closed);
+      assert.strictEqual(actual, setup);
+      assert.strictEqual(selected, holder);
+      return isolated;
+    },
+  });
+  if (isolated) {
+    assert.strictEqual(failure, primary);
+    assert.equal(cleanup.cleanupPending(), false);
+    await assert.rejects(run(), {code: 'ReleasedStrategy'});
+  } else {
+    assert(failure instanceof StrategyHostError);
+    assert.strictEqual(failure.primaryFailure, primary);
+    assert.throws(() => cleanup.close(), /CleanupPending/);
+    assert.equal(cleanup.cleanupPending(), true);
+    await assert.rejects(run(), {code: 'StrategyAlreadyRunning'});
+  }
 });
-test('Isolation cannot replace physical stop confirmation',()=>{
- let checkedIsolation=false;const cleanup=preflightSetupCleanup({setup:{},preparationHolder:{},core:{
- stop(){throw new Error('StopUnknown');},preparationUsageIsolated(){checkedIsolation=true;return true;}}});
- assert.throws(()=>cleanup.close(),/StopUnknown/);assert.equal(checkedIsolation,false);assert.equal(cleanup.cleanupPending(),true);
+
+test('Isolation cannot replace physical stop confirmation', async () => {
+  const original = new Error('StopUnknown');
+  let stops = 0;
+  const {cleanup} = await refusedPreflight({}, {}, {
+    stop() {stops++; throw original;},
+    closeOutputs() {assert.fail('a refused stop cannot close outputs');},
+    usage() {return assert.fail('a refused stop cannot observe usage');},
+    preparationUsageIsolated() {return assert.fail('isolation cannot replace stop confirmation');},
+  });
+  assert.throws(() => cleanup.close(), error => error === original);
+  assert.equal(stops, 1);
+  assert.equal(cleanup.cleanupPending(), true);
 });

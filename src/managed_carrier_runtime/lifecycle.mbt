@@ -50,14 +50,14 @@ struct RetentionPort[P, E, T] {
 }
 
 ///|
-/// One immutable managed generation. Evidence is retained separately from the
-/// payload so Carrier-specific admission can remain typed.
+/// One managed generation with immutable evidence and payload. The owner can
+/// close its availability after the original readers have released it.
 struct Retained[E, T] {
   receipt : Receipt
   evidence : E
   payload : T
   storage_bytes : Int64
-  available : () -> Bool
+  mut available : () -> Bool
 }
 
 ///|
@@ -257,6 +257,18 @@ pub fn[E, T] retained_evidence(value : Retained[E, T]) -> E {
 ///|
 pub fn[E, T] retained_available(value : Retained[E, T]) -> Bool {
   (value.available)()
+}
+
+///|
+fn retained_generation_closed() -> Bool {
+  false
+}
+
+///|
+/// Close the original owner's availability. The same owner still has to clean
+/// up its physical payload and release its accounting.
+pub fn[E, T] close_retained_generation(value : Retained[E, T]) -> Unit {
+  value.available = retained_generation_closed
 }
 
 ///|

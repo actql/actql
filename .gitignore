@@ -256,6 +256,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/generated-content-original-selection.integration.test.mjs
 !/adapters/host-node/generated-content-write.test.mjs
 !/adapters/host-node/host-infer-occurrence-routing.test.mjs
+!/adapters/host-node/host-journal-runtime-ownership.fixture.mjs
 !/adapters/host-node/host-journal-ordinary-prefix.test.mjs
 !/adapters/host-node/host-original-mock-provider-caller.test.mjs
 !/adapters/host-node/host-project-mock-model-assembly.actual.test.mjs
