@@ -203,7 +203,11 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
       else if (target.endsWith('.node')) {
         assert.fail(`Unregistered native source interface artifact: ${relative(root, target)}`);
       }
-      else if (!sourceEntrances.includes(relative(root, target))) extraEntrances.add(relative(root, target));
+      else {
+        // URL imports follow the same source projection as static imports.
+        const source = relative(root, (includesLocal ? copiedSource(target) : undefined) ?? target);
+        if (!sourceEntrances.includes(source)) extraEntrances.add(source);
+      }
       return specifier;
     };
     const resolveRuntimeImport = (reference: RuntimeReference) => {

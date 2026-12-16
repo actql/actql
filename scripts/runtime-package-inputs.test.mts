@@ -156,6 +156,11 @@ test('ordinary Local source binds its finite native delivery images to the actua
   const result = await sourceInterfaceClosure(process.cwd(), {distributionRoots:
     npmInterfaceRoots(process.cwd()).filter(value => value.name === '@actql/local-node')});
   assert.equal(result.qualification, 'source-input-coverage-only');
+  const frames = 'adapters/host-node/in-process-result.mjs';
+  const stagedFrames = `packages/local-node/${frames}`;
+  assert(result.copies.some(value => value.destination === stagedFrames && value.source === frames));
+  assert(result.modules.some(value => value.module === frames));
+  assert(!result.modules.some(value => value.module === stagedFrames));
   const native = result.artifacts.filter(value => value.module.endsWith('.node'));
   assert.equal(native.length, 6);
   for (const artifact of native) {
