@@ -7559,6 +7559,8 @@ pub fn physical_representation_contracts__js(String, FixedArray[Int32], Int32) -
 
 pub fn read_ordinary_asset(Bool, Double, (Double) -> Double, (Double) -> Unit) -> Double
 
+pub fn reclaim_node_expired_result_payload(@journal.Journal, @run_publication_host.ClientCommittedResultRead, String, (Int64) -> Bool, (String) -> Bool, () -> Unit, NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Result[Bool, @journal.HostError]
+
 pub fn reference_compute_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch, () -> Bool) -> Unit raise NodeHostFailure
 
 pub fn reference_compute_managed_capacity(@actql/actql/connectors/reference_compute/driver.NumericManagedDispatchConfiguration[Int32]) -> (Int64, Int64)?
