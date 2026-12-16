@@ -277,3 +277,12 @@ pub fn LocalJournalSqlite::transaction_active(
   guard !self.closed else { return Err(ConnectionUnavailable) }
   Ok(!self.database.get_autocommit())
 }
+
+///|
+/// Whether this connection still owns its confirmed immediate transaction.
+/// A deferred transaction does not lend a publication Write.
+pub fn LocalJournalSqlite::write_active(
+  self : LocalJournalSqlite,
+) -> Result[Bool, LocalJournalSqliteIssue] {
+  self.transaction_active().map(active => self.in_write && active)
+}

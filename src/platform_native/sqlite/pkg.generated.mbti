@@ -155,6 +155,7 @@ pub(all) struct NativeLocalJournalConnection {
   data_version : () -> Result[UInt32, NativeSqliteIssue]
   match_exact_rows : (FixedArray[@run_publication_host.ClientJournalPhysicalExactRow]) -> Result[Bool, NativeSqliteIssue]
   transaction_active : () -> Result[Bool, NativeSqliteIssue]
+  write_active : () -> Result[Bool, NativeSqliteIssue]
   transaction_step : (@run_publication_host.ClientJournalPhysicalTransactionStep) -> @run_publication_host.ClientJournalPhysicalTransactionObservation[NativeSqliteIssue]
   observe_header : (@run_publication_host.ClientJournalPhysicalReadTarget) -> Result[@run_publication_host.ClientJournalPhysicalHeader?, NativeSqliteIssue]
   read_row : (@run_publication_host.ClientJournalPhysicalReadTarget, Int64, Bool) -> Result[@run_publication_host.ClientJournalPhysicalRow?, NativeSqliteIssue]
@@ -323,6 +324,7 @@ pub fn NativeStoreWrite::compare_exchange(Self, String, String, Int64, Bytes) ->
 pub fn NativeStoreWrite::insert(Self, String, String, Bytes) -> Result[Int64, NativeSqliteIssue]
 pub fn NativeStoreWrite::insert_original_store_cleanup(Self, NativeStoreOperationOriginal, String, String, Bytes) -> Result[Int64, NativeSqliteIssue]
 pub fn NativeStoreWrite::insert_with_body_extent(Self, String, String, Bytes, Int64) -> Result[Int64, NativeSqliteIssue]
+pub fn NativeStoreWrite::pinned_write_current(Self) -> Result[Bool, NativeSqliteIssue]
 pub fn NativeStoreWrite::read_access(Self) -> NativeStoreRead
 pub fn NativeStoreWrite::release_capacity(Self, String, String, Int64, Int64) -> Result[Bool, NativeSqliteIssue]
 pub fn NativeStoreWrite::release_capacity_in_transaction(Self, String, String, Int64, Int64) -> Result[Bool, NativeSqliteIssue]

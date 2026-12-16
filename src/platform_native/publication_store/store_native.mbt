@@ -279,10 +279,10 @@ fn Store::require_operation_ready(
     return Err(CleanupPending)
   }
   let original = self.operation_original
+  if self.operation_body_active || self.operation_return_pending {
+    return Err(CleanupPending)
+  }
   if original is Some(_) {
-    if self.operation_body_active || self.operation_return_pending {
-      return Err(CleanupPending)
-    }
     if !cleanup_work && self.pending_result_delivery is Some(_) {
       return Err(CleanupPending)
     }
@@ -296,11 +296,38 @@ pub fn Store::require_borrowed_journal_write(
   self : Self,
   write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  guard self.operation_original is Some(original) &&
-    write.read_access().matches_original_store_operation(original) &&
-    original.pending_scope() is Ok(true) else {
-    return Err(InvalidConfiguration)
+  self
+  .require_borrowed_journal_scope(write.read_access())
+  .bind(_ => {
+    if self.operation_original is None {
+      match write.pinned_write_current() {
+        Ok(true) => ()
+        Ok(false) => return Err(InvalidConfiguration)
+        Err(issue) => return Err(Database(issue))
+      }
+    }
+    Ok(())
+  })
+}
+
+///|
+/// The Native route retains its physical loan. A combined Store without
+/// that route borrows from the identical pinned Journal this Store opened on.
+fn Store::require_borrowed_journal_scope(
+  self : Store,
+  read : @sqlite.NativeStoreRead,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let authorized = match self.operation_original {
+    Some(original) =>
+      read.matches_original_store_operation(original) &&
+      original.pending_scope() is Ok(true)
+    None =>
+      self.canonical_publication &&
+      self.borrowed_journal_root is Some(_) &&
+      self.database.uses_pinned_local_journal() &&
+      read.belongs_to(self.database)
   }
+  guard authorized else { return Err(InvalidConfiguration) }
   guard !self.borrowed_publication_read else { return Err(CleanupPending) }
   self.require_operation_ready(false, false)
 }

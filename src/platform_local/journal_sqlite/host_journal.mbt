@@ -44,6 +44,7 @@ pub fn open_host_journal(
       transaction_active: () => {
         database.transaction_active().map_err(pinned_sqlite_issue)
       },
+      write_active: () => database.write_active().map_err(pinned_sqlite_issue),
       transaction_step: step => {
         let observed = database.transaction_step(step)
         {

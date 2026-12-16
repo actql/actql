@@ -38,6 +38,27 @@ test "combined publication borrows the fixed Journal without a native Store rout
     65536L,
     root_ownership=Some(store_identity),
   ).unwrap()
+  let borrowed = database.enter_store_operation(None).unwrap()
+  let callbacks = Ref(0)
+  let nested = Ref(None)
+  let publish = () => {
+    store.with_journal_publication_write(borrowed, _ => {
+      callbacks.val += 1
+      nested.val = Some(store.require_borrowed_journal_write(borrowed))
+      Ok(())
+    })
+  }
+  assert_true(publish() is Err(InvalidConfiguration))
+  database.begin_deferred().unwrap()
+  assert_true(publish() is Err(InvalidConfiguration))
+  database.rollback().unwrap()
+  database.begin_immediate().unwrap()
+  publish().unwrap()
+  database.commit().unwrap()
+  assert_true(publish() is Err(InvalidConfiguration))
+  assert_eq(callbacks.val, 1)
+  assert_true(nested.val is Some(Err(CleanupPending)))
+
   let request = @payload.prepare_publication_payload_request(
     authority,
     cid("borrowed-attempt"),

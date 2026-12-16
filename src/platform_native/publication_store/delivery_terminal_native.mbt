@@ -78,7 +78,13 @@ pub fn Store::confirm_journal_publication(
     return Err(StateCollision)
   }
   guard self.saved_result_lookup is None else { return Err(CleanupPending) }
-  self.with_borrowed_journal_write(write, _ => {
+  self
+  .require_borrowed_journal_scope(write.read_access())
+  .bind(_ => {
+    self.operation_body_active = true
+    defer {
+      self.operation_body_active = false
+    }
     self.observe_fenced_store_rows(PublicationRows, lookup => {
       expected.compare(_ => StateCollision, (namespace_name, key, body) => {
         match

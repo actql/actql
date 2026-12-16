@@ -41,6 +41,7 @@ pub fn LocalJournalSqlite::stage_run_mutations(Self, FixedArray[@run_publication
 pub fn LocalJournalSqlite::submitted_name_census(Self) -> Result[Int64, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::transaction_active(Self) -> Result[Bool, LocalJournalSqliteIssue]
 pub fn LocalJournalSqlite::transaction_step(Self, @run_publication_host.ClientJournalPhysicalTransactionStep) -> @run_publication_host.ClientJournalPhysicalTransactionObservation[LocalJournalSqliteIssue]
+pub fn LocalJournalSqlite::write_active(Self) -> Result[Bool, LocalJournalSqliteIssue]
 
 pub(all) enum LocalJournalSqliteIssue {
   ConnectionUnavailable

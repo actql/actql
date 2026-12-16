@@ -14,6 +14,15 @@ pub fn NativeStoreWrite::read_access(
 }
 
 ///|
+/// Observe the same pinned connection's confirmed Write without issuing SQL.
+pub fn NativeStoreWrite::pinned_write_current(
+  self : NativeStoreWrite,
+) -> Result[Bool, NativeSqliteIssue] {
+  guard self.0 is Pinned(journal) && !journal.fenced else { return Ok(false) }
+  (journal.connection.write_active)()
+}
+
+///|
 /// Enter the selected original Store operation before lending its rows.
 /// A standalone Store already owns its connection. The Store owner remains
 /// responsible for returning the original and retaining a failed return.

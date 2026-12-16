@@ -351,6 +351,7 @@ pub(all) struct NativeLocalJournalConnection {
     NativeSqliteIssue,
   ]
   transaction_active : () -> Result[Bool, NativeSqliteIssue]
+  write_active : () -> Result[Bool, NativeSqliteIssue]
   transaction_step : (@host.ClientJournalPhysicalTransactionStep) -> @host.ClientJournalPhysicalTransactionObservation[
     NativeSqliteIssue,
   ]
