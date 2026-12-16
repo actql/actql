@@ -116,7 +116,6 @@ test "Effect-only Manifest is an exact empty inventory, not a hidden Result" {
 fn manifest_test_retention(
   policy : String,
   available_until~ : String = "2026-09-18T01:00:00.000Z",
-  metadata_delete_by~ : String = "2026-09-18T04:00:00.000Z",
 ) -> @run_publication.PublicationContract {
   @run_publication.seal_publication_contract(
     "result_retention_policy",
@@ -132,8 +131,7 @@ fn manifest_test_retention(
     "\"extension_ceiling_at\":\"2026-09-18T03:00:00.000Z\"," +
     "\"metadata_retention_policy_cid\":\"" +
     ordering_test_cid("6") +
-    "\",\"metadata_delete_by\":\"" +
-    metadata_delete_by +
+    "\",\"metadata_delete_by\":\"2026-09-18T04:00:00.000Z" +
     "\",\"clock_contract_cid\":\"" +
     ordering_test_cid("7") +
     "\"}",

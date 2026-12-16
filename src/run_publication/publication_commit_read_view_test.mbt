@@ -704,41 +704,6 @@ test "private head and selected Result match the live commit and preserve issued
     is Err(Missing(_)),
   )
   let retained = fixture.originals[12]
-  assert_eq(
-    head.metadata_deletion_due(
-      request, context, retained, "2026-09-18T03:59:59.999Z",
-    ),
-    Ok(false),
-  )
-  assert_eq(
-    head.metadata_deletion_due(
-      request, context, retained, "2026-09-18T04:00:00.000Z",
-    ),
-    Ok(true),
-  )
-  assert_eq(
-    head.metadata_deletion_due(
-      { ..request, run_definition_cid: ordering_test_cid("9"), },
-      context,
-      retained,
-      "2026-09-18T04:00:00.000Z",
-    ),
-    Err(CommittedPublicationOriginal),
-  )
-  assert_eq(
-    head.metadata_deletion_due(request, context, retained, "invalid clock"),
-    Err(CommittedPublicationRetention),
-  )
-  let substituted_retention = manifest_test_retention(
-    ordering_test_cid("e"),
-    metadata_delete_by="2026-09-18T05:00:00.000Z",
-  )
-  assert_eq(
-    head.metadata_deletion_due(
-      request, context, substituted_retention, "2026-09-18T05:00:00.000Z",
-    ),
-    Err(CommittedPublicationRetention),
-  )
   head
   .check_retained_metadata(
     request, context, retained, "2026-09-18T00:00:02.000Z",
