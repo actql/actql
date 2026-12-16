@@ -256,44 +256,63 @@ test('fresh seed mismatches roll back the complete format and keep the selected 
   assert.equal(database.isOpen, false);
 });
 
-test('a fresh COMMIT reply lost after validation leaves the exact seed for an existing read', t => {
-  const {database, path, sameFile} = fixture(t);
-  database.exec('PRAGMA journal_mode=WAL');
-  const selected = {maxReservations: 0n, retained: {maxRecords: 1n, maxPayloadBytes: 1n}};
-  const totals = {reservations: 0n, records: 1n, payloadBytes: 1n};
-  const current = () => {assert(sameFile()); return undefined;};
-  const exec = database.exec;
-  let commits = 0, seeds = 0;
-  database.exec = function (sql) {
-    exec.call(database, sql);
-    if (sql === 'COMMIT') {
-      commits++;
-      throw new Error('Lost original bootstrap COMMIT reply');
-    }
-  };
-  assert.throws(() => bindLocalSqliteStore(database, current, {kind: 'fresh', profile: selected, seed(rows) {
-    seeds++;
-    rows.insert(target, wire);
-    rows.insertStoreUsage(1n, totals);
-  }}), {code: 'LocalSqliteStoreCommitOutcomeUnknown', operation: 'commit', outcome: 'unknown'});
-  assert.equal(database.isTransaction, false);
-  assert.equal(database.close(), undefined);
-  assert.equal(database.isOpen, false);
+for (const afterCommit of [false, true]) {
+  test(`combined Store initialization reconciles a lost reply ${afterCommit ? 'after' : 'before'} COMMIT`, t => {
+    const {database, path, sameFile} = fixture(t);
+    database.exec('PRAGMA journal_mode=WAL');
+    const role = 'combined';
+    const selected = {maxReservations: 0n, retained: {maxRecords: 1n, maxPayloadBytes: 1n}};
+    const totals = {reservations: 0n, records: 1n, payloadBytes: 1n};
+    const current = () => {assert(sameFile()); return undefined;};
+    const exec = database.exec;
+    const lost = new Error('Lost original bootstrap COMMIT reply');
+    let commitAttempts = 0, seedCalls = 0;
+    const seed = (rows: Rows): undefined => {
+      seedCalls++;
+      rows.insert(target, wire);
+      rows.insertStoreUsage(1n, totals);
+    };
+    database.exec = function (sql) {
+      if (sql !== 'COMMIT') return exec.call(database, sql);
+      commitAttempts++;
+      if (afterCommit) exec.call(database, sql);
+      throw lost;
+    };
+    assert.throws(() => bindLocalSqliteStore(database, current, {kind: 'fresh', role, profile: selected, seed}),
+      {code: 'LocalSqliteStoreCommitOutcomeUnknown', operation: 'commit', outcome: 'unknown', cause: lost});
+    assert.equal(database.isTransaction, false);
+    assert.equal(database.close(), undefined);
+    assert.equal(database.isOpen, false);
 
-  assertExistingLocalSqliteFormat(path, {profile: selected, maxSourceBytes: 4 * 1024 * 1024, validateSource: sameFile});
-  const reopened = new DatabaseSync(path, {readOnly: true});
-  try {
-    const store = bindLocalSqliteStore(reopened, current, {kind: 'existing', profile: selected});
-    store.read(rows => {
-      assert(rows.matchExact([{key: target, revision: 0n, body: wire}]));
-      assert.deepEqual(rows.storeUsage(1n), totals);
-    });
-  } finally {
-    assert.equal(reopened.close(), undefined);
-    assert.equal(reopened.isOpen, false);
-  }
-  assert.deepEqual({commits, seeds}, {commits: 1, seeds: 1});
-});
+    const inspection = {role, profile: selected, maxSourceBytes: 4 * 1024 * 1024, validateSource: sameFile} as const;
+    if (afterCommit) assertExistingLocalSqliteFormat(path, inspection);
+    else assert.throws(() => assertExistingLocalSqliteFormat(path, inspection), {code: 'UnknownSqliteJournalFormat'});
+
+    const reopened = new DatabaseSync(path);
+    try {
+      let recoveryWrites = 0;
+      reopened.exec = function (sql) {
+        if (sql === 'BEGIN IMMEDIATE') recoveryWrites++;
+        return exec.call(reopened, sql);
+      };
+      if (!afterCommit) {
+        assert.equal(reopened.prepare('PRAGMA main.application_id').get()?.application_id, 0);
+        assert.equal(reopened.prepare('SELECT name FROM main.sqlite_schema').get(), undefined);
+        bindLocalSqliteStore(reopened, current, {kind: 'fresh', role, profile: selected, seed});
+      }
+      const saved = bindLocalSqliteStore(reopened, current, {kind: 'existing', role, profile: selected});
+      saved.read(rows => {
+        assert(rows.matchExact([{key: target, revision: 0n, body: wire}]));
+        assert.deepEqual(rows.storeUsage(1n), totals);
+      });
+      assert.equal(recoveryWrites, afterCommit ? 0 : 1);
+    } finally {
+      assert.equal(reopened.close(), undefined);
+      assert.equal(reopened.isOpen, false);
+    }
+    assert.deepEqual({commitAttempts, seedCalls}, {commitAttempts: 1, seedCalls: afterCommit ? 1 : 2});
+  });
+}
 
 test('losing the original scope before COMMIT leaves the original durable rows unchanged', t => {
   const {database} = fixture(t);
