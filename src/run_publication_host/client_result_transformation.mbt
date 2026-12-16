@@ -284,6 +284,27 @@ pub fn ClientResultTransformationPreparation::matches_serialization_export(
 }
 
 ///|
+/// Select the same prepared cursor before the receipt is available for the
+/// final durable-binding check.
+pub fn ClientResultTransformationPreparation::matches_pending_serialization_export(
+  self : ClientResultTransformationPreparation,
+  exported : PublicationOutputExport,
+  generation : ClientSerializationGeneration,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  guard generation.output is Some(completed) &&
+    @publication.publication_contract_identity(generation.definition) ==
+    @publication.publication_contract_identity(definition) else {
+    return false
+  }
+  @execution.completed_result_export_preparation_matches_stream(
+    self.preparation,
+    exported.stream,
+    completed,
+  )
+}
+
+///|
 pub fn ClientResultTransformationPreparation::cancel(
   self : ClientResultTransformationPreparation,
 ) -> Bool {

@@ -42,6 +42,45 @@ pub fn PublicationResultStagingRecord::reservation(self : Self) -> String {
 }
 
 ///|
+/// Admit the existing allocation body for this exact stage before a payload
+/// request exists. The encoded ownership, if present, still needs a lock and
+/// a matching physical directory before it authorizes reclamation.
+pub fn PublicationResultStagingRecord::allocation_ownership(
+  self : Self,
+  body : Bytes,
+) -> Result[PublicationPayloadOwnership?, PublicationPayloadIssue] {
+  let name = self.directory()
+  let prefix = name[:name.length() - 1].to_owned()
+  guard admit_publication_payload_allocation_with_prefix(prefix, body)
+    is Ok(value) &&
+    value.name == name &&
+    encode_publication_payload_allocation(name, value.ownership) == body else {
+    return Err(StateCollision)
+  }
+  Ok(value.ownership)
+}
+
+///|
+/// Size the existing reservation before appending to the private writer.
+/// `available` includes this reservation and excludes other Store occupants.
+pub fn PublicationResultStagingRecord::reserve_append(
+  self : Self,
+  previous : Int64,
+  needed : Int64,
+  available : Int64,
+) -> Int64? {
+  guard previous >= 0L &&
+    previous <= needed &&
+    needed <= self.max_bytes &&
+    needed <= available else {
+    return None
+  }
+  // Limit the doubling before adding, including at the Int64 ceiling.
+  let doubled = previous + Int64::min(previous, self.max_bytes - previous)
+  Some(Int64::min(available, Int64::max(needed, doubled)))
+}
+
+///|
 pub fn PublicationResultStagingRecord::matches_payload(
   self : Self,
   request : PublicationPayloadRequest,

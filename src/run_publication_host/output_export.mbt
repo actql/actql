@@ -832,6 +832,43 @@ pub fn PublicationOutputExport::take_mirrored_payload(
 }
 
 ///|
+pub(all) enum MirroredPayloadTransferIssue[WriteIssue, ObservationIssue] {
+  InvalidChunkLimit
+  Write(WriteIssue)
+  Observation(ObservationIssue)
+}
+
+///|
+/// Transfer the current canonical batch once from the original export. Only
+/// bytes accepted by the same writer advance the consumer's observation.
+pub fn[WriteIssue, ObservationIssue] PublicationOutputExport::transfer_mirrored_payload(
+  self : PublicationOutputExport,
+  chunk_limit : () -> Int32,
+  append : (Bytes) -> Result[Unit, WriteIssue],
+  observed : (Int32) -> Result[Unit, ObservationIssue],
+) -> Result[Bool, MirroredPayloadTransferIssue[WriteIssue, ObservationIssue]] {
+  guard self.take_mirrored_payload() is Some(bytes) else { return Ok(false) }
+  let mut offset = 0
+  while offset < bytes.length() {
+    let count = Int32::min(bytes.length() - offset, chunk_limit())
+    guard count > 0 else { return Err(InvalidChunkLimit) }
+    let chunk = if count == bytes.length() {
+      bytes
+    } else {
+      bytes[offset:offset + count].to_owned()
+    }
+    if append(chunk) is Err(issue) {
+      return Err(Write(issue))
+    }
+    offset += count
+    if observed(count) is Err(issue) {
+      return Err(Observation(issue))
+    }
+  }
+  Ok(true)
+}
+
+///|
 /// Report the original export's byte limit failure without reopening it.
 pub fn PublicationOutputExport::byte_refusal(
   self : PublicationOutputExport,

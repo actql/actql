@@ -275,6 +275,7 @@ pub struct PublicationResultStagingRecord {
   index_key : String
   max_bytes : Int64
 }
+pub fn PublicationResultStagingRecord::allocation_ownership(Self, Bytes) -> Result[PublicationPayloadOwnership?, PublicationPayloadIssue]
 pub fn PublicationResultStagingRecord::decode(String, Int64, Bytes) -> Result[Self, PublicationPayloadIssue]
 pub fn PublicationResultStagingRecord::directory(Self) -> String
 pub fn PublicationResultStagingRecord::encode(Self) -> Bytes
@@ -282,6 +283,7 @@ pub fn PublicationResultStagingRecord::encode_committed(Self, String, String, In
 pub fn PublicationResultStagingRecord::matches_payload(Self, PublicationPayloadRequest) -> Bool
 pub fn PublicationResultStagingRecord::prepare(String, String, String, String, Int64) -> Result[Self, PublicationPayloadIssue]
 pub fn PublicationResultStagingRecord::reservation(Self) -> String
+pub fn PublicationResultStagingRecord::reserve_append(Self, Int64, Int64, Int64) -> Int64?
 
 // Type aliases
 

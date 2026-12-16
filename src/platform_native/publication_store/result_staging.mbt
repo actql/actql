@@ -186,11 +186,10 @@ fn Store::grow_result_staging_reservation(
       }
       guard usage.reserved_bytes >= previous else { return Err(StateCollision) }
       let available = self.capacity_bytes - (usage.reserved_bytes - previous)
-      if needed > available {
+      guard record.reserve_append(previous, needed, available) is Some(bytes) else {
         return Err(Database(@sqlite.CapacityExceeded))
       }
-      let doubled = previous + Int64::min(previous, record.max_bytes - previous)
-      next.val = Int64::min(available, Int64::max(needed, doubled))
+      next.val = bytes
       // Resize the exact original under the same transaction. A refusal
       // rolls back the release and leaves every other writer's claim intact.
       match
@@ -259,27 +258,17 @@ pub fn[Issue] NativeStagedResult::append_exported(
   observed : (Int32) -> Result[Unit, Issue],
 ) -> Result[Result[Bool, Issue], NativePublicationStoreIssue] {
   guard self.output is Some(output) else { return Err(InvalidConfiguration) }
-  guard output.take_mirrored_payload() is Some(bytes) else {
-    return Ok(Ok(false))
+  match
+    output.transfer_mirrored_payload(
+      chunk_limit,
+      chunk => self.append(chunk),
+      observed,
+    ) {
+    Ok(transferred) => Ok(Ok(transferred))
+    Err(InvalidChunkLimit) => Err(InvalidConfiguration)
+    Err(Write(issue)) => Err(issue)
+    Err(Observation(issue)) => Ok(Err(issue))
   }
-  let mut offset = 0
-  while offset < bytes.length() {
-    let count = Int32::min(bytes.length() - offset, chunk_limit())
-    guard count > 0 else { return Err(InvalidConfiguration) }
-    let chunk = if count == bytes.length() {
-      bytes
-    } else {
-      bytes[offset:offset + count].to_owned()
-    }
-    if self.append(chunk) is Err(issue) {
-      return Err(issue)
-    }
-    offset += count
-    if observed(count) is Err(issue) {
-      return Ok(Err(issue))
-    }
-  }
-  Ok(Ok(true))
 }
 
 ///|

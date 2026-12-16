@@ -8610,6 +8610,7 @@ pub fn ClientResultTransformationPreparation::advance(Self, Int32, before_metada
 pub fn ClientResultTransformationPreparation::advance_progress(Self, Int32) -> (Bool, Int32, ClientResultTransformationIssue?)
 pub fn ClientResultTransformationPreparation::cancel(Self) -> Bool
 pub fn ClientResultTransformationPreparation::finish(Self) -> Result[PublicationOutputExport, ClientResultTransformationIssue]
+pub fn ClientResultTransformationPreparation::matches_pending_serialization_export(Self, PublicationOutputExport, ClientSerializationGeneration, @run_publication.PublicationContract) -> Bool
 pub fn ClientResultTransformationPreparation::matches_serialization_export(Self, PublicationOutputExport, ClientSerializationGeneration, @run_publication.PublicationContract) -> Bool
 
 type ClientRetainedCancellationWrite
@@ -10182,6 +10183,12 @@ pub(all) enum LocalSDKDeliveryDeletionObservation {
   Retired
 }
 
+pub(all) enum MirroredPayloadTransferIssue[WriteIssue, ObservationIssue] {
+  InvalidChunkLimit
+  Write(WriteIssue)
+  Observation(ObservationIssue)
+}
+
 pub struct PlanFactManifestIdentity {
   wire : String
   cid : String
@@ -10246,6 +10253,7 @@ pub fn PublicationOutputExport::start_captured_snapshot(Self, Int32, Int32, Int3
 pub fn PublicationOutputExport::start_identity(Self) -> Result[Unit, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::start_logical_mirror(Self) -> Result[Unit, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::take_mirrored_payload(Self) -> Bytes?
+pub fn[WriteIssue, ObservationIssue] PublicationOutputExport::transfer_mirrored_payload(Self, () -> Int32, (Bytes) -> Result[Unit, WriteIssue], (Int32) -> Result[Unit, ObservationIssue]) -> Result[Bool, MirroredPayloadTransferIssue[WriteIssue, ObservationIssue]]
 
 pub(all) enum PublicationOutputExportIssue {
   InvalidState

@@ -71,6 +71,14 @@ pub fn admit_publication_payload_allocation(
   let prefix = "alloc-" +
     publication_payload_material_identity(request)[7:].to_owned() +
     "-"
+  admit_publication_payload_allocation_with_prefix(prefix, body)
+}
+
+///|
+fn admit_publication_payload_allocation_with_prefix(
+  prefix : String,
+  body : Bytes,
+) -> Result[PublicationPayloadAllocation, PublicationPayloadIssue] {
   let parts = @utf8.decode_lossy(body).split("|").collect()
   guard parts.length() == 1 || parts.length() == 3 else {
     return Err(StateCollision)

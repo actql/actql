@@ -86,29 +86,43 @@ fn retry_export(
 
 ///|
 test "staged Result digest requires the completed canonical handoff" {
-  let output = retry_export()
+  let output = retry_export(max_batch_bytes=9)
   output.start_logical_mirror().unwrap()
   let wire = StringBuilder()
   let mut accepted = 0L
+  let mut rows = 0
+  let append = fn(bytes : Bytes) -> Result[Unit, Unit] {
+    accepted += bytes.length().to_int64()
+    wire.write_string(@utf8.decode_lossy(bytes))
+    Ok(())
+  }
+  let observe = fn(_ : Int32) -> Result[Unit, Unit] { Ok(()) }
   while true {
-    let (progress, _, _, issue) = output.advance_whole_rows(32, 16)
+    let (progress, _, read, issue) = output.advance_whole_rows(32, 1)
+    rows += read
     assert_true(issue is None)
     let progress = progress.unwrap()
-    if progress.batch is Some(part) {
-      let bytes = output.take_mirrored_payload().unwrap()
-      assert_eq(bytes, @utf8.encode(part))
-      accepted += bytes.length().to_int64()
-      wire.write_string(part)
+    if progress.batch is Some(_) {
+      assert_true(
+        output.transfer_mirrored_payload(() => 128, append, observe).unwrap(),
+      )
+      assert_false(
+        output.transfer_mirrored_payload(() => 128, append, observe).unwrap(),
+      )
     }
     if progress.complete {
       break
     }
   }
-  let tail = output.finish().unwrap()
-  let bytes = output.take_mirrored_payload().unwrap()
-  assert_eq(bytes, @utf8.encode(tail))
-  accepted += bytes.length().to_int64()
-  wire.write_string(tail)
+  output.finish().unwrap() |> ignore
+  assert_true(
+    output.transfer_mirrored_payload(() => 128, append, observe).unwrap(),
+  )
+  assert_false(
+    output.transfer_mirrored_payload(() => 128, append, observe).unwrap(),
+  )
+  assert_eq(rows, 2)
+  assert_eq(wire.to_string(), "[{\"id\":1},{\"id\":2}]")
   let count = output.row_count().unwrap().to_int64()
   let logical = output.logical_relation_cid().unwrap()
   let domain = "{\"sort\":\"relation\",\"value\":" + wire.to_string() + "}"

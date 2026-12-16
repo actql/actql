@@ -426,6 +426,27 @@ pub fn completed_result_export_preparation_matches_receipt(
 }
 
 ///|
+/// Authenticate a live prepared cursor before acquiring Result staging.
+pub fn completed_result_export_preparation_matches_stream(
+  value : CompletedResultRelationExportPreparation,
+  stream : CompletedOutputExport,
+  completed : CompletedOutput,
+) -> Bool {
+  guard value.closed &&
+    value.stream is Some(original) &&
+    physical_equal(original, stream) &&
+    stream.source is Some(source) &&
+    physical_equal(source, completed) else {
+    return false
+  }
+  completed_output_available(completed) &&
+  value.closed &&
+  (value.stream is Some(actual) && physical_equal(actual, stream)) &&
+  stream.source is Some(actual) &&
+  physical_equal(actual, source)
+}
+
+///|
 /// The prepared view must belong to this exact named Result occurrence and
 /// the completed generation returned by its managed import bridge.
 pub fn completed_result_export_preparation_matches_owner(
