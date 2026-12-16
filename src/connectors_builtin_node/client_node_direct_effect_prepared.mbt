@@ -739,8 +739,7 @@ pub struct ClientNodeDirectEffectCaptureObservation {
 
 ///|
 /// Select only the existing direct locator for the authenticated Run.
-#export_name("clientSelectNodeDirectEffectCapture")
-pub fn client_select_node_direct_effect_capture(
+fn client_select_node_direct_effect_capture(
   journal : @node_journal.Journal,
   saved : @publication_host.ClientLocalSavedRunOriginal,
   access : ClientNodeEffectJournalAccess,

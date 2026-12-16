@@ -49,7 +49,10 @@ test('Calendar malformed unselected cells and rejected HTTP keep originals charg
     const f=await calendarFixture(t);f.state.status=status;
     f.state.pages=[JSON.stringify({kind:'calendar#calendarList',items:[{...calendarRecord('one'),summary:null}]})];
     await assert.rejects(f.read({names:['id']}),e=>{
-      assert.ok(e instanceof CalendarListReadFailure);assert(!Object.hasOwn(e as object,'observations'));return true;});
+      assert.ok(e instanceof CalendarListReadFailure);
+      assert.equal((e as FixtureFailure).cause?.code,
+        status===200?'MoonBitHostFailure':'CalendarListReadRejected');
+      assert(!Object.hasOwn(e as object,'observations'));return true;});
     assert.equal(f.state.charges,1);assert.equal(f.state.requests.length,1);assert.equal(f.state.rows.length,0);f.row!.assertNoCapture();
   }
 });
@@ -87,7 +90,7 @@ test('Calendar cancellation after a delivered page retains the same cause and ne
 test('Calendar physical sequencer snapshots provider callbacks names and limits across secret resolution await',async t=>{
   const f=await calendarFixture(t);const moon={...f.options.moon};const names=['summary','time_zone','access_role'];
   const limits={...f.options.limits};const options={...f.options,moon,names,limits};
-  f.state.resolved=async()=>{moon.calendarListRowsWire=()=>{throw new Error('later provider');};
+  f.state.resolved=async()=>{moon.calendarListResponseWire=()=>{throw new Error('later provider');};
     names[0]='missing';limits.perPage=250;options.current=()=>{throw new Error('later current');};};
   const result=await f.read(options);assert.equal(result.rowCount,2);assert.deepEqual(f.state.rows,originalRows);
   assert.ok(f.state.requests.every(request=>new URL('https://fixture'+request.path).searchParams.get('maxResults')==='2'));

@@ -1,13 +1,12 @@
 ///|
-pub struct CalendarListRead {
-  priv request : @list.RequestSpec
-  priv max_pages : Int32
-  priv max_requests : Int32
-  priv max_rows : Int32
-  priv per_page : Int32
-  priv sequence : @sequence.ReadSequence
-  priv ids : Map[String, Bool]
-  priv mut cursor : String?
+struct CalendarListRead {
+  request : @list.RequestSpec
+  progress : @list.PageRead
+  limits : @catalog.CalendarListLimits
+  columns : Array[String]
+  wire_bytes : Int32
+  wire_nodes : Int32
+  wire_depth : Int32
 }
 
 ///|
@@ -15,54 +14,81 @@ pub struct CalendarListRead {
 pub type CalendarListReadWire
 
 ///|
-extern "js" fn calendar_list_read_failure(
-  code : String,
-) -> CalendarListReadWire =
-  #|code => { throw Object.assign(new Error(code), {code}); }
-
-///|
 extern "js" fn calendar_list_request_wire(
   path : String,
   query : FixedArray[FixedArray[String]],
 ) -> CalendarListReadWire =
-  #|(path, query) => ({method: "GET", path, query, headers: [["accept", "application/json"]], responseHeaders: []})
+  #| (path, query) => ({method: "GET", path, query, headers: [["accept", "application/json"]], responseHeaders: []})
 
 ///|
-extern "js" fn calendar_list_done_wire(done : Bool) -> CalendarListReadWire =
-  #|done => done
-
-///|
-#export_name("calendarStartListRead")
-pub fn calendar_start_list_read(
-  max_pages : Int32,
-  max_requests : Int32,
-  max_rows : Int32,
-  per_page : Int32,
-) -> CalendarListRead {
-  {
-    request: @catalog.calendar_list_request(),
-    max_pages,
-    max_requests,
-    max_rows,
-    per_page,
-    sequence: @sequence.start({ max_requests, max_rows: max_rows.to_int64(), }),
-    ids: Map([]),
-    cursor: None,
+fn calendar_list_read_code(issue : @list.PageReadIssue) -> String {
+  match issue {
+    InvalidBounds => "InvalidCalendarListRead"
+    PageLimit => "CalendarListPageLimit"
+    RequestLimit => "CalendarListRequestLimit"
+    RowLimit => "CalendarListRowLimit"
+    DuplicateKey => "CalendarListDuplicateRecord"
+    RepeatedCursor => "CalendarListCursorCycle"
+    RejectedResponse => "CalendarListReadRejected"
   }
 }
 
 ///|
-#export_name("calendarListPageRows")
-pub fn calendar_list_page_rows(
-  read : CalendarListRead,
-  row_count : Int32,
-) -> Int32 {
-  let remaining = read.max_rows - row_count
-  if remaining < read.per_page {
-    remaining
-  } else {
-    read.per_page
+#export_name("calendarOpenListRead")
+pub fn calendar_open_list_read(
+  names : FixedArray[String],
+  values : FixedArray[Double],
+) -> Result[CalendarListRead, String] {
+  guard @list.page_read_positive_limits(values)
+    is Some(
+      [
+        max_bytes,
+        max_nodes,
+        max_depth,
+        max_pages,
+        max_rows,
+        max_requests,
+        per_page,
+        max_cursor_units,
+        max_value_nodes,
+        max_value_text_bytes,
+        wire_bytes,
+        wire_nodes,
+        wire_depth,
+      ],
+    ) &&
+    per_page <= 250 else {
+    return Err("InvalidCalendarListRead")
   }
+  let columns = @catalog.calendar_list_column_names()
+  guard @list.select_columns(columns[:], Array::from_fixed_array(names)[:])
+    is Ok(_) else {
+    return Err("InvalidCalendarListRead")
+  }
+  @list.start_page_read({
+    max_pages,
+    max_requests,
+    max_rows,
+    page_size: per_page,
+  })
+  .map(progress => {
+    request: @catalog.calendar_list_request(),
+    progress,
+    limits: {
+      max_bytes,
+      max_nodes,
+      max_depth,
+      max_rows: per_page,
+      max_cursor_units,
+      max_value_nodes,
+      max_value_text_bytes,
+    },
+    columns,
+    wire_bytes,
+    wire_nodes,
+    wire_depth,
+  })
+  .map_err(calendar_list_read_code)
 }
 
 ///|
@@ -71,70 +97,66 @@ pub fn calendar_list_http_request(
   read : CalendarListRead,
   page_index : Int32,
   row_count : Int32,
-) -> CalendarListReadWire {
-  if page_index >= read.max_pages {
-    return calendar_list_read_failure("CalendarListPageLimit")
-  }
-  if page_index >= read.max_requests {
-    return calendar_list_read_failure("CalendarListRequestLimit")
-  }
-  if row_count >= read.max_rows {
-    return calendar_list_read_failure("CalendarListRowLimit")
-  }
-  let request = read.request
-  let query = [
-    (request.size_arg, calendar_list_page_rows(read, row_count).to_string()),
-  ]
-  query.append(request.fixed)
-  if read.cursor is Some(cursor) {
-    query.push((request.cursor_arg, cursor))
-  }
-  calendar_list_request_wire(
-    request.path,
-    FixedArray::from_array(
-      query.map(fn(pair) -> FixedArray[String] { [pair.0, pair.1] })[:],
-    ),
-  )
+) -> Result[CalendarListReadWire, String] {
+  read.progress
+  .request(page_index, row_count)
+  .map(bounds => {
+    let (size, cursor) = bounds
+    let request = read.request
+    // This declaration sends size before the fixed parameters. Preserve the
+    // exact target seen by the signed Credential and response fixture.
+    let query = [(request.size_arg, size.to_string())]
+    query.append(request.fixed)
+    if cursor is Some(value) {
+      query.push((request.cursor_arg, value))
+    }
+    calendar_list_request_wire(
+      request.path,
+      FixedArray::from_array(
+        query.map(fn(pair) -> FixedArray[String] { [pair.0, pair.1] })[:],
+      ),
+    )
+  })
+  .map_err(calendar_list_read_code)
 }
 
 ///|
-#export_name("calendarListAcceptPage")
-pub fn calendar_list_accept_page(
+#export_name("calendarListResponseWire")
+pub fn calendar_list_response_wire(
   read : CalendarListRead,
-  page : @catalog.CalendarListPage,
   page_index : Int32,
   row_count : Int32,
-) -> CalendarListReadWire {
-  let rows = @catalog.calendar_list_row_count(page)
-  if rows > read.max_rows - row_count {
-    return calendar_list_read_failure("CalendarListRowLimit")
-  }
-  for id in @catalog.calendar_list_ids(page) {
-    if read.ids.contains(id) {
-      return calendar_list_read_failure("CalendarListDuplicateRecord")
+  accepted : Bool,
+  status : () -> Double,
+  body : Bytes,
+) -> Result[(String, Int32, Bool), (String, @catalog.CalendarListIssue?)] {
+  read.progress
+  .consume_http_page(
+    page_index,
+    row_count,
+    accepted,
+    status,
+    max_rows => {
+      @catalog.project_calendar_list(body, { ..read.limits, max_rows, })
+    },
+    page => {
+      let ids = @catalog.calendar_list_ids(page)
+      (@catalog.calendar_list_row_count(page), ids[:], page.next_page_token)
+    },
+    page => {
+      @catalog.calendar_list_rows_wire(
+        page,
+        read.columns,
+        read.wire_bytes,
+        read.wire_nodes,
+        read.wire_depth,
+      )
+    },
+  )
+  .map_err(issue => {
+    match issue {
+      Read(issue) => (calendar_list_read_code(issue), None)
+      Codec(issue) => ("MoonBitHostFailure", Some(issue))
     }
-    read.ids[id] = true
-  }
-  match read.sequence.accept_page(rows~, next_cursor=page.next_page_token) {
-    Finished => {
-      read.cursor = None
-      calendar_list_done_wire(true)
-    }
-    Continue(cursor~, remaining_rows~) => {
-      if page_index + 1 >= read.max_pages {
-        return calendar_list_read_failure("CalendarListPageLimit")
-      }
-      if page_index + 1 >= read.max_requests {
-        return calendar_list_read_failure("CalendarListRequestLimit")
-      }
-      if remaining_rows <= 0L {
-        return calendar_list_read_failure("CalendarListRowLimit")
-      }
-      read.cursor = Some(cursor)
-      calendar_list_done_wire(false)
-    }
-    Refused(RepeatedCursor) =>
-      calendar_list_read_failure("CalendarListCursorCycle")
-    Refused(_) => calendar_list_read_failure("CalendarListRowLimit")
-  }
+  })
 }

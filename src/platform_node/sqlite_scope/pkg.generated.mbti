@@ -52,6 +52,8 @@ pub fn client_read_sqlite_publication_recovery(SqlitePublicationRecoveryRead) ->
 
 pub fn client_retain_sqlite_inspection_file_close(Int32, SqliteInspectionFileClose) -> () -> Unit
 
+pub fn client_throw_sqlite_initialization_failure(SqliteDatabase, SqliteInitializationValue, String) -> Unit
+
 // Errors
 
 // Types and methods
@@ -80,6 +82,9 @@ pub type SqliteError
 
 #external
 pub type SqliteExactGuards
+
+#external
+pub type SqliteInitializationValue
 
 #external
 pub type SqliteInspectionFileClose

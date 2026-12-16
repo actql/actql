@@ -80,7 +80,7 @@ export type CalendarTestState<Row, Request extends CalendarTestRequest = Calenda
   beforeResponse?: (request: IncomingMessage, response: ServerResponse) => unknown;
   resolved?: () => unknown;
 };
-type ProjectedRow = ReturnType<ReturnType<typeof prepareCalendarListPages>['decodePage']>['rows'][number];
+type ProjectedRow = Readonly<{id: string; summary: string; time_zone: string; access_role: string}>;
 type Reader = ReturnType<ReturnType<typeof createInstalledCredentialSourceReader>['prepare']>;
 type Factory = ReturnType<typeof createInstalledCredentialSourceReader>;
 type AcquisitionCallbacks = Readonly<{assertCurrent(): void; observeCurrent(): unknown}>;
@@ -242,7 +242,9 @@ export async function calendarFixture(t: CalendarTestContext, {account = 'allow'
       verifyRead:typeof selected.current==='function'?()=>selected.current!(CALENDAR_LIST_OPERATION):selected.current,
       authorizationFor:typeof selected.authorizationFor==='function'?(index: number)=>selected.authorizationFor!({operation:CALENDAR_LIST_OPERATION,index}):selected.authorizationFor,
       chargePage:typeof selected.chargeResponse==='function'?(body: ArrayBufferView)=>selected.chargeResponse!(body):selected.chargeResponse,
-      consumePage:typeof selected.consumePage==='function'?(rows: readonly ProjectedRow[],ticket: {charge: unknown})=>selected.consumePage!(rows,ticket):selected.consumePage} as Parameters<Factory['prepare']>[0]);
+      consumePage:typeof selected.consumePage==='function'?()=>assert.fail('Expected the original Calendar row wire'):selected.consumePage,
+      consumePageWire:typeof selected.consumePage==='function'?(wire: string,ticket: {charge: unknown})=>
+        selected.consumePage!(JSON.parse(wire) as readonly ProjectedRow[],ticket):selected.consumePage} as Parameters<Factory['prepare']>[0]);
     readers.push(reader);return reader;
   };
   return {root,state,row,journal,scope,grant,control,sign,current,writeAccount,options,create,readers,
