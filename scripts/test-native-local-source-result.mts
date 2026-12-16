@@ -53,6 +53,7 @@ type Delivery = History & {ref: JsonObject; attempt: WireDeliveryAttempt; record
   hostReleaseReceipt: WireHostReleaseReceipt | null};
 type Cancellation = {kind: string; history: string; ref: JsonObject; cancelRef: JsonObject; action: string;
   recordedControlRevision: number};
+type SourcePlanSummary = {compiled_plan_cid: string; provider_io: number};
 type ReadGrantUsage = {use_count: number; max_uses: number; delivery_attempt_cids: string[]};
 type RetainedBinding = {version: string; result_fields: string[]; row_count: number; result_schema_cid: string;
   run_definition_cid: string; result_definition_cid: string; material_generation_cid: string};
@@ -392,6 +393,29 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     const adoption = success<{adoptionCid: string}>(invoke(['adopt', '--json']));
     const connected = success<{adoptionCid: string}>(invoke(['connect', '--json']));
     assert.equal(connected.adoptionCid, adoption.adoptionCid);
+
+    let planBefore: SourcePlanSummary | undefined;
+    if (multipleResults) {
+      // The configured Source is deliberately absent during the static read.
+      // A compiled plan needs its declaration, never a database connection.
+      const databasePath = join(managed, 'records.duckdb');
+      const withheld = join(managed, 'records-unavailable-for-explanation.duckdb');
+      const before = snapshot().records;
+      await rename(databasePath, withheld);
+      try {
+        const explanation = success<{plan: SourcePlanSummary}>(invoke([
+          'explain', '--format', 'aql-json', '--program-file', selected.programName, '--explanation-json',
+        ]));
+        assert(explanation.plan);
+        planBefore = explanation.plan;
+        assert.match(planBefore.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
+        assert.equal(planBefore.provider_io, 0);
+      } finally { await rename(withheld, databasePath); }
+      const executionRecords = (rows: Snapshot['records']) => rows.filter(row =>
+        ['client_runs', 'client_submitted_intents', 'client_run_execution_decisions', 'public_index'].includes(row.namespace));
+      assert.deepEqual(executionRecords(snapshot().records), executionRecords(before));
+      checks.push('Static explanation does not open the Source database or create execution records');
+    }
     const submission = success<JsonObject>(invoke(['new-submission', '--request-id', 'original-source-result']));
     await writeFile(join(root, 'original-submission.json'), JSON.stringify(submission));
     const command = multipleResults ? ['run', '--format', 'aql-json', '--json'] : ['start'];
@@ -424,6 +448,26 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     assert.deepEqual(original.submissionRef, submission);
     assert.equal(original.history, 'retained');
     await writeFile(join(root, 'original-run.json'), JSON.stringify(original.ref));
+    if (planBefore) {
+      const terminal = JSON.parse(JSON.parse(inspectCommittedSourceRun(hostJournal)).state) as {run_id: string};
+      const saved = success<{plan_view: {compiled_plan_cid: string; logical_map: {steps: {step_id: string}[]}};
+        execution_attempts: {task: number; attempt: number; logical_step_ids: string[];
+          candidates: {registration: string; state: string}[]}[]}>(invoke(['explain', '--run', terminal.run_id, '--json']));
+      assert.equal(saved.plan_view.compiled_plan_cid, planBefore.compiled_plan_cid);
+      assert(saved.execution_attempts.length > 0);
+      const logicalSteps = new Set(saved.plan_view.logical_map.steps.map(step => step.step_id));
+      const attempts = new Set();
+      for (const attempt of saved.execution_attempts) {
+        const key = `${attempt.task}/${attempt.attempt}`;
+        assert(!attempts.has(key));
+        attempts.add(key);
+        assert.equal(attempt.attempt, 1);
+        assert.equal(attempt.candidates.filter(candidate => candidate.state === 'selected').length, 1);
+        assert(attempt.logical_step_ids.length > 0);
+        assert(attempt.logical_step_ids.every(step => logicalSteps.has(step)));
+      }
+      checks.push('Cold saved explanation preserves the static plan CID and names each selected task attempt');
+    }
     checks.push('Original Submission recovers the published Run after exited producer and discarded reply');
     let beforeReads = snapshot();
     const firstLookup = lookupArgs('first-read');
