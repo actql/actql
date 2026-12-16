@@ -15,6 +15,15 @@ struct RemoteSourceObservation {
 }
 
 ///|
+const REMOTE_SOURCE_INPUT_WIRE_BYTES : Int32 = 32768
+
+///|
+const REMOTE_SOURCE_INPUT_NODES : Int32 = 256
+
+///|
+const REMOTE_SOURCE_INPUT_DEPTH : Int32 = 16
+
+///|
 pub fn prepare_remote_source_observation(
   request : DispatchRequest,
   task : Int32,
@@ -34,7 +43,14 @@ pub fn prepare_remote_source_observation(
   let input_wire = @publication.run_evidence_value_json(input)
   try {
     let facts = evidence_decoded(
-      @decode.open_object(evidence_root(source_wire, 32768, 256, 16)),
+      @decode.open_object(
+        evidence_root(
+          source_wire,
+          @publication.COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
+          @publication.COMPLETED_SOURCE_EVIDENCE_MAX_NODES,
+          @publication.COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH,
+        ),
+      ),
     )
     if @publication.admit_completed_source_observation_binding(
         source,
@@ -43,9 +59,14 @@ pub fn prepare_remote_source_observation(
         evidence_text(facts, "source_contract_cid"),
         evidence_text(facts, "authority_scope_cid"),
         evidence_text(facts, "effective_data_policy_cid"),
-        32768,
-        256,
-        16,
+        @publication.COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
+        @publication.COMPLETED_SOURCE_EVIDENCE_MAX_NODES,
+        @publication.COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH,
+        input_order_limits=(
+          REMOTE_SOURCE_INPUT_WIRE_BYTES,
+          REMOTE_SOURCE_INPUT_NODES,
+          REMOTE_SOURCE_INPUT_DEPTH,
+        ),
       )
       is Err(_) {
       raise EvidenceJsonStop
@@ -107,14 +128,20 @@ pub fn admit_remote_source_observation_json(
       evidence_text(object, "run_definition_cid") != request.run_definition_cid {
       raise EvidenceJsonStop
     }
-    let admit = fn(kind : String, field : String) raise EvidenceJsonStop {
+    let admit = fn(
+      kind : String,
+      field : String,
+      wire_bytes : Int32,
+      nodes : Int32,
+      depth : Int32,
+    ) raise EvidenceJsonStop {
       match
         @publication.admit_run_evidence_value(
           kind,
           evidence_text(object, field),
-          32768,
-          256,
-          16,
+          wire_bytes,
+          nodes,
+          depth,
         ) {
         Ok(value) => value
         Err(_) => raise EvidenceJsonStop
@@ -124,8 +151,20 @@ pub fn admit_remote_source_observation_json(
       prepare_remote_source_observation(
         request,
         evidence_int(object, "task_ordinal"),
-        admit("source_evidence", "source_evidence_wire"),
-        admit("source_input_logical", "input_logical_wire"),
+        admit(
+          "source_evidence",
+          "source_evidence_wire",
+          @publication.COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
+          @publication.COMPLETED_SOURCE_EVIDENCE_MAX_NODES,
+          @publication.COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH,
+        ),
+        admit(
+          "source_input_logical",
+          "input_logical_wire",
+          REMOTE_SOURCE_INPUT_WIRE_BYTES,
+          REMOTE_SOURCE_INPUT_NODES,
+          REMOTE_SOURCE_INPUT_DEPTH,
+        ),
         evidence_text(object, "capture_started_at"),
         evidence_text(object, "capture_completed_at"),
       ) {

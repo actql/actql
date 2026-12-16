@@ -4,6 +4,7 @@
 // still decide availability. It is allocated only under the Source envelope.
 priv struct RowListingReports {
   mut rows : Array[@publication.CompletedFileListingReportRow]?
+  mut wire_bytes : Int32
   mut scan : @execution.CapturedRows?
   empty : @publication.CompletedFileListingReportRow
   mut original_configuration : RowHostConfiguration?
@@ -13,6 +14,7 @@ priv struct RowListingReports {
 fn new_row_listing_reports() -> RowListingReports {
   {
     rows: Some([]),
+    wire_bytes: 0,
     scan: None,
     original_configuration: None,
     // This invalid data sentinel only severs non-JS backing references before
@@ -67,6 +69,14 @@ fn append_row_listing_report(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let wire_bytes = match
+    @publication.advance_completed_file_listing_report_bytes(
+      reports.wire_bytes,
+      report,
+    ) {
+    Ok(bytes) => bytes
+    Err(_) => return Err(ListingLimit("source_evidence"))
+  }
   let input_cells = cells.copy()
   input_cells[media] = Some(projected)
   match
@@ -80,6 +90,7 @@ fn append_row_listing_report(
     Err(issue) => return Err(issue)
   }
   rows.push(report)
+  reports.wire_bytes = wire_bytes
   Ok(())
 }
 
@@ -153,6 +164,7 @@ fn reclaim_row_listing_reports(
     return false
   }
   reports.scan = None
+  reports.wire_bytes = 0
   reports.original_configuration = None
   reports.rows = None
   true

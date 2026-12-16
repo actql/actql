@@ -400,16 +400,17 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
 for (const [scenario, outcome] of [
   ['complete', 'publishes the standard GCS listing across pages'],
   ['cancel', 'stops the standard GCS listing while the second page is held'],
-  [38, 'publishes 38 rows within the listing evidence envelope'],
-  ...Array.from({length: 10}, (_, offset) => {
-    const rows = 39 + offset;
-    return [rows, `refuses ${rows} rows after reading both pages and retires the listing Ledger`] as const;
+  ...Array.from({length: 11}, (_, offset) => {
+    const rows = 38 + offset;
+    return [rows, `publishes ${rows} rows within the listing evidence envelope`] as const;
   }),
+  [64, 'publishes 64 rows with version and MIME reports'],
+  ['oversized-evidence', 'refuses oversized evidence before the next page and retires the listing Ledger'],
 ] as const) {
 test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   const token = 'local-gcs-fixture-token';
-  const rowCount = typeof scenario === 'number' ? scenario : undefined;
-  const exceedsEvidence = rowCount !== undefined && rowCount >= 39;
+  const exceedsEvidence = scenario === 'oversized-evidence';
+  const rowCount = typeof scenario === 'number' ? scenario : exceedsEvidence ? 64 : undefined;
   const value = await fixture(t, {token, largeListing: rowCount !== undefined});
   const {key, cert, ca} = await fixtureCertificates(value.scratch.path);
   const requests: (string | null)[] = [];
@@ -422,8 +423,14 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   const held = Promise.withResolvers<void>();
   const stopped = Promise.withResolvers<void>();
   const name = value.profile.prefix + 'fixture.pdf';
-  const item = {bucket: value.profile.bucket, name, generation: '2', size: '12',
-    contentType: 'Application/PDF'};
+  const mimeBytes = exceedsEvidence ? 1024 : rowCount === 64 ? 256 : 0;
+  const mediaPrefix = 'Application/PDF;v="';
+  const contentType = mimeBytes === 0 ? 'Application/PDF' :
+    mediaPrefix + 'x'.repeat(mimeBytes - mediaPrefix.length - 1) + '"';
+  if (mimeBytes > 0) assert.equal(Buffer.byteLength(contentType), mimeBytes);
+  const item = {bucket: value.profile.bucket, name,
+    generation: rowCount === 64 ? '18446744073709551615' : '2', size: '12', contentType};
+  const pageTokens = exceedsEvidence ? [null, 'next', 'third', 'last'] : [null, 'next'];
   const provider = createServer({key, cert}, (request, response) => {
     assert.equal(request.method, 'GET');
     assert.equal(request.headers.authorization, `Bearer ${token}`);
@@ -431,21 +438,23 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     assert.equal(url.pathname, '/storage/v1/b/actql-fixture/o');
     assert.equal(url.searchParams.get('prefix'), value.profile.prefix);
     const cursor = url.searchParams.get('pageToken');
+    const page = requests.length;
     requests.push(cursor);
-    assert.equal(cursor, requests.length === 1 ? null : 'next');
+    assert.equal(cursor, pageTokens[page]);
     if (scenario === 'cancel' && cursor !== null) {
       response.once('close', stopped.resolve);
       held.resolve();
       return;
     }
-    const firstPageRows = rowCount === undefined ? 1 : Math.ceil(rowCount / 2);
-    const start = cursor === null ? 0 : firstPageRows;
-    const end = cursor === null ? firstPageRows : (rowCount ?? 1);
+    const pageRows = rowCount === undefined ? 1 : Math.ceil(rowCount / pageTokens.length);
+    const start = page * pageRows;
+    const end = Math.min(start + pageRows, rowCount ?? 1);
     const items = rowCount === undefined ? [item] : Array.from({length: end - start}, (_, index) => ({
       ...item, name: name + String(start + index).padStart(2, '0'),
     }));
+    const next = pageTokens[page + 1];
     const body = JSON.stringify({kind: 'storage#objects', items,
-      ...(cursor === null ? {nextPageToken: 'next'} : {})});
+      ...(next === undefined ? {} : {nextPageToken: next})});
     bytesSent.push(Buffer.byteLength(body));
     response.writeHead(200, {'content-type': 'application/json', 'content-encoding': 'identity'});
     response.end(body);
@@ -496,7 +505,7 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     assert.equal(terminal.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
     assert.equal(terminal.control?.physical_stop, 'confirmed');
     assert.equal(terminal.result_availability.files?.state, 'unavailable');
-    assert.deepEqual(requests, [null, 'next']);
+    assert.deepEqual(requests, [null, 'next'], 'the advertised third page is never requested');
     assert.equal(bytesSent.length, 2);
     assert.equal(usages.length, 1);
     const usage = usages[0]();
@@ -504,11 +513,14 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     assert.equal(usage.attempts, 1n);
     assert.equal(usage.transferredBytes, BigInt(bytesSent[0] + bytesSent[1]));
     assert.equal(ledgerUsageSnapshotHasPendingResources(usage), false, inspect(usage));
+    const attached = await client.attach(run.ref);
+    assert.equal((await attached.status()).result_availability.files?.state, 'unavailable');
     return;
   }
   assert.equal(terminal.status, 'succeeded', inspect(terminal, {depth: 8}));
   const expected = rowCount !== undefined ? Array.from({length: rowCount}, (_, index) => ({
-    name: name + String(index).padStart(2, '0'), media_type: 'application/pdf',
+    name: name + String(index).padStart(2, '0'),
+    media_type: contentType.replace('Application/PDF', 'application/pdf'),
   })) : [{name, media_type: 'application/pdf'}];
   assert.deepEqual(await run.result('files').all(), expected);
   assert.deepEqual(await (await client.attach(run.ref)).result('files').all(), expected);

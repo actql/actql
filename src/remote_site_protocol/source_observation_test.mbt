@@ -1,10 +1,12 @@
 ///|
 // Protocol fixtures prove admission and durable binding only. Actual Native
 // acquisition is exercised separately under the physical capture owner.
-fn source_observation_fixture(
-  request : @remote_site_protocol.DispatchRequest,
+fn source_observation_fixture_values(
   snapshot~ : String = "snapshot-1",
-) -> @remote_site_protocol.RemoteSourceObservation raise {
+  checkpoint_values? : Int32,
+  source_nodes~ : Int32 = 256,
+  source_bytes~ : Int32 = 8192,
+) -> (@publication.RunEvidenceValue, @publication.RunEvidenceValue) raise {
   let contract = "sha256:" + "b".repeat(64)
   let other = "sha256:" + "d".repeat(64)
   let input = @publication.seal_run_evidence_value(
@@ -25,7 +27,7 @@ fn source_observation_fixture(
     256,
     16,
   ).unwrap()
-  let writer = @encode.writer(8192, 256, 16)
+  let writer = @encode.writer(source_bytes, source_nodes, 16)
   @encode.begin_object(writer)
   for
     (key, value) in [
@@ -58,17 +60,189 @@ fn source_observation_fixture(
   @encode.begin_array(writer)
   @encode.end_array(writer)
   @encode.end_object(writer)
+  if checkpoint_values is Some(count) {
+    @encode.key(writer, "checkpoint")
+    @encode.begin_array(writer)
+    for _ in 0..<count {
+      @encode.null_value(writer)
+    }
+    @encode.end_array(writer)
+  }
   @encode.end_object(writer)
   let source = @publication.seal_run_evidence_value(
     "source_evidence",
     @encode.finish(writer),
-    8192,
-    256,
+    source_bytes,
+    source_nodes,
     16,
   ).unwrap()
+  (source, input)
+}
+
+///|
+fn source_observation_fixture(
+  request : @remote_site_protocol.DispatchRequest,
+  snapshot~ : String = "snapshot-1",
+) -> @remote_site_protocol.RemoteSourceObservation raise {
+  let (source, input) = source_observation_fixture_values(snapshot~)
   @remote_site_protocol.prepare_remote_source_observation(
     request, 0, source, input, "2026-10-03T00:00:00.000Z", "2026-10-03T00:00:01.000Z",
   ).unwrap()
+}
+
+///|
+fn source_observation_fixture_string(value : String) -> String raise {
+  let writer = @encode.writer(2 * 65537 + 2, 1, 1)
+  @encode.string_value(writer, value)
+  @encode.finish(writer)
+}
+
+///|
+fn assert_source_observation_round_trip(
+  request : @remote_site_protocol.DispatchRequest,
+  source : @publication.RunEvidenceValue,
+  input : @publication.RunEvidenceValue,
+) -> String raise {
+  let started = "2026-10-03T00:00:00.000Z"
+  let completed = "2026-10-03T00:00:01.000Z"
+  let candidate = @remote_site_protocol.prepare_remote_source_observation(
+    request, 0, source, input, started, completed,
+  ).unwrap()
+  let wire = @remote_site_protocol.remote_source_observation_json(candidate)
+  let restored = @remote_site_protocol.admit_remote_source_observation_json(
+    wire, request,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.remote_source_observation_projection(restored),
+    (
+      0,
+      @publication.run_evidence_value_json(source),
+      @publication.run_evidence_value_json(input),
+      started,
+      completed,
+    ),
+  )
+  assert_eq(
+    @remote_site_protocol.remote_source_observation_json(restored),
+    wire,
+  )
+  wire
+}
+
+///|
+fn assert_source_observation_refused(
+  request : @remote_site_protocol.DispatchRequest,
+  wire : String,
+  within : @publication.RunEvidenceValue,
+  above : @publication.RunEvidenceValue,
+  input : @publication.RunEvidenceValue,
+) -> Unit raise {
+  assert_true(
+    @remote_site_protocol.prepare_remote_source_observation(
+      request, 0, above, input, "2026-10-03T00:00:00.000Z", "2026-10-03T00:00:01.000Z",
+    )
+    is Err(InvalidDispatch),
+  )
+  // Use a genuinely sealed Source in the same envelope to test reception
+  // independently of prepare_remote_source_observation's earlier refusal.
+  let old_source = source_observation_fixture_string(
+    @publication.run_evidence_value_json(within),
+  )
+  let new_source = source_observation_fixture_string(
+    @publication.run_evidence_value_json(above),
+  )
+  let above_wire = wire.replace(old=old_source, new=new_source)
+  assert_true(above_wire != wire)
+  assert_true(
+    @remote_site_protocol.admit_remote_source_observation_json(
+      above_wire, request,
+    )
+    is Err(InvalidDispatch),
+  )
+}
+
+///|
+test "completed Source round trips 257 nodes and 512, and refuses 513" {
+  let request = coordinator_request("source-observation-node-bound", 64)
+  // The sealed body and its checkpoint container contribute 23 nodes.
+  let evidence = fn(count : Int32) raise {
+    source_observation_fixture_values(
+      checkpoint_values=count - 23,
+      source_nodes=513,
+    )
+  }
+  let (previous, input) = evidence(257)
+  let (within, _) = evidence(512)
+  let (above, _) = evidence(513)
+  for (expected, source) in [(257, previous), (512, within), (513, above)] {
+    assert_eq(
+      @publication.run_evidence_value_wire_usage(source).unwrap().1,
+      expected,
+    )
+  }
+  assert_source_observation_round_trip(request, previous, input) |> ignore
+  let wire = assert_source_observation_round_trip(request, within, input)
+  assert_source_observation_refused(request, wire, within, above, input)
+}
+
+///|
+test "completed Source round trips 65536 bytes and refuses 65537" {
+  let request = coordinator_request("source-observation-byte-bound", 66)
+  let (base, input) = source_observation_fixture_values(snapshot="x")
+  let base_bytes = @publication.run_evidence_value_wire_usage(base).unwrap().0
+  let (within, _) = source_observation_fixture_values(
+    snapshot="x".repeat(65536 - base_bytes + 1),
+    source_bytes=65537,
+  )
+  let (above, _) = source_observation_fixture_values(
+    snapshot="x".repeat(65537 - base_bytes + 1),
+    source_bytes=65537,
+  )
+  assert_eq(
+    @publication.run_evidence_value_wire_usage(within).unwrap().0,
+    65536,
+  )
+  assert_eq(@publication.run_evidence_value_wire_usage(above).unwrap().0, 65537)
+  let wire = assert_source_observation_round_trip(request, within, input)
+  assert_source_observation_refused(request, wire, within, above, input)
+}
+
+///|
+test "sealed completed file listing reports round trip with the original Source and input" {
+  let request = coordinator_request("file-listing-observation", 65)
+  let (_, input) = source_observation_fixture_values()
+  let contract = "sha256:" + "b".repeat(64)
+  let original = "sha256:" + "d".repeat(64)
+  let completed = "2026-10-03T00:00:01.000Z"
+  let mime_parameter = "x".repeat(241)
+  let rows = Array::makei(64, index => {
+    let row : @publication.CompletedFileListingReportRow = {
+      row_ordinal: index,
+      resource_ref_cid: "sha256:" + @sha.hex(@utf8.encode(index.to_string())),
+      version: Some("18446744073709551615"),
+      reported_media_type: Some("Text/Plain;v=\"\{mime_parameter}\""),
+      media_type: Some("text/plain;v=\"\{mime_parameter}\""),
+    }
+    row
+  })
+  let source = @publication.seal_completed_file_listing_observation(
+    {
+      input,
+      source_ref: "connector://gcs/dev/files#records",
+      source_contract_cid: contract,
+      schema_evidence_cid: original,
+      capability_evidence_cid: original,
+      authority_scope_cid: "sha256:" + "c".repeat(64),
+      source_data_policy_cid: original,
+      data_classification: "internal",
+      source_view_contract_cid: contract,
+      observed_at: completed,
+      snapshot_ref: original,
+    },
+    rows.length(),
+    rows,
+  ).unwrap()
+  assert_source_observation_round_trip(request, source, input) |> ignore
 }
 
 ///|
