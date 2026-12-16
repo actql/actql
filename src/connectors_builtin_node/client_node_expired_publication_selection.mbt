@@ -13,11 +13,11 @@ pub fn client_select_node_expired_published_results(
   journal : @node_journal.Journal,
   installation : ClientNodeLocalJournalInstallation,
   store : @publication_host.ClientLocalPublicationStoreOriginal,
-  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy?,
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
-  observed_authority : String,
+  observe_authority : () -> String,
   physical : FixedArray[Double],
   at : String,
   fund_body : (Int64) -> Bool,
@@ -27,6 +27,14 @@ pub fn client_select_node_expired_published_results(
   fund_nested : (Int32, Int32, Int32) -> Bool,
   current : () -> Unit,
 ) -> Result[NodeExpiredPublishedResults, @node_journal.HostError] {
+  guard policy is Some(policy) else {
+    return Err(
+      node_publication_coded_error(
+        "ClientNodeValuesStoredPublicationUnavailable",
+      ),
+    )
+  }
+  let observed_authority = observe_authority()
   let pending = node_publication_coded_error("PublicationStoreCleanupPending")
   guard policy.matches_configured_run_scope(authority_scope_cid) else {
     return Err(pending)

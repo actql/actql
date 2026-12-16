@@ -174,7 +174,7 @@ function capturedContract(value: unknown): ReturnType<FullPublicationControl['in
 }
 type Runtime = Readonly<{
   clientSelectNodeExpiredPublishedResults(journal: ScopedFacts, installation: SelectedNodeJournalInstallation,
-    store: object, policy: object, namespace: string, scope: string, definition: string, authority: string,
+    store: object, policy: object | undefined, namespace: string, scope: string, definition: string, authority: () => string,
     physical: readonly number[], at: string, fundBody: SavedFunding['body'],
     fundSubmission: SavedFunding['submission'], fundRun: SavedFunding['run'],
     fundTask: SavedFunding['construction'], fundNested: SavedFunding['nested'], current: () => void): unknown;
@@ -673,13 +673,11 @@ export function bindNodeValuesPublicationInstallation(
     reclaimExpiredResults(ref: RunReference, at: string, fund: SavedFunding, current: () => undefined,
       idle: () => boolean, prepareReader: () => PayloadReader, retain: (work: Promise<void>) => void,
       report: (cause: unknown) => void) {
-      const selected = journal.withPublisherInstallation(moon, (installation, policy) => {
-        if (policy === undefined) throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
-        return checked(runtime.clientSelectNodeExpiredPublishedResults(scopedJournal, installation, original,
-          policy.original, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, savedAuthorityInScope(),
+      const selected = journal.withPublisherInstallation(moon, (installation, policy) =>
+        checked(runtime.clientSelectNodeExpiredPublishedResults(scopedJournal, installation, original,
+          policy?.original, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, savedAuthorityInScope,
           originalPhysicalWords, at, fund.body, fund.submission, fund.run, fund.construction, fund.nested, current)) as
-          object & Readonly<{then?: never}>;
-      });
+          object & Readonly<{then?: never}>);
       return runtime.clientReclaimNodeExpiredPublishedResults(selected, fund.body, idle, current, () => {
         const reader = prepareReader();
         return {with_reclamation: reader.withReclamation, close: reader.close};
