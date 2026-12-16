@@ -675,6 +675,34 @@ test "private head and selected Result match the live commit and preserve issued
       Err(1)
     }
   }
+  let listed_keys = []
+  let names = @run_publication.read_committed_publication_result_names(
+    head,
+    (namespace_name, key) => {
+      listed_keys.push(key)
+      read_audit(namespace_name, key)
+    },
+    limits,
+  ).unwrap()
+  assert_eq(names, ["answer"])
+  assert_eq(listed_keys, [
+    index_cid,
+    @run_publication.publication_contract_identity(manifest),
+  ])
+  assert_true(
+    @run_publication.read_committed_publication_result_names(
+      head,
+      (namespace_name, key) => {
+        if key == index_cid {
+          Ok(None)
+        } else {
+          read_audit(namespace_name, key)
+        }
+      },
+      limits,
+    )
+    is Err(Missing(_)),
+  )
   let retained = fixture.originals[12]
   assert_eq(
     head.metadata_deletion_due(
@@ -782,6 +810,12 @@ test "private head and selected Result match the live commit and preserve issued
     effect_audit=true,
   ).unwrap()
   assert_false(audit_head.has_results())
+  assert_true(
+    @run_publication.read_committed_publication_result_names(
+      audit_head, read_audit, limits,
+    )
+    is Err(References),
+  )
   assert_true(
     @run_publication.read_committed_publication(
       audit_head,

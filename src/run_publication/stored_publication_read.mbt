@@ -746,6 +746,65 @@ pub fn[E] select_stored_committed_result(
 }
 
 ///|
+fn[E] read_committed_result_root(
+  head : CommittedPublicationHead,
+  read : (String, String) -> Result[Bytes?, E],
+  limits : CommittedPublicationLimits,
+) -> Result[
+  (PublicationContract, PublicationContract, PublicIndexRead),
+  StoredPublicationReadIssue[E],
+] {
+  let root = head.root
+  read_committed_publication_contract(
+    "public_index_entry",
+    root.index_cid,
+    read,
+    limits,
+  ).bind(index => {
+    read_committed_publication_contract(
+      "result_manifest",
+      root.manifest_cid,
+      read,
+      limits,
+    ).bind(manifest => {
+      guard project_public_index_read(index) is Ok(projected) &&
+        validate_public_read_root(index, manifest) is Ok(_) &&
+        projected.namespace_id == root.namespace_id &&
+        projected.authority_scope_cid == root.authority_scope_cid &&
+        projected.run_definition_cid == root.run_definition_cid &&
+        projected.invocation_cid == root.invocation_cid &&
+        projected.publication_request_cid == head.request_cid &&
+        projected.publication_attempt_cid == head.attempt_cid &&
+        contract_string(index, "committed_at") == Some(head.committed_at) &&
+        public_index_run_observation_cids(index) is Ok((receipt, capture)) &&
+        receipt == head.receipt_cid &&
+        capture == head.capture_cid &&
+        projected.durable_result_binding_cids.length() == head.result_count else {
+        return Err(References)
+      }
+      Ok((index, manifest, projected))
+    })
+  })
+}
+
+///|
+/// Enumerate only the results declared by the original published head.
+/// Callers still have to admit each selected Result and its physical owner.
+pub fn[E] read_committed_publication_result_names(
+  head : CommittedPublicationHead,
+  read : (String, String) -> Result[Bytes?, E],
+  limits : CommittedPublicationLimits,
+) -> Result[Array[String], StoredPublicationReadIssue[E]] {
+  read_committed_result_root(head, read, limits).bind(original => {
+    guard manifest_result_names(original.1) is Ok(names) &&
+      names.length() == head.result_count else {
+      return Err(References)
+    }
+    Ok(names)
+  })
+}
+
+///|
 /// Rebuild only the selected projection from its canonical originals. The
 /// complete graph is still checked on publication, import and explicit audit.
 fn[E] confirm_committed_result_record(
@@ -776,30 +835,12 @@ fn[E] confirm_committed_result_record(
     }
     Ok(originals)
   }
-  let roots = match
-    contracts([
-      ("public_index_entry", root.index_cid),
-      ("result_manifest", root.manifest_cid),
-    ]) {
+  let (index, manifest, projected) = match
+    read_committed_result_root(head, read, limits) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let index = roots[0]
-  let manifest = roots[1]
-  guard project_public_index_read(index) is Ok(projected) &&
-    validate_public_read_root(index, manifest) is Ok(_) &&
-    projected.namespace_id == root.namespace_id &&
-    projected.authority_scope_cid == root.authority_scope_cid &&
-    projected.run_definition_cid == root.run_definition_cid &&
-    projected.invocation_cid == root.invocation_cid &&
-    projected.publication_request_cid == head.request_cid &&
-    projected.publication_attempt_cid == head.attempt_cid &&
-    contract_string(index, "committed_at") == Some(head.committed_at) &&
-    public_index_run_observation_cids(index) is Ok((receipt, capture)) &&
-    receipt == head.receipt_cid &&
-    capture == head.capture_cid &&
-    projected.durable_result_binding_cids.length() == head.result_count &&
-    projected.durable_result_binding_cids.contains(
+  guard projected.durable_result_binding_cids.contains(
       result.durable_result_binding_cid,
     ) &&
     manifest_result_artifact_cid(manifest, result_name) ==

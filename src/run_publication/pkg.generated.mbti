@@ -1404,6 +1404,8 @@ pub fn[E] read_committed_publication_contract(String, String, (String, String) -
 
 pub fn[E] read_committed_publication_request(CommittedPublicationHead, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits) -> Result[PublicationContract, StoredPublicationReadIssue[E]]
 
+pub fn[E] read_committed_publication_result_names(CommittedPublicationHead, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits) -> Result[Array[String], StoredPublicationReadIssue[E]]
+
 pub fn[OriginalIssue] read_control_operation_history(String, () -> Bool, (@canonical_json.CanonicalValue) -> Result[ControlOperationHistory, OriginalIssue], Int32, Int32, Int32) -> Result[String, ControlHistoryReadIssue[OriginalIssue]]
 
 pub fn read_installation_publication_storage_binding(String, String, Int32, Int32, Int32) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue]
