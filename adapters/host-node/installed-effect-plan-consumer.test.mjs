@@ -224,7 +224,7 @@ test('Effect managed native selection preserves original current and foreign ref
 
 test('Effect native Source inputs retain complete physical bounds and each original mixed occurrence', () => {
   const prepared = {}, request = {}, declaration = {}, provider = {}, rowInput = {}, nativeInput = {};
-  const contracts = Object.freeze(['original-query', 'original-evidence', 'original-two-receipt']);
+  const contracts = Object.freeze(['original-query', 'original-evidence']);
   const native = Object.freeze({sourceRef: 'source:native', schema: 'main', table: 'records', contracts});
   const originals = [Object.freeze({nativeSource: native, transferBytes: 37n, executionBytes: 109n}),
     Object.freeze({declaration, provider, transferBytes: 19n, executionBytes: 23n})];
@@ -311,7 +311,7 @@ test('retained mixed Effect Sources select original Requests without a Row-only 
 });
 
 test('Effect native Source selection refuses foreign or incomplete originals without row fallback', () => {
-  const contracts = Object.freeze(['query', 'evidence', 'two-receipt']);
+  const contracts = Object.freeze(['query', 'evidence']);
   const native = Object.freeze({sourceRef: 'source:native', schema: 'main', table: 'records', contracts});
   let original = Object.freeze({nativeSource: native, transferBytes: 31n, executionBytes: 71n}), constructs = 0;
   const source = {admitsSource: ref => ref === 'source:native', managedEffectPlanSelection: () => original};
@@ -326,7 +326,8 @@ test('Effect native Source selection refuses foreign or incomplete originals wit
   assert.throws(() => selectAcquiredEffectPlanInputs(options), error => error === refusal);
   for (const change of [
     {nativeSource: Object.freeze({...native, sourceRef: 'source:foreign'})},
-    {nativeSource: Object.freeze({...native, contracts: Object.freeze(contracts.slice(0, 2))})},
+    {nativeSource: Object.freeze({...native, contracts: Object.freeze(contracts.slice(0, 1))})},
+    {nativeSource: Object.freeze({...native, contracts: Object.freeze([...contracts, 'retired-receipt'])})},
     {nativeSource: {...native}}, {declaration: {}}, {provider: {}}, {executionBytes: -1n},
   ]) {
     original = Object.freeze({nativeSource: native, transferBytes: 31n, executionBytes: 71n, ...change});

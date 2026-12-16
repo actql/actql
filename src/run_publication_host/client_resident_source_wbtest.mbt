@@ -8,7 +8,7 @@ test "resident Source fixture has canonical ordered Environment evidence" {
   match
     @environment.read(
       @utf8.encode(multi_source_environment),
-      "sha256:e1dc91d1c0f04c71dbe7ee5627e6928eb3cfc501592ed903fdd75287709c9117",
+      "sha256:90a9f9927c31010aa8438cfd925adf75998b40a744710a66ec0fb3c73ea3cfea",
       { max_bytes: 65536, max_nodes: 4096, max_depth: 64, max_members: 256, },
     ) {
     Ok(_) => ()
@@ -59,7 +59,7 @@ test "resident Source Result compiles its exact acquisition task without Compute
 
 ///|
 test "resident task materials preserve original Source and Values Run evidence" {
-  let environment_cid = "sha256:e1dc91d1c0f04c71dbe7ee5627e6928eb3cfc501592ed903fdd75287709c9117"
+  let environment_cid = "sha256:90a9f9927c31010aa8438cfd925adf75998b40a744710a66ec0fb3c73ea3cfea"
   let environment = admit_client_check_environment(
     multi_source_environment,
     environment_cid,

@@ -70,7 +70,8 @@ pub fn prepare_duckdb_dispatch_plan(
     ) {
     return Err(InvalidConfiguration)
   }
-  if sequences.length() != @strategy.graph_task_count(graph) - 1 ||
+  let first = @strategy.graph_captured_prefix(graph)
+  if sequences.length() != @strategy.graph_task_count(graph) - first ||
     limits.candidate_work < 1 ||
     limits.join_validation.max_rows < 0 ||
     limits.join_validation.max_work < 0 ||
@@ -82,7 +83,7 @@ pub fn prepare_duckdb_dispatch_plan(
   let original_sequences = sequences.copy()
   let rejections = []
   for index, sequence in original_sequences {
-    if !(@strategy.graph_task_owner(graph, index + 1) is Some(owner) &&
+    if !(@strategy.graph_task_owner(graph, first + index) is Some(owner) &&
       physical_equal(owner, @execution.completion_preparation_owner(sequence))) {
       return Err(InvalidConfiguration)
     }
@@ -202,6 +203,14 @@ pub fn prepare_duckdb_dispatch_module(
 }
 
 ///|
+fn duckdb_dispatch_task_slot(
+  installed : DuckDBDispatchModule,
+  task : Int32,
+) -> Int32 {
+  task - @strategy.captured_compute_first_task(installed.run)
+}
+
+///|
 /// Diagnostics for this exact installation. Runtime owner/liveness/capacity
 /// binding remains mandatory even when static rejection is absent.
 pub fn duckdb_dispatch_rejection(
@@ -226,7 +235,8 @@ pub fn duckdb_dispatch_rejection(
       }
     }
   }
-  guard installed.rejections.get(task - 1) is Some(reasons) else {
+  guard installed.rejections.get(duckdb_dispatch_task_slot(installed, task))
+    is Some(reasons) else {
     return Some("invalid_task")
   }
   if resident {
@@ -243,7 +253,8 @@ pub fn prepare_duckdb_dispatch(
   revision : @strategy.StrategyRevision,
   request : @connector.FixedComputeRequest,
 ) -> Result[@host.DispatchWork, DuckDBDispatchIssue] {
-  guard installed.sequences.get(task - 1) is Some(sequence) else {
+  guard installed.sequences.get(duckdb_dispatch_task_slot(installed, task))
+    is Some(sequence) else {
     return Err(ForeignSelection)
   }
   if !physical_equal(
@@ -345,7 +356,8 @@ pub fn prepare_duckdb_managed_dispatch(
   DuckDBDispatchIssue,
 ] {
   guard @strategy.next_captured_task(installed.run) is Some(task) &&
-    installed.sequences.get(task - 1) is Some(sequence) &&
+    installed.sequences.get(duckdb_dispatch_task_slot(installed, task))
+    is Some(sequence) &&
     @connector.capability_registration_available(installed.registration) else {
     return Err(ForeignSelection)
   }

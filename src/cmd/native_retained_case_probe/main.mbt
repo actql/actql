@@ -1245,7 +1245,6 @@ fn main {
       fragment: "fragment.json",
       query: "query.json",
       evidence: "evidence.json",
-      two_receipt: "two-receipt.json",
     },
     1048576L,
     "main",
@@ -1352,7 +1351,6 @@ fn main {
                   abort("acquisition foreign choice")
                 @duckdb_acquisition.InvalidState =>
                   abort("acquisition attempt state")
-                @duckdb_acquisition.Demand(_) => abort("acquisition demand")
                 @duckdb_acquisition.Receipts(_) => abort("acquisition receipts")
                 @duckdb_acquisition.Receiving(receiving) =>
                   match receiving {
@@ -1365,7 +1363,7 @@ fn main {
                     @adapter.NotBaseTable => abort("acquisition not base table")
                     @adapter.InvalidMetadata => abort("acquisition metadata")
                     @adapter.Values(_) => abort("acquisition values")
-                    @adapter.Guard(_, _, _, _) => abort("acquisition guard")
+                    @adapter.Guard(_, _, _) => abort("acquisition guard")
                     @adapter.Stream(_) => abort("acquisition stream")
                   }
               }
@@ -1378,15 +1376,6 @@ fn main {
   let (guard_work, guard_bytes, guard_nodes) = @duckdb_acquisition.duckdb_native_observation_measurement_usage(
     acquisition_observation,
   )
-  let comparison = @duckdb_acquisition.duckdb_native_observation_demand_usage(
-    acquisition_observation,
-  )
-  let validation_receipt = @duckdb_acquisition.duckdb_native_observation_receipt_at(
-    acquisition_observation, 0,
-  ).unwrap()
-  let output_receipt = @duckdb_acquisition.duckdb_native_observation_receipt_at(
-    acquisition_observation, 1,
-  ).unwrap()
   let source_record = @duckdb_acquisition.duckdb_native_observation_record_at(
     acquisition_observation, 0,
   ).unwrap()
@@ -1396,11 +1385,7 @@ fn main {
   let select_record = @duckdb_acquisition.duckdb_native_observation_record_at(
     acquisition_observation, 2,
   ).unwrap()
-  let acquisition_evidence = "{\"receipts\":[" +
-    @encode.document_text(validation_receipt.0) +
-    "," +
-    @encode.document_text(output_receipt.0) +
-    "],\"records\":[" +
+  let acquisition_evidence = "{\"records\":[" +
     @encode.document_text(source_record.0) +
     "," +
     @encode.document_text(filter_record.0) +
@@ -1832,14 +1817,6 @@ fn main {
     guard_bytes.to_string() +
     ",\"guard_nodes\":" +
     guard_nodes.to_string() +
-    ",\"comparison_work\":" +
-    comparison.physical_work.to_string() +
-    ",\"comparison_bytes\":" +
-    comparison.physical_bytes.to_string() +
-    ",\"comparison_nodes\":" +
-    comparison.physical_nodes.to_string() +
-    ",\"comparison_rows\":" +
-    comparison.rows.to_string() +
     "}" +
     "}",
   )

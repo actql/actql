@@ -522,6 +522,14 @@ pub fn client_compiled_run_prepared(
 }
 
 ///|
+/// The publication data policy of the original checked Program.
+pub fn client_compiled_run_publication_data_policy_cid(
+  value : ClientCompiledRun,
+) -> String? {
+  prepared_client_publication_data_policy_cid(value.owner)
+}
+
+///|
 pub fn client_compiled_run_authorization(
   value : ClientCompiledRun,
 ) -> @publication.RunEvidenceValue {

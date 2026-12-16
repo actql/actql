@@ -26,14 +26,6 @@ pub(all) struct NativeDemandUsage {
 }
 
 ///|
-/// A live receiving-owned measurement, not execution attestation or capture.
-/// The trusted issuer must also bind actual SQL, read view, attempt and retention.
-struct NativeDemandMeasurement {
-  owner : NativeReceiving
-  usage : NativeDemandUsage
-}
-
-///|
 priv struct ComparisonDemand {
   mut rows : Int32
   mut field_bytes : Int64
@@ -192,13 +184,7 @@ fn measure_demand_scalar(
       budget.nodes,
       budget.depth,
     )
-    match value {
-      Admitted(value) => @admitted.emit_wire_value(value, writer)
-      Null => @encode.null_value(writer)
-      ScalarNumber(value) => @encode.number_value(writer, value)
-      ScalarBoolean(value) => @encode.bool_value(writer, value)
-      ScalarText(value) => @encode.string_value(writer, value)
-    }
+    emit_parameter_wire_value(value, writer)
     @encode.finish_measurement_usage(writer)
   } catch {
     issue => return Err(Measurement(issue))
@@ -209,149 +195,4 @@ fn measure_demand_scalar(
     return Err(ValueBytes)
   }
   Ok(usage.0)
-}
-
-///|
-/// Measure retained operands without rerunning the predicate. In this restricted
-/// compiler, SQL WHERE returns exactly true rows, and NULL comparison results
-/// are determined by operand nullness. False rows are the remaining occurrences.
-/// These are exact identities, not selectivity estimates. Count consistency
-/// alone cannot attest that a provider actually executed the owned SQL.
-pub fn measure_native_demand(
-  receiving : NativeReceiving,
-  physical : @execution.FixedInputGuardMeasureLimits,
-) -> Result[NativeDemandMeasurement, NativeDemandIssue] {
-  let result = measure_native_demand_impl(receiving, physical)
-  if result is Err(_) {
-    abort_native_receiving(receiving)
-  }
-  result
-}
-
-///|
-fn measure_native_demand_impl(
-  receiving : NativeReceiving,
-  physical : @execution.FixedInputGuardMeasureLimits,
-) -> Result[NativeDemandMeasurement, NativeDemandIssue] {
-  guard receiving.phase is Received &&
-    receiving.validation is Some(validation) &&
-    receiving.native is Some(native) else {
-    return Err(InvalidState)
-  }
-  if physical.max_work < 0 ||
-    physical.max_bytes < 0 ||
-    physical.max_nodes < 0 ||
-    physical.max_depth < 0 {
-    return Err(InvalidLimits)
-  }
-  if receiving.validation_stream is Some(stream) {
-    if physical.max_work != stream.demand_limits.max_work ||
-      physical.max_bytes != stream.demand_limits.max_bytes ||
-      physical.max_nodes != stream.demand_limits.max_nodes ||
-      physical.max_depth != stream.demand_limits.max_depth {
-      return Err(InvalidLimits)
-    }
-    if stream.demand_issue is Some(issue) {
-      return Err(issue)
-    }
-    if receiving.scan.predicate_column is None {
-      return finish_whole_read_demand(
-        receiving,
-        validation.rows,
-        native.rows,
-        stream.demand_budget,
-        physical,
-      )
-    }
-    if stream.demand.rows != validation.rows {
-      return Err(InvalidLayout)
-    }
-    return finish_comparison_demand(
-      stream.demand,
-      native.rows,
-      stream.demand_budget,
-      physical,
-    ).map(usage => NativeDemandMeasurement::{ owner: receiving, usage, })
-  }
-  let query = receiving.scan.query
-  let budget : NativeValueBudget = {
-    guards: receiving.measurement.guards,
-    work: physical.max_work,
-    bytes: physical.max_bytes,
-    nodes: physical.max_nodes,
-    depth: physical.max_depth,
-  }
-  guard receiving.scan.predicate_column is Some(column) else {
-    return finish_whole_read_demand(
-      receiving,
-      validation.rows,
-      native.rows,
-      budget,
-      physical,
-    )
-  }
-  let rhs = match query.parameter.value {
-    Admitted(value) => Admitted(value)
-    Null => Null
-    _ => return Err(InvalidLayout)
-  }
-  let state : ComparisonDemand = {
-    rows: 0,
-    field_bytes: 0L,
-    rhs_bytes: None,
-    null_rows: 0,
-  }
-  for batch in receiving.validation_batches {
-    for offset in 0..<batch.rows {
-      guard physical_batch_cell(batch, offset, column) is Some(cell) else {
-        return Err(InvalidLayout)
-      }
-      match
-        accumulate_comparison_demand(state, budget, Admitted(cell.value), rhs) {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
-    }
-  }
-  if state.rows != validation.rows {
-    return Err(InvalidLayout)
-  }
-  finish_comparison_demand(state, native.rows, budget, physical).map(usage => NativeDemandMeasurement::{
-    owner: receiving,
-    usage,
-  })
-}
-
-///|
-fn finish_whole_read_demand(
-  receiving : NativeReceiving,
-  validation_rows : Int32,
-  result_rows : Int32,
-  budget : NativeValueBudget,
-  physical : @execution.FixedInputGuardMeasureLimits,
-) -> Result[NativeDemandMeasurement, NativeDemandIssue] {
-  if result_rows != validation_rows {
-    return Err(InvalidResultCount)
-  }
-  finish_comparison_demand(
-    { rows: validation_rows, field_bytes: 0L, rhs_bytes: None, null_rows: 0, },
-    result_rows,
-    budget,
-    physical,
-  ).map(usage => NativeDemandMeasurement::{ owner: receiving, usage, })
-}
-
-///|
-pub fn native_demand_matches(
-  value : NativeDemandMeasurement,
-  receiving : NativeReceiving,
-) -> Bool {
-  physical_equal(value.owner, receiving) && receiving.phase is Received
-}
-
-///|
-pub fn native_demand_usage(
-  value : NativeDemandMeasurement,
-) -> NativeDemandUsage {
-  value.usage
 }

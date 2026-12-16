@@ -25,7 +25,7 @@ fn serialization_whole_effect_run() -> (
   let (_, _, limits) = client_composed_effect_base_fixture()
   let base = admit_client_check_environment(
     local_normalization_environment_wire,
-    "sha256:afebeb63f2e0e48434bf005f65ab0af8a0c2704f0afb5a8c70df72e91b26e86e",
+    "sha256:75951231ef9aee635b97739c0d11aba2a8b8b511972fa9d5c2f136436f2d4c67",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

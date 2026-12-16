@@ -4,7 +4,6 @@
 import {fixtureHttpCredential} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createHash} from 'node:crypto';
 import {credentialInvocationBindingKeys} from
   '../../../host-common/credential-scope-fields.generated.mjs';
 import {observeHubSpotAccount, HUBSPOT_ACCOUNT_DETAILS_OPERATION,
@@ -13,6 +12,9 @@ import type {HubSpotResourceInput} from '../site/hubspot-account-read.mjs';
 
 type Response = {accepted: boolean; statusCode: number; body: Buffer};
 type ObserveOptions = Parameters<typeof observeHubSpotAccount>[0];
+const runtime = await import(new URL(
+  '../../../../_build/js/release/build/connectors/hubspot/host_node/host_node.js', import.meta.url).href) as ObserveOptions['moon'];
+
 type Options = Omit<ObserveOptions, 'callResource'> & {
   current(): Promise<void>;
   signal?: AbortSignal;
@@ -33,11 +35,10 @@ function fixture({accepted, statusCode, accounting}: {
   const events: string[] = [];
   let projections = 0, consumptions = 0, requests = 0;
   const options: Options = {
-    moon: {hubspotRecheckAccountIdentityJson(actual, portalId, ...limits) {
+    moon: {...runtime, hubspotProjectBoundAccountIdentity(actual, portalId, ...limits) {
       assert.strictEqual(actual, body); assert.equal(portalId, '7');
       assert.deepEqual(limits, [1024, 100, 8]); projections++;
-      return JSON.stringify({account: {portalId: '7',
-        responseSha256: createHash('sha256').update(body).digest('hex')}});
+      return runtime.hubspotProjectBoundAccountIdentity(actual, portalId, ...limits);
     }},
     originalPortalId: '7', authorization: {grant, scope, useId: 'same-account-use'},
     credential: {...fixtureHttpCredential, binding: Object.freeze({componentPort: 'original-binding'})},

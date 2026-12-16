@@ -85,7 +85,6 @@ pub fn[E] open_adaptive_dispatch(
   let run = driver.owner.run
   let first = @strategy.captured_compute_first_task(run)
   if dispatch_driver_pending(driver) ||
-    (first != 0 && first != 1 && first != 2) ||
     limits.max_work < 0 ||
     limits.max_offers < 0 ||
     limits.max_strategies < 1 ||
@@ -97,9 +96,8 @@ pub fn[E] open_adaptive_dispatch(
     @strategy.graph_task_count(@strategy.captured_dag_graph(run)) - first {
     return Err(InvalidConfiguration)
   }
-  // Source-free and two-capture tasks have no single acquired root statistic.
-  // Preserve unknown quantities; never substitute one independent capture's
-  // rows/bytes for both. Exact ready inputs refine their Local offer later.
+  // Source-free and multi-capture Runs have no single acquired root statistic.
+  // Keep unknown quantities until exact ready inputs can refine the offer.
   let root = if first != 1 {
     None
   } else {

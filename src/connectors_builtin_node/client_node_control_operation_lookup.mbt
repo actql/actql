@@ -889,13 +889,15 @@ pub fn client_commit_node_combined_debug_resume(
 }
 
 ///|
-#export_name("clientSelectNodeCombinedReconciliation")
-pub fn client_select_node_combined_reconciliation(
+fn select_node_combined_reconciliation(
   saved : @publication_host.ClientLocalSavedRunOriginal,
   wire : String,
   current : () -> Bool,
   construction : (Int64) -> Bool,
-) -> Result[String, String] {
+) -> Result[
+  (@publication.RunStateWire, @publication.RunReconciliationObservation),
+  String,
+] {
   guard current() else { return Err("RunStateAccessDenied") }
   guard @publication_host.client_saved_run_state_update_construction_capacity()
     is Some((retained, working)) &&
@@ -912,9 +914,7 @@ pub fn client_select_node_combined_reconciliation(
     @publication_host.select_client_combined_reconciliation(
       saved, state, current,
     ) {
-    Ok(@publication.NoReconciliationObservation) => Ok("none")
-    Ok(@publication.ObserveOriginalPhysicalStop) => Ok("physical_stop")
-    Ok(@publication.ObserveRecordedEffectOutcome) => Ok("recorded_effect")
+    Ok(action) => Ok((state, action))
     Err(@publication_host.CombinedReconciliationNotCurrent) =>
       Err("RunStateAccessDenied")
     Err(@publication_host.CombinedReconciliationRunState(_)) =>

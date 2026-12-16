@@ -3726,6 +3726,14 @@ pub fn client_program_with_relation_sample_journal(
 }
 
 ///|
+#export_name("clientProgramInstallRelationSampleJournalScope")
+pub fn client_program_install_relation_sample_journal_scope(
+  ports : @publication_js.JsRelationSampleJournalPorts,
+) -> @publication_js.JsRelationSampleJournalScope {
+  @publication_js.relation_sample_journal_scope_js(ports)
+}
+
+///|
 #export_name("clientProgramReserveRelationSampleStart")
 pub fn client_program_reserve_relation_sample_start(
   owner : @client_local_host.ClientInstalledManagedRun,

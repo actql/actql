@@ -46,11 +46,13 @@ export const focusedFixtureObjects = Object.freeze({
   'src/query_integration/pinned_engine_contracts_wbtest.mbt': '27e525b45fc98f161dc47263cd1dacd7ffa73355',
   'src/query_integration/query_capture_wbtest.mbt': '4075ab85106806651f9f625575506310d1ce0586',
   'src/query_integration/query_catalog_fixture_wbtest.mbt': 'fc2bcc85671af50bef2b8d226f55d6b245854e8b',
-  'src/query_integration/query_evidence_bodies_wbtest.mbt': 'bbf3f36d6aec372b3df536a5233d839f08bdc81f',
+  // The query and common process-evidence bodies describe one received result.
+  'src/query_integration/query_evidence_bodies_wbtest.mbt': '2ec7e89cd3e0ab075471dc12bbc5bb5596e06870',
   'src/query_integration/query_guards_wbtest.mbt': 'c992de9d26f2063ca889dee98fe4c856f436b7a7',
   'src/query_integration/query_issuer_wbtest.mbt': '556be0502b1643899d5bfa9839c4327f9ba1cad5',
   'src/query_integration/query_material_wbtest.mbt': '06b9f70be63a31efcaf50a1c80303c155cd62a85',
-  'src/query_integration/query_program_catalog_wbtest.mbt': 'c7dcbdb96c858b8350aa07ecdce22ded33986c2a',
+  // The additional Boolean field contract is also an in-memory catalog.
+  'src/query_integration/query_program_catalog_wbtest.mbt': '48a3e9a582f20eb543b5799d35e73ddf0d98aef2',
   'src/query_integration/query_program_wbtest.mbt': 'ff3dee242156c116bcbe6ed4061f0297af031ded',
   'src/query_integration/query_retention_wbtest.mbt': '928c05e1908af98b98adcdc684f6b127aa712220',
   'src/query_integration/query_sequence_wbtest.mbt': 'bb9e6e8fd10e388d50241abb467f6c2575ae1ca0',

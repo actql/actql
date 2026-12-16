@@ -91,7 +91,7 @@ sourceEnvironment.schema_snapshots = [{...sourceSelector,
   data_classification: 'unknown'}];
 sourceEnvironment.connector_capabilities = [{...sourceSelector,
   capability_contract_cids: [
-    'sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807'],
+    'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3'],
 }];
 delete sourceEnvironment.evidence_bundle_cid;
 sourceEnvironment.evidence_bundle_cid = machineCid(sourceEnvironment);
@@ -199,12 +199,15 @@ const captured = await physical.openCapturedDuckDBSource({
   sourceAccess: {authorization, connection: 'local-database',
     resource: databasePath, sourceRef: 'connector://crm/main/r#v'},
   schema: 'main', table: 'records',
+  acquisitionPlanning: {policy: 'priority',
+    priority: ['nativeQuery', 'broadQuery']},
   transportLimits: {maxRows: 100, maxCells: 1000,
     maxTransportBytes: 100000, maxSqlBytes: 10000,
     maxParameters: 10, maxColumns: 10,
     memoryBytes: 128 * 1024 * 1024, threads: 1},
 });
 try {
+  assert.equal(captured.acquisition.selection.selectedCandidate, 'nativeQuery');
   assert.equal(captured.checkedSource.sourceRef,
     'connector://crm/main/r#v');
   assert.equal(captured.checkedSource.sourceContractCid,

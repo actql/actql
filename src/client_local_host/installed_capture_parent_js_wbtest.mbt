@@ -46,7 +46,6 @@ test "ordinary DuckDB capture demand uses the same admitted parent Ledger and re
     "records",
     capture_parent_contract(loader, "actql-query-acquisition.json"),
     capture_parent_contract(loader, "actql-query-process-evidence.json"),
-    capture_parent_contract(loader, "actql-query-two-receipt.json"),
   ).unwrap()
   let capacity = installed_pending_duckdb_capture_capacity(pending)
   let quote = installed_managed_capture_run_requirements(
@@ -229,7 +228,6 @@ test "DuckDB capture borrows the same Request Plan requirement and envelope once
     "records",
     capture_parent_contract(loader, "actql-query-acquisition.json"),
     capture_parent_contract(loader, "actql-query-process-evidence.json"),
-    capture_parent_contract(loader, "actql-query-two-receipt.json"),
   ).unwrap()
   let capacity = installed_pending_duckdb_capture_capacity(pending)
   let request = @publication_host.prepare_source_free_client_request_identity(
@@ -294,13 +292,12 @@ test "installed DuckDB envelope shares pending acceptance and rejects a short or
   let evidence = capture_parent_contract(
     loader, "actql-query-process-evidence.json",
   )
-  let receipt = capture_parent_contract(loader, "actql-query-two-receipt.json")
   let pending = prepare_client_duckdb_capture_capacity(
-    requirement, "main", "records", query, evidence, receipt,
+    requirement, "main", "records", query, evidence,
   ).unwrap()
   let selected = @duckdb_host.native_capture_configuration(
     prepare_client_duckdb_acquisition(
-      requirement, "main", "records", query, evidence, receipt,
+      requirement, "main", "records", query, evidence,
     ).unwrap(),
   )
   let original = installed_pending_duckdb_capture_capacity(pending)

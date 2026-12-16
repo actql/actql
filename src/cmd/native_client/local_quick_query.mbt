@@ -175,6 +175,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
         sdk: Some(adopted),
       }),
       declared_file_source: None,
+      resident_source: None,
     }
   }
   if status {

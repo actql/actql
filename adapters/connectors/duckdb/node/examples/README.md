@@ -394,6 +394,5 @@ The row engine selects its adopted registry, REL.values and fragment pins.
 bundle and the product pins are generated from those same current normative
 inputs; the bundle makes no historical checkout or older-body compatibility
 claim. These are contract material, not test outputs or a compatibility
-implementation. Current Query
-Acquisition/process-evidence/two-receipt contracts are loaded from their
-repository-owned files.
+implementation. The query-acquisition and process-evidence contracts are
+loaded from their repository-owned files.

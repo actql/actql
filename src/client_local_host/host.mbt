@@ -559,7 +559,11 @@ priv enum ClientLocalManagedBoundaryProfile {
 }
 
 ///|
-let client_local_adaptive_revisions : Int32 = 10
+/// The installed Local and Native Resident Hosts use the same default search
+/// bounds. These bounds govern candidate planning and strategy revisions.
+pub fn client_local_adaptive_search_limits() -> @strategy.SearchLimits {
+  { max_offers: 100, max_strategies: 100, max_work: 10000, max_revisions: 10, }
+}
 
 ///|
 /// Pure selected Local module and immutable policies retained before a Run.
@@ -599,8 +603,9 @@ fn prepare_client_local_configuration(
   // These two existing boundary profiles are projections of the same plan,
   // not caller-supplied alternative execution or serialization limits.
   let max_rows = match boundary_profile {
-    AdmittedRows => capacity_plan.admitted_rows
-    ExecutionRows => capacity_plan.execution.rows.max_rows
+    AdmittedRows if !capacity_plan.meters_inner_join =>
+      capacity_plan.admitted_rows
+    AdmittedRows | ExecutionRows => capacity_plan.execution.rows.max_rows
   }
   let capacity : @connector.FixedComputeCapacity = {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
@@ -768,20 +773,17 @@ fn bind_client_local_configuration(
           @strategy.graph_task_count(graph) - first_compute,
           Some(1000),
         )
+        let defaults = client_local_adaptive_search_limits()
+        let limits = if first_compute == 2 {
+          { ..defaults, max_revisions: 100, }
+        } else {
+          defaults
+        }
         match
           @host_driver.configure_compute_host_estimates(
             @builtin.configured_host_runtime(value),
             fractions,
-            {
-              max_offers: 100,
-              max_strategies: 100,
-              max_work: 10000,
-              max_revisions: if first_compute == 2 {
-                100
-              } else {
-                client_local_adaptive_revisions
-              },
-            },
+            limits,
             // This closed Local estimator charges its exact ready-input
             // scan and offer slots directly to the same Ledger. Other
             // configured implementations keep their own estimate contract.

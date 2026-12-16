@@ -311,6 +311,8 @@ pub fn bounded_interval_join_cleanup_pending(BoundedIntervalJoinExecution) -> Bo
 
 pub fn bounded_join_borrows_input(@lowering_relation.PreparedJoinKernel) -> Bool
 
+pub fn bounded_join_cleanup_continuation(BoundedJoinExecution) -> Int64
+
 pub fn bounded_join_cleanup_pending(BoundedJoinExecution) -> Bool
 
 pub fn bounded_literal_string_group_chain(GeneratedSequence) -> Bool
@@ -516,6 +518,8 @@ pub fn cleanup_prepared_infer_rows(PreparedInferRows) -> Bool
 pub fn cleanup_supplied_key_validation(SuppliedKeyValidation) -> Result[Bool, @bounded_execution.Issue]
 
 pub fn cleanup_supplied_score_validation(SuppliedScoreValidation) -> Result[Bool, @bounded_execution.Issue]
+
+pub fn[T] close_consumed_managed_output(ManagedCompletedOutput[T]) -> Unit
 
 pub fn[T] close_managed_producer_bridge(ManagedProducerBridge[T]) -> Unit
 

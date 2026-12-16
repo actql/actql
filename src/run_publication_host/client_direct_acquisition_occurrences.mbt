@@ -223,6 +223,26 @@ pub fn client_direct_acquisition_occurrence_at(
 }
 
 ///|
+/// Resolve the one original Source position of an acquisition task. A task
+/// with several Whole inputs must bind each receiving port separately.
+pub fn client_direct_acquisition_task_coordinates(
+  value : ClientDirectAcquisitionOccurrences,
+  task : Int32,
+) -> (Int32, Int32)? {
+  let mut coordinate = None
+  for position in value.coordinates {
+    let (stage, source_index, original_task) = position
+    if original_task == task {
+      if coordinate is Some(_) {
+        return None
+      }
+      coordinate = Some((stage, source_index))
+    }
+  }
+  coordinate
+}
+
+///|
 pub fn client_direct_acquisition_occurrences_match_program(
   value : ClientDirectAcquisitionOccurrences,
   prepared : PreparedClientProgram,

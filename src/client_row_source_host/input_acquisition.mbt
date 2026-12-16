@@ -441,6 +441,7 @@ pub fn start_row_input_acquisition(
       working_frames: 0,
       preflight: None,
       parser: None,
+      listing_report: None,
     }),
     residual: None,
   })
@@ -480,7 +481,15 @@ fn begin_input_row_run(
       @sourcequery.source_acquisition_request(preparation.original),
       page.max_bytes,
       reference_issuer,
-      preparation.listing_rows,
+      match
+        (
+          preparation.listing_rows,
+          run.input_progress.bind(progress => progress.listing_report),
+        ) {
+        (Some(ResolvedListingRows(rows)), Some(reports)) =>
+          Some(ReportListingRows(rows, reports))
+        (rows, _) => rows
+      },
       retention=if preparation.file_listing is Some(_) {
         Some({
           max_nodes: limits.retention.max_nodes,
@@ -771,12 +780,27 @@ pub fn check_row_input_capture_run(
 pub fn row_input_acquisition_capacity(
   value : RowInputAcquisition,
   provider : @execution.ExecutionCapacity?,
+  listing_report~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   guard row_input_initial_capacity(value.preparation) is Some(initial) else {
     return None
   }
   let retained = @execution.execution_capacity_retained_bytes(initial)
   let execution = @execution.execution_capacity_execution_bytes(initial)
+  if listing_report {
+    guard provider is None &&
+      value.preparation.file_listing is Some(_) &&
+      value.preparation.listing_rows is Some(ResolvedListingRows(_)) &&
+      row_listing_report_inventory(0L, 0L, 0L) is Some(report) else {
+      return None
+    }
+    return match
+      row_listing_capacity_sum(retained, execution, 0L, Some(report)) {
+      Ok((retained, execution)) =>
+        @execution.execution_capacity(retained, execution)
+      Err(_) => None
+    }
+  }
   // The existing provider describes its actual physical-reader construction.
   // A Host-backed original has no replacement/dummy provider declaration.
   if provider is None {
@@ -800,12 +824,14 @@ pub fn start_accounted_row_input_acquisition(
   ledger : @resources.Ledger,
   transfer_bytes : Int64,
   execution_scratch : Int64,
+  listing_report~ : Bool = false,
 ) -> Result[RowRun, RowHostIssue] {
   if transfer_bytes < 0L ||
     execution_scratch < value.preparation.limits.page.max_bytes.to_int64() {
     return Err(Physical(InvalidLimits))
   }
-  guard row_input_acquisition_capacity(value, provider) is Some(capacity) else {
+  guard row_input_acquisition_capacity(value, provider, listing_report~)
+    is Some(capacity) else {
     return Err(Physical(InvalidLimits))
   }
   let retained = @execution.execution_capacity_retained_bytes(capacity)
@@ -839,6 +865,9 @@ pub fn start_accounted_row_input_acquisition(
     execution_scratch,
     provider_capacity=provider,
   )
+  if listing_report && run.input_progress is Some(progress) {
+    progress.listing_report = Some(new_row_listing_reports())
+  }
   Ok(run)
 }
 

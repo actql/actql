@@ -194,7 +194,7 @@ options(
     'import { "actql/actql/connectors/local/driver" @local }');
   put('src/connectors_workers_async_bridge/moon.pkg',
     'import { "actql/actql/connectors/reference_compute/driver" @driver, "actql/actql/connectors/reference_compute" @compute }');
-  for (const file of ['bridge.generated.mbt', 'finite.mbt', 'authorization_bridge.mbt']) {
+  for (const file of ['bridge.generated.mbt', 'finite.mbt', 'finite_run_owner.mbt', 'authorization_bridge.mbt']) {
     put(`src/connectors_workers_bridge/${file}`, '');
   }
   put('src/connectors_workers_async_bridge/bridge.generated.mbt', '');

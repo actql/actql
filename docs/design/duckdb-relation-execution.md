@@ -299,30 +299,16 @@ Only declared real tables are in scope; views, user SQL, extension loading and
 external URLs are not source interfaces. Source connections are read-only;
 read-only access is not a sandbox for malicious database files.
 
-The native scan preparation retains the exact compiled query and its quoted
-schema/table address. Its validation SELECT enumerates every known input column,
-including columns absent from the final projection, without inserting a filter
-or `SELECT *`. Validation and output receivers obtain their schemas from that
-same owned checked pipeline (input port and final select respectively), rather
-than independently supplied schema claims. Preparing these commands does not
-prove that the physical address is a declared real table: Host permission,
-catalog/schema checks and read-view ownership remain execution obligations.
+The native scan preparation retains the exact compiled query, its quoted
+table address and the result schema from the checked pipeline. The Host checks
+permission and real-table metadata before executing the exact query in the same
+owned read transaction. Native and Node receive and admit one row sequence.
+Empty receipts still check the result schema. The cumulative transport ledger
+includes metadata, and the row receipt accounts for the actual selected rows.
 
-The Node native-read orchestration runs a catalog-only metadata command, the full
-validation scan and the native query within one source session. It waits for the
-MoonBit-facing validation callbacks to finish before dispatching the native
-command. Empty receipts still call schema preparation. Both row receipts receive
-the same unique private read-view discriminator; this object has no connection
-methods and is not a snapshot token. Reusing the same port to restart an attempt
-is rejected. Any failure, including cleanup failure after the callback returns,
-notifies the receiver's abort path. Transport deltas for each receipt exclude
-catalog metadata while the cumulative session ledger includes it. These deltas
-remain physical frame metrics, not canonical typed-wire receipt measurements.
-
-Metadata verification, full known-scan validation and the result query use the
-same connection and read transaction. A path or modification time is not a
-snapshot identity. Capture retains immutable completed data; a downstream retry
-uses that capture, not a fresh source read.
+The receipt binds to the attempt's private read-view discriminator. The trusted
+bridge verifies that transaction before issuance. Capture retains immutable
+completed data so a downstream retry can reuse it.
 
 Compute uses a separate Host-owned database with only completed fixed inputs
 imported into it. It cannot receive the source connection. Temporary resources
@@ -473,151 +459,42 @@ validation receiver before opening the native receiver, and subtracts validation
 usage from the cumulative row/cell/value-node/text ceilings for native reception.
 Receipt ports retain their exact parent; foreign ports and invalid transitions
 cannot be used to continue reception. Abort cancels both receivers and drops
-retained batches. Empty chunks do not accumulate retained batch roots. The
-`has_both` readiness query describes this provisional state only: it is not an
-evidence record, authority, native semantic proof or engine completion constructor.
+retained batches. Empty chunks do not accumulate retained batch roots.
 
-Native receiving requires explicit value-byte and output-row ceilings. Each
-admitted scalar is measured by the shared canonical wire emitter at receipt
-finish, after full receipt admission and before enabling the next phase. This
-matches the Local fixed-input admission-before-guard boundary; a later admission
-failure is not hidden by an earlier value guard. Retained values are read without
-copying, re-admission or predicate evaluation. The ledger spans both receipts:
-one work unit per logical row and cell, plus bounded emitted bytes, nodes and
-depth. Zero remaining nodes is measurement exhaustion, not invalid initial
-configuration. Value ceilings include NULL and fields unused by filter/select;
-native output-row ceilings do not restrict validation scan cardinality.
-Failures identify receipt-relative global row and schema column (`-1` for a
-row-level check), and abort both provisional receivers. These checks do not
-evaluate a predicate again. They also do not discharge demanded expression-root
-ceilings, evaluator logical work/live-root obligations, canonical whole-receipt
-measurement, or completion/capture checks. Chunk admission and physical capacity
-checks remain distinct from the per-value logical guard.
+Native receiving checks the returned schema and admits every returned typed
+cell before enforcing per-value and output-row ceilings. Measurement uses the
+canonical wire emitter and charges work, bytes, nodes and depth. The physical
+chunk ceilings, the per-value guard and the canonical receipt limits remain
+separate. A failed receipt aborts the attempt and cannot issue an observation.
 
-The single-receipt process-evidence profile represents a single logical received row
-sequence. A full scan exported to MoonBit for validation and a separately exported
-native query result are two actual receipts. They cannot be combined, hidden as
-internal engine work, or represented only by the selected output. This path uses
-the separate [two-receipt profile](../spec/execution.md#query-two-receipt), not an
-extension of the single-receipt observation shape. A single broad receipt reused
-for validation and residual continues to fit the original profile.
+The common process-evidence contract records the actual received sequence
+through `actual_access`. Broad acquisition receives all input and performs the
+residual locally. Exact native acquisition receives only selected result rows.
+An invalid value in that receipt is still rejected. Values excluded by the
+source query do not enter receipt admission. Canonical output retains the same
+row and contract identities for equivalent valid inputs.
 
-This two-receipt implementation does not reduce Host row transfer: it receives
-the full validation scan plus the native result. Candidate estimates and actual
-accounting must include both receipts, validation/conversion work, retained
-material and cleanup; projected result size alone is not the cost. Whether total
-elapsed time is better or worse also depends on computation and is not established
-by this transfer fact. The baseline is a conformance path, not a speedup claim.
-
-Provider-internal full validation is already permitted by the query-acquisition
-and Host-adapter contracts when supported by verifiable execution evidence.
-Avoiding the exported validation scan is therefore first an implementation/evidence
-question, not automatically a new SourceView type-guarantee semantic feature.
-Any internal implementation must close the following correspondence before use:
-
-| Obligation | Potential DB evidence | Additional ActQL check/evidence |
-| --- | --- | --- |
-| Declared fields and nullability | Real-table catalog, stored types, applicable constraints | Exact SourceView mapping and every nullable/nonnullable contract; no coercion hiding invalid input |
-| Exact scalar values | Storage type and relevant enforced constraints | Integer-to-binary64 exactness, DECIMAL precision/scale, finite numeric/temporal values, timestamp precision and timezone rules, text admission |
-| Value-byte guards | Not established by schema or `NOT NULL` | Pinned canonical typed-value encoding and demanded-root byte rules, including escaping and nonselected scan columns |
-| Full extent before predicate | Validation over the bound source extent | Validation plan cannot skip filter-excluded rows or unused known columns; failure demand remains preserved |
-| Same read view and completion | Same owned read transaction | Live provenance for exact requirement/task/attempt/session, validation completion, result and retention; SQL success or a boolean alone is insufficient |
-
-The single-receipt trusted-issuer route can represent internally validated native
-output; the two-receipt route describes actual row receipts and must not be reused
-for summary-only validation results. A concrete internal validator must first
-demonstrate equivalence to the baseline using independent invalid-value, precision,
-byte-boundary and ownership fixtures. Only an identified evidence-contract gap is
-sent to main; the baseline implementation remains the immediate priority.
-
-`coverage.complete: true` stays the closed completed-observation constant. It is
-emitted only after the required source-validation/filter/select records and live
-ownership checks succeed. Candidate obligation coverage is a different concept.
-The logical duty is source validation; an extra scan/transfer is physical work
-used to discharge it, not a reason to discard or relabel its receipt provenance.
-
-The validation receipt contains all known scan fields and rows; MoonBit admission
-must finish before the native query runs. The native receipt contains the complete
-checked filter/select output. Both belong to the exact same authorized attempt
-and owned consistent read view. A process-local read-view identifier distinguishes
-execution evidence but neither replaces the live transaction handle nor creates
-a source snapshot identity.
-
-Each receipt hashes its own ordered typed-wire rows and records its field set,
-row count and canonical byte count. Aggregate receipt budgets charge the two
-transfers once each, using checked sums. Retention copies, transport frames and
-engine work have separate accounting scopes. In particular, Node transport-frame
-bytes are not a substitute for canonical typed-wire receipt bytes.
-
-The adapter can identify the two retained, fully admitted receipts without row
-materialization. It uses the engine's bounded immutable canonical column order
-and shared typed-value wire emitter. Writer byte/node/order limits are cumulative
-across the two hashes; received row/byte ceilings are independently enforced.
-An empty receipt still hashes `[]` and consumes two bytes and one writer node.
-The opaque pair retains its exact receiving owner. Aborting that owner invalidates
-the matching check even though diagnostic digest strings remain readable.
-Neither the pair nor its JSON projection is an execution record or capture
-permit: task, attempt, read-view, native semantic and completion checks still
-belong to the issuer/verifier integration.
-
-Both receipts and the three execution records become issuable only after value
-validation, native semantics and guards, budgets and immutable retention succeed.
-The capture verifier must resolve the exact live handles, including task,
-attempt, read view and retained output; hash-correct bodies alone do not grant
-capture authority. Cancellation or failure is terminal. These are adapter
-integration obligations: availability of the shared profile does not establish
-real-backend execution conformance.
-
-Canonical record material construction is shared independently of issuance.
-It consumes already measured immutable row identities and the bound requirement,
-preserving cumulative encoding budgets and the existing wire preimages. This
-private serializer cannot establish a read view, authorize an attempt or issue a
-record. Provider-specific issuers must verify those live relationships before
-using it; reusing serialization does not reuse a mock issuer's authority.
 
 ## Lifetime, limits and publication
 
 Native acquisition uses the same owned capability registrations and candidate
 comparison as broad acquisition. Its typed payload retains the exact requirement,
 compiled scan and root-bound witness; another preparation with equal contents
-cannot recover a selected choice. The common planner does not branch on a
-DuckDB enum. Provider-local work slots distinguish session/catalog, validation
-scan/transfer/admission, SQL filter/select, native transfer/admission, demand
-measurement, capture, retention and cleanup. Omitting either transfer or retention
-leaves an unknown estimate rather than a free operation.
+cannot recover a selected choice. Provider work estimates distinguish
+session/catalog, SQL filter/select, native transfer and admission, observation,
+retention and cleanup. Omitting a measured phase leaves an unknown estimate.
 
 A selected `DuckDBNativeAttempt` supplies the requirement's common guards to its
-receiver, instead of accepting caller replacements. Receipt ports belong to that
-exact receiver. After both receipts and trusted Host settlement, exact demanded
-values and both retained receipt identities are measured without Local predicate
-replay. Physical measurement, canonical receipt and common acquisition limits
-remain distinct. Failure aborts the attempt and invalidates its measurement;
-measurements cannot be attached to a different attempt or retried after failure.
-Settlement acknowledgement and these diagnostic measurements are not record
-issuance, source authorization, live read-view attestation or product completion.
-Those additional boundaries are required before capture can publish native output.
-The Host-local two-receipt contract already provides the required authority
-profile for this all-rows-received implementation. External-provider attestation
-or a new validation-summary contract is not a prerequisite. Avoiding full-scan
-transfer is a separate internal-validation improvement, not a completion gate
-for the two-receipt path.
+receiver. The successful receipt, exact retained measurement, trusted Host
+settlement and issuer all belong to the same attempt. Foreign or failed
+attempts cannot issue an observation.
 
-`DuckDBNativeIssuer` admits the complete two-receipt contract with its already
-admitted acquisition and process-evidence dependencies under one contract budget.
-It binds the exact selected native preparation before metadata access and reserves
-an attempt-local read-view discriminator. The discriminator is not a snapshot CID
-or self-authenticating token: the trusted bridge must verify its association with
-the actual two-receipt execution and settled read transaction.
-
-Issuance verifies that live association, exact owned measurements and the combined
-retention ceiling, then atomically serializes two receipts and three records.
-The two row transfers remain separately identified and counted even when their
-contents happen to coincide. Capture uses the separate two-receipt observation
-version and requires the exact issued-set handle. Artifact bytes/nodes include
-both receipts, all three records, their hashes, the capture and request rehash;
-no writer resets the shared allowance. Failure discards pending authority state.
-After capture, cancellation of pending work cannot discard the observation;
-explicit issuer or transport-provenance revocation remains effective.
+`DuckDBNativeIssuer` admits the shared acquisition and process-evidence
+contracts, then binds the selected native preparation before metadata access.
+Issuance commits a common observation and its three evidence records using
+one shared artifact budget. The observation identifies the received rows and
+retained result. Cancellation or transport-provenance revocation applies at
+the same ownership boundaries as the shared broad acquisition.
 
 The Host orchestration operation `complete_duckdb_native_capture` keeps settlement,
 exact measurement, retention validation, record issuance and capture in MoonBit.

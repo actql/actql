@@ -1,6 +1,6 @@
 ///|
-/// The filter was admitted by the native primitive comparison compiler for
-/// this checked schema. Its full input still goes through the validation scan.
+/// The native primitive comparison compiler admits the filter for this checked
+/// schema. The receiving boundary validates the rows returned by the query.
 /// A different expression cannot reuse that proof.
 fn native_filter_select_capability(
   declaration : @environment.SourcePushdown?,

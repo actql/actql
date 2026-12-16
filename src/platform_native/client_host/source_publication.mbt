@@ -14,6 +14,84 @@ pub(all) enum NativeClientSourcePublicationIssue {
 }
 
 ///|
+/// The original checked publication facts for the captured Source inputs.
+/// These facts do not confer publication authority or transfer Source custody.
+pub struct NativeClientSourcePublicationOriginal {
+  source_evidence : Array[@publication.RunEvidenceValue]
+  input_relation_cids : Array[String]
+  data_policy_cid : String
+  observation : @publication.RunEvidenceValue
+  invocation : @publication.PublicationContract
+}
+
+///|
+pub fn NativeClientSourceWork::publication_original(
+  self : NativeClientSourceWork,
+  limits : @host.PublicationOutputExportLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[NativeClientSourcePublicationOriginal, NativeClientSourceWorkIssue] {
+  if self.require_current() is Err(issue) {
+    return Err(issue)
+  }
+  self.read_publication_original(limits, max_wire_bytes, max_nodes, max_depth)
+}
+
+///|
+/// Observe already authorized Work. The closing check covers the same Run
+/// after reading its retained Source data.
+fn NativeClientSourceWork::read_publication_original(
+  self : NativeClientSourceWork,
+  limits : @host.PublicationOutputExportLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[NativeClientSourcePublicationOriginal, NativeClientSourceWorkIssue] {
+  let authority = @host.client_request_authority_scope_cid(self.request)
+  let observations = match
+    self.owner.source_publication_observations(
+      authority,
+      self.capture_completed_at,
+      limits,
+    ) {
+    Err(issue) => return Err(Observation(issue))
+    Ok(value) => value
+  }
+  let (
+    source_evidence,
+    input_relation_cids,
+    data_policy_cid,
+    observation,
+    invocation,
+  ) = match
+    @resident.issue_resident_source_publication_invocation(
+      self.compiled,
+      self.definition,
+      observations,
+      authority,
+      self.capture_started_at,
+      self.capture_completed_at,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Invocation(issue))
+  }
+  if self.require_current() is Err(issue) {
+    return Err(issue)
+  }
+  Ok({
+    source_evidence,
+    input_relation_cids,
+    data_policy_cid,
+    observation,
+    invocation,
+  })
+}
+
+///|
 /// Publish the installed Local profile using its retained original audit.
 /// Neither arbitrary journal bytes nor a journal from another preparation can
 /// enter this boundary. Opening the profile already checked the audit before
@@ -21,7 +99,7 @@ pub(all) enum NativeClientSourcePublicationIssue {
 pub fn NativeClientSourceWork::prepare_local_publication(
   self : NativeClientSourceWork,
   service : @native_publication.NativeRunPublicationService,
-  result : @native_publication.NativeCapturedResultPublicationContext,
+  results : Array[@native_publication.NativeCapturedResultPublicationContext],
   authoring : @publication.RunEvidenceValue,
   intent : @native_publication.NativeRunPublicationIntent,
   occurrence : @native_publication.NativeRunPublicationOccurrence,
@@ -49,7 +127,7 @@ pub fn NativeClientSourceWork::prepare_local_publication(
     Ok(value) => value
   }
   self.prepare_publication(
-    service, result, evidence, authoring, intent, occurrence, limits, max_wire_bytes,
+    service, results, evidence, authoring, intent, occurrence, limits, max_wire_bytes,
     max_nodes, max_depth,
   )
 }
@@ -75,6 +153,9 @@ pub fn NativeClientSourceWork::install_publication_service(
   @native_publication.NativeRunPublicationService,
   NativeClientSourcePublicationIssue,
 ] {
+  if self.original_entry is Some(_) || store.uses_combined_publication() {
+    return Err(Service(@native_publication.InvalidConfiguration))
+  }
   install_native_client_work_publication_service(
     self.journal,
     self.request,
@@ -88,17 +169,89 @@ pub fn NativeClientSourceWork::install_publication_service(
     max_nodes,
     max_depth,
     request_authorize~,
-  ).map_err(issue => {
-    match issue {
-      Work(issue) => NativeClientSourcePublicationIssue::Work(issue)
-      Journal(issue) => NativeClientSourcePublicationIssue::Work(Journal(issue))
-      Service(issue) => NativeClientSourcePublicationIssue::Service(issue)
-    }
-  })
+  ).map_err(native_source_publication_service_issue)
 }
 
 ///|
-/// Prepare the actual retained Named Result through the existing publication
+/// Install publication for this exact captured Source Work. The original
+/// Journal owns both the current Source checks and the combined Store Write.
+pub fn NativeLocalResidentSourceEntry::install_publication_service(
+  self : Self,
+  work : NativeClientSourceWork,
+  publisher : NativeLocalPublisherBinding,
+  terminal : NativeAtomicValuesTerminal,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  @native_publication.NativeRunPublicationService,
+  NativeClientSourcePublicationIssue,
+] {
+  let access = self.original
+  let store = publisher.store
+  guard work.original_entry is Some(entry) &&
+    physical_equal(entry, self) &&
+    physical_equal(terminal.publisher, publisher) &&
+    physical_equal(access.host, publisher.authority.host) &&
+    publisher.operation is Some(operation) &&
+    physical_equal(access.operation.receiver, operation.receiver) &&
+    @host.client_request_identity_relation(access.request, publisher.request)
+    is @host.SameRequest &&
+    @publication.publication_contract_identity(self.definition) ==
+    @publication.publication_contract_identity(publisher.definition) &&
+    store.uses_combined_publication() else {
+    return Err(Service(@native_publication.InvalidConfiguration))
+  }
+  let source = NativeLocalWorkSourceOriginal::ResidentSourceRefs(self.sources)
+  install_native_client_work_publication_service(
+    access.host.journal,
+    access.request,
+    self.definition,
+    work.current_authorization,
+    () => work.require_current(),
+    store,
+    publisher.namespace_id,
+    _ => publisher.current(),
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    original_host=Some(access.host),
+    original_operation=Some(access.operation),
+    request_authorize=Some((context, facts) => {
+      publisher.authorize_request(context, facts)
+    }),
+    bind_original=Some(binding => {
+      access
+      .bind_publication(binding, source~)
+      .map_err(issue => NativeClientSourceWorkIssue::OriginalOperation(issue))
+    }),
+    fence_original=Some((binding, independent, borrowed) => {
+      access.fence_publication(
+        self.definition,
+        binding,
+        independent,
+        borrowed,
+        atomic_publication=true,
+        terminal=Some(terminal),
+        source~,
+      )
+    }),
+  ).map_err(native_source_publication_service_issue)
+}
+
+///|
+fn native_source_publication_service_issue(
+  issue : NativeClientWorkPublicationServiceIssue[NativeClientSourceWorkIssue],
+) -> NativeClientSourcePublicationIssue {
+  match issue {
+    Work(issue) => Work(issue)
+    Journal(issue) => Work(Journal(issue))
+    Service(issue) => Service(issue)
+  }
+}
+
+///|
+/// Prepare the retained Named Results together through the existing publication
 /// owner. The supplied Host retention/storage occurrence cannot replace the
 /// original Run, checked plan, observed input or Source Policy. Normalization
 /// and authoring facts remain explicit Host-issued evidence, not invented here.
@@ -107,7 +260,7 @@ pub fn NativeClientSourceWork::install_publication_service(
 pub fn NativeClientSourceWork::prepare_publication(
   self : NativeClientSourceWork,
   service : @native_publication.NativeRunPublicationService,
-  result : @native_publication.NativeCapturedResultPublicationContext,
+  results : Array[@native_publication.NativeCapturedResultPublicationContext],
   normalization : @publication.RunEvidenceValue,
   authoring : @publication.RunEvidenceValue,
   intent : @native_publication.NativeRunPublicationIntent,
@@ -128,38 +281,28 @@ pub fn NativeClientSourceWork::prepare_publication(
     return Err(ModelEvidenceRequired)
   }
   if intent.authority_scope_cid !=
-    @host.client_request_authority_scope_cid(self.request) ||
-    result.scope_cid !=
-    @publication.publication_contract_identity(self.definition) ||
-    result.computation_contract_cid !=
-    @publication.publication_contract_identity(
-      @host.client_compiled_run_plan(self.compiled),
-    ) {
+    @host.client_request_authority_scope_cid(self.request) {
     return Err(SourceBindingMismatch)
   }
-  let (source_evidence, logical, observation, invocation) = match
-    self.publication_invocation(limits, max_wire_bytes, max_nodes, max_depth) {
-    Ok(values) => values
-    Err(issue) => return Err(Work(issue))
-  }
-  // Both values were issued by the retained acquisition and admitted against
-  // its checked Source above. Read only those existing facts; do not derive a
-  // replacement input identity or weaken Policy from configuration.
-  guard source_publication_text(
-      logical, "logical_relation_cid", max_wire_bytes, max_nodes, max_depth,
-    )
-    is Some(input_cid) &&
-    source_publication_text(
-      observation, "data_policy_cid", max_wire_bytes, max_nodes, max_depth,
-    )
-    is Some(policy_cid) &&
-    result.input_relation_cids == [input_cid] &&
-    result.effective_data_policy_cid == policy_cid else {
+  let scope = @publication.publication_contract_identity(self.definition)
+  let computation = @publication.publication_contract_identity(
+    @host.client_compiled_run_plan(self.compiled),
+  )
+  guard results.all(result => {
+    result.scope_cid == scope && result.computation_contract_cid == computation
+  }) else {
     return Err(SourceBindingMismatch)
   }
-  match self.require_current() {
-    Ok(_) => ()
+  let original = match
+    self.publication_original(limits, max_wire_bytes, max_nodes, max_depth) {
+    Ok(value) => value
     Err(issue) => return Err(Work(issue))
+  }
+  guard results.all(result => {
+    result.input_relation_cids == original.input_relation_cids &&
+    result.effective_data_policy_cid == original.data_policy_cid
+  }) else {
+    return Err(SourceBindingMismatch)
   }
   self.owner
   .prepare_result_publication(
@@ -167,48 +310,23 @@ pub fn NativeClientSourceWork::prepare_publication(
     {
       admission: @host.client_compiled_run_admission(self.compiled),
       run_definition: self.definition,
-      invocation,
-      observation,
+      invocation: original.invocation,
+      observation: original.observation,
       normalization_journal: normalization,
       binding_names: [],
       binding_digests: [],
-      source_evidence: [source_evidence],
+      source_evidence: original.source_evidence,
       model_evidence: [],
       barrier_attempt_receipt_cids: [],
       source_advances: [],
       authoring,
     },
-    [result],
+    results,
     intent,
     occurrence,
     limits,
   )
   .map_err(issue => Publication(issue))
-}
-
-///|
-fn source_publication_text(
-  value : @publication.RunEvidenceValue,
-  field : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> String? {
-  let source = @source.parse_json_bytes_preserving(
-    @utf8.encode(@publication.run_evidence_value_json(value)),
-    { max_input_bytes: max_bytes, max_nodes, max_depth, },
-  ).to_option()
-  source
-  .bind(source => {
-    @decode.admit(source, {
-      max_nodes,
-      max_depth,
-      max_string_bytes: max_bytes,
-      max_total_string_bytes: max_bytes,
-    }).to_option()
-  })
-  .bind(cursor => @decode.open_object(cursor).to_option())
-  .bind(object => epoch_text(object, field))
 }
 
 ///|

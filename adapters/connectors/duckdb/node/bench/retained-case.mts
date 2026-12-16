@@ -42,7 +42,6 @@ const contracts = {
   adoptedText: await read('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
   query: await read('spec/contracts/actql-query-acquisition.json'),
   evidence: await read('spec/contracts/actql-query-process-evidence.json'),
-  receipts: await read('spec/contracts/actql-query-two-receipt.json'),
 };
 try {
   let estimates: ReturnType<typeof admitRetainedEstimateProfile> | undefined;

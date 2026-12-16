@@ -47,7 +47,7 @@ type ExampleProfile = SourceScope & Authorization & Readonly<{
 }>;
 type CapturedTexts = Readonly<{programText: string; environmentText: string; parameterText: string}>;
 type PrepareInput = ExampleProfile & CapturedTexts & Readonly<{
-  adoptedText: string; query: string; evidence: string; receipts: string; acquisitionSubjectCid?: string;
+  adoptedText: string; query: string; evidence: string; acquisitionSubjectCid?: string;
 }>;
 type RunInput = ExampleProfile & Readonly<{
   program: PathLike;
@@ -99,7 +99,7 @@ type TaskReference = ExampleHandle<'task-reference'>;
 type ApplicationDocuments = readonly [
   program: string, environment: string, environmentCid: string, parameters: string,
   registry: string, values: string, fragment: string, query: string,
-  evidence: string, receipts: string, schema: string, table: string,
+  evidence: string, schema: string, table: string,
 ];
 type RetainedCosts = [nativeMs: bigint, bytes: bigint, retainedMs: bigint];
 type MaterializingCosts = [...RetainedCosts, localImportMs: bigint];
@@ -215,21 +215,19 @@ export async function runExample({ database, environment, environmentCid, progra
   // A resumed preparation continuation supplies the immutable bytes captured
   // before its Checkpoint; it never rereads the mutable operator paths.
   const captured = invocation?.texts;
-  const [programText, environmentText, parameterText, adoptedText, query, evidence, receipts] =
+  const [programText, environmentText, parameterText, adoptedText, query, evidence] =
     captured !== undefined ? [captured.programText, captured.environmentText,
       captured.parameterText, ...await Promise.all([
         new URL('../contracts/adopted-relation.json', import.meta.url),
         new URL('spec/contracts/actql-query-acquisition.json', root),
-        new URL('spec/contracts/actql-query-process-evidence.json', root),
-        new URL('spec/contracts/actql-query-two-receipt.json', root)].map(boundedText))] :
+        new URL('spec/contracts/actql-query-process-evidence.json', root)].map(boundedText))] :
     await Promise.all([program, environment, parameters,
       new URL('../contracts/adopted-relation.json', import.meta.url),
       new URL('spec/contracts/actql-query-acquisition.json', root),
-      new URL('spec/contracts/actql-query-process-evidence.json', root),
-      new URL('spec/contracts/actql-query-two-receipt.json', root)].map(boundedText));
+      new URL('spec/contracts/actql-query-process-evidence.json', root)].map(boundedText));
   const plan = await prepareExampleText({database, environmentCid, schema, table,
     nativeMilliseconds, resident, programText, environmentText, parameterText,
-    adoptedText, query, evidence, receipts, retainedOutput,
+    adoptedText, query, evidence, retainedOutput,
     acquisitionRetainedOutput, managedOutput,
     retainedWorkMilliseconds, localImportWorkMilliseconds,
     localExportWorkMilliseconds, nativeTaskMilliseconds, localTaskMilliseconds,
@@ -266,7 +264,7 @@ export async function runExample({ database, environment, environmentCid, progra
 export {prepareExampleTaskManifest} from './task-manifest.mjs';
 
 export async function prepareExampleText({database, environmentCid, programText,
-  environmentText, parameterText, adoptedText, query, evidence, receipts,
+  environmentText, parameterText, adoptedText, query, evidence,
   schema = 'main', table = 'records', nativeMilliseconds = '5', resident = false,
   retainedOutput, acquisitionRetainedOutput, managedOutput,
   retainedWorkMilliseconds,
@@ -354,7 +352,7 @@ export async function prepareExampleText({database, environmentCid, programText,
   try {
     const args: ApplicationDocuments = [programText, environmentText, environmentCid,
       parameterText, JSON.stringify(adopted.registry), JSON.stringify(adopted.values),
-      JSON.stringify(adopted.fragment), query, evidence, receipts, schema, table];
+      JSON.stringify(adopted.fragment), query, evidence, schema, table];
     prepared = checked(data ? app.prepareApplicationWithData(...args, data) : app.prepareApplication(...args)) as Application;
   } catch (cause) {
     throw new Error('Example preparation rejected: check the filter or join/count profile, Environment CID, Parameters and selected contracts', { cause });

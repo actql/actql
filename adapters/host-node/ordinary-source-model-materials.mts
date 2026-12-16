@@ -8,6 +8,8 @@ type Definition = Readonly<{wire: string}>;
 type SavedOriginal = Readonly<{materialsWire: string; resultPolicyOriginal: Readonly<{wire: string}>}>;
 type Restored = Readonly<{prepared: object; compiled: object; graph: object; runDefinition: Definition}>;
 type Runtime = Parameters<typeof checkProgram>[0] & Readonly<{
+  clientReserveNodeModelRecoveryMaterials?(reservation: RecoveryReservation, fence: RecoveryFence): void;
+  clientRestoreNodeModelMaterialsOriginal?(restoration: RecoveryRestoration, fence: RecoveryFence): Restored;
   clientProgramPreparationBorrowRead?(holder: unknown): unknown;
   clientProgramRequestProgramModuleIssueCode?: Parameters<typeof checkProgram>[2];
   clientProgramPrepareRequestModelContractMaterials?(parent: unknown, receipt: object,
@@ -35,6 +37,39 @@ export type OrdinaryModelMaterialsState = DomainState & {
   modelProviderBinding?: unknown; modelGraph?: unknown;
   effectBorrowMethods?: Readonly<{clientProgramEffectPreparationInputRead?(holder: unknown): unknown}>;
 };
+type RecoveryFence = Readonly<{
+  host_current(): void;
+  producer_current(): boolean;
+  original_current(): void;
+  refuse(code: string): never;
+  remember_failure(cause: unknown): void;
+}>;
+type RecoveryReservation = Readonly<{
+  has_original(): boolean;
+  producer_finished(): boolean;
+  preparing(): boolean;
+  adopting(): boolean;
+  has_wire: boolean;
+  select_reservation(): boolean;
+  reserve(): void;
+}>;
+type RecoveryRestoration = Readonly<{
+  prior_failure(): void;
+  original_available(): boolean;
+  restored(): boolean;
+  same_request(): boolean;
+  same_definition(): boolean;
+  has_constructor: boolean;
+  reserve_original(count: number, wireAt: WireAt, containers: number): void;
+  material_wire(): string;
+  policy_wire(): string;
+  definition_wire(): string;
+  retain_original(): void;
+  set_preparing(value: boolean): void;
+  construct(): Restored;
+  restored_definition_matches(value: Restored): boolean;
+  retain_restored(value: Restored): void;
+}>;
 type State = OrdinaryModelMaterialsState;
 type Producer = Readonly<{receipt: object; finished?: boolean; preparation?: State}>;
 type Ports = Readonly<{
@@ -54,58 +89,60 @@ export function constructRequestDomain<Value>(state: DomainState, construct: () 
 }
 
 export function createOrdinarySourceModelMaterials({current, producerForRequest, fail, checked, checkedRequestProgramPreparation, runtimeCore}: Ports) {
-  function reserveModelRecovery(producer: Producer, state: State, count: number, wireAt: WireAt, containers: number) {
-    if (state.recovery === undefined || producer.finished || state.preparing || state.adopting ||
-        typeof wireAt !== 'function') fail('ForeignInstalledSourceProducer');
-    const moon = state.context.runtime;
-    const recovery = state.recovery!;
-    const control = recovery.model?.control ?? runtimeCore(moon).publicationControl;
-    const reserve = control.reserveCheckedClientRequestModelRecoveryMaterials;
-    if (typeof reserve !== 'function') fail('NodeManagedRunRuntimeUnavailable');
-    try {
-      Reflect.apply(reserve!, control, [state.parent, producer.receipt,
-        recovery.request, recovery.definition, count, wireAt, containers]);
-      current();
-      if (producer.finished || producer!.preparation !== state || state.recovery !== recovery) fail('ForeignInstalledSourceProducer');
-      recovery.assertCurrent();
-      if (producer.finished || producer!.preparation !== state || state.recovery !== recovery) fail('ForeignInstalledSourceProducer');
-    } catch (cause) {
-      state.preparationFailed = true; state.preparationFailure = cause;
-      throw cause;
-    }
+  function recoveryFence(producer: Producer, state: State, recovery: Recovery | undefined): RecoveryFence {
+    return {
+      host_current: current,
+      producer_current: () => !producer.finished && producer.preparation === state && state.recovery === recovery,
+      original_current: () => recovery!.assertCurrent(),
+      refuse: fail,
+      remember_failure: cause => {state.preparationFailed = true; state.preparationFailure = cause;},
+    };
   }
-  const restoreModelOriginal = {
-    restoreModelOriginal(request: object, original: SavedOriginal, definition: Definition, identity: object,
+  function reserveModelRecovery(producer: Producer, state: State, count: number, wireAt: WireAt, containers: number) {
+    const moon = state.context.runtime, recovery = state.recovery;
+    let control: RecoveryControl, reserve: RecoveryControl['reserveCheckedClientRequestModelRecoveryMaterials'];
+    moon.clientReserveNodeModelRecoveryMaterials!({
+      has_original: () => recovery !== undefined,
+      producer_finished: () => !!producer.finished,
+      preparing: () => !!state.preparing,
+      adopting: () => !!state.adopting,
+      has_wire: typeof wireAt === 'function',
+      select_reservation: () => {
+        control = recovery!.model?.control ?? runtimeCore(moon).publicationControl;
+        reserve = control.reserveCheckedClientRequestModelRecoveryMaterials;
+        return typeof reserve === 'function';
+      },
+      reserve: () => {
+        Reflect.apply(reserve!, control, [state.parent, producer.receipt, recovery!.request,
+          recovery!.definition, count, wireAt, containers]);
+      },
+    }, recoveryFence(producer, state, recovery));
+  }
+  function restoreModelOriginal(request: object, original: SavedOriginal, definition: Definition, identity: object,
       construct: (parent: unknown, receipt: object) => Restored) {
-      current();
-      const producer = producerForRequest(request), state = producer?.preparation;
-      if (state?.preparationFailed) throw state.preparationFailure;
-      if (state?.recovery === undefined || state.recovery.restored !== undefined ||
-          state.recovery.definition !== definition || state.recovery.request !== identity ||
-          typeof construct !== 'function') fail('ForeignInstalledSourceProducer');
-      const recovery = state!.recovery!;
-      reserveModelRecovery(producer!, state!, 3, index => index === 0 ? original.materialsWire
-        : index === 1 ? original.resultPolicyOriginal.wire : definition.wire, 4);
-      // Retain the SAME already-funded material record before the restored
-      // owner constructor/current can fail. Later metadata construction uses
-      // this immutable original, never a recompiled/current Source surrogate.
-      recovery.original = original;
-      return constructRequestDomain(state!, () => {
-        // The fourth fixed container covers the returned originals pair and
-        // its retained authoring alias. It is not another material/Root.
-        const restored = construct(state!.parent, producer!.receipt);
-        if (restored?.runDefinition !== definition || restored.prepared === undefined ||
-            restored.compiled === undefined || restored.graph === undefined) fail('ForeignInstalledSourceProducer');
-        recovery.restored = restored;
-        state!.prepared = restored.prepared;
-        current();
-        if (producer!.finished || producer!.preparation !== state || state!.recovery !== recovery) fail('ForeignInstalledSourceProducer');
-        recovery.assertCurrent();
-        if (producer!.finished || producer!.preparation !== state || state!.recovery !== recovery) fail('ForeignInstalledSourceProducer');
-        return restored;
-      });
-    }
-  }.restoreModelOriginal;
+    current();
+    const producer = producerForRequest(request), state = producer?.preparation;
+    if (producer === undefined || state === undefined) return fail('ForeignInstalledSourceProducer');
+    const recovery = state.recovery;
+    return state.context.runtime.clientRestoreNodeModelMaterialsOriginal!({
+      prior_failure: () => {if (state.preparationFailed) throw state.preparationFailure;},
+      original_available: () => recovery !== undefined,
+      restored: () => recovery?.restored !== undefined,
+      same_request: () => recovery?.request === identity,
+      same_definition: () => recovery?.definition === definition,
+      has_constructor: typeof construct === 'function',
+      reserve_original: (count, wireAt, containers) => reserveModelRecovery(producer, state, count, wireAt, containers),
+      material_wire: () => original.materialsWire,
+      policy_wire: () => original.resultPolicyOriginal.wire,
+      definition_wire: () => definition.wire,
+      retain_original: () => {recovery!.original = original;},
+      set_preparing: value => {state.preparing = value;},
+      construct: () => construct(state.parent, producer.receipt),
+      restored_definition_matches: value => value?.runDefinition === definition && value.prepared !== undefined &&
+        value.compiled !== undefined && value.graph !== undefined,
+      retain_restored: value => {recovery!.restored = value; state.prepared = value.prepared;},
+    }, recoveryFence(producer, state, recovery));
+  }
   return {reserveModelRecovery, restoreModelOriginal, modelMaterials: {
     async verifyModelRecoveryPolicies(prepared: object, request: object, binding: string | undefined,
         verify: (wire: string) => Promise<string | undefined>) {

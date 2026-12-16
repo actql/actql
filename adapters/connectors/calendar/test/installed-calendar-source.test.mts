@@ -50,7 +50,7 @@ function originalConfiguration({ca=true, mutate=false, failure}: {ca?: boolean; 
     readText(path: string,bounds: unknown){assert.equal(this,reader);assert.equal(path,site.caPath);assert.deepEqual(bounds,{maxBytes:16000000});events.push('text');if(failure)throw failure;return pem;}};
   const originalJson=reader.readJson, read=(...args: [path: string])=>Reflect.apply(originalJson,reader,args);
   const stop=new Error('Original provider boundary');
-  const provider=Object.fromEntries([...calendarListReadPorts,'calendarListOperation','calendarListSchemaWire',
+  const provider=Object.fromEntries([...calendarListReadPorts,'calendarListColumnNames','calendarListOperation','calendarListSchemaWire',
     'calendarListRelationFactsWire'].map(name=>[name,function(this: object){
       assert.equal(this,provider);if(name==='calendarListColumnNames')return ['id'];
       if(name==='calendarListOperation')return 'calendar:calendars:list';

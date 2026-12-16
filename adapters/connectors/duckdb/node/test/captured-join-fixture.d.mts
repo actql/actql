@@ -3,7 +3,7 @@
 export type ContractWires = readonly [string, string, string];
 export type JoinFixtureRuntime = Readonly<{
   strategyFixtureJoinCreate(environment: string, environmentCid: string, registry: string, values: string,
-    fragment: string, query: string, processEvidence: string, twoReceipt: string, program: string): unknown;
+    fragment: string, query: string, processEvidence: string, program: string): unknown;
   strategyFixtureAcquisition(fixture: unknown): unknown;
   strategyFixtureOpen(fixture: unknown, source: unknown): boolean;
   strategyFixtureResidentDispatch(fixture: unknown): unknown;

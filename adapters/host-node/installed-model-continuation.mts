@@ -11,7 +11,7 @@ import {checkCapturedInventory, MAX_MODEL_INPUT_BYTES} from
   './installed-model-input-custody.mjs';
 import {createInstalledModelContinuationCustody, entryIdentity, fail, limits, same, scopeKeys, select} from
   './installed-model-continuation-custody.mjs';
-import type {ModelCallObservationJournal} from './installed-model-continuation-custody.mjs';
+import type {ModelCallObservationJournal, ModelCallView} from './installed-model-continuation-custody.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {withPreparedInferEvidence} from './infer-evaluation-evidence.mjs';
 import {createNodeInferEntryPersistence, type ModelCallEntryJournal, type ModelCallReceipt} from './infer-entry-persistence.mjs';
@@ -108,15 +108,8 @@ type OriginalPreparation = Readonly<{
 type ModelContinuationJournalPort = ModelCheckpointPort & Required<Pick<ModelCheckpointJournal, 'admitResume'>> & Readonly<{
   modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
 }>;
-type ModelCallState = Awaited<ReturnType<ModelCallObservationJournal['observeImmediateModelCall']>>['state'];
-type CallView = Readonly<{checkpointCid: string | null; slots: readonly Readonly<{
-  ordinal: number; slotCid: string; state: ModelCallState;
-  attempts: readonly (Entry & Readonly<{
-    settlement?: Readonly<{evidence?: Readonly<{model_capture_bundle?: Readonly<{cid: string}>}>}> | null;
-  }>)[];
-}>[]}>;
 export type ModelCallJournal = ModelCallEntryJournal & ModelCallObservationJournal & Readonly<{
-  readModelCalls(identity: Inventory): CallView;
+  readModelCalls(identity: Inventory): ModelCallView;
 }>;
 type SelectedModelContinuationJournalPort =
   Pick<CheckpointInstallation, 'retainModelInput'> & Readonly<{calls: ModelCallJournal; runEvidence?: NodeModelRunEvidence;

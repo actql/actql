@@ -178,8 +178,7 @@ pub fn client_select_node_effect_capture_retirement(
 ///|
 /// Decide whether reclamation still needs the authenticated capture. A
 /// restarted deletion may already have retired the original physical holding.
-#export_name("clientNodeEffectCaptureRetirementNeedsOriginal")
-pub fn client_node_effect_capture_retirement_needs_original(
+fn client_node_effect_capture_retirement_needs_original(
   selected : ClientNodeEffectCaptureRetirementSelection,
   observed : ClientNodeEffectCaptureLocator?,
 ) -> Result[Bool, @node_journal.HostError] {
@@ -1670,6 +1669,82 @@ pub fn client_retire_node_effect_source_holding(
       complete_node_effect_source_earlier_holding(
         journal, selected, eligible, current,
       )
+    }
+  })
+}
+
+///|
+pub(all) struct NodeEffectCaptureRetirementFiles {
+  inspect : () -> @js_async.Promise[ClientNodeEffectCaptureLocator?]
+  deletion : () -> @js_async.Promise[ClientNodeEffectCaptureLocator?]
+  begin_captured : () -> @js_async.Promise[ClientNodeEffectCaptureRetirement]
+  begin_reclaimed : () -> ClientNodeEffectCaptureRetirement
+  close_reader : () -> @js_async.Promise[Bool]
+  retire_holding : () -> @js_async.Promise[Bool]
+  finish : (ClientNodeEffectCaptureRetirement) -> Unit
+}
+
+///|
+extern "js" fn effect_capture_retirement_read_failure(
+  cause : @node_journal.HostError,
+) -> @node_journal.HostError = "cause => Object.assign(new Error('MoonBitHostFailure', { cause }), { code: 'MoonBitHostFailure' })"
+
+///|
+async fn close_effect_capture_retirement_reader(
+  files : NodeEffectCaptureRetirementFiles,
+) -> Unit raise NodeEffectRestoreFailure {
+  if !await_effect_restore_port(files.close_reader) {
+    raise effect_restore_unavailable("EffectCaptureCleanupPending")
+  }
+}
+
+///|
+/// Keep the retirement decision and its confirmable order with the original.
+#export_name("clientDriveNodeEffectCaptureRetirement")
+pub fn client_drive_node_effect_capture_retirement(
+  selected : ClientNodeEffectCaptureRetirementSelection?,
+  open : (ClientNodeEffectCaptureRetirementSelection) -> @js_async.Promise[
+    NodeEffectCaptureRetirementFiles,
+  ],
+) -> @js_async.Promise[NodeQueryValue] {
+  @js_async.Promise::from_async(() => {
+    try {
+      guard selected is Some(selected) else { return absent_node_query_value() }
+      let files = await_effect_restore_port(() => open(selected))
+      let observed = match await_effect_restore_port(files.inspect) {
+        None => await_effect_restore_port(files.deletion)
+        Some(observed) => Some(observed)
+      }
+      let needs_original = match
+        client_node_effect_capture_retirement_needs_original(selected, observed) {
+        Ok(needs_original) => needs_original
+        Err(cause) =>
+          return reject_node_query(
+            effect_capture_retirement_read_failure(cause),
+          )
+      }
+      let retiring = try {
+        if needs_original {
+          await_effect_restore_port(files.begin_captured)
+        } else {
+          restore_effect_port(files.begin_reclaimed)
+        }
+      } catch {
+        NodeEffectRestoreHostFailure(cause) => {
+          close_effect_capture_retirement_reader(files)
+          return reject_node_query(cause)
+        }
+      }
+      close_effect_capture_retirement_reader(files)
+      if !await_effect_restore_port(files.retire_holding) {
+        return reject_node_query(
+          @node_journal.coded_error("EffectCaptureCleanupPending"),
+        )
+      }
+      restore_effect_port(() => (files.finish)(retiring))
+      absent_node_query_value()
+    } catch {
+      NodeEffectRestoreHostFailure(cause) => reject_node_query(cause)
     }
   })
 }

@@ -94,7 +94,8 @@ type PreparationRuntime = QueryOptions['moon'] & Readonly<{
 export function createInstalledRowSourcePreparation({moon, declaration, sourceRefs, site, physicalTarget, cidPattern,
   immutableTargets, currentPhysicalTargetGeneration, sourceAccess, preparations, preparingSourceReads,
   reauthorizingPreparations, valueCid, ordinaryRecoveryBinding, directReadIdentity, currentRead, originalReader,
-  prepareSourceRead, decideRead, prepareOriginalAcquisition}: Pick<ReadAuthority, 'decideRead' | 'currentRead' | 'ordinaryRecoveryBinding'> & {
+  prepareSourceRead, managedRowRead = originalReader !== undefined || prepareSourceRead !== undefined,
+  decideRead, prepareOriginalAcquisition}: Pick<ReadAuthority, 'decideRead' | 'currentRead' | 'ordinaryRecoveryBinding'> & {
   moon: PreparationRuntime;
   declaration: unknown;
   sourceRefs: ReadonlySet<string>;
@@ -111,6 +112,7 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
   directReadIdentity?: Readonly<{input: number}>;
   originalReader?: Readonly<{capacity: unknown}>;
   prepareSourceRead?: (input: SourceReadInput) => unknown;
+  managedRowRead?: boolean;
   prepareOriginalAcquisition(requirement: unknown): unknown;
 }) {
   function describePreparedSource(requirement: unknown, occurrence: Occurrence, checkedOwner: unknown,
@@ -258,7 +260,7 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
         ? checked(moon.clientProgramInstalledEffectManagedWholeSourceRead!(
           managedRun, checkedOwner, requestIdentity, declaration, occurrence.task))
         : checked(moon.clientProgramInstalledEffectManagedSourceRead(managedRun, declaration, occurrence.task));
-    } else if (managedRun !== undefined && (originalReader !== undefined || prepareSourceRead !== undefined)) {
+    } else if (managedRun !== undefined && managedRowRead) {
       if (typeof moon.clientProgramInstalledManagedSourceOccurrence !== 'function') fail('InstalledSourcePlanUnavailable');
       const selected = checked(moon.clientProgramInstalledManagedSourceOccurrence(
         managedRun, checkedOwner, requestIdentity, occurrence.task));

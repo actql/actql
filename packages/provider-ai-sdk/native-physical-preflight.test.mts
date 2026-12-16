@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
@@ -33,6 +34,7 @@ function fixture(change: {signal?: AbortSignal} = {}) {
   let raw: Raw | undefined;
   const response = Object.freeze({originalSavedView: true});
   const moon: Partial<Input['moon']> = {
+    clientProgramOwnNodeModelRawResponse,
     clientProgramModelResponseProfileTransportMatches:()=>true,
     clientProgramNativeDecisionRequestMatches: (view, p, r) => !retired && view === projected && p === provider && r === request,
     clientProgramNativeDecisionRequestBinding: () => ({_0: 'task', _1: 'prompt', _2: 'schema', _3: 'native'}),

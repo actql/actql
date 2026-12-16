@@ -93,7 +93,7 @@ fn validate_native_model_capture(
   let contracts = native.field("contracts")
   guard contracts.is_array() && contracts.is_frozen() else { return false }
   let items = contracts.items()
-  guard items.length() == 3 else { return false }
+  guard items.length() == 2 else { return false }
   for index in 0..<items.length() {
     if contracts.contains_index(index) && !items[index].nonempty_text() {
       return false
@@ -166,7 +166,6 @@ pub fn client_node_select_installed_model_capture_module(
       native.field("table"),
       contracts[0],
       contracts[1],
-      contracts[2],
       original.field("transferBytes"),
       original.field("executionBytes"),
     ]

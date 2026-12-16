@@ -1155,7 +1155,6 @@ try {
     for (const [name, contract] of [
       ['query-contract.json', 'actql-query-acquisition.json'],
       ['query-evidence-contract.json', 'actql-query-process-evidence.json'],
-      ['query-two-receipt-contract.json', 'actql-query-two-receipt.json'],
     ]) {
       await writeFile(join(engineRoot, name), await readFile(join(repository, 'spec/contracts', contract)));
     }

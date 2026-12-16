@@ -12082,7 +12082,7 @@
     },
     {
       "requirement_id": "actql.execution/query-acquisition.admission",
-      "statement_sha256": "d3cf8eb66c5c81e742f744e64a5f1020420fdd0ce979ae6eff510fd96028d400",
+      "statement_sha256": "8d35173c4cd3e2633d3443fc265bd0a3e48bcb5adc78e904d548a1039238a690",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -12225,7 +12225,7 @@
     },
     {
       "requirement_id": "actql.execution/query-resource-scopes.native",
-      "statement_sha256": "fe3e6584ef011f2c2ecf5e331cd661cafcc81ec02eab20c2ddeb4b86f62b1425",
+      "statement_sha256": "2479398a97d44fdc4acb6beae6880f9b15b7c491270d574200d0e6eda0c0bb93",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -12368,7 +12368,7 @@
     },
     {
       "requirement_id": "actql.execution/query-process-evidence.issuer",
-      "statement_sha256": "22513ab480b481fbcc9790305c1f38d72ec5c4055bd45db2d0161ac072c28490",
+      "statement_sha256": "26fcde485f89cc8b8f9fe15de93fe07ddd6a6d369d850060e1d02cb58eea6653",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -12390,7 +12390,7 @@
     },
     {
       "requirement_id": "actql.execution/query-process-evidence.native",
-      "statement_sha256": "94122b5227bf31be688b77233160c42c161acc8f24295825d376bb7eddae261c",
+      "statement_sha256": "a23996d2916118ab7e9d3104b62759d262dda9dca0ab45c5cefd9ecc50fa08d8",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -12401,7 +12401,7 @@
     },
     {
       "requirement_id": "actql.execution/query-process-evidence.host-adapter",
-      "statement_sha256": "890d4be577edf85c82f6bae1a3d2e1c597a698d7ab4609fe083301991fd9f11c",
+      "statement_sha256": "5eb4572623854d54932b7a7214f7b71df58cd854c8bb212fd1615afd275e20cf",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -12412,7 +12412,7 @@
     },
     {
       "requirement_id": "actql.execution/query-process-evidence.read-view-ownership",
-      "statement_sha256": "a53e4d27d82b5bff8305189b53769cf839f1560cb3403cedfe58d1be1fb4dd78",
+      "statement_sha256": "6df482210066adaa8b8e948fbb3d2b2aa0c8bc971e49975a20a48571dff8f025",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -12423,7 +12423,7 @@
     },
     {
       "requirement_id": "actql.execution/query-process-evidence.access-accounting",
-      "statement_sha256": "166fa5043396ef9cbf98126daee8aef61c8b2da8a95d82cda4c4e5ea89da1036",
+      "statement_sha256": "269d60a0e195826d4c803dcba0a882080dc5760097948ce34cc2e0b892e531cc",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -12434,7 +12434,7 @@
     },
     {
       "requirement_id": "actql.execution/query-process-evidence.single-receipt",
-      "statement_sha256": "6eca5d52534ec9f94e62f5d64a686b5111b9b8e3e9011e75a03c49dc62de0792",
+      "statement_sha256": "6a624dff39c35c6f8163931c1fdf5ce848aa8788bcc65974093953a4d52546a9",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -12445,78 +12445,12 @@
     },
     {
       "requirement_id": "actql.execution/query-process-evidence.validation-failure",
-      "statement_sha256": "fa75248631bd8bd18fa16150db9b977f2e7dda751e8ee735a554923238a98a84",
+      "statement_sha256": "7d22c49271572e6de43e6cbcca648f08ed143d54a02abc700ca22bc999ab31a8",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
       "source": {
         "anchor": "query-process-evidence",
-        "kind": "prose"
-      }
-    },
-    {
-      "requirement_id": "actql.execution/query-two-receipt.execution",
-      "statement_sha256": "d03ac65a4254fbf40cc28d07d999df0834ba794a360c4d6c30851af94d2c494f",
-      "status": "pending",
-      "reason": "implementation_evidence_required",
-      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
-      "source": {
-        "anchor": "query-two-receipt",
-        "kind": "prose"
-      }
-    },
-    {
-      "requirement_id": "actql.execution/query-two-receipt.receipts",
-      "statement_sha256": "7c6f2d5506bd800b2687cd3dd477a720b9cc2e5ab3c8e87af8b8fac0fb82d777",
-      "status": "pending",
-      "reason": "implementation_evidence_required",
-      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
-      "source": {
-        "anchor": "query-two-receipt",
-        "kind": "prose"
-      }
-    },
-    {
-      "requirement_id": "actql.execution/query-two-receipt.ownership",
-      "statement_sha256": "f5146b63e863c2a452841da6beec3d80a6ab92c61b3468ec83a6dd425fc7d956",
-      "status": "pending",
-      "reason": "implementation_evidence_required",
-      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
-      "source": {
-        "anchor": "query-two-receipt",
-        "kind": "prose"
-      }
-    },
-    {
-      "requirement_id": "actql.execution/query-two-receipt.records",
-      "statement_sha256": "3ef9b45d1a9b0660aaf5e97ad98abf8c17191a60fcd82d1c85d36a380905218e",
-      "status": "pending",
-      "reason": "implementation_evidence_required",
-      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
-      "source": {
-        "anchor": "query-two-receipt",
-        "kind": "prose"
-      }
-    },
-    {
-      "requirement_id": "actql.execution/query-two-receipt.accounting",
-      "statement_sha256": "9c5788bb236acf407f7a331df6705533ce03d7313fd0f66225373d428deed2e0",
-      "status": "pending",
-      "reason": "implementation_evidence_required",
-      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
-      "source": {
-        "anchor": "query-two-receipt",
-        "kind": "prose"
-      }
-    },
-    {
-      "requirement_id": "actql.execution/query-two-receipt.completion",
-      "statement_sha256": "1b497b8177092a40bded34055eb49308f8b68875ff1022d0e916ce945999f49d",
-      "status": "pending",
-      "reason": "implementation_evidence_required",
-      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
-      "source": {
-        "anchor": "query-two-receipt",
         "kind": "prose"
       }
     },

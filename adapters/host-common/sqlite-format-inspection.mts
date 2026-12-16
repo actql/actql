@@ -3,13 +3,13 @@
 // exclusively owned original with no WAL can be inspected immutably in place.
 import {DatabaseSync} from 'node:sqlite';
 import type {DatabaseSyncOptions} from 'node:sqlite';
-import type {BigIntStats, Dir, Dirent} from 'node:fs';
+import type {BigIntStats} from 'node:fs';
 import {closeSync, constants, existsSync, fstatSync, lstatSync, mkdtempSync,
   openSync, opendirSync, readSync, realpathSync, rmSync, writeSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, relative, isAbsolute, sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {throwSqliteInitializationFailure} from './sqlite-transaction.mjs';
+import {nodeSqliteConnectionRuntime, throwSqliteInitializationFailure} from './sqlite-transaction.mjs';
 import {type SqliteSchemaReadLimits, snapshotSqliteSchemaReadLimits, snapshotSqliteSchemaSqlSupport,
   inspectBoundedSqliteSchema} from './sqlite-schema-resource-bounds.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
@@ -22,34 +22,8 @@ type SnapshotOptions = Readonly<{
   requireWalHeader?: true;
   temporaryDirectory?: string;
 }>;
-export type SqliteFileOriginal = {
-  fd: number; close: typeof closeSync; closeObserved?: boolean; closeAttempted?: boolean;
-  closeFailed?: boolean; closeFailure?: unknown; closeUnknown?: Error;
-};
-type SourceFile = SqliteFileOriginal & {path: string; identity?: BigIntStats};
+type SourceFile = {path: string; fd: number; close(): void; identity?: BigIntStats};
 type CodedCause = Readonly<{code?: unknown}> | null | undefined;
-
-export function closeOriginalSqliteFile(original: SqliteFileOriginal): void {
-  if (original.closeObserved === true) return;
-  if (original.closeAttempted === true) {
-    // A numeric FD may already have been consumed/reused when close throws.
-    // Retry observes the same Unknown, never another close of that number.
-    if (original.closeFailed === true) throw original.closeFailure;
-    throw original.closeUnknown;
-  }
-  original.closeUnknown = new TypeError('SqliteInspectionFileCloseUnknown');
-  original.closeAttempted = true;
-  try {
-    if (Reflect.apply(original.close, undefined, [original.fd]) !== undefined) {
-      throw original.closeUnknown;
-    }
-    original.closeObserved = true;
-  } catch (cause) {
-    original.closeFailed = true;
-    original.closeFailure = cause;
-    throw cause;
-  }
-}
 
 const originalRealpath = realpathSync;
 const originalNativeRealpath: typeof realpathSync.native | undefined = Object.getOwnPropertyDescriptor(originalRealpath, 'native')?.value;
@@ -63,64 +37,9 @@ const sameFile = (left: BigIntStats, right: BigIntStats) => ['dev', 'ino', 'size
 // Keep complete names, including unrelated entries, for the currentness fence.
 // A ceiling is an inspection support bound, not a file-format restriction or
 // capacity grant. The same actual Dir owns one lookahead and its close duty.
-export function inspectJournalDirectory(directory: string, {maxEntries = 100_000,
-  unavailableCode = 'JournalDirectoryInspectionUnavailable',
-  cleanupCode = 'JournalDirectoryInspectionCleanupPending'}: DirectoryOptions = {}) {
-  if (!Number.isSafeInteger(maxEntries) || maxEntries < 1) {
-    throw Object.assign(new Error('InvalidJournalDirectoryInspectionConfiguration'),
-      {code: 'InvalidJournalDirectoryInspectionConfiguration'});
-  }
-  let original: Dir | undefined = opendirSync(directory, {bufferSize: 1});
-  let originalClose: Dir['closeSync'] | undefined, failed = false, primary: unknown;
-  const captureClose = () => {
-    if (originalClose !== undefined) return;
-    const selected = original!.closeSync;
-    if (typeof selected !== 'function') throw new TypeError('JournalDirectoryCloseUnavailable');
-    originalClose = selected;
-  };
-  const close = () => {
-    if (original === undefined) return;
-    captureClose();
-    if (Reflect.apply(originalClose!, original, []) !== undefined) {
-      throw new TypeError('JournalDirectoryCleanupPending');
-    }
-    original = originalClose = undefined;
-  };
-  let entries: string[] | undefined;
-  try {
-    captureClose();
-    const read = original!.readSync;
-    if (typeof read !== 'function') throw new TypeError('JournalDirectoryReadUnavailable');
-    entries = [];
-    for (;;) {
-      const entry: Dirent | null = Reflect.apply(read, original, []);
-      if (entry === null) break;
-      if (entries.length === maxEntries) {
-        throw Object.assign(new Error(unavailableCode), {code: unavailableCode});
-      }
-      entries.push(entry.name);
-    }
-    entries.sort();
-  } catch (cause) { failed = true; primary = cause; }
-  try { close(); }
-  catch (cause) {
-    const first = cause;
-    let latest = cause;
-    const status = () => Object.freeze({pending: original !== undefined,
-      errors: Object.freeze(first === latest ? [first] : [first, latest])});
-    const retry = () => {
-      try { close(); } catch (error) { latest = error; }
-      return status();
-    };
-    const carrier = Object.assign(new Error(cleanupCode, {cause: failed ? primary : cause}), {
-      code: cleanupCode, primaryFailure: failed ? primary : cause,
-      cleanupHandle: Object.freeze({status, retry}),
-    });
-    Object.defineProperty(carrier, 'cleanupPending', {get: () => status().pending});
-    throw carrier;
-  }
-  if (failed) throw primary;
-  return entries!;
+export function inspectJournalDirectory(directory: string, options?: DirectoryOptions) {
+  return nodeSqliteConnectionRuntime().clientInspectSqliteJournalDirectory(options,
+    () => opendirSync(directory, {bufferSize: 1}));
 }
 
 export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
@@ -155,8 +74,9 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
   const fail: (cause?: unknown) => never = cause => {
     throw Object.assign(new Error(code, {cause}), {code, path: databasePath});
   };
+  const {clientRetainSqliteInspectionFileClose: retainFileClose} = nodeSqliteConnectionRuntime();
   const sources: SourceFile[] = [];
-  const outputs: SqliteFileOriginal[] = [];
+  const outputs: (() => void)[] = [];
   const walPath = `${databasePath}-wal`;
   let isolated: string | undefined;
   let database: DatabaseSync | undefined;
@@ -187,11 +107,11 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
         database = databaseClose = databaseIsOpen = undefined;
       }
       while (sources.length !== 0) {
-        closeOriginalSqliteFile(sources.at(-1)!);
+        sources.at(-1)!.close();
         sources.pop();
       }
       while (outputs.length !== 0) {
-        closeOriginalSqliteFile(outputs.at(-1)!);
+        outputs.at(-1)!();
         outputs.pop();
       }
       if (isolated !== undefined) {
@@ -208,7 +128,7 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
     for (const path of hadWal ? [databasePath, walPath] : [databasePath]) {
       const fd = openSync(path, constants.O_RDONLY |
         (constants.O_NOFOLLOW ?? 0));
-      const source: SourceFile = {path, fd, close: closeSync};
+      const source: SourceFile = {path, fd, close: retainFileClose(fd, closeSync)};
       sources.push(source);
       const identity = fstatSync(fd, {bigint: true});
       source.identity = identity;
@@ -259,8 +179,8 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
       const chunk = Buffer.allocUnsafe(64 * 1024);
       for (const source of sources) {
         const output = openSync(join(isolated, basename(source.path)), 'wx', 0o600);
-        const originalOutput = {fd: output, close: closeSync};
-        outputs.push(originalOutput);
+        const closeOutput = retainFileClose(output, closeSync);
+        outputs.push(closeOutput);
         try {
           let offset = 0;
           while (offset < Number(source.identity!.size)) {
@@ -277,7 +197,7 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
             offset += count;
           }
         } finally {
-          closeOriginalSqliteFile(originalOutput);
+          closeOutput();
           outputs.pop();
         }
       }
@@ -293,14 +213,14 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
         for (const source of sources) {
           const fd = openSync(join(isolated, basename(source.path)), constants.O_RDONLY |
             (constants.O_NOFOLLOW ?? 0));
-          outputs.push({fd, close: closeSync});
+          outputs.push(retainFileClose(fd, closeSync));
           copies.push({fd, bytes: Number(source.identity!.size)});
         }
       }
       inspectBoundedSqliteSchema(copies[0], copies[1], schemaReadLimits as SqliteSchemaReadLimits,
         maxSourceBytes, schemaSqlSupport as readonly string[] | undefined);
       while (outputs.length !== 0) {
-        closeOriginalSqliteFile(outputs.at(-1)!);
+        outputs.at(-1)!();
         outputs.pop();
       }
     }

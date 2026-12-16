@@ -62,3 +62,25 @@ test "unguarded checked joins use intrinsic bound without changing syntax" {
   )
   assert_eq(@lower.prepared_closed_row_bound(prepared_right, 100).unwrap().0, 3)
 }
+
+///|
+test "checked inner Join cardinality bounds only the sides proven unique at execution" {
+  for
+    (cardinality, expected) in [
+      ("one_to_one", 50000),
+      ("many_to_one", 100000),
+      ("one_to_many", 50000),
+    ] {
+    let owner = bound_pipeline(
+      "[{\"as\":\"l\",\"values\":{\"schema\":{\"k\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"k\":1}]}},{\"as\":\"r\",\"values\":{\"schema\":{\"k\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"k\":1}]}},{\"from\":\"l\",\"join\":{\"kind\":\"inner\",\"with\":\"r\",\"cardinality\":\"" +
+      cardinality +
+      "\",\"on\":[{\"left\":\"k\",\"right\":\"k\"}],\"select\":{\"k\":\"left.k\"}}}]",
+    )
+    let node = @lower.node_at(@lower.bound_preparation(owner), 2).unwrap()
+    assert_eq(
+      @lower.node_row_count_bound(node, [100000, 50000]),
+      Some(expected),
+    )
+    assert_eq(@lower.node_row_count_bound(node, [100000, 0]), Some(0))
+  }
+}

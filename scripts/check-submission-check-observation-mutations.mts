@@ -1,6 +1,6 @@
 // Focused observation faults reuse the existing strict named-assertion verifier.
 // Infrastructure failures and unselected tests never count as mutation detection.
-import {spawnSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {mutationAcceptance, type MutationCase} from './check-disclosure-mutations.mjs';
 type Replacement = {from: string; to: string; occurrences?: number};
@@ -11,6 +11,10 @@ const target = (name: string, id: string, operator = 'strictEqual') => ({name, a
 const phases = ['not_accepted', 'preparation_failed'];
 const sdk = 'packages/sdk/internal/submission-observation.mjs';
 const tests = 'packages/sdk/submission-check-observations.test.mjs';
+const disclosure = 'src/connectors_builtin_node/client_explorer_submission_bridge.mbt';
+const buildDisclosureRuntime = () => execFileSync('moon',
+  ['build', '--target', 'js', '--release', '--frozen', 'src/connectors_builtin_node'],
+  {stdio: 'inherit', timeout: 120000});
 const mutations: Mutation[] = [
   {name: 'structured preparation loses its original refusal observation', path: sdk,
     file: 'adapters/host-node/client-submission-input.test.mjs',
@@ -20,16 +24,28 @@ const mutations: Mutation[] = [
       `${entrance}: structured Program preparation refusals retain input without a semantic observation`,
       'program-preparation-observation'))},
   {name: 'reference-only lookup acquires original input observation',
-    path: 'adapters/host-node/client-submission.mjs', file: 'adapters/host-node/client-check.test.mjs',
-    from: "if (!projectsProblem && originalObservation === undefined)\n            return outcome;",
-    to: `if (!projectsProblem && originalObservation === undefined) {
-      const intent = immutable(JSON.parse(retained.intentWire));
-      if (!supportsCheckObservation(intent)) return outcome;
-      return immutable({...outcome, checkObservation: await checkSubmissionInput?.({
-        principalId: value.principalId, connection: value.connection,
-        kind: intent.kind === 'program' ? 'program' : 'text', scope: 'bound_input',
-        input: intent.input, parameters: intent.parameters})});
-    }`,
+    path: disclosure, file: 'adapters/host-node/client-check.test.mjs',
+    from: 'if evidence is NoneRequired && !has_original {\n    return outcome\n  }',
+    to: `if evidence is NoneRequired && !has_original {
+    let intent = explorer_require(@node_journal.attempt(read_intent))
+    if !client_values_supports_submitted_check(intent) {
+      return outcome
+    }
+    let observation = explorer_require(
+      explorer_await(() => check(intent), "ClientRequestLookupDenied"),
+    )
+    return freeze(mutation_add_original_observation(outcome, observation))
+  }`,
+    also: [{
+      from: 'async fn drive_submit_problem_disclosure(',
+      to: `extern "js" fn mutation_add_original_observation(
+  outcome : ExplorerHostValue,
+  observation : ExplorerHostValue,
+) -> ExplorerHostValue = "(outcome, checkObservation) => ({...outcome, checkObservation})"
+
+///|
+async fn drive_submit_problem_disclosure(`,
+    }],
     targets: [target('reference-only lookup returns original acceptance without diagnostic enrichment',
       'submission-check-lookup-contract', 'fail')]},
   {name: 'original submission loses its transient checked observation', path: sdk, file: tests,
@@ -100,18 +116,22 @@ mutations.push(
     targets: ['local', 'https'].map(entrance => target(
       `${entrance}: structured Program supplied violations coexist with missing declarations`, 'program-mixed-verdict'))},
   {name: 'Program protected Source cause escapes through the original Problem',
-    path: 'adapters/host-node/client-submission.mjs', file: 'adapters/host-node/client-submission-input.test.mjs',
-    from: "if (projectsProblem && intent.kind === 'program' && observed?.coverage.unresolved.length > 0)\n                disclosable = false;",
-    to: 'void observed;',
+    path: disclosure, file: 'adapters/host-node/client-submission-input.test.mjs',
+    from: `if explorer_is(explorer_field(intent, "kind"), "program") &&
+    explorer_submit_array_length(explorer_field(coverage, "unresolved")) > 0 {
+    return false
+  }`,
+    to: 'let _ = intent',
     targets: ['local', 'https'].map(entrance => target(
       `${entrance}: structured Program protected Sources retain only independent public obligations`,
       'program-protected-problem', 'deepStrictEqual'))},
 );
 const args = process.argv.slice(2);
-if (args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
-  throw new Error('Usage: check-submission-check-observation-mutations.mjs [--match name-substring]');
+const checkAnchors = args.length === 1 && args[0] === '--check-anchors';
+if (!checkAnchors && args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
+  throw new Error('Usage: check-submission-check-observation-mutations.mjs [--check-anchors | --match name-substring]');
 }
-const selected = mutations.filter(item => !args.length || item.name.includes(args[1]));
+const selected = mutations.filter(item => checkAnchors || !args.length || item.name.includes(args[1]));
 if (!selected.length) throw new Error('No submission check mutations selected');
 const run = (item: Mutation) => {
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -121,22 +141,33 @@ const run = (item: Mutation) => {
     {encoding: 'utf8', timeout: 130000, maxBuffer: 16 * 1024 * 1024});
   return mutationAcceptance(result, item.targets, item.file);
 };
-const results = [];
-for (const item of selected) {
+const checkedReplacements = (item: Mutation) => {
   const original = readFileSync(item.path, 'utf8');
   const replacements = [{from: item.from, to: item.to, occurrences: item.occurrences}, ...(item.also ?? [])];
   for (const replacement of replacements) {
     if (original.split(replacement.from).length !== (replacement.occurrences ?? 1) + 1) throw new Error(`Mutation anchor not unique: ${item.name}`);
   }
+  return {original, replacements};
+};
+if (checkAnchors) {
+  for (const item of selected) checkedReplacements(item);
+  console.log(`Verified submission-check-observation mutation anchors for ${selected.length} cases.`);
+  process.exit(0);
+}
+const results = [];
+for (const item of selected) {
+  const {original, replacements} = checkedReplacements(item);
   if (!run(item)) throw new Error(`Baseline failed: ${item.name}`);
   let rejected;
   try {
     const mutated = replacements.reduce((source, replacement) =>
       source.replaceAll(replacement.from, replacement.to), original);
     writeFileSync(item.path, mutated);
+    if (item.path === disclosure) buildDisclosureRuntime();
     rejected = !run(item);
   } finally {
     writeFileSync(item.path, original);
+    if (item.path === disclosure) buildDisclosureRuntime();
   }
   const restoredAccepted = run(item);
   results.push({name: item.name, rejected, restoredAccepted, targets: item.targets});

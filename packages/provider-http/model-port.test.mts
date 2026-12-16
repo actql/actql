@@ -1,3 +1,4 @@
+import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {setImmediate as turn} from 'node:timers/promises';
@@ -44,6 +45,7 @@ function fixture(extra: Partial<Input>={}) {
       assert.deepEqual(bounds,[4096,256,16,32,4096,responseProfile]);
       return {$tag:1,_0:{_0:body,_1:'task',_2:'prompt',_3:'schema',_4:'selector'}};
     },
+    clientProgramOwnNodeModelRawResponse,
     clientProgramModelRequestPreflight:(advance,cleanup)=>({advance,cleanup}),
     clientProgramModelAsyncPhysicalRequestPlan(r,wireBytes,tokens,cost,duration,profile,installation,start){
       assert.equal(r,request);assert.equal(wireBytes,BigInt(Buffer.byteLength(body)));
@@ -190,6 +192,32 @@ test('independent HTTP unknown save preserves one stable explicit reconciliation
   assert.equal(f.port.readReconciledUsage(call,1).view,f.saved);
   assert.equal(f.sends(),1);assert.equal(saves,2);
   await assert.rejects(f.port.reconcileRaw({...call}),/ReconciliationUnavailable/);
+});
+test('HTTP save rejection without a reason becomes Unknown and can be reconciled without resending', async t => {
+  let saves = 0;
+  let raw: Raw | undefined;
+  const f = fixture({persistRaw(_call, value) {
+    saves++;
+    if (saves === 1) {
+      raw = value;
+      return Promise.reject();
+    }
+    assert.strictEqual(value, raw);
+    return Promise.resolve({response: f.saved});
+  }});
+  t.after(() => finish(f));
+  const plan = f.port.preflight.advance()._1!;
+  const call = plan.start(f.entry)!;
+  await until(() => call.poll(), value => value.kind === 'unknown');
+  assert.equal(f.port.rawFailure(), undefined);
+  assert.equal(saves, 1);
+  const reconciliation = f.port.reconcileRaw(call);
+  assert.strictEqual(f.port.reconcileRaw(call), reconciliation);
+  assert.strictEqual((await reconciliation).response, f.saved);
+  assert.equal(call.poll().kind, 'unknown');
+  assert.equal(plan.start(f.entry), undefined);
+  assert.equal(saves, 2);
+  assert.equal(f.sends(), 1);
 });
 test('independent HTTP transport throw remains original unknown and one attempted start',async t=>{
   let attempts=0;

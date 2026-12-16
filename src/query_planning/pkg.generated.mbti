@@ -31,8 +31,6 @@ pub fn[Q] acquisition_choice_reason(AcquisitionChoice[Q]) -> @physical_cost.Cost
 
 pub fn admit_query_evidence_contracts(@canonical_json.CanonicalValue, @canonical_json.CanonicalValue, QueryEvidenceLimits) -> Result[QueryEvidenceContracts, QueryEvidenceContractIssue]
 
-pub fn admit_query_two_receipt_contract(QueryEvidenceContracts, @canonical_json.CanonicalValue, QueryEvidenceLimits) -> Result[QueryTwoReceiptContract, QueryEvidenceContractIssue]
-
 pub fn assess_checked_source_pushdown(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, SourcePushdownCapability?, SourcePushdownLimits) -> Result[CheckedSourcePushdown, QueryPlanningIssue]
 
 pub fn assess_source_pushdown(SourcePushdownCapability?, ArrayView[PushdownRequirement]) -> Array[@check_environment.PushdownDecision]
@@ -40,6 +38,8 @@ pub fn assess_source_pushdown(SourcePushdownCapability?, ArrayView[PushdownRequi
 pub fn[Q, T] bind_acquisition_candidate(@connector_sdk.CapabilityRegistration, Q, T, @physical_cost.DurationEstimate, @connector_sdk.QueryQuantities) -> Result[PreparedAcquisition[Q, T], QueryPlanningIssue]
 
 pub fn[I, A, R] bind_captured_query_evidence_input(QueryEvidenceCaptured[I, A, R], QueryEvidenceIssued[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R, @lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared, () -> Bool) -> Result[@execution_relation.BoundProducerInput, QueryEvidenceConsumerIssue]
+
+pub fn build_native_query_record_artifacts(QueryRequirement, QueryReceiptMaterial, Int32, (Int32) -> String, String, String, QueryMaterialLimits) -> Result[QueryRecordArtifacts, QueryArtifactIssue]
 
 pub fn build_query_observation_artifact(QueryRecordArtifacts, QueryEvidenceLimits) -> Result[(@encode_core.EncodedDocument, String, Int32, Int32), QueryArtifactIssue]
 
@@ -151,10 +151,6 @@ pub fn query_source_evidence_fact_values(QuerySourceEvidenceFacts) -> Array[Stri
 
 pub fn query_source_evidence_fact_values_fixed(QuerySourceEvidenceFacts) -> FixedArray[String]
 
-pub fn query_two_receipt_contract_cid(QueryTwoReceiptContract) -> String
-
-pub fn query_two_receipt_contract_usage(QueryTwoReceiptContract) -> (Int32, Int32)
-
 pub fn[C, Q, A] register_query_evidence_issuer(C, Q, String, Int32, String, (A) -> Bool) -> Result[QueryEvidenceRegistration[C, Q, A], QueryEvidenceCustodyIssue]
 
 pub fn reserve_issuer_number(IssuerCounter) -> Int32?
@@ -162,6 +158,8 @@ pub fn reserve_issuer_number(IssuerCounter) -> Int32?
 pub fn[C, Q, A, P] reserve_selected_query_evidence_attempt(QueryEvidenceRegistration[C, Q, A], AcquisitionChoice[Q], PreparedAcquisition[Q, P], (P) -> Q) -> Result[(P, QueryEvidenceAttemptAuthority[C, Q, A]), QueryEvidenceCustodyIssue]
 
 pub fn[I, A, R] retire_query_evidence_custody(QueryEvidenceIssued[I, A, R]) -> Bool
+
+pub fn selected_source_evidence_facts(@sourceview_resolution.ResolvedInput) -> QuerySourceEvidenceFacts?
 
 pub fn source_acquisition_evidence_facts(@sourceview_resolution.SourceAcquisition) -> QuerySourceEvidenceFacts?
 
@@ -331,6 +329,12 @@ pub(all) enum QueryPlanningIssue {
   Cost(@physical_cost.CostIssue)
 }
 
+pub(all) struct QueryReceiptMaterial {
+  rows_cid : String
+  rows : Int32
+  bytes : Int32
+}
+
 type QueryRecordArtifacts
 
 pub(all) enum QueryRecordRole {
@@ -372,8 +376,6 @@ pub struct QuerySourceEvidenceFacts {
   data_classification : String
   source_view_contract_cid : String
 }
-
-type QueryTwoReceiptContract
 
 pub struct SourcePushdownAssessment {
   step : Int32

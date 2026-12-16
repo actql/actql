@@ -40,12 +40,7 @@ fn resident_native_source_setup(
   let candidate = @duckdb_query.duckdb_native_candidate(
     @connector.capability_registration_at(registry, 0).unwrap(),
     preparation,
-    [
-      {
-        work_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        milliseconds: Some(10L),
-      },
-    ],
+    [{ work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: Some(10L), }],
     { transfer_bytes: None, retained_bytes: None, money_units: None, },
     100,
   ).unwrap()
@@ -60,14 +55,9 @@ fn resident_native_source_setup(
     fail("native Source candidate not selected")
   }
   let (query_body, evidence_body) = query_evidence_test_bodies()
-  let dependencies = @planning.admit_query_evidence_contracts(
+  let contract = @planning.admit_query_evidence_contracts(
     query_body,
     evidence_body,
-    query_capture_limits(),
-  ).unwrap()
-  let contract = @planning.admit_query_two_receipt_contract(
-    dependencies,
-    query_two_receipt_test_body(),
     query_capture_limits(),
   ).unwrap()
   (
@@ -88,7 +78,7 @@ fn resident_native_source_evidence_catalog() -> @environment.SourceRequestContra
   let snapshot =
     #|[{"carrier_schema_contract_cid":"sha256:19f617653f557bcc5e2d851a889101df45e60326a4192a6fe5b109ccef4d0a1e","data_classification":"unknown","output_carrier":"relation","read_mode":"snapshot","source_contract_cid":"sha256:1f5ce9a50072a24f9cf0673d174f4f0639a216cc5537277e15299fef59db921f","source_data_policy_cid":"sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf","source_ref":"connector://crm/main/r#v","source_view_contract_cid":"sha256:1f5ce9a50072a24f9cf0673d174f4f0639a216cc5537277e15299fef59db921f"}]
   let capabilities =
-    #|[{"capability_contract_cids":["sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807"],"read_mode":"snapshot","source_contract_cid":"sha256:1f5ce9a50072a24f9cf0673d174f4f0639a216cc5537277e15299fef59db921f","source_ref":"connector://crm/main/r#v","source_view_contract_cid":"sha256:1f5ce9a50072a24f9cf0673d174f4f0639a216cc5537277e15299fef59db921f"}]
+    #|[{"capability_contract_cids":["sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3"],"read_mode":"snapshot","source_contract_cid":"sha256:1f5ce9a50072a24f9cf0673d174f4f0639a216cc5537277e15299fef59db921f","source_ref":"connector://crm/main/r#v","source_view_contract_cid":"sha256:1f5ce9a50072a24f9cf0673d174f4f0639a216cc5537277e15299fef59db921f"}]
   query_program_catalog_fixture(
     schema_snapshots=snapshot,
     connector_capabilities=capabilities,

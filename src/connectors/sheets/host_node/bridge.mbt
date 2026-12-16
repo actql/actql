@@ -91,8 +91,8 @@ fn columns_of(
 }
 
 ///|
-#export_name("sheetsGridRequestJson")
-pub fn sheets_grid_request_json(
+#export_name("sheetsGridRequest")
+pub fn sheets_grid_request(
   columns : String,
   sheet_id : Int32,
   start_row : Int32,
@@ -103,61 +103,16 @@ pub fn sheets_grid_request_json(
   max_nodes : Int32,
   max_depth : Int32,
   max_cells : Int32,
-) -> String {
+) -> Result[String, SheetsPageFailure] {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
   guard columns_of(columns, limits) is Some(columns) else {
-    return ({ "refused": issue_json(InvalidSchema) } : Json).stringify()
+    return Err(sheets_contract_failure(InvalidSchema))
   }
-  let result : Json = match
-    @catalog.read_request(
-      { sheet_id, start_row, end_row, start_column, end_column, },
-      columns,
-      limits,
-    ) {
-    Ok(body) => { "body": Json(body) }
-    Err(issue) => { "refused": issue_json(issue) }
-  }
-  result.stringify()
-}
-
-///|
-#export_name("sheetsGridPageJson")
-pub fn sheets_grid_page_json(
-  body : Bytes,
-  spreadsheet_id : String,
-  columns : String,
-  sheet_id : Int32,
-  start_row : Int32,
-  end_row : Int32,
-  start_column : Int32,
-  end_column : Int32,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_cells : Int32,
-) -> String {
-  let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
-  guard columns_of(columns, limits) is Some(columns) else {
-    return ({ "refused": issue_json(InvalidSchema) } : Json).stringify()
-  }
-  let result : Json = match
-    @catalog.project_grid(
-      body,
-      spreadsheet_id,
-      { sheet_id, start_row, end_row, start_column, end_column, },
-      columns,
-      limits,
-    ) {
-    Ok(page) =>
-      {
-        "page": {
-          "rows": Json::array(@catalog.page_rows(page)),
-          "excludedBlankRows": Json(@catalog.excluded_blank_rows(page)),
-        },
-      }
-    Err(issue) => { "refused": issue_json(issue) }
-  }
-  result.stringify()
+  @catalog.read_request(
+    { sheet_id, start_row, end_row, start_column, end_column, },
+    columns,
+    limits,
+  ).map_err(sheets_contract_failure)
 }
 
 ///|
@@ -301,11 +256,13 @@ pub fn sheets_update_request_json(
 }
 
 ///|
-#export_name("sheetsTargetJson")
-pub fn sheets_target_json(
-  body : Bytes,
+#export_name("sheetsTargetResponse")
+pub fn sheets_effect_target_response(
+  accepted : Bool,
+  status : () -> Double,
+  body : () -> Bytes,
   spreadsheet_id : String,
-  columns : String,
+  columns : () -> String,
   sheet_id : Int32,
   start_row : Int32,
   end_row : Int32,
@@ -316,22 +273,15 @@ pub fn sheets_target_json(
   max_nodes : Int32,
   max_depth : Int32,
   max_cells : Int32,
-) -> String {
-  let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
-  guard columns_of(columns, limits) is Some(columns) else {
-    return ({ "refused": issue_json(InvalidSchema) } : Json).stringify()
-  }
-  let result : Json = match
-    @catalog.check_target(
-      body,
-      spreadsheet_id,
-      { sheet_id, start_row, end_row, start_column, end_column, },
-      append_sheet_id,
-      columns,
-      limits,
-    ) {
-    Ok(_) => { "checked": true }
-    Err(issue) => { "refused": issue_json(issue) }
-  }
-  result.stringify()
+) -> Result[Unit, SheetsPageFailure] {
+  sheets_target_response(
+    accepted,
+    status,
+    body,
+    spreadsheet_id,
+    columns,
+    { sheet_id, start_row, end_row, start_column, end_column, },
+    append_sheet_id,
+    { max_bytes, max_nodes, max_depth, max_cells, },
+  )
 }

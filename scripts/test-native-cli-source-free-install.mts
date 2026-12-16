@@ -21,6 +21,7 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {admitInstalledLocalRuntime, installedLocalRuntimeEnvironment} from '../packages/native-cli/lib/local-runtime.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
+import {nativeFiniteRunPolicyFixture} from './fixtures/native-finite-run-policy.mjs';
 import {assertPublicQueryRows, dateLiteralOriginal, timestampLiteralOriginal,
   generateArrayOriginalCases, farmFingerprintOriginal, sha256Original, toJsonStringOriginal,
   jsonValueOriginals,
@@ -817,7 +818,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
   assert(Number.isSafeInteger(maxRows) && maxRows > 0 && maxRows <= 100000);
   assert.equal(typeof includeSqlResult, 'boolean');
   assert(Array.isArray(additionalResultNames));
-  const resultNames = ['answer0', ...(includeSqlResult ? ['answer'] : []), ...additionalResultNames];
+  const resultNames = ['answer0', ...(includeSqlResult ? ['main'] : []), ...additionalResultNames];
   assert(resultNames.every(name => /^[a-z][a-z0-9_]*$/u.test(name)));
   assert.equal(new Set(resultNames).size, resultNames.length);
   // These are the explicit finite acceptance fixtures, not a product limit.
@@ -833,27 +834,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
   if (maxArtifactRows === null) Reflect.deleteProperty(capacity, 'max_artifact_rows');
   environment.evidence_bundle_cid = cid(environment);
   const policy: unknown = JSON.parse(assets['result-policy']), policyCid = cid(policy);
-  const dependencies = [['retention_contract', 'local-result-retention'],
-    ['metadata_retention_policy', 'local-result-metadata'], ['clock_contract', 'local-clock']]
-    .map(([kind, name]) => {
-      const body = {name, version: 'actql-installed-local-policy/0.1'};
-      return {kind, cid: cid(body), wire: canonicalText(body)};
-    });
-  const retention = {version: 'actql-result-retention-policy/0.1',
-    retention_contract_cid: dependencies[0].cid, effective_data_policy_cid: policyCid,
-    available_until: '2099-01-01T00:00:00.000Z', delete_by: '2099-01-02T00:00:00.000Z',
-    extension_ceiling_at: '2099-01-02T00:00:00.000Z',
-    metadata_retention_policy_cid: dependencies[1].cid, metadata_delete_by: '2099-01-03T00:00:00.000Z',
-    clock_contract_cid: dependencies[2].cid};
-  const retainedPolicy = {...retention, effective_retention_policy_cid: cid(retention)};
-  // Select the existing finite profile from these same dependency originals.
-  // The Native Owner admits it and binds first acceptance; this DATA assembly
-  // does not issue a Run policy or reinterpret the absolute retention original.
-  const profile = {version: 'actql-local-run-policy-profile/0.1',
-    available_for_ms: 86400000, delete_after_ms: 172800000,
-    metadata_after_ms: 604800000, read_for_ms: 86400000,
-    effective_data_policy_cid: policyCid, retention_contract_cid: dependencies[0].cid,
-    metadata_retention_policy_cid: dependencies[1].cid, clock_contract_cid: dependencies[2].cid};
+  const {dependencies, retainedPolicy, profile} = nativeFiniteRunPolicyFixture(policyCid);
   const principal = 'numeric-operator', connection = 'cli';
   const permission = (entry_id: string, resource: string, operations: readonly string[]) => ({entry_id, outcome: 'allow',
     principal: {any_of: [principal]}, connection: {any_of: [connection]},
@@ -869,7 +850,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
       entries: [permission('numeric-result', 'result/answer0', ['read']),
         ...additionalResultNames.toSorted().map(name => permission(`numeric-result-${name}`, `result/${name}`, ['read'])),
         permission('numeric-run', 'run', ['cancel', 'publish', 'read', 'submit']),
-        ...(includeSqlResult ? [permission('numeric-sql-result', 'result/answer', ['read'])] : [])]},
+        ...(includeSqlResult ? [permission('numeric-sql-result', 'result/main', ['read'])] : [])]},
     'environment.json': environment,
     'run.json': {version: 'actql-config/0.1', native: {run: {
       namespace_id: 'numeric', store_name: 'results', store_authority_cid: storeCid,
@@ -1947,7 +1928,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       async () => {
         const project = join(root, 'relation-equality-capacity');
         const {configuration} = await prepareNativeNumericOperator({project, assets: numericAssets,
-          libraries: numericLibraries, runtimeWire, maxRows: 50000, maxArtifactRows: null, includeSqlResult: true});
+          libraries: numericLibraries, runtimeWire, maxRows: 50000, maxArtifactRows: null, additionalResultNames: ['answer']});
         const configuredCli: Cli = (args, cwd) => cli([...configuration, ...args], cwd);
         await configuredCli(['adopt', '--initialize-signing', '--json'], project);
         const file = 'relation-equality-capacity.json';
@@ -2008,7 +1989,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         binary, modelImage, environment,
         runtimeSha256: artifact.localRuntime!.sha256, assets: numericAssets, records,
         prepareProject: (project: string, additionalResultNames: readonly string[] = []) => prepareNativeNumericOperator({project, assets: numericAssets,
-          libraries: numericLibraries, runtimeWire, maxRows: 16, includeSqlResult: true, additionalResultNames}),
+          libraries: numericLibraries, runtimeWire, maxRows: 16, additionalResultNames: ['answer', ...additionalResultNames]}),
       };
       const standalone = await observeInstalledNativeModel({...installedModel, root: join(root, 'controlled-model'),
         referenceControl: requireModelTerminal});

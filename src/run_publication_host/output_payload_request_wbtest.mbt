@@ -43,7 +43,7 @@ test "portable payload intent requires original live EOF Result custody" {
   )
   assert_eq(
     @payload.publication_payload_request_codec(request),
-    "sha256:160f77d834848dcfe4249f6b204d915ce21275c78b7f7042edba8d0b4bd2156f",
+    "sha256:6eadfe22a64f7ef2f6bf0e761584796c20cce9f6821f6c405dfd8174d4e5567b",
   )
   let before = @payload.publication_payload_request_json(request).unwrap()
   let snapshot = parent.start_captured_snapshot(100000, 10000, 100).unwrap()

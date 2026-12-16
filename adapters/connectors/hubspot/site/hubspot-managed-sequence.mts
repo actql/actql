@@ -1,5 +1,4 @@
-import {checked} from '../../../host-common/runtime-result.mjs';
-import {projectHubSpotAccountIdentity, HUBSPOT_ACCOUNT_DETAILS_OPERATION} from './hubspot-account-read.mjs';
+import {HUBSPOT_ACCOUNT_DETAILS_OPERATION} from './hubspot-account-read.mjs';
 import {HUBSPOT_OBJECT_LIST_OPERATION, HUBSPOT_PROPERTIES_READ_OPERATION} from './hubspot-object-read.mjs';
 import type {readHubSpotObjects} from './hubspot-object-read.mjs';
 import type {HubSpotResponse} from './hubspot-account-read.mjs';
@@ -18,18 +17,17 @@ type ReadChild<Value> = Readonly<{operation: Operation; prepare():
 type Context = Readonly<{signal: AbortSignal; readChild<Value>(options: ReadChild<Value>): Promise<Value>;
   consumeObservation(): Promise<void>; consumePageWire(wire: string, count: number): Promise<void>}>;
 type RunResult = Readonly<{ok: true} | {ok: false; error: unknown}>;
-type Native = Pick<ObjectRead['moon'], 'hubspotRecheckAccountIdentityJson' | 'hubspotProjectObjectPage' |
-  'hubspotObjectPageRowsWire'> & Readonly<{
-  hubspotOpenManagedHttpRead(original: unknown, objectType: string, selected: readonly string[],
+type Native = Readonly<{
+  hubspotOpenManagedHttpRead(original: unknown, originalPortalId: string, objectType: string, selected: readonly string[],
     maxRequests: number, maxPages: number, maxRows: number, perPage: number, maxColumns: number,
-    maxBytes: number, maxNodes: number, maxDepth: number, maxProperties: number, maxNameUnits: number): unknown;
+    maxBytes: number, maxNodes: number, maxDepth: number, maxProperties: number, maxNameUnits: number,
+    maxCursorUnits: number, maxValueNodes: number, maxValueTextBytes: number,
+    maxRowsWireBytes: number, maxRowsWireNodes: number, maxRowsWireDepth: number): unknown;
   hubspotManagedHttpReadCurrent(read: unknown): void;
   hubspotManagedHttpCapacity(read: unknown, bytes: number, body: Uint8Array, path: string, received: string,
     responseCount: number): Readonly<{bodies: readonly number[]; geometry: readonly number[]}>;
-  hubspotManagedHttpPropertyCatalog(read: unknown, body: Uint8Array, original: unknown): unknown;
-  hubspotManagedHttpCheckRows(read: unknown, page: unknown): void;
-  hubspotManagedHttpPageResult(page: unknown, wire: string): unknown;
-  hubspotRequireHttpReadStatus(accepted: boolean, status: () => number | undefined, code: string): void;
+  hubspotProjectManagedHttpResponse(read: unknown, operation: Operation, pageRows: number,
+    accepted: boolean, status: () => number | undefined, body: () => Uint8Array): unknown;
   hubspotRunManagedHttpRead(read: unknown,
     receive: (operation: Operation, metadata: boolean, index: number, pageRows: number, request: Request) => Promise<unknown>,
     consumeMetadata: () => Promise<void>, consumeRows: (wire: string, count: number) => Promise<void>,
@@ -43,10 +41,8 @@ type Options = Pick<ObjectRead, 'originalPortalId' | 'originalCatalog' | 'object
 type Sequence = Readonly<{responseCapacity(bytes: number, body: Uint8Array, path: string, receivedBytes: bigint,
   responseCount: number): unknown; read(context: Context): Promise<void>; retire(): boolean}>;
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
-const names = ['hubspotRecheckAccountIdentityJson', 'hubspotProjectObjectPage', 'hubspotObjectPageRowsWire',
-  'hubspotOpenManagedHttpRead', 'hubspotManagedHttpReadCurrent', 'hubspotManagedHttpCapacity',
-  'hubspotManagedHttpPropertyCatalog', 'hubspotManagedHttpCheckRows', 'hubspotManagedHttpPageResult',
-  'hubspotRequireHttpReadStatus', 'hubspotRunManagedHttpRead', 'hubspotRetireManagedHttpRead'] as const;
+const names = ['hubspotOpenManagedHttpRead', 'hubspotManagedHttpReadCurrent', 'hubspotManagedHttpCapacity',
+  'hubspotProjectManagedHttpResponse', 'hubspotRunManagedHttpRead', 'hubspotRetireManagedHttpRead'] as const;
 
 export function prepareHubSpotManagedSequence({moon, originalPortalId, originalCatalog,
   objectType, properties, limits, authorizeMetadata, responseCapacity}: Options) {
@@ -56,28 +52,15 @@ export function prepareHubSpotManagedSequence({moon, originalPortalId, originalC
       !Array.isArray(properties) || properties.some(name => typeof name !== 'string')) fail('InvalidHubSpotManagedSequence');
   const provider = Object.freeze(Object.fromEntries(names.map(name => [name, moon[name]]))) as Native;
   const selected = Object.freeze(properties.slice());
-  const read = provider.hubspotOpenManagedHttpRead(originalCatalog, objectType, selected,
+  const read = provider.hubspotOpenManagedHttpRead(originalCatalog, originalPortalId, objectType, selected,
     limits.maxRequests, limits.maxPages, limits.maxRows, limits.perPage, limits.maxColumns,
-    limits.maxResponseBytes, limits.maxNodes, limits.maxDepth, limits.maxProperties, limits.maxNameUnits);
+    limits.maxResponseBytes, limits.maxNodes, limits.maxDepth, limits.maxProperties, limits.maxNameUnits,
+    limits.maxCursorUnits, limits.maxValueNodes, limits.maxValueTextBytes,
+    limits.maxRowsWireBytes, limits.maxRowsWireNodes, limits.maxRowsWireDepth);
   const current = () => provider.hubspotManagedHttpReadCurrent(read);
   const requireReceiver = (receiver: unknown) => {
     if (receiver !== sequence) fail('ForeignHubSpotManagedSequence');
   };
-  const projectors = Object.freeze({
-    [HUBSPOT_ACCOUNT_DETAILS_OPERATION]: (body: Uint8Array) =>
-      projectHubSpotAccountIdentity({moon: provider, body, originalPortalId, limits}),
-    [HUBSPOT_PROPERTIES_READ_OPERATION]: (body: Uint8Array) =>
-      checked(provider.hubspotManagedHttpPropertyCatalog(read, body, originalCatalog)),
-    [HUBSPOT_OBJECT_LIST_OPERATION]: (body: Uint8Array, pageRows: number) => {
-      const original = checked(provider.hubspotProjectObjectPage(body, originalCatalog, selected,
-        limits.maxResponseBytes, limits.maxNodes, limits.maxDepth, pageRows, limits.maxColumns,
-        limits.maxCursorUnits, limits.maxValueNodes, limits.maxValueTextBytes));
-      const wire = checked(provider.hubspotObjectPageRowsWire(original, limits.maxRowsWireBytes,
-        limits.maxRowsWireNodes, limits.maxRowsWireDepth)) as string;
-      provider.hubspotManagedHttpCheckRows(read, original);
-      return provider.hubspotManagedHttpPageResult(original, wire);
-    },
-  });
   const sequence: Sequence = Object.freeze({
     responseCapacity(bytes, body, path, receivedBytes, responseCount) {
       requireReceiver(this);
@@ -95,9 +78,8 @@ export function prepareHubSpotManagedSequence({moon, originalPortalId, originalC
           return context.readChild({operation, prepare() {
             current();
             return Object.freeze({original: Object.freeze({}), ...supplied, request, project(response) {
-              current();
-              provider.hubspotRequireHttpReadStatus(response.accepted, () => response.statusCode, 'HubSpotReadRejected');
-              return projectors[operation](response.body, pageRows);
+              return provider.hubspotProjectManagedHttpResponse(read, operation, pageRows,
+                response.accepted, () => response.statusCode, () => response.body);
             }});
           }});
         },

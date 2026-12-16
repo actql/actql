@@ -3342,8 +3342,7 @@ test('captured Content inventory restores every original holding before enabling
   await createPrivateEvidenceKey(stateDirectory);
   evidenceKey = await loadPrivateEvidenceKey(stateDirectory);
   const openEvidence = () => openContinuationEvidence({stateDirectory,
-    ...evidenceKey, contractControl: core.publicationControl,
-    preparation: () => ({status: 'waiting_checkpoint'}), isTerminalRunOutcome: () => false});
+    ...evidenceKey, contractControl: core.publicationControl});
   evidence = openEvidence();
   const originalRunId = JSON.parse(plan.runDefinition.wire).run_id;
   const savedInputWire = canonical({version: 'actql-installed-model-input/0.1', capturedContent: original,
@@ -3606,13 +3605,12 @@ test('retained original file metadata restores its checked locator after Source 
   const runId = control.runDefinitionRunId(admitted.runDefinition);
   await createPrivateEvidenceKey(scratch.path);
   const key = await loadPrivateEvidenceKey(scratch.path);
-  // The continuation's real encrypted Store is reopened below. The journal
-  // fixture keeps this isolated Run nonterminal; this is not public restart.
+  // Reopen the encrypted Store in the same process with the original Run still active.
   const openEvidence = () => openContinuationEvidence({stateDirectory: scratch.path,
-    ...key, contractControl: control, preparation: () => ({status: 'waiting_checkpoint'}),
-    isTerminalRunOutcome: () => false});
+    ...key, contractControl: control});
   let evidence = openEvidence();
   t.after(() => evidence.close());
+  let retirementRequests = 0;
   const checkpoints = {
     async retainComputationSource(id, definition, wire) {
       assert.equal(id, runId);
@@ -3626,7 +3624,10 @@ test('retained original file metadata restores its checked locator after Source 
       return {references, read: (index, maxBytes) =>
         held.bytes('source_capture', references[index], {maxBytes})};
     },
-    async retireComputationSources() { await evidence.settle(); },
+    async retireComputationSources(id) {
+      assert.equal(id, runId);
+      retirementRequests++;
+    },
   };
   const sourceFor = value => ({adapter: value.adapter, preparedSource: value.preparedSource,
     occurrence: value.preparedSource.occurrence});
@@ -3667,6 +3668,7 @@ test('retained original file metadata restores its checked locator after Source 
   await original.close();
   assert.throws(() => checked(moon.clientProgramExportSourceOriginalRead(oldRead)), {code: 'MoonBitHostFailure'});
   await first.close();
+  assert.equal(retirementRequests, 1);
   await evidence.close();
   evidence = openEvidence();
   let gets = 0;
@@ -3771,6 +3773,7 @@ test('retained original file metadata restores its checked locator after Source 
   assert.deepEqual(moon.clientProgramSourceCaptureUsage(receivingOwner), [0n, 0n, 0n]);
   await restored.close();
   await second.close();
+  assert.equal(retirementRequests, 2);
   await evidence.close();
   scratch.passed();
 });

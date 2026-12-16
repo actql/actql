@@ -23,6 +23,7 @@ type ContentPage = Parameters<typeof readGcsKeyedContent>[0];
 type Provider = Parameters<typeof prepareGcsCollectionTarget>[0] & Parameters<typeof gcsUploadCatalogDeclaration>[0] &
   ObjectPage['moon'] & GcsFileListingDriver & NonNullable<GcsFileListingInput['moon']> & NonNullable<ContentPage['moon']>;
 type Moon = Readonly<{
+  clientProgramGcsListingReportCapacity(maxItems: number, maxPageBytes: number, maxListingBytes: number): object | undefined;
   clientProgramGcsSourceFactsConstructionCapacity(viewCount: number, scopeCid: string, versionCid: string,
     listingSchemaCid: string, contentSchemaCid: string, limits: bigint[]): unknown;
   clientProgramGcsUploadCatalogConstructionCapacity(wire: string, connectorUnits: number,
@@ -139,6 +140,7 @@ export async function loadInstalledGcsSource(profile: unknown, {root, principalI
       typeof construction.openRowSite !== 'function' || typeof construction.createRowSource !== 'function' ||
       typeof construction.configurationReader?.readJson !== 'function') fail('GcsSourceConstructionUnavailable');
   const installed = checkInstalledGcsSourceProfile(profile);
+  const {limits} = installed;
   if (installation?.providerBundle !== undefined && providerMoon === undefined) {
     fail('GcsCollectionProviderUnavailable');
   }
@@ -247,8 +249,10 @@ export async function loadInstalledGcsSource(profile: unknown, {root, principalI
       Object.entries(resourceBase).every(([key, item]) => value[key] === item) &&
       /^sha256:[0-9a-f]{64}$/u.test(value.identity_cid as string);
   };
-  const {limits} = installed;
   {
+    const listingReportCapacity = moon.clientProgramGcsListingReportCapacity(
+      limits.maxListingItems, limits.maxPageBytes, limits.maxListingBytes);
+    if (listingReportCapacity === undefined) fail('InstalledListingSourceUnavailable');
     const referenceIssuer = moon.clientProgramResourceReferenceIssuer(resourceValid, current);
     // The escaped reference keeps this actual Site (and its original journal,
     // context, credential generation and selected runtime) until its last
@@ -274,7 +278,7 @@ export async function loadInstalledGcsSource(profile: unknown, {root, principalI
       }),
       readOperation: {files: GCS_FILE_LIST_OPERATION, contents: 'gcs:file:read',
         ...(providerMoon === undefined ? {} : {objects: GCS_FILE_LIST_OPERATION})},
-      referenceIssuer, bindingCid,
+      referenceIssuer, bindingCid, listingReportCapacity,
       limits: {maxPages: limits.maxPages, maxPageBytes: limits.maxPageBytes,
         maxPageRows: limits.maxPageItems, maxCaptureRows: limits.maxListingItems},
       readPages: async options => {

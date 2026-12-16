@@ -206,7 +206,7 @@ pub fn[I] check_native_client_submitted_request_input(
       intent,
       environment,
       publication,
-      public_primary=false,
+      public_primary=true,
     ) {
     Ok(limits) => limits
     Err(InvalidInput) => return Err(InvalidSubmittedInput)

@@ -6,6 +6,7 @@ import {parse} from 'acorn';
 import type {AnyNode} from 'acorn';
 import * as core from '../host-common/ledger-usage.mjs';
 import {runInstalledStrategy, StrategyHostError} from '../host-common/strategy.mjs';
+import {loadStrategyPreflightRuntime} from '../host-common/fixtures/strategy-preflight-runtime.fixture.mjs';
 
 type AstValue = {start: number; end: number};
 function originalFunction<Callable extends (...args: never[]) => unknown>(
@@ -101,6 +102,7 @@ test('actual acquired-Effect and dispatch diagnostics preserve the complete same
 });
 
 test('actual preflight cleanup retains every current counter while preserving spent history', async () => {
+  const rejectStrategyPreflight = await loadStrategyPreflightRuntime();
   type Options = Parameters<typeof runInstalledStrategy>[0];
   type PreflightOwner = Parameters<NonNullable<NonNullable<Options['cleanup']>['retainPreflightCleanup']>>[0];
   for (const index of [2, 3, 4, 5, 7, 8, 9, 10, 11]) {
@@ -111,6 +113,7 @@ test('actual preflight cleanup retains every current counter while preserving sp
     let stops = 0, outputs = 0;
     let owner: PreflightOwner | undefined;
     const options: Options = {setup, runtime: {contributions: [], core: {
+      rejectStrategyPreflight,
       siteControl: undefined, count: noCompute, next: noCompute, taskCapacity: noCompute,
       completed: noCompute, finished: noCompute, explain: noCompute, output: noCompute,
       stop(actual) {assert.strictEqual(actual, setup); stops++;},

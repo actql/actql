@@ -22,6 +22,8 @@ pub fn client_create_node_journal_database(String, Bool, Bool) -> SqliteDatabase
 
 pub fn client_initialize_node_sqlite_catalog(SqliteDatabase, String) -> Bool
 
+pub fn client_inspect_sqlite_journal_directory(SqliteJournalDirectoryValue, () -> SqliteJournalDirectoryValue) -> SqliteJournalDirectoryNames
+
 pub fn client_is_node_store_owner_artifact(String) -> Bool
 
 pub fn client_match_node_sqlite_catalog(SqliteDatabase, String) -> Bool
@@ -49,6 +51,10 @@ pub fn client_prepare_node_sqlite_store_writes(SqliteDatabase, SqlitePointBindin
 pub fn client_read_node_sqlite_singleton(SqliteDatabase, String, String, Int64, (Int64, Int64) -> Bool, () -> Bytes) -> Bytes
 
 pub fn client_read_sqlite_publication_recovery(SqlitePublicationRecoveryRead) -> Int32
+
+pub fn client_retain_sqlite_inspection_file_close(Int32, SqliteInspectionFileClose) -> () -> Unit
+
+pub fn client_throw_sqlite_initialization_failure(SqliteDatabase, SqliteInitializationValue, String) -> Unit
 
 // Errors
 
@@ -78,6 +84,18 @@ pub type SqliteError
 
 #external
 pub type SqliteExactGuards
+
+#external
+pub type SqliteInitializationValue
+
+#external
+pub type SqliteInspectionFileClose
+
+#external
+pub type SqliteJournalDirectoryNames
+
+#external
+pub type SqliteJournalDirectoryValue
 
 pub struct SqliteLinkedPageRow {
   key : String

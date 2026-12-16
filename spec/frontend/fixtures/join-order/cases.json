@@ -28,7 +28,7 @@
           }
         }
       ],
-      "sourceReadCount": 2
+      "sourceReadCount": 1
     },
     {
       "name": "select-alias-collision",
@@ -463,7 +463,7 @@
           }
         }
       ],
-      "sourceReadCount": 2
+      "sourceReadCount": 1
     },
     {
       "name": "pipe-select-alias",

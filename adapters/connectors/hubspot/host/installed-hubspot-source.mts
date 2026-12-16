@@ -30,6 +30,8 @@ type Metadata = Readonly<{version: string; connectorId: string; portalId: string
   accountBody: string; objects: readonly MetadataObject[]}>;
 type Managed = Parameters<typeof prepareHubSpotManagedSequence>[0];
 type Provider = Managed['moon'] & Readonly<{
+  hubspotRequireInstalledAccountIdentity(body: Uint8Array, portalId: string, maxBytes: number,
+    maxNodes: number, maxDepth: number): unknown;
   hubspotProjectProperties(bytes: Uint8Array, objectType: string, maxBytes: number, maxNodes: number,
     maxDepth: number, maxProperties: number, maxNameUnits: number): unknown;
   hubspotPropertyCatalogNames(catalog: unknown): readonly string[];
@@ -252,12 +254,8 @@ async function prepareHubSpotMaterials<Value>(profile: unknown, {moon, providerM
       installed.portalId.length, limits.maxResponseBytes, limits.maxNodes, limits.maxDepth),
     project() {
       const account = decodeMetadataBody(metadata.accountBody, limits.maxResponseBytes);
-      const identity = JSON.parse(provider.hubspotRecheckAccountIdentityJson(account, installed.portalId,
-        limits.maxResponseBytes, limits.maxNodes, limits.maxDepth));
-      if (identity.refused !== undefined || identity.account?.portalId !== installed.portalId) {
-        fail('InvalidInstalledHubSpotAccount');
-      }
-      return Object.freeze({account, identity});
+      return provider.hubspotRequireInstalledAccountIdentity(account, installed.portalId,
+        limits.maxResponseBytes, limits.maxNodes, limits.maxDepth);
     },
   }));
   const catalogs = new Map<string, unknown>(), views: View[] = [];

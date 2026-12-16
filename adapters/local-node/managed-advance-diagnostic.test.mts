@@ -1,6 +1,5 @@
 import {createClientDispatchCleanup} from '../host-node/client-dispatch-cleanup.mjs';
 import {beginManagedFailureProgress, settleFailedManagedOperations} from '../host-common/managed-failure.mjs';
-import {runInstalledStrategy, StrategyHostError} from '../host-common/strategy.mjs';
 import {runtimeFailure} from '../host-common/compiler-binding.generated.mjs';
 import {dispatchFailureSnapshot as snapshot, publicBudgetFailureMessage as publicBudgetMessage, retainedBudgetFailureMessage as retainedBudgetMessage} from '../host-node/client-dispatch-diagnostic.mjs';
 import assert from 'node:assert/strict';
@@ -43,43 +42,6 @@ test('pending cleanup diagnostics retain only closed inert owner and phase DATA'
   assert.equal(snapshot({cleanupDiagnostic: {...data, phase: 'arbitrary_private_state'}})!.cleanupDiagnostic, undefined);
   assert.equal(snapshot({cleanupDiagnostic: {...data, owner: 'foreign_owner'}})!.cleanupDiagnostic, undefined);
   assert.equal(snapshot({cleanupDiagnostic: {...data, get continuation() {return assert.fail('no getter');}}})!.cleanupDiagnostic, undefined);
-});
-
-test('the existing Site failure wrapper preserves original resource DATA without traversing causes', async () => {
-  const diagnostic = Object.freeze({code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'resource', task: 44, dimension: 'retained_bytes'});
-  const original = Object.assign(new Error('original'), {primaryDiagnostic: diagnostic});
-  const cleanupFailure = new Error('original stop refusal');
-  const noCall = () => assert.fail('preflight refusal must not start compute');
-  async function wrap(primary: Error) {
-    const setup = {};
-    let stops = 0;
-    const core = {
-      siteControl: undefined,
-      count: noCall, next: noCall, taskCapacity: noCall, completed: noCall, finished: noCall,
-      closeOutputs: noCall, output: noCall, usage: noCall, explain: noCall,
-      stop(actual: object) {
-        assert.strictEqual(actual, setup);
-        stops++;
-        throw cleanupFailure;
-      },
-    };
-    try {
-      await runInstalledStrategy({setup, runtime: {core, contributions: []},
-        publication: {beforeCompute() {throw primary;}}});
-    } catch (error) {
-      assert(error instanceof StrategyHostError);
-      assert.equal(stops, 1);
-      assert.strictEqual(error.cause, primary);
-      return error;
-    }
-    assert.fail('preflight must preserve the failure while stopping');
-  }
-  const middle = await wrap(original);
-  const outer = await wrap(middle);
-  assert.strictEqual(outer.primaryFailure, middle);
-  assert.strictEqual(outer.primaryDiagnostic, diagnostic);
-  assert.deepEqual(outer.cleanupErrors, [cleanupFailure, cleanupFailure]);
-  assert.deepEqual(snapshot(outer)!.primaryDiagnostic, diagnostic);
 });
 
 test('managed advance keeps the exact checked result receiver primary and cleanup while adding closed DATA', () => {

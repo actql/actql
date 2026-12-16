@@ -20,13 +20,12 @@ pub fn issued_native_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   output_rows : Int32,
   verify : (@duckdb_query.DuckDBNativeAttempt) -> Bool,
 ) -> IssuedNativeFixture {
   issued_native_create_impl(
     environment_json, environment_cid, registry_json, values_json, fragment_json,
-    query_json, evidence_json, two_receipt_json, output_rows, verify,
+    query_json, evidence_json, output_rows, verify,
   )
 }
 
@@ -39,7 +38,6 @@ fn issued_native_create_impl(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  two_receipt_json : String,
   output_rows : Int32,
   verify : (@duckdb_query.DuckDBNativeAttempt) -> Bool,
   checked_override~ : @program_check.CheckedProgram? = None,
@@ -70,12 +68,7 @@ fn issued_native_create_impl(
     let candidate = @duckdb_query.duckdb_native_candidate(
       @connector.capability_registration_at(registry, 0).unwrap(),
       preparation,
-      [
-        {
-          work_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-          milliseconds: Some(10L),
-        },
-      ],
+      [{ work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: Some(10L), }],
       { transfer_bytes: None, retained_bytes: None, money_units: None, },
       100,
     ).unwrap()
@@ -89,14 +82,9 @@ fn issued_native_create_impl(
       is Proposed(choice) else {
       abort("native fixture choice")
     }
-    let dependencies = @planning.admit_query_evidence_contracts(
+    let contract = @planning.admit_query_evidence_contracts(
       fixture_contract(query_json),
       fixture_contract(evidence_json),
-      { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
-    ).unwrap()
-    let contract = @planning.admit_query_two_receipt_contract(
-      dependencies,
-      fixture_contract(two_receipt_json),
       { max_bytes: 100000, max_nodes: 10000, max_depth: 100, },
     ).unwrap()
     let host = @acquisition_host.start_native_host(
@@ -134,7 +122,6 @@ fn issued_native_create_impl(
           metadata_work: 10000,
           measurement: issued_native_measure_limits(),
           completion: {
-            demand: issued_native_measure_limits(),
             receipts: {
               max_columns: 10,
               max_order_work: 10000,
@@ -332,7 +319,6 @@ pub fn issued_native_attempt(
 pub fn issued_native_sql(value : IssuedNativeFixture, kind : Int32) -> String {
   match kind {
     0 => @duckdb.native_scan_metadata_sql(value.scan)
-    1 => @duckdb.native_scan_sql(value.scan)
     _ => @duckdb.native_query_sql(@duckdb.native_scan_query(value.scan))
   }
 }
@@ -376,17 +362,8 @@ pub fn issued_native_metadata(
 
 ///|
 #export_name("issuedNativeBegin")
-pub fn issued_native_begin(
-  value : IssuedNativeFixture,
-  native : Bool,
-  names : String,
-) -> Bool {
-  let role : @duckdb.NativeReceiptRole = if native {
-    NativeResult
-  } else {
-    ValidationScan
-  }
-  @acquisition_host.begin_native_host_receipt(value.host, role, fields(names))
+pub fn issued_native_begin(value : IssuedNativeFixture, names : String) -> Bool {
+  @acquisition_host.begin_native_host_receipt(value.host, fields(names))
   is Ok(_)
 }
 
@@ -414,7 +391,6 @@ pub fn issued_native_complete(
   artifact_bytes : Int32,
 ) -> Bool {
   guard @acquisition_host.complete_native_host(value.host, {
-      demand: issued_native_measure_limits(),
       receipts: {
         max_columns: 10,
         max_order_work: 10000,

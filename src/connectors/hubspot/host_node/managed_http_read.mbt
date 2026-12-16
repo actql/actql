@@ -1,6 +1,10 @@
 ///|
 pub struct HubSpotManagedHttpRead {
   budget : @http.HttpReadBudget
+  original : @catalog.PropertyCatalog
+  original_portal_id : String
+  page_limits : @catalog.ObjectPageLimits
+  wire_limits : (Int32, Int32, Int32)
   selected : FixedArray[String]
   object_type : String
   object_segment : String
@@ -21,6 +25,7 @@ pub struct HubSpotManagedHttpRead {
 #export_name("hubspotOpenManagedHttpRead")
 pub fn hubspot_open_managed_http_read(
   original : @catalog.PropertyCatalog,
+  original_portal_id : String,
   object_type : String,
   selected : FixedArray[String],
   max_requests : Int32,
@@ -33,6 +38,12 @@ pub fn hubspot_open_managed_http_read(
   max_depth : Int32,
   max_properties : Int32,
   max_name_units : Int32,
+  max_cursor_units : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  row_wire_bytes : Int32,
+  row_wire_nodes : Int32,
+  row_wire_depth : Int32,
 ) -> HubSpotManagedHttpRead {
   if selected.length() > max_columns ||
     object_type == "" ||
@@ -59,6 +70,19 @@ pub fn hubspot_open_managed_http_read(
     budget: @http.HttpReadBudget::new(
       max_requests, max_pages, max_rows, per_page,
     ),
+    original,
+    original_portal_id,
+    page_limits: {
+      max_bytes,
+      max_nodes,
+      max_depth,
+      max_rows,
+      max_columns,
+      max_cursor_units,
+      max_value_nodes,
+      max_value_text_bytes,
+    },
+    wire_limits: (row_wire_bytes, row_wire_nodes, row_wire_depth),
     selected,
     object_type,
     object_segment: hubspot_path_segment(object_type),
@@ -141,11 +165,9 @@ pub fn hubspot_managed_http_capacity(
 }
 
 ///|
-#export_name("hubspotManagedHttpPropertyCatalog")
-pub fn hubspot_managed_http_property_catalog(
+fn hubspot_managed_http_property_catalog(
   read : HubSpotManagedHttpRead,
   body : Bytes,
-  original : @catalog.PropertyCatalog,
 ) -> Result[Unit, @catalog.PropertyIssue] {
   let observed = match read.property_source {
     Some(source) if read.budget.request_count() == 2 =>
@@ -156,7 +178,7 @@ pub fn hubspot_managed_http_property_catalog(
   match observed {
     Ok(current) =>
       @catalog.recheck_property_catalog(
-        original,
+        read.original,
         current,
         read.metadata_limits.max_properties,
       )
@@ -165,8 +187,7 @@ pub fn hubspot_managed_http_property_catalog(
 }
 
 ///|
-#export_name("hubspotManagedHttpCheckRows")
-pub fn hubspot_managed_http_check_rows(
+fn hubspot_managed_http_check_rows(
   read : HubSpotManagedHttpRead,
   page : @catalog.ObjectPage,
 ) -> Unit {
@@ -212,12 +233,79 @@ extern "js" fn hubspot_http_page_wire(value : JsHubSpotHttpValue) -> String =
   #|value => value.wire
 
 ///|
-#export_name("hubspotManagedHttpPageResult")
-pub fn hubspot_managed_http_page_result(
-  page : @catalog.ObjectPage,
-  wire : String,
+extern "js" fn throw_hubspot_property_projection(
+  issue : @catalog.PropertyIssue,
+) -> Unit =
+  #|cause => { throw Object.assign(new Error("MoonBitHostFailure", {cause}), {code: "MoonBitHostFailure"}); }
+
+///|
+extern "js" fn throw_hubspot_page_projection(
+  issue : @catalog.ObjectPageIssue,
+) -> Unit =
+  #|cause => { throw Object.assign(new Error("MoonBitHostFailure", {cause}), {code: "MoonBitHostFailure"}); }
+
+///|
+#export_name("hubspotProjectManagedHttpResponse")
+pub fn hubspot_project_managed_http_response(
+  read : HubSpotManagedHttpRead,
+  operation : String,
+  page_rows : Int32,
+  accepted : Bool,
+  status : () -> Double,
+  body : () -> Bytes,
 ) -> JsHubSpotHttpValue {
-  hubspot_http_page(page, wire)
+  hubspot_managed_http_read_current(read)
+  hubspot_require_http_read_status(accepted, status, "HubSpotReadRejected")
+  let bytes = body()
+  match operation {
+    "hubspot:account:details" =>
+      hubspot_project_bound_account_identity(
+        bytes,
+        read.original_portal_id,
+        read.metadata_limits.max_bytes,
+        read.metadata_limits.max_nodes,
+        read.metadata_limits.max_depth,
+      )
+    "hubspot:properties:read" =>
+      match hubspot_managed_http_property_catalog(read, bytes) {
+        Ok(_) => hubspot_http_undefined()
+        Err(issue) => {
+          throw_hubspot_property_projection(issue)
+          panic()
+        }
+      }
+    "hubspot:objects:list" => {
+      let selected = Array::from_fixed_array(read.selected)
+      let page = match
+        @catalog.project_object_page(bytes, read.original, selected, {
+          ..read.page_limits,
+          max_rows: page_rows,
+        }) {
+        Ok(page) => page
+        Err(issue) => {
+          throw_hubspot_page_projection(issue)
+          panic()
+        }
+      }
+      let (wire_bytes, wire_nodes, wire_depth) = read.wire_limits
+      let wire = match
+        @catalog.encode_object_page_rows(
+          page, wire_bytes, wire_nodes, wire_depth,
+        ) {
+        Ok(wire) => wire
+        Err(issue) => {
+          throw_hubspot_page_projection(issue)
+          panic()
+        }
+      }
+      hubspot_managed_http_check_rows(read, page)
+      hubspot_http_page(page, wire)
+    }
+    _ => {
+      throw_hubspot_http_error("InvalidHubSpotManagedSequence")
+      panic()
+    }
+  }
 }
 
 ///|

@@ -16,6 +16,7 @@ struct NativeLocalAdoptionSession {
   saved_account : NativeLocalSavedAccountOriginal?
   configuration : @authorization.AdmittedAccountConfiguration
   settings : NativeLocalConfigurationSelection
+  resident_source : NativeLocalRuntimeSourceOriginal?
   existing_only : Bool
   // Shared across aliases: only the actual exclusive creation may consume it.
   initial_signing_eligible : Ref[Bool]

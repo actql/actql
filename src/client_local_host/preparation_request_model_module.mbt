@@ -314,7 +314,6 @@ fn[I] request_native_model_protocol_construction_bytes(
   prepared : @publication_host.PreparedClientProgram,
   query : String,
   evidence : String,
-  receipts : String,
 ) -> Int64 raise ClientRequestProgramPlanIssue {
   guard owner.program_capacity is Some(capacity) else {
     raise Preparation(ForeignOriginal)
@@ -330,19 +329,11 @@ fn[I] request_native_model_protocol_construction_bytes(
   let r = quoted_r - request_model_material_preflight_control_bytes
   let e = quoted_e - request_model_material_preflight_control_bytes
   let bytes = request_model_material_body_bytes(
-    3,
-    index => {
-      if index == 0 {
-        query
-      } else if index == 1 {
-        evidence
-      } else {
-        receipts
-      }
-    },
+    2,
+    index => if index == 0 { query } else { evidence },
     source_geometry=true,
   )
-  // Source owns no physical child, and all three cursors have returned here.
+  // Both contract cursors have returned; the Source owns no physical child.
   let returned = @resources.reconcile_working_preparation_phase(
     capacity, input, r, e,
   )
@@ -674,7 +665,6 @@ pub fn[I] prepare_request_model_capture_module(
   native_source_ref~ : String? = None,
   native_database_schema~ : String? = None,
   native_table~ : String? = None,
-  native_receipt_body~ : String? = None,
   require_keyed_row~ : Bool = false,
   component_factory~ : ((
     @execution.ExecutionCapacity,
@@ -706,18 +696,10 @@ pub fn[I] prepare_request_model_capture_module(
         !declarations.is_empty() ||
         providers is Some(_) ||
         native_database_schema is None ||
-        native_table is None ||
-        native_receipt_body is None
+        native_table is None
       )
     ) ||
-    (
-      !native &&
-      (
-        native_database_schema is Some(_) ||
-        native_table is Some(_) ||
-        native_receipt_body is Some(_)
-      )
-    ) {
+    (!native && (native_database_schema is Some(_) || native_table is Some(_))) {
     raise Installed(Unsupported)
   }
   if (count != 1 && count != 2) ||
@@ -784,12 +766,7 @@ pub fn[I] prepare_request_model_capture_module(
         0L
       } else if native {
         request_native_model_protocol_construction_bytes(
-          owner,
-          input,
-          prepared,
-          query_contract_body,
-          evidence_contract_body,
-          native_receipt_body.unwrap(),
+          owner, input, prepared, query_contract_body, evidence_contract_body,
         ) catch {
           issue => return Err(issue)
         }
@@ -1030,7 +1007,6 @@ pub fn[I] prepare_request_model_capture_module(
               native_table.unwrap(),
               query_contract_body,
               evidence_contract_body,
-              native_receipt_body.unwrap(),
             ) {
             Err(_) => return Err(Installed(Unsupported))
             Ok(value) => value

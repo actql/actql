@@ -30,7 +30,6 @@ test "native measurement retains exact selected origin and historical capture af
   let measure = fn(attempt : @duckdb_query.DuckDBNativeAttempt) {
     @duckdb_query.measure_duckdb_native_attempt(
       attempt,
-      native_demand_physical(),
       native_attempt_wire(),
       5,
       47,
@@ -47,8 +46,8 @@ test "native measurement retains exact selected origin and historical capture af
   )
   assert_false(@duckdb_query.duckdb_native_measurement_matches(other, original))
   assert_eq(
-    @duckdb_query.duckdb_native_measured_receipt(measured, @duckdb.NativeResult),
-    @duckdb_query.duckdb_native_measured_receipt(other, @duckdb.NativeResult),
+    @duckdb_query.duckdb_native_measured_receipt(measured),
+    @duckdb_query.duckdb_native_measured_receipt(other),
   )
   f.transport.push(original)
   let records = @duckdb_query.issue_duckdb_native_records(
@@ -69,10 +68,7 @@ test "native measurement retains exact selected origin and historical capture af
   let usage = @duckdb_query.duckdb_native_observation_measurement_usage(
     observation,
   )
-  let receipt = @duckdb_query.duckdb_native_measured_receipt(
-    measured,
-    @duckdb.NativeResult,
-  )
+  let receipt = @duckdb_query.duckdb_native_measured_receipt(measured)
   @duckdb_query.abort_duckdb_native_attempt(original)
   @duckdb_query.verify_duckdb_native_observation(
     f.issuer,
@@ -107,25 +103,27 @@ test "native measurement retains exact selected origin and historical capture af
     @duckdb_query.duckdb_native_observation_measurement_usage(observation),
     usage,
   )
-  assert_eq(
-    @duckdb_query.duckdb_native_measured_receipt(measured, @duckdb.NativeResult),
-    receipt,
-  )
+  assert_eq(@duckdb_query.duckdb_native_measured_receipt(measured), receipt)
   @duckdb_query.abort_duckdb_native_attempt(sibling)
 }
 
 ///|
-fn native_issuer_fixture() -> NativeIssuerFixture raise {
-  let (registry, requirement, prepared) = native_candidate_fixture()
+fn native_issuer_fixture(
+  ceiling~ : Int32 = 100,
+  filter~ : String = "id > $minimum",
+  supplied~ : String = "{\"minimum\":1}",
+  catalog~ : @environment.SourceRequestContracts? = None,
+) -> NativeIssuerFixture raise {
+  let (registry, requirement, prepared) = native_candidate_fixture(
+    ceiling~,
+    filter~,
+    supplied~,
+    catalog~,
+  )
   let candidate = @duckdb_query.duckdb_native_candidate(
     @connector.capability_registration_at(registry, 0).unwrap(),
     prepared,
-    [
-      {
-        work_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        milliseconds: Some(10L),
-      },
-    ],
+    [{ work_slots: [0, 1, 2, 3, 4, 5, 6], milliseconds: Some(10L), }],
     { transfer_bytes: None, retained_bytes: None, money_units: None, },
     100,
   ).unwrap()
@@ -140,18 +138,13 @@ fn native_issuer_fixture() -> NativeIssuerFixture raise {
     abort("native choice")
   }
   let (query, evidence) = query_evidence_test_bodies()
-  let dependencies = @planning.admit_query_evidence_contracts(
+  let contract = @planning.admit_query_evidence_contracts(
     query,
     evidence,
     query_capture_limits(),
   ).unwrap()
-  let contract = @planning.admit_query_two_receipt_contract(
-    dependencies,
-    query_two_receipt_test_body(),
-    query_capture_limits(),
-  ).unwrap()
-  // Portable Host double only. Real Node must bind both receipts, one exact
-  // grant/port/read view and successful session settlement instead of this set.
+  // The live Node Host binds the result receipt to its exact grant and read
+  // view and confirms session settlement.
   let transport : Array[@duckdb_query.DuckDBNativeAttempt] = []
   let issuer = @duckdb_query.prepare_duckdb_native_issuer(
     contract,
@@ -186,52 +179,12 @@ fn native_issued_run(
   @duckdb_query.settle_duckdb_native_transport(attempt).unwrap()
   @duckdb_query.measure_duckdb_native_attempt(
     attempt,
-    native_demand_physical(),
     native_attempt_wire(),
     5,
     47,
   ).unwrap()
   |> ignore
   f.transport.push(attempt)
-}
-
-///|
-test "two-receipt contract admits only the full pin under cumulative dependency limits" {
-  let (query, evidence) = query_evidence_test_bodies()
-  let dependencies = @planning.admit_query_evidence_contracts(
-    query,
-    evidence,
-    query_capture_limits(),
-  ).unwrap()
-  let body = query_two_receipt_test_body()
-  // Independent canonical JSON UTF-8 lengths and JSON node counts of the three
-  // shared input files, not product verifier usage used as expected values.
-  let exact : @planning.QueryEvidenceLimits = {
-    max_bytes: 18013,
-    max_nodes: 774,
-    max_depth: 100,
-  }
-  let contract = @planning.admit_query_two_receipt_contract(
-    dependencies, body, exact,
-  ).unwrap()
-  assert_eq(@planning.query_two_receipt_contract_usage(contract), (18013, 774))
-  for limits in [{ ..exact, max_bytes: 18012, }, { ..exact, max_nodes: 773, }] {
-    assert_true(
-      @planning.admit_query_two_receipt_contract(dependencies, body, limits)
-      is Err(EvidenceBodyLimit),
-    )
-  }
-  assert_true(
-    @planning.admit_query_two_receipt_contract(dependencies, evidence, exact)
-    is Err(UnsupportedEvidence),
-  )
-  assert_true(
-    @planning.admit_query_two_receipt_contract(dependencies, body, {
-      ..exact,
-      max_bytes: -1,
-    })
-    is Err(InvalidLimits),
-  )
 }
 
 ///|
@@ -257,12 +210,12 @@ fn native_oracle_nodes(text : String) -> Int32 raise {
 }
 
 ///|
-test "native artifact accounting spans both receipts three records and capture at exact bounds" {
+test "native artifact accounting spans the selected access, three records, and capture at exact bounds" {
   for shortage in [0, 1, 2] {
     let f = native_issuer_fixture()
     let attempt = native_issued_attempt(f)
     native_issued_run(f, attempt)
-    let (receipts, records, observation) = native_observation_oracle(
+    let (access_scope, records, observation) = native_observation_oracle(
       f.requirement,
       @duckdb_query.duckdb_native_attempt_identity(attempt).unwrap(),
     )
@@ -284,15 +237,17 @@ test "native artifact accounting spans both receipts three records and capture a
       "}"
     // All fixed fixture JSON is ASCII. Key ordering does not change lengths or
     // node counts. Document construction plus hashing charges each artifact twice.
-    let mut bytes = scope.length() + request.length() + 2 * observation.length()
+    let mut bytes = scope.length() +
+      access_scope.length() +
+      request.length() +
+      2 * observation.length()
     let mut nodes = native_oracle_nodes(scope) +
+      native_oracle_nodes(access_scope) +
       native_oracle_nodes(request) +
       2 * native_oracle_nodes(observation)
-    for group in [receipts, records] {
-      for text in group {
-        bytes += 2 * text.length()
-        nodes += 2 * native_oracle_nodes(text)
-      }
+    for text in records {
+      bytes += 2 * text.length()
+      nodes += 2 * native_oracle_nodes(text)
     }
     let issued = @duckdb_query.issue_duckdb_native_records(
       attempt,
@@ -330,7 +285,7 @@ test "native artifact accounting spans both receipts three records and capture a
 fn native_observation_oracle(
   requirement : @planning.QueryRequirement,
   ids : (String, String, String),
-) -> (Array[String], Array[String], String) raise {
+) -> (String, Array[String], String) raise {
   guard @json.parse(
       @encode.document_text(@planning.query_requirement_document(requirement)),
     )
@@ -354,57 +309,39 @@ fn native_observation_oracle(
     query_oracle_quote(ids.0) +
     ",\"attempt\":" +
     query_oracle_quote(ids.1) +
-    ",\"read_view\":" +
-    query_oracle_quote(ids.2) +
     ",\"requirement_cid\":" +
     query_oracle_quote(requirement_cid) +
     ",\"snapshot\":null,\"scan_scope_cid\":" +
     query_oracle_quote(scope)
-  let receipts = []
-  for
-    (role, rows, count, bytes) in [
-      ("validation_scan", "[{\"id\":3},{\"id\":1},{\"id\":2}]", 3, 28),
-      ("native_result", "[{\"id\":3},{\"id\":2}]", 2, 19),
-    ] {
-    receipts.push(
-      "{\"version\":\"actql-query-receipt/0.1\"," +
-      common +
-      ",\"role\":" +
-      query_oracle_quote(role) +
-      ",\"received_rows_cid\":" +
-      query_oracle_quote(query_material_expected(rows)) +
-      ",\"received_rows\":" +
-      count.to_string() +
-      ",\"received_fields\":[\"id\"],\"received_bytes\":" +
-      bytes.to_string() +
-      "}",
-    )
-  }
-  let accesses = "{\"validation_scan_cid\":" +
-    query_oracle_quote(query_material_expected(receipts[0])) +
-    ",\"native_result_cid\":" +
-    query_oracle_quote(query_material_expected(receipts[1])) +
+  let rows_cid = query_material_expected("[{\"id\":3},{\"id\":2}]")
+  let access_scope = "{\"version\":\"actql-query-access-scope/0.1\",\"received_fields\":[\"id\"],\"received_rows_cid\":" +
+    query_oracle_quote(rows_cid) +
+    ",\"requirement_cid\":" +
+    query_oracle_quote(requirement_cid) +
     "}"
+  let actual_access = "{\"scope_cid\":" +
+    query_oracle_quote(query_material_expected(access_scope)) +
+    ",\"provider_scope_cid\":null,\"received_rows\":2,\"received_fields\":[\"id\"],\"received_bytes\":19}"
   let output = "{\"contract_cid\":" +
     req.get("output_contract_cid").unwrap().stringify() +
     ",\"rows_cid\":" +
-    query_oracle_quote(query_material_expected("[{\"id\":3},{\"id\":2}]")) +
+    query_oracle_quote(rows_cid) +
     ",\"row_count\":2}"
   let records = []
   for role in ["source_validation", "filter", "select"] {
     records.push(
-      "{\"version\":\"actql-query-two-receipt-evidence/0.1\"," +
+      "{\"version\":\"actql-query-process-evidence/0.1\"," +
       common +
       ",\"role\":" +
       query_oracle_quote(role) +
-      ",\"accesses\":" +
-      accesses +
+      ",\"actual_access\":" +
+      actual_access +
       ",\"output\":" +
       output +
       "}",
     )
   }
-  let observation = "{\"version\":\"actql-query-two-receipt-observation/0.1\",\"evidence_contract_cid\":\"sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807\",\"requirement_cid\":" +
+  let observation = "{\"version\":\"actql-query-observation/0.1\",\"requirement_cid\":" +
     query_oracle_quote(requirement_cid) +
     ",\"owner\":" +
     req.get("owner").unwrap().stringify() +
@@ -416,14 +353,8 @@ fn native_observation_oracle(
     req.get("parameter_values_cid").unwrap().stringify() +
     ",\"resolved_request_cid\":" +
     query_oracle_quote(query_material_expected(request)) +
-    ",\"snapshot\":null,\"execution\":{\"issuer\":" +
-    query_oracle_quote(ids.0) +
-    ",\"attempt\":" +
-    query_oracle_quote(ids.1) +
-    ",\"read_view\":" +
-    query_oracle_quote(ids.2) +
-    "},\"accesses\":" +
-    accesses +
+    ",\"snapshot\":null,\"actual_access\":" +
+    actual_access +
     ",\"coverage\":{\"scope_cid\":" +
     query_oracle_quote(scope) +
     ",\"complete\":true,\"source_validation_evidence_cid\":" +
@@ -435,11 +366,11 @@ fn native_observation_oracle(
     "},\"output\":" +
     output +
     ",\"retention\":\"process\"}"
-  (receipts, records, observation)
+  (access_scope, records, observation)
 }
 
 ///|
-test "native Host-local two-receipt issuance and capture match an independent observation oracle" {
+test "native Host-local process-evidence issuance and capture match an independent observation oracle" {
   let f = native_issuer_fixture()
   let attempt = native_issued_attempt(f)
   native_issued_run(f, attempt)
@@ -448,18 +379,10 @@ test "native Host-local two-receipt issuance and capture match an independent ob
     47,
     query_material_limits(),
   ).unwrap()
-  let (expected_receipts, expected_records, expected_observation) = native_observation_oracle(
+  let (_, expected_records, expected_observation) = native_observation_oracle(
     f.requirement,
     @duckdb_query.duckdb_native_attempt_identity(attempt).unwrap(),
   )
-  for i in 0..<2 {
-    let (document, cid) = @duckdb_query.duckdb_native_receipt_at(records, i).unwrap()
-    assert_eq(cid, query_material_expected(expected_receipts[i]))
-    assert_eq(
-      @json.parse(@encode.document_text(document)),
-      @json.parse(expected_receipts[i]),
-    )
-  }
   for i in 0..<3 {
     let (document, cid) = @duckdb_query.duckdb_native_record_at(records, i).unwrap()
     assert_eq(cid, query_material_expected(expected_records[i]))
@@ -571,7 +494,7 @@ test "native records reject unissued unverified cancelled foreign and incomplete
   assert_true(
     @duckdb_query.issue_duckdb_native_records(
       short,
-      46,
+      18,
       query_material_limits(),
     )
     is Err(Encoding(OutputLimit)),
@@ -579,7 +502,7 @@ test "native records reject unissued unverified cancelled foreign and incomplete
   assert_true(
     @duckdb_query.issue_duckdb_native_records(
       short,
-      47,
+      19,
       query_material_limits(),
     )
     is Err(NotRetained),
@@ -588,7 +511,7 @@ test "native records reject unissued unverified cancelled foreign and incomplete
   native_issued_run(f, good)
   let records = @duckdb_query.issue_duckdb_native_records(
     good,
-    47,
+    19,
     query_material_limits(),
   ).unwrap()
   let foreign = native_issuer_fixture()

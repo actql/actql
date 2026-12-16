@@ -688,6 +688,8 @@ pub fn client_compiled_run_plan(ClientCompiledRun) -> @run_publication.Publicati
 
 pub fn client_compiled_run_prepared(ClientCompiledRun) -> @run_publication.RunEvidenceValue
 
+pub fn client_compiled_run_publication_data_policy_cid(ClientCompiledRun) -> String?
+
 pub fn client_compiled_run_publication_policy_bodies(ClientCompiledRun, Int32, Int32, Int32) -> Result[Array[(String, String, String)], @program_check.LocalDependencyBodyIssue]
 
 pub fn client_compiled_run_result_names(ClientCompiledRun) -> Array[String]
@@ -747,6 +749,8 @@ pub fn client_direct_acquisition_occurrence_subject(ClientDirectAcquisitionOccur
 pub fn client_direct_acquisition_occurrences_match_effect_program(ClientDirectAcquisitionOccurrences, PreparedClientEffectComputation) -> Bool
 
 pub fn client_direct_acquisition_occurrences_match_program(ClientDirectAcquisitionOccurrences, PreparedClientProgram) -> Bool
+
+pub fn client_direct_acquisition_task_coordinates(ClientDirectAcquisitionOccurrences, Int32) -> (Int32, Int32)?
 
 pub fn client_direct_effect_witness_anchor(Bytes) -> String?
 
@@ -3520,6 +3524,8 @@ pub fn prepare_client_retained_input_cleanup_for_route(ClientRetainedTaskRoute, 
 
 pub fn prepare_client_retained_input_edge(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Int32, Int32) -> Result[ClientRetainedInputEdge, ClientRetainedInputIssue]
 
+pub fn prepare_client_retained_input_edge_by_port(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Int32, String) -> Result[ClientRetainedInputEdge, ClientRetainedInputIssue]
+
 pub fn prepare_client_retained_input_intent(ClientRetainedInputProducer, ClientRetainedInputTransferPolicy) -> Result[@remote_site_protocol.RemoteRetainedInputIntent, ClientRetainedTaskInputIssue]
 
 pub fn prepare_client_retained_input_producer(ClientRetainedInputEdge, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue]
@@ -3750,6 +3756,8 @@ pub fn prepared_client_local_normalization_original(PreparedClientProgram) -> Cl
 
 pub fn prepared_client_local_normalization_retirement_matches(PreparedClientProgram) -> Bool
 
+pub fn prepared_client_meters_inner_join(PreparedClientProgram) -> Bool
+
 pub fn prepared_client_model_measurement_storage(PreparedClientProgram, Array[ClientInferPlanGraph], ClientPureCompilationLimits) -> Result[@execution_relation.PreparationRepresentationUnits, ClientValuesExecutablePlanIssue]
 
 pub fn prepared_client_normalization_audit_data(PreparedClientProgram) -> (@lowering_relation.SequencePreparationDemand, Int64, Int32)
@@ -3771,6 +3779,8 @@ pub fn prepared_client_requires_task_compilation(PreparedClientProgram) -> Bool
 pub fn prepared_client_result_count(PreparedClientProgram) -> Int32
 
 pub fn prepared_client_result_name(PreparedClientProgram, Int32) -> String?
+
+pub fn prepared_client_result_payload_quote(PreparedClientProgram?, String, Bool, Double) -> Double
 
 pub fn prepared_client_serialization_measurement_storage(PreparedClientProgram, ClientSerializationPlanGraph, ClientPureCompilationLimits) -> Result[@execution_relation.PreparationRepresentationUnits, ClientValuesExecutablePlanIssue]
 

@@ -157,7 +157,7 @@ const ownedSourceCaptures = new WeakMap<object, OwnedSourceCapture>();
 const runBroadHostQuery = createBroadHostQuery(loadRuntime, ownedSourceCaptures, rows, fieldsFrame);
 export {runBroadHostQuery};
 const runHostNativeQuery = createNativeHostQuery(loadRuntime, ownedSourceCaptures,
-  retainedComputations, rows, fieldsFrame, logicalMeasurementAccounting, logicalComparisonAccounting);
+  retainedComputations, rows, fieldsFrame, logicalMeasurementAccounting);
 
 // Only a completed acquisition from this adapter has issuer custody. The
 // common owner checks exact source identity and liveness without rehashing.

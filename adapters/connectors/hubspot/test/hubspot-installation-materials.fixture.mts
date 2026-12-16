@@ -172,7 +172,7 @@ export function registerHubSpotInstallationMaterialTests(native: Provider, commo
         readonly_note: {type: 'string', nullable: true}});
     }
     assert.equal(f.state.nativeCalls.filter(name => name === 'hubspotProjectProperties').length, 2);
-    assert.equal(f.state.nativeCalls.filter(name => name === 'hubspotRecheckAccountIdentityJson').length, 1);
+    assert.equal(f.state.nativeCalls.filter(name => name === 'hubspotRequireInstalledAccountIdentity').length, 1);
   });
 
   test('HubSpot standard Source consumes the same shared materials before opening its original Site', async () => {

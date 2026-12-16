@@ -38,7 +38,7 @@ pub fn calendar_list_request() -> @list.RequestSpec {
 
 ///|
 pub fn calendar_list_column_names() -> Array[String] {
-  declared_calendar_list().columns.map(column => column.name)
+  @list.column_names(declared_calendar_list())
 }
 
 ///|
@@ -207,19 +207,10 @@ pub fn calendar_list_rows_wire(
     return Err(InvalidLimits)
   }
   let columns = calendar_list_column_names()
-  let selected : Array[(String, Int32)] = []
-  for name in names {
-    if selected.any(entry => entry.0 == name) {
-      return Err(InvalidSelection(name))
-    }
-    let mut matched = None
-    for index, column in columns {
-      if column == name {
-        matched = Some(index)
-      }
-    }
-    guard matched is Some(index) else { return Err(InvalidSelection(name)) }
-    selected.push((name, index))
+  let selected = match @list.select_columns(columns[:], names[:]) {
+    Ok(value) => value
+    Err(InvalidSelection(name)) => return Err(InvalidSelection(name))
+    Err(_) => return Err(InvalidResponse)
   }
   let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
     _ => return Err(BudgetExceeded)

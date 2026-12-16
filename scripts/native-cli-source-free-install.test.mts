@@ -772,10 +772,10 @@ test('Native SQL row-policy fixture declares the exact result before adoption wi
   assert.deepEqual(account.entries.filter((entry: AccountEntry) => entry.operation.any_of.includes('read') &&
     entry.resource.any_of.some((resource: string) => resource.startsWith('result/')))
     .map((entry: AccountEntry) => [entry.resource.any_of, entry.operation.any_of]),
-  [[['result/answer0'], ['read']], [['result/answer'], ['read']]]);
+  [[['result/answer0'], ['read']], [['result/main'], ['read']]]);
   for (const file of ['read.json', 'file-read.json']) {
     const selected = JSON.parse(await readFile(join(project, file), 'utf8')).native.result_read;
-    assert.deepEqual(selected.result_names, ['answer0', 'answer']);
+    assert.deepEqual(selected.result_names, ['answer0', 'main']);
   }
   assert.equal(existsSync(join(project, localSqliteFormat.storeLocation.stateDirectory)), false, 'All selections precede ordinary adoption');
 });

@@ -7,12 +7,12 @@ type JsCommitEffectPrivate = () -> @js_async.Promise[Unit]
 
 ///|
 type JsUseCompletedEffectPorts = (
-  () -> @js_async.Promise[Bool],
-  () -> @js_async.Promise[Bool],
-  () -> JsCommitEffectPrivate,
+  JsDeliveryValue,
+  JsDeliveryValue,
+  JsDeliveryValue,
+  () -> JsDeliveryValue,
+  () -> JsDeliveryValue,
   JsPublishEffectOutcome,
-  (JsDeliveryValue) -> Unit,
-  () -> Unit,
   () -> @js_async.Promise[Unit],
 ) -> @js_async.Promise[JsEffectPublicationOutcome]
 
@@ -21,9 +21,85 @@ extern "js" fn with_completed_effect_ports(
   ports : JsCompletedEffectPublicationPorts,
   consume : JsUseCompletedEffectPorts,
 ) -> @js_async.Promise[JsEffectPublicationOutcome] =
-  #|(ports, use) => use(ports.confirmCapture, ports.confirmRecord,
-  #|  ports.openPrivate, ports.publish, ports.rememberFailure,
-  #|  ports.markPublished, ports.releasePayloads)
+  #|(ports, use) => use(ports.store, ports.computation, ports.captureHolding,
+  #|  ports.resultOwner, ports.preparePrivate, ports.publish, ports.releasePayloads)
+
+///|
+#external
+priv type CompletedEffectPrivateHoldings
+
+///|
+extern "js" fn new_completed_effect_private_holdings() -> CompletedEffectPrivateHoldings = "() => new WeakMap()"
+
+///|
+let completed_effect_private_holdings : CompletedEffectPrivateHoldings = new_completed_effect_private_holdings()
+
+///|
+extern "js" fn completed_effect_private_holding(
+  holdings : CompletedEffectPrivateHoldings,
+  computation : JsDeliveryValue,
+) -> JsDeliveryValue = "(holdings, computation) => holdings.get(computation)"
+
+///|
+extern "js" fn remember_completed_effect_private_holding(
+  holdings : CompletedEffectPrivateHoldings,
+  computation : JsDeliveryValue,
+  holding : JsDeliveryValue,
+) -> Unit = "(holdings, computation, holding) => { holdings.set(computation, holding); }"
+
+///|
+extern "js" fn completed_effect_field(
+  value : JsDeliveryValue,
+  field : String,
+) -> JsDeliveryValue = "(value, field) => value[field]"
+
+///|
+extern "js" fn completed_effect_missing(value : JsDeliveryValue) -> Bool = "value => value === undefined"
+
+///|
+extern "js" fn completed_effect_callable(value : JsDeliveryValue) -> Bool = "value => typeof value === 'function'"
+
+///|
+extern "js" fn completed_effect_call(
+  value : JsDeliveryValue,
+  name : String,
+  argument : JsDeliveryValue,
+) -> @js_async.Promise[JsDeliveryValue] = "(value, name, argument) => value[name](argument)"
+
+///|
+extern "js" fn completed_effect_wire(
+  value : JsDeliveryValue,
+) -> JsDeliveryValue = "value => JSON.stringify(value)"
+
+///|
+extern "js" fn completed_effect_same(
+  left : JsDeliveryValue,
+  right : JsDeliveryValue,
+) -> Bool = "(left, right) => left === right"
+
+///|
+extern "js" fn bind_completed_effect_commit(
+  holding : JsDeliveryValue,
+) -> JsCommitEffectPrivate = "holding => holding.commit.bind(holding)"
+
+///|
+extern "js" fn begin_completed_effect_publication(
+  owner : JsDeliveryValue,
+  holding : JsDeliveryValue,
+) -> Unit =
+  #|(owner, holding) => {
+  #|  owner.privateEffectOwner = holding;
+  #|  owner.publicationFailure = undefined;
+  #|}
+
+///|
+extern "js" fn record_completed_effect_publication_failure(
+  owner : JsDeliveryValue,
+  error : JsDeliveryValue,
+) -> Unit = "(owner, error) => { owner.publicationFailure = Object.freeze({error}); }"
+
+///|
+extern "js" fn mark_completed_effect_published(owner : JsDeliveryValue) -> Unit = "owner => { owner.capturePublished = true; }"
 
 ///|
 extern "js" fn effect_publication_state(
@@ -89,31 +165,84 @@ pub fn publish_completed_effect_js(
   ports : JsCompletedEffectPublicationPorts,
 ) -> @js_async.Promise[JsEffectPublicationOutcome] {
   with_completed_effect_ports(ports, (
-    confirm_capture,
-    confirm_record,
-    open_private,
+    store,
+    computation,
+    original_capture,
+    result_owner,
+    prepare_private,
     publish,
-    remember_failure,
-    mark_published,
     release_payloads,
   ) => {
     effect_publication_promise(() => {
+      let current_owner : Ref[JsDeliveryValue?] = Ref(None)
       let complete : async () -> JsEffectPublicationOutcome = @publication.client_publish_completed_effect({
           confirm_capture: next => {
             () => {
-              let captured = if delivery_await(confirm_capture) {
-                Some(())
+              let can_inspect = delivery_sync(() => {
+                completed_effect_callable(
+                  completed_effect_field(store, "inspectPhysicalHolding"),
+                )
+              })
+              let confirmed = if can_inspect {
+                let observed = delivery_await(() => {
+                  completed_effect_call(
+                    store,
+                    "inspectPhysicalHolding",
+                    completed_effect_field(original_capture, "holding_cid"),
+                  )
+                })
+                delivery_sync(() => {
+                  completed_effect_same(
+                    completed_effect_wire(observed),
+                    completed_effect_wire(original_capture),
+                  )
+                })
               } else {
-                None
+                false
               }
+              let captured = if confirmed { Some(()) } else { None }
               next(captured)()
             }
           },
           confirm_record: (_, next) => {
-            () => next(delivery_await(confirm_record))()
+            () => {
+              let record = delivery_sync(() => {
+                completed_effect_field(result_owner(), "captureRecordOwner")
+              })
+              let confirmed = if completed_effect_missing(record) {
+                false
+              } else {
+                let observed = delivery_await(() => {
+                  completed_effect_call(
+                    store,
+                    "confirmPrivateEvidence",
+                    completed_effect_field(record, "binding"),
+                  )
+                })
+                !completed_effect_missing(observed)
+              }
+              next(confirmed)()
+            }
           },
           open_private: _ => {
-            let commit = delivery_sync(open_private)
+            let commit = delivery_sync(() => {
+              let prior = completed_effect_private_holding(
+                completed_effect_private_holdings, computation,
+              )
+              let holding = if completed_effect_missing(prior) {
+                let holding = prepare_private()
+                remember_completed_effect_private_holding(
+                  completed_effect_private_holdings, computation, holding,
+                )
+                holding
+              } else {
+                prior
+              }
+              let owner = result_owner()
+              begin_completed_effect_publication(owner, holding)
+              current_owner.val = Some(owner)
+              bind_completed_effect_commit(holding)
+            })
             next => {
               () => {
                 let prepared = Ok(delivery_await(commit)) catch {
@@ -133,13 +262,20 @@ pub fn publish_completed_effect_js(
           },
           remember_failure: error => {
             delivery_sync(() => {
-              remember_failure(effect_publication_failure(error))
+              record_completed_effect_publication_failure(
+                current_owner.val.unwrap(),
+                effect_publication_failure(error),
+              )
             })
           },
           succeeded: publication => {
             effect_publication_state(publication) == "succeeded"
           },
-          mark_published: _ => delivery_sync(mark_published),
+          mark_published: _ => {
+            delivery_sync(() => {
+              mark_completed_effect_published(current_owner.val.unwrap())
+            })
+          },
           idempotent: effect_publication_idempotent,
           release_payloads: (_, finish) => {
             () => {

@@ -34,12 +34,6 @@ pub fn hubspot_http_update_request(String, String, String, String, Int32, () -> 
 
 pub fn hubspot_managed_http_capacity(HubSpotManagedHttpRead, Double, Bytes, String, String, Double) -> JsHubSpotHttpValue
 
-pub fn hubspot_managed_http_check_rows(HubSpotManagedHttpRead, @catalog.ObjectPage) -> Unit
-
-pub fn hubspot_managed_http_page_result(@catalog.ObjectPage, String) -> JsHubSpotHttpValue
-
-pub fn hubspot_managed_http_property_catalog(HubSpotManagedHttpRead, Bytes, @catalog.PropertyCatalog) -> Result[Unit, @catalog.PropertyIssue]
-
 pub fn hubspot_managed_http_read_current(HubSpotManagedHttpRead) -> Unit
 
 pub fn hubspot_mapping_source(String, String, String) -> @catalog.MappingSource
@@ -54,7 +48,7 @@ pub fn hubspot_object_schema_wire(@catalog.PropertyCatalog, Array[String], Int32
 
 pub fn hubspot_object_schema_wire__js(@catalog.PropertyCatalog, FixedArray[String], Int32, Int32, Int32, Int32, Int32) -> Result[String, @catalog.ObjectPageIssue]
 
-pub fn hubspot_open_managed_http_read(@catalog.PropertyCatalog, String, FixedArray[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> HubSpotManagedHttpRead
+pub fn hubspot_open_managed_http_read(@catalog.PropertyCatalog, String, String, FixedArray[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> HubSpotManagedHttpRead
 
 pub fn hubspot_open_property_http_read(@catalog.PropertyCatalog, String, Int32, Int32, Int32, Int32, Int32) -> HubSpotPropertyHttpRead
 
@@ -86,7 +80,11 @@ pub fn hubspot_prepare_write_body(@catalog.PropertyCatalog, Array[String], Bytes
 
 pub fn hubspot_prepare_write_body__js(@catalog.PropertyCatalog, FixedArray[String], Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.WriteBody, @catalog.WriteBodyIssue]
 
+pub fn hubspot_project_bound_account_identity(Bytes, String, Int32, Int32, Int32) -> JsHubSpotHttpValue
+
 pub fn hubspot_project_http_update(@catalog.RecordBatchRequest, Double, Bytes, Int32, Int32, Int32, Int32, () -> JsHubSpotHttpValue) -> JsHubSpotHttpValue
+
+pub fn hubspot_project_managed_http_response(HubSpotManagedHttpRead, String, Int32, Bool, () -> Double, () -> Bytes) -> JsHubSpotHttpValue
 
 pub fn hubspot_project_object_page(Bytes, @catalog.PropertyCatalog, Array[String], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.ObjectPage, @catalog.ObjectPageIssue]
 
@@ -103,8 +101,6 @@ pub fn hubspot_property_catalog_names(@catalog.PropertyCatalog) -> Array[String]
 pub fn hubspot_property_catalog_names__js(@catalog.PropertyCatalog) -> FixedArray[String]
 
 pub fn hubspot_property_catalog_object_type(@catalog.PropertyCatalog) -> String
-
-pub fn hubspot_recheck_account_identity_json(Bytes, String, Int32, Int32, Int32) -> String
 
 pub fn hubspot_recheck_execution_mapping(@catalog.ExecutionMapping, @catalog.PropertyCatalog, Int32) -> Result[Unit, @catalog.PropertyIssue]
 
@@ -150,9 +146,13 @@ pub fn hubspot_require_http_read_status(Bool, () -> Double, String) -> Unit
 
 pub fn hubspot_require_http_update_origin(JsHubSpotHttpValue, String) -> Unit
 
+pub fn hubspot_require_installed_account_identity(Bytes, String, Int32, Int32, Int32) -> JsHubSpotHttpValue
+
 pub fn hubspot_retire_managed_http_read(HubSpotManagedHttpRead) -> Bool
 
 pub fn hubspot_retire_property_http_read(HubSpotPropertyHttpRead) -> Unit
+
+pub fn hubspot_run_account_observation(String, HubSpotAccountObservationPorts) -> @js_async.Promise[JsHubSpotHttpValue]
 
 pub fn hubspot_run_http_description(() -> @js_async.Promise[JsHubSpotHttpValue], (JsHubSpotHttpValue) -> @js_async.Promise[JsHubSpotHttpValue]) -> @js_async.Promise[JsHubSpotHttpValue]
 
@@ -161,6 +161,8 @@ pub fn hubspot_run_http_targets(Int32, (Int32) -> @js_async.Promise[JsHubSpotHtt
 pub fn hubspot_run_managed_http_read(HubSpotManagedHttpRead, (String, Bool, Int32, Int32, JsHubSpotHttpValue) -> @js_async.Promise[JsHubSpotHttpValue], () -> @js_async.Promise[JsHubSpotHttpValue], (String, Int32) -> @js_async.Promise[JsHubSpotHttpValue], () -> @js_async.Promise[JsHubSpotHttpValue]) -> @js_async.Promise[JsHubSpotHttpValue]
 
 pub fn hubspot_targeted_record_write_input(@catalog.WriteBody, @catalog.RecordTarget, String) -> @catalog.RecordWriteInput
+
+pub fn hubspot_validate_account_observation(JsHubSpotHttpValue, JsHubSpotHttpValue, Double, Double, Double, JsHubSpotHttpValue, JsHubSpotHttpValue, JsHubSpotHttpValue, JsHubSpotHttpValue, JsHubSpotHttpValue) -> Unit
 
 pub fn hubspot_write_body_properties_json(@catalog.WriteBody) -> String
 
@@ -173,8 +175,22 @@ pub fn hubspot_write_body_value_json(@catalog.WriteBody) -> String
 // Errors
 
 // Types and methods
+pub(all) struct HubSpotAccountObservationPorts {
+  stop : () -> Unit
+  current : () -> @js_async.Promise[JsHubSpotHttpValue]
+  send : (JsHubSpotHttpValue) -> @js_async.Promise[JsHubSpotHttpValue]
+  charge : (JsHubSpotHttpValue) -> @js_async.Promise[JsHubSpotHttpValue]
+  project : (JsHubSpotHttpValue) -> JsHubSpotHttpValue
+  consume : (JsHubSpotHttpValue) -> @js_async.Promise[JsHubSpotHttpValue]
+  failure : (String, String, JsHubSpotHttpValue, JsHubSpotHttpValue, JsHubSpotHttpValue) -> JsHubSpotHttpValue
+}
+
 pub struct HubSpotManagedHttpRead {
   budget : @connector_io.HttpReadBudget
+  original : @catalog.PropertyCatalog
+  original_portal_id : String
+  page_limits : @catalog.ObjectPageLimits
+  wire_limits : (Int32, Int32, Int32)
   selected : FixedArray[String]
   object_type : String
   object_segment : String

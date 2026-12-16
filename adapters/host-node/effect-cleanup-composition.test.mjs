@@ -25,16 +25,20 @@ function publicationFailureFixture() {
   };
   const completedResultOwners = new WeakMap(), completedEffectfulOwners = new WeakMap();
   const execution = {}, storedResults = {}, control = {}, computation = {}, preview = {};
-  const captureHolding = {}, binding = {};
-  let failure, pending = true, confirms = 0, publications = 0;
+  const captureHolding = {holding_cid: cid('2')}, binding = {};
+  let observedCapture = captureHolding;
+  let failure, pending = true, confirms = 0, publications = 0, prepares = 0;
+  const captureReads = [], recordReads = [], commits = [];
   const original = Object.assign(new Error('OriginalPublicationCommitUnknown'), {
     cleanupPending: true, outcome: 'unknown',
     cleanupHandle: Object.freeze({status: () => ({pending}), async retry() {
       confirms++; pending = false; return {pending};
     }}),
   });
-  const store = {inspectPhysicalHolding: async () => captureHolding,
-    confirmPrivateEvidence: async () => binding};
+  const store = {
+    async inspectPhysicalHolding(holdingCid) {captureReads.push(holdingCid); return observedCapture;},
+    async confirmPrivateEvidence(originalBinding) {recordReads.push(originalBinding); return binding;},
+  };
   const options = {execution, store, storedResults, control, computation, preview,
     ledger: {}, issuedSet: {}, request: {}, attempt: {}, contractLimits: {}, now() {}, signal: undefined};
   const owner = {execution, store, control, capturePublished: false,
@@ -47,8 +51,10 @@ function publicationFailureFixture() {
       if (failure !== undefined) throw failure;
       return {};
     },
-    preparePrivatePublicationHolding: () => ({async commit() {}}),
-    privateEffectfulHoldings: new WeakMap(),
+    preparePrivatePublicationHolding() {
+      prepares++;
+      return {async commit() {commits.push(this);}};
+    },
     releaseCompletedRunPreparedPayloads: () => assert.fail('No successful publication'),
     publishEffectfulRun: async () => {publications++; throw original;}};
   control.effectPrivateEvidenceBinding = () => binding;
@@ -58,7 +64,9 @@ function publicationFailureFixture() {
     'return {publishCompletedEffectfulRun,isCompletedEffectfulPublicationCleanupFailure};', [],
   {contextExtensions: [ports]});
   return {...construct(), options, owner, original, confirms: () => confirms,
-    publications: () => publications, rejectPreparation(error) {failure = error;}};
+    publications: () => publications, prepares: () => prepares, captureReads, recordReads, commits,
+    captureHolding, binding, replaceCapture(value) {observedCapture = value;},
+    rejectPreparation(error) {failure = error;}};
 }
 
 test('completed Effect publication preserves its exact pending failure instead of entering interrupted completion', async () => {
@@ -87,6 +95,30 @@ test('completed publication failure recognition keeps preparation and foreign fa
   await assert.rejects(f.publishCompletedEffectfulRun(f.options), error => error === failure);
   assert.equal(f.isCompletedEffectfulPublicationCleanupFailure(f.options, failure), false);
   assert.equal(f.isCompletedEffectfulPublicationCleanupFailure(f.options, f.original), false);
+  assert.equal(f.publications(), 0);
+});
+
+test('completed Effect publication retains one private holding across successive publication failures', async () => {
+  const f = publicationFailureFixture();
+  await assert.rejects(f.publishCompletedEffectfulRun(f.options), error => error === f.original);
+  const originalHolding = f.owner.privateEffectOwner;
+  await assert.rejects(f.publishCompletedEffectfulRun(f.options), error => error === f.original);
+  assert.equal(f.owner.privateEffectOwner, originalHolding);
+  assert.equal(f.prepares(), 1);
+  assert.deepEqual(f.captureReads, [f.captureHolding.holding_cid, f.captureHolding.holding_cid]);
+  assert.deepEqual(f.recordReads, [f.binding, f.binding]);
+  assert.deepEqual(f.commits, [originalHolding, originalHolding]);
+  assert.equal(f.publications(), 2);
+});
+
+test('completed Effect publication refuses a changed capture before preparing the private holding', async () => {
+  const f = publicationFailureFixture();
+  f.replaceCapture({...f.captureHolding, unexpected: true});
+  await assert.rejects(f.publishCompletedEffectfulRun(f.options),
+    {code: 'CompletedEffectfulCaptureUnavailable'});
+  assert.deepEqual(f.captureReads, [f.captureHolding.holding_cid]);
+  assert.equal(f.recordReads.length, 0);
+  assert.equal(f.prepares(), 0);
   assert.equal(f.publications(), 0);
 });
 
