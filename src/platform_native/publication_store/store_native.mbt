@@ -6491,6 +6491,34 @@ pub fn Store::reclaim_expired_committed_result_payload(
 }
 
 ///|
+/// Use the original Journal owner for a Result selected while handling a
+/// command. The SQL snapshot has already returned when reclamation starts.
+pub fn Store::reclaim_expired_committed_result_payload_in_original_read(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  original : @run_host.ClientCommittedResultRead,
+  observed_at : String,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  guard self.uses_combined_publication() else {
+    return Err(InvalidConfiguration)
+  }
+  match self.require_original_publication_database_file() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  self.with_borrowed_journal_write(write, rows => {
+    self.reclaim_selected_committed_payload(
+      rows,
+      original.head,
+      original.record,
+      original.publication_attempt_cid,
+      original.selected.selected(),
+      observed_at,
+    )
+  })
+}
+
+///|
 fn Store::reclaim_selected_committed_payload(
   self : Store,
   write : @sqlite.NativeStoreWrite,

@@ -679,6 +679,16 @@ pub fn Store::reclaim_expired_committed_result_payload(
 }
 
 ///|
+pub fn Store::reclaim_expired_committed_result_payload_in_original_read(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _original : @run_host.ClientCommittedResultRead,
+  _observed_at : String,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::recover(
   _self : Store,
 ) -> Result[NativePublicationRecovery, NativePublicationStoreIssue] {
