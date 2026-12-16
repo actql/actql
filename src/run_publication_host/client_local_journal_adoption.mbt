@@ -78,6 +78,31 @@ pub fn select_client_local_journal_installation(
   ClientLocalJournalInstallationOriginal,
   ClientLocalJournalAdoptionIssue,
 ] {
+  prepare_client_local_journal_installation(
+    account,
+    account_original,
+    settings_original,
+    physical,
+    retained_initialization=Some(initialization_original),
+    selected_state_name~,
+  )
+}
+
+///|
+/// Prepare the initialization bytes shared by a first open and a retained
+/// open. The caller owns the exclusive creation and the observed file; these
+/// bytes do not select a first Journal or authorize a bootstrap Write.
+pub fn prepare_client_local_journal_installation(
+  account : @authorization.AdmittedAccountConfiguration,
+  account_original : Bytes,
+  settings_original : Bytes,
+  physical : ClientLocalInitializationPhysical,
+  retained_initialization~ : Bytes? = None,
+  selected_state_name~ : String = client_local_journal_state_directory(),
+) -> Result[
+  ClientLocalJournalInstallationOriginal,
+  ClientLocalJournalAdoptionIssue,
+] {
   if physical.state_name != selected_state_name {
     return Err(ForeignState)
   }
@@ -88,12 +113,16 @@ pub fn select_client_local_journal_installation(
       physical,
       allow_prepared_wire=true,
     )
-    is Ok(initialization) &&
-    initialization == initialization_original else {
+    is Ok(initialization) else {
     return Err(ChangedOriginal)
   }
+  let initialization = match retained_initialization {
+    None => initialization
+    Some(original) if original == initialization => original
+    Some(_) => return Err(ChangedOriginal)
+  }
   Ok({
-    initialization: initialization_original,
+    initialization,
     store_id: client_local_store_id_from_nonce(physical.nonce),
     settings_original,
     account_configuration_cid: account.configuration_cid(),
@@ -102,6 +131,13 @@ pub fn select_client_local_journal_installation(
     state_identity: physical.root,
     configuration_bytes: account_original.length().to_int64(),
   })
+}
+
+///|
+pub fn ClientLocalJournalInstallationOriginal::initialization_body(
+  self : Self,
+) -> Bytes {
+  self.initialization
 }
 
 ///|

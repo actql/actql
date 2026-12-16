@@ -8,6 +8,20 @@ test "canonical Journal adoption distinguishes the same exclusive first file fro
   assert_eq(settings.manifest(), settings_original)
   let configuration_generation = (9UL, 10UL, 270L)
   let initialization = initialization_fixture_body()
+  let prepared = prepare_client_local_journal_installation(
+    account, account_original, settings_original, physical,
+  ).unwrap()
+  assert_eq(prepared.initialization_body(), initialization)
+  assert_true(
+    prepare_client_local_journal_installation(
+      account,
+      account_original,
+      settings_original,
+      physical,
+      retained_initialization=Some(b"{}"),
+    )
+    is Err(ChangedOriginal),
+  )
   let configuration = client_local_configuration_custody_body(
     initialization, configuration_generation,
   ).unwrap()

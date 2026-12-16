@@ -54,7 +54,7 @@ fn journal_test_bootstrap_access(
 test "bootstrap routing retains one original epoch and transaction order" {
   let crypto = epoch_test_crypto()
   let session = local_journal_test_session("bootstrap-routed-original", crypto)
-  let (database, first) = local_journal_test_open_first(session, crypto)
+  let (database, first) = local_journal_test_open_first(session)
   let calls : Array[String] = []
   let access = journal_test_bootstrap_access(database, calls)
   initialize_native_local_client_custody(
@@ -100,7 +100,7 @@ test "bootstrap routing retains one original epoch and transaction order" {
 test "bootstrap routed late failure rolls back the same generated originals" {
   let crypto = epoch_test_crypto()
   let session = local_journal_test_session("bootstrap-routed-rollback", crypto)
-  let (database, first) = local_journal_test_open_first(session, crypto)
+  let (database, first) = local_journal_test_open_first(session)
   let calls : Array[String] = []
   let access = journal_test_bootstrap_access(
     database,
@@ -137,7 +137,7 @@ test "bootstrap name schema refusal rolls back its original genesis and catalogu
   let session = local_journal_test_session(
     "bootstrap-name-schema-refusal", crypto,
   )
-  let (database, first) = local_journal_test_open_first(session, crypto)
+  let (database, first) = local_journal_test_open_first(session)
   let calls : Array[String] = []
   let access = journal_test_bootstrap_access(database, calls)
   let observed : Array[Bool] = []
@@ -218,7 +218,7 @@ test "bootstrap foreign database refuses before original callbacks" {
 test "bootstrap consumed COMMIT without reply remains fenced and never reissues" {
   let crypto = epoch_test_crypto()
   let session = local_journal_test_session("bootstrap-commit-unknown", crypto)
-  let (database, first) = local_journal_test_open_first(session, crypto)
+  let (database, first) = local_journal_test_open_first(session)
   let calls : Array[String] = []
   let access = journal_test_bootstrap_access(
     database,

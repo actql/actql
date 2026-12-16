@@ -32,12 +32,12 @@ priv struct NativeLocalJournalStamp {
 ///|
 fn local_journal_body(
   session : NativeLocalAdoptionSession,
-  configuration_custody_cid : String,
+  configuration_custody : Bytes,
   ownership : @filesystem.NativeFileOwnership,
 ) -> Result[Bytes, NativeLocalAdoptionIssue] {
   @host.client_local_journal_custody_record(
     session.intent_cid,
-    configuration_custody_cid,
+    "sha256:" + @sha.hex(configuration_custody),
     (ownership.device, ownership.inode),
   ).map_err(_ => NativeLocalAdoptionIssue::Encoding)
 }
@@ -64,7 +64,6 @@ fn NativeLocalAdoptionSession::journal_filename(
 ///|
 fn NativeLocalAdoptionSession::prepare_journal_file_original(
   self : NativeLocalAdoptionSession,
-  crypto : @crypto.Library,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalJournalFileOriginal, NativeLocalAdoptionIssue] {
   match self.stage_configuration(construction~) {
@@ -73,11 +72,6 @@ fn NativeLocalAdoptionSession::prepare_journal_file_original(
   }
   let (configuration_custody, _) = match
     local_adoption_read(self.root, "configuration-custody.json", 8192L) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let configuration_custody_cid = match
-    local_adoption_digest(crypto, configuration_custody) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -106,7 +100,7 @@ fn NativeLocalAdoptionSession::prepare_journal_file_original(
         inode: file.inode,
       }
       let body = match
-        local_journal_body(self, configuration_custody_cid, ownership) {
+        local_journal_body(self, configuration_custody, ownership) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -127,7 +121,7 @@ fn NativeLocalAdoptionSession::prepare_journal_file_original(
         inode: file.inode,
       }
       let expected = match
-        local_journal_body(self, configuration_custody_cid, ownership) {
+        local_journal_body(self, configuration_custody, ownership) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -196,7 +190,7 @@ fn NativeLocalAdoptionSession::open_journal_selected(
   if self.canonical_journal is Some(_) {
     return Err(InvalidInput)
   }
-  let file = match self.prepare_journal_file_original(crypto) {
+  let file = match self.prepare_journal_file_original() {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

@@ -3436,6 +3436,8 @@ pub fn prepare_client_local_checkpoint_proof(String, String) -> Result[ClientLoc
 
 pub fn prepare_client_local_journal_first_write(ClientLocalJournalFirstAdoption, Bytes) -> Result[(Array[ClientJournalPhysicalMutation], Array[ClientJournalPhysicalMutation]), ClientLocalOriginalCodecIssue]
 
+pub fn prepare_client_local_journal_installation(@execution_authorization.AdmittedAccountConfiguration, Bytes, Bytes, ClientLocalInitializationPhysical, retained_initialization? : Bytes?, selected_state_name? : String) -> Result[ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionIssue]
+
 pub fn prepare_client_local_journal_settings_original(Array[ClientLocalJournalSettingsFile], ClientLocalOriginalManagedRoot?, model_files? : Int32, model_bindings? : Int32) -> Result[ClientLocalJournalSettingsOriginal, ClientLocalOriginalCodecIssue]
 
 pub fn prepare_client_local_node_captured_task_first_write_materials(ClientCapturedTaskRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeCapturedTaskFirstWriteMaterials, ClientJournalEncodingIssue]
@@ -7054,6 +7056,7 @@ type ClientLocalJournalFirstAdoption
 pub fn ClientLocalJournalFirstAdoption::exact_row(Self) -> ClientJournalPhysicalExactRow
 
 type ClientLocalJournalInstallationOriginal
+pub fn ClientLocalJournalInstallationOriginal::initialization_body(Self) -> Bytes
 
 type ClientLocalJournalSettingsFile
 pub fn ClientLocalJournalSettingsFile::description(Self) -> ClientLocalOriginalConfigurationFile

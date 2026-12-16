@@ -51,7 +51,7 @@ fn policy_host_fixture(
     abort("legacy fixture requires a fresh installation")
   }
   let crypto = epoch_test_crypto()
-  let (file, first) = local_journal_test_first_adoption(session, crypto)
+  let (file, first) = local_journal_test_first_adoption(session)
   let ownership = file.ownership
   let database = local_journal_test_library()
     .initialize_owned_database(
@@ -75,7 +75,7 @@ fn policy_host_fixture(
   if database.client_read_evidence_schema().unwrap() != 0 {
     abort("legacy index unexpectedly installed")
   }
-  let file = session.prepare_journal_file_original(crypto).unwrap()
+  let file = session.prepare_journal_file_original().unwrap()
   let marker = session
     .observe_journal_marker(file.ownership, file.journal_custody)
     .unwrap()

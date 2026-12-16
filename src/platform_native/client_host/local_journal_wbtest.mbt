@@ -32,9 +32,8 @@ fn local_journal_test_session(
 ///|
 fn local_journal_test_first_adoption(
   session : NativeLocalAdoptionSession,
-  crypto : @crypto.Library,
 ) -> (NativeLocalJournalFileOriginal, @host.ClientLocalJournalFirstAdoption) {
-  let file = session.prepare_journal_file_original(crypto).unwrap()
+  let file = session.prepare_journal_file_original().unwrap()
   let marker = session
     .observe_journal_marker(file.ownership, file.journal_custody)
     .unwrap()
@@ -48,9 +47,8 @@ fn local_journal_test_first_adoption(
 ///|
 fn local_journal_test_open_first(
   session : NativeLocalAdoptionSession,
-  crypto : @crypto.Library,
 ) -> (@sqlite.Database, @host.ClientLocalJournalFirstAdoption) {
-  let (file, first) = local_journal_test_first_adoption(session, crypto)
+  let (file, first) = local_journal_test_first_adoption(session)
   let database = local_journal_test_library()
     .initialize_owned_database(
       session.state_path + "/" + session.journal_filename(),
@@ -163,7 +161,7 @@ test "Native Local atomic adoption refuses preexisting custody before generating
       "local-final-foreign-" + index.to_string(),
       crypto,
     )
-    let (database, first) = local_journal_test_open_first(session, crypto)
+    let (database, first) = local_journal_test_open_first(session)
     database.insert(record_namespace, "foreign", b"original").unwrap() |> ignore
     assert_true(
       initialize_native_local_client_custody(database, crypto, first)
@@ -188,7 +186,7 @@ test "Native Local commit response loss preserves all original custody in one tr
     let name = "local-final-commit-" + reply_lost.to_string()
     let crypto = epoch_test_crypto()
     let session = local_journal_test_session(name, crypto)
-    let (database, first) = local_journal_test_open_first(session, crypto)
+    let (database, first) = local_journal_test_open_first(session)
     if reply_lost {
       client_test_fail_commit_reply(database, 1)
     } else {

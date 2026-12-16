@@ -387,7 +387,7 @@ test "Native Local selected originals commit atomically with original epoch cust
     let name = "local-settings-commit-" + reply_lost.to_string()
     let session = local_settings_fixture(name)
     let crypto = epoch_test_crypto()
-    let (database, first) = local_journal_test_open_first(session, crypto)
+    let (database, first) = local_journal_test_open_first(session)
     if reply_lost {
       client_test_fail_commit_reply(database, 1)
     } else {

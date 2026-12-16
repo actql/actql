@@ -289,10 +289,6 @@ fn begin_native_local_host_adoption_original(
     Ok(_) => ()
     Err(issue) => return Err(Filesystem(issue))
   }
-  let content_cid = match local_adoption_digest(crypto, source_body) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   let retained = match original {
     None => None
     Some(_) =>
@@ -328,40 +324,13 @@ fn begin_native_local_host_adoption_original(
     ),
     state_name,
   }
-  let expected = match
-    @host.client_local_initialization_record_body(
-      configuration,
-      physical,
-      content_cid~,
-      settings_cid=settings.manifest_cid,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Encoding)
-  }
-  let (intent_body, intent_generation) = match retained {
-    None =>
-      match local_adoption_write(root, "initialization.json", expected) {
-        Ok(generation) => (expected, generation)
-        Err(issue) => return Err(issue)
-      }
-    Some((body, generation)) => {
-      if body != expected {
-        return Err(SourceChanged)
-      }
-      (body, generation)
-    }
-  }
-  let intent_cid = match local_adoption_digest(crypto, intent_body) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   let journal_installation = match
-    @host.select_client_local_journal_installation(
+    @host.prepare_client_local_journal_installation(
       configuration,
       source_body,
       settings.manifest,
       physical,
-      intent_body,
+      retained_initialization=retained.map(value => value.0),
       selected_state_name=if canonical_journal {
         @host.client_local_journal_state_directory()
       } else {
@@ -369,8 +338,20 @@ fn begin_native_local_host_adoption_original(
       },
     ) {
     Ok(value) => value
+    Err(@host.ChangedOriginal) if retained is Some(_) =>
+      return Err(SourceChanged)
     Err(_) => return Err(CustodyLost)
   }
+  let intent_body = journal_installation.initialization_body()
+  let intent_generation = match retained {
+    None =>
+      match local_adoption_write(root, "initialization.json", intent_body) {
+        Ok(generation) => generation
+        Err(issue) => return Err(issue)
+      }
+    Some((_, generation)) => generation
+  }
+  let intent_cid = "sha256:" + @sha.hex(intent_body)
   let content_evidence_key = match
     open_native_content_evidence_key(
       root,

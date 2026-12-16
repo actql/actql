@@ -265,7 +265,7 @@ test "initial Signing commit response loss preserves same original or missing re
       "initial-original-unknown-" + lost.to_string(),
     )
     let material = session.create_initial_signing_material(crypto).unwrap()
-    let (file, first) = local_journal_test_first_adoption(session, crypto)
+    let (file, first) = local_journal_test_first_adoption(session)
     let adoption = first.exact_row().row.body
     let capture = session
       .prepare_initial_signing_capture(

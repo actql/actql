@@ -276,7 +276,6 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
       }
       let file = match
         self.session.prepare_journal_file_original(
-          self.crypto,
           construction=Some(value => {
             original.prepare_account_construction(value)
           }),
