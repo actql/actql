@@ -124,6 +124,7 @@ type NodeSqliteRuntime = Readonly<{
   clientNodeConfigureObservationBusyTimeout(database: ConnectionConfiguration): void;
   clientCreateNodeJournalDatabase(path: string, closedOptions: boolean, primary: boolean): DatabaseSync;
   clientRetainSqliteInspectionFileClose(fd: number, close: (fd: number) => void): () => void;
+  clientInspectSqliteJournalDirectory(options: unknown, open: () => unknown): string[];
   clientInitializeNodeSqliteCatalog(database: LocalSqliteConnection, role: string): boolean;
   clientBindSqlitePhysicalStatements(database: LocalSqliteConnection): SqlitePhysicalStatements;
   clientReadSqlitePublicationRecovery(read: (sql: string) => unknown): number;
