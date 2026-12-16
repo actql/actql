@@ -1,4 +1,41 @@
 ///|
+// Same private physical Owner's pre-bootstrap resource projection. It supplies
+// no VM/launch admission or fixed VM/Host capacities. The channel retains the
+// returned frame before any reply/current postcheck can leave Native custody.
+fn[T, C, R] NativeHostBootstrap::prepare_backed_original_live_ledger(
+  self : NativeHostBootstrap[T],
+  original : T,
+  record : NativeBackedLiveChild[T, C, R],
+  runtime : R,
+) -> Result[@resources.ImportedChildLedger, NativeBackedOriginalReadIssue] {
+  match self.original_live_child(original, record, runtime) {
+    Err(issue) => return Err(Domain(issue))
+    Ok(_) => ()
+  }
+  if record.purpose != Worker {
+    return Err(Domain(Bootstrap(ForeignOriginal)))
+  }
+  match self.require_domain_current(original, record.domain, record.child) {
+    Err(issue) => return Err(Domain(issue))
+    Ok(_) => ()
+  }
+  guard record.access is Some(access) else {
+    return Err(Domain(Bootstrap(Unavailable)))
+  }
+  let projection = match
+    @resources.admit_backed_execution_live_child(access, runtime) {
+    Err(issue) => return Err(Domain(Accounting(issue)))
+    Ok(projection) => {
+      record.projection = Some(projection)
+      projection
+    }
+  }
+  @resources.prepare_backed_original_child_ledger(projection, runtime).map_err(issue => {
+    Child(issue)
+  })
+}
+
+///|
 // Identity-only access for original cleanup and immutable reply custody. A
 // frame is never looked up by limits, descriptor numbers or a matching CID.
 fn[T, C] NativeHostBootstrap::original_channel_ledger(
@@ -244,7 +281,7 @@ pub fn[T, C] NativeHostBootstrap::require_backed_channel_bootstrap_current(
     record.envelope is Some(envelope) else {
     return Err(Child(@resources.Unavailable))
   }
-  let payload = if record.domain.process_region is None {
+  let payload = if record.domain.worker_transport.process_region is None {
     match self.backed_domain_capacity(original, record.domain, record.child) {
       Err(issue) => return Err(Domain(issue))
       Ok((payload, _)) => payload

@@ -106,7 +106,7 @@ pub fn InstalledArenaHost::prepare_crypto_component(
     domain.sqlite_library is Some(_) ||
     domain.original_read is Some(_) ||
     domain.retained_execution is Some(_) ||
-    domain.live_channel is Some(_) {
+    domain.worker_transport.has_live_channel() {
     return Err(Domain(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed)))
   }
   let record = register_crypto_component_original(domain)

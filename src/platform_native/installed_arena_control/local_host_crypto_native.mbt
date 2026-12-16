@@ -47,7 +47,7 @@ pub fn InstalledArenaHost::prepare_local_host_read_crypto_control(
   let domain = read.domain
   if domain.crypto_component is Some(_) ||
     domain.sqlite_library is Some(_) ||
-    domain.live_channel is Some(_) {
+    domain.worker_transport.has_live_channel() {
     return Err(Crypto(Domain(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed))))
   }
   match
@@ -97,7 +97,7 @@ pub fn InstalledArenaHost::prepare_local_host_read_crypto(
   let domain = read.domain
   if !(domain.original_read is Some(original) && physical_equal(original, read)) ||
     domain.sqlite_library is Some(_) ||
-    domain.live_channel is Some(_) {
+    domain.worker_transport.has_live_channel() {
     return Err(Crypto(Domain(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed))))
   }
   match

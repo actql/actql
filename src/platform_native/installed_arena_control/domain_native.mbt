@@ -21,15 +21,11 @@ struct InstalledArenaDomain {
     InstalledArenaHost,
     InstalledArenaDomain,
   ]?
-  mut live_channel : @bootstrap.NativeBackedLiveChannel[
-    InstalledArenaHost,
-    InstalledArenaDomain,
-  ]?
   mut crypto_component : InstalledArenaCryptoComponent?
   mut sqlite_library : InstalledArenaSqliteLibrary?
   mut original_read : InstalledArenaOriginalRead?
   mut retained_execution : InstalledArenaRetainedExecution?
-  mut process : InstalledProcessAttachment?
+  mut worker_transport : InstalledArenaWorkerTransport
   mut closed : Bool
 }
 
@@ -104,12 +100,11 @@ fn InstalledArenaHost::prepare_domain_original(
     loan: None,
     view: None,
     domain: None,
-    live_channel: None,
     crypto_component: None,
     sqlite_library: None,
     original_read: None,
     retained_execution: None,
-    process: None,
+    worker_transport: new_installed_worker_transport(),
     closed: false,
   }
   self.domains.push(record)
@@ -264,7 +259,7 @@ pub fn InstalledArenaHost::require_domain_current(
 ) -> Result[Unit, @bootstrap.NativeBackedExecutionIssue] {
   if !physical_equal(record.host, self) ||
     record.closed ||
-    record.process is Some(_) ||
+    record.worker_transport.has_process() ||
     !self.domains.any(original => physical_equal(original, record)) {
     return Err(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal))
   }
@@ -366,7 +361,7 @@ pub fn InstalledArenaHost::close_domain_after_owner_ack(
     ) {
     return Err(@bootstrap.Bootstrap(@bootstrap.ReadersPending))
   }
-  if record.process is Some(process) && !(process.is_closed)() {
+  if record.worker_transport.has_unclosed_process() {
     return Err(@bootstrap.Bootstrap(@bootstrap.ReadersPending))
   }
   if record.crypto_component is Some(component) && !component.closed {
@@ -425,7 +420,7 @@ pub fn InstalledArenaHost::close_domain_after_owner_ack(
   record.sqlite_library = None
   record.original_read = None
   record.retained_execution = None
-  record.process = None
+  record.worker_transport = new_installed_worker_transport()
   record.closed = true
   Ok(())
 }

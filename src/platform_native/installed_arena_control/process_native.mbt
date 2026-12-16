@@ -1,12 +1,4 @@
 ///|
-// Presence fences in-process access. The retirement probe retains the natural
-// process owner and observes that owner's confirmed close.
-priv struct InstalledProcessAttachment {
-  original : InstalledArenaProcess
-  is_closed : () -> Bool
-}
-
-///|
 /// Physical lifetime projection in the same installed Host/domain. The
 /// original process Owner retains the slot, endpoints, child and stop; the
 /// backing Owner retains its region. This wrapper issues no funding or launch
@@ -74,7 +66,7 @@ pub fn InstalledArenaHost::prepare_process(
     Err(issue) => return Err(@bootstrap.Domain(issue))
     Ok(_) => ()
   }
-  if domain.live_channel is Some(_) ||
+  if domain.worker_transport.live_channel is Some(_) ||
     domain.sqlite_library is Some(_) ||
     domain.original_read is Some(_) ||
     domain.retained_execution is Some(_) ||
@@ -99,7 +91,7 @@ pub fn InstalledArenaHost::prepare_process(
     closing: false,
     closed: false,
   }
-  domain.process = Some({ original: process, is_closed: () => process.closed, })
+  domain.worker_transport.process = Some(process)
   match
     process.prepare_original(slot_path, descriptor, nonce, retained, execution) {
     Err(issue) => Ok(PendingProcess(process, issue))
@@ -157,14 +149,14 @@ fn InstalledArenaProcess::prepare_original(
     ) {
     Err(issue) => return Err(@bootstrap.Domain(issue))
     Ok(@bootstrap.PendingLiveChannel(channel, issue)) => {
-      domain.live_channel = Some(channel)
+      domain.worker_transport.live_channel = Some(channel)
       self.channel = Some(channel)
       return Err(@bootstrap.Domain(issue))
     }
     Ok(@bootstrap.PreparedLiveChannel(channel)) => channel
   }
   self.channel = Some(channel)
-  domain.live_channel = Some(channel)
+  domain.worker_transport.live_channel = Some(channel)
   let frame = match
     backing.prepare_backed_original_channel_ledger(host, channel) {
     Err(issue) => {
@@ -214,8 +206,8 @@ fn InstalledArenaHost::original_process(
   process : InstalledArenaProcess,
 ) -> Result[Unit, @bootstrap.NativeBackedProcessRegionIssue] {
   if !physical_equal(process.domain, domain) ||
-    !(domain.process is Some(original) &&
-    physical_equal(original.original, process)) {
+    !(domain.worker_transport.process is Some(original) &&
+    physical_equal(original, process)) {
     return Err(
       @bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)),
     )
@@ -373,7 +365,7 @@ pub fn InstalledArenaHost::close_prepared_process(
     }
     process.envelope_retired = true
     process.channel_retired = true
-    domain.live_channel = None
+    domain.worker_transport.live_channel = None
   } else {
     if !process.holder_closed {
       if process.transport is Some(_) {
@@ -485,7 +477,7 @@ pub fn InstalledArenaHost::retire_stopped_process(
   process.envelope_retired = true
   process.channel_retired = true
   process.holder_closed = true
-  domain.live_channel = None
+  domain.worker_transport.live_channel = None
   process.closed = true
   Ok(())
 }

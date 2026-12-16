@@ -16,7 +16,10 @@ import {
 
 options(
   targets: {
-    "process_attachment_js.mbt": [ "js" ],
+    "worker_transport_js.mbt": [ "js" ],
+    "worker_transport_native.mbt": [ "native" ],
+    "backed_live_channel_native.mbt": [ "native" ],
+    "channel_ledger_native.mbt": [ "native" ],
     "process_region_native.mbt": [ "native" ],
     "process_channel_wbtest.mbt": [ "native" ],
     "process_region_wbtest.mbt": [ "native" ],

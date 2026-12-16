@@ -34,9 +34,9 @@ pub fn InstalledArenaHost::prepare_live_channel(
   )
   match result {
     Ok(@bootstrap.PreparedLiveChannel(channel)) =>
-      record.live_channel = Some(channel)
+      record.worker_transport.live_channel = Some(channel)
     Ok(@bootstrap.PendingLiveChannel(channel, _)) =>
-      record.live_channel = Some(channel)
+      record.worker_transport.live_channel = Some(channel)
     Err(_) => ()
   }
   result
@@ -75,9 +75,9 @@ pub fn InstalledArenaHost::prepare_live_channel_before_spawn(
   )
   match result {
     Ok(@bootstrap.PreparedLiveChannel(channel)) =>
-      record.live_channel = Some(channel)
+      record.worker_transport.live_channel = Some(channel)
     Ok(@bootstrap.PendingLiveChannel(channel, _)) =>
-      record.live_channel = Some(channel)
+      record.worker_transport.live_channel = Some(channel)
     Err(_) => ()
   }
   result
@@ -135,7 +135,8 @@ fn InstalledArenaHost::original_live_channel(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if domain.live_channel is Some(selected) && physical_equal(selected, channel) {
+  if domain.worker_transport.live_channel is Some(selected) &&
+    physical_equal(selected, channel) {
     Ok(())
   } else {
     Err(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal))
@@ -284,7 +285,7 @@ pub fn InstalledArenaHost::retire_live_channel_after_owner_ack(
     domain.backing.retire_backed_live_channel_after_owner_ack(self, channel) {
     Err(issue) => Err(issue)
     Ok(_) => {
-      domain.live_channel = None
+      domain.worker_transport.live_channel = None
       Ok(())
     }
   }

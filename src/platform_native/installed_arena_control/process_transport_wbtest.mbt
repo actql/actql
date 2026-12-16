@@ -72,7 +72,7 @@ fn installed_process_prepare(
 ///|
 fn installed_process_finish(fixture : InstalledProcessFixture) -> Unit raise {
   fixture.host.close_domain_after_owner_ack(fixture.domain).unwrap()
-  assert_true(fixture.domain.process is None)
+  assert_true(fixture.domain.worker_transport.process is None)
   fixture.host.try_close().unwrap()
   assert_true(fixture.host.closed)
   assert_eq(process_test_close(fixture.descriptor), 0)
@@ -126,9 +126,12 @@ test "installed process registers same holder frame and retains generic-domain r
   fixture.host.return_process_transport(fixture.domain, process).unwrap()
   fixture.host.close_prepared_process(fixture.domain, process).unwrap()
   fixture.host.close_prepared_process(fixture.domain, process).unwrap()
-  assert_true(process.closed && fixture.domain.live_channel is None)
   assert_true(
-    fixture.domain.process is Some(_) && fixture.domain.loan is Some(_),
+    process.closed && fixture.domain.worker_transport.live_channel is None,
+  )
+  assert_true(
+    fixture.domain.worker_transport.process is Some(_) &&
+    fixture.domain.loan is Some(_),
   )
   installed_process_finish(fixture)
   assert_true(
@@ -180,7 +183,8 @@ test "installed process foreign target preserves immutable original custody and 
   )
   assert_eq(refused.issue_family(), 2)
   assert_true(
-    refused.original_process() is None && fixture.domain.process is None,
+    refused.original_process() is None &&
+    fixture.domain.worker_transport.process is None,
   )
   assert_true(physical_equal(refused.original_host(), fixture.host))
   let process = installed_process_prepare(
@@ -242,8 +246,8 @@ test "installed process bad region descriptor preserves original pending capture
   fixture.host.close_prepared_process(fixture.domain, process).unwrap()
   assert_eq(reply.issue_family(), 6)
   assert_true(
-    fixture.domain.process is Some(original) &&
-    physical_equal(original.original, process),
+    fixture.domain.worker_transport.process is Some(original) &&
+    physical_equal(original, process),
   )
   installed_process_finish(fixture)
 }

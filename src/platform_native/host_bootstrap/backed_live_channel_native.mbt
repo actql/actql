@@ -33,14 +33,6 @@ extern "C" fn live_channel_status_ffi(channel : PhysicalLiveChannel) -> Int32 = 
 
 ///|
 #borrow(channel)
-extern "C" fn match_live_channel_descriptors_ffi(
-  channel : PhysicalLiveChannel,
-  read_fd : Int32,
-  write_fd : Int32,
-) -> Int32 = "actql_bootstrap_match_live_channel_descriptors"
-
-///|
-#borrow(channel)
 extern "C" fn bind_live_span_ffi(
   channel : PhysicalLiveChannel,
   nonce : Int64,
@@ -176,8 +168,8 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
   if !domain.transferred {
     return Err(Bootstrap(Unavailable))
   }
-  if domain.live_channel_attempted ||
-    domain.live_channel is Some(_) ||
+  if domain.worker_transport.live_channel_attempted ||
+    domain.worker_transport.live_channel is Some(_) ||
     domain.read_use is Some(_) {
     return Err(Bootstrap(AlreadyConsumed))
   }
@@ -202,8 +194,8 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
     retired: false,
   }
   // Existing domain custody precedes any fallible physical or access capture.
-  domain.live_channel_attempted = true
-  domain.live_channel = Some(record)
+  domain.worker_transport.live_channel_attempted = true
+  domain.worker_transport.live_channel = Some(record)
   let physical = match child_pid {
     Some(pid) =>
       capture_live_channel_ffi(domain.physical, pid, read_fd, write_fd, nonce)
@@ -235,7 +227,7 @@ fn[T, C] NativeHostBootstrap::original_live_channel(
 ) -> Result[Unit, NativeBackedExecutionIssue] {
   if !physical_equal(record.owner, self) ||
     record.retired ||
-    !(record.domain.live_channel is Some(selected) &&
+    !(record.domain.worker_transport.live_channel is Some(selected) &&
     physical_equal(selected, record)) {
     return Err(Bootstrap(ForeignOriginal))
   }
@@ -255,8 +247,9 @@ fn[T, C] NativeHostBootstrap::require_live_channel_open(
   if record.transport_stopped {
     return Err(Bootstrap(Closing))
   }
-  match record.domain.process_region {
-    Some(process) => (process.require_current)(original, record)
+  match record.domain.worker_transport.process_region {
+    Some(process) =>
+      self.require_process_channel_current(original, record, process)
     None => self.require_domain_current(original, record.domain, record.child)
   }
 }
@@ -270,7 +263,7 @@ fn[T, C] NativeHostBootstrap::live_channel_accounting_state(
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[@resources.BackedExecutionLiveState, NativeBackedExecutionIssue] {
   guard record.live is Some(live) else { return Err(Bootstrap(Unavailable)) }
-  if record.domain.process_region is None {
+  if record.domain.worker_transport.process_region is None {
     return self.backed_live_child_state(original, live, record)
   }
   match self.require_live_channel_open(original, record) {
@@ -541,7 +534,7 @@ pub fn[T, C] NativeHostBootstrap::backed_live_channel_limits(
     Ok(@resources.LiveClosing) => return Err(Bootstrap(Closing))
     Ok(@resources.LiveOpen) => ()
   }
-  if record.domain.process_region is None {
+  if record.domain.worker_transport.process_region is None {
     return self.backed_live_child_limits(original, record.live.unwrap(), record)
   }
   guard record.live is Some(live) && live.projection is Some(projection) else {
@@ -668,6 +661,6 @@ pub fn[T, C] NativeHostBootstrap::retire_backed_live_channel_after_owner_ack(
   record.ledger_frame = None
   record.original_ledger = None
   record.retired = true
-  record.domain.live_channel = None
+  record.domain.worker_transport.live_channel = None
   Ok(())
 }

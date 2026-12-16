@@ -45,12 +45,7 @@ struct NativeBackedExecutionDomain[T, C] {
   mut read_attempted : Bool
   mut read_retired : Bool
   mut live_child_attempted : Bool
-  // Same original physical channel carrier, registered before capture/admit.
-  mut live_channel : NativeBackedLiveChannel[T, C]?
-  mut live_channel_attempted : Bool
-  // Original pre-spawn process binding also owns partial FD/view retirement.
-  mut process_region : BackedProcessAttachment[T, C]?
-  // The same pending root transaction and physical receipt, never a new owner.
+  worker_transport : NativeBackedWorkerTransport[T, C]
 }
 
 ///|
@@ -130,9 +125,7 @@ pub fn[T, C] NativeHostBootstrap::acquire_backed_domain(
     read_attempted: false,
     read_retired: false,
     live_child_attempted: false,
-    live_channel: None,
-    live_channel_attempted: false,
-    process_region: None,
+    worker_transport: new_backed_worker_transport(),
   }
   view.domain = Some(domain)
   let status = domain_status_ffi(physical)
@@ -154,7 +147,7 @@ fn[T, C] NativeHostBootstrap::require_domain_current(
     Ok(_) => ()
   }
   if domain.closed ||
-    domain.process_region is Some(_) ||
+    worker_transport_has_process_region(domain.worker_transport) ||
     domain.view.closed ||
     !(domain.view.domain is Some(selected) && physical_equal(selected, domain)) {
     return Err(Bootstrap(ForeignOriginal))
@@ -270,7 +263,7 @@ pub fn[T, C] NativeHostBootstrap::close_backed_domain(
     !physical_equal(domain.view.loan.child, child) {
     return Err(Bootstrap(ForeignOriginal))
   }
-  if domain.process_region is Some(_) {
+  if worker_transport_has_process_region(domain.worker_transport) {
     return Err(Bootstrap(ReadersPending))
   }
   if domain.closed {
@@ -279,7 +272,7 @@ pub fn[T, C] NativeHostBootstrap::close_backed_domain(
   if !(domain.view.domain is Some(selected) && physical_equal(selected, domain)) {
     return Err(Bootstrap(ForeignOriginal))
   }
-  if domain.live_channel is Some(_) {
+  if worker_transport_has_live_channel(domain.worker_transport) {
     return Err(Accounting(@resources.CleanupPending))
   }
   match self.finish_failed_backed_read_bookkeeping(original) {

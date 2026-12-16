@@ -35,15 +35,12 @@ extern "C" fn retire_process_region_ffi(
 ) -> Int32 = "actql_bootstrap_retire_stopped_process_region"
 
 ///|
-// The process transport installs this on its original domain before acquiring
-// physical resources. Retain the transport's real probe through partial close.
-priv struct BackedProcessAttachment[T, C] {
-  original : NativeBackedProcessRegion[T, C]
-  require_current : (T, NativeBackedLiveChannel[T, C]) -> Result[
-    Unit,
-    NativeBackedExecutionIssue,
-  ]
-}
+#borrow(channel)
+extern "C" fn match_live_channel_descriptors_ffi(
+  channel : PhysicalLiveChannel,
+  read_fd : Int32,
+  write_fd : Int32,
+) -> Int32 = "actql_bootstrap_match_live_channel_descriptors"
 
 ///|
 /// Same Host/domain/child, bound to the original process holder before spawn.
@@ -105,7 +102,7 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_region(
   }
   if !domain.transferred ||
     domain.read_use is Some(_) ||
-    domain.live_channel is Some(_) {
+    domain.worker_transport.live_channel is Some(_) {
     return Err(Domain(Bootstrap(ReadersPending)))
   }
   self.capture_original_process_region(
@@ -144,12 +141,7 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
     pin_closed: false,
     retired: false,
   }
-  domain.process_region = Some({
-    original: record,
-    require_current: (original, channel) => {
-      self.require_process_channel_current(original, channel, record)
-    },
-  })
+  domain.worker_transport.process_region = Some(record)
   let physical = capture_process_region_ffi(
     domain.view.physical,
     domain.physical,
@@ -200,7 +192,7 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(
     domain.read_attempted ||
     domain.read_retired ||
     domain.read_use is None ||
-    domain.process_region is Some(_) ||
+    domain.worker_transport.process_region is Some(_) ||
     channel.child_binding_attempted ||
     channel.binding_attempted ||
     channel.admitted {
@@ -390,8 +382,8 @@ fn[T, C] NativeHostBootstrap::original_process_region(
   if record.retired {
     return Ok(())
   }
-  if !(record.domain.process_region is Some(selected) &&
-    physical_equal(selected.original, record)) {
+  if !(record.domain.worker_transport.process_region is Some(selected) &&
+    physical_equal(selected, record)) {
     return Err(Domain(Bootstrap(ForeignOriginal)))
   }
   Ok(())
@@ -485,7 +477,7 @@ pub fn[T, C] NativeHostBootstrap::abandon_prepared_process_region(
     Ok(_) => ()
   }
   record.retired = true
-  record.domain.process_region = None
+  record.domain.worker_transport.process_region = None
   Ok(())
 }
 
@@ -554,6 +546,6 @@ pub fn[T, C] NativeHostBootstrap::retire_stopped_process_region(
   record.domain.closed = true
   record.domain.view.closed = true
   record.domain.view.domain = None
-  record.domain.process_region = None
+  record.domain.worker_transport.process_region = None
   Ok(())
 }
