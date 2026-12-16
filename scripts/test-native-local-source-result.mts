@@ -454,7 +454,8 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
         execution_attempts: {task: number; attempt: number; logical_step_ids: string[];
           candidates: {registration: string; state: string}[]}[]}>(invoke(['explain', '--run', terminal.run_id, '--json']));
       assert.equal(saved.plan_view.compiled_plan_cid, planBefore.compiled_plan_cid);
-      assert(saved.execution_attempts.length > 0);
+      assert.deepEqual(saved.execution_attempts.map(({task, attempt}) => [task, attempt]), [[2, 1]],
+        "Only the original Compute task records an execution attempt");
       const logicalSteps = new Set(saved.plan_view.logical_map.steps.map(step => step.step_id));
       const attempts = new Set();
       for (const attempt of saved.execution_attempts) {
