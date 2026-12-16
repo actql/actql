@@ -11,6 +11,7 @@ test "HubSpot retains the second response and its geometry through acknowledgeme
   let original = @catalog.project_properties(schema, "companies", limits).unwrap()
   let read = hubspot_open_managed_http_read(
     original,
+    "7",
     "companies",
     ["name"],
     4,
@@ -23,6 +24,12 @@ test "HubSpot retains the second response and its geometry through acknowledgeme
     8,
     10,
     64,
+    64,
+    100,
+    4096,
+    4096,
+    100,
+    8,
   )
   let account = b"{}"
   ignore(read.budget.take_request())
@@ -45,14 +52,11 @@ test "HubSpot retains the second response and its geometry through acknowledgeme
   )
   let held = read.property_source.unwrap()
   assert_eq(@catalog.property_response_source_geometry_data(held).length(), 12)
-  assert_true(
-    hubspot_managed_http_property_catalog(read, schema, original) is Ok(_),
-  )
+  assert_true(hubspot_managed_http_property_catalog(read, schema) is Ok(_))
   assert_eq(@catalog.property_response_source_geometry_data(held).length(), 0)
   assert_eq(read.property_geometry.length(), 12)
   assert_true(
-    hubspot_managed_http_property_catalog(read, schema, original)
-    is Err(InvalidResponse),
+    hubspot_managed_http_property_catalog(read, schema) is Err(InvalidResponse),
   )
   assert_true(hubspot_retire_managed_http_read(read))
   assert_true(read.property_source is None)
