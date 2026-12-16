@@ -11,8 +11,6 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
 import {openContinuationEvidence} from './fixtures/retired-continuation-evidence.fixture.mjs';
-import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
-  from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 
 const unavailable = {code: 'InferOriginalMetadataAcquisitionUnavailable'};
 const keyId = 'sha256:' + '2'.repeat(64);
