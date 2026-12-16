@@ -30,16 +30,17 @@ function runWithPorts(options, ports) {
 // Source, Model request, Ledger, Store or installed-runtime qualification is made.
 function fixture({count = 1, coordinates = [[4, 6, 9]], missingClosure = false,
   missingRetained = false, missingAdapter = false, fault, loseCurrentAt,
-  continueToModel = false, authorization = 'waiting_checkpoint'} = {}) {
+  continueToModel = false, authorization = 'waiting_checkpoint', serialized = false} = {}) {
   const prepared = {}, graph = {}, compiled = {}, occurrence = {}, savedScope = {}, read = {}, prefix = {}, suffix = {};
   const definition = {identity: 'original-definition', wire: '{"run_id":"original-run"}'};
   const restoredRun = {compiled, graph, runDefinition: definition};
-  const selected = {graph, occurrence, restoredRun, deferredRestoredSegments: true};
+  const selected = {graph, occurrence, restoredRun, deferredRestoredSegments: true,
+    ...(serialized ? {serializationGraph: {}} : {})};
   const plan = {inferGraph: graph, compiled, runDefinition: definition};
   const record = {inventory: {taskIndex: 0}}, closure = {sources: [{task: 9}]};
   const snapshot = {callScopeSnapshotWire: '{"sources":[{"source_evidence_wire":"original-evidence"}]}',
     ...(missingClosure ? {} : {sourceContinuation: closure})};
-  const token = {snapshot}, preparedSource = {}, sourceSelection = {}, adapter = {}, access = {}, retained = {}, evidence = {};
+  const token = {snapshot}, preparedSource = {readTuple: {}}, sourceSelection = {}, adapter = {}, retained = {}, evidence = {};
   const checkpoints = {}, submission = {}, waiting = {status: 'waiting_checkpoint'}, events = [];
   const boundary = new Error('StopAtOriginalRestoreRead'), currentFailure = new Error('OriginalCurrentChanged');
   const advanceBoundary = new Error('StopAfterOriginalModelAuthorization');
@@ -50,6 +51,12 @@ function fixture({count = 1, coordinates = [[4, 6, 9]], missingClosure = false,
     if (loseCurrentAt === phase) current = false;
     if (fault?.phase === phase) throw fault.cause;
   };
+  const access = {authorization: {async authorize(kind, tuple) {
+    assert.equal(kind, 'acquisition');
+    assert.strictEqual(tuple, preparedSource.readTuple);
+    counters.authorized++; events.push('authorize-serialized-source'); failAt('authorizeSerialized');
+    return {action: 'dispatch'};
+  }}};
   const assertCurrent = () => {if (!current) throw currentFailure;};
   const control = {
     checkRestoredClientInferRunOwner(actual, checkedPrepared) {
@@ -203,6 +210,10 @@ function fixture({count = 1, coordinates = [[4, 6, 9]], missingClosure = false,
     principalId: 'original-principal', signal: new AbortController().signal, assertCurrent,
     retainExecution(actual) {assert.equal(owner, undefined); owner = actual;},
     beginPhysicalWork() {events.push('bind-original-physical-owner');},
+    ...(serialized ? {confirmSerializedSource(actual) {
+      assert.strictEqual(actual.preparedSource, preparedSource); assert.strictEqual(actual.adapter, adapter);
+      events.push('confirm-serialized-source');
+    }} : {}),
   };
   return {run: () => run(options), options, view, boundary, currentFailure, counters, events, sourceClose, ready,
     waiting, advanceBoundary, owner: () => owner};
@@ -217,10 +228,34 @@ test('single-Unit cold recovery authorizes its exact retained Source before rest
   assert.equal(f.owner().cleanupPending(), false);
 });
 
+test('cold SERIALIZE recovery confirms and authorizes the Source before restoring the Model read', async () => {
+  const f = fixture({serialized: true, missingClosure: true});
+  await assert.rejects(f.run(), cause => cause === f.boundary);
+  assert.deepEqual(f.events.filter(event => /serialized-source|restore-original-read/.test(event)), [
+    'confirm-serialized-source', 'authorize-serialized-source', 'restore-original-read',
+  ]);
+  assert.equal(f.counters.authorized, 1);
+  assert.equal(await f.owner().cleanup(), true);
+  assert.equal(f.counters.sourceClose, 0);
+});
+
 test('source-free single-Unit recovery needs no Source continuation or extra input construction', async () => {
   const f = fixture({count: 0}); await assert.rejects(f.run(), cause => cause === f.boundary);
   assert.equal(f.counters.prepare, 0); assert.equal(f.counters.authorized, 0); assert.equal(f.counters.restoredRead, 1);
   assert.equal(await f.owner().cleanup(), true); assert.equal(f.counters.sourceClose, 0);
+});
+
+test('source-free single-Unit recovery opens the original kernel before yielding from its restored read', async () => {
+  const f = fixture({count: 0, continueToModel: true});
+  const restore = f.view.restoreRead;
+  f.view.restoreRead = input => {
+    queueMicrotask(() => f.events.push('yield-after-original-read'));
+    return restore(input);
+  };
+  assert.strictEqual(await f.run(), f.waiting);
+  assert(f.events.indexOf('open-original-kernel') < f.events.indexOf('yield-after-original-read'));
+  f.ready.capture = f.ready.model = true;
+  assert.equal(await f.owner().cleanup(), true);
 });
 
 test('cold Model recovery rejects missing Source evidence or invalid coordinates before any retained read', async () => {
@@ -441,6 +476,7 @@ test('retained row Source metadata uses the same original Request without issuin
   const occurrence = Object.freeze({stage: 3, input: 1, task: 0}), preparations = new WeakMap();
   const calls = [];
   const moon = {
+    ...inferCleanupRuntime,
     clientProgramMatchesRequestIdentity: (p, r) => p === preparedProgram && r === requestIdentity,
     clientProgramPrepareLocalQueryRequirement(p, stage, input, ...contracts) {
       assert.equal(p, preparedProgram); assert.deepEqual([stage, input], [3, 1]);

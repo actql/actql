@@ -43,36 +43,47 @@ async test "approved Model resumes reserve one flight before a failed predecesso
 test "approved Model journal cut pauses renewal and retains its failure" {
   let flight = client_create_node_approved_model_flight()
   let renewals = Ref(0)
-  let renew = () => renewals.val += 1
+  let fail_renewal = Ref(false)
+  let timer_tick = Ref(None)
   let refusal = @node_journal.coded_error("LeaseRenewalRefused")
   let order = []
   let reported_original = Ref(false)
+  flight.client_start_node_approved_model_renewal(
+    300L,
+    () => {
+      renewals.val += 1
+      if fail_renewal.val {
+        order.push("renew")
+        approved_resume_fixture_refuse(refusal)
+      }
+    },
+    (delay, tick) => {
+      if delay != 100 {
+        abort("the Model timer uses the existing renewal interval")
+      }
+      timer_tick.val = Some(tick)
+      () => order.push("stop")
+    },
+    () => order.push("cancel"),
+  )
   flight.client_assert_node_approved_model_current(
     Some("begin-model-journal-cut"),
     () => (),
-    renew,
     _ => abort("unexpected initial refusal"),
   )
-  flight.client_tick_node_approved_model_renewal(renew, () => (), () => ())
+  timer_tick.val.unwrap()()
   assert_eq(renewals.val, 1)
   flight.client_assert_node_approved_model_current(
     Some("end-model-journal-cut"),
     () => abort("closing the cut only releases it"),
-    renew,
     _ => abort("unexpected close refusal"),
   )
-  flight.client_tick_node_approved_model_renewal(
-    () => {
-      order.push("renew")
-      approved_resume_fixture_refuse(refusal)
-    },
-    () => order.push("stop"),
-    () => order.push("cancel"),
-  )
+  fail_renewal.val = true
+  timer_tick.val.unwrap()()
+  flight.client_stop_node_approved_model_renewal()
   flight.client_assert_node_approved_model_current(
     None,
     () => abort("the prior failure takes precedence"),
-    renew,
     actual => {
       reported_original.val = physical_equal(actual, refusal)
       order.push("refused")
@@ -92,7 +103,14 @@ test "approved Model stop is finished until Effect owns the same flight" {
   let flight = client_create_node_approved_model_flight()
   let stopped = Ref(false)
   let finishes = Ref(0)
+  let timer_stops = Ref(0)
   let finish = () => finishes.val += 1
+  flight.client_start_node_approved_model_renewal(
+    300L,
+    () => abort("the test does not tick the timer"),
+    (_, _) => () => timer_stops.val += 1,
+    () => abort("handoff does not cancel"),
+  )
   flight.client_begin_node_approved_model_dispatch(() => stopped.val)
   flight.client_observe_node_approved_model_stop(None, finish)
   assert_eq(finishes.val, 0)
@@ -105,8 +123,10 @@ test "approved Model stop is finished until Effect owns the same flight" {
   stopped.val = true
   flight.client_observe_node_approved_model_stop(None, finish)
   assert_eq(finishes.val, 2)
-  flight.client_commit_node_approved_model_effect_handoff(() => ())
+  flight.client_commit_node_approved_model_effect_handoff()
+  flight.client_stop_node_approved_model_renewal()
   flight.client_observe_node_approved_model_stop(Some("cancelled"), finish)
+  assert_eq(timer_stops.val, 1)
   assert_eq(finishes.val, 2)
 }
 

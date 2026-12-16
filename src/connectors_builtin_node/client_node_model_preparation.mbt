@@ -1265,6 +1265,27 @@ extern "js" fn model_preparation_unsupported(
 ) -> NodeModelPreparationValue = "cause => { throw Object.assign(new Error('ClientProgramUnsupported', {cause}), {code: 'ClientProgramUnsupported'}); }"
 
 ///|
+#export_name("clientNodePrepareModelReplaySelection")
+pub fn node_model_prepare_replay_selection(
+  occurrences : FixedArray[NodeModelPreparationValue],
+  count_acquisitions : () -> Int32,
+  read_coordinates : () -> NodeModelPreparationValue,
+  single : (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit,
+  group : (FixedArray[NodeModelPreparationValue], NodeModelPreparationValue) -> Unit,
+) -> Unit {
+  let coordinates = if count_acquisitions() == 0 {
+    model_preparation_undefined()
+  } else {
+    read_coordinates()
+  }
+  node_model_route_occurrences(
+    occurrences,
+    occurrence => single(occurrence, coordinates),
+    originals => group(originals, coordinates),
+  )
+}
+
+///|
 #export_name("clientNodeWithModelStep")
 pub fn node_model_with_step(
   selected : NodeModelPreparationValue,

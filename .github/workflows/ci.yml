@@ -307,6 +307,9 @@ jobs:
       - name: Test fast health monitor harness without Runtime build
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- scripts/health-monitor.test.mjs
+      - name: Verify SQLite inspection cannot close a recycled descriptor
+        if: needs.select-targets.outputs.profile != 'documentation'
+        run: node --test adapters/host-common/sqlite-inspection-file-close.test.mjs
       - name: Check Explorer browser and Node types
         if: needs.select-targets.outputs.profile != 'documentation'
         run: npm run check:explorer-types

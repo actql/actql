@@ -3,7 +3,6 @@ import {types as utilTypes} from 'node:util';
 import {closeSync, constants, fstatSync, lstatSync, openSync} from 'node:fs';
 import type {DatabaseSync, StatementSync, SQLOutputValue} from 'node:sqlite';
 import {createSqliteTransaction, nodeSqliteBatchBlobSlots, nodeSqliteConnectionRuntime, throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
-import {closeOriginalSqliteFile, type SqliteFileOriginal} from '../host-common/sqlite-format-inspection.mjs';
 import {openClientObservationStorage} from './client-observation-journal.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat, localSqlitePublicationFormat}
   from '../store-local/local-sqlite-format.generated.mjs';
@@ -539,12 +538,12 @@ export function createJournalPrimaryConnection(path: string, primaryCurrent?: Cu
   // must not acquire arbitrary callbacks or configurations from that prototype.
   // This closed internal packet is not an operational admission.
   // Retain the wrapper before native open can acquire a handle and fail.
-  const connection = nodeSqliteConnectionRuntime().clientCreateNodeJournalDatabase(
-    path, primaryCurrent !== undefined, true);
+  const sqliteRuntime = nodeSqliteConnectionRuntime();
+  const connection = sqliteRuntime.clientCreateNodeJournalDatabase(path, primaryCurrent !== undefined, true);
   let database: JournalSqlConnection & LocalSqliteConnection = connection;
   let selectedSql: ReturnType<typeof boundedPrimarySql> | undefined;
   let physicalOriginal: LocalSqlitePhysicalOriginal | undefined;
-  let freshFile: SqliteFileOriginal | undefined;
+  let closeOriginalFreshFile: (() => void) | undefined;
   let closing = false;
   const assertOriginalFile = (identity: LocalSqliteFileIdentity) => {
     let state;
@@ -567,15 +566,15 @@ export function createJournalPrimaryConnection(path: string, primaryCurrent?: Cu
     }
   };
   const closeFreshFile = (): undefined => {
-    if (freshFile !== undefined) {
-      closeOriginalSqliteFile(freshFile);
-      freshFile = undefined;
+    if (closeOriginalFreshFile !== undefined) {
+      closeOriginalFreshFile();
+      closeOriginalFreshFile = undefined;
     }
     return undefined;
   };
   function open(primarySqlLimits: SqlLimits | undefined, primaryExecutionLimits: ExecutionLimits | undefined,
     walFrames: WalFrames | undefined, selectedFile?: LocalSqliteFileIdentity, publication = false) {
-    if (freshFile !== undefined) fail('ClientRequestJournalFreshFileCleanupPending');
+    if (closeOriginalFreshFile !== undefined) fail('ClientRequestJournalFreshFileCleanupPending');
     captureDatabaseCleanup();
     if (primarySqlLimits !== undefined) {
       selectedSql = boundedPrimarySql(connection, primarySqlLimits, primaryExecutionLimits, primaryCurrent, walFrames, publication);
@@ -635,12 +634,12 @@ export function createJournalPrimaryConnection(path: string, primaryCurrent?: Cu
     },
     selectFreshFile(): LocalSqliteFileIdentity {
       captureDatabaseCleanup();
-      if (freshFile !== undefined || closing || applyOriginal(originalDatabaseIsOpen!, connection, []) !== false) {
+      if (closeOriginalFreshFile !== undefined || closing || applyOriginal(originalDatabaseIsOpen!, connection, []) !== false) {
         fail('ClientRequestJournalFreshFileUnavailable');
       }
       primaryCurrent?.();
       const fd = openSync(path, constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW | constants.O_WRONLY, 0o600);
-      freshFile = {fd, close: closeSync};
+      closeOriginalFreshFile = sqliteRuntime.clientRetainSqliteInspectionFileClose(fd, closeSync);
       try {
         const state = fstatSync(fd, {bigint: true});
         if (!state.isFile() || state.size !== 0n) fail('UnknownSqliteJournalFormat');
@@ -654,7 +653,7 @@ export function createJournalPrimaryConnection(path: string, primaryCurrent?: Cu
       }
     },
     openStore(options: CanonicalStoreOpen) {
-      if (freshFile !== undefined) fail('ClientRequestJournalFreshFileCleanupPending');
+      if (closeOriginalFreshFile !== undefined) fail('ClientRequestJournalFreshFileCleanupPending');
       const {file, limits, executionLimits, walFrames, maxDatabaseBytes, selection, inspection} = options;
       const originalFile = Object.freeze({device: file.device, inode: file.inode});
       const role = selection.role;

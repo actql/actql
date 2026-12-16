@@ -1500,18 +1500,20 @@ test('ordinary actual Host rejects a changed committed Result index without rebu
         assert.equal(statement.run(bytes, namespace, key).changes, 1);
       } finally {database.close();}
     }
-    function indexCid(runDefinitionCid: string) {
+    function publicationHead(runDefinitionCid: string) {
       const database = new DatabaseSync(path, {readOnly: true});
       try {
-        const row = database.prepare(`SELECT json_extract(CAST(body AS TEXT), '$[1][3]') AS cid
+        const row = database.prepare(`SELECT record_key, body, json_extract(CAST(body AS TEXT), '$[1][3]') AS cid
           FROM actql_records WHERE namespace = 'public_index'
           AND json_extract(CAST(body AS TEXT), '$[1][2]') = ?`).get(runDefinitionCid);
-        assert.ok(typeof row?.cid === 'string');
-        return row.cid;
+        assert.ok(typeof row?.record_key === 'string' && row.body instanceof Uint8Array && typeof row.cid === 'string');
+        return {key: row.record_key, body: row.body, cid: row.cid};
       } finally {database.close();}
     }
-    const selectedCid = indexCid(selected.ref.runDefinitionCid);
-    const siblingCid = indexCid(sibling.ref.runDefinitionCid);
+    const selectedHead = publicationHead(selected.ref.runDefinitionCid);
+    const siblingHead = publicationHead(sibling.ref.runDefinitionCid);
+    const selectedCid = selectedHead.cid;
+    const siblingCid = siblingHead.cid;
     assert.notEqual(selectedCid, siblingCid);
     const original = publicationRows().find(row => row.namespace === 'publication_contract' && row.record_key === selectedCid);
     assert.ok(original?.body instanceof Uint8Array);
@@ -1572,6 +1574,29 @@ test('ordinary actual Host rejects a changed committed Result index without rebu
     client = undefined;
 
     setPublicationBody('publication_contract', selectedCid, original.body);
+    const [headFormat, headRoot, receipt, capture, request, attempt, ...headSuffix] =
+      JSON.parse(Buffer.from(selectedHead.body).toString('utf8'));
+    assert.equal(attempt, JSON.parse(Buffer.from(original.body).toString('utf8')).publication_attempt_cid);
+    const [, , , , , siblingAttempt] = JSON.parse(Buffer.from(siblingHead.body).toString('utf8'));
+    assert.match(siblingAttempt, /^sha256:[0-9a-f]{64}$/u);
+    assert.notEqual(attempt, siblingAttempt);
+    const foreignAttempt = Buffer.from(JSON.stringify([headFormat, headRoot, receipt, capture, request, siblingAttempt, ...headSuffix]));
+    assert.equal(foreignAttempt.byteLength, selectedHead.body.byteLength);
+    setPublicationBody('public_index', selectedHead.key, foreignAttempt);
+    const beforeAttemptRefusal = publicationRows();
+    publicationReads.length = 0;
+    client = await open();
+    assert.equal(publicationReads.length, 0);
+    const mismatchedAttempt = await client.attach(selected.ref);
+    await assert.rejects(mismatchedAttempt.result('answer').describe(), {code: 'ClientHostFailure'});
+    assert.ok(contractKeys().includes(selectedCid));
+    assert.ok(!contractKeys().includes(siblingCid));
+    assert.deepEqual(publicationRows(), beforeAttemptRefusal);
+    assert.deepEqual(await publicationPaths(), namesBefore);
+    await client.close();
+    client = undefined;
+    setPublicationBody('public_index', selectedHead.key, selectedHead.body);
+
     const committedResultKey = (index: string) => createHash('sha256')
       .update(JSON.stringify([index, 'answer'])).digest('hex');
     const selectedResultKey = committedResultKey(selectedCid);
@@ -1610,6 +1635,47 @@ test('ordinary actual Host rejects a changed committed Result index without rebu
     }
 
     setPublicationBody('committed_result', selectedResultKey, selectedResult.body);
+    for (const [namespace, key] of [
+      ['publication_contract', selectedCid],
+      ['committed_result', selectedResultKey],
+    ]) {
+      const saved = publicationRows().find(row => row.namespace === namespace && row.record_key === key);
+      assert.ok(typeof saved?.revision === 'number' && saved.body instanceof Uint8Array);
+      const database = new DatabaseSync(path);
+      try {
+        assert.equal(database.prepare('DELETE FROM actql_records WHERE namespace = ? AND record_key = ?')
+          .run(namespace, key).changes, 1);
+      } finally {database.close();}
+
+      const missing = publicationRows();
+      publicationReads.length = 0;
+      try {
+        client = await open();
+        assert.equal(publicationReads.length, 0);
+        const incomplete = await client.attach(selected.ref);
+        const result = incomplete.result('answer');
+        for (const read of [() => result.describe(), () => result.all(),
+          () => result.deliveryAttempt(globalThis.crypto.randomUUID())]) {
+          publicationReads.length = 0;
+          await assert.rejects(read, {code: 'ClientHostFailure'});
+          assert.ok(publicationReads.some(read => read.namespace === namespace && read.key === key));
+          assert.ok(!publicationReads.some(read => read.key === siblingResultKey));
+        }
+        assert.deepEqual(publicationRows(), missing);
+        assert.deepEqual(await publicationPaths(), namesBefore);
+        const unaffected = await client.attach(sibling.ref);
+        assert.deepEqual(await unaffected.result('answer').all(), [{id: 19}]);
+      } finally {
+        try {await client?.close();} finally {
+          client = undefined;
+          const restore = new DatabaseSync(path);
+          try {
+            assert.equal(restore.prepare('INSERT INTO actql_records (namespace, record_key, revision, body) VALUES (?, ?, ?, ?)')
+              .run(namespace, key, saved.revision, saved.body).changes, 1);
+          } finally {restore.close();}
+        }
+      }
+    }
     client = await open();
     const restored = await client.attach(selected.ref);
     assert.deepEqual(await restored.result('answer').all(), [{id: 17}]);
@@ -2586,16 +2652,19 @@ test('ordinary configured Local lets the submitting owner cancel and look up can
   } finally {await client.close();}
 });
 
-test('ordinary configured Local uses changed permissions to read an already saved Result', async t => {
+test('ordinary configured Local uses current permissions for saved and absent Results', async t => {
   const {directory, open, writeAccount} = await configuredLocal(t);
   const database = join(directory, 'state', 'client.sqlite3');
   const first = await open();
-  let ref;
+  let ref: RunReference, referenceWithoutAnswer: RunReference;
   try {
     const execution = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
     await execution.wait();
     ref = structuredClone(execution.ref);
     assert.deepEqual(await execution.result('answer').all(), [{id: 19}]);
+    const sibling = await first.startSource('SELECT 21 AS id |> RESULT other;', {format: 'aql'});
+    assert.equal((await sibling.wait()).status, 'succeeded');
+    referenceWithoutAnswer = structuredClone(sibling.ref);
   } finally {await first.close();}
   const original = await stat(database, {bigint: true});
 
@@ -2604,9 +2673,20 @@ test('ordinary configured Local uses changed permissions to read an already save
   try {
     const retained = await stat(database, {bigint: true});
     assert.deepEqual([retained.dev, retained.ino], [original.dev, original.ino]);
-    const saved = await reopened.attach(ref);
-    await assert.rejects(saved.result('answer').describe(), {code: 'ResultAccessDenied'});
-    await assert.rejects(saved.result('answer').all(), {code: 'ResultAccessDenied'});
+    const present = (await reopened.attach(ref)).result('answer');
+    const absent = (await reopened.attach(referenceWithoutAnswer)).result('answer');
+    const journal = new DatabaseSync(database, {readOnly: true});
+    try {
+      const publicationUses = journal.prepare('SELECT namespace, record_key, revision, body FROM actql_records ' +
+        "WHERE namespace IN ('manifest_read_grant_use', 'delivery_attempt', 'delivery_record_head', " +
+        "'result_read_grant_usage') ORDER BY namespace, record_key");
+      const beforeRefusal = publicationUses.all();
+      for (const result of [present, absent]) {
+        await assert.rejects(result.describe(), {code: 'ResultAccessDenied'});
+        await assert.rejects(result.all(), {code: 'ResultAccessDenied'});
+      }
+      assert.deepEqual(publicationUses.all(), beforeRefusal);
+    } finally {journal.close();}
   } finally {await reopened.close();}
 
   await writeAccount('allow');
@@ -2614,6 +2694,9 @@ test('ordinary configured Local uses changed permissions to read an already save
   try {
     const saved = await restored.attach(ref);
     assert.deepEqual(await saved.result('answer').all(), [{id: 19}]);
+    const absent = (await restored.attach(referenceWithoutAnswer)).result('answer');
+    await assert.rejects(absent.describe(), {code: 'ClientHostFailure'});
+    await assert.rejects(absent.all(), {code: 'ClientHostFailure'});
   } finally {await restored.close();}
 });
 

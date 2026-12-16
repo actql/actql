@@ -3846,6 +3846,8 @@ pub fn node_model_prepare_original_mock(NodeModelPreparationValue, NodeModelPrep
 
 pub fn node_model_prepare_recovery(NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, NodeModelPreparationValue, Bool, () -> Unit, () -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit, (Bool, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue, () -> Int32, (Int32, NodeModelPreparationValue) -> Unit, (NodeModelPreparationValue) -> NodeModelPreparationValue, (NodeModelPreparationValue) -> Unit) -> NodeModelPreparationValue
 
+pub fn node_model_prepare_replay_selection(FixedArray[NodeModelPreparationValue], () -> Int32, () -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> Unit, (FixedArray[NodeModelPreparationValue], NodeModelPreparationValue) -> Unit) -> Unit
+
 pub fn node_model_prepare_retained_source(NodeModelPreparationValue, () -> String, () -> NodeModelPreparationValue, (NodeModelPreparationValue, NodeModelPreparationValue) -> NodeModelPreparationValue) -> NodeModelPreparationValue
 
 pub fn node_model_reuses_selection(NodeModelPreparationValue, NodeModelPreparationValue, Bool, NodeModelPreparationValue) -> Bool

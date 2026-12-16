@@ -204,6 +204,8 @@ pub fn NodeApprovedEffectLease::client_schedule_node_approved_effect_retry(
 struct NodeApprovedModelFlight {
   mut journal_cut : Bool
   mut failure : @node_journal.HostError?
+  mut renew : (() -> Unit)?
+  mut stop_timer : (() -> Unit)?
   mut aborted : (() -> Bool)?
   mut unresolved : Bool
   mut effect_handoff : Bool
@@ -215,6 +217,8 @@ pub fn client_create_node_approved_model_flight() -> NodeApprovedModelFlight {
   {
     journal_cut: false,
     failure: None,
+    renew: None,
+    stop_timer: None,
     aborted: None,
     unresolved: false,
     effect_handoff: false,
@@ -227,7 +231,6 @@ pub fn NodeApprovedModelFlight::client_assert_node_approved_model_current(
   self : NodeApprovedModelFlight,
   cut : String?,
   assert_connection : () -> Unit,
-  renew : () -> Unit,
   refused : (@node_journal.HostError) -> Unit,
 ) -> Unit {
   if cut == Some("end-model-journal-cut") {
@@ -240,32 +243,50 @@ pub fn NodeApprovedModelFlight::client_assert_node_approved_model_current(
   }
   assert_connection()
   if cut == Some("begin-model-journal-cut") {
+    guard self.renew is Some(renew) else {
+      refused(@node_journal.coded_error("ResumeClaimUnavailable"))
+      return
+    }
     renew()
     self.journal_cut = true
   }
 }
 
 ///|
-#export_name("clientTickNodeApprovedModelRenewal")
-pub fn NodeApprovedModelFlight::client_tick_node_approved_model_renewal(
+#export_name("clientStartNodeApprovedModelRenewal")
+pub fn NodeApprovedModelFlight::client_start_node_approved_model_renewal(
   self : NodeApprovedModelFlight,
+  lease_ms : Int64,
   renew : () -> Unit,
-  stop_timer : () -> Unit,
+  arm_timer : (Int32, () -> Unit) -> () -> Unit,
   cancel : () -> Unit,
 ) -> Unit {
-  if self.journal_cut {
-    return
+  self.renew = Some(renew)
+  let tick = () => {
+    if !self.journal_cut && @node_journal.attempt(renew) is Err(cause) {
+      self.client_stop_node_approved_model_renewal()
+      self.failure = Some(cause)
+      cancel()
+    }
   }
-  if @node_journal.attempt(renew) is Err(cause) {
-    stop_timer()
-    self.failure = Some(cause)
-    cancel()
+  self.stop_timer = Some(
+    arm_timer(client_node_approved_model_renewal_interval(lease_ms), tick),
+  )
+}
+
+///|
+#export_name("clientStopNodeApprovedModelRenewal")
+pub fn NodeApprovedModelFlight::client_stop_node_approved_model_renewal(
+  self : NodeApprovedModelFlight,
+) -> Unit {
+  if self.stop_timer is Some(stop) {
+    self.stop_timer = None
+    stop()
   }
 }
 
 ///|
-#export_name("clientNodeApprovedModelRenewalInterval")
-pub fn client_node_approved_model_renewal_interval(lease_ms : Int64) -> Int32 {
+fn client_node_approved_model_renewal_interval(lease_ms : Int64) -> Int32 {
   (lease_ms / 3L).clamp(min=1L, max=1000L).to_int()
 }
 
@@ -291,10 +312,9 @@ pub fn NodeApprovedModelFlight::client_record_node_approved_model_dispatch(
 #export_name("clientCommitNodeApprovedModelEffectHandoff")
 pub fn NodeApprovedModelFlight::client_commit_node_approved_model_effect_handoff(
   self : NodeApprovedModelFlight,
-  stop_timer : () -> Unit,
 ) -> Unit {
   self.effect_handoff = true
-  stop_timer()
+  self.client_stop_node_approved_model_renewal()
 }
 
 ///|

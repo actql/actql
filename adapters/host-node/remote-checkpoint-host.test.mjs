@@ -25,7 +25,7 @@ import {fileURLToPath} from 'node:url';
 import {types as utilTypes} from 'node:util';
 import {errorMonitor} from 'node:events';
 import {connect, getSubmissionOutcome, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
-import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
+import {reviewBytesMatchCid, signedAnswer} from '../../packages/sdk/checkpoints.mjs';
 import {resumeControlOperationRef} from '../../packages/client-wire/index.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
@@ -2278,15 +2278,36 @@ test('HTTPS reopens the original Table Review and refuses its artifact and byte 
     const bytesCid = 'sha256:' + createHash('sha256').update(review.bytes).digest('hex');
     assert.equal(review.checkpointCid, checkpoint.checkpointCid);
     assert.equal(review.artifactCid, checkpoint.reviewProjectionCid);
+    assert.equal(await reviewBytesMatchCid(review.bytes, review.artifactCid), true);
     assert.notEqual(bytesCid, review.artifactCid);
     return {checkpoint, review, bytesCid};
   });
+  const custody = () => readTableJournal(directory, database => {
+    const entries = database.prepare(`SELECT record_key, revision, body FROM actql_records
+      WHERE namespace = 'effect_review_custody' ORDER BY record_key`).all();
+    return entries.map(({record_key, revision, body}) => ({
+      checkpointCid: record_key, revision, storedBytes: body.length,
+      storedDigest: createHash('sha256').update(body).digest('hex'),
+    }));
+  });
+  const before = custody();
+  assert.equal(before.length, 1);
+  assert.equal(before[0].checkpointCid, checkpoint.checkpointCid);
+  assert.ok(before[0].storedBytes > review.bytes.length);
   await withTableCatalogHost(t, directory, fixture, false, async as => {
     const reviewer = await as('reviewer-token');
     assert.deepEqual(await reviewer.reviewCheckpoint(checkpoint, {maxBytes: review.bytes.length}), review);
-    for (const cid of [bytesCid, review.artifactCid]) {
+    await assert.rejects(reviewer.reviewCheckpoint(checkpoint, {maxBytes: review.bytes.length - 1}),
+      {code: 'CheckpointReviewTooLarge'});
+    for (const cid of [bytesCid, review.artifactCid, checkpoint.requiredArtifact.cid]) {
       await assert.rejects(reviewer.reviewCheckpoint(cid), {code: 'CheckpointReviewDenied'});
     }
+    for (const cid of [bytesCid, checkpoint.requiredArtifact.cid]) {
+      await assert.rejects(reviewer.reviewCheckpoint({...checkpoint, reviewProjectionCid: cid}),
+        {code: 'ReviewIntegrityFailed'});
+    }
+    assert.deepEqual(await reviewer.reviewCheckpoint(checkpoint), review);
   });
+  assert.deepEqual(custody(), before, 'bounds and other artifact identities cannot replace the original holding');
   await assert.rejects(fixture.sentRequests(), {code: 'ENOENT'});
 });
