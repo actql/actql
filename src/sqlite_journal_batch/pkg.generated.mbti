@@ -44,7 +44,7 @@ pub const SUBMISSION_NAMES_NAMESPACE : String = "client_submission_names"
 
 pub fn bounded_point_row_sql() -> String
 
-pub fn bounded_scan_row_sql() -> String
+pub fn bounded_scan_row_sql(String, Bool) -> String
 
 pub fn buffered_point_copy_sql(Bool) -> String
 

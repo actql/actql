@@ -61,15 +61,17 @@ fn open_pinned_local_journal(
       observe_header: target => {
         database.observe_header(target).map_err(pinned_sqlite_issue)
       },
-      read_row: (target, limit) => {
-        database.read_row(target, limit).map_err(pinned_sqlite_issue)
+      read_row: (target, limit, use_recovery_index) => {
+        database
+        .read_row(target, limit, use_recovery_index~)
+        .map_err(pinned_sqlite_issue)
       },
       read_exact_body: (target, original) => {
         database.read_exact_body(target, original).map_err(pinned_sqlite_issue)
       },
       mutate_record: (mutation, target, body, limit) => {
         database
-        .mutate_record(mutation, target, body, limit)
+        .mutate_record(mutation, target, body, limit, single_statement=true)
         .map_err(pinned_sqlite_issue)
       },
       read_capacity: key => {

@@ -358,7 +358,7 @@ pub(all) struct NativeLocalJournalConnection {
     @host.ClientJournalPhysicalHeader?,
     NativeSqliteIssue,
   ]
-  read_row : (@host.ClientJournalPhysicalReadTarget, Int64) -> Result[
+  read_row : (@host.ClientJournalPhysicalReadTarget, Int64, Bool) -> Result[
     @host.ClientJournalPhysicalRow?,
     NativeSqliteIssue,
   ]

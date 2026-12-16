@@ -119,7 +119,7 @@ fn PinnedJournal::read_body(
   limit : Int64?,
 ) -> Result[@host.ClientJournalPhysicalRow, NativeSqliteIssue] {
   let maximum = self.max_body_bytes.min(limit.unwrap_or(self.max_body_bytes))
-  (self.connection.read_row)(target, maximum).bind(observed => {
+  (self.connection.read_row)(target, maximum, limit is None).bind(observed => {
     match observed {
       Some(row) => Ok(row)
       None => Err(NotFound)
@@ -157,14 +157,17 @@ fn[T] Database::with_pinned_capacity_write(
   journal.note_mutation_attempt()
   match change() {
     Ok(value) =>
-      self
-      .commit_journal_write()
-      .map(_ => value)
-      .map_err(failure => failure.primary.issue)
-    Err(issue) => {
-      ignore(self.rollback_journal_write())
-      Err(issue)
-    }
+      match self.commit_journal_write() {
+        Ok(_) => Ok(value)
+        Err(failure) if failure.outcome is CommitNotApplied =>
+          Err(failure.primary.issue)
+        Err(_) => Err(Physical("Local Journal capacity commit is uncertain"))
+      }
+    Err(issue) =>
+      match self.rollback_journal_write() {
+        Ok(_) => Err(issue)
+        Err(_) => Err(Physical("Local Journal capacity rollback is uncertain"))
+      }
   }
 }
 

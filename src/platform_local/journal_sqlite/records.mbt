@@ -110,10 +110,12 @@ pub fn LocalJournalSqlite::read_row(
   self : LocalJournalSqlite,
   target : @host.ClientJournalPhysicalReadTarget,
   max_body_bytes : Int64,
+  use_recovery_index~ : Bool = false,
 ) -> Result[@host.ClientJournalPhysicalRow?, LocalJournalSqliteIssue] {
   let (key, sql) = match target {
     @host.ReadKey(key) => (key, @batch.bounded_point_row_sql())
-    @host.ReadAfter(key) => (key, @batch.bounded_scan_row_sql())
+    @host.ReadAfter(key) =>
+      (key, @batch.bounded_scan_row_sql(key.namespace_name, use_recovery_index))
   }
   self.with_statement(
     sql,
@@ -161,8 +163,17 @@ pub fn LocalJournalSqlite::mutate_record(
   target : @host.ClientJournalPhysicalKey,
   body : Bytes,
   max_body_bytes : Int64,
+  single_statement~ : Bool = false,
 ) -> Result[Int64, LocalJournalSqliteIssue] {
-  guard self.in_write else { return Err(WriteUnavailable) }
+  guard self.in_write ||
+    (
+      single_statement &&
+      !self.closed &&
+      self.database.get_autocommit() &&
+      !(mutation is @batch.RemoveRecord(_))
+    ) else {
+    return Err(WriteUnavailable)
+  }
   if mutation.admit(max_body_bytes, body.length().to_int64()) is Err(issue) {
     return Err(MutationRefused(issue))
   }

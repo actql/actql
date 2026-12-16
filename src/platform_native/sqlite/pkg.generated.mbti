@@ -150,7 +150,7 @@ pub(all) struct NativeLocalJournalConnection {
   transaction_active : () -> Result[Bool, NativeSqliteIssue]
   transaction_step : (@run_publication_host.ClientJournalPhysicalTransactionStep) -> @run_publication_host.ClientJournalPhysicalTransactionObservation[NativeSqliteIssue]
   observe_header : (@run_publication_host.ClientJournalPhysicalReadTarget) -> Result[@run_publication_host.ClientJournalPhysicalHeader?, NativeSqliteIssue]
-  read_row : (@run_publication_host.ClientJournalPhysicalReadTarget, Int64) -> Result[@run_publication_host.ClientJournalPhysicalRow?, NativeSqliteIssue]
+  read_row : (@run_publication_host.ClientJournalPhysicalReadTarget, Int64, Bool) -> Result[@run_publication_host.ClientJournalPhysicalRow?, NativeSqliteIssue]
   read_exact_body : (@run_publication_host.ClientJournalPhysicalReadTarget, @run_publication_host.ClientJournalPhysicalHeader) -> Result[@run_publication_host.ClientJournalPhysicalRow, NativeSqliteIssue]
   mutate_record : (@sqlite_journal_batch.RecordMutation, @run_publication_host.ClientJournalPhysicalKey, Bytes, Int64) -> Result[Int64, NativeSqliteIssue]
   read_capacity : (@run_publication_host.ClientJournalPhysicalKey) -> Result[@run_publication_host.ClientJournalPhysicalCapacity?, NativeSqliteIssue]
