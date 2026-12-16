@@ -419,6 +419,8 @@ pub fn client_infer_retained_input_facts_capacity(@execution_relation.RetainedRe
 
 pub fn client_keyed_local_join_capacity(ClientKeyedJoinPreparation) -> @execution_relation.ExecutionCapacity
 
+pub fn client_local_adaptive_search_limits() -> @physical_strategy_host.SearchLimits
+
 pub fn client_local_content_byte_completion(ClientLocalContentStep) -> @run_publication.ContentByteCompletion?
 
 pub fn client_local_content_generation_input(ClientLocalContentStep) -> (@run_publication_host.ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, @run_publication.ContentByteEncoder)?

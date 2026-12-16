@@ -138,7 +138,8 @@ fn installed_mock_models_compute_limits(
     // and each offer separately before their walks.
     // A revision-limit refusal may do that preflight once more before latching.
     let revision = n + d + scan + tasks * offer + search
-    n + (client_local_adaptive_revisions.to_int64() + 1L) * revision
+    let limits = client_local_adaptive_search_limits()
+    n + (limits.max_revisions.to_int64() + 1L) * revision
   } else {
     scan + tasks * offer + search
   }
