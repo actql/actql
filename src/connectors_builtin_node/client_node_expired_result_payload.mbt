@@ -1,4 +1,102 @@
 ///|
+const PUBLICATION_INDEX_KEY_BYTES : Int32 = 64
+
+///|
+pub(all) struct NodePublicationRetirementPage {
+  run_definitions : FixedArray[String]
+  next : String?
+}
+
+///|
+/// Discover a single page of committed public heads with the existing Journal
+/// index. A locator is never itself physical retirement permission.
+#export_name("clientReadNodePublicationRetirementPage")
+pub fn client_read_node_publication_retirement_page(
+  journal : @node_journal.Journal,
+  namespace_id : String,
+  authority_scope_cid : String,
+  after : String,
+  fund_body : (Int64) -> Bool,
+  current : () -> Unit,
+) -> Result[NodePublicationRetirementPage, @node_journal.HostError] {
+  let pending = node_publication_coded_error("PublicationStoreCleanupPending")
+  guard !namespace_id.is_empty() &&
+    @publication.valid_contract_cid(authority_scope_cid) &&
+    after.length() <= PUBLICATION_INDEX_KEY_BYTES &&
+    @utf8.encode(after).length() <= PUBLICATION_INDEX_KEY_BYTES else {
+    return Err(pending)
+  }
+  let namespace_name = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
+  let limits = node_committed_result_limits()
+  journal
+  .read_snapshot(rows => {
+    current()
+    let loan = rows.record_reader()
+    let keys = loan.keys_after(
+      namespace_name,
+      after,
+      NODE_RESULT_RECOVERY_PAGE,
+      max_key_bytes=PUBLICATION_INDEX_KEY_BYTES,
+    )
+    let definitions : Array[String] = []
+    for key in keys {
+      if key.is_empty() {
+        // The bounded scan cannot express a continuation at an oversized key.
+        return Err(pending)
+      }
+      if !@publication.valid_contract_cid("sha256:" + key) {
+        continue
+      }
+      let header = match loan.observe(namespace_name, key) {
+        Ok(Some(header)) if header.revision == 0L &&
+          header.body_bytes > 0L &&
+          header.body_bytes <= limits.wire_bytes.to_int64() => header
+        Ok(_) => continue
+        Err(cause) =>
+          return Err(
+            node_selected_publication_error(Storage(ReadRefused(cause))),
+          )
+      }
+      let body = match
+        loan.read_slice(
+          namespace_name,
+          key,
+          header,
+          0,
+          header.body_bytes.to_int(),
+          fund_body,
+        ) {
+        Ok(body) => body
+        Err(cause) =>
+          return Err(
+            node_selected_publication_error(Storage(ReadRefused(cause))),
+          )
+      }
+      if @publication.decode_committed_publication_head(
+          body,
+          limits,
+          effect_audit=true,
+        )
+        is Ok(head) &&
+        head.maintenance_run_definition(
+          key, namespace_id, authority_scope_cid, limits,
+        )
+        is Some(definition) {
+        definitions.push(definition)
+      }
+    }
+    current()
+    let next = if keys.length() == NODE_RESULT_RECOVERY_PAGE {
+      Some(keys[keys.length() - 1])
+    } else {
+      None
+    }
+    Ok({ run_definitions: FixedArray::from_array(definitions), next, })
+  })
+  .bind(result => result)
+}
+
+///|
 /// Reclaim a published generation only after the Store that admitted its
 /// original Result has returned any active delivery of that generation.
 pub fn reclaim_node_expired_result_payload(

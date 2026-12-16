@@ -1,4 +1,7 @@
 ///|
+const NODE_RESULT_RECOVERY_PAGE : Int32 = 64
+
+///|
 /// Select only the original Run reached by the existing definition index.
 /// The callback copies one exact body in the same journal Write.
 extern "js" fn node_result_staging_run(
@@ -214,7 +217,11 @@ pub fn client_recover_node_result_staging(
       current()
       rows
       .record_reader()
-      .keys_after(@payload.PUBLICATION_RESULT_STAGING_NAMESPACE, after, 64)
+      .keys_after(
+        @payload.PUBLICATION_RESULT_STAGING_NAMESPACE,
+        after,
+        NODE_RESULT_RECOVERY_PAGE,
+      )
     })
   }
   let first = match read_page("") {
@@ -249,7 +256,7 @@ pub fn client_recover_node_result_staging(
             }
           }
         }
-        if page.length() < 64 {
+        if page.length() < NODE_RESULT_RECOVERY_PAGE {
           break
         }
         page = match read_page(page[page.length() - 1]) {

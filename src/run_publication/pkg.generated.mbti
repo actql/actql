@@ -2011,6 +2011,7 @@ pub fn CommittedPublicationHead::check_retained_metadata(Self, PublicationReques
 pub fn CommittedPublicationHead::encode(Self, CommittedPublicationLimits) -> Result[Bytes, CommittedPublicationIssue]
 pub fn CommittedPublicationHead::has_results(Self) -> Bool
 pub fn CommittedPublicationHead::index_cid(Self) -> String
+pub fn CommittedPublicationHead::maintenance_run_definition(Self, String, String, String, CommittedPublicationLimits) -> String?
 pub fn CommittedPublicationHead::metadata_deletion_due(Self, PublicationRequestContext, String, PublicationContract, String) -> Result[Bool, CommittedPublicationIssue]
 pub fn CommittedPublicationHead::request_cid(Self) -> String
 

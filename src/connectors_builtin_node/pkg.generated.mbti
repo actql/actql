@@ -6907,6 +6907,8 @@ pub fn client_read_node_original_model_state(ClientNodeModelEvidenceFiles, Clien
 
 pub fn client_read_node_original_model_storage(ClientNodeOriginalModelStorageBinding, ClientNodeModelEvidenceFiles, Bytes, () -> Unit) -> Result[@run_publication.RunEvidenceValue, @journal.HostError]
 
+pub fn client_read_node_publication_retirement_page(@journal.Journal, String, String, String, (Int64) -> Bool, () -> Unit) -> Result[NodePublicationRetirementPage, @journal.HostError]
+
 pub fn client_read_node_query_effect_sources(Bool, () -> FixedArray[NodeQueryValue], () -> Unit, () -> NodeQueryValue) -> FixedArray[NodeQueryValue]
 
 pub fn client_read_node_query_metadata(NodeQueryMetadata, () -> Bool, () -> NodeQueryValue) -> NodeQueryValue
@@ -11333,6 +11335,11 @@ pub type NodePublicationEvidenceProviders
 
 #external
 pub type NodePublicationEvidenceValue
+
+pub(all) struct NodePublicationRetirementPage {
+  run_definitions : FixedArray[String]
+  next : String?
+}
 
 #external
 pub type NodePublicationSeal
