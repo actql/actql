@@ -291,7 +291,7 @@ pub fn installed_effect_managed_sources_ledger(
           plan.captures.get(index) is Some(capacity) else {
           return Err(ForeignOriginal)
         }
-        if capacity.original_input {
+        if capacity.original_input() {
           guard installed_effect_source_row_index(plan, occurrence) is Some(row) &&
             owner.reads[occurrence] is Some(read) &&
             read.declaration is Some(declaration) &&

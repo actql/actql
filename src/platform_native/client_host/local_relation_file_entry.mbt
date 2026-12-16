@@ -33,7 +33,7 @@ struct NativeClientRelationFileWorkEntry {
     @publication.PublicationContract,
   )?
   capacity : @execution.ExecutionCapacity
-  selection : @row_file.NativeRelationFileSelection
+  selection : @row_file.NativeRelationFileSelection?
   limits : @row_file.NativeRelationFileLimits
   unavailable : Result[
     NativeClientRelationFileWork,
@@ -194,7 +194,7 @@ pub fn NativeLocalHostConnection::prepare_original_relation_file_work_entry(
     arena,
     payload: Some((prepared, compiled, definition)),
     capacity,
-    selection: selected,
+    selection: Some(selected),
     limits,
     unavailable,
     unavailable_current: Err(OriginalRunNotCurrent),
@@ -340,7 +340,7 @@ pub fn NativeLocalHostConnection::prepare_original_whole_relation_file_work_entr
     arena,
     payload: Some((prepared, compiled, definition)),
     capacity,
-    selection: selected,
+    selection: Some(selected),
     limits,
     unavailable,
     unavailable_current: Err(OriginalRunNotCurrent),

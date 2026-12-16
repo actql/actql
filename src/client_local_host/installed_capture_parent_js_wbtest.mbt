@@ -308,7 +308,7 @@ test "installed DuckDB envelope shares pending acceptance and rejects a short or
     requirement,
     retained_bytes: actual.retained_bytes - 1L,
     execution_bytes: actual.execution_bytes,
-    original_input: false,
+    kind: BufferedDuckDBCapture,
     acquisition: None,
     provider: None,
   }
@@ -317,4 +317,70 @@ test "installed DuckDB envelope shares pending acceptance and rejects a short or
     original_row_acquisition_fixture(requirement),
   ).unwrap()
   assert_false(installed_duckdb_capture_capacity_accepts(row, selected))
+}
+
+///|
+test "a funded DuckDB receipt preserves the separate checked Compute row profile" {
+  let (_, _, prepared) = request_capture_fixture(current=() => true)
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let facts = @publication_host.prepared_client_source_evidence_facts(
+    prepared, 0, 0,
+  ).unwrap()
+  let requirement = prepare_local_query_requirement(
+    prepared,
+    0,
+    0,
+    contracts,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+    duckdb_source_ref=Some(
+      @planning.query_source_evidence_fact_values(facts)[0],
+    ),
+    funded_duckdb=true,
+  ).unwrap()
+  assert_eq(
+    @planning.query_requirement_guards(requirement).max_rows,
+    2147483647,
+  )
+  let loader = publication_test_loader(publication_test_url())
+  let physical = prepare_client_duckdb_acquisition(
+    requirement,
+    "main",
+    "records",
+    capture_parent_contract(loader, "actql-query-acquisition.json"),
+    capture_parent_contract(loader, "actql-query-process-evidence.json"),
+    funded_receipt=true,
+  ).unwrap()
+  let capture = installed_duckdb_capture_capacity(
+    @duckdb_host.native_capture_configuration(physical),
+  ).unwrap()
+  let request = @publication_host.prepare_source_free_client_request_identity(
+    prepared,
+    "sha256:" + "a".repeat(64),
+    "funded-DuckDB-plan",
+  ).unwrap()
+  let plan = prepare_installed_managed_capture_plan(
+    prepared,
+    request,
+    [capture],
+    [0L],
+    [134217728L],
+    contracts,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+    retained_output=false,
+    provider_factory=_ => [],
+    runtime_admission=true,
+  ).unwrap()
+  assert_eq(
+    plan.capacity_plan.admitted_rows,
+    @publication_host.prepared_client_values_max_rows(prepared),
+  )
 }

@@ -45,6 +45,14 @@ test "nonempty connector declarations are unavailable rather than ignored source
     )
     is Err(BindingsUnavailable),
   )
+  let malformed = "{\"version\":\"actql-connectors/0.1\",\"connections\":{\"local\":{\"connector\":null}}}"
+  assert_true(
+    admit_client_project_connections(malformed) is Err(InvalidBindings),
+  )
+  assert_true(
+    admit_client_source_free_project_bindings(Some(malformed), None)
+    is Err(InvalidBindings),
+  )
 }
 
 ///|

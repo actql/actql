@@ -10,6 +10,8 @@ pub const NATIVE_BUSY_TIMEOUT_MS : Int32 = 5000
 
 pub const PUBLICATION_INDEX_NAMESPACE : String = "public_index"
 
+pub const PUBLICATION_OWNER_FILENAME : String = ".actql-publication-owner.sqlite3"
+
 pub const SQLITE_DELETE_CAPACITY_USAGE : String = "DELETE FROM main.actql_capacity_usage WHERE namespace = ?1 AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4"
 
 pub const SQLITE_DELETE_RESERVATION : String = "DELETE FROM main.actql_capacity WHERE namespace = ?1 AND reservation_key = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4"
@@ -51,6 +53,8 @@ pub fn[E] collect(Array[Target], Int64, () -> Result[Bool, E], (Int32) -> Int64?
 pub fn configure_local_sqlite_connection(Bool, (String, String, String) -> Bool, (String) -> Bool, foreign_keys_in_sql? : Bool) -> Bool
 
 pub fn exact_guard_blob_slots(Int32) -> Array[Int32]
+
+pub fn is_publication_owner_file(String) -> Bool
 
 pub fn local_sqlite_catalog(String) -> SqliteCatalog
 

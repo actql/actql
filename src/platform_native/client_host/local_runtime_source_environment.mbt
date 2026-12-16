@@ -4,8 +4,7 @@
 pub(all) struct NativeLocalRuntimeSourceOriginal {
   name : String
   body : Bytes
-  source_ref : String
-  source_contract_cid : String
+  sources : Array[(String, String)]
 }
 
 ///|
@@ -78,85 +77,135 @@ fn local_runtime_source_evidence_matches(
 }
 
 ///|
-// Keep the closed package comparison for all unrelated members, including its
-// policy, commands, mappings and manifest. Then match the additional Source
-// view, catalog and contracts to the same selected Snapshot and Capability.
+fn local_runtime_source_evidence_member(
+  entries : Array[@canonical.CanonicalValue],
+  source : (String, String),
+  view : String,
+) -> Bool {
+  let mut found = false
+  for entry in entries {
+    if local_runtime_source_member_text(entry, "source_ref") == Some(source.0) {
+      if found ||
+        !local_runtime_source_evidence_matches(entry, source.0, source.1, view) {
+        return false
+      }
+      found = true
+    }
+  }
+  found
+}
+
+///|
+// Compare the same original package members, then match every additional
+// Snapshot, Capability, View, Catalog and registry entry to an installed Source.
 fn local_runtime_source_environment_compatible(
   original : @canonical.CanonicalValue,
   installed : @canonical.CanonicalValue,
-  reference : String,
-  contract : String,
+  sources : Array[(String, String)],
 ) -> Bool raise @encode.EncodeFailure {
-  guard local_runtime_source_additions(original, installed, "schema_snapshots")
+  guard !sources.is_empty() &&
+    local_runtime_source_additions(original, installed, "schema_snapshots")
     is Some(snapshots) &&
-    snapshots.length() == 1 &&
+    snapshots.length() == sources.length() &&
     local_runtime_source_additions(
       original, installed, "connector_capabilities",
     )
     is Some(capabilities) &&
-    capabilities.length() == 1 &&
+    capabilities.length() == sources.length() &&
     local_runtime_source_additions(original, installed, "source_views")
     is Some(views) &&
-    views.length() == 1 &&
+    views.length() == sources.length() &&
     local_runtime_source_additions(original, installed, "connector_catalogs")
     is Some(catalogs) &&
-    catalogs.length() == 1 &&
     local_runtime_source_additions(original, installed, "contract_registry")
-    is Some(registry) &&
-    local_runtime_source_member_text(views[0], "contract_cid") is Some(view) &&
-    local_runtime_source_member_text(views[0], "connector_id")
-    is Some(connector) &&
-    local_runtime_source_member_text(views[0], "view_id") is Some(view_id) &&
-    !connector.is_empty() &&
-    !view_id.is_empty() &&
-    reference.length() >
-    "connector://".length() + connector.length() + view_id.length() + 2 &&
-    reference.has_prefix("connector://" + connector + "/") &&
-    reference.has_suffix("#" + view_id) &&
-    local_runtime_source_evidence_matches(
-      snapshots[0],
-      reference,
-      contract,
-      view,
-    ) &&
-    local_runtime_source_evidence_matches(
-      capabilities[0],
-      reference,
-      contract,
-      view,
-    ) else {
+    is Some(registry) else {
     return false
   }
-  let catalog = catalogs[0]
-  guard local_runtime_source_member_text(catalog, "connector_id") ==
-    Some(connector) &&
-    @canonical.object_field(catalog, "source_views")
-    is Some(@canonical.Array(catalog_views)) &&
-    @canonical.array_count(catalog_views) == 1 &&
-    @canonical.object_field(catalog, "commands")
-    is Some(@canonical.Array(commands)) &&
-    @canonical.array_count(commands) == 0 &&
-    @canonical.object_field(catalog, "contracts")
-    is Some(@canonical.Array(contracts)) &&
-    @canonical.cid_value(
-      @canonical.array_at(catalog_views, 0).unwrap(),
-      65536,
-      8192,
-      64,
-    ) ==
-    @canonical.cid_value(views[0], 65536, 8192, 64) else {
+  let owners : Map[String, Set[String]] = Map([])
+  let selected_views : Set[String] = Set([])
+  for source in sources {
+    let mut selected = None
+    for entry in views {
+      guard local_runtime_source_member_text(entry, "connector_id")
+        is Some(connector) &&
+        local_runtime_source_member_text(entry, "view_id") is Some(view_id) &&
+        local_runtime_source_member_text(entry, "contract_cid")
+        is Some(contract) &&
+        !connector.is_empty() &&
+        !view_id.is_empty() else {
+        return false
+      }
+      if source.0.length() >
+        "connector://".length() + connector.length() + view_id.length() + 2 &&
+        source.0.has_prefix("connector://" + connector + "/") &&
+        source.0.has_suffix("#" + view_id) &&
+        local_runtime_source_evidence_member(snapshots, source, contract) &&
+        local_runtime_source_evidence_member(capabilities, source, contract) {
+        if selected is Some(_) {
+          return false
+        }
+        selected = Some(
+          (connector, @canonical.cid_value(entry, 65536, 8192, 64)),
+        )
+      }
+    }
+    guard selected is Some((connector, cid)) && !selected_views.contains(cid) else {
+      return false
+    }
+    selected_views.insert(cid)
+    let owned = match owners.get(connector) {
+      Some(items) => items
+      None => {
+        let items : Set[String] = Set([])
+        owners[connector] = items
+        items
+      }
+    }
+    owned.insert(cid)
+  }
+  if catalogs.length() != owners.length() {
     return false
   }
   let registered : Set[String] = Set([])
-  for index in 0..<@canonical.array_count(contracts) {
-    registered.insert(
-      @canonical.cid_value(
-        @canonical.array_at(contracts, index).unwrap(),
+  let seen_catalogs : Set[String] = Set([])
+  for catalog in catalogs {
+    guard local_runtime_source_member_text(catalog, "connector_id")
+      is Some(connector) &&
+      !seen_catalogs.contains(connector) &&
+      owners.get(connector) is Some(owned) &&
+      @canonical.object_field(catalog, "source_views")
+      is Some(@canonical.Array(catalog_views)) &&
+      @canonical.array_count(catalog_views) == owned.length() &&
+      @canonical.object_field(catalog, "commands")
+      is Some(@canonical.Array(commands)) &&
+      @canonical.array_count(commands) == 0 &&
+      @canonical.object_field(catalog, "contracts")
+      is Some(@canonical.Array(contracts)) else {
+      return false
+    }
+    seen_catalogs.insert(connector)
+    for index in 0..<@canonical.array_count(catalog_views) {
+      let cid = @canonical.cid_value(
+        @canonical.array_at(catalog_views, index).unwrap(),
         65536,
         8192,
         64,
-      ),
-    )
+      )
+      if !owned.contains(cid) {
+        return false
+      }
+      owned.remove(cid)
+    }
+    for index in 0..<@canonical.array_count(contracts) {
+      registered.insert(
+        @canonical.cid_value(
+          @canonical.array_at(contracts, index).unwrap(),
+          65536,
+          8192,
+          64,
+        ),
+      )
+    }
   }
   for binding in registry {
     if !registered.contains(@canonical.cid_value(binding, 65536, 8192, 64)) {

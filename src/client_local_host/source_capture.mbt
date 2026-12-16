@@ -618,7 +618,7 @@ pub fn restore_accounted_client_source_capture(
 ) -> Result[ClientAccountedSourceCapture, ClientSourceCaptureIssue] {
   if @planning.query_requirement_cid(capacity.requirement) !=
     @planning.query_requirement_cid(requirement) ||
-    (original_input is Some(_) && !capacity.original_input) {
+    (original_input is Some(_) && !capacity.original_input()) {
     return Err(BindingMismatch)
   }
   // The same receiving Ledger backs reconstruction/import, not the physical

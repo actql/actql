@@ -417,6 +417,9 @@ fn LocalCommandPreparationOriginal::select_business_file_source(
   if self.declared_file_sources is Some((sources, listings)) {
     return Some(Original(sources, Some(listings)))
   }
+  if self.project_file_check is Some(_) {
+    return Some(Original([], None))
+  }
   guard self.project is Some(project) &&
     project.mock_declarations is Some(original) &&
     !original.closing &&

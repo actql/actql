@@ -967,7 +967,7 @@ test "single native Model retains original Request Query capacity without a Row 
   assert_true(after.1 - before.1 < query_peak)
   assert_eq(original.captures.length(), 1)
   let capture = original.captures[0]
-  assert_false(capture.original_input)
+  assert_false(capture.original_input())
   assert_true(capture.acquisition is None && capture.provider is None)
   assert_eq(
     @planning.query_requirement_source(capture.requirement).0,

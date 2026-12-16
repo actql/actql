@@ -67,7 +67,7 @@ pub fn complete_native_host(NativeHostRun, @acquisition.DuckDBNativeCompletionLi
 
 pub fn configure_broad_host(@query_planning.QueryEvidenceContracts, @query_planning.QueryRequirement, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, @acquisition.DuckDBQueryPreparation], BroadHostLimits) -> BroadHostConfiguration
 
-pub fn configure_native_host(@query_planning.QueryEvidenceContracts, @query_planning.QueryRequirement, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, @acquisition.DuckDBNativePreparation], NativeHostLimits) -> NativeHostConfiguration
+pub fn configure_native_host(@query_planning.QueryEvidenceContracts, @query_planning.QueryRequirement, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, @acquisition.DuckDBNativePreparation], NativeHostLimits, funded_receipt? : Bool) -> NativeHostConfiguration
 
 pub fn configured_broad_capacity(BroadHostConfiguration) -> NativeCapacity?
 
@@ -77,11 +77,15 @@ pub fn configured_broad_physical_capacity(BroadHostConfiguration, Int64) -> Nati
 
 pub fn configured_capture_capacity(CaptureConfiguration) -> NativeCapacity?
 
+pub fn configured_capture_funded_receipt(CaptureConfiguration) -> Bool
+
 pub fn configured_capture_requirement(CaptureConfiguration) -> @query_planning.QueryRequirement
 
 pub fn configured_native_capacity(NativeHostConfiguration) -> NativeCapacity?
 
 pub fn configured_native_host_choice(NativeHostConfiguration) -> @query_planning.AcquisitionChoice[@query_planning.QueryRequirement]
+
+pub fn configured_native_host_funded_receipt(NativeHostConfiguration) -> Bool
 
 pub fn configured_native_host_limits(NativeHostConfiguration) -> NativeHostLimits
 
@@ -119,6 +123,8 @@ pub fn native_host_source_capture_source(NativeHostSourceCapture) -> Result[@exe
 
 pub fn native_host_source_capture_source_ref(NativeHostSourceCapture) -> String?
 
+pub fn native_receipt_frame_capacity(Int32, Int32, Int32) -> NativeCapacity?
+
 pub fn prepare_broad_host_residual_input(BroadHostRun) -> Result[(@execution_query.QuerySequence, @execution_query.QueryReceipt, () -> Bool, @query_planning.QueryLogicalGuards, @acquisition.DuckDBBroadCompletionLimits), BroadHostIssue]
 
 pub fn prepare_native_source_evidence_context(@query_planning.QueryRequirement) -> Result[NativeSourceEvidenceContext, NativeSourceEvidenceIssue]
@@ -131,7 +137,7 @@ pub fn source_evidence_context_supports(NativeSourceEvidenceContext, String) -> 
 
 pub fn start_configured_broad_host(BroadHostConfiguration, String, (@acquisition.DuckDBBroadAttempt) -> Bool) -> Result[BroadHostRun, BroadHostIssue]
 
-pub fn start_configured_native_host(NativeHostConfiguration, String, (@acquisition.DuckDBNativeAttempt) -> Bool) -> Result[NativeHostRun, NativeHostIssue]
+pub fn start_configured_native_host(NativeHostConfiguration, String, (@acquisition.DuckDBNativeAttempt) -> Bool, funded_receipt? : Bool) -> Result[NativeHostRun, NativeHostIssue]
 
 pub fn start_native_host(@query_planning.QueryEvidenceContracts, @query_planning.QueryRequirement, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, @acquisition.DuckDBNativePreparation], String, Int32, @adapter.PhysicalResultLimits, Int32, @execution_relation.FixedInputGuardMeasureLimits, (@acquisition.DuckDBNativeAttempt) -> Bool) -> Result[NativeHostRun, NativeHostIssue]
 

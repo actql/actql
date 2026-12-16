@@ -44,6 +44,22 @@ pub(all) struct NativeFileChunk {
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) enum NativeDirectoryEntryKind {
+  EntryFile
+  EntryDirectory
+  EntryOther
+}
+
+///|
+/// Exact filesystem metadata used by a Local File listing.
+pub(all) struct NativeFileListingMetadata {
+  size : Int64
+  modified_seconds : Int64
+  modified_nanos : Int32
+}
+
+///|
 /// Expected immediate member shape for a physical directory comparison only.
 /// It is not namespace custody, authority or an admitted package descriptor.
 #derive(Eq, Debug)

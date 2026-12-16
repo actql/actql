@@ -25,7 +25,7 @@ fn installed_effect_provider_execution_phases(
   let mut reading = 0L
   let mut tail_retained = complete_retained
   for index, capture in captures {
-    guard capture.original_input &&
+    guard capture.original_input() &&
       capture.acquisition is Some(acquisition) &&
       capture.provider is Some((original, provider)) &&
       physical_equal(original, acquisition) else {

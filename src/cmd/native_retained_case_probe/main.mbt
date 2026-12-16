@@ -1341,6 +1341,7 @@ fn main {
         @host.Parameter(_) => abort("acquisition parameter")
         @host.Fields(_) => abort("acquisition physical fields")
         @host.Columns(_) => abort("acquisition transport columns")
+        @host.ReceiptCapacity(_) => abort("acquisition receipt capacity")
         @host.Host(issue) =>
           match issue {
             @acquisition_host.InvalidState => abort("acquisition Host state")

@@ -100,7 +100,9 @@ pub fn installed_duckdb_capture_capacity_accepts(
   envelope : ClientInstalledCaptureCapacity,
   selected : @duckdb_host.CaptureConfiguration,
 ) -> Bool {
-  !envelope.original_input &&
+  !envelope.original_input() &&
+  envelope.funded_receipt() ==
+  @duckdb_host.configured_capture_funded_receipt(selected) &&
   envelope.acquisition is None &&
   envelope.provider is None &&
   duckdb_capture_capacity_accepts(
@@ -222,7 +224,8 @@ pub fn prepare_client_duckdb_acquisition(
   table : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  limits~ : @duckdb_host.NativeHostLimits = client_duckdb_native_limits(),
+  limits? : @duckdb_host.NativeHostLimits,
+  funded_receipt~ : Bool = false,
 ) -> Result[@duckdb_host.NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
   let (contracts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
@@ -266,7 +269,8 @@ pub fn prepare_client_duckdb_acquisition(
       contracts,
       choice,
       candidate,
-      limits~,
+      limits?,
+      funded_receipt=funded_receipt && limits is None,
     ),
   )
 }
@@ -281,9 +285,15 @@ fn configure_client_duckdb_native(
     @duckdb_query.DuckDBNativePreparation,
   ],
   limits~ : @duckdb_host.NativeHostLimits = client_duckdb_native_limits(),
+  funded_receipt~ : Bool = false,
 ) -> @duckdb_host.NativeHostConfiguration {
   @duckdb_host.configure_native_host(
-    contracts, requirement, choice, candidate, limits,
+    contracts,
+    requirement,
+    choice,
+    candidate,
+    limits,
+    funded_receipt~,
   )
 }
 

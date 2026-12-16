@@ -271,7 +271,7 @@ fn prepare_planned_installed_effect_ledger(
     if !physical_equal(capacity, plan.captures[index]) {
       return Err(ForeignOriginal)
     }
-    if !capacity.original_input {
+    if !capacity.original_input() {
       if capacity.acquisition is Some(_) ||
         capacity.provider is Some(_) ||
         value.reads[index] is Some(_) {

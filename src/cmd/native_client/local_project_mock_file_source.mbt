@@ -43,13 +43,21 @@ fn local_project_mock_file_source(
   original : LocalProjectMockSourceDeclaration,
   authority : String,
 ) -> Result[LocalProjectMockFileSource, @row_host.RowHostIssue] {
+  guard local_file_reference_contract() is Some(contract) else {
+    return Err(@row_host.RowHostIssue::InvalidSpecification)
+  }
+  local_project_mock_file_reference_source(original, authority, contract)
+}
+
+///|
+fn local_file_reference_contract() -> @contract.Contract? {
   let syntax = match
     @source.parse_json(
       "{\"type\":\"resource_ref\",\"nullable\":false,\"resource_kind\":\"file\"}",
       { max_input_bytes: 1024, max_nodes: 32, max_depth: 4, },
     ) {
     Ok(value) => value
-    Err(_) => return Err(@row_host.RowHostIssue::InvalidSpecification)
+    Err(_) => return None
   }
   let cursor = match
     @decode.admit(syntax, {
@@ -59,17 +67,25 @@ fn local_project_mock_file_source(
       max_total_string_bytes: 1024,
     }) {
     Ok(value) => value
-    Err(_) => return Err(@row_host.RowHostIssue::InvalidSpecification)
+    Err(_) => return None
   }
-  let contract = match
+  match
     @contract.read_checked(cursor, {
       max_nodes: 32,
       max_depth: 4,
       max_text_bytes: 1024,
     }) {
-    Ok(value) => value
-    Err(_) => return Err(@row_host.RowHostIssue::InvalidSpecification)
+    Ok(value) => Some(value)
+    Err(_) => None
   }
+}
+
+///|
+fn local_project_mock_file_reference_source(
+  original : LocalProjectMockSourceDeclaration,
+  authority : String,
+  contract : @contract.Contract,
+) -> Result[LocalProjectMockFileSource, @row_host.RowHostIssue] {
   let references = {
     known: Some([]),
     scope: original._retained_scope_cid,

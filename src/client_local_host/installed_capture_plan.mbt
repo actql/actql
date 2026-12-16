@@ -49,6 +49,7 @@ pub fn prepare_installed_managed_capture_plan(
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   runtime_admission~ : Bool = false,
+  admitted_compute_rows~ : Int32? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_managed_capture_plan_owned(
     prepared,
@@ -65,6 +66,7 @@ pub fn prepare_installed_managed_capture_plan(
     provider_factory~,
     query_time~,
     runtime_admission~,
+    admitted_compute_rows~,
   )
 }
 
@@ -90,6 +92,7 @@ fn prepare_installed_managed_capture_plan_owned(
   model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
   runtime_admission~ : Bool = false,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
+  admitted_compute_rows~ : Int32? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   let identity = @publication_host.prepared_client_identity(prepared)
   if identity.program_definition_cid !=
@@ -177,7 +180,7 @@ fn prepare_installed_managed_capture_plan_owned(
       ) {
       return Err(ForeignOriginal)
     }
-    if original.original_input {
+    if original.original_input() {
       guard original.acquisition is Some(acquisition) &&
         physical_equal(
           original.requirement,
@@ -218,6 +221,7 @@ fn prepare_installed_managed_capture_plan_owned(
       runtime_admission~,
       physical_graph=Some(physical_graph),
       whole_capacities=whole_sources,
+      admitted_compute_rows~,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -428,7 +432,7 @@ pub fn prepare_installed_managed_query_serialization_source_plan(
     @publication_host.client_direct_acquisition_occurrence_count(direct) == 1 &&
     @publication_host.client_direct_acquisition_occurrence_at(direct, 0) ==
     Some((0, 0, 0)) &&
-    capture.original_input &&
+    capture.original_input() &&
     capture.acquisition is Some(acquisition) &&
     physical_equal(
       capture.requirement,
@@ -562,7 +566,7 @@ fn prepare_retained_installed_capture_ledger(
     if !physical_equal(capacity, plan.captures[index]) {
       return Err(ForeignOriginal)
     }
-    if capacity.original_input {
+    if capacity.original_input() {
       guard capacity.acquisition is Some(acquisition) &&
         value.reads[index] is Some(read) &&
         read.acquisition is Some(original) &&
@@ -825,7 +829,7 @@ pub fn begin_installed_managed_capture_read(
 ) -> Result[ClientInstalledSourceRead, ClientInstalledManagedRunIssue] {
   guard value.captured_preparation is Some(plan) &&
     plan.captures.get(occurrence) is Some(capacity) &&
-    capacity.original_input &&
+    capacity.original_input() &&
     capacity.acquisition is Some(acquisition) else {
     return Err(Unsupported)
   }
@@ -905,7 +909,7 @@ pub fn installed_managed_capture_duckdb_requirements_original(
     is Some(_) &&
     value.captured_preparation is Some(plan) &&
     !plan.captures.is_empty() &&
-    plan.captures.all(capacity => !capacity.original_input) else {
+    plan.captures.all(capacity => !capacity.original_input()) else {
     return None
   }
   Some(plan.captures.map(capacity => capacity.requirement))

@@ -249,12 +249,12 @@ fn installed_effect_source_row_index(
   guard installed_effect_source_capture_index(plan, occurrence)
     is Some(capture_index) &&
     plan.captures.get(capture_index) is Some(capacity) &&
-    capacity.original_input else {
+    capacity.original_input() else {
     return None
   }
   let mut row = 0
   for index in 0..<capture_index {
-    if plan.captures[index].original_input {
+    if plan.captures[index].original_input() {
       row += 1
     }
   }
@@ -280,7 +280,7 @@ pub fn installed_effect_managed_duckdb_capture(
     installed_effect_source_capture_index(plan, occurrence)
     is Some(capture_index) &&
     plan.captures.get(capture_index) is Some(capacity) &&
-    !capacity.original_input &&
+    !capacity.original_input() &&
     capacity.acquisition is None &&
     capacity.provider is None else {
     return Err(ForeignOriginal)

@@ -263,3 +263,11 @@ pub fn configured_capture_requirement(
     Broad(value) => value.requirement
   }
 }
+
+///|
+pub fn configured_capture_funded_receipt(setup : CaptureConfiguration) -> Bool {
+  match setup.owner {
+    Native(value) => value.funded_receipt
+    Broad(_) => false
+  }
+}

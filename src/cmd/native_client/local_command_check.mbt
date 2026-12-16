@@ -673,7 +673,19 @@ fn LocalCommandPreparationOriginal::stage_fresh_sdk_product(
       )
     }
     None =>
-      @run_host.client_local_product_sdk_bootstrap_originals(source_path, at)
+      match self.project.bind(project => project.file_catalogs) {
+        None =>
+          @run_host.client_local_product_sdk_bootstrap_originals(
+            source_path, at,
+          )
+        Some(catalogs) =>
+          @run_host.client_local_product_sdk_file_bootstrap_originals(
+            source_path,
+            at,
+            catalogs,
+            request => self.prepare_account_construction(request),
+          )
+      }
   }
   let originals = selected.unwrap_or_else(() => {
     stop("LocalProductDefaultsNotAdmitted")

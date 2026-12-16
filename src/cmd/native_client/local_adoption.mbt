@@ -538,8 +538,9 @@ async fn execute_native_local_adoption(
           let binding : @local_host.NativeLocalRuntimeSourceOriginal = {
             name: file,
             body,
-            source_ref: settings.source_ref,
-            source_contract_cid: settings.source_contract_cid,
+            sources: settings.sources.map(source => {
+              (source.source_ref, source.source_contract_cid)
+            }),
           }
           (selected, None, Some({ binding, settings, }))
         }

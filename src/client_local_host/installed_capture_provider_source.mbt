@@ -29,7 +29,7 @@ pub fn begin_installed_managed_capture_source_read(
     physical_equal(plan.prepared, prepared) &&
     physical_equal(plan.request, request) &&
     plan.captures.get(occurrence) is Some(capacity) &&
-    capacity.original_input &&
+    capacity.original_input() &&
     capacity.acquisition is Some(acquisition) else {
     return Err(ForeignOriginal)
   }
@@ -101,7 +101,7 @@ pub fn installed_managed_duckdb_capture(
     physical_equal(plan.prepared, prepared) &&
     physical_equal(plan.request, request) &&
     plan.captures.get(occurrence) is Some(capacity) &&
-    !capacity.original_input &&
+    !capacity.original_input() &&
     capacity.acquisition is None &&
     capacity.provider is None else {
     return Err(ForeignOriginal)
@@ -137,7 +137,7 @@ fn begin_installed_content_original_source_read(
     physical_equal(selected.prepared, prepared) &&
     installed_managed_source_occurrence(owner, prepared, request, occurrence)
     is Ok(_) &&
-    selected.direct.original_input &&
+    selected.direct.original_input() &&
     selected.direct.provider is None &&
     selected.direct.acquisition is Some(acquisition) else {
     return Err(ForeignOriginal)

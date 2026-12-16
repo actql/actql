@@ -70,3 +70,18 @@ pub fn local_sqlite_catalog(role : String) -> SqliteCatalog {
     _ => ordinary_sqlite_catalog()
   }
 }
+
+///|
+/// Physical publication owner files are not connector data.
+pub const PUBLICATION_OWNER_FILENAME : String = ".actql-publication-owner.sqlite3"
+
+///|
+pub fn is_publication_owner_file(name : String) -> Bool {
+  let journal = PUBLICATION_OWNER_FILENAME + "-journal"
+  guard name.length() == PUBLICATION_OWNER_FILENAME.length() ||
+    name.length() == journal.length() else {
+    return false
+  }
+  let folded = name.to_lower()
+  folded == PUBLICATION_OWNER_FILENAME || folded == journal
+}

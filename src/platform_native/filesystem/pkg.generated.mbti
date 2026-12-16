@@ -29,6 +29,13 @@ type Lock
 pub fn Lock::close(Self) -> Bool
 pub fn Lock::close_checked(Self) -> Result[Unit, NativeFilesystemIssue]
 
+#derive(Eq, @debug.Debug)
+pub(all) enum NativeDirectoryEntryKind {
+  EntryFile
+  EntryDirectory
+  EntryOther
+}
+
 pub(all) struct NativeDirectoryMember {
   name : String
   kind : NativeDirectoryMemberKind
@@ -54,6 +61,12 @@ pub(all) struct NativeFileGeneration {
   device : UInt64
   inode : UInt64
   size : Int64
+}
+
+pub(all) struct NativeFileListingMetadata {
+  size : Int64
+  modified_seconds : Int64
+  modified_nanos : Int32
 }
 
 type NativeFileObservation
@@ -129,6 +142,7 @@ pub fn PrivateFileProjection::export_original(Self) -> Result[Bytes, NativeFiles
 type Reader
 pub fn Reader::close(Self) -> Result[Unit, NativeFilesystemIssue]
 pub fn Reader::finish(Self) -> Result[Unit, NativeFilesystemIssue]
+pub fn Reader::listing_metadata(Self) -> Result[NativeFileListingMetadata, NativeFilesystemIssue]
 pub fn Reader::next(Self, Int32) -> Result[NativeFileChunk, NativeFilesystemIssue]
 
 type Root
@@ -139,10 +153,12 @@ pub fn Root::adopt_private_file_projection(Self, String) -> Result[PrivateFilePr
 pub fn Root::bootstrap_parent_ownership(Self) -> Result[NativeFileOwnership, NativeFilesystemIssue]
 pub fn Root::check_directory_members(Self, Array[NativeDirectoryMember], command_preparation? : Bool) -> Result[Unit, NativeFilesystemIssue]
 pub fn Root::close(Self) -> Result[Unit, NativeFilesystemIssue]
+pub fn Root::close_directory_entries(Self) -> Result[Unit, NativeFilesystemIssue]
 pub fn Root::create_directory(Self, String) -> Result[NativeFileOwnership, NativeFilesystemIssue]
 pub fn Root::create_writer(Self, String, Int64) -> Result[Writer, NativeFilesystemIssue]
 pub fn Root::create_writer_with_custody(Self, String, Int64) -> Result[Writer, NativeWriterOpenFailure]
 pub fn Root::diagnostic_ceiling(Self) -> Int32?
+pub fn Root::directory_entry_kind(Self, String) -> Result[NativeDirectoryEntryKind, NativeFilesystemIssue]
 pub fn Root::inspect_directory(Self, String) -> Result[NativeFileOwnership?, NativeFilesystemIssue]
 pub fn Root::inspect_file_generation(Self, String) -> Result[NativeFileGeneration?, NativeFilesystemIssue]
 pub fn Root::inspect_generation(Self, String) -> Result[NativeFileGeneration?, NativeFilesystemIssue]
@@ -151,10 +167,13 @@ pub fn Root::observe_directory(Self) -> Result[NativeDirectoryObservation, Nativ
 pub fn Root::observe_file(Self, String) -> Result[NativeFileObservation, NativeFilesystemIssue]
 pub fn Root::open_child(Self, String) -> Result[Self, NativeFilesystemIssue]
 pub fn Root::open_child_with_custody(Self, String) -> Result[Self, NativeRootOpenFailure]
+pub fn Root::open_directory_entries(Self) -> Result[Unit, NativeFilesystemIssue]
+pub fn Root::open_file_directory_with_custody(Self, String) -> Result[Self, NativeRootOpenFailure]
 pub fn Root::open_file_reader_with_custody(Self, String, NativeFileGeneration) -> Result[Reader, NativeReaderOpenFailure]
 pub fn Root::open_reader(Self, String, NativeFileGeneration) -> Result[Reader, NativeFilesystemIssue]
 pub fn Root::open_reader_with_custody(Self, String, NativeFileGeneration) -> Result[Reader, NativeReaderOpenFailure]
 pub fn Root::private_ownership(Self) -> Result[NativeFileOwnership, NativeFilesystemIssue]
+pub fn Root::read_directory_entry(Self, Bytes) -> Result[String?, NativeFilesystemIssue]
 pub fn Root::reclaim_generation(Self, String, NativeFileGeneration) -> Result[Unit, NativeFilesystemIssue]
 pub fn Root::remove_directory(Self, String, NativeFileOwnership) -> Result[Bool, NativeFilesystemIssue]
 pub fn Root::require_current_original_read(Self) -> Result[Unit, NativeFilesystemIssue]

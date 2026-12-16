@@ -78,10 +78,13 @@ pub fn native_relation_whole_files_work_control_capacity(
     fixed
   }
   for input in sources {
+    guard input.transport is WholeFileDocument(provider, selection, _) else {
+      continue
+    }
     guard @row_file.native_relation_file_caller_preparation_inventory(
-        input.selection,
+        selection,
         input.limits,
-        prepared_provider=Some(input.provider),
+        prepared_provider=Some(provider),
       )
       is Some(units) &&
       @execution.preparation_representation_cost(units) is Some(bytes) &&
@@ -149,8 +152,11 @@ pub fn native_relation_whole_files_entry_read_capacity(
   let mut r = retained
   let mut e = executing
   for source in sources {
+    guard source.transport is WholeFileDocument(_, selection, _) else {
+      continue
+    }
     guard native_relation_file_entry_read_control_capacity(
-        source.selection,
+        selection,
         prepared_diagnostic=true,
       )
       is Some(entry) &&

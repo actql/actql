@@ -209,14 +209,17 @@ fn resident_compute_configuration(
 fn resident_compute_database(
   library : @duckdb.Library,
   path : String,
+  row_count? : Int32,
 ) -> Unit raise {
   let database = library
     .open_database(@duckdb.restricted_open_limits(134217728L), path~)
     .unwrap()
-  for
-    sql in [
-      "CREATE TABLE records(id DOUBLE, amount DOUBLE)", "INSERT INTO records VALUES (3, NULL), (1, 11), (2, 22)",
-    ] {
+  let insert = match row_count {
+    None => "INSERT INTO records VALUES (3, NULL), (1, 11), (2, 22)"
+    Some(count) =>
+      "INSERT INTO records SELECT i::DOUBLE, i::DOUBLE FROM range(1, \{count + 1}) tbl(i)"
+  }
+  for sql in ["CREATE TABLE records(id DOUBLE, amount DOUBLE)", insert] {
     let query = database.stream_query(sql, 1, 1L, 1, 256).unwrap()
     while query.next().unwrap() is Some(_) {
 
@@ -268,6 +271,123 @@ fn resident_compute_reclaim(
   root.reclaim_generation(name, generation).unwrap()
   root.sync_directory().unwrap()
   assert_eq(root.inspect_generation(name).unwrap(), None)
+}
+
+///|
+test "Native DuckDB receipts cross former row limits within their original reservation" {
+  guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
+    return
+  }
+  let library = @duckdb.load_library(library_path).unwrap()
+  let root = @filesystem.open_root(root_path).unwrap()
+  let prepared = resident_compute_prepared()
+  for count in [101, 1001] {
+    let name = "funded-receipt-\{count}.duckdb"
+    let path = root_path + "/" + name
+    resident_compute_database(library, path, row_count=count)
+    let configuration = resident_compute_configuration(library, path)
+    let source = configuration.source
+    let requirement = @local.prepare_local_query_requirement(
+      prepared,
+      0,
+      0,
+      configuration.installed_contracts,
+      configuration.values_body,
+      Some(source.fragment_contract_body),
+      None,
+      duckdb_source_ref=Some(source.source_ref),
+      funded_duckdb=true,
+    ).unwrap()
+    let prepare = fn(funded, limits) {
+      @local.prepare_client_duckdb_acquisition(
+        requirement,
+        source.database_schema,
+        source.table,
+        source.query_contract_body,
+        source.evidence_contract_body,
+        funded_receipt=funded,
+        limits?,
+      ).unwrap()
+    }
+    let setup = prepare(true, None)
+    let limit = @duckdb_host.configured_native_capacity(setup).unwrap()
+    let runtime = fn(setup, occurrence) {
+      let binding = @duckdb_native.prepare_native_read_only_source_binding(
+        setup,
+        path,
+        source.memory_bytes,
+      ).unwrap()
+      @duckdb_native.open_native_read_only_source_acquisition(
+        binding, setup, library, occurrence,
+      ).unwrap()
+    }
+    let ledger = @resources.create_ledger(source.ledger).unwrap()
+    let initial_execution = limit.execution_bytes + source.memory_bytes
+    let reservation = @resources.reserve_attempt(
+      ledger,
+      0L,
+      limit.retained_bytes,
+      initial_execution,
+    ).unwrap()
+    let acquired = runtime(setup, "run-funded-\{count}")
+    @duckdb_native.execute_native_acquisition_runtime(
+      acquired,
+      receipt_reservation=(ledger, reservation),
+    ).unwrap()
+    |> ignore
+    let retained = @duckdb_native.native_acquisition_runtime_output(acquired).unwrap()
+    let rows = @duckdb_acquisition.duckdb_native_output_rows(retained).unwrap()
+    assert_eq(@execution.admitted_output_row_count(rows), count)
+    assert_true(
+      @resources.reservation_capacity_amounts(ledger, reservation).unwrap().0 >
+      limit.retained_bytes,
+    )
+    @duckdb_native.close_native_acquisition_runtime(acquired)
+    @resources.settle_reservation(ledger, reservation).unwrap()
+
+    let fixed = @duckdb_host.configured_native_host_limits(prepare(false, None))
+    let explicit = prepare(
+      true,
+      Some({ ..fixed, physical: { ..fixed.physical, max_rows: 100, }, }),
+    )
+    let acquired = runtime(explicit, "run-explicit-\{count}")
+    assert_true(
+      @duckdb_native.execute_native_acquisition_runtime(acquired)
+      is Err({ primary: Runtime(CapacityExceeded), .. }),
+    )
+    @duckdb_native.close_native_acquisition_runtime(acquired)
+
+    let ledger = @resources.create_ledger({
+      ..source.ledger,
+      retained_bytes: limit.retained_bytes,
+    }).unwrap()
+    let reservation = @resources.reserve_attempt(
+      ledger,
+      0L,
+      limit.retained_bytes,
+      initial_execution,
+    ).unwrap()
+    let acquired = runtime(setup, "run-budget-\{count}")
+    assert_true(
+      @duckdb_native.execute_native_acquisition_runtime(
+        acquired,
+        receipt_reservation=(ledger, reservation),
+      )
+      is Err({ primary: ReceiptCapacity(RetentionLimit), .. }),
+    )
+    assert_true(
+      @duckdb_native.native_acquisition_runtime_output(acquired) is Err(_),
+    )
+    assert_eq(
+      @resources.reservation_capacity_amounts(ledger, reservation).unwrap(),
+      (limit.retained_bytes, initial_execution),
+    )
+    @duckdb_native.close_native_acquisition_runtime(acquired)
+    @resources.settle_reservation(ledger, reservation).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
+    resident_compute_reclaim(root, name)
+  }
+  assert_true(root.close() is Ok(_))
 }
 
 ///|

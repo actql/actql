@@ -107,6 +107,7 @@ priv struct LocalCommandPreparationOriginal {
   mut business_inventory_recorded : Bool
   mut run_observation : LocalCommandRunObservationOriginal?
   mut project : LocalProjectConfiguration?
+  mut project_file_check : @run_host.ClientProjectLocalFileCheck?
   mut declared_file_sources : (
     Array[LocalProjectMockSourceDeclaration],
     Array[LocalProjectMockFileSource],
@@ -239,6 +240,7 @@ fn prepare_local_command_preparation_original(
     run_observation: None,
     project: None,
     declared_file_sources: None,
+    project_file_check: None,
     cancellation_recovery: Ref(None),
     business: business.map(candidate => {
       profile: candidate,
@@ -1068,6 +1070,7 @@ fn LocalCommandPreparationOriginal::close_checked(
             Err(issue) => return Err(CommandProjectMock(issue))
           }
         }
+        self.project_file_check = None
         self.project = None
         // These closed records still retain Read-managed aliases. Keep them
         // through their real close and then retire our own last references.

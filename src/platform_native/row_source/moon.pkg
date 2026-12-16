@@ -4,6 +4,7 @@ import {
   "actql/actql/platform_native/installed_arena_control" @arena,
   "actql/actql/platform_native/host_bootstrap" @bootstrap,
   "actql/actql/platform_native/filesystem" @files,
+  "actql/actql/sqlite_journal_batch" @sqlite_format,
   "actql/actql/client_row_source_host" @rows,
   "actql/actql/client_local_host" @local,
   "actql/actql/decode_core" @decode,

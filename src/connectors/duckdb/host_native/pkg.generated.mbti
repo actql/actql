@@ -41,7 +41,7 @@ pub fn consult_native_standard_policy(NativeStandardPolicyConsultation) -> Resul
 
 pub fn execute_and_publish_native_standard_strategy_run(NativeStandardStrategyRun, @actql/actql/platform_native/run_publication.NativeRunPublicationService, @actql/actql/platform_native/run_publication.NativeEffectFreeRunContext, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits) -> Result[@actql/actql/platform_native/run_publication.NativeRunPublicationResult, NativeStandardRunPublicationIssue]
 
-pub fn execute_native_acquisition_runtime(NativeAcquisitionRuntime) -> Result[@acquisition.DuckDBNativeObservation, NativeAcquisitionFailure]
+pub fn execute_native_acquisition_runtime(NativeAcquisitionRuntime, receipt_reservation? : (@physical_resources.Ledger, @physical_resources.Reservation)) -> Result[@acquisition.DuckDBNativeObservation, NativeAcquisitionFailure]
 
 pub fn execute_native_compute_runtime(NativeComputeRuntime) -> Result[@execution_relation.CompletedOutput, NativeComputeFailure]
 
@@ -130,6 +130,7 @@ pub(all) enum NativeAcquisitionExecutionIssue {
   Fields(@adapter.PhysicalFieldsIssue)
   Columns(@adapter.TransportColumnIssue)
   Host(@host.NativeHostIssue)
+  ReceiptCapacity(@physical_resources.LedgerIssue)
 }
 
 pub(all) struct NativeAcquisitionFailure {

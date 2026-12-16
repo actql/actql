@@ -437,7 +437,7 @@ fn LocalProjectMockDeclarations::bind_runtime(
   for source in self.sources {
     // A cold approved write has no Model/Source execution originals. Do not
     // issue new ResourceRef identities or rebuild unused file listing hooks.
-    let source_files = self._retained_registry is Some(_) &&
+    let source_files = self.prepare_for_execution &&
       !source._retained_files.is_empty()
     if source._retained_writes.is_empty() && !source_files {
       continue

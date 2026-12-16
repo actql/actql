@@ -28,8 +28,37 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
       let count = @run_host.client_direct_acquisition_occurrence_count(
         occurrences,
       )
+      let selected_sources : Map[
+        (String, String),
+        LocalCommandResidentSourceBinding,
+      ] = Map([])
+      for binding in source.sources {
+        let identity = (binding.source_ref, binding.source_contract_cid)
+        if selected_sources.contains(identity) {
+          source_issue.val = Some("LocalSourceInstallationChanged")
+          return Err(@local_values.ForeignOriginal)
+        }
+        selected_sources[identity] = binding
+      }
       let capacities = []
+      let execution_bytes = []
       for occurrence in 0..<count {
+        guard @run_host.client_direct_acquisition_occurrence_at(
+            occurrences, occurrence,
+          )
+          is Some((stage, input_index, _)) &&
+          @run_host.prepared_client_source_evidence_facts(
+            prepared, stage, input_index,
+          )
+          is Some(evidence) else {
+          source_issue.val = Some("LocalSourceQueryRequirementUnavailable")
+          return Err(@local_values.Unsupported)
+        }
+        let facts = @planning.query_source_evidence_fact_values(evidence)
+        guard selected_sources.get((facts[0], facts[1])) is Some(binding) else {
+          source_issue.val = Some("LocalSourceInstallationChanged")
+          return Err(@local_values.ForeignOriginal)
+        }
         guard @local_values.prepare_local_query_occurrence_requirement(
             prepared,
             occurrences,
@@ -38,23 +67,26 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
             source.values_body,
             Some(source.fragment_contract_body),
             None,
+            duckdb_source_ref=Some(binding.source_ref),
+            funded_duckdb=true,
           )
           is Ok(requirement) else {
           source_issue.val = Some("LocalSourceQueryRequirementUnavailable")
           return Err(@local_values.Unsupported)
         }
         guard @planning.query_requirement_source(requirement) ==
-          (source.source_ref, source.source_contract_cid) else {
+          (binding.source_ref, binding.source_contract_cid) else {
           source_issue.val = Some("LocalSourceInstallationChanged")
           return Err(@local_values.ForeignOriginal)
         }
         let selected = match
           @local_values.prepare_client_duckdb_acquisition(
             requirement,
-            source.database_schema,
-            source.table,
+            binding.database_schema,
+            binding.table,
             source.query_contract_body,
             source.evidence_contract_body,
+            funded_receipt=true,
           ) {
           Ok(value) => value
           Err(issue) => {
@@ -77,13 +109,14 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
           return Err(@local_values.InsufficientCapacity)
         }
         capacities.push(capacity)
+        execution_bytes.push(binding.memory_bytes)
       }
       @local_values.prepare_installed_managed_capture_plan(
         prepared,
         request,
         capacities,
         Array::make(count, 0L),
-        Array::make(count, source.memory_bytes),
+        execution_bytes,
         source.installed_contracts,
         source.values_body,
         Some(source.fragment_contract_body),
@@ -91,6 +124,7 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
         retained_output=false,
         provider_factory=native_request_provider_factory,
         runtime_admission=true,
+        admitted_compute_rows=Some(source.dispatch.capacity.max_rows),
       )
     },
     manifests=native_request_manifests,
@@ -122,35 +156,42 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
 fn LocalCommandResidentSourceSettings::physical_configuration(
   self : Self,
   store_path : String,
-) -> @source_owner.ResidentSourceComputeConfiguration raise ClientStop {
-  let source : @source_owner.ResidentSourceConfiguration = {
-    source_ref: self.source_ref,
-    source_contract_cid: self.source_contract_cid,
-    library: @duckdb.load_library(self.duckdb_library).unwrap_or_else(() => {
-      stop("LocalSourceLibraryUnavailable")
-    }),
+) -> (
+  @source_owner.ResidentSourceComputeConfiguration,
+  Array[@source_owner.ResidentSourceConfiguration],
+) raise ClientStop {
+  let library = @duckdb.load_library(self.duckdb_library).unwrap_or_else(() => {
+    stop("LocalSourceLibraryUnavailable")
+  })
+  let sources = self.sources.map(binding => @source_owner.ResidentSourceConfiguration::{
+    source_ref: binding.source_ref,
+    source_contract_cid: binding.source_contract_cid,
+    library,
     retained_output_root: None,
-    database_path: store_path + "/" + self.database_file,
-    memory_bytes: self.memory_bytes,
-    database_schema: self.database_schema,
-    table: self.table,
+    database_path: store_path + "/" + binding.database_file,
+    memory_bytes: binding.memory_bytes,
+    database_schema: binding.database_schema,
+    table: binding.table,
     query_contract_body: self.query_contract_body,
     evidence_contract_body: self.evidence_contract_body,
     fragment_contract_body: self.fragment_contract_body,
     ledger: self.ledger,
-  }
-  {
-    source,
-    installed_contracts: self.installed_contracts,
-    values_body: self.values_body,
-    dispatch: self.dispatch,
-    estimates: self.estimates,
-    search: self.search,
-    imports: self.imports,
-    transfer_bytes: self.transfer_bytes,
-    execution_bytes: self.execution_bytes,
-    retained: None,
-  }
+  })
+  (
+    {
+      source: sources[0],
+      installed_contracts: self.installed_contracts,
+      values_body: self.values_body,
+      dispatch: self.dispatch,
+      estimates: self.estimates,
+      search: self.search,
+      imports: self.imports,
+      transfer_bytes: self.transfer_bytes,
+      execution_bytes: self.execution_bytes,
+      retained: None,
+    },
+    sources,
+  )
 }
 
 ///|
@@ -176,14 +217,7 @@ fn local_execute_original_publish_resident_source(
     store.uses_combined_publication() &&
     business.publication_publisher is None &&
     !business.publication_retired &&
-    selection.current(selection.host, settings, selection.environment) &&
-    selection.capture.authorize_in_original_read({
-      principal: settings.principal,
-      connection: settings.connection,
-      resource: source.settings.source_ref,
-      operation: "read",
-    })
-    is Ok(Allow(_)) else {
+    selection.current(selection.host, settings, selection.environment) else {
     stop("LocalSourceWorkEntryUnavailable")
   }
   let (graph, _, _, evidence_entries) = @local_values.installed_managed_capture_publication_geometry_original(
@@ -194,7 +228,31 @@ fn local_execute_original_publish_resident_source(
     prepared,
     local_values_publication_payload_limit(run),
   ).unwrap_or_else(() => stop("LocalSourcePublicationLimit"))
-  let configuration = source.settings.physical_configuration(managed_root)
+  // Apply the original installation preflight to each selected Source before
+  // loading the configured library. The acquired Work still checks current
+  // permission at the same claim and per-Source physical open boundaries.
+  let requirements = @local_values.installed_managed_capture_duckdb_requirements_original(
+    managed, prepared, request,
+  ).unwrap_or_else(() => stop("LocalSourceWorkEntryUnavailable"))
+  let authorized : Set[String] = Set([])
+  for requirement in requirements {
+    let (resource, _) = @planning.query_requirement_source(requirement)
+    if !authorized.contains(resource) {
+      guard selection.capture.authorize_in_original_read({
+          principal: settings.principal,
+          connection: settings.connection,
+          resource,
+          operation: "read",
+        })
+        is Ok(Allow(_)) else {
+        stop("LocalSourceWorkEntryUnavailable")
+      }
+      authorized.insert(resource)
+    }
+  }
+  let (configuration, sources) = source.settings.physical_configuration(
+    managed_root,
+  )
   let entry = selection.host
     .prepare_original_resident_source_work(
       operation,
@@ -206,7 +264,7 @@ fn local_execute_original_publish_resident_source(
       definition,
       managed,
       configuration,
-      [configuration.source],
+      sources,
     )
     .unwrap_or_else(() => stop("LocalSourceWorkEntryUnavailable"))
   let publisher = selection

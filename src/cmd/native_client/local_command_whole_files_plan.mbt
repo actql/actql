@@ -108,47 +108,81 @@ fn local_native_whole_file_inputs(
       @sourceviews.source_acquisition_mode(source),
     )
     let target = @sourceviews.declaration(source_input)
-    let (declaration, provider, selection, limits, listing) = if @compiler_environment.source_request_file_listing(
+    let (
+      declaration,
+      provider_capacity,
+      transport_original,
+      limits,
+      transfer,
+      max_rows,
+    ) = if @compiler_environment.source_request_file_listing(
         @sourceviews.selected_contract(source_input),
       )
       is Some(_) {
-      guard local_command_file_listing(
-          listings,
-          target.connector,
-          target.resource,
-        )
-        is Some((declaration, listing, binding)) else {
-        stop("LocalSourceInputSelectionUnavailable")
+      match
+        control.project_directory_listing(target.connector, target.resource) {
+        Some((declaration, listing, limits)) =>
+          (
+            declaration,
+            listing.capacity(),
+            @local_host.WholeFileDirectory(listing),
+            limits,
+            local_project_listing_limits.max_listing_bytes.to_int64(),
+            local_project_listing_limits.max_files,
+          )
+        None => {
+          guard local_command_file_listing(
+              listings,
+              target.connector,
+              target.resource,
+            )
+            is Some((declaration, listing, binding)) else {
+            stop("LocalSourceInputSelectionUnavailable")
+          }
+          let limits = binding._retained_limits
+          (
+            declaration._retained_declaration,
+            listing.capacity(),
+            @local_host.WholeFileDocument(
+              binding._retained_provider,
+              binding._retained_selection,
+              Some(listing),
+            ),
+            limits,
+            limits.page.max_bytes.to_int64(),
+            limits.page.max_rows,
+          )
+        }
       }
-      (
-        declaration,
-        binding._retained_provider,
-        binding._retained_selection,
-        binding._retained_limits,
-        Some(listing),
-      )
     } else {
       let (declaration, row) = local_command_file_row(
         declarations,
         target.connector,
         target.resource,
       )
-      (declaration, row.provider, row._retained_selection, row.limits, None)
+      (
+        declaration._retained_declaration,
+        row.provider.capacity(),
+        @local_host.WholeFileDocument(
+          row.provider,
+          row._retained_selection,
+          None,
+        ),
+        row.limits,
+        row.limits.page.max_bytes.to_int64(),
+        row.limits.page.max_rows,
+      )
     }
     let page = limits.page
-    let provider_capacity = match listing {
-      Some(value) => value.capacity()
-      None => provider.capacity()
-    }
     let capacity = local_command_query_preparation_result(
       control,
       @local_values.prepare_installed_whole_source_capacity(
         prepared,
         source,
-        declaration._retained_declaration,
+        declaration,
         contracts,
         @local_values.installed_row_input_policy(
-          page.max_rows,
+          max_rows,
           page.max_bytes,
           page.max_nodes,
           page.max_depth,
@@ -160,14 +194,12 @@ fn local_native_whole_file_inputs(
     )
     capacities.push(capacity)
     sources.push({
-      declaration: declaration._retained_declaration,
+      declaration,
       capacity,
-      provider,
-      selection,
+      transport: transport_original,
       limits,
-      listing,
     })
-    transport.push(page.max_bytes.to_int64())
+    transport.push(transfer)
     executing.push(page.max_bytes.to_int64())
   }
   (sources, capacities, transport, executing)

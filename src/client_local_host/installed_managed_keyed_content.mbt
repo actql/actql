@@ -116,7 +116,7 @@ fn prepare_installed_managed_keyed_content_owned(
   ClientInstalledManagedKeyedPreparation,
   ClientInstalledManagedRunIssue,
 ] {
-  if !direct.original_input || direct.provider is Some(_) {
+  if !direct.original_input() || direct.provider is Some(_) {
     return Err(Unsupported)
   }
   // This first connection covers the existing keyed Content/serialization

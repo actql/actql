@@ -253,8 +253,7 @@ test "Runtime admits only the acquired installation's additive Source evidence" 
     local_runtime_source_environment_compatible(
       configured_source_environment_fixture(text),
       installed,
-      reference,
-      contract,
+      [(reference, contract)],
     )
   }
   let reference = "connector://crm/main/rows#orders"

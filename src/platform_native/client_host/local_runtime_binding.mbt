@@ -592,8 +592,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
         let source_compatible = local_runtime_source_environment_compatible(
           authored,
           installed,
-          source.source_ref,
-          source.source_contract_cid,
+          source.sources,
         ) catch {
           _ => false
         }
