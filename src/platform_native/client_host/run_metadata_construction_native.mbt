@@ -82,25 +82,14 @@ fn native_metadata_string_writer_working(
     is Some(execution) else {
     return None
   }
-  let (header, unit, terminator, _, _) = @bootstrap.native_managed_value_layout()
-  if header <= 0L || unit != 2L || terminator != unit {
-    return None
-  }
   let mut capacity = 1L
   while capacity < bytes.to_int64() {
     let next = capacity * 2L
     capacity = if next > 2147483647L { bytes.to_int64() } else { next }
   }
-  Some(
-    (
-      retained,
-      execution,
-      Int64::max(
-        header + (capacity + 1L) * unit,
-        header + units * unit + terminator,
-      ),
-    ),
-  )
+  @bootstrap.managed_text_reference_placement(capacity).map(raw => {
+    (retained, execution, raw)
+  })
 }
 
 ///|
@@ -146,15 +135,12 @@ fn native_metadata_fields_in_original_read(
     is Some(control_cost) else {
     return Err(CapacityExceeded)
   }
-  let (header, _, _, _, pointer) = @bootstrap.native_managed_value_layout()
-  if header <= 0L || pointer <= 0L {
-    return Err(CapacityExceeded)
-  }
   // Every preflight record is bounded by the sum of its owned fields. These
   // are actual record field slots and <=64-bit scalars, not logical R/E bytes.
-  let control_raw = header +
-    controls.reference_slots * pointer +
-    controls.scalar_words * 8L
+  let control_raw = @bootstrap.managed_record_placement(
+    controls.reference_slots,
+    controls.scalar_words,
+  )
   match reserve(0L, control_cost, control_raw) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

@@ -16,19 +16,18 @@ fn journal_submitted_decode_working(
   }
   // Pinned Native constructors: UTF16 builder doubles from one; any tree
   // collection's contiguous backing is bounded independently by node count.
-  let (header, unit, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  if header <= 0L || unit != 2L || terminator != unit || pointer <= 0L {
-    return None
-  }
   let mut capacity = 1L
   // The nested request, reference and admission keep their fixed codecs.
   while capacity < Int64::max(8192L, bytes.to_int64()) {
     capacity *= 2L
   }
-  let raw = Int64::max(
-    header + (capacity + 1L) * unit,
-    array_header + (12L + 3L * Int32::max(nodes, 32).to_int64()) * pointer,
-  )
+  guard @bootstrap.managed_text_reference_placement(
+      capacity,
+      reference_slots=12L + 3L * Int32::max(nodes, 32).to_int64(),
+    )
+    is Some(raw) else {
+    return None
+  }
   Some((retained, execution, raw))
 }
 
@@ -40,10 +39,39 @@ fn NativeLocalJournalReadQueries::prepare_submitted_copy(
   if bytes <= 0L || bytes >= 2147483519L {
     return Err(CustodyLost)
   }
-  let (header, _, _, _, _) = @bootstrap.native_managed_value_layout()
-  self.prepare_submitted_working(
-    (header + bytes, 2L * (header + bytes), header + bytes + 1L),
-  )
+  guard self.journal_body_copy_working(bytes, false) is Some(working) else {
+    return Err(CustodyLost)
+  }
+  self.prepare_submitted_working(working)
+}
+
+///|
+// Both callers charge the selected byte-copy envelope including its header.
+// Only the physical request always reserves room for the trailing byte.
+fn NativeLocalJournalReadQueries::journal_body_copy_working(
+  self : NativeLocalJournalReadQueries,
+  body_bytes : Int64,
+  logical_terminator : Bool,
+) -> (Int64, Int64, Int64)? {
+  guard self.original.read.physical_copy_buffer_extent(body_bytes)
+    is Some(physical) else {
+    return None
+  }
+  guard @execution.checked_preparation_add_product(
+      physical - 1L,
+      if logical_terminator {
+        1L
+      } else {
+        0L
+      },
+      1L,
+    )
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(0L, retained, 2L)
+    is Some(execution) else {
+    return None
+  }
+  Some((retained, execution, physical))
 }
 
 ///|

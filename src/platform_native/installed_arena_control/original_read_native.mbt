@@ -384,7 +384,7 @@ pub fn InstalledArenaHost::close_domain_original_read(
     // The same Ledger can retain immutable usage snapshots allocated during
     // this Read. Copy only its stopped control DATA outside every child frame
     // before asking C to retire that frame. Escaped old aliases remain BUSY.
-    if original_read_control_scope_clear_ffi() != 1 {
+    if !domain.backing.physical_control_scope_clear() {
       return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending)))
     }
     if record.frame is Some(frame) {
@@ -482,6 +482,3 @@ pub fn InstalledArenaHost::close_domain_original_read(
   record.closed = true
   Ok(())
 }
-
-///|
-extern "C" fn original_read_control_scope_clear_ffi() -> Int32 = "actql_bootstrap_control_scope_clear"

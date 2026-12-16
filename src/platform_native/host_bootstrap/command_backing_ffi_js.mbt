@@ -403,3 +403,20 @@ extern "js" fn finish_root_control_cohort_ffi(
   generation : Int64,
 ) -> Int64 =
   #|(backing, generation) => BigInt.asUintN(64, backing.port.root_control_finish(backing.handle, BigInt.asIntN(64, generation)))
+
+///|
+/// V8-owned MoonBit values are outside the C command backing allocator.
+pub fn managed_allocator_geometry() -> (Int64, Int64, Int64, Int64, Int64)? {
+  None
+}
+
+///|
+pub fn has_managed_allocator_placement() -> Bool {
+  false
+}
+
+///|
+extern "js" fn command_copy_buffer_header_bytes_ffi(
+  port : CommandBackingPort,
+) -> Int64 =
+  #|(port) => BigInt.asUintN(64, port.copy_buffer_header_bytes())

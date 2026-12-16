@@ -12,9 +12,25 @@ pub fn command_backing_control_necessary_bytes(Int64, physical_port? : CommandBa
 
 pub fn execution_domain_necessary_bytes(Int64, Int64, physical_port? : CommandBackingPort) -> Int64
 
+pub fn has_managed_allocator_placement() -> Bool
+
+pub fn managed_allocator_geometry() -> (Int64, Int64, Int64, Int64, Int64)?
+
+pub fn managed_byte_buffer_placement(Int64) -> Int64
+
+pub fn managed_fixed_value_array_placement(Int64, Int64) -> Int64
+
+pub fn managed_record_placement(Int64, Int64) -> Int64
+
+pub fn managed_reference_array_placement(Int64) -> Int64
+
+pub fn managed_text_reference_placement(Int64, reference_slots? : Int64) -> Int64?
+
 pub fn native_managed_value_layout() -> (Int64, Int64, Int64, Int64, Int64)
 
 pub fn[T] prepare_installed_arena_supplier(T, String, Bytes, Int64, Int64, @physical_resources.LedgerLimits, Int64, journal_shared_wal_bytes? : Int64, physical_port? : CommandBackingPort) -> Result[NativeInstalledArenaSupplier[T], NativeBootstrapIssue]
+
+pub fn valid_working_placement(Int64) -> Bool
 
 // Errors
 
@@ -212,6 +228,8 @@ pub fn[T, C, I] NativeHostBootstrap::observe_backed_request_read_cleanup_scope(S
 pub fn[T] NativeHostBootstrap::observe_extent_work(Self[T], T, NativeBootstrapBorrow[T]) -> Result[NativeExtentWork, NativeBootstrapIssue]
 pub fn[T, C] NativeHostBootstrap::original_backed_channel_ledger_frame(Self[T], T, NativeBackedLiveChannel[T, C]) -> Result[@physical_resources.ImportedChildLedger?, NativeBackedOriginalReadIssue]
 pub fn[T, C] NativeHostBootstrap::original_backed_read_scope_matches(Self[T], T, NativeBackedExecutionDomain[T, C], C, Bool) -> Bool
+pub fn[T] NativeHostBootstrap::physical_control_scope_clear(Self[T]) -> Bool
+pub fn[T] NativeHostBootstrap::physical_copy_buffer_extent(Self[T], Int64) -> Int64?
 pub fn[T, C, I] NativeHostBootstrap::prepare_backed_initialization_live_child(Self[T], T, NativeBackedExecutionDomain[T, C], C, I) -> Result[NativeBackedLiveChildAcquisition[T, C, I], NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel(Self[T], T, NativeBackedExecutionDomain[T, C], C, Int, Int, Int, Int64) -> Result[NativeBackedLiveChannelAcquisition[T, C], NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel_before_spawn(Self[T], T, NativeBackedExecutionDomain[T, C], C, Int, Int, Int64) -> Result[NativeBackedLiveChannelAcquisition[T, C], NativeBackedExecutionIssue]

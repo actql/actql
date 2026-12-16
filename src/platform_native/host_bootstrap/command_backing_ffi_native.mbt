@@ -441,3 +441,35 @@ extern "C" fn finish_root_control_cohort_ffi(
   backing : Backing,
   generation : Int64,
 ) -> Int64 = "actql_bootstrap_finish_root_control_cohort"
+
+///|
+extern "C" fn managed_value_layout_ffi(field : Int32) -> Int64 = "actql_bootstrap_managed_value_layout"
+
+///|
+/// Exact public header sizes for the selected runtime: object header, UTF16
+/// unit and String terminator, reference-containing value-array header, pointer.
+/// Array wrapper/element lowering and the whole live envelope stay separate.
+pub fn native_managed_value_layout() -> (Int64, Int64, Int64, Int64, Int64) {
+  (
+    managed_value_layout_ffi(0),
+    managed_value_layout_ffi(1),
+    managed_value_layout_ffi(2),
+    managed_value_layout_ffi(3),
+    managed_value_layout_ffi(4),
+  )
+}
+
+///|
+pub fn managed_allocator_geometry() -> (Int64, Int64, Int64, Int64, Int64)? {
+  Some(native_managed_value_layout())
+}
+
+///|
+pub fn has_managed_allocator_placement() -> Bool {
+  true
+}
+
+///|
+fn command_copy_buffer_header_bytes_ffi(_port : CommandBackingPort) -> Int64 {
+  managed_value_layout_ffi(0)
+}

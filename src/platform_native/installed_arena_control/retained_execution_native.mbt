@@ -1,7 +1,4 @@
 ///|
-extern "C" fn retained_execution_control_scope_clear_ffi() -> Int32 = "actql_bootstrap_control_scope_clear"
-
-///|
 pub(all) enum InstalledArenaRetainedExecutionIssue {
   Domain(@bootstrap.NativeBackedExecutionIssue)
   Child(@resources.ImportedChildLedgerIssue)
@@ -463,7 +460,7 @@ fn InstalledArenaHost::retire_retained_execution_context(
   if !record.physical_retired {
     // Snapshot replacement must allocate in the existing outer control, never
     // in this child or a sibling Read. Logical stop supplies no physical ACK.
-    if retained_execution_control_scope_clear_ffi() != 1 {
+    if !domain.backing.physical_control_scope_clear() {
       return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending)))
     }
     if record.frame is Some(frame) {
@@ -531,7 +528,7 @@ pub fn InstalledArenaHost::close_domain_retained_execution(
   if !record.physical_retired {
     // Snapshot replacement must allocate in the existing outer control, never
     // in this child or a sibling Read. Logical stop supplies no physical ACK.
-    if retained_execution_control_scope_clear_ffi() != 1 {
+    if !domain.backing.physical_control_scope_clear() {
       return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending)))
     }
     if record.frame is Some(frame) {

@@ -234,16 +234,13 @@ let static_plan_quote_control_bytes : Int64 = @execution.preparation_representat
 ).unwrap()
 
 ///|
-let static_plan_quote_raw : Int64 = {
-  let (header, _, _, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  // Largest fixed literal quote array has7 elements, bounded by the same
-  // pinned growth owner12+3N; largest record is geometry8R11W. Co-counting
-  // eight references and fifteen words also covers the named sort controls.
-  Int64::max(
-    array_header + (12L + 3L * 7L) * pointer,
-    header + 8L * pointer + 15L * 8L,
-  )
-}
+// Largest fixed literal quote array has7 elements, bounded by the same
+// pinned growth owner12+3N; largest record is geometry8R11W. Co-counting
+// eight references and fifteen words also covers the named sort controls.
+let static_plan_quote_raw : Int64 = Int64::max(
+  @bootstrap.managed_reference_array_placement(12L + 3L * 7L),
+  @bootstrap.managed_record_placement(8L, 15L),
+)
 
 ///|
 fn native_prepare_static_plan_quote_controls(

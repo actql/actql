@@ -92,17 +92,16 @@ fn prepare_native_effect_checkpoint_companion_read(
     is Some(scratch) else {
     return Err(CapacityExceeded)
   }
-  let (header, unit, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  if header <= 0L || unit != 2L || terminator != unit || pointer < 4L {
-    return Err(CapacityExceeded)
-  }
   let mut capacity = 1L
   while capacity < bytes.to_int64() {
     capacity *= 2L
   }
-  let raw = Int64::max(
-    header + (capacity + 1L) * unit,
-    array_header + (18L + 11L * 1024L) * pointer,
-  )
+  guard @bootstrap.managed_text_reference_placement(
+      capacity,
+      reference_slots=18L + 11L * 1024L,
+    )
+    is Some(raw) else {
+    return Err(CapacityExceeded)
+  }
   before(retained, retained + scratch, raw)
 }

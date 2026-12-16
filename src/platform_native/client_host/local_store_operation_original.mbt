@@ -220,7 +220,7 @@ fn NativeLocalStoreOperationReceiver::prepare_publication_construction(
     physical_equal(active, self) &&
     retained >= 0L &&
     execution >= 0L &&
-    contiguous > 0L &&
+    @bootstrap.valid_working_placement(contiguous) &&
     (retained_output == 0 || retained_output == 1) else {
     return self.refuse(StoreOperationUnavailable)
   }
@@ -303,15 +303,14 @@ pub fn native_local_result_delivery_window_construction(
     is Some(bytes) else {
     return None
   }
-  let (header, _, _, _, pointer) = @bootstrap.native_managed_value_layout()
-  if header <= 0L || pointer <= 0L {
-    return None
-  }
   Some(
     (
       bytes,
       bytes,
-      Int64::max(header + target.to_int64() + 1L, header + pointer + 8L),
+      Int64::max(
+        @bootstrap.managed_byte_buffer_placement(target.to_int64() + 1L),
+        @bootstrap.managed_record_placement(1L, 1L),
+      ),
     ),
   )
 }
@@ -342,35 +341,20 @@ pub fn native_local_result_delivery_preparation_capacity(
     @execution.checked_preparation_add_product(total, window, 1L) is Some(total) else {
     return None
   }
-  let (header, utf16, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  if header <= 0L ||
-    utf16 <= 0L ||
-    terminator < 0L ||
-    array_header <= 0L ||
-    pointer <= 0L {
-    return None
-  }
   // The pinned StringBuilder doubles its UInt16 backing to cover required
   // units. CSV can double the bounded canonical row's quote characters;
   // JSON/JSONL add at most one framing delimiter. Their StringBuilder growth
   // adds the independent factor two before output-limit enforcement.
   // Schema/field spellings and bounded reference arrays are independent.
-  let text_block = header + 4L * utf16 * (row.to_int64() + 1L) + terminator
-  let schema_block = header +
-    4L * utf16 * (schema_units.to_int64() + nodes.to_int64() + 1L) +
-    terminator
-  let references = array_header +
-    2L * pointer * Int32::max(nodes, frame).to_int64()
-  Some(
+  let text_slots = 4L *
     (
-      total,
-      total,
-      Int64::max(
-        block,
-        Int64::max(text_block, Int64::max(schema_block, references)),
-      ),
-    ),
-  )
+      Int64::max(row.to_int64(), schema_units.to_int64() + nodes.to_int64()) +
+      1L
+    )
+  @bootstrap.managed_text_reference_placement(
+    text_slots,
+    reference_slots=2L * Int32::max(nodes, frame).to_int64(),
+  ).map(span => (total, total, Int64::max(block, span)))
 }
 
 ///|

@@ -110,15 +110,14 @@ fn native_saved_plan_reply(
   }
   // Envelope assembly is the SAME pinned StringBuilder family covered by the
   // text writer owner above. The reference output remains live beside it.
-  let (header, unit, terminator, _, _) = @bootstrap.native_managed_value_layout()
-  if header <= 0L || unit != 2L || terminator != unit {
-    return Err(CapacityExceeded)
-  }
   let mut capacity = 1L
   while capacity < bytes {
     capacity *= 2L
   }
-  match reserve(retained, execution, header + (capacity + 1L) * unit) {
+  guard @bootstrap.managed_text_reference_placement(capacity) is Some(raw) else {
+    return Err(CapacityExceeded)
+  }
+  match reserve(retained, execution, raw) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }

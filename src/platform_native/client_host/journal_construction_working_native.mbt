@@ -29,27 +29,21 @@ fn journal_row_construction_working(
     is Some(retained) else {
     return None
   }
-  let (header, unit, terminator, _array_header, _pointer) = @bootstrap.native_managed_value_layout()
-  // The pinned runtime has UTF16 Strings. A different representation must
-  // supply its actual constructor recipe rather than inherit this one.
-  if header <= 0L || unit != 2L || terminator != unit {
-    return None
-  }
   let bound = output_bytes.to_int64()
   let mut capacity = 1L
   while capacity < bound {
     let next = capacity * 2L
     capacity = if next > 2147483647L { bound } else { next }
   }
-  // moonbit_malloc_array owns one extra element for both scalar arrays and
-  // Strings; fixed writer controls stay in the original Read's finite basis.
-  let builder = header + (capacity + 1L) * unit
-  let string = header + bound * unit + terminator
-  let bytes = header + bound + 1L
+  // The UTF16 builder's capacity covers the finished String and byte array.
+  // Fixed writer controls stay in the original Read's finite basis.
+  guard @bootstrap.managed_text_reference_placement(capacity) is Some(raw) else {
+    return None
+  }
   // Only the returned Bytes escapes this constructor into the journal plan.
   // Writer/buffers/finish String remain simultaneous execution scratch; their
   // inventory must not also be charged as retained output.
-  Some((retained, execution, Int64::max(builder, Int64::max(string, bytes))))
+  Some((retained, execution, raw))
 }
 
 ///|

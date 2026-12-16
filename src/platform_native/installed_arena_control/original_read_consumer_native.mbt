@@ -283,6 +283,15 @@ pub fn InstalledArenaHost::grow_domain_original_read_consumer_capacity(
 }
 
 ///|
+/// Physical space for a C-owned byte copy made under this original Read.
+pub fn InstalledArenaOriginalRead::physical_copy_buffer_extent(
+  self : InstalledArenaOriginalRead,
+  bytes : Int64,
+) -> Int64? {
+  self.domain.backing.physical_copy_buffer_extent(bytes)
+}
+
+///|
 /// Fund the next original constructor peak, then obtain actual backing on its
 /// SAME Native domain. Repeated phases take a maximum over the original base;
 /// they do not accumulate temporary peaks or refund an earlier reservation.
@@ -298,7 +307,7 @@ pub fn InstalledArenaHost::prepare_domain_original_read_construction(
     read.domain.domain is Some(_) &&
     retained_bytes >= 0L &&
     execution_bytes >= 0L &&
-    contiguous_bytes > 0L &&
+    @bootstrap.valid_working_placement(contiguous_bytes) &&
     retained_bytes <= 9223372036854775807L - view.initial_retained_bytes &&
     execution_bytes <= 9223372036854775807L - view.initial_execution_bytes else {
     return Err(Read(@resources.Resource(@resources.InvalidCharge)))
@@ -333,7 +342,7 @@ pub fn InstalledArenaHost::prepare_domain_original_read_retained_construction(
     view.execution_bytes >= 0L &&
     retained_bytes >= 0L &&
     execution_bytes >= 0L &&
-    contiguous_bytes > 0L &&
+    @bootstrap.valid_working_placement(contiguous_bytes) &&
     retained_bytes <= 9223372036854775807L - view.retained_bytes &&
     execution_bytes <= 9223372036854775807L - view.execution_bytes else {
     return Err(Read(@resources.Resource(@resources.InvalidCharge)))

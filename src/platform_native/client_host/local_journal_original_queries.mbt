@@ -278,10 +278,11 @@ fn NativeLocalJournalReadQueries::fund_bounded_row(
   if header.body_bytes <= 0L || header.body_bytes > maximum {
     return Err(PhysicalSqlite(@sqlite.BodyTooLarge))
   }
-  let (block_header, _, _, _, _) = @bootstrap.native_managed_value_layout()
-  let bytes = block_header + header.body_bytes + 1L
-  if block_header <= 0L ||
-    self.prepare_metadata_construction(bytes, 2L * bytes, bytes) is Err(_) {
+  guard self.journal_body_copy_working(header.body_bytes, true)
+    is Some((retained, execution, physical)) else {
+    return Err(PhysicalSqlite(@sqlite.Busy))
+  }
+  if self.prepare_metadata_construction(retained, execution, physical) is Err(_) {
     return Err(PhysicalSqlite(@sqlite.Busy))
   }
   Ok(())
@@ -489,9 +490,7 @@ fn NativeLocalJournalReadQueries::fund_journal_guards(
   positions : Int32,
 ) -> Result[Unit, NativeLocalJournalPhysicalIssue] {
   let count = positions.to_int64()
-  let (header, _, _, _, _) = @bootstrap.native_managed_value_layout()
-  guard header > 0L &&
-    @execution.preparation_representation_cost({
+  guard @execution.preparation_representation_cost({
       record_headers: 12L + 6L * count,
       reference_slots: 32L + 12L * count,
       scalar_words: 16L + 6L * count,
@@ -502,7 +501,11 @@ fn NativeLocalJournalReadQueries::fund_journal_guards(
     return Err(PhysicalSqlite(@sqlite.Busy))
   }
   self
-  .prepare_metadata_construction(0L, execution, header + 512L)
+  .prepare_metadata_construction(
+    0L,
+    execution,
+    @bootstrap.managed_byte_buffer_placement(512L),
+  )
   .map_err(_ => PhysicalSqlite(@sqlite.Busy))
 }
 

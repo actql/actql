@@ -482,12 +482,11 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_publication_construction_i
   // The pinned Native Array backing grows by doubling reference slots;
   // source/contract and emitter arrays contain boxed values or smaller Ints.
   // The existing writer quote covers its UTF16 builder/finish/UTF8 allocation.
-  let (_, _, _, array_header, pointer) = @bootstrap.native_managed_value_layout()
   let slots = Int64::max(
     nodes.to_int64(),
     snapshot_nodes.to_int64() + snapshot_depth.to_int64() + 1L,
   )
-  let array_raw = array_header + (2L * slots + 1L) * pointer
+  let array_raw = @bootstrap.managed_reference_array_placement(2L * slots + 1L)
   guard journal_row_construction_working(
       writer_bytes,
       Int32::max(nodes, snapshot_nodes),

@@ -497,6 +497,9 @@ fn[T, C] NativeHostBootstrap::prepare_backed_read_working(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  if contiguous_bytes == 0L && !has_managed_allocator_placement() {
+    return Ok(())
+  }
   if checked_read_working_status_ffi(
       self.backing,
       domain.physical,

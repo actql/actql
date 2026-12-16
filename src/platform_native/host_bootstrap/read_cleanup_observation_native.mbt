@@ -37,7 +37,7 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_cleanup(
   if !domain.read_attempted || domain.read_retired {
     return Err(Bootstrap(Unavailable))
   }
-  if command_backing_control_scope_clear_ffi(self.supplier.physical_port) != 1 {
+  if !self.physical_control_scope_clear() {
     return Err(Bootstrap(ReadersPending))
   }
   let thread = cleanup_observation_thread_ffi(domain.physical)
@@ -67,21 +67,4 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_cleanup(
     calling_thread_owned: values[14] == 1L,
     context_payload_bytes: values[15],
   })
-}
-
-///|
-extern "C" fn managed_value_layout_ffi(field : Int32) -> Int64 = "actql_bootstrap_managed_value_layout"
-
-///|
-/// Exact public header sizes for the selected runtime: object header, UTF16
-/// unit and String terminator, reference-containing value-array header, pointer.
-/// Array wrapper/element lowering and the whole live envelope stay separate.
-pub fn native_managed_value_layout() -> (Int64, Int64, Int64, Int64, Int64) {
-  (
-    managed_value_layout_ffi(0),
-    managed_value_layout_ffi(1),
-    managed_value_layout_ffi(2),
-    managed_value_layout_ffi(3),
-    managed_value_layout_ffi(4),
-  )
 }

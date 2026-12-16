@@ -44,34 +44,20 @@ fn native_static_plan_variable_raw(
       return None
     }
   }
-  let (header, unit, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  if header <= 0L ||
-    unit != 2L ||
-    terminator != unit ||
-    array_header <= 0L ||
-    pointer <= 0L {
-    return None
-  }
   let mut capacity = 1L
   while capacity < builder_units {
     capacity *= 2L
   }
-  Some(
+  @bootstrap.managed_text_reference_placement(
+    Int64::max(units, capacity),
+    reference_slots=Int64::max(references, buckets),
+  ).map(text_and_references => {
     Int64::max(
-      header + (units + 1L) * unit,
+      text_and_references,
       Int64::max(
-        header + (capacity + 1L) * unit,
-        Int64::max(
-          header + wire,
-          Int64::max(
-            array_header + references * pointer,
-            Int64::max(
-              array_header + buckets * pointer,
-              array_header + scalar_items * 4L,
-            ),
-          ),
-        ),
+        @bootstrap.managed_byte_buffer_placement(wire),
+        @bootstrap.managed_fixed_value_array_placement(scalar_items, 4L),
       ),
-    ),
-  )
+    )
+  })
 }

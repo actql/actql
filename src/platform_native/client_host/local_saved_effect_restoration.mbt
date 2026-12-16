@@ -183,7 +183,6 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
       return Err(ConfigurationLimit)
     }
     self._retained_constructor_bytes = retained
-    let (_, _, _, array_header, pointer) = @bootstrap.native_managed_value_layout()
     match
       resources.host.prepare_domain_original_read_construction(
         resources.read,
@@ -191,7 +190,9 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
         retained,
         Int64::max(
           controls,
-          array_header + (2L * count.to_int64() + 1L) * pointer,
+          @bootstrap.managed_reference_array_placement(
+            2L * count.to_int64() + 1L,
+          ),
         ),
       ) {
       Ok(_) => ()
@@ -975,15 +976,10 @@ pub fn native_saved_effect_constructor_placement(
   text_units : Int64,
   reference_slots : Int64,
 ) -> Int64? {
-  let (header, width, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
   if text_units < 0L ||
     reference_slots < 0L ||
     text_units > 2147483647L ||
-    reference_slots > 2147483647L ||
-    header <= 0L ||
-    width != 2L ||
-    terminator != width ||
-    pointer <= 0L {
+    reference_slots > 2147483647L {
     return None
   }
   let mut text = 1L
@@ -994,10 +990,5 @@ pub fn native_saved_effect_constructor_placement(
   while slots < reference_slots {
     slots *= 2L
   }
-  Some(
-    Int64::max(
-      header + (text + 1L) * width,
-      array_header + (slots + 1L) * pointer,
-    ),
-  )
+  @bootstrap.managed_text_reference_placement(text, reference_slots=slots + 1L)
 }

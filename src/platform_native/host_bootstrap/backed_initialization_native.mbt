@@ -84,7 +84,7 @@ fn[T, C, I] NativeHostBootstrap::initialize_backed_preparation_selected(
   if budget.bootstrap_retained <= 0L || budget.bootstrap_execution <= 0L {
     return Err(Inventory(@resources.InvalidBootstrap))
   }
-  if command_backing_control_scope_clear_ffi(self.supplier.physical_port) != 1 {
+  if !self.physical_control_scope_clear() {
     return Err(Domain(Bootstrap(ReadersPending)))
   }
   let state : NativeBackedInitialization[T, C, I] = {
@@ -382,7 +382,7 @@ fn[T, C, I] NativeHostBootstrap::close_backed_preparation_original(
     }
   }
   if !state.physical_retired {
-    if command_backing_control_scope_clear_ffi(self.supplier.physical_port) != 1 {
+    if !self.physical_control_scope_clear() {
       return Err(Domain(Bootstrap(ReadersPending)))
     }
     if state.started && state.frame is Some(frame) {

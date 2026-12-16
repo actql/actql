@@ -117,6 +117,27 @@ struct NativeHostBootstrap[T] {
 }
 
 ///|
+/// Observe whether the selected physical backing has a scope on this thread.
+pub fn[T] NativeHostBootstrap::physical_control_scope_clear(
+  self : NativeHostBootstrap[T],
+) -> Bool {
+  command_backing_control_scope_clear_ffi(self.supplier.physical_port) == 1
+}
+
+///|
+/// Size of a copied byte buffer still owned by the selected C adapter.
+pub fn[T] NativeHostBootstrap::physical_copy_buffer_extent(
+  self : NativeHostBootstrap[T],
+  bytes : Int64,
+) -> Int64? {
+  let header = command_copy_buffer_header_bytes_ffi(self.supplier.physical_port)
+  if bytes <= 0L || header <= 0L || bytes >= 9223372036854775807L - header {
+    return None
+  }
+  Some(header + bytes + 1L)
+}
+
+///|
 pub(all) enum NativeBootstrapAcquisition[T] {
   Acquired(NativeHostBootstrap[T])
   Pending(NativeHostBootstrap[T], NativeBootstrapIssue)

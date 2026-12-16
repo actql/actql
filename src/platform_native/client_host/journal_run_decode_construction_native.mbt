@@ -20,10 +20,6 @@ pub fn journal_run_decode_working(
         Int64::max(32L, nodes.to_int64()),
       )
   }
-  let (header, unit, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  if header <= 0L || unit != 2L || terminator != unit || pointer < 4L {
-    return None
-  }
   // Pinned UTF16 builder doubling; normalization's largest text is <=4U.
   // Canonical decomposition uses <=4U scalars, each <=pointer bytes. Its
   // Array old/new growth bound12+3N also bounds any single allocation.
@@ -39,9 +35,12 @@ pub fn journal_run_decode_working(
   // The full Map bucket/backing bound18+11N covers a single allocation too;
   // these are actual pointer slots, not an R/E quantity recast as raw bytes.
   let map_items = 18L + 11L * nodes
-  let raw = Int64::max(
-    header + (capacity + 1L) * unit,
-    array_header + Int64::max(scalar_items, map_items) * pointer,
-  )
+  guard @bootstrap.managed_text_reference_placement(
+      capacity,
+      reference_slots=Int64::max(scalar_items, map_items),
+    )
+    is Some(raw) else {
+    return None
+  }
   Some((retained, execution, raw))
 }

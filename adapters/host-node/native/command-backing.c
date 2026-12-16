@@ -216,6 +216,11 @@ static napi_value read_context_bytes(napi_env env, napi_callback_info info) {
     return return_int64(env, actql_bootstrap_read_context_layout_bytes());
 }
 
+static napi_value copy_buffer_header_bytes(napi_env env, napi_callback_info info) {
+    (void)info;
+    return return_int64(env, actql_bootstrap_managed_value_layout(0));
+}
+
 static napi_value backing_open(napi_env env, napi_callback_info info) {
     napi_value args[3];
     int64_t bytes, generation;
@@ -517,7 +522,8 @@ NAPI_MODULE_INIT() {
         OPERATION(read_cleanup_scope), OPERATION(read_cleanup_thread), OPERATION(read_finish_failed_entry),
         OPERATION(domain_inventory), OPERATION(extent_work), OPERATION(read_cleanup_snapshot),
         OPERATION(backing_rounded_bytes), OPERATION(backing_control_needed),
-        OPERATION(page_bytes), OPERATION(read_context_bytes), OPERATION(backing_open_fd),
+        OPERATION(page_bytes), OPERATION(read_context_bytes), OPERATION(copy_buffer_header_bytes),
+        OPERATION(backing_open_fd),
         OPERATION(extent_allocate), OPERATION(loan_open_transport), OPERATION(view_map),
         OPERATION(projection_open), OPERATION(projection_status), OPERATION(projection_scalar),
         OPERATION(projection_recipe), OPERATION(root_control_enter), OPERATION(root_control_leave),

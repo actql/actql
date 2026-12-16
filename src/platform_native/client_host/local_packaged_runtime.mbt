@@ -1085,13 +1085,12 @@ pub fn NativeLocalPackagedRuntime::borrow_model_http_library(
         is Some(cost) else {
         return Err(OriginalReadUnavailable)
       }
-      let (header, _, _, _, pointer) = @bootstrap.native_managed_value_layout()
       host
       .prepare_domain_original_read_retained_construction(
         read,
         cost,
         cost,
-        header + 3L * pointer,
+        @bootstrap.managed_record_placement(3L, 0L),
       )
       .map_err(issue => NativeLocalPackagedRuntimeIssue::OriginalRead(issue))
       .map(_ => {

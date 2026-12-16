@@ -28,12 +28,14 @@ fn native_cold_plan_preflight(
     is Some(cost) else {
     return Err(CapacityExceeded)
   }
-  let (header, _, _, _, pointer) = @bootstrap.native_managed_value_layout()
   match
     reserve(
       0L,
       cost,
-      header + control.reference_slots * pointer + control.scalar_words * 8L,
+      @bootstrap.managed_record_placement(
+        control.reference_slots,
+        control.scalar_words,
+      ),
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -207,10 +209,9 @@ let native_cold_validation_control_bytes : Int64 = @execution.preparation_repres
 ).unwrap()
 
 ///|
-let native_cold_validation_control_raw : Int64 = {
-  let (header, _, _, _, pointer) = @bootstrap.native_managed_value_layout()
-  header + 4L * pointer + 8L
-}
+let native_cold_validation_control_raw : Int64 = @bootstrap.managed_record_placement(
+  4L, 1L,
+)
 
 ///|
 // View/map construction is local to the Common validator. Keep the admitted
@@ -303,12 +304,14 @@ fn native_cold_plan_binding_working(
     is Some(control_cost) else {
     return Err(CapacityExceeded)
   }
-  let (header, _, _, _, pointer) = @bootstrap.native_managed_value_layout()
   match
     reserve(
       0L,
       control_cost,
-      header + references.to_int64() * pointer + words.to_int64() * 8L,
+      @bootstrap.managed_record_placement(
+        references.to_int64(),
+        words.to_int64(),
+      ),
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)

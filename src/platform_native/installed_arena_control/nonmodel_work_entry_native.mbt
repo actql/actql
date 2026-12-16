@@ -484,7 +484,7 @@ pub fn InstalledArenaNonModelWorkEntry::prepare_constructor_in_entered_scope(
     !self.settled &&
     retained_bytes >= self.retained_bytes &&
     execution_bytes >= self.execution_bytes &&
-    contiguous_bytes > 0L &&
+    @bootstrap.valid_working_placement(contiguous_bytes) &&
     self.constructor_capacity_original(entered_ledger) &&
     self.execution.live is Some(live) &&
     self.host.nonmodel_entry_scopes_match(
@@ -794,7 +794,7 @@ pub fn InstalledArenaNonModelWorkEntry::close_after_original_return(
   }
   if !self.is_original() ||
     self.growing ||
-    retained_execution_control_scope_clear_ffi() != 1 ||
+    !self.execution.domain.backing.physical_control_scope_clear() ||
     (self.claimed && !self.finished) ||
     self.execution.active ||
     !self.finalization_owns_report() {

@@ -24,10 +24,9 @@ fn NativeLocalJournalCapture::prepare_model_entry_construction(
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
-  let (header, _, _, _, pointer) = @bootstrap.native_managed_value_layout()
   // One closure code pointer plus its seven captured references. This also
   // covers the smaller two-Int/four-reference tuple and its Some wrapper.
-  let control_raw = header + 8L * pointer
+  let control_raw = @bootstrap.managed_record_placement(8L, 0L)
   let (retained, execution, raw) = match output_bytes {
     None => (0L, controls, control_raw)
     Some(bytes) => {

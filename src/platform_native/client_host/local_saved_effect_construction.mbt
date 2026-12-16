@@ -73,19 +73,14 @@ fn saved_effect_wire_construction(
     is Some(peak) else {
     return None
   }
-  let (header, unit, _, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  if header <= 0L || unit != 2L || pointer <= 0L {
-    return None
-  }
   let mut capacity = 1L
   while capacity < geometry.input_utf16_units.to_int64() {
     capacity *= 2L
   }
-  let raw = Int64::max(
-    header + (capacity + 1L) * unit,
-    array_header + (12L + 3L * nodes.to_int64()) * pointer,
-  )
-  Some((retained, Int64::max(retained, peak), raw))
+  @bootstrap.managed_text_reference_placement(
+    capacity,
+    reference_slots=12L + 3L * nodes.to_int64(),
+  ).map(raw => (retained, Int64::max(retained, peak), raw))
 }
 
 ///|

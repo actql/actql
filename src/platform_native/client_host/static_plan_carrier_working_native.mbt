@@ -55,12 +55,11 @@ fn native_static_plan_carrier_measurement_working(
     is Some(variable_raw) else {
     return None
   }
-  let (header, _, _, _, pointer) = @bootstrap.native_managed_value_layout()
   // Presence preparation has 8 reference fields and 11 scalar words. Sort
   // continuation has 8 reference slots and 15 scalar slots. Writer/checked
   // emission/operation records are smaller; count each scalar at native Int64
   // width so this endpoint also covers mixed Int/Int64 records.
-  let record_raw = header + 8L * pointer + 15L * 8L
+  let record_raw = @bootstrap.managed_record_placement(8L, 15L)
   Some((0L, execution, Int64::max(variable_raw, record_raw)))
 }
 

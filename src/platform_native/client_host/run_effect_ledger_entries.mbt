@@ -92,20 +92,17 @@ fn native_effect_ledger_entry_admission_quote(
     is Some(scratch) else {
     return None
   }
-  let (header, unit, terminator, array_header, pointer) = @bootstrap.native_managed_value_layout()
-  if header <= 0L || unit != 2L || terminator != unit || pointer < 4L {
-    return None
-  }
   let mut text_backing = 1L
   while text_backing < 4L * bytes.to_int64() {
     text_backing *= 2L
   }
-  let raw = Int64::max(
-    header + (text_backing + 1L) * unit,
-    array_header +
-    Int64::max(12L + 12L * bytes.to_int64(), 18L + 11L * n.to_int64()) * pointer,
-  )
-  Some((retained, retained + scratch, raw))
+  @bootstrap.managed_text_reference_placement(
+    text_backing,
+    reference_slots=Int64::max(
+      12L + 12L * bytes.to_int64(),
+      18L + 11L * n.to_int64(),
+    ),
+  ).map(raw => (retained, retained + scratch, raw))
 }
 
 ///|
@@ -208,8 +205,10 @@ fn confirm_native_effect_ledger_entry_inventory(
         is Some(peak) else {
         return Err(CapacityExceeded)
       }
-      let (header, unit, terminator, _, _) = @bootstrap.native_managed_value_layout()
-      match before(0L, peak, header + 512L * unit + terminator) {
+      guard @bootstrap.managed_text_reference_placement(512L) is Some(raw) else {
+        return Err(CapacityExceeded)
+      }
+      match before(0L, peak, raw) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
