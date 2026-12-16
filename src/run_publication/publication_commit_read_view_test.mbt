@@ -1175,3 +1175,79 @@ test "owned publication comparison survives the checker return and requires ever
     confirmation.compare(invalid, read) is Err(CommittedPublicationOriginal),
   )
 }
+
+///|
+test "owning Native commit inputs preserves validated rows and confirms each original row" {
+  let fixture = commit_read_fixture()
+  let contracts = fixture.originals
+  let definitions = [contracts[8]]
+  let limits = committed_model_test_limits()
+  let request = @run_publication.project_publication_request_context(
+    contracts[5],
+  ).unwrap()
+  let owned = @run_publication.start_owned_effect_free_publication_commit_check(
+    contracts[0],
+    contracts[1],
+    definitions,
+    [contracts[9]],
+    [contracts[10]],
+    [contracts[11]],
+    [contracts[12]],
+    [contracts[13]],
+    contracts[2],
+    contracts[3],
+    contracts[4],
+    contracts[5],
+    contracts[6],
+    contracts[7],
+    limits.wire_bytes,
+    limits.nodes,
+    limits.depth,
+    @run_publication.publication_evidence_workspace(limits.nodes),
+  )
+  // The caller no longer owns the definition inventory used by the checker.
+  definitions[0] = contracts[9]
+  let snapshots = []
+  let validation_work = []
+  for preparation in [fixture.preparation, owned] {
+    validation_work.push(commit_read_complete(preparation, 32))
+    let view = preparation.finish_view().unwrap()
+    let plan = preparation
+      .prepare_store_commit_rows_from_fixed_schemas(
+        view,
+        ["{\"value\":{\"nullable\":false,\"type\":\"integer\"}}"],
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      )
+      .unwrap()
+      .prepare_committed_publication(request, ordering_test_cid("f"), limits)
+      .unwrap()
+    let invalid = (issue : @run_publication.CommittedPublicationIssue) => issue
+    let rows = []
+    plan
+    .visit_store_rows(invalid, (namespace_name, key, body) => {
+      rows.push((namespace_name, key, body))
+      Ok(())
+    })
+    .unwrap()
+    if physical_equal(preparation, owned) {
+      let confirmation = plan.confirmation().unwrap()
+      preparation.release_view(view).unwrap()
+      let confirmed = []
+      confirmation
+      .compare(invalid, (namespace_name, key, body) => {
+        confirmed.push((namespace_name, key, body))
+        Ok(())
+      })
+      .unwrap()
+      assert_eq(confirmed, rows)
+    } else {
+      assert_true(plan.confirmation() is Err(CommittedPublicationOriginal))
+      preparation.release_view(view).unwrap()
+    }
+    snapshots.push(rows)
+  }
+  assert_eq(validation_work[0], validation_work[1])
+  assert_eq(snapshots[0], snapshots[1])
+}
