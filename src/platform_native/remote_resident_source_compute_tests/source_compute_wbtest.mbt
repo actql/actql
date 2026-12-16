@@ -340,7 +340,9 @@ test "resident joins two checked captures of one installed Source" {
   let path = root_path + "/" + name
   let root = @filesystem.open_root(root_path).unwrap()
   resident_compute_database(library, path)
-  let prepared = resident_compute_prepared(document=resident_source_join_document)
+  let prepared = resident_compute_prepared(
+    document=resident_source_join_document,
+  )
   let graph = @host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_captured_prefix(graph), 2)
   let configuration = resident_compute_configuration(library, path)

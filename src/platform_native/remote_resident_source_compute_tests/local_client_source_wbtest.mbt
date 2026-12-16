@@ -68,10 +68,12 @@ fn local_client_source_publication_case(
   let selected_result_count = if multiple_results { 3 } else { 1 }
   let acquisition_count = if multiple_sources { 2 } else { 1 }
   let document = if multiple_sources {
-    resident_source_join_document.replace(
+    resident_source_join_document
+    .replace(
       old="\"before_join\":{\"from\":{\"stage\":\"left\",\"result\":\"rows\"}}",
       new="\"earlier\":{\"from\":{\"stage\":\"left\",\"result\":\"rows\"}},\"earlier_alias\":{\"from\":{\"stage\":\"left\",\"result\":\"rows\"}}",
-    ).replace(old="\"filter\":\"id > 1\"", new="\"filter\":\"id > 2\"")
+    )
+    .replace(old="\"filter\":\"id > 1\"", new="\"filter\":\"id > 2\"")
   } else if multiple_results {
     resident_compute_document.replace(
       old="\"answer\":{\"from\":{\"result\":\"r\",\"stage\":\"compute\"}}",
@@ -286,11 +288,22 @@ fn local_client_source_publication_case(
   let acquired_sources = []
   let work = if multiple_sources {
     let inputs = @resident.prepare_resident_source_inputs(
-      prepared, configuration, [configuration.source],
+      prepared,
+      configuration,
+      [configuration.source],
     ).unwrap()
     @client.open_native_client_source_work(
-      journal, request, prepared, compiled, definition, configuration, name,
-      current_time, current_authorization, observe~, inputs~,
+      journal,
+      request,
+      prepared,
+      compiled,
+      definition,
+      configuration,
+      name,
+      current_time,
+      current_authorization,
+      observe~,
+      inputs~,
       authorize_source=source_ref => {
         acquired_sources.push(source_ref)
         permitted && source_ref == configuration.source.source_ref
@@ -334,7 +347,10 @@ fn local_client_source_publication_case(
     ).unwrap()
   }
   if multiple_sources || original_normalization || source_completion {
-    assert_eq(acquired_sources, Array::make(acquisition_count, configuration.source.source_ref))
+    assert_eq(
+      acquired_sources,
+      Array::make(acquisition_count, configuration.source.source_ref),
+    )
   }
   if source_completion {
     let normalization = @host.prepared_client_local_normalization_original(
@@ -356,35 +372,35 @@ fn local_client_source_publication_case(
     )
   }
   if !multiple_sources {
-  let original = work
-    .publication_invocation(resident_compute_limits(), 1000000, 100000, 100)
-    .unwrap()
-  let repeated = work
-    .publication_invocation(resident_compute_limits(), 1000000, 100000, 100)
-    .unwrap()
-  assert_eq(clock_calls, 2)
-  assert_eq(
-    @publication.run_evidence_value_json(original.0),
-    @publication.run_evidence_value_json(repeated.0),
-  )
-  assert_eq(
-    @publication.publication_contract_identity(original.3),
-    @publication.publication_contract_identity(repeated.3),
-  )
-  assert_true(
-    @publication.admit_completed_source_observation_binding(
-      original.0,
-      original.1,
-      "connector://crm/main/r#v",
-      "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
-      "sha256:" + "a".repeat(64),
-      "sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf",
-      1000000,
-      100000,
-      100,
+    let original = work
+      .publication_invocation(resident_compute_limits(), 1000000, 100000, 100)
+      .unwrap()
+    let repeated = work
+      .publication_invocation(resident_compute_limits(), 1000000, 100000, 100)
+      .unwrap()
+    assert_eq(clock_calls, 2)
+    assert_eq(
+      @publication.run_evidence_value_json(original.0),
+      @publication.run_evidence_value_json(repeated.0),
     )
-    is Ok(_),
-  )
+    assert_eq(
+      @publication.publication_contract_identity(original.3),
+      @publication.publication_contract_identity(repeated.3),
+    )
+    assert_true(
+      @publication.admit_completed_source_observation_binding(
+        original.0,
+        original.1,
+        "connector://crm/main/r#v",
+        "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
+        "sha256:" + "a".repeat(64),
+        "sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf",
+        1000000,
+        100000,
+        100,
+      )
+      is Ok(_),
+    )
   }
   permitted = false
   assert_true(
@@ -407,9 +423,9 @@ fn local_client_source_publication_case(
     output.result_schema_wire().unwrap(),
     "{\"id\":{\"nullable\":false,\"type\":\"number\"}}",
   )
-  let original = work.publication_original(
-    resident_compute_limits(), 1000000, 100000, 100,
-  ).unwrap()
+  let original = work
+    .publication_original(resident_compute_limits(), 1000000, 100000, 100)
+    .unwrap()
   assert_eq(original.source_evidence.length(), acquisition_count)
   assert_eq(original.input_relation_cids.length(), acquisition_count)
   let store = local_client_publication_context(
@@ -749,5 +765,9 @@ test "Native Source publishes early and aliased Named Results in one original Ru
 
 ///|
 test "Native Local Source Work commits a join and its original input Results together" {
-  local_client_source_publication_case(false, multiple_results=true, multiple_sources=true)
+  local_client_source_publication_case(
+    false,
+    multiple_results=true,
+    multiple_sources=true,
+  )
 }
