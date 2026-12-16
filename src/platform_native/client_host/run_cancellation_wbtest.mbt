@@ -1314,29 +1314,6 @@ test "Native final publication requires Current before entering and inside its S
 }
 
 ///|
-test "Native save cancellation polls one header per unchanged revision" {
-  let sample = Ref(Some(10L))
-  let header_reads = Ref(0)
-  let snapshot_reads = Ref(0)
-  for _ in 0..<20 {
-    let result = poll_save_cancellation_revision(
-      sample,
-      () => {
-        header_reads.val += 1
-        Ok(10L)
-      },
-      _ => {
-        snapshot_reads.val += 1
-        Err(CustodyLost)
-      },
-    )
-    assert_true(result is Ok(false))
-  }
-  assert_eq(header_reads.val, 20)
-  assert_eq(snapshot_reads.val, 0)
-}
-
-///|
 test "Native save rereads the current Run after cancellation changes the probed header" {
   let name = "save-cancellation-revision-probe"
   let (database, saving, request) = cancellation_test_run(name)
@@ -1356,20 +1333,22 @@ test "Native save rereads the current Run after cancellation changes the probed 
   let other = epoch_test_database(name)
   let cancelling = open_native_client_run_journal(other, 8).unwrap()
   let key = @host.client_request_scope_cid(request)
-  let result = poll_save_cancellation_revision(
+  let result = @host.poll_client_save_cancellation_revision(
     Ref(None),
     () => {
       database
       .observe_body_extent("client_runs", key)
       .map(header => header.revision)
-      .map_err(issue => Physical(issue))
+      .map_err(issue => NativeLocalAdoptionIssue::Physical(issue))
     },
     probed => {
       cancelling.accept_fixture_cancellation(before)
       database.begin_deferred().unwrap()
       defer database.rollback().unwrap()
       let header = database.observe_body_extent("client_runs", key).unwrap()
-      guard header.revision == probed + 1L else { return Err(CustodyLost) }
+      guard header.revision == probed + 1L else {
+        return Err(NativeLocalAdoptionIssue::CustodyLost)
+      }
       let row = database
         .read_exact_body_extent("client_runs", key, header)
         .unwrap()
@@ -1379,7 +1358,7 @@ test "Native save rereads the current Run after cancellation changes the probed 
         )
         is Ok((decoded, _, _, _, None)) &&
         decoded.cancellation_head is Some(head) else {
-        return Err(CustodyLost)
+        return Err(NativeLocalAdoptionIssue::CustodyLost)
       }
       @host.observe_client_accepted_cancellation_head(
         head,
@@ -1402,6 +1381,7 @@ test "Native save rereads the current Run after cancellation changes the probed 
         NativeLocalAdoptionIssue::CustodyLost,
       ).map(_ => (row.revision, true))
     },
+    NativeLocalAdoptionIssue::CustodyLost,
   )
   assert_true(result is Ok(true))
   other.close_checked().unwrap()

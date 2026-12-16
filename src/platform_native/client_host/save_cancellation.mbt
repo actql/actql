@@ -55,7 +55,7 @@ fn NativeLocalStoreOperation::observe_save_cancellation(
         Err(issue) => Err(Physical(issue))
       }
     }
-    poll_save_cancellation_revision(
+    @host.poll_client_save_cancellation_revision(
       observed,
       () => {
         read_header().map(header => {
@@ -115,6 +115,7 @@ fn NativeLocalStoreOperation::observe_save_cancellation(
           ).map(_ => (row.revision, true))
         })
       },
+      CustodyLost,
     )
   })
   match bridge.leave_store() {
@@ -127,33 +128,6 @@ fn NativeLocalStoreOperation::observe_save_cancellation(
         }
       })
   }
-}
-
-///|
-// The header probe is the only physical read on stable revisions. A decoded
-// revision becomes a cache hit only after the snapshot has been returned.
-fn poll_save_cancellation_revision(
-  observed : Ref[Int64?],
-  read_revision : () -> Result[Int64, NativeLocalAdoptionIssue],
-  read_snapshot : (Int64) -> Result[(Int64, Bool), NativeLocalAdoptionIssue],
-) -> Result[Bool, NativeLocalAdoptionIssue] {
-  read_revision().bind(revision => {
-    if observed.val is Some(prior) {
-      if revision == prior {
-        return Ok(false)
-      }
-      if revision < prior {
-        return Err(CustodyLost)
-      }
-    }
-    read_snapshot(revision).map(value => {
-      let (confirmed, cancelled) = value
-      if !cancelled {
-        observed.val = Some(confirmed)
-      }
-      cancelled
-    })
-  })
 }
 
 ///|

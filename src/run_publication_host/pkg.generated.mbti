@@ -3254,6 +3254,8 @@ pub fn plan_fact_manifest_identity_cid(PlanFactManifestIdentity) -> String
 
 pub fn plan_fact_manifest_identity_wire(PlanFactManifestIdentity) -> String
 
+pub fn[Issue] poll_client_save_cancellation_revision(@ref.Ref[Int64?], () -> Result[Int64, Issue], (Int64) -> Result[(Int64, Bool), Issue], Issue) -> Result[Bool, Issue]
+
 pub fn preflight_client_effect_compute_steps(PreparedClientEffectRun, @physical_resources.Ledger, @run_publication.RunEvidenceValue, String, Int32, observe_step? : ((Int32, String) -> Unit)?) -> Result[String?, @physical_strategy_host.CapturedTaskControlIssue]
 
 pub fn prepare_acquired_task_publication_export(@physical_strategy_host.CapturedDAG, Int32, @execution_query.CapturedInputSource, PublicationOutputExportLimits) -> Result[PublicationOutputExport, PublicationOutputExportIssue]

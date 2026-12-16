@@ -76,6 +76,35 @@ pub fn ClientSaveCancellationCadence::observed(
 }
 
 ///|
+/// Sample the original Run's revision during a save. An unchanged revision
+/// needs only the header. Retain a new observation once its snapshot has
+/// returned and confirmed that cancellation has not been accepted.
+pub fn[Issue] poll_client_save_cancellation_revision(
+  observed : Ref[Int64?],
+  read_revision : () -> Result[Int64, Issue],
+  read_snapshot : (Int64) -> Result[(Int64, Bool), Issue],
+  regression : Issue,
+) -> Result[Bool, Issue] {
+  read_revision().bind(revision => {
+    if observed.val is Some(prior) {
+      if revision == prior {
+        return Ok(false)
+      }
+      if revision < prior {
+        return Err(regression)
+      }
+    }
+    read_snapshot(revision).map(value => {
+      let (confirmed, cancelled) = value
+      if !cancelled {
+        observed.val = Some(confirmed)
+      }
+      cancelled
+    })
+  })
+}
+
+///|
 /// Encode the existing cancelled Run outcome after the original owners confirm
 /// quiescence, cleanup, effect settlement, and absence of a public commit.
 pub fn prepare_client_cancelled_save_state(
