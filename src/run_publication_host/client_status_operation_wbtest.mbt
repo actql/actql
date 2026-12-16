@@ -192,9 +192,18 @@ async fn StatusContractFixture::status(
         Err(StatusAccessDenied)
       }
     },
-    observe: (_, _) => {
+    observe: (original, _) => {
       @async.sleep(1)
       during_observation()
+      if retain_unpublished {
+        let retained = original.state_original.unwrap().resolve().unwrap()
+        return Ok({
+          value: retained.state_wire(),
+          manifest: None,
+          basis: RestoredStatus,
+          evidence: (),
+        })
+      }
       let availability : @publication.ResultAvailability = if available {
         { name: "answer", state: Available, reason: ConfirmedPresent, }
       } else {
@@ -210,8 +219,12 @@ async fn StatusContractFixture::status(
         8192,
         64,
       ).unwrap()
-      let manifest = if retain_unpublished { None } else { Some(self.manifest) }
-      Ok({ value, manifest, evidence: (), })
+      Ok({
+        value,
+        manifest: Some(self.manifest),
+        basis: RunControl,
+        evidence: (),
+      })
     },
     current: _ => Ok(()),
     release: _ => {
@@ -225,9 +238,7 @@ async fn StatusContractFixture::status(
     { read: _ => Ok(1792540802000L), },
     (_, _) => true,
     (_, _) => false,
-    read_only~,
-    retain_unpublished~,
-    project_control=true,
+    access=if read_only { ReadSavedStatus } else { RefreshSavedStatus },
   )
 }
 
@@ -249,6 +260,15 @@ fn status_contract_assert(
 
 ///|
 async test "status keeps revisions for a reread and writes one new availability observation" {
+  let retained = status_contract_fixture()
+  let original = retained.original().submission.body
+  let response = retained
+    .status(false, CommitReturned, retain_unpublished=true)
+    .unwrap()
+  status_contract_assert(response, 7L, false)
+  assert_eq(retained.original().submission.body, original)
+  assert_eq((retained.reads, retained.writes, retained.releases), (2, 0, 1))
+
   let fixture = status_contract_fixture()
   let prior = fixture.original()
   let stable = fixture.status(false, CommitReturned, read_only=true).unwrap()

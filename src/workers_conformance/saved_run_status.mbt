@@ -295,7 +295,7 @@ async fn workers_saved_run_status(commit : WorkersStatusCommit) -> String {
         8192,
         64,
       ).unwrap()
-      Ok({ value, manifest: Some(manifest), evidence: (), })
+      Ok({ value, manifest: Some(manifest), basis: RunControl, evidence: (), })
     },
     current: _ => Ok(()),
     release: _ => {
@@ -318,7 +318,6 @@ async fn workers_saved_run_status(commit : WorkersStatusCommit) -> String {
         },
         (_, _) => true,
         (a, b) => physical_equal(a.owner, b.owner) && a.version == b.version,
-        project_control=true,
       )
     })
     if commit is LostReplyCancelled {

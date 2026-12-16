@@ -130,7 +130,12 @@ pub fn client_node_status_run(
               original,
               at,
               (value, manifest, evidence) => {
-                done({ value, manifest, evidence, })
+                done({
+                  value,
+                  manifest,
+                  basis: RunControlAtCurrentTime(confirm_unclaimed_start~),
+                  evidence,
+                })
               },
               refused,
             )
@@ -158,10 +163,7 @@ pub fn client_node_status_run(
       @node_journal.host_clock(),
       fund,
       @node_journal.same_stamp,
-      read_only~,
-      project_control=true,
-      confirm_unclaimed_start~,
-      observe_current_time=true,
+      access=if read_only { ReadSavedStatus } else { RefreshSavedStatus },
     )
     finish_node_status(result)
   })

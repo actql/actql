@@ -48,6 +48,7 @@ pub fn native_status_retained_observation(
   Ok({
     value: prior.wire(),
     manifest: None,
+    basis: RestoredStatus,
     evidence: { prior, binding: None, },
   })
 }
@@ -361,9 +362,10 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
       return Err(@host.StatusObservationFailure(StatusSavedState(issue)))
     Ok(Ok(value)) => value
   }
-  let (wire, manifest, binding) = match observed {
-    Some((manifest, wire, binding)) => (wire, Some(manifest), Some(binding))
-    None => (prior.wire(), None, None)
+  let (wire, manifest, binding, basis) = match observed {
+    Some((manifest, wire, binding)) =>
+      (wire, Some(manifest), Some(binding), @host.ResultAvailability)
+    None => (prior.wire(), None, None, @host.RestoredStatus)
   }
-  Ok({ value: wire, manifest, evidence: { prior, binding, }, })
+  Ok({ value: wire, manifest, basis, evidence: { prior, binding, }, })
 }

@@ -58,11 +58,7 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(
   clock : ClientStatusClock[Cause],
   fund : (Int64, Int64) -> Bool,
   same_mark : (Mark, Mark) -> Bool,
-  read_only~ : Bool = false,
-  project_control~ : Bool = false,
-  confirm_unclaimed_start~ : Bool = false,
-  observe_current_time~ : Bool = false,
-  retain_unpublished~ : Bool = false,
+  access~ : ClientSavedStatusAccess = RefreshSavedStatus,
 ) -> Result[String, ClientStatusIssue[Cause]] noraise {
   @async.handle_cancellation(() => {
     for pass = 0; ; pass = pass + 1 {
@@ -91,9 +87,7 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(
         }
         @async.handle_cancellation(() => {
           complete_saved_status(
-            journal, observer, before, observed, fund, read_only, project_control,
-            confirm_unclaimed_start, observe_current_time, retain_unpublished, same_mark,
-            progress,
+            journal, observer, before, observed, fund, access, same_mark, progress,
           )
         }).unwrap_or(Err(StatusCancelled))
       }
@@ -123,11 +117,7 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   before : ClientSavedSubmissionSnapshot,
   observed : ClientStatusObservation[Evidence],
   fund : (Int64, Int64) -> Bool,
-  read_only : Bool,
-  project_control : Bool,
-  confirm_unclaimed_start : Bool,
-  observe_current_time : Bool,
-  retain_unpublished : Bool,
+  access : ClientSavedStatusAccess,
   same_mark : (Mark, Mark) -> Bool,
   progress : Ref[StatusReadProgress],
 ) -> Result[String, ClientStatusIssue[Cause]] {
@@ -147,7 +137,7 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   if current.stopped is None &&
     observed.manifest is None &&
     (
-      retain_unpublished ||
+      observed.basis is RestoredStatus ||
       before.inspection is Some({ checkpoint: Some(_), .. })
     ) {
     return match current_client_run_state_storage_original(before, original) {
@@ -158,6 +148,13 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   }
   guard client_saved_submission_run_identity(original) is Some((_, definition)) else {
     return Err(StatusOriginalUnavailable)
+  }
+  let (project_control, confirm_unclaimed_start, observe_current_time) = match
+    observed.basis {
+    RestoredStatus | ResultAvailability => (false, false, false)
+    RunControl => (true, false, false)
+    RunControlAtCurrentTime(confirm_unclaimed_start~) =>
+      (true, confirm_unclaimed_start, true)
   }
   let update = match
     prepare_client_run_state_storage_update(
@@ -179,7 +176,7 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   if client_run_state_storage_update_retained_wire(update) is Some(wire) {
     return check().map(_ => wire)
   }
-  if read_only {
+  if access is ReadSavedStatus {
     if observed.manifest is None &&
       current.stopped is None &&
       client_submitted_intent_execution_profile(original.record.intent) == Debug {

@@ -447,7 +447,6 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
       .unwrap_or(false)
     },
     (_, _) => false,
-    retain_unpublished=true,
   )
   let wire = match completed {
     Ok(value) => value

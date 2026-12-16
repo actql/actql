@@ -35,6 +35,24 @@ pub(all) struct ClientSavedStatusOriginal {
 }
 
 ///|
+/// Determines whether the operation may record a newly observed state.
+pub(all) enum ClientSavedStatusAccess {
+  ReadSavedStatus
+  RefreshSavedStatus
+}
+
+///|
+/// The observer identifies which fact it acquired for this Run. A retained
+/// reply is a saved observation. It cannot certify a new control revision
+/// or that an unclaimed dispatch stopped.
+pub(all) enum ClientStatusObservationBasis {
+  RestoredStatus
+  ResultAvailability
+  RunControl
+  RunControlAtCurrentTime(confirm_unclaimed_start~ : Bool)
+}
+
+///|
 /// The observation supplies a typed state candidate and the physical evidence
 /// kept by this operation. Common chooses the revision and whether to publish.
 pub(all) struct ClientStatusObservation[Evidence] {
@@ -42,6 +60,7 @@ pub(all) struct ClientStatusObservation[Evidence] {
   // revalidating the original.
   value : String
   manifest : @publication.PublicationContract?
+  basis : ClientStatusObservationBasis
   evidence : Evidence
 }
 
