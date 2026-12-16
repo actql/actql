@@ -7,7 +7,8 @@ import {restSourcePageReader} from './rest-source-page.mjs';
 import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
 import {captureRestSourceRead, restSourcePageRequest} from './rest-source-request.mjs';
 import {requestTarget} from '../host-common/http-exchange.mjs';
-import {prepareNotionUserListPages} from '../connectors/notion/site/user-list-read.mjs';
+import {NOTION_USER_LIST_REQUEST, prepareNotionUserListPages} from '../connectors/notion/site/user-list-read.mjs';
+import {notionUserListReadWire} from '../connectors/notion/site/user-list-read-wire.generated.mjs';
 import {captureRestReadOriginals, restReadOriginalControlUnits,
   restReadTransportConstructionUnits} from './rest-read-original.mjs';
 
@@ -48,41 +49,37 @@ test('declarative read request refuses ambiguous and accessor input without invo
   assert.equal(touched, 0);
 });
 
-test('declarative Notion request keeps original version and caps requested rows before any projection', () => {
-  // These are primitive request-selection ports, not fake parsed-page handles.
-  // Actual Catalog decoding/HTTP remains a separately required boundary.
-  const unused = () => {assert.fail('No page projection in a request-only control');};
-  const moon = {notionUserListColumnNames: () => ['id', 'name', 'type', 'email'],
-    notionProjectUserList: unused, notionUserListRowsWire: unused, notionUserListMetadata: unused,
-    notionUserListPrepareIdentityProgress(maxRows) {
-      assert.equal(maxRows, 1);return {$tag:1,_0:Object.freeze({})};
-    },
-    notionUserListTrackPageIdentities: unused};
-  const limits = Object.fromEntries(['maxResponseBytes', 'maxTotalResponseBytes', 'maxNodes', 'maxDepth',
-    'maxRows', 'maxPages', 'maxCursorBytes', 'maxIdentityBytes', 'maxTargetBytes', 'maxValueNodes',
-    'maxValueTextBytes', 'maxRowsWireBytes', 'maxRowsWireNodes', 'maxRowsWireDepth'].map(name => [name, 100]));
-  const progress = Object.freeze({});
-  const exhausted = Object.freeze({});
-  const common = {
-    clientProgramRowSourcePrepareCursorProgress(...args) {
-      assert.deepEqual(args,[100,1,10,100]);return {$tag:1,_0:progress};
-    },
-    clientProgramRowSourceCursorRemainingRows(original,index,count) {
-      assert.equal(original,progress);
-      if (index===0&&count===0) return {$tag:1,_0:1};
-      assert.deepEqual([index,count],[1,1]);return {$tag:0,_0:exhausted};
-    },
-    clientProgramRowSourceCursorHasNext(original) {assert.equal(original,progress);return false;},
-    clientProgramRowSourceCursorNext: unused,
-    clientProgramRowSourceAdvanceProviderPageCursor: unused,
-    clientProgramRowSourceCursorIssueCode(original) {assert.equal(original,exhausted);return 'RestSourceRowLimit';},
-  };
-  const pages = prepareNotionUserListPages({moon, common, names: ['id'], limits: {...limits, maxTotalRows: 1, pageSize: 10}},
-    (method, receiver, args) => Reflect.apply(method, receiver, args));
-  const request = pages.fetchPage({pageIndex: 0, rowCount: 0});
+test('declarative Notion request keeps original version and caps requested rows before any projection', async () => {
+  const [common, moon] = await Promise.all([
+    import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url)),
+    import(new URL('../../_build/js/release/build/connectors/notion/host_node/host_node.js', import.meta.url)),
+  ]);
+  const limits = {maxResponseBytes: 1024, maxTotalResponseBytes: 1024, maxNodes: 100, maxDepth: 16,
+    maxRows: 10, maxTotalRows: 1, maxPages: 100, pageSize: 10, maxCursorBytes: 100,
+    maxIdentityBytes: 100, maxTargetBytes: 100, maxValueNodes: 100, maxValueTextBytes: 100,
+    maxRowsWireBytes: 100, maxRowsWireNodes: 100, maxRowsWireDepth: 16};
+  const original = captureRestReadOriginals(common).project(notionUserListReadWire,
+    NOTION_USER_LIST_REQUEST.pagination.parameter, {...limits, maxDeclarationBytes: 4096, maxDeclarationNodes: 256});
+  let projections = 0;
+  const pages = prepareNotionUserListPages({moon, names: ['id'], limits, request: original},
+    (method, receiver, args) => {
+      if (method === moon.notionUserListAcceptPage) projections++;
+      return Reflect.apply(method, receiver, args);
+    });
+  const first = {pageIndex: 0, rowCount: 0};
+  const request = pages.fetchPage(first);
   assert.equal(requestTarget(request.path, request.query), '/v1/users?page_size=1');
   assert.deepEqual(request.headers, [['accept', 'application/json'], ['notion-version', '2026-03-11']]);
+  assert.equal(projections, 0);
+
+  const body = Buffer.from(JSON.stringify({object: 'list', type: 'user', user: {},
+    results: [{object: 'user', id: 'U1', type: 'bot', bot: {}}], has_more: true, next_cursor: 'next'}));
+  const page = pages.decodePage({accepted: true, statusCode: 200, body},
+    {...first, receivedBodyBytes: BigInt(body.byteLength)});
+  assert.equal(page.rowCount, 1);
+  assert.equal(page.done, false);
   assert.throws(() => pages.fetchPage({pageIndex: 1, rowCount: 1}), {code: 'NotionUserListRowLimit'});
+  assert.equal(projections, 1);
 });
 
 // Actual pure page adapter; compiled parsing/schema results are explicit
