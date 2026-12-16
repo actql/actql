@@ -5258,12 +5258,6 @@ pub fn PayloadDelivery::next(
 }
 
 ///|
-#borrow(original)
-extern "C" fn delivery_constructor_ffi(
-  original : @sqlite.NativeStoreOperationOriginal,
-) -> Int32 = "actql_native_sqlite_store_operation_delivery_constructor"
-
-///|
 fn PayloadDelivery::next_in_scope(
   self : PayloadDelivery,
   max_bytes : Int32,
@@ -5279,13 +5273,9 @@ fn PayloadDelivery::next_in_scope(
   // refusal. The discriminator observes only this same normal Read flight.
   let aggregate = match self.reader.store.operation_original {
     Some(original) =>
-      match delivery_constructor_ffi(original) {
-        0 => false
-        1 => true
-        _ =>
-          return Err(
-            Database(@sqlite.Physical("original Store delivery unavailable")),
-          )
+      match original.has_delivery_constructor() {
+        Ok(funded) => funded
+        Err(issue) => return Err(Database(issue))
       }
     None => self.chunk_construction is Some(_)
   }

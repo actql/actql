@@ -43,6 +43,13 @@ pub fn NativeStoreOperationOriginal::prepare_publication_construction(
 }
 
 ///|
+pub fn NativeStoreOperationOriginal::has_delivery_constructor(
+  _self : NativeStoreOperationOriginal,
+) -> Result[Bool, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn NativeStoreOperationOriginal::prepare_delivery_window(
   _self : NativeStoreOperationOriginal,
   _target : Int32,

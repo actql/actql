@@ -6,7 +6,11 @@ priv struct NativePublicationStampOwner {
 }
 
 ///|
-extern "C" fn native_publication_result_timing_count(tag : Int32) -> Unit = "actql_native_timing_count"
+fn native_publication_result_timing_count(tag : Int32) -> Unit {
+  if publication_result_counter is Some(count) {
+    count(tag)
+  }
+}
 
 ///|
 /// The publication shares the installed Run Journal's SQLite database.

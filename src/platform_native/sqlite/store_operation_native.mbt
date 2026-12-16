@@ -149,6 +149,24 @@ pub extern "C" fn publication_construction_block_bound(
 
 ///|
 #borrow(original)
+extern "C" fn store_operation_delivery_constructor_ffi(
+  original : NativeStoreOperationOriginal,
+) -> Int32 = "actql_native_sqlite_store_operation_delivery_constructor"
+
+///|
+/// Observe constructor custody on this same active Store Read.
+pub fn NativeStoreOperationOriginal::has_delivery_constructor(
+  self : NativeStoreOperationOriginal,
+) -> Result[Bool, NativeSqliteIssue] {
+  match store_operation_delivery_constructor_ffi(self) {
+    0 => Ok(false)
+    1 => Ok(true)
+    _ => Err(Physical("original Store delivery unavailable"))
+  }
+}
+
+///|
+#borrow(original)
 extern "C" fn store_operation_delivery_window_ffi(
   original : NativeStoreOperationOriginal,
   target : Int32,

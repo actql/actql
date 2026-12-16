@@ -292,6 +292,7 @@ pub fn NativeStoreOperationOriginal::enter_cleanup(Self) -> Result[Unit, NativeS
 pub fn NativeStoreOperationOriginal::enter_cleanup_work(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::enter_inspection_sql(Self, Library, cleanup~ : Bool) -> Result[Unit, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::enter_store(Self) -> Result[Unit, NativeSqliteIssue]
+pub fn NativeStoreOperationOriginal::has_delivery_constructor(Self) -> Result[Bool, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::has_publication_constructor(Self) -> Result[Bool, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::inspection_read_current(Self, Library, cleanup~ : Bool) -> Result[Unit, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::leave_inspection_sql(Self) -> Result[Unit, NativeSqliteIssue]
