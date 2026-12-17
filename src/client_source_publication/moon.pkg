@@ -23,4 +23,5 @@ import {
   "actql/actql/stage_parameters" @stages,
   "actql/actql/binding_declarations" @bindings,
   "actql/actql/source_request_slots" @slots,
+  "moonbitlang/core/async",
 } for "wbtest"

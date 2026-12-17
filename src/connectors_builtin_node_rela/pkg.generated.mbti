@@ -242,6 +242,8 @@ pub fn client_installed_source_responses_release(JsInstalledSourceResponses) -> 
 
 pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
+pub fn client_invalidate_source_declaration_observation(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue]) -> Unit
+
 pub fn client_journal_submit_check_epoch(String) -> Unit
 
 pub fn client_journal_submit_check_retained(String?) -> Unit
@@ -421,6 +423,10 @@ pub fn client_node_valid_result_publication_extent(Double, Double, Double, Doubl
 pub fn client_node_validate_installed_model_capture_source(NodeModelCaptureInstallationValue, NodeModelCaptureInstallationValue, Bool, Bool, () -> Bool) -> Unit
 
 pub fn client_node_with_standard_account_subjects(String, NodeRunRequestValue, NodeRunRequestValue, NodeStandardAccountSubjectPorts, (NodeRunRequestValue) -> NodeRunRequestPromise) -> NodeRunRequestPromise
+
+pub fn client_observe_source_declaration_profile(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue], String) -> String
+
+pub fn client_open_source_declaration_publication(String) -> @client_source_publication.SourceDeclarationPublication[NodeRunRequestValue]
 
 pub fn client_prepare_installed_compilation_manifests() -> Result[@run_publication_host.ClientCompilationManifests, @run_publication_host.ClientCompilationManifestIssue]
 
@@ -3718,19 +3724,27 @@ pub fn client_report_refused_effect_publication(@run_publication.EffectRunPublic
 
 pub fn client_request_lookup_label_valid(String) -> Bool
 
+pub fn client_require_source_declaration_publication(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue], () -> Unit, NodeRunRequestValue) -> String
+
 pub fn client_restart_acknowledged(NodeValuesSubmitData, Bool) -> Bool
 
 pub fn client_restart_expiry_advances(Double, Double) -> Bool
 
 pub fn client_restart_prior_unresolvable(String, () -> Bool) -> Bool
 
+pub fn client_retire_source_declaration_publication(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue]) -> Unit
+
 pub fn client_run_approved_effect_execution(@run_publication_js.JsApprovedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
 
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
+pub fn client_run_source_declaration_publication(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue], () -> @js_async.Promise[NodeSourceDeclarationSelection], (NodeRunRequestValue) -> @js_async.Promise[NodeRunRequestValue], (NodeRunRequestValue) -> @js_async.Promise[Unit]) -> @js_async.Promise[NodeRunRequestValue]
+
 pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]
 
 pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
+
+pub fn client_source_declaration_publication_id(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue]) -> String
 
 pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffectSettlementValue, String, (JsEffectSettlementValue, JsEffectSettlementValue, () -> String, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue, () -> String) -> JsEffectSettlementValue
 
@@ -6057,6 +6071,9 @@ pub type NodeRunRequestValue
 
 #external
 pub type NodeRunSampleData
+
+#external
+pub type NodeSourceDeclarationSelection
 
 pub(all) struct NodeSourceInputPreparationPorts {
   prepare : (Int32) -> @js_async.Promise[NodePreparedSourceMember]

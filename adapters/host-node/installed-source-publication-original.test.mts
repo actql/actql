@@ -12,7 +12,7 @@ import {publishInstalledSourceProfile, installedSourcePublicationRequestId,
   assertInstalledSourcePublicationRequest, observeInstalledSourcePublicationCurrent}
   from './installed-source.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {OriginalPublication} from './installed-source-publication.mjs';
+import type {PublicationBindings} from './installed-source-publication.mjs';
 
 assert(process.env.ACTQL_METADATA_COMMON_RUNTIME,
   'Select an actual matching retained Common runtime explicitly');
@@ -24,7 +24,7 @@ const foreign = {code: 'ForeignInstalledSourcePublication'};
 const mismatched = {code: 'ForeignInstalledSourcePublicationBinding'};
 const closed = {code: 'InstalledSourcePublicationClosed'};
 type FixtureProfile = Readonly<{version: string; connection: string; generation: number}>;
-type FixtureBindings = Omit<NonNullable<OriginalPublication['bindings']>, 'profile' | 'runtimeBundleCid'> &
+type FixtureBindings = Omit<PublicationBindings, 'profile' | 'runtimeBundleCid'> &
   Readonly<{publicationRequest: object; runtimeBundleCid: string}>;
 type Publish = (profile: FixtureProfile, options: FixtureBindings) => unknown;
 type FixtureSettings = Readonly<{

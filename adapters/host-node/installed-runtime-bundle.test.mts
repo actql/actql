@@ -185,7 +185,9 @@ test('actual Source/Effect loaders and publication bind each reread exact digest
   const runtime = join(root, 'runtime.js');
   const profiles = Object.fromEntries((['source', 'effect'] as const).map(role =>
     [role, {version: `actql-installed-runtime-${role}-fixture/0.1`}])) as Record<Role, Profile>;
-  const observed: Observed[] = [], originalMoon = Object.freeze({});
+  const observed: Observed[] = [];
+  const originalMoon = await import(new URL(
+    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
   const module = (role: Role) => ({
     check: (value: unknown) => value, identityParts: (value: unknown) => [value],
     load(profile: Profile, options: LoadedRuntime) {

@@ -12,7 +12,7 @@ import {ownInvocationContext,ownInvocationAuthorization,invocationBindingsMatch,
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {NOTION_PROPERTY_READ_API_VERSION} from './property-item-read.mjs';
 import type {NotionReadObservation,NotionReadPhase,NotionReadScope} from './property-item-read.mjs';
-import type {OriginalPublication} from '../../../host-node/installed-source-publication.mjs';
+import type {PublicationBindings as PublicationOriginals} from '../../../host-node/installed-source-publication.mjs';
 import type {createInstallationPreparationMetadata} from '../../../host-common/installation-preparation-metadata.mjs';
 
 export const NOTION_DATABASE_RETRIEVE_OPERATION='notion:databases:retrieve';
@@ -93,7 +93,6 @@ type MetadataControl =
     subjectFields():Readonly<{installationRequestId:unknown;declarationSourceCid:unknown;principal:unknown;
       runtimeBundleCid:unknown;connectorRegistration:unknown;connectorRevision:unknown}>;
   }>;
-type PublicationOriginals = NonNullable<OriginalPublication['bindings']>;
 type MetadataBounds = readonly [bytes:number,nodes:number,depth:number,dataSources:number,properties:number,
   identityBytes:number,nameBytes:number];
 type ContractBounds = [...MetadataBounds,contractNodes:number,contractDepth:number,contractTextBytes:number,columns:number,work:number];

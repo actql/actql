@@ -583,6 +583,8 @@ pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsIn
 
 pub fn client_invalidate_journal_facts(@run_publication_host.ClientJournalFactGeneration) -> Unit
 
+pub fn client_invalidate_source_declaration_observation(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue]) -> Unit
+
 pub fn client_journal_saved_run_metadata(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodePublicationRead?) -> Result[(String, String, String, String, (String, String)?, Bool)?, @journal.HostError]
 
 pub fn client_journal_saved_run_supported(@run_publication_host.ClientLocalSavedRunOriginal) -> Bool
@@ -1051,6 +1053,8 @@ pub fn client_observe_node_values_request_cancellation_publication(@run_publicat
 
 pub fn client_observe_node_values_run_availability(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int32, ClientNodePublicationRead, (FixedArray[Double]) -> Bool, (String, String, FixedArray[Double]) -> Bool, () -> Bool) -> Result[(String, @run_publication.PublicationContract), @client_local_run.LocalSDKReadPayloadCodecIssue[ClientNodePublicationIssue]]
 
+pub fn client_observe_source_declaration_profile(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue], String) -> String
+
 pub fn client_offers_node_local_checkpoint_answer(Bool, Bool) -> Bool
 
 pub fn client_open_node_catalog_effect_original(@journal.Journal, ClientNodeCatalogEffectSelection, String, String, String, UInt64, UInt64, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, Bool, Bool) -> Result[ClientNodeRecordedEffectOriginal?, ClientNodeEffectResolutionIssue]
@@ -1068,6 +1072,8 @@ pub fn client_open_node_recorded_direct_effect(@journal.Journal, ClientNodeDirec
 pub fn client_open_node_source_capture_roster(ClientNodeSourceCaptureRead, FixedArray[SourceCaptureHolding]) -> Result[ClientNodeSourceCaptureRoster, @journal.HostError]
 
 pub fn client_open_node_target_read_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, String, Int64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeTargetReadResume?, ClientNodeEffectResolutionIssue]
+
+pub fn client_open_source_declaration_publication(String) -> @client_source_publication.SourceDeclarationPublication[NodeRunRequestValue]
 
 pub fn client_own_node_direct_model_dispatch() -> ClientNodeDirectModelDispatch
 
@@ -7055,6 +7061,8 @@ pub fn client_require_node_published_result(@run_publication_host.ClientLocalNod
 
 pub fn client_require_node_query_debug_entry(NodeQueryValue) -> NodeQueryValue
 
+pub fn client_require_source_declaration_publication(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue], () -> Unit, NodeRunRequestValue) -> String
+
 pub fn client_reserve_node_direct_effect_capture(@journal.Journal, ClientNodeValuesPhysicalClaim, @run_publication.EffectPreviewIdentity, String, ClientNodeEffectCheckpointCapture, ClientNodeModelEvidenceStorage, ClientNodeEffectCaptureLocator, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit) -> Result[ClientNodeDirectEffectPendingCapture, @journal.HostError]
 
 pub fn client_reserve_node_direct_resumed_effect_capture(@journal.Journal, ClientNodeTargetCheckpointReplacement, @run_publication.EffectPreviewIdentity, String, ClientNodeEffectCheckpointCapture, ClientNodeModelEvidenceStorage, ClientNodeEffectCaptureLocator, ClientNodeEffectJournalAccess, () -> Int64) -> Result[ClientNodeDirectEffectPendingCapture, @journal.HostError]
@@ -7129,6 +7137,8 @@ pub fn client_retire_node_original_model_state_page(ClientNodeModelEvidenceFiles
 
 pub fn client_retire_node_source_capture_files(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, (Int64) -> Bool, () -> Bool, String, Bool, (String, String) -> Bool, @run_publication_host.ClientLocalExecutionOwnerOriginal?, NodeSourceCaptureRetirementFilePorts) -> @js_async.Promise[Unit]
 
+pub fn client_retire_source_declaration_publication(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue]) -> Unit
+
 pub fn client_retry_node_query_readers(NodeQueryStatus) -> @js_async.Promise[Bool]
 
 pub fn client_run_approved_effect_execution(@run_publication_js.JsApprovedEffectExecution) -> @js_async.Promise[@run_publication_js.JsEffectExecutionValue]
@@ -7164,6 +7174,8 @@ pub fn client_run_node_target_read_workspace(NodeTargetReadWorkspacePorts) -> @j
 pub fn client_run_physical_start_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool) -> Int32
 
 pub fn client_run_physical_start_with_cancellation_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool, Bool) -> Int32
+
+pub fn client_run_source_declaration_publication(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue], () -> @js_async.Promise[NodeSourceDeclarationSelection], (NodeRunRequestValue) -> @js_async.Promise[NodeRunRequestValue], (NodeRunRequestValue) -> @js_async.Promise[Unit]) -> @js_async.Promise[NodeRunRequestValue]
 
 pub fn client_run_start_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool) -> Int32
 
@@ -7236,6 +7248,8 @@ pub fn client_select_node_values_installed_policy(ClientNodeLocalJournalInstalla
 pub fn client_select_node_values_publication_binding(@run_publication.PublicationContract, String, String, Double, Double, Double, Double) -> Result[@run_publication_host.ClientLocalNodeValuesPublicationBinding, Unit]
 
 pub fn client_settle_node_query_status(NodeQueryStatus, Bool) -> Unit
+
+pub fn client_source_declaration_publication_id(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue]) -> String
 
 pub fn client_stage_node_payload_file(NodePayloadFileLoan) -> String
 
@@ -11599,6 +11613,9 @@ pub(all) struct NodeSourceCaptureRetirementFilePorts {
   finish : (String, NodeSourceCaptureFileOriginal, () -> Unit) -> @js_async.Promise[Unit]
   private_store : String
 }
+
+#external
+pub type NodeSourceDeclarationSelection
 
 pub(all) struct NodeSourceInputPreparationPorts {
   prepare : (Int32) -> @js_async.Promise[NodePreparedSourceMember]

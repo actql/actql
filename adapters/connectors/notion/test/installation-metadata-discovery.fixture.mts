@@ -22,7 +22,7 @@ import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import type {TestContext} from 'node:test';
 import type {createInstallationPreparationMetadata} from '../../../host-common/installation-preparation-metadata.mjs';
-import type {OriginalPublication} from '../../../host-node/installed-source-publication.mjs';
+import type {PublicationBindings} from '../../../host-node/installed-source-publication.mjs';
 import type {NotionReadObservation} from '../site/property-item-read.mjs';
 import type {NotionDeclarationBounds,NotionMetadataBounds} from './catalog-bindings.fixture.mjs';
 import type {NotionPropertyFixtureBindings} from './property-item-read.fixture.mjs';
@@ -51,7 +51,6 @@ type FixtureState = {
   onSchema?: (selection:MetadataSelection)=>unknown;
   reply(request:IncomingMessage,response:ServerResponse):unknown;
 };
-type PublicationBindings = NonNullable<OriginalPublication['bindings']>;
 type PublishInput = Omit<PublicationBindings,'profile'> & {publicationRequest:object};
 type FixtureProfile = Readonly<{version:string;connectorId:string}>;
 type MetadataState = {

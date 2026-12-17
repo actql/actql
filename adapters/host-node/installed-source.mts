@@ -53,7 +53,6 @@ import {bindInstalledAcquisitionSelector, installedConnectorForTable,
 
 import type {ConfigurationReader} from './source-alias-construction.mjs';
 import type {InventoryMember, LoadOptions} from './installed-source-inventory.mjs';
-import type {OriginalPublication} from './installed-source-publication.mjs';
 
 type Installation = ReturnType<typeof installedConnectorForTable>;
 type Constructor = ReturnType<typeof captureSourceAliasConstruction>;
@@ -82,7 +81,7 @@ const builtinAcquisition = bindInstalledAcquisitionSelector(installedConnectors)
 // This is process-local custody, not a second catalog or a durable certificate.
 const sourcePublications = new WeakMap<object, PublicationFacts>();
 
-const {publicationRequests, installedSourcePublicationRequestId, assertInstalledSourcePublicationRequest,
+const {openSourcePublication, installedSourcePublicationRequestId, assertInstalledSourcePublicationRequest,
   observeInstalledSourcePublicationCurrent} = createInstalledSourcePublicationRequests(readProfile);
 export {installedSourcePublicationRequestId, assertInstalledSourcePublicationRequest,
   observeInstalledSourcePublicationCurrent};
@@ -222,45 +221,34 @@ async function readProfile<Profile = unknown>(path: unknown,
 // never runs it; it uses the same state root and principal the Host will.
 export async function publishInstalledSourceProfile(path: unknown, {root, principalId,
   moon, runtimeUrl, resolveSecret, signal, connectorTable}: PublishOptions) {
-  const request = Object.freeze({});
-  const original: OriginalPublication = {path, requestId: randomUUID(), signal, phase: 'preparing',
-    used: false, bindings: undefined, profileWire: undefined};
-  publicationRequests.set(request, original);
-  const retire = () => publicationRequests.delete(request);
+  const {request, run, retire} = openSourcePublication(path, randomUUID(), moon, signal);
   try {
-    const profile = await readProfile(path);
-    // Preserve the parsed original before a trusted checker receives its own
-    // provider profile. This exact value observation has no new CID domain.
-    original.profileWire = JSON.stringify(profile);
-    const {entry, module} = await selectInstallation(profile, connectorTable, moon);
-    const publish = module.publish, check = module.check;
-    if (publish === undefined) {
-      throw Object.assign(new TypeError('InstalledSourcePublicationUnsupported'),
-        {code: 'InstalledSourcePublicationUnsupported'});
-    }
-    const checked = Reflect.apply(check, module,
-      [splitSourceAliasProfile(profile).providerProfile, moon]);
-    const runtime = await providerRuntime(entry, runtimeUrl);
-    original.bindings = Object.freeze({root, principalId, moon,
-      installation: entry, profile: checked, resolveSecret, ...runtime});
-    original.phase = 'active';
-    signal?.throwIfAborted();
-    const result = await Reflect.apply(publish, module, [checked,
-      {root, principalId, moon, resolveSecret, signal, installation: entry,
-        ...runtime, publicationRequest: request}]);
-    // Legacy installers that do not consume this seam retain their existing
-    // behavior. Operational metadata consumers also fence their own save and
-    // every protected call; this final check cannot replace those barriers.
-    if (original.used) {
-      await observeInstalledSourcePublicationCurrent(request, original.bindings);
-    }
-    original.phase = 'retiring';
+    const result = await run(async () => {
+      const profile = await readProfile(path);
+      // Retain the original before the connector receives its own profile.
+      const profileWire = JSON.stringify(profile);
+      const {entry, module} = await selectInstallation(profile, connectorTable, moon);
+      const publish = module.publish, check = module.check;
+      if (publish === undefined) {
+        throw Object.assign(new TypeError('InstalledSourcePublicationUnsupported'),
+          {code: 'InstalledSourcePublicationUnsupported'});
+      }
+      const checked = Reflect.apply(check, module,
+        [splitSourceAliasProfile(profile).providerProfile, moon]);
+      const runtime = await providerRuntime(entry, runtimeUrl);
+      const originals = Object.freeze({root, principalId, moon,
+        installation: entry, profile: checked, resolveSecret, ...runtime});
+      return {profileWire, binding: {originals, async publish() {
+        signal?.throwIfAborted();
+        return Reflect.apply(publish, module, [checked,
+          {root, principalId, moon, resolveSecret, signal, installation: entry,
+            ...runtime, publicationRequest: request}]);
+      }}};
+    });
     retire();
     return result;
   } catch (cause) {
-    // Close new-operation admission immediately, but retain the same request
-    // and all original references until the child's real cleanup status ACK.
-    original.phase = 'retiring';
+    // Admission is closed. Keep the exact request through physical cleanup.
     throw retainInstalledHostRuntimeFailure(cause, retire);
   }
 }
