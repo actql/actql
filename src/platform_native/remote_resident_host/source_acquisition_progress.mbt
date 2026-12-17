@@ -13,13 +13,17 @@ fn ResidentPendingSources::close(self : Self) -> Bool {
   if self.acquiring is Some(_) {
     return false
   }
-  if self.failed is Some(close) {
-    if !close() {
-      return false
-    }
-    self.failed = None
+  let failed_closed = match self.failed {
+    None => true
+    Some(close) =>
+      if close() {
+        self.failed = None
+        true
+      } else {
+        false
+      }
   }
-  close_resident_source_inputs(self.opened)
+  close_resident_source_inputs(self.opened) && failed_closed
 }
 
 ///|
