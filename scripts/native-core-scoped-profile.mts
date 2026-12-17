@@ -10,15 +10,18 @@ import {fileURLToPath} from 'node:url';
 import {nativeCoreCArguments, nativeCoreCObjectCommands, runNativeCoreCCommands} from './native-core-c-compiler.mjs';
 import {parseCommands} from './verification-actions.mjs';
 
-type ScopedCInput = {source: string; output: string; mode: 'compile' | 'link'}
-  | {source: string; output: string; mode: 'object-link'; args: readonly string[]; linksProvider: boolean};
+type ScopedCInput = ({source: string; output: string; mode: 'compile' | 'link'}
+  | {source: string; output: string; mode: 'object-link'; args: readonly string[]; linksProvider: boolean})
+  & {linksPinnedSqlite?: true};
 type ControlMember = {path: string; bytes: number; sha256: string};
+type PinnedSqlite = {gitlink: string; library: ControlMember; header: ControlMember};
 type StockFileControl = {slots: number; stockFileControlBytes?: number; recipe: ControlMember; header: ControlMember};
 export type ScopedCPlan = {
   repository: string; moonHome: string; sourceDirectory: string; profile: string | undefined;
   target: string | undefined; inputs: readonly ScopedCInput[];
   componentProviderOwner: ReturnType<typeof nativeCoreComponentProviderOwner>;
   stockFileControl?: StockFileControl;
+  pinnedSqlite?: PinnedSqlite;
 };
 type OriginalIdentity = {bytes: number; sha256: string};
 type ScopedRuntimeRecipe = {inputs: Array<OriginalIdentity & {root: string; path: string; output: string}>};
@@ -31,6 +34,7 @@ export type ScopedProfileOptions = {
   env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; arch?: NodeJS.Architecture;
   execute?: (command: string, args: readonly string[], options: ExecFileSyncOptionsWithStringEncoding) => string;
   profile?: string; linuxStockFileSlots?: number; softwareDirectory?: string;
+  sqliteArchive?: string;
 };
 
 const scopedRuntimeRecipe = new URL('../packages/python-local-runtime/native/pre-root/scoped-read-source.json', import.meta.url);
@@ -60,6 +64,7 @@ const identity = (bytes: Uint8Array) => ({bytes: bytes.length,
   sha256: createHash('sha256').update(bytes).digest('hex')});
 const canonicalSource = (root: string, value: string) => resolve(root, value);
 const providerOwner = new URL('./produce-native-remote-scoped-runtime.py', import.meta.url);
+const pinnedSqliteStub = '.mooncakes/mizchi/sqlite/stub.c';
 
 // The existing producer owns this closed import surface. Read only its literal
 // tuple, never evaluate Python or maintain a second driftable list of ports.
@@ -128,6 +133,7 @@ export function nativeCoreScopedInputs(root: string, plan: string, moonHome: str
   const inputs: ScopedCInput[] = [];
   const archives = new Map<string, readonly string[]>();
   const objectLinks: {source: string; output: string; args: readonly string[]}[] = [];
+  const directLinks = new Map<string, readonly string[]>();
   for (const line of plan.split('\n')) {
     const parsed = parseCommands(line);
     if (parsed.reason !== null) {
@@ -166,6 +172,7 @@ export function nativeCoreScopedInputs(root: string, plan: string, moonHome: str
       const input: ScopedCInput = {source: canonicalSource(root, sources[0]), output: resolve(root, output), mode};
       assert(mode !== 'link' || generatedTestLink(root, input.source, input.output),
         'Only original generated test executable links may select component exports');
+      if (mode === 'link') directLinks.set(input.output, scopedLinkArguments(root, args));
       inputs.push(input);
     }
   }
@@ -173,6 +180,14 @@ export function nativeCoreScopedInputs(root: string, plan: string, moonHome: str
   const providers = inputs.filter(value => value.source === join(root,
     'src/platform_native/host_bootstrap/bootstrap_stub.c'));
   assert.equal(providers.length, 1, 'Exactly one original scoped provider');
+  const sqlite = inputs.find(input => input.mode === 'compile' && input.source === join(root, pinnedSqliteStub));
+  // Moon carries the external stub archive into the link but omits its
+  // package-level linker flags. Use the actual archive membership.
+  const linksPinnedSqlite = (args: readonly string[]) =>
+    sqlite !== undefined && args.some(value => value === sqlite.output || archives.get(value)?.includes(sqlite.output));
+  for (const input of inputs) {
+    if (linksPinnedSqlite(directLinks.get(input.output) ?? [])) input.linksPinnedSqlite = true;
+  }
   for (const link of objectLinks) {
     const object = splitTestObject(link.source);
     const objects = link.args.filter(value => value.endsWith('.o'));
@@ -189,7 +204,8 @@ export function nativeCoreScopedInputs(root: string, plan: string, moonHome: str
     assert(boundArchives.length <= 1 && boundArchives.every(library =>
       library === join(dirname(provider), 'libhost_bootstrap.a')),
       'Scoped provider is in its own original archive');
-    inputs.push({...link, mode: 'object-link', linksProvider: boundArchives.length === 1});
+    inputs.push({...link, mode: 'object-link', linksProvider: boundArchives.length === 1,
+      ...(linksPinnedSqlite(link.args) ? {linksPinnedSqlite: true} : {})});
   }
   assert.equal(new Set(inputs.map(value => value.output)).size, inputs.length,
     'Duplicate scoped C or object-link output');
@@ -211,6 +227,21 @@ export function nativeCoreScopedInputs(root: string, plan: string, moonHome: str
   return inputs;
 }
 
+function pinnedSqliteMember(config: ScopedCPlan, name: 'library' | 'header') {
+  const member = config.pinnedSqlite?.[name];
+  assert(member, 'Scoped pinned SQLite requires the original static archive preparation');
+  assert.deepEqual(identity(readFileSync(member.path)), {bytes: member.bytes, sha256: member.sha256},
+    'Original scoped SQLite input changed');
+  return member.path;
+}
+
+const withoutSystemSqlite = (args: readonly string[]) => args.filter(value => value !== '-lsqlite3');
+
+function selectPinnedSqliteLink(config: ScopedCPlan, input: ScopedCInput, args: readonly string[]) {
+  return input.linksPinnedSqlite
+    ? [...withoutSystemSqlite(args), pinnedSqliteMember(config, 'library')] : args;
+}
+
 export function nativeCoreScopedCArguments(config: ScopedCPlan, args: readonly string[]) {
   assert(profiles.has(config.profile!), 'Unknown Native Core allocation profile');
   assert([...targets.values()].includes(config.target!), 'Unknown original scoped target');
@@ -225,7 +256,7 @@ export function nativeCoreScopedCArguments(config: ScopedCPlan, args: readonly s
     assert.deepEqual(config.componentProviderOwner, nativeCoreComponentProviderOwner(),
       'Original component-provider export owner changed');
     requireOriginalProviderExports(args);
-    return [...args, ...(input.linksProvider
+    return [...selectPinnedSqliteLink(config, input, args), ...(input.linksProvider
       ? componentProviderLinkArguments(config.target!, config.componentProviderOwner.symbols) : [])];
   }
   assert.equal(sources.length, 1, 'One original scoped C source per invocation');
@@ -253,6 +284,9 @@ export function nativeCoreScopedCArguments(config: ScopedCPlan, args: readonly s
       ? join(config.sourceDirectory, basename(source)) : value);
   const prefix = ['-I' + config.sourceDirectory, '-DACTQL_SCOPED_READ_ALLOCATOR',
     ...(config.profile === 'runtime-values' ? ['-DACTQL_RUNTIME_MANAGED_VALUES=1'] : [])];
+  if (source === join(config.repository, pinnedSqliteStub)) {
+    prefix.push('-I' + dirname(pinnedSqliteMember(config, 'header')));
+  }
   if (config.target !== 'aarch64-apple-darwin') {
     assert([...targets.values()].includes(config.target!), 'Unknown original scoped target');
     const control = config.stockFileControl;
@@ -275,7 +309,7 @@ export function nativeCoreScopedCArguments(config: ScopedCPlan, args: readonly s
     'src/platform_native/host_bootstrap/bootstrap_stub.c'));
   const linksProvider = input.mode === 'link' && provider &&
     args.some(value => resolve(config.repository, value) === provider.output);
-  return [...prefix, ...selected, ...(linksProvider
+  return [...prefix, ...selectPinnedSqliteLink(config, input, selected), ...(linksProvider
     ? componentProviderLinkArguments(config.target!, config.componentProviderOwner.symbols) : [])];
 }
 
@@ -287,11 +321,14 @@ export function nativeCoreScopedCObjectCommands(config: ScopedCPlan, compiler: s
   if (config.target !== 'aarch64-apple-darwin' || !args.some(cSource)) return;
   const plan = nativeCoreCObjectCommands(config.repository, compiler, args, object);
   if (!plan) return;
-  const base = nativeCoreCArguments(config.repository, args);
+  const output = resolve(config.repository, args[args.indexOf('-o') + 1]);
+  const pinnedLink = config.inputs.find(input => input.output === output)?.linksPinnedSqlite;
+  const originalBase = nativeCoreCArguments(config.repository, args);
+  const base = pinnedLink ? withoutSystemSqlite(originalBase) : originalBase;
   const offset = selected.findIndex((_, index) => base.every((value, item) => selected[index + item] === value));
   assert(offset >= 0, 'Original generated Scoped command required');
   return {...plan, compile: [...selected.slice(0, offset), ...plan.compile],
-    link: [...plan.link, ...selected.slice(offset + base.length)]};
+    link: [...(pinnedLink ? withoutSystemSqlite(plan.link) : plan.link), ...selected.slice(offset + base.length)]};
 }
 
 // Only compiler-information queries may bypass the closed source/output plan.
@@ -318,7 +355,7 @@ export function runNativeCoreScopedCompiler(configPath: string, kind: string, ar
 
 export function prepareNativeCoreScopedProfile(repository: string, scratch: string, args: readonly string[], {
   env = process.env, platform = process.platform, arch = process.arch,
-  execute = execFileSync, profile = 'runtime-values', linuxStockFileSlots, softwareDirectory,
+  execute = execFileSync, profile = 'runtime-values', linuxStockFileSlots, softwareDirectory, sqliteArchive,
 }: ScopedProfileOptions = {}) {
   assert(profiles.has(profile), 'Unknown Native Core allocation profile');
   const target = targets.get(`${platform}-${arch}`);
@@ -424,10 +461,27 @@ export function prepareNativeCoreScopedProfile(repository: string, scratch: stri
     '--target-dir', targetDirectory, '--dry-run'], {cwd: repository, env: selectedEnv,
     encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 ** 2});
   const inputs = nativeCoreScopedInputs(repository, plan, moonHome, runtimeOriginals);
+  let pinnedSqlite: PinnedSqlite | undefined;
+  if (inputs.some(input => input.source === join(repository, pinnedSqliteStub))) {
+    assert(sqliteArchive, 'The original SQLite source archive is required by the Scoped Moon plan');
+    const sdk = platform === 'darwin' ? realpathSync(execute('xcrun', ['--sdk', 'macosx', '--show-sdk-path'],
+      {cwd: repository, env, encoding: 'utf8', timeout: 5000}).trim()) : undefined;
+    const prepared = execute('python3', [join(repository, 'scripts/pinned_sqlite_dependency.py'),
+      'native-archive', '--archive', realpathSync(sqliteArchive), '--destination', directory,
+      '--clang', realpathSync(cc), '--archiver', realpathSync(companion),
+      ...(sdk ? ['--sdk', sdk] : [])],
+    {cwd: repository, env: selectedEnv, encoding: 'utf8', timeout: 120000});
+    pinnedSqlite = JSON.parse(prepared) as PinnedSqlite;
+    const expectedGitlink = execute('git',
+      ['rev-parse', 'HEAD:packages/sqlite-binding/vendor/sqlite'],
+      {cwd: repository, env, encoding: 'utf8', timeout: 5000}).trim();
+    assert.equal(pinnedSqlite.gitlink, expectedGitlink, 'Scoped binding requires the original Git link');
+  }
   const configPath = join(directory, 'compiler-inputs.json');
   const componentProviderOwner = nativeCoreComponentProviderOwner();
   const config = {repository, moonHome, sourceDirectory, targetDirectory, inputs,
-    compilers, profile, target, componentProviderOwner, ...(stockFileControl ? {stockFileControl} : {})};
+    compilers, profile, target, componentProviderOwner, ...(stockFileControl ? {stockFileControl} : {}),
+    ...(pinnedSqlite ? {pinnedSqlite} : {})};
   writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n', {flag: 'wx'});
   const bin = join(directory, 'bin'); mkdirSync(bin);
   for (const kind of Object.keys(compilers)) writeFileSync(join(bin, kind),
@@ -442,6 +496,7 @@ export function prepareNativeCoreScopedProfile(repository: string, scratch: stri
     qualification: 'selected-provider compiler inputs only; no test execution or artifact authority',
     configPath, sourceDirectory, inputs, profile, componentProviderOwner, recipeSha256: record.recipe_sha256,
     patchSha256: record.patch_sha256, target: record.target,
+    ...(pinnedSqlite ? {pinnedSqlite} : {}),
     ...(softwareDirectory ? {softwareDirectory, retiredSoftwareDirectory: join(directory, 'retired-software')} : {}),
     ...(stockFileControl ? {stockFileControl} : {}),
   }};
