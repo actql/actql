@@ -12,7 +12,10 @@ fn client_test_fail_commit(
   database : @sqlite.Database,
   failures : Int32,
 ) -> Unit {
-  legacy_client_test_fail_commit(database.legacy_fixture_database(), failures)
+  legacy_client_test_fail_commit(
+    database.legacy_sqlite_original().unwrap(),
+    failures,
+  )
 }
 
 ///|
@@ -30,7 +33,7 @@ fn client_test_fail_commit_reply(
   failures : Int32,
 ) -> Unit {
   legacy_client_test_fail_commit_reply(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     failures,
   )
 }

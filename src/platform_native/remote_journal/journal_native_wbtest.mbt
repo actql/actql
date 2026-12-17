@@ -33,7 +33,7 @@ fn test_fail_inspection_close(
   failures : Int32,
 ) -> Unit {
   legacy_test_fail_inspection_close(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     failures,
   )
 }
@@ -46,7 +46,7 @@ extern "C" fn legacy_test_checked_close_count(
 
 ///|
 fn test_checked_close_count(database : @sqlite.Database) -> Int32 {
-  legacy_test_checked_close_count(database.legacy_fixture_database())
+  legacy_test_checked_close_count(database.legacy_sqlite_original().unwrap())
 }
 
 ///|
@@ -1636,7 +1636,10 @@ fn test_fail_cancel_commit(
   database : @sqlite.Database,
   failures : Int32,
 ) -> Unit {
-  legacy_test_fail_cancel_commit(database.legacy_fixture_database(), failures)
+  legacy_test_fail_cancel_commit(
+    database.legacy_sqlite_original().unwrap(),
+    failures,
+  )
 }
 
 ///|
@@ -1700,7 +1703,7 @@ fn test_fail_cancel_commit_reply(
   failures : Int32,
 ) -> Unit {
   legacy_test_fail_cancel_commit_reply(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     failures,
   )
 }
@@ -1834,7 +1837,7 @@ fn fail_original_site_rollback(
   failures : Int32,
 ) -> Unit {
   legacy_fail_original_site_rollback(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     failures,
   )
 }

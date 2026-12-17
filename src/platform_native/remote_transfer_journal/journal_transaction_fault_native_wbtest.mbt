@@ -11,7 +11,7 @@ fn fail_original_transfer_commit(
   failures : Int32,
 ) -> Unit {
   legacy_fail_original_transfer_commit(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     failures,
   )
 }
@@ -29,7 +29,7 @@ fn fail_original_transfer_rollback(
   failures : Int32,
 ) -> Unit {
   legacy_fail_original_transfer_rollback(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     failures,
   )
 }
@@ -89,7 +89,7 @@ fn lose_original_transfer_commit_reply(
   failures : Int32,
 ) -> Unit {
   legacy_lose_original_transfer_commit_reply(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     failures,
   )
 }

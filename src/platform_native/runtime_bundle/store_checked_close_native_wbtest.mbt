@@ -11,7 +11,7 @@ fn bundle_close_fail_database(
   failures : Int32,
 ) -> Unit {
   legacy_bundle_close_fail_database(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     failures,
   )
 }
@@ -24,7 +24,9 @@ extern "C" fn legacy_bundle_close_database_attempts(
 
 ///|
 fn bundle_close_database_attempts(database : @sqlite.Database) -> Int32 {
-  legacy_bundle_close_database_attempts(database.legacy_fixture_database())
+  legacy_bundle_close_database_attempts(
+    database.legacy_sqlite_original().unwrap(),
+  )
 }
 
 ///|

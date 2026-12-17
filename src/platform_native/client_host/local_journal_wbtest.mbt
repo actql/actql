@@ -323,7 +323,10 @@ extern "C" fn legacy_local_test_fail_close(
 ///|
 #cfg(target="native")
 fn local_test_fail_close(database : @sqlite.Database, failures : Int32) -> Unit {
-  legacy_local_test_fail_close(database.legacy_fixture_database(), failures)
+  legacy_local_test_fail_close(
+    database.legacy_sqlite_original().unwrap(),
+    failures,
+  )
 }
 
 ///|

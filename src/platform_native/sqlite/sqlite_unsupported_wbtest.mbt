@@ -9,6 +9,7 @@ test "non-native targets reject the native SQLite capability" {
 ///|
 test "non-native original claim lookup never supplies claim history" {
   let database : Database = Legacy({ unsupported: (), })
+  assert_true(database.legacy_sqlite_original() is None)
   assert_true(
     database.lookup_claim_ordinal("grant", "original") is Err(UnsupportedTarget),
   )

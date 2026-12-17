@@ -14,9 +14,10 @@ fn Database::legacy_handle(self : Database) -> LegacyDatabase {
 }
 
 ///|
-/// The original provider handle for Native fault fixtures.
-pub fn Database::legacy_fixture_database(self : Database) -> LegacyDatabase {
-  self.legacy_handle()
+fn legacy_sqlite_original(
+  legacy : LegacyDatabase,
+) -> @legacy_handle.LegacyDatabase? {
+  Some(legacy)
 }
 
 ///|

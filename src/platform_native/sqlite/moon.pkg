@@ -5,12 +5,8 @@ import {
   "actql/actql/platform_native/sqlite/managed_ports",
 }
 
-#cfg(target="native")
 import {
   "actql/actql/platform_native/sqlite/legacy_handle",
-}
-
-import {
   "actql/actql/capacity_arithmetic" @arithmetic,
   "actql/actql/execution_relation" @execution,
   "actql/actql/sqlite_journal_batch" @batch,

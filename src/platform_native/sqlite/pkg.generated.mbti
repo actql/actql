@@ -3,6 +3,7 @@ package "actql/actql/platform_native/sqlite"
 
 import {
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/sqlite/legacy_handle",
   "actql/actql/platform_native/sqlite/managed_ports",
   "actql/actql/run_publication_host",
   "actql/actql/sqlite_journal_batch",
@@ -61,6 +62,7 @@ pub fn Database::inspect_local_publication_catalog(Self) -> Result[Unit, NativeS
 pub fn Database::inspection_status(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::install_client_read_evidence_schema(Self, Int64) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::install_client_run_definition_schema(Self, Int64) -> Result[Unit, NativeSqliteIssue]
+pub fn Database::legacy_sqlite_original(Self) -> @legacy_handle.LegacyDatabase?
 pub fn Database::lookup_claim_ordinal(Self, String, String) -> Result[Int64?, NativeSqliteIssue]
 pub fn Database::match_local_journal_singleton(Self, String, String, Int64, Bytes) -> Result[Bool, NativeSqliteIssue]
 pub fn Database::matches_original_store_operation(Self, NativeStoreOperationOriginal) -> Bool

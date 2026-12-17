@@ -12,6 +12,7 @@ fn named_test_setup(
   setup.0.begin_immediate().unwrap()
   seed_test_journal_counters(setup.0, SubmittedName).unwrap()
   let name_schema_available = if setup.0.uses_pinned_local_journal() {
+    assert_true(setup.0.legacy_sqlite_original() is None)
     setup.0.pinned_submitted_name_schema() is Some(Ok(1))
   } else {
     install_bootstrap_submission_name_schema(setup.0, None)
@@ -519,7 +520,10 @@ extern "C" fn legacy_named_test_scan_refusal(
 ///|
 #cfg(target="native")
 fn named_test_scan_refusal(database : @sqlite.Database, refuse : Bool) -> Unit {
-  legacy_named_test_scan_refusal(database.legacy_fixture_database(), refuse)
+  legacy_named_test_scan_refusal(
+    database.legacy_sqlite_original().unwrap(),
+    refuse,
+  )
 }
 
 ///|
@@ -532,7 +536,7 @@ extern "C" fn legacy_named_test_drop_trigger(
 ///|
 #cfg(target="native")
 fn named_test_drop_trigger(database : @sqlite.Database) -> Bool {
-  legacy_named_test_drop_trigger(database.legacy_fixture_database())
+  legacy_named_test_drop_trigger(database.legacy_sqlite_original().unwrap())
 }
 
 ///|
@@ -545,7 +549,7 @@ extern "C" fn legacy_named_test_replace_trigger(
 ///|
 #cfg(target="native")
 fn named_test_replace_trigger(database : @sqlite.Database) -> Bool {
-  legacy_named_test_replace_trigger(database.legacy_fixture_database())
+  legacy_named_test_replace_trigger(database.legacy_sqlite_original().unwrap())
 }
 
 ///|

@@ -20,15 +20,18 @@ extern "C" fn legacy_submission_name_census_ffi(
 
 ///|
 fn install_legacy_submission_names(database : @sqlite.Database) -> Bool {
-  legacy_submission_name_install_ffi(database.legacy_fixture_database())
+  guard database.legacy_sqlite_original() is Some(legacy) else { return false }
+  legacy_submission_name_install_ffi(legacy)
 }
 
 ///|
 fn observe_legacy_submission_name_schema(database : @sqlite.Database) -> Int32 {
-  legacy_submission_name_schema_ffi(database.legacy_fixture_database())
+  guard database.legacy_sqlite_original() is Some(legacy) else { return -1 }
+  legacy_submission_name_schema_ffi(legacy)
 }
 
 ///|
 fn observe_legacy_submission_name_census(database : @sqlite.Database) -> Int64 {
-  legacy_submission_name_census_ffi(database.legacy_fixture_database())
+  guard database.legacy_sqlite_original() is Some(legacy) else { return -1L }
+  legacy_submission_name_census_ffi(legacy)
 }
