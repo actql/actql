@@ -17,7 +17,7 @@ fn initialize_native_client_run_journal(
     }
   }
   let schema = if database.uses_pinned_local_journal() {
-    database.initialize_local_journal_catalog()
+    initialize_pinned_run_journal_fixture(database)
   } else {
     database.install_client_run_definition_schema(1024L)
   }
@@ -47,6 +47,28 @@ fn initialize_native_client_run_journal(
           Err(JournalStepFailed(failure, Some(issue)))
         }
       }
+  }
+}
+
+///|
+#cfg(target="native")
+fn initialize_pinned_run_journal_fixture(
+  database : @sqlite.Database,
+) -> Result[Unit, @sqlite.NativeSqliteIssue] {
+  database.initialize_local_journal_catalog()
+}
+
+///|
+#cfg(target="js")
+fn initialize_pinned_run_journal_fixture(
+  database : @sqlite.Database,
+) -> Result[Unit, @sqlite.NativeSqliteIssue] {
+  if database.client_run_definition_schema() is Ok(1) {
+    // The epoch fixture installs the complete Combined catalog before it seeds
+    // any rows. Journal initialization only has to seed the Run counters.
+    Ok(())
+  } else {
+    database.initialize_local_journal_catalog()
   }
 }
 

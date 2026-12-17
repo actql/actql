@@ -16,6 +16,7 @@ fn epoch_cursor(wire : String) -> @decode.Cursor? {
 }
 
 ///|
+#cfg(target="native")
 fn epoch_test_database(name : String) -> @sqlite.Database {
   let library = @sqlite.load_library(
     @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
@@ -25,10 +26,90 @@ fn epoch_test_database(name : String) -> @sqlite.Database {
 }
 
 ///|
+#cfg(target="native")
 fn epoch_test_crypto() -> @crypto.Library {
   @crypto.load_library(
     @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
   ).unwrap()
+}
+
+///|
+#cfg(target="js")
+extern "js" fn create_epoch_test_directory() -> String =
+  #| () => {
+  #|   const fs = process.getBuiltinModule('node:fs');
+  #|   const os = process.getBuiltinModule('node:os');
+  #|   const path = process.getBuiltinModule('node:path');
+  #|   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'actql-epoch-test-'));
+  #|   process.once('exit', () => fs.rmSync(directory, { recursive: true, force: true }));
+  #|   return directory;
+  #| }
+
+///|
+#cfg(target="js")
+let epoch_test_directory : Ref[String?] = Ref(None)
+
+///|
+#cfg(target="js")
+extern "js" fn create_epoch_test_database_file(filename : String) -> Bool =
+  #| filename => {
+  #|   const fs = process.getBuiltinModule('node:fs');
+  #|   try {
+  #|     fs.writeFileSync(filename, '', { flag: 'wx', mode: 0o600 });
+  #|     return true;
+  #|   } catch (error) {
+  #|     if (error.code === 'EEXIST') return false;
+  #|     throw error;
+  #|   }
+  #| }
+
+///|
+#cfg(target="js")
+fn epoch_test_database(name : String) -> @sqlite.Database {
+  let directory = match epoch_test_directory.val {
+    Some(directory) => directory
+    None => {
+      let directory = create_epoch_test_directory()
+      epoch_test_directory.val = Some(directory)
+      directory
+    }
+  }
+  let filename = directory + "/" + name + ".sqlite3"
+  let fresh = create_epoch_test_database_file(filename)
+  let database = @local_journal.open_host_journal(filename, fresh, 65536L).unwrap()
+  if fresh {
+    database.begin_immediate().unwrap()
+    database.initialize_local_journal_catalog().unwrap()
+    database.commit().unwrap()
+  }
+  database
+}
+
+///|
+#cfg(target="js")
+#module("node:crypto")
+extern "js" fn epoch_test_random_bytes(count : Int32) -> Bytes = "randomBytes"
+
+///|
+#cfg(target="js")
+#module("node:crypto")
+extern "js" fn epoch_test_timing_safe_equal(
+  left : Bytes,
+  right : Bytes,
+) -> Bool = "timingSafeEqual"
+
+///|
+#cfg(target="js")
+fn epoch_test_crypto() -> @crypto.Library {
+  @crypto.bind_local_crypto({
+    random: count => Ok(epoch_test_random_bytes(count)),
+    equal_tag: (left, right) => {
+      Ok(
+        left.length() == right.length() &&
+        epoch_test_timing_safe_equal(left, right),
+      )
+    },
+  }).unwrap()
 }
 
 ///|

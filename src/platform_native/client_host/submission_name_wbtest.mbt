@@ -11,7 +11,12 @@ fn named_test_setup(
   let setup = submitted_test_setup(name, max_records~)
   setup.0.begin_immediate().unwrap()
   seed_test_journal_counters(setup.0, SubmittedName).unwrap()
-  guard install_bootstrap_submission_name_schema(setup.0, None) else {
+  let name_schema_available = if setup.0.uses_pinned_local_journal() {
+    setup.0.pinned_submitted_name_schema() is Some(Ok(1))
+  } else {
+    install_bootstrap_submission_name_schema(setup.0, None)
+  }
+  guard name_schema_available else {
     abort("cannot install the test submission-name schema")
   }
   setup.0.commit().unwrap()
