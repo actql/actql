@@ -45,7 +45,6 @@ RUNTIME_NAMES = frozenset(Path(name).stem for name in RUNTIME_ORIGINALS)
 SQLITE_BINDING_ROOT = ROOT / 'packages/sqlite-binding'
 PINNED_SQLITE_STUB = Path('.mooncakes/mizchi/sqlite/stub.c')
 PINNED_SQLITE_DEPENDENCY_PREPARATION = ROOT / 'scripts/pinned_sqlite_dependency.py'
-SQLITE_COMPONENT_ROOT = ROOT / 'packages/python-local-runtime/native/sqlite-component'
 PINNED_SQLITE_PACKAGES = frozenset(('actql/sqlite_binding', 'mizchi/sqlite',
                                     'moonbitlang/x/encoding', 'moonbitlang/x/unicode'))
 RELEASE_UTF_OBJECTS = frozenset(('moonbit_simdutf.o', 'simdutf.o'))
@@ -202,35 +201,6 @@ def original(path: Path) -> dict[str, object]:
         raise ValueError('Original build input unavailable: ' + str(path))
     data = path.read_bytes()
     return {'path': str(path), 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
-
-
-def compile_pinned_journal_sqlite(run, destination: Path, clang: Path, archiver: Path,
-                                  sdk: Path | None, supplied_archive: Path):
-    recipe_file = SQLITE_COMPONENT_ROOT / 'source.json'
-    prepare_file = SQLITE_COMPONENT_ROOT / 'prepare.py'
-    recipe = json.loads(recipe_file.read_text())
-    sqlite = recipe['upstream']
-    unpack = runpy.run_path(str(prepare_file))['read_upstream']
-    supplied_archive = supplied_archive.resolve(strict=True)
-    archive_original = original(supplied_archive)
-    compiled = destination / 'sqlite-binding'
-    compiled.mkdir()
-    files = unpack(supplied_archive, sqlite)
-    if original(supplied_archive) != archive_original:
-        raise ValueError('Selected SQLite archive changed during extraction')
-    for name, contents in files.items():
-        (compiled / name).write_bytes(contents)
-    object_file = compiled / 'sqlite3.o'
-    archive_file = compiled / 'libsqlite3.a'
-    target_flags = ['-isysroot', str(sdk), '-mmacosx-version-min=11.0'] if sdk else []
-    compile_flags = ['-D' + definition for definition in recipe['static_defines']]
-    run([str(clang), *target_flags, recipe['optimization'], *compile_flags,
-         '-c', str(compiled / 'sqlite3.c'), '-o', str(object_file)])
-    run([str(archiver), 'rcs', str(archive_file), str(object_file)])
-    return archive_file, {
-        supplied_archive, recipe_file, prepare_file, compiled / 'sqlite3.c',
-        compiled / 'sqlite3.h', object_file, archive_file,
-    }
 
 
 def stock_runtime_record(target: str) -> dict[str, object]:
@@ -757,8 +727,8 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     for path, identity in stock_inputs.items():
         if original(moon_home / path) != {'path': str(moon_home / path), **identity}:
             raise ValueError('Selected stock runtime input changed: ' + path)
-    sqlite_head = runpy.run_path(str(PINNED_SQLITE_DEPENDENCY_PREPARATION))[
-        'prepare_pinned_sqlite_dependency'](ROOT, moon_home)
+    sqlite_preparation = runpy.run_path(str(PINNED_SQLITE_DEPENDENCY_PREPARATION))
+    sqlite_head = sqlite_preparation['prepare_pinned_sqlite_dependency'](ROOT, moon_home)
     destination.mkdir(parents=True, exist_ok=False)
     command_include = destination / 'component-include'
     command_include.mkdir()
@@ -819,8 +789,8 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         source_archive = os.environ.get('ACTQL_NATIVE_CLI_SQLITE_ARCHIVE')
         if not source_archive:
             raise ValueError('Pinned Local Journal requires the original SQLite archive')
-        pinned_sqlite, sqlite_inputs = compile_pinned_journal_sqlite(
-            run, destination, clang, original_ar, sdk, Path(source_archive))
+        pinned_sqlite, sqlite_inputs = sqlite_preparation['compile_pinned_journal_sqlite'](
+            ROOT, run, destination, clang, original_ar, sdk, Path(source_archive))
     commands = commands_for(dry, moon_home, emission, command_include, clang, sdk,
                             cc_driver=cc_driver, ar_driver=ar_driver, entry=entry, source_sha=source,
                             package_version=package_version,

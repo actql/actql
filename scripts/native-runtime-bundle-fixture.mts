@@ -275,5 +275,6 @@ export function prepareNativeRuntimeBundleLibraries(repository: string, destinat
   }
   assert.equal(run('git', ['rev-parse', 'HEAD']).trim(), source);
   assert.equal(run('git', ['status', '--porcelain']), '');
-  return {sqliteLibrary: receipt.sqlite.path, cryptoLibrary: receipt.crypto.path};
+  return {sqliteLibrary: receipt.sqlite.path, cryptoLibrary: receipt.crypto.path,
+    ...(scopedDiagnostic ? {sqliteArchive: join(destination, 'sqlite-original.zip')} : {})};
 }

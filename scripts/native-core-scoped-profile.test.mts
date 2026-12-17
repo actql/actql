@@ -40,6 +40,47 @@ function config(): ScopedCPlan {
     inputs: nativeCoreScopedInputs(repository, plan(repository, moonHome, target), moonHome)};
 }
 
+test('the original transitive SQLite stub selects the pinned archive only for consuming links', t => {
+  const f = fixture(t);
+  const target = join(f.repository, '_build/scoped', 'native/release/test/pkg');
+  const stubSource = join(f.repository, '.mooncakes/mizchi/sqlite/stub.c');
+  const stubObject = join(target, 'sqlite/stub.o');
+  const stubLibrary = join(target, 'sqlite/libsqlite.a');
+  const runtime = join(f.moonHome, 'lib/libmoonbitrun.o');
+  const generated = join(target, 'pkg.whitebox_test.c');
+  const generatedObject = join(target, '__moonbit_link_core__/pkg.whitebox_test.o');
+  const unlinked = join(target, 'pkg.internal_test.c');
+  const unlinkedObject = join(target, '__moonbit_link_core__/pkg.internal_test.o');
+  const link = ['-o', generated.slice(0, -2) + '.exe', generatedObject, stubLibrary, runtime, '-lsqlite3'];
+  const otherLink = ['-o', unlinked.slice(0, -2) + '.exe', unlinkedObject, runtime];
+  const original = plan(f.repository, f.moonHome, join(f.repository, '_build/scoped')).split('\n').slice(0, -1);
+  original.push(
+    `cc -o ${stubObject} -c ${stubSource}`,
+    `ar rcs ${stubLibrary} ${stubObject}`,
+    `cc -o ${generatedObject} -c ${generated}`,
+    `cc -o ${unlinkedObject} -c ${unlinked}`,
+    'cc ' + link.join(' '),
+    'cc ' + otherLink.join(' '),
+  );
+  const inputs = nativeCoreScopedInputs(f.repository, original.join('\n'), f.moonHome);
+  const originalFile = (name: string, bytes: string) => {
+    const path = join(f.scratch, name);
+    writeFileSync(path, bytes);
+    return {path, bytes: Buffer.byteLength(bytes), sha256: createHash('sha256').update(bytes).digest('hex')};
+  };
+  const pinnedSqlite = {gitlink: 'a'.repeat(40), library: originalFile('libsqlite3.a', 'archive'),
+    header: originalFile('sqlite3.h', 'header')};
+  const selected: ScopedCPlan = {...config(), repository: f.repository, moonHome: f.moonHome, inputs, pinnedSqlite};
+  assert.deepEqual(nativeCoreScopedCArguments(selected, link), [...link.slice(0, -1), pinnedSqlite.library.path]);
+  assert.deepEqual(nativeCoreScopedCArguments(selected, otherLink), otherLink);
+  assert(nativeCoreScopedCArguments(selected, ['-o', stubObject, '-c', stubSource])
+    .includes('-I' + f.scratch));
+  assert.throws(() => nativeCoreScopedCArguments({...selected, pinnedSqlite: undefined}, link),
+    /original static archive preparation/u);
+  writeFileSync(pinnedSqlite.library.path, 'changed');
+  assert.throws(() => nativeCoreScopedCArguments(selected, link), /Original scoped SQLite input changed/u);
+});
+
 test('closed selected C profile preserves original FFI/link flags and changes only recognized test optimization', () => {
   const c = config(), input = c.inputs.at(-1)!;
   const args = ['-x', 'c++', '-x', 'none', '-o', input.output, '-O2',
