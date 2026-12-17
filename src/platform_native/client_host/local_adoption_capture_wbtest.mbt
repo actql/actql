@@ -194,17 +194,34 @@ test "adoption capture preserves the original journal refusal through parent cle
 }
 
 ///|
+#cfg(target="native")
+fn scoped_adoption_test_missing_read(
+  issue : @filesystem.NativeFilesystemIssue,
+) -> Bool {
+  issue is @filesystem.RootOpen(_)
+}
+
+///|
+#cfg(target="js")
+fn scoped_adoption_test_missing_read(
+  issue : @filesystem.NativeFilesystemIssue,
+) -> Bool {
+  issue is @filesystem.UnsupportedTarget
+}
+
+///|
 test "scoped adoption capture refuses missing actual read scope without a legacy fallback" {
+  let path = private_host_test_directory()
   let capture = adoption_capture_test_retain(
     prepare_native_local_existing_adoption_capture_in_current_read_context(
-      adoption_capture_test_input("adoption-capture-scoped"),
+      adoption_capture_test_input("adoption-capture-scoped", path~),
       epoch_test_crypto(),
       128,
     ).unwrap(),
   )
   assert_true(
-    capture.open().issue()
-    is Some(AdoptionOriginal(Filesystem(@filesystem.RootOpen(_)))),
+    capture.open().issue() is Some(AdoptionOriginal(Filesystem(issue))) &&
+    scoped_adoption_test_missing_read(issue),
   )
   assert_true(
     capture.original.source_root is None &&
@@ -214,35 +231,21 @@ test "scoped adoption capture refuses missing actual read scope without a legacy
   assert_true(capture.original_session() is None)
   adoption_capture_test_close(capture)
   assert_true(
-    capture.original_failure().unwrap().issue()
-    is Filesystem(@filesystem.RootOpen(_)),
+    capture.original_failure().unwrap().issue() is Filesystem(issue) &&
+    scoped_adoption_test_missing_read(issue),
   )
 }
 
 ///|
-#cfg(target="native")
 fn unconfirmed_adoption_test_fixture() -> (
   NativeLocalExistingAdoptionInput,
   @filesystem.Root,
 ) {
-  let input = adoption_capture_test_input("adoption-capture-unconfirmed")
-  (input, @filesystem.open_private_root(input.source_path).unwrap())
-}
-
-///|
-#cfg(target="js")
-fn unconfirmed_adoption_test_fixture() -> (
-  NativeLocalExistingAdoptionInput,
-  @filesystem.Root,
-) {
-  let path = create_epoch_test_directory()
-  let root = @filesystem.open_root_in_current_read_context_with_custody(
-    path,
-    128,
-    private_root=true,
-    primitives=@node_filesystem.node_local_filesystem(),
-  ).unwrap()
-  (adoption_capture_test_input("adoption-capture-unconfirmed", path~), root)
+  let path = private_host_test_directory()
+  (
+    adoption_capture_test_input("adoption-capture-unconfirmed", path~),
+    open_private_host_test_root(path~),
+  )
 }
 
 ///|

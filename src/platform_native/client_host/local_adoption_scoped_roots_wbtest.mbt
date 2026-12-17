@@ -79,7 +79,7 @@ test "scoped existing adoption refuses before acquiring Roots and preserves the 
 
 ///|
 test "scoped adoption diagnostic bounds cannot select legacy allocation or create an initial Host" {
-  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let path = private_host_test_directory()
   for ceiling in [-1, 0] {
     let failed = scoped_adoption_refusal(
       begin_existing_native_local_host_adoption_in_current_read_context_with_custody(
@@ -103,7 +103,7 @@ test "scoped adoption diagnostic bounds cannot select legacy allocation or creat
     )
     failed.retry_cleanup().unwrap()
   }
-  let original = @filesystem.open_private_root(path).unwrap()
+  let original = open_private_host_test_root(path~)
   assert_true(
     original.inspect_directory("scoped-never-created.host").unwrap() is None,
   )
@@ -112,7 +112,7 @@ test "scoped adoption diagnostic bounds cannot select legacy allocation or creat
 
 ///|
 test "scoped root opening cannot omit its original failed-acquisition carrier" {
-  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let path = private_host_test_directory()
   assert_true(
     local_adoption_open_private_root(
       path,
