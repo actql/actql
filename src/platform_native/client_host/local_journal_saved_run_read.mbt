@@ -198,9 +198,11 @@ pub fn NativeLocalJournalCapture::lookup_retained_sdk_run_in_original_read(
     operations,
   ) => {
     guard physical_equal(host, policy.host) &&
-      policy.sdk_publication_store() is Some(installation) &&
-      installation.namespace_id == namespace_id else {
+      policy.sdk_publication_store() is Some(installation) else {
       return Err(CustodyLost)
+    }
+    guard installation.namespace_id == namespace_id else {
+      return Err(Journal(ForeignRun))
     }
     let (principal, connection) = policy.subjects()
     let allowed = () => {

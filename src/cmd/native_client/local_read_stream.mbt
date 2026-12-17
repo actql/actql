@@ -108,15 +108,16 @@ async fn LocalCommandPreparationOriginal::execute_adopted_reference_read(
     }
     let adopted = self.adopted_result_settings(capture, roles, runtime)
     let (principal, _) = adopted.policy.subjects()
-    let (original, _) = local_result_host_value(
-      capture.lookup_retained_sdk_run_in_original_read(
-        adopted.policy,
-        namespace_id,
-        scope,
-        definition_cid,
-      ),
-      "saved Run",
+    let selected = capture.lookup_retained_sdk_run_in_original_read(
+      adopted.policy,
+      namespace_id,
+      scope,
+      definition_cid,
     )
+    if selected is Err(Journal(ForeignRun)) {
+      stop("LocalOriginalRunReferenceMismatch")
+    }
+    let (original, _) = local_result_host_value(selected, "saved Run")
     if optional(child, "submission-ref-file") is Some(path) {
       let supplied = @local_host.admit_native_client_submission_reference(
         text_file(input_root, path, 4096L),
