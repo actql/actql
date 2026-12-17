@@ -71,12 +71,8 @@ fn LocalCommandBusinessPreparation::open_values_work(
     Some(model) => model.requirements
     None => self.requirements
   }).unwrap_or_else(() => stop("LocalValuesExecutionProfileNotSupported"))
-  let drive_task = business.model_run.map(model => {
-    (task, operations) => {
-      self.drive_configured_model_task(
-        business, model, run, reference, task, operations,
-      )
-    }
+  let scheduled_model = business.model_run.map(model => {
+    self.configured_model_task_driver(business, model, run, reference)
   })
   let installed = run.source_free.unwrap_or_else(() => {
     stop("LocalValuesInstallationRequired")
@@ -97,7 +93,7 @@ fn LocalCommandBusinessPreparation::open_values_work(
       requirements,
       managed=business.request_run,
       decision_store=business.store,
-      drive_task~,
+      scheduled_model~,
     ) {
     Some(Ok(work)) => {
       business.values_work = Some(work)
@@ -910,12 +906,8 @@ fn LocalCommandBusinessPreparation::open_file_work(
         decision_store=business.store,
       )
     Some(Query(_) | WholeSet(_)) => {
-      let drive_task = business.model_run.map(model => {
-        (task, operations) => {
-          self.drive_configured_model_task(
-            business, model, run, reference, task, operations,
-          )
-        }
+      let scheduled_model = business.model_run.map(model => {
+        self.configured_model_task_driver(business, model, run, reference)
       })
       let retain_model_sources = business.model_run.map(model => {
         fn(sources : Array[@run_host.ClientInferComposedSources]) {
@@ -984,7 +976,7 @@ fn LocalCommandBusinessPreparation::open_file_work(
         100000,
         local_utc_now,
         decision_store=business.store,
-        drive_task~,
+        scheduled_model~,
         retain_model_sources~,
         model_results~,
       )

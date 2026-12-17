@@ -1147,6 +1147,8 @@ pub fn open_installed_model_source_free_compute(ClientInstalledManagedRun, Clien
 
 pub fn open_installed_model_whole_source_compute(ClientInstalledManagedRun, ClientInstalledManagedModelPlan, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @execution_query.CapturedInputSource) -> (@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedDAG, Array[@execution_relation.GeneratedSequence]) raise ClientInstalledCaptureHostIssue
 
+pub fn[Output] open_local_cooperative_task_scope(@physical_strategy_host.CapturedDAG, () -> Bool, async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise, () -> Output, () -> Bool, execute_immediate? : (Int32) -> Result[Unit, LocalValuesExecutionIssue]) -> LocalValuesTaskExecutionScope[Output]
+
 pub fn open_local_materializing_tasks(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], () -> Bool) -> LocalValuesTaskExecutionScope[() -> Bool]
 
 pub fn open_multi_captured_local_host(@run_publication_host.PreparedClientProgram, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?

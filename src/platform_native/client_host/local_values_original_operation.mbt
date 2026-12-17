@@ -425,16 +425,28 @@ pub fn NativeLocalHostConnection::open_original_values_work(
   requirements : @local.ClientLocalRequirements,
   managed~ : @local.ClientInstalledManagedRun? = None,
   decision_store~ : @publication_store.Store? = None,
-  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
-    Unit,
-    @local.LocalValuesExecutionIssue,
-  ])? = None,
+  scheduled_model~ : @local.LocalScheduledModelDriver? = None,
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? {
-  requirements.finalization_round_limit(prepared).map(rounds => {
+  requirements
+  .finalization_round_limit(prepared)
+  .map(rounds => {
     self.open_original_values_work_with_rounds(
-      operation, principal, connection, request, prepared, compiled, definition,
-      installed_contracts, values_body, fragment_body, ordered_body, rounds,
-      requirements=Some(requirements), managed~, decision_store~, drive_task~,
+      operation,
+      principal,
+      connection,
+      request,
+      prepared,
+      compiled,
+      definition,
+      installed_contracts,
+      values_body,
+      fragment_body,
+      ordered_body,
+      rounds,
+      requirements=Some(requirements),
+      managed~,
+      decision_store~,
+      scheduled_model~,
     )
   })
 }
@@ -457,10 +469,7 @@ fn NativeLocalHostConnection::open_original_values_work_with_rounds(
   requirements~ : @local.ClientLocalRequirements? = None,
   managed~ : @local.ClientInstalledManagedRun? = None,
   decision_store~ : @publication_store.Store? = None,
-  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
-    Unit,
-    @local.LocalValuesExecutionIssue,
-  ])? = None,
+  scheduled_model~ : @local.LocalScheduledModelDriver? = None,
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] {
   let receiver = operation.receiver
   guard receiver.domain is StoreBusinessDomain(execution) else {
@@ -527,7 +536,7 @@ fn NativeLocalHostConnection::open_original_values_work_with_rounds(
     requirements~,
     managed~,
     decision_store~,
-    drive_task~,
+    scheduled_model~,
   )
   match result {
     Ok(work) => Ok(work)

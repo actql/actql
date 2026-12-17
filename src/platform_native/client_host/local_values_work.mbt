@@ -135,10 +135,7 @@ fn open_native_client_local_values_work(
   requirements~ : @local.ClientLocalRequirements? = None,
   managed~ : @local.ClientInstalledManagedRun? = None,
   decision_store~ : @publication_store.Store? = None,
-  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
-    Unit,
-    @local.LocalValuesExecutionIssue,
-  ])? = None,
+  scheduled_model~ : @local.LocalScheduledModelDriver? = None,
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] {
   if !current() {
     return Err(
@@ -147,7 +144,7 @@ fn open_native_client_local_values_work(
       ),
     )
   }
-  let model = match (drive_task, managed, original_access, requirements) {
+  let model = match (scheduled_model, managed, original_access, requirements) {
     (Some(_), Some(owner), Some(_), Some(requirements)) =>
       requirements.matches(
         prepared, installed_contracts, values_body, fragment_body, ordered_body,
@@ -157,7 +154,7 @@ fn open_native_client_local_values_work(
       !compilation.infers.is_empty()
     _ => false
   }
-  if (drive_task is Some(_) && !model) ||
+  if (scheduled_model is Some(_) && !model) ||
     (!model && !native_client_local_values_profile_supported(prepared)) ||
     finalization_quantum <= 0 ||
     max_finalization_rounds <= 0 {
@@ -308,7 +305,7 @@ fn open_native_client_local_values_work(
         )
         is Ok(_)
       },
-      drive_task~,
+      scheduled_model~,
       cleanup_ready=original_access.map(access => () => access.cleanup_entered()),
     ) {
     Ok(value) => value
