@@ -188,6 +188,17 @@ fn[T, C] require_live_channel_open(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  require_selected_live_channel_open(host, original, record)
+}
+
+///|
+// Call after selecting the original channel when an operation also has an
+// original frame or one-shot state to check before observing live backing.
+fn[T, C] require_selected_live_channel_open(
+  host : NativeHostBootstrap[T],
+  original : T,
+  record : NativeBackedLiveChannel[T, C],
+) -> Result[Unit, NativeBackedExecutionIssue] {
   if record.transport_stopped {
     return Err(Bootstrap(Closing))
   }
@@ -265,10 +276,6 @@ pub fn[T, C] bind_backed_live_channel_child(
   record : NativeBackedLiveChannel[T, C],
   child_pid : Int32,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  match original_live_channel(host, original, record) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
   match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -297,10 +304,6 @@ pub fn[T, C] prepare_backed_original_channel_ledger(
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[@resources.ImportedChildLedger, NativeBackedOriginalReadIssue] {
-  match original_live_channel(host, original, record) {
-    Err(issue) => return Err(Domain(issue))
-    Ok(_) => ()
-  }
   match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
@@ -354,7 +357,7 @@ pub fn[T, C] bind_backed_live_channel_vm(
   if record.binding_attempted {
     return Err(Bootstrap(AlreadyConsumed))
   }
-  match require_live_channel_open(host, original, record) {
+  match require_selected_live_channel_open(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -381,10 +384,6 @@ pub fn[T, C] admit_backed_live_channel(
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  match original_live_channel(host, original, record) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
   match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -434,10 +433,6 @@ pub fn[T, C] backed_live_channel_state(
   original : T,
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[@resources.BackedExecutionLiveState, NativeBackedExecutionIssue] {
-  match original_live_channel(host, original, record) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
   match require_live_channel_open(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

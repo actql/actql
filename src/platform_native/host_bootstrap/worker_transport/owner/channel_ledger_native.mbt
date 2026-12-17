@@ -43,7 +43,7 @@ fn[T, C] require_original_channel_ledger_current(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match require_live_channel_open(host, original, record) {
+  match require_selected_live_channel_open(host, original, record) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
