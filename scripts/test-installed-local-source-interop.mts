@@ -41,12 +41,14 @@ import {open} from '@actql/node';
 const [root, action, input, reference, submission, names] = process.argv.slice(1);
 const client = await open({stateDir: root, durability: 'durable'});
 try {
-  if (action === 'submit' || action === 'refuse') {
+  if (action === 'submit' || action === 'refuse' || action === 'fail-acquisition') {
     const submissionRef = client.newSubmission();
     await writeFile(submission, JSON.stringify(submissionRef));
     const source = await readFile(input, 'utf8');
     if (action === 'refuse') {
       await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), {code: 'SubmissionPreparationFailed'});
+    } else if (action === 'fail-acquisition') {
+      await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), {code: 'SubmissionUnknown'});
     } else {
       const execution = await client.startSource(source, {format: 'json', submissionRef});
       await writeFile(reference, JSON.stringify(execution.ref));
@@ -69,6 +71,13 @@ try {
       assert.equal(observed.kind, 'ready');
       assert.deepEqual(observed.admission.ref, JSON.parse(await readFile(reference, 'utf8')));
     }
+  } else if (action === 'failed-run-status') {
+    const observed = await client.lookupSubmission(JSON.parse(await readFile(submission, 'utf8')));
+    assert.equal(observed.kind, 'ready');
+    const execution = await client.attach(observed.admission.ref);
+    assert.deepEqual(execution.ref, observed.admission.ref);
+    assert.equal((await execution.status()).status, 'failed');
+    console.log(JSON.stringify(observed.admission.ref));
   } else {
     const ref = JSON.parse(await readFile(reference, 'utf8'));
     const execution = await client.attach(ref);
@@ -277,6 +286,45 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
   } finally { database.close(); }
 }
 
+async function checkFailedAcquisition(producer: 'sdk' | 'cli') {
+  const {root, sourceDirectory, names, program, runtime, journal, selected} = await fixture(`${producer}-failed-acquisition`);
+  const [first, unavailable] = Object.keys(selected.databaseRows).map(path => join(root, path));
+  assert(first && unavailable);
+  const submission = join(sourceDirectory, 'submission.json');
+  const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
+  const cliCall = (label: string, args: string[], status?: number) =>
+    child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json', ...args], root, env, label, status);
+  const sdkCall = (action: string) => child(['--input-type=module', '-e', sdkOperation, root, action, program,
+    '', submission, JSON.stringify(names)], consumer, env, `sdk-${action}`);
+  cliCall('adopt-before-acquisition-failure', ['adopt', '--json']);
+  await rename(unavailable, unavailable + '.withheld');
+  let submitPid: number;
+  if (producer === 'sdk') {
+    submitPid = sdkCall('fail-acquisition').pid;
+  } else {
+    const original = cliCall('cli-new-failed-source-submission', ['new-submission', '--request-id', 'failed-acquisition']);
+    await writeFile(submission, original.stdout);
+    const result = cliCall('cli-fail-acquisition', ['run', '--format', 'aql-json', '--json', '--program-file', basename(program),
+      '--submission-ref-file', basename(submission), '--operation-attempt-id', 'failed-acquisition'], 1);
+    assert.match(result.stderr, /LocalSourceWorkUnavailable:acquisition/u);
+    submitPid = result.pid;
+  }
+  await rename(first, first + '.withheld');
+  const observed = sdkCall('failed-run-status');
+  assert.notEqual(observed.pid, submitPid);
+  const ref: RunReference = JSON.parse(observed.stdout);
+  assert.match(ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const records = database.prepare('SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = ?');
+    assert.equal(records.all('public_index').length, 0);
+    assert.equal(records.all('committed_result').length, 0);
+    const runs = records.all('client_runs');
+    assert.equal(runs.length, 1);
+    assert.equal(JSON.parse(String(runs[0].wire)).physical_start_claimed, true);
+  } finally { database.close(); }
+}
+
 try {
   const native = await cross('cli');
   const sdk = await cross('sdk');
@@ -289,6 +337,7 @@ try {
   for (const producer of ['cli', 'sdk'] as const) {
     await checkRepeatedAcquisitions(producer, 2);
     await checkRepeatedAcquisitions(producer, 1);
+    await checkFailedAcquisition(producer);
   }
   const comparison = {sourceSha, native, sdk, sourceAttemptLimit: {cli: true, sdk: true}};
   report.push(comparison);

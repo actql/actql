@@ -136,6 +136,17 @@ fn InstalledLocalSubmission::close_work(
       require_installed_local_submission(
         operation.retry_scope_cleanup().map_err(issue => StoreOperation(issue)),
       )
+      if self.source_work is Some(_) && operation.source_execution_retired() {
+        if self.managed is Some(managed) {
+          require_installed_local_submission(
+            @client.retire_installed_managed_run(managed).map_err(issue => {
+              Managed(issue)
+            }),
+          )
+          self.managed = None
+        }
+        self.source_work = None
+      }
     }
     if !self.entered &&
       (

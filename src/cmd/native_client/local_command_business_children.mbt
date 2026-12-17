@@ -548,6 +548,11 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       Ok(_) => business.active = false
     }
   }
+  if business.resident_work is Some(_) &&
+    business.operation is Some(operation) &&
+    operation.source_execution_retired() {
+    business.resident_work = None
+  }
   if business.values_work is Some(_) ||
     business.values_failure is Some(_) ||
     business.file_work is Some(_) ||
@@ -617,6 +622,15 @@ fn LocalCommandPreparationOriginal::close_business_request_children(
   self : Self,
   business : LocalCommandBusinessOriginal,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
+  if business.request_run is Some(_) &&
+    business.operation is Some(operation) &&
+    operation.source_execution_retired() {
+    guard business.request_body is None && business.request_parent is None else {
+      return Err(CommandBusinessChildren)
+    }
+    business.request_retiring = true
+    return Ok(())
+  }
   if business.request_parent is Some(_) ||
     business.request_run is Some(_) ||
     business.request_body is Some(_) {
