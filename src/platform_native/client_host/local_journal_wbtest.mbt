@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn local_journal_test_library() -> @sqlite.Library {
   @sqlite.load_library(
     @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
@@ -32,6 +33,7 @@ fn local_journal_test_session(
 }
 
 ///|
+#cfg(target="native")
 fn local_journal_test_first_adoption(
   session : NativeLocalAdoptionSession,
 ) -> (NativeLocalJournalFileOriginal, @host.ClientLocalJournalFirstAdoption) {
