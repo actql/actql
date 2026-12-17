@@ -252,16 +252,17 @@ test('Resident preparation timings preserve the exact original six producer call
     const values: readonly object[] = Function('timedResidentPreparation', 'prepareNativeResidentHttpLibrary',
       'prepareNativeResidentSite', 'execFileSync', 'prepareNativeRuntimeBundle',
       'prepareNativeRuntimeBundleLibraries', 'moon', 'repository', 'root', 'join', 'retainedConsumerMode',
-      'nativeResidentPortableCoreBuildArgs', 'process',
+      'nativeResidentPortableCoreBuildArgs', 'prepareNativeResidentPortableCore', 'process',
       source.slice(begin, end) + '\nreturn [httpLibrary, executable, bundleTool, bundleLibraries];')(
       timedResidentPreparation, record('http'), record('resident'), record('command'), record('bundle'), record('components'),
       '/selected/moon', '/original/source', '/owned/case', join, retainedConsumerMode,
-      nativeResidentPortableCoreBuildArgs, {execPath: process.execPath, env: {}});
+      nativeResidentPortableCoreBuildArgs, (_repository: string, {prepare}: {prepare: () => unknown}) => prepare(),
+      {execPath: process.execPath, env: {}});
     assert.deepEqual(calls, [
       {name: 'http', args: []},
       {name: 'resident', args: ['/original/source', '/owned/case/resident-producer']},
       {name: 'command', args: ['/selected/moon', nativeResidentPortableCoreBuildArgs,
-        {cwd: '/original/source', stdio: 'inherit'}]},
+        {cwd: '/original/source', encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']}]},
       {name: 'command', args: [process.execPath, ['scripts/build-runtime-packages.mjs',
         'coordinator-core', 'run-host-core', ...(retainedConsumerMode ? ['transfer-core'] : [])],
         {cwd: '/original/source', stdio: 'inherit'}]},

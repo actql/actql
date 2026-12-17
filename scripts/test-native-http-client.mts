@@ -1435,9 +1435,9 @@ verification: try {
   }
   const portableCorePath = prepareNativeResidentPortableCore(fileURLToPath(new URL('../', import.meta.url)), {
     prepare: () => execFileSync(moon, [
-      'build', '--target', 'js', '--release', 'src/connectors_builtin_node',
+      'build', '--target', 'js', '--release', 'src/connectors_builtin_node', '--output-json',
       ...(focus?.startsWith('resident-review-') ? ['--jobs', '2'] : []),
-    ], {cwd: new URL('../', import.meta.url), stdio: 'inherit'}),
+    ], {cwd: new URL('../', import.meta.url), encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']}),
     preparation: focus?.startsWith('resident-review-') ? null : process.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION
   });
   const moonModule = await import(pathToFileURL(portableCorePath).href);

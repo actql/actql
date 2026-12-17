@@ -36,6 +36,9 @@ function portablePreparationFixture(t: TestContext) {
   const put = (path: string, bytes: string | Uint8Array) => {mkdirSync(join(root, path, '..'), {recursive: true}); writeFileSync(join(root, path), bytes);};
   put('.gitignore', '_build/\nnode_modules/\n.tools/\npackages/*/dist/\n');
   put('src/original.mbt', 'original checked source');
+  put('adapters/host-node/ordinary-node-resource-runtime.cjs', 'module.exports = {};');
+  put('scripts/original.cjs', 'module.exports = {};');
+  put('spec/original.json', '{}');
   put('packages/fixture/package.json', '{"name":"@actql/fixture"}');
   mkdirSync(join(root, 'node_modules/@actql'), {recursive: true});
   symlinkSync(join(root, 'packages/fixture'), join(root, 'node_modules/@actql/fixture'), 'dir');
@@ -51,18 +54,23 @@ function portablePreparationFixture(t: TestContext) {
   const names = ['coordinator-core', 'run-host-core', 'transfer-core'] as const;
   const inputs = runtimePackageInputs(root);
   const sources = ['connectors_builtin_node', 'platform_node/sqlite_scope', ...new Set(names.flatMap(name => inputs[name].sources))];
+  const moduleBuild = '_build/js/release/build/actql/actql';
+  const coreArtifact = join(root, moduleBuild, 'connectors_builtin_node/connectors_builtin_node.js');
+  const coreOutput = JSON.stringify({$message_type: 'artifact', package: 'actql/actql/connectors_builtin_node',
+    target_backend: 'js', path: coreArtifact}) + '\n';
   const artifacts = [...names.flatMap(name => inputs[name].files),
-    ...sources.map(path => '_build/js/release/build/' + path + '/' + path.split('/').at(-1) + '.js')];
+    ...sources.map(path => join(moduleBuild, path, path.split('/').at(-1) + '.js'))];
   const calls: CommandReceipt[] = [];
   const execute = (command: string, args: readonly string[], options: CommandOptions) => {
     calls.push({command, args, options});
     for (const path of artifacts) put(path, 'original generated software ' + path);
+    return command === join(env.MOON_HOME, 'bin/moon') ? coreOutput : '';
   };
   mkdirSync(join(root, '_build'), {recursive: true});
   const receipt = join(root, '_build/portable.json');
   const prepare = (options = {}) => prepareNativeResidentPortableRuntime(root, receipt, {env, execute, ...options});
   const verify = () => verifyNativeResidentPortablePreparation(root, receipt, {env});
-  return {root, env, receipt, artifacts, calls, put, prepare, verify, names};
+  return {root, env, receipt, artifacts, calls, put, prepare, verify, names, coreArtifact, coreOutput};
 }
 
 test('Native portable preparation builds once and verifies original software before each consumer', t => {
@@ -70,14 +78,16 @@ test('Native portable preparation builds once and verifies original software bef
   f.prepare(); f.verify(); f.prepare(); f.verify();
   assert.deepEqual(f.calls.map(({command, args}) => ({command, args})), [
     {command: join(f.env.MOON_HOME, 'bin/moon'), args: ['build', '--target', 'js', '--release',
-      'src/connectors_builtin_node', 'src/platform_node/sqlite_scope']},
+      'src/connectors_builtin_node', 'src/platform_node/sqlite_scope', '--output-json']},
     {command: process.execPath, args: ['scripts/build-runtime-packages.mjs', ...f.names]},
   ]);
   for (const call of f.calls) {
     assert.equal(call.options!.cwd, f.root);
     assert.equal(call.options!.env, f.env);
-    assert.equal(call.options!.stdio, 'inherit');
   }
+  assert.deepEqual(f.calls[0].options!.stdio, ['ignore', 'pipe', 'inherit']);
+  assert.equal(f.calls[0].options!.encoding, 'utf8');
+  assert.equal(f.calls[1].options!.stdio, 'inherit');
   const original = readFileSync(f.receipt);
   f.verify();
   assert(readFileSync(f.receipt).equals(original));
@@ -144,7 +154,7 @@ test('Native portable preparation consumer verifies originals before imports wit
   const begin = source.indexOf('  const httpLibrary = '), end = source.indexOf('  const moonModule = ', begin);
   assert(begin >= 0 && end > begin);
   const calls: string[] = [];
-  const invoke = () => runInNewContext(source.slice(begin, end), {
+  const invoke = () => runInNewContext(source.slice(begin, end) + '\nportableCorePath;', {
     process: {env: {ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION: f.receipt}, execPath: process.execPath},
     repository: f.root, root: '/owned/case', join, moon: join(f.env.MOON_HOME, 'bin/moon'), retainedConsumerMode: false,
     timedResidentPreparation: (_phase: string, operation: () => unknown) => operation(),
@@ -152,12 +162,13 @@ test('Native portable preparation consumer verifies originals before imports wit
     prepareNativeResidentSite: () => calls.push('resident'),
     prepareNativeRuntimeBundle: () => calls.push('bundle'),
     prepareNativeRuntimeBundleLibraries: () => calls.push('components'),
-    verifyNativeResidentPortablePreparation: (root: string, path: string) => {
-      calls.push('verify'); verifyNativeResidentPortablePreparation(root, path, {env: f.env});
+    prepareNativeResidentPortableCore: (root: string, {preparation}: {preparation: string}) => {
+      calls.push('verify');
+      return portablePreparation.prepareNativeResidentPortableCore(root, {env: f.env, preparation});
     },
     execFileSync: () => {throw new Error('Unexpected duplicate portable build');},
   });
-  invoke();
+  assert.equal(invoke(), f.coreArtifact);
   assert.deepEqual(calls, ['http', 'resident', 'verify', 'bundle', 'components']);
   assert.equal(f.calls.length, 2);
   calls.length = 0;
@@ -186,8 +197,9 @@ test('Native Effect portable preparation verifies transfer before any runtime im
     prepareNativeResidentSite: () => calls.push('resident'),
     prepareNativeRuntimeBundle: () => calls.push('bundle'),
     prepareNativeRuntimeBundleLibraries: () => calls.push('components'),
-    verifyNativeResidentPortablePreparation: (root: string, path: string) => {
-      calls.push('verify'); verifyNativeResidentPortablePreparation(root, path, {env: f.env});
+    prepareNativeResidentPortableCore: (root: string, {preparation}: {preparation: string}) => {
+      calls.push('verify');
+      return portablePreparation.prepareNativeResidentPortableCore(root, {env: f.env, preparation});
     },
     execFileSync: () => {throw new Error('Unexpected duplicate Effect portable build');},
   });
@@ -851,11 +863,26 @@ test('shared Native portable module verifies the original prepared software and 
   const f=portablePreparationFixture(t);f.prepare();const calls: string[] = [];
   assert.equal(typeof portablePreparation.prepareNativeResidentPortableCore,'function');
   const module=()=>portablePreparation.prepareNativeResidentPortableCore(f.root,{env:f.env,preparation:f.receipt,
-    prepare:()=>calls.push('duplicate producer')});
-  assert.equal(module(),join(f.root,'_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'));
+    prepare:()=>{calls.push('duplicate producer');return '';}});
+  assert.equal(module(),f.coreArtifact);
   assert.deepEqual(calls,[]);
   f.put(f.artifacts[0],'changed original software');assert.throws(module);assert.deepEqual(calls,[]);
   const original=new Error('original standalone producer failure');
   assert.throws(()=>portablePreparation.prepareNativeResidentPortableCore(f.root,{env:f.env,preparation:null,
     prepare:()=>{throw original;}}),error=>error===original);
+});
+
+test('Native portable core uses the emitted workspace artifact for standalone preparation', t => {
+  const f = portablePreparationFixture(t);
+  f.prepare();
+  const flatPath = '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+  f.put(flatPath, 'unselected output');
+  let builds = 0;
+  const prepare = (output: string) => portablePreparation.prepareNativeResidentPortableCore(f.root, {
+    preparation: null, prepare: () => {builds++; return output;},
+  });
+  assert.equal(prepare(f.coreOutput), f.coreArtifact);
+  assert.equal(builds, 1);
+  assert.throws(() => prepare(''), /Missing MoonBit JS artifact/u);
+  assert.equal(builds, 2);
 });

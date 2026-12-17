@@ -5,7 +5,7 @@
 // read from a synced evidence file, never from transport logs.
 import assert from 'node:assert/strict';
 import {prepareNativeResidentHttpLibrary, prepareNativeResidentSite, prepareNativeRuntimeBundle, prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
-import {nativeResidentPortableCoreBuildArgs, verifyNativeResidentPortablePreparation} from './native-resident-portable-preparation.mjs';
+import {nativeResidentPortableCoreBuildArgs, prepareNativeResidentPortableCore} from './native-resident-portable-preparation.mjs';
 import {retainResidentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
 import {crashResidentReconciliationObserver, stopConcurrentResidentControls, timedResidentPreparation} from './fixtures/native-resident-lifecycle.mjs';
 import {isResidentDiagnosticPhase, runResidentPhaseWatchdog} from './fixtures/native-resident-watchdog.mjs';
@@ -207,23 +207,25 @@ try {
   const httpLibrary = timedResidentPreparation('http-component', () => prepareNativeResidentHttpLibrary());
   const executable = timedResidentPreparation('resident-command', () => prepareNativeResidentSite(repository,
     join(root, 'resident-producer')));
-  if (process.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION !== undefined) {
-    timedResidentPreparation('portable-runtime-verification', () =>
-      verifyNativeResidentPortablePreparation(repository, process.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION!));
-  } else {
-  timedResidentPreparation('portable-core-build', () => execFileSync(moon, nativeResidentPortableCoreBuildArgs,
+  const portablePreparation = process.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION;
+  const portableCorePath = timedResidentPreparation(
+    portablePreparation === undefined ? 'portable-core-build' : 'portable-runtime-verification',
+    () => prepareNativeResidentPortableCore(repository, {
+      preparation: portablePreparation,
+      prepare: () => execFileSync(moon, nativeResidentPortableCoreBuildArgs,
+        {cwd: repository, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']}),
+    }),
+  );
+  if (portablePreparation === undefined) {
+    timedResidentPreparation('portable-owner-build', () => execFileSync(process.execPath, ['scripts/build-runtime-packages.mjs',
+      'coordinator-core', 'run-host-core', ...(retainedConsumerMode ? ['transfer-core'] : [])],
     {cwd: repository, stdio: 'inherit'}));
-  timedResidentPreparation('portable-owner-build', () => execFileSync(process.execPath, ['scripts/build-runtime-packages.mjs',
-    'coordinator-core', 'run-host-core', ...(retainedConsumerMode ? ['transfer-core'] : [])],
-  {cwd: repository, stdio: 'inherit'}));
   }
   const bundleTool = timedResidentPreparation('bundle-command', () => prepareNativeRuntimeBundle(repository,
     join(root, 'runtime-bundle-producer')));
   const bundleLibraries = timedResidentPreparation('bundle-components', () => prepareNativeRuntimeBundleLibraries(repository,
     join(root, 'runtime-bundle-components')));
-  const moonModule = await import(pathToFileURL(join(repository,
-    '_build/js/release/build/connectors_builtin_node/' +
-    'connectors_builtin_node.js')).href);
+  const moonModule = await import(pathToFileURL(portableCorePath).href);
   const coordinatorModule = process.env.ACTQL_TEST_COORDINATOR_CORE_MODULE ??
     join(repository, 'packages/coordinator-core/index.mjs');
   const coordinator = await import(pathToFileURL(coordinatorModule).href) as Coordinator;

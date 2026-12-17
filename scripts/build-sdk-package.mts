@@ -11,15 +11,19 @@ export const sdkRuntimePackage = {
 };
 
 export function linkedSdkSource(output: string): string {
+  return linkedMoonJsSource(output, sourcePackage);
+}
+
+export function linkedMoonJsSource(output: string, owner: string): string {
   for (const line of output.trim().split('\n')) {
     if (!line) continue;
     const artifact = JSON.parse(line) as {
       $message_type?: string; package?: string; target_backend?: string; path?: string;
     };
-    if (artifact.$message_type === 'artifact' && artifact.package === `actql/actql/${sourcePackage}` &&
+    if (artifact.$message_type === 'artifact' && artifact.package === `actql/actql/${owner}` &&
         artifact.target_backend === 'js' && artifact.path) return artifact.path;
   }
-  throw new Error('MissingClientSdkLinkArtifact');
+  throw new Error(owner === sourcePackage ? 'MissingClientSdkLinkArtifact' : `Missing MoonBit JS artifact for ${owner}`);
 }
 
 export function stageCoreJsFixtures(root: string, linked: string) {

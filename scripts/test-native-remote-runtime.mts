@@ -480,8 +480,8 @@ try {
     nativeToolMarker));
   const portableCorePath = timedRemotePhase('portable-core', () => prepareNativeResidentPortableCore(repositoryRoot, {
     prepare: () => execFileSync(portableMoon, [
-      'build', '--target', 'js', '--release', 'src/connectors_builtin_node',
-    ], {cwd: repositoryRoot, stdio: 'inherit'})
+      'build', '--target', 'js', '--release', 'src/connectors_builtin_node', '--output-json',
+    ], {cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']})
   }));
   const moonModule = await import(pathToFileURL(portableCorePath).href);
   const control = runtimeCore(moonModule).remoteBundleControl;

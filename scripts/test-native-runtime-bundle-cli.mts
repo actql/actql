@@ -50,8 +50,8 @@ let passed = false;
 try {
   const portableCorePath = prepareNativeResidentPortableCore(repositoryRoot, {
     prepare: () => execFileSync(moon, [
-      'build', '--target', 'js', '--release', 'src/connectors_builtin_node',
-    ], {cwd: repositoryRoot, stdio: 'inherit'})
+      'build', '--target', 'js', '--release', 'src/connectors_builtin_node', '--output-json',
+    ], {cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']})
   });
   const executable = prepareNativeRuntimeBundle(repositoryRoot,
     join(root, 'runtime-bundle-producer'));

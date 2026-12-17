@@ -3,13 +3,14 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync} from 'node:fs';
-import {join, resolve} from 'node:path';
+import {dirname, join, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {originalDescriptor, verifyOriginal} from './native-preparation-originals.mjs';
 import {runtimePackageInputs} from './runtime-package-inputs.mjs';
 import {installationFiles} from './moonbit-installation.mjs';
 import {verifyWorkspacePackageLinks} from './verify-local-source-runtime.mjs';
 import {excludeGitlinks} from './gitlink-paths.mjs';
+import {linkedMoonJsSource, stageCoreJsFixtures} from './build-sdk-package.mjs';
 
 import type {SpawnSyncOptions} from 'node:child_process';
 
@@ -17,7 +18,7 @@ type FileIdentity = ReturnType<typeof originalDescriptor>;
 type PortableFile = Omit<FileIdentity, 'sha256'> & {selectedPath: string; sha256?: string};
 type PortableSelection = ReturnType<typeof selection>;
 type PortableReceipt = {
-  identity: ReturnType<typeof identity>; inputs: PortableFile[]; artifacts: PortableFile[];
+  identity: ReturnType<typeof identity>; coreArtifact: string; inputs: PortableFile[]; artifacts: PortableFile[];
 };
 type PortableOptions = {
   env?: NodeJS.ProcessEnv; jobs?: number;
@@ -26,9 +27,10 @@ type PortableOptions = {
 
 // Effect computation uses the retained transfer owner on both Native platforms.
 const names = ['coordinator-core', 'run-host-core', 'transfer-core'] as const;
-const coreSources = ['connectors_builtin_node', 'platform_node/sqlite_scope'] as const;
+const coreOwner = 'connectors_builtin_node';
+const coreSources = [coreOwner, 'platform_node/sqlite_scope'] as const;
 export const nativeResidentPortableCoreBuildArgs = ['build', '--target', 'js', '--release',
-  ...coreSources.map(source => `src/${source}`)] as const;
+  ...coreSources.map(source => `src/${source}`), '--output-json'] as const;
 const ownerArgs = ['scripts/build-runtime-packages.mjs', ...names];
 
 function files(directory: string, excluded: ReadonlySet<string> = new Set()): string[] {
@@ -65,14 +67,34 @@ function selection(repository: string, env: NodeJS.ProcessEnv, jobs?: number) {
     ...files(join(repository, 'node_modules'), new Set(['@actql', '.cache']))];
   const packages = runtimePackageInputs(repository);
   const sources = [...coreSources, ...new Set(names.flatMap(name => packages[name].sources))];
-  const artifacts = [...names.flatMap(name => packages[name].files).map(path => join(repository, path)),
-    ...sources.map(path => join(repository, '_build/js/release/build', path, path.split('/').at(-1) + '.js'))];
+  const packageArtifacts = names.flatMap(name => packages[name].files).map(path => join(repository, path));
   return {repository, source, moonHome, nodeVersion: process.version,
     environment: Object.fromEntries(Object.entries(env).filter(([key]) =>
       /^MOON_/u.test(key) || ['NODE_OPTIONS', 'NODE_PATH', 'CC', 'CXX'].includes(key)).sort()),
     commands: [[join(moonHome, 'bin/moon'), [...nativeResidentPortableCoreBuildArgs, ...buildJobs]],
-      [process.execPath, [ownerArgs[0], ...ownerJobs, ...ownerArgs.slice(1)]]] as [string, string[]][],
-    inputs: [...new Set(inputs)].sort(), artifacts: [...new Set(artifacts)].sort()};
+      [process.execPath, [ownerArgs[0], ...ownerJobs, ...ownerArgs.slice(1)]]] as const,
+    inputs: [...new Set(inputs)].sort(), packageArtifacts, sources};
+}
+
+function originalCoreArtifact(repository: string, path: string) {
+  const artifact = resolve(repository, path);
+  assert(artifact.startsWith(join(repository, '_build/js/release/build') + sep) &&
+    artifact.endsWith(sep + join(coreOwner, coreOwner + '.js')) &&
+    realpathSync(artifact) === artifact, 'Portable core artifact must belong to the selected checkout and package');
+  return artifact;
+}
+
+function stagePortableCore(repository: string, output: string) {
+  const artifact = originalCoreArtifact(repository, linkedMoonJsSource(output, coreOwner));
+  stageCoreJsFixtures(repository, artifact);
+  return artifact;
+}
+
+function artifacts(selected: PortableSelection, coreArtifact: string) {
+  // All selected generated modules belong to the same MoonBit module.
+  const moduleBuild = dirname(dirname(coreArtifact));
+  return [...new Set([...selected.packageArtifacts, ...selected.sources.map(path =>
+    path === coreOwner ? coreArtifact : join(moduleBuild, path, path.split('/').at(-1) + '.js'))])].sort();
 }
 function describe(paths: readonly string[]): PortableFile[] {
   return paths.map(path => {
@@ -90,7 +112,7 @@ function verify(paths: readonly string[], records: readonly PortableFile[]) {
   }
 }
 function identity(selected: PortableSelection) {
-  const {inputs, artifacts, ...value} = selected;
+  const {inputs, packageArtifacts, sources, ...value} = selected;
   return value;
 }
 
@@ -98,14 +120,20 @@ function verifySelectedPreparation(selected: PortableSelection, receiptPath: str
   const receipt = JSON.parse(readFileSync(receiptPath, 'utf8')) as PortableReceipt;
   assert.deepEqual(receipt.identity, identity(selected), 'Foreign portable preparation');
   verify(selected.inputs, receipt.inputs);
-  verify(selected.artifacts, receipt.artifacts);
+  const coreArtifact = originalCoreArtifact(selected.repository, receipt.coreArtifact);
+  verify(artifacts(selected, coreArtifact), receipt.artifacts);
+  return coreArtifact;
+}
+
+function verifiedPortableCore(repository: string, receiptPath: string, env: NodeJS.ProcessEnv) {
+  const mode = env.ACTQL_TEST_NATIVE_PORTABLE_PREPARATION_JOBS;
+  assert(mode === undefined || mode === '1', 'Invalid portable preparation construction mode');
+  return verifySelectedPreparation(selection(repository, env, mode === undefined ? undefined : 1), receiptPath);
 }
 
 export function verifyNativeResidentPortablePreparation(repository: string, receiptPath: string,
   {env = process.env}: Pick<PortableOptions, 'env'> = {}) {
-  const mode = env.ACTQL_TEST_NATIVE_PORTABLE_PREPARATION_JOBS;
-  assert(mode === undefined || mode === '1', 'Invalid portable preparation construction mode');
-  verifySelectedPreparation(selection(repository, env, mode === undefined ? undefined : 1), receiptPath);
+  verifiedPortableCore(repository, receiptPath, env);
 }
 
 // Reuse the original immutable same-job module before importing its URL. A
@@ -113,16 +141,14 @@ export function verifyNativeResidentPortablePreparation(repository: string, rece
 export function prepareNativeResidentPortableCore(repository: string, {
   env = process.env, preparation = env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION,
   prepare,
-}: {env?: NodeJS.ProcessEnv; preparation?: string | null; prepare?: () => unknown} = {}) {
+}: {env?: NodeJS.ProcessEnv; preparation?: string | null; prepare?: () => string} = {}) {
   repository = realpathSync(repository);
   if (preparation !== undefined && preparation !== null) {
     assert(typeof preparation === 'string' && preparation.length > 0);
-    verifyNativeResidentPortablePreparation(repository, preparation, {env});
-  } else {
-    assert.equal(typeof prepare, 'function');
-    prepare!();
+    return verifiedPortableCore(repository, preparation, env);
   }
-  return join(repository, '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+  assert(typeof prepare === 'function');
+  return stagePortableCore(repository, prepare());
 }
 
 export function prepareNativeResidentPortableRuntime(repository: string, receiptPath: string,
@@ -133,15 +159,17 @@ export function prepareNativeResidentPortableRuntime(repository: string, receipt
     return;
   }
   const inputs = describe(selected.inputs);
-  for (const [command, args] of selected.commands) {
-    execute(command, args, {cwd: selected.repository, env, stdio: 'inherit'});
-  }
+  const [[coreCommand, coreArgs], [ownerCommand, ownerBuildArgs]] = selected.commands;
+  const output = execute(coreCommand, coreArgs, {cwd: selected.repository, env,
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']});
+  assert(typeof output === 'string');
+  const coreArtifact = stagePortableCore(selected.repository, output);
+  execute(ownerCommand, ownerBuildArgs, {cwd: selected.repository, env, stdio: 'inherit'});
   const after = selection(repository, env, jobs);
   assert.deepEqual(after, selected, 'Portable build inputs changed during preparation');
   verify(selected.inputs, inputs);
-  writeFileSync(receiptPath, JSON.stringify({identity: identity(selected), inputs,
-    artifacts: describe(selected.artifacts)}) + '\n', {flag: 'wx', mode: 0o600});
-  verifySelectedPreparation(selection(repository, env, jobs), receiptPath);
+  writeFileSync(receiptPath, JSON.stringify({identity: identity(selected), coreArtifact, inputs,
+    artifacts: describe(artifacts(selected, coreArtifact))}) + '\n', {flag: 'wx', mode: 0o600});
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
