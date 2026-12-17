@@ -38,6 +38,7 @@ import {
   "actql/actql/physical_resources" @initial_resources,
   "actql/actql/platform_native/sqlite" @local_sqlite,
   "actql/actql/platform_native/filesystem" @local_filesystem,
+  "actql/actql/platform_native/filesystem/effective_account",
   "actql/actql/platform_native/result_access" @local_result,
   "actql/actql/platform_native/publication_store" @local_store,
   "actql/actql/platform_native/run_publication" @local_publication,

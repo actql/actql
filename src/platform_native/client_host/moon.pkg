@@ -81,6 +81,7 @@ import {
 
 #cfg(target="native")
 import {
+  "actql/actql/platform_native/filesystem/effective_account",
   "moonbitlang/core/async",
 } for "wbtest"
 

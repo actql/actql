@@ -1491,7 +1491,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         resident_source~,
         additional_resident_sources~,
         retained_sdk_read~,
-        read_effective_account=@local_filesystem.read_native_effective_account,
+        read_effective_account=@effective_account.read_native_effective_account,
         retained_product=self.retained_product,
         initialization~,
       )
