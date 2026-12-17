@@ -33,10 +33,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
   max_rounds : Int32,
   current_time : () -> String,
   decision_store~ : @publication_store.Store? = None,
-  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
-    Unit,
-    @local.LocalValuesExecutionIssue,
-  ])? = None,
+  scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   retain_model_sources~ : ((Array[@host.ClientInferComposedSources]) -> Bool)? = None,
   model_results~ : NativeWholeModelResults? = None,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] {
@@ -111,7 +108,8 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
   let request = access.base.request
   // The callback drives only an admitted Model. The retained File Plan's
   // exact compilation, not the presence of a callback, authorizes this route.
-  let model_graphs = match (drive_task, retain_model_sources, model_results) {
+  let model_graphs = match
+    (scheduled_model, retain_model_sources, model_results) {
     (None, None, None) if !@host.client_compiled_run_has_infers(compiled) =>
       None
     (Some(_), Some(_), Some(_)) => {
@@ -495,7 +493,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
           quantum,
           max_rounds,
           () => access.require_execution_current(start) is Ok(_),
-          drive_task~,
+          scheduled_model~,
           cleanup_ready~,
         )
       ManagedWholeRelationFiles(_, _) =>
@@ -507,7 +505,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
           quantum,
           max_rounds,
           () => access.require_execution_current(start) is Ok(_),
-          drive_task~,
+          scheduled_model~,
           on_first_compute_yield=if native_file_compute_observation_enabled() {
             Some(observe_whole_set_compute)
           } else {
