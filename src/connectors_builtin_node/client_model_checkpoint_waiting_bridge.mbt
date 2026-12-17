@@ -118,7 +118,7 @@ pub fn client_commit_node_model_waiting_checkpoint(
     reader : @node_sqlite.SqliteRecordLoan,
     before : @publication_host.ClientJournalPhysicalRow,
   ) -> (
-    (String, String, String, String),
+    @publication_host.ClientCheckpointWaitingProjection,
     String?,
     @publication_host.ClientJournalPhysicalWritePlan,
   )? {
@@ -236,9 +236,7 @@ pub fn client_commit_node_model_waiting_checkpoint(
         }
         Some(
           (
-            @publication_host.client_model_waiting_checkpoint_projection(
-              waiting.next,
-            ),
+            @publication_host.client_checkpoint_waiting_projection(waiting.next),
             Some(replaces.store_binding),
             plan,
           ),
@@ -306,12 +304,12 @@ pub fn client_commit_node_model_waiting_checkpoint(
     outcome, "ClientModelWaitingCheckpointCommitUnknown",
   )
   let (projection, publication_binding, write) = committed.unwrap()
-  let (checkpoint_cid, checkpoint_id, run_id, state) = projection
+  let (checkpoint_cid, checkpoint_id, state) = projection
   (
     checkpoint_cid,
     checkpoint_id,
-    run_id,
-    state,
+    state.run_id,
+    state.wire,
     at => {
       if journal.read((rows, _) => {
           access.assert_current()

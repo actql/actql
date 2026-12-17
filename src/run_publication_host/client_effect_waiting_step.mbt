@@ -650,13 +650,8 @@ fn prepare_effect_ledger_entries(
 /// Project the original waiting view. The caller releases it after commit.
 pub fn ClientEffectWaitingStep::receipt(
   self : Self,
-) -> (String, String, @checkpoint.RunStateView) {
-  let artifact = self.record.artifact
-  (
-    artifact.checkpoint_cid,
-    artifact.checkpoint.checkpoint_id,
-    self.record.state,
-  )
+) -> ClientCheckpointWaitingProjection {
+  client_checkpoint_waiting_projection(self.record)
 }
 
 ///|

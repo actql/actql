@@ -646,6 +646,8 @@ pub fn client_checkpoint_resume_row_body(@checkpoint_runtime.ResumeIntentView) -
 
 pub fn client_checkpoint_review_body(@checkpoint_runtime.SealedCheckpoint, @run_publication.RunEvidenceValue, Int32, (Int32) -> Bool) -> Result[Bytes, ClientCheckpointJournalIssue]
 
+pub fn client_checkpoint_waiting_projection(ClientCheckpointJournalRecord) -> (String, String, @checkpoint_runtime.RunStateView)
+
 pub fn client_combined_debug_deadline_point(ClientLocalSavedRunOriginal) -> ClientJournalPhysicalBodyTarget
 
 pub fn client_combined_debug_resumed_task(ClientLocalSavedRunOriginal, ClientJournalPhysicalExactReplacement) -> ClientCombinedDebugTaskBoundary?
@@ -1817,8 +1819,6 @@ pub fn client_model_resource_invalidation_current(@physical_resources.OriginalRe
 pub fn client_model_resource_park_current(@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> @physical_resources.OriginalResourcePark[ClientModelReadOrigin]?
 
 pub fn client_model_run_evidence_address(ClientLocalNodeModelJournalOriginal, String, Int32) -> String?
-
-pub fn client_model_waiting_checkpoint_projection(ClientCheckpointJournalRecord) -> (String, String, String, String)
 
 pub fn client_model_waiting_checkpoint_storage(ClientModelWaitingCheckpointWrite) -> (ClientJournalPhysicalExactRow, Array[ClientJournalPhysicalMutation])
 
@@ -7703,7 +7703,7 @@ pub(all) enum ClientModelWaitingCheckpointIssue {
 }
 
 type ClientModelWaitingCheckpointWrite
-pub fn ClientModelWaitingCheckpointWrite::projection(Self) -> (String, String, String, String)
+pub fn ClientModelWaitingCheckpointWrite::projection(Self) -> (String, String, @checkpoint_runtime.RunStateView)
 pub fn ClientModelWaitingCheckpointWrite::publication_binding(Self) -> String?
 
 pub struct ClientModelWaitingOriginal {
@@ -10365,6 +10365,8 @@ type RecoveredClientEffectSourceCommandContent
 type RecoveredClientTablePreview
 
 // Type aliases
+pub type ClientCheckpointWaitingProjection = (String, String, @checkpoint_runtime.RunStateView)
+
 pub type ClientEffectLocalInvocation = ClientLocalUnitInvocation[PreparedClientEffectComputation]
 
 pub type ClientEffectLocalResultArtifact = ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody]

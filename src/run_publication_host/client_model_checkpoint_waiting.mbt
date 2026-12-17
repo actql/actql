@@ -343,23 +343,10 @@ pub fn prepare_client_model_waiting_checkpoint_body(
 }
 
 ///|
-/// The gate may expose these fields after receiving the exact stored rows.
-pub fn client_model_waiting_checkpoint_projection(
-  record : ClientCheckpointJournalRecord,
-) -> (String, String, String, String) {
-  (
-    record.artifact.checkpoint_cid,
-    record.artifact.checkpoint.checkpoint_id,
-    record.state.run_id,
-    record.state.wire,
-  )
-}
-
-///|
 pub fn ClientModelWaitingCheckpointWrite::projection(
   self : Self,
-) -> (String, String, String, String) {
-  client_model_waiting_checkpoint_projection(self.checkpoint)
+) -> ClientCheckpointWaitingProjection {
+  client_checkpoint_waiting_projection(self.checkpoint)
 }
 
 ///|

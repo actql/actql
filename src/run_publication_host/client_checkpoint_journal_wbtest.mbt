@@ -574,6 +574,48 @@ test "Checkpoint locator capacity counts stored UTF-8 and quoted characters" {
 }
 
 ///|
+test "Model and Effect waiting retain the admitted Checkpoint and exact Run wire" {
+  let (effect, _) = checkpoint_journal_test_original()
+  let limits = client_checkpoint_journal_limits()
+  let model_artifact = @checkpoint.seal_checkpoint(
+    {
+      ..effect.artifact.checkpoint,
+      checkpoint_id: "original-model-checkpoint",
+      phase: Preflight,
+      kind: ModelInvocation,
+      requirements: [InvocationScopeApproved],
+      reason_code: "delegated_decision_deferred",
+    },
+    limits,
+  ).unwrap()
+  let model_persisted = @checkpoint.confirm_checkpoint_persisted(
+    model_artifact,
+    model_artifact.wire,
+  ).unwrap()
+  let wire = @checkpoint.issue_waiting_run_state(
+    model_persisted,
+    effect.updated_at,
+    effect.declared_results,
+    limits,
+  ).unwrap()
+  let model = {
+    ..effect,
+    artifact: model_artifact,
+    state: @checkpoint.admit_run_state_wire(wire, limits).unwrap(),
+  }
+  assert_true(model.artifact.checkpoint_cid != effect.artifact.checkpoint_cid)
+  for record in [model, effect] {
+    let (cid, id, waiting) = client_checkpoint_waiting_projection(record)
+    assert_eq(cid, record.artifact.checkpoint_cid)
+    assert_eq(id, record.artifact.checkpoint.checkpoint_id)
+    assert_eq(waiting.run_id, "run")
+    assert_eq(waiting.status, @publication.WaitingCheckpoint)
+    assert_eq(waiting.checkpoint_cid, Some(cid))
+    assert_eq(waiting.wire, record.state.wire)
+  }
+}
+
+///|
 test "portable checkpoint row retains complete original envelope and canonical framing" {
   let (original, definition) = checkpoint_journal_test_original()
   let wire = client_checkpoint_journal_row_body(original).unwrap()
