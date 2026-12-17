@@ -636,8 +636,20 @@ for (const {title, includeModel, immediate, renewAfterCapture, broadSources, los
     assert.deepEqual(modelInputs, []);
     assert.equal(writes().length, 0);
     await reopen();
-    assert.equal((await approval(model)).results[0].status, 'committed');
-    if (!immediate) effect = await checkpoint('effect_set');
+    const restoredModel = await checkpoint('model_invocation');
+    assert.equal(restoredModel.checkpointCid, model.checkpointCid);
+    assert.deepEqual(restoredModel.subject, model.subject);
+    assert.deepEqual(restoredModel.requiredArtifact, model.requiredArtifact);
+    assert.deepEqual(modelInputs, []);
+    assert.equal((await approval(restoredModel)).results[0].status, 'committed');
+    if (!immediate) {
+      const pendingEffect = await checkpoint('effect_set');
+      await reopen();
+      effect = await checkpoint('effect_set');
+      assert.equal(effect.checkpointCid, pendingEffect.checkpointCid);
+      assert.deepEqual(effect.subject, pendingEffect.subject);
+      assert.deepEqual(effect.requiredArtifact, pendingEffect.requiredArtifact);
+    }
   } else if (!immediate) {
     effect = await checkpoint('effect_set');
     assert.equal(sourceReadRenewals(), renewDuringSourceRead ? 1 : 0);
