@@ -158,7 +158,10 @@ pub fn[E] refresh_adaptive_dispatch(
   if policy.pending_choice is Some(_) {
     return Ok(())
   }
-  guard @strategy.next_captured_task(run) is Some(next) else { return Ok(()) }
+  guard @strategy.next_captured_task(run) is Some(next) &&
+    next >= @strategy.captured_compute_first_task(run) else {
+    return Ok(())
+  }
   let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
   let key = (
     next,
@@ -210,7 +213,10 @@ pub fn[E] prepare_adaptive_policy_choice(
     return Ok(Some(choices))
   }
   let run = policy.driver.owner.run
-  guard @strategy.next_captured_task(run) is Some(next) else { return Ok(None) }
+  guard @strategy.next_captured_task(run) is Some(next) &&
+    next >= @strategy.captured_compute_first_task(run) else {
+    return Ok(None)
+  }
   let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
   let key = (
     next,

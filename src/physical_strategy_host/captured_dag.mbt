@@ -186,18 +186,19 @@ pub fn open_captured_dag(
 }
 
 ///|
-/// Open the exact two-acquisition prefix using occurrence/task-indexed handles.
-/// Missing, repeated, substituted or later source slots fail before execution.
+/// Bind occurrence/task-indexed captures. The cooperative Host can leave
+/// acquisition slots pending before it starts their original Source operations.
 pub fn open_multi_captured_dag(
   graph : CheckedDAG,
   sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
   supplied~ : Array[@execution.CapturedRows] = [],
+  pending_acquisitions~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
   if graph.captured_prefix_value() < 1 || graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
   }
-  open_checked_dag(graph, sources, ledger, supplied)
+  open_checked_dag(graph, sources, ledger, supplied, pending_acquisitions~)
 }
 
 ///|
@@ -419,13 +420,20 @@ pub fn open_multi_captured_effect_run_dag(
   sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
   supplied~ : Array[@execution.CapturedRows] = [],
+  pending_acquisitions~ : Bool = false,
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
-  if checked.computation.graph_value().captured_prefix_value() < 2 ||
-    sources.length() !=
-    checked.computation.graph_value().captured_prefix_value() {
+  let first = checked.computation.graph_value().captured_prefix_value()
+  if first < 1 ||
+    (!pending_acquisitions && (first < 2 || sources.length() != first)) {
     return Err(UnsupportedGraph)
   }
-  open_effect_run_captures(checked, sources, ledger, supplied)
+  open_effect_run_captures(
+    checked,
+    sources,
+    ledger,
+    supplied,
+    pending_acquisitions~,
+  )
 }
 
 ///|
@@ -434,6 +442,7 @@ fn open_effect_run_captures(
   sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
   supplied : Array[@execution.CapturedRows],
+  pending_acquisitions~ : Bool = false,
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   if checked.computation.graph_value().source_free_root_value() {
     return Err(UnsupportedGraph)
@@ -449,6 +458,7 @@ fn open_effect_run_captures(
       sources,
       ledger,
       supplied,
+      pending_acquisitions~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -722,24 +732,22 @@ fn open_checked_dag(
   retained_models~ : Array[(Int32, Int32, @execution.CompletedOutput)] = [],
   retained_source_tasks~ : Array[(Int32, @execution.CompletedOutput)] = [],
   deferred_keyed~ : (Int32, Int32)? = None,
+  pending_acquisitions~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
   let count = graph.owners_count()
   if count == 0 {
     return Err(UnsupportedGraph)
   }
-  if captures.length() + completed.length() != graph.captured_prefix_value() {
+  let first_task = graph.captured_prefix_value()
+  let initial_sources = captures.length() + completed.length()
+  if initial_sources > first_task ||
+    (!pending_acquisitions && initial_sources != first_task) {
     return Err(ForeignCapture)
   }
   let sources : Array[@query.CapturedInputSource?] = Array::make(count, None)
   for (task, captured) in captures {
-    if task < 0 ||
-      task >= graph.captured_prefix_value() ||
-      sources[task] is Some(_) ||
-      !@query.captured_source_matches(
-        captured,
-        @checked.source_identity(graph.program_value()),
-        graph.owners_at(task).unwrap(),
-      ) {
+    if !captured_source_matches_checked_slot(graph, task, captured) ||
+      sources[task] is Some(_) {
       return Err(ForeignCapture)
     }
     sources[task] = Some(captured)
@@ -776,7 +784,6 @@ fn open_checked_dag(
       })
     }
   }
-  let first_task = graph.captured_prefix_value()
   let input_counts = Array::makei(count, task => {
     graph.input_counts_at(task).unwrap()
   })
@@ -1160,13 +1167,10 @@ fn open_checked_dag(
     }
   }
   let resources : Array[TaskRetention?] = Array::make(count, None)
-  for task in 0..<graph.captured_prefix_value() {
-    resources[task] = Some({
-      holding: None,
-      release_confirmed: fn() { true },
-      cleanup_observation: CleanupReady,
-      parents: [],
-    })
+  for task in 0..<first_task {
+    if sources[task] is Some(_) || outputs[task] is Some(_) {
+      resources[task] = Some(empty_captured_source_retention())
+    }
   }
   let run : CapturedDAG = {
     graph,
@@ -1175,16 +1179,15 @@ fn open_checked_dag(
     imported_root_statistics,
     sources: Array::makei(count, task => {
       sources[task].map(captured => {
-        let lifetime = lifetimes[task]
-        @query.restrict_captured_source(captured, fn() {
-          lifetime.live || lifetime.pins > 0
-        })
+        restrict_capture_to_task(captured, lifetimes[task])
       })
     }),
     ledger,
     outputs,
     done: Array::makei(count, task => {
-      retained_task == Some(task) || retained_tasks.contains(task)
+      (task < first_task && resources[task] is Some(_)) ||
+      retained_task == Some(task) ||
+      retained_tasks.contains(task)
     }),
     lifetimes,
     effect_input_current: None,
@@ -1256,6 +1259,83 @@ fn open_checked_dag(
     retain_captured_original_supplied_read(run, task, port, read)
   }
   Ok(run)
+}
+
+///|
+fn captured_source_matches_checked_slot(
+  graph : CheckedDAG,
+  task : Int32,
+  source : @query.CapturedInputSource,
+) -> Bool {
+  task >= 0 &&
+  task < graph.captured_prefix_value() &&
+  @query.captured_source_matches(
+    source,
+    @checked.source_identity(graph.program_value()),
+    graph.owners_at(task).unwrap(),
+  )
+}
+
+///|
+fn restrict_capture_to_task(
+  source : @query.CapturedInputSource,
+  lifetime : TaskLifetime,
+) -> @query.CapturedInputSource {
+  @query.restrict_captured_source(source, fn() {
+    lifetime.live || lifetime.pins > 0
+  })
+}
+
+///|
+fn empty_captured_source_retention() -> TaskRetention {
+  {
+    holding: None,
+    release_confirmed: () => true,
+    cleanup_observation: CleanupReady,
+    parents: [],
+  }
+}
+
+///|
+/// Settle the selected acquisition slot with its exact checked capture and
+/// existing allocation. The physical operation keeps custody on refusal.
+pub fn complete_captured_acquisition(
+  run : CapturedDAG,
+  task : Int32,
+  source : @query.CapturedInputSource,
+  holding : @resources.Holding,
+  release_confirmed~ : () -> Bool,
+) -> Result[Unit, RunIssue] {
+  if run.stopped {
+    return Err(Stopped)
+  }
+  if next_captured_task(run) != Some(task) {
+    return Err(NotReady)
+  }
+  if !captured_source_matches_checked_slot(run.graph, task, source) {
+    return Err(ForeignCapture)
+  }
+  // Source liveness can call back into the Host. Check the original slot again
+  // before transferring its allocation or recording successful completion.
+  if run.stopped {
+    return Err(Stopped)
+  }
+  if next_captured_task(run) != Some(task) || run.resources[task] is Some(_) {
+    return Err(NotReady)
+  }
+  run.resources[task] = Some(empty_captured_source_retention())
+  if retain_captured_task_allocation(run, task, holding, release_confirmed~)
+    is Err(issue) {
+    run.resources[task] = None
+    return Err(Physical(issue))
+  }
+  run.original_sources[task] = Some(source)
+  run.sources[task] = Some(
+    restrict_capture_to_task(source, run.lifetimes[task]),
+  )
+  run.done[task] = true
+  run.generation += 1
+  Ok(())
 }
 
 ///|
@@ -1516,12 +1596,12 @@ pub fn captured_dag_strategy(run : CapturedDAG) -> StrategyRevision? {
 
 ///|
 fn task_done(run : CapturedDAG, index : Int32) -> Bool {
-  index < run.graph.captured_prefix_value() || run.done[index]
+  run.done[index]
 }
 
 ///|
-/// Index of the first task requiring Compute; a captured acquisition is
-/// already complete and is never submitted as Compute.
+/// Index of the first task requiring Compute. Acquisition slots are selected
+/// from the same DAG but never submitted to the Compute implementation.
 pub fn captured_compute_first_task(run : CapturedDAG) -> Int32 {
   run.graph.captured_prefix_value()
 }
@@ -1547,11 +1627,7 @@ fn next_captured_task_ungated(run : CapturedDAG) -> Int32? {
   if run.stopped || run.running is Some(_) || resident_provision_pending(run) {
     return None
   }
-  next_dependency_ready_task(
-    run.graph,
-    task => task_done(run, task),
-    first_task=captured_compute_first_task(run),
-  )
+  next_dependency_ready_task(run.graph, task => task_done(run, task))
 }
 
 ///|

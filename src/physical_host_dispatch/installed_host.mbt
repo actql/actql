@@ -68,6 +68,9 @@ pub fn[C, E] prepare_next_installed_task(
   }
   let run = driver.owner.run
   guard @strategy.next_captured_task(run) is Some(task) else { return Ok(None) }
+  if task < @strategy.captured_compute_first_task(run) {
+    return Err(Dispatch(Run(NotReady)))
+  }
   guard @strategy.captured_dag_strategy(run) is Some(revision) else {
     return Err(NoStrategy)
   }

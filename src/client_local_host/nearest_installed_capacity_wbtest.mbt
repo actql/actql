@@ -84,8 +84,14 @@ test "original nearest one-short transfer allowance remains a typed refusal" {
 }
 
 ///|
+test "the original DAG selects each pending acquisition before its consumers" {
+  nearest_failed_capture_fixture(pending_acquisitions=true)
+}
+
+///|
 fn nearest_failed_capture_fixture(
   historical_budget~ : Bool = false,
+  pending_acquisitions~ : Bool = false,
 ) -> Unit raise {
   let source_contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
@@ -184,6 +190,103 @@ fn nearest_failed_capture_fixture(
     assert_true(complete)
     let capture = @row_source_host.capture_row_run(run).unwrap()
     sources.push((task, @row_source_host.row_capture_source(capture).unwrap()))
+  }
+  if pending_acquisitions {
+    assert_true(
+      @strategy.open_multi_captured_dag(graph, [], ledger)
+      is Err(ForeignCapture),
+    )
+    let dag = @strategy.open_multi_captured_dag(
+      graph,
+      [],
+      ledger,
+      pending_acquisitions=true,
+    ).unwrap()
+    assert_eq(@strategy.captured_compute_first_task(dag), 2)
+    assert_eq(@strategy.next_captured_task(dag), Some(0))
+    assert_true(!@strategy.captured_task_completed(dag, 0))
+    assert_true(@strategy.captured_execution_input_statistics(dag, 0) is None)
+    let holdings = Array::makei(2, _ => {
+      let reservation = @resources.reserve_attempt(ledger, 0L, 8L, 0L).unwrap()
+      let holding = @resources.retain_allocation(ledger, reservation, 8L).unwrap()
+      @resources.settle_reservation(ledger, reservation).unwrap()
+      holding
+    })
+    let releases = Ref(false)
+    let confirmed = () => releases.val
+    let usage = @resources.ledger_usage(ledger)
+    assert_true(
+      @strategy.complete_captured_acquisition(
+        dag,
+        1,
+        sources[1].1,
+        holdings[1],
+        release_confirmed=confirmed,
+      )
+      is Err(NotReady),
+    )
+    assert_true(
+      @strategy.complete_captured_acquisition(
+        dag,
+        0,
+        sources[1].1,
+        holdings[0],
+        release_confirmed=confirmed,
+      )
+      is Err(ForeignCapture),
+    )
+    assert_eq(@resources.ledger_usage(ledger), usage)
+    assert_eq(@strategy.captured_dag_generation(dag), 0)
+    for task in 0..<2 {
+      assert_eq(@strategy.next_captured_task(dag), Some(task))
+      @strategy.complete_captured_acquisition(
+        dag,
+        task,
+        sources[task].1,
+        holdings[task],
+        release_confirmed=confirmed,
+      ).unwrap()
+      assert_true(@strategy.captured_task_completed(dag, task))
+      assert_true(
+        @strategy.captured_task_source_original_matches(
+          dag,
+          task,
+          sources[task].1,
+        ),
+      )
+      assert_true(
+        @strategy.captured_task_allocation_matches(dag, task, holdings[task]),
+      )
+      let observed = @strategy.captured_execution_input_statistics(dag, task).unwrap()
+      let original = @query.captured_source_statistics(sources[task].1).unwrap()
+      assert_eq(observed.rows, task + 1)
+      assert_eq(observed.canonical_wire_bytes, original.canonical_wire_bytes)
+      assert_true(
+        @strategy.complete_captured_acquisition(
+          dag,
+          task,
+          sources[task].1,
+          holdings[task],
+          release_confirmed=confirmed,
+        )
+        is Err(NotReady),
+      )
+    }
+    assert_eq(@strategy.next_captured_task(dag), Some(2))
+    assert_eq(@strategy.captured_dag_generation(dag), 2)
+    assert_eq(@resources.ledger_usage(ledger), usage)
+    @strategy.stop_captured_dag(dag)
+    for task in 0..<2 {
+      @strategy.close_captured_task_output(dag, task)
+      assert_true(@resources.holding_available(ledger, holdings[task]))
+      @row_source_host.close_accounted_row_run(runs[task]).unwrap()
+    }
+    releases.val = true
+    @strategy.refresh_captured_retention(dag)
+    assert_true(
+      holdings.all(holding => !@resources.holding_available(ledger, holding)),
+    )
+    return
   }
   let dag = match @strategy.open_multi_captured_dag(graph, sources, ledger) {
     Ok(run) => run
