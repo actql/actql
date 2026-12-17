@@ -153,6 +153,19 @@ test('reviewed ESM module literal preserves legacy metadata and isolated bytes',
   assert.deepEqual(inspectCore(isolated, ['root']).packages, ['root']);
 });
 
+test('the isolated Core excludes registry imports declared by the host module', t => {
+  const f = fixture(t);
+  const prefix = 'name = "actql/actql"\nsource = "src"\n';
+  const imports = 'import {\n  "vendor/host@1.2.3",\n}';
+  const suffix = '\noptions("link-flags": ["-js-format", "esm"])\n';
+  writeFileSync(join(f.root, 'moon.mod'), prefix + imports + suffix);
+  const isolated = join(f.root, 'isolated');
+  assert.deepEqual(copyProductionCore(f.root, isolated, ['root']).packages, ['root']);
+  assert.equal(readFileSync(join(isolated, 'moon.mod'), 'utf8'), prefix + suffix);
+  f.put('root', 'moon.pkg', manifest + 'import { "vendor/host/io" }');
+  assert.throws(f.check, /UnreviewedExternal: root: vendor\/host\/io/);
+});
+
 test('reviewed module option refuses unknown keys, hooks and surplus fields', t => {
   const f = fixture(t);
   for (const option of [
@@ -191,6 +204,9 @@ test('reviewed module literal refuses duplicates, incomplete input and trailing 
     reviewed + '\n' + reviewed, reviewed + '\npre_build("node io.mjs")',
     reviewed + '\nunknown = "value"', reviewed.slice(0, -1),
     reviewed + ', external = "socket"',
+    'import { "vendor/host@1.2.3" pre_build("node io.mjs") }',
+    'import { "vendor/host@1.2.3", "host-relative-path" }',
+    'import { "vendor/host@1.2.3" }\npre_build("node io.mjs")',
   ]) {
     writeFileSync(join(f.root, 'moon.mod'), 'source = "src"\n' + source);
     assert.throws(f.check, /UnauditedCoreModuleDirective/, source);

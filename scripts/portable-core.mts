@@ -289,12 +289,33 @@ function inspectSource(source: string, path: string) {
   }
 }
 
-export function inspectCore(root: string, roots: readonly string[] = coreRoots) {
+function portableModuleSource(root: string) {
   if (existsSync(join(root, 'moon.mod.json'))) throw new Error('AmbiguousCoreModule');
-  const module = tokens(readFileSync(join(root,'moon.mod'),'utf8'));
+  const source = readFileSync(join(root, 'moon.mod'), 'utf8');
+  const module = tokens(source, false, true);
   const metadata = new Set(['name','version','license','source','preferred_target','supported_targets']);
   let reviewedEsm = false;
+  let registryImports: {begin: number; end: number} | undefined;
   for (let i = 0; i < module.length;) {
+    if (module[i]?.kind === 'word' && module[i].value === 'import') {
+      const start = module[i].begin!;
+      const symbol = (value: string) => module[i]?.kind === 'symbol' && module[i].value === value;
+      i++;
+      if (registryImports || !symbol('{')) throw new Error('UnauditedCoreModuleDirective');
+      i++;
+      while (!symbol('}')) {
+        const pin = module[i++];
+        if (pin?.kind !== 'string' || !/^[\w-]+\/[\w-]+@\d+\.\d+\.\d+(?:[-+][\w.-]+)*$/u.test(pin.value)) {
+          throw new Error('UnauditedCoreModuleDirective');
+        }
+        if (symbol('}')) break;
+        if (!symbol(',')) throw new Error('UnauditedCoreModuleDirective');
+        i++;
+      }
+      // The isolated closure only uses separately audited package imports.
+      registryImports = {begin: start, end: module[i++].end!};
+      continue;
+    }
     if (module[i]?.kind === 'word' && module[i].value === 'options') {
       const end = reviewedEsmModuleOptionEnd(module, i);
       if (reviewedEsm || end === undefined) {
@@ -311,6 +332,17 @@ export function inspectCore(root: string, roots: readonly string[] = coreRoots) 
     if (key.value === 'source' && value.value !== 'src') throw new Error('UnsupportedCoreSourceRoot');
     i += 3;
   }
+  return registryImports
+    ? source.slice(0, registryImports.begin) + source.slice(registryImports.end)
+    : source;
+}
+
+export function inspectCore(root: string, roots: readonly string[] = coreRoots) {
+  portableModuleSource(root);
+  return inspectCorePackages(root, roots);
+}
+
+function inspectCorePackages(root: string, roots: readonly string[]) {
   const packages = new Map<string, ManifestImport[]>(), external = new Map<string, string>(), publicImports: [string, string][] = [];
   const pending = [...roots];
   while (pending.length) {
@@ -389,9 +421,10 @@ export function inspectCore(root: string, roots: readonly string[] = coreRoots) 
 // Materialize exactly the audited production closure. Test manifests must not
 // make the isolated build depend on packages outside that closure.
 export function copyProductionCore(root: string, destination: string, roots: readonly string[] = coreRoots) {
-  const audit = inspectCore(root, roots);
+  const moduleSource = portableModuleSource(root);
+  const audit = inspectCorePackages(root, roots);
   mkdirSync(destination, {recursive: true});
-  copyFileSync(join(root, 'moon.mod'), join(destination, 'moon.mod'));
+  writeFileSync(join(destination, 'moon.mod'), moduleSource);
   for (const name of audit.packages) {
     const source = join(root, 'src', name);
     const target = join(destination, 'src', name);
