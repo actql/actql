@@ -1,9 +1,13 @@
 ///|
 // The schema observation needs the accepted Run and its Journal.
 test "read evidence schema is observed once in the original Journal snapshot" {
+  let name = "evidence-index-snapshot"
+  let (database, cleanup) = open_test_pinned_journal(name)
+  defer cleanup()
   let (journal, original, _) = checkpoint_lookup_test_journal(
-    "evidence-index-snapshot",
+    name,
     waiting=false,
+    database~,
   )
   assert_eq(journal.database.client_read_evidence_schema().unwrap(), 1)
   let calls : Array[String] = []
@@ -38,7 +42,10 @@ test "read evidence schema is observed once in the original Journal snapshot" {
     }),
   )
   assert_eq(journal.observed_evidence_schema, None)
-  let foreign = epoch_test_database("evidence-index-foreign")
+  let (foreign, cleanup_foreign) = open_test_pinned_journal(
+    "evidence-index-foreign",
+  )
+  defer cleanup_foreign()
   calls.clear()
   assert_true(
     read_client_journal_evidence_usage(foreign, wire, 64L, 65536L, access)

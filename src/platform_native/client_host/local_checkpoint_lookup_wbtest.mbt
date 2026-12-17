@@ -193,12 +193,13 @@ fn checkpoint_lookup_test_journal(
   name : String,
   waiting~ : Bool = true,
   scope~ : String = "sha256:" + "a".repeat(64),
+  database? : @sqlite.Database,
 ) -> (
   NativeClientRunJournal,
   @host.ClientRequestIdentity,
   @checkpoint.SealedCheckpoint,
 ) raise {
-  let database = epoch_test_database(name)
+  let database = database.unwrap_or_else(() => epoch_test_database(name))
   let crypto = epoch_test_crypto()
   initialize_native_client_epoch_authority(database, crypto).unwrap()
   initialize_native_client_run_journal(database).unwrap()

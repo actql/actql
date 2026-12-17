@@ -383,7 +383,9 @@ test "checkpoint locator removal refuses foreign routing before invoking a callb
 
 ///|
 test "fixed Journal preserves the original checkpoint locator across reopen without backfill" {
-  let (path, cleanup) = prepare_test_pinned_journal_path()
+  let (path, cleanup) = prepare_test_pinned_journal_path(
+    "fixed-checkpoint-locator",
+  )
   defer cleanup()
   let database = @local_journal.open_host_journal(path, true, 65536L).unwrap()
   initialize_test_pinned_journal_catalog(database)

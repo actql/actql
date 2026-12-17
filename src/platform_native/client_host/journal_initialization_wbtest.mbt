@@ -114,31 +114,32 @@ extern "js" fn remove_test_pinned_journal_directory(path : String) -> Unit =
 
 ///|
 #cfg(target="native")
-fn prepare_test_pinned_journal_path() -> (String, () -> Unit) {
+fn prepare_test_pinned_journal_path(name : String) -> (String, () -> Unit) {
   let top = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let root = @filesystem.open_root(top).unwrap()
-  let name = "fixed-checkpoint-locator.sqlite3"
-  root
-  .create_writer("fixed-checkpoint-locator-stage", 0L)
-  .unwrap()
-  .seal(name)
-  .unwrap()
+  let filename = name + ".sqlite3"
+  root.create_writer(name + "-stage", 0L).unwrap().seal(filename).unwrap()
   |> ignore
   root.close().unwrap()
-  (top + "/" + name, () => ())
+  (top + "/" + filename, () => ())
 }
 
 ///|
 #cfg(target="js")
-fn prepare_test_pinned_journal_path() -> (String, () -> Unit) {
+fn prepare_test_pinned_journal_path(_name : String) -> (String, () -> Unit) {
   let dir = create_test_pinned_journal_directory()
   (dir + "/journal.sqlite3", () => remove_test_pinned_journal_directory(dir))
 }
 
 ///|
 #cfg(target="js")
-fn open_test_backend_journal(_name : String) -> (@sqlite.Database, () -> Unit) {
-  let (path, cleanup) = prepare_test_pinned_journal_path()
+fn open_test_backend_journal(name : String) -> (@sqlite.Database, () -> Unit) {
+  open_test_pinned_journal(name)
+}
+
+///|
+fn open_test_pinned_journal(name : String) -> (@sqlite.Database, () -> Unit) {
+  let (path, cleanup) = prepare_test_pinned_journal_path(name)
   match @local_journal.open_host_journal(path, true, 65536L) {
     Ok(database) => {
       initialize_test_pinned_journal_catalog(database)
