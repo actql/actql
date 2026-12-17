@@ -67,9 +67,8 @@ type NativeNodeReadStatement
 extern "js" fn node_read_statement(
   sql : String,
   parameters : FixedArray[String],
-  max_rows : Int32,
 ) -> NativeNodeReadStatement =
-  #|(sql, parameters, maxRows) => ({sql, parameters, maxRows})
+  #|(sql, parameters) => ({sql, parameters})
 
 ///|
 #export_name("nativeHostReadStatement")
@@ -101,7 +100,7 @@ fn encode_node_read_statement(
       issue => raise Encoding(issue)
     }
   }
-  node_read_statement(statement.sql, parameters, statement.max_rows)
+  node_read_statement(statement.sql, parameters)
 }
 
 ///|

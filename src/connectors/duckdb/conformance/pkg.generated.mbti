@@ -114,6 +114,8 @@ pub fn issued_native_consume_output(IssuedNativeFixture, @execution_relation.Com
 
 pub fn issued_native_create(String, String, String, String, String, String, String, Int32, (@acquisition.DuckDBNativeAttempt) -> Bool) -> IssuedNativeFixture
 
+pub fn issued_native_create_with_physical_row_limit(String, String, String, String, String, String, String, Int32) -> IssuedNativeFixture
+
 pub fn issued_native_document(IssuedNativeFixture) -> String
 
 pub fn issued_native_finish(IssuedNativeFixture) -> Bool

@@ -19,6 +19,7 @@ type ScalarCase = readonly [
 ];
 type SourceFixture = Readonly<{
   issuedNativeCreate(...args: [...string[], number, () => boolean]): unknown;
+  issuedNativeCreateWithPhysicalRowLimit(...args: [...string[], number]): unknown;
   issuedBroadCreate(...args: [...string[], number, () => boolean]): unknown;
   issuedNativeConfiguration(fixture: unknown): unknown;
   issuedBroadConfiguration(fixture: unknown): unknown;
@@ -62,7 +63,7 @@ const cases: readonly ScalarCase[] = [
     "TIMESTAMPTZ '1969-12-31 23:59:59.999001+00'"],
 ];
 
-test('standard native and broad Hosts record selected and broad physical receipts for scalar families', async () => {
+test('standard native and broad Hosts record selected and broad physical receipts for scalar families', async t => {
   const exec = promisify(execFile);
   await exec('moon', ['build', '--target', 'js', '--release', 'src/connectors/duckdb/host_node'], { cwd: root });
   await exec('moon', ['build', '--target', 'js', '--release', 'src/connectors/duckdb/conformance'], { cwd: root });
@@ -101,6 +102,22 @@ test('standard native and broad Hosts record selected and broad physical receipt
               `cooperative-${name}-${invalid}`, physical, () => true);
             assert.equal(received, 2, `cooperative read/${name}/${invalid}`);
             if (name === 'text' && !invalid) {
+              const capped = moon.issuedNativeCreateWithPhysicalRowLimit(...setupArgs, 1);
+              moon.issuedNativeClose(capped);
+              const frames: (readonly [number, boolean])[] = [];
+              const singleRowChunks = bindCooperativeDuckDBRead({...limits, maxChunkRows: 1});
+              const observeReceipt: typeof physical = (file, memory, maxChunkRows, maxChunkBytes, read, requireCurrent) =>
+                singleRowChunks(file, memory, maxChunkRows, maxChunkBytes, command => read((statement, fields, chunk) =>
+                  command(statement, fields, (count, wire) => {
+                    const accepted = chunk(count, wire);
+                    frames.push([count, accepted]);
+                    return accepted;
+                  })), requireCurrent);
+              const limited = await moon.cooperativeSourceFixtureRows(capped, path, BigInt(limits.memoryBytes),
+                'cooperative-cumulative-row-limit', observeReceipt, () => true);
+              assert.equal(limited, -4);
+              assert.deepEqual(frames, [[1, true], [1, true], [1, false]]);
+
               const failed = await moon.cooperativeSourceFixtureRows(fixture, `${path}.missing`,
                 BigInt(limits.memoryBytes), 'cooperative-missing-file', physical, () => true);
               assert.equal(failed, -1);
@@ -111,16 +128,31 @@ test('standard native and broad Hosts record selected and broad physical receipt
               assert.equal(result, -1);
               let current = true;
               let statements = 0;
-              const revokeAfterMetadata: typeof physical = (file, memory, maxChunkRows, maxChunkBytes, read) =>
+              const revokeAfterMetadata: typeof physical = (file, memory, maxChunkRows, maxChunkBytes, read, requireCurrent) =>
                 physical(file, memory, maxChunkRows, maxChunkBytes, command => read(async (...args) => {
                   statements++;
                   const completed = await command(...args);
                   current = false;
                   return completed;
-                }));
+                }), requireCurrent);
               const revoked = await moon.cooperativeSourceFixtureRows(fixture, path, BigInt(limits.memoryBytes),
                 'cooperative-revoked-after-metadata', revokeAfterMetadata, () => current);
               assert.deepEqual({revoked, statements}, {revoked: -2, statements: 1});
+
+              current = true;
+              const revokeWhileResolving: typeof physical = (...args) => {
+                queueMicrotask(() => {current = false;});
+                return physical(...args);
+              };
+              const open = t.mock.method(DuckDBInstance, 'create');
+              try {
+                const revokedBeforeOpen = await moon.cooperativeSourceFixtureRows(fixture, path, BigInt(limits.memoryBytes),
+                  'cooperative-revoked-during-resolution', revokeWhileResolving, () => current);
+                assert.equal(revokedBeforeOpen, -2);
+                assert.equal(open.mock.callCount(), 0);
+              } finally {
+                open.mock.restore();
+              }
 
               current = true;
               const revokeBeforeCapture: typeof physical = async (...args) => {

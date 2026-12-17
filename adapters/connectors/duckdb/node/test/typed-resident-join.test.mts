@@ -211,6 +211,18 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
     const local = await run(true, 100n, () => true, noDuckDB);
     assert.deepEqual(JSON.parse(local), JSON.parse(result));
     assert.deepEqual(readPaths.splice(0), [left, right]);
+    assert.equal(statements.get(left)?.length, 2);
+    assert.equal(statements.get(right)?.length, 2);
+    assert.match(statements.get(left)![1], /\bwhere\b/iu);
+    assert.match(statements.get(right)![1], /\bwhere\b/iu);
+    const leftPriority = JSON.stringify({policy: 'priority', priority: ['broadQuery', 'nativeQuery']});
+    const priorityResult = await run(true, 100n, () => true, noDuckDB, program, leftPriority);
+    assert.deepEqual(JSON.parse(priorityResult), JSON.parse(local));
+    assert.deepEqual(readPaths.splice(0), [left, right]);
+    assert.equal(statements.get(left)?.length, 2);
+    assert.equal(statements.get(right)?.length, 2);
+    assert.doesNotMatch(statements.get(left)![1], /\bwhere\b/iu);
+    assert.match(statements.get(right)![1], /\bwhere\b/iu);
     const mixed = program.replace('"filter":"id >= 0"', '"filter":"id + 1 >= 1"');
     assert.notEqual(mixed, program);
     const broadAndExact = await run(true, 100n, () => true, noDuckDB, mixed);
@@ -218,12 +230,6 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
     assert.deepEqual(readPaths.splice(0), [left, right]);
     assert.equal(statements.get(left)?.length, 2);
     assert.equal(statements.get(right)?.length, 2);
-    assert.doesNotMatch(statements.get(left)![1], /\bwhere\b/iu);
-    assert.match(statements.get(right)![1], /\bwhere\b/iu);
-    const leftPriority = JSON.stringify({policy: 'priority', priority: ['broadQuery', 'nativeQuery']});
-    const priorityResult = await run(true, 100n, () => true, noDuckDB, program, leftPriority);
-    assert.deepEqual(JSON.parse(priorityResult), JSON.parse(result));
-    assert.deepEqual(readPaths.splice(0), [left, right]);
     assert.doesNotMatch(statements.get(left)![1], /\bwhere\b/iu);
     assert.match(statements.get(right)![1], /\bwhere\b/iu);
     for (const nativeMilliseconds of [1n, 100n]) {

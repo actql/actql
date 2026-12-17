@@ -47,11 +47,7 @@ export async function connectSharedLocal(options: Options) {
     import.meta.url);
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
   const duckdb = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs', import.meta.url);
-  const [{instantiate}, io, artifact, {authorizedLocalResultFrames}]:
-    [{instantiate: (inputs: {hashSeed: number}) => HostPort}, LocalIo, string, ResultFrames] = await Promise.all([
-    import(core.href), import(disk.href), readFile(new URL('artifact.json', runtime), 'utf8'),
-    import(frames.href),
-  ]);
+  const {instantiate}: {instantiate: (inputs: {hashSeed: number}) => HostPort} = await import(core.href);
   const host = instantiate({hashSeed: randomBytes(4).readInt32LE()});
   const selected = host.clientAdmitInstalledLocalOptions(options);
   if (selected.$tag === 0) {
@@ -60,6 +56,9 @@ export async function connectSharedLocal(options: Options) {
   }
   const directory = resolve(options.installation?.directory ?? process.env.ACTQL_LOCAL_STATE_DIR ??
     resolve(homedir(), '.actql-node'));
+  const [io, artifact, {authorizedLocalResultFrames}]: [LocalIo, string, ResultFrames] = await Promise.all([
+    import(disk.href), readFile(new URL('artifact.json', runtime), 'utf8'), import(frames.href),
+  ]);
   const original = requireHostReply(host.clientOpenInstalledLocalSdk(fileURLToPath(runtime).replace(/\/$/u, ''),
     artifact, directory, homedir(), selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal),
     'LocalHostOpeningUnavailable');

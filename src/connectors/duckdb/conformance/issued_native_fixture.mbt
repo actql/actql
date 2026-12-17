@@ -41,6 +41,7 @@ fn issued_native_create_impl(
   output_rows : Int32,
   verify : (@duckdb_query.DuckDBNativeAttempt) -> Bool,
   checked_override~ : @program_check.CheckedProgram? = None,
+  physical_rows~ : Int32 = 100,
 ) -> IssuedNativeFixture {
   try {
     let (preparation, owner) = issued_fixture_preparation(
@@ -95,7 +96,7 @@ fn issued_native_create_impl(
       "real-node-native-fixture",
       100,
       {
-        max_rows: 100,
+        max_rows: physical_rows,
         max_cells: 1000,
         max_nodes: 1000,
         max_text_bytes: 10000,
@@ -114,7 +115,7 @@ fn issued_native_create_impl(
         candidate,
         {
           physical: {
-            max_rows: 100,
+            max_rows: physical_rows,
             max_cells: 1000,
             max_nodes: 1000,
             max_text_bytes: 10000,
@@ -180,6 +181,32 @@ fn issued_native_create_impl(
 }
 
 ///|
+#export_name("issuedNativeCreateWithPhysicalRowLimit")
+pub fn issued_native_create_with_physical_row_limit(
+  environment_json : String,
+  environment_cid : String,
+  registry_json : String,
+  values_json : String,
+  fragment_json : String,
+  query_json : String,
+  evidence_json : String,
+  physical_rows : Int32,
+) -> IssuedNativeFixture {
+  issued_native_create_impl(
+    environment_json,
+    environment_cid,
+    registry_json,
+    values_json,
+    fragment_json,
+    query_json,
+    evidence_json,
+    100,
+    _ => false,
+    physical_rows~,
+  )
+}
+
+///|
 // Test setup only: product Node code never imports this module.
 #export_name("issuedNativeConfiguration")
 pub fn issued_native_configuration(
@@ -212,6 +239,12 @@ pub fn cooperative_source_fixture_rows(
         binding, setup, nonce, physical, current,
       ) {
       Err((SourceNotCurrent, close)) => if close() { -2 } else { -3 }
+      Err((Read(Host(Attempt(Receiving(Values(RowLimit))))), close)) =>
+        if close() {
+          -4
+        } else {
+          -3
+        }
       Err((_, close)) => {
         close() |> ignore
         -1

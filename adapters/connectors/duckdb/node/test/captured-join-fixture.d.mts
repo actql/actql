@@ -17,7 +17,7 @@ export type JoinFixtureRuntime = Readonly<{
     physical: ReturnType<typeof import('../host.mjs').bindCooperativeDuckDBCompute>): Promise<string>;
   cooperativeJoinSourcesFixture(environment: string, environmentCid: string, program: string,
     registry: string, values: string, fragment: string, query: string, evidence: string, left: string, right: string,
-    allowRight: boolean,
+    allowRight: boolean, nativeMilliseconds: bigint, current: () => boolean,
     leftRead: ReturnType<typeof import('../cooperative-source.mjs').bindCooperativeDuckDBRead>,
     rightRead: ReturnType<typeof import('../cooperative-source.mjs').bindCooperativeDuckDBRead>,
     compute: ReturnType<typeof import('../host.mjs').bindCooperativeDuckDBCompute>, leftPlanning: string,
