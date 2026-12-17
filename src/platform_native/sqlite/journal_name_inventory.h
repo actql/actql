@@ -92,15 +92,16 @@ int32_t actql_native_client_submission_name_install(
       actql_native_client_submission_name_census(database) != 0) return 0;
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(database->database,
-    "SELECT count(*) FROM actql_records WHERE namespace='" ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAME_CUSTODY "' "
-    "AND record_key IN ('issued','retained') AND revision=0 AND body=X'30'",
+    "SELECT count(*), count(CASE WHEN record_key IN ('issued','retained') AND revision=0 AND body=X'30' THEN 1 END) "
+    "FROM actql_records WHERE namespace='" ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAME_CUSTODY "'",
     -1, &statement, NULL);
   if (code != SQLITE_OK) {
     if (statement != NULL) database->library->finalize(statement);
     return 0;
   }
   code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
-  bool original = code == SQLITE_ROW && database->library->column_int64(statement, 0) == 2;
+  bool original = code == SQLITE_ROW && database->library->column_int64(statement, 0) == 2 &&
+    database->library->column_int64(statement, 1) == 2;
   if (code == SQLITE_ROW) code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
   int finalized = database->library->finalize(statement);
   if (!original || code != SQLITE_DONE || finalized != SQLITE_OK) return 0;

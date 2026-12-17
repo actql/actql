@@ -157,14 +157,13 @@ test "bootstrap name schema refusal rolls back its original genesis and catalogu
           row.body == b"0",
         )
       }
-      // The original two counters allow CREATE. The foreign row makes the
-      // physical installer reject the resulting catalogue in its final check.
+      // The foreign counter makes the installer refuse before creating triggers.
       observed.push(
         database.insert("client_submission_name_custody", "foreign", b"0")
         is Ok(_),
       )
       let installed = (access.install_names)()
-      observed.push(database.submitted_name_schema() == -1)
+      observed.push(!installed && database.submitted_name_schema() == 0)
       installed
     },
   }
