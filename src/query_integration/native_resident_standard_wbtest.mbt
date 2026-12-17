@@ -254,7 +254,7 @@ test "native resident Host shares one database and imports each producer once" {
     library,
     retained_root~,
   )
-  @native_host.execute_native_standard_strategy_run(fresh).unwrap()
+  drive_native_publication_strategy_fixture(fresh_run, fresh)
   assert_eq(
     @native_host.native_standard_strategy_run_resident_observation(fresh).environments,
     0,

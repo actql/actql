@@ -448,6 +448,45 @@ test "native standard Host exposes each checked task completion once" {
 }
 
 ///|
+fn drive_native_publication_strategy_fixture(
+  captured : @strategy.CapturedDAG,
+  owner : @native_host.NativeStandardStrategyRun,
+) -> Unit raise {
+  let issue : Ref[@native_host.NativeStandardStrategyRunIssue?] = Ref(None)
+  let execute : (Int32) -> Result[
+    Unit,
+    @client_local_host.LocalValuesExecutionIssue,
+  ] = task => {
+    match @native_host.execute_next_native_standard_strategy_task(owner) {
+      Ok(Some(completed)) if completed.task == task => Ok(())
+      Ok(_) => Err(UnsupportedGraph)
+      Err(failed) => {
+        issue.val = Some(failed)
+        Err(MissingOutput)
+      }
+    }
+  }
+  let scope = @client_local_host.open_local_cooperative_task_scope(
+    captured,
+    () => true,
+    task => execute(task),
+    () => (),
+    () => @native_host.close_native_standard_strategy_run(owner) is Ok(true),
+    execute_immediate=execute,
+  )
+  if @client_local_host.drive_local_task_execution_scope(scope) is Err(failed) {
+    match issue.val {
+      Some(native) => Err(native).unwrap()
+      None =>
+        Err(@client_local_host.local_values_execution_failure_issue(failed)).unwrap()
+    }
+  }
+  assert_true(
+    @native_host.execute_next_native_standard_strategy_task(owner) is Ok(None),
+  )
+}
+
+///|
 fn verify_native_publication_run(
   run : @strategy.CapturedDAG,
   token : String,
@@ -496,64 +535,39 @@ fn verify_native_publication_run(
     ),
     max_payload_bytes: 10000L,
   })
-  let committed = match
-    @native_host.execute_and_publish_native_standard_strategy_run(
+  drive_native_publication_strategy_fixture(run, strategy_runtime_owner)
+  let limits = native_publication_export_limits()
+  let converted = Array::makei(@strategy.graph_result_count(graph), result => {
+    let task = @strategy.graph_result_task(graph, result).unwrap()
+    let target = @strategy.captured_task_target(run, task).unwrap()
+    let original = @strategy.captured_task_output(run, task, target).unwrap()
+    let output = @native_host.read_native_standard_task_output(
       strategy_runtime_owner,
+      task,
+      limits.max_rows,
+      limits.values,
+      limits.payload_wire,
+      limits.max_batch_bytes,
+    ).unwrap()
+    if physical_equal(output, original) {
+      None
+    } else {
+      Some(output)
+    }
+  })
+  let committed = @native_run_publication.prepare_captured_effect_free_run_publication_native(
       service,
+      run,
       run_context,
       result_contexts,
       intent,
       occurrence,
-      native_publication_export_limits(),
-    ) {
-    Ok(value) => value
-    Err(@native_host.Strategy(@native_host.Local(issue))) =>
-      match issue {
-        @native_host.MissingOutput => abort("native Local missing output")
-        @native_host.InvalidState => abort("native Local invalid state")
-        @native_host.Dispatch(_) => abort("native Local dispatch failure")
-        @native_host.RetainedFile(_) =>
-          abort("native Local retained file failure")
-        @native_host.RowFrames(_) => abort("native Local row frames failure")
-      }
-    Err(@native_host.Strategy(@native_host.Dispatch(@dbhost.NoStrategy))) =>
-      abort("native standard no strategy")
-    Err(
-      @native_host.Strategy(
-        @native_host.Dispatch(@dbhost.Run(@strategy.Physical(issue))),
-      ),
-    ) =>
-      match issue {
-        @resources.TransferLimit => abort("native Local transfer limit")
-        @resources.RetentionLimit => abort("native Local retention limit")
-        @resources.ExecutionLimit => abort("native Local execution limit")
-        @resources.HoldingLimit => abort("native Local holding limit")
-        @resources.InvalidLimits => abort("native Local invalid ledger limits")
-        @resources.ForeignOwner => abort("native Local foreign ledger owner")
-        @resources.InvalidCharge => abort("native Local invalid ledger charge")
-        @resources.AttemptLimit => abort("native Local attempt limit")
-        _ => abort("native Local other ledger limit")
-      }
-    Err(@native_host.Strategy(@native_host.Dispatch(@dbhost.Run(_)))) =>
-      abort("native standard dispatch Run failure")
-    Err(@native_host.Strategy(@native_host.Dispatch(@dbhost.Candidate(_)))) =>
-      abort("native standard dispatch Candidate failure")
-    Err(@native_host.Strategy(@native_host.Dispatch(@dbhost.Search(_)))) =>
-      abort("native standard dispatch Search failure")
-    Err(@native_host.Strategy(@native_host.Dispatch(_))) =>
-      abort("native standard dispatch failure")
-    Err(@native_host.Strategy(@native_host.InvalidSelection)) =>
-      abort("native standard invalid selection")
-    Err(@native_host.Strategy(@native_host.DuckDBUnavailable)) =>
-      abort("native standard DuckDB unavailable")
-    Err(@native_host.Strategy(@native_host.DuckDB(_))) =>
-      abort("native standard DuckDB failure")
-    Err(@native_host.Strategy(_)) => abort("standard strategy failure")
-    Err(@native_host.RetainedConversion(_, _)) =>
-      abort("retained publication conversion failure")
-    Err(@native_host.Preparation(_)) => abort("publication preparation failure")
-    Err(@native_host.Publication(_, _)) => abort("publication commit failure")
-  }
+      limits,
+      converted_outputs=converted,
+    )
+    .unwrap()
+    .commit()
+    .unwrap()
   assert_true(committed.committed)
   assert_true(
     @native_host.native_standard_strategy_run_complete(strategy_runtime_owner),
@@ -819,7 +833,7 @@ test "native standard Host reads each retained DuckDB input from a fresh file" {
     library,
     retained_root=root,
   )
-  @native_host.execute_native_standard_strategy_run(owner).unwrap()
+  drive_native_publication_strategy_fixture(captured, owner)
   assert_true(@native_host.native_standard_strategy_run_complete(owner))
   assert_eq(@native_host.native_standard_strategy_run_task_count(owner), 3)
   let target = @strategy.captured_task_target(captured, 3).unwrap()

@@ -160,17 +160,10 @@ fn native_standard_task_holding(
 }
 
 ///|
-/// Failures from the standard native application boundary. A publication
-/// commit failure returns the exact prepared owner so the caller can retry or
-/// cancel without re-executing the Program.
+/// Failures when borrowing the checked output for publication.
 pub(all) enum NativeStandardRunPublicationIssue {
   Strategy(NativeStandardStrategyRunIssue)
   RetainedConversion(Int32, NativeComputeExecutionIssue)
-  Preparation(@native_publication.NativeCapturedRunPublicationPreparationIssue)
-  Publication(
-    @native_publication.NativePreparedCapturedRunPublication,
-    @native_publication.NativeRunPublicationIssue,
-  )
 }
 
 ///|
@@ -585,23 +578,6 @@ fn execute_selected_native_standard_strategy_task(
 }
 
 ///|
-/// Execute every checked-ready task through the one-task boundary available to
-/// remote dispatch adapters. There is no second selection or completion path.
-pub fn execute_native_standard_strategy_run(
-  run : NativeStandardStrategyRun,
-) -> Result[Unit, NativeStandardStrategyRunIssue] {
-  while true {
-    match execute_next_native_standard_strategy_task(run) {
-      Ok(Some(_)) => continue
-      Ok(None) => return Ok(())
-      Err(issue) => return Err(issue)
-    }
-  } nobreak {
-    Err(InvalidSelection)
-  }
-}
-
-///|
 fn native_standard_retained_result(
   run : NativeStandardStrategyRun,
   output : @execution.CompletedOutput,
@@ -645,74 +621,6 @@ pub fn read_native_standard_task_output(
       convert_native_retained_result_for_publication(
         output, source, max_rows, values, wire, max_batch_bytes,
       ).map_err(issue => RetainedConversion(task, issue))
-  }
-}
-
-///|
-/// Execute the configured checked Program, persist every declared Named
-/// Result, and commit the formal Run publication. Connector selection remains
-/// in the portable Host, while all publication progression remains in the
-/// portable publication owner. The retained strategy owner stays live until
-/// the caller explicitly closes it after downstream use.
-pub fn execute_and_publish_native_standard_strategy_run(
-  run : NativeStandardStrategyRun,
-  service : @native_publication.NativeRunPublicationService,
-  context : @native_publication.NativeEffectFreeRunContext,
-  results : Array[@native_publication.NativeCapturedResultPublicationContext],
-  intent : @native_publication.NativeRunPublicationIntent,
-  occurrence : @native_publication.NativeRunPublicationOccurrence,
-  export_limits : @publication_host.PublicationOutputExportLimits,
-) -> Result[
-  @native_publication.NativeRunPublicationResult,
-  NativeStandardRunPublicationIssue,
-] {
-  match execute_native_standard_strategy_run(run) {
-    Ok(_) => ()
-    Err(issue) => return Err(Strategy(issue))
-  }
-  let captured = @duckdb_standard_host.dispatch_run(run.dispatch)
-  let graph = @strategy.captured_dag_graph(captured)
-  let converted : Array[@execution.CompletedOutput?] = []
-  for result in 0..<@strategy.graph_result_count(graph) {
-    guard @strategy.graph_result_task(graph, result) is Some(task) &&
-      @strategy.captured_task_target(captured, task) is Some(target) &&
-      @strategy.captured_task_output(captured, task, target) is Some(output) else {
-      return Err(Strategy(InvalidSelection))
-    }
-    match native_standard_retained_result(run, output) {
-      None => converted.push(None)
-      Some(_) =>
-        match
-          read_native_standard_task_output(
-            run,
-            task,
-            export_limits.max_rows,
-            export_limits.values,
-            export_limits.payload_wire,
-            export_limits.max_batch_bytes,
-          ) {
-          Ok(value) => converted.push(Some(value))
-          Err(issue) => return Err(issue)
-        }
-    }
-  }
-  let prepared = match
-    @native_publication.prepare_captured_effect_free_run_publication_native(
-      service,
-      captured,
-      context,
-      results,
-      intent,
-      occurrence,
-      export_limits,
-      converted_outputs=converted,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Preparation(issue))
-  }
-  match prepared.commit() {
-    Ok(value) => Ok(value)
-    Err(issue) => Err(Publication(prepared, issue))
   }
 }
 

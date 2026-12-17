@@ -16,7 +16,7 @@ import {
   "actql/actql/platform_native/http_client",
   "actql/actql/platform_native/retained_task_file",
   "actql/actql/platform_native/trusted_clock",
-  "actql/actql/run_publication_host",
+  "actql/actql/run_publication",
   "moonbitlang/core/debug",
 }
 
@@ -39,13 +39,9 @@ pub fn commit_native_local_policy_response(@standard_host.StrategyHostDispatch, 
 
 pub fn consult_native_standard_policy(NativeStandardPolicyConsultation) -> Result[Unit, NativeStandardPolicyIssue]
 
-pub fn execute_and_publish_native_standard_strategy_run(NativeStandardStrategyRun, @actql/actql/platform_native/run_publication.NativeRunPublicationService, @actql/actql/platform_native/run_publication.NativeEffectFreeRunContext, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext], @actql/actql/platform_native/run_publication.NativeRunPublicationIntent, @actql/actql/platform_native/run_publication.NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits) -> Result[@actql/actql/platform_native/run_publication.NativeRunPublicationResult, NativeStandardRunPublicationIssue]
-
 pub fn execute_native_acquisition_runtime(NativeAcquisitionRuntime) -> Result[@acquisition.DuckDBNativeObservation, NativeAcquisitionFailure]
 
 pub fn execute_native_compute_runtime(NativeComputeRuntime) -> Result[@execution_relation.CompletedOutput, NativeComputeFailure]
-
-pub fn execute_native_standard_strategy_run(NativeStandardStrategyRun) -> Result[Unit, NativeStandardStrategyRunIssue]
 
 pub fn execute_native_strategy_compute_runtime(NativeStrategyComputeRuntime, retained_source? : (@execution_relation.ProducerRead) -> NativeComputeRetainedInput?) -> Result[@execution_relation.CompletedOutput, NativeStrategyComputeFailure]
 
@@ -205,7 +201,7 @@ pub(all) enum NativeComputeExecutionIssue {
   Columns(@adapter.TransportColumnIssue)
   Compute(@compute.DuckDBComputeIssue)
   RetainedFile(@retained_task_file.NativeRetainedTaskFileIssue)
-  RowFrames(@actql/actql/run_publication.DurableResultRowFrameIssue)
+  RowFrames(@run_publication.DurableResultRowFrameIssue)
   RetainedImport(@execution_relation.CompletedImportIssue)
   ResidentImport(@adapter.FixedImportStreamIssue)
 }
@@ -365,8 +361,6 @@ pub(all) struct NativeStandardResidentObservation {
 pub(all) enum NativeStandardRunPublicationIssue {
   Strategy(NativeStandardStrategyRunIssue)
   RetainedConversion(Int32, NativeComputeExecutionIssue)
-  Preparation(@actql/actql/platform_native/run_publication.NativeCapturedRunPublicationPreparationIssue)
-  Publication(@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, @actql/actql/platform_native/run_publication.NativeRunPublicationIssue)
 }
 
 pub(all) enum NativeStandardStrategyMeasurementScope {
@@ -461,7 +455,7 @@ pub(all) enum NativeStrategyLocalIssue {
   InvalidState
   Dispatch(@standard_host.DispatchIssue)
   RetainedFile(@retained_task_file.NativeRetainedTaskFileIssue)
-  RowFrames(@actql/actql/run_publication.DurableResultRowFrameIssue)
+  RowFrames(@run_publication.DurableResultRowFrameIssue)
 }
 
 pub(all) struct NativeStrategyRetainedOutputProfile {
