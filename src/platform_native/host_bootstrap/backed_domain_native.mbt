@@ -32,7 +32,10 @@ struct NativeBackedExecutionDomain[T, C] {
   mut read_attempted : Bool
   mut read_retired : Bool
   mut live_child_attempted : Bool
-  worker_transport : NativeBackedWorkerTransport[T, C]?
+  // These read-only identity ports retain the original physical owner.
+  process_loan : Ref[(() -> Ref[Unit])?]
+  // None is unused, Some(None) is retired, and Some(Some(owner)) is held.
+  channel_loan : Ref[(() -> Ref[Unit])??]
 }
 
 ///|
@@ -116,7 +119,8 @@ pub fn[T, C] NativeHostBootstrap::acquire_backed_domain(
     read_attempted: false,
     read_retired: false,
     live_child_attempted: false,
-    worker_transport: new_backed_worker_transport(),
+    process_loan: Ref(None),
+    channel_loan: Ref(None),
   }
   view.domain = Some(domain)
   if (native_domain_operations, physical) is (Some(operations), Some(value)) {
@@ -140,7 +144,7 @@ fn[T, C] NativeHostBootstrap::require_domain_current(
     Ok(_) => ()
   }
   if domain.closed ||
-    worker_transport_has_process_region(domain.worker_transport) ||
+    domain.process_loan.val is Some(_) ||
     domain.view.closed ||
     !(domain.view.domain is Some(selected) && physical_equal(selected, domain)) {
     return Err(Bootstrap(ForeignOriginal))
@@ -276,7 +280,7 @@ pub fn[T, C] NativeHostBootstrap::close_backed_domain(
   if !self.owns_original_domain_child(original, domain, child) {
     return Err(Bootstrap(ForeignOriginal))
   }
-  if worker_transport_has_process_region(domain.worker_transport) {
+  if domain.process_loan.val is Some(_) {
     return Err(Bootstrap(ReadersPending))
   }
   if domain.closed {
@@ -285,7 +289,7 @@ pub fn[T, C] NativeHostBootstrap::close_backed_domain(
   if !(domain.view.domain is Some(selected) && physical_equal(selected, domain)) {
     return Err(Bootstrap(ForeignOriginal))
   }
-  if worker_transport_has_live_channel(domain.worker_transport) {
+  if domain.channel_loan.val is Some(Some(_)) {
     return Err(Accounting(@resources.CleanupPending))
   }
   match self.finish_failed_backed_read_bookkeeping(original) {

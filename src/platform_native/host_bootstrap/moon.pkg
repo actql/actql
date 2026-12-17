@@ -20,14 +20,13 @@ import {
 options(
   targets: {
     "command_backing_ffi_native.mbt": [ "native" ],
-    "allocation_charge_native.mbt": [ "native" ],
     "allocation_charge_wbtest.mbt": [ "native" ],
+    "allocation_charge_js_wbtest.mbt": [ "js" ],
     "in_process_domain_wbtest.mbt": [ "native" ],
     "root_control_physical_scoped_wbtest.mbt": [ "native" ],
     "domain_placement_js.mbt": [ "js" ],
     "backed_live_channel_native.mbt": [ "native" ],
     "channel_ledger_native.mbt": [ "native" ],
-    "worker_transport_native.mbt": [ "native" ],
     "process_region_native.mbt": [ "native" ],
     "process_channel_wbtest.mbt": [ "native" ],
     "process_region_wbtest.mbt": [ "native" ],

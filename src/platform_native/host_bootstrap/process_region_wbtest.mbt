@@ -131,6 +131,45 @@ fn process_fixture_finish(value : ProcessRegionTestFixture) -> Unit raise {
 }
 
 ///|
+/// Trusted physical assembly after separate process/control/FD funding. The
+/// duplicated descriptor belongs to that original finite control envelope.
+/// The same prepared holder is retained before fallible physical capture; no
+/// arbitrary PID, scalar capacity or caller Boolean can construct a stop proof.
+fn[T, C] NativeHostBootstrap::bind_prepared_process_region(
+  self : NativeHostBootstrap[T],
+  original : T,
+  domain : NativeBackedExecutionDomain[T, C],
+  child : C,
+  holder : @executor.NativeScopedExecutorHolder,
+  descriptor : Int32,
+) -> Result[
+  NativeBackedProcessRegionAcquisition[T, C],
+  NativeBackedProcessRegionIssue,
+] {
+  match self.require_domain_current(original, domain, child) {
+    Err(issue) => return Err(Domain(issue))
+    Ok(_) => ()
+  }
+  match holder.require_prepared() {
+    Err(issue) => return Err(Process(issue))
+    Ok(_) => ()
+  }
+  if !domain.transferred ||
+    domain.read_use is Some(_) ||
+    domain.channel_loan.val is Some(Some(_)) {
+    return Err(Domain(Bootstrap(ReadersPending)))
+  }
+  self.capture_original_process_region(
+    domain,
+    child,
+    holder,
+    descriptor,
+    None,
+    None,
+  )
+}
+
+///|
 test "prepared process binding blocks ordinary retirement until same original abandonment" {
   let value = process_fixture("prepared")
   // Equal-looking identities cannot retire the actual successfully mapped FD.
@@ -192,7 +231,7 @@ test "prepared process binding blocks ordinary retirement until same original ab
   )
   value.host.abandon_prepared_process_region(value.original, record).unwrap()
   value.host.abandon_prepared_process_region(value.original, record).unwrap()
-  assert_true(value.domain.worker_transport.unwrap().process_region is None)
+  assert_true(value.domain.process_loan.val is None)
   assert_true(record.retired)
   process_fixture_finish(value)
 }
@@ -215,8 +254,7 @@ test "known descriptor capture refusal retains same preparation for cleanup" {
     _ => fail("invalid descriptor must return original pending carrier")
   }
   assert_true(
-    value.domain.worker_transport.unwrap().process_region is Some(selected) &&
-    physical_equal(selected, record),
+    same_backed_worker_loan(value.domain.process_loan.val, record.loan_identity),
   )
   assert_false(record.retired)
   value.host.abandon_prepared_process_region(value.original, record).unwrap()
