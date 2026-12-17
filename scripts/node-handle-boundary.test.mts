@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, readdirSync, copyFileSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
+import {stagePreparedMoonDependencies} from './fixtures/prepared-moon-dependencies.mjs';
 
 // Compile the actual production package closure, not a model of its opaque
 // handles. No synthetic issuer or foreign scalar stands in for a Node owner.
@@ -13,6 +14,9 @@ test('Node handles are opaque and uninhabited without the Node installer', {time
   const temporary = mkdtempSync(join(tmpdir(), 'actql-node-handles-'));
   t.after(() => rmSync(temporary, {recursive: true, force: true}));
   copyFileSync(join(root, 'moon.mod'), join(temporary, 'moon.mod'));
+  const dependencies = stagePreparedMoonDependencies(root, temporary);
+  const members = ['.', ...dependencies.map(({root}) => relative(temporary, root))];
+  writeFileSync(join(temporary, 'moon.work'), `members = ${JSON.stringify(members)}\n`);
   const visited = new Set<string>();
   function copyPackage(name: string) {
     if (visited.has(name)) return;
@@ -34,7 +38,7 @@ test('Node handles are opaque and uninhabited without the Node installer', {time
   writeFileSync(join(probe, 'moon.pkg'), 'supported_targets = "+js+wasm+native"\nimport { "actql/actql/physical_resources" @resources, }\n');
   function check(target: string, source: string) {
     writeFileSync(join(probe, 'probe.mbt'), source);
-    const actual = spawnSync('moon', ['check', '--target', target, 'src/external_node_probe', '--deny-warn'], {
+    const actual = spawnSync('moon', ['check', '--frozen', '--target', target, 'src/external_node_probe', '--deny-warn'], {
       cwd: temporary, encoding: 'utf8', timeout: 60_000, maxBuffer: 8 * 1024 * 1024,
     });
     assert.equal(actual.error, undefined, actual.error?.message);

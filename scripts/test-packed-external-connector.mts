@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {cp, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
-import {copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync} from 'node:fs';
+import {existsSync, lstatSync, readFileSync, realpathSync} from 'node:fs';
 import {isBuiltin} from 'node:module';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -15,6 +15,7 @@ import {packedNpmCache, normalNpmPackJsonArgs, parseNpmPackJson, normalPackSourc
 import {tokens} from './portable-core.mjs';
 import {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
 import {checkNodeAssembly} from './connector-node-bundles.mjs';
+import {stagePreparedMoonDependencies} from './fixtures/prepared-moon-dependencies.mjs';
 
 type PackEntry = {filename: string; name: string; integrity: string};
 
@@ -72,29 +73,10 @@ async function filesBelow(root: string) {
   return result.sort();
 }
 
-export function stageExternalComputeModuleOwners(repository: string, scratch: string) {
-  // Prepare places the pinned fork and its locked dependency in .mooncakes.
-  // Give each module its own root without changing its original metadata.
-  const binding = join(repository, 'packages/sqlite-binding');
-  const bindingRoot = join(scratch, 'sqlite-binding');
-  const sqliteRoot = join(scratch, 'pinned-sqlite');
-  const xRoot = join(scratch, 'moonbitlang-x');
-  mkdirSync(bindingRoot);
-  copyFileSync(join(binding, 'moon.mod'), join(bindingRoot, 'moon.mod'));
-  cpSync(join(binding, 'src'), join(bindingRoot, 'src'), {recursive: true});
-  cpSync(join(repository, '.mooncakes/mizchi/sqlite'), sqliteRoot, {recursive: true});
-  cpSync(join(repository, '.mooncakes/moonbitlang/x'), xRoot, {recursive: true});
-  return [
-    {namespace: 'actql/sqlite_binding', version: '0.0.1', root: bindingRoot},
-    {namespace: 'mizchi/sqlite', version: '0.3.2', root: sqliteRoot},
-    {namespace: 'moonbitlang/x', version: '0.5.10', root: xRoot},
-  ];
-}
-
 // Invoked by the Host fixture's normal npm prepack lifecycle.
 export async function buildExternalComputeFixture({coreRoot, connectorRoot, hostRoot, outputRoot, dependencies}: {
   coreRoot: string; connectorRoot: string; hostRoot: string; outputRoot: string;
-  dependencies: ReturnType<typeof stageExternalComputeModuleOwners>;
+  dependencies: ReturnType<typeof stagePreparedMoonDependencies>;
 }) {
   assert.equal(existsSync(outputRoot), false, 'compiler output starts empty');
   const inputs = resolveConnectorBuildInputs({target: 'js',
@@ -224,7 +206,7 @@ async function acceptance() {
     connectorPack.path], buildDeps, environment);
   const connectorRoot = realpathSync(join(buildDeps, 'node_modules/@fixture/external-numeric'));
   assert.ok(inside(buildDeps, connectorRoot));
-  const dependencies = stageExternalComputeModuleOwners(repository, scratch.path);
+  const dependencies = stagePreparedMoonDependencies(repository, scratch.path);
   await writeFile(join(scratch.path, 'moon.work'), 'members = [\n' +
     [coreRoot, connectorRoot, hostRoot, ...dependencies.map(({root}) => root)]
       .map(path => `  ${JSON.stringify(relative(scratch.path, path))},\n`).join('') + ']\n');

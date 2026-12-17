@@ -1,0 +1,21 @@
+import {copyFileSync, cpSync, mkdirSync} from 'node:fs';
+import {join} from 'node:path';
+
+export function stagePreparedMoonDependencies(repository: string, scratch: string) {
+  // Setup places the pinned fork and its locked dependency in .mooncakes.
+  // Give each module its own root without changing its original metadata.
+  const binding = join(repository, 'packages/sqlite-binding');
+  const bindingRoot = join(scratch, 'sqlite-binding');
+  const sqliteRoot = join(scratch, 'pinned-sqlite');
+  const xRoot = join(scratch, 'moonbitlang-x');
+  mkdirSync(bindingRoot);
+  copyFileSync(join(binding, 'moon.mod'), join(bindingRoot, 'moon.mod'));
+  cpSync(join(binding, 'src'), join(bindingRoot, 'src'), {recursive: true});
+  cpSync(join(repository, '.mooncakes/mizchi/sqlite'), sqliteRoot, {recursive: true});
+  cpSync(join(repository, '.mooncakes/moonbitlang/x'), xRoot, {recursive: true});
+  return [
+    {namespace: 'actql/sqlite_binding', version: '0.0.1', root: bindingRoot},
+    {namespace: 'mizchi/sqlite', version: '0.3.2', root: sqliteRoot},
+    {namespace: 'moonbitlang/x', version: '0.5.10', root: xRoot},
+  ];
+}
