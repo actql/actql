@@ -12,7 +12,9 @@ fn named_test_setup(
   setup.0.begin_immediate().unwrap()
   seed_test_journal_counters(setup.0, SubmittedName).unwrap()
   let name_schema_available = if setup.0.uses_pinned_local_journal() {
-    assert_true(setup.0.legacy_sqlite_original() is None)
+    guard setup.0.legacy_sqlite_original() is None else {
+      abort("a fixed Journal exposed a legacy SQLite handle")
+    }
     setup.0.pinned_submitted_name_schema() is Some(Ok(1))
   } else {
     install_bootstrap_submission_name_schema(setup.0, None)
