@@ -455,6 +455,49 @@ pub fn project_current_interactive_run_view(
   static_plan_installed~ : Bool = false,
   debug_park_wire~ : String = "",
 ) -> Result[String, RunControlReadIssue] {
+  project_interactive_run_view(
+    run, prepared, authorization, run_ref_wire, state_wire, Some(snapshot_cid),
+    max_bytes, max_nodes, max_depth, static_plan_installed, debug_park_wire,
+    None,
+  )
+}
+
+///|
+/// The Journal reader supplies authenticated state and evidence from one
+/// retained Run. Issue the Run Owner observation using the same canonical
+/// snapshot as the reader that receives a CID from an independent owner.
+pub fn project_retained_interactive_run_view(
+  run : PublicationContract,
+  prepared : RunEvidenceValue,
+  authorization : RunEvidenceValue,
+  run_ref_wire : String,
+  state_wire : String,
+  control : RunControlFacts,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, RunControlReadIssue] {
+  project_interactive_run_view(
+    run, prepared, authorization, run_ref_wire, state_wire, None, max_bytes,
+    max_nodes, max_depth, false, "", Some(control),
+  )
+}
+
+///|
+fn project_interactive_run_view(
+  run : PublicationContract,
+  prepared : RunEvidenceValue,
+  authorization : RunEvidenceValue,
+  run_ref_wire : String,
+  state_wire : String,
+  received_snapshot_cid : String?,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  static_plan_installed : Bool,
+  debug_park_wire : String,
+  retained_control : RunControlFacts?,
+) -> Result[String, RunControlReadIssue] {
   match
     validate_original_interactive_run_evidence(run, prepared, authorization) {
     Ok(_) => ()
@@ -475,6 +518,16 @@ pub fn project_current_interactive_run_view(
     ) {
     Ok(value) => value
     Err(issue) => return Err(ControlReadContract(issue))
+  }
+  let state = match (@json.object_field(state, "control"), retained_control) {
+    (None, Some(facts)) => {
+      guard facts.value() is Ok(control) &&
+        @json.object_set_field(state, "control", control) is Some(state) else {
+        return Err(RunStateVersionUnsupported)
+      }
+      state
+    }
+    _ => state
   }
   if contract_string_from_value(state, "version") != Some("actql-run-state/0.1") ||
     contract_string_from_value(state, "status") is None ||
@@ -641,12 +694,12 @@ pub fn project_current_interactive_run_view(
     Ok(value) => value
     Err(issue) => return Err(ControlReadContract(issue))
   }
-  let expected_snapshot = @json.cid_value(
+  let snapshot_cid = @json.cid_value(
     snapshot_value, max_bytes, max_nodes, max_depth,
   ) catch {
     _ => return Err(ControlReadContract(Encoding))
   }
-  if expected_snapshot != snapshot_cid {
+  if received_snapshot_cid is Some(received) && received != snapshot_cid {
     return Err(LegacyProjectionMismatch("snapshot_cid"))
   }
   let body = try {

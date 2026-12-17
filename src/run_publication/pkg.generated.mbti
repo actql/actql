@@ -1304,6 +1304,8 @@ pub fn project_publication_request_context(PublicationContract) -> Result[Public
 
 pub fn project_publication_snapshot(PublicationContract?, PublicationIndexObservation) -> Result[PublicationSnapshot, PublicationSnapshotIssue]
 
+pub fn project_retained_interactive_run_view(PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, RunControlFacts, Int32, Int32, Int32) -> Result[String, RunControlReadIssue]
+
 pub fn protocol_wire_validation_construction_extent(Int64) -> @decode_shape.CollectionConstructionExtent?
 
 pub fn public_index_committed_at(PublicationContract) -> String?

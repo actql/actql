@@ -257,22 +257,8 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
     }
     let reads = queries.access()
     queries.with_original_journal_snapshot(reads, () => {
-      host.journal.invalidate_operation_run()
       let state = host.journal
-        .verify_submission_locked(
-          host.epoch,
-          original.reference,
-          authority.scope,
-          true,
-          reads=Some(reads),
-        )
-        .bind(_ => {
-          host.journal.saved_run_state_locked(
-            original.reference,
-            original.request,
-            reads=Some(reads),
-          )
-        })
+        .read_selected_saved_run_locked(host.epoch, original, reads)
         .bind(pair => {
           let (submission, run) = pair
           match restore_native_saved_run_state(submission, run) {
@@ -296,6 +282,36 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
         },
       )
     })
+  })
+}
+
+///|
+fn NativeClientRunJournal::read_selected_saved_run_locked(
+  self : Self,
+  epoch : NativeClientEpochAuthority,
+  original : NativeClientOriginalRunSelection,
+  reads : NativeClientJournalReadAccess,
+) -> Result[
+  (NativeClientSubmittedIntentRecord, NativeClientRunRecord),
+  NativeClientRunJournalIssue,
+] {
+  // A prior reference lookup can cache only the identity-bearing columns.
+  // This snapshot must read the Run and its retained observation together.
+  self.invalidate_operation_run()
+  self
+  .verify_submission_locked(
+    epoch,
+    original.reference,
+    original.scope,
+    true,
+    reads=Some(reads),
+  )
+  .bind(_ => {
+    self.saved_run_state_locked(
+      original.reference,
+      original.request,
+      reads=Some(reads),
+    )
   })
 }
 

@@ -20,6 +20,37 @@ fn installed_local_saved_status(
   reference : InstalledLocalRunRef,
   now : Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
+  installed_local_with_saved_run(lease, reference, (
+    journal,
+    authority,
+    selected,
+  ) => {
+    journal
+    .restore_status_original_in_original_read(authority, selected, now)
+    .map_err(issue => Adoption(issue))
+    .bind(observed => observed.map_err(issue => SavedState(issue)))
+    .bind(observed => {
+      if !observed.has_published_manifest() {
+        return Ok(observed.wire())
+      }
+      match @host.client_status_journal_only_wire(observed.wire()) {
+        Some(projected) => Ok(projected)
+        None => Err(Adoption(Encoding))
+      }
+    })
+  })
+}
+
+///|
+fn[T] installed_local_with_saved_run(
+  lease : InstalledLocalSdkLease,
+  reference : InstalledLocalRunRef,
+  observe : (
+    @installed_host.NativeLocalJournalCapture,
+    @installed_host.NativeLocalPolicyAuthority,
+    @installed_host.NativeClientOriginalRunSelection,
+  ) -> Result[T, InstalledLocalRuntimeIssue],
+) -> Result[T, InstalledLocalRuntimeIssue] {
   let original = lease.original
   guard lease.connection.is_open() &&
     original.journal is Some(journal) &&
@@ -38,19 +69,7 @@ fn installed_local_saved_status(
         Err(RunReadDenied) => return Err(Adoption(Journal(AuthorizationDenied)))
         Err(RunReadScope(issue)) => return Err(Adoption(issue))
       }
-      journal
-      .restore_status_original_in_original_read(authority, selected, now)
-      .map_err(issue => Adoption(issue))
-      .bind(observed => observed.map_err(issue => SavedState(issue)))
-      .bind(observed => {
-        if !observed.has_published_manifest() {
-          return Ok(observed.wire())
-        }
-        match @host.client_status_journal_only_wire(observed.wire()) {
-          Some(projected) => Ok(projected)
-          None => Err(Adoption(Encoding))
-        }
-      })
+      observe(journal, authority, selected)
     })
   })
   .map_err(issue => Adoption(issue))

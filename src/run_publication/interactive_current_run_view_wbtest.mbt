@@ -123,6 +123,29 @@ test "current Run Inspect preserves exact original facts and unknown pending obs
   let default_wire = project_current_interactive_run_view(
     run, prepared, authorization, ref_wire, state, snapshot, 65536, 1000, 32,
   ).unwrap()
+  assert_eq(
+    project_retained_interactive_run_view(
+      run,
+      prepared,
+      authorization,
+      ref_wire,
+      state.replace(
+        old=",\"control\":{\"revision\":17,\"cancellation_requested\":false,\"physical_stop\":\"unknown\"}",
+        new="",
+      ),
+      {
+        revision: 17,
+        cancellation_requested: false,
+        physically_unstarted: false,
+        pre_dispatch_failure_confirmed: false,
+        physical_close_confirmed: false,
+      },
+      65536,
+      1000,
+      32,
+    ),
+    Ok(default_wire),
+  )
   assert_true(default_wire.contains("\"static_plan\":false"))
   assert_eq(interactive_integer(current, "control_revision"), Some(17L))
   let legacy = @json.object_field(current, "legacy_state").unwrap()

@@ -60,6 +60,8 @@ pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[S
 
 pub fn client_installed_local_connect(InstalledLocalSdkLease, String, Double) -> Result[String, InstalledLocalRuntimeIssue]
 
+pub fn client_installed_local_inspect(InstalledLocalSdkLease, String) -> Result[String, String]
+
 pub fn client_installed_local_lookup_submission(InstalledLocalSdkLease, String, Double) -> Result[String, String]
 
 pub fn client_installed_local_read(InstalledLocalSdkLease, String, (Bytes) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> Double, () -> Bool) -> @js_async.Promise[Result[Unit, InstalledLocalRuntimeIssue]]
