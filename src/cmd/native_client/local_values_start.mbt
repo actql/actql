@@ -12,44 +12,6 @@ fn local_values_publication_payload_limit(
 }
 
 ///|
-// A source-free Run retains its installed Result Policy before its first-start
-// claim, whether or not a separate read installation is enabled. Missing
-// originals on an already started Run are not backfilled by this caller.
-fn local_retain_values_policy_originals(
-  original : LocalCommandBusinessPreparation,
-  settings : LocalHostSettings,
-  request : @run_host.ClientRequestIdentity,
-  prepared : @run_host.PreparedClientProgram,
-  compiled : @run_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  admitted_current~ : Bool = false,
-) -> Unit raise ClientStop {
-  let retained = if admitted_current {
-    original.capture
-    .retain_admitted_values_policy_in_original_read(
-      settings.principal,
-      settings.connection,
-      original.scope,
-      request,
-      prepared,
-      compiled,
-      definition,
-    )
-    .unwrap_or_else(() => stop("LocalSubmissionAuthorizationDenied"))
-  } else {
-    original.capture.retain_publication_policy_in_original_read(
-      settings.principal,
-      settings.connection,
-      request,
-      prepared,
-      compiled,
-      definition,
-    )
-  }
-  local_require_values_policy_originals(original, retained)
-}
-
-///|
 fn local_require_values_policy_originals(
   original : LocalCommandBusinessPreparation,
   retained : Result[

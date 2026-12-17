@@ -301,36 +301,13 @@ fn local_execute_original_publish_model_values(
   request : @run_host.ClientRequestIdentity,
   reference : @local_host.NativeClientSubmissionReference,
   attempt : String,
-  store : @local_store.Store,
+  business : LocalCommandBusinessOriginal,
+  operation : @local_host.NativeLocalStoreOperation,
+  publisher : @local_host.NativeLocalPublisherBinding,
+  model : LocalCommandModelRun,
+  result_policy_cid : String,
+  payload_limit : Int32,
 ) -> String raise ClientStop {
-  native_timing_begin(3)
-  defer native_timing_end(3)
-  guard selection.original.business is Some(business) &&
-    business.operation is Some(operation) &&
-    business.model_run is Some(model) &&
-    business.store is Some(original_store) &&
-    physical_equal(original_store, store) &&
-    business.publication_publisher is None &&
-    !business.publication_retired &&
-    selection.current(selection.host, settings, selection.environment) else {
-    stop("LocalBusinessOriginalUnavailable")
-  }
-  selection.prepare_configured_model_works(business, request, run, store)
-  let installed = run.source_free.unwrap_or_else(() => {
-    stop("LocalValuesInstallationRequired")
-  })
-  let payload_limit = local_values_publication_payload_limit(run)
-  let publisher = match
-    selection.bind_original_publisher(
-      operation, settings, request, definition, store,
-    ) {
-    Ok(value) => value
-    Err(issue) => {
-      local_report_publisher_binding_issue(issue)
-      stop("LocalPublisherAuthorityUnavailable")
-    }
-  }
-  business.publication_publisher = Some(publisher)
   let authoring = selection.publication_authoring(prepared)
   let now = local_utc_now()
   let intent : @local_publication.NativeRunPublicationIntent = {
@@ -380,7 +357,7 @@ fn local_execute_original_publish_model_values(
       .original_values_result_contexts(
         compiled,
         run.retention,
-        installed.result_policy_cid,
+        result_policy_cid,
         inputs,
         run.result_payload_bytes,
       )

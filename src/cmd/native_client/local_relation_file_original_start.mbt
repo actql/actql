@@ -13,25 +13,10 @@ fn local_execute_original_publish_file_source(
   reference : @local_host.NativeClientSubmissionReference,
   attempt : String,
   store : @local_store.Store,
+  business : LocalCommandBusinessOriginal,
+  operation : @local_host.NativeLocalStoreOperation,
+  publisher : @local_host.NativeLocalPublisherBinding,
 ) -> String raise ClientStop {
-  native_timing_begin(3)
-  defer native_timing_end(3)
-  guard selection.original.business is Some(business) &&
-    business.operation is Some(operation) &&
-    business.store is Some(original_store) &&
-    physical_equal(original_store, store) &&
-    business.publication_publisher is None &&
-    !business.publication_retired &&
-    selection.current(selection.host, settings, selection.environment) else {
-    stop("LocalBusinessOriginalUnavailable")
-  }
-  if business.model_run is Some(_) {
-    selection.prepare_configured_model_works(business, request, run, store)
-  }
-  let publisher = selection
-    .bind_original_publisher(operation, settings, request, definition, store)
-    .unwrap_or_else(() => stop("LocalPublisherAuthorityUnavailable"))
-  business.publication_publisher = Some(publisher)
   let authoring = selection.publication_authoring(prepared)
   let now = local_utc_now()
   let intent : @local_publication.NativeRunPublicationIntent = {

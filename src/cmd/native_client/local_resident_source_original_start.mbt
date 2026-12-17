@@ -87,133 +87,68 @@ fn LocalCommandBusinessPreparation::adopt_resident_request_run(
 }
 
 ///|
+fn LocalCommandBusinessPreparation::prepare_resident_source_entry(
+  self : LocalCommandBusinessPreparation,
+  owner : LocalCommandBusinessOriginal,
+  settings : LocalHostSettings,
+  request : @run_host.ClientRequestIdentity,
+  prepared : @run_host.PreparedClientProgram,
+  accepted : @local_host.NativeLocalValuesRunDefinition,
+  operation : @local_host.NativeLocalStoreOperation,
+  store : @local_store.Store,
+  managed_root : String,
+) -> @local_host.NativeLocalResidentSourceEntry raise ClientStop {
+  guard self.configuration.resident_source is Some(source) &&
+    owner.request_run is Some(managed) &&
+    store.uses_combined_publication() else {
+    stop("LocalSourceWorkEntryUnavailable")
+  }
+  match
+    self.host.prepare_original_resident_source_work(
+      operation,
+      settings.principal,
+      settings.connection,
+      request,
+      prepared,
+      accepted.compiled,
+      accepted.definition,
+      managed,
+      () => {
+        guard @duckdb.load_library(source.settings.duckdb_library)
+          is Ok(library) else {
+          return Err(ClientStop("LocalSourceLibraryUnavailable"))
+        }
+        let sources = source.settings.sources.map(installed => {
+          installed.physical_source(
+            source.settings,
+            @source_owner.native_resident_source_physical(library),
+            managed_root,
+          )
+        })
+        Ok((source.settings.physical_configuration(sources[0]), sources))
+      },
+      _ => ClientStop("LocalSourceWorkEntryUnavailable"),
+    ) {
+    Ok(entry) => entry
+    Err(issue) => raise issue
+  }
+}
+
+///|
 fn local_execute_original_publish_resident_source(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
+  business : LocalCommandBusinessOriginal,
   run : LocalRunInstallation,
   accepted : @local_host.NativeLocalValuesRunDefinition,
-  record : @local_host.NativeClientSubmittedIntentRecord,
   prepared : @run_host.PreparedClientProgram,
-  request : @run_host.ClientRequestIdentity,
   reference : @local_host.NativeClientSubmissionReference,
   attempt : String,
-  sqlite : @local_sqlite.Library,
-  policy : @local_host.NativeLocalRunPolicyBinding,
-  run_file : String,
+  operation : @local_host.NativeLocalStoreOperation,
+  store : @local_store.Store,
+  publisher : @local_host.NativeLocalPublisherBinding,
+  entry : @local_host.NativeLocalResidentSourceEntry,
 ) -> String raise ClientStop {
-  guard selection.original.business is Some(business) else {
-    stop("LocalBusinessOriginalUnavailable")
-  }
-  let (operation, store, publisher, entry) = match
-    selection.capture.prepare_accepted_local_run_publication(
-      selection.host,
-      policy,
-      prepared,
-      accepted,
-      record,
-      {
-        request,
-        namespace_id: run.namespace_id,
-        installation_name: run_file,
-        sdk_policy: selection.configuration
-        .adopted_sdk()
-        .map(value => value.policy),
-      },
-      Some(() => {
-        selection.selection_current(
-          selection.host,
-          settings,
-          selection.environment,
-        )
-      }),
-      () => {
-        try {
-          let managed_root = local_host_result(
-            selection.capture.managed_root_path_in_original_read(),
-          ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
-          let store = selection.open_store(sqlite, managed_root, run)
-          guard business.operation is Some(operation) else {
-            stop("LocalBusinessOriginalUnavailable")
-          }
-          Ok((operation, store, managed_root))
-        } catch {
-          ClientStop(_) as issue => Err(issue)
-        }
-      },
-      (operation, store, managed_root) => {
-        guard selection.configuration.resident_source is Some(source) &&
-          business.request_run is Some(managed) &&
-          business.store is Some(original_store) &&
-          physical_equal(store, original_store) &&
-          store.uses_combined_publication() &&
-          business.publication_publisher is None &&
-          !business.publication_retired &&
-          selection.current(selection.host, settings, selection.environment) else {
-          return Err(ClientStop("LocalSourceWorkEntryUnavailable"))
-        }
-        selection.host.prepare_original_resident_source_work(
-          operation,
-          settings.principal,
-          settings.connection,
-          request,
-          prepared,
-          accepted.compiled,
-          accepted.definition,
-          managed,
-          () => {
-            guard @duckdb.load_library(source.settings.duckdb_library)
-              is Ok(library) else {
-              return Err(ClientStop("LocalSourceLibraryUnavailable"))
-            }
-            let sources = source.settings.sources.map(installed => {
-              installed.physical_source(
-                source.settings,
-                @source_owner.native_resident_source_physical(library),
-                managed_root,
-              )
-            })
-            Ok((source.settings.physical_configuration(sources[0]), sources))
-          },
-          _ => ClientStop("LocalSourceWorkEntryUnavailable"),
-        )
-      },
-      issue => {
-        match issue {
-          CompiledRun(original) =>
-            local_compiled_run_failure(
-              selection,
-              original,
-              ordinary_values=false,
-            )
-          Authority => ClientStop("LocalSubmissionAuthorizationDenied")
-          RetainPolicy(original) =>
-            try {
-              local_require_values_policy_originals(selection, Err(original))
-              ClientStop("LocalResultPolicyOriginalsUnavailable")
-            } catch {
-              ClientStop(_) as failure => failure
-            }
-          CancellationBinding(original) =>
-            try {
-              let failed : Result[Unit, @local_host.NativeLocalAdoptionIssue] = Err(
-                original,
-              )
-              local_host_result(failed)
-              ClientStop("LocalPublicationBindingUnavailable")
-            } catch {
-              ClientStop(_) as failure => failure
-            }
-          CancellationInstallation =>
-            ClientStop("LocalPublicationBindingUnavailable")
-          Publisher(_) => ClientStop("LocalPublisherAuthorityUnavailable")
-          Publication(_) => ClientStop("LocalRunStateNeedsReconciliation")
-        }
-      },
-    ) {
-    Ok(value) => value
-    Err(issue) => raise issue
-  }
-  business.publication_publisher = Some(publisher)
   let authoring = selection.publication_authoring(prepared)
   let commit_timed = Ref(false)
   defer (if commit_timed.val { native_timing_end(4) })
