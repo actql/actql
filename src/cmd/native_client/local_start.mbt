@@ -381,7 +381,7 @@ fn local_submission_start(
     } else {
       Source
     }
-    let (accepted, _) = match
+    let (accepted, record) = match
       capture.prepare_and_accept_original_local_run(
         policy_binding,
         prepared,
@@ -474,6 +474,12 @@ fn local_submission_start(
     let run = { ..run, retention, }
     let terminal_content = @run_host.client_compiled_run_serialization(compiled)
       is Some(_)
+    if !terminal_content && !source_free && business.resident_selected {
+      return local_execute_original_publish_resident_source(
+        business, settings, run, accepted, record, prepared, request, reference,
+        attempt, sqlite, policy_binding, run_file,
+      )
+    }
     if source_free {
       if !business.selection_current(host, settings, environment) {
         stop("LocalSubmissionAuthorizationDenied")
@@ -542,11 +548,6 @@ fn local_submission_start(
       local_execute_original_publish_model_values(
         business, settings, run, compiled, definition, prepared, request, reference,
         attempt, store,
-      )
-    } else if business.resident_selected {
-      local_execute_original_publish_resident_source(
-        business, settings, run, compiled, definition, prepared, request, reference,
-        attempt, store, managed,
       )
     } else {
       local_execute_original_publish_file_source(

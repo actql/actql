@@ -213,7 +213,15 @@ pub fn[Failure] NativeLocalJournalCapture::prepare_and_accept_original_local_run
 }
 
 ///|
-priv enum NativeLocalPreparedPureRun[Output] {
+pub(all) struct NativeLocalRunPublicationSelection {
+  request : @host.ClientRequestIdentity
+  namespace_id : String
+  installation_name : String
+  sdk_policy : NativeLocalRunPolicyBinding?
+}
+
+///|
+priv enum NativeLocalPreparedPureRun[Output, Work] {
   Observed(Output)
   Runnable(
     NativeLocalValuesRunDefinition,
@@ -221,22 +229,26 @@ priv enum NativeLocalPreparedPureRun[Output] {
     NativeLocalStoreOperation,
     @publication_store.Store,
     NativeLocalPublisherBinding,
+    Work,
   )
 }
 
 ///|
 /// Keep admission, cancellation and publisher binding shared by Local pure
 /// computations. Observing an accepted request issues no second attempt.
-fn[Output, Failure] NativeLocalJournalCapture::prepare_original_local_pure_run(
+fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure_run(
   self : Self,
   host : NativeLocalHostConnection,
   policy : NativeLocalRunPolicyBinding,
   prepared : @host.PreparedClientProgram,
   selection : NativeLocalValuesRunSelection,
   ports : NativeLocalValuesRunPorts[Output, Failure],
-) -> Result[NativeLocalPreparedPureRun[Output], Failure] {
-  let (principal, connection) = policy.subjects()
-  let scope = @host.client_request_authority_scope_cid(selection.request)
+  prepare : (
+    NativeLocalValuesRunDefinition,
+    NativeLocalStoreOperation,
+    @publication_store.Store,
+  ) -> Result[Work, Failure],
+) -> Result[NativeLocalPreparedPureRun[Output, Work], Failure] {
   let result_policy : NativeLocalCompiledRunPolicy = if @host.prepared_client_has_checked_sources(
       prepared,
     ) {
@@ -267,12 +279,79 @@ fn[Output, Failure] NativeLocalJournalCapture::prepare_original_local_pure_run(
     Ok(Some(value)) => value
     Err(issue) => return Err(issue)
   }
-  let { compiled, definition, .. } = run
-  guard native_client_submitted_run_admission(accepted) is Some(_) else {
-    return Err((ports.refuse)(CompiledRun(Acceptance(Journal(CustodyLost)))))
+  let (operation, store, publisher, work) = match
+    self.prepare_accepted_local_run_publication(
+      host,
+      policy,
+      prepared,
+      run,
+      accepted,
+      {
+        request: selection.request,
+        namespace_id: selection.namespace_id,
+        installation_name: selection.installation_name,
+        sdk_policy: selection.sdk_policy,
+      },
+      ports.selection_current,
+      () => (ports.open_store)().map(pair => (pair.0, pair.1, ())),
+      (operation, store, _) => {
+        if ports.before_publisher is Some(check) && check() is Err(issue) {
+          return Err(issue)
+        }
+        prepare(run, operation, store)
+      },
+      ports.refuse,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  if ports.selection_current is Some(current) && !current() {
-    return Err((ports.refuse)(Authority))
+  (ports.retain)(BoundPublisher(publisher))
+  Ok(Runnable(run, accepted, operation, store, publisher, work))
+}
+
+///|
+/// Retain the original policy and cancellation binding before preparing work
+/// and binding its publisher. The Store opener retains its own cleanup handles.
+pub fn[Context, Work, Failure] NativeLocalJournalCapture::prepare_accepted_local_run_publication(
+  self : Self,
+  host : NativeLocalHostConnection,
+  policy : NativeLocalRunPolicyBinding,
+  prepared : @host.PreparedClientProgram,
+  run : NativeLocalValuesRunDefinition,
+  accepted : NativeClientSubmittedIntentRecord,
+  selection : NativeLocalRunPublicationSelection,
+  selection_current : (() -> Bool)?,
+  open_store : () -> Result[
+    (NativeLocalStoreOperation, @publication_store.Store, Context),
+    Failure,
+  ],
+  before_publisher : (
+    NativeLocalStoreOperation,
+    @publication_store.Store,
+    Context,
+  ) -> Result[Work, Failure],
+  refuse : (NativeLocalValuesRunIssue) -> Failure,
+) -> Result[
+  (
+    NativeLocalStoreOperation,
+    @publication_store.Store,
+    NativeLocalPublisherBinding,
+    Work,
+  ),
+  Failure,
+] {
+  let (principal, connection) = policy.subjects()
+  let scope = @host.client_request_authority_scope_cid(selection.request)
+  let { compiled, definition, .. } = run
+  guard native_client_submitted_run_admission(accepted) is Some(admission) &&
+    @host.client_request_identity_relation(admission.request, selection.request)
+    is SameRequest &&
+    admission.run_definition_cid ==
+    @publication.publication_contract_identity(definition) else {
+    return Err(refuse(CompiledRun(Acceptance(Journal(CustodyLost)))))
+  }
+  if selection_current is Some(current) && !current() {
+    return Err(refuse(Authority))
   }
   match
     self.retain_admitted_values_policy_in_original_read(
@@ -284,11 +363,11 @@ fn[Output, Failure] NativeLocalJournalCapture::prepare_original_local_pure_run(
       compiled,
       definition,
     ) {
-    None => return Err((ports.refuse)(Authority))
-    Some(Err(issue)) => return Err((ports.refuse)(RetainPolicy(issue)))
+    None => return Err(refuse(Authority))
+    Some(Err(issue)) => return Err(refuse(RetainPolicy(issue)))
     Some(Ok(_)) => ()
   }
-  let (operation, store) = match (ports.open_store)() {
+  let (operation, store, context) = match open_store() {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -300,7 +379,7 @@ fn[Output, Failure] NativeLocalJournalCapture::prepare_original_local_pure_run(
       64,
     )
     is Ok(cancellation) else {
-    return Err((ports.refuse)(CancellationInstallation))
+    return Err(refuse(CancellationInstallation))
   }
   if self.bind_installed_publication_in_original_read(
       principal,
@@ -309,10 +388,11 @@ fn[Output, Failure] NativeLocalJournalCapture::prepare_original_local_pure_run(
       cancellation,
     )
     is Err(issue) {
-    return Err((ports.refuse)(CancellationBinding(issue)))
+    return Err(refuse(CancellationBinding(issue)))
   }
-  if ports.before_publisher is Some(check) && check() is Err(issue) {
-    return Err(issue)
+  let work = match before_publisher(operation, store, context) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let publisher = match
     host.bind_original_run_publisher(
@@ -326,10 +406,9 @@ fn[Output, Failure] NativeLocalJournalCapture::prepare_original_local_pure_run(
       sdk_policy=selection.sdk_policy,
     ) {
     Ok(value) => value
-    Err(issue) => return Err((ports.refuse)(Publisher(issue)))
+    Err(issue) => return Err(refuse(Publisher(issue)))
   }
-  (ports.retain)(BoundPublisher(publisher))
-  Ok(Runnable(run, accepted, operation, store, publisher))
+  Ok((operation, store, publisher, work))
 }
 
 ///|
@@ -349,11 +428,15 @@ pub fn[Output, Failure] NativeLocalJournalCapture::run_original_local_values(
   ) -> Result[NativeClientValuesWork, Failure],
 ) -> Result[Output, Failure] {
   self
-  .prepare_original_local_pure_run(host, policy, prepared, selection, ports)
+  .prepare_original_local_pure_run(host, policy, prepared, selection, ports, (
+    _,
+    _,
+    _,
+  ) => Ok(()))
   .bind(value => {
     match value {
       Observed(output) => Ok(output)
-      Runnable(run, accepted, operation, store, publisher) =>
+      Runnable(run, accepted, operation, store, publisher, _) =>
         self
         .publish_original_local_values(
           operation,
@@ -385,20 +468,26 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_sour
   prepared : @host.PreparedClientProgram,
   selection : NativeLocalValuesRunSelection,
   ports : NativeLocalValuesRunPorts[Output, Failure],
+  prepare : (
+    NativeLocalValuesRunDefinition,
+    NativeLocalStoreOperation,
+    @publication_store.Store,
+  ) -> Result[NativeLocalResidentSourceEntry, Failure],
   execute : async (
     NativeLocalValuesRunDefinition,
     NativeLocalStoreOperation,
     @publication_store.Store,
     NativeLocalPublisherBinding,
+    NativeLocalResidentSourceEntry,
   ) -> Result[NativeClientSavedRunState, Failure] noraise,
 ) -> Result[Output, Failure] noraise {
   match
     self.prepare_original_local_pure_run(
-      host, policy, prepared, selection, ports,
+      host, policy, prepared, selection, ports, prepare,
     ) {
     Ok(Observed(output)) => Ok(output)
-    Ok(Runnable(run, accepted, operation, store, publisher)) =>
-      execute(run, operation, store, publisher).bind(saved => {
+    Ok(Runnable(run, accepted, operation, store, publisher, entry)) =>
+      execute(run, operation, store, publisher, entry).bind(saved => {
         (ports.finish)(accepted, saved)
       })
     Err(issue) => Err(issue)
