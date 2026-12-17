@@ -418,6 +418,11 @@ test "original Local estimate eligibility uses slot zero for a source-free first
     pairs: None,
   }).unwrap()
   assert_eq(offers.length(), 0)
+  @local_driver.install_local_dispatch_estimates(installed, policy).unwrap()
+  assert_eq(
+    @local_driver.local_dispatch_rejection(installed, 0),
+    Some("policy_ineligible"),
+  )
   assert_eq(@resources.ledger_usage(ledger), before)
   @strategy.stop_captured_dag(run)
   @strategy.refresh_captured_retention(run)

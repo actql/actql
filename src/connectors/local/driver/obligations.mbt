@@ -4,8 +4,7 @@ pub fn local_dispatch_rejection(
   installed : LocalDispatchModule,
   task : Int32,
 ) -> String? {
-  if installed.estimate_configuration is Some(configuration) &&
-    configuration.eligible.get(task - 1) is Some(false) {
+  if !local_dispatch_policy_eligible(installed, task) {
     return Some("policy_ineligible")
   }
   let graph = @strategy.captured_dag_graph(installed.run)
@@ -411,8 +410,7 @@ fn local_dispatch_offer_supported(
   installed : LocalDispatchModule,
   task : Int32,
 ) -> Bool {
-  if installed.estimate_configuration is Some(configuration) &&
-    configuration.eligible.get(task - 1) is Some(false) {
+  if !local_dispatch_policy_eligible(installed, task) {
     return false
   }
   local_dispatch_rejection(installed, task) is None ||

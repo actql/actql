@@ -32,6 +32,19 @@ priv struct LocalEstimateConfiguration {
 }
 
 ///|
+fn local_dispatch_policy_eligible(
+  installed : LocalDispatchModule,
+  task : Int32,
+) -> Bool {
+  match installed.estimate_configuration {
+    None => true
+    Some(configuration) =>
+      configuration.eligible.get(local_task_slot(installed, task)) !=
+      Some(false)
+  }
+}
+
+///|
 pub(all) enum LocalEstimateIssue {
   InvalidConfiguration
   Rate(@cost.RateIssue)

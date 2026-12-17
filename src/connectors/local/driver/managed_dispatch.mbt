@@ -729,12 +729,12 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
   _output_file_bytes : Int64,
 ) -> Result[LocalManagedDispatchConfiguration[T]?, LocalDispatchIssue] {
   guard @strategy.next_captured_task(installed.run) is Some(task) &&
+    task >= @strategy.captured_compute_first_task(installed.run) &&
     installed.import_policy is Some((imports, _)) &&
     installed.import_metadata is Some(metadata) else {
     return Ok(None)
   }
-  if installed.estimate_configuration is Some(configuration) &&
-    configuration.eligible.get(task - 1) is Some(false) {
+  if !local_dispatch_policy_eligible(installed, task) {
     return Ok(None)
   }
   let relation_inputs = []
