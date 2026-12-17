@@ -22,25 +22,42 @@ fn relation_work_capacity_inputs() -> (
 }
 
 ///|
-test "File entry Native raw endpoint covers actual constructors and snapshot growth" {
+test "File entry raw quote preserves count bounds on both targets" {
+  assert_true(native_relation_file_entries_read_raw_bytes(0) is None)
+  assert_true(native_relation_file_entries_read_raw_bytes(-1) is None)
+  let fixed = native_relation_file_entries_read_raw_bytes(1).unwrap()
+  let large = native_relation_file_entries_read_raw_bytes(100000).unwrap()
+  assert_file_snapshot_raw_placement(fixed, large)
+  assert_eq(native_relation_file_entry_raw_quote_control_bytes(), 176L)
+}
+
+///|
+#cfg(target="native")
+fn assert_file_snapshot_raw_placement(
+  fixed : Int64,
+  large : Int64,
+) -> Unit raise {
   let (header, width, terminator, array_header, pointer) = @resources.managed_allocator_geometry().unwrap()
   assert_true(header > 0L && array_header > 0L && pointer > 0L)
   assert_eq(width, 2L)
   assert_eq(terminator, width)
-  assert_true(native_relation_file_entries_read_raw_bytes(0) is None)
-  assert_true(native_relation_file_entries_read_raw_bytes(-1) is None)
-  let fixed = native_relation_file_entries_read_raw_bytes(1).unwrap()
   // Both implemented path bounds are16. The diagnostic has at most237
   // UTF16 units; its pinned builder doubles to256 plus the terminator.
   assert_true(fixed >= array_header + (12L + 3L * 16L) * pointer)
   assert_true(fixed >= header + 257L * width)
   // A large snapshot vector dominates fixed records. No vector or Source is
   // allocated by this arithmetic-only case and no Read capacity is granted.
-  assert_eq(
-    native_relation_file_entries_read_raw_bytes(100000).unwrap(),
-    array_header + (12L + 3L * 100000L) * pointer,
-  )
-  assert_eq(native_relation_file_entry_raw_quote_control_bytes(), 176L)
+  assert_eq(large, array_header + (12L + 3L * 100000L) * pointer)
+}
+
+///|
+#cfg(target="js")
+fn assert_file_snapshot_raw_placement(
+  fixed : Int64,
+  large : Int64,
+) -> Unit raise {
+  assert_eq(fixed, 0L)
+  assert_eq(large, 0L)
 }
 
 ///|
@@ -271,7 +288,7 @@ test "Whole file UTC constructor covers both original samples without allocator 
 }
 
 ///|
-test "Whole prepared refusal diagnostic stays in the SAME Read constructor quote" {
+test "Whole Read quotes its refusal diagnostic and preback controls" {
   let (selection, _) = relation_work_capacity_inputs()
   let original = native_relation_file_entry_read_control_capacity(selection).unwrap()
   let diagnostic = native_relation_file_entry_read_control_capacity(
@@ -293,10 +310,19 @@ test "Whole prepared refusal diagnostic stays in the SAME Read constructor quote
   assert_eq(8L * 16L + 11L * 8L + 10L * 8L, 296L)
   assert_eq(@execution.execution_capacity_retained_bytes(preback), 296L)
   assert_eq(@execution.execution_capacity_execution_bytes(preback), 296L)
-  // Exercise the actual composed Whole quote with original typed provider
+}
+
+///|
+#cfg(target="native")
+test "Whole prepared refusal diagnostic stays in the SAME Read constructor quote" {
+  // Exercise the composed Whole quote with the actual Native File provider
   // and checked graph DATA. Neither constructor performs Source IO or admits
   // physical backing, an Account, a Run or execution permission.
-  let (_, limits) = relation_work_capacity_inputs()
+  let (selection, limits) = relation_work_capacity_inputs()
+  let diagnostic = native_relation_file_entry_read_control_capacity(
+    selection,
+    prepared_diagnostic=true,
+  ).unwrap()
   let declaration = @rows.generate_row_declaration(
     "native-file-fixture",
     "fixture",
