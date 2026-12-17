@@ -193,12 +193,21 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
     const denied = await run(false, 1n, () => true, noDuckDB);
     assert.equal(JSON.parse(denied), null);
     assert.deepEqual(readPaths.splice(0), [left]);
-    let nativeCalls = 0;
-    const result = await run(true, 1n, () => true, (...args) => {
-      nativeCalls += 1;
-      return physicalCompute(...args);
+    const duckdbResultQueries: string[] = [];
+    let physicalCalls = 0;
+    const result = await run(true, 1n, () => true, (memory, rows, bytes, charge, execute, current) => {
+      physicalCalls += 1;
+      return physicalCompute(memory, rows, bytes, charge, (begin, command, commit) => execute(begin,
+        (...args) => {
+          if (/^\s*SELECT\b/iu.test(args[0].sql)) duckdbResultQueries.push(args[0].sql);
+          return command(...args);
+        }, commit), current);
     });
-    assert.equal(nativeCalls, 2);
+    // Only the filtered left branch can run in DuckDB. The JOIN followed by ORDER BY runs locally.
+    assert.equal(physicalCalls, 1);
+    assert.deepEqual(duckdbResultQueries, [
+      'SELECT "id" AS "id", "amount" AS "amount" FROM "main"."owned_input" WHERE CAST("id" AS DOUBLE) >= ?',
+    ]);
     assert.deepEqual(JSON.parse(result), [
       {name: 'left', rows: [{id: 1, amount: 11}, {id: 2, amount: 22}],
         logical_cid: 'sha256:e9144ba1f954a0fdd13cea638c1ee1de194a7676ea77e2352cda65710e6ab15a',
@@ -232,11 +241,12 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
     assert.equal(statements.get(right)?.length, 2);
     assert.doesNotMatch(statements.get(left)![1], /\bwhere\b/iu);
     assert.match(statements.get(right)![1], /\bwhere\b/iu);
-    for (const nativeMilliseconds of [1n, 100n]) {
-      const stale = await run(true, nativeMilliseconds, () => false, noDuckDB);
-      assert.equal(JSON.parse(stale), null);
-      assert.deepEqual(readPaths.splice(0), [left, right]);
-    }
+    const staleDuckDB = await run(true, 1n, () => false, noDuckDB);
+    assert.equal(JSON.parse(staleDuckDB), null);
+    assert.deepEqual(readPaths.splice(0), [left, right]);
+    const deniedLocal = await run(false, 100n, () => true, noDuckDB);
+    assert.equal(JSON.parse(deniedLocal), null);
+    assert.deepEqual(readPaths.splice(0), [left]);
     await t.test('a failed DuckDB close releases the same work without executing it again', async () => {
       const observe = Promise.withResolvers<boolean>();
       const close = DuckDBInstance.prototype.closeSync;
@@ -281,7 +291,7 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
         }};
       }, program, '', async () => releaseCalls === 1);
       assert.deepEqual(JSON.parse(observed), {outputs: JSON.parse(result), pending: true, closed: true, settled: true});
-      assert.deepEqual({physicalCalls, releaseCalls}, {physicalCalls: 2, releaseCalls: 2});
+      assert.deepEqual({physicalCalls, releaseCalls}, {physicalCalls: 1, releaseCalls: 2});
     });
   } finally { await rm(directory, {recursive: true, force: true}); }
 });

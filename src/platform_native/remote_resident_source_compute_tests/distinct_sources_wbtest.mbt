@@ -181,14 +181,18 @@ fn check_resident_distinct_sources(use_broad : Bool) -> Unit raise {
   assert_eq(owner.usage().attempts, 2)
   let graph = @host.prepared_client_graph(prepared)
   let tasks = []
+  let duckdb_tasks = []
   while owner.next_compute_task().unwrap() is Some(task) {
     let completed = owner.execute_task(task).unwrap()
-    assert_true(
-      completed.usage is Some({ measurement_scope: InputOutputValues, .. }),
-    )
+    if completed.usage is Some(usage) {
+      assert_true(usage.measurement_scope is InputOutputValues)
+      duckdb_tasks.push((completed.task, usage.measurement_bytes))
+    }
     tasks.push(completed.task)
   }
   assert_eq(tasks, [2, 3])
+  // JOIN followed by SORT stays Local. The filtered left branch runs in DuckDB.
+  assert_eq(duckdb_tasks, [(3, 12)])
   assert_eq(@strategy.graph_result_count(graph), 2)
   let outputs = []
   for index = 1; index >= 0; index = index - 1 {
