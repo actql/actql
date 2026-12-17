@@ -13,7 +13,6 @@ import {
   "actql/actql/connectors/duckdb/host_node" @node_source,
   "actql/actql/client_local_host" @local_host,
   "actql/actql/platform_native/remote_resident_host" @resident_host,
-  "actql/actql/platform_native/remote_standard_host" @resident_output,
   "actql/actql/connectors/duckdb/driver" @duckdb_driver,
   "actql/actql/connectors/duckdb/acquisition" @duckdb_query,
   "actql/actql/connectors/duckdb/compute" @duckdb_compute,

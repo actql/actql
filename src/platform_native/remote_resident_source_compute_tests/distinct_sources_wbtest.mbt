@@ -8,7 +8,10 @@ let distinct_resident_source_program : String =
   #|{"id":"fixture.two-independent-duckdb-join","results":{"joined":{"from":{"result":"rows","stage":"join_sources"}},"left":{"from":{"result":"rows","stage":"left_branch"}}},"stages":[{"id":"acquire_left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id","amount"],"from":"captured"}},"steps":[{"as":"filtered","filter":"id >= 0"},{"as":"captured","select":["id","amount"]}]},{"id":"acquire_right","inputs":{"remote":{"connector":"crm/right","resource":"r"}},"results":{"rows":{"fields":["id","amount"],"from":"captured"}},"steps":[{"as":"filtered","filter":"id >= 0"},{"as":"captured","select":["id","amount"]}]},{"id":"join_sources","inputs":{"left_rows":{"result":{"result":"rows","stage":"acquire_left"}},"right_rows":{"result":{"result":"rows","stage":"acquire_right"}}},"results":{"rows":{"fields":["id","left_amount","right_amount"],"from":"ordered"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":100,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","left_amount":"left.amount","right_amount":"right.amount"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"desc"},{"left_amount":"asc"},{"right_amount":"asc"}]}]},{"id":"left_branch","inputs":{"records":{"result":{"result":"rows","stage":"acquire_left"}}},"results":{"rows":{"fields":["id","amount"],"from":"selected"}},"steps":[{"as":"filtered","filter":"id >= 1","from":"records"},{"as":"selected","select":["id","amount"]}]}],"version":"actql/0.1"}
 
 ///|
-fn check_resident_distinct_sources(use_broad : Bool) -> Unit raise {
+async fn check_resident_distinct_sources(
+  use_broad : Bool,
+  pending~ : Bool = false,
+) -> Unit {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     abort("This Source acceptance requires an actual DuckDB fixture")
   }
@@ -140,7 +143,7 @@ fn check_resident_distinct_sources(use_broad : Bool) -> Unit raise {
   )
   let checked_sources = []
   let mut compute_started = false
-  let (denied, pending) = @resident.open_resident_source_compute(
+  let (denied, denied_cleanup) = @resident.open_resident_source_compute(
     prepared,
     configuration,
     nonce + "-denied",
@@ -165,34 +168,104 @@ fn check_resident_distinct_sources(use_broad : Bool) -> Unit raise {
   )
   assert_false(compute_started)
   assert_true(
-    @output.retry_native_remote_standard_input_failure_cleanup(pending),
+    @output.retry_native_remote_standard_input_failure_cleanup(denied_cleanup),
   )
   let authorization_checks = []
-  let owner = resident_compute_open(prepared, configuration, nonce, inputs~, authorize_source=source => {
+  let authorize = source => {
     authorization_checks.push(source)
     true
-  })
+  }
+  let owner = if pending {
+    @resident.open_resident_source_compute(
+      prepared,
+      configuration,
+      nonce,
+      inputs~,
+      authorize_source=authorize,
+      pending_acquisitions=true,
+    ).unwrap()
+  } else {
+    resident_compute_open(
+      prepared,
+      configuration,
+      nonce,
+      inputs~,
+      authorize_source=authorize,
+    )
+  }
+  let graph = @host.prepared_client_graph(prepared)
+  let tasks = []
+  let duckdb_tasks = []
+  let record = (completed : @duckdb_native.NativeStandardStrategyTaskCompletion) => {
+    if completed.usage is Some(usage) {
+      duckdb_tasks.push(
+        (completed.task, usage.measurement_scope, usage.measurement_bytes),
+      )
+    }
+    tasks.push(completed.task)
+  }
+  if pending {
+    assert_eq(authorization_checks, [])
+    assert_eq(owner.usage().attempts, 0)
+    let run = owner.execution_graph()
+    let waits : Array[(Int32, Int32?, Int32)] = []
+    let resumes : Array[(Int32, Int32?, Int32)] = []
+    let scope = @local.open_local_cooperative_task_scope(
+      run,
+      () => true,
+      index => {
+        if index < @strategy.captured_compute_first_task(run) {
+          let original = @strategy.graph_task_original_index(graph, index).unwrap()
+          let task = match owner.prepare_acquisition(index, original) {
+            Ok(value) => value
+            Err(_) => return Err(Fenced)
+          }
+          let acquired = task.acquire_cooperative()
+          waits.push(
+            (index, @strategy.next_captured_task(run), owner.usage().attempts),
+          )
+          @async.pause()
+          resumes.push(
+            (index, @strategy.next_captured_task(run), owner.usage().attempts),
+          )
+          owner
+          .complete_acquisition(index, acquired)
+          .map_err(_ => @local.Fenced)
+        } else {
+          owner.execute_task(index).map(record).map_err(_ => @local.Fenced)
+        }
+      },
+      () => (),
+      () => owner.close(),
+    )
+    let authorize_task : async (Int32) -> Result[Unit, Unit] noraise = _ => {
+      Ok(())
+    }
+    @local.drive_scheduled_local_task_execution(
+      scope,
+      1024,
+      authorize_task,
+      () => 0.0,
+      () => true,
+    ).unwrap()
+    |> ignore
+    assert_eq(waits, [(0, Some(0), 1), (1, Some(1), 2)])
+    assert_eq(resumes, waits)
+  } else {
+    assert_eq(owner.usage().attempts, 2)
+    while owner.next_compute_task().unwrap() is Some(task) {
+      record(owner.execute_task(task).unwrap())
+    }
+  }
   check_resident_distinct_authorization(
     authorization_checks,
     left.source_ref,
     right.source_ref,
     use_broad,
   )
-  assert_eq(owner.usage().attempts, 2)
-  let graph = @host.prepared_client_graph(prepared)
-  let tasks = []
-  let duckdb_tasks = []
-  while owner.next_compute_task().unwrap() is Some(task) {
-    let completed = owner.execute_task(task).unwrap()
-    if completed.usage is Some(usage) {
-      assert_true(usage.measurement_scope is InputOutputValues)
-      duckdb_tasks.push((completed.task, usage.measurement_bytes))
-    }
-    tasks.push(completed.task)
-  }
   assert_eq(tasks, [2, 3])
   // JOIN followed by SORT stays Local. The filtered left branch runs in DuckDB.
-  assert_eq(duckdb_tasks, [(3, 12)])
+  assert_true(duckdb_tasks is [(3, InputOutputValues, 12)])
   assert_eq(@strategy.graph_result_count(graph), 2)
   let outputs = []
   for index = 1; index >= 0; index = index - 1 {
@@ -270,11 +343,17 @@ fn check_resident_distinct_authorization(
 }
 
 ///|
-test "resident joins distinct DuckDB Sources and exports both Named Results in reverse order" {
+async test "resident joins distinct DuckDB Sources and exports both Named Results in reverse order" {
   check_resident_distinct_sources(false)
 }
 
 ///|
-test "resident releases a Broad residual after reading the same Named Results" {
+async test "resident releases a Broad residual after reading the same Named Results" {
   check_resident_distinct_sources(true)
+}
+
+///|
+async test "resident acquires and resumes the selected original DuckDB slots" {
+  check_resident_distinct_sources(false, pending=true)
+  check_resident_distinct_sources(true, pending=true)
 }

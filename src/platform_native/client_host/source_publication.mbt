@@ -57,11 +57,12 @@ fn NativeClientSourceWork::read_publication_original(
   max_depth : Int32,
 ) -> Result[NativeClientSourcePublicationOriginal, NativeClientSourceWorkIssue] {
   let authority = @host.client_request_authority_scope_cid(self.request)
+  guard self.capture_completed_at.val is Some(capture_completed_at) else {
+    return Err(Work(Unavailable))
+  }
   let observations = match
     self.owner.source_publication_observations(
-      authority,
-      self.capture_completed_at,
-      limits,
+      authority, capture_completed_at, limits,
     ) {
     Err(issue) => return Err(Observation(issue))
     Ok(value) => value
@@ -79,7 +80,7 @@ fn NativeClientSourceWork::read_publication_original(
       observations,
       authority,
       self.capture_started_at,
-      self.capture_completed_at,
+      capture_completed_at,
       max_wire_bytes,
       max_nodes,
       max_depth,

@@ -1836,7 +1836,6 @@ pub(all) struct NativeLocalResidentSourceDeclaration {
 
 type NativeLocalResidentSourceEntry
 pub fn NativeLocalResidentSourceEntry::open(Self, String, () -> String, @publication_store.Store) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue]
-pub async fn NativeLocalResidentSourceEntry::open_cooperative(Self, String, () -> String, @publication_store.Store) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] noraise
 
 pub(all) struct NativeLocalResidentSourceSettings {
   sources : Array[NativeLocalResidentSourceBinding]

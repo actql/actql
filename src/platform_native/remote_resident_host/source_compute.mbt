@@ -58,7 +58,8 @@ pub(all) enum ResidentSourceComputeEvent {
 /// Native computation, reservations and cleanup stay with the existing Owners.
 struct ResidentSourceCompute {
   close_source : () -> Bool
-  capture : @query.CapturedInputSource?
+  mut capture : @query.CapturedInputSource?
+  pending_sources : ResidentPendingSources?
   acquired_sources : Array[ResidentAcquiredSourceCapture]
   effect_source : ResidentEffectSourceCapture?
   effect_retained : ResidentEffectRetainedCapture?
@@ -223,6 +224,7 @@ pub fn open_resident_source_compute(
   observe? : (ResidentSourceComputeEvent) -> Bool,
   inputs? : ResidentPreparedSourceInputs,
   authorize_source? : (String) -> Bool,
+  pending_acquisitions~ : Bool = false,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -236,6 +238,7 @@ pub fn open_resident_source_compute(
     None,
     inputs~,
     authorize_source~,
+    pending_acquisitions~,
   )
 }
 
@@ -398,6 +401,7 @@ fn open_resident_source_compute_owned(
   selected_registration~ : String? = None,
   inputs~ : ResidentPreparedSourceInputs? = None,
   authorize_source~ : ((String) -> Bool)? = None,
+  pending_acquisitions~ : Bool = false,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -413,6 +417,32 @@ fn open_resident_source_compute_owned(
     ) {
     Ok(value) => value
     Err(issue) => return reject_resident_source_compute(issue, () => true)
+  }
+  if pending_acquisitions {
+    guard authorize_source is Some(authorize) else {
+      return reject_resident_source_compute(Unavailable, () => true)
+    }
+    let pending : ResidentPendingSources = {
+      inputs: prepared_inputs.physical,
+      occurrence,
+      authorize_source: authorize,
+      opened: [],
+      acquiring: None,
+      failed: None,
+    }
+    return open_resident_captured_compute(
+      prepared,
+      configuration,
+      [],
+      prepared_inputs.ledger,
+      [],
+      prepared_inputs.dispatch_preparation,
+      prepared_inputs.estimates,
+      () => pending.close(),
+      observe,
+      pending_sources=Some(pending),
+      selected_registration~,
+    )
   }
   let opened : Array[ResidentOpenedSourceInput] = []
   for input in prepared_inputs.physical {
@@ -525,57 +555,6 @@ fn ResidentSourceAcquisition::retain_opened_source(
 /// Use the same admitted occurrences, ledger and checked DAG when a physical
 /// Source can finish only after an asynchronous driver operation.
 pub type ResidentCooperativeSourceRead = @duckdb_host.CooperativeSourceRead
-
-///|
-pub async fn open_cooperative_resident_source_compute(
-  prepared : @host.PreparedClientProgram,
-  configuration : ResidentSourceComputeConfiguration,
-  occurrence : String,
-  inputs : ResidentPreparedSourceInputs,
-  authorize_source : (String) -> Bool,
-  observe? : (ResidentSourceComputeEvent) -> Bool,
-) -> Result[
-  ResidentSourceCompute,
-  (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
-] noraise {
-  let original = Pure(prepared)
-  let acquisition = match
-    prepare_resident_source_acquisition(
-      original,
-      configuration,
-      None,
-      None,
-      Some(inputs),
-      true,
-    ) {
-    Ok(value) => value
-    Err(issue) => return reject_resident_source_compute(issue, () => true)
-  }
-  let opened : Array[ResidentOpenedSourceInput] = []
-  for input in acquisition.physical {
-    let task = resident_source_acquisition_task(
-      input,
-      acquisition.ledger,
-      acquisition.physical.length(),
-      occurrence,
-      observe,
-      Some(authorize_source),
-    )
-    let result = task.acquire_cooperative()
-    if acquisition.retain_opened_source(opened, result) is Err(issue) {
-      return Err(issue)
-    }
-  }
-  finish_resident_source_acquisition(
-    acquisition,
-    original,
-    configuration,
-    opened,
-    observe,
-    None,
-    None,
-  )
-}
 
 ///|
 fn close_resident_source_inputs(
@@ -1062,6 +1041,7 @@ fn open_resident_captured_compute(
     @host.PreparedClientEffectRun,
   )? = None,
   selected_registration~ : String? = None,
+  pending_sources~ : ResidentPendingSources? = None,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -1100,7 +1080,12 @@ fn open_resident_captured_compute(
     @host.ClientRunOpenIssue,
   ] = match (prepared, captured, retained_input) {
     (Pure(_), _, None) =>
-      @strategy.open_multi_captured_dag(graph, captured, ledger)
+      @strategy.open_multi_captured_dag(
+        graph,
+        captured,
+        ledger,
+        pending_acquisitions=pending_sources is Some(_),
+      )
       .map(run => (run, None))
       .map_err(issue => Run(issue))
     (Pure(_), [], Some((projection, output, wire_bytes))) =>
@@ -1204,6 +1189,7 @@ fn open_resident_captured_compute(
     effect_retained,
     effect_materials,
     close_source,
+    pending_sources,
     capture: match captured {
       [(_, capture)] => Some(capture)
       _ => None

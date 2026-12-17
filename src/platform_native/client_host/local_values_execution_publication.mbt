@@ -406,10 +406,7 @@ pub async fn NativeLocalJournalCapture::publish_original_local_source(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let opened = match compute {
-    Some(_) => entry.open_cooperative(attempt, now, store)
-    None => entry.open(attempt, now, store)
-  }
+  let opened = entry.open(attempt, now, store)
   retain_work(opened)
   let saved = match opened {
     Err(issue) => Err(SourceWork(issue))

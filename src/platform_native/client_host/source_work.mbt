@@ -9,7 +9,7 @@ struct NativeClientSourceWork {
   compiled : @host.ClientCompiledRun
   definition : @publication.PublicationContract
   capture_started_at : String
-  capture_completed_at : String
+  capture_completed_at : Ref[String?]
   current_authorization : () -> Bool
   original_current : (() -> Result[Unit, NativeClientSourceWorkIssue])?
   original_entry : NativeLocalResidentSourceEntry?
@@ -350,7 +350,7 @@ fn open_native_client_source_compute_owner(
       compiled,
       definition,
       capture_started_at,
-      current_time(),
+      Ref(Some(current_time())),
       current_authorization,
       original_current,
     )
@@ -366,7 +366,7 @@ fn new_native_client_source_work(
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   capture_started_at : String,
-  capture_completed_at : String,
+  capture_completed_at : Ref[String?],
   current_authorization : () -> Bool,
   original_current : (() -> Result[Unit, NativeClientSourceWorkIssue])?,
 ) -> NativeClientSourceWork {
@@ -432,11 +432,12 @@ pub fn NativeClientSourceWork::publication_invocation(
     Err(issue) => return Err(issue)
   }
   let authority = @host.client_request_authority_scope_cid(self.request)
+  guard self.capture_completed_at.val is Some(capture_completed_at) else {
+    return Err(Work(Unavailable))
+  }
   let observation = match
     self.owner.source_publication_observation(
-      authority,
-      self.capture_completed_at,
-      limits,
+      authority, capture_completed_at, limits,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Observation(issue))
@@ -455,7 +456,7 @@ pub fn NativeClientSourceWork::publication_invocation(
       authority,
       policy,
       self.capture_started_at,
-      self.capture_completed_at,
+      capture_completed_at,
       max_bytes,
       max_nodes,
       max_depth,
@@ -578,28 +579,33 @@ fn NativeClientSourceWork::compute_task_scope(
       @local.Fenced
     })
   }
-  let original : (Int32) -> Result[Int32, NativeClientSourceWorkIssue] = index => {
-    match @strategy.graph_task_original_index(graph, index) {
-      Some(task) => Ok(task)
-      None => Err(Work(Unavailable))
-    }
-  }
-  let immediate = index => {
-    settle(original(index).bind(task => self.execute_task(task)))
-  }
+  let capture_prefix = @strategy.captured_compute_first_task(run)
   @local.open_local_cooperative_task_scope(
     run,
     current,
     index => {
-      guard physical is Some(port) else { return immediate(index) }
-      match original(index) {
-        Ok(task) => settle(self.execute_task_cooperative(task, port))
-        Err(issue) => settle(Err(issue))
+      guard @strategy.graph_task_original_index(graph, index) is Some(task) else {
+        return settle(Err(Work(Unavailable)))
+      }
+      if index < capture_prefix {
+        let acquisition = match self.owner.prepare_acquisition(index, task) {
+          Ok(value) => value
+          Err(issue) => return settle(Err(Work(issue)))
+        }
+        let acquired = acquisition.acquire_cooperative()
+        return settle(
+          self.owner
+          .complete_acquisition(index, acquired)
+          .map_err(issue => Work(issue)),
+        )
+      }
+      match physical {
+        Some(port) => settle(self.execute_task_cooperative(task, port))
+        None => settle(self.execute_task(task))
       }
     },
     () => (),
     () => self.close(),
-    execute_immediate?=if physical is None { Some(immediate) } else { None },
   )
 }
 

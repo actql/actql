@@ -281,8 +281,8 @@ fn NativeLocalClaimedResidentSource::require_current(
 }
 
 ///|
-/// Claim through the original Store operation. The same capture supplies each
-/// Source's current authorization before its physical acquisition.
+/// Start once through the original Store Read, then open the checked Work
+/// with its acquisition slots pending. No Source is opened by preparation.
 pub fn NativeLocalResidentSourceEntry::open(
   self : NativeLocalResidentSourceEntry,
   occurrence : String,
@@ -293,48 +293,25 @@ pub fn NativeLocalResidentSourceEntry::open(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let current = () => claimed.current()
-  let authorize_source = reference => claimed.authorize_source(reference)
-  let observe = event => claimed.observe(event)
-  open_native_client_source_compute_owner(
-    self.original.host.journal,
-    self.original.request,
-    self.prepared,
-    self.compiled,
-    self.definition,
-    self.configuration,
-    occurrence,
-    claimed.captured_at,
-    now,
-    () => current() is Ok(_),
-    observe,
-    inputs=self.inputs,
-    authorize_source~,
-    original_current=Some(current),
-  ).bind(work => self.attach_source_work(work, decision_store))
-}
-
-///|
-/// The original claim is committed before the physical port can wait. Once
-/// the same Sources have been captured, the existing Work owns publication.
-pub async fn NativeLocalResidentSourceEntry::open_cooperative(
-  self : NativeLocalResidentSourceEntry,
-  occurrence : String,
-  now : () -> String,
-  decision_store : @publication_store.Store,
-) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] noraise {
-  let claimed = match self.claim(now) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let capture_completed_at = Ref(None)
+  let observe = event => {
+    if !claimed.observe(event) {
+      return false
+    }
+    if event is @resident.ProducerCaptured && capture_completed_at.val is None {
+      capture_completed_at.val = Some(now())
+    }
+    true
   }
   let owner = match
-    @resident.open_cooperative_resident_source_compute(
+    @resident.open_resident_source_compute(
       self.prepared,
       self.configuration,
       occurrence,
-      self.inputs,
-      reference => claimed.authorize_source(reference),
-      observe=event => claimed.observe(event),
+      observe~,
+      inputs=self.inputs,
+      authorize_source=reference => claimed.authorize_source(reference),
+      pending_acquisitions=true,
     ) {
     Ok(value) => value
     Err((issue, cleanup)) => return Err(Open(issue, cleanup))
@@ -346,7 +323,7 @@ pub async fn NativeLocalResidentSourceEntry::open_cooperative(
     self.compiled,
     self.definition,
     claimed.captured_at,
-    now(),
+    capture_completed_at,
     () => claimed.current() is Ok(_),
     Some(() => claimed.current()),
   )

@@ -160,36 +160,70 @@ pub fn cooperative_join_sources_fixture(
       [right, source],
       plan~,
     ).unwrap()
-    let owner = match
-      @resident_host.open_cooperative_resident_source_compute(
-        prepared,
-        installation,
-        "two-local-duckdb-sources",
-        inputs,
-        reference => allow_right || reference != right.source_ref,
-      ) {
-      Ok(value) => value
-      Err((ObservationUnrecorded(AcquisitionEntered), cleanup)) => {
-        guard @resident_output.retry_native_remote_standard_input_failure_cleanup(
-          cleanup,
-        ) else {
-          abort("Source authorization refusal left unsettled physical work")
-        }
-        return "null"
-      }
-      Err(_) => abort("Cooperative Source acquisition failed")
-    }
+    let owner = @resident_host.open_resident_source_compute(
+      prepared,
+      installation,
+      "two-local-duckdb-sources",
+      inputs~,
+      authorize_source=reference => allow_right || reference != right.source_ref,
+      pending_acquisitions=true,
+    ).unwrap()
+    let run = owner.execution_graph()
+    let first_compute = @strategy.captured_compute_first_task(run)
     let physical_compute = @node_source.node_cooperative_compute(compute)
-    while owner.next_compute_task().unwrap() is Some(task) {
-      match owner.execute_task_cooperative(task, physical_compute, current) {
-        Ok(_) => ()
-        Err(Compute(InvalidSelection)) => {
+    let failure : Ref[(Int32, @resident_host.ResidentSourceComputeIssue)?] = Ref(
+      None,
+    )
+    let scope = @local_host.open_local_cooperative_task_scope(
+      run,
+      () => true,
+      index => {
+        let task = @strategy.graph_task_original_index(graph, index).unwrap()
+        let result = if index < first_compute {
+          match owner.prepare_acquisition(index, task) {
+            Ok(operation) => {
+              let acquired = operation.acquire_cooperative()
+              owner.complete_acquisition(index, acquired)
+            }
+            Err(issue) => Err(issue)
+          }
+        } else {
+          owner
+          .execute_task_cooperative(task, physical_compute, current)
+          .map(_ => ())
+        }
+        result.map_err(issue => {
+          failure.val = Some((task, issue))
+          @local_host.Fenced
+        })
+      },
+      () => (),
+      () => owner.close(),
+    )
+    let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+    if @local_host.drive_scheduled_local_task_execution(
+        scope,
+        1024,
+        authorize,
+        () => 0.0,
+        () => true,
+      )
+      is Err(_) {
+      match failure.val {
+        Some((_, ObservationUnrecorded(AcquisitionEntered))) => {
+          guard owner.close() && owner.usage().held_bytes == 0L else {
+            abort("Source authorization refusal left unsettled physical work")
+          }
+          return "null"
+        }
+        Some((_, Compute(InvalidSelection))) => {
           guard owner.close() && owner.usage().held_bytes == 0L else {
             abort("Compute refusal left unsettled Source captures")
           }
           return "null"
         }
-        Err(Compute(DuckDB(Execution(_)))) if observe_release is Some(observe) => {
+        Some((_, Compute(DuckDB(Execution(_))))) if observe_release
+          is Some(observe) => {
           let first = owner.close()
           let pending = owner.usage().reserved_execution_bytes > 0L
           guard !first && pending && observe().wait() else {
@@ -207,7 +241,9 @@ pub fn cooperative_join_sources_fixture(
           }
           return result.stringify()
         }
-        Err(_) => abort("Cooperative Compute failed at task \{task}")
+        Some((task, _)) =>
+          abort("Cooperative Source or Compute failed at task \{task}")
+        None => abort("The original DuckDB task scope did not finish")
       }
     }
     let wire : @execution.RowWireLimits = {
