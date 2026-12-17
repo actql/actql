@@ -2,6 +2,7 @@
 let local_settings_original : Bytes = b"{\"nested\":{\"text\":\"e\\u0301\",\"missing\":null},\"line\":\"a\\r\\nb\"}\r\n"
 
 ///|
+#cfg(target="native")
 test "Native Local authority scope binds adopted caller without granting execution" {
   let session = local_settings_fixture("local-settings-authority")
   let crypto = epoch_test_crypto()
@@ -45,6 +46,7 @@ test "Native Local authority scope binds adopted caller without granting executi
 }
 
 ///|
+#cfg(target="native")
 test "Native Local reconnect cannot create state or finish partial adoption" {
   let (path, account, parent, _) = local_selected_source(
     "local-settings-reconnect",
@@ -127,6 +129,7 @@ fn local_settings_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "Native Local selected originals and managed root survive exact adoption reopen" {
   let session = local_settings_fixture("local-settings-retained")
   let manifest = session.settings.manifest
@@ -189,6 +192,7 @@ test "Native Local selected originals and managed root survive exact adoption re
 }
 
 ///|
+#cfg(target="native")
 test "Native Local settings replacement cannot reuse the original installation identity" {
   let session = local_settings_fixture("local-settings-replaced")
   let parent = session.source_root
@@ -279,6 +283,7 @@ test "Native Local lost selected-original custody is never recopied from source"
 }
 
 ///|
+#cfg(target="native")
 test "Native Local selected managed-root custody cannot be replaced or detached" {
   let session = local_settings_fixture("local-settings-detached")
   let managed = session.settings.managed.unwrap()
@@ -293,6 +298,7 @@ test "Native Local selected managed-root custody cannot be replaced or detached"
 }
 
 ///|
+#cfg(target="native")
 test "Material installation selects the tenth actual original and refuses an eleventh" {
   let (_, account, parent, _) = local_selected_source("local-settings-tenth")
   let names : Array[String] = []
@@ -332,6 +338,7 @@ test "Material installation selects the tenth actual original and refuses an ele
 }
 
 ///|
+#cfg(target="native")
 test "Native Local selection rejects duplicate escape and over-budget originals before state creation" {
   let (path, account, parent, _) = local_selected_source(
     "local-settings-invalid",
