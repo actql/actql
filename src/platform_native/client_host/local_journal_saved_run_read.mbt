@@ -187,8 +187,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_original_by_reference_in_
 /// retained Submission and exposes neither execution nor Result permission.
 pub fn NativeLocalJournalCapture::lookup_retained_sdk_run_in_original_read(
   self : Self,
-  principal : String,
-  connection : String,
+  policy : NativeLocalRunPolicyBinding,
   namespace_id : String,
   scope : String,
   definition_cid : String,
@@ -198,6 +197,12 @@ pub fn NativeLocalJournalCapture::lookup_retained_sdk_run_in_original_read(
     material,
     operations,
   ) => {
+    guard physical_equal(host, policy.host) &&
+      policy.sdk_publication_store() is Some(installation) &&
+      installation.namespace_id == namespace_id else {
+      return Err(CustodyLost)
+    }
+    let (principal, connection) = policy.subjects()
     let allowed = () => {
       self.original_run_operation_allowed(
         host, material, principal, connection, scope, "read",
