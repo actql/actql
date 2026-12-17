@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
@@ -210,7 +210,7 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
           allowed = false;
         });
         assert.deepEqual(JSON.parse(refused), {closed: true, attempts: 1, settled: true});
-        assert.deepEqual(opened, [left]);
+        assert.deepEqual(opened, [await realpath(left)]);
         assert.deepEqual(readPaths.splice(0), [left, right]);
       } finally { observer.mock.restore(); }
     });

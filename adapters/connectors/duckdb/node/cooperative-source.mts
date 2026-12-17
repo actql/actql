@@ -14,14 +14,16 @@ export function bindCooperativeDuckDBRead(limits: SourceLimits, signal?: AbortSi
     let stopped = false;
     const closed = () => !started || stopped;
     const accounting = {
-      started() { started = true; },
+      started() {
+        if (!requireCurrent()) throw new DuckDBTransportError('UnauthorizedSource');
+        started = true;
+      },
       chargeTransfer() {},
       settled(confirmed: boolean) { stopped = confirmed; },
     };
     try {
       const pathOnDisk = await resolveLocalSourceFile(path);
       const bounded = sourceTransportLimits({...limits, memoryBytes: Number(memoryBytes)}, maxChunkRows, maxChunkBytes);
-      if (!requireCurrent()) return {completed: false, closed};
       await withAdmittedSourceDatabase(pathOnDisk, bounded, async session => {
         const accepted = await read(async (statement, fields, chunk) => {
           await session.command(statement.sql, statement.parameters.map(parameter => JSON.parse(parameter)), frame => {
