@@ -90,12 +90,47 @@ test "one selected Run revision and Policy original survive trusted read-only tr
   )
   .unwrap()
   |> ignore
-  let journal = host.journal
+  assert_original_policy_read_reuse(host.journal, request)
+  host.close().unwrap()
+}
+
+///|
+#cfg(target="js")
+test "fixed Journal reuses the selected Run and Policy through read-only operations" {
+  let (database, cleanup) = open_test_pinned_journal("public-operation-node")
+  defer cleanup()
+  initialize_native_client_run_journal(database).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let (request, prepared, unselected_compiled, definition) = journal_test_run(
+    "one-target", "one-run",
+  )
+  let compiled = @host.with_client_source_free_result_policy(
+    unselected_compiled, selected_policy_fixture_cid, selected_policy_fixture_wire,
+    65536, 8192, 64,
+  ).unwrap()
+  let record = journal
+    .bind_run(request, prepared, compiled, definition, true)
+    .unwrap()
+  let wire = run_policy_originals_wire(prepared, compiled~).unwrap()
+  journal
+  .transaction(() => {
+    journal.save({ ..record, publication_policy_originals: Some(wire), })
+  })
+  .unwrap()
+  |> ignore
+  assert_original_policy_read_reuse(journal, request)
+}
+
+///|
+fn assert_original_policy_read_reuse(
+  journal : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+) -> Unit raise {
   journal.invalidate_operation_record()
   journal.admitted_publications.clear()
   journal.operation_active = true
   let calls : Array[String] = []
-  let reads = journal_test_read_access(host.database, calls)
+  let reads = journal_test_read_access(journal.database, calls)
   let first = journal
     .transaction_with_reads(
       () => journal.retained(request, reads=Some(reads)),
@@ -175,7 +210,6 @@ test "one selected Run revision and Policy original survive trusted read-only tr
   journal.operation_active = false
   journal.invalidate_operation_record()
   journal.admitted_publications.clear()
-  host.close().unwrap()
 }
 
 ///|
