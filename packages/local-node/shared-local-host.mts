@@ -48,7 +48,7 @@ function requireHostReply<T>(reply: MoonResult<T>, code: string): T {
 }
 
 async function openInstalledLocalHost(options: Options, ownedByClient: boolean) {
-  const runtime = new URL('./_build/native/local-runtime/', import.meta.url);
+  const runtime = new URL('./_build/local-runtime/', import.meta.url);
   const core = new URL('./_build/js/release/build/client_values_host_abi/client_values_host_abi.js',
     import.meta.url);
   const disk = new URL('./_build/js/release/build/platform_node/local_filesystem/local_filesystem.js',

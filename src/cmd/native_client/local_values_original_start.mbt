@@ -36,7 +36,7 @@ fn local_compiled_run_failure(
 }
 
 ///|
-async fn local_run_ordinary_values(
+async fn local_run_pure(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
   sqlite : @local_sqlite.Library,
@@ -45,15 +45,14 @@ async fn local_run_ordinary_values(
   prepared : @run_host.PreparedClientProgram,
   request : @run_host.ClientRequestIdentity,
   reference : @local_host.NativeClientSubmissionReference,
+  original : @local_host.NativeClientSubmittedIntentRecord,
   attempt : String,
   observe : () -> String raise ClientStop,
 ) -> String raise ClientStop {
   guard selection.original.business is Some(business) else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let installed = run.source_free.unwrap_or_else(() => {
-    stop("LocalValuesInstallationRequired")
-  })
+  let resident = selection.resident_selected
   let installation_name = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunInstallationRequired")
   })
@@ -71,8 +70,6 @@ async fn local_run_ordinary_values(
       preparation: selection.preparation,
       request,
       namespace_id: run.namespace_id,
-      result_policy_cid: installed.result_policy_cid,
-      result_policy_wire: installed.result_policy_wire,
       result_payload_bytes: run.result_payload_bytes,
       installation_name,
       sdk_policy: selection.configuration
@@ -95,10 +92,23 @@ async fn local_run_ordinary_values(
               admitted.compiled,
               admitted.definition,
             )
-            is Err(_) {
+            is Err(issue) {
+            if @local_host.native_local_source_installation_problem(issue)
+              is Some(problem) {
+              if selection.capture.record_local_preparation_refusal_in_original_read(
+                  policy,
+                  original,
+                  problem,
+                  () => @env.now().to_double(),
+                )
+                is Err(problem_write) {
+                local_report_submission_failure(problem_write)
+                stop("LocalSubmissionAcceptanceUnknown")
+              }
+            }
             stop("LocalSourceCaptureCapacityUnavailable")
           }
-          Ok(None)
+          Ok(if resident { business.request_run } else { None })
         } catch {
           ClientStop(_) as issue => Err(issue)
         }
@@ -138,7 +148,9 @@ async fn local_run_ordinary_values(
           return Err(ClientStop("LocalBusinessOriginalUnavailable"))
         }
         try {
-          local_values_publication_payload_limit(run) |> ignore
+          if !resident {
+            local_values_publication_payload_limit(run) |> ignore
+          }
           Ok(())
         } catch {
           ClientStop(_) as issue => Err(issue)
@@ -192,7 +204,7 @@ async fn local_run_ordinary_values(
             local_compiled_run_failure(
               selection,
               original,
-              ordinary_values=true,
+              ordinary_values=!resident,
             )
           Authority => ClientStop("LocalSubmissionAuthorizationDenied")
           RetainPolicy(original) =>
@@ -264,40 +276,88 @@ async fn local_run_ordinary_values(
                   settings,
                   selection.environment,
                 ) => "LocalRunStateUnavailable"
-              SourceGeometry
-              | SourceWork(_)
-              | SourceSave(_)
-              | TerminalMissing
-              | TerminalObservation(_) => "LocalRunStateNeedsReconciliation"
+              SourceGeometry => "LocalSourcePublicationLimit"
+              SourceWork(Open(original, _) | Work(original)) =>
+                local_resident_source_failure(original)
+              SourceWork(original) => local_file_open_failure_message(original)
+              SourceSave(ResultContexts(Retention(_))) =>
+                "LocalSourceResultRetentionUnavailable"
+              SourceSave(ResultContexts(_)) =>
+                "LocalSourcePublicationEvidenceUnavailable"
+              SourceSave(PublicationService(_)) =>
+                "LocalPublicationAuthorityUnavailable"
+              SourceSave(Prepare(original)) => {
+                business.file_publication_failure = Some(original)
+                if original is CapturedPublication(primary) {
+                  local_captured_publication_command_diagnostic(primary)
+                }
+                local_file_result_publication_failure_message(original)
+              }
+              TerminalMissing | TerminalObservation(_) =>
+                "LocalRunStateNeedsReconciliation"
             }
             ClientStop(message)
           }
         }
       },
     },
-    Values({
-      installed_contracts: selection.installed_contracts,
-      values_body: installed.values_body,
-      fragment_body: installed.fragment_body,
-      ordered_body: installed.ordered_body,
-      requirements: selection.requirements,
-      borrow_managed: () => {
-        if business.values_work is Some(_) ||
-          business.values_failure is Some(_) ||
-          selection.original.closing ||
-          selection.original.closed {
-          Err(ClientStop("LocalBusinessOriginalUnavailable"))
-        } else {
-          Ok(business.request_run)
-        }
-      },
-      retain_work: result => {
-        match result {
-          Ok(work) => business.values_work = Some(work)
-          Err(failure) => business.values_failure = Some(failure)
-        }
-      },
-    }),
+    if resident {
+      Source(
+        (accepted, operation, store) => {
+          Ok(
+            selection.prepare_resident_source_entry(
+              business,
+              settings,
+              request,
+              prepared,
+              accepted,
+              operation,
+              store,
+              selection.configuration.settings.state_parent,
+            ),
+          ) catch {
+            ClientStop(_) as issue => Err(issue)
+          }
+        },
+        None,
+        opened => {
+          match opened {
+            Ok(work) => business.resident_work = Some(work)
+            Err(Open(_, cleanup)) => business.resident_failure = Some(cleanup)
+            Err(_) => ()
+          }
+        },
+      )
+    } else {
+      let installed = run.source_free.unwrap_or_else(() => {
+        stop("LocalValuesInstallationRequired")
+      })
+      Values({
+        result_policy_cid: installed.result_policy_cid,
+        result_policy_wire: installed.result_policy_wire,
+        installed_contracts: selection.installed_contracts,
+        values_body: installed.values_body,
+        fragment_body: installed.fragment_body,
+        ordered_body: installed.ordered_body,
+        requirements: selection.requirements,
+        borrow_managed: () => {
+          if business.values_work is Some(_) ||
+            business.values_failure is Some(_) ||
+            selection.original.closing ||
+            selection.original.closed {
+            Err(ClientStop("LocalBusinessOriginalUnavailable"))
+          } else {
+            Ok(business.request_run)
+          }
+        },
+        retain_work: result => {
+          match result {
+            Ok(work) => business.values_work = Some(work)
+            Err(failure) => business.values_failure = Some(failure)
+          }
+        },
+      })
+    },
   )
   match saved {
     Ok(value) => value

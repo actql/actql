@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
 import {basename, isAbsolute, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
@@ -24,13 +25,13 @@ const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
 assert(checkout.clean && checkout.revision === sourceSha, 'Use the exact clean acceptance source');
 const artifact = await admitInstalledNativeArtifact(platformPackage, sourceSha);
 const localNode = join(consumer, 'node_modules/@actql/local-node');
-const sdkArtifact = JSON.parse(await readFile(join(localNode, '_build/native/local-runtime/artifact.json'), 'utf8'));
+const sdkArtifact = JSON.parse(await readFile(join(localNode, '_build/local-runtime/artifact.json'), 'utf8'));
 assert.equal(sdkArtifact.sourceSha, sourceSha);
 assert.equal(sdkArtifact.localRuntime.sha256, artifact.localRuntime?.sha256);
 const {DuckDBInstance}: typeof import('@duckdb/node-api') =
   createRequire(join(localNode, 'package.json'))('@duckdb/node-api');
 const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
-const scratch = await createOwnedScratch({parent: '/private/tmp', prefix: 'actql-installed-source-interop-',
+const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-installed-source-interop-',
   label: 'Installed Local Source interoperability', digests: () => ['report.json']});
 const report: object[] = [];
 const sdkOperation = `
@@ -78,7 +79,7 @@ try {
   }
 } finally { await client.close(); }`;
 
-async function fixture(name: string, repeatedSourceAttempts?: number) {
+async function fixture(name: string, repeatedSourceAttempts?: number, preferLocal = false) {
   const root = join(scratch.path, name);
   const sourceDirectory = join(root, 'source');
   await mkdir(root, {mode: 0o700});
@@ -86,6 +87,11 @@ async function fixture(name: string, repeatedSourceAttempts?: number) {
   const selected = await installedDistinctSourceFixture(await inspectNativeLocalSourceFixture(true), 'forward');
   const names = selected.expectedResults.map(item => item.resultName).reverse();
   const source = selected.sourceOriginal;
+  const [estimate] = source.native.source.estimates;
+  estimate.native_capacity.execution_bytes = 224 * 1024 * 1024;
+  if (preferLocal) {
+    for (const rate of estimate.native_rates) rate.fixed_ms = 2000;
+  }
   if (repeatedSourceAttempts !== undefined) {
     source.native.source.ledger.attempts = repeatedSourceAttempts;
     const [left, right] = selected.program.stages;
@@ -157,8 +163,9 @@ function child(args: string[], cwd: string, env: NodeJS.ProcessEnv, label: strin
   return value;
 }
 
-async function cross(producer: 'sdk' | 'cli') {
-  const {root, sourceDirectory, names, selected, program, runtime, journal} = await fixture(producer);
+async function cross(producer: 'sdk' | 'cli', preferLocal = false) {
+  const {root, sourceDirectory, names, selected, program, runtime, journal} =
+    await fixture(preferLocal ? `${producer}-prefer-local` : producer, undefined, preferLocal);
   const reference = join(sourceDirectory, 'run.json');
   const submission = join(sourceDirectory, 'submission.json');
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
@@ -275,6 +282,10 @@ try {
   const sdk = await cross('sdk');
   assert.deepEqual(sdk.logical, native.logical);
   assert.deepEqual(sdk.progress, native.progress);
+  const alternate = await cross('cli', true);
+  assert.deepEqual(alternate.logical, native.logical);
+  assert.notEqual(alternate.progress.find(task => task.task === 3)?.site,
+    native.progress.find(task => task.task === 3)?.site, 'The competing cost changes the selected FILTER site');
   for (const producer of ['cli', 'sdk'] as const) {
     await checkRepeatedAcquisitions(producer, 2);
     await checkRepeatedAcquisitions(producer, 1);

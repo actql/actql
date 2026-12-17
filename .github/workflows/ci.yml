@@ -3,6 +3,8 @@ name: CI
 # Read-only PR validation and full main integration. Manual performance and
 # evidence probes remain separate modes, never release/deployment actions.
 on:
+  push:
+    branches: [ci/phase2-source-integration]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   schedule:
@@ -78,7 +80,7 @@ jobs:
   select-targets:
     permissions:
       contents: read
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && github.event_name != 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
@@ -1195,6 +1197,58 @@ jobs:
             ${{ runner.temp }}/actql-client-packages/optional-provider/actql-provider-ai-sdk-0.0.0-development.tgz
           if-no-files-found: error
           retention-days: 7
+  phase2-source-run:
+    needs: [native-cli-linux-local]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          python: 'true'
+      - name: Require the exact successful same-attempt Local artifact
+        env:
+          ARTIFACT_ID: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          ARTIFACT_RUN_ID: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          ARTIFACT_RUN_ATTEMPT: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          ARTIFACT_SOURCE_SHA: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
+          EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
+          EXPECTED_SOURCE_SHA: ${{ github.sha }}
+        run: node scripts/native-cli-ci-artifact.mjs
+      - name: Download the exact Local artifact without rebuilding
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          path: ${{ runner.temp }}/client-native-local
+          merge-multiple: true
+      - name: Stage the original Local Runtime for the Node package
+        env:
+          LOCAL_MANIFEST_SHA256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+        run: >-
+          node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/client-native-local/release"
+          "$LOCAL_MANIFEST_SHA256" linux-x64-gnu packages/local-node/_build/local-runtime
+      - name: Pack and exercise the shared Source Run through the installed CLI and SDK
+        run: |
+          if git grep -n -E 'local_execute_original_publish_resident_source|open_cooperative_resident_source_compute' -- src/cmd/native_client src/platform_native/client_host src/platform_native/remote_resident_host; then
+            exit 1
+          fi
+          packages="$RUNNER_TEMP/phase2-source-packages"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          release="$RUNNER_TEMP/client-native-local/release"
+          node scripts/packed-client-packages.mjs "$packages"
+          mkdir "$consumer"
+          printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
+          version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
+          npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
+            "$packages"/*.tgz "$release"/*.tgz "@duckdb/node-api@$version"
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so"
+
   # Ready PRs must exercise the README consumers on the same ordinary tars.
   # This is functional once per variant/Node, independent of speed profiles.
   client-readme-packed:
@@ -2340,7 +2394,8 @@ jobs:
   native-cli-linux-local:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe &&
-      ((github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux && needs.select-targets.result == 'skipped') ||
+      ((github.event_name == 'push' && needs.select-targets.result == 'skipped') ||
+        (github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux && needs.select-targets.result == 'skipped') ||
         (!inputs.native_shared_remote_linux && needs.select-targets.result == 'success' &&
           (needs.select-targets.outputs.profile == 'full' || needs.select-targets.outputs.python_native_acceptance == 'true' ||
             needs.select-targets.outputs.draft_python_native_cohorts == 'true'))) }}
@@ -2454,6 +2509,7 @@ jobs:
             ${{ runner.temp }}/actql-linux-component-archives/libssl3t64.deb
           key: ${{ steps.original-archive-cache.outputs.cache-primary-key }}
       - name: Prepare the verified Local HTTPS member
+        if: github.event_name != 'push'
         timeout-minutes: 25
         env:
           SHARED_REMOTE_LINUX: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux }}
@@ -2476,9 +2532,12 @@ jobs:
           SHARED_REMOTE_LINUX: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux }}
         run: |
           output="$RUNNER_TEMP/native-cli-linux-local"
-          http_member=(--model-http-preparation "$output/model-http/preparation.json")
-          if [ "$SHARED_REMOTE_LINUX" = true ]; then
-            http_member=(--remote-http-preparation "$output/http/preparation.json")
+          http_member=()
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            http_member=(--model-http-preparation "$output/model-http/preparation.json")
+            if [ "$SHARED_REMOTE_LINUX" = true ]; then
+              http_member=(--remote-http-preparation "$output/http/preparation.json")
+            fi
           fi
           node scripts/produce-native-cli-linux-local.mjs \
             --source "$(git rev-parse HEAD)" --package-version 0.0.2 \
@@ -2499,12 +2558,13 @@ jobs:
           digest="$(sha256sum "$RUNNER_TEMP/native-cli-linux-local/release/release.json")"
           printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
       - name: Test Native CLI recovery of the original saved delivery
+        if: github.event_name != 'push'
         timeout-minutes: 5
         env:
           C_INCLUDE_PATH: ${{ runner.temp }}/native-cli-linux-local/production/include
         run: node scripts/test-native-saved-delivery-recovery.mjs "$RUNNER_TEMP/native-cli-linux-local/production/artifact"
       - name: Require actual bounded Crypto allocator conformance
-        if: ${{ !cancelled() && steps.local_cohort.outcome == 'success' }}
+        if: ${{ github.event_name != 'push' && !cancelled() && steps.local_cohort.outcome == 'success' }}
         timeout-minutes: 3
         run: |
           python3 scripts/test-native-crypto-allocator.py \
@@ -2960,7 +3020,7 @@ jobs:
     # A successful (or skipped) job under the required name can satisfy branch
     # protection. Never publish Draft-only evidence under that name.
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && 'draft-preparation' || 'check' }}
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && github.event_name != 'push' }}
     needs: [select-targets, preflight, lint, core, host, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels, python-native-linux,
       native-separated-network, workers, connector-addition, duckdb-node, focused-tests, main-performance, health-quick, client-readme-packed, client-direct-model]
     runs-on: ubuntu-24.04

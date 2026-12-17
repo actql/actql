@@ -1736,7 +1736,7 @@ pub(all) enum NativeLocalPublisherBindingIssue {
 
 pub(all) enum NativeLocalPureRunInputs[Failure] {
   Values(NativeLocalValuesWorkInputs[Failure])
-  Source((NativeLocalValuesRunDefinition, NativeLocalStoreOperation) -> Result[NativeLocalResidentSourceEntry, Failure], async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeComputeObservation noraise, (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit)
+  Source((NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[NativeLocalResidentSourceEntry, Failure], (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeComputeObservation noraise)?, (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit)
 }
 
 pub(all) enum NativeLocalReadBindingIssue {
@@ -2193,14 +2193,14 @@ pub(all) struct NativeLocalValuesRunSelection {
   preparation : NativeClientSubmittedPreparation
   request : @run_publication_host.ClientRequestIdentity
   namespace_id : String
-  result_policy_cid : String
-  result_policy_wire : String
   result_payload_bytes : Int64
   installation_name : String
   sdk_policy : NativeLocalRunPolicyBinding?
 }
 
 pub(all) struct NativeLocalValuesWorkInputs[Failure] {
+  result_policy_cid : String
+  result_policy_wire : String
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts
   values_body : String
   fragment_body : String?

@@ -7,8 +7,6 @@ pub(all) struct NativeLocalValuesRunSelection {
   preparation : NativeClientSubmittedPreparation
   request : @host.ClientRequestIdentity
   namespace_id : String
-  result_policy_cid : String
-  result_policy_wire : String
   result_payload_bytes : Int64
   installation_name : String
   sdk_policy : NativeLocalRunPolicyBinding?
@@ -242,6 +240,7 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure
   policy : NativeLocalRunPolicyBinding,
   prepared : @host.PreparedClientProgram,
   selection : NativeLocalValuesRunSelection,
+  result_policy : NativeLocalCompiledRunPolicy,
   ports : NativeLocalValuesRunPorts[Output, Failure],
   prepare : (
     NativeLocalValuesRunDefinition,
@@ -249,13 +248,6 @@ fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_local_pure
     @publication_store.Store,
   ) -> Result[Work, Failure],
 ) -> Result[NativeLocalPreparedPureRun[Output, Work], Failure] {
-  let result_policy : NativeLocalCompiledRunPolicy = if @host.prepared_client_has_checked_sources(
-      prepared,
-    ) {
-    Source
-  } else {
-    OrdinaryValues(selection.result_policy_cid, selection.result_policy_wire)
-  }
   let (run, accepted) = match
     self.prepare_and_accept_original_local_run(
       policy,
@@ -414,6 +406,8 @@ pub fn[Context, Work, Failure] NativeLocalJournalCapture::prepare_accepted_local
 ///|
 /// Adopted inputs and the original Work cleanup receiver for a Values Run.
 pub(all) struct NativeLocalValuesWorkInputs[Failure] {
+  result_policy_cid : String
+  result_policy_wire : String
   installed_contracts : @local.ClientInstalledSequenceContracts
   values_body : String
   fragment_body : String?
@@ -429,11 +423,12 @@ pub(all) struct NativeLocalValuesWorkInputs[Failure] {
 pub(all) enum NativeLocalPureRunInputs[Failure] {
   Values(NativeLocalValuesWorkInputs[Failure])
   Source(
-    (NativeLocalValuesRunDefinition, NativeLocalStoreOperation) -> Result[
-      NativeLocalResidentSourceEntry,
-      Failure,
-    ],
-    @resident.ResidentCooperativeCompute,
+    (
+      NativeLocalValuesRunDefinition,
+      NativeLocalStoreOperation,
+      @publication_store.Store,
+    ) -> Result[NativeLocalResidentSourceEntry, Failure],
+    @resident.ResidentCooperativeCompute?,
     (Result[NativeClientSourceWork, NativeClientSourceWorkIssue]) -> Unit,
   )
 }
@@ -448,15 +443,21 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   ports : NativeLocalValuesRunPorts[Output, Failure],
   inputs : NativeLocalPureRunInputs[Failure],
 ) -> Result[Output, Failure] noraise {
-  let prepare = (run, operation, _) => {
+  let result_policy : NativeLocalCompiledRunPolicy = match inputs {
+    Values(values) =>
+      OrdinaryValues(values.result_policy_cid, values.result_policy_wire)
+    Source(_, _, _) => Source
+  }
+  let prepare = (run, operation, store) => {
     match inputs {
       Values(_) => Ok(None)
-      Source(prepare, _, _) => prepare(run, operation).map(entry => Some(entry))
+      Source(prepare, _, _) =>
+        prepare(run, operation, store).map(entry => Some(entry))
     }
   }
   let (run, accepted, operation, store, publisher, entry) = match
     self.prepare_original_local_pure_run(
-      host, policy, prepared, selection, ports, prepare,
+      host, policy, prepared, selection, result_policy, ports, prepare,
     ) {
     Ok(Observed(output)) => return Ok(output)
     Ok(Runnable(run, accepted, operation, store, publisher, entry)) =>
@@ -500,7 +501,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         selection.attempt,
         authoring,
         ports.publication_time,
-        Some(compute),
+        compute,
         retain_work,
         ports.retain,
       )

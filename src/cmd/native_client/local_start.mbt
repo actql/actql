@@ -187,7 +187,6 @@ priv enum LocalCommandAcceptedPublication {
     Int32,
   )
   ModelValues(LocalCommandModelRun, String, Int32)
-  ResidentSource(@local_host.NativeLocalResidentSourceEntry)
   FileSource
 }
 
@@ -379,12 +378,12 @@ async fn local_submission_start(
       crypto,
       business=Some(business),
     ).unwrap_or_else(() => stop("LocalRunPolicyOriginalUnavailable"))
-    if source_free &&
-      model is None &&
+    if model is None &&
+      (source_free || business.resident_selected) &&
       local_terminal_serialization_occurrence(prepared) is None {
-      return local_run_ordinary_values(
+      return local_run_pure(
         business, settings, sqlite, policy_binding, run, prepared, request, reference,
-        attempt, observe_original,
+        original, attempt, observe_original,
       )
     }
     let result_policy : @local_host.NativeLocalCompiledRunPolicy = if source_free {
@@ -486,9 +485,6 @@ async fn local_submission_start(
     let run = { ..run, retention, }
     let terminal_content = @run_host.client_compiled_run_serialization(compiled)
       is Some(_)
-    let resident = !terminal_content &&
-      !source_free &&
-      business.resident_selected
     guard business.original.business is Some(owner) else {
       stop("LocalBusinessOriginalUnavailable")
     }
@@ -514,8 +510,7 @@ async fn local_submission_start(
           try {
             // Nonresident commands validate an explicitly selected Read
             // installation before borrowing their original Store.
-            if !resident &&
-              business.configuration.adopted_sdk() is None &&
+            if business.configuration.adopted_sdk() is None &&
               settings.read_file is Some(file) {
               local_read_installation_or_stop(
                 @utf8.decode(
@@ -535,29 +530,21 @@ async fn local_submission_start(
             guard owner.operation is Some(operation) else {
               stop("LocalBusinessOriginalUnavailable")
             }
-            Ok((operation, store, managed_root))
+            Ok((operation, store, ()))
           } catch {
             ClientStop(_) as issue => Err(issue)
           }
         },
-        (operation, store, managed_root) => {
-          if !resident {
-            native_timing_begin(3)
-            publication_timed.val = true
-          }
+        (_, store, _) => {
+          native_timing_begin(3)
+          publication_timed.val = true
           try {
             guard owner.store is Some(original_store) &&
               physical_equal(store, original_store) &&
               owner.publication_publisher is None &&
               !owner.publication_retired &&
               current() else {
-              stop(
-                if resident {
-                  "LocalSourceWorkEntryUnavailable"
-                } else {
-                  "LocalBusinessOriginalUnavailable"
-                },
-              )
+              stop("LocalBusinessOriginalUnavailable")
             }
             let work : LocalCommandAcceptedPublication = if terminal_content {
               guard owner.request_run is Some(managed) &&
@@ -583,13 +570,6 @@ async fn local_submission_start(
               })
               let payload_limit = local_values_publication_payload_limit(run)
               ModelValues(model, installed.result_policy_cid, payload_limit)
-            } else if resident {
-              ResidentSource(
-                business.prepare_resident_source_entry(
-                  owner, settings, request, prepared, accepted, operation, store,
-                  managed_root,
-                ),
-              )
             } else {
               if owner.model_run is Some(_) {
                 business.prepare_configured_model_works(
@@ -624,7 +604,7 @@ async fn local_submission_start(
             CancellationInstallation =>
               ClientStop("LocalPublicationBindingUnavailable")
             Publisher(original) => {
-              if !resident && (terminal_content || source_free) {
+              if terminal_content || source_free {
                 local_report_publisher_binding_issue(original)
               }
               ClientStop("LocalPublisherAuthorityUnavailable")
@@ -647,11 +627,6 @@ async fn local_submission_start(
         local_execute_original_publish_model_values(
           business, settings, run, compiled, definition, prepared, request, reference,
           attempt, owner, operation, publisher, model, result_policy_cid, payload_limit,
-        )
-      ResidentSource(entry) =>
-        local_execute_original_publish_resident_source(
-          business, settings, owner, run, accepted, prepared, reference, attempt,
-          operation, store, publisher, entry,
         )
       FileSource =>
         local_execute_original_publish_file_source(

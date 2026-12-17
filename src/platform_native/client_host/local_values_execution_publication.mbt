@@ -52,19 +52,12 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
 ) -> Result[NativeClientSavedRunState, E] noraise {
   let { compiled, definition, retention, } = run
-  let {
-    reference,
-    result_policy_cid: policy_cid,
-    result_payload_bytes,
-    attempt,
-    request,
-    ..
-  } = selection
+  let { reference, result_payload_bytes, attempt, request, .. } = selection
   let contexts = match
     publisher.original_values_result_contexts(
       compiled,
       retention,
-      policy_cid,
+      input.result_policy_cid,
       [],
       result_payload_bytes,
     ) {

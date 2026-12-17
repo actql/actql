@@ -762,8 +762,6 @@ async fn InstalledLocalSubmission::run_pure(
       preparation,
       request,
       namespace_id: installation.namespace_id,
-      result_policy_cid: policy_cid,
-      result_policy_wire: assets.result_policy,
       result_payload_bytes: installation.result_payload_bytes,
       installation_name: policy.run_installation_name(),
       sdk_policy: Some(policy),
@@ -872,7 +870,7 @@ async fn InstalledLocalSubmission::run_pure(
     ] = match (selected, source_capture) {
       (Resident(_), Some((_, configuration, installations))) =>
         Source(
-          (run, operation) => {
+          (run, operation, _) => {
             guard self.managed is Some(managed) else {
               return Err(Configuration)
             }
@@ -891,7 +889,9 @@ async fn InstalledLocalSubmission::run_pure(
             )
             .map_err(issue => SourceWork(issue))
           },
-          @duckdb_node.node_installed_cooperative_compute(physical.compute),
+          Some(
+            @duckdb_node.node_installed_cooperative_compute(physical.compute),
+          ),
           opened => {
             match opened {
               Ok(work) => self.source_work = Some(work)
@@ -902,6 +902,8 @@ async fn InstalledLocalSubmission::run_pure(
         )
       (Values(requirements), None) =>
         Values({
+          result_policy_cid: policy_cid,
+          result_policy_wire: assets.result_policy,
           installed_contracts: contracts,
           values_body: assets.values,
           fragment_body: Some(assets.fragment),
