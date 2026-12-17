@@ -27,6 +27,7 @@ type HostPort = {
   clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string>;
   clientInstalledLocalStatus(lease: unknown, request: string, now: number): MoonResult<string>;
   clientInstalledLocalInspect(lease: unknown, request: string): MoonResult<string, string>;
+  clientInstalledLocalRunPlan(lease: unknown, request: string): MoonResult<string, string>;
   clientInstalledLocalWait(lease: unknown, request: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<MoonResult<string, string>>;
   clientInstalledLocalRead(lease: unknown, request: string,
@@ -116,9 +117,11 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           const reply = host.clientInstalledLocalStatus(lease, JSON.stringify(request), Date.now());
           return JSON.parse(requireHostReply(reply, 'RunStateObservationUnavailable'));
         }
-        if (operation === 'inspect-run') {
+        if (operation === 'inspect-run' || operation === 'run-plan') {
           signal?.throwIfAborted();
-          const reply = host.clientInstalledLocalInspect(lease, JSON.stringify(request));
+          const wire = JSON.stringify(request);
+          const reply = operation === 'inspect-run' ? host.clientInstalledLocalInspect(lease, wire) :
+            host.clientInstalledLocalRunPlan(lease, wire);
           if (reply.$tag === 0) throw new ClientError(reply._0);
           return JSON.parse(reply._0);
         }

@@ -628,6 +628,8 @@ pub fn client_carrier_measurement_variable_layout(ClientCarrierMeasurementConstr
 
 pub fn client_check_environment_wrapper_construction_extent(Bool) -> @check_environment.RegistryConstructionExtent
 
+pub fn client_check_retained_run_plan_limits(ClientRunObservationPlan, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[Unit, ClientStoredRunPlanIssue]
+
 pub fn client_checkpoint_journal_companion_row_body(ClientCheckpointJournalRecord) -> Result[String, ClientCheckpointJournalIssue]
 
 pub fn client_checkpoint_journal_row_body(ClientCheckpointJournalRecord) -> Result[String, ClientCheckpointJournalIssue]

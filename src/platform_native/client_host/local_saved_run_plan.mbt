@@ -50,6 +50,27 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_by_id_with_operations(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  self.lookup_submitted_run_plan_for_original_with_operations(
+    crypto,
+    principal,
+    connection,
+    selected,
+    operations~,
+    capture~,
+  )
+}
+
+///|
+fn NativeLocalHostConnection::lookup_submitted_run_plan_for_original_with_operations(
+  self : NativeLocalHostConnection,
+  crypto : @crypto.Library,
+  principal : String,
+  connection : String,
+  selected : NativeClientOriginalRunSelection,
+  operations~ : NativeClientJournalOperationAccess,
+  capture~ : NativeLocalJournalCapture? = None,
+  limits~ : (Int32, Int32, Int32)? = None,
+) -> Result[NativeClientSavedRunPlan, NativeClientSavedRunStateIssue] {
   let current = () => {
     saved_run_selection_current(
       self,
@@ -87,9 +108,37 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_by_id_with_operations(
               ) else {
               return Err(CustodyLost)
             }
-            // The actual retained row already admitted this exact plan.
-            // Returning its immutable view does not create another frame.
-            original.observation.plan().map(value => value.view)
+            match (original.observation.plan(), limits) {
+              (None, _) => None
+              (Some(plan), None) => Some(plan.view)
+              (Some(plan), Some(limits)) => {
+                // The retained Read already verified the plan's identity.
+                // Apply the caller's Plan and Logical Map budgets before
+                // constructing the public reply.
+                guard @scalar.utf8_length_within(plan.view, limits.0)
+                  is Some(bytes) &&
+                  operations.reads.before_metadata_construction is Some(reserve) else {
+                  return Err(CapacityExceeded)
+                }
+                if native_fund_execution_decision_decode(
+                    bytes.to_int64(),
+                    reserve,
+                  )
+                  is Err(issue) {
+                  return Err(issue)
+                }
+                match
+                  @host.client_check_retained_run_plan_limits(
+                    plan,
+                    run.definition,
+                    @host.client_request_program_cid(run.request),
+                    limits,
+                  ) {
+                  Ok(_) => Some(plan.view)
+                  Err(_) => return Err(CapacityExceeded)
+                }
+              }
+            }
           }
         }
         let attempts = if plan is Some(_) && capture is Some(_) {
@@ -98,6 +147,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_by_id_with_operations(
               run.request,
               run.definition,
               operations.reads,
+              capacity=limits.map(value => value.0).unwrap_or(2147483519),
             ) {
             Ok(value) => value
             Err(issue) => return Err(issue)
@@ -127,11 +177,11 @@ fn native_saved_run_execution_attempts(
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
   reads : NativeClientJournalReadAccess,
+  capacity~ : Int32,
 ) -> Result[String?, NativeClientRunJournalIssue] {
   guard reads.before_metadata_construction is Some(reserve) else {
     return Err(CustodyLost)
   }
-  let capacity = 2147483519
   let attempts = match
     @host.read_client_run_execution_attempts(
       request,
@@ -236,6 +286,41 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_plan_by_id_in_original_re
         run_id,
         operations~,
         capture=Some(self),
+      ),
+    )
+  })
+}
+
+///|
+/// Read the Plan of the already selected original under the same current
+/// RunRead authorization as the CLI entrance.
+pub fn NativeLocalJournalCapture::lookup_submitted_run_plan_for_original_in_original_read(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+  original : NativeClientOriginalRunSelection,
+  limits : (Int32, Int32, Int32),
+) -> Result[
+  Result[NativeClientSavedRunPlan, NativeClientSavedRunStateIssue],
+  NativeLocalAdoptionIssue,
+] {
+  guard authority.belongs_to_original_run_read(self) &&
+    authority.scope == original.scope else {
+    return Err(CustodyLost)
+  }
+  self.with_current_adoption_material_in_original_read((
+    host,
+    _material,
+    operations,
+  ) => {
+    Ok(
+      host.lookup_submitted_run_plan_for_original_with_operations(
+        self.crypto,
+        authority.principal,
+        authority.connection,
+        original,
+        operations~,
+        capture=Some(self),
+        limits=Some(limits),
       ),
     )
   })

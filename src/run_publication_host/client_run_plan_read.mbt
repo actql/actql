@@ -46,6 +46,18 @@ fn read_saved_run_plan_view(
     Ok(plan) => plan
     Err(_) => return Err(InvalidCompiledPlan)
   }
+  read_bound_run_plan_view(plan, wire, definition, program_cid, limits)
+}
+
+///|
+fn read_bound_run_plan_view(
+  plan : @publication.PublicationContract,
+  wire : String,
+  definition : @publication.PublicationContract,
+  program_cid : String,
+  limits : (Int32, Int32, Int32),
+) -> Result[@canonical.CanonicalValue, ClientStoredRunPlanIssue] {
+  let (bytes, nodes, depth) = limits
   // The outer view previously had a byte ceiling. Node and depth ceilings
   // apply to the Compiled Plan and Logical Map, independently of the shell.
   guard client_run_observation_plan_payload(wire, bytes, bytes, bytes)
@@ -73,6 +85,35 @@ fn read_saved_run_plan_view(
     Err(InvalidSavedLogicalMap) => Err(InvalidLogicalMap)
     Err(ForeignSavedLogicalMap) => Err(ForeignLogicalMap)
   }
+}
+
+///|
+/// Apply the public read limits to the plan already admitted in this Run's
+/// retained observation. Its immutable contract usage needs no second decode.
+pub fn client_check_retained_run_plan_limits(
+  original : ClientRunObservationPlan,
+  definition : @publication.PublicationContract,
+  program_cid : String,
+  limits : (Int32, Int32, Int32),
+) -> Result[Unit, ClientStoredRunPlanIssue] {
+  let (bytes, nodes, depth) = limits
+  guard @publication.publication_contract_check_limits(
+      original.plan,
+      bytes,
+      nodes,
+      depth,
+    )
+    is Ok(_) &&
+    @scalar.utf8_length_within(original.view, bytes) is Some(_) else {
+    return Err(InvalidOriginal)
+  }
+  read_bound_run_plan_view(
+    original.plan,
+    original.view,
+    definition,
+    program_cid,
+    limits,
+  ).map(_ => ())
 }
 
 ///|

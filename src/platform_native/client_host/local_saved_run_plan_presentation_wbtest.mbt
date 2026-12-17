@@ -41,6 +41,17 @@ test "saved plan presentation is byte identical and refuses foreign scope before
     is Err(ForeignRun),
   )
   assert_eq(calls, 1)
+  let exact = @utf8.encode(actual).length().to_int64()
+  assert_true(
+    native_saved_plan_reply(saved, scope, reserve, max_wire_bytes=exact - 1L)
+    is Err(CapacityExceeded),
+  )
+  assert_eq(calls, 1)
+  assert_eq(
+    native_saved_plan_reply(saved, scope, reserve, max_wire_bytes=exact).unwrap(),
+    actual,
+  )
+  assert_eq(calls, 2)
   host.close().unwrap()
 }
 

@@ -5,6 +5,7 @@ fn native_saved_plan_reply(
   saved : NativeClientSavedRunPlan,
   authority_scope : String,
   reserve : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
+  max_wire_bytes~ : Int64 = 2147483518L,
 ) -> Result[String, NativeClientRunJournalIssue] {
   if authority_scope != saved.original.scope {
     return Err(ForeignRun)
@@ -75,7 +76,7 @@ fn native_saved_plan_reply(
     middle.length().to_int64() +
     reference_bytes +
     suffix.length().to_int64()
-  if bytes <= 0L || bytes >= 2147483519L {
+  if bytes <= 0L || bytes > max_wire_bytes || bytes >= 2147483519L {
     return Err(CapacityExceeded)
   }
   guard @encode.text_writer_construction_inventory(
@@ -173,6 +174,7 @@ pub fn NativeLocalJournalCapture::saved_run_plan_reply_in_original_read(
   self : NativeLocalJournalCapture,
   saved : NativeClientSavedRunPlan,
   authority_scope : String,
+  max_wire_bytes~ : Int64 = 2147483518L,
 ) -> Result[String, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -183,8 +185,9 @@ pub fn NativeLocalJournalCapture::saved_run_plan_reply_in_original_read(
       is Some(reserve) else {
       return Err(OriginalResourceScopePending)
     }
-    native_saved_plan_reply(saved, authority_scope, reserve).map_err(issue => {
-      Journal(issue)
-    })
+    native_saved_plan_reply(saved, authority_scope, reserve, max_wire_bytes~).map_err(issue => {
+        Journal(issue)
+      },
+    )
   })
 }
