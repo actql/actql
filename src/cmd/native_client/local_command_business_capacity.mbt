@@ -168,8 +168,10 @@ fn LocalCommandPreparationOriginal::prepare_saved_result_operation(
     Ok(_) => ()
   }
   let prepared = match
-    @local_host.prepare_native_local_run_observation_store_operation(
-      capture, runtime, library,
+    @local_host.prepare_native_local_original_store_operation(
+      capture,
+      runtime,
+      ScopedLibrary(library),
     ) {
     Ok(operation) => {
       // Retain before the fallible original Read return. The existing child-

@@ -828,8 +828,11 @@ fn native_business_journal_loan_case(
   let runtime = local_runtime_empty(None)
   runtime.ready = true
   let library = arena.borrow_local_host_sqlite(fixture.pair).unwrap()
-  let operation = prepare_native_local_store_operation(
-    capture, execution, runtime, library,
+  let operation = prepare_native_local_original_store_operation(
+    capture,
+    runtime,
+    ScopedLibrary(library),
+    execution~,
   ).unwrap()
   let scoped_material = Ref(None)
   assert_true(operation.begin_captured_journal_read() is Err(_))
@@ -1680,8 +1683,10 @@ fn saved_result_chunk_fixture(
   let runtime = local_runtime_empty(None)
   runtime.ready = true
   let library = physical.host.borrow_local_host_sqlite(physical.pair).unwrap()
-  let operation = prepare_native_local_run_observation_store_operation(
-    capture, runtime, library,
+  let operation = prepare_native_local_original_store_operation(
+    capture,
+    runtime,
+    ScopedLibrary(library),
   ).unwrap()
   let path = observed_state_store_fixture(name + ".store")
   let root = @filesystem.open_private_root(path).unwrap()

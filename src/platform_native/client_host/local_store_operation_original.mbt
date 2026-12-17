@@ -33,6 +33,29 @@ pub(all) enum NativeLocalStoreOperationIssue {
 }
 
 ///|
+pub(all) enum NativeLocalStoreOperationBacking {
+  PinnedJournal
+  ScopedLibrary(@sqlite.Library)
+}
+
+///|
+/// Prepare routing custody outside the individual Read and business scopes.
+/// The backing selects the physical bridge and the retained execution selects
+/// its domain. Activation still checks the original resources and authority.
+pub fn prepare_native_local_original_store_operation(
+  capture : NativeLocalJournalCapture,
+  runtime : NativeLocalPackagedRuntime,
+  backing : NativeLocalStoreOperationBacking,
+  execution? : @arena.InstalledArenaRetainedExecution,
+) -> Result[NativeLocalStoreOperation, NativeLocalStoreOperationIssue] {
+  let domain = match execution {
+    Some(execution) => StoreBusinessDomain(execution)
+    None => StoreRunObservationDomain
+  }
+  prepare_original_store_operation_bridge(capture, domain, runtime, backing)
+}
+
+///|
 // Original routing custody, never a callback/permission factory. The fixed
 // bridge retains this receiver; it does not retain the bridge in return.
 priv struct NativeLocalStoreOperationReceiver {

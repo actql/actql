@@ -753,13 +753,19 @@ fn relation_original_run(
       }
       business_execution.val = Some(execution)
       operation.val = Some(
-        @client.prepare_native_local_store_operation(
-          capture, execution, runtime, library,
+        @client.prepare_native_local_original_store_operation(
+          capture,
+          runtime,
+          ScopedLibrary(library),
+          execution~,
         ).relation_original_value("original Store operation"),
       )
       foreign_operation.val = Some(
-        @client.prepare_native_local_store_operation(
-          capture, execution, runtime, library,
+        @client.prepare_native_local_original_store_operation(
+          capture,
+          runtime,
+          ScopedLibrary(library),
+          execution~,
         ).relation_original_value("unactivated foreign operation"),
       )
       capture

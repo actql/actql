@@ -38,7 +38,7 @@ fn transport_original(
 
 ///|
 test "regular C journal transport preserves actual successful originals borrowed inputs and owned slots" {
-  @local_host.register_native_local_journal_capture_roots()
+  (@local_host.native_local_control_roots_registrar().unwrap().journal_capture)()
   let (session, library, crypto) = transport_original("transport-success")
   let (other, _, _) = transport_original("transport-success-other")
   let intent = session.intent_cid()
@@ -52,7 +52,7 @@ test "regular C journal transport preserves actual successful originals borrowed
 
 ///|
 test "regular C journal transport keeps original refusal distinct from close and refuses foreign replies" {
-  @local_host.register_native_local_journal_capture_roots()
+  (@local_host.native_local_control_roots_registrar().unwrap().journal_capture)()
   let (session, library, crypto) = transport_original("transport-refusal")
   let (other, _, _) = transport_original("transport-refusal-other")
   let intent = session.intent_cid()

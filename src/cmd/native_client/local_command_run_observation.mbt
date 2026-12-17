@@ -45,8 +45,10 @@ fn LocalCommandPreparationOriginal::prepare_run_observation_operation(
     Err(issue) => return Err(CommandPair(issue))
   }
   let operation = match
-    @local_host.prepare_native_local_run_observation_store_operation(
-      capture, runtime, library,
+    @local_host.prepare_native_local_original_store_operation(
+      capture,
+      runtime,
+      ScopedLibrary(library),
     ) {
     Ok(value) => value
     Err(issue) => return Err(CommandStoreOperation(issue))

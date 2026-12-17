@@ -471,16 +471,21 @@ fn LocalCommandPreparationOriginal::prepare_business_operation(
       guard business.execution is Some(execution) else {
         return Err(CommandUnavailable)
       }
-      @local_host.prepare_native_local_store_operation(
-        capture, execution, runtime, library,
+      @local_host.prepare_native_local_original_store_operation(
+        capture,
+        runtime,
+        ScopedLibrary(library),
+        execution~,
       )
     }
     SavedResultRead => {
       if business.domain is Some(_) || business.execution is Some(_) {
         return Err(CommandUnavailable)
       }
-      @local_host.prepare_native_local_run_observation_store_operation(
-        capture, runtime, library,
+      @local_host.prepare_native_local_original_store_operation(
+        capture,
+        runtime,
+        ScopedLibrary(library),
       )
     }
   }

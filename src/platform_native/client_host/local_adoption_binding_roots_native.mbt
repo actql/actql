@@ -49,7 +49,7 @@ extern "C" fn register_local_adoption_binding_roots_ffi(
 /// Register the private same-provider transport without opening any resource.
 /// Actual Crypto and the independently admitted Host/pair/Read are inputs;
 /// selection text and code registration cannot manufacture those originals.
-pub fn register_native_local_adoption_binding_roots() -> Unit {
+fn register_native_local_adoption_binding_roots() -> Unit {
   register_local_adoption_binding_roots_ffi(
     fn(
       host,
