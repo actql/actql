@@ -15,6 +15,22 @@ priv struct LegacyDatabase {
 }
 
 ///|
+fn legacy_sqlite_original(
+  _legacy : LegacyDatabase,
+) -> @legacy_handle.LegacyDatabase? {
+  None
+}
+
+///|
+let legacy_submission_name_install : ((LegacyDatabase) -> Bool)? = None
+
+///|
+let legacy_submission_name_schema : ((LegacyDatabase) -> Int32)? = None
+
+///|
+let legacy_submission_name_census : ((LegacyDatabase) -> Int64)? = None
+
+///|
 fn Database::legacy_client_run_definition_schema(
   _self : Database,
 ) -> Result[Int32, NativeSqliteIssue] {

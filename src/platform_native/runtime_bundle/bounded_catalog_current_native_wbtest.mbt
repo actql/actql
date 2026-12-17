@@ -6,7 +6,7 @@ extern "C" fn legacy_catalog_readback_empty(
 
 ///|
 fn catalog_readback_empty(database : @sqlite.Database) -> Bool {
-  legacy_catalog_readback_empty(database.legacy_fixture_database())
+  legacy_catalog_readback_empty(database.legacy_sqlite_original().unwrap())
 }
 
 ///|

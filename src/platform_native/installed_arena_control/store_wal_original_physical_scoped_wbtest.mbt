@@ -42,7 +42,7 @@ fn store_wal_matches_original_receiver(
   receiver : StoreWalReceiver,
 ) -> Bool {
   legacy_store_wal_matches_original_receiver(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     receiver,
   )
 }

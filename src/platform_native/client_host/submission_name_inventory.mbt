@@ -1,26 +1,4 @@
 ///|
-fn submission_name_install_ffi(database : @sqlite.Database) -> Bool {
-  !database.uses_pinned_local_journal() &&
-  install_legacy_submission_names(database)
-}
-
-///|
-fn submission_name_schema_ffi(database : @sqlite.Database) -> Int32 {
-  if database.pinned_submitted_name_schema() is Some(observed) {
-    return observed.unwrap_or(-1)
-  }
-  observe_legacy_submission_name_schema(database)
-}
-
-///|
-fn submission_name_census_ffi(database : @sqlite.Database) -> Int64 {
-  if database.pinned_submitted_name_census() is Some(observed) {
-    return observed.unwrap_or(-1L)
-  }
-  observe_legacy_submission_name_census(database)
-}
-
-///|
 // A retained count belongs to the original INSERT/DELETE triggers. Issuance is
 // still the Native Journal's same-transaction monotonic CAS. Never reset either.
 fn NativeClientRunJournal::submitted_name_control(

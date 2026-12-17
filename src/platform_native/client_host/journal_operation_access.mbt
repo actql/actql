@@ -79,8 +79,8 @@ fn standalone_journal_access(
       read_evidence_schema: () => database.client_read_evidence_schema(),
       fenced: () => database.transaction_fenced(),
       fence: () => database.fence_transactions(),
-      schema: () => submission_name_schema_ffi(database),
-      _observed_census: () => submission_name_census_ffi(database),
+      schema: () => database.submitted_name_schema(),
+      _observed_census: () => database.submitted_name_census(),
       transaction: operation => operation.observe(database),
       read: (table, key) => database.read(table, key),
       read_bounded: (table, key, size) => {

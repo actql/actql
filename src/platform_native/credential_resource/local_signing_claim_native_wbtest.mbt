@@ -237,7 +237,10 @@ fn signing_claim_lose_commit_reply(
   db : @sqlite.Database,
   count : Int32,
 ) -> Unit {
-  legacy_signing_claim_lose_commit_reply(db.legacy_fixture_database(), count)
+  legacy_signing_claim_lose_commit_reply(
+    db.legacy_sqlite_original().unwrap(),
+    count,
+  )
 }
 
 ///|

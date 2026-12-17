@@ -6,7 +6,7 @@ extern "C" fn legacy_extent_result_storage_empty(
 
 ///|
 fn extent_result_storage_empty(database : @sqlite.Database) -> Bool {
-  legacy_extent_result_storage_empty(database.legacy_fixture_database())
+  legacy_extent_result_storage_empty(database.legacy_sqlite_original().unwrap())
 }
 
 ///|
@@ -18,7 +18,7 @@ extern "C" fn legacy_extent_fail_close(
 
 ///|
 fn extent_fail_close(database : @sqlite.Database, failures : Int32) -> Unit {
-  legacy_extent_fail_close(database.legacy_fixture_database(), failures)
+  legacy_extent_fail_close(database.legacy_sqlite_original().unwrap(), failures)
 }
 
 ///|

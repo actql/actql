@@ -3,6 +3,7 @@ package "actql/actql/platform_native/sqlite"
 
 import {
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/sqlite/legacy_handle",
   "actql/actql/platform_native/sqlite/managed_ports",
   "actql/actql/run_publication_host",
   "actql/actql/sqlite_journal_batch",
@@ -61,6 +62,8 @@ pub fn Database::inspect_local_publication_catalog(Self) -> Result[Unit, NativeS
 pub fn Database::inspection_status(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::install_client_read_evidence_schema(Self, Int64) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::install_client_run_definition_schema(Self, Int64) -> Result[Unit, NativeSqliteIssue]
+pub fn Database::install_legacy_submitted_name_schema(Self) -> Bool
+pub fn Database::legacy_sqlite_original(Self) -> @legacy_handle.LegacyDatabase?
 pub fn Database::lookup_claim_ordinal(Self, String, String) -> Result[Int64?, NativeSqliteIssue]
 pub fn Database::match_local_journal_singleton(Self, String, String, Int64, Bytes) -> Result[Bool, NativeSqliteIssue]
 pub fn Database::matches_original_store_operation(Self, NativeStoreOperationOriginal) -> Bool
@@ -69,8 +72,6 @@ pub fn Database::observe_scan_body_extent(Self, String, String) -> Result[(Strin
 pub fn Database::observe_transaction_step(Self, NativeSqliteTransactionStep) -> NativeSqliteTransactionObservation
 pub fn Database::original_transaction_fenced(Self) -> Bool
 pub fn Database::owns_lookup_read(Self, NativeLookupRead) -> Bool
-pub fn Database::pinned_submitted_name_census(Self) -> Result[Int64, NativeSqliteIssue]?
-pub fn Database::pinned_submitted_name_schema(Self) -> Result[Int32, NativeSqliteIssue]?
 pub fn Database::prepare_lookup_read(Self) -> Result[NativeLookupReadAcquisition, NativeSqliteIssue]
 pub fn Database::publication_read_evidence_scope_usage(Self, String, Int64, Int64) -> Result[(Int64, Int64), NativeSqliteIssue]
 pub fn Database::read(Self, String, String) -> Result[NativeJournalValue, NativeSqliteIssue]
@@ -94,6 +95,8 @@ pub fn Database::rollback_journal_write(Self) -> Result[Unit, NativeSqliteTransa
 pub fn Database::scan_after(Self, String, String) -> Result[NativeJournalEntry, NativeSqliteIssue]
 pub fn Database::scan_after_with_body_limit(Self, String, String, Int64) -> Result[NativeJournalEntry, NativeSqliteIssue]
 pub fn Database::scan_exact_body_extent(Self, String, String, String, NativeJournalHeader) -> Result[NativeJournalEntry, NativeSqliteIssue]
+pub fn Database::submitted_name_census(Self) -> Int64
+pub fn Database::submitted_name_schema(Self) -> Int32
 pub fn Database::transaction_fenced(Self) -> Bool
 pub fn Database::transaction_state(Self) -> Result[NativeSqliteTransactionState, NativeSqliteIssue]
 pub fn Database::transaction_step(Self, NativeSqliteTransactionStep) -> Result[Unit, NativeSqliteTransactionFailure]

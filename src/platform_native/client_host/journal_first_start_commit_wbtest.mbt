@@ -115,7 +115,10 @@ fn journal_test_refuse_rollback(
   database : @sqlite.Database,
   count : Int32,
 ) -> Unit {
-  legacy_journal_test_refuse_rollback(database.legacy_fixture_database(), count)
+  legacy_journal_test_refuse_rollback(
+    database.legacy_sqlite_original().unwrap(),
+    count,
+  )
 }
 
 ///|
@@ -133,7 +136,7 @@ fn journal_test_refuse_transaction_state(
   count : Int32,
 ) -> Unit {
   legacy_journal_test_refuse_transaction_state(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     count,
   )
 }

@@ -569,7 +569,7 @@ let native_local_journal_physical_port : @host.ClientJournalPhysicalPort[
     store.physical_sql(() => {
       match schema {
         @host.SubmittedNameSchema => {
-          let state = submission_name_schema_ffi(store.database)
+          let state = store.database.submitted_name_schema()
           if state < 0 {
             Err(@sqlite.Collision)
           } else {
@@ -586,7 +586,7 @@ let native_local_journal_physical_port : @host.ClientJournalPhysicalPort[
     store.physical_sql(() => {
       match schema {
         @host.SubmittedNameSchema =>
-          if submission_name_install_ffi(store.database) {
+          if store.database.install_legacy_submitted_name_schema() {
             Ok(())
           } else {
             Err(@sqlite.Collision)

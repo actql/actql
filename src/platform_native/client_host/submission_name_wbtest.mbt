@@ -12,7 +12,10 @@ fn named_test_setup(
   setup.0.begin_immediate().unwrap()
   seed_test_journal_counters(setup.0, SubmittedName).unwrap()
   let name_schema_available = if setup.0.uses_pinned_local_journal() {
-    setup.0.pinned_submitted_name_schema() is Some(Ok(1))
+    guard setup.0.legacy_sqlite_original() is None else {
+      abort("a fixed Journal exposed a legacy SQLite handle")
+    }
+    setup.0.submitted_name_schema() == 1
   } else {
     install_bootstrap_submission_name_schema(setup.0, None)
   }
@@ -519,7 +522,10 @@ extern "C" fn legacy_named_test_scan_refusal(
 ///|
 #cfg(target="native")
 fn named_test_scan_refusal(database : @sqlite.Database, refuse : Bool) -> Unit {
-  legacy_named_test_scan_refusal(database.legacy_fixture_database(), refuse)
+  legacy_named_test_scan_refusal(
+    database.legacy_sqlite_original().unwrap(),
+    refuse,
+  )
 }
 
 ///|
@@ -532,7 +538,7 @@ extern "C" fn legacy_named_test_drop_trigger(
 ///|
 #cfg(target="native")
 fn named_test_drop_trigger(database : @sqlite.Database) -> Bool {
-  legacy_named_test_drop_trigger(database.legacy_fixture_database())
+  legacy_named_test_drop_trigger(database.legacy_sqlite_original().unwrap())
 }
 
 ///|
@@ -545,7 +551,7 @@ extern "C" fn legacy_named_test_replace_trigger(
 ///|
 #cfg(target="native")
 fn named_test_replace_trigger(database : @sqlite.Database) -> Bool {
-  legacy_named_test_replace_trigger(database.legacy_fixture_database())
+  legacy_named_test_replace_trigger(database.legacy_sqlite_original().unwrap())
 }
 
 ///|
@@ -788,7 +794,7 @@ test "Native legacy issued-only name extension cannot initialize or replace miss
     database.read("client_submission_name_custody", "retained")
     is Err(@sqlite.NotFound),
   )
-  assert_eq(submission_name_schema_ffi(database), 0)
+  assert_eq(database.submitted_name_schema(), 0)
   database.close_checked().unwrap()
 }
 

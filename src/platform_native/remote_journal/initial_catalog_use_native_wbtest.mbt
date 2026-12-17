@@ -546,7 +546,10 @@ fn initial_catalog_lookup_fault(
   database : @sqlite.Database,
   kind : Int32,
 ) -> Unit {
-  legacy_initial_catalog_lookup_fault(database.legacy_fixture_database(), kind)
+  legacy_initial_catalog_lookup_fault(
+    database.legacy_sqlite_original().unwrap(),
+    kind,
+  )
 }
 
 ///|

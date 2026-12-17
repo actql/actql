@@ -9,7 +9,7 @@ extern "C" fn legacy_local_owned_roots_checked_close_count(
 #cfg(target="native")
 fn local_owned_roots_checked_close_count(database : @sqlite.Database) -> Int32 {
   legacy_local_owned_roots_checked_close_count(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
   )
 }
 

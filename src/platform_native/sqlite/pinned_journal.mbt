@@ -5,6 +5,18 @@ enum Database {
 }
 
 ///|
+/// Observe the original provider handle without opening a Database or
+/// entering its transaction. Fixed Journals never carry a legacy handle.
+pub fn Database::legacy_sqlite_original(
+  self : Database,
+) -> @legacy_handle.LegacyDatabase? {
+  match self {
+    Legacy(legacy) => legacy_sqlite_original(legacy)
+    Pinned(_) => None
+  }
+}
+
+///|
 priv struct PinnedJournal {
   connection : NativeLocalJournalConnection
   max_body_bytes : Int64

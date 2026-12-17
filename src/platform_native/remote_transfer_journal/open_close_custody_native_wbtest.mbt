@@ -23,7 +23,7 @@ fn transfer_journal_fail_close(
   failures : Int32,
 ) -> Unit {
   legacy_transfer_journal_fail_close(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     failures,
   )
 }

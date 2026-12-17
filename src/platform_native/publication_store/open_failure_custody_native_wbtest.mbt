@@ -24,7 +24,10 @@ extern "C" fn legacy_store_open_fail_close(
 
 ///|
 fn store_open_fail_close(database : @sqlite.Database, failures : Int32) -> Unit {
-  legacy_store_open_fail_close(database.legacy_fixture_database(), failures)
+  legacy_store_open_fail_close(
+    database.legacy_sqlite_original().unwrap(),
+    failures,
+  )
 }
 
 ///|
@@ -35,7 +38,7 @@ extern "C" fn legacy_store_open_drop_capacity(
 
 ///|
 fn store_open_drop_capacity(database : @sqlite.Database) -> Bool {
-  legacy_store_open_drop_capacity(database.legacy_fixture_database())
+  legacy_store_open_drop_capacity(database.legacy_sqlite_original().unwrap())
 }
 
 ///|

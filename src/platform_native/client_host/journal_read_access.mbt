@@ -227,7 +227,7 @@ fn read_client_submission_name_schema(
   reads : NativeClientJournalReadAccess?,
 ) -> Int32 {
   match reads {
-    None => submission_name_schema_ffi(database)
+    None => database.submitted_name_schema()
     Some(original) =>
       if physical_equal(database, original.database) {
         (original.schema)()

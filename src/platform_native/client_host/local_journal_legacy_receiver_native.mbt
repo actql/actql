@@ -10,8 +10,6 @@ let legacy_journal_receiver_matches : ((
   @sqlite.Database,
   NativeLocalStoreOperationReceiver,
 ) -> Bool)? = Some((database, receiver) => {
-  legacy_journal_database_matches_store_receiver_ffi(
-    database.legacy_fixture_database(),
-    receiver,
-  )
+  database.legacy_sqlite_original() is Some(legacy) &&
+  legacy_journal_database_matches_store_receiver_ffi(legacy, receiver)
 })

@@ -19,7 +19,7 @@ fn submitted_test_remove_record(
   key_length : Int32,
 ) -> Bool {
   legacy_submitted_test_remove_record(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     namespace_bytes,
     namespace_length,
     key,
@@ -75,7 +75,7 @@ fn submitted_test_fail_commit_after(
   reply_lost : Bool,
 ) -> Unit {
   legacy_submitted_test_fail_commit_after(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     skip,
     reply_lost,
   )

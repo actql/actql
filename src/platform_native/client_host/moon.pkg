@@ -107,8 +107,6 @@ options(
     "local_saved_policy_canonical_wbtest.mbt": [ "native" ],
     "local_store_operation_bridge_native.mbt": [ "native" ],
     "local_store_operation_bridge_js.mbt": [ "js" ],
-    "submission_name_inventory_native.mbt": [ "native" ],
-    "submission_name_inventory_js.mbt": [ "js" ],
     "native_timings_native.mbt": [ "native" ],
     "native_timings_js.mbt": [ "js" ],
   },

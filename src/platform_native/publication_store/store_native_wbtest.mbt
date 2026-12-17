@@ -440,7 +440,7 @@ fn test_payload_admission_lose_commit_reply(
   failures : Int32,
 ) -> Unit {
   legacy_test_payload_admission_lose_commit_reply(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     failures,
   )
 }
@@ -532,7 +532,7 @@ fn terminal_test_fail_commit(
   reply_lost : Bool,
 ) -> Unit {
   legacy_terminal_test_fail_commit(
-    database.legacy_fixture_database(),
+    database.legacy_sqlite_original().unwrap(),
     skip,
     reply_lost,
   )
@@ -550,7 +550,10 @@ fn terminal_test_lookup_fault(
   database : @sqlite.Database,
   kind : Int32,
 ) -> Unit {
-  legacy_terminal_test_lookup_fault(database.legacy_fixture_database(), kind)
+  legacy_terminal_test_lookup_fault(
+    database.legacy_sqlite_original().unwrap(),
+    kind,
+  )
 }
 
 ///|
@@ -565,7 +568,10 @@ fn terminal_test_lookup_count(
   database : @sqlite.Database,
   kind : Int32,
 ) -> Int32 {
-  legacy_terminal_test_lookup_count(database.legacy_fixture_database(), kind)
+  legacy_terminal_test_lookup_count(
+    database.legacy_sqlite_original().unwrap(),
+    kind,
+  )
 }
 
 ///|
@@ -1567,7 +1573,10 @@ extern "C" fn legacy_lose_index_insert_reply(
 
 ///|
 fn lose_index_insert_reply(database : @sqlite.Database, after : Int32) -> Unit {
-  legacy_lose_index_insert_reply(database.legacy_fixture_database(), after)
+  legacy_lose_index_insert_reply(
+    database.legacy_sqlite_original().unwrap(),
+    after,
+  )
 }
 
 ///|

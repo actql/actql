@@ -5,12 +5,8 @@ import {
   "actql/actql/platform_native/sqlite/managed_ports",
 }
 
-#cfg(target="native")
 import {
   "actql/actql/platform_native/sqlite/legacy_handle",
-}
-
-import {
   "actql/actql/capacity_arithmetic" @arithmetic,
   "actql/actql/execution_relation" @execution,
   "actql/actql/sqlite_journal_batch" @batch,
@@ -27,6 +23,7 @@ options(
   "native-stub": [ "sqlite_stub.c" ],
   targets: {
     "sqlite_native.mbt": [ "native" ],
+    "submission_name_inventory_native.mbt": [ "native" ],
     "catalog_native.mbt": [ "native" ],
     "record_scan_native.mbt": [ "native" ],
     "record_read_cursor_native.mbt": [ "native" ],

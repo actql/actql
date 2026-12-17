@@ -45,7 +45,7 @@ fn journal_test_bootstrap_access(
     },
     install_names: () => {
       calls.push("install names")
-      submission_name_install_ffi(database)
+      database.install_legacy_submitted_name_schema()
     },
   }
 }
@@ -161,7 +161,7 @@ test "bootstrap name schema refusal rolls back its original genesis and catalogu
         is Ok(_),
       )
       let installed = (access.install_names)()
-      observed.push(submission_name_schema_ffi(database) == -1)
+      observed.push(database.submitted_name_schema() == -1)
       installed
     },
   }
@@ -179,7 +179,7 @@ test "bootstrap name schema refusal rolls back its original genesis and catalogu
   assert_true(
     database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction),
   )
-  assert_eq(submission_name_schema_ffi(database), 0)
+  assert_eq(database.submitted_name_schema(), 0)
   for
     table_name in [
       "client_submission_epoch", "client_run_custody", "client_submitted_intent_custody",
