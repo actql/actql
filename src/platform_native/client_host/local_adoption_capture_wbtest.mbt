@@ -40,6 +40,7 @@ fn adoption_capture_test_close(
 }
 
 ///|
+#cfg(target="native")
 fn adoption_capture_test_seed(
   name : String,
 ) -> NativeLocalAdoptionCapture raise {
@@ -91,6 +92,7 @@ test "adoption capture snapshots bounded input before I/O and abandonment never 
 }
 
 ///|
+#cfg(target="native")
 test "adoption capture keeps the same actual partial failure and lock until close acknowledges" {
   let name = "adoption-capture-missing"
   let (path, source, borrowed, _) = local_selected_source(name)
@@ -119,6 +121,7 @@ test "adoption capture keeps the same actual partial failure and lock until clos
 }
 
 ///|
+#cfg(target="native")
 test "adoption capture retains one legacy Session and observes its actual current original" {
   let capture = adoption_capture_test_seed("adoption-capture-current")
   assert_true(capture.open().issue() is None)
@@ -171,6 +174,7 @@ test "adoption capture retains the inner journal before return and closes its da
 }
 
 ///|
+#cfg(target="native")
 test "adoption capture preserves the original journal refusal through parent cleanup" {
   let capture = adoption_capture_test_seed("adoption-capture-journal-refused")
   assert_true(capture.open().issue() is None)

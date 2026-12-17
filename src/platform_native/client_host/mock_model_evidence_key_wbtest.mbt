@@ -77,6 +77,7 @@ test "Native evidence reopens with the independent key of its adopted Store" {
 }
 
 ///|
+#cfg(target="native")
 test "Native interrupted key setup refuses reopening without replacing its binding" {
   let state = "interrupted-content-key"
   let (path, source, parent, _) = local_selected_source(state)

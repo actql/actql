@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "legacy adoption roots are not a current original read even when Host custody is valid" {
   let host = local_journal_test_connection("legacy-root-is-not-read")
   host.check_binding().unwrap()

@@ -78,9 +78,7 @@ fn epoch_test_database(name : String) -> @sqlite.Database {
   let fresh = create_epoch_test_database_file(filename)
   let database = @local_journal.open_host_journal(filename, fresh, 65536L).unwrap()
   if fresh {
-    database.begin_immediate().unwrap()
-    database.initialize_local_journal_catalog().unwrap()
-    database.commit().unwrap()
+    initialize_test_pinned_journal_catalog(database)
   }
   database
 }

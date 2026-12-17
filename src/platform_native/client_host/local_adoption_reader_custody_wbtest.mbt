@@ -65,6 +65,7 @@ extern "C" fn adoption_reader_consumed_unknown(
 let adoption_reader_pending_originals : Array[NativeLocalAdoptionSession] = []
 
 ///|
+#cfg(target="native")
 test "current refusal retains the same acquisition carrier until session cleanup acknowledges it" {
   let session = local_settings_fixture("adoption-reader-acquisition")
   let root = session.source_root

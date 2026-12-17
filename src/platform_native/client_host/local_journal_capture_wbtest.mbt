@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn journal_capture_fixture(
   name : String,
   ttl~ : Double = 100.0,
@@ -14,6 +15,7 @@ fn journal_capture_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "captured journal preparation performs no open and abandonment closes only original descriptors" {
   let capture = journal_capture_fixture("capture-before-open")
   let session = capture.original_session()
@@ -35,6 +37,7 @@ test "captured journal preparation performs no open and abandonment closes only 
 }
 
 ///|
+#cfg(target="native")
 test "captured journal keeps one original Host and checks actual current binding on every observation" {
   let capture = journal_capture_fixture("capture-current")
   assert_eq(capture.open().issue_family(), 0)
@@ -50,6 +53,7 @@ test "captured journal keeps one original Host and checks actual current binding
 }
 
 ///|
+#cfg(target="native")
 test "captured journal retains the exact opening refusal after cleanup and cannot open again" {
   let capture = journal_capture_fixture("capture-refusal", ttl=0.0)
   assert_eq(capture.open().issue_family(), 4)
@@ -100,6 +104,7 @@ test "captured failed open keeps primary cause and pending database until its or
 }
 
 ///|
+#cfg(target="native")
 test "captured inner descriptor close does not acknowledge an escaped original Reader" {
   let capture = journal_capture_fixture("capture-reader-alias")
   assert_eq(capture.open().issue_family(), 0)
@@ -116,6 +121,7 @@ test "captured inner descriptor close does not acknowledge an escaped original R
 ///|
 // This synthetic interruption marks no completed open and has no real pending
 // SQL call. Its test-owned Session cleanup below is NOT an open-outcome ACK.
+#cfg(target="native")
 test "captured missing open outcome never retries or invents a cleanup acknowledgement" {
   let capture = journal_capture_fixture("capture-unconfirmed")
   capture.opening = JournalOpenUnconfirmed

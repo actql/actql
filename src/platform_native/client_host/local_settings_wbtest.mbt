@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 let local_settings_original : Bytes = b"{\"nested\":{\"text\":\"e\\u0301\",\"missing\":null},\"line\":\"a\\r\\nb\"}\r\n"
 
 ///|
@@ -107,6 +108,7 @@ test "Native Local reconnect cannot create state or finish partial adoption" {
 }
 
 ///|
+#cfg(target="native")
 fn local_settings_fixture(
   name : String,
   state_parent~ : String? = None,

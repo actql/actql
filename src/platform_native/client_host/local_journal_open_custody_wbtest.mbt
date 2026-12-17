@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 fn journal_open_original(name : String) -> NativeLocalAdoptionSession {
   let seeded = local_journal_test_connection(name)
   seeded.close_owned_root_descriptors().unwrap()
@@ -14,6 +15,7 @@ fn journal_open_original(name : String) -> NativeLocalAdoptionSession {
 }
 
 ///|
+#cfg(target="native")
 fn journal_open_refusal(
   result : Result[NativeLocalHostConnection, NativeLocalJournalOpenFailure],
 ) -> NativeLocalJournalOpenFailure raise {
@@ -27,6 +29,7 @@ fn journal_open_refusal(
 }
 
 ///|
+#cfg(target="native")
 test "custodied existing journal opens the original epoch and adoption without initialization" {
   let session = journal_open_original("journal-custody-existing")
   let intent = session.intent_cid()
@@ -76,6 +79,7 @@ test "custodied existing journal opens the original epoch and adoption without i
 }
 
 ///|
+#cfg(target="native")
 test "custodied existing journal refuses a first initialization Session without creating a database" {
   let session = local_settings_fixture("journal-custody-first")
   assert_false(session.existing_only)
@@ -101,6 +105,7 @@ test "custodied existing journal refuses a first initialization Session without 
 }
 
 ///|
+#cfg(target="native")
 test "custodied invalid journal limits retain distinct Roots and preserve a borrowed original" {
   let session = journal_open_original("journal-custody-limit")
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
@@ -131,6 +136,7 @@ test "custodied invalid journal limits retain distinct Roots and preserve a borr
 }
 
 ///|
+#cfg(target="native")
 test "custodied missing original database is never repaired or issued a replacement epoch" {
   let session = journal_open_original("journal-custody-no-db")
   let root = session.root

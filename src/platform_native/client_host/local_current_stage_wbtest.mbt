@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "Native current staging preserves authentic original rows and current refusal after close" {
   let host = local_journal_test_connection("current-stage-original")
   let expected = [
@@ -28,6 +29,7 @@ test "Native current staging preserves authentic original rows and current refus
 }
 
 ///|
+#cfg(target="native")
 test "Native current staging refuses identical-byte source replacement before retained account use" {
   let host = local_journal_test_connection("current-stage-replaced")
   let source = host.session.source_root
@@ -56,6 +58,7 @@ test "Native current staging refuses identical-byte source replacement before re
 }
 
 ///|
+#cfg(target="native")
 test "Native current staging preserves original-source refusal priority over missing account custody" {
   let host = local_journal_test_connection("current-stage-priority")
   let account = host.session.root.inspect_generation("account.json").unwrap()

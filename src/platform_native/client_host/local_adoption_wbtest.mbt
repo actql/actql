@@ -37,6 +37,7 @@ test "Native Saved checks the effective actor and the same live Account through 
 }
 
 ///|
+#cfg(target="native")
 fn local_selected_source(
   name : String,
 ) -> (String, String, @filesystem.Root, @filesystem.NativeFileGeneration) {

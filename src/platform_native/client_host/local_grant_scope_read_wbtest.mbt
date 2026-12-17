@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "initial grant scope keeps legacy projection but refuses a selected inactive Read" {
   let capture = journal_capture_fixture("initial-grant-scope-inactive")
   assert_eq(capture.open().issue_family(), 0)

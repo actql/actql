@@ -31,6 +31,7 @@ fn scoped_adoption_refusal(
 }
 
 ///|
+#cfg(target="native")
 test "scoped existing adoption refuses before acquiring Roots and preserves the actual legacy original" {
   let name = "scoped-existing-unselected"
   let seeded = local_journal_test_connection(name)

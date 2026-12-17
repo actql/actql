@@ -6,6 +6,7 @@ fn local_journal_test_library() -> @sqlite.Library {
 }
 
 ///|
+#cfg(target="native")
 fn local_journal_test_connection(name : String) -> NativeLocalHostConnection {
   let crypto = epoch_test_crypto()
   local_journal_test_session(name, crypto)
@@ -14,6 +15,7 @@ fn local_journal_test_connection(name : String) -> NativeLocalHostConnection {
 }
 
 ///|
+#cfg(target="native")
 fn local_journal_test_session(
   name : String,
   crypto : @crypto.Library,
@@ -45,6 +47,7 @@ fn local_journal_test_first_adoption(
 }
 
 ///|
+#cfg(target="native")
 fn local_journal_test_open_first(
   session : NativeLocalAdoptionSession,
 ) -> (@sqlite.Database, @host.ClientLocalJournalFirstAdoption) {
@@ -60,6 +63,7 @@ fn local_journal_test_open_first(
 }
 
 ///|
+#cfg(target="native")
 test "Native Local final adoption restores the original epoch and Run custody without new authority" {
   let connected = local_journal_test_connection("local-final-reopen")
   let adoption = connected.adoption_cid()
@@ -149,6 +153,7 @@ test "Native Local final adoption restores the original epoch and Run custody wi
 }
 
 ///|
+#cfg(target="native")
 test "Native Local atomic adoption refuses preexisting custody before generating an epoch" {
   for
     index, record_namespace in [
@@ -295,6 +300,7 @@ test "Native Local retained journal never recreates a lost final adoption" {
 }
 
 ///|
+#cfg(target="native")
 test "Native Local configuration loss after journal adoption never restores removed grants" {
   let connected = local_journal_test_connection("local-final-config-lost")
   let root = connected.session.root

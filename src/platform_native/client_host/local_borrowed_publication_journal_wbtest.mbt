@@ -18,9 +18,7 @@ test "combined publication borrows the fixed Journal without a native Store rout
     65536L,
   ).unwrap()
   assert_true(database.uses_pinned_local_journal())
-  database.begin_immediate().unwrap()
-  database.initialize_local_journal_catalog().unwrap()
-  database.commit().unwrap()
+  initialize_test_pinned_journal_catalog(database)
   let (_, start_write_attempt) = database.read_data_version().unwrap()
 
   let cid = (label : String) => "sha256:" + @sha.hex(@utf8.encode(label))
