@@ -74,7 +74,9 @@ fn PublicationStamp::invalidate(self : PublicationStamp) -> Unit {
 ///|
 /// JS has no Native capture stamp to invalidate.
 #cfg(target="js")
-fn PublicationStamp::invalidate(_self : PublicationStamp) -> Unit {}
+fn PublicationStamp::invalidate(_self : PublicationStamp) -> Unit {
+
+}
 
 ///|
 #cfg(target="native")
