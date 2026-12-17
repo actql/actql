@@ -96,7 +96,6 @@ async fn LocalCommandPreparationOriginal::execute_adopted_reference_read(
   )
   let roles = @run_host.client_local_product_sdk_settings()
   self.prepare_sdk_product_journal(parent, parent + "/source", roles, false)
-  self.prepare_publication_entrance(parent)
   self.read_saved_stdout((_, capture) => {
     let reference = json_file(input_root, required(child, "ref-file"), 4096L)
     guard wire_run_ref_shape(reference) &&

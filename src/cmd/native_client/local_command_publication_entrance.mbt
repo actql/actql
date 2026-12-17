@@ -6,7 +6,6 @@ fn local_cli_publication_work(
 ) -> Bool {
   (public_run && operation == local_run_original_operation()) ||
   local_quick_query_requested(operation, child) ||
-  operation == "result" ||
   ["approve", "reject", "reconcile", "upgrade-policy", "new-submission"].contains(
     operation,
   )
@@ -15,7 +14,7 @@ fn local_cli_publication_work(
 ///|
 /// Acquire the Store's existing lock before preparing or accepting a request.
 /// Journal-only observation and short cancellation never enter this gate.
-/// A Named Result holds the same exclusion as recovery until its reader closes.
+/// Saved Result readers use the existing Store and its delivery fence.
 fn LocalCommandPreparationOriginal::prepare_publication_entrance(
   self : Self,
   managed : String,
