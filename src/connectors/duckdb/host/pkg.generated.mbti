@@ -176,6 +176,27 @@ pub struct CaptureConfiguration {
 
 type CaptureConfigurationOwner
 
+pub(all) struct CooperativeComputeObservation {
+  completed : Bool
+  stopped : Bool
+  release : () -> Bool
+  primary : String?
+  rollback : String?
+  cleanup : String?
+}
+
+pub(all) struct CooperativePhysicalBounds {
+  result : @adapter.PhysicalResultLimits
+  max_parameters : Int32
+  max_sql_bytes : Int32
+  transfer_bytes : Int64
+}
+
+pub(all) struct CooperativeSourceSettlement {
+  completed : Bool
+  closed : () -> Bool
+}
+
 pub struct NativeCapacity {
   retained_bytes : Int64
   execution_bytes : Int64
@@ -236,5 +257,14 @@ pub(all) enum NativeSourceStatementKind {
 }
 
 // Type aliases
+pub type CooperativeCompute = async (Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> CooperativeComputeObservation noraise
+
+pub type CooperativeComputeCommand = async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise
+
+pub type CooperativeComputeTransaction = async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise
+
+pub type CooperativeSourceCommand = async (NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise
+
+pub type CooperativeSourceRead = async (String, Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, async (async (NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> CooperativeSourceSettlement noraise
 
 // Traits

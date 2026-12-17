@@ -1,42 +1,4 @@
 ///|
-pub(all) struct CooperativeComputeObservation {
-  completed : Bool
-  stopped : Bool
-  release : () -> Bool
-  primary : String?
-  rollback : String?
-  cleanup : String?
-}
-
-///|
-pub type CooperativeComputeCommand = async (
-  String,
-  Array[@duckdb.PhysicalParameter],
-  Bool,
-  (String) -> Bool,
-  (Int32, String) -> Bool,
-) -> Bool noraise
-
-///|
-pub type CooperativeComputeTransaction = async (
-  async () -> Bool noraise,
-  CooperativeComputeCommand,
-  async () -> Bool noraise,
-) -> Bool noraise
-
-///|
-/// One physical connection with its own stop observation. Only the common
-/// task can supply statements or admit their output.
-pub type CooperativeCompute = async (
-  Int64,
-  @duckdb.TransportColumnLimits,
-  CooperativePhysicalBounds,
-  (Int64) -> Bool,
-  CooperativeComputeTransaction,
-  () -> Bool,
-) -> CooperativeComputeObservation noraise
-
-///|
 fn activate_selected_standard_strategy_task(
   run : NativeStandardStrategyRun,
   task : Int32,
@@ -59,7 +21,7 @@ fn activate_selected_standard_strategy_task(
 ///|
 pub async fn execute_next_cooperative_standard_strategy_task(
   run : NativeStandardStrategyRun,
-  physical : CooperativeCompute,
+  physical : @duckdb_host.CooperativeCompute,
   current : () -> Bool,
 ) -> Result[
   NativeStandardStrategyTaskCompletion?,
@@ -99,7 +61,7 @@ async fn execute_cooperative_duckdb_task(
   task : @duckdb_standard_host.TaskDispatch,
   selected : @connector.CapabilityRegistration,
   task_index : Int32,
-  physical : CooperativeCompute,
+  physical : @duckdb_host.CooperativeCompute,
   current : () -> Bool,
 ) -> Result[
   NativeStandardStrategyTaskCompletion?,
@@ -289,7 +251,7 @@ fn cooperative_strategy_task_failed(
 ///|
 async fn execute_cooperative_compute_import(
   plan : NativeComputeImportPlan,
-  command : CooperativeComputeCommand,
+  command : @duckdb_host.CooperativeComputeCommand,
   current : () -> Bool,
   primary : Ref[NativeStrategyComputeIssue?],
 ) -> Bool noraise {
@@ -323,7 +285,7 @@ async fn execute_cooperative_compute_import(
 async fn execute_cooperative_compute_query(
   attempt : @duckdb_compute.DuckDBComputeAttempt,
   transport : @duckdb.TransportColumnLimits,
-  command : CooperativeComputeCommand,
+  command : @duckdb_host.CooperativeComputeCommand,
   current : () -> Bool,
   primary : Ref[NativeStrategyComputeIssue?],
 ) -> Bool noraise {

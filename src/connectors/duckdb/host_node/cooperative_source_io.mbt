@@ -34,7 +34,7 @@ pub type NodeInstalledCooperativeSourceRead = (String) -> NodeCooperativeSourceR
 fn cooperative_duckdb_bounds_wire(
   memory : Int64,
   frame : @duckdb.TransportColumnLimits,
-  bounds : @native_source.CooperativePhysicalBounds,
+  bounds : @acquisition_host.CooperativePhysicalBounds,
 ) -> String {
   let limits : Json = {
     "memoryBytes": memory.to_double(),
@@ -54,14 +54,14 @@ fn cooperative_duckdb_bounds_wire(
 /// The JS command runs only the statement issued by that owner.
 pub fn node_cooperative_source_read(
   physical : NodeCooperativeSourceRead,
-) -> @native_source.CooperativeSourceRead {
+) -> @acquisition_host.CooperativeSourceRead {
   node_cooperative_source_read_with_limits((_, _, _) => physical)
 }
 
 ///|
 pub fn node_installed_cooperative_source_read(
   physical : NodeInstalledCooperativeSourceRead,
-) -> @native_source.CooperativeSourceRead {
+) -> @acquisition_host.CooperativeSourceRead {
   node_cooperative_source_read_with_limits((memory, frame, bounds) => {
     physical(cooperative_duckdb_bounds_wire(memory, frame, bounds))
   })
@@ -72,9 +72,9 @@ fn node_cooperative_source_read_with_limits(
   port : (
     Int64,
     @duckdb.TransportColumnLimits,
-    @native_source.CooperativePhysicalBounds,
+    @acquisition_host.CooperativePhysicalBounds,
   ) -> NodeCooperativeSourceRead,
-) -> @native_source.CooperativeSourceRead {
+) -> @acquisition_host.CooperativeSourceRead {
   (path, memory, limits, bounds, read, require_current) => {
     let io = () => {
       port(memory, limits, bounds)(

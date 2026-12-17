@@ -5,7 +5,6 @@ pkgtype(kind: "foreign_library")
 import {
   "actql/actql/connectors/duckdb/operation",
   "actql/actql/connectors/duckdb/host" @acquisition_host,
-  "actql/actql/connectors/duckdb/host_native" @native_source,
   "actql/actql/connectors/duckdb/acquisition" @duckdb_query,
   "actql/actql/execution_query" @query,
   "actql/actql/connectors/duckdb/driver" @duckdb_driver,

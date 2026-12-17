@@ -524,7 +524,7 @@ fn ResidentSourceAcquisition::retain_opened_source(
 ///|
 /// Use the same admitted occurrences, ledger and checked DAG when a physical
 /// Source can finish only after an asynchronous driver operation.
-pub type ResidentCooperativeSourceRead = @duckdb_native.CooperativeSourceRead
+pub type ResidentCooperativeSourceRead = @duckdb_host.CooperativeSourceRead
 
 ///|
 pub async fn open_cooperative_resident_source_compute(
@@ -740,7 +740,7 @@ pub fn ResidentSourceCompute::execute_task(
 }
 
 ///|
-pub type ResidentCooperativeCompute = @duckdb_native.CooperativeCompute
+pub type ResidentCooperativeCompute = @duckdb_host.CooperativeCompute
 
 ///|
 pub async fn ResidentSourceCompute::execute_task_cooperative(

@@ -47,7 +47,7 @@ pub fn execute_native_strategy_compute_runtime(NativeStrategyComputeRuntime, ret
 
 pub fn execute_native_strategy_compute_task(NativeStrategyComputeRun, @driver.StrategyComputeHostConfiguration, @native.Database, NativeComputeImportLimits, Int64, Int64, retained_profile? : NativeStrategyRetainedOutputProfile, additional_retained_source? : (@execution_relation.ProducerRead) -> NativeComputeRetainedInput?) -> Result[@execution_relation.CompletedOutput, NativeStrategyComputeRunIssue]
 
-pub async fn execute_next_cooperative_standard_strategy_task(NativeStandardStrategyRun, async (Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> CooperativeComputeObservation noraise, () -> Bool) -> Result[NativeStandardStrategyTaskCompletion?, NativeStandardStrategyRunIssue] noraise
+pub async fn execute_next_cooperative_standard_strategy_task(NativeStandardStrategyRun, async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeComputeObservation noraise, () -> Bool) -> Result[NativeStandardStrategyTaskCompletion?, NativeStandardStrategyRunIssue] noraise
 
 pub fn execute_next_native_standard_strategy_task(NativeStandardStrategyRun) -> Result[NativeStandardStrategyTaskCompletion?, NativeStandardStrategyRunIssue]
 
@@ -111,9 +111,9 @@ pub fn prepare_native_standard_strategy_performance_choice(NativeStandardStrateg
 
 pub fn rank_native_operational_estimate(@standard_host.StrategyHostDispatch, @physical_strategy_host.OperationalEstimateSidecar, Int32, String, @trusted_clock.NativeTrustedClock, quantity? : String) -> Result[@physical_strategy_host.EmpiricalRanking, NativeStandardPolicyIssue]
 
-pub async fn read_cooperative_broad_source(NativeReadOnlySourceBinding, @host.BroadHostConfiguration, String, async (String, Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> CooperativeSourceSettlement noraise, () -> Bool) -> Result[BroadSourceScan, (CooperativeSourceFailure, () -> Bool)] noraise
+pub async fn read_cooperative_broad_source(NativeReadOnlySourceBinding, @host.BroadHostConfiguration, String, async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeSourceSettlement noraise, () -> Bool) -> Result[BroadSourceScan, (CooperativeSourceFailure, () -> Bool)] noraise
 
-pub async fn read_cooperative_source(NativeReadOnlySourceBinding, @host.NativeHostConfiguration, String, async (String, Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> CooperativeSourceSettlement noraise, () -> Bool) -> Result[CooperativeSourceCapture, (CooperativeSourceFailure, () -> Bool)] noraise
+pub async fn read_cooperative_source(NativeReadOnlySourceBinding, @host.NativeHostConfiguration, String, async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> @host.CooperativeSourceSettlement noraise, () -> Bool) -> Result[CooperativeSourceCapture, (CooperativeSourceFailure, () -> Bool)] noraise
 
 pub fn read_native_standard_task_output(NativeStandardStrategyRun, Int32, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int32) -> Result[@execution_relation.CompletedOutput, NativeStandardRunPublicationIssue]
 
@@ -131,22 +131,6 @@ pub(all) struct BroadSourceScan {
   close : () -> Bool
 }
 
-pub(all) struct CooperativeComputeObservation {
-  completed : Bool
-  stopped : Bool
-  release : () -> Bool
-  primary : String?
-  rollback : String?
-  cleanup : String?
-}
-
-pub(all) struct CooperativePhysicalBounds {
-  result : @adapter.PhysicalResultLimits
-  max_parameters : Int32
-  max_sql_bytes : Int32
-  transfer_bytes : Int64
-}
-
 pub(all) struct CooperativeSourceCapture {
   capture : @host.NativeHostSourceCapture
   close : () -> Bool
@@ -159,11 +143,6 @@ pub(all) enum CooperativeSourceFailure {
   Transport
   SourceNotCurrent
   Capture
-}
-
-pub(all) struct CooperativeSourceSettlement {
-  completed : Bool
-  closed : () -> Bool
 }
 
 pub(all) enum NativeAcquisitionExecutionIssue {
@@ -468,14 +447,5 @@ pub(all) struct NativeStrategyRetainedOutputProfile {
 }
 
 // Type aliases
-pub type CooperativeCompute = async (Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool) -> CooperativeComputeObservation noraise
-
-pub type CooperativeComputeCommand = async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise
-
-pub type CooperativeComputeTransaction = async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise
-
-pub type CooperativeSourceCommand = async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise
-
-pub type CooperativeSourceRead = async (String, Int64, @adapter.TransportColumnLimits, CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool) -> CooperativeSourceSettlement noraise
 
 // Traits

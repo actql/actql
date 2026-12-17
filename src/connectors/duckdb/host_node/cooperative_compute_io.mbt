@@ -72,14 +72,14 @@ pub type NodeInstalledCooperativeCompute = (String) -> NodeCooperativeCompute
 ///|
 pub fn node_cooperative_compute(
   physical : NodeCooperativeCompute,
-) -> @native_source.CooperativeCompute {
+) -> @acquisition_host.CooperativeCompute {
   node_cooperative_compute_with_limits((_, _, _) => physical)
 }
 
 ///|
 pub fn node_installed_cooperative_compute(
   physical : NodeInstalledCooperativeCompute,
-) -> @native_source.CooperativeCompute {
+) -> @acquisition_host.CooperativeCompute {
   node_cooperative_compute_with_limits((memory, frame, bounds) => {
     physical(cooperative_duckdb_bounds_wire(memory, frame, bounds))
   })
@@ -90,9 +90,9 @@ fn node_cooperative_compute_with_limits(
   port : (
     Int64,
     @duckdb.TransportColumnLimits,
-    @native_source.CooperativePhysicalBounds,
+    @acquisition_host.CooperativePhysicalBounds,
   ) -> NodeCooperativeCompute,
-) -> @native_source.CooperativeCompute {
+) -> @acquisition_host.CooperativeCompute {
   (memory, limits, bounds, charge, execute, current) => {
     let physical_failure : Ref[@publication_js.JsDeliveryValue?] = Ref(None)
     let physical_call = async fn(

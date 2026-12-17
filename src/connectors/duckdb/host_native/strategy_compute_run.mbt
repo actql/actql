@@ -212,7 +212,7 @@ fn retain_cooperative_strategy_task(
   graph : @strategy.CapturedDAG,
   execution : @strategy.TaskExecution,
   authority : NativeComputeRuntimeAuthority,
-  observed : CooperativeComputeObservation,
+  observed : @duckdb_host.CooperativeComputeObservation,
 ) -> Unit {
   let released = Ref(false)
   let disposed = Ref(false)

@@ -1,43 +1,4 @@
 ///|
-/// One physical operation on the connection installed by the Source. The
-/// receiver admits fields even when a command has no rows.
-pub type CooperativeSourceCommand = async (
-  @duckdb_host.NativeSourceStatement,
-  (String) -> Bool,
-  (Int32, String) -> Bool,
-) -> Bool noraise
-
-///|
-/// A failed or interrupted operation can leave the connection with its
-/// physical observer. The same observer reports when cleanup really finished.
-pub(all) struct CooperativeSourceSettlement {
-  completed : Bool
-  closed : () -> Bool
-}
-
-///|
-/// Created from the selected receiver limits, before the physical adapter
-/// opens a session. This carries no authority or grant.
-pub(all) struct CooperativePhysicalBounds {
-  result : @duckdb.PhysicalResultLimits
-  max_parameters : Int32
-  max_sql_bytes : Int32
-  transfer_bytes : Int64
-}
-
-///|
-/// After resolving the installed path, the physical driver checks the
-/// supplied current authority immediately before opening the database.
-pub type CooperativeSourceRead = async (
-  String,
-  Int64,
-  @duckdb.TransportColumnLimits,
-  CooperativePhysicalBounds,
-  async (CooperativeSourceCommand) -> Bool noraise,
-  () -> Bool,
-) -> CooperativeSourceSettlement noraise
-
-///|
 pub(all) enum CooperativeSourceFailure {
   Binding(NativeReadOnlySourceIssue)
   Read(NativeAcquisitionExecutionIssue)
@@ -60,7 +21,7 @@ pub async fn read_cooperative_source(
   binding : NativeReadOnlySourceBinding,
   setup : @duckdb_host.NativeHostConfiguration,
   nonce : String,
-  physical : CooperativeSourceRead,
+  physical : @duckdb_host.CooperativeSourceRead,
   current : () -> Bool,
 ) -> Result[CooperativeSourceCapture, (CooperativeSourceFailure, () -> Bool)] noraise {
   let expected = @duckdb_host.configured_native_host_source(setup)
@@ -152,7 +113,7 @@ pub async fn read_cooperative_broad_source(
   binding : NativeReadOnlySourceBinding,
   setup : @duckdb_host.BroadHostConfiguration,
   nonce : String,
-  physical : CooperativeSourceRead,
+  physical : @duckdb_host.CooperativeSourceRead,
   current : () -> Bool,
 ) -> Result[BroadSourceScan, (CooperativeSourceFailure, () -> Bool)] noraise {
   let expected = @duckdb_host.configured_broad_host_source(setup)
@@ -207,8 +168,8 @@ pub async fn read_cooperative_broad_source(
 async fn read_cooperative_source_receipts(
   binding : NativeReadOnlySourceBinding,
   limits : @duckdb.TransportColumnLimits,
-  bounds : CooperativePhysicalBounds,
-  physical : CooperativeSourceRead,
+  bounds : @duckdb_host.CooperativePhysicalBounds,
+  physical : @duckdb_host.CooperativeSourceRead,
   owner : SourceReceiptOwner,
   current : () -> Bool,
 ) -> Result[() -> Bool, (CooperativeSourceFailure, () -> Bool)] noraise {
