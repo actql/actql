@@ -1,6 +1,7 @@
 ///|
 // Preserve the original malformed ordering as a separate negative occurrence;
 // the shared positive Reviewer fixture now has canonical entry order.
+#cfg(target="native")
 let reviewer_signing_scope_noncanonical_account : String =
   #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"original-client-read","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"independent-reviewer-resolve","outcome":"allow","principal":{"any_of":["reviewer"]},"connection":{"any_of":["review-cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["resolve"]},"exclusions":[]}]}
 
@@ -26,6 +27,7 @@ fn[T, E] reviewer_signing_scope_require(
 ///|
 // The existing capacity-custody scan requires the same original journal TX.
 // Even an exact retained reservation must not be queried outside that boundary.
+#cfg(target="native")
 fn reviewer_signing_scope_installation_count(
   host : NativeLocalHostConnection,
 ) -> Int32 raise {
@@ -138,6 +140,7 @@ fn reviewer_signing_scope_key_fixture(
 ///|
 // Subject fields below are deliberately only candidate metadata. They cannot
 // construct NativeLocalReviewerProofMaterials or its original approval scope.
+#cfg(target="native")
 fn reviewer_signing_scope_key_candidate(
   key : NativeLocalSigningKeyOriginal,
 ) -> @credential.LocalSigningCredentialScope {
@@ -168,6 +171,7 @@ fn reviewer_signing_scope_key_candidate(
 }
 
 ///|
+#cfg(target="native")
 test "Reviewer scope key correspondence uses authenticated originals without issuing a grant" {
   assert_true(
     @authorization.admit_account_configuration_json(
@@ -219,6 +223,7 @@ test "Reviewer scope key correspondence uses authenticated originals without iss
 }
 
 ///|
+#cfg(target="native")
 test "Reviewer scope rejects substituted key Account role generation and public identity" {
   let (host, key) = reviewer_signing_scope_key_fixture("scope-key-substituted")
   let candidate = reviewer_signing_scope_key_candidate(key)
@@ -249,6 +254,7 @@ test "Reviewer scope rejects substituted key Account role generation and public 
 }
 
 ///|
+#cfg(target="native")
 test "Reviewer scope cannot borrow another original Host and cannot outlive its key generation" {
   let (host, key) = reviewer_signing_scope_key_fixture("scope-key-generation")
   let candidate = reviewer_signing_scope_key_candidate(key)
@@ -276,6 +282,7 @@ test "Reviewer scope cannot borrow another original Host and cannot outlive its 
 }
 
 ///|
+#cfg(target="native")
 test "Reviewer scope rejects closed original custody before returning matching metadata" {
   let (host, key) = reviewer_signing_scope_key_fixture("scope-key-closed")
   let candidate = reviewer_signing_scope_key_candidate(key)

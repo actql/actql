@@ -8,6 +8,7 @@ let signing_append_noncanonical_account : Bytes = b"{\"version\":\"actql-executi
 // synthetic descriptor and subject fields below exercise ONLY the shared
 // append transaction. They cannot construct paired Reviewer materials, use
 // the public adopt endpoint, sign or establish HostAttestation authority.
+#cfg(target="native")
 fn signing_append_fixture(
   name : String,
 ) -> (
@@ -34,6 +35,7 @@ fn signing_append_fixture(
 }
 
 ///|
+#cfg(target="native")
 fn signing_append_storage_only(
   issuer : NativeLocalCredentialIssuerBinding,
   original : NativeLocalGrantOriginal,
@@ -48,6 +50,7 @@ fn signing_append_storage_only(
 }
 
 ///|
+#cfg(target="native")
 test "Signing append shares the original logical reservation and exact immutable operation" {
   let (host, issuer, original) = signing_append_fixture("sign-append-original")
   let request_scope = @host.client_request_scope_cid(original.request)
@@ -108,6 +111,7 @@ test "Signing append shares the original logical reservation and exact immutable
 }
 
 ///|
+#cfg(target="native")
 test "Signing append remains rejected by the unchanged HTTP operational entrypoint" {
   let (host, issuer, original) = signing_append_fixture("sign-append-not-http")
   let called = Ref(0)
@@ -133,6 +137,7 @@ test "Signing append remains rejected by the unchanged HTTP operational entrypoi
 }
 
 ///|
+#cfg(target="native")
 test "Signing append refuses another operation for the same subject without replacing Unknown responsibility" {
   let (host, issuer, original) = signing_append_fixture("sign-append-second-op")
   signing_append_storage_only(issuer, original).unwrap()
@@ -179,6 +184,7 @@ test "Signing append refuses another operation for the same subject without repl
 }
 
 ///|
+#cfg(target="native")
 test "Signing append changed intent under the same operation does not create another original" {
   let (host, issuer, original) = signing_append_fixture("sign-append-changed")
   signing_append_storage_only(issuer, original).unwrap()
@@ -213,6 +219,7 @@ test "Signing append changed intent under the same operation does not create ano
 }
 
 ///|
+#cfg(target="native")
 test "Signing append refusal rolls back its original capacity reservation" {
   let (host, issuer, original) = signing_append_fixture("sign-append-denied")
   assert_true(
@@ -239,6 +246,7 @@ test "Signing append refusal rolls back its original capacity reservation" {
 }
 
 ///|
+#cfg(target="native")
 test "Signing append missing old reservation stays custody loss without repair" {
   let (host, issuer, original) = signing_append_fixture(
     "sign-append-lost-reservation",

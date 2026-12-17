@@ -1,5 +1,6 @@
 ///|
 // Independent DER/public-byte extraction and Python JSON/hashlib fixture only.
+#cfg(target="native")
 let signing_original_public_a_body : String =
   #|{"algorithm":"ed25519","public_key":"A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=","version":"actql-local-signing-public-key/0.1"}
 
@@ -9,6 +10,7 @@ let signing_original_public_a_cid : String = "sha256:e749b44f58f00aea7462fff4434
 ///|
 // Same original two permission tuples in the Account Owner's required lexical
 // entry order. The previous permutation remains an explicit refusal below.
+#cfg(target="native")
 let signing_original_role_account_wire : String =
   #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"independent-reviewer-resolve","outcome":"allow","principal":{"any_of":["reviewer"]},"connection":{"any_of":["review-cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["resolve"]},"exclusions":[]},{"entry_id":"original-host-key-sign","outcome":"allow","principal":{"any_of":["host-signer"]},"connection":{"any_of":["host-cli"]},"resource":{"any_of":["key/host-attestation-2026"]},"operation":{"any_of":["sign"]},"exclusions":[]}]}
 
@@ -19,6 +21,7 @@ let signing_original_public_a : String =
   #|-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAA6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=\n-----END PUBLIC KEY-----\n
 
 ///|
+#cfg(target="native")
 let signing_original_public_b : String =
   #|-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----\n
 
@@ -55,6 +58,7 @@ fn signing_original_write(file : String, body : Bytes) -> Unit {
 ///|
 // Closed phase labels only: never print native error payloads, configuration,
 // public/private key bytes or retained rows while diagnosing fixture admission.
+#cfg(target="native")
 fn signing_original_adoption_diagnostic(
   value : Result[NativeLocalAdoptionSession, NativeLocalAdoptionIssue],
   phase : String,
@@ -85,6 +89,7 @@ fn signing_original_adoption_diagnostic(
 }
 
 ///|
+#cfg(target="native")
 fn signing_original_host(
   name : String,
   existing~ : Bool = false,
@@ -129,6 +134,7 @@ fn signing_original_host(
 }
 
 ///|
+#cfg(target="native")
 fn signing_original_binding(
   host : NativeLocalHostConnection,
   file : String,
@@ -142,6 +148,7 @@ fn signing_original_binding(
 // The custody census verifies exact existing reservations through the caller's
 // transaction. Preserve the same observation without allowing a new reservation
 // or weakening the SQLite transaction precondition in production.
+#cfg(target="native")
 fn signing_original_custody(host : NativeLocalHostConnection) -> (Int32, Int64) {
   host.journal
   .transaction(() => {
@@ -153,6 +160,7 @@ fn signing_original_custody(host : NativeLocalHostConnection) -> (Int32, Int64) 
 }
 
 ///|
+#cfg(target="native")
 test "Local signing missing restore never installs and replay reopen keep the same HMAC row" {
   let name = "signing-original-reopen"
   let (host, file) = signing_original_host(name)
@@ -208,6 +216,7 @@ test "Local signing missing restore never installs and replay reopen keep the sa
 }
 
 ///|
+#cfg(target="native")
 test "Local signing original authenticates exact role scope config and Host without repair" {
   let (host, file) = signing_original_host("signing-original-auth")
   let binding = signing_original_binding(host, file)
@@ -323,6 +332,7 @@ test "Local signing missing row reservation or counter stays unavailable and is 
 }
 
 ///|
+#cfg(target="native")
 test "Local signing byte identical file replacement cannot become the old key generation" {
   let name = "signing-original-generation"
   let (host, file) = signing_original_host(name)
@@ -354,6 +364,7 @@ test "Local signing byte identical file replacement cannot become the old key ge
 }
 
 ///|
+#cfg(target="native")
 test "Local signing roles reject same raw32 across differently encoded public originals" {
   let original_permutation =
     #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"original-host-key-sign","outcome":"allow","principal":{"any_of":["host-signer"]},"connection":{"any_of":["host-cli"]},"resource":{"any_of":["key/host-attestation-2026"]},"operation":{"any_of":["sign"]},"exclusions":[]},{"entry_id":"independent-reviewer-resolve","outcome":"allow","principal":{"any_of":["reviewer"]},"connection":{"any_of":["review-cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["resolve"]},"exclusions":[]}]}
@@ -458,6 +469,7 @@ test "Local signing roles reject same raw32 across differently encoded public or
 }
 
 ///|
+#cfg(target="native")
 test "Local signing foreign settings reservation refuses before copying a new original" {
   let (host, file) = signing_original_host("signing-original-capacity")
   let binding = signing_original_binding(host, file)
@@ -480,6 +492,7 @@ test "Local signing foreign settings reservation refuses before copying a new or
 }
 
 ///|
+#cfg(target="native")
 test "Local signing and preparation cannot borrow the same original descriptor in either order" {
   for signing_first in [false, true] {
     let name = if signing_first {
@@ -586,6 +599,7 @@ test "Local signing and preparation cannot borrow the same original descriptor i
 }
 
 ///|
+#cfg(target="native")
 test "legacy authenticated signing row remains immutable and cannot recapture public identity" {
   // Fresh disposable fixture only. Build the historical six-field original
   // through the existing HMAC/counter/capacity transaction, without signing.

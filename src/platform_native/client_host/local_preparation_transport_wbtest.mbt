@@ -38,6 +38,7 @@ test "Native preparation raw key uses the original adoption and Store with value
 ///|
 // Exercise the shared original reader under the actual journal transaction.
 // The fixture does not fabricate a live Work or an operational grant ACK.
+#cfg(target="native")
 test "Native raw grant custody reader preserves the original and refuses a changed reference" {
   let (host, _, mutation) = local_grant_storage_fixture(
     "raw-host-original-reader",
@@ -95,6 +96,7 @@ test "Native raw grant custody reader preserves the original and refuses a chang
 }
 
 ///|
+#cfg(target="native")
 test "Native raw grant custody reader cannot recreate a lost original reservation" {
   let (host, _, mutation) = local_grant_storage_fixture(
     "raw-host-lost-reservation",

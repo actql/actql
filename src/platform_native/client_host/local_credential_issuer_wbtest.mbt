@@ -3,9 +3,11 @@ let local_issuer_fixture_wire : String =
   #|{"version":"actql-config/0.1","native":{"credential_issuer":{"enabled":true,"issuer_authority":"credential-authority-a","principal":"operator","connection":"cli","max_uses":2,"expires_at":"2099-01-01T00:00:00.000Z"}}}
 
 ///|
+#cfg(target="native")
 let local_issuer_fixture_account : Bytes = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[{\"entry_id\":\"issuer\",\"outcome\":\"allow\",\"principal\":{\"any_of\":[\"operator\"]},\"connection\":{\"any_of\":[\"cli\"]},\"resource\":{\"any_of\":[\"credential/credential-authority-a\"]},\"operation\":{\"any_of\":[\"issue\"]},\"exclusions\":[]}]}"
 
 ///|
+#cfg(target="native")
 fn local_issuer_fixture(
   name : String,
   account_body~ : Bytes = local_issuer_fixture_account,
@@ -74,6 +76,7 @@ test "Native finite issuer selection preserves exact values and rejects missing 
 ///|
 // These are physical Native boundary definitions, not executed acceptance.
 // Syntax admission or an acquired issuer binding is deliberately not a grant.
+#cfg(target="native")
 test "Native adopted issuer acquisition uses the Account Owner and original intent without Run mutation" {
   let (host, file) = local_issuer_fixture("local-issuer-original")
   let crypto = epoch_test_crypto()
@@ -128,6 +131,7 @@ test "Native adopted issuer acquisition uses the Account Owner and original inte
 }
 
 ///|
+#cfg(target="native")
 test "Native issuer acquisition never substitutes submit or read permission for issuance" {
   let (host, file) = local_issuer_fixture(
     "local-issuer-denied",
@@ -156,6 +160,7 @@ test "Native issuer acquisition never substitutes submit or read permission for 
 }
 
 ///|
+#cfg(target="native")
 test "Native issuer binding refuses foreign selection principal connection intent and Host" {
   let (host, file) = local_issuer_fixture("local-issuer-foreign")
   let crypto = epoch_test_crypto()
@@ -243,6 +248,7 @@ test "Native issuer binding refuses identical file replacement and lost adoption
 }
 
 ///|
+#cfg(target="native")
 test "Native issuer acquisition refuses explicitly disabled or expired selection" {
   for
     (name, old, replacement, expired) in [

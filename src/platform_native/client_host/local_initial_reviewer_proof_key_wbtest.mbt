@@ -206,6 +206,7 @@ test "initial proof key detects adopted Host configuration and physical Store ke
 }
 
 ///|
+#cfg(target="native")
 test "configured proof key terminal fence rechecks the original selection after a current callback" {
   let (host, key) = reviewer_signing_scope_key_fixture(
     "configured-proof-key-terminal",

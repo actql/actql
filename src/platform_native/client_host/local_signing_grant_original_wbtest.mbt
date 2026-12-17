@@ -213,6 +213,7 @@ fn signing_grant_original_roundtrip(
 }
 
 ///|
+#cfg(target="native")
 test "Signing original packet preserves its own purpose and distinct Client signer issuer subjects" {
   let (host, _, original) = signing_grant_original_fixture(
     "signing-grant-packet",
@@ -252,6 +253,7 @@ test "Signing original packet preserves its own purpose and distinct Client sign
 }
 
 ///|
+#cfg(target="native")
 test "Signing packet refuses missing changed null or mixed-purpose metadata without HTTP fallback" {
   let (host, _, original) = signing_grant_original_fixture("signing-grant-tags")
   let crypto = epoch_test_crypto()
@@ -292,6 +294,7 @@ test "Signing packet refuses missing changed null or mixed-purpose metadata with
 }
 
 ///|
+#cfg(target="native")
 test "Signing original reader rejects changed intent logical scope or copied Submission identity" {
   let (host, _, original) = signing_grant_original_fixture(
     "signing-grant-subject",
@@ -323,6 +326,7 @@ test "Signing original reader rejects changed intent logical scope or copied Sub
 }
 
 ///|
+#cfg(target="native")
 test "Signing custody uses the same original reservation and never acquires issuer signing authority" {
   let (host, key, original) = signing_grant_original_fixture(
     "signing-grant-custody",
@@ -400,6 +404,7 @@ test "Signing custody uses the same original reservation and never acquires issu
 }
 
 ///|
+#cfg(target="native")
 test "Signing custody refuses foreign Run or key generation despite a valid new grant CID" {
   let (host, _, original) = signing_grant_original_fixture(
     "signing-grant-foreign",
@@ -445,6 +450,7 @@ test "Signing custody refuses foreign Run or key generation despite a valid new 
 }
 
 ///|
+#cfg(target="native")
 test "Signing history original absence is unresolved and lost reservation is never repaired" {
   let (host, _, original) = signing_grant_original_fixture(
     "signing-grant-missing",
