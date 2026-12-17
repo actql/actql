@@ -36,7 +36,7 @@ function originalReference(root: string, env: NodeJS.ProcessEnv, referenceFile: 
 }
 
 export function nativeClientCheckpointFixture(root: string, env: NodeJS.ProcessEnv = process.env, strip = false, denyWarn = false, release = false,
-  fileReceipt = false) {
+  fileReceipt = false): Record<string, string> {
   if (typeof fileReceipt !== 'boolean') throw new TypeError('An exact file receipt selection is required');
   const signers = {reviewer: generateKeyPairSync('ed25519'), host: generateKeyPairSync('ed25519')};
   const result: Record<string, string> = {};
