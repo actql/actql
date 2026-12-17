@@ -57,48 +57,6 @@ pub fn NativeClientMockModelWork::closed_http_failure_observed(
 }
 
 ///|
-fn NativeLocalJournalCapture::prepare_http_terminal_state_construction(
-  self : Self,
-  max_wire : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard self.original_resources is Some(original) &&
-    @publication.run_state_observation_construction_inventory(
-      max_wire, max_nodes, max_depth,
-    )
-    is Some((state, workspace)) &&
-    observed_read_inventory_cost(state) is Some(state_bytes) &&
-    observed_read_inventory_cost(workspace) is Some(workspace_bytes) &&
-    @execution.checked_preparation_add_product(
-      observed_read_caller_bytes, state_bytes, 1L,
-    )
-    is Some(retained) &&
-    @execution.checked_preparation_add_product(retained, workspace_bytes, 1L)
-    is Some(execution) else {
-    return Err(ConfigurationLimit)
-  }
-  let block = @sqlite.publication_construction_block_bound(
-    max_nodes, max_nodes, max_wire,
-  )
-  if block < 1L {
-    return Err(ConfigurationLimit)
-  }
-  self
-  .check_original_read_lifetime()
-  .bind(_ => {
-    original.host
-    .prepare_domain_original_read_construction(
-      original.read,
-      retained,
-      execution,
-      block,
-    )
-    .map_err(issue => OriginalResources(@arena.Read(issue)))
-  })
-}
-
-///|
 /// Save the original unpublished portable HTTP observation. A reported
 /// failure needs both the original settlement ACK and physical retirement.
 /// Unknown keeps the entered-call evidence without a settlement.
@@ -128,7 +86,9 @@ pub fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
   let max_nodes = 8192
   let max_depth = 64
   capture
-  .prepare_http_terminal_state_construction(max_wire, max_nodes, max_depth)
+  .prepare_unpublished_terminal_state_construction(
+    max_wire, max_nodes, max_depth,
+  )
   .bind(_ => {
     capture.with_current_adoption_material_in_original_read((
       host,

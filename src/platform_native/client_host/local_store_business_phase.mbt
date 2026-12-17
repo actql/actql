@@ -147,3 +147,45 @@ pub fn NativeLocalStoreOperation::return_business_to_original_read(
     }
   }
 }
+
+///|
+/// An acquisition failure may end this Request while its Store still belongs
+/// to the original Read. Keep the same receiver and return no business access.
+fn NativeLocalStoreOperation::retire_source_execution_in_original_read(
+  self : Self,
+) -> Result[Unit, NativeLocalStoreOperationIssue] {
+  let receiver = self.receiver
+  guard receiver.domain is StoreBusinessDomain(execution) &&
+    receiver.ready &&
+    !receiver.closing &&
+    receiver.primary is None &&
+    self.pending_scope() is Ok(false) else {
+    return Err(StoreOperationUnavailable)
+  }
+  let (_, original) = match receiver.originals(receiver.library, true) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let capture = receiver.capture
+  match capture.suspend_original_read_for_preparation() {
+    Err(issue) => return Err(StoreOperationCapture(issue))
+    Ok(_) => ()
+  }
+  let closed = original.host.close_domain_retained_execution(execution)
+  if closed is Ok(_) {
+    receiver.domain = StoreRunObservationDomain
+  }
+  let resumed = capture.resume_original_read_after_preparation()
+  match (closed, resumed) {
+    (Err(issue), _) => Err(StoreOperationExecution(issue))
+    (Ok(_), Err(issue)) => Err(StoreOperationCapture(issue))
+    (Ok(_), Ok(_)) => Ok(())
+  }
+}
+
+///|
+/// After this Store has returned the Source execution, cleanup must not
+/// re-enter that execution to return an outstanding managed loan.
+pub fn NativeLocalStoreOperation::source_execution_retired(self : Self) -> Bool {
+  self.receiver.domain is StoreRunObservationDomain
+}

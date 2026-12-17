@@ -18,6 +18,48 @@ fn observed_read_inventory_cost(
 let observed_read_caller_bytes : Int64 = 2176L + 16384L
 
 ///|
+fn NativeLocalJournalCapture::prepare_unpublished_terminal_state_construction(
+  self : Self,
+  max_wire : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.original_resources is Some(original) &&
+    @publication.run_state_observation_construction_inventory(
+      max_wire, max_nodes, max_depth,
+    )
+    is Some((state, workspace)) &&
+    observed_read_inventory_cost(state) is Some(state_bytes) &&
+    observed_read_inventory_cost(workspace) is Some(workspace_bytes) &&
+    @execution.checked_preparation_add_product(
+      observed_read_caller_bytes, state_bytes, 1L,
+    )
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(retained, workspace_bytes, 1L)
+    is Some(execution) else {
+    return Err(ConfigurationLimit)
+  }
+  let block = @sqlite.publication_construction_block_bound(
+    max_nodes, max_nodes, max_wire,
+  )
+  if block < 1L {
+    return Err(ConfigurationLimit)
+  }
+  self
+  .check_original_read_lifetime()
+  .bind(_ => {
+    original.host
+    .prepare_domain_original_read_construction(
+      original.read,
+      retained,
+      execution,
+      block,
+    )
+    .map_err(issue => OriginalResources(@arena.Read(issue)))
+  })
+}
+
+///|
 fn NativeLocalHostConnection::observe_publication_in_original_read(
   self : NativeLocalHostConnection,
   publisher : NativeLocalPublisherBinding,

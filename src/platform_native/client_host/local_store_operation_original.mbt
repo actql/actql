@@ -60,7 +60,7 @@ pub fn prepare_native_local_original_store_operation(
 // bridge retains this receiver; it does not retain the bridge in return.
 priv struct NativeLocalStoreOperationReceiver {
   capture : NativeLocalJournalCapture
-  domain : LocalStoreOperationDomain
+  mut domain : LocalStoreOperationDomain
   runtime : NativeLocalPackagedRuntime
   library : @sqlite.Library?
   pinned_database : @sqlite.Database?

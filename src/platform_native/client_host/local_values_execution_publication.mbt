@@ -337,11 +337,19 @@ fn NativeLocalJournalCapture::finish_original_local_source(
   operation : NativeLocalStoreOperation,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
+  now : () -> String,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
+  stopped_source : (
+    NativeClientWorkFirstStart,
+    @local.ClientInstalledManagedRun,
+  )?,
 ) -> Result[
   NativeClientSavedRunState,
   NativeLocalValuesExecutionPublicationIssue,
 ] {
+  let managed_return = stopped_source.map(source => {
+    @local.retire_installed_managed_run(source.1)
+  })
   if operation.return_business_to_original_read() is Err(issue) {
     return match saved {
       Err(primary) => Err(primary)
@@ -349,6 +357,27 @@ fn NativeLocalJournalCapture::finish_original_local_source(
     }
   }
   retain(BusinessEntered(false))
+  if stopped_source is Some((start, managed)) {
+    let returned = match managed_return {
+      Some(Ok(_)) => true
+      Some(Err(Resource(Unavailable))) =>
+        operation.retire_source_execution_in_original_read() is Ok(_) &&
+        @local.retire_installed_managed_run(managed) is Ok(_)
+      _ => false
+    }
+    if returned {
+      // Keep the original acquisition refusal as the caller's outcome. A
+      // failed or unknown Journal acknowledgement never invents a terminal.
+      self.retain_original_source_failure_in_original_read(
+        start,
+        publisher,
+        reference,
+        run.compiled,
+        now(),
+      )
+      |> ignore
+    }
+  }
   match saved {
     Ok(pending) =>
       self.finish_original_pure_publication(
@@ -401,19 +430,25 @@ pub async fn NativeLocalJournalCapture::publish_original_local_source(
   }
   let opened = entry.open(attempt, now, store)
   retain_work(opened)
+  let mut stopped_source = None
   let saved = match opened {
     Err(issue) => Err(SourceWork(issue))
     Ok(work) =>
-      work
-      .execute_compute_cooperative(compute)
-      .map_err(issue => SourceWork(issue))
-      .bind(_ => {
-        staged.prepare(
-          work, publisher, run, result_payload_bytes, authoring, retain,
-        )
-      })
+      match work.execute_compute_cooperative(compute) {
+        Ok(_) =>
+          staged.prepare(
+            work, publisher, run, result_payload_bytes, authoring, retain,
+          )
+        Err(Acquisition(issue)) => {
+          if work.original_start is Some(start) && work.close() {
+            stopped_source = Some((start, entry.managed))
+          }
+          Err(SourceWork(issue))
+        }
+        Err(Progress(issue)) => Err(SourceWork(issue))
+      }
   }
   self.finish_original_local_source(
-    staged, saved, run, operation, publisher, reference, retain,
+    staged, saved, run, operation, publisher, reference, now, retain, stopped_source,
   )
 }

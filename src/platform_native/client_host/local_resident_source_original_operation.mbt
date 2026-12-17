@@ -327,7 +327,10 @@ pub fn NativeLocalResidentSourceEntry::open(
     () => claimed.current() is Ok(_),
     Some(() => claimed.current()),
   )
-  self.attach_source_work(work, decision_store)
+  self.attach_source_work(
+    { ..work, original_start: Some(claimed.start), },
+    decision_store,
+  )
 }
 
 ///|

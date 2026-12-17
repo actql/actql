@@ -13,6 +13,7 @@ struct NativeClientSourceWork {
   current_authorization : () -> Bool
   original_current : (() -> Result[Unit, NativeClientSourceWorkIssue])?
   original_entry : NativeLocalResidentSourceEntry?
+  original_start : NativeClientWorkFirstStart?
   local_normalization : (
     @host.PreparedClientProgram,
     @host.ClientLocalNormalization,
@@ -381,6 +382,7 @@ fn new_native_client_source_work(
     current_authorization,
     original_current,
     original_entry: None,
+    original_start: None,
     local_normalization: None,
   }
 }
@@ -553,10 +555,16 @@ async fn NativeClientSourceWork::execute_task_cooperative(
 }
 
 ///|
+priv enum NativeLocalSourceTaskFailure {
+  Acquisition(NativeClientSourceWorkIssue)
+  Progress(NativeClientSourceWorkIssue)
+}
+
+///|
 fn NativeClientSourceWork::compute_task_scope(
   self : Self,
   physical : @resident.ResidentCooperativeCompute?,
-  failure : Ref[NativeClientSourceWorkIssue?],
+  failure : Ref[NativeLocalSourceTaskFailure?],
 ) -> @local.LocalValuesTaskExecutionScope[Unit] {
   let run = self.owner.execution_graph()
   let graph = @strategy.captured_dag_graph(run)
@@ -565,13 +573,13 @@ fn NativeClientSourceWork::compute_task_scope(
       Ok(_) => true
       Err(issue) => {
         if failure.val is None {
-          failure.val = Some(issue)
+          failure.val = Some(Progress(issue))
         }
         false
       }
     }
   }
-  let settle = (outcome : Result[Unit, NativeClientSourceWorkIssue]) => {
+  let settle = (outcome : Result[Unit, NativeLocalSourceTaskFailure]) => {
     outcome.map_err(issue => {
       if failure.val is None {
         failure.val = Some(issue)
@@ -585,23 +593,38 @@ fn NativeClientSourceWork::compute_task_scope(
     current,
     index => {
       guard @strategy.graph_task_original_index(graph, index) is Some(task) else {
-        return settle(Err(Work(Unavailable)))
+        return settle(Err(Progress(Work(Unavailable))))
       }
       if index < capture_prefix {
         let acquisition = match self.owner.prepare_acquisition(index, task) {
           Ok(value) => value
-          Err(issue) => return settle(Err(Work(issue)))
+          Err(issue) => return settle(Err(Progress(Work(issue))))
         }
         let acquired = acquisition.acquire_cooperative()
         return settle(
           self.owner
           .complete_acquisition(index, acquired)
-          .map_err(issue => Work(issue)),
+          .map_err(issue => {
+            match issue {
+              Acquisition(_)
+              | BroadAcquisition(_)
+              | CooperativeAcquisition(_)
+              | Execution(_) =>
+                NativeLocalSourceTaskFailure::Acquisition(Work(issue))
+              _ => Progress(Work(issue))
+            }
+          }),
         )
       }
       match physical {
-        Some(port) => settle(self.execute_task_cooperative(task, port))
-        None => settle(self.execute_task(task))
+        Some(port) =>
+          settle(
+            self
+            .execute_task_cooperative(task, port)
+            .map_err(issue => Progress(issue)),
+          )
+        None =>
+          settle(self.execute_task(task).map_err(issue => Progress(issue)))
       }
     },
     () => (),
@@ -614,8 +637,8 @@ fn NativeClientSourceWork::compute_task_scope(
 async fn NativeClientSourceWork::execute_compute_cooperative(
   self : Self,
   physical : @resident.ResidentCooperativeCompute?,
-) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
-  let failure : Ref[NativeClientSourceWorkIssue?] = Ref(None)
+) -> Result[Unit, NativeLocalSourceTaskFailure] noraise {
+  let failure : Ref[NativeLocalSourceTaskFailure?] = Ref(None)
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
   @local.drive_scheduled_local_task_execution(
     self.compute_task_scope(physical, failure),
@@ -627,7 +650,9 @@ async fn NativeClientSourceWork::execute_compute_cooperative(
   .map(_ => ())
   .map_err(pair => {
     failure.val.unwrap_or(
-      LocalExecution(@local.local_values_execution_failure_issue(pair.0)),
+      Progress(
+        LocalExecution(@local.local_values_execution_failure_issue(pair.0)),
+      ),
     )
   })
 }

@@ -2089,6 +2089,7 @@ pub fn NativeLocalStoreOperation::finish_captured_journal_read(Self) -> Result[U
 pub fn NativeLocalStoreOperation::pending_scope(Self) -> Result[Bool, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::retry_scope_cleanup(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::return_business_to_original_read(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
+pub fn NativeLocalStoreOperation::source_execution_retired(Self) -> Bool
 pub fn NativeLocalStoreOperation::sqlite_original(Self) -> Result[@sqlite.NativeStoreOperationOriginal, NativeLocalStoreOperationIssue]
 
 pub(all) enum NativeLocalStoreOperationBacking {
