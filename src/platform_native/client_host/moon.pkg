@@ -104,6 +104,7 @@ import {
 options(
   "native-stub": [ "local_journal_shim.c" ],
   targets: {
+    "inspection_wbtest.mbt": [ "native" ],
     "journal_metadata_original_read_physical_scoped_wbtest.mbt": [ "native" ],
     "local_account_construction_original_read_wbtest.mbt": [ "native" ],
     "local_adoption_binding_native.mbt": [ "native" ],
