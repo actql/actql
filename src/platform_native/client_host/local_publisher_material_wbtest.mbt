@@ -153,3 +153,124 @@ test "Publisher fixture preserves original noncanonical Account entry rejection"
     Err(@authorization.NonCanonicalOrder("$.entries[1].entry_id")),
   )
 }
+
+///|
+#cfg(target="js")
+fn open_publisher_test_account(
+  name : String,
+  publish : Bool,
+  crypto : @crypto.Library,
+) -> (NativeLocalHostConnection, () -> Unit) {
+  let (path, root_opening, custody) = local_source_authority_test_roots()
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+  let account = name + ".account.json"
+  let writer = root.create_writer(name + ".stage", 4096L).unwrap()
+  writer.append(local_publisher_test_account(publish)).unwrap()
+  writer.seal(account).unwrap() |> ignore
+  root.close().unwrap()
+  open_local_source_authority_test_journal(
+    path, name, account, crypto, root_opening,
+  )
+}
+
+///|
+#cfg(target="js")
+test "Node publisher authority keeps the adopted Account and current Journal scope" {
+  let crypto = epoch_test_crypto()
+  defer crypto.close_checked().unwrap()
+  let (original, release_original) = open_publisher_test_account(
+    "publisher-node-original", true, crypto,
+  )
+  defer release_original()
+  let (submit_only, release_submit_only) = open_publisher_test_account(
+    "publisher-node-submit-only", false, crypto,
+  )
+  defer release_submit_only()
+  let request_for = (host : NativeLocalHostConnection) => {
+    let scope = host.authority_scope_cid("operator", "cli", crypto).unwrap()
+    let (request, _, _, _) = journal_test_run("publisher-node", "run", scope~)
+    request
+  }
+  let submit_only_request = request_for(submit_only)
+  assert_true(
+    native_local_policy_authority_for(
+      submit_only,
+      crypto,
+      "operator",
+      "cli",
+      submit_only_request,
+      SubmitOriginals,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    native_local_policy_authority_for(
+      submit_only,
+      crypto,
+      "operator",
+      "cli",
+      submit_only_request,
+      PublishRun,
+    )
+    is Err(AuthorizationDenied),
+  )
+
+  let request = request_for(original)
+  let authority = native_local_policy_authority_for(
+    original,
+    crypto,
+    "operator",
+    "cli",
+    request,
+    PublishRun,
+  ).unwrap()
+  assert_true(authority.current_for(original.journal, request))
+  assert_false(authority.current_for(submit_only.journal, request))
+  assert_false(authority.current_for(original.journal, submit_only_request))
+  let calls = Ref(0)
+  let foreign = submit_only
+    .bind_current_adoption_material(() => {
+      calls.val += 1
+      submit_only.current_adoption_material()
+    })
+    .unwrap()
+  assert_false(
+    authority.current_with_material_for(original.journal, request, foreign),
+  )
+  assert_eq(calls.val, 1)
+  submit_only.close().unwrap()
+
+  let adoption = original.database
+    .read("client_local_adoption", "adoption")
+    .unwrap()
+  calls.val = 0
+  let current = original
+    .bind_current_adoption_material(() => {
+      calls.val += 1
+      if calls.val == 3 {
+        original.database.begin_immediate().unwrap()
+        original.database
+        .remove_exact(
+          "client_local_adoption",
+          "adoption",
+          adoption.revision,
+          adoption.body,
+        )
+        .unwrap()
+        original.database.commit().unwrap()
+      }
+      original.current_adoption_material()
+    })
+    .unwrap()
+  assert_false(
+    authority.current_with_material_for(original.journal, request, current),
+  )
+  assert_eq(calls.val, 3)
+  assert_true(
+    original.database.read("client_local_adoption", "adoption")
+    is Err(@sqlite.NotFound),
+  )
+  assert_false(authority.current_for(original.journal, request))
+  original.close().unwrap()
+  assert_false(authority.current_for(original.journal, request))
+}

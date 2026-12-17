@@ -1,18 +1,5 @@
 ///|
-// Physical Native definitions only until a separately selected execution lane.
-// Only a fixture-owned Store custody binding is installed; no Result is committed.
-#cfg(target="native")
-fn local_publisher_fixture(
-  name : String,
-  publish : Bool,
-) -> (
-  NativeLocalHostConnection,
-  @host.ClientRequestIdentity,
-  @publication.PublicationContract,
-  @publication_store.Store,
-) {
-  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
-  let root = @filesystem.open_private_root(path).unwrap()
+fn local_publisher_test_account(publish : Bool) -> Bytes {
   let entries : Array[String] = []
   if publish {
     entries.push(
@@ -28,13 +15,30 @@ fn local_publisher_fixture(
       #|{"entry_id":"submit","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["submit"]},"exclusions":[]}
     ),
   )
-  let account = @utf8.encode(
+  @utf8.encode(
     "{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[" +
     entries.join(",") +
     "]}",
   )
+}
+
+///|
+// Physical Native definitions only until a separately selected execution lane.
+// Only a fixture-owned Store custody binding is installed; no Result is committed.
+#cfg(target="native")
+fn local_publisher_fixture(
+  name : String,
+  publish : Bool,
+) -> (
+  NativeLocalHostConnection,
+  @host.ClientRequestIdentity,
+  @publication.PublicationContract,
+  @publication_store.Store,
+) {
+  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let root = @filesystem.open_private_root(path).unwrap()
   let writer = root.create_writer(name + ".account.stage", 4096L).unwrap()
-  writer.append(account).unwrap()
+  writer.append(local_publisher_test_account(publish)).unwrap()
   writer.seal(name + ".account.json").unwrap() |> ignore
   let writer = root.create_writer(name + ".run.stage", 4096L).unwrap()
   writer
