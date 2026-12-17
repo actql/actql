@@ -8,12 +8,6 @@ pub fn NativeClientRelationFileWork::publication_limits(
   match (self.plan, self.access.source) {
     (QueryFileExecution(requirements), _) =>
       requirements.publication_limits(self.prepared, max_payload_bytes)
-    (WholeFileExecution(rows, _, _), WholeRelationFile(_, _, _, owner, _, _)) =>
-      @local.installed_managed_publication_limits(
-        owner,
-        self.prepared,
-        max_payload_bytes,
-      ).map(limits => (rows, limits))
     (ManagedSourceFileExecution(rows, _, _), ManagedRelationFiles(owner, _))
     | (
       ManagedSourceFileExecution(rows, _, _),
@@ -35,9 +29,7 @@ pub fn NativeClientRelationFileWork::publication_entry_limits(
   match self.plan {
     QueryFileExecution(requirements) =>
       requirements.publication_entry_limits(self.prepared)
-    WholeFileExecution(_, bridge, evidence)
-    | ManagedSourceFileExecution(_, bridge, evidence) =>
-      Some((bridge, evidence))
+    ManagedSourceFileExecution(_, bridge, evidence) => Some((bridge, evidence))
   }
 }
 
@@ -55,9 +47,8 @@ fn NativeClientRelationFileWork::grow_publication_identity(
     return Err(OriginalRunNotCurrent)
   }
   guard (match self.access.source {
-      WholeRelationFile(_, _, _, owner, _, _)
-      | ManagedRelationFiles(owner, _)
-      | ManagedWholeRelationFiles(owner, _) => Some(owner)
+      ManagedRelationFiles(owner, _) | ManagedWholeRelationFiles(owner, _) =>
+        Some(owner)
       _ => None
     })
     is Some(owner) &&
@@ -209,181 +200,7 @@ fn NativeClientRelationFileWork::publication_invocation_original(
       owner, sources, max_wire_bytes, max_nodes, max_depth, result_controls,
     )
   }
-  guard self.access.source
-    is WholeRelationFile(_, original, acquisition, owner, _, _) &&
-    self.capture_times is Some((started, completed)) &&
-    self.identity_scan is None else {
-    return Err(Configuration)
-  }
-  guard self.source is Single(source) else { return Err(Configuration) }
-  let captured = match source.capture() {
-    Err(issue) => return Err(RelationFile(issue))
-    Ok(value) => value
-  }
-  let input = match @rows.row_capture_source(captured) {
-    Err(issue) => return Err(CaptureIdentity(issue))
-    Ok(value) => value
-  }
-  // Reuse the existing closed-protocol quote for four simultaneously retained
-  // logical/Source/observation/invocation artifacts plus the caller's Result
-  // retention envelope under the resolved policy. Inputs use their original
-  // acquisition's limits, not the possibly smaller aggregate Result bounds.
-  // The same original tuple/Some/Ok and final map closure: H4/R9/S2.
-  // These borrow the actual input CID/policy strings; no wire is parsed again.
-  guard @execution.preparation_array_representation(3L, 3L, false)
-    is Some(vectors) &&
-    @execution.preparation_representation_cost(vectors) is Some(vector_bytes) &&
-    @execution.preparation_representation_cost({
-      record_headers: 4L,
-      reference_slots: 9L,
-      scalar_words: 2L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    })
-    is Some(fixed_controls) &&
-    @execution.checked_preparation_add_product(fixed_controls, vector_bytes, 1L)
-    is Some(controls) &&
-    @execution.checked_preparation_add_product(controls, result_controls, 1L)
-    is Some(controls) &&
-    @host.client_protocol_metadata_construction_bytes(
-      max_wire_bytes,
-      max_nodes.to_int64(),
-      copies=5,
-      extra_controls=controls,
-    )
-    is Some((metadata, _)) else {
-    return Err(Configuration)
-  }
-  let bounds = @rows.row_input_acquisition_limits(acquisition)
-  guard @execution_query.captured_source_cell_identity_start_capacity(input)
-    is Some(initial) &&
-    @execution_query.captured_source_cell_identity_workspace_slots(
-      input,
-      bounds.retention,
-      bounds.wire,
-      bounds.wire,
-    )
-    is Some(workspace_slots) else {
-    return Err(Configuration)
-  }
-  match self.grow_publication_identity(metadata, initial) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  let scan = match
-    @execution_query.start_captured_source_cell_identity(
-      input,
-      bounds.max_rows,
-      bounds.retention,
-      bounds.wire,
-      bounds.wire,
-      {
-        max_fields: bounds.wire.max_columns,
-        max_bytes: bounds.wire.max_bytes,
-        max_nodes: bounds.wire.max_nodes,
-        max_depth: bounds.wire.max_depth,
-      },
-      bounds.retention.max_work,
-      workspace_slots,
-      bounds.wire.max_bytes,
-    ) {
-    Err(issue) => return Err(CaptureIdentity(issue))
-    Ok(value) => value
-  }
-  self.identity_scan = Some(scan)
-  while true {
-    guard @execution_query.captured_source_cell_identity_next_capacity(scan)
-      is Some(next) else {
-      return Err(Configuration)
-    }
-    match self.grow_publication_identity(metadata, next) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-    match
-      @execution_query.advance_captured_source_cell_identity(scan, 31, next) {
-      Err(issue) => return Err(CaptureIdentity(issue))
-      Ok((true, _)) => break
-      Ok((false, _)) => ()
-    }
-  }
-  let identity = match
-    @execution_query.finish_captured_source_cell_identity(scan) {
-    Err(issue) => return Err(CaptureIdentity(issue))
-    Ok(value) => value
-  }
-  self.identity_scan = None
-  let logical = match
-    @host.issue_captured_whole_source_input_logical(
-      @strategy.captured_dag_graph(self.run),
-      input,
-      identity,
-      original,
-    ) {
-    Err(issue) => return Err(InputLogical(issue))
-    Ok(value) => value
-  }
-  let lookup = match self.access.lookup() {
-    Err(issue) => return Err(OriginalOperation(issue))
-    Ok(Retained(value)) => value
-    Ok(_) => return Err(NeedsOriginalReconciliation)
-  }
-  let policy = match
-    original_work_publication_policy(
-      self.prepared,
-      self.compiled,
-      lookup,
-      self.start.journal,
-    ) {
-    Err(issue) => return Err(Journal(issue))
-    Ok(value) => value
-  }
-  let facts = @rows.row_input_acquisition_facts(acquisition)
-  let scope = @host.client_request_authority_scope_cid(self.start.request)
-  let evidence = match
-    @rows.issue_row_input_source_evidence(
-      acquisition,
-      captured,
-      identity,
-      logical,
-      scope,
-      facts.source_data_policy_cid,
-      completed,
-    ) {
-    Err(issue) => return Err(SourceEvidence(issue))
-    Ok(value) => value
-  }
-  let (observation, invocation) = match
-    @local.issue_program_whole_source_publication_invocation(
-      owner,
-      self.prepared,
-      self.compiled,
-      self.definition,
-      captured,
-      identity,
-      evidence,
-      logical,
-      scope,
-      policy,
-      started,
-      completed,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Err(issue) => return Err(Preparation(issue))
-    Ok(value) => value
-  }
-  let original = (
-    [evidence],
-    [logical],
-    observation,
-    invocation,
-    [@execution_query.captured_source_relation_logical_cid(identity)],
-    policy,
-  )
-  self.publication_original = Some(original)
-  self.require_current().map(_ => original)
+  Err(Configuration)
 }
 
 ///|
@@ -484,9 +301,8 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
     _ => return Err(SourceBindingMismatch)
   }
   guard (match self.access.source {
-      WholeRelationFile(_, _, _, owner, _, _)
-      | ManagedRelationFiles(owner, _)
-      | ManagedWholeRelationFiles(owner, _) => Some(owner)
+      ManagedRelationFiles(owner, _) | ManagedWholeRelationFiles(owner, _) =>
+        Some(owner)
       _ => None
     })
     is Some(owner) &&

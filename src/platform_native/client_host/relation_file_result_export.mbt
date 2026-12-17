@@ -32,8 +32,7 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
       }
       (rows, entries)
     }
-    WholeFileExecution(rows, entries, _)
-    | ManagedSourceFileExecution(rows, entries, _) => (rows, entries)
+    ManagedSourceFileExecution(rows, entries, _) => (rows, entries)
   }
   let bridges : Array[@local.LocalValuesResultExport] = []
   let exports : Array[@host.PublicationOutputExport] = []

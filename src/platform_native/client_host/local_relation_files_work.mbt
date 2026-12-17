@@ -506,7 +506,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
             @local.complete_installed_whole_source_input(
               managed, run, task, index, input,
             )
-            .map_err(issue => InstalledCapture(issue))
+            .map_err(issue => InstalledCapture(Run(issue)))
           })
         _ => Err(Configuration)
       }
