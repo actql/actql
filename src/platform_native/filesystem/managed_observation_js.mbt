@@ -115,7 +115,7 @@ pub fn NativeFileObservation::generation(
 pub fn NativeFileObservation::mode(
   self : NativeFileObservation,
 ) -> Result[Int32, NativeFilesystemIssue] {
-  Ok((self.stat.mode & 0o7777U).to_int())
+  Ok((self.stat.mode & 0o7777U).reinterpret_as_int())
 }
 
 ///|
