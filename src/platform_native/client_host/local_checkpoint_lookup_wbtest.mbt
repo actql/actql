@@ -8,6 +8,7 @@ let checkpoint_lookup_account : Bytes = b"{\"version\":\"actql-execution-account
 // Two simultaneously live original Hosts must not contend on the same
 // local-adoption.lock. Only fixture state-parent placement changes; source
 // Account, limits, original scope and the production lock remain unchanged.
+#cfg(target="native")
 fn checkpoint_lookup_host_fixture(
   name : String,
   existing~ : Bool = false,
@@ -68,6 +69,7 @@ fn checkpoint_lookup_host_fixture(
 ///|
 // Journal transaction fixture only: no Provider Preview, Effect execution or
 // physical CLI acceptance is represented by this sealed protocol artifact.
+#cfg(target="native")
 fn local_checkpoint_lookup_fixture(
   name : String,
   waiting~ : Bool = true,
@@ -214,6 +216,7 @@ fn checkpoint_lookup_test_journal(
 }
 
 ///|
+#cfg(target="native")
 fn local_checkpoint_lookup_call(
   host : NativeLocalHostConnection,
   reference : NativeClientSubmissionReference,
@@ -234,6 +237,7 @@ fn local_checkpoint_lookup_call(
 }
 
 ///|
+#cfg(target="native")
 test "Native original Checkpoint metadata is readonly and survives authenticated Host reopen" {
   let name = "local-checkpoint-metadata-reopen"
   let (host, reference, request, artifact) = local_checkpoint_lookup_fixture(
@@ -294,6 +298,7 @@ test "Native original Checkpoint metadata is readonly and survives authenticated
 }
 
 ///|
+#cfg(target="native")
 test "Native Checkpoint lookup separates cancellation request from retained Checkpoint state" {
   let (host, reference, request, _) = local_checkpoint_lookup_fixture(
     "local-checkpoint-cancel-request",
@@ -351,6 +356,7 @@ test "Native Checkpoint lookup separates cancellation request from retained Chec
 }
 
 ///|
+#cfg(target="native")
 test "Native Checkpoint metadata never borrows authority from accepted references" {
   let (host, reference, request, _) = local_checkpoint_lookup_fixture(
     "local-checkpoint-denied",
@@ -372,6 +378,7 @@ test "Native Checkpoint metadata never borrows authority from accepted reference
 }
 
 ///|
+#cfg(target="native")
 test "Native Checkpoint metadata distinguishes an authenticated empty original from unresolved history" {
   let (host, reference, request, _) = local_checkpoint_lookup_fixture(
     "local-checkpoint-empty",
@@ -395,6 +402,7 @@ test "Native Checkpoint metadata distinguishes an authenticated empty original f
 }
 
 ///|
+#cfg(target="native")
 test "Native preparing Submission is not an empty original Checkpoint observation" {
   let (host, reference, request, _) = local_checkpoint_lookup_fixture(
     "local-checkpoint-preparing",
@@ -465,6 +473,7 @@ test "Native Checkpoint metadata refuses another original request and missing Ru
 }
 
 ///|
+#cfg(target="native")
 test "Native saved State reads original Checkpoint lifecycle without a completed Manifest or invented counter" {
   let name = "local-checkpoint-saved-state"
   let (host, reference, request, _) = local_checkpoint_lookup_fixture(name)
@@ -533,6 +542,7 @@ test "Native saved State reads original Checkpoint lifecycle without a completed
 ///|
 // Actual original rows and SQLite calls with explicit fixture authorization.
 // This is not a normal installed Host/Read or a resource-funding qualification.
+#cfg(target="native")
 test "closed Checkpoint metadata keeps one epoch clock ACK without another metadata transaction" {
   let (host, reference, request, artifact) = local_checkpoint_lookup_fixture(
     "checkpoint-metadata-closed-original",

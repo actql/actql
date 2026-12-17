@@ -1,6 +1,7 @@
 ///|
 // Actual legacy Host/Account/read originals expose the cache's Native backing
 // lifetime. This does not supply an installed pair or acknowledge its Library.
+#cfg(target="native")
 test "operation retirement releases native binding cache references" {
   let (host, binding, _, _) = read_snapshot_selected_original(
     "operation-cache-retirement",

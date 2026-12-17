@@ -1,6 +1,7 @@
 ///|
 // Keep fixture failures in the Native test summary. Never print original rows,
 // key material, configuration bodies or diagnostic stacks.
+#cfg(target="native")
 fn[T, E] signing_grant_fixture_require(
   value : Result[T, E],
   phase : String,

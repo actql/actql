@@ -32,6 +32,7 @@ test "Native read preimages preserve independent Unicode line ending and key ord
 }
 
 ///|
+#cfg(target="native")
 fn read_evidence_fixture(
   name : String,
   legacy_evidence~ : Bool = false,
@@ -126,6 +127,7 @@ fn read_evidence_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "Native read originals are durable idempotent per attempt and preserve Run control revision" {
   let name = "local-read-evidence-reopen"
   let (host, binding, original, facts, revision) = read_evidence_fixture(name)
@@ -281,6 +283,7 @@ test "Native read originals refuse missing rewritten custody or lost reservation
 }
 
 ///|
+#cfg(target="native")
 test "Native read evidence refusal rolls back reservations and preserves original admission" {
   let (host, binding, original, facts, revision) = read_evidence_fixture(
     "local-read-refusal",
@@ -330,6 +333,7 @@ test "Native read evidence refusal rolls back reservations and preserves origina
 }
 
 ///|
+#cfg(target="native")
 test "Native finite read evidence capacity refuses new attempts without changing Run or prior proof" {
   let (host, binding, original, facts, revision) = read_evidence_fixture(
     "local-read-capacity",
@@ -376,6 +380,7 @@ test "Native finite read evidence capacity refuses new attempts without changing
 ///|
 // Real legacy Library/SQLite diagnostics for the routed transaction. These
 // callbacks do not supply an operational Read/SQL pair or a payload grant.
+#cfg(target="native")
 test "Routed read evidence preserves reservation CAS rollback and complete custody" {
   let (host, binding, original, facts, revision) = read_evidence_fixture(
     "routed-read-evidence",
@@ -519,6 +524,7 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
 ///|
 // Closed physical packet shape, deliberately invalid semantic originals. The
 // SQLite index does not issue request, policy, authorization or CID authority.
+#cfg(target="native")
 fn read_evidence_wrong_packet(request : String) -> Bytes {
   local_adoption_record([
     ("authorization_context", "changed"),

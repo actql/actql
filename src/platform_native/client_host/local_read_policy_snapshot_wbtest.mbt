@@ -1,6 +1,7 @@
 ///|
 // This is a real legacy SystemSQLite/explicit Crypto component fixture. Its
 // authored current/lifetime counters do not supply an installed Read pair.
+#cfg(target="native")
 fn read_snapshot_selected_original(
   name : String,
   accepted_policy~ : Bool = false,
@@ -97,6 +98,7 @@ fn read_snapshot_selected_original(
 }
 
 ///|
+#cfg(target="native")
 test "selected read snapshot shares original admission and rejects changed target or retired current" {
   let (host, binding, request, facts) = read_snapshot_selected_original(
     "read-snapshot-original",
@@ -187,6 +189,7 @@ test "selected read snapshot shares original admission and rejects changed targe
 }
 
 ///|
+#cfg(target="native")
 test "installed Result authority cannot be used for a foreign original or without a live capture" {
   let (host, binding, original, facts) = read_snapshot_selected_original(
     "read-snapshot-installed-result-scope",
@@ -326,6 +329,7 @@ test "read snapshot preserves commit and rollback uncertainty plus original body
 // Actual selected-file/accepted-Run/Journal/Crypto component. The metadata below
 // deliberately exercises the private post-Store-resolution seam; it is not a
 // physical Store publication, payload read, grant or ordinary CLI acceptance.
+#cfg(target="native")
 test "accepted Run root correspondence cannot select another body Result or Request" {
   let (host, binding, request, initial) = read_snapshot_selected_original(
     "accepted-policy-root",

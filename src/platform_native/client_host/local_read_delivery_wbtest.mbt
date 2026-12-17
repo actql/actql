@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 test "Native read request gate binds original Run current selection and finite stdout ceiling before admission" {
   let (host, binding, original, facts, revision) = read_evidence_fixture(
     "read-request-gate",

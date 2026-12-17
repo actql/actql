@@ -25,6 +25,7 @@ test "initial grant scope keeps legacy projection but refuses a selected inactiv
 }
 
 ///|
+#cfg(target="native")
 test "initial grant scope refuses a foreign original Host or Crypto before projection" {
   // The existing adoption lock belongs to the parent Root, not the state
   // directory. These actual foreign owners need distinct original parents.

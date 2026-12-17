@@ -108,6 +108,7 @@ test "Native stdout binding cannot allocate material admission from destination 
 }
 
 ///|
+#cfg(target="native")
 test "Native material metadata cannot reuse the original stdout admission or preimage" {
   let (host, stdout, original, facts, _) = read_evidence_fixture(
     "material-choice-no-stdout-proof",

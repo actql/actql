@@ -2,6 +2,7 @@
 // Real legacy SQLite/Crypto supplies the initial committed evidence. Controlled
 // command flags exercise only private DATA matching/retirement below; they do
 // not supply an operational Read pair, receiver or permission to disclose.
+#cfg(target="native")
 test "confirmed read evidence facts match only the same command binding and target" {
   let (host, binding, original, facts, _) = read_evidence_fixture(
     "read-evidence-operation-facts",

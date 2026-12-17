@@ -54,6 +54,7 @@ test "read evidence schema is observed once in the original Journal snapshot" {
 }
 
 ///|
+#cfg(target="native")
 test "authorized bounded evidence migration preserves prior originals and permits indexed append" {
   let (host, binding, original, facts, _) = read_evidence_fixture(
     "evidence-index-legacy",

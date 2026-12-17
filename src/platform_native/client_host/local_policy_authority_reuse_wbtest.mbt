@@ -1,6 +1,7 @@
 ///|
 // Independent canonical and malformed fixtures keep their own exact selectors.
 // Account wire selectors use UTF-16 order, distinct from Core String comparison.
+#cfg(target="native")
 let policy_reuse_account_original : Bytes = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[{\"entry_id\":\"explicit-policy-operations\",\"outcome\":\"allow\",\"principal\":{\"any_of\":[\"operator\"]},\"connection\":{\"any_of\":[\"cli\"]},\"resource\":{\"any_of\":[\"result/answer\",\"run\"]},\"operation\":{\"any_of\":[\"read\",\"submit\"]},\"exclusions\":[]}]}"
 
 ///|
