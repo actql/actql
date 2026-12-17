@@ -6,7 +6,8 @@ test "Runtime Read matching refuses an unregistered pair before using its read" 
   let record : InstalledArenaLocalHostResources = {
     host,
     read,
-    sqlite,
+    sqlite: Some(sqlite),
+    sqlite_domain: sqlite.domain,
     active: None,
     sqlite_context_retired: false,
     closing: false,
@@ -34,7 +35,8 @@ test "Runtime Read matching cannot adopt an unclaimed or different original" {
   let record : InstalledArenaLocalHostResources = {
     host,
     read,
-    sqlite,
+    sqlite: Some(sqlite),
+    sqlite_domain: sqlite.domain,
     active: None,
     sqlite_context_retired: false,
     closing: false,
