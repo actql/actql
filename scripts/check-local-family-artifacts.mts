@@ -11,6 +11,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {productionPackageImports} from './source-dependency-closure.mjs';
 import {initialControlPackage} from './client-bridge-mirrors.mjs';
+import {linkedMoonJsSource} from './build-sdk-package.mjs';
+import {stageNodeRuntime} from './stage-node-runtime.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const moduleName = 'actql/actql';
@@ -127,6 +129,7 @@ const build = spawnSync(moon, [
   'js',
   '--release',
   '--deny-warn',
+  '--output-json',
   'src/connectors_builtin_node',
   'src/connectors_builtin_node_rela',
   'src/' + initialControlPackage,
@@ -145,28 +148,18 @@ if (build.status !== 0) {
   throw new Error(`family artifact build failed with status ${build.status}`);
 }
 
-function artifactFor(name: string) {
-  return path.join(
-    root,
-    '_build/js/release/build',
-    name,
-    `${name}.core`,
-  );
-}
+const allArtifact = linkedMoonJsSource(build.stdout, 'connectors_builtin_node');
+const relaArtifact = linkedMoonJsSource(build.stdout, 'connectors_builtin_node_rela');
+const artifactRoot = path.dirname(path.dirname(allArtifact));
+const coreArtifact = (name: string) => path.join(artifactRoot, name, name + '.core');
 
 const artifacts = new Map([
-  ['all', path.join(root,
-    '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js')],
-  ['rela', path.join(
-    root,
-    '_build/js/release/build/connectors_builtin_node_rela/',
-    'connectors_builtin_node_rela.js',
-  )],
-  ['initial-control', path.join(root,
-    '_build/js/release/build', initialControlPackage, initialControlPackage + '.js')],
-  ['sga', artifactFor('local_sga_provider')],
-  ['tea', artifactFor('local_tea_provider')],
-  ['veca', artifactFor('local_veca_provider')],
+  ['all', allArtifact],
+  ['rela', relaArtifact],
+  ['initial-control', linkedMoonJsSource(build.stdout, initialControlPackage)],
+  ['sga', coreArtifact('local_sga_provider')],
+  ['tea', coreArtifact('local_tea_provider')],
+  ['veca', coreArtifact('local_veca_provider')],
 ]);
 
 function digest(file: string) {
@@ -176,13 +169,8 @@ function digest(file: string) {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
 }
 
-const relaResponse = path.join(
-  root,
-  '_build/js/release/build/connectors_builtin_node_rela/',
-  'connectors_builtin_node_rela.js.rsp',
-);
 const linkedCores = new Set(
-  readFileSync(relaResponse, 'utf8')
+  readFileSync(relaArtifact + '.rsp', 'utf8')
     .split(/\r?\n/u)
     .filter(line => line.endsWith('.core'))
     .map(line => path.basename(line, '.core')),
@@ -200,9 +188,7 @@ for (const required of ['driver', 'managed_carrier_runtime']) {
     throw new Error(`RelA artifact is missing required runtime core ${required}`);
   }
 }
-const allResponse = path.join(root,
-  '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js.rsp');
-const allLinked = new Set(readFileSync(allResponse, 'utf8').split(/\r?\n/u)
+const allLinked = new Set(readFileSync(allArtifact + '.rsp', 'utf8').split(/\r?\n/u)
   .filter(line => line.endsWith('.core')).map(line => path.basename(line, '.core')));
 for (const family of ['sga', 'tea', 'veca'] as const) {
   for (const required of familyPackages[family]) {
@@ -223,4 +209,6 @@ const report = configurations.map(configuration => {
     sha256: digest(artifact),
   };
 });
+stageNodeRuntime('connectors_builtin_node', allArtifact);
+stageNodeRuntime('connectors_builtin_node_rela', relaArtifact);
 process.stdout.write(`${JSON.stringify(report)}\n`);
