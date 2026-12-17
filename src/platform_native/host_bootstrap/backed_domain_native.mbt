@@ -11,6 +11,11 @@ priv trait NativeDomainOperations {
   fn enter(Self, PhysicalExtentDomain) -> Int32
   fn leave(Self, PhysicalExtentDomain) -> Int32
   fn close(Self, PhysicalRegionView, PhysicalExtentDomain) -> Int32
+  fn process_returned(
+    Self,
+    @physical_handles.PhysicalProcessRegion,
+    PhysicalExtentDomain,
+  ) -> Int32
   fn inventory(Self, PhysicalExtentDomain, FixedArray[Int64], Int32) -> Int32
   fn cleanup_thread(Self, PhysicalExtentDomain) -> Int32
   fn cleanup_snapshot(Self, PhysicalExtentDomain, FixedArray[Int64], Int32) -> Int32

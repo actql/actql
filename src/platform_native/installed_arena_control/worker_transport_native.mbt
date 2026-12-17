@@ -2,7 +2,7 @@
 // Both child records belong to this original domain until checked retirement.
 priv struct InstalledArenaWorkerTransport {
   mut process : InstalledArenaProcess?
-  mut live_channel : @bootstrap.NativeBackedLiveChannel[
+  mut live_channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ]?

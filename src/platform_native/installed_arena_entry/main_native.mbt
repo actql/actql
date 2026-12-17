@@ -487,7 +487,7 @@ extern "C" fn register_original_live_channel_roots(
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
-      @bootstrap.NativeBackedLiveChannel[
+      @bootstrap_worker.NativeBackedLiveChannel[
         @control.InstalledArenaHost,
         @control.InstalledArenaDomain,
       ],
@@ -500,7 +500,7 @@ extern "C" fn register_original_live_channel_roots(
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
-      @bootstrap.NativeBackedLiveChannel[
+      @bootstrap_worker.NativeBackedLiveChannel[
         @control.InstalledArenaHost,
         @control.InstalledArenaDomain,
       ],
@@ -511,7 +511,7 @@ extern "C" fn register_original_live_channel_roots(
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
-      @bootstrap.NativeBackedLiveChannel[
+      @bootstrap_worker.NativeBackedLiveChannel[
         @control.InstalledArenaHost,
         @control.InstalledArenaDomain,
       ],
@@ -537,7 +537,7 @@ extern "C" fn register_original_live_channel_roots(
     (@control.InstalledArenaLiveChannelReply) -> @control.InstalledArenaDomain,
   ],
   original_channel : FuncRef[
-    (@control.InstalledArenaLiveChannelReply) -> @bootstrap.NativeBackedLiveChannel[
+    (@control.InstalledArenaLiveChannelReply) -> @bootstrap_worker.NativeBackedLiveChannel[
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
     ]?,
@@ -566,7 +566,7 @@ extern "C" fn register_original_live_preparation_roots(
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
-      @bootstrap.NativeBackedLiveChannel[
+      @bootstrap_worker.NativeBackedLiveChannel[
         @control.InstalledArenaHost,
         @control.InstalledArenaDomain,
       ],
@@ -577,7 +577,7 @@ extern "C" fn register_original_live_preparation_roots(
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
-      @bootstrap.NativeBackedLiveChannel[
+      @bootstrap_worker.NativeBackedLiveChannel[
         @control.InstalledArenaHost,
         @control.InstalledArenaDomain,
       ],
@@ -587,7 +587,7 @@ extern "C" fn register_original_live_preparation_roots(
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
-      @bootstrap.NativeBackedLiveChannel[
+      @bootstrap_worker.NativeBackedLiveChannel[
         @control.InstalledArenaHost,
         @control.InstalledArenaDomain,
       ],
@@ -604,7 +604,7 @@ extern "C" fn register_original_live_preparation_roots(
     (@control.InstalledArenaChannelLedgerReply) -> @control.InstalledArenaDomain,
   ],
   original_channel : FuncRef[
-    (@control.InstalledArenaChannelLedgerReply) -> @bootstrap.NativeBackedLiveChannel[
+    (@control.InstalledArenaChannelLedgerReply) -> @bootstrap_worker.NativeBackedLiveChannel[
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
     ],
@@ -788,7 +788,7 @@ extern "C" fn register_original_process_roots(
     (@control.InstalledArenaProcessReply) -> @control.InstalledArenaProcess?,
   ],
   channel : FuncRef[
-    (@control.InstalledArenaProcessReply) -> @bootstrap.NativeBackedLiveChannel[
+    (@control.InstalledArenaProcessReply) -> @bootstrap_worker.NativeBackedLiveChannel[
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
     ]?,

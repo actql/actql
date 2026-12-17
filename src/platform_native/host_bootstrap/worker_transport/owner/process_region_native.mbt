@@ -5,6 +5,7 @@ struct NativeBackedProcessRegion[T, C] {
   owner : NativeHostBootstrap[T]
   domain : NativeBackedExecutionDomain[T, C]
   child : C
+  scope : BackedWorkerDomain[T, C]
   holder : @executor.NativeScopedExecutorHolder
   loan_identity : Ref[Unit]
   mut channel : NativeBackedLiveChannel[T, C]?
@@ -34,10 +35,11 @@ pub(all) enum NativeBackedProcessRegionAcquisition[T, C] {
 }
 
 ///|
-fn[T, C] NativeHostBootstrap::capture_original_process_region(
-  self : NativeHostBootstrap[T],
+fn[T, C] capture_original_process_region(
+  host : NativeHostBootstrap[T],
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
+  scope : BackedWorkerDomain[T, C],
   holder : @executor.NativeScopedExecutorHolder,
   descriptor : Int32,
   channel : NativeBackedLiveChannel[T, C]?,
@@ -47,9 +49,10 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
   NativeBackedProcessRegionIssue,
 ] {
   let record : NativeBackedProcessRegion[T, C] = {
-    owner: self,
+    owner: host,
     domain,
     child,
+    scope,
     holder,
     loan_identity: Ref(()),
     channel,
@@ -60,14 +63,18 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
     pin_closed: false,
     retired: false,
   }
-  domain.worker_custody.retain_process(() => record.loan_identity)
+  match scope.retain_process(() => record.loan_identity) {
+    Err(issue) => return Err(Domain(issue))
+    Ok(_) => ()
+  }
   if channel is Some(original_channel) {
     original_channel.process_region = Some(record)
   }
+  guard scope.physical_backing() is Some((view, domain)) else {
+    return Ok(ProcessRegionPending(record, Domain(Bootstrap(Unavailable))))
+  }
   let physical = @worker_transport.capture_process_region_ffi(
-    domain.view.physical.unwrap(),
-    domain.physical.unwrap(),
-    descriptor,
+    view, domain, descriptor,
   )
   record.physical = Some(physical)
   let status = @worker_transport.process_region_status_ffi(physical)
@@ -82,8 +89,8 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
 /// Same original channel/frame and the same process Owner's endpoint borrow.
 /// This couples existing custody before spawn; it issues no launch, VM, Core
 /// funding or Account permission. A parent Root/Reader context is excluded.
-pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] bind_prepared_process_channel_region(
+  host : NativeHostBootstrap[T],
   original : T,
   channel : NativeBackedLiveChannel[T, C],
   holder : @executor.NativeScopedExecutorHolder,
@@ -93,7 +100,7 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(
   NativeBackedProcessRegionAcquisition[T, C],
   NativeBackedProcessRegionIssue,
 ] {
-  match self.require_live_channel_open(original, channel) {
+  match require_live_channel_open(host, original, channel) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
@@ -101,21 +108,20 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(
   guard channel.live is Some(live) && channel.ledger_frame is Some(frame) else {
     return Err(Domain(Bootstrap(Unavailable)))
   }
-  match self.original_live_child(original, live, channel) {
+  match host.original_backed_live_projection(original, live, channel) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
-  match self.original_channel_ledger(original, channel, frame) {
+  match original_channel_ledger(host, original, channel, frame) {
     Err(Domain(issue)) => return Err(Domain(issue))
     Err(Child(issue)) => return Err(OriginalChild(issue))
     Ok(_) => ()
   }
-  if !domain.transferred ||
-    domain.read_attempted ||
-    domain.read_retired ||
-    domain.read_use is None ||
-    domain.worker_custody.has_process() ||
-    channel.child_binding_attempted ||
+  match channel.scope.require_coupled_process() {
+    Err(issue) => return Err(Domain(issue))
+    Ok(_) => ()
+  }
+  if channel.child_binding_attempted ||
     channel.binding_attempted ||
     channel.admitted {
     return Err(Domain(Bootstrap(ReadersPending)))
@@ -137,9 +143,11 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(
   if status != 0 {
     return Err(Domain(Bootstrap(Physical(status))))
   }
-  self.capture_original_process_region(
+  capture_original_process_region(
+    host,
     domain,
     channel.child,
+    channel.scope,
     holder,
     descriptor,
     Some(channel),
@@ -150,18 +158,17 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(
 ///|
 // Only this exact process/channel association may observe its live domain.
 // Generic domain access remains refused while a process region is registered.
-fn[T, C] NativeHostBootstrap::require_process_channel_current(
-  self : NativeHostBootstrap[T],
+fn[T, C] require_process_channel_current(
+  host : NativeHostBootstrap[T],
   original : T,
   channel : NativeBackedLiveChannel[T, C],
   process : NativeBackedProcessRegion[T, C],
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  match
-    self.require_region_child(original, channel.domain.view.loan, channel.child) {
+  match channel.scope.require_region() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match self.original_process_region(original, process) {
+  match original_process_region(host, original, process) {
     Err(Domain(issue)) => return Err(issue)
     Err(Process(_)) => return Err(Bootstrap(ReadersPending))
     Err(OriginalChild(_)) => return Err(Bootstrap(ReadersPending))
@@ -188,22 +195,17 @@ fn[T, C] NativeHostBootstrap::require_process_channel_current(
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
   }
-  let status = domain_status_ffi(process.domain.physical.unwrap())
-  if status != 0 {
-    Err(Bootstrap(Physical(status)))
-  } else {
-    Ok(())
-  }
+  process.scope.require_backing_current()
 }
 
 ///|
 /// Use the original process Owner's child, never a caller-supplied PID.
-pub fn[T, C] NativeHostBootstrap::bind_process_channel_child(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] bind_process_channel_child(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedProcessRegion[T, C],
 ) -> Result[Unit, NativeBackedProcessRegionIssue] {
-  match self.original_process_region(original, record) {
+  match original_process_region(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -214,20 +216,20 @@ pub fn[T, C] NativeHostBootstrap::bind_process_channel_child(
     Err(issue) => return Err(Process(issue))
     Ok(value) => value
   }
-  self
-  .bind_backed_live_channel_child(original, channel, child.pid())
-  .map_err(issue => Domain(issue))
+  bind_backed_live_channel_child(host, original, channel, child.pid()).map_err(issue => {
+    Domain(issue)
+  })
 }
 
 ///|
 /// The serialized caller has ended actual in-flight use after its logical
 /// restriction. Return only this same endpoint view, not FD/stop/loan ACKs.
-pub fn[T, C] NativeHostBootstrap::return_process_channel_transport(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] return_process_channel_transport(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedProcessRegion[T, C],
 ) -> Result[Unit, NativeBackedProcessRegionIssue] {
-  match self.original_process_region(original, record) {
+  match original_process_region(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -244,8 +246,8 @@ pub fn[T, C] NativeHostBootstrap::return_process_channel_transport(
 // Same physical process/FD/pin ACK already confirmed. Keep logical reporting,
 // reservation and alias failures in the original carrier; never re-unmap or
 // re-close a completed physical phase to retry this distinct cleanup.
-fn[T, C] NativeHostBootstrap::retire_process_channel_metadata(
-  self : NativeHostBootstrap[T],
+fn[T, C] retire_process_channel_metadata(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedProcessRegion[T, C],
 ) -> Result[Unit, NativeBackedProcessRegionIssue] {
@@ -255,8 +257,8 @@ fn[T, C] NativeHostBootstrap::retire_process_channel_metadata(
     }
     if channel.ledger_frame is Some(frame) && !channel.envelope_retired {
       match
-        self.retire_backed_channel_bootstrap_after_owner_ack(
-          original, channel, frame,
+        retire_backed_channel_bootstrap_after_owner_ack(
+          host, original, channel, frame,
         ) {
         Err(Domain(issue)) => return Err(Domain(issue))
         Err(Child(issue)) => return Err(OriginalChild(issue))
@@ -264,26 +266,24 @@ fn[T, C] NativeHostBootstrap::retire_process_channel_metadata(
       }
     }
     if channel.ledger_frame is Some(frame) && !channel.retired {
-      match self.report_backed_channel_ledger(original, channel, frame) {
+      match report_backed_channel_ledger(host, original, channel, frame) {
         Err(Domain(issue)) => return Err(Domain(issue))
         Err(Child(issue)) => return Err(OriginalChild(issue))
         Ok(_) => ()
       }
     }
     if !channel.retired {
-      match self.retire_backed_live_channel_after_owner_ack(original, channel) {
+      match
+        retire_backed_live_channel_after_owner_ack(host, original, channel) {
         Err(issue) => return Err(Domain(issue))
         Ok(_) => ()
       }
     }
-    if record.domain.read_use is Some(_) {
-      // This worker entry excluded parent C read-context acquisition before
-      // capture. It returns the original Common borrow after actual stop only.
-      match
-        self.close_backed_read_context(original, record.domain, record.child) {
-        Err(issue) => return Err(Domain(issue))
-        Ok(_) => ()
-      }
+    // The worker entry excluded parent C read-context acquisition before
+    // capture. Return the original Common borrow after actual stop only.
+    match record.scope.close_child_read() {
+      Err(issue) => return Err(Domain(issue))
+      Ok(_) => ()
     }
     channel.process_region = None
     record.channel = None
@@ -293,19 +293,19 @@ fn[T, C] NativeHostBootstrap::retire_process_channel_metadata(
 }
 
 ///|
-fn[T, C] NativeHostBootstrap::original_process_region(
-  self : NativeHostBootstrap[T],
+fn[T, C] original_process_region(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedProcessRegion[T, C],
 ) -> Result[Unit, NativeBackedProcessRegionIssue] {
-  if !physical_equal(record.owner, self) ||
-    !self.owns_original_domain_child(original, record.domain, record.child) {
+  if !physical_equal(record.owner, host) ||
+    host.original_worker_domain(original, record.domain, record.child) is Err(_) {
     return Err(Domain(Bootstrap(ForeignOriginal)))
   }
   if record.retired {
     return Ok(())
   }
-  if !record.domain.worker_custody.owns_process(record.loan_identity) {
+  if !record.scope.owns_process(record.loan_identity) {
     return Err(Domain(Bootstrap(ForeignOriginal)))
   }
   Ok(())
@@ -314,12 +314,12 @@ fn[T, C] NativeHostBootstrap::original_process_region(
 ///|
 /// Borrow the same captured backing descriptor before spawn. The typed
 /// original and physical identity checks do not issue a launch or close grant.
-pub fn[T, C] NativeHostBootstrap::prepared_process_region_descriptor(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] prepared_process_region_descriptor(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedProcessRegion[T, C],
 ) -> Result[Int32, NativeBackedProcessRegionIssue] {
-  match self.original_process_region(original, record) {
+  match original_process_region(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -329,13 +329,12 @@ pub fn[T, C] NativeHostBootstrap::prepared_process_region_descriptor(
     record.stop is Some(_) {
     return Err(Domain(Bootstrap(Closing)))
   }
-  match
-    self.require_region_child(original, record.domain.view.loan, record.child) {
+  match record.scope.require_region() {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
   if record.channel is Some(channel) {
-    match self.require_process_channel_current(original, channel, record) {
+    match require_process_channel_current(host, original, channel, record) {
       Err(issue) => return Err(Domain(issue))
       Ok(_) => ()
     }
@@ -360,12 +359,12 @@ pub fn[T, C] NativeHostBootstrap::prepared_process_region_descriptor(
 ///|
 /// Only the same never-started holder can abandon preparation. Partial capture
 /// or close uncertainty stays in the registered original carrier.
-pub fn[T, C] NativeHostBootstrap::abandon_prepared_process_region(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] abandon_prepared_process_region(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedProcessRegion[T, C],
 ) -> Result[Unit, NativeBackedProcessRegionIssue] {
-  match self.original_process_region(original, record) {
+  match original_process_region(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -396,11 +395,11 @@ pub fn[T, C] NativeHostBootstrap::abandon_prepared_process_region(
     }
     record.pin_closed = true
   }
-  match self.retire_process_channel_metadata(original, record) {
+  match retire_process_channel_metadata(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match record.domain.worker_custody.return_process(record.loan_identity) {
+  match record.scope.return_process(record.loan_identity) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
@@ -412,13 +411,13 @@ pub fn[T, C] NativeHostBootstrap::abandon_prepared_process_region(
 /// The original process Owner confirms execution and IPC stop. Only then may
 /// the same provider unmap its exclusively lent region and close its own FD.
 /// This does not free each allocation, clear borrower PID or settle quota.
-pub fn[T, C] NativeHostBootstrap::retire_stopped_process_region(
-  self : NativeHostBootstrap[T],
+pub fn[T, C] retire_stopped_process_region(
+  host : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedProcessRegion[T, C],
   stop : @executor.NativeScopedExecutorStop,
 ) -> Result[Unit, NativeBackedProcessRegionIssue] {
-  match self.original_process_region(original, record) {
+  match original_process_region(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -468,17 +467,17 @@ pub fn[T, C] NativeHostBootstrap::retire_stopped_process_region(
     }
     record.pin_closed = true
   }
-  match self.retire_process_channel_metadata(original, record) {
+  match retire_process_channel_metadata(host, original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match record.domain.worker_custody.return_process(record.loan_identity) {
+  guard record.physical is Some(physical) else {
+    return Err(Domain(Bootstrap(ReadersPending)))
+  }
+  match record.scope.return_stopped_process(record.loan_identity, physical) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
   record.retired = true
-  record.domain.closed = true
-  record.domain.view.closed = true
-  record.domain.view.domain = None
   Ok(())
 }

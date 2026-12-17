@@ -10,7 +10,7 @@ pub fn InstalledArenaHost::prepare_live_channel(
   write_fd : Int32,
   nonce : Int64,
 ) -> Result[
-  @bootstrap.NativeBackedLiveChannelAcquisition[
+  @bootstrap_worker.NativeBackedLiveChannelAcquisition[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -23,7 +23,8 @@ pub fn InstalledArenaHost::prepare_live_channel(
   if record.retained_execution is Some(_) {
     return Err(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed))
   }
-  let result = record.backing.prepare_backed_live_channel(
+  let result = @bootstrap_worker.prepare_backed_live_channel(
+    record.backing,
     self,
     record.domain.unwrap(),
     record,
@@ -33,9 +34,9 @@ pub fn InstalledArenaHost::prepare_live_channel(
     nonce,
   )
   match result {
-    Ok(@bootstrap.PreparedLiveChannel(channel)) =>
+    Ok(@bootstrap_worker.PreparedLiveChannel(channel)) =>
       record.worker_transport.live_channel = Some(channel)
-    Ok(@bootstrap.PendingLiveChannel(channel, _)) =>
+    Ok(@bootstrap_worker.PendingLiveChannel(channel, _)) =>
       record.worker_transport.live_channel = Some(channel)
     Err(_) => ()
   }
@@ -52,7 +53,7 @@ pub fn InstalledArenaHost::prepare_live_channel_before_spawn(
   write_fd : Int32,
   nonce : Int64,
 ) -> Result[
-  @bootstrap.NativeBackedLiveChannelAcquisition[
+  @bootstrap_worker.NativeBackedLiveChannelAcquisition[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -65,7 +66,8 @@ pub fn InstalledArenaHost::prepare_live_channel_before_spawn(
   if record.retained_execution is Some(_) {
     return Err(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed))
   }
-  let result = record.backing.prepare_backed_live_channel_before_spawn(
+  let result = @bootstrap_worker.prepare_backed_live_channel_before_spawn(
+    record.backing,
     self,
     record.domain.unwrap(),
     record,
@@ -74,9 +76,9 @@ pub fn InstalledArenaHost::prepare_live_channel_before_spawn(
     nonce,
   )
   match result {
-    Ok(@bootstrap.PreparedLiveChannel(channel)) =>
+    Ok(@bootstrap_worker.PreparedLiveChannel(channel)) =>
       record.worker_transport.live_channel = Some(channel)
-    Ok(@bootstrap.PendingLiveChannel(channel, _)) =>
+    Ok(@bootstrap_worker.PendingLiveChannel(channel, _)) =>
       record.worker_transport.live_channel = Some(channel)
     Err(_) => ()
   }
@@ -89,7 +91,7 @@ pub fn InstalledArenaHost::prepare_live_channel_before_spawn(
 pub fn InstalledArenaHost::prepare_live_channel_original_ledger(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -101,14 +103,18 @@ pub fn InstalledArenaHost::prepare_live_channel_original_ledger(
     Err(issue) => return Err(@bootstrap.Domain(issue))
     Ok(_) => ()
   }
-  domain.backing.prepare_backed_original_channel_ledger(self, channel)
+  @bootstrap_worker.prepare_backed_original_channel_ledger(
+    domain.backing,
+    self,
+    channel,
+  )
 }
 
 ///|
 pub fn InstalledArenaHost::bind_live_channel_child(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -118,7 +124,12 @@ pub fn InstalledArenaHost::bind_live_channel_child(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  domain.backing.bind_backed_live_channel_child(self, channel, child_pid)
+  @bootstrap_worker.bind_backed_live_channel_child(
+    domain.backing,
+    self,
+    channel,
+    child_pid,
+  )
 }
 
 ///|
@@ -126,7 +137,7 @@ pub fn InstalledArenaHost::bind_live_channel_child(
 fn InstalledArenaHost::original_live_channel(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -147,7 +158,7 @@ fn InstalledArenaHost::original_live_channel(
 pub fn InstalledArenaHost::bind_live_channel_vm(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -159,8 +170,13 @@ pub fn InstalledArenaHost::bind_live_channel_vm(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  domain.backing.bind_backed_live_channel_vm(
-    self, channel, nonce, offset, bytes,
+  @bootstrap_worker.bind_backed_live_channel_vm(
+    domain.backing,
+    self,
+    channel,
+    nonce,
+    offset,
+    bytes,
   )
 }
 
@@ -168,7 +184,7 @@ pub fn InstalledArenaHost::bind_live_channel_vm(
 pub fn InstalledArenaHost::admit_live_channel(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -177,14 +193,14 @@ pub fn InstalledArenaHost::admit_live_channel(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  domain.backing.admit_backed_live_channel(self, channel)
+  @bootstrap_worker.admit_backed_live_channel(domain.backing, self, channel)
 }
 
 ///|
 pub fn InstalledArenaHost::live_channel_state(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -196,14 +212,14 @@ pub fn InstalledArenaHost::live_channel_state(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  domain.backing.backed_live_channel_state(self, channel)
+  @bootstrap_worker.backed_live_channel_state(domain.backing, self, channel)
 }
 
 ///|
 pub fn InstalledArenaHost::live_channel_limits(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -212,7 +228,7 @@ pub fn InstalledArenaHost::live_channel_limits(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  domain.backing.backed_live_channel_limits(self, channel)
+  @bootstrap_worker.backed_live_channel_limits(domain.backing, self, channel)
 }
 
 ///|
@@ -221,7 +237,7 @@ pub fn InstalledArenaHost::live_channel_limits(
 pub fn InstalledArenaHost::live_channel_capacities(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -230,14 +246,18 @@ pub fn InstalledArenaHost::live_channel_capacities(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  domain.backing.backed_live_channel_capacities(self, channel)
+  @bootstrap_worker.backed_live_channel_capacities(
+    domain.backing,
+    self,
+    channel,
+  )
 }
 
 ///|
 pub fn InstalledArenaHost::report_live_channel(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -247,14 +267,19 @@ pub fn InstalledArenaHost::report_live_channel(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  domain.backing.report_backed_live_channel(self, channel, usage)
+  @bootstrap_worker.report_backed_live_channel(
+    domain.backing,
+    self,
+    channel,
+    usage,
+  )
 }
 
 ///|
 pub fn InstalledArenaHost::stop_live_channel(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -263,7 +288,7 @@ pub fn InstalledArenaHost::stop_live_channel(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  domain.backing.stop_backed_live_channel(self, channel)
+  @bootstrap_worker.stop_backed_live_channel(domain.backing, self, channel)
 }
 
 ///|
@@ -272,7 +297,7 @@ pub fn InstalledArenaHost::stop_live_channel(
 pub fn InstalledArenaHost::retire_live_channel_after_owner_ack(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  channel : @bootstrap.NativeBackedLiveChannel[
+  channel : @bootstrap_worker.NativeBackedLiveChannel[
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
@@ -282,7 +307,11 @@ pub fn InstalledArenaHost::retire_live_channel_after_owner_ack(
     Ok(_) => ()
   }
   match
-    domain.backing.retire_backed_live_channel_after_owner_ack(self, channel) {
+    @bootstrap_worker.retire_backed_live_channel_after_owner_ack(
+      domain.backing,
+      self,
+      channel,
+    ) {
     Err(issue) => Err(issue)
     Ok(_) => {
       domain.worker_transport.live_channel = None

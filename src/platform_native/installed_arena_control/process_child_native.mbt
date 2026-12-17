@@ -10,17 +10,19 @@ pub fn InstalledArenaHost::prepare_process_child(
   executable : String,
   arguments : Array[String],
   environment : Array[(String, String)],
-) -> Result[Unit, @bootstrap.NativeBackedProcessRegionIssue] {
+) -> Result[Unit, @bootstrap_worker.NativeBackedProcessRegionIssue] {
   let descriptor = match self.process_backing_descriptor(domain, process) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
   guard process.holder is Some(holder) else {
-    return Err(@bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)))
+    return Err(
+      @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)),
+    )
   }
   holder
   .prepare_duplex_child(executable, arguments, descriptor, environment)
-  .map_err(issue => @bootstrap.Process(issue))
+  .map_err(issue => @bootstrap_worker.Process(issue))
 }
 
 ///|
@@ -32,19 +34,21 @@ pub fn InstalledArenaHost::spawn_prepared_process_child(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
   process : InstalledArenaProcess,
-) -> Result[Unit, @bootstrap.NativeBackedProcessRegionIssue] {
+) -> Result[Unit, @bootstrap_worker.NativeBackedProcessRegionIssue] {
   match self.require_process_current(domain, process) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   guard process.holder is Some(holder) && process.region is Some(region) else {
-    return Err(@bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)))
+    return Err(
+      @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)),
+    )
   }
   match holder.spawn_prepared_duplex() {
-    Err(issue) => return Err(@bootstrap.Process(issue))
+    Err(issue) => return Err(@bootstrap_worker.Process(issue))
     Ok(_) => ()
   }
-  domain.backing.bind_process_channel_child(self, region)
+  @bootstrap_worker.bind_process_channel_child(domain.backing, self, region)
 }
 
 ///|
@@ -58,19 +62,23 @@ pub fn InstalledArenaHost::request_process_child_stop(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
   process : InstalledArenaProcess,
-) -> Result[Bool, @bootstrap.NativeBackedProcessRegionIssue] {
+) -> Result[Bool, @bootstrap_worker.NativeBackedProcessRegionIssue] {
   match self.original_process(domain, process) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   if process.closed {
-    return Err(@bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.Closing)))
+    return Err(
+      @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.Closing)),
+    )
   }
   guard process.holder is Some(holder) else {
-    return Err(@bootstrap.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)))
+    return Err(
+      @bootstrap_worker.Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)),
+    )
   }
   let child = match holder.child() {
-    Err(issue) => return Err(@bootstrap.Process(issue))
+    Err(issue) => return Err(@bootstrap_worker.Process(issue))
     Ok(value) => value
   }
   Ok(child.terminate())

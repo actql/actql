@@ -342,9 +342,11 @@ test "installed process retains the original slot until typed child stop and phy
     .original_process()
     .unwrap()
   process.holder.unwrap().spawn_duplex("/usr/bin/true", []).unwrap()
-  fixture.domain.backing
-  .bind_process_channel_child(fixture.host, process.region.unwrap())
-  .unwrap()
+  @bootstrap_worker.bind_process_channel_child(
+    fixture.domain.backing,
+    fixture.host,
+    process.region.unwrap(),
+  ).unwrap()
   fixture.host.restrict_process_transport(fixture.domain, process).unwrap()
   fixture.host.return_process_transport(fixture.domain, process).unwrap()
   for index = 0; index < 200 && process.stop is None; index = index + 1 {

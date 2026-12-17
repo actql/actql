@@ -72,6 +72,23 @@ test "in-process domain retains the actual parent loan through separate child an
   assert_eq(inventory.peak_occupied_bytes, inventory.occupied_bytes)
   assert_true(host.close_backed_domain(original, domain, child) is Err(_))
   host.leave_backed_domain(original, domain, child).unwrap()
+  let worker = host.original_worker_domain(original, domain, child).unwrap()
+  host.borrow_backed_domain_read_use(original, domain, child).unwrap()
+  let read = domain.read_use.unwrap()
+  worker.require_coupled_process().unwrap()
+  // Fault injection at the owner boundary: a parent Read attempt blocks the
+  // same coupled worker before it can retain a process or replace that use.
+  domain.read_attempted = true
+  assert_true(
+    worker.require_coupled_process() is Err(Bootstrap(ReadersPending)),
+  )
+  assert_false(worker.has_process())
+  assert_true(
+    domain.read_use is Some(original) && physical_equal(original, read),
+  )
+  domain.read_attempted = false
+  worker.close_child_read().unwrap()
+  assert_true(domain.read_use is None)
   assert_true(host.try_close(original) is Err(ReadersPending))
   assert_false(host.physical_closed)
   host.close_backed_domain(original, domain, child).unwrap()

@@ -1,4 +1,12 @@
 ///|
+struct WorkerTestOriginal {
+  identity : Int32
+}
+
+///|
+extern "C" fn test_page_bytes_ffi() -> Int64 = "actql_bootstrap_page_bytes"
+
+///|
 #borrow(path)
 extern "C" fn process_fixture_open(path : Bytes, flags : Int32) -> Int32 = "open"
 
@@ -7,19 +15,24 @@ extern "C" fn process_fixture_close(descriptor : Int32) -> Int32 = "close"
 
 ///|
 struct ProcessRegionTestFixture {
-  original : BootstrapTestOriginal
-  child : BootstrapTestOriginal
-  host : NativeHostBootstrap[BootstrapTestOriginal]
-  allocation : NativeBootstrapAllocation[BootstrapTestOriginal]
-  region : NativeBackedExecutionRegion[
-    BootstrapTestOriginal,
-    BootstrapTestOriginal,
+  original : WorkerTestOriginal
+  child : WorkerTestOriginal
+  host : NativeHostBootstrap[WorkerTestOriginal]
+  allocation : @bootstrap.NativeBootstrapAllocation[WorkerTestOriginal]
+  region : @bootstrap.NativeBackedExecutionRegion[
+    WorkerTestOriginal,
+    WorkerTestOriginal,
   ]
-  loan : NativeBackedExecutionLoan[BootstrapTestOriginal, BootstrapTestOriginal]
-  domain : NativeBackedExecutionDomain[
-    BootstrapTestOriginal,
-    BootstrapTestOriginal,
+  loan : @bootstrap.NativeBackedExecutionLoan[
+    WorkerTestOriginal,
+    WorkerTestOriginal,
   ]
+  domain : NativeBackedExecutionDomain[WorkerTestOriginal, WorkerTestOriginal]
+  view : @bootstrap.NativeBackedExecutionView[
+    WorkerTestOriginal,
+    WorkerTestOriginal,
+  ]
+  scope : BackedWorkerDomain[WorkerTestOriginal, WorkerTestOriginal]
   descriptor : Int32
 }
 
@@ -39,12 +52,29 @@ fn process_fixture(label : String) -> ProcessRegionTestFixture raise {
   let path = process_fixture_root() + "/" + label + ".backing\u{0}"
   let descriptor = process_fixture_open(@utf8.encode(path), 2)
   assert_true(descriptor >= 0)
-  let supplier = test_supplier(original, 64L * page)
+  let source = "0123456789012345678901234567890123456789"
+  let recipe = Bytes::make(32, 17)
+  let supplier = @bootstrap.prepare_installed_arena_supplier(
+    original,
+    source,
+    recipe,
+    1L,
+    64L * page,
+    {
+      planning_work: 20,
+      attempts: 8,
+      holdings: 4,
+      transfer_bytes: 30L,
+      retained_bytes: 0L,
+      execution_bytes: 64L * page,
+    },
+    65536L,
+  ).unwrap()
   let host = match supplier.acquire_fd(original, descriptor).unwrap() {
     Acquired(host) => host
     Pending(_, _) => fail("fresh original FD acquisition failed")
   }
-  host.claim(original, supplier.source, supplier.recipe, 1L).unwrap()
+  host.claim(original, source, recipe, 1L).unwrap()
   let allocation = host.allocate(original, 48L * page).unwrap()
   let region = host.issue_backed_region(original, allocation).unwrap()
   let scope = host.borrow_backing(original).unwrap()
@@ -63,7 +93,14 @@ fn process_fixture(label : String) -> ProcessRegionTestFixture raise {
         payload_length: 32L * page,
       },
       @resources.ExclusiveWrite,
-      backed_test_limits(32L * page),
+      {
+        planning_work: 2,
+        attempts: 1,
+        holdings: 1,
+        transfer_bytes: 3L,
+        retained_bytes: 0L,
+        execution_bytes: 32L * page,
+      },
       0L,
       0L,
     )
@@ -84,7 +121,19 @@ fn process_fixture(label : String) -> ProcessRegionTestFixture raise {
   host.transfer_backed_domain(original, domain, child).unwrap()
   host.leave_borrow_scope(original, scope).unwrap()
   host.return_borrow(original, scope).unwrap()
-  { original, child, host, allocation, region, loan, domain, descriptor, }
+  let scope = host.original_worker_domain(original, domain, child).unwrap()
+  {
+    original,
+    child,
+    host,
+    allocation,
+    region,
+    loan,
+    domain,
+    view,
+    scope,
+    descriptor,
+  }
 }
 
 ///|
@@ -106,9 +155,7 @@ fn process_fixture_finish(value : ProcessRegionTestFixture) -> Unit raise {
   value.host
   .close_backed_domain(value.original, value.domain, value.child)
   .unwrap()
-  value.host
-  .close_backed_view(value.original, value.domain.view, value.child)
-  .unwrap()
+  value.host.close_backed_view(value.original, value.view, value.child).unwrap()
   // Unknown final usage remains conservative; physical cleanup is no zero-use
   // or never-sent report. It does not acknowledge any external business action.
   value.host
@@ -125,7 +172,7 @@ fn process_fixture_finish(value : ProcessRegionTestFixture) -> Unit raise {
   value.host.retire(value.original, value.allocation).unwrap()
   value.host.try_close(value.original).unwrap()
   assert_eq(process_fixture_close(value.descriptor), 0)
-  assert_true(value.host.closed)
+  assert_true(value.host.require_current(value.original) is Err(Closing))
   assert_eq(value.host.usage().reserved_execution_bytes, 0L)
   assert_true(value.host.usage().uncertain_transfer_bytes > 0L)
 }
@@ -135,8 +182,8 @@ fn process_fixture_finish(value : ProcessRegionTestFixture) -> Unit raise {
 /// duplicated descriptor belongs to that original finite control envelope.
 /// The same prepared holder is retained before fallible physical capture; no
 /// arbitrary PID, scalar capacity or caller Boolean can construct a stop proof.
-fn[T, C] NativeHostBootstrap::bind_prepared_process_region(
-  self : NativeHostBootstrap[T],
+fn[T, C] bind_prepared_process_region(
+  host : NativeHostBootstrap[T],
   original : T,
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
@@ -146,7 +193,7 @@ fn[T, C] NativeHostBootstrap::bind_prepared_process_region(
   NativeBackedProcessRegionAcquisition[T, C],
   NativeBackedProcessRegionIssue,
 ] {
-  match self.require_domain_current(original, domain, child) {
+  match host.require_backed_domain_current(original, domain, child) {
     Err(issue) => return Err(Domain(issue))
     Ok(_) => ()
   }
@@ -154,14 +201,15 @@ fn[T, C] NativeHostBootstrap::bind_prepared_process_region(
     Err(issue) => return Err(Process(issue))
     Ok(_) => ()
   }
-  if !domain.transferred ||
-    domain.read_use is Some(_) ||
-    domain.worker_custody.has_channel() {
-    return Err(Domain(Bootstrap(ReadersPending)))
+  let scope = match host.original_worker_domain(original, domain, child) {
+    Err(issue) => return Err(Domain(issue))
+    Ok(scope) => scope
   }
-  self.capture_original_process_region(
+  capture_original_process_region(
+    host,
     domain,
     child,
+    scope,
     holder,
     descriptor,
     None,
@@ -175,6 +223,8 @@ test "prepared process binding blocks ordinary retirement until same original ab
   // Equal-looking identities cannot retire the actual successfully mapped FD.
   let foreign_original = { identity: 71, }
   let foreign_child = { identity: 72, }
+  assert_eq(foreign_original.identity, value.original.identity)
+  assert_eq(foreign_child.identity, value.child.identity)
   let reserved = value.host.usage().reserved_execution_bytes
   assert_true(value.host.try_close(foreign_original) is Err(ForeignOriginal))
   assert_true(
@@ -182,11 +232,7 @@ test "prepared process binding blocks ordinary retirement until same original ab
     is Err(_),
   )
   assert_true(
-    value.host.close_backed_view(
-      value.original,
-      value.domain.view,
-      foreign_child,
-    )
+    value.host.close_backed_view(value.original, value.view, foreign_child)
     is Err(_),
   )
   assert_true(
@@ -198,20 +244,19 @@ test "prepared process binding blocks ordinary retirement until same original ab
     )
     is Err(_),
   )
-  assert_false(value.loan.physical_returned)
-  assert_false(value.host.closed)
+  value.scope.require_region().unwrap()
+  value.host.require_current(value.original).unwrap()
   assert_eq(value.host.usage().reserved_execution_bytes, reserved)
   let holder = process_fixture_holder("prepared")
   let record = match
-    value.host
-    .bind_prepared_process_region(
+    bind_prepared_process_region(
+      value.host,
       value.original,
       value.domain,
       value.child,
       holder,
       value.descriptor,
-    )
-    .unwrap() {
+    ).unwrap() {
     ProcessRegionReady(record) => record
     _ => fail("fresh pre-spawn capture failed")
   }
@@ -220,7 +265,8 @@ test "prepared process binding blocks ordinary retirement until same original ab
     is Err(Bootstrap(ReadersPending)),
   )
   assert_true(
-    value.host.bind_prepared_process_region(
+    bind_prepared_process_region(
+      value.host,
       value.original,
       value.domain,
       value.child,
@@ -229,9 +275,9 @@ test "prepared process binding blocks ordinary retirement until same original ab
     )
     is Err(_),
   )
-  value.host.abandon_prepared_process_region(value.original, record).unwrap()
-  value.host.abandon_prepared_process_region(value.original, record).unwrap()
-  assert_true(!value.domain.worker_custody.has_process())
+  abandon_prepared_process_region(value.host, value.original, record).unwrap()
+  abandon_prepared_process_region(value.host, value.original, record).unwrap()
+  assert_true(!value.scope.has_process())
   assert_true(record.retired)
   process_fixture_finish(value)
 }
@@ -241,21 +287,20 @@ test "known descriptor capture refusal retains same preparation for cleanup" {
   let value = process_fixture("capture-refusal")
   let holder = process_fixture_holder("capture-refusal")
   let record = match
-    value.host
-    .bind_prepared_process_region(
+    bind_prepared_process_region(
+      value.host,
       value.original,
       value.domain,
       value.child,
       holder,
       -1,
-    )
-    .unwrap() {
+    ).unwrap() {
     ProcessRegionPending(record, Domain(Bootstrap(Physical(-1)))) => record
     _ => fail("invalid descriptor must return original pending carrier")
   }
-  assert_true(value.domain.worker_custody.owns_process(record.loan_identity))
+  assert_true(value.scope.owns_process(record.loan_identity))
   assert_false(record.retired)
-  value.host.abandon_prepared_process_region(value.original, record).unwrap()
+  abandon_prepared_process_region(value.host, value.original, record).unwrap()
   process_fixture_finish(value)
 }
 

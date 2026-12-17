@@ -481,3 +481,62 @@ pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_read_working(
     contiguous_bytes,
   )
 }
+
+///|
+// Same private physical Owner's pre-bootstrap resource projection. It supplies
+// no VM/launch admission or fixed VM/Host capacities. The channel retains the
+// returned frame before any reply/current postcheck can leave Native custody.
+pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_live_ledger(
+  self : NativeHostBootstrap[T],
+  original : T,
+  record : NativeBackedLiveChild[T, C, R],
+  runtime : R,
+) -> Result[@resources.ImportedChildLedger, NativeBackedOriginalReadIssue] {
+  match self.original_live_child(original, record, runtime) {
+    Err(issue) => return Err(Domain(issue))
+    Ok(_) => ()
+  }
+  if record.purpose != Worker {
+    return Err(Domain(Bootstrap(ForeignOriginal)))
+  }
+  match self.require_domain_current(original, record.domain, record.child) {
+    Err(issue) => return Err(Domain(issue))
+    Ok(_) => ()
+  }
+  guard record.access is Some(access) else {
+    return Err(Domain(Bootstrap(Unavailable)))
+  }
+  let projection = match
+    @resources.admit_backed_execution_live_child(access, runtime) {
+    Err(issue) => return Err(Domain(Accounting(issue)))
+    Ok(projection) => {
+      record.projection = Some(projection)
+      projection
+    }
+  }
+  @resources.prepare_backed_original_child_ledger(projection, runtime).map_err(issue => {
+    Child(issue)
+  })
+}
+
+///|
+/// Read the projection of the same live child under its retained original.
+/// The installed worker separately validates its current transport.
+pub fn[T, C, R] NativeHostBootstrap::original_backed_live_projection(
+  self : NativeHostBootstrap[T],
+  original : T,
+  record : NativeBackedLiveChild[T, C, R],
+  runtime : R,
+) -> Result[
+  @resources.BackedExecutionLiveProjection[NativeHostBootstrap[T], C, R],
+  NativeBackedExecutionIssue,
+] {
+  match self.original_live_child(original, record, runtime) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  match record.projection {
+    Some(value) => Ok(value)
+    None => Err(Bootstrap(Unavailable))
+  }
+}

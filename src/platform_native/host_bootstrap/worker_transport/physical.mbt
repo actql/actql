@@ -2,7 +2,7 @@
 type PhysicalLiveChannel
 
 ///|
-type PhysicalProcessRegion
+pub using @physical_handles {type PhysicalProcessRegion}
 
 ///|
 #borrow(channel)

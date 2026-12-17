@@ -3,8 +3,9 @@ package "actql/actql/platform_native/host_bootstrap"
 
 import {
   "actql/actql/physical_resources",
-  "actql/actql/platform_native/executor_slot",
+  "actql/actql/platform_native/host_bootstrap/physical_handles",
   "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -19,6 +20,23 @@ pub fn[T] prepare_installed_arena_supplier(T, String, Bytes, Int64, Int64, @phys
 // Errors
 
 // Types and methods
+type BackedWorkerDomain[T, C]
+pub fn[T, C] BackedWorkerDomain::backed_capacity(Self[T, C], process_identity? : @ref.Ref[Unit]) -> Result[(Int64, Int64), NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::close_child_read(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::has_process(Self[T, C]) -> Bool
+pub fn[T, C] BackedWorkerDomain::owns_channel(Self[T, C], @ref.Ref[Unit]) -> Bool
+pub fn[T, C] BackedWorkerDomain::owns_process(Self[T, C], @ref.Ref[Unit]) -> Bool
+pub fn[T, C] BackedWorkerDomain::physical_backing(Self[T, C]) -> (@physical_handles.PhysicalRegionView, @physical_handles.PhysicalExtentDomain)?
+pub fn[T, C] BackedWorkerDomain::require_backing_current(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::require_coupled_process(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::require_original(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::require_region(Self[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::retain_channel(Self[T, C], () -> @ref.Ref[Unit]) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::retain_process(Self[T, C], () -> @ref.Ref[Unit]) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::return_channel(Self[T, C], @ref.Ref[Unit]) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::return_process(Self[T, C], @ref.Ref[Unit]) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C] BackedWorkerDomain::return_stopped_process(Self[T, C], @ref.Ref[Unit], @physical_handles.PhysicalProcessRegion) -> Result[Unit, NativeBackedExecutionIssue]
+
 type CommandBackingPort
 
 pub(all) enum NativeBackedDomainAcquisition[T, C] {
@@ -72,13 +90,6 @@ pub(all) enum NativeBackedInitializationIssue {
   Quiescence(@physical_resources.LedgerContinuationIssue)
 }
 
-type NativeBackedLiveChannel[T, C]
-
-pub(all) enum NativeBackedLiveChannelAcquisition[T, C] {
-  PreparedLiveChannel(NativeBackedLiveChannel[T, C])
-  PendingLiveChannel(NativeBackedLiveChannel[T, C], NativeBackedExecutionIssue)
-}
-
 type NativeBackedLiveChild[T, C, R]
 
 pub(all) enum NativeBackedLiveChildAcquisition[T, C, R] {
@@ -89,20 +100,6 @@ pub(all) enum NativeBackedLiveChildAcquisition[T, C, R] {
 pub(all) enum NativeBackedOriginalReadIssue {
   Domain(NativeBackedExecutionIssue)
   Child(@physical_resources.ImportedChildLedgerIssue)
-}
-
-type NativeBackedProcessRegion[T, C]
-
-pub(all) enum NativeBackedProcessRegionAcquisition[T, C] {
-  ProcessRegionReady(NativeBackedProcessRegion[T, C])
-  ProcessRegionPending(NativeBackedProcessRegion[T, C], NativeBackedProcessRegionIssue)
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum NativeBackedProcessRegionIssue {
-  Domain(NativeBackedExecutionIssue)
-  Process(@executor_slot.NativeExecutorSlotIssue)
-  OriginalChild(@physical_resources.ImportedChildLedgerIssue)
 }
 
 pub(all) enum NativeBackedRequestPreparationIssue {
@@ -156,24 +153,14 @@ pub(all) struct NativeExtentWork {
 }
 
 type NativeHostBootstrap[T]
-pub fn[T, C] NativeHostBootstrap::abandon_prepared_process_region(Self[T], T, NativeBackedProcessRegion[T, C]) -> Result[Unit, NativeBackedProcessRegionIssue]
 pub fn[T, C] NativeHostBootstrap::acquire_backed_domain(Self[T], T, NativeBackedExecutionView[T, C], C) -> Result[NativeBackedDomainAcquisition[T, C], NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::admit_backed_live_channel(Self[T], T, NativeBackedLiveChannel[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C, R] NativeHostBootstrap::admit_backed_live_child(Self[T], T, NativeBackedLiveChild[T, C, R], R) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T] NativeHostBootstrap::allocate(Self[T], T, Int64) -> Result[NativeBootstrapAllocation[T], NativeBootstrapIssue]
 pub fn[T] NativeHostBootstrap::allocate_in_process_domain(Self[T], T, Int64) -> Result[NativeBootstrapAllocation[T], NativeBootstrapIssue]
 pub fn[T] NativeHostBootstrap::allocation_charge(Self[T], T, Int64) -> Result[Int64, NativeBootstrapIssue]
-pub fn[T, C] NativeHostBootstrap::backed_channel_ledger_limits(Self[T], T, NativeBackedLiveChannel[T, C], @physical_resources.ImportedChildLedger) -> Result[@physical_resources.LedgerLimits, NativeBackedOriginalReadIssue]
 pub fn[T, C] NativeHostBootstrap::backed_domain_capacity(Self[T], T, NativeBackedExecutionDomain[T, C], C) -> Result[(Int64, Int64), NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::backed_live_channel_capacities(Self[T], T, NativeBackedLiveChannel[T, C]) -> Result[(Int64, Int64), NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::backed_live_channel_limits(Self[T], T, NativeBackedLiveChannel[T, C]) -> Result[@physical_resources.LedgerLimits, NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::backed_live_channel_state(Self[T], T, NativeBackedLiveChannel[T, C]) -> Result[@physical_resources.BackedExecutionLiveState, NativeBackedExecutionIssue]
 pub fn[T, C, R] NativeHostBootstrap::backed_live_child_limits(Self[T], T, NativeBackedLiveChild[T, C, R], R) -> Result[@physical_resources.LedgerLimits, NativeBackedExecutionIssue]
 pub fn[T, C, R] NativeHostBootstrap::backed_live_child_state(Self[T], T, NativeBackedLiveChild[T, C, R], R) -> Result[@physical_resources.BackedExecutionLiveState, NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_child(Self[T], T, NativeBackedLiveChannel[T, C], Int32) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_vm(Self[T], T, NativeBackedLiveChannel[T, C], Int64, Int64, Int64) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(Self[T], T, NativeBackedLiveChannel[T, C], @executor_slot.NativeScopedExecutorHolder, @executor_slot.NativeScopedDuplexBorrow, Int32) -> Result[NativeBackedProcessRegionAcquisition[T, C], NativeBackedProcessRegionIssue]
-pub fn[T, C] NativeHostBootstrap::bind_process_channel_child(Self[T], T, NativeBackedProcessRegion[T, C]) -> Result[Unit, NativeBackedProcessRegionIssue]
 pub fn[T] NativeHostBootstrap::borrow(Self[T], T, NativeBootstrapAllocation[T]) -> Result[NativeBootstrapBorrow[T], NativeBootstrapIssue]
 pub fn[T, C, I] NativeHostBootstrap::borrow_backed_request_read_frame(Self[T], T, NativeBackedLiveChild[T, C, I], I) -> Result[@physical_resources.ImportedChildLedger, NativeBackedRequestPreparationIssue]
 pub fn[T] NativeHostBootstrap::borrow_backing(Self[T], T) -> Result[NativeBootstrapBorrow[T], NativeBootstrapIssue]
@@ -210,16 +197,15 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_cleanup_scope(Self[T], T, 
 pub fn[T, C] NativeHostBootstrap::observe_backed_read_context_scope(Self[T], T, NativeBackedExecutionDomain[T, C], C) -> Result[@physical_resources.RetainedReadScope, NativeBackedExecutionIssue]
 pub fn[T, C, I] NativeHostBootstrap::observe_backed_request_read_cleanup_scope(Self[T], T, NativeBackedLiveChild[T, C, I], I) -> Result[@physical_resources.RetainedReadScope, NativeBackedRequestPreparationIssue]
 pub fn[T] NativeHostBootstrap::observe_extent_work(Self[T], T, NativeBootstrapBorrow[T]) -> Result[NativeExtentWork, NativeBootstrapIssue]
-pub fn[T, C] NativeHostBootstrap::original_backed_channel_ledger_frame(Self[T], T, NativeBackedLiveChannel[T, C]) -> Result[@physical_resources.ImportedChildLedger?, NativeBackedOriginalReadIssue]
+pub fn[T, C, R] NativeHostBootstrap::original_backed_live_projection(Self[T], T, NativeBackedLiveChild[T, C, R], R) -> Result[@physical_resources.BackedExecutionLiveProjection[Self[T], C, R], NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::original_backed_read_scope_matches(Self[T], T, NativeBackedExecutionDomain[T, C], C, Bool) -> Bool
+pub fn[T, C] NativeHostBootstrap::original_worker_domain(Self[T], T, NativeBackedExecutionDomain[T, C], C) -> Result[BackedWorkerDomain[T, C], NativeBackedExecutionIssue]
 pub fn[T] NativeHostBootstrap::physical_control_scope_clear(Self[T]) -> Bool
 pub fn[T] NativeHostBootstrap::physical_copy_buffer_extent(Self[T], Int64) -> Int64?
 pub fn[T, C, I] NativeHostBootstrap::prepare_backed_initialization_live_child(Self[T], T, NativeBackedExecutionDomain[T, C], C, I) -> Result[NativeBackedLiveChildAcquisition[T, C, I], NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel(Self[T], T, NativeBackedExecutionDomain[T, C], C, Int32, Int32, Int32, Int64) -> Result[NativeBackedLiveChannelAcquisition[T, C], NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel_before_spawn(Self[T], T, NativeBackedExecutionDomain[T, C], C, Int32, Int32, Int64) -> Result[NativeBackedLiveChannelAcquisition[T, C], NativeBackedExecutionIssue]
 pub fn[T, C, R] NativeHostBootstrap::prepare_backed_live_child(Self[T], T, NativeBackedExecutionDomain[T, C], C, R) -> Result[NativeBackedLiveChildAcquisition[T, C, R], NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::prepare_backed_original_channel_ledger(Self[T], T, NativeBackedLiveChannel[T, C]) -> Result[@physical_resources.ImportedChildLedger, NativeBackedOriginalReadIssue]
 pub fn[T, C, I] NativeHostBootstrap::prepare_backed_original_initialization_admission(Self[T], T, NativeBackedLiveChild[T, C, I], I) -> Result[@physical_resources.BackedInitializationAdmission[I], NativeBackedOriginalReadIssue]
+pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_live_ledger(Self[T], T, NativeBackedLiveChild[T, C, R], R) -> Result[@physical_resources.ImportedChildLedger, NativeBackedOriginalReadIssue]
 pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_read_ledger(Self[T], T, NativeBackedLiveChild[T, C, R], R) -> Result[@physical_resources.ImportedChildLedger, NativeBackedOriginalReadIssue]
 pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_read_working(Self[T], T, NativeBackedLiveChild[T, C, R], R, Int64, Int64, Int64) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::prepare_backed_read_context(Self[T], T, NativeBackedExecutionDomain[T, C], C, execution_ceiling? : Int64) -> Result[Unit, NativeBackedExecutionIssue]
@@ -227,17 +213,12 @@ pub fn[T] NativeHostBootstrap::prepare_backed_read_control(Self[T], T, NativeBoo
 pub fn[T, C, R] NativeHostBootstrap::prepare_backed_read_live_child(Self[T], T, NativeBackedExecutionDomain[T, C], C, R) -> Result[NativeBackedLiveChildAcquisition[T, C, R], NativeBackedExecutionIssue]
 pub fn[T, C, I] NativeHostBootstrap::prepare_backed_request_admission(Self[T], T, NativeBackedLiveChild[T, C, I], I) -> Result[@physical_resources.BackedPreparationAdmission[I], NativeBackedRequestPreparationIssue]
 pub fn[T, C, I] NativeHostBootstrap::prepare_backed_request_live_child(Self[T], T, NativeBackedExecutionDomain[T, C], C, I) -> Result[NativeBackedLiveChildAcquisition[T, C, I], NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::prepared_process_region_descriptor(Self[T], T, NativeBackedProcessRegion[T, C]) -> Result[Int32, NativeBackedProcessRegionIssue]
 pub fn[T, C] NativeHostBootstrap::project_backed_extent(Self[T], T, NativeBackedExecutionLoan[T, C], C) -> Result[NativeBackedExtentTransport, NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::project_prepared_domain(Self[T], T, NativeBackedExecutionDomain[T, C], C) -> Result[NativePreparedDomainTransport, NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::project_prepared_domain_original(Self[T], T, NativeBackedExecutionDomain[T, C], C) -> Result[(NativePreparedDomainTransport, @physical_resources.BackedExecutionOriginalData), NativeBackedExecutionIssue]
 pub fn[T] NativeHostBootstrap::report(Self[T], T, NativeBootstrapDelegation[T], @physical_resources.LedgerUsage) -> Result[Unit, NativeBootstrapIssue]
-pub fn[T, C] NativeHostBootstrap::report_backed_channel_ledger(Self[T], T, NativeBackedLiveChannel[T, C], @physical_resources.ImportedChildLedger) -> Result[Unit, NativeBackedOriginalReadIssue]
-pub fn[T, C] NativeHostBootstrap::report_backed_live_channel(Self[T], T, NativeBackedLiveChannel[T, C], @physical_resources.LedgerUsage) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C, R] NativeHostBootstrap::report_backed_live_child(Self[T], T, NativeBackedLiveChild[T, C, R], R, @physical_resources.LedgerUsage) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::report_backed_region(Self[T], T, NativeBackedExecutionLoan[T, C], C, @physical_resources.LedgerUsage) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::require_backed_channel_bootstrap_current(Self[T], T, NativeBackedLiveChannel[T, C], @physical_resources.ImportedChildLedger) -> Result[Unit, NativeBackedOriginalReadIssue]
-pub fn[T, C] NativeHostBootstrap::require_backed_channel_ledger_current(Self[T], T, NativeBackedLiveChannel[T, C], @physical_resources.ImportedChildLedger) -> Result[Unit, NativeBackedOriginalReadIssue]
 pub fn[T, C] NativeHostBootstrap::require_backed_domain_current(Self[T], T, NativeBackedExecutionDomain[T, C], C) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::require_backed_read_cleanup_entered(Self[T], T, NativeBackedExecutionDomain[T, C], C) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::require_backed_read_context_current(Self[T], T, NativeBackedExecutionDomain[T, C], C) -> Result[Unit, NativeBackedExecutionIssue]
@@ -246,20 +227,11 @@ pub fn[T, C] NativeHostBootstrap::require_backed_read_context_retired(Self[T], T
 pub fn[T, C] NativeHostBootstrap::require_backed_read_context_unentered(Self[T], T, NativeBackedExecutionDomain[T, C], C) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T] NativeHostBootstrap::require_borrow_current(Self[T], T, NativeBootstrapBorrow[T]) -> Result[Unit, NativeBootstrapIssue]
 pub fn[T] NativeHostBootstrap::require_current(Self[T], T) -> Result[Unit, NativeBootstrapIssue]
-pub fn[T, C] NativeHostBootstrap::reserve_backed_channel_bootstrap(Self[T], T, NativeBackedLiveChannel[T, C], @physical_resources.ImportedChildLedger, Int64, Int64) -> Result[Unit, NativeBackedOriginalReadIssue]
 pub fn[T] NativeHostBootstrap::retire(Self[T], T, NativeBootstrapAllocation[T]) -> Result[Unit, NativeBootstrapIssue]
-pub fn[T, C] NativeHostBootstrap::retire_backed_channel_bootstrap_after_owner_ack(Self[T], T, NativeBackedLiveChannel[T, C], @physical_resources.ImportedChildLedger) -> Result[Unit, NativeBackedOriginalReadIssue]
-pub fn[T, C] NativeHostBootstrap::retire_backed_live_channel_after_owner_ack(Self[T], T, NativeBackedLiveChannel[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C, R] NativeHostBootstrap::retire_backed_live_child_after_owner_ack(Self[T], T, NativeBackedLiveChild[T, C, R], R) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::retire_stopped_process_region(Self[T], T, NativeBackedProcessRegion[T, C], @executor_slot.NativeScopedExecutorStop) -> Result[Unit, NativeBackedProcessRegionIssue]
 pub fn[T] NativeHostBootstrap::return_borrow(Self[T], T, NativeBootstrapBorrow[T]) -> Result[Unit, NativeBootstrapIssue]
-pub fn[T, C] NativeHostBootstrap::return_process_channel_transport(Self[T], T, NativeBackedProcessRegion[T, C]) -> Result[Unit, NativeBackedProcessRegionIssue]
 pub fn[T] NativeHostBootstrap::select_journal_shared_wal(Self[T], T) -> Result[Int64, NativeBootstrapIssue]
 pub fn[T, C] NativeHostBootstrap::settle_backed_region_after_owner_ack(Self[T], T, NativeBackedExecutionLoan[T, C], C, @physical_resources.LedgerUsage?) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::start_backed_channel_ledger(Self[T], T, NativeBackedLiveChannel[T, C], @physical_resources.ImportedChildLedger) -> Result[Unit, NativeBackedOriginalReadIssue]
-pub fn[T, C] NativeHostBootstrap::stop_backed_channel_ledger(Self[T], T, NativeBackedLiveChannel[T, C], @physical_resources.ImportedChildLedger) -> Result[Unit, NativeBackedOriginalReadIssue]
-pub fn[T, C] NativeHostBootstrap::stop_backed_live_channel(Self[T], T, NativeBackedLiveChannel[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
-pub fn[T, C] NativeHostBootstrap::stop_backed_live_channel_transport_use(Self[T], T, NativeBackedLiveChannel[T, C]) -> Result[Unit, NativeBackedOriginalReadIssue]
 pub fn[T, C, R] NativeHostBootstrap::stop_backed_live_child(Self[T], T, NativeBackedLiveChild[T, C, R], R) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::transfer_backed_domain(Self[T], T, NativeBackedExecutionDomain[T, C], C) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T] NativeHostBootstrap::try_close(Self[T], T) -> Result[Unit, NativeBootstrapIssue]
