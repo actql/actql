@@ -275,6 +275,7 @@ test "Native named capacity is original finite issuance without eviction" {
 }
 
 ///|
+#cfg(target="native")
 test "Native name deletion and authenticator substitution refuse original custody" {
   for tamper in [false, true] {
     let (database, journal, authority, reference) = named_test_setup(
@@ -343,6 +344,7 @@ test "Native name deletion and authenticator substitution refuse original custod
 }
 
 ///|
+#cfg(target="native")
 test "Native named lost commit reply retains unknown and same-name lookup after reopen" {
   for reply_lost in [false, true] {
     let label = "named-commit-" + reply_lost.to_string()
@@ -502,6 +504,7 @@ test "Native named current deny and foreign physical authority leave original ro
 }
 
 ///|
+#cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_named_test_scan_refusal(
   database : @sqlite.LegacyDatabase,
@@ -509,33 +512,39 @@ extern "C" fn legacy_named_test_scan_refusal(
 ) -> Unit = "actql_native_client_test_submission_name_scan_refusal"
 
 ///|
+#cfg(target="native")
 fn named_test_scan_refusal(database : @sqlite.Database, refuse : Bool) -> Unit {
   legacy_named_test_scan_refusal(database.legacy_fixture_database(), refuse)
 }
 
 ///|
+#cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_named_test_drop_trigger(
   database : @sqlite.LegacyDatabase,
 ) -> Bool = "actql_native_client_test_submission_name_drop_trigger"
 
 ///|
+#cfg(target="native")
 fn named_test_drop_trigger(database : @sqlite.Database) -> Bool {
   legacy_named_test_drop_trigger(database.legacy_fixture_database())
 }
 
 ///|
+#cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_named_test_replace_trigger(
   database : @sqlite.LegacyDatabase,
 ) -> Bool = "actql_native_client_test_submission_name_replace_trigger"
 
 ///|
+#cfg(target="native")
 fn named_test_replace_trigger(database : @sqlite.Database) -> Bool {
   legacy_named_test_replace_trigger(database.legacy_fixture_database())
 }
 
 ///|
+#cfg(target="native")
 test "Native ordinary named lookup has no name-wide scan while startup retains the full audit" {
   let (database, journal, authority, reference) = named_test_setup(
     "named-exact-no-scan",
@@ -583,6 +592,7 @@ test "Native ordinary named lookup has no name-wide scan while startup retains t
 }
 
 ///|
+#cfg(target="native")
 test "Native named trigger or closed-control corruption refuses without repair" {
   for kind in 0..<4 {
     let (database, journal, authority, reference) = named_test_setup(

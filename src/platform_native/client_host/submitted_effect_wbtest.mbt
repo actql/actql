@@ -225,6 +225,7 @@ test "Native ordinary and Effect acceptance do not fall back between checked own
 }
 
 ///|
+#cfg(target="native")
 test "Native Effect acceptance distinguishes precommit failure and lost committed reply across reopen" {
   for reply_lost in [false, true] {
     let name = "client-submitted-effect-commit-" + reply_lost.to_string()
@@ -337,6 +338,7 @@ test "Native missing intent and finite capacity cannot issue an Effect Run" {
 }
 
 ///|
+#cfg(target="native")
 test "Native accepted Effect with lost original Run custody refuses selected lookup and integrity inspection" {
   let (database, journal, authority, reference) = submitted_test_setup(
     "client-submitted-effect-lost-custody",

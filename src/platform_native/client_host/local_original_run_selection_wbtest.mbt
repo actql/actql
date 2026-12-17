@@ -417,6 +417,7 @@ test "original Run ID selects its target without auditing malformed unrelated hi
 }
 
 ///|
+#cfg(target="native")
 test "adopted Host explicitly indexes pre-index arbitrary Run IDs without changing originals" {
   let host = policy_host_fixture("original-id-migration")
   let crypto = epoch_test_crypto()

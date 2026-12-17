@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 #borrow(database, namespace_bytes, key)
 extern "C" fn legacy_submitted_test_remove_record(
   database : @sqlite.LegacyDatabase,
@@ -9,6 +10,7 @@ extern "C" fn legacy_submitted_test_remove_record(
 ) -> Bool = "actql_native_sqlite_test_remove_journal_record"
 
 ///|
+#cfg(target="native")
 fn submitted_test_remove_record(
   database : @sqlite.Database,
   namespace_bytes : Bytes,
@@ -57,6 +59,7 @@ fn submitted_test_setup(
 }
 
 ///|
+#cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_submitted_test_fail_commit_after(
   database : @sqlite.LegacyDatabase,
@@ -65,6 +68,7 @@ extern "C" fn legacy_submitted_test_fail_commit_after(
 ) -> Unit = "actql_native_sqlite_test_fail_commit_after"
 
 ///|
+#cfg(target="native")
 fn submitted_test_fail_commit_after(
   database : @sqlite.Database,
   skip : Int32,
@@ -78,6 +82,7 @@ fn submitted_test_fail_commit_after(
 }
 
 ///|
+#cfg(target="native")
 test "Native original Submission commit and reply-loss remain distinct across reopen" {
   for reply_lost in [false, true] {
     let name = "client-submission-commit-" + reply_lost.to_string()
@@ -281,6 +286,7 @@ test "Native original Submission rejects changed intent scope token and foreign 
 }
 
 ///|
+#cfg(target="native")
 test "Native original Submission has explicit finite custody and never repairs missing records" {
   let (database, journal, authority, reference) = submitted_test_setup(
     "client-submission-capacity",

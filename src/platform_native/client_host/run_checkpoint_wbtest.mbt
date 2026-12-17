@@ -448,6 +448,7 @@ test "Native Checkpoint authority lost after physical verification leaves no app
 }
 
 ///|
+#cfg(target="native")
 test "Native Checkpoint closure and resume intent survive commit reply loss together" {
   for reply_lost in [false, true] {
     let name = "client-checkpoint-commit-loss-" + reply_lost.to_string()
@@ -658,6 +659,7 @@ test "Checkpoint constructor refusal rolls back original waiting and foreign acc
 }
 
 ///|
+#cfg(target="native")
 test "Checkpoint original operation lost COMMIT remains Unknown and fences further resolution" {
   let database = epoch_test_database("checkpoint-routed-lost-commit")
   let (journal, request, waiting) = checkpoint_test_waiting(database, [])

@@ -2,6 +2,7 @@
 /// External Native writer/readers use the original saved identity and contract
 /// originals. Reader phases never prepare/compile/admit or settle another Run.
 /// This is physical journal acceptance, not public CLI or Provider acceptance.
+#cfg(target="native")
 test "Native terminal receipt handoff re-admits original saved custody without execution" {
   let phase = @env.get_env_var("ACTQL_TEST_NATIVE_EFFECT_RESPONSE_PHASE")
   let reply_lost = phase == Some("write-reply-lost")

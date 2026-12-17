@@ -266,6 +266,7 @@ test "Signing append missing old reservation stays custody loss without repair" 
 }
 
 ///|
+#cfg(target="native")
 test "Signing append lost commit ACK retains Unknown and never reissues" {
   let (host, issuer, original) = signing_append_fixture(
     "sign-append-unknown-ack",

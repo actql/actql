@@ -121,6 +121,7 @@ test "Native Local Source work refuses foreign caller scope Source and closed Ho
 }
 
 ///|
+#cfg(target="native")
 test "Native Local Source work rechecks original adoption custody after an earlier allow" {
   let host = local_source_authority_fixture(
     "local-source-lost-custody", true, true,

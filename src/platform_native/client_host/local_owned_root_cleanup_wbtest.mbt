@@ -1,10 +1,12 @@
 ///|
+#cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_local_owned_roots_checked_close_count(
   database : @sqlite.LegacyDatabase,
 ) -> Int32 = "actql_native_sqlite_test_checked_close_count"
 
 ///|
+#cfg(target="native")
 fn local_owned_roots_checked_close_count(database : @sqlite.Database) -> Int32 {
   legacy_local_owned_roots_checked_close_count(
     database.legacy_fixture_database(),
@@ -12,6 +14,7 @@ fn local_owned_roots_checked_close_count(database : @sqlite.Database) -> Int32 {
 }
 
 ///|
+#cfg(target="native")
 #borrow(root)
 extern "C" fn local_owned_roots_fail_census_close(
   root : @filesystem.Root,
@@ -19,6 +22,7 @@ extern "C" fn local_owned_roots_fail_census_close(
 ) -> Unit = "actql_native_filesystem_test_fail_census_close"
 
 ///|
+#cfg(target="native")
 test "installed owned Root descriptor cleanup extends the existing Host close without new work" {
   let host = local_journal_test_connection("local-owned-root-close")
   host.close().unwrap()
@@ -77,6 +81,7 @@ test "installed owned Root cleanup closes equal path distinct originals without 
 }
 
 ///|
+#cfg(target="native")
 test "installed owned Root cleanup retains every Root until original DB cleanup succeeds" {
   let host = local_journal_test_connection("local-owned-root-db-pending")
   local_test_fail_close(host.database, 1)
@@ -94,6 +99,7 @@ test "installed owned Root cleanup retains every Root until original DB cleanup 
 }
 
 ///|
+#cfg(target="native")
 test "installed owned Root cleanup preserves the same sticky Unknown and does not close later Roots" {
   let host = local_journal_test_connection("local-owned-root-unknown")
   let source = host.session.source_root

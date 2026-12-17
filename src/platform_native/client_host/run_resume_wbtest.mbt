@@ -624,6 +624,7 @@ test "Native resume admission cannot overwrite an intervening cancellation revis
 }
 
 ///|
+#cfg(target="native")
 test "Native original resume claim distinguishes precommit failure and lost commit reply" {
   for reply_lost in [false, true] {
     let name = "client-resume-commit-loss-" + reply_lost.to_string()
@@ -977,6 +978,7 @@ test "Resume original construction refusal rollback current and foreign access n
 }
 
 ///|
+#cfg(target="native")
 test "Resume original lost COMMIT returns Unknown without a dispatch handle or replacement claim" {
   let database = epoch_test_database("resume-original-unknown")
   let (journal, request, approved) = resume_test_approved(database)

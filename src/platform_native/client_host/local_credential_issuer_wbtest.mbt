@@ -198,6 +198,7 @@ test "Native issuer binding refuses foreign selection principal connection inten
 }
 
 ///|
+#cfg(target="native")
 test "Native issuer binding refuses identical file replacement and lost adoption without repair" {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let parent = @filesystem.open_private_root(root).unwrap()

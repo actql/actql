@@ -288,6 +288,7 @@ test "legacy migration index refusal rolls back all new metadata" {
 }
 
 ///|
+#cfg(target="native")
 test "legacy migration commit loss retains Unknown without publishing a format fact" {
   let (database, journal, authority, _) = journal_append_legacy_fixture(
     "append-migration-unknown",

@@ -181,6 +181,7 @@ test "Native Local atomic adoption refuses preexisting custody before generating
 }
 
 ///|
+#cfg(target="native")
 test "Native Local commit response loss preserves all original custody in one transaction" {
   for reply_lost in [false, true] {
     let name = "local-final-commit-" + reply_lost.to_string()
@@ -244,6 +245,7 @@ test "Native Local commit response loss preserves all original custody in one tr
 }
 
 ///|
+#cfg(target="native")
 test "Native Local retained journal never recreates a lost final adoption" {
   let connected = local_journal_test_connection("local-final-lost")
   let original_epoch = connected.database
@@ -311,6 +313,7 @@ test "Native Local configuration loss after journal adoption never restores remo
 }
 
 ///|
+#cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_local_test_fail_close(
   database : @sqlite.LegacyDatabase,
@@ -318,11 +321,13 @@ extern "C" fn legacy_local_test_fail_close(
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|
+#cfg(target="native")
 fn local_test_fail_close(database : @sqlite.Database, failures : Int32) -> Unit {
   legacy_local_test_fail_close(database.legacy_fixture_database(), failures)
 }
 
 ///|
+#cfg(target="native")
 test "Native Local close failure fences access and retains the same lock until cleanup succeeds" {
   let connected = local_journal_test_connection("local-final-close")
   local_test_fail_close(connected.database, 1)

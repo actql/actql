@@ -188,6 +188,7 @@ fn reviewer_snapshot_closed_record_fixture(
 }
 
 ///|
+#cfg(target="native")
 test "closed Reviewer snapshot does not consume the next actual COMMIT failure" {
   let (host, request, artifact) = reviewer_snapshot_closed_record_fixture(
     "reviewer-snapshot-closed-original",
@@ -213,6 +214,7 @@ test "closed Reviewer snapshot does not consume the next actual COMMIT failure" 
 }
 
 ///|
+#cfg(target="native")
 test "invalidated closed Reviewer record still requires the original transaction ACK" {
   let (host, request, artifact) = reviewer_snapshot_closed_record_fixture(
     "reviewer-snapshot-invalidated-original",

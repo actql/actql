@@ -387,6 +387,7 @@ test "candidate exact bytes missing rows and tighter original limits cannot be r
 }
 
 ///|
+#cfg(target="native")
 test "lost candidate COMMIT return preserves full original wire without another proof or signing" {
   let name = "candidate-commit-return"
   let (key, original, signing_use, physical, signature, proof, wire) = initial_candidate_fixture(

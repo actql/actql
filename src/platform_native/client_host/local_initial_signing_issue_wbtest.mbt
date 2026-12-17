@@ -437,6 +437,7 @@ test "initial issue closure refuses autocommit and preserves old configured pack
 }
 
 ///|
+#cfg(target="native")
 test "initial issue lost COMMIT ACK fences original grant and claim without another clock or issue" {
   let (key, request, scope) = initial_issue_storage_fixture(
     "initial-issue-lost-ack",

@@ -505,6 +505,7 @@ test "Native original receipt refuses missing response unknown projection and ch
 }
 
 ///|
+#cfg(target="native")
 test "Native original terminal refuses lost or tampered receipt custody without repair" {
   for loss in [true, false] {
     let name = "client-row-receipt-custody-" + loss.to_string()
@@ -584,6 +585,7 @@ test "Native original terminal refuses lost or tampered receipt custody without 
 }
 
 ///|
+#cfg(target="native")
 test "Native original terminal and receipt commit together after lost reply" {
   for reply_lost in [false, true] {
     let name = "client-row-receipt-commit-" + reply_lost.to_string()

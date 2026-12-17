@@ -1,4 +1,5 @@
 ///|
+#cfg(target="native")
 #borrow(path)
 extern "C" fn worker_resource_fixture_open(
   path : Bytes,
@@ -6,12 +7,15 @@ extern "C" fn worker_resource_fixture_open(
 ) -> Int32 = "open"
 
 ///|
+#cfg(target="native")
 extern "C" fn worker_resource_fixture_close(fd : Int32) -> Int32 = "close"
 
 ///|
+#cfg(target="native")
 extern "C" fn worker_resource_fixture_page() -> Int64 = "actql_bootstrap_page_bytes"
 
 ///|
+#cfg(target="native")
 fn worker_resource_fixture(
   label : String,
 ) -> (
@@ -78,6 +82,7 @@ fn worker_resource_fixture(
 }
 
 ///|
+#cfg(target="native")
 fn worker_resource_fixture_retire(
   arena : @arena.InstalledArenaHost,
   scope : @arena.InstalledArenaBackingBorrow,
@@ -93,6 +98,7 @@ fn worker_resource_fixture_retire(
 }
 
 ///|
+#cfg(target="native")
 test "worker resource original persists actual same provider extent and cold DATA under the original child key" {
   let label = "worker-resource-store"
   let (host, attempt, arena, selection, scope, domain, fd) = worker_resource_fixture(
@@ -129,6 +135,7 @@ test "worker resource original persists actual same provider extent and cold DAT
 }
 
 ///|
+#cfg(target="native")
 test "worker resource original lost commit reply looks up the same actual row and never writes again" {
   let label = "worker-resource-lost"
   let (host, attempt, arena, selection, scope, domain, fd) = worker_resource_fixture(
@@ -158,6 +165,7 @@ test "worker resource original lost commit reply looks up the same actual row an
 }
 
 ///|
+#cfg(target="native")
 test "worker resource original uncommitted write stays unresolved under the same key and preserves actual child custody" {
   let label = "worker-resource-unknown"
   let (host, attempt, arena, selection, scope, domain, fd) = worker_resource_fixture(
@@ -188,6 +196,7 @@ test "worker resource original uncommitted write stays unresolved under the same
 }
 
 ///|
+#cfg(target="native")
 test "worker resource original rejects foreign equal DATA child and inconsistent backing record without replacing original custody" {
   let (host, attempt, arena, selection, scope, domain, fd) = worker_resource_fixture(
     "worker-resource-foreign",
@@ -238,6 +247,7 @@ test "worker resource original rejects foreign equal DATA child and inconsistent
 }
 
 ///|
+#cfg(target="native")
 test "worker resource original current Account refusal cannot record DATA or dispose the existing physical child" {
   let (host, attempt, arena, _, scope, domain, fd) = worker_resource_fixture(
     "worker-resource-current",

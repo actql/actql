@@ -127,6 +127,7 @@ test "worker provisioning first identity reopens unresolved without a new key or
 }
 
 ///|
+#cfg(target="native")
 test "worker provisioning lost first commit reply keeps original key and lookup only" {
   let name = "worker-original-lost-reply"
   let host = worker_provisioning_test_host(name, true)
@@ -156,6 +157,7 @@ test "worker provisioning lost first commit reply keeps original key and lookup 
 }
 
 ///|
+#cfg(target="native")
 test "worker provisioning uncommitted first write keeps durable intent unresolved and cannot reissue" {
   let name = "worker-original-no-commit"
   let host = worker_provisioning_test_host(name, true)

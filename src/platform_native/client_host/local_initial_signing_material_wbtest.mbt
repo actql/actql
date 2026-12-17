@@ -171,6 +171,7 @@ test "initial Signing crypto failure preserves its original issue and no second 
 }
 
 ///|
+#cfg(target="native")
 #borrow(root)
 extern "C" fn initial_signing_fail_root_sync(
   root : @filesystem.Root,
@@ -178,6 +179,7 @@ extern "C" fn initial_signing_fail_root_sync(
 ) -> Unit = "actql_native_filesystem_test_fail_root_sync"
 
 ///|
+#cfg(target="native")
 test "initial Signing seal failure retains partial key and primary failure after cleanup" {
   let (_, _, session, crypto) = initial_signing_fixture(
     "initial-signing-sync-failure",

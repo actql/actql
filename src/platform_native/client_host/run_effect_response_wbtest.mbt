@@ -165,6 +165,7 @@ test "Native saved response does not settle unknown or bypass cancellation and c
 }
 
 ///|
+#cfg(target="native")
 test "Native response commit loss retains original dispatch and is resolved without resend" {
   for reply_lost in [false, true] {
     let name = "client-effect-response-commit-" + reply_lost.to_string()
@@ -295,6 +296,7 @@ test "Native response refuses changed values foreign handles and bounded storage
 }
 
 ///|
+#cfg(target="native")
 test "Native original response witness rejects missing pairs and tampered raw custody" {
   for loss in ["meta", "bytes", "both", "tamper"] {
     let name = "client-effect-response-loss-" + loss

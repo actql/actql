@@ -1,6 +1,7 @@
 ///|
 // Journal-owner diagnostic only. These use the existing real SQLite COMMIT
 // fault port, not substituted operations or physical Work/StoreReturn ACKs.
+#cfg(target="native")
 fn journal_first_start_commit_failure(reply_lost : Bool) -> Unit raise {
   let name = if reply_lost {
     "journal-first-start-lost-reply"
@@ -89,16 +90,19 @@ fn journal_first_start_commit_failure(reply_lost : Bool) -> Unit raise {
 }
 
 ///|
+#cfg(target="native")
 test "Journal first-start pre-COMMIT failure retains Unknown and refuses replay" {
   journal_first_start_commit_failure(false)
 }
 
 ///|
+#cfg(target="native")
 test "Journal first-start lost COMMIT reply retains the durable claim without a token" {
   journal_first_start_commit_failure(true)
 }
 
 ///|
+#cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_journal_test_refuse_rollback(
   database : @sqlite.LegacyDatabase,
@@ -106,6 +110,7 @@ extern "C" fn legacy_journal_test_refuse_rollback(
 ) -> Unit = "actql_native_sqlite_test_fail_rollback"
 
 ///|
+#cfg(target="native")
 fn journal_test_refuse_rollback(
   database : @sqlite.Database,
   count : Int32,
@@ -114,6 +119,7 @@ fn journal_test_refuse_rollback(
 }
 
 ///|
+#cfg(target="native")
 #borrow(database)
 extern "C" fn legacy_journal_test_refuse_transaction_state(
   database : @sqlite.LegacyDatabase,
@@ -121,6 +127,7 @@ extern "C" fn legacy_journal_test_refuse_transaction_state(
 ) -> Unit = "actql_native_sqlite_test_fail_transaction_state"
 
 ///|
+#cfg(target="native")
 fn journal_test_refuse_transaction_state(
   database : @sqlite.Database,
   count : Int32,
@@ -132,6 +139,7 @@ fn journal_test_refuse_transaction_state(
 }
 
 ///|
+#cfg(target="native")
 test "Journal retains its body refusal and the actual rollback refusal on the same connection" {
   let name = "journal-original-body-and-rollback-issues"
   let database = epoch_test_database(name)
@@ -163,6 +171,7 @@ test "Journal retains its body refusal and the actual rollback refusal on the sa
 }
 
 ///|
+#cfg(target="native")
 test "Journal withholds acknowledgement after confirmed COMMIT with unavailable state" {
   let name = "journal-original-confirmed-with-unavailable-state"
   let database = epoch_test_database(name)

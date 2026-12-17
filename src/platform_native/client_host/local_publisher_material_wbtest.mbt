@@ -51,6 +51,7 @@ test "Publisher predicate material preserves each scope and Account current fenc
 }
 
 ///|
+#cfg(target="native")
 test "Publisher shared material refuses original custody lost in final Account callback" {
   let (host, request, definition, store) = local_publisher_fixture(
     "publisher-material-lost", true,

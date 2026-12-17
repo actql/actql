@@ -207,6 +207,7 @@ test "Native installation append replay and reopen retain one exact original and
 }
 
 ///|
+#cfg(target="native")
 test "Native installation restore never bootstraps a missing original or reservation" {
   for
     damage in [

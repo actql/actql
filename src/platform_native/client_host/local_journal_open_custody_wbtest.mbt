@@ -154,6 +154,7 @@ test "custodied missing original database is never repaired or issued a replacem
 }
 
 ///|
+#cfg(target="native")
 fn journal_open_lost_adoption(
   name : String,
 ) -> NativeLocalAdoptionSession raise {
@@ -182,6 +183,7 @@ fn journal_open_lost_adoption(
 }
 
 ///|
+#cfg(target="native")
 test "custodied database close failure keeps the same primary database Roots and lock through Session aliases" {
   let session = journal_open_lost_adoption("journal-custody-db-close")
   let failed = journal_open_refusal(
@@ -225,6 +227,7 @@ test "custodied database close failure keeps the same primary database Roots and
 }
 
 ///|
+#cfg(target="native")
 test "custodied repeated journal open returns the same refusal without reopening or rebinding originals" {
   let session = journal_open_lost_adoption("journal-custody-repeat")
   let failed = journal_open_refusal(
@@ -267,9 +270,11 @@ test "custodied repeated journal open returns the same refusal without reopening
 ///|
 // Deliberately unconfirmed fixture originals remain retained through process
 // exit. Test-owned lock retirement below is not the Reader/Root cleanup ACK.
+#cfg(target="native")
 let journal_open_pending_originals : Array[NativeLocalJournalOpenFailure] = []
 
 ///|
+#cfg(target="native")
 test "custodied original Reader Unknown prevents database open and keeps the actual exclusive lock" {
   let session = journal_open_original("journal-custody-reader")
   let reader = session.source_root
@@ -311,6 +316,7 @@ test "custodied original Reader Unknown prevents database open and keeps the act
 }
 
 ///|
+#cfg(target="native")
 test "custodied Root Unknown never falls through to release the journal acquisition lock" {
   let session = journal_open_original("journal-custody-root")
   let failed = journal_open_refusal(

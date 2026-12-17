@@ -118,6 +118,7 @@ test "Native preparation target read requires both current Run and checked targe
 }
 
 ///|
+#cfg(target="native")
 test "Native preparation current read refuses foreign scope caller target and lost adoption" {
   let host = policy_host_fixture(
     "preparation-current-read",
@@ -169,6 +170,7 @@ test "Native preparation current read refuses foreign scope caller target and lo
 }
 
 ///|
+#cfg(target="native")
 test "Native preparation selection refuses discovery identical replacement and missing custody" {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let parent = @filesystem.open_private_root(root).unwrap()

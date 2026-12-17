@@ -66,6 +66,7 @@ test "Native preparation first-start witness is operational and cannot be remint
 }
 
 ///|
+#cfg(target="native")
 test "Native preparation first-start denies token on final authority loss or unknown commit" {
   for unknown in [false, true] {
     let (database, journal, request, allowed, definition) = accepted_effect_work_fixture(

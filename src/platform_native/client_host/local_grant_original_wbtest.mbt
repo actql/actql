@@ -243,6 +243,7 @@ test "Native original grant lookup returns the exact custody without changing ad
 }
 
 ///|
+#cfg(target="native")
 test "Native grant lookup refuses missing original or capacity custody and never repairs it" {
   for
     mode in [

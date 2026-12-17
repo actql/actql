@@ -269,6 +269,7 @@ test "Local signing original authenticates exact role scope config and Host with
 }
 
 ///|
+#cfg(target="native")
 test "Local signing missing row reservation or counter stays unavailable and is never backfilled" {
   for damage in ["row", "reservation", "counter"] {
     let (host, file) = signing_original_host(

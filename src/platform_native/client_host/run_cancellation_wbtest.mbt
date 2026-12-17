@@ -165,6 +165,7 @@ test "Native reopens exact old uncancelled and accepted Run originals without re
 }
 
 ///|
+#cfg(target="native")
 test "Native old requested Run refuses a missing or changed original witness" {
   for missing in [true, false] {
     let name = if missing {
@@ -548,6 +549,7 @@ test "Native cancellation observes revision race and late authority without an o
 }
 
 ///|
+#cfg(target="native")
 test "Native cancellation commit loss is looked up without deriving a retry from absence" {
   for reply_lost in [false, true] {
     let name = "client-cancel-commit-" + reply_lost.to_string()
@@ -630,6 +632,7 @@ test "Native cancellation commit loss is looked up without deriving a retry from
 }
 
 ///|
+#cfg(target="native")
 test "Native original cancellation refuses missing altered or lost witness custody" {
   for
     loss in [
@@ -741,6 +744,7 @@ test "Native cancellation head cannot be removed by an ordinary Run CAS" {
 }
 
 ///|
+#cfg(target="native")
 test "Native cancellation audit detects an accepted head after receipt and witness loss" {
   let (database, journal, request) = cancellation_test_run(
     "client-cancel-orphan-head",
@@ -843,6 +847,7 @@ test "Native cancellation finite issuance refuses another operation without cons
 }
 
 ///|
+#cfg(target="native")
 test "Native publication fence permits only original readback and blocks nested cancellation" {
   let (database, journal, request) = cancellation_test_run(
     "client-publication-fence",
@@ -972,6 +977,7 @@ test "Native publication fence permits only original readback and blocks nested 
 }
 
 ///|
+#cfg(target="native")
 test "Native original cancellation refuses a structurally valid immutable outcome substitution" {
   let (database, journal, request) = cancellation_test_run(
     "client-cancel-valid-substitution",

@@ -273,6 +273,7 @@ test "Native Local publisher refuses foreign caller missing selection and foreig
 }
 
 ///|
+#cfg(target="native")
 test "Native Local publisher keeps lost configuration custody unavailable instead of repairing" {
   let (host, request, definition, store) = local_publisher_fixture(
     "publisher-lost-custody", true,

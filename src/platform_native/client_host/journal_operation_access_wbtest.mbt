@@ -223,6 +223,7 @@ test "Model journal cumulative reservation keeps entries settlements and rollbac
 }
 
 ///|
+#cfg(target="native")
 test "Model journal cumulative reservation keeps lost commit acknowledgement Unknown" {
   let host = policy_host_fixture("model-cumulative-commit-unknown")
   let calls : Array[String] = []
@@ -387,6 +388,7 @@ test "Epoch issue routes the original monotonic transaction and rejects a foreig
 }
 
 ///|
+#cfg(target="native")
 test "Epoch routed commit loss preserves Unknown and fences without replacement issue" {
   let database = epoch_test_database("journal-routed-issue-unknown")
   let crypto = epoch_test_crypto()
@@ -629,6 +631,7 @@ test "Submission usage CAS refusal rolls back issuance before original intent in
 }
 
 ///|
+#cfg(target="native")
 test "Submission original routing retains real commit loss and never creates a replacement admission" {
   for reply_lost in [false, true] {
     let (database, journal, authority, reference) = submitted_test_setup(

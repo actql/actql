@@ -238,6 +238,7 @@ test "installed Result authority cannot be used for a foreign original or withou
 }
 
 ///|
+#cfg(target="native")
 test "read snapshot preserves commit and rollback uncertainty plus original body issue" {
   for lost_commit in [true, false] {
     let database = epoch_test_database(

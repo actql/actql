@@ -366,6 +366,7 @@ test "Native preparing Submission is not an empty original Checkpoint observatio
 }
 
 ///|
+#cfg(target="native")
 test "Native Checkpoint metadata refuses another original request and missing Run custody" {
   let (host, reference, request, _) = local_checkpoint_lookup_fixture(
     "local-checkpoint-foreign",
@@ -529,6 +530,7 @@ test "closed Checkpoint metadata keeps one epoch clock ACK without another metad
 }
 
 ///|
+#cfg(target="native")
 test "invalidated Checkpoint metadata retains actual COMMIT failure and original transaction fence" {
   let (host, reference, request, _) = local_checkpoint_lookup_fixture(
     "checkpoint-metadata-closed-invalidated",

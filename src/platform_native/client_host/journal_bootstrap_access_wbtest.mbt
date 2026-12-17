@@ -5,15 +5,15 @@ fn journal_test_bootstrap_access(
   database : @sqlite.Database,
   calls : Array[String],
   fail_adoption~ : Bool = false,
-  lose_commit_reply~ : Bool = false,
+  before_commit~ : (() -> Unit)? = None,
 ) -> NativeClientJournalBootstrapAccess {
   let reads = journal_test_read_access(database, calls)
-  let reads = if lose_commit_reply {
+  let reads = if before_commit is Some(inject) {
     {
       ..reads,
       transaction: operation => {
         if operation is JournalCommit {
-          client_test_fail_commit_reply(database, 1)
+          inject()
         }
         (reads.transaction)(operation)
       },
@@ -215,6 +215,7 @@ test "bootstrap foreign database refuses before original callbacks" {
 }
 
 ///|
+#cfg(target="native")
 test "bootstrap consumed COMMIT without reply remains fenced and never reissues" {
   let crypto = epoch_test_crypto()
   let session = local_journal_test_session("bootstrap-commit-unknown", crypto)
@@ -223,7 +224,7 @@ test "bootstrap consumed COMMIT without reply remains fenced and never reissues"
   let access = journal_test_bootstrap_access(
     database,
     calls,
-    lose_commit_reply=true,
+    before_commit=Some(() => client_test_fail_commit_reply(database, 1)),
   )
   guard initialize_native_local_client_custody(
       database,

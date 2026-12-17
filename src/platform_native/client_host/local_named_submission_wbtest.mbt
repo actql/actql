@@ -231,6 +231,7 @@ test "Native named Host preserves conflict priority and never reclaims an occupi
 }
 
 ///|
+#cfg(target="native")
 test "Native named Host COMMIT ambiguity keeps Unknown and reconciles without another submission" {
   for reply_lost in [false, true] {
     let label = "named-host-unknown-" + reply_lost.to_string()
