@@ -61,15 +61,15 @@ export function ordinaryPinnedSqliteArguments(repository: string, args: readonly
 }
 
 export function ordinaryNativeSqlitePreparation(repository: string, scratch: string, args: readonly string[],
-  env: NodeJS.ProcessEnv) {
-  const stub = join(repository, pinnedSqliteStub);
+  env: NodeJS.ProcessEnv, workspace = repository) {
+  const stub = join(workspace, pinnedSqliteStub);
   if (!existsSync(stub)) return;
-  const options = {cwd: repository, env, encoding: 'utf8' as const};
+  const options = {cwd: workspace, env, encoding: 'utf8' as const};
   const plan = execFileSync('moon', ['test', '--target', 'native', ...args, '--dry-run'],
     {...options, timeout: 60000, maxBuffer: 16 * 1024 ** 2});
   const compilesStub = plan.split('\n').some(line => line.includes(pinnedSqliteStub) &&
     parseCommands(line).commands.some(({argv}) => argv.includes('-c') &&
-      argv.some(value => resolve(repository, value) === stub)));
+      argv.some(value => resolve(workspace, value) === stub)));
   if (!compilesStub) return;
   assert(env.MOON_CC === undefined, 'The ordinary SQLite link requires the original Native Core C compiler profile');
   const compiler = execFileSync('/bin/sh', ['-c', 'command -v cc'], {...options, timeout: 5000}).trim();

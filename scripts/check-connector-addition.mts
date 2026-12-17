@@ -2,7 +2,7 @@
 // extensibility from names or a successful test against an already-built core.
 import assert from 'node:assert/strict';
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync, symlinkSync} from 'node:fs';
-import {dirname, join} from 'node:path';
+import {dirname, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
@@ -15,6 +15,9 @@ import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {checkNodeAssembly} from './connector-node-bundles.mjs';
 import {stageNodeRuntime} from './stage-node-runtime.mjs';
+import {stagePreparedMoonDependencies} from './fixtures/prepared-moon-dependencies.mjs';
+import {nativeCoreCCompiler} from './native-core-c-compiler.mjs';
+import {ordinaryNativeSqlitePreparation} from './native-core-pinned-sqlite.mjs';
 import {assertClientWireDependency} from
   './connector-addition-wire-dependency.mjs';
 import {
@@ -30,7 +33,7 @@ const git = (args: readonly string[]) => {
 };
 const sourceHead = git(['rev-parse', 'HEAD']);
 const sourcePaths = ['src', 'adapters', 'scripts', 'packages/client-wire', 'packages/sdk',
-  'moon.mod', ...connectorAdditionNativeSourcePaths];
+  'packages/sqlite-binding', 'moon.mod', ...connectorAdditionNativeSourcePaths];
 if (git(['status', '--porcelain', '--', ...sourcePaths])) {
   throw new Error('Commit product sources and assembly checks before the connector-addition check');
 }
@@ -59,6 +62,10 @@ const omitted = new Set(['connectors_builtin', 'connectors_builtin_node',
   'query_integration', 'connector_conformance',
   'workers_conformance', 'node_host_conformance', 'connectors_workers_async', 'connectors_workers_async_bridge']);
 cpSync(join(root, 'moon.mod'), join(isolated, 'moon.mod'));
+const dependencies = stagePreparedMoonDependencies(root, isolated, join(isolated, '.mooncakes'));
+const binding = dependencies.find(({namespace}) => namespace === 'actql/sqlite_binding');
+assert(binding);
+writeFileSync(join(isolated, 'moon.work'), `members = ${JSON.stringify(['.', relative(isolated, binding.root)])}\n`);
 cpSync(join(root, 'scripts/templates'), join(isolated, 'scripts/templates'), {recursive:true});
 // The native link driver's archiver companion, resolved next to it.
 for (const tool of ['native-cxx-link-driver.sh', 'native-sqlite-link-driver.sh', 'ar']) {
@@ -140,7 +147,7 @@ function inventory(directory: string, prefix = ''): Map<string, string> {
   }
   return result;
 }
-function run(label: string, args: readonly string[], executable = 'moon') {
+function run(label: string, args: readonly string[], executable = 'moon', env = process.env) {
   const testKind = args[0] === 'test' ? 'moon' : args.includes('--test') ? 'node' : null;
   if (testKind === 'node') args = nodeTestArguments(args);
   // Reuse Core CI's pinned Linux Native compiler soft-stack prerequisite.
@@ -153,7 +160,7 @@ function run(label: string, args: readonly string[], executable = 'moon') {
     ...(compilerProcess ? {compilerProcess} : {})}));
   const result = spawnSync(compilerProcess ? compilerProcess[0] : executable,
     compilerProcess ? compilerProcess.slice(1) : args, {
-    cwd: isolated, env: process.env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+    cwd: isolated, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
   });
   writeFileSync(join(isolated, label + '.log'), (result.stdout ?? '') + (result.stderr ?? ''));
   if (result.error || result.status !== 0) {
@@ -187,6 +194,7 @@ const snapshot = () => new Map<string, string>([...inventory(join(isolated, 'src
   ...inventory(join(isolated, 'packages/sdk'), 'packages/sdk/'),
   ...inventory(join(isolated, 'packages/python-local-runtime'), 'packages/python-local-runtime/'),
   ...inventory(join(isolated, 'scripts/templates'), 'scripts/templates/'),
+  ...dependencies.flatMap(({root}) => [...inventory(root, relative(isolated, root) + '/')]),
   ...['scripts/native-cxx-link-driver.sh', 'scripts/native-sqlite-link-driver.sh',
     'scripts/ar', ...nodeFixturePaths].map(path =>
     [path, hash(readFileSync(join(isolated, path)))] as const),
@@ -194,7 +202,7 @@ const snapshot = () => new Map<string, string>([...inventory(join(isolated, 'src
 const before = snapshot();
 writeFileSync(join(isolated,'common-before.json'),JSON.stringify(
   Object.fromEntries([...before].filter(([path]) => !allowed(path))),null,2)+'\n');
-run('baseline-check', ['check', '--target', 'all', '--deny-warn']);
+run('baseline-check', ['check', '--target', 'all', '--deny-warn', '--frozen']);
 
 for (const path of ['src/connectors/reference_compute', 'src/query_integration', 'src/connector_conformance', 'src/connectors/duckdb/conformance', 'adapters/reference-compute-node']) {
   cpSync(join(root, path), join(isolated, path), {recursive: true});
@@ -209,11 +217,17 @@ const after = snapshot();
 const changed = [...new Set([...before.keys(), ...after.keys()])].filter(path => before.get(path) !== after.get(path)).sort();
 for (const path of changed) if (!allowed(path)) throw new Error(`Common implementation changed: ${path}`);
 if (!changed.some(path => path.startsWith('src/connectors/reference_compute/'))) throw new Error('No independent connector added');
-run('extended-check', ['check', '--target', 'all', '--deny-warn']);
+run('extended-check', ['check', '--target', 'all', '--deny-warn', '--frozen']);
 const tests: Partial<Record<'js' | 'wasm' | 'native' | 'node', string[]>> = {};
+const testArgs = ['--frozen', 'src/query_integration/standard_subset_wbtest.mbt'];
 for (const target of ['js', 'wasm', 'native'] as const) {
-  const {totals} = run('third-' + target, ['test', '--target', target,
-    'src/query_integration/standard_subset_wbtest.mbt']);
+  let env = process.env;
+  if (target === 'native') {
+    const pinnedSqlite = ordinaryNativeSqlitePreparation(root, isolated, testArgs, env, isolated);
+    if (pinnedSqlite) env = {...env, ...nativeCoreCCompiler(isolated, isolated, env, false),
+      ACTQL_TEST_NATIVE_CORE_PINNED_SQLITE: pinnedSqlite};
+  }
+  const {totals} = run('third-' + target, ['test', '--target', target, ...testArgs], 'moon', env);
   tests[target] = totals;
   // The selected file includes both the reference/both-implementation case
   // and the Local-only retention refusal. Require both original cases.
