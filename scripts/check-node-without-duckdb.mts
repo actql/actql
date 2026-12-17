@@ -1,17 +1,21 @@
 import {execFileSync} from 'node:child_process';
-import {cpSync, mkdirSync} from 'node:fs';
-import {join, basename, dirname} from 'node:path';
+import {cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs';
+import {join, basename, dirname, relative, resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {buildNodeDirectoryNative} from './build-node-directory-native.mjs';
+import {linkedMoonJsSource} from './build-sdk-package.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
+import {adaptSharedHostRuntime} from '../adapters/workers/moon-runtime.mjs';
 
 const root = fileURLToPath(new URL('../',import.meta.url));
 const packages = ['node_host_conformance', 'connectors_builtin_node', 'platform_node/sqlite_scope'];
+const bridge = 'client_values_host_abi';
 execFileSync(process.execPath,['scripts/node-host-fixtures.mjs'],{cwd:root,stdio:'inherit'});
-for (const pkg of packages) {
-  execFileSync('moon',['build','--target','js','--release',`src/${pkg}`],{cwd:root,stdio:'inherit'});
-}
+const output = execFileSync('moon', ['build', '--target', 'js', '--release', '--frozen',
+  '-j', '2', '--output-json', ...[...packages, bridge].map(pkg => `src/${pkg}`)], {
+  cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
+});
 const scratch = await createOwnedScratch({parent: tmpdir(),
   prefix: 'actql-node-no-duckdb-', label: 'Node dependency isolation'});
 const isolated = scratch.path;
@@ -30,11 +34,21 @@ for (const path of [
     filter: path => basename(path) !== 'node_modules'});
 }
 for (const pkg of packages) {
-  const directory = `_build/js/release/build/${pkg}`;
-  const artifact = `${basename(pkg)}.js`;
-  mkdirSync(join(isolated,directory),{recursive:true});
-  cpSync(join(root,directory,artifact),join(isolated,directory,artifact));
+  const source = resolve(root, linkedMoonJsSource(output, pkg));
+  const build = join(isolated, '_build/js/release/build');
+  const canonical = join(build, 'actql/actql', pkg, basename(source));
+  const flat = join(build, pkg, basename(source));
+  mkdirSync(dirname(canonical), {recursive: true});
+  mkdirSync(dirname(flat), {recursive: true});
+  cpSync(source, canonical);
+  symlinkSync(relative(dirname(flat), canonical), flat);
 }
+// The compiler-linked Node modules resolve their CJS suppliers from the backend directory.
+symlinkSync('../../adapters', join(isolated, '_build/js/adapters'), 'dir');
+const workerBridge = join(isolated, '_build/workers/modules/bridge.mjs');
+mkdirSync(dirname(workerBridge), {recursive: true});
+writeFileSync(workerBridge, adaptSharedHostRuntime(
+  readFileSync(resolve(root, linkedMoonJsSource(output, bridge)), 'utf8')));
 execFileSync(process.execPath,['--input-type=module','-e',`
   import {createRequire} from 'node:module';
   import assert from 'node:assert/strict';

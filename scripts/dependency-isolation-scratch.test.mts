@@ -46,6 +46,15 @@ export function copyProductionCore(root, isolated) {
 }`);
   writeFileSync(join(checkout, 'packages/client-wire/index.mjs'), 'export const originalWire = true;');
   if (script === scripts[0]) {
+    copyFileSync(new URL('build-sdk-package.mjs', import.meta.url), join(checkout, 'scripts/build-sdk-package.mjs'));
+    mkdirSync(join(checkout, 'adapters/workers'), {recursive: true});
+    writeFileSync(join(checkout, 'adapters/workers/moon-runtime.mjs'), `
+export function adaptSharedHostRuntime(source) {
+  if (source !== '// linked client_values_host_abi') throw new Error('wrong linked Workers input');
+  return 'export const bridge = true;';
+}`);
+    mkdirSync(join(checkout, 'adapters/host-node'), {recursive: true});
+    writeFileSync(join(checkout, 'adapters/host-node/ordinary-node-resource-runtime.cjs'), 'module.exports = true;');
     for (const [path, resource] of [
       ['src/connectors/notion/user-list-request.json', 'users'],
       ['src/connectors/slack/conversations-list.json', 'conversations'],
@@ -57,8 +66,20 @@ export function copyProductionCore(root, isolated) {
   writeFileSync(join(checkout, 'scripts/node-host-subset-fixture.mjs'), `
 import assert from 'node:assert/strict';
 import {originalWire} from '../packages/client-wire/index.mjs';
-if (!originalWire) throw new Error('missing original Client wire closure');
 import {readFileSync, writeFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {bridge} from '../_build/workers/modules/bridge.mjs';
+if (!originalWire) throw new Error('missing original Client wire closure');
+const requireFromLinked = createRequire(new URL(
+  '../_build/js/release/build/actql/actql/connectors_builtin_node/connectors_builtin_node.js', import.meta.url));
+assert.equal(requireFromLinked('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs'), true);
+assert.equal(bridge, true);
+for (const pkg of ['node_host_conformance', 'connectors_builtin_node', 'platform_node/sqlite_scope']) {
+  const path = pkg + '/' + pkg.split('/').at(-1) + '.js';
+  const flat = '_build/js/release/build/' + path;
+  assert.equal(readFileSync(flat, 'utf8'), '// linked ' + pkg);
+  assert.equal(readFileSync('_build/js/release/build/actql/actql/' + path, 'utf8'), readFileSync(flat, 'utf8'));
+}
 if (readFileSync('_build/native/directory-original.json', 'utf8') !== 'native Files build evidence') {
   throw new Error('missing isolated native Files build');
 }
@@ -78,12 +99,16 @@ test('isolated child', () => {
   const moon = join(bin, 'moon');
   writeFileSync(moon, `#!${process.execPath}
 const {mkdirSync, writeFileSync} = require('node:fs');
-const {join, basename, relative} = require('node:path');
+const {join, basename, resolve} = require('node:path');
 if (process.argv[2] === 'build') {
-  const pkg = relative('src', process.argv.at(-1));
-  const directory = join('_build/js/release/build', pkg);
-  mkdirSync(directory, {recursive: true});
-  writeFileSync(join(directory, basename(pkg) + '.js'), '// compiled fixture');
+  for (const target of process.argv.slice(3).filter(arg => arg.startsWith('src/'))) {
+    const pkg = target.slice(4);
+    const directory = resolve('_build/js/release/build/actql/actql', pkg);
+    mkdirSync(directory, {recursive: true});
+    const path = join(directory, basename(pkg) + '.js');
+    writeFileSync(path, '// linked ' + pkg);
+    console.log(JSON.stringify({$message_type: 'artifact', package: 'actql/actql/' + pkg, target_backend: 'js', path}));
+  }
 } else {
   ${mode === 'failed' ? "console.error('original isolation child failure'); process.exit(7);" : ''}
 }
