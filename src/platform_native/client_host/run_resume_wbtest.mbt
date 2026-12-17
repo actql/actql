@@ -88,6 +88,7 @@ fn resume_test_approved(
 }
 
 ///|
+#cfg(target="native")
 test "Native pre-claim approval fences a competing exact-revision claim" {
   let database = epoch_test_database("client-resume-first-claim")
   let (journal, request, approved) = resume_test_approved(database)
@@ -162,6 +163,7 @@ test "Native pre-claim approval fences a competing exact-revision claim" {
 }
 
 ///|
+#cfg(target="native")
 test "Native original resume lease survives reopen and fences an expired generation" {
   let database = epoch_test_database("client-resume-reopen")
   let (journal, request, approved) = resume_test_approved(database)
@@ -282,6 +284,7 @@ test "Native original resume lease survives reopen and fences an expired generat
 }
 
 ///|
+#cfg(target="native")
 test "Native File settlement fences the old connection after another claimant takes the same Run" {
   let name = "client-resume-settlement-competition"
   let first_db = epoch_test_database(name)
@@ -346,6 +349,7 @@ test "Native File settlement fences the old connection after another claimant ta
 }
 
 ///|
+#cfg(target="native")
 test "Native resume requires original approval and current installed authority" {
   let database = epoch_test_database("client-resume-authority")
   let (journal, request, _) = checkpoint_test_waiting(database, [])
@@ -425,6 +429,7 @@ test "Native resume requires original approval and current installed authority" 
 }
 
 ///|
+#cfg(target="native")
 test "Native resume uses common claimant clock lease and binding validation" {
   let database = epoch_test_database("client-resume-invalid-material")
   let (journal, request, approved) = resume_test_approved(database)
@@ -471,6 +476,7 @@ test "Native resume uses common claimant clock lease and binding validation" {
 }
 
 ///|
+#cfg(target="native")
 test "Native changed binding retains a sticky settlement-only generation" {
   let database = epoch_test_database("client-resume-settlement")
   let (journal, request, _) = resume_test_approved(database)
@@ -525,6 +531,7 @@ test "Native changed binding retains a sticky settlement-only generation" {
 }
 
 ///|
+#cfg(target="native")
 test "Native cancellation fences sending without erasing resume observation responsibility" {
   let database = epoch_test_database("client-resume-cancel-fence")
   let (journal, request, _) = resume_test_approved(database)
@@ -594,6 +601,7 @@ test "Native cancellation fences sending without erasing resume observation resp
 }
 
 ///|
+#cfg(target="native")
 test "Native resume admission cannot overwrite an intervening cancellation revision" {
   let database = epoch_test_database("client-resume-revision-race")
   let (journal, request, approved) = resume_test_approved(database)
@@ -707,6 +715,7 @@ test "Native original resume claim distinguishes precommit failure and lost comm
 }
 
 ///|
+#cfg(target="native")
 test "Native resume custody rejects missing inconsistent or noncanonical retained claims" {
   let database = epoch_test_database("client-resume-corrupt")
   let (_, _, approved) = resume_test_approved(database)
@@ -776,6 +785,7 @@ test "Native resume custody rejects missing inconsistent or noncanonical retaine
 }
 
 ///|
+#cfg(target="native")
 test "Native Checkpoint row restores a completed intent only with its paired successful Run state" {
   let database = epoch_test_database("client-resume-completed-pair")
   let (_, _, approved) = resume_test_approved(database)
@@ -836,6 +846,7 @@ test "Native Checkpoint row restores a completed intent only with its paired suc
 }
 
 ///|
+#cfg(target="native")
 test "Resume original operations preserve claim fence and construction on the same SQLite" {
   let database = epoch_test_database("resume-original-operations")
   let (journal, request, approved) = resume_test_approved(database)
@@ -905,6 +916,7 @@ test "Resume original operations preserve claim fence and construction on the sa
 }
 
 ///|
+#cfg(target="native")
 test "Resume original construction refusal rollback current and foreign access never claim" {
   let database = epoch_test_database("resume-original-refusal")
   let foreign = epoch_test_database("resume-original-foreign")

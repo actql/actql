@@ -156,6 +156,7 @@ fn checkpoint_test_resolve(
 }
 
 ///|
+#cfg(target="native")
 test "Native expired signed answer commits retirement before returning Expired" {
   let name = "client-checkpoint-expiry-commit"
   let database = epoch_test_database(name)
@@ -247,6 +248,7 @@ test "Native expired signed answer commits retirement before returning Expired" 
 }
 
 ///|
+#cfg(target="native")
 test "Native original Checkpoint approval is durable and never repeats physical start" {
   let database = epoch_test_database("client-checkpoint-approval")
   let (journal, request, waiting) = checkpoint_test_waiting(database, [])
@@ -300,6 +302,7 @@ test "Native original Checkpoint approval is durable and never repeats physical 
 }
 
 ///|
+#cfg(target="native")
 test "Native Checkpoint rejection preserves unresolved Effect responsibility" {
   for unknown in [false, true] {
     let database = epoch_test_database(
@@ -346,6 +349,7 @@ test "Native Checkpoint rejection preserves unresolved Effect responsibility" {
 }
 
 ///|
+#cfg(target="native")
 test "Native Checkpoint current deadline and revision fence historical approval" {
   let database = epoch_test_database("client-checkpoint-fences")
   let (journal, request, waiting) = checkpoint_test_waiting(database, [])
@@ -387,6 +391,7 @@ test "Native Checkpoint current deadline and revision fence historical approval"
 }
 
 ///|
+#cfg(target="native")
 test "Native Checkpoint signature admission cannot overwrite a concurrent revision" {
   let database = epoch_test_database("client-checkpoint-revision-race")
   let (journal, request, waiting) = checkpoint_test_waiting(database, [])
@@ -421,6 +426,7 @@ test "Native Checkpoint signature admission cannot overwrite a concurrent revisi
 }
 
 ///|
+#cfg(target="native")
 test "Native Checkpoint authority lost after physical verification leaves no approval" {
   let database = epoch_test_database("client-checkpoint-authority-race")
   let (journal, request, waiting) = checkpoint_test_waiting(database, [])
@@ -506,6 +512,7 @@ test "Native Checkpoint closure and resume intent survive commit reply loss toge
 }
 
 ///|
+#cfg(target="native")
 fn checkpoint_test_resolve_with_operations(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
@@ -546,6 +553,7 @@ fn checkpoint_test_resolve_with_operations(
 }
 
 ///|
+#cfg(target="native")
 test "Checkpoint original operation access admits construction before the same durable CAS" {
   let database = epoch_test_database("checkpoint-routed-approval")
   let (journal, request, waiting) = checkpoint_test_waiting(database, [])
@@ -592,6 +600,7 @@ test "Checkpoint original operation access admits construction before the same d
 }
 
 ///|
+#cfg(target="native")
 test "Checkpoint constructor refusal rolls back original waiting and foreign access is rejected" {
   let database = epoch_test_database("checkpoint-routed-refusal")
   let foreign = epoch_test_database("checkpoint-routed-foreign")

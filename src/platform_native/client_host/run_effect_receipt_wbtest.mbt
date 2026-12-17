@@ -179,6 +179,7 @@ test "export original Native receipt Checkpoint signing references" {
 }
 
 ///|
+#cfg(target="native")
 fn receipt_test_dispatch(
   name : String,
   file~ : Bool = false,
@@ -308,6 +309,7 @@ fn receipt_test_dispatch(
 }
 
 ///|
+#cfg(target="native")
 fn receipt_test_settle(
   journal : NativeClientRunJournal,
   dispatch : NativeClientEffectDispatchClaim,
@@ -353,6 +355,7 @@ fn receipt_test_settle(
 }
 
 ///|
+#cfg(target="native")
 test "Native original receipt persists common terminal and exact replay across reopen" {
   let name = "client-row-receipt-reopen"
   let (database, journal, dispatch, preview, locator, key, basis) = receipt_test_dispatch(
@@ -441,6 +444,7 @@ test "Native original receipt persists common terminal and exact replay across r
 }
 
 ///|
+#cfg(target="native")
 test "Native original receipt refuses missing response unknown projection and changed binding" {
   let (database, journal, dispatch, preview, locator, key, basis) = receipt_test_dispatch(
     "client-row-receipt-refuse",
@@ -637,6 +641,7 @@ test "Native original terminal and receipt commit together after lost reply" {
 }
 
 ///|
+#cfg(target="native")
 test "Native original receipt refuses another Run with the same semantic Preview and dispatch key" {
   let (database, journal, dispatch, preview, locator, key, basis) = receipt_test_dispatch(
     "client-row-receipt-foreign-run",
@@ -675,6 +680,7 @@ test "Native original receipt refuses another Run with the same semantic Preview
 }
 
 ///|
+#cfg(target="native")
 test "Native original receipt lookup refuses foreign Run even before terminal evidence exists" {
   let (database, journal, dispatch, preview, locator, key, basis) = receipt_test_dispatch(
     "client-row-receipt-foreign-lookup",
