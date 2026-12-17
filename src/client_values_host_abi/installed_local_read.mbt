@@ -57,24 +57,25 @@ pub fn client_installed_local_attach(
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   let original = lease.original
   guard lease.connection.is_open() &&
-    original.journal is Some(journal) && original.submission is None else {
+    original.journal is Some(journal) &&
+    original.submission is None else {
     return Err(Adoption(Closed))
   }
   let parsed = @json.parse(wire) catch {
     _ => return Err(Adoption(InvalidInput))
   }
-  guard installed_local_run_ref(parsed) is Some(ref) else {
+  guard installed_local_run_ref(parsed) is Some(run_ref) else {
     return Err(Adoption(InvalidInput))
   }
   journal
   .with_original_read(_ => {
-    installed_local_adopted_run(journal, ref).map(result => {
+    installed_local_adopted_run(journal, run_ref).map(result => {
       let (_, _, _, revision) = result
       let admission : Json = {
         "ref": {
-          "namespaceId": ref.namespace_id,
-          "authorityScopeCid": ref.scope,
-          "runDefinitionCid": ref.definition_cid,
+          "namespaceId": run_ref.namespace_id,
+          "authorityScopeCid": run_ref.scope,
+          "runDefinitionCid": run_ref.definition_cid,
         },
         "durability": "durable",
         "revision": revision.to_double(),
@@ -124,7 +125,7 @@ fn InstalledLocalRuntime::prepare_saved_read(
   input : Json,
   now : Double,
 ) -> Result[InstalledLocalSavedReadSelection, InstalledLocalRuntimeIssue] {
-  guard installed_local_run_ref(input) is Some(ref) &&
+  guard installed_local_run_ref(input) is Some(run_ref) &&
     input is Object(fields) &&
     fields.get("resultName") is Some(String(name)) &&
     fields.get("attemptId") is Some(String(attempt)) &&
@@ -133,7 +134,7 @@ fn InstalledLocalRuntime::prepare_saved_read(
   }
   journal
   .with_original_read(_ => {
-    installed_local_adopted_run(journal, ref).bind(selected => {
+    installed_local_adopted_run(journal, run_ref).bind(selected => {
       let (policy, installation, original, _) = selected
       let (principal, _) = policy.subjects()
       read.publication_store
@@ -145,7 +146,7 @@ fn InstalledLocalRuntime::prepare_saved_read(
           policy,
           original,
           None,
-          ref.namespace_id,
+          run_ref.namespace_id,
           name,
           now,
           (r, e) => journal.fund_saved_result_read_metadata(r, e),
@@ -159,7 +160,7 @@ fn InstalledLocalRuntime::prepare_saved_read(
             original,
             binding,
             store,
-            namespace_id: ref.namespace_id,
+            namespace_id: run_ref.namespace_id,
             request: {
               principal_id: principal,
               purpose: parameters.purpose,

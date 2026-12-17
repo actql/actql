@@ -238,8 +238,12 @@ async fn local_execute_original_publish_resident_source(
     Err(TerminalObservation(Journal(@local_host.AuthorizationDenied))) if publisher.current() &&
       selection.current(selection.host, settings, selection.environment) =>
       stop("LocalRunStateUnavailable")
-    Err(Preparation(_) | ValuesWork(_) | TerminalMissing | TerminalObservation(_)) =>
-      stop("LocalRunStateNeedsReconciliation")
+    Err(
+      Preparation(_)
+      | ValuesWork(_)
+      | TerminalMissing
+      | TerminalObservation(_),
+    ) => stop("LocalRunStateNeedsReconciliation")
   }
 }
 

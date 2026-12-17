@@ -22,11 +22,11 @@ pub fn client_installed_local_run_plan(
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidRunPlanRequest")
   }
-  guard installed_local_run_ref(parsed) is Some(ref) &&
+  guard installed_local_run_ref(parsed) is Some(run_ref) &&
     installed_local_observation_limits(parsed) is Some(limits) else {
     return Err("InvalidRunPlanRequest")
   }
-  installed_local_with_saved_run(lease, ref, (journal, authority, selected) => {
+  installed_local_with_saved_run(lease, run_ref, (journal, authority, selected) => {
     journal
     .lookup_submitted_run_plan_for_original_in_original_read(
       authority, selected, limits,

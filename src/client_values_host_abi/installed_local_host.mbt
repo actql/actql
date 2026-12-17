@@ -257,7 +257,9 @@ pub fn client_open_installed_local_sdk(
   let journal_bytes = @installed_arena.installed_local_journal_capacity()
   let host_bytes = read_bytes + journal_bytes + read_bytes
   let (host_limits, journal_limits) = @installed_arena.installed_local_host_journal_limits(
-    host_bytes, journal_bytes, request_preparation=Some(limits),
+    host_bytes,
+    journal_bytes,
+    request_preparation=Some(limits),
   )
   let profile : @installed_arena.InstalledArenaPinnedLocalReadProfile = {
     host_bytes,
@@ -299,7 +301,8 @@ pub fn client_installed_local_connect(
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   let original = lease.original
   guard lease.connection.is_open() &&
-    original.journal is Some(journal) && original.runtime is Some(runtime) else {
+    original.journal is Some(journal) &&
+    original.runtime is Some(runtime) else {
     return Err(Adoption(Closed))
   }
   let connected = journal.with_original_read(_ => {

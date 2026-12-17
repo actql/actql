@@ -70,7 +70,10 @@ pub fn client_admit_installed_local_options(
     match key {
       "mode" | "owner" => ()
       "profile" => {
-        guard installed_local_option_text(installed_local_option_own(options, key)) == "mock" else {
+        guard installed_local_option_text(
+            installed_local_option_own(options, key),
+          ) ==
+          "mock" else {
           return Err(unsupported_installed_local_option(key))
         }
         profile = AdoptedMockInstallation

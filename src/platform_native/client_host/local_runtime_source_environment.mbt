@@ -231,17 +231,3 @@ fn local_runtime_source_installations_environment_compatible(
   @canonical.stringify_value(left, 65536, 8192, 64) ==
   @canonical.stringify_value(right, 65536, 8192, 64)
 }
-
-///|
-fn local_runtime_source_environment_compatible(
-  original : @canonical.CanonicalValue,
-  installed : @canonical.CanonicalValue,
-  reference : String,
-  contract : String,
-) -> Bool raise @encode.EncodeFailure {
-  local_runtime_source_installations_environment_compatible(
-    original,
-    installed,
-    [(reference, contract)],
-  )
-}

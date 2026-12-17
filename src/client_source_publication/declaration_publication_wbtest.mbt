@@ -13,7 +13,8 @@ async test "a declaration publication checks the same original after the connect
       sent_original.val = physical_equal(binding, original) &&
         owner.require_current(() => (), observed => {
           physical_equal(observed, binding)
-        }) is Ok(_)
+        })
+        is Ok(_)
       Ok(42)
     },
     binding => {
@@ -44,13 +45,15 @@ async test "a changed profile keeps the original until cleanup and cannot become
   let refused = owner.execute(
     () => Ok(("configured", "original")),
     _ => {
-      original_only.val = owner.require_current(() => (), _ => false) is
-        Err(ForeignBinding) && owner.require_current(() => (), _ => true) is Ok(_)
+      original_only.val = owner.require_current(() => (), _ => false)
+        is Err(ForeignBinding) &&
+        owner.require_current(() => (), _ => true) is Ok(_)
       Ok(())
     },
     _ => {
-      closed_after_change.val = owner.observe_profile("changed") is
-        Err(ChangedProfile) && owner.observe_profile("configured") is Err(Closed)
+      closed_after_change.val = owner.observe_profile("changed")
+        is Err(ChangedProfile) &&
+        owner.observe_profile("configured") is Err(Closed)
       Err("changed")
     },
     () => "closed",

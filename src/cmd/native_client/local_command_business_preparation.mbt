@@ -216,9 +216,11 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
                 supplied,
               ) {
               Ok(Some(original)) => (Some(original), false)
-              Ok(None) => command_preparation_result(
-                Err(CommandBusinessCapacity), stage=Some("business-program"),
-              )
+              Ok(None) =>
+                command_preparation_result(
+                  Err(CommandBusinessCapacity),
+                  stage=Some("business-program"),
+                )
               Err(issue) => local_stop_runtime_requirements(issue)
             }
           },
@@ -327,7 +329,9 @@ fn LocalCommandBusinessPreparation::current(
 ) -> Bool {
   self.selection_current(host, settings, environment) &&
   self.capture.local_submission_current_in_original_read(
-    self.principal, self.connection, self.scope,
+    self.principal,
+    self.connection,
+    self.scope,
   )
 }
 

@@ -610,9 +610,16 @@ pub fn NativeLocalJournalCapture::local_submission_current_in_original_read(
   connection : String,
   scope : String,
 ) -> Bool {
-  self.authority_scope_cid_in_original_read(principal, connection) is Ok(current) &&
+  self.authority_scope_cid_in_original_read(principal, connection)
+  is Ok(current) &&
   current == scope &&
-  self.authorize_in_original_read({principal, connection, resource: "run", operation: "submit"}) is Ok(Allow(_))
+  self.authorize_in_original_read({
+    principal,
+    connection,
+    resource: "run",
+    operation: "submit",
+  })
+  is Ok(Allow(_))
 }
 
 ///|

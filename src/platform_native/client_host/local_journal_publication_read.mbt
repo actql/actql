@@ -11,7 +11,9 @@ pub fn NativeLocalJournalCapture::retain_admitted_values_policy_in_original_read
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
 ) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue]? {
-  if !self.local_submission_current_in_original_read(principal, connection, scope) {
+  if !self.local_submission_current_in_original_read(
+      principal, connection, scope,
+    ) {
     return None
   }
   Some(

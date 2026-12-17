@@ -456,8 +456,17 @@ pub fn project_current_interactive_run_view(
   debug_park_wire~ : String = "",
 ) -> Result[String, RunControlReadIssue] {
   project_interactive_run_view(
-    run, prepared, authorization, run_ref_wire, state_wire, Some(snapshot_cid),
-    max_bytes, max_nodes, max_depth, static_plan_installed, debug_park_wire,
+    run,
+    prepared,
+    authorization,
+    run_ref_wire,
+    state_wire,
+    Some(snapshot_cid),
+    max_bytes,
+    max_nodes,
+    max_depth,
+    static_plan_installed,
+    debug_park_wire,
     None,
   )
 }
@@ -478,8 +487,18 @@ pub fn project_retained_interactive_run_view(
   max_depth : Int32,
 ) -> Result[String, RunControlReadIssue] {
   project_interactive_run_view(
-    run, prepared, authorization, run_ref_wire, state_wire, None, max_bytes,
-    max_nodes, max_depth, false, "", Some(control),
+    run,
+    prepared,
+    authorization,
+    run_ref_wire,
+    state_wire,
+    None,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    false,
+    "",
+    Some(control),
   )
 }
 

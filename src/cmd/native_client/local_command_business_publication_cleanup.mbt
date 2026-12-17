@@ -11,15 +11,21 @@ fn LocalCommandBusinessOriginal::close_publication_children(
   if self.publication_attempted &&
     (
       (self.publication_pending is None && self.publication_result is None) ||
-      (self.terminal_content_selected &&
-        !(self.publication_result is Some(result) && result.committed))
+      (
+        self.terminal_content_selected &&
+        !(self.publication_result is Some(result) && result.committed)
+      )
     ) {
     return Err(CommandBusinessPublication)
   }
-  match @local_host.close_original_local_values_publication(
-    self.publication_pending, self.publication_result is Some(_),
-    self.publication_failure, self.store, self.publication_results,
-  ) {
+  match
+    @local_host.close_original_local_values_publication(
+      self.publication_pending,
+      self.publication_result is Some(_),
+      self.publication_failure,
+      self.store,
+      self.publication_results,
+    ) {
     Ok(_) => ()
     Err(Pending) => return Err(CommandBusinessPublication)
     Err(Cancellation(issue)) => {

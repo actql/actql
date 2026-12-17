@@ -105,5 +105,7 @@ pub fn[I] adopt_original_local_values_request(
   ) catch {
     issue => return Err(Plan(issue))
   }
-  @local.begin_request_program_managed_run(owner, request).map_err(issue => Run(issue))
+  @local.begin_request_program_managed_run(owner, request).map_err(issue => {
+    Run(issue)
+  })
 }

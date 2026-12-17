@@ -141,26 +141,6 @@ fn local_host_settings_cursor(
 }
 
 ///|
-fn local_host_settings_object(
-  cursor : @decode.Cursor,
-  keys : Array[String],
-  path_depth : Int32,
-  invalid : String,
-) -> @decode.ObjectView raise ClientStop {
-  let failure = Ref(None)
-  @local_host.native_local_operator_settings_object(
-    local_operator_settings_funding(failure),
-    cursor,
-    keys,
-    path_depth,
-    invalid,
-  ) catch {
-    @local_host.NativeLocalOperatorSettingsIssue(issue) =>
-      local_operator_settings_failure(failure, issue)
-  }
-}
-
-///|
 // Only the selected Host configuration uses observed-size intake. Other
 // runtime/Store/Journal readers retain their independently selected contracts.
 fn local_host_configuration_text_file(

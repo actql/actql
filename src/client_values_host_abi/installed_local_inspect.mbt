@@ -37,11 +37,11 @@ pub fn client_installed_local_inspect(
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidRunInspectRequest")
   }
-  guard installed_local_run_ref(parsed) is Some(ref) &&
+  guard installed_local_run_ref(parsed) is Some(run_ref) &&
     installed_local_observation_limits(parsed) is Some(limits) else {
     return Err("InvalidRunInspectRequest")
   }
-  installed_local_with_saved_run(lease, ref, (journal, authority, selected) => {
+  installed_local_with_saved_run(lease, run_ref, (journal, authority, selected) => {
     journal
     .inspect_saved_run_in_original_read(authority, selected, limits)
     .map_err(issue => Adoption(issue))

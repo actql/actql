@@ -280,7 +280,9 @@ test "business demand refusal is capacity not original unavailable" {
       { ..limits, retained_bytes: limits.retained_bytes + 1L, },
       { ..limits, execution_bytes: limits.execution_bytes + 1L, },
     ] {
-    assert_false(@local_values.client_local_execution_capacity_fits(exceeded, limits))
+    assert_false(
+      @local_values.client_local_execution_capacity_fits(exceeded, limits),
+    )
   }
   assert_eq(
     command_preparation_cleanup_kind(CommandBusinessCapacity),
@@ -290,7 +292,9 @@ test "business demand refusal is capacity not original unavailable" {
     command_preparation_cleanup_cause(CommandBusinessCapacity),
     "BusinessCapacityExceeded",
   )
-  assert_true(@local_values.client_local_execution_capacity_fits(limits, limits))
+  assert_true(
+    @local_values.client_local_execution_capacity_fits(limits, limits),
+  )
 }
 
 ///|

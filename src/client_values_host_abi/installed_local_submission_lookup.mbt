@@ -99,7 +99,8 @@ pub fn client_installed_local_lookup_submission(
 ) -> Result[String, String] {
   let original = lease.original
   guard lease.connection.is_open() &&
-    original.journal is Some(journal) && original.submission is None else {
+    original.journal is Some(journal) &&
+    original.submission is None else {
     return Err("ClientConnectionDenied")
   }
   let parsed = @json.parse(wire) catch {

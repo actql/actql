@@ -349,7 +349,6 @@ pub fn ClientLocalRequirements::finalization_round_limit(
   )
 }
 
-
 ///|
 /// Prepare the original source-free runtime's demand before its durable
 /// admission. A refusal keeps the original finite Request facility unchanged.
@@ -360,9 +359,16 @@ pub fn prepare_bounded_source_free_runtime_requirements(
   supplied : @resources.LedgerLimits,
 ) -> Result[ClientLocalRequirements?, ClientLocalRequirementsIssue] {
   prepare_source_free_runtime_requirements_result(
-    prepared, installed, assets.values, Some(assets.fragment), assets.ordered,
+    prepared,
+    installed,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
   ).map(requirements => {
-    if client_local_execution_capacity_fits(requirements.maximum_limits(), supplied) {
+    if client_local_execution_capacity_fits(
+        requirements.maximum_limits(),
+        supplied,
+      ) {
       Some(requirements)
     } else {
       None

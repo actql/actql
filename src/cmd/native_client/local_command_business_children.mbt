@@ -666,9 +666,12 @@ fn LocalCommandPreparationOriginal::close_business_request_children(
     // Logical cleanup intentionally stays pending until this SAME Native
     // initializer has observed its separate physical retirement and report.
     // The Native close below still refuses any outstanding live reservation.
-    ignore(@local_host.retire_original_local_values_request_payload(
-      business.request_run, business.request_parent,
-    ))
+    ignore(
+      @local_host.retire_original_local_values_request_payload(
+        business.request_run,
+        business.request_parent,
+      ),
+    )
     business.request_retiring = true
     match host.leave_domain_retained_execution(execution) {
       Err(issue) => return Err(CommandRetainedExecution(issue))

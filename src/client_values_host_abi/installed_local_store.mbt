@@ -98,7 +98,10 @@ fn InstalledLocalStoreAccess::close(
   try {
     require_installed_local_submission(
       @installed_host.close_original_local_values_store(
-        self.failure, self.store, () => self.failure = None, () => self.store = None,
+        self.failure,
+        self.store,
+        () => self.failure = None,
+        () => self.store = None,
       ).map_err(issue => Store(issue)),
     )
     if self.operation is Some(operation) {
