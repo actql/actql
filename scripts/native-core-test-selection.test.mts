@@ -18,12 +18,29 @@ type NativeProfiles = Parameters<typeof nativeCorePartitionProfiles>[0];
 type PhysicalProfile = NativeProfiles['http'];
 type TimedOptions = Parameters<CompilerExecution>[2];
 
-test('canonical saved policy runs both processes only for tests that reopen the original', () => {
+test('canonical saved policy runs both processes only for tests that reopen the original', t => {
   const source = 'src/platform_native/client_host/local_saved_policy_canonical_wbtest.mbt';
   const names = Array.from(readFileSync(new URL('../' + source, import.meta.url), 'utf8')
     .matchAll(/^test "([^"]+)"/gmu), ([, name]) => name!);
-  const phases = new Map(names.map((name, index) => [name,
-    nativeCoreScopedSavedPolicyPhases({source, name, index: names.length - index})]));
+  const root = fixture(t);
+  mkdirSync(join(root, dirname(source)), {recursive: true});
+  writeFileSync(join(root, source), 'test {}\n');
+  const command = ['moon', 'generate-test-driver', '--output-driver', '_build/driver.mbt',
+    '--output-metadata', '_build/info.json', source, '--target', 'native',
+    '--pkg-name', 'fixture/client_host', '--driver-kind', 'whitebox'].join(' ');
+  const originals = names.map((name, index) => ({name, index: 20 + index, attrs: [], line_number: index + 1}));
+  const execute = (_tool: string, args: readonly string[]) => {
+    if (args[0] === 'test') return command;
+    assert.equal(args[0], 'generate-test-driver');
+    const output = resolve(root, args[args.indexOf('--output-metadata') + 1]);
+    mkdirSync(dirname(output), {recursive: true});
+    writeFileSync(output, JSON.stringify({tests: {[basename(source)]: originals}}));
+    return '';
+  };
+  const selected = nativeCoreTestSelection(root, ['--release'], {execute, partitionProfiles: true});
+  const {tests} = selected.profiles.scoped;
+  assert.deepEqual(tests, originals.map(({name, index}) => ({source, name, index})));
+  const phases = new Map(tests.map(item => [item.name, nativeCoreScopedSavedPolicyPhases(item)]));
   assert.deepEqual([...phases].filter(([, runs]) => runs.length === 2).map(([name]) => name), [
     'Native canonical Saved restores the exact accepted SDK policy across close and reopen',
     'Native canonical Saved preserves authorised Effect compiler evidence and finite policy',

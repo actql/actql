@@ -503,8 +503,9 @@ function partitionProfiles(args: readonly string[], records: readonly CompilerRe
   const tests = selectedRecords.filter(record => !record.benchmark).map(record => {
     const {index, name} = record.entry[2];
     assert(Number.isSafeInteger(index) && index >= 0, 'Original compiler case index required');
-    return {source: record.source, index,
-      ...(typeof name === 'string' && nativeCoreScopedNamedTimingCase(record.source, name) ? {name} : {})};
+    const usesCaseName = typeof name === 'string' && (record.source === nativeCanonicalSavedPolicyTestFile ||
+      nativeCoreScopedNamedTimingCase(record.source, name));
+    return {source: record.source, index, ...(usesCaseName ? {name} : {})};
   });
   assert.equal(new Set(tests.map(({source, index}) => JSON.stringify([source, index]))).size, tests.length,
     'Selected physical case must retain a unique original file/index');
