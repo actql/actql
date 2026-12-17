@@ -272,3 +272,43 @@ test "initial signing retains the first invalidation and rejects a different equ
   host.close().unwrap()
   assert_true(library.close_checked() is Err(Physical(_)))
 }
+
+///|
+test "initial signing packet DATA accepts the exact original byte bound" {
+  let (database, release) = open_test_backend_journal(
+    "initial-signing-packet-data",
+  )
+  let crypto = epoch_test_crypto()
+  initialize_native_client_epoch_authority(database, crypto).unwrap()
+  let exact = Bytes::make(2048, b'p')
+  let packet = local_installation_packet_in_transaction(database, crypto, exact).unwrap()
+  let (payload, tag) = local_installation_packet_data(packet).unwrap()
+  assert_eq(payload, exact)
+  assert_eq(tag.length(), 32)
+  let oversized = local_installation_packet_in_transaction(
+    database,
+    crypto,
+    Bytes::make(2049, b'p'),
+  ).unwrap()
+  assert_true(local_installation_packet_data(oversized) is Err(CustodyLost))
+  database.close_checked().unwrap()
+  crypto.close_checked().unwrap()
+  release()
+}
+
+///|
+test "initial signing public PEM rejects changed line endings and trailing bytes" {
+  let reviewer = admit_native_local_effect_reviewer_selection(
+    local_reviewer_selection_wire,
+  ).unwrap()
+  let pem = reviewer.public_key_pem
+  assert_true(valid_initial_signing_public_pem(pem))
+  for
+    changed in [
+      pem + "x",
+      pem.replace_all(old="\n", new="\r\n"),
+      pem[:pem.length() - 1].to_owned() + "x",
+    ] {
+    assert_false(valid_initial_signing_public_pem(changed))
+  }
+}
