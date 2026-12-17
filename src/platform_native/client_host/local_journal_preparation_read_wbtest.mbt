@@ -253,8 +253,10 @@ test "prepared read refuses a missing pair and retires inactive routing without 
   assert_true(database_original is Some(_))
   let library = capture.library.unwrap()
   let runtime = local_runtime_empty(None)
-  let routing = prepare_native_local_run_observation_store_operation(
-    capture, runtime, library,
+  let routing = prepare_native_local_original_store_operation(
+    capture,
+    runtime,
+    ScopedLibrary(library),
   ).unwrap()
   assert_false(routing.pending_scope().unwrap())
   let calls = Ref(0)

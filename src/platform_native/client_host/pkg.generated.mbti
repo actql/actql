@@ -210,6 +210,8 @@ pub fn native_client_values_work_failure_issue(NativeClientValuesWorkFailure) ->
 
 pub fn native_local_check_environment_selection(String) -> (String, String) raise NativeLocalOperatorSettingsIssue
 
+pub fn native_local_control_roots_registrar() -> NativeLocalControlRootsRegistrar?
+
 pub fn native_local_effect_file_create_preview_row(@json.Json, @json.Json, (String, String, String, String), String, @checkpoint_runtime.WireLimits) -> Result[(@json.Json, String), Unit]
 
 pub fn native_local_effect_file_insert_request_wire(String, String, String, @canonical_json.CanonicalValue, Int32, Int32, Int32, ordered_target~ : @canonical_json.CanonicalValue?) -> Result[String, Unit]
@@ -316,9 +318,7 @@ pub fn prepare_native_local_journal_capture_with_original_resources(NativeLocalA
 
 pub fn prepare_native_local_operator_host_capture_in_current_read_context(String, Array[String], String, Bool, Int32, root_opener? : (String, Bool, Int32) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure]) -> Result[NativeLocalOperatorHostCapture, NativeLocalAdoptionIssue]
 
-pub fn prepare_native_local_pinned_observation_operation(NativeLocalJournalCapture, NativeLocalPackagedRuntime) -> Result[NativeLocalStoreOperation, NativeLocalStoreOperationIssue]
-
-pub fn prepare_native_local_pinned_store_operation(NativeLocalJournalCapture, @installed_arena_control.InstalledArenaRetainedExecution, NativeLocalPackagedRuntime) -> Result[NativeLocalStoreOperation, NativeLocalStoreOperationIssue]
+pub fn prepare_native_local_original_store_operation(NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalStoreOperationBacking, execution? : @installed_arena_control.InstalledArenaRetainedExecution) -> Result[NativeLocalStoreOperation, NativeLocalStoreOperationIssue]
 
 pub fn prepare_native_local_product_configuration_capture_in_current_read_context(String, String, Int32, root_opener? : (String, Bool, Int32) -> Result[@filesystem.Root, @filesystem.NativeRootOpenFailure]) -> Result[NativeLocalProductConfigurationCapture, NativeLocalAdoptionIssue]
 
@@ -1217,6 +1217,11 @@ pub(all) struct NativeLocalCompiledRunSelection {
   result_policy : NativeLocalCompiledRunPolicy
 }
 
+pub(all) struct NativeLocalControlRootsRegistrar {
+  journal_capture : () -> Unit
+  adoption_binding : () -> Unit
+}
+
 type NativeLocalCooperativeResidentSourceInstallation
 pub fn NativeLocalCooperativeResidentSourceInstallation::capture_declaration(Self) -> NativeLocalResidentSourceDeclaration
 pub fn NativeLocalCooperativeResidentSourceInstallation::original(Self) -> NativeLocalRuntimeSourceOriginal
@@ -2082,6 +2087,11 @@ pub fn NativeLocalStoreOperation::pending_scope(Self) -> Result[Bool, NativeLoca
 pub fn NativeLocalStoreOperation::retry_scope_cleanup(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::return_business_to_original_read(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::sqlite_original(Self) -> Result[@sqlite.NativeStoreOperationOriginal, NativeLocalStoreOperationIssue]
+
+pub(all) enum NativeLocalStoreOperationBacking {
+  PinnedJournal
+  ScopedLibrary(@sqlite.Library)
+}
 
 pub(all) enum NativeLocalStoreOperationIssue {
   StoreOperationUnavailable

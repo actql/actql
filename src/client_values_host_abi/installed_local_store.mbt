@@ -37,16 +37,12 @@ fn InstalledLocalStoreAccess::open(
       root.path == parent + "/" + installation.store_name else {
       return Err(Configuration)
     }
-    let routed = match execution {
-      Some(execution) =>
-        @installed_host.prepare_native_local_pinned_store_operation(
-          journal, execution, runtime,
-        )
-      None =>
-        @installed_host.prepare_native_local_pinned_observation_operation(
-          journal, runtime,
-        )
-    }
+    let routed = @installed_host.prepare_native_local_original_store_operation(
+      journal,
+      runtime,
+      PinnedJournal,
+      execution?,
+    )
     let operation = require_installed_local_submission(
       routed.map_err(issue => StoreOperation(issue)),
     )

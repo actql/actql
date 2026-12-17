@@ -1,32 +1,11 @@
 ///|
-/// Use the captured pinned Journal and the existing MoonBit scope receiver.
-/// This preparation performs no Store open, activation or authority check.
-pub fn prepare_native_local_pinned_store_operation(
-  capture : NativeLocalJournalCapture,
-  execution : @arena.InstalledArenaRetainedExecution,
-  runtime : NativeLocalPackagedRuntime,
-) -> Result[NativeLocalStoreOperation, NativeLocalStoreOperationIssue] {
-  prepare_pinned_store_operation(
-    capture,
-    StoreBusinessDomain(execution),
-    runtime,
-  )
-}
-
-///|
-pub fn prepare_native_local_pinned_observation_operation(
-  capture : NativeLocalJournalCapture,
-  runtime : NativeLocalPackagedRuntime,
-) -> Result[NativeLocalStoreOperation, NativeLocalStoreOperationIssue] {
-  prepare_pinned_store_operation(capture, StoreRunObservationDomain, runtime)
-}
-
-///|
-fn prepare_pinned_store_operation(
+fn prepare_original_store_operation_bridge(
   capture : NativeLocalJournalCapture,
   domain : LocalStoreOperationDomain,
   runtime : NativeLocalPackagedRuntime,
+  backing : NativeLocalStoreOperationBacking,
 ) -> Result[NativeLocalStoreOperation, NativeLocalStoreOperationIssue] {
+  guard backing is PinnedJournal else { return Err(StoreOperationUnavailable) }
   guard capture.opening is JournalAcquired(host) &&
     host.database.uses_pinned_local_journal() &&
     capture.original_resources is Some(original) &&

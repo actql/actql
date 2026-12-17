@@ -809,8 +809,11 @@ extern "C" fn register_original_process_roots(
 /// original arena acquisition, Root creation, Run admission or VM permission.
 fn main {
   register_original_read_crypto_roots()
-  @runtime.register_native_local_journal_capture_roots()
-  @runtime.register_native_local_adoption_binding_roots()
+  guard @runtime.native_local_control_roots_registrar() is Some(register) else {
+    abort("native local control roots unavailable")
+  }
+  (register.journal_capture)()
+  (register.adoption_binding)()
   register_original_local_host_resources_roots()
   register_original_sqlite_database_roots(
     fn(host, library, path, bound) {

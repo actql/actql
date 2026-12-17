@@ -50,7 +50,7 @@ extern "C" fn register_local_journal_original_roots_ffi(
 ///|
 /// Code registration only. It does not initialize a Host, select a Library or
 /// provide current/funded origins. The installed caller owns those originals.
-pub fn register_native_local_journal_capture_roots() -> Unit {
+fn register_native_local_journal_capture_roots() -> Unit {
   register_local_journal_capture_roots_ffi(
     fn(session, library, crypto, ttl, max_records, max_snapshot) {
       prepare_native_local_journal_capture(
