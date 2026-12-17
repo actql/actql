@@ -5,6 +5,7 @@ struct BootstrapTestOriginal {
 }
 
 ///|
+#cfg(target="native")
 extern "C" fn test_page_bytes_ffi() -> Int64 = "actql_bootstrap_page_bytes"
 
 ///|
@@ -34,7 +35,10 @@ fn test_supplier(
 fn test_host(
   original : BootstrapTestOriginal,
 ) -> NativeHostBootstrap[BootstrapTestOriginal] {
-  let supplier = test_supplier(original, 64L * test_page_bytes_ffi())
+  let supplier = test_supplier(
+    original,
+    64L * test_bootstrap_fixture_unit_bytes(),
+  )
   match supplier.acquire(original).unwrap() {
     Acquired(host) => {
       host.claim(original, supplier.source, supplier.recipe, 1L).unwrap()
@@ -45,18 +49,38 @@ fn test_host(
 }
 
 ///|
+/// The Native fixtures still size their original arenas by measured page bytes.
+#cfg(target="native")
+fn test_bootstrap_fixture_unit_bytes() -> Int64 {
+  test_page_bytes_ffi()
+}
+
+///|
+/// Managed fixtures use a byte unit for their logical capacity only.
+#cfg(target="js")
+fn test_bootstrap_fixture_unit_bytes() -> Int64 {
+  1024L
+}
+
+///|
 test "installed supplier refuses foreign original before consuming acquisition" {
   let original = { identity: 1, }
   let foreign = { identity: 1, }
   assert_eq(original.identity, foreign.identity)
-  let supplier = test_supplier(original, 64L * test_page_bytes_ffi())
+  let supplier = test_supplier(
+    original,
+    64L * test_bootstrap_fixture_unit_bytes(),
+  )
   assert_true(supplier.acquire(foreign) is Err(ForeignOriginal))
   assert_false(supplier.consumed)
   let host = match supplier.acquire(original).unwrap() {
     Acquired(host) => host
     Pending(_, _) => abort("fixture physical backing unavailable")
   }
-  assert_eq(host.usage().reserved_execution_bytes, 64L * test_page_bytes_ffi())
+  assert_eq(
+    host.usage().reserved_execution_bytes,
+    64L * test_bootstrap_fixture_unit_bytes(),
+  )
   host.try_close(original).unwrap()
   assert_eq(host.usage().reserved_execution_bytes, 0L)
   // Shared bootstrap capacity is not a dispatched task attempt.
@@ -66,7 +90,10 @@ test "installed supplier refuses foreign original before consuming acquisition" 
 ///|
 test "original recipe and generation are fenced before the single transfer" {
   let original = { identity: 2, }
-  let supplier = test_supplier(original, 64L * test_page_bytes_ffi())
+  let supplier = test_supplier(
+    original,
+    64L * test_bootstrap_fixture_unit_bytes(),
+  )
   let host = match supplier.acquire(original).unwrap() {
     Acquired(host) => host
     Pending(_, _) => abort("fixture physical backing unavailable")
@@ -91,6 +118,7 @@ test "original recipe and generation are fenced before the single transfer" {
 }
 
 ///|
+#cfg(target="native")
 test "failed physical acquisition returns the original reserved partial carrier" {
   let original = { identity: 3, }
   let bytes = 64L * test_page_bytes_ffi() + 1L
@@ -113,6 +141,7 @@ test "failed physical acquisition returns the original reserved partial carrier"
 }
 
 ///|
+#cfg(target="native")
 test "borrow blocks physical retirement and preserves other original allocations" {
   let original = { identity: 4, }
   let host = test_host(original)
@@ -149,7 +178,10 @@ test "close pending keeps the same backing and settles only after original reade
   assert_true(host.try_close(original) is Err(ReadersPending))
   assert_false(host.physical_closed)
   assert_false(host.closed)
-  assert_eq(host.usage().reserved_execution_bytes, 64L * test_page_bytes_ffi())
+  assert_eq(
+    host.usage().reserved_execution_bytes,
+    64L * test_bootstrap_fixture_unit_bytes(),
+  )
   assert_true(host.allocate(original, 1L) is Err(Closing))
   host.return_borrow(original, borrowed).unwrap()
   host.try_close(original).unwrap()
@@ -217,8 +249,8 @@ test "Common delegation reports are cumulative and unknown final usage is not re
 test "installed Journal shared WAL reserves exact bytes until original backing retires" {
   let original = { identity: 31, }
   let foreign = { identity: 31, }
-  let bytes = 64L * test_page_bytes_ffi()
-  let shared_wal_bytes = 5L * test_page_bytes_ffi()
+  let bytes = 64L * test_bootstrap_fixture_unit_bytes()
+  let shared_wal_bytes = 5L * test_bootstrap_fixture_unit_bytes()
   let total = bytes + shared_wal_bytes
   let baseline = test_supplier(original, bytes)
   let refuse = prepare_installed_arena_supplier(

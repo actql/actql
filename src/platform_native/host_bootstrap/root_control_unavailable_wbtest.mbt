@@ -2,7 +2,7 @@
 // Explicit ordinary-provider diagnostic. This case selects neither the scoped
 // review allocator nor a replacement heap. Unsupported control entry must stop
 // before allocating a logical claim or consuming its one-shot physical slot.
-test "ordinary Native provider refuses enclosing control before any claim" {
+test "ordinary provider refuses enclosing control before any claim" {
   let original = { identity: 907, }
   let host = test_host(original)
   let scope = host.borrow_backing(original).unwrap()
