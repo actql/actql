@@ -60,7 +60,7 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
     pin_closed: false,
     retired: false,
   }
-  domain.process_loan.val = Some(() => record.loan_identity)
+  domain.worker_custody.retain_process(() => record.loan_identity)
   if channel is Some(original_channel) {
     original_channel.process_region = Some(record)
   }
@@ -114,7 +114,7 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(
     domain.read_attempted ||
     domain.read_retired ||
     domain.read_use is None ||
-    domain.process_loan.val is Some(_) ||
+    domain.worker_custody.has_process() ||
     channel.child_binding_attempted ||
     channel.binding_attempted ||
     channel.admitted {
@@ -305,10 +305,7 @@ fn[T, C] NativeHostBootstrap::original_process_region(
   if record.retired {
     return Ok(())
   }
-  if !same_backed_worker_loan(
-      record.domain.process_loan.val,
-      record.loan_identity,
-    ) {
+  if !record.domain.worker_custody.owns_process(record.loan_identity) {
     return Err(Domain(Bootstrap(ForeignOriginal)))
   }
   Ok(())
@@ -403,8 +400,11 @@ pub fn[T, C] NativeHostBootstrap::abandon_prepared_process_region(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  match record.domain.worker_custody.return_process(record.loan_identity) {
+    Err(issue) => return Err(Domain(issue))
+    Ok(_) => ()
+  }
   record.retired = true
-  record.domain.process_loan.val = None
   Ok(())
 }
 
@@ -472,18 +472,13 @@ pub fn[T, C] NativeHostBootstrap::retire_stopped_process_region(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  match record.domain.worker_custody.return_process(record.loan_identity) {
+    Err(issue) => return Err(Domain(issue))
+    Ok(_) => ()
+  }
   record.retired = true
   record.domain.closed = true
   record.domain.view.closed = true
   record.domain.view.domain = None
-  record.domain.process_loan.val = None
   Ok(())
-}
-
-///|
-fn same_backed_worker_loan(
-  loan : (() -> Ref[Unit])?,
-  identity : Ref[Unit],
-) -> Bool {
-  loan is Some(original) && physical_equal(original(), identity)
 }

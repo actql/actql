@@ -281,7 +281,7 @@ pub fn[T, C] NativeHostBootstrap::require_backed_channel_bootstrap_current(
     record.envelope is Some(envelope) else {
     return Err(Child(@resources.Unavailable))
   }
-  let payload = if record.domain.process_loan.val is None {
+  let payload = if !record.domain.worker_custody.has_process() {
     match self.backed_domain_capacity(original, record.domain, record.child) {
       Err(issue) => return Err(Domain(issue))
       Ok((payload, _)) => payload

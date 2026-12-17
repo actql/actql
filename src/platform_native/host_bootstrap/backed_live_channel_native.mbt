@@ -111,7 +111,7 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
   if !domain.transferred {
     return Err(Bootstrap(Unavailable))
   }
-  if domain.channel_loan.val is Some(_) || domain.read_use is Some(_) {
+  if domain.worker_custody.channel_attempted() || domain.read_use is Some(_) {
     return Err(Bootstrap(AlreadyConsumed))
   }
   let record : NativeBackedLiveChannel[T, C] = {
@@ -137,7 +137,7 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
     retired: false,
   }
   // Existing domain custody precedes any fallible physical or access capture.
-  domain.channel_loan.val = Some(Some(() => record.loan_identity))
+  domain.worker_custody.retain_channel(() => record.loan_identity)
   let physical = match child_pid {
     Some(pid) =>
       @worker_transport.capture_live_channel_ffi(
@@ -181,10 +181,7 @@ fn[T, C] NativeHostBootstrap::original_live_channel(
 ) -> Result[Unit, NativeBackedExecutionIssue] {
   if !physical_equal(record.owner, self) ||
     record.retired ||
-    !same_backed_worker_loan(
-      record.domain.channel_loan.val.bind(loan => loan),
-      record.loan_identity,
-    ) {
+    !record.domain.worker_custody.owns_channel(record.loan_identity) {
     return Err(Bootstrap(ForeignOriginal))
   }
   self.original_domain_carrier(original, record.domain, record.child)
@@ -219,7 +216,7 @@ fn[T, C] NativeHostBootstrap::live_channel_accounting_state(
   record : NativeBackedLiveChannel[T, C],
 ) -> Result[@resources.BackedExecutionLiveState, NativeBackedExecutionIssue] {
   guard record.live is Some(live) else { return Err(Bootstrap(Unavailable)) }
-  if record.domain.process_loan.val is None {
+  if !record.domain.worker_custody.has_process() {
     return self.backed_live_child_state(original, live, record)
   }
   match self.require_live_channel_open(original, record) {
@@ -492,7 +489,7 @@ pub fn[T, C] NativeHostBootstrap::backed_live_channel_limits(
     Ok(@resources.LiveClosing) => return Err(Bootstrap(Closing))
     Ok(@resources.LiveOpen) => ()
   }
-  if record.domain.process_loan.val is None {
+  if !record.domain.worker_custody.has_process() {
     return self.backed_live_child_limits(original, record.live.unwrap(), record)
   }
   guard record.live is Some(live) && live.projection is Some(projection) else {
@@ -618,7 +615,10 @@ pub fn[T, C] NativeHostBootstrap::retire_backed_live_channel_after_owner_ack(
   // and breaks their callbacks. Dropping this reference alone is never an ACK.
   record.ledger_frame = None
   record.original_ledger = None
+  match record.domain.worker_custody.return_channel(record.loan_identity) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
   record.retired = true
-  record.domain.channel_loan.val = Some(None)
   Ok(())
 }
