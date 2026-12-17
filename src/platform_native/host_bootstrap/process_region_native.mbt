@@ -1,12 +1,4 @@
 ///|
-#borrow(view, domain)
-extern "C" fn capture_process_region_ffi(
-  view : PhysicalRegionView,
-  domain : PhysicalExtentDomain,
-  descriptor : Int32,
-) -> @worker_transport.PhysicalProcessRegion = "actql_bootstrap_capture_process_region"
-
-///|
 /// Same Host/domain/child, bound to the original process holder before spawn.
 /// This is cleanup custody, not process/VM funding or permission to launch.
 struct NativeBackedProcessRegion[T, C] {
@@ -106,7 +98,7 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
     retired: false,
   }
   domain.worker_transport.unwrap().process_region = Some(record)
-  let physical = capture_process_region_ffi(
+  let physical = @worker_transport.capture_process_region_ffi(
     domain.view.physical.unwrap(),
     domain.physical.unwrap(),
     descriptor,

@@ -1,0 +1,15 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/platform_native/host_bootstrap/physical_handles"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub type PhysicalExtentDomain
+
+pub type PhysicalRegionView
+
+// Type aliases
+
+// Traits

@@ -1,23 +1,4 @@
 ///|
-#borrow(domain)
-extern "C" fn capture_live_channel_ffi(
-  domain : PhysicalExtentDomain,
-  child : Int32,
-  read_fd : Int32,
-  write_fd : Int32,
-  nonce : Int64,
-) -> @worker_transport.PhysicalLiveChannel = "actql_bootstrap_capture_live_channel"
-
-///|
-#borrow(domain)
-extern "C" fn prepare_live_channel_ffi(
-  domain : PhysicalExtentDomain,
-  read_fd : Int32,
-  write_fd : Int32,
-  nonce : Int64,
-) -> @worker_transport.PhysicalLiveChannel = "actql_bootstrap_prepare_live_channel"
-
-///|
 /// The original physical caller retains its process/descriptor/frame custody.
 /// This record binds it to the existing domain/access; it is not another Owner.
 struct NativeBackedLiveChannel[T, C] {
@@ -158,7 +139,7 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
   domain.worker_transport.unwrap().live_channel = Some(record)
   let physical = match child_pid {
     Some(pid) =>
-      capture_live_channel_ffi(
+      @worker_transport.capture_live_channel_ffi(
         domain.physical.unwrap(),
         pid,
         read_fd,
@@ -166,7 +147,7 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
         nonce,
       )
     None =>
-      prepare_live_channel_ffi(
+      @worker_transport.prepare_live_channel_ffi(
         domain.physical.unwrap(),
         read_fd,
         write_fd,

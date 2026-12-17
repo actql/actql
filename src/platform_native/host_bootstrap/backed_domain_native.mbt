@@ -1,5 +1,5 @@
 ///|
-priv type PhysicalExtentDomain
+type PhysicalExtentDomain = @physical_handles.PhysicalExtentDomain
 
 ///|
 // Only selected platform-owned extent operations belong here. The region

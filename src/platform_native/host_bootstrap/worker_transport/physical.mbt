@@ -75,3 +75,30 @@ pub extern "C" fn match_live_channel_descriptors_ffi(
   read_fd : Int32,
   write_fd : Int32,
 ) -> Int32 = "actql_bootstrap_match_live_channel_descriptors"
+
+///|
+#borrow(domain)
+pub extern "C" fn capture_live_channel_ffi(
+  domain : @physical_handles.PhysicalExtentDomain,
+  child : Int32,
+  read_fd : Int32,
+  write_fd : Int32,
+  nonce : Int64,
+) -> PhysicalLiveChannel = "actql_bootstrap_capture_live_channel"
+
+///|
+#borrow(domain)
+pub extern "C" fn prepare_live_channel_ffi(
+  domain : @physical_handles.PhysicalExtentDomain,
+  read_fd : Int32,
+  write_fd : Int32,
+  nonce : Int64,
+) -> PhysicalLiveChannel = "actql_bootstrap_prepare_live_channel"
+
+///|
+#borrow(view, domain)
+pub extern "C" fn capture_process_region_ffi(
+  view : @physical_handles.PhysicalRegionView,
+  domain : @physical_handles.PhysicalExtentDomain,
+  descriptor : Int32,
+) -> PhysicalProcessRegion = "actql_bootstrap_capture_process_region"
